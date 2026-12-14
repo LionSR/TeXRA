@@ -1,24 +1,21 @@
 /**
- * A native plugin hot-plugged into a running session, over a real store on
- * the validation model (`GOLDEN-NATIVE`, `validationModel.ts`): the run
- * installs and enables a plugin folder whose `harness.mjs` adds the tool
- * `native_echo`, which answers the revision of the process layer it was
- * served by. The module writes what happens to it (its layer's acquire and
- * release, each call) to `events.log` beside the plugin folder, and a call
- * told to wait for `<n>` waits for the file `release-<n>` there.
+ * A native plugin loaded by a process, over a real store on the validation
+ * model (`GOLDEN-NATIVE`, `validationModel.ts`): a plugin folder whose
+ * `harness.mjs` adds the tool `native_echo`, which answers the revision of
+ * the process layer it was served by, installed and trusted by a run or
+ * before the process starts. Each test runs its own process, which loads
+ * the native plugins once, at its first read of the table. The module
+ * writes what happens to it (its layer's acquire and release, each call) to
+ * `events.log` beside the plugin folder, and a call told to wait for `<n>`
+ * waits for the file `release-<n>` there.
  *
  * Failure modes:
- * - a plugin enabled mid-run is not offered until the run restarts, or is
- *   offered at the step that enabled it;
- * - a replaced plugin interrupts the call its old revision is running, or
- *   runs that call on the new revision;
- * - a replaced plugin's entry runs a module it imports as the plugin shipped
- *   it before the replacement;
- * - the replaced revision's layer is never released, or the new one is
- *   built more than once;
- * - a revision that fails to import fails the step or the other tools, or
- *   drops the revision in use, or is imported again, or the step does not
- *   say why;
+ * - a plugin trusted mid-process is imported or offered before the next
+ *   process start, or not offered then;
+ * - a restarted process runs a module the entry imports as the plugin
+ *   shipped it before it was trusted again;
+ * - a plugin that fails to import fails the step or the other tools, or the
+ *   step does not say why;
  * - the person is not asked to trust the native code, the question does
  *   not say it runs inside the process, or it is asked as a shell command;
  * - a policy or a grant that approves every call trusts native code with no
@@ -29,15 +26,13 @@
  *   effect) or never finishes takes the run or the process down, or fails
  *   with a message that does not name its plugin, or its crash is logged
  *   other than once;
- * - a revision whose process layer fails to build fails the step, or is
+ * - a plugin whose process layer fails to build fails the step, or is
  *   offered with no reason given;
  * - a native plugin's session layer or program is not served, or its
  *   program cannot reach its tools;
- * - disabling a plugin interrupts its running call, or leaves its tool
- *   offered or its layer up;
- * - a resumed run reruns a call its row finished, or reruns an unfinished
- *   call on a revision other than the one it was issued to, or does not
- *   offer the revision loaded now;
+ * - a run resumed by a restarted process reruns a call its row finished,
+ *   or reruns an unfinished call on the plugin loaded now, or does not
+ *   offer the plugin loaded now;
  * - a native plugin that runs on another native plugin is withheld when its
  *   name sorts before that plugin's.
  */
@@ -45,7 +40,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 
 import { layer } from '@effect/vitest';
-import { type Context, Effect, Schema } from 'effect';
+import { type Context, Effect, Layer, Schema } from 'effect';
 import { TestClock } from 'effect/testing';
 import { assert, describe, expect, it } from 'vitest';
 
@@ -306,32 +301,36 @@ const start = Effect.fn('start')(function* (
   return { runId, decided };
 });
 
-/** While the `n`th call waits: write the plugin at `revision`, trust it as
- *  the CLI's `plugin enable` does, and let the call finish. */
-const replaceDuringCall = Effect.fn('replaceDuringCall')(function* (
-  n: number,
+/** Write the plugin at `revision` and install and trust it, as the CLI's
+ *  `plugin install` and `plugin enable` do: what the next process to read
+ *  the table loads. */
+const trusted = Effect.fn('trusted')(function* (
   revision: string,
   options?: EntryOptions,
 ) {
   const { roots } = yield* FakeHost;
   const files = yield* pluginFiles;
-  yield* until(
-    roots.storage,
-    () =>
-      linesOf(files.events).filter((line) => line.startsWith('call ')).length >=
-      n,
-  );
   files.write(revision, options);
+  yield* InstalledPlugins.install(
+    { kind: 'local', path: files.dir },
+    [],
+    roots,
+  );
   yield* InstalledPlugins.enable('echoes', roots, () => Effect.succeed(true));
-  files.release(n);
 });
 
-/** A run that pinned revision 1: its reply's first call finished on it,
- *  and its second was waiting on it when the run's session closed. */
+/** `effect` over a process of its own on the test's host, which closes
+ *  when `effect` ends: the process after a restart. */
+const restarted = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.scoped(effect).pipe(Effect.provide(Layer.fresh(SessionGraph.layer)));
+
+/** A run that loaded revision 1: its first call and the first of the two
+ *  in one reply finished on it, and the second was waiting on it when the
+ *  run's session closed. */
 const interruptedOnRevision1 = Effect.gen(function* () {
   const { roots } = yield* FakeHost;
   const files = yield* pluginFiles;
-  files.write('rev1');
+  yield* trusted('rev1');
   return yield* Effect.scoped(
     Effect.gen(function* () {
       const session = yield* persistentTestSession();
@@ -344,53 +343,61 @@ const interruptedOnRevision1 = Effect.gen(function* () {
         roots.storage,
         () =>
           linesOf(files.events).filter((line) => line === 'call rev1').length >=
-          2,
+          3,
       );
       return runId;
     }),
   );
 });
 
-/** Resume `runId` in a session of its own, approving what it asks, and
+/** Resume `runId` in a restarted process, approving what it asks, and
  *  wait for its answer. */
-const resumeOver = Effect.fn('resumeOver')(function* (runId: RunId) {
-  const { roots } = yield* FakeHost;
-  const session = yield* persistentTestSession();
-  yield* autoDecideRequests(session, () => ({ action: 'approve' }));
-  yield* resumeRun(runId, {}).pipe(Effect.provide(session));
-  yield* until(roots.storage, waitingAfter(runId, 1, roots.storage));
-});
+const resumeRestarted = (runId: RunId) =>
+  restarted(
+    Effect.gen(function* () {
+      const { roots } = yield* FakeHost;
+      const session = yield* persistentTestSession();
+      yield* autoDecideRequests(session, () => ({ action: 'approve' }));
+      yield* resumeRun(runId, {}).pipe(Effect.provide(session));
+      yield* until(roots.storage, waitingAfter(runId, 1, roots.storage));
+    }),
+  );
 
 describe(
-  'a native plugin hot-plugged into a session',
+  'a native plugin a process loads',
   { timeout: REAL_RUN_TIMEOUT },
   () => {
-    layer(SessionGraph.hosted)((it) => {
-      it.layer(validationHost('texra-native-'), { buildPerTest: true })(
-        (it) => {
-          it.effect('is offered from the step after the person trusts it', () =>
+    layer(FakeHost.layer())((it) => {
+      it.layer(
+        Layer.provideMerge(SessionGraph.layer, validationHost('texra-native-')),
+        { buildPerTest: true },
+      )((it) => {
+        it.effect(
+          'is offered from the next process start after the person trusts it',
+          () =>
             Effect.gen(function* () {
               const { roots } = yield* FakeHost;
               const files = yield* pluginFiles;
               files.write('rev1');
-              const session = yield* persistentTestSession();
-              const { runId, decided } = yield* start(session, 'Echo once.');
-              // Step 1 offered no `native_echo` (the model would have called
-              // it); step 3 did, and its call ran on the plugin's layer.
-              expect(toolOutputs(roots.storage, runId)).toStrictEqual([
+              // A session of its own, closed before the next process
+              // opens the project.
+              const first = yield* Effect.scoped(
+                Effect.flatMap(persistentTestSession(), (session) =>
+                  start(session, 'Echo once.'),
+                ),
+              );
+              // Installed and trusted mid-process: none of its code ran,
+              // and it is not offered until the process starts again.
+              expect(toolOutputs(roots.storage, first.runId)).toStrictEqual([
                 'installed',
                 'enabled',
-                'echo rev1',
               ]);
-              expect(linesOf(files.events)).toStrictEqual([
-                'acquire rev1',
-                'call rev1',
-                'done rev1',
-              ]);
+              const [notOffered] = answersOf(roots.storage, first.runId);
+              expect(notOffered).toContain('native_echo is not offered');
+              expect(linesOf(files.events)).toStrictEqual([]);
               // The person was asked to trust it, and told what the code
-              // is; then the call asked as an MCP tool's does, though the
-              // tool declares no approval.
-              const [trust, echo, ...more] = decided.opened;
+              // is.
+              const [trust, ...more] = first.decided.opened;
               expect(more).toStrictEqual([]);
               expect(JSON.stringify(trust)).toContain(
                 'runs inside this process, as you',
@@ -410,397 +417,283 @@ describe(
                 folder: files.dir,
                 native: true,
               });
+              // The next process offers it from its first step, and each
+              // call asks as an MCP tool's does, though the tool declares
+              // no approval.
+              const next = yield* restarted(
+                Effect.flatMap(persistentTestSession(), (again) =>
+                  start(again, 'Echo once.'),
+                ),
+              );
+              expect(toolOutputs(roots.storage, next.runId)).toStrictEqual([
+                'echo rev1',
+                'enabled',
+                'echo rev1',
+              ]);
+              const [echo] = next.decided.opened;
               expect(echo?.answeredBy).toBe('superYolo');
               expect(JSON.stringify(echo?.payload)).toContain(
                 'plugin echoes native_echo {}',
+              );
+              expect(answersOf(roots.storage, next.runId)).toStrictEqual([
+                'Echoed.',
+              ]);
+              // Imported once, its layer released with the process.
+              expect(linesOf(files.events)).toStrictEqual([
+                'acquire rev1',
+                'call rev1',
+                'done rev1',
+                'call rev1',
+                'done rev1',
+                'release rev1',
+              ]);
+            }),
+        );
+
+        it.effect(
+          'asks the person to trust it under a policy that approves every call',
+          () =>
+            Effect.gen(function* () {
+              const { roots } = yield* FakeHost;
+              const files = yield* pluginFiles;
+              files.write('rev1');
+              yield* setTestApprovalPolicy('yolo');
+              const session = yield* persistentTestSession();
+              const { runId, decided } = yield* start(session, 'Echo once.');
+              // `yolo` answers the install's and every other call's
+              // approval; trusting the native module is the person's.
+              const [trust, ...more] = decided.opened;
+              expect(more).toStrictEqual([]);
+              expect(trust?.answeredBy).toBe('person');
+              expect(JSON.stringify(trust)).toContain(
+                'runs inside this process, as you',
+              );
+              expect(toolOutputs(roots.storage, runId)).toStrictEqual([
+                'installed',
+                'enabled',
+              ]);
+            }),
+        );
+
+        it.effect(
+          'asks the person again to load native code they trusted and then disabled',
+          () =>
+            Effect.gen(function* () {
+              const { roots } = yield* FakeHost;
+              const files = yield* pluginFiles;
+              files.write('rev1');
+              yield* setTestApprovalPolicy('yolo');
+              const session = yield* persistentTestSession();
+              yield* start(session, 'Echo once.');
+              yield* InstalledPlugins.disable('echoes', roots);
+              const { runId, decided } = yield* start(
+                session,
+                'Enable echoes again.',
+              );
+              // Trusted as it is, and still the person's own answer.
+              const [again, ...more] = decided.opened;
+              expect(more).toStrictEqual([]);
+              expect(again?.answeredBy).toBe('person');
+              expect(again?.payload.kind).toBe('pluginTrust');
+              expect(answersOf(roots.storage, runId)).toStrictEqual([
+                'Enabled again.',
+              ]);
+            }),
+        );
+
+        it.effect(
+          'fails only the call of a tool that fails, dies, throws or never finishes, naming the plugin',
+          () =>
+            Effect.gen(function* () {
+              const { roots } = yield* FakeHost;
+              const capture = yield* captureLogEntries;
+              const files = yield* pluginFiles;
+              yield* trusted('rev1', { faulty: true });
+              yield* setTestApprovalPolicy('yolo');
+              const session = yield* persistentTestSession();
+              const { runId } = yield* start(
+                session,
+                'Call native_fail, native_die, native_throw, native_raw, native_hang in turn.',
+                false,
+              );
+              // The call that never finishes runs into its deadline.
+              yield* until(roots.storage, () =>
+                linesOf(files.events).includes('hang'),
+              );
+              yield* TestClock.adjust('61 seconds');
+              yield* until(
+                roots.storage,
+                waitingAfter(runId, 1, roots.storage),
+              );
+              expect(toolErrors(roots.storage, runId)).toStrictEqual([
+                'native_fail of plugin echoes failed: a typed failure',
+                'native_die of plugin echoes failed: a defect',
+                'native_throw of plugin echoes failed: a synchronous throw',
+                'native_raw of plugin echoes failed: a throw outside any effect',
+                'native_hang of plugin echoes did not finish within 1m.',
+              ]);
+              // Each crash is logged once, with the tool and its plugin.
+              expect(
+                capture
+                  .entries()
+                  .map((entry) => entry.message)
+                  .filter((message) => message.includes('crashed')),
+              ).toStrictEqual([
+                'native_die of plugin echoes crashed',
+                'native_throw of plugin echoes crashed',
+                'native_raw of plugin echoes crashed',
+              ]);
+              // The run went on, on the layer whose fiber died.
+              expect(toolOutputs(roots.storage, runId).at(-1)).toBe(
+                'echo rev1',
               );
               expect(answersOf(roots.storage, runId)).toStrictEqual([
                 'Echoed.',
               ]);
             }),
-          );
+        );
 
-          it.effect(
-            'asks the person to trust it under a policy that approves every call',
-            () =>
-              Effect.gen(function* () {
-                const { roots } = yield* FakeHost;
-                const files = yield* pluginFiles;
-                files.write('rev1');
-                yield* setTestApprovalPolicy('yolo');
-                const session = yield* persistentTestSession();
-                const { runId, decided } = yield* start(session, 'Echo once.');
-                // `yolo` answers the install's and every other call's
-                // approval; trusting the native module is the person's.
-                const [trust, ...more] = decided.opened;
-                expect(more).toStrictEqual([]);
-                expect(trust?.answeredBy).toBe('person');
-                expect(JSON.stringify(trust)).toContain(
-                  'runs inside this process, as you',
-                );
-                expect(toolOutputs(roots.storage, runId)).toStrictEqual([
-                  'installed',
-                  'enabled',
-                  'echo rev1',
-                ]);
-              }),
-          );
+        it.effect.each([
+          {
+            failing: 'whose process layer fails to build',
+            options: { layerFails: true },
+            reason: 'rev1 cannot reach its service',
+          },
+          {
+            failing: 'that throws at import',
+            options: { broken: true },
+            reason: 'importing it threw: rev1 is broken',
+          },
+        ])(
+          'withholds a plugin $failing, with its reason',
+          ({ options, reason }) =>
+            Effect.gen(function* () {
+              const { roots } = yield* FakeHost;
+              yield* trusted('rev1', options);
+              const session = yield* persistentTestSession();
+              const { runId } = yield* start(session, 'Echo once.');
+              const [answer] = answersOf(roots.storage, runId);
+              expect(answer).toContain('native_echo is not offered');
+              expect(answer).toContain('plugin_manager');
+              expect(
+                storedRows(roots.storage).some(
+                  (row) => row.run === runId && row.data.includes(reason),
+                ),
+              ).toBe(true);
+            }),
+        );
 
-          it.effect(
-            'asks the person again to load native code they trusted and then disabled',
-            () =>
-              Effect.gen(function* () {
-                const { roots } = yield* FakeHost;
-                const files = yield* pluginFiles;
-                files.write('rev1');
-                yield* setTestApprovalPolicy('yolo');
-                const session = yield* persistentTestSession();
-                yield* start(session, 'Echo once.');
-                yield* InstalledPlugins.disable('echoes', roots);
-                const { runId, decided } = yield* start(
-                  session,
-                  'Enable echoes again.',
-                );
-                // Trusted as it is, and still the person's own answer.
-                const [again, ...more] = decided.opened;
-                expect(more).toStrictEqual([]);
-                expect(again?.answeredBy).toBe('person');
-                expect(again?.payload.kind).toBe('pluginTrust');
-                expect(answersOf(roots.storage, runId)).toStrictEqual([
-                  'Enabled again.',
-                ]);
-              }),
-          );
-
-          it.effect(
-            'fails only the call of a tool that fails, dies, throws or never finishes, naming the plugin',
-            () =>
-              Effect.gen(function* () {
-                const { roots } = yield* FakeHost;
-                const capture = yield* captureLogEntries;
-                const files = yield* pluginFiles;
-                files.write('rev1', { faulty: true });
-                yield* setTestApprovalPolicy('yolo');
-                const session = yield* persistentTestSession();
-                const { runId } = yield* start(
-                  session,
-                  'Call native_fail, native_die, native_throw, native_raw, native_hang in turn.',
-                  false,
-                );
-                // The call that never finishes runs into its deadline.
-                yield* until(roots.storage, () =>
-                  linesOf(files.events).includes('hang'),
-                );
-                yield* TestClock.adjust('61 seconds');
-                yield* until(
-                  roots.storage,
-                  waitingAfter(runId, 1, roots.storage),
-                );
-                expect(toolErrors(roots.storage, runId)).toStrictEqual([
-                  'native_fail of plugin echoes failed: a typed failure',
-                  'native_die of plugin echoes failed: a defect',
-                  'native_throw of plugin echoes failed: a synchronous throw',
-                  'native_raw of plugin echoes failed: a throw outside any effect',
-                  'native_hang of plugin echoes did not finish within 1m.',
-                ]);
-                // Each crash is logged once, with the tool and its plugin.
-                expect(
-                  capture
-                    .entries()
-                    .map((entry) => entry.message)
-                    .filter((message) => message.includes('crashed')),
-                ).toStrictEqual([
-                  'native_die of plugin echoes crashed',
-                  'native_throw of plugin echoes crashed',
-                  'native_raw of plugin echoes crashed',
-                ]);
-                // The run went on, on the layer whose fiber died.
-                expect(toolOutputs(roots.storage, runId).at(-1)).toBe(
-                  'echo rev1',
-                );
-                expect(answersOf(roots.storage, runId)).toStrictEqual([
-                  'Echoed.',
-                ]);
-              }),
-          );
-
-          it.effect(
-            'withholds a revision whose process layer fails to build, with its reason',
-            () =>
-              Effect.gen(function* () {
-                const { roots } = yield* FakeHost;
-                const files = yield* pluginFiles;
-                files.write('rev1', { layerFails: true });
-                const session = yield* persistentTestSession();
-                const { runId } = yield* start(session, 'Echo once.');
-                const [answer] = answersOf(roots.storage, runId);
-                expect(answer).toContain('native_echo is not offered');
-                expect(answer).toContain('plugin_manager');
-                expect(
-                  storedRows(roots.storage).some(
-                    (row) =>
-                      row.run === runId &&
-                      row.data.includes('rev1 cannot reach its service'),
-                  ),
-                ).toBe(true);
-              }),
-          );
-
-          it.effect(
-            'serves its session layer, and starts its program by name with its tools',
-            () =>
-              Effect.gen(function* () {
-                const { roots } = yield* FakeHost;
-                const files = yield* pluginFiles;
-                files.write('rev1', { session: true });
-                yield* setTestApprovalPolicy('yolo');
-                const session = yield* persistentTestSession();
-                const { runId } = yield* start(
-                  session,
-                  'Call native_session in turn.',
-                );
-                expect(toolOutputs(roots.storage, runId)).toStrictEqual([
-                  'installed',
-                  'enabled',
-                  'session rev1',
-                  'echo rev1',
-                ]);
-                // The program, started by name as its own run.
-                const program = generateRunId();
-                yield* rootRun({
-                  runId: program,
-                  interactive: true,
-                  config: validationConfig({
-                    label: 'echo_program',
-                    script: { kind: 'program', name: 'echo_program', args: {} },
-                  }),
-                }).pipe(Effect.provide(session), Effect.forkScoped);
-                yield* until(roots.storage, (rows) =>
-                  rows.some(
-                    (row) => row.run === program && row.type === 'run.end',
-                  ),
-                );
-                const end = storedRows(roots.storage).find(
+        it.effect(
+          'serves its session layer, and starts its program by name with its tools',
+          () =>
+            Effect.gen(function* () {
+              const { roots } = yield* FakeHost;
+              const files = yield* pluginFiles;
+              yield* trusted('rev1', { session: true });
+              yield* setTestApprovalPolicy('yolo');
+              const session = yield* persistentTestSession();
+              const { runId } = yield* start(
+                session,
+                'Call native_session in turn.',
+              );
+              expect(toolOutputs(roots.storage, runId)).toStrictEqual([
+                'echo rev1',
+                'enabled',
+                'session rev1',
+                'echo rev1',
+              ]);
+              // The program, started by name as its own run.
+              const program = generateRunId();
+              yield* rootRun({
+                runId: program,
+                interactive: true,
+                config: validationConfig({
+                  label: 'echo_program',
+                  script: { kind: 'program', name: 'echo_program', args: {} },
+                }),
+              }).pipe(Effect.provide(session), Effect.forkScoped);
+              yield* until(roots.storage, (rows) =>
+                rows.some(
                   (row) => row.run === program && row.type === 'run.end',
-                );
-                expect(end?.data).toContain('program ran: echo rev1');
-                // Its call of the plugin's tool, then its script's answer.
-                expect(toolOutputs(roots.storage, program)).toStrictEqual([
-                  'echo rev1',
-                  'program ran: echo rev1',
-                ]);
-                // One session layer for the session, beside the process
-                // layer.
-                expect(
-                  linesOf(files.events).filter((line) =>
-                    /^(session )?acquire/.test(line),
-                  ),
-                ).toStrictEqual(['acquire rev1', 'session acquire rev1']);
-              }),
-          );
+                ),
+              );
+              const end = storedRows(roots.storage).find(
+                (row) => row.run === program && row.type === 'run.end',
+              );
+              expect(end?.data).toContain('program ran: echo rev1');
+              // Its call of the plugin's tool, then its script's answer.
+              expect(toolOutputs(roots.storage, program)).toStrictEqual([
+                'echo rev1',
+                'program ran: echo rev1',
+              ]);
+              // One session layer for the session, beside the process
+              // layer.
+              expect(
+                linesOf(files.events).filter((line) =>
+                  /^(session )?acquire/.test(line),
+                ),
+              ).toStrictEqual(['acquire rev1', 'session acquire rev1']);
+            }),
+        );
 
-          it.effect(
-            'lets a running call finish when its plugin is disabled, then offers none of it and releases its layer',
-            () =>
-              Effect.gen(function* () {
-                const { roots } = yield* FakeHost;
-                const files = yield* pluginFiles;
-                files.write('rev1');
-                const session = yield* persistentTestSession();
-                const { runId } = yield* start(
-                  session,
-                  'Echo twice, the first waiting.',
-                  false,
-                );
-                yield* until(roots.storage, () =>
-                  linesOf(files.events).includes('call rev1'),
-                );
-                yield* InstalledPlugins.disable('echoes', roots);
-                files.release(1);
-                yield* until(
-                  roots.storage,
-                  waitingAfter(runId, 1, roots.storage),
-                );
-                expect(toolOutputs(roots.storage, runId)).toStrictEqual([
-                  'installed',
-                  'enabled',
-                  'echo rev1',
-                ]);
-                const [answer] = answersOf(roots.storage, runId);
-                expect(answer).toContain('native_echo is not offered');
-                expect(linesOf(files.events)).toStrictEqual([
-                  'acquire rev1',
-                  'call rev1',
-                  'done rev1',
-                  'release rev1',
-                ]);
-              }),
-          );
+        it.effect(
+          'resumes a run that loaded revision 1 in a process restarted after revision 2 is trusted: a finished call is handed back, an unfinished one is not run again, and the next step runs revision 2',
+          () =>
+            Effect.gen(function* () {
+              const { roots } = yield* FakeHost;
+              const files = yield* pluginFiles;
+              const runId = yield* interruptedOnRevision1;
+              files.write('rev2');
+              yield* InstalledPlugins.enable('echoes', roots, () =>
+                Effect.succeed(true),
+              );
+              yield* resumeRestarted(runId);
+              // The finished calls' results are their rows'; the one the
+              // stop cut is not run again, so its outcome is unknown and
+              // the model decides, on the revision loaded now.
+              expect(toolOutputs(roots.storage, runId)).toStrictEqual([
+                'echo rev1',
+                'enabled',
+                'echo rev1',
+                'other',
+                'echo rev2',
+              ]);
+              expect(toolErrors(roots.storage, runId)).toStrictEqual([
+                SKIPPED_OUTCOME_UNKNOWN,
+              ]);
+              expect(
+                linesOf(files.events).filter((line) => line.startsWith('call')),
+              ).toStrictEqual([
+                'call rev1',
+                'call rev1',
+                'call rev1',
+                'call rev2',
+              ]);
+            }),
+        );
 
-          it.effect(
-            'resumes a run that pinned revision 1 after revision 2 is trusted: a finished call is handed back, an unfinished one is not run again, and the next step runs revision 2',
-            () =>
-              Effect.gen(function* () {
-                const { roots } = yield* FakeHost;
-                const files = yield* pluginFiles;
-                const runId = yield* interruptedOnRevision1;
-                files.write('rev2');
-                yield* InstalledPlugins.enable('echoes', roots, () =>
-                  Effect.succeed(true),
-                );
-                yield* resumeOver(runId);
-                // The first call's result is its row's; the second, which
-                // the stop cut, ran on a revision the run no longer has, so
-                // its outcome is unknown and the model decides, on the
-                // revision loaded now.
-                expect(toolOutputs(roots.storage, runId)).toStrictEqual([
-                  'installed',
-                  'enabled',
-                  'echo rev1',
-                  'other',
-                  'echo rev2',
-                ]);
-                expect(toolErrors(roots.storage, runId)).toStrictEqual([
-                  SKIPPED_OUTCOME_UNKNOWN,
-                ]);
-                expect(
-                  linesOf(files.events).filter((line) =>
-                    line.startsWith('call'),
-                  ),
-                ).toStrictEqual(['call rev1', 'call rev1', 'call rev2']);
-              }),
-          );
-
-          it.effect(
-            'resumes a run whose plugin was disabled: the unfinished call is not run again and the tool is gone',
-            () =>
-              Effect.gen(function* () {
-                const { roots } = yield* FakeHost;
-                const runId = yield* interruptedOnRevision1;
-                yield* InstalledPlugins.disable('echoes', roots);
-                yield* resumeOver(runId);
-                expect(toolOutputs(roots.storage, runId)).toStrictEqual([
-                  'installed',
-                  'enabled',
-                  'echo rev1',
-                  'other',
-                ]);
-                expect(toolErrors(roots.storage, runId)).toStrictEqual([
-                  SKIPPED_OUTCOME_UNKNOWN,
-                ]);
-                const [answer] = answersOf(roots.storage, runId);
-                expect(answer).toContain('native_echo is not offered');
-              }),
-          );
-
-          it.effect(
-            'finishes a running call on its revision and serves the next step from the new one',
-            () =>
-              Effect.gen(function* () {
-                const { roots } = yield* FakeHost;
-                const files = yield* pluginFiles;
-                files.write('rev1');
-                const session = yield* persistentTestSession();
-                const { runId } = yield* start(
-                  session,
-                  'Echo twice, the first waiting.',
-                  false,
-                );
-                yield* replaceDuringCall(1, 'rev2');
-                yield* until(
-                  roots.storage,
-                  waitingAfter(runId, 1, roots.storage),
-                );
-                expect(toolOutputs(roots.storage, runId)).toStrictEqual([
-                  'installed',
-                  'enabled',
-                  'echo rev1',
-                  'echo rev2',
-                ]);
-                const events = linesOf(files.events);
-                expect(
-                  events.filter((line) => line.startsWith('acquire')),
-                ).toStrictEqual(['acquire rev1', 'acquire rev2']);
-                // Revision 1 went down only after its call finished, and before
-                // revision 2 served a call.
-                expect(events.indexOf('done rev1')).toBeLessThan(
-                  events.indexOf('release rev1'),
-                );
-                expect(events.indexOf('release rev1')).toBeLessThan(
-                  events.indexOf('call rev2'),
-                );
-                expect(events).not.toContain('release rev2');
-              }),
-          );
-
-          it.effect(
-            'keeps the revision in use when its replacement throws at import, until a fixed one replaces it',
-            () =>
-              Effect.gen(function* () {
-                const { roots } = yield* FakeHost;
-                const files = yield* pluginFiles;
-                files.write('rev1');
-                const session = yield* persistentTestSession();
-                const { runId } = yield* start(
-                  session,
-                  'Echo three times, the first two waiting.',
-                  false,
-                );
-                yield* replaceDuringCall(1, 'rev2', { broken: true });
-                yield* replaceDuringCall(2, 'rev3');
-                yield* until(
-                  roots.storage,
-                  waitingAfter(runId, 1, roots.storage),
-                );
-                // The step after revision 2 failed still ran revision 1;
-                // the one after revision 3 was trusted ran it.
-                expect(toolOutputs(roots.storage, runId)).toStrictEqual([
-                  'installed',
-                  'enabled',
-                  'echo rev1',
-                  'other',
-                  'echo rev1',
-                  'echo rev3',
-                ]);
-                // The listing between them named the revision in use and
-                // the one that did not load.
-                const listing = storedRows(roots.storage).find(
-                  (row) =>
-                    row.run === runId &&
-                    row.type === 'tool.result' &&
-                    row.data.includes('Installed plugins:'),
-                );
-                expect(listing?.data).toMatch(
-                  /native module: revision [0-9a-f]{12} in use/,
-                );
-                expect(listing?.data).toContain('trusted now, did not load');
-                // The step said why, once, naming the revision that stays.
-                const warned = storedRows(roots.storage).filter(
-                  (row) =>
-                    row.run === runId &&
-                    row.data.includes('importing it threw: rev2 is broken') &&
-                    row.data.includes(
-                      'stays in use until the plugin is fixed or disabled',
-                    ),
-                );
-                expect(warned).toHaveLength(1);
-                // Revision 2 never came up; revision 1 went down once, after
-                // revision 3 came up and before it served a call.
-                const events = linesOf(files.events);
-                expect(
-                  events.filter((line) => /^(acquire|release)/.test(line)),
-                ).toStrictEqual([
-                  'acquire rev1',
-                  'acquire rev3',
-                  'release rev1',
-                ]);
-                expect(events.indexOf('release rev1')).toBeLessThan(
-                  events.indexOf('call rev3'),
-                );
-              }),
-          );
-        },
-      );
+        it.effect(
+          'resumes a run whose plugin was disabled, in a restarted process: the unfinished call is not run again and the tool is gone',
+          () =>
+            Effect.gen(function* () {
+              const { roots } = yield* FakeHost;
+              const runId = yield* interruptedOnRevision1;
+              yield* InstalledPlugins.disable('echoes', roots);
+              yield* resumeRestarted(runId);
+              expect(toolOutputs(roots.storage, runId)).toStrictEqual([
+                'echo rev1',
+                'enabled',
+                'echo rev1',
+                'other',
+              ]);
+              expect(toolErrors(roots.storage, runId)).toStrictEqual([
+                SKIPPED_OUTCOME_UNKNOWN,
+              ]);
+              const [answer] = answersOf(roots.storage, runId);
+              expect(answer).toContain('native_echo is not offered');
+            }),
+        );
+      });
     });
   },
 );
@@ -809,7 +702,7 @@ describe('native plugins that run on each other', () => {
   it('load whatever their names, and a cycle is withheld', () => {
     const native = (id: string, requires: readonly string[]) => ({
       plugin: { id, requires },
-      revision: `${id}@1`,
+      digest: `${id}@1`,
     });
     const { table, withheld } = withNatives(toolTable([]), [
       native('plugin:a', ['plugin:z']),

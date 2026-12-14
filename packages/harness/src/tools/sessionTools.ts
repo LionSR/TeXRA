@@ -5,9 +5,9 @@
  * MCP servers its runs and steps start with the project's `.env`, kept 30
  * minutes past their last holder and never past the session's close; none
  * is shared across projects. A step (`pin`) reads the switches and the
- * installed plugins once, the native plugins they load among them, and
- * builds its tools and its plugin table from that read alone, so a run's
- * tools change only there. Each resource is an `RcMap` entry: one build per
+ * installed plugins once, with the native plugins this process loaded, and
+ * builds its tools from that read alone, so a run's tools change only
+ * there. Each resource is an `RcMap` entry: one build per
  * key, stopped by its last release, at once. A plugin's layers are keyed by
  * its id and revision (`LayerKey`), so a replaced native plugin builds its
  * new revision beside the old one, which a step that pinned the old keeps
@@ -24,6 +24,7 @@ import {
   Hash,
   Layer,
   RcMap,
+  Result,
   Scope,
   Stream,
   SubscriptionRef,
@@ -40,14 +41,11 @@ import {
   type HeldPlugins,
   type ToolEntry,
 } from '@tools/catalogEntries';
+import { notLoaded } from '@tools/nativePlugins';
 import type { Plugin } from '@tools/plugins';
-import {
-  PluginHold,
-  ToolRegistry,
-  type NativePlugin,
-  type ToolTable,
-} from '@tools/toolTable';
+import { PluginHold, ToolRegistry, type ToolTable } from '@tools/toolTable';
 import type { InstalledToolReader, ProjectServers } from '@tools/mcp/mcpConfig';
+import { ensureError } from '@utils/errors/errorMessage';
 
 /** What one step pinned: its tools and the plugins they come from. */
 export interface ToolStep {
@@ -90,14 +88,9 @@ export interface SessionTools {
     off: Effect.Effect<ReadonlySet<string>, E>,
     held?: HeldPlugins,
   ) => Effect.Effect<ToolStep, E, Scope.Scope>;
-  /** The plugin table now: the listed plugins and the native ones the
-   *  installed plugins load as read now. A launch no run's step made reads
-   *  its `ToolRegistry` here. */
+  /** The plugin table: the listed plugins and the native ones this
+   *  process loaded. A launch reads its `ToolRegistry` here. */
   readonly table: Effect.Effect<ToolTable>;
-  /** The table the latest read published, reading nothing: a child's
-   *  launch takes its `ToolRegistry` here, as its parent's step read the
-   *  installed plugins in the step that launched it. */
-  readonly published: Effect.Effect<ToolTable>;
   readonly hold: ProjectServers['hold'];
 }
 
@@ -121,18 +114,16 @@ export interface ProcessCatalog {
   readonly onOf: (off: ReadonlySet<string>) => ReadonlySet<string>;
   /** The plugins on as the switches stand. */
   readonly on: SubscriptionRef.SubscriptionRef<ReadonlySet<string>>;
-  /** The plugin table as the latest read found it: what the plugins'
-   *  layers outside any step follow. */
+  /** The plugin table: the listed plugins' until the native ones are
+   *  loaded, then theirs with those. What the plugins' layers outside any
+   *  step follow. */
   readonly live: SubscriptionRef.SubscriptionRef<ToolTable>;
-  /** Read the installed plugins and the native ones they load, bring each
-   *  native one the table they make holds up with `bringUp`, and publish
-   *  that table as `live`. A revision whose `bringUp` fails is not used
-   *  from then on, until its trust digest changes: the revision before it
-   *  stays in use, or the plugin is withheld, and the read's warnings say
-   *  why. */
-  readonly read: <R>(
-    bringUp: (native: NativePlugin) => Effect.Effect<void, unknown, R>,
-  ) => Effect.Effect<CatalogRead, never, R>;
+  /** Read the installed plugins, with the table this process loaded
+   *  (loading the native plugins at the first read) and why each native
+   *  one it withheld is not loaded. */
+  readonly read: Effect.Effect<CatalogRead>;
+  /** The table this process loaded, loading it at the first read. */
+  readonly table: Effect.Effect<ToolTable>;
   readonly processLayers: RcMap.RcMap<LayerKey, PluginContext>;
   /** A new server pool for a session's project, in the caller's scope. */
   readonly servers: Effect.Effect<
@@ -184,7 +175,7 @@ export const heldKeys = (
               .filter(({ id }) => on.has(id))
               .map((plugin) => new LayerKey(plugin, 'builtin')),
             ...table.natives.map(
-              ({ plugin, revision }) => new LayerKey(plugin, revision),
+              ({ plugin, digest }) => new LayerKey(plugin, digest),
             ),
           ].filter(({ plugin }) => pick(plugin) !== undefined),
         ),
@@ -260,9 +251,6 @@ export const follow = (
     );
   }).pipe(Effect.forkScoped, Effect.asVoid);
 
-/** A plugin that has no layer of a kind holds none. */
-const NOTHING = Effect.void;
-
 /** One step's pin over its session's resources. */
 const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
   shared: ProcessCatalog,
@@ -270,32 +258,38 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
   off: Effect.Effect<ReadonlySet<string>, E>,
   held?: HeldPlugins,
 ): Effect.fn.Return<ToolStep, E, Scope.Scope> {
-  // The native plugins the read loaded, as the table accepted them, each
-  // with its layers up for the step before the step offers anything of it.
-  const [offSet, read] = yield* Effect.all(
-    [
-      off,
-      shared.read(({ plugin, revision }) => {
-        const key = new LayerKey(plugin, revision);
-        return Effect.all(
-          [
-            plugin.processLayer
-              ? RcMap.get(shared.processLayers, key)
-              : NOTHING,
-            plugin.sessionLayer ? RcMap.get(session.layers, key) : NOTHING,
-          ],
-          { concurrency: 'unbounded', discard: true },
-        );
-      }),
-    ],
-    { concurrency: 'unbounded' },
-  );
+  const [offSet, read] = yield* Effect.all([off, shared.read], {
+    concurrency: 'unbounded',
+  });
   const { table } = read;
   const switchedOn = shared.onOf(offSet);
   const builtIn = shared.builtIn.filter(({ plugin }) =>
     switchedOn.has(plugin.id),
   );
-  const natives = table.natives.map(({ plugin }) => plugin);
+  // Each native plugin's session layer up for the step before the step
+  // offers anything of it; one whose layer does not come up is left out of
+  // the step, which says why.
+  const sessionUp = yield* Effect.forEach(
+    table.natives,
+    ({ plugin, digest }) =>
+      plugin.sessionLayer === undefined
+        ? Effect.succeed(Result.succeed(plugin))
+        : RcMap.get(session.layers, new LayerKey(plugin, digest)).pipe(
+            Effect.catchDefect(Effect.fail),
+            Effect.as(plugin),
+            Effect.mapError((cause) =>
+              notLoaded(
+                plugin.id,
+                `its session services did not come up: ${ensureError(cause).message}`,
+              ),
+            ),
+            Effect.result,
+          ),
+    { concurrency: 'unbounded' },
+  );
+  const natives = sessionUp
+    .filter(Result.isSuccess)
+    .map(({ success }) => success);
   const plugins = [...builtIn.map(({ plugin }) => plugin), ...natives];
   // Each installed plugin's servers, started with this project's
   // variables, for the step's scope.
@@ -357,7 +351,14 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
     installed: new Map(
       read.installed.plugins.map(({ id, source }) => [id, source]),
     ),
-    warnings: [...read.warnings, ...failures, ...merged.warnings],
+    warnings: [
+      ...read.warnings,
+      ...sessionUp
+        .filter(Result.isFailure)
+        .map(({ failure }) => failure.message),
+      ...failures,
+      ...merged.warnings,
+    ],
     services: (used) =>
       Effect.reduce(
         plugins.filter(({ id }) => used.has(id)),
@@ -412,12 +413,7 @@ export const sessionTools = Effect.fnUntraced(function* (
   return {
     pin: <E>(off: Effect.Effect<ReadonlySet<string>, E>, held?: HeldPlugins) =>
       pinStep(shared, resources, off, held),
-    // A launch uses no plugin's layers, so it brings none up.
-    table: Effect.map(
-      shared.read(() => Effect.void),
-      ({ table }) => table,
-    ),
-    published: SubscriptionRef.get(shared.live),
+    table: shared.table,
     hold: servers.hold,
   } satisfies SessionTools;
 });
