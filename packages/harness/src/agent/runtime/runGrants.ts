@@ -26,6 +26,7 @@ import {
 import type { ApprovalPolicy } from '@shared/approvalPolicy';
 import { grantAnswering, type RunId } from '@shared/schemas';
 import type { SessionApprovals } from '@shared/session/sessionApprovals';
+import { decisionRows } from '@shared/session/runState';
 import type { SessionRowDraft } from '@shared/schemas';
 import { Settings } from '@shared/config/settings';
 import { ancestryRows } from './runRelation';
@@ -129,20 +130,11 @@ const approvalsUnder = Effect.fn('approvalsUnder')(function* (
       );
       if (covering.length === 0) return [];
       const { requests } = yield* log.runRows(id, 'requests');
-      return Object.entries(requests).flatMap(
-        ([requestId, request]): SessionRowDraft[] =>
-          request.decided === null &&
-          !(id === runId && requestId === except) &&
-          grantAnswering((kind) => covering.includes(kind), request.answeredBy)
-            ? [
-                {
-                  type: 'request.decided',
-                  aggregateId: id,
-                  requestId,
-                  decision: { action: 'approve' },
-                },
-              ]
-            : [],
+      return Object.entries(requests).flatMap(([requestId, request]) =>
+        !(id === runId && requestId === except) &&
+        grantAnswering((kind) => covering.includes(kind), request.answeredBy)
+          ? decisionRows(id, requests, requestId, { action: 'approve' })
+          : [],
       );
     }),
   );
@@ -235,24 +227,14 @@ export const sessionApprovals: Effect.Effect<
     decideUnder: (runId, requestId, decision, edit) =>
       log.transact((append) =>
         Effect.gen(function* () {
-          const aggregateId = runId;
-          const { requests } = yield* log.runRows(aggregateId, 'requests');
-          const open = requests[requestId]?.decided === null;
+          const { requests } = yield* log.runRows(runId, 'requests');
+          const decided = decisionRows(runId, requests, requestId, decision);
           const all: readonly SessionRowDraft[] = [
-            ...(open
-              ? [
-                  {
-                    type: 'request.decided' as const,
-                    aggregateId,
-                    requestId,
-                    decision,
-                  },
-                ]
-              : []),
+            ...decided,
             ...(yield* grantRows(log, view(), runId, edit, requestId)),
           ];
           if (all.length > 0) yield* runStateAppend(append)(all);
-          return open;
+          return decided.length > 0;
         }),
       ),
   };

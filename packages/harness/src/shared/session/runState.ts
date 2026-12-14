@@ -212,6 +212,21 @@ export const freshRunState = (commit: CommitOrdinal): RunState => ({
   hookOutcomes: {},
 });
 
+type DecidedRow = Extract<SessionRowDraft, { type: 'request.decided' }>;
+
+/** The `request.decided` row answering `requestId` with `decision`, or none
+ *  when `requests` holds no open request by that id: the one test of
+ *  whether an answer may still be written. */
+export const decisionRows = (
+  runId: RunId,
+  requests: RunState['requests'],
+  requestId: string,
+  decision: DecidedRow['decision'],
+): DecidedRow[] =>
+  requests[requestId]?.decided === null
+    ? [{ type: 'request.decided', aggregateId: runId, requestId, decision }]
+    : [];
+
 /** The `request.decided` rows that cancel, with `cause`, every request
  *  `state` leaves open: what a run's end writes, so no surface keeps
  *  offering one nobody waits on, and a resume's activation for those a dead
@@ -220,19 +235,12 @@ export const cancelRequestRows = (
   runId: RunId,
   state: Pick<RunState, 'requests'> | null,
   cause: string,
-): Extract<SessionRowDraft, { type: 'request.decided' }>[] =>
-  Object.entries(state?.requests ?? {}).flatMap(([requestId, { decided }]) =>
-    decided === null
-      ? [
-          {
-            type: 'request.decided' as const,
-            aggregateId: runId,
-            requestId,
-            decision: { action: 'cancel' as const, cause },
-          },
-        ]
-      : [],
+): DecidedRow[] => {
+  const requests = state?.requests ?? {};
+  return Object.keys(requests).flatMap((requestId) =>
+    decisionRows(runId, requests, requestId, { action: 'cancel', cause }),
   );
+};
 
 /** Why a row cannot be applied; `applyRow` adds the row's commit. */
 export type RowRejection = Pick<RunHistoryInconsistent, 'reason' | 'detail'>;
