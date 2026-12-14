@@ -16,7 +16,7 @@ Exports: 27
 - `LoopbackTransportUnavailableError` — `class LoopbackTransportUnavailableError extends Schema.TaggedError<LoopbackTransportUnavailableError>()("LoopbackTransportUnavailableError", { message: Schema.String, cause: Schema.optional(Schema.Defect()) }) { constructor: new (props: { readonly _tag?: "LoopbackTransportUnavailableError" | undefined; readonly cause?: unknown; readonly message: string; }, options?: MakeOptions | undefined) => LoopbackTransportUnavailableError; static: ; instance: cause: unknown; message: string }`
 - `PLAN_QUOTA_SOURCES` — `const PLAN_QUOTA_SOURCES: Readonly<{ readonly 'chatgpt-subscription': "reply"; readonly 'glm-coding-plan-subscription': "endpoint"; readonly 'kimi-code-subscription': "endpoint"; readonly 'xai-subscription': null; }>`
 - `PlanUsage` — `interface PlanUsage { readonly planName?: string; readonly windows: readonly PlanUsageWindow[]; }`
-- `PlanUsageWindow` — `interface PlanUsageWindow { readonly name: string; readonly percentUsed: number; readonly resetAt?: number; readonly windowMinutes?: number; }`
+- `PlanUsageWindow` — `interface PlanUsageWindow { readonly name: string; readonly model?: string; readonly percentUsed: number; readonly resetAt?: number; readonly windowMinutes?: number; }`
 - `ProviderRegion` — `type ProviderRegion = keyof RegionalBaseUrl; ≡ keyof RegionalBaseUrl`
 - `ReplyPlanRoute` — `type ReplyPlanRoute = { [K in PlanRoute]: (typeof PLAN_QUOTA_SOURCES)[K] extends 'reply' ? K : never; }[PlanRoute]; ≡ "chatgpt-subscription"`
 - `replyPlanUsage` — `function replyPlanUsage: (route: "chatgpt-subscription", headers: Headers, receivedAt: number) => PlanUsage | null`

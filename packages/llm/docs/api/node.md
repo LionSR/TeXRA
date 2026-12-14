@@ -222,8 +222,11 @@ One quota window of a plan, as a share of its limit.
 
 ```ts
 interface PlanUsageWindow {
-  /** The provider's own name for the window (`five_hour`, `glm-4.6:weekly`). */
+  /** The provider's own name for the window (`five_hour`, `weekly`). */
   readonly name: string;
+  /** The model the window limits, when the plan meters one model on its
+   *  own; absent for a window of the whole plan. */
+  readonly model?: string;
   readonly percentUsed: number;
   /** When the window resets, in epoch milliseconds. */
   readonly resetAt?: number;
