@@ -20,6 +20,12 @@ finding names a fact a type or one owner should state, decided once.
   `packages/harness/src/shared/session/transcriptState.ts`).
 - `removeRun` (`packages/harness/src/shared/session/sessionViewUpdate.ts`)
   drops the run's `unreadable` entry with its other session-level entries.
+- A model attempt is a union on its case (`Attempt` in
+  `packages/harness/src/shared/session/inFlight.ts`): `sent`, `accepted`
+  over a sent request, or `failed`, where three nullables admitted an
+  attempt neither sent nor failed and one accepted with no request. The
+  observe step carries the accepted attempt, and `recordedTurn` no longer
+  throws for a missing request.
 
 ## Open
 
@@ -78,3 +84,11 @@ scope. For the UI and CLI session.
 - `RunEnding` and `RunReport` `error?`: a `CANCELLED` end carries a
   failure, so the field is not implied by the outcome.
 - `runRegistry` entries and answers: two maps with different lifetimes.
+- `ModelVerdict` and the picker row's `availability` with an optional
+  `unavailableReason` and `usageRoute`
+  (`packages/harness/src/model/computeModelOptions.ts`,
+  `packages/texra/src/shared/pickerOptions.ts`): a union on the kind is
+  sound (every unavailable kind has a reason today), but it came out 51
+  lines longer with three new `/schemas` exports, to rule out states no
+  producer makes; `UNAVAILABLE_REASON_BUILDERS` keyed by the unavailable
+  kinds alone would drop the optional call for a few lines.
