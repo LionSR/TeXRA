@@ -258,7 +258,8 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 - **Each task shows whose model it runs on.** A task's row carries the
   mark of the company behind its model (Claude, OpenAI, Google or Meta),
   so a list of tasks on different models reads at a glance. Hover the mark
-  for the model's name. Models from other providers show no mark yet.
+  for the model's name. A subscription's usage meter in the status bar
+  leads with the same mark. Other providers show no mark yet.
 
 - **Several accounts per subscription.** Sign in to more than one ChatGPT
   or Grok account (a personal account and a work workspace, say) with
