@@ -1,6 +1,6 @@
 /**
  * A tool call made under a run, as only the harness's built-in tools read
- * it (`RunCall`): the run's step and callbacks, the session's runs, the response and attempt the call belongs to, the script that
+ * it (`RunCall`): the run's step and callbacks, the session's runs, the response the call belongs to, the script that
  * issued it, and, for a `script` call, the door its guest calls the run's
  * tools through. The run loop provides it beside every call's `ToolContext`,
  * whose `env.run` is the same run, as a plugin's tool sees it. The public
@@ -102,9 +102,6 @@ export interface RunCallShape {
   /** The response whose call this is; a script's calls are its script's.
    *  A provider's call ids are unique within one response only. */
   readonly responseId: string;
-  /** The intent attempt this execution of the call runs under. A resume
-   *  runs no started call again, so this build writes 1. */
-  readonly attempt: number;
   /** The card this call's rows open under: what a run the call launches
    *  names as its `parent.call.card`. */
   readonly logId: string;

@@ -47,7 +47,6 @@ export const HISTORY_TABLES = Object.freeze({
     'script_call_id',
     'tool',
     'input',
-    'attempt',
     'status',
     'output',
     'value',
@@ -183,13 +182,11 @@ interface HistoryParams {
     readonly issued_at: string;
   };
   readonly toolStart: {
-    readonly attempt: number;
     readonly started_at: string;
     readonly run_id: string;
     readonly call_id: string;
   };
   readonly toolEnd: {
-    readonly attempt: number;
     readonly status: string;
     readonly output: Value;
     readonly value: Value;
@@ -231,9 +228,9 @@ export const HISTORY_WRITE_SQL: Readonly<Record<keyof HistoryParams, string>> =
     (position, run_id, call_id, script_call_id, tool, input, status, issued_at)
     VALUES (:position, :run_id, :call_id, :script_call_id, :tool, :input,
     'pending', :issued_at)`,
-    toolStart: `UPDATE tool_calls SET attempt = :attempt, status = 'running',
+    toolStart: `UPDATE tool_calls SET status = 'running',
     started_at = :started_at WHERE position = (${LATEST_CALL})`,
-    toolEnd: `UPDATE tool_calls SET attempt = :attempt, status = :status,
+    toolEnd: `UPDATE tool_calls SET status = :status,
     output = :output, value = :value, error = :error, ended_at = :ended_at
     WHERE position = (${LATEST_CALL})`,
     modelAttempt: `INSERT INTO model_calls

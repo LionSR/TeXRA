@@ -551,12 +551,26 @@ function violations(
     .map((row) => invocationOf(payload(row)).invocation.invocationId);
   // An unfinished call never runs again, whatever a second run would have
   // returned: its outcome is unknown, and the model decides. A body that
-  // starts again is a second intent of the call.
-  const reruns = final.filter(
+  // starts again is a second intent of the call: of its run, under the
+  // response it stands on (the run's latest before it), by its id.
+  const intentKey = (intent: Row) => {
+    const response = final.findLast(
+      (row) =>
+        row.run === intent.run &&
+        row.commit < intent.commit &&
+        row.type === 'model.message' &&
+        ['response', 'handed-down'].includes(String(payload(row).kind)),
+    );
+    return `${intent.run}/${response?.commit}/${String(payload(intent).callId)}`;
+  };
+  const intents = final.filter((row) => row.type === 'tool.intent');
+  const reruns = intents.filter(
     (row) =>
       row.commit > n &&
-      row.type === 'tool.intent' &&
-      Number(payload(row).attempt) > 1,
+      intents.some(
+        (earlier) =>
+          earlier.commit < row.commit && intentKey(earlier) === intentKey(row),
+      ),
   );
   // A command runs only once a person approved it in this process, before
   // its result: an approval the crash cut off is not one.

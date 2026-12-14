@@ -161,12 +161,9 @@ const MAX_TOKENS_REDUCED_DISPLAY_THRESHOLD = 32_768;
 // ---------------------------------------------------------------------------
 
 /** What a tool row says of its call beyond its payload, as the transcript
- *  projection holds it: from the card's `tool.start`, a script's call's section
- *  and attempt; from the run, a cut by its end. */
-export type ToolCallFacts = Pick<
-  ToolRow,
-  'section' | 'attempt' | 'cutByRunEnd'
->;
+ *  projection holds it: from the card's `tool.start`, a script's call's
+ *  section; from the run, a cut by its end. */
+export type ToolCallFacts = Pick<ToolRow, 'section' | 'cutByRunEnd'>;
 
 /** A tool card from its decoded payload; `output` is the live text a running
  *  card printed, which paints in place of the durable output, `run` is what

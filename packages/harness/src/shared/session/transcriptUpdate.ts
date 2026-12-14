@@ -135,10 +135,8 @@ function record(d: TranscriptUpdate, event: TranscriptEvent): void {
         ...(event.card ? { card: event.card } : {}),
         status: TOOL_CALL_STATUS.IN_PROGRESS,
       } satisfies ToolUseLog;
-      const call = {
-        ...(event.section !== undefined ? { section: event.section } : {}),
-        ...(event.attempt !== undefined ? { attempt: event.attempt } : {}),
-      };
+      const call =
+        event.section !== undefined ? { section: event.section } : {};
       // A card starting under a stage (a new call, or a resumed call's
       // retry under the same card) opens it, or reopens it after the run's
       // end closed it.

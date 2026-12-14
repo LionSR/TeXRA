@@ -277,9 +277,9 @@ The private rows themselves are never sent to a renderer
   (`agent/runtime/run/compaction.ts#agentEditsAtBoundary`). Each agent edit
   takes its request off the state, highest range first, so a resume applies
   each exactly once.
-- `tool.intent` (folded: yes): The point after which a call's body may have run,
-  at an attempt number; it commits just before the body starts, so it does not
-  prove the body ran. It names the card the attempt opens: its id, its tool,
+- `tool.intent` (folded: yes): The point after which a call's body may have run;
+  it commits just before the body starts, so it does not prove the body ran,
+  and once per call. It names the card it opens: its id, its tool,
   the input the body runs on and the card the tool states
   (`shared/schemas/runHistoryEvent.ts#ToolIntentPayloadSchema`,
   `agent/runtime/loop/toolUseDispatch.ts#bodyStarts`).
@@ -402,7 +402,7 @@ write points are normative:
   dispatches (`agent/runtime/ModelInvoker.ts#'ModelInvoker.consume'`;
   `agent/runtime/loop/runLoop.ts#dispatchPendingResponse`).
 - **W3**, `tool.intent`: commits after PreToolUse hooks and the guard, before
-  the body runs, once per attempt
+  the body runs, once per call
   (`agent/runtime/loop/toolUseDispatch.ts#bodyStarts`;
   `agent/runtime/loop/toolGuard.ts#guardedToolCall`).
 - **W4**, `tool.result`: commits before the delivery that lets the loop
@@ -449,11 +449,11 @@ helper call, which records no row (W1).
 guard, and before its body (`agent/runtime/loop/toolUseDispatch.ts#bodyStarts`,
 `agent/runtime/loop/toolGuard.ts#guardedToolCall`). The guard asks for a
 command's approval (`agent/runtime/loop/toolGuard.ts#commandApproval`). The
-intent names the card the attempt opens, and a display read shows the row as
+intent names the card it opens, and a display read shows the row as
 that card's `tool.start`, so every call's card opens as its body starts and no
 card row commits beside the intent
 (`shared/schemas/runHistoryEvent.ts#ToolIntentPayloadSchema`,
-`controllers/session/rowReader.ts#callCard`). An attempt whose intent is
+`controllers/session/rowReader.ts#callCard`). A call whose intent is
 already committed MUST NOT commit another
 (`agent/runtime/loop/toolUseDispatch.ts#bodyStarted`).
 
@@ -466,7 +466,7 @@ intent to open its card: its `tool.start` MUST commit in its result's batch,
 before the result (`agent/runtime/loop/toolUseDispatch.ts#opening`). A body
 interrupted or cut by a crash commits no result; a resume settles it (section
 9, "`tool.intent`, no result"). A result no body returned names a card only
-when an attempt of the call opened one: a call a recovered response never
+when the call's start opened one: a call a recovered response never
 started, a script's host function and a call after the turn ended name
 none, and one that settles a started call as outcome unknown closes the
 card its intent opened (`agent/runtime/loop/toolUseDispatch.ts#skipCall`,

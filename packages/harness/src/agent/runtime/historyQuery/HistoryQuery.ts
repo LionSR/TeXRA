@@ -218,7 +218,6 @@ function callWrites(
       {
         statement: 'toolStart',
         params: {
-          attempt: row.payload.attempt,
           started_at: at,
           run_id: runId,
           call_id: row.payload.callId,
@@ -227,13 +226,12 @@ function callWrites(
     ];
   }
   if (row.type === 'tool.result') {
-    const { attempt, skipped, result, callId } = row.payload;
+    const { skipped, result, callId } = row.payload;
     const done = result.status === 'executed';
     return [
       {
         statement: 'toolEnd',
         params: {
-          attempt,
           status: readsSkipped(skipped === true, result)
             ? 'skipped'
             : done

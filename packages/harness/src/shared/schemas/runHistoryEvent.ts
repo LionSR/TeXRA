@@ -320,10 +320,6 @@ const ToolIntentOriginSchema = Schema.Union([
 export const ToolIntentPayloadSchema = Schema.Struct({
   origin: ToolIntentOriginSchema,
   callId: CallIdSchema,
-  /** The attempt the body runs under. A resume runs a started call again
-   *  only at the attempt it started (it was waiting on a request), so this
-   *  build writes 1. */
-  attempt: PositiveIntSchema,
   /** The call's card id and tool, as its dispatch fact or `script.call`
    *  names them: the row shows its card with no other row read. */
   logId: Schema.NonEmptyString,
@@ -350,7 +346,6 @@ export const ToolIntentPayloadSchema = Schema.Struct({
 export const ToolResultPayloadSchema = Schema.Struct({
   responseId: ResponseIdSchema,
   callId: CallIdSchema,
-  attempt: PositiveIntSchema,
   /** The card the result closes; null for a call that shows none: a
    *  script's host function, and a call no body ever started
    *  that is reported, not run (left untouched in a recovered response,

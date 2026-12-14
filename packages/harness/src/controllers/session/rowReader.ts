@@ -262,7 +262,7 @@ export function callCard(row: SessionRow): readonly DisplayRow[] {
     ...(stageId === undefined ? {} : { stageId }),
   };
   if (row.type === 'tool.intent') {
-    const { logId, toolName, input, card, section, attempt } = row.payload;
+    const { logId, toolName, input, card, section } = row.payload;
     return [
       {
         ...envelope,
@@ -271,7 +271,6 @@ export function callCard(row: SessionRow): readonly DisplayRow[] {
         toolName,
         input,
         ...(section === undefined ? {} : { section }),
-        ...(attempt > 1 ? { attempt } : {}),
         ...(card === undefined ? {} : { card }),
       },
     ];

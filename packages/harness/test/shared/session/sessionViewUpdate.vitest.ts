@@ -337,7 +337,6 @@ describe('applyRunRows', () => {
         ]);
         expect(state?.pendingResponse?.records['__proto__']?.status).toEqual({
           kind: 'started',
-          attempt: 1,
         });
       },
     ],
@@ -358,23 +357,9 @@ describe('applyRunRows', () => {
 
   it.each([
     [
-      // A call's attempt never goes back: attempt 2's body started, so
-      // attempt 1 settling now would retire attempt 2's uncertainty silently.
-      'out-of-order',
-      () =>
-        through(
-          4,
-          {
-            ...toolTurn.intent,
-            payload: { ...toolTurn.intent.payload, attempt: 2 },
-          },
-          toolTurn.result('call-a'),
-        ),
-    ],
-    [
       // A call settles once.
       'orphan-settlement',
-      () => through(5, toolTurn.result('call-a', { attempt: 2 })),
+      () => through(5, toolTurn.result('call-a')),
     ],
   ])('refuses loudly: %s', (reason, run) => {
     expect(reasonOf(run())).toBe(reason);

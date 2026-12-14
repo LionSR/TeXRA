@@ -72,7 +72,6 @@ import { SessionLog, type RunCell } from '@shared/session/runHistory';
 import { consumedRow } from '@shared/session/runFacts';
 import { type RunHistoryDraft, type RunState } from '@shared/session/runState';
 import {
-  attemptOf,
   callResultOf,
   deliveryEndsTurn,
   endsTurn,
@@ -278,12 +277,11 @@ const cardOf = ({ dispatch, fact }: CardCall, on: CallInput) => {
 const stagedOf = ({ stage }: Call) =>
   stage === null ? {} : { stageId: stage };
 
-/** The call's result row at `attempt`, which closes the call's card when it
- *  has one (`card`); `blobs` are the bytes it links. */
+/** The call's result row, which closes the call's card when it has one
+ *  (`card`); `blobs` are the bytes it links. */
 const resultRow = (
   call: Call,
-  attempt: number,
-  result: Omit<ToolCallResult, 'attempt'>,
+  result: ToolCallResult,
   card: boolean,
   blobs: readonly DraftBlob[] = [],
 ): RunHistoryDraft => ({
@@ -293,7 +291,6 @@ const resultRow = (
   payload: {
     responseId: call.dispatch.responseId,
     callId: call.fact.callId,
-    attempt,
     logId: card ? call.fact.logId : null,
     ...result,
   },
@@ -301,34 +298,27 @@ const resultRow = (
 });
 
 /** Commit a result no body returned (a script's host function's answer, a
- *  skip) at `attempt`; `card` says whether an attempt
- *  of the call opened the card this result then closes. */
-const commitResult = (
-  call: Call,
-  attempt: number,
-  result: Omit<ToolCallResult, 'attempt'>,
-  card = false,
-) => commit(call, [resultRow(call, attempt, result, card)]);
+ *  skip); `card` says whether the call opened the card this result then
+ *  closes. */
+const commitResult = (call: Call, result: ToolCallResult, card = false) =>
+  commit(call, [resultRow(call, result, card)]);
 
 /** Finish a call that has no result as skipped for `reason`, closing the
- *  card an attempt of it opened; one that never started has none. */
+ *  card its start opened; one that never started has none. */
 const skipCall = (
   call: Call,
   status: Exclude<CallStatus, { kind: 'finished' }>,
   reason: string,
-) => {
-  const reached = attemptOf(status);
-  return commitResult(
+) =>
+  commitResult(
     call,
-    Math.max(1, reached),
     {
       skipped: true,
       result: { status: 'error', error: reason },
       attachments: [],
     },
-    reached > 0,
+    status.kind === 'started',
   );
-};
 
 /**
  * Finish one call from where its rows left it, under `place`: the script
@@ -378,8 +368,6 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
   const issued: CallInput = registered
     ? readCallInput(registered.definition, input)
     : { raw: input, decoded: Exit.succeed(input) };
-  // A call's one attempt: a resume runs no started call again.
-  const attempt = 1;
   // Whether the call's intent is committed, which opened its card.
   let bodyStarted = false;
   // A tool the step offers but did not send (a script's own function, or any
@@ -438,7 +426,6 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
                 ? { kind: 'response', responseId }
                 : { kind: 'script', scriptCallId: script.scriptCallId },
             callId: fact.callId,
-            attempt,
             ...cardOf(call, on),
           },
         },
@@ -451,7 +438,6 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
     const runCall: RunCallShape = {
       run,
       responseId,
-      attempt,
       logId: fact.logId,
       state: cell.current,
       ...place,
@@ -561,16 +547,7 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
     call,
     [
       ...opening,
-      resultRow(
-        call,
-        attempt,
-        {
-          result: stored,
-          attachments,
-        },
-        true,
-        blobs,
-      ),
+      resultRow(call, { result: stored, attachments }, true, blobs),
       ...answered.map((id) => consumedRow(runId, id, 'answered')),
     ],
     Effect.succeed(factRows(executedResult?.facts ?? [], runId)),
@@ -597,7 +574,11 @@ const endScriptCalls = Effect.fn('toolUse.endScriptCalls')(function* (
       input: fact.input,
       stage: script.logId,
     };
-    yield* skipCall(call, status, skippedByScriptEnd(attemptOf(status) > 0));
+    yield* skipCall(
+      call,
+      status,
+      skippedByScriptEnd(status.kind === 'started'),
+    );
   }
 });
 
@@ -705,10 +686,13 @@ const scriptDoor = Effect.fn('toolUse.scriptDoor')(function* (
       // Reads the pinned catalog only and runs no tool: no lane, one commit.
       yield* inLane(op.seq, null, Effect.void);
       const call = { dispatch, fact: { ...fact, logId: null }, input };
-      yield* commitResult({ ...call, stage: script.logId }, 1, {
-        result: answer(),
-        attachments: [],
-      });
+      yield* commitResult(
+        { ...call, stage: script.logId },
+        {
+          result: answer(),
+          attachments: [],
+        },
+      );
     } else
       yield* inLane(
         op.seq,

@@ -73,10 +73,6 @@ export const TraceRowFieldsSchema = Schema.Union([
     /** A script's call: the guest's latest `section()` title when it issued
      *  the call (`script.call.section`). */
     section: Schema.optional(Schema.String),
-    /** The intent attempt the card opens for, from the second on. */
-    attempt: Schema.optional(
-      Schema.Int.check(Schema.isGreaterThanOrEqualTo(2)),
-    ),
     /** The card the tool states for this call (`ToolUseLog.card`). */
     card: Schema.optional(ToolCardSchema),
   }),

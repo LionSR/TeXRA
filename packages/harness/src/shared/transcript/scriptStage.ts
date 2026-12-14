@@ -218,7 +218,6 @@ function callView(
   const facts = [
     agent ? nameOf(input) : undefined,
     agent ? (child?.modelLabel ?? stringOf(input.model)) : undefined,
-    row.attempt !== undefined && row.attempt > 1 ? 'retried' : undefined,
     agent
       ? formatScriptCallFiles({
           input: namesOf(input.inputFiles),
