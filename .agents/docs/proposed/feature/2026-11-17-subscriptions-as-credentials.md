@@ -159,9 +159,10 @@ In the order they should land. Each is its own PR.
   credential files). TeXRA has its own registration with OpenAI; using a
   credential issued to another client is a step back, and for Claude it is
   what Anthropic's rule excludes.
-- **Several accounts per plan with rotation.** Nobody has asked, and two
-  logins of one OpenAI account share a token family, so they would not
-  rotate anyway.
+- **Rotation across accounts of one plan.** Two logins of one OpenAI
+  account share a token family, so they would not rotate anyway. Several
+  accounts with a manual switch were asked for on 2026-12-14:
+  [several accounts per subscription](./2026-12-14-subscription-accounts.md).
 - **An automatic fallback chain.** It changes who pays without a person
   deciding.
 - **Copilot.** The rulings ledger records the undocumented API route as not
