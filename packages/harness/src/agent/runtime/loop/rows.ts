@@ -16,13 +16,15 @@ import {
   type PositionAt,
   type RunBinding,
   type RunId,
-  type RunInput,
   SCRIPT_CALL_ID,
   SCRIPT_TOOL_NAME,
   type RunRecord,
 } from '@shared/schemas';
 import { consumedRow } from '@shared/session/runFacts';
-import type { ModelMessagePayload } from '@shared/session/historyTurns';
+import type {
+  DraftBlob,
+  ModelMessagePayload,
+} from '@shared/session/historyTurns';
 import { controlOf, type QueuedFollowUp } from '@shared/session/runRows';
 import type { RunHistoryDraft, RunState } from '@shared/session/runState';
 import { dispatchFact } from '../run/tools';
@@ -44,24 +46,28 @@ export function positionRow(
   };
 }
 
+type AppendPayload = Extract<ModelMessagePayload, { kind: 'append' }>;
+
 /** Messages appended to the run's history: `input` is what they change
  *  about what the run answers, `reason` names a message the loop wrote
- *  itself (`model.message` `append`). */
+ *  itself, `closes` the delivered calls whose result it alone holds, and
+ *  `blobs` the bytes those results captured (`model.message` `append`). */
 export function appendRow(
   runId: RunId,
   messages: readonly AppendedMessage[],
-  options: {
-    readonly sourceResponse?: string | null;
-    readonly input?: RunInput;
-    readonly reason?: Extract<
-      ModelMessagePayload,
-      { kind: 'append' }
-    >['reason'];
-  } = {},
+  options: Partial<
+    Pick<AppendPayload, 'sourceResponse' | 'input' | 'reason' | 'closes'>
+  > & { readonly blobs?: readonly DraftBlob[] } = {},
 ): RunHistoryDraft {
-  const { sourceResponse = null, input, reason } = options;
+  const { sourceResponse = null, input, reason, closes = [] } = options;
   // Media bytes go to the blob table with the row; the row keeps addresses.
   const addressed = addressedMessages(messages);
+  // One entry per address, bytes in hand over a link.
+  const byDigest = new Map<string, DraftBlob>();
+  for (const blob of [...(options.blobs ?? []), ...addressed.blobs])
+    if (blob.text !== undefined || !byDigest.has(blob.digest))
+      byDigest.set(blob.digest, blob);
+  const blobs = [...byDigest.values()];
   return {
     type: 'model.message',
     aggregateId: runId,
@@ -71,8 +77,9 @@ export function appendRow(
       sourceResponse,
       ...(input !== undefined && Object.keys(input).length > 0 && { input }),
       ...(reason !== undefined && { reason }),
+      ...(closes.length > 0 && { closes }),
     },
-    ...(addressed.blobs.length > 0 && { blobs: addressed.blobs }),
+    ...(blobs.length > 0 && { blobs }),
   };
 }
 

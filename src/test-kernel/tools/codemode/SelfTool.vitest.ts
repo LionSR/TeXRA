@@ -25,6 +25,7 @@ import {
 import {
   persistentTestSession,
   REAL_RUN_TIMEOUT,
+  scriptReturns,
   type StoredRow,
   storedRows,
   untilStored,
@@ -99,10 +100,7 @@ describe("a script's self() children", { timeout: REAL_RUN_TIMEOUT }, () => {
             expect(rowsOf(rows, capped, 'run.end')).toMatchObject([
               { outcome: 'cancelled' },
             ]);
-            const returned = rowsOf(rows, root, 'tool.result').map(
-              (row) => row.payload?.result?.value,
-            );
-            expect(returned).toContainEqual({
+            expect(scriptReturns(rows, root)).toContainEqual({
               capped: 'BudgetExceeded',
               named: 'Named model answered.',
             });

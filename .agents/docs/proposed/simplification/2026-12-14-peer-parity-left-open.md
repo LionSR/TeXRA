@@ -106,6 +106,41 @@ Left by these cuts, each a format change for a later step:
   call keeps both. `model.message` keeps version 3: an earlier build's facts,
   which restate the call, read right.
 
+## Landed after this run: the rest of step 4
+
+Measured on the validation model's crash conversation (five direct calls,
+then a script that reads, runs a command and awaits a child, then a script
+of two `context` calls): the run's rows went from 108 rows and 89,540 bytes
+to 106 and 86,415; without the tool schemas and request context, from
+24,157 to 21,020 bytes. The first script's own rows went from 12 rows and
+5,092 bytes to 11 and 3,502. A script call that runs one command now
+stores the script code once (the response), the command once (its
+`script.call`) and the output twice (the command's `tool.result` and the
+append), as Codex keeps two of each.
+
+- **A call has one attempt.** `attempt` is gone from `tool.intent`,
+  `tool.result`, the run state's call status, `RunCall`, the `tool.start`
+  display row, the transcript and the `tool_calls` history table.
+- **`tool.intent` names the call alone** (its origin and id). A card opens
+  at the row that issues its call: a display read shows each call of a
+  `response`, a script run's `handed-down` call and a `script.call` (which
+  now carries the stage id) as its `tool.start`, with the card its tool
+  states read off the process's tool table (`statedCardOf`,
+  `controllers/session/databaseLayer.ts`), one display row from one stored
+  row, live and cold. The denied call's stored `tool.start` is gone with it.
+  A response's cards open with the response, not one by one as each body
+  starts.
+- **A model's `script` call stores no `tool.result`.** Its result waits in
+  memory until the delivering `append`, which names the card it closes
+  (`closes`); a display read shows that as the card's `tool.end` with the
+  text the model was given, and the history query ends the call from it.
+  A process that exits after the script finished and before the delivery
+  leaves it as outcome unknown. A script run's handed-down call keeps its
+  `tool.result`: it is the run's result, and no model reads its append.
+- An earlier build's rows read: its intent as the marker it is, its
+  `script.call` without a stage id (its calls' cards show outside the
+  script's stage), its script results as `tool.result` rows.
+
 ## Open: next steps of the storage plan
 
 - **`run.report` is not derivable as planned.** The text is not rebuilt from
@@ -125,7 +160,12 @@ Left by these cuts, each a format change for a later step:
 - **`handed-down`'s `argumentsText`** restates `AgentConfig.script` (its
   code, title and timeout). The run state applies history rows only, so
   deriving it means the fold reads the run's record.
-- **A call's `attempt`** (left by the 2026-12-14 cuts) is always 1.
+- **A script run's handed-down call** stores its result twice: its
+  `tool.result`, which the run ends with (its value, a background script's
+  delivery), and the delivering `append`, which no model reads. Dropping the
+  append means its `tool.result` closes the pending response itself.
+- **A `tool.result`'s `logId`** restates its call's card id, which a display
+  of the result row alone cannot read from the row that issued the call.
 
 ## Checked and refused in this run
 
@@ -144,12 +184,17 @@ Left by these cuts, each a format change for a later step:
 
 - **`tool.intent`'s and `tool.result`'s card fields** (`logId`, `toolName`,
   `section`) restate the dispatch fact or `script.call` so a display read
-  shows a card from its call row alone (`callCard`), live and cold.
+  shows a card from its call row alone (`callCard`), live and cold. Reversed
+  for the intent in the rest of step 4: the row that issues a call shows its
+  card's opening by itself, so the intent needs none of them; the result
+  keeps `logId` (see "Open").
 - **`context.state`** holds the context window the bound model had, which no
   row records, and is listed for the cold gauge.
 - **A user message's `log` row** carries the attachment kinds its media
   converted to, which only the conversion knew.
 - **A denied call's stored `tool.start`** carries the card its tool stated
   for the input (`ToolDefinition.card`), read from the step's registry.
+  Reversed in the rest of step 4: the display read states the card from the
+  process's tool table, so a card opens from the issuing row.
 - **`run.removed.runIds`** is read where the marker is published
   (`sessionOwners.ts`), which runs no query.

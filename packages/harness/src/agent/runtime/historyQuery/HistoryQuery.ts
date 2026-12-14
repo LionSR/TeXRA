@@ -27,8 +27,10 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { withLogChannel } from '@logger/effectLog';
 import {
   readsSkipped,
+  deliveredResults,
   type CommitOrdinal,
   type DispatchFacts,
+  type FinishedToolResult,
   type InvocationRef,
   type TokenUsageStats,
   type RunId,
@@ -170,9 +172,12 @@ function modelWrites(
     }
     case 'handed-down':
       return [issue(p.call, p.argumentsText)];
-    // The messages a run appends end no request and issue no call.
+    // The messages a run appends end no request and issue no call; a
+    // delivery ends the calls whose result it alone holds.
     case 'append':
-      return [];
+      return deliveredResults(p).flatMap(({ logId, result }) =>
+        toolEnd(calls.byCard.get(logId), at, result, false),
+      );
   }
 }
 
@@ -188,8 +193,38 @@ function toolCall(
 ): HistoryWrite {
   calls.last += 1;
   if (card !== null) calls.byCard.set(card, calls.last);
+  calls.byCall.set(`${call.run_id}/${call.call_id}`, calls.last);
   return { statement: 'toolCall', params: { position: calls.last, ...call } };
 }
+
+/** The write that ends the call at `position` with `result`, or none for a
+ *  call the store never issued. */
+const toolEnd = (
+  position: number | undefined,
+  at: string,
+  result: FinishedToolResult,
+  skipped: boolean,
+): HistoryWrite[] => {
+  if (position === undefined) return [];
+  const done = result.status === 'executed';
+  return [
+    {
+      statement: 'toolEnd',
+      params: {
+        status: readsSkipped(skipped, result)
+          ? 'skipped'
+          : done
+            ? 'executed'
+            : 'failed',
+        output: done ? cutText(result.output ?? null) : null,
+        value: done ? cutJson(result.value) : null,
+        error: done ? null : cutText(result.error),
+        ended_at: at,
+        position,
+      },
+    },
+  ];
+};
 
 /** The writes one of `runId`'s history rows makes, from its decoded
  *  payload; `calls` places each issued call. */
@@ -213,39 +248,16 @@ function callWrites(
       }),
     ];
   }
+  const issued = (callId: string) => calls.byCall.get(`${runId}/${callId}`);
   if (row.type === 'tool.intent') {
-    return [
-      {
-        statement: 'toolStart',
-        params: {
-          started_at: at,
-          run_id: runId,
-          call_id: row.payload.callId,
-        },
-      },
-    ];
+    const position = issued(row.payload.callId);
+    return position === undefined
+      ? []
+      : [{ statement: 'toolStart', params: { started_at: at, position } }];
   }
   if (row.type === 'tool.result') {
     const { skipped, result, callId } = row.payload;
-    const done = result.status === 'executed';
-    return [
-      {
-        statement: 'toolEnd',
-        params: {
-          status: readsSkipped(skipped === true, result)
-            ? 'skipped'
-            : done
-              ? 'executed'
-              : 'failed',
-          output: done ? cutText(result.output ?? null) : null,
-          value: done ? cutJson(result.value) : null,
-          error: done ? null : cutText(result.error),
-          ended_at: at,
-          run_id: runId,
-          call_id: callId,
-        },
-      },
-    ];
+    return toolEnd(issued(callId), at, result, skipped === true);
   }
   // A run's other history rows (positions, requests, offered tools, blobs,
   // a compaction's edit, a fork's seed) record no call fact.

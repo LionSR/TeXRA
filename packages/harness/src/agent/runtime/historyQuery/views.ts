@@ -157,10 +157,6 @@ export const cutJson = (value: unknown): string | null => {
     : json;
 };
 
-/** The row a call's intent and result update: its latest issue under that
- *  id in its run, as a provider may reuse a call id in a later turn. */
-const LATEST_CALL =
-  'SELECT max(position) FROM tool_calls WHERE run_id = :run_id AND call_id = :call_id';
 /** What an open call is: running while its run is live, otherwise its
  *  result is unknown (its body may have run with nothing recorded). */
 const OPEN_STATUS = `CASE WHEN EXISTS
@@ -183,8 +179,7 @@ interface HistoryParams {
   };
   readonly toolStart: {
     readonly started_at: string;
-    readonly run_id: string;
-    readonly call_id: string;
+    readonly position: number;
   };
   readonly toolEnd: {
     readonly status: string;
@@ -192,8 +187,7 @@ interface HistoryParams {
     readonly value: Value;
     readonly error: Value;
     readonly ended_at: string;
-    readonly run_id: string;
-    readonly call_id: string;
+    readonly position: number;
   };
   readonly modelAttempt: {
     readonly run_id: string;
@@ -229,10 +223,10 @@ export const HISTORY_WRITE_SQL: Readonly<Record<keyof HistoryParams, string>> =
     VALUES (:position, :run_id, :call_id, :script_call_id, :tool, :input,
     'pending', :issued_at)`,
     toolStart: `UPDATE tool_calls SET status = 'running',
-    started_at = :started_at WHERE position = (${LATEST_CALL})`,
+    started_at = :started_at WHERE position = :position`,
     toolEnd: `UPDATE tool_calls SET status = :status,
     output = :output, value = :value, error = :error, ended_at = :ended_at
-    WHERE position = (${LATEST_CALL})`,
+    WHERE position = :position`,
     modelAttempt: `INSERT INTO model_calls
     (run_id, invocation_id, attempt, model, status, started_at)
     SELECT :run_id, :invocation_id, :attempt, :model, 'running', :started_at
@@ -268,7 +262,11 @@ export type HistoryWrite = {
  *  issued call, so a provider's reused call id never shares one. */
 export interface CallPositions {
   last: number;
+  /** A call's position by its card, for a call that has one. */
   readonly byCard: Map<string, number>;
+  /** A call's position by its run and id (`runId/callId`): its latest
+   *  issue, as a provider may reuse a call id in a later turn. */
+  readonly byCall: Map<string, number>;
 }
 
 /** What the history process already holds. */

@@ -35,6 +35,7 @@ import { generateRunId } from '@texra-ai/worldline/schemas';
 import {
   persistentTestSession,
   REAL_RUN_TIMEOUT,
+  scriptReturns,
   type StoredRow,
   storedRows,
   untilStored,
@@ -118,15 +119,10 @@ const ResourcesSchema = Schema.Struct({
     caps: Schema.Array(Schema.Unknown),
   }),
 });
-const ScriptResultSchema = Schema.fromJsonString(
-  Schema.Struct({
-    payload: Schema.Struct({
-      result: Schema.Struct({
-        value: Schema.Struct({ own: ResourcesSchema, child: Schema.String }),
-      }),
-    }),
-  }),
-);
+const ScriptReturnSchema = Schema.Struct({
+  own: ResourcesSchema,
+  child: Schema.String,
+});
 const Cost = Schema.optional(Schema.Struct({ cost: Schema.Number }));
 /** A row's priced usage: a response's, or a helper call's billed to the
  *  run (its description). */
@@ -223,16 +219,9 @@ describe(
                 );
 
                 const rows = storedRows(roots.storage);
-                const scriptResult = rows.find(
-                  (row) =>
-                    row.run === root &&
-                    row.type === 'tool.result' &&
-                    row.data.includes('"own"'),
-                );
-                assert(scriptResult !== undefined, 'the script returned');
-                const { own, child } = Schema.decodeUnknownSync(
-                  ScriptResultSchema,
-                )(scriptResult.data).payload.result.value;
+                const [returned] = scriptReturns(rows, root);
+                const { own, child } =
+                  Schema.decodeUnknownSync(ScriptReturnSchema)(returned);
 
                 // The process's clock, in the process's zone.
                 expect(instant(own.now)).toBe(NOW);

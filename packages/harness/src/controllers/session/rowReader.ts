@@ -15,6 +15,7 @@ import { withLogChannel } from '@logger/effectLog';
 import {
   RunIdSchema,
   TOOL_CALL_STATUS,
+  deliveredResults,
   responseCalls,
   toJsonValue,
   type DisplayRow,
@@ -280,9 +281,10 @@ function issuedCalls(row: SessionRow): readonly {
  * issues a call (a `response`, a script run's `handed-down` call, a
  * `script.call`) opens its card (`tool.start`), with the input the model or
  * the script gave it and the card its tool states; a `tool.result` that
- * names a card closes it (`tool.end`) with the call's stored result. A
- * display read returns them in the call row's place, so a card is never
- * stored beside the calls it shows.
+ * names a card closes it (`tool.end`) with the call's stored result, and a
+ * delivering `append` the card of each call whose result it alone holds,
+ * with what it gave the model. A display read returns them in the call
+ * row's place, so a card is never stored beside the calls it shows.
  */
 export function callCard(
   row: SessionRow,
@@ -317,21 +319,37 @@ export function callCard(
       },
     ];
   }
-  return issuedCalls(row).flatMap(({ logId, toolName, input, section }) => {
-    if (logId === null) return [];
-    const card = statedCard(toolName, input);
-    return [
-      {
-        ...envelope,
-        type: 'tool.start',
-        logId,
-        toolName,
-        input: toJsonValue(input),
-        ...(section == null ? {} : { section }),
-        ...(card === undefined ? {} : { card }),
-      },
-    ];
-  });
+  const closed =
+    row.type === 'model.message' && row.payload.kind === 'append'
+      ? deliveredResults(row.payload).map(({ logId, result }): DisplayRow => ({
+          ...envelope,
+          type: 'tool.end',
+          logId,
+          status:
+            result.status === 'error'
+              ? TOOL_CALL_STATUS.FAILED
+              : TOOL_CALL_STATUS.COMPLETED,
+          result,
+        }))
+      : [];
+  const opened = issuedCalls(row).flatMap(
+    ({ logId, toolName, input, section }): DisplayRow[] => {
+      if (logId === null) return [];
+      const card = statedCard(toolName, input);
+      return [
+        {
+          ...envelope,
+          type: 'tool.start',
+          logId,
+          toolName,
+          input: toJsonValue(input),
+          ...(section == null ? {} : { section }),
+          ...(card === undefined ? {} : { card }),
+        },
+      ];
+    },
+  );
+  return [...opened, ...closed];
 }
 
 /**

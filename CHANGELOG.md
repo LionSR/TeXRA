@@ -457,9 +457,13 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   coding plan (Kimi Code, GLM Coding Plan) turns on only once its API key is
   set; TeXRA says which key to add.
 - **History takes several times less disk.** Long tool output, attachments
-  and prompts are stored compressed and once per project.
-  `texra doctor --prune-storage` lists history left by deleted projects and
-  old backup copies, and deletes them when you confirm.
+  and prompts are stored compressed and once per project, and a script's
+  code, its commands and their output are each stored no more often than
+  Codex keeps them. `texra doctor --prune-storage` lists history left by
+  deleted projects and old backup copies, and deletes them when you
+  confirm. The tool cards of one reply now appear together as it arrives;
+  in a conversation an earlier preview saved, a script's calls show after
+  its card rather than grouped under it.
 - **Usage logging is anonymous.** When on, it carries a random install ID
   instead of an account, and never prompts, paths or document text. It
   names a program only for a program TeXRA ships, and nothing for a chat. Opt out

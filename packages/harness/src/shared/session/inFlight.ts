@@ -99,11 +99,14 @@ export const endsTurn = (
   recorded?.result.status === 'executed' && recorded.result.endTurn === true;
 
 /** The delivery of `pending`'s results, at `state`, ends the turn: a
- *  script run's handed-down call has no model to answer it, and one of a
- *  response's own calls (never a script's) may end it by its result. */
+ *  script run's handed-down call has no model to answer it, and a call may
+ *  end it by its result, a script's call too (its script ends with it, and
+ *  a model's script call stores no result of its own). */
 export const deliveryEndsTurn = (
   state: Pick<RunState, 'handedDown'>,
   pending: PendingResponse,
 ): boolean =>
   state.handedDown !== null ||
-  pending.calls.some(({ callId }) => endsTurn(callResultOf(pending, callId)));
+  Object.values(pending.records).some(
+    ({ status }) => status.kind === 'finished' && endsTurn(status),
+  );

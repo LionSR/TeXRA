@@ -30,6 +30,7 @@ import {
 import {
   persistentTestSession,
   REAL_RUN_TIMEOUT,
+  scriptReturns,
   type StoredRow,
   storedRows,
   untilStored,
@@ -146,11 +147,9 @@ describe(
                 expect(programTools).toStrictEqual([
                   ['agent', 'read_file', 'script', 'self'],
                 ]);
-                expect(
-                  rowsOf(rows, root, 'tool.result').map(
-                    (row) => row.payload?.result?.value,
-                  ),
-                ).toContainEqual('own program ran; child said: Child result.');
+                expect(scriptReturns(rows, root)).toContainEqual(
+                  'own program ran; child said: Child result.',
+                );
 
                 // The run's first step offered no such module; the step
                 // after the write records it, by the address of the module
