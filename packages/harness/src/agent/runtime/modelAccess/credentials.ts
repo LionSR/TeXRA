@@ -4,7 +4,7 @@
  * The secret reaches the binding's transport and never a row. Every failure
  * is a {@link RouteUnavailable} the user can act on.
  */
-import { absurd, Effect } from 'effect';
+import { Effect } from 'effect';
 
 import {
   apiKey,
@@ -33,13 +33,17 @@ type SessionRoute = Extract<CredentialRoute, { kind: 'session' }>['plan'];
 /**
  * The credential of one route: `bearer` is what the transport sends, a key
  * or a session's token, which llm reads per request and renews once when
- * the provider rejects it. A ChatGPT session also names the plan its token
- * carries (`plan`, display-only). Which route it bills is the route's own.
+ * the provider rejects it. A session names the account it is pinned to, and
+ * a ChatGPT session the plan its token carries (`plan`, display-only).
+ * Which route it bills is the route's own.
  */
-interface RouteCredential {
-  readonly bearer: string | SessionToken;
-  readonly plan?: string;
-}
+type RouteCredential =
+  | KeyCredential
+  | {
+      readonly bearer: SessionToken;
+      readonly account: string;
+      readonly plan?: string;
+    };
 
 /** An API-key route's credential: its key. */
 interface KeyCredential {
@@ -48,11 +52,13 @@ interface KeyCredential {
 
 /**
  * The OAuth session a subscription route bills. The preference and model
- * eligibility chose the route. Binding reads the plan, fails here if the
- * session is missing and otherwise hands the transport the session's
- * token, which llm reads before each request and renews once when the
- * provider rejects it. A session failure inside a request is llm's
- * `authentication` failure, its cause this route's {@link RouteUnavailable}.
+ * eligibility chose the route. Binding reads the active account's session
+ * once, for its plan, and fails here if there is none; the transport then
+ * reads that account's token before each request and renews it once when
+ * the provider rejects it. The binding stays with that account when another
+ * becomes active; the next binding takes the new one. A session failure
+ * inside a request is llm's `authentication` failure, its cause this route's
+ * {@link RouteUnavailable}.
  */
 const subscriptionCredential = Effect.fn('credentials.subscription')(function* (
   route: SessionRoute,
@@ -82,28 +88,21 @@ const subscriptionCredential = Effect.fn('credentials.subscription')(function* (
         });
       }),
     );
+  const fresh = yield* Effect.mapError(account.getFreshSession(), unavailable);
+  const pinned = fresh.account;
   const bearer: SessionToken = {
     current: inRequest(
-      Effect.map(account.getFreshSession(), (fresh) => fresh.accessToken),
+      Effect.map(
+        account.getFreshSession(pinned),
+        (session) => session.accessToken,
+      ),
     ),
-    rejected: (token) => inRequest(account.refreshRejected(token)),
+    rejected: (token) => inRequest(account.refreshRejected(pinned, token)),
   };
-  switch (route) {
-    case 'chatgpt-subscription': {
-      const fresh = yield* Effect.mapError(
-        accounts[route].getFreshSession(),
-        unavailable,
-      );
-      return fresh.planType === undefined
-        ? { bearer }
-        : { bearer, plan: fresh.planType };
-    }
-    case 'xai-subscription':
-      yield* Effect.mapError(account.getFreshSession(), unavailable);
-      return { bearer };
-    default:
-      return absurd(route);
-  }
+  // Only a ChatGPT session names its plan.
+  return 'planType' in fresh && typeof fresh.planType === 'string'
+    ? { bearer, account: pinned, plan: fresh.planType }
+    : { bearer, account: pinned };
 });
 
 /**

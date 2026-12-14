@@ -5,7 +5,8 @@ import { Effect, Option } from 'effect';
 import { Argument, Command } from 'effect/cli';
 
 // Internal imports
-import { Secrets, type PlatformSecrets } from '@texra-ai/worldline/plugins';
+import type { CredentialStore } from '@texra-ai/llm';
+import { Secrets } from '@texra-ai/worldline/plugins';
 import {
   cloneOverleafProject,
   type OverleafCloneOutcome,
@@ -36,7 +37,7 @@ import { commandResult, writeCliResult } from '../runtime/platform/output';
 function buildOverleafClonePorts(
   context: CliContext,
   remote: OverleafRemote,
-  secrets: PlatformSecrets,
+  secrets: CredentialStore,
 ): OverleafCloneWorkflowPorts {
   return {
     // A credential store this host cannot reach fails the clone with its

@@ -22,6 +22,7 @@ function createPorts(): OverleafCloneWorkflowPorts {
       get: vi.fn(() => Effect.succeed('olp_saved')),
       delete: vi.fn(() => Effect.void),
       set: vi.fn(() => Effect.void),
+      listStoredKeys: () => Effect.succeed([]),
     },
     promptToken: vi.fn(() => Effect.succeed<string | null>(null)),
     showProgress: (clone) => clone,

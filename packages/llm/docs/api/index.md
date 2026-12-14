@@ -313,6 +313,8 @@ interface CredentialStore {
   get(name: string): Effect.Effect<string | undefined, SecretsFailed>;
   set(name: string, value: string): Effect.Effect<void, SecretsFailed>;
   delete(name: string): Effect.Effect<void, SecretsFailed>;
+  /** The names of the persisted secrets, without their values. */
+  listStoredKeys(): Effect.Effect<readonly string[], SecretsFailed>;
 }
 ```
 

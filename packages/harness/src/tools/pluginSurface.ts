@@ -121,7 +121,7 @@ export {
   type SettingsStores,
   type StateStore,
 } from '@shared/config/settings';
-export { Secrets, type PlatformSecrets } from '@platform/secrets';
+export { Secrets } from '@platform/secrets';
 export {
   AppSignals,
   emitAppSignal,

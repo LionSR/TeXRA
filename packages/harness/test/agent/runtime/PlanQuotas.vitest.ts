@@ -2,6 +2,7 @@ import { layer } from '@effect/vitest';
 import { Effect, Fiber } from 'effect';
 import { FetchHttpClient } from 'effect/http';
 import { afterEach, expect, vi } from 'vitest';
+import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 
 import { PlanQuotas } from '@agent/runtime/modelAccess/planQuotas';
 import { Secrets } from '@texra-ai/worldline/plugins';
@@ -27,7 +28,11 @@ const stores = makeFakeSettingsStores().stores;
  * consults per request, and the coding-plan keys as the process `Secrets`.
  */
 function usage<A>(
-  program: Effect.Effect<A, never, HttpClient.HttpClient | Secrets>,
+  program: Effect.Effect<
+    A,
+    never,
+    HttpClient.HttpClient | Secrets | SubscriptionAccounts
+  >,
   http: UsageFetch,
 ): Effect.Effect<A, never, HttpClient.HttpClient> {
   return program.pipe(
@@ -36,7 +41,12 @@ function usage<A>(
       // cast: the reads only call it; the fake has none of fetch's statics.
       http as unknown as typeof globalThis.fetch,
     ),
-    Effect.provideService(Secrets, new FakeSecrets(CODING_PLAN_KEYS)),
+    Effect.provide(
+      Secrets.layer(new FakeSecrets(CODING_PLAN_KEYS), {
+        name: 'Synthetic',
+        id: 'synthetic',
+      }),
+    ),
   );
 }
 

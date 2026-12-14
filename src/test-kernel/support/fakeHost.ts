@@ -9,7 +9,7 @@ import * as path from 'node:path';
 
 import { Scope } from 'effect';
 
-import type { PlatformSecrets } from '@platform/secrets';
+import type { CredentialStore } from '@texra-ai/llm';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import {
   createFakeWorkspaceRoots,
@@ -33,7 +33,7 @@ export interface HostRecord {
   readonly platform: FakeProcessPorts;
   readonly roots: WorkspaceRoots;
   /** The store the host's `Secrets` service reads, as a root's own local. */
-  readonly secrets: PlatformSecrets;
+  readonly secrets: CredentialStore;
 }
 
 /**

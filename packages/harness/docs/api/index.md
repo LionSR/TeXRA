@@ -68,7 +68,7 @@ embedder supplying its own names its workspace roots beside them.
 interface AgentPlatform {
   readonly roots: WorkspaceRoots;
   /** The secret store this process's `Secrets` service reads from. */
-  readonly secrets: PlatformSecrets;
+  readonly secrets: CredentialStore;
 }
 ```
 

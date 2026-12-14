@@ -15,7 +15,10 @@ import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import { formatSubscriptionUsageSummary } from '@ui/copy/subscriptionUsage';
 import { subscriptionUsage } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
 import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
-import { subscriptionAccountLabel } from '@texra/shared/model/subscriptionAuthStatus';
+import {
+  signedInAccount,
+  subscriptionAccountLabel,
+} from '@texra/shared/model/subscriptionAuthStatus';
 import { SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import { OWN_API_KEYS } from '@ui/copy/modelAccess';
 
@@ -101,13 +104,14 @@ export const loadCliDetailedAccountStatusLines = Effect.fn(
 
   for (const provider of SUBSCRIPTION_AUTH_PROVIDERS) {
     const subscription = access.subscriptions[provider];
+    const account = signedInAccount(subscription);
     const line = formatModelPreferenceLine(
       SUBSCRIPTION_AUTH_COPY[provider].label,
       subscription.preferSubscription,
-      subscription.signedIn,
+      account !== undefined,
       'sign in required',
-      subscription.signedIn
-        ? `signed in as ${subscriptionAccountLabel(provider, subscription)}`
+      account
+        ? `signed in as ${subscriptionAccountLabel(provider, account)}`
         : 'signed out',
     );
     if (line) lines.push(line);

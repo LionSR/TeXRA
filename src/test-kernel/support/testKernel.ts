@@ -68,7 +68,7 @@ import { PlanQuotas } from '@agent/runtime/modelAccess/planQuotas';
 import { validationModelLayer } from '@cli/runtime/models/validationModel';
 import { listSessions, SessionMap } from '@controllers/session/sessionLayer';
 import { withForkFailureReporting } from '@platform/processRuntime';
-import type { PlatformSecrets } from '@platform/secrets';
+import type { CredentialStore } from '@texra-ai/llm';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { SessionRoots } from '@platform/rootedFs';
 import {
@@ -162,7 +162,7 @@ export class FakeHost extends Context.Service<FakeHost, HostRecord>()(
  *  points at when it is called. */
 const followedPorts = (current: Ref.Ref<HostRecord>) => {
   const host = () => Ref.getUnsafe(current);
-  const secrets: PlatformSecrets = {
+  const secrets: CredentialStore = {
     get: (key) => host().secrets.get(key),
     set: (key, value) => host().secrets.set(key, value),
     delete: (key) => host().secrets.delete(key),

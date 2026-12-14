@@ -7,7 +7,7 @@
  * request shared by the readers that ask meanwhile. A plan whose replies
  * state their quota windows in their headers has them handed here as each
  * reply arrives ({@link PlanQuotasShape.observing}), so what is known is
- * the last reply's word and when it came.
+ * the last reply's word for the plan's active account and when it came.
  */
 import { Cache, Cause, Clock, Context, Duration, Effect, Layer } from 'effect';
 import { HttpClientError } from 'effect/http';
@@ -26,10 +26,11 @@ import {
   type ProviderRegion,
   replyPlanUsage,
   type ReplyPlanRoute,
+  SubscriptionAccounts,
 } from '@texra-ai/llm/node';
 
 import { logFailure } from '@logger/effectLog';
-import { Secrets } from '@platform/secrets';
+import { readSubscriptionStatus, Secrets } from '@platform/secrets';
 import {
   Settings,
   type SettingsStores,
@@ -104,17 +105,23 @@ export interface PlanQuotasShape {
   readonly read: (
     route: PlanRoute,
     stores: SettingsStores,
-  ) => Effect.Effect<PlanQuota, never, HttpClient.HttpClient | Secrets>;
+  ) => Effect.Effect<
+    PlanQuota,
+    never,
+    HttpClient.HttpClient | Secrets | SubscriptionAccounts
+  >;
   /** Drop `route`'s cached and in-flight answers (every plan's when
    *  omitted), so the next read asks: after its key or account changed, or
    *  a person's refresh. A reader already waiting still gets its answer,
    *  which is not cached. */
   readonly invalidate: (route?: PlanRoute) => Effect.Effect<void>;
-  /** `fetch` for requests billed to `plan`: when the plan's replies state
-   *  its quota, each reply's word is recorded as it arrives; otherwise
-   *  `fetch` itself. */
+  /** `fetch` for requests billed to `plan` through `account`, the session
+   *  account a binding is pinned to: when the plan's replies state its
+   *  quota, each reply's word is recorded for that account as it arrives;
+   *  otherwise `fetch` itself. */
   readonly observing: (
     plan: PlanRoute | null,
+    account: string | undefined,
     fetch: typeof globalThis.fetch,
   ) => typeof globalThis.fetch;
 }
@@ -127,10 +134,13 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
     PlanQuotas,
     Effect.gen(function* () {
       const clock = yield* Clock.Clock;
+      // By plan, then account.
       const observed = new Map<
-        PlanRoute,
+        string,
         { readonly at: number; readonly windows: readonly PlanUsageWindow[] }
       >();
+      const observedKey = (plan: ReplyPlanRoute, account: string) =>
+        `${plan}\0${account}`;
       const cache = yield* Cache.makeWith(
         (key: EndpointKey) => askEndpoint(key),
         {
@@ -148,13 +158,20 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
               onSuccess: (region) => Cache.get(cache, { route, region }),
             }),
           );
-        if (PLAN_QUOTA_SOURCES[route] === null)
-          return Effect.succeed({ state: 'unread' });
-        const seen = observed.get(route);
-        return Effect.succeed(
-          seen === undefined
-            ? { state: 'unobserved' }
-            : { state: 'observed', ...seen },
+        if (!isReplyPlan(route)) return Effect.succeed({ state: 'unread' });
+        return SubscriptionAccounts.use((accounts) =>
+          readSubscriptionStatus(accounts, route),
+        ).pipe(
+          Effect.map((status): PlanQuota => {
+            const active = status?.active?.key;
+            const seen =
+              active === undefined
+                ? undefined
+                : observed.get(observedKey(route, active));
+            return seen === undefined
+              ? { state: 'unobserved' }
+              : { state: 'observed', ...seen };
+          }),
         );
       };
       return PlanQuotas.of({
@@ -164,14 +181,16 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
             if (route === undefined || key.route === route)
               yield* Cache.invalidate(cache, key);
         }),
-        observing: (plan, fetch) => {
-          if (plan === null || !isReplyPlan(plan)) return fetch;
+        observing: (plan, account, fetch) => {
+          if (plan === null || account === undefined || !isReplyPlan(plan))
+            return fetch;
+          const key = observedKey(plan, account);
           return async (input, init) => {
             const response = await fetch(input, init);
             const at = clock.currentTimeMillisUnsafe();
             const usage = replyPlanUsage(plan, response.headers, at);
             if (usage !== null)
-              observed.set(plan, { at, windows: usage.windows });
+              observed.set(key, { at, windows: usage.windows });
             return response;
           };
         },

@@ -10,9 +10,9 @@ import {
 } from '@texra-ai/llm';
 
 import { withEnv } from '@test/support/testEnv';
-import type { PlatformSecrets } from '@texra-ai/worldline/plugins';
+import type { CredentialStore } from '@texra-ai/llm';
 
-function createSecrets(initial: Record<string, string> = {}): PlatformSecrets {
+function createSecrets(initial: Record<string, string> = {}): CredentialStore {
   const store = new Map(Object.entries(initial));
   return {
     get: (key) => Effect.sync(() => store.get(key)),
@@ -50,7 +50,7 @@ describe('API provider key resolution', () => {
           operation: 'get',
           message: 'credential store unavailable',
         });
-        const secrets: PlatformSecrets = {
+        const secrets: CredentialStore = {
           ...createSecrets(),
           get: () => Effect.fail(readFailure),
         };

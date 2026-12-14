@@ -487,17 +487,23 @@ interface PlanQuotasShape {
   readonly read: (
     route: PlanRoute,
     stores: SettingsStores,
-  ) => Effect.Effect<PlanQuota, never, HttpClient.HttpClient | Secrets>;
+  ) => Effect.Effect<
+    PlanQuota,
+    never,
+    HttpClient.HttpClient | Secrets | SubscriptionAccounts
+  >;
   /** Drop `route`'s cached and in-flight answers (every plan's when
    *  omitted), so the next read asks: after its key or account changed, or
    *  a person's refresh. A reader already waiting still gets its answer,
    *  which is not cached. */
   readonly invalidate: (route?: PlanRoute) => Effect.Effect<void>;
-  /** `fetch` for requests billed to `plan`: when the plan's replies state
-   *  its quota, each reply's word is recorded as it arrives; otherwise
-   *  `fetch` itself. */
+  /** `fetch` for requests billed to `plan` through `account`, the session
+   *  account a binding is pinned to: when the plan's replies state its
+   *  quota, each reply's word is recorded for that account as it arrives;
+   *  otherwise `fetch` itself. */
   readonly observing: (
     plan: PlanRoute | null,
+    account: string | undefined,
     fetch: typeof globalThis.fetch,
   ) => typeof globalThis.fetch;
 }

@@ -90,6 +90,7 @@ function vscodePresenter(
 export function signInWithSubscription(
   stores: SettingsStores,
   providerId: SubscriptionProviderId,
+  account?: string,
 ): Effect.Effect<
   SubscriptionAccount,
   Error,
@@ -108,6 +109,7 @@ export function signInWithSubscription(
       provider.signIn({
         present: vscodePresenter(provider),
         stores,
+        account,
       }),
   );
 }
