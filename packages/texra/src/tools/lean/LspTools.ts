@@ -1,9 +1,6 @@
 import { Effect, Result, Schema, Scope, Struct } from 'effect';
 
-import {
-  ToolContext,
-  type ToolContextShape,
-} from '@texra-ai/worldline/plugins';
+import { ToolContext } from '@texra-ai/worldline/plugins';
 import {
   resolveToolPath,
   executed,
@@ -217,12 +214,12 @@ const diagnose = Effect.fn('LeanDiagnosticsTool.execute')(function* (
 ) {
   const call = yield* ToolContext;
   const services = yield* LeanLanguageServices;
-  const absoluteFile = yield* leanFilePath(file, call);
+  const { absolute, display } = yield* resolveToolPath(call.env, file);
   const {
     complete,
     diagnostics,
     text: source,
-  } = yield* forCallerRun(services.fetchDiagnosticsForFile(absoluteFile));
+  } = yield* forCallerRun(services.fetchDiagnosticsForFile(absolute));
   const counts = countBySeverity(diagnostics);
   const output = (text: string, summary: string): LeanDiagnosticsAnswer => ({
     ...executed(text, summary),
@@ -242,7 +239,7 @@ const diagnose = Effect.fn('LeanDiagnosticsTool.execute')(function* (
   if (!complete) {
     // Diagnostics so far are not the file's verdict: an empty list must not
     // read as a clean file, nor a partial one as all its errors.
-    const pending = `Lean has not finished elaborating ${file} yet (${formatResultCount(diagnostics.length, 'diagnostic')} so far); call again to get the complete result.`;
+    const pending = `Lean has not finished elaborating ${display} yet (${formatResultCount(diagnostics.length, 'diagnostic')} so far); call again to get the complete result.`;
     return output(
       command === 'list' ? withMessageList(pending, diagnostics) : pending,
       'Still elaborating',
@@ -253,7 +250,7 @@ const diagnose = Effect.fn('LeanDiagnosticsTool.execute')(function* (
     return output(NO_DIAGNOSTICS_HELP, '✓ No diagnostics');
 
   const countsStr = formatCounts(counts);
-  const header = `${file}: ${countsStr}`;
+  const header = `${display}: ${countsStr}`;
   return output(
     command === 'count' ? header : withMessageList(header, diagnostics),
     countsStr,
@@ -296,11 +293,10 @@ Use this when diagnostics appear stale or after editing imports.`,
     return Effect.gen(function* () {
       const call = yield* ToolContext;
       const services = yield* LeanLanguageServices;
-      yield* forCallerRun(
-        services.restartFile(yield* leanFilePath(file, call)),
-      );
+      const { absolute, display } = yield* resolveToolPath(call.env, file);
+      yield* forCallerRun(services.restartFile(absolute));
       return executed(
-        `Restarted ${file}`,
+        `Restarted ${display}`,
         'Restarted Lean server for this file',
       );
     }).pipe(failsWith('Command failed'));
@@ -345,7 +341,6 @@ function executeLeanInspectTool(
   // Convert to 0-indexed for LSP
   const line0 = line - 1;
   const col0 = column - 1;
-  const location = `${file}:${line}:${column}`;
 
   // The three inspections differ only in how they render an answer that
   // carries data. Resolving the model's file against the run and failing
@@ -356,6 +351,7 @@ function executeLeanInspectTool(
     empty: { readonly message: string; readonly summary: string },
     render: (
       data: LeanInspectionReply<K>,
+      location: string,
     ) => Effect.Effect<ToolResult, ToolError>,
   ): Effect.fn.Return<
     ToolResult,
@@ -364,8 +360,10 @@ function executeLeanInspectTool(
   > {
     const call = yield* ToolContext;
     const services = yield* LeanLanguageServices;
+    const { absolute, display } = yield* resolveToolPath(call.env, file);
+    const location = `${display}:${line}:${column}`;
     const answer = yield* forCallerRun(
-      services.inspect(kind, yield* leanFilePath(file, call), line0, col0),
+      services.inspect(kind, absolute, line0, col0),
     );
     if (Result.isFailure(answer)) {
       return yield* new ToolError(
@@ -373,7 +371,7 @@ function executeLeanInspectTool(
         { summary: empty.summary },
       );
     }
-    return yield* render(answer.success);
+    return yield* render(answer.success, location);
   });
 
   // Each dispatch composes one program, run once below; a failure that
@@ -413,7 +411,7 @@ function executeLeanInspectTool(
       program = inspect(
         'hover',
         { message: 'No information', summary: 'No hover info' },
-        (hover) => {
+        (hover, location) => {
           const text = extractHoverText(hover.contents);
           return text
             ? Effect.succeed(executed(text, 'Hover info'))
@@ -441,14 +439,6 @@ Goal queries return Lean's proof-state text, or a "no goals" message when none r
   schema: LeanInspectInputSchema,
   execute: executeLeanInspectTool,
 });
-
-/** Resolve a Lean file once in the invoking project before the host program runs. */
-function leanFilePath(file: string, call: ToolContextShape) {
-  return Effect.map(
-    resolveToolPath(call.env, file),
-    ({ absolute }) => absolute,
-  );
-}
 
 /**
  * Run a port call with the scope the resources it starts stay held in: the
