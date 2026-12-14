@@ -1013,7 +1013,7 @@ export const awaitRunEnd = Effect.fn('awaitRunEnd')(function* (
   yield* log.drained;
   const end = yield* getRunRecords(runId).readRunEnd(activation);
   if (end !== null) return end;
-  const missing = `TeXRA could not confirm the outcome of run ${runId}`;
+  const missing = `The outcome of run ${runId} could not be confirmed`;
   return yield* unsaved === undefined
     ? new RunEndMissing({ message: `${missing}.` })
     : new RunEndMissing({

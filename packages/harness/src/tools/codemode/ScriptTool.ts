@@ -341,7 +341,7 @@ export const ScriptTool = defineTool({
       SURFACE,
       ...(offered.includes(AGENT_TOOL_NAME)
         ? [
-            '`await agent("Check main.tex", { system: "Review the derivation.", tools: ["read_file"] })` starts with no chat history. Custom agents default to no tools. For a plugin agent, pass `agentName` without `system` or `tools`.',
+            '`await agent("Check notes.md", { system: "Review the argument.", tools: ["read_file"] })` starts with no chat history. Custom agents default to no tools. For a plugin agent, pass `agentName` without `system` or `tools`.',
           ]
         : []),
       ...(offered.includes(AGENT_TOOL_NAME) ||
