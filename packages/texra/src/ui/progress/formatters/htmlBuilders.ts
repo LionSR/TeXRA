@@ -20,6 +20,7 @@ import { highlightSpans } from '@ui/highlighting/highlightCode';
 import type { IconName } from '@ui/wa/iconNames';
 
 // Local imports - shared utilities
+import { formatLineRange } from '@ui/copy/format';
 import { waSpinner } from '@ui/wa/spinner';
 import { renderStatusBadge } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
@@ -218,7 +219,7 @@ export function buildFileLinkSpan(
   content: unknown,
   options: { startLine?: number; className?: string } = {},
 ): TemplateResult {
-  const lineSuffix = options.startLine ? `:${options.startLine}` : '';
+  const lineSuffix = formatLineRange(options.startLine, undefined);
   const accessibleName = `Open ${filePath}${lineSuffix}`;
   const classes = {
     'file-link': true,

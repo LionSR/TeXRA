@@ -50,7 +50,7 @@ import {
 } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import type { DraftBlob } from '@shared/session/historyTurns';
-import type { RunHistoryDraft } from '@shared/session/runState';
+import { decisionRows, type RunHistoryDraft } from '@shared/session/runState';
 import type {
   ApprovalOperation,
   HookAnswer,
@@ -389,12 +389,10 @@ export const decideRequest = (
   SessionLog.use((log) =>
     log.transact((append) =>
       Effect.gen(function* () {
-        const aggregateId = runId;
-        const { requests } = yield* log.runRows(aggregateId, 'requests');
-        if (requests[requestId]?.decided !== null) return false;
-        yield* runStateAppend(append)([
-          { type: 'request.decided', aggregateId, requestId, decision },
-        ]);
+        const { requests } = yield* log.runRows(runId, 'requests');
+        const rows = decisionRows(runId, requests, requestId, decision);
+        if (rows.length === 0) return false;
+        yield* runStateAppend(append)(rows);
         return true;
       }),
     ),

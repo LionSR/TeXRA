@@ -24,10 +24,10 @@
 // Dependency-free (bare Node) so it runs without installing anything.
 
 import { readFileSync, existsSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import { blankFencedLines } from './markdownFences.mjs';
-import { walkFiles } from './walkFiles.mjs';
+import { posixRelative, walkFiles } from './walkFiles.mjs';
 
 const repoRoot = process.argv[2]
   ? resolve(process.argv[2])
@@ -118,7 +118,7 @@ const failures = [];
 for (const entry of walkFiles(proposedRoot, {
   include: (relativePath) => relativePath.endsWith('.md'),
 })) {
-  const file = relative(repoRoot, entry.absolutePath).replaceAll('\\', '/');
+  const file = posixRelative(repoRoot, entry.absolutePath);
   const text = readFileSync(entry.absolutePath, 'utf8');
 
   const value = statusValue(text);

@@ -43,7 +43,7 @@ const writeExport = Effect.fn('writeTranscript.writeExport')(function* (
   const storagePath = `executions/${runId}/${filename}`;
   const storageFs = yield* StorageFs;
   yield* storageFs.makeDirectory(`executions/${runId}`, { recursive: true });
-  yield* storageFs.writeFile(storagePath, new TextEncoder().encode(content));
+  yield* storageFs.writeFileString(storagePath, content);
   return {
     storagePath,
     absolutePath: yield* storageFs.resolve(storagePath),

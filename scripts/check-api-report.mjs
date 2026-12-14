@@ -29,6 +29,7 @@ import ts from 'typescript';
 
 import { sdkEntries } from './sdk-package-entries.mjs';
 import { compilerOptions } from './tsProject.mjs';
+import { posixRelative } from './walkFiles.mjs';
 
 const PACKAGES = ['packages/harness', 'packages/llm'];
 
@@ -487,7 +488,7 @@ function apiReports(rootDir) {
         reportLine(symbol.name, describe(types, symbol)),
       );
       const entry = subpath === '.' ? name : `${name}/${subpath.slice(2)}`;
-      const source = path.relative(rootDir, file);
+      const source = posixRelative(rootDir, file);
       return [
         [
           `config/api-reports/${report}`,
