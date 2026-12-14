@@ -7,7 +7,7 @@ import ts from 'typescript';
 import packageImportZones from '../config/package-import-zones.json' with { type: 'json' };
 import { rootDir } from './aliases.mjs';
 import { compilerOptions, moduleReference } from './tsProject.mjs';
-import { walkFiles } from './walkFiles.mjs';
+import { posixRelative, walkFiles } from './walkFiles.mjs';
 
 const layers = [
   ['logger', 'types'],
@@ -114,7 +114,7 @@ for (const from of files) {
       reference.getStart(source),
     );
     violations.push(
-      `${from.location}:${line + 1} imports ${path.relative(rootDir, destination).split(path.sep).join('/')}`,
+      `${from.location}:${line + 1} imports ${posixRelative(rootDir, destination)}`,
     );
   }
   visit(source);

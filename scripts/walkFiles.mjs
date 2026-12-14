@@ -24,10 +24,14 @@ export function walkFiles(startDir, { include } = {}) {
     .filter((entry) => entry.isFile())
     .map((entry) => {
       const absolutePath = path.join(entry.parentPath, entry.name);
-      const relativePath = path
-        .relative(startDir, absolutePath)
-        .replaceAll(path.sep, '/');
+      const relativePath = posixRelative(startDir, absolutePath);
       return { absolutePath, relativePath };
     })
     .filter(({ relativePath }) => !include || include(relativePath));
+}
+
+/** `path.relative(from, to)`, '/'-joined on every OS: the form a report, a
+ *  message or a glob compares. */
+export function posixRelative(from, to) {
+  return path.relative(from, to).replaceAll(path.sep, '/');
 }

@@ -20,10 +20,10 @@
 // Dependency-free (bare Node) so it runs without installing anything.
 
 import { existsSync, globSync, readFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 import { blankFencedLines } from './markdownFences.mjs';
-import { walkFiles } from './walkFiles.mjs';
+import { posixRelative, walkFiles } from './walkFiles.mjs';
 
 // Where this script lives: always the real checkout, even when a fixture root
 // is passed. The run vocabulary is production source, not fixture input, so it
@@ -431,10 +431,7 @@ for (const file of targets) {
         existsSync(`${absolute}.md`)
           ? `${absolute}.md`
           : absolute;
-      const repoRelative = relative(repoRoot, withMarkdown).replaceAll(
-        '\\',
-        '/',
-      );
+      const repoRelative = posixRelative(repoRoot, withMarkdown);
       if (
         repoRelative === '..' ||
         repoRelative.startsWith('../') ||
