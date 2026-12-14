@@ -62,7 +62,7 @@ const restatesItsCause = (node: unknown): boolean =>
  */
 export function toErrorMessage(err: unknown): string {
   const nodes = causeChain(err);
-  if (nodes.length === 0) return String(raisedBy(err));
+  if (nodes.length === 0) return nameOf(raisedBy(err));
   const messages = nodes
     .filter((node) => !restatesItsCause(node))
     .map((node) => (node instanceof Error ? node.message : String(node)))
@@ -86,11 +86,13 @@ export function toErrorMessage(err: unknown): string {
     .join(': ');
 }
 
-/** What a wordless error is called: its tag, its class name, or itself. */
+/** What a wordless error is called: its tag, its class name, or itself;
+ *  a thrown empty string is an `Error`. */
 function nameOf(node: unknown): string {
   if (Predicate.hasProperty(node, '_tag') && typeof node._tag === 'string')
     return node._tag;
-  return node instanceof Error ? node.name : String(node);
+  const name = node instanceof Error ? node.name : String(node);
+  return name.trim() === '' ? 'Error' : name;
 }
 
 const MAX_ERROR_LENGTH = 500;
