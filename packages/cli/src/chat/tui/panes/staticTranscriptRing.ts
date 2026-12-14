@@ -7,8 +7,6 @@
 
 import { Effect, SubscriptionRef } from 'effect';
 
-import { joinFacts } from '@texra-ai/worldline/schemas';
-import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
 import type { ScopeRunner } from '../../scopeRunner';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 
@@ -17,7 +15,6 @@ import {
   transcriptEntryLayout,
   transcriptEntryMarginBottomRows,
 } from './transcriptEntryLayout';
-import type { SessionMeta } from '../state/cliState';
 
 /** What the full header prints of the process the chat runs in. */
 export interface ChatProcessFacts {
@@ -94,15 +91,6 @@ interface RingTail {
   readonly trimmed: boolean;
 }
 
-/** The header facts of a child run scrollback, read from the session view. */
-export interface ChildHeader {
-  readonly label: string;
-  readonly modelLabel: string | null;
-  /** What the run is called on screen (`runNoun`). */
-  readonly noun: string;
-  readonly parentLabel: string;
-}
-
 /**
  * What the scrollback paints: the run's rows joined with this
  * TUI's notices, its final prefix, and the facts the session header names.
@@ -113,29 +101,9 @@ export interface StaticScrollbackSource {
   /** Whether the run is working: a user prompt still waiting for its live
    *  continuation stays out of the scrollback while it is. */
   readonly working: boolean;
-  /** A child agent whose model the session view has not applied yet: the header
-   *  waits. Only an agent identity carries a model (the session view's `run.config`
-   *  rule), so a process or workflow child paints at once. */
-  readonly waitingForChildIdentity: boolean;
-  /** The child header; undefined paints the session (root) header. */
-  readonly child: ChildHeader | undefined;
-}
-
-function sessionHeaderIdentityLine(
-  meta: SessionMeta,
-  child?: ChildHeader,
-): string {
-  if (child) {
-    // A child the view gives no model (a process) names none: the
-    // session's model is another run's.
-    return joinFacts([
-      `${child.noun}: ${child.label}`,
-      `parent: ${child.parentLabel}`,
-      child.modelLabel !== null && `model: ${child.modelLabel}`,
-    ]);
-  }
-  const model = meta.model ? modelSelectionLabel(meta.model) : '-';
-  return joinFacts([`agent: ${meta.chat.label || 'chat'}`, `model: ${model}`]);
+  /** The header's identity line (the run, its parent and model); undefined
+   *  while a child agent's model is not applied yet, and the header waits. */
+  readonly identityLine: string | undefined;
 }
 
 const FULL_SESSION_HEADER_ROWS = 4;
@@ -441,7 +409,6 @@ function retainedStaticTranscriptTail(
 function ensureStaticSessionHeader({
   items,
   maxRows,
-  meta,
   processFacts,
   source,
   totals: current,
@@ -449,7 +416,6 @@ function ensureStaticSessionHeader({
 }: {
   readonly items: readonly StaticTranscriptItem[];
   readonly maxRows?: number;
-  readonly meta: SessionMeta;
   readonly processFacts: ChatProcessFacts;
   readonly source: StaticScrollbackSource;
   readonly totals: StaticTranscriptTotals;
@@ -460,14 +426,15 @@ function ensureStaticSessionHeader({
   readonly inserted: boolean;
 } {
   const unchanged = { items, totals: current, inserted: false };
-  if (items[0]?.kind === 'header' || source.waitingForChildIdentity) {
+  const { identityLine } = source;
+  if (items[0]?.kind === 'header' || identityLine === undefined) {
     return unchanged;
   }
   const compact = maxRows !== undefined && maxRows < FULL_SESSION_HEADER_ROWS;
   const header: StaticTranscriptItem = {
     kind: 'header',
     compact,
-    identityLine: sessionHeaderIdentityLine(meta, source.child),
+    identityLine,
     processFacts,
   };
   const firstItem = items[0];
@@ -553,7 +520,6 @@ export function chatScrollback(
 
 interface ScrollbackInput {
   readonly maxRows?: number;
-  readonly meta: SessionMeta;
   readonly processFacts: ChatProcessFacts;
   readonly ownerKey: string;
   readonly source: StaticScrollbackSource;
@@ -562,9 +528,9 @@ interface ScrollbackInput {
 
 /** The retained tail built from the source's start, under `origin`. */
 function buildScrollback(origin: number, input: ScrollbackInput): Scrollback {
-  const { maxRows, meta, ownerKey, processFacts, source, width } = input;
+  const { maxRows, ownerKey, processFacts, source, width } = input;
   const built = { origin, ownerKey, layoutWidth: width };
-  if (source.waitingForChildIdentity) {
+  if (source.identityLine === undefined) {
     return {
       ...built,
       items: [],
@@ -576,7 +542,6 @@ function buildScrollback(origin: number, input: ScrollbackInput): Scrollback {
   const header = ensureStaticSessionHeader({
     items: [],
     maxRows,
-    meta,
     processFacts,
     source,
     totals: EMPTY_TOTALS,
@@ -620,7 +585,7 @@ export function advanceScrollback(
   current: Scrollback,
   input: ScrollbackInput,
 ): Scrollback {
-  const { maxRows, meta, ownerKey, processFacts, source, width } = input;
+  const { maxRows, ownerKey, processFacts, source, width } = input;
   if (current.ownerKey === undefined) {
     return buildScrollback(current.origin, input);
   }
@@ -632,7 +597,7 @@ export function advanceScrollback(
     return buildScrollback(current.origin + 1, input);
   }
   const hasHeader = current.items[0]?.kind === 'header';
-  if (!hasHeader && source.waitingForChildIdentity) return current;
+  if (!hasHeader && source.identityLine === undefined) return current;
 
   let origin = current.origin;
   let items = current.items;
@@ -651,7 +616,6 @@ export function advanceScrollback(
   const header = ensureStaticSessionHeader({
     items,
     maxRows,
-    meta,
     processFacts,
     source,
     totals,
