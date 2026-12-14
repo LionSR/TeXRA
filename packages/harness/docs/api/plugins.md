@@ -1534,8 +1534,8 @@ interface ProcessReport {
    *  (`message`: an SDK's error result, reported without throwing) ends a
    *  run with no exit of its own failed with it, still delivered. */
   readonly report: ChildRunDelivery;
-  /** How a command exited, recorded as the run's `process.exit` row: a
-   *  code other than 0 ends the run failed, its report still delivered. */
+  /** How a command exited, recorded on the run's `run.end`: a code other
+   *  than 0 ends the run failed, its report still delivered. */
   readonly exit?: ProcessExit;
 }
 ```
