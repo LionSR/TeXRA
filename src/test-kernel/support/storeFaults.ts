@@ -55,7 +55,7 @@ import {
   Interactions,
 } from '@agent/runtime/HostInteractions';
 import { rootRun, type SessionServices } from '@agent/runtime/rootLaunch';
-import { SCRIPT_RETURNED_HEADING } from '@shared/transcript/scriptCall';
+import { deliveredResults } from '@shared/transcript/scriptCall';
 import {
   VALIDATION_FLAG,
   VALIDATION_FLAG_CONTENT,
@@ -66,6 +66,7 @@ import { SessionRoots } from '@platform/rootedFs';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import {
   AgentConfigSchema,
+  ModelMessagePayloadSchema,
   type RunId,
   type SessionRowDraft,
 } from '@shared/schemas';
@@ -360,35 +361,15 @@ export const storedRows = (storage: string): StoredRow[] =>
     return Schema.decodeUnknownSync(StoredRowsSchema)(rows);
   });
 
-const DeliveredScriptsSchema = Schema.fromJsonString(
-  Schema.Struct({
-    payload: Schema.Struct({
-      closes: Schema.optional(
-        Schema.Array(Schema.Struct({ callOrdinal: Schema.Int })),
-      ),
-      messages: Schema.Array(
-        Schema.Struct({
-          results: Schema.optional(
-            Schema.Array(
-              Schema.Struct({
-                callOrdinal: Schema.Int,
-                content: Schema.Array(
-                  Schema.Struct({ text: Schema.optional(Schema.String) }),
-                ),
-              }),
-            ),
-          ),
-        }),
-      ),
-    }),
-  }),
+const DeliveryRowSchema = Schema.fromJsonString(
+  Schema.Struct({ payload: ModelMessagePayloadSchema }),
 );
 
 /**
  * What each `script` call a model made in `run` returned, in order: the
- * JSON after the script's heading in the text its delivery gave the model,
- * which is the call's only result. A text long enough to sit in the blob
- * table is not read here.
+ * value its delivery says it returned (`deliveredResults`), which is the
+ * call's only result. A delivery whose text sits in the blob table is not
+ * read here.
  */
 export const scriptReturns = (
   rows: readonly StoredRow[],
@@ -401,22 +382,11 @@ export const scriptReturns = (
       !row.data.includes('"closes"')
     )
       return [];
-    const { closes = [], messages } = Schema.decodeUnknownSync(
-      DeliveredScriptsSchema,
-    )(row.data).payload;
-    return closes.map(({ callOrdinal }) => {
-      const delivered = messages[0]?.results?.find(
-        (result) => result.callOrdinal === callOrdinal,
-      );
-      const text = delivered?.content[0]?.text ?? '';
-      const returned = text
-        .slice(
-          text.indexOf(SCRIPT_RETURNED_HEADING) +
-            SCRIPT_RETURNED_HEADING.length,
-        )
-        .split('\n\nLog (')[0];
-      return JSON.parse(returned ?? '');
-    });
+    const { payload } = Schema.decodeUnknownSync(DeliveryRowSchema)(row.data);
+    if (payload.kind !== 'append') return [];
+    return deliveredResults(payload).map(({ result }) =>
+      result.status === 'executed' ? result.value : undefined,
+    );
   });
 
 /** A suite's timeout for real runs on a contended machine: the kernel's

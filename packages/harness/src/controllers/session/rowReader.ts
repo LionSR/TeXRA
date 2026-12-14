@@ -15,7 +15,6 @@ import { withLogChannel } from '@logger/effectLog';
 import {
   RunIdSchema,
   TOOL_CALL_STATUS,
-  deliveredResults,
   responseCalls,
   toJsonValue,
   type DisplayRow,
@@ -23,6 +22,7 @@ import {
   type ToolCard,
 } from '@shared/schemas';
 import { parseCallArguments } from '@agent/runtime/run/tools';
+import { deliveredResults } from '@shared/transcript/scriptCall';
 import type { StoredBlobs } from '@shared/session/database';
 import { turnReasoning, turnText } from '@shared/session/runFacts';
 import type { FactKinds } from '@tools/plugins';
@@ -321,16 +321,19 @@ export function callCard(
   }
   const closed =
     row.type === 'model.message' && row.payload.kind === 'append'
-      ? deliveredResults(row.payload).map(({ logId, result }): DisplayRow => ({
-          ...envelope,
-          type: 'tool.end',
-          logId,
-          status:
-            result.status === 'error'
-              ? TOOL_CALL_STATUS.FAILED
-              : TOOL_CALL_STATUS.COMPLETED,
-          result,
-        }))
+      ? deliveredResults(row.payload).map(
+          ({ logId, result, skipped }): DisplayRow => ({
+            ...envelope,
+            type: 'tool.end',
+            logId,
+            status:
+              result.status === 'error'
+                ? TOOL_CALL_STATUS.FAILED
+                : TOOL_CALL_STATUS.COMPLETED,
+            result,
+            ...(skipped ? { skipped } : {}),
+          }),
+        )
       : [];
   const opened = issuedCalls(row).flatMap(
     ({ logId, toolName, input, section }): DisplayRow[] => {

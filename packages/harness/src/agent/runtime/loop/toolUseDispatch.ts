@@ -862,9 +862,12 @@ const deliver = Effect.fn('toolUse.deliver')(function* (dispatch: Dispatch) {
   const delivered = yield* cell.append([
     appendRow(runId, [{ role: 'tool', results }], {
       sourceResponse: responseId,
-      closes: latestPending.calls.flatMap(({ callId, logId }, callOrdinal) =>
-        dispatch.held.has(callId) ? [{ callOrdinal, logId }] : [],
-      ),
+      closes: latestPending.calls.flatMap(({ callId, logId }, callOrdinal) => {
+        const held = dispatch.held.get(callId);
+        return held === undefined
+          ? []
+          : [{ callOrdinal, logId, ...(held.skipped && { skipped: true }) }];
+      }),
       blobs: held.flatMap(({ blobs }) => blobs),
     }),
   ]);

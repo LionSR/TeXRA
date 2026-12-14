@@ -479,9 +479,10 @@ commit only once every call of the response has settled, as one tool group bound
 to the response (`agent/runtime/loop/toolUseDispatch.ts#'toolUse.deliver'`). A
 model's `script` call commits no `tool.result`: its output is the text the
 delivery gives the model, which no other row restates, so the delivery names
-the call's card in `closes`, a display read shows it as that card's
-`tool.end` (`shared/schemas/runHistoryEvent.ts#deliveredResults`), and the
-fold takes it as the call's result
+the call's card in `closes` (and whether it was skipped), a display read
+shows it as that card's `tool.end`, with the value the text says the script
+returned (`shared/transcript/scriptCall.ts#deliveredResults`), and the fold
+takes it as the call's result
 (`shared/session/turnRowHandlers.ts#unreportedCall`). The result waits in
 memory until the delivery, so a process that exits between the two leaves
 the call started, and the resume settles it as outcome unknown (section 9).
