@@ -1361,38 +1361,6 @@ interface PerKeyLanes<Key> {
 }
 ```
 
-## PlatformSecrets
-
-Provider for secure secret storage (API keys, tokens).
-
-Every member is an `Effect`, so a caller inside a program gets
-the failure typed as {@link SecretsFailed} instead of `unknown`, and a
-credential read is interruptible like the program around it.
-{@link PlatformSecrets.set} and {@link PlatformSecrets.delete}
-carry one extra rule: a credential
-commit survives cancellation. The uninterruptible region is the commit
-itself and nothing before it — for the file-backed store it begins once
-the write lane has been entered, inside `FileSecrets`, so a write still
-queued behind another one can be cancelled. Everything that
-prepares a write — the lane wait, opening the store — stays interruptible, because interruption there means
-nothing was written. A post-commit step cannot run as a step after the
-write: a commit the store landed still exits as interrupted when its caller
-was cancelled during it, so the step would be skipped over a credential
-that is now on disk. The host stores therefore own the post-commit facts
-themselves, in an `Effect.ensuring` finalizer that runs on every exit: the
-file store tells the `credentialChanged` app signal its layer hands it
-(`Secrets.announcing`). A writer does not by hand.
-
-```ts
-interface PlatformSecrets extends CredentialStore {
-  /**
-   * List persisted secret names without exposing their values.
-   * Used only by credential-audit surfaces.
-   */
-  listStoredKeys(): Effect.Effect<readonly string[], SecretsFailed>;
-}
-```
-
 ## Plugin
 
 One plugin: what it contributes to a run. How an app shows it (a
@@ -1864,7 +1832,7 @@ degradation defect in a different costume, so `open` and `load` keep
 them in their error channel beside it.
 
 `reason` says why the run's stored rows cannot be used, the one thing a
-reader asks of a rejection ({@link unusableRowsReason}); a refused write that
+reader asks of a rejection ({@link unusableRows}); a refused write that
 says nothing about the stored rows has none, and its `detail` words it.
 From where each comes:
 - no reason: from `RunCell.append`. Either the session's log refused a
@@ -1944,7 +1912,7 @@ const scopedOkClient: Effect<With<HttpClientError, Scope>, never, HttpClient>
 The process's secret store as an Effect service, provided once by the composition root through
 `processLayer`. The shape is the port itself: a program that reads
 or writes a credential yields the store's own Effect and matches
-{@link SecretsFailed}.
+`SecretsFailed`.
 
 Both layers also serve the store's `SubscriptionAccounts`, built with it:
 a program that reads a subscription session reads it from the store in
@@ -1953,8 +1921,20 @@ force, and a layer that provides another store provides its accounts.
 `layer` takes a store built before the runtime (an embedder's, a test's):
 the service is that value, not a thunk resolved per member call.
 
+A host's store carries one rule beyond the port: a `set` or `delete`
+commit survives cancellation. The uninterruptible region is the commit
+itself and nothing before it — for the file-backed store it begins once
+the write lane has been entered, inside `FileSecrets`, so a write still
+queued behind another one can be cancelled. A post-commit step cannot run
+as a step after the write: a commit the store landed still exits as
+interrupted when its caller was cancelled during it. The host stores
+therefore own the post-commit facts themselves, in an `Effect.ensuring`
+finalizer that runs on every exit: the file store tells the
+`credentialChanged` app signal its layer hands it (`Secrets.announcing`).
+A writer does not by hand.
+
 ```ts
-class Secrets extends Context.Service<Secrets, PlatformSecrets>()(
+class Secrets extends Context.Service<Secrets, CredentialStore>()(
   '@texra-ai/worldline/platform/Secrets',
 )
 ```

@@ -114,6 +114,11 @@ export const ICON_NAMES = Object.freeze([
   'window-maximize',
   'wrench',
   'xmark',
+  // A model maker's mark, from Font Awesome's brands set.
+  'brand-claude',
+  'brand-google',
+  'brand-meta',
+  'brand-openai',
 ] as const);
 
 /** An icon the UI toolkit can draw. */

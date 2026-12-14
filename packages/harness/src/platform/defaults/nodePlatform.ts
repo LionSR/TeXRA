@@ -6,7 +6,7 @@ import { Effect } from 'effect';
 
 // Local imports - types
 import { SecretsFailed } from '@texra-ai/llm';
-import type { PlatformSecrets } from '@platform/secrets';
+import type { CredentialStore } from '@texra-ai/llm';
 
 // Local imports - platform defaults
 import { MemoryConfigProvider } from '@platform/defaults/memoryConfigProvider';
@@ -53,7 +53,7 @@ const unpersisted = (operation: 'set' | 'delete', key: string) =>
   );
 
 /** Holds nothing; an API key comes from its env var via `resolveCredential`. */
-const unpersistedSecrets: PlatformSecrets = {
+const unpersistedSecrets: CredentialStore = {
   get: () => Effect.undefined,
   set: (key) => unpersisted('set', key),
   delete: (key) => unpersisted('delete', key),

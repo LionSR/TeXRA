@@ -50,11 +50,13 @@ export interface SettingsHostBindings {
    *  `openDirectory` does. */
   openDirectory(directory: string): HostEffect;
   /** Run one subscription's sign-in (`SubscriptionProvider.signIn`) over
-   *  this host's prompts and answer the account. The body tells the user how
-   *  it ended; a user who backs out of a prompt fails with `Cancelled`,
+   *  this host's prompts and answer the account: a sign-in again to
+   *  `account` when given, else an added account. The body tells the user
+   *  how it ended; a user who backs out of a prompt fails with `Cancelled`,
    *  which the body leaves unsaid. */
   signInSubscription(
     providerId: SubscriptionProviderId,
+    account?: string,
   ): HostEffect<SubscriptionAccount>;
   /** Run a command in a terminal the user sees and can type into. */
   runInTerminal(name: string, command: string): HostEffect;

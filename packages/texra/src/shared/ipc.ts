@@ -47,9 +47,11 @@ export const SETTINGS_VIEW_COMMANDS = Object.freeze({
   // Plugin page actions: install, enable, disable, update, remove an installed
   // plugin, and open the MCP config file
   PLUGIN_ACTION: 'pluginAction',
-  // Subscription sign-in commands, provider-keyed in their payload.
+  // Subscription account commands, provider-keyed in their payload.
   SIGN_IN_SUBSCRIPTION: 'signInSubscription',
   SIGN_OUT_SUBSCRIPTION: 'signOutSubscription',
+  USE_SUBSCRIPTION_ACCOUNT: 'useSubscriptionAccount',
+  REMOVE_SUBSCRIPTION_ACCOUNT: 'removeSubscriptionAccount',
   SET_SUBSCRIPTION_PREFERENCE: 'setSubscriptionPreference',
   GET_SUBSCRIPTION_USAGE: 'getSubscriptionUsage',
   // LaTeX settings commands

@@ -91,11 +91,15 @@ export function createDesktopSettingsIpc(
         ),
       );
 
-    const signInSubscription = (providerId: SubscriptionProviderId) => {
+    const signInSubscription = (
+      providerId: SubscriptionProviderId,
+      account?: string,
+    ) => {
       const provider = subscriptionProvider(providerId);
       const { label } = SUBSCRIPTION_AUTH_COPY[providerId];
       return provider.signIn({
         stores: options.roots,
+        account,
         present: {
           presentDeviceCode: (prompt) =>
             reportPresentation(

@@ -31,6 +31,7 @@ const host = FakeHost.layer({
   files: {
     '/workspace/large.txt': LARGE,
     '/workspace/small.txt': SMALL,
+    '/workspace/server.key': '-----BEGIN PRIVATE KEY-----\nabc\n',
   },
 });
 
@@ -67,6 +68,15 @@ layer(SessionGraph.hosted)('read_file line ranges', (it) => {
           expect(result.summary).toBe('Read lines 2-2001 of large.txt');
           expect(outputOf(result)).toContain('...(truncated, 499 more lines)');
         }),
+    );
+
+    it.effect('reads a text file under an office extension as text', () =>
+      Effect.gen(function* () {
+        const result = yield* callRead({ path: 'server.key' });
+
+        expect(result).not.toHaveProperty('files');
+        expect(outputOf(result)).toContain('BEGIN PRIVATE KEY');
+      }),
     );
   });
 });

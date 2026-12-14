@@ -1,3 +1,6 @@
+// Node imports
+import { hash } from 'node:crypto';
+
 // Third-party imports
 import { it } from '@effect/vitest';
 import { Deferred, Effect, Fiber, Logger } from 'effect';
@@ -22,26 +25,49 @@ import type { HttpClient } from 'effect/http';
 const NOW = 0;
 const FIVE_MIN = 5 * 60 * 1000;
 
-/** The secret store the ChatGPT coordinator binds; it reads one key. */
+/** The subject and workspace every grant below names, and the key its
+ *  account is stored under. */
+const SUBJECT = 'user-1';
+const WORKSPACE = 'acct-0';
+const ACCOUNT = hash('sha256', `${SUBJECT} ${WORKSPACE}`, 'hex').slice(0, 16);
+const RECORD = `auth.chatgpt.account.${ACCOUNT}`;
+const ACTIVE = 'auth.chatgpt.active';
+
+/** An unsigned ID token for `claims`; the coordinator reads, and the device
+ *  sign-in never verifies, its claims. */
+const idToken = (claims: Record<string, unknown>) =>
+  ['{"alg":"none"}', JSON.stringify(claims), '']
+    .map((part) => Buffer.from(part).toString('base64url'))
+    .join('.');
+
+/** The secret store the ChatGPT coordinator binds, holding `initial` as the
+ *  active account's session. */
 function memoryStorage(initial?: ChatgptSession): CredentialStore & {
-  peek: () => ChatgptSession | undefined;
+  peek: () => unknown;
 } {
-  let value = initial ? JSON.stringify(initial) : undefined;
+  const values = new Map<string, string>(
+    initial
+      ? [
+          [RECORD, JSON.stringify(initial)],
+          [ACTIVE, ACCOUNT],
+        ]
+      : [],
+  );
   return {
-    get: () => Effect.sync(() => value),
-    set: (_name, v) =>
+    get: (name) => Effect.sync(() => values.get(name)),
+    set: (name, v) =>
       Effect.sync(() => {
-        value = v;
+        values.set(name, v);
       }),
-    delete: () =>
+    delete: (name) =>
       Effect.sync(() => {
-        value = undefined;
+        values.delete(name);
       }),
-    peek: () =>
-      value
-        ? // cast: `set` stores only what this store was handed, a ChatgptSession.
-          (JSON.parse(value) as ChatgptSession)
-        : undefined,
+    listStoredKeys: () => Effect.sync(() => [...values.keys()]),
+    peek: () => {
+      const value = values.get(RECORD);
+      return value === undefined ? undefined : JSON.parse(value);
+    },
   };
 }
 
@@ -66,6 +92,11 @@ function tokenResponse(
   return {
     access_token: 'access-1',
     refresh_token: 'refresh-1',
+    id_token: idToken({
+      sub: SUBJECT,
+      chatgpt_account_id: WORKSPACE,
+      email: 'user@example.com',
+    }),
     expires_in: 3600,
     ...overrides,
   };
@@ -188,11 +219,11 @@ describe('ChatGPT session coordinator', () => {
 
       // Two calls sent access-0 and both got a 401, one after the other:
       // the second finds the token already replaced and leaves it.
-      yield* withHttp(coordinator.refreshRejected('access-0'));
-      yield* withHttp(coordinator.refreshRejected('access-0'));
+      yield* withHttp(coordinator.refreshRejected(ACCOUNT, 'access-0'));
+      yield* withHttp(coordinator.refreshRejected(ACCOUNT, 'access-0'));
 
       expect(refreshTokens).toHaveBeenCalledOnce();
-      expect(storage.peek()?.accessToken).toBe('access-1');
+      expect(storage.peek()).toMatchObject({ accessToken: 'access-1' });
     }),
   );
 
@@ -205,14 +236,18 @@ describe('ChatGPT session coordinator', () => {
       const token = yield* forkNow(freshToken(coordinator));
       yield* refreshStarted;
 
-      // The sign-out waits for the exchange in flight, then deletes what it
-      // stored.
-      const signedOut = yield* forkNow(coordinator.signOut());
+      // The sign-out waits for the exchange in flight, then drops the tokens
+      // it stored, keeping the account to sign in to again.
+      const signedOut = yield* forkNow(coordinator.signOut(ACCOUNT));
       pending.resolve(jsonResponse(tokenResponse()));
 
       expect(yield* Fiber.join(token)).toBe('access-1');
       yield* Fiber.join(signedOut);
-      expect(storage.peek()).toBeUndefined();
+      expect(storage.peek()).toEqual({
+        signedOut: true,
+        accountId: WORKSPACE,
+        email: 'user@example.com',
+      });
     }),
   );
 
@@ -248,7 +283,7 @@ describe('ChatGPT session coordinator', () => {
           kind: 'fatal',
           needsReauth: true,
         });
-        expect(storage.peek()?.accessToken).toBe('access-new');
+        expect(storage.peek()).toMatchObject({ accessToken: 'access-new' });
       }),
   );
 
@@ -267,7 +302,7 @@ describe('ChatGPT session coordinator', () => {
         // lock: it exchanged the same refresh token first and stored what it
         // got, which is why the exchange in flight is refused.
         yield* storage.set(
-          'unused',
+          RECORD,
           JSON.stringify(
             session({
               accessToken: 'access-other',
@@ -278,7 +313,7 @@ describe('ChatGPT session coordinator', () => {
         pending.resolve(revoked());
 
         expect(yield* Fiber.join(token)).toBe('access-other');
-        expect(storage.peek()?.refreshToken).toBe('refresh-other');
+        expect(storage.peek()).toMatchObject({ refreshToken: 'refresh-other' });
       }),
   );
 
@@ -291,7 +326,7 @@ describe('ChatGPT session coordinator', () => {
           jsonResponse(tokenResponse({ refresh_token: undefined }));
         const coordinator = yield* makeCoordinator(storage, { refreshTokens });
         yield* withHttp(freshToken(coordinator));
-        expect(storage.peek()?.refreshToken).toBe('refresh-0');
+        expect(storage.peek()).toMatchObject({ refreshToken: 'refresh-0' });
       }),
   );
 
@@ -306,7 +341,7 @@ describe('ChatGPT session coordinator', () => {
       expect(error).toMatchObject({
         kind: 'transient',
       });
-      expect(storage.peek()?.refreshToken).toBe('refresh-0');
+      expect(storage.peek()).toMatchObject({ refreshToken: 'refresh-0' });
     }),
   );
 
@@ -318,21 +353,103 @@ describe('ChatGPT session coordinator', () => {
         const captured = Logger.make(({ logLevel, message }) => {
           if (logLevel === 'Warn') warnings.push(String(message));
         });
-        let value: string | undefined = '{not json';
-        const storage: CredentialStore = {
-          get: () => Effect.sync(() => value),
-          set: () => Effect.void,
-          delete: () =>
-            Effect.sync(() => {
-              value = undefined;
-            }),
-        };
+        const storage = memoryStorage();
+        yield* storage.set(RECORD, '{not json');
         const coordinator = yield* makeCoordinator(storage);
-        yield* withHttp(coordinator.signOut()).pipe(
+        yield* withHttp(coordinator.signOut(ACCOUNT)).pipe(
           Effect.provide(Logger.layer([captured])),
         );
-        expect(value).toBeUndefined();
+        expect(storage.peek()).toBeUndefined();
         expect(warnings.join('\n')).toMatch(/not ended/);
       }),
   );
+
+  describe('several accounts', () => {
+    /** A second account, `k2`, signed in beside the first. */
+    const withSecond = (storage: CredentialStore) =>
+      storage.set(
+        'auth.chatgpt.account.k2',
+        JSON.stringify(
+          session({
+            accessToken: 'access-k2',
+            refreshToken: 'refresh-k2',
+            email: 'other@example.com',
+          }),
+        ),
+      );
+
+    it.effect('moves new reads to a switched account, not pinned ones', () =>
+      Effect.gen(function* () {
+        const storage = memoryStorage(session());
+        yield* withSecond(storage);
+        const coordinator = yield* makeCoordinator(storage);
+
+        yield* coordinator.switchTo('k2');
+
+        expect(yield* withHttp(freshToken(coordinator))).toBe('access-k2');
+        const pinned = yield* withHttp(coordinator.getFreshSession(ACCOUNT));
+        expect(pinned.accessToken).toBe('access-0');
+      }),
+    );
+
+    it.effect(
+      'keeps a rejected account in use rather than billing another',
+      () =>
+        Effect.gen(function* () {
+          const storage = memoryStorage(expiredSession());
+          yield* withSecond(storage);
+          const coordinator = yield* makeCoordinator(storage, {
+            refreshTokens: async () => revoked(),
+          });
+
+          yield* Effect.flip(withHttp(freshToken(coordinator)));
+
+          const status = yield* coordinator.getStatus();
+          expect(status.active).toMatchObject({
+            key: ACCOUNT,
+            signedIn: false,
+          });
+          expect(
+            yield* Effect.flip(withHttp(freshToken(coordinator))),
+          ).toMatchObject({ kind: 'expired' });
+        }),
+    );
+
+    it.effect('hands over to another signed-in account at sign-out', () =>
+      Effect.gen(function* () {
+        const storage = memoryStorage(session());
+        yield* withSecond(storage);
+        const coordinator = yield* makeCoordinator(storage);
+
+        yield* withHttp(coordinator.signOut(ACCOUNT));
+
+        const status = yield* coordinator.getStatus();
+        expect(status.active?.key).toBe('k2');
+        expect(status.accounts).toEqual([
+          expect.objectContaining({ key: 'k2', signedIn: true }),
+          expect.objectContaining({ key: ACCOUNT, signedIn: false }),
+        ]);
+      }),
+    );
+
+    it.effect(
+      'stores nothing when a sign-in again lands on another account',
+      () =>
+        Effect.gen(function* () {
+          const storage = memoryStorage();
+          yield* withSecond(storage);
+          const coordinator = yield* makeCoordinator(storage);
+
+          const failure = yield* Effect.flip(
+            withHttp(
+              coordinator.signInWithDeviceCode?.(() => Effect.void, 'k2') ??
+                Effect.die('The coordinator has no device-code sign-in.'),
+            ),
+          );
+
+          expect(failure).toMatchObject({ kind: 'config' });
+          expect(storage.peek()).toBeUndefined();
+        }),
+    );
+  });
 });

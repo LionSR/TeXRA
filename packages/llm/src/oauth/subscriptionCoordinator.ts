@@ -48,11 +48,6 @@ export interface SubscriptionAuthorizeRequest {
   redirectUri: string;
   /** The client this attempt authorizes as. */
   clientId: string;
-  /**
-   * The attempt registers a new client for the user: the callback names the
-   * client the provider issued, and the grant and the session use that one.
-   */
-  registering: boolean;
 }
 
 /** What a loopback callback delivered: the code, and any client it named. */
@@ -61,12 +56,28 @@ export interface SubscriptionCallback {
   readonly clientId: string | undefined;
 }
 
-/** Whether a session is stored, and the account it names. */
-export interface SubscriptionSessionStatus {
-  signedIn: boolean;
-  email?: string;
-  accountId?: string;
+/** One account a subscription holds on this machine. */
+export interface SubscriptionAccountStatus {
+  /** What `switchTo`, `signOut` and a pinned session read name it by. */
+  readonly key: string;
+  readonly email?: string | undefined;
+  readonly accountId?: string | undefined;
+  /** False once it was signed out, or the provider ended its session: it
+   *  needs a sign-in, which `signIn…(…, key)` does through its own client. */
+  readonly signedIn: boolean;
 }
+
+/** The accounts a subscription holds, and the one new work uses. */
+export interface SubscriptionSessionStatus {
+  readonly accounts: readonly SubscriptionAccountStatus[];
+  /** One of `accounts`; absent when none is chosen. */
+  readonly active?: SubscriptionAccountStatus | undefined;
+}
+
+/** A session read for use, with the key of the account it belongs to. */
+export type SubscriptionAccountSession<S extends SubscriptionSession> = S & {
+  readonly account: string;
+};
 
 /**
  * How reading, refreshing or storing a session fails: the account's own
@@ -75,41 +86,60 @@ export interface SubscriptionSessionStatus {
 export type SubscriptionFailure = SubscriptionOAuthError | SecretsFailed;
 
 /**
- * One provider's subscription session over the caller's secret store:
- * reading it, keeping it fresh, signing in and out. The account runs the
- * provider's sign-in protocol itself; the caller supplies only the
- * presentation. Every program fails with a {@link SubscriptionFailure}; a
- * sign-in also with its transport's own failures.
+ * One provider's subscription accounts over the caller's secret store: the
+ * accounts signed in on this machine, the active one new work uses, and
+ * each one's session kept fresh. The coordinator runs the provider's
+ * sign-in protocol itself; the caller supplies only the presentation. Every
+ * program fails with a {@link SubscriptionFailure}; a sign-in also with its
+ * transport's own failures.
  */
 export interface SubscriptionCoordinator<S extends SubscriptionSession> {
-  /** Signed-in status of the stored session. */
+  /** The accounts stored, and the active one. An account whose record
+   *  cannot be read is listed as needing a sign-in, with a warning. */
   getStatus(): Effect.Effect<SubscriptionSessionStatus, SubscriptionFailure>;
-  /** The stored session, refreshed when it expires soon. */
-  getFreshSession(): Effect.Effect<
-    S,
+  /** `account`'s session, or the active account's when omitted, refreshed
+   *  when it expires soon. Fails `expired` when there is none, or when the
+   *  provider ended it. */
+  getFreshSession(
+    account?: string,
+  ): Effect.Effect<
+    SubscriptionAccountSession<S>,
     SubscriptionFailure,
     HttpClient.HttpClient
   >;
-  /** Refresh now, while the stored session still holds `accessToken`: the
-   *  provider rejected it before its expiry. */
+  /** Refresh `account` now, while its session still holds `accessToken`:
+   *  the provider rejected it before its expiry. */
   refreshRejected(
+    account: string,
     accessToken: string,
   ): Effect.Effect<void, SubscriptionFailure, HttpClient.HttpClient>;
-  /** End the stored session at the provider, then forget it either way; a
-   *  provider that could not confirm the end fails after the local sign-out. */
-  signOut(): Effect.Effect<void, SubscriptionFailure, HttpClient.HttpClient>;
+  /** Make `account` the active one; it must be signed in. */
+  switchTo(account: string): Effect.Effect<void, SubscriptionFailure>;
+  /** End `account`'s session at the provider, then drop its tokens either
+   *  way, keeping the account listed as signed out with the client it
+   *  registered; a provider that could not confirm the end fails after the
+   *  local sign-out. When it was the active account, the first other account
+   *  still signed in becomes active. */
+  signOut(
+    account: string,
+  ): Effect.Effect<void, SubscriptionFailure, HttpClient.HttpClient>;
+  /** Forget a signed-out `account`, and the client it registered. */
+  remove(account: string): Effect.Effect<void, SubscriptionFailure>;
   /**
    * Sign in through a browser: bind the provider's loopback callback, show
    * the consent URL with `openBrowser`, and store the session the callback's
-   * code grants. A callback that cannot be bound fails with
+   * code grants as the active account. With `account`, sign in again to that
+   * stored account, through the client it registered; a grant for another
+   * account is rejected. A callback that cannot be bound fails with
    * {@link LoopbackTransportUnavailableError} before anything is asked of
    * the user, and `openBrowser`'s own failure is the sign-in's; a callback
    * that brings no code is {@link LoopbackSignInFailed}.
    */
   readonly signInWithBrowser: <E>(
     openBrowser: (url: string) => Effect.Effect<void, E>,
+    account?: string,
   ) => Effect.Effect<
-    S,
+    SubscriptionAccountSession<S>,
     | E
     | LoopbackTransportUnavailableError
     | LoopbackSignInFailed
@@ -118,18 +148,32 @@ export interface SubscriptionCoordinator<S extends SubscriptionSession> {
   >;
   /**
    * Sign in with a one-time device code (RFC 8628): `onPrompt` shows the
-   * code, and the session is stored once the user approves. Absent where
-   * the provider has no device-code sign-in.
+   * code, and the session is stored as the active account once the user
+   * approves; with `account`, only a grant for that stored account is.
+   * Absent where the provider has no device-code sign-in.
    */
   readonly signInWithDeviceCode?: (
     onPrompt: SubscriptionDeviceCodeHandler,
-  ) => Effect.Effect<S, SubscriptionFailure, HttpClient.HttpClient>;
+    account?: string,
+  ) => Effect.Effect<
+    SubscriptionAccountSession<S>,
+    SubscriptionFailure,
+    HttpClient.HttpClient
+  >;
 }
 
 /** Provider-specific policy: every magic URL/claim out of the machine. */
 export interface SubscriptionOAuthPolicy<S extends SubscriptionSession> {
-  /** The credential-store key that holds this provider's session. */
+  /** The prefix of this provider's credential-store keys: each account's
+   *  session is `<secretKey>.account.<key>`, the active account's key is
+   *  `<secretKey>.active`. */
   readonly secretKey: string;
+  /**
+   * The account a grant signed in to, as text no other account gives: the
+   * person, and the workspace where the provider has several. Undefined:
+   * the grant does not say, and the sign-in fails.
+   */
+  readonly accountOf: (tokens: SubscriptionTokenResponse) => string | undefined;
   /** The persisted session bundle's schema. */
   readonly sessionSchema: Schema.Codec<S, unknown>;
   /** Form token endpoint the token grants go to. */
@@ -158,28 +202,23 @@ export interface SubscriptionOAuthPolicy<S extends SubscriptionSession> {
     HttpClient.HttpClient
   >;
   /**
-   * A provider that registers a client per user and keeps that registration
-   * beside the session, so it outlives sign-out: the client this attempt
-   * authorizes as, and the parameters a registration needs. Absent: every
-   * attempt authorizes as `tokenEndpoint.clientId`.
+   * A provider that registers a client per account (ChatGPT): the authorize
+   * parameters of a sign-in. Without `account`, a sign-in that registers a
+   * client through `tokenEndpoint.clientId`, whose callback names the client
+   * issued; with it, a sign-in again to that stored account through the
+   * client it registered. Absent: every grant uses `tokenEndpoint.clientId`.
    */
-  readonly registration?: (secrets: CredentialStore) => Effect.Effect<
-    {
-      readonly clientId: string;
-      readonly registering: boolean;
-      readonly params: Readonly<Record<string, string>>;
-    },
-    SubscriptionFailure
-  >;
+  readonly registration?: (
+    secrets: CredentialStore,
+    account?: { readonly email?: string | undefined },
+  ) => Effect.Effect<Readonly<Record<string, string>>, SubscriptionFailure>;
   /**
-   * Check a code grant before its session is stored, and record what the
-   * registration keeps. `attempt` names the client the grant was issued to.
-   * Absent: no check, and no nonce is sent.
+   * Check a code grant before its session is stored. `attempt` names the
+   * client the grant was issued to. Absent: no check, and no nonce is sent.
    */
   readonly acceptGrant?: (
     tokens: SubscriptionTokenResponse,
     attempt: SubscriptionAuthorizeRequest,
-    secrets: CredentialStore,
   ) => Effect.Effect<void, SubscriptionFailure, HttpClient.HttpClient>;
   /**
    * End a session at the provider before sign-out deletes it (token

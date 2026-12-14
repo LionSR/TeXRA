@@ -184,15 +184,13 @@ export type FollowUpDisposition = typeof FollowUpDispositionSchema.Type;
  * message to a run with no loop here, a run's records and its view give.
  * `finished` (nothing left to continue from), `unusableCheckpoint` (its saved state is
  * there but cannot be continued: never `finished`, which would say it ended
- * normally), `earlierBuild` (an earlier build wrote its rows),
- * `pluginUnavailable` (it holds a fact of `plugin`, which this process does
+ * normally), `pluginUnavailable` (it holds a fact of `plugin`, which this process does
  * not load, `cause` the fact's reason: it continues once a process loads
  * it), or `notResumable` (it was deleted, or its input is closed).
  */
 export const ResumeRefusalSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('finished') }),
   Schema.Struct({ kind: Schema.Literal('unusableCheckpoint') }),
-  Schema.Struct({ kind: Schema.Literal('earlierBuild'), cause: Schema.String }),
   Schema.Struct({
     kind: Schema.Literal('pluginUnavailable'),
     plugin: Schema.String,
@@ -217,8 +215,6 @@ export function describeRefusal(
       return 'This run has finished. Start a new agent task to continue.';
     case 'unusableCheckpoint':
       return "This run's saved state could not be loaded, so it cannot be continued. Delete it from history and start a new agent task.";
-    case 'earlierBuild':
-      return 'This run was written by an earlier build, and this build cannot continue it.';
     case 'pluginUnavailable':
       return `This run needs the ${reason.plugin} plugin, which is not loaded here (${reason.cause}). It can continue once the plugin loads.`;
     case 'readFailed':

@@ -20,8 +20,6 @@ import { causeChain } from '@utils/errors/errorMessage';
 import {
   DatabaseAggregateClosed,
   type DatabaseReadFailed,
-  DatabaseRowCorrupt,
-  DatabaseRowEarlier,
   DatabaseWriteFailed,
 } from './database';
 import {
@@ -41,7 +39,7 @@ import type { SessionViewAccessShape } from './sessionViewAccess';
  * them in their error channel beside it.
  *
  * `reason` says why the run's stored rows cannot be used, the one thing a
- * reader asks of a rejection ({@link unusableRowsReason}); a refused write that
+ * reader asks of a rejection ({@link unusableRows}); a refused write that
  * says nothing about the stored rows has none, and its `detail` words it.
  * From where each comes:
  * - no reason: from `RunCell.append`. Either the session's log refused a
@@ -142,25 +140,17 @@ export const runStateAppend = (
   append as never;
 
 /**
- * Why `error`, anywhere down its cause chain, says a run's stored rows
- * cannot be used, or undefined for a failure that may pass (the disk):
- * `earlierBuild`, a row an earlier build wrote; `damaged`, a row
- * that does not decode; `unusable`, rows that decode but cannot be
- * continued (they cannot be applied, the history's rules refuse them, or
- * their turns were recorded on a protocol the run's binding no longer
- * speaks). None of the three heals by trying again.
+ * Whether `error`, anywhere down its cause chain, says a run's stored rows
+ * cannot be used: they decode but cannot be continued (they cannot be
+ * applied, the history's rules refuse them, or their turns were recorded on
+ * a protocol the run's binding no longer speaks), which no retry heals.
+ * False for a failure that may pass (the disk). A row the store cannot
+ * read is never one: the reader skips it.
  */
-export const unusableRowsReason = (
-  error: unknown,
-): 'earlierBuild' | 'damaged' | 'unusable' | undefined => {
-  for (const cause of causeChain(error)) {
-    if (cause instanceof DatabaseRowEarlier) return 'earlierBuild';
-    if (cause instanceof DatabaseRowCorrupt) return 'damaged';
-    if (cause instanceof RunHistoryRefused && cause.reason !== undefined)
-      return 'unusable';
-  }
-  return undefined;
-};
+export const unusableRows = (error: unknown): boolean =>
+  causeChain(error).some(
+    (cause) => cause instanceof RunHistoryRefused && cause.reason !== undefined,
+  );
 
 /** What a run cell's commits and re-reads fail with. */
 export type CellError =
@@ -176,7 +166,7 @@ export type CellError =
  * returns. A request's decision (`request.decided`) is the other writer's:
  * the session's requests append it, and the cell's `refresh` takes it in.
  * One exception to the rest: a run whose stored rows cannot be used
- * ({@link unusableRowsReason}) opens no cell, so `endIn`
+ * ({@link unusableRows}) opens no cell, so `endIn`
  * (`agent/storage/runLifecycle.ts`) appends its `run.end` and closing rows
  * straight to the ending transaction, without the cancellations of its open
  * requests a cell would add.

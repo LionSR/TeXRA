@@ -8,12 +8,13 @@ import { FakeHost, SessionGraph } from '@test/support/testKernel';
 import { getChatGptSubscriptionStatus } from '@texra/tools/setup/ProbeEnvironmentTool';
 
 /** The process over a host that holds a ChatGPT session naming its
- *  account. */
+ *  account, the account in use. */
 const perTest = Layer.provideMerge(
   SessionGraph.layer,
   FakeHost.layer({
     secrets: {
-      'auth.chatgpt': JSON.stringify({
+      'auth.chatgpt.active': 'k1',
+      'auth.chatgpt.account.k1': JSON.stringify({
         accessToken: 'access-token',
         refreshToken: 'refresh-token',
         expiresAtMs: 0,

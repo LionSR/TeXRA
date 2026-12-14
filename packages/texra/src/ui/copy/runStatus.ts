@@ -237,15 +237,7 @@ export function stageStatus(
 export function runNoticeText(
   run: Pick<RunView, 'statusNotice' | 'holder' | 'outcome' | 'position'>,
 ): string | null {
-  const notice = run.statusNotice;
-  switch (notice?.kind) {
-    case 'damaged':
-      return "Part of this task's saved history is damaged, so it cannot be opened or resumed.";
-    case 'earlierBuild':
-      return "This task was written by an earlier build of TeXRA; it can't be opened by this one.";
-    default:
-      if (isInterrupted(run))
-        return 'The process running this task stopped before it finished. Resume it to continue.';
-      return notice?.kind === 'lost' ? notice.message : null;
-  }
+  if (isInterrupted(run))
+    return 'The process running this task stopped before it finished. Resume it to continue.';
+  return run.statusNotice?.message ?? null;
 }

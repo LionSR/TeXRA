@@ -52,7 +52,6 @@ export {
   hasSavedSteps,
   isInterrupted,
   isLive,
-  isUnreadable,
   isWorking,
   attentionOf,
   descendantRuns,

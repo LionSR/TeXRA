@@ -39,9 +39,8 @@ its kind is its `type` column.
 - **Aggregate**: A keyed sequence of rows. Every aggregate this build writes is
   a run's, stored as kind `run` and its run id; in memory its key is the run
   id (`controllers/session/rowCodec.ts#aggregateColumns`). A row under any
-  other kind (a plugin's own aggregate, which an earlier build wrote) is an
-  earlier build's, and the run it hangs under reads as one
-  (`controllers/session/rowCodec.ts#EARLIER_AGGREGATE_PARENTS`).
+  other kind (a plugin's own aggregate, which an earlier build wrote) is
+  skipped (`controllers/session/rowCodec.ts#skipReason`).
 - **Run**: One `run` aggregate. It exists while its `run.start` row exists and
   no `run.removed` has closed it
   (`controllers/session/databaseLayer.ts#A run must begin with exactly one run.start`,
@@ -210,78 +209,31 @@ once the terminal-result presenter has run over the view's rows past every
 commit made so far
 (`controllers/session/sessionStore.ts#drained`).
 
-### 2.4 Row versions and the store gate
+### 2.4 Row versions
 
 Each row kind carries its own version
 (`shared/schemas/rowVersions.ts#ROW_KINDS`). A row MUST be written at its kind's
-current version (`controllers/session/rowCodec.ts#prepareEventDraft`). The
-`stored_kind` table records the highest version each kind was written at
-(`controllers/session/rowCodec.ts#UPSERT_KINDS`).
+current version (`controllers/session/rowCodec.ts#prepareEventDraft`) and is
+read at that version only. A plugin's fact kind versions its own `value` the
+same way (`tools/plugins.ts#FactKind`, `controllers/session/rowCodec.ts#decodeRow`).
+Nothing converts a stored row: a kind's version is bumped when an older
+build's row would read wrong, and a deleted kind is simply gone.
 
-The store gate refuses a store that names a core kind this build lacks, or a
-known kind at a version above the one this build reads
-(`controllers/session/rowCodec.ts#storeGate`). A plugin kind whose plugin this
-build lacks passes the gate; its rows read as written, marked unavailable
-(below). The
-gate MUST run at open, so no build opens a store holding core rows it cannot
-read, or writes beside them (`controllers/session/databaseLayer.ts#store.gate`); a
-project store's one writer is the process that opened it (section 7), so what
-the store holds cannot change under it. A core kind this build lacks and never retired counts as newer
-(`controllers/session/rowCodec.ts#readableVersion`). Kinds a build deleted are
-listed as retired, each with what its rows fed
-(`shared/schemas/rowVersions.ts#RETIRED_ROW_KINDS`): a `display` row is skipped
-on read, logged once, and its run still resumes; an `execution` row makes its
-run an earlier build's (`DatabaseRowEarlier`), failing only that run's reads
-(`controllers/session/rowCodec.ts#rowRejection`).
-
-A kind changes with no upcaster: its version is bumped when an older build's
-row would read wrong (`shared/schemas/rowVersions.ts#ROW_KINDS`), and a stored
-row reads at its kind's version only
-(`controllers/session/rowCodec.ts#rowRejection`). A plugin's fact kind versions
-its own `value` the same way (`tools/plugins.ts#FactKind`,
-`controllers/session/rowCodec.ts#decodeRow`). A row is then classified by the
-reader (`controllers/session/rowCodec.ts#decodeRow`):
-
-- **above the kind's current**: `DatabaseStoreNewer`
-  (`controllers/session/rowCodec.ts#rowRejection`)
-- **below the kind's current**: `DatabaseRowEarlier`, the run listed as an
-  earlier build's (`controllers/session/rowCodec.ts#rowRejection`)
-- **readable, payload fails parse**: `DatabaseRowCorrupt`, naming its commit
-  (`controllers/session/rowCodec.ts#decodeRow`)
-- **a plugin kind this build lacks**: read as written, its value not
-  checked, with `unavailable` saying why; the row is unchanged, and
-  a run holding one is refused resume as `pluginUnavailable`, naming the plugin
-  (`controllers/session/rowCodec.ts#unavailableFactReason`,
-  `agent/storage/continuation.ts#'pluginUnavailable'`); a kind its plugin
-  retired (`tools/plugins.ts#retiredFactKinds`) is an earlier build's
-  (`DatabaseRowEarlier`) instead (`controllers/session/rowCodec.ts#decodeRow`)
-
-A read of one run's whole history MUST fail on any row of the aggregate that
-does not decode; a read of its records fails on any undecodable row among the
-rows it selects, and on any earlier build's row anywhere in the run, selected or
-not (`controllers/session/rowReader.ts#RowReader`). A listing or a tail leaves
-an earlier build's or a corrupt row out with one warning; when the row is on a
-`run` aggregate it also marks that run unreadable and replaces a damaged
-`run.start` with a bare one of `unknown` identity, so the run still lists
-(`controllers/session/rowReader.ts#warnOnce`, `#bareStart`), and a row under
-another aggregate kind marks the run it hangs under as an earlier build's
-(`controllers/session/rowReader.ts#EARLIER_AGGREGATE_PARENTS`); a
-row of a known kind at a version above this build's fails any read that selects
-it, listing and tail included, because it means a newer build now writes this
-store; a read whose query does not select that row (a display tail of display
-kinds, a listing of listing rows) can still succeed, while writes and projection
-catch-up stay gated (`controllers/session/rowReader.ts#'DatabaseStoreNewer'`).
-Reads do not run the gate: a project store's one writer is the process that
-opened it, so a row of a core kind this build lacks can only predate the open,
-which the gate refused; a plugin kind whose plugin this build lacks reads
-unavailable and passes the gate
-(`controllers/session/rowCodec.ts#'an unknown kind'`,
-`controllers/session/rowCodec.ts#storeGate`). A run whose rows do not decode
-cannot be opened or resumed: a resume of it, and a message to it, is refused as
-`earlierBuild` for an earlier build's row and as `unusableCheckpoint` for a
-corrupt one, never as a read to retry (`shared/session/runHistory.ts#unusableRowsReason`,
-`agent/storage/continuation.ts#deriveContinuation`,
-`agent/runtime/resumeRun.ts#refusalFor`).
+A stored row this build cannot read is skipped, never refused
+(`controllers/session/rowCodec.ts#decodeRow`): a kind it lacks, another
+version (lower or higher), a payload or blob that does not decode, a row under
+another aggregate kind, or a plugin fact of a kind its plugin retired
+(`tools/plugins.ts#retiredFactKinds`). The reader logs one warning per kind
+and reason, and the read returns the rest; a skipped `run.start` reads as a
+bare one of `unknown` identity, so its run still lists
+(`controllers/session/rowReader.ts#bareStart`). A run therefore lists, reads
+and resumes from the rows this build can read; no row makes a run or the
+store unreadable. A plugin fact whose plugin this build does not load is read
+as written, its value not checked, with `unavailable` saying why; a run
+holding one is refused resume as `pluginUnavailable`, naming the plugin, until
+a process loads it (`controllers/session/rowCodec.ts#unavailableFactReason`,
+`agent/storage/continuation.ts#'pluginUnavailable'`). The one refusal of a
+whole store is its schema stamp (section 7).
 
 ## 3. Row kinds
 
@@ -373,11 +325,9 @@ commit order by the one statement of the record's rules
 `shared/session/runRowReads.ts#recordAfter`). The input read and the session
 view apply that same function to the rows they hold
 (`shared/session/runRowReads.ts#RUN_ROW_READS`,
-`shared/session/sessionViewUpdate.ts#applyRunEvent`). A record row a projection
-catch-up could not decode is listed as its run's unread row, so the record's
-read fails on it and never answers without it
-(`controllers/session/rowReader.ts#UNREAD_KEY`,
-`controllers/session/projections.ts#unread`).
+`shared/session/sessionViewUpdate.ts#applyRunEvent`). A record row this build
+cannot read is skipped like any other (section 2.4), and the record reads from
+the rest.
 
 ### 3.3 Display rows (session-authored and run-authored)
 
@@ -556,8 +506,10 @@ records none (`agent/runtime/run/modelCall.ts#callModel`)
 preceded, in its batch, by the `request.opened` of its retry request, which
 opens at the one request door with the `failed` row beside it
 (`agent/runtime/ModelInvoker.ts#recordFailure`,
-`agent/runtime/requests.ts#openRequest`,
-`shared/session/turnRowHandlers.ts#a failed attempt asks`).
+`agent/runtime/requests.ts#openRequest`). A reader that skipped that request
+(an earlier build's, section 2.4) reads the `failed` row as a resend: resuming
+is the person's word to go on
+(`shared/session/turnRowHandlers.ts#A request the reader skipped`).
 
 ## 5. The fold
 
@@ -750,9 +702,7 @@ its own layer with no event machinery
 (`controllers/session/globalDatabaseLayer.ts#globalDatabaseLayer`); a change
 another process makes to it is seen through a 250 ms poll of SQLite's
 `data_version`
-(`controllers/session/globalDatabaseLayer.ts#'PRAGMA data_version'`), and
-since that process can be a newer build, the store gate runs again in each
-of its writes (`controllers/session/storeConnection.ts#Effect.andThen(gate, body)`).
+(`controllers/session/globalDatabaseLayer.ts#'PRAGMA data_version'`).
 A read of whether something changed (that poll, a values change feed) that
 keeps failing is retried for about a minute and then reported as a change,
 so its reader's own read meets the failure
@@ -1001,13 +951,9 @@ its title.
 - **2.3 publisher**:
   `src/test-kernel/controllers/session/sessionEvents.vitest.ts#'shows complete history before the live updates'`;
   `src/test-kernel/support/crashConformance.ts#'a crash between two appends of one job leaves neither'`
-- **2.4 versions and gate**:
-  `src/test-kernel/schemas/rowVersions.vitest.ts#'names every stored kind once'`,
-  `#'reads or retires every row kind ever stored'`,
-  `#'$name reads its released version'`;
-  `src/test-kernel/controllers/session/sessionEvents.vitest.ts#'fails a run history read of a row that does not decode, and the session still opens and lists it damaged'`
-- **3 row kinds**:
-  `src/test-kernel/schemas/rowVersions.vitest.ts#'names every stored kind once'`
+- **2.4 versions**:
+  `src/test-kernel/controllers/session/sessionEvents.vitest.ts#'skips a row that does not decode, and the run still reads and lists from the rest'`;
+  `packages/harness/test/controllers/session/rowCodec.vitest.ts#"reads a fact at its kind's version and skips any other"`
 - **4 write points**:
   `src/test-kernel/support/crashConformance.ts#'resumes from every commit point to the clean outcome, running nothing twice'`
 - **5 fold**:

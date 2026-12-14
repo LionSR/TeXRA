@@ -102,8 +102,8 @@ export class SettingsViewProvider {
             showDocument(() => vscode.workspace.openTextDocument(filePath)),
           openDirectory: (directory) =>
             executeVscodeCommand('revealFileInOS', vscode.Uri.file(directory)),
-          signInSubscription: (providerId) =>
-            signInWithSubscription(roots, providerId),
+          signInSubscription: (providerId, account) =>
+            signInWithSubscription(roots, providerId, account),
           runInTerminal: (name, command) =>
             Effect.sync(() => {
               const terminal = vscode.window.createTerminal({ name });

@@ -182,29 +182,36 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
       // sends every turn of such a route as background work
       // (`backgroundCapable`), a tool-use turn included.
       background: request.textOnly,
-      // A plan whose replies state its quota has each one recorded.
-      fetch: (yield* PlanQuotas).observing(route.plan, yield* runModelFetch),
+      // A plan whose replies state its quota has each one recorded, for the
+      // account that sent it.
+      fetch: (yield* PlanQuotas).observing(
+        route.plan,
+        'account' in credential ? credential.account : undefined,
+        yield* runModelFetch,
+      ),
     },
   });
   return {
     ...commonOf(plan),
     ...bound,
     route,
-    ...(credential.plan ? { plan: credential.plan } : {}),
+    ...('plan' in credential && credential.plan
+      ? { plan: credential.plan }
+      : {}),
     routes: routePolicies(
       [
         bound.config.provider,
         credentialKind,
         route.endpoint,
-        // A key cools its own route; a session is one per signed-in
-        // account, whose token rotates under it.
-        typeof credential.bearer === 'string'
-          ? hash(
+        // A key cools its own route, and a session its account's, whose
+        // token rotates under it: another account of the plan is not cooled.
+        'account' in credential
+          ? credential.account
+          : hash(
               'sha256',
               `${credentialKind}\0${credential.bearer}`,
               'base64url',
-            )
-          : 'session',
+            ),
       ],
       bound.config.id,
     ),

@@ -26,8 +26,8 @@ import type {
 import type { ClientIdentity } from '../node.js';
 
 /**
- * Each subscription's account (its stored session: status, refresh, sign-in
- * and sign-out), named by the route that bills it. Built once over the store
+ * Each subscription's accounts (their stored sessions: status, refresh,
+ * sign-in, switching and sign-out), named by the route that bills it. Built once over the store
  * that holds the sessions, so every caller of one session shares its lock and
  * a rotated refresh token is spent once; another store is another set of
  * accounts, built with it. They sign in as `client`, the app they are built
@@ -38,7 +38,7 @@ export class SubscriptionAccounts extends Context.Service<
   {
     readonly 'chatgpt-subscription': SubscriptionCoordinator<ChatgptSession>;
     readonly 'xai-subscription': SubscriptionCoordinator<XaiSession>;
-    /** The signed-in account's catalog in OpenAI's order. A missing session
+    /** The active account's catalog in OpenAI's order. A missing session
      *  fails like a bind. Non-auth discovery errors return undefined so the
      *  picker can still show the bundled catalog. */
     readonly chatgptModels: Effect.Effect<
@@ -82,13 +82,13 @@ export class SubscriptionAccounts extends Context.Service<
           ),
         );
       const chatgptModels = Effect.gen(function* () {
-        const { accessToken } = yield* chatgpt.getFreshSession();
+        const { accessToken, account } = yield* chatgpt.getFreshSession();
         return yield* catalog(accessToken).pipe(
           // Only an authentication failure escapes catalog. Renew once
           // and let a second rejection reach the caller.
           Effect.catch(() =>
-            chatgpt.refreshRejected(accessToken).pipe(
-              Effect.andThen(chatgpt.getFreshSession()),
+            chatgpt.refreshRejected(account, accessToken).pipe(
+              Effect.andThen(chatgpt.getFreshSession(account)),
               Effect.flatMap((session) => catalog(session.accessToken)),
             ),
           ),

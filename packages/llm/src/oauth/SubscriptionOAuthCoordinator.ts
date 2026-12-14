@@ -1,19 +1,29 @@
 /**
- * Host-neutral coordinator for a subscription OAuth session (ChatGPT, Grok, …).
+ * Host-neutral coordinator for a subscription's OAuth accounts (ChatGPT,
+ * Grok, …).
  *
- * The one lock around a provider's stored session, over the caller's secret
- * store. Provider differences (endpoints, claims, the device grant) live in
- * the {@link SubscriptionOAuthPolicy}; this class owns one lock around every
- * read-then-write of the stored session: a refresh, a sign-in's store and a
- * sign-out's delete take turns, so concurrent callers that find a session
+ * Each account a person signs in to on this machine is one record in the
+ * caller's secret store, `<secretKey>.account.<key>`, and
+ * `<secretKey>.active` names the account new work uses. One record per
+ * account, so processes that share the store write different keys, never
+ * one list. A record is the account's session, or, once it was signed out
+ * or the provider ended it, the account and the client it registered,
+ * kept for a later sign-in to the same account. Provider differences
+ * (endpoints, claims, the device grant) live in the
+ * {@link SubscriptionOAuthPolicy}; this class owns one lock around every
+ * read-then-write of the records: a refresh, a sign-in's store, a switch
+ * and a sign-out take turns, so concurrent callers that find a session
  * expiring share the refresh the first of them made, and a sign-in or a
  * sign-out waits for an exchange in flight instead of racing it.
  *
  * Every method is an Effect program the caller yields or runs at its own
  * edge. A program fails with {@link SubscriptionOAuthError} or with the
- * secret store's own {@link SecretsFailed}; a sign-in also with its
+ * secret store's own `SecretsFailed`; a sign-in also with its
  * transport's failures, as {@link SubscriptionCoordinator} names them.
  */
+// Node imports
+import { hash } from 'node:crypto';
+
 // Third-party imports
 import { Clock, Effect, Exit, Result, Schema, Semaphore } from 'effect';
 
@@ -28,11 +38,10 @@ import { loginWithLoopback } from './loopbackLogin.js';
 import { authorizeRequest } from './pkce.js';
 import { SubscriptionOAuthError } from './subscriptionOAuthError.js';
 import type { OAuthRequestError } from './oauthRequest.js';
+import type { CredentialStore } from '../providers/credentials.js';
 import type {
-  CredentialStore,
-  SecretsFailed,
-} from '../providers/credentials.js';
-import type {
+  SubscriptionAccountSession,
+  SubscriptionAccountStatus,
   SubscriptionAuthorizeRequest,
   SubscriptionCallback,
   SubscriptionCoordinator,
@@ -46,6 +55,28 @@ import type { HttpClient } from 'effect/http';
 
 /** Refresh this long before expiry (the Codex CLI's and Zed's buffer). */
 const REFRESH_BUFFER_MS = 5 * 60 * 1000;
+
+/** A signed-out account: who it is, and the client it registered, which a
+ *  sign-in again to it uses. */
+const SignedOutSchema = Schema.Struct({
+  signedOut: Schema.Literal(true),
+  email: Schema.optional(Schema.NonEmptyString),
+  accountId: Schema.optional(Schema.NonEmptyString),
+  clientId: Schema.optional(Schema.NonEmptyString),
+});
+type SignedOut = typeof SignedOutSchema.Type;
+
+/** The signed-out record of `session`'s account. */
+const signedOut = (session: SubscriptionSession): SignedOut => ({
+  signedOut: true,
+  ...(session.email !== undefined && { email: session.email }),
+  ...(session.accountId !== undefined && { accountId: session.accountId }),
+  ...(session.clientId !== undefined && { clientId: session.clientId }),
+});
+
+const isSignedOut = <S extends SubscriptionSession>(
+  record: S | SignedOut,
+): record is SignedOut => 'signedOut' in record;
 
 /** A token-grant failure as the coordinator's one error type, so a caller
  *  reads the grant's message, kind and status as it reads every other
@@ -73,9 +104,10 @@ export class SubscriptionOAuthCoordinator<
   S extends SubscriptionSession,
 > implements SubscriptionCoordinator<S> {
   /**
-   * The coordinator of `policy`'s session in `secrets`, with its own lock.
-   * Refresh tokens may rotate on use, so every caller of one store's session
-   * must hold the one coordinator made for it (`SubscriptionAccounts`).
+   * The coordinator of `policy`'s accounts in `secrets`, with its own lock.
+   * Refresh tokens may rotate on use, so every caller of one store's
+   * accounts must hold the one coordinator made for it
+   * (`SubscriptionAccounts`).
    */
   static make<S extends SubscriptionSession>(
     secrets: CredentialStore,
@@ -89,8 +121,15 @@ export class SubscriptionOAuthCoordinator<
 
   private readonly secrets: CredentialStore;
   private readonly policy: SubscriptionOAuthPolicy<S>;
-  /** Held across every read-then-write of the stored session. */
+  /** Held across every read-then-write of the records. */
   private readonly lock: Semaphore.Semaphore;
+  private readonly decodeRecord: (
+    raw: string,
+  ) => Result.Result<S | SignedOut, Schema.SchemaError>;
+  /** The key prefix of the account records. */
+  private readonly accountPrefix: string;
+  /** The key that names the active account. */
+  private readonly activeKey: string;
   readonly signInWithDeviceCode?: SubscriptionCoordinator<S>['signInWithDeviceCode'];
 
   private constructor(
@@ -101,25 +140,36 @@ export class SubscriptionOAuthCoordinator<
     this.secrets = secrets;
     this.policy = policy;
     this.lock = lock;
+    this.decodeRecord = Schema.decodeUnknownResult(
+      Schema.fromJsonString(
+        Schema.Union([policy.sessionSchema, SignedOutSchema]),
+      ),
+    );
+    this.accountPrefix = `${policy.secretKey}.account.`;
+    this.activeKey = `${policy.secretKey}.active`;
     const { deviceGrant } = policy;
     // The store is uninterruptible once it starts, so an approved grant is
     // kept whoever stops waiting.
     if (deviceGrant !== undefined)
-      this.signInWithDeviceCode = (onPrompt) =>
-        deviceGrant(onPrompt).pipe(
-          Effect.mapError((error) =>
-            error._tag === 'SubscriptionOAuthError'
-              ? error
-              : grantFailure(error),
-          ),
-          Effect.flatMap((tokens) => this.storeTokens(tokens)),
-        );
+      this.signInWithDeviceCode = (onPrompt, account) =>
+        Effect.gen({ self: this }, function* () {
+          // An account that is not stored fails before a code is shown.
+          if (account !== undefined) yield* this.target(account);
+          const tokens = yield* deviceGrant(onPrompt).pipe(
+            Effect.mapError((error) =>
+              error._tag === 'SubscriptionOAuthError'
+                ? error
+                : grantFailure(error),
+            ),
+          );
+          return yield* this.storeTokens(tokens, undefined, account);
+        });
   }
 
   // Bound, like the device sign-in: a caller hands a sign-in around apart
   // from its account.
   readonly signInWithBrowser: SubscriptionCoordinator<S>['signInWithBrowser'] =
-    (openBrowser) => {
+    (openBrowser, account) => {
       const { browser, displayName } = this.policy;
       if (browser === undefined)
         return Effect.fail(
@@ -128,62 +178,139 @@ export class SubscriptionOAuthCoordinator<
             kind: 'config',
           }),
         );
-      return loginWithLoopback({
-        loopback: { ...browser, displayName },
-        authorize: (port) => this.buildAuthorizeRequest(browser, port),
-        exchange: (request, callback) => this.loginWithCode(request, callback),
-        openBrowser,
-      });
+      return Effect.flatMap(
+        account === undefined ? Effect.undefined : this.target(account),
+        (target) =>
+          loginWithLoopback({
+            loopback: { ...browser, displayName },
+            authorize: (port) =>
+              this.buildAuthorizeRequest(browser, port, target),
+            exchange: (request, callback) =>
+              this.loginWithCode(request, callback, account),
+            openBrowser,
+          }),
+      );
     };
 
+  private recordKey(account: string): string {
+    return `${this.accountPrefix}${account}`;
+  }
+
   /**
-   * The stored session, or null when none is stored. A stored session that
-   * does not parse is not "never signed in": it fails `fatal`, so the
-   * caller asks for a fresh sign-in, which overwrites it.
+   * `account`'s record, or undefined when none is stored. A record that does
+   * not parse is not "never signed in": it fails `fatal`, so the caller asks
+   * for a fresh sign-in, which overwrites it.
    */
-  private readonly loadSession = Effect.fn(
-    'SubscriptionOAuthCoordinator.loadSession',
+  private readonly loadRecord = Effect.fn(
+    'SubscriptionOAuthCoordinator.loadRecord',
   )(function* (
     this: SubscriptionOAuthCoordinator<S>,
-  ): Effect.fn.Return<S | null, SubscriptionFailure> {
-    const raw = yield* this.secrets.get(this.policy.secretKey);
-    if (!raw) return null;
-    const parsed = Schema.decodeUnknownResult(
-      Schema.fromJsonString(this.policy.sessionSchema),
-    )(raw);
+    account: string,
+  ): Effect.fn.Return<S | SignedOut | undefined, SubscriptionFailure> {
+    const raw = yield* this.secrets.get(this.recordKey(account));
+    if (!raw) return undefined;
+    const parsed = this.decodeRecord(raw);
     if (Result.isSuccess(parsed)) return parsed.success;
     return yield* new SubscriptionOAuthError({
-      message: `The stored subscription session is unreadable; sign in again: ${toErrorMessage(parsed.failure)}`,
+      message: `The stored ${this.policy.displayName} account is unreadable; sign in again: ${toErrorMessage(parsed.failure)}`,
       kind: 'fatal',
     });
   });
 
-  /** Signed-in status of the stored session. */
-  getStatus(): Effect.Effect<SubscriptionSessionStatus, SubscriptionFailure> {
-    return Effect.map(this.loadSession(), (session) =>
-      session
-        ? {
-            signedIn: true,
-            email: session.email,
-            accountId: session.accountId,
-          }
-        : { signedIn: false },
-    );
+  private noSuchAccount(): SubscriptionOAuthError {
+    return new SubscriptionOAuthError({
+      message: `No such ${this.policy.displayName} account on this machine. Add the account instead.`,
+      kind: 'config',
+    });
   }
 
-  /** The PKCE authorize request for a loopback callback on `port`. */
+  /** The stored account a sign-in again or a switch names. */
+  private readonly target = Effect.fn('SubscriptionOAuthCoordinator.target')(
+    function* (this: SubscriptionOAuthCoordinator<S>, account: string) {
+      const record = yield* this.loadRecord(account);
+      if (record === undefined) return yield* this.noSuchAccount();
+      return record;
+    },
+  );
+
+  /** Every stored account, by email, then key. An unreadable record is
+   *  listed as signed out, and the reason logged. */
+  private readonly listAccounts = Effect.fn(
+    'SubscriptionOAuthCoordinator.listAccounts',
+  )(function* (this: SubscriptionOAuthCoordinator<S>) {
+    const keys = (yield* this.secrets.listStoredKeys()).flatMap((name) =>
+      name.startsWith(this.accountPrefix)
+        ? [name.slice(this.accountPrefix.length)]
+        : [],
+    );
+    const accounts = yield* Effect.forEach(keys, (key) =>
+      this.loadRecord(key).pipe(
+        Effect.map(
+          (record): SubscriptionAccountStatus | undefined =>
+            record && {
+              key,
+              email: record.email,
+              accountId: record.accountId,
+              signedIn: !isSignedOut(record),
+            },
+        ),
+        Effect.catchTag('SubscriptionOAuthError', (error) => {
+          const unreadable: SubscriptionAccountStatus = {
+            key,
+            signedIn: false,
+          };
+          return Effect.as(
+            Effect.logWarning(
+              `${this.recordKey(key)}: listed as signed out: ${error.message}`,
+            ),
+            unreadable,
+          );
+        }),
+      ),
+    );
+    return accounts
+      .filter((account) => account !== undefined)
+      .toSorted(
+        (a, b) =>
+          (a.email ?? '').localeCompare(b.email ?? '') ||
+          a.key.localeCompare(b.key),
+      );
+  });
+
+  /** The accounts stored, and the active one. */
+  getStatus(): Effect.Effect<SubscriptionSessionStatus, SubscriptionFailure> {
+    return Effect.gen({ self: this }, function* () {
+      const accounts = yield* this.listAccounts();
+      const active = yield* this.secrets.get(this.activeKey);
+      return {
+        accounts,
+        active: accounts.find((account) => account.key === active),
+      };
+    });
+  }
+
+  /** The PKCE authorize request for a loopback callback on `port`: a sign-in
+   *  again to `target` goes through the client it registered. */
   private readonly buildAuthorizeRequest = Effect.fn(
     'SubscriptionOAuthCoordinator.buildAuthorizeRequest',
   )(function* (
     this: SubscriptionOAuthCoordinator<S>,
     browser: NonNullable<SubscriptionOAuthPolicy<S>['browser']>,
     port: number,
+    target: S | SignedOut | undefined,
   ) {
     const { registration, acceptGrant, tokenEndpoint } = this.policy;
-    const client = registration
-      ? yield* registration(this.secrets)
-      : { clientId: tokenEndpoint.clientId, registering: false, params: {} };
-    return authorizeRequest(browser, acceptGrant !== undefined, port, client);
+    const clientId = target?.clientId ?? tokenEndpoint.clientId;
+    const params = registration
+      ? yield* registration(
+          this.secrets,
+          target?.clientId === undefined ? undefined : target,
+        )
+      : {};
+    return authorizeRequest(browser, acceptGrant !== undefined, port, {
+      clientId,
+      params,
+    });
   });
 
   /** Whether `session` needs a refresh at `now`, a `Clock` reading. */
@@ -191,19 +318,23 @@ export class SubscriptionOAuthCoordinator<
     return now + REFRESH_BUFFER_MS >= session.expiresAtMs;
   }
 
+  readonly getFreshSession = (account?: string) =>
+    this.freshSession(account, undefined);
+
   /**
    * The provider rejected `token` early (revoked, or expired server-side):
-   * refresh while the stored session still holds it, so calls that sent one
-   * token rotate it once. A fatal refresh clears the session.
+   * refresh while `account`'s session still holds it, so calls that sent one
+   * token rotate it once. A fatal refresh signs the account out.
    */
   refreshRejected(
+    account: string,
     token: string,
   ): Effect.Effect<void, SubscriptionFailure, HttpClient.HttpClient> {
-    return Effect.asVoid(this.getFreshSession(token));
+    return Effect.asVoid(this.freshSession(account, token));
   }
 
-  private store(session: S): Effect.Effect<void, SecretsFailed> {
-    return this.secrets.set(this.policy.secretKey, JSON.stringify(session));
+  private store(account: string, record: S | SignedOut) {
+    return this.secrets.set(this.recordKey(account), JSON.stringify(record));
   }
 
   private buildSession(
@@ -230,37 +361,61 @@ export class SubscriptionOAuthCoordinator<
         );
   }
 
-  /** End the stored session at the provider, then delete it either way; a
-   *  failed end is reported after, and an unreadable session (which cannot be
-   *  ended) is deleted with a warning. Under the lock, after any refresh in
-   *  flight, so the token ended is the one a refresh rotated to, not the one
-   *  it replaced. */
+  readonly switchTo = Effect.fn('SubscriptionOAuthCoordinator.switchTo')(
+    function* (this: SubscriptionOAuthCoordinator<S>, account: string) {
+      yield* this.lock.withPermit(
+        Effect.gen({ self: this }, function* () {
+          const record = yield* this.target(account);
+          if (isSignedOut(record))
+            return yield* new SubscriptionOAuthError({
+              message: `Sign in to ${record.email ?? `this ${this.policy.displayName} account`} again before using it.`,
+              kind: 'expired',
+            });
+          yield* Effect.uninterruptible(
+            this.secrets.set(this.activeKey, account),
+          );
+        }),
+      );
+    },
+  );
+
+  /** End `account`'s session at the provider, then keep it as signed out
+   *  either way; a failed end is reported after, and an unreadable record
+   *  (which cannot be ended) is deleted with a warning. Under the lock, after
+   *  any refresh in flight, so the token ended is the one a refresh rotated
+   *  to, not the one it replaced. */
   readonly signOut = Effect.fn('SubscriptionOAuthCoordinator.signOut')(
-    function* (this: SubscriptionOAuthCoordinator<S>) {
+    function* (this: SubscriptionOAuthCoordinator<S>, account: string) {
       const { endSession } = this.policy;
       const ended = yield* this.lock.withPermit(
         Effect.gen({ self: this }, function* () {
-          const ended = yield* Effect.exit(
-            this.loadSession().pipe(
-              // An unreadable session can't be ended at the provider, but the
-              // sign-out still deletes it; say what was left undone.
-              Effect.catchTag('SubscriptionOAuthError', (error) =>
-                Effect.as(
-                  endSession
-                    ? Effect.logWarning(
-                        `${this.policy.secretKey}: signed out locally; the provider session was not ended because the stored session is unreadable`,
-                      ).pipe(Effect.annotateLogs({ data: error.message }))
-                    : Effect.void,
-                  null,
-                ),
-              ),
-              Effect.flatMap((session) =>
-                session && endSession ? endSession(session) : Effect.void,
+          const record = yield* this.loadRecord(account).pipe(
+            // An unreadable record can't be ended at the provider, but the
+            // sign-out still deletes it; say what was left undone.
+            Effect.catchTag('SubscriptionOAuthError', (error) =>
+              Effect.as(
+                Effect.logWarning(
+                  `${this.recordKey(account)}: signed out locally; the provider session was not ended because the stored account is unreadable`,
+                ).pipe(Effect.annotateLogs({ data: error.message })),
+                null,
               ),
             ),
           );
+          if (record === undefined) return yield* this.noSuchAccount();
+          const session =
+            record === null || isSignedOut(record) ? null : record;
+          const ended = yield* Effect.exit(
+            session && endSession ? endSession(session) : Effect.void,
+          );
           yield* Effect.uninterruptible(
-            this.secrets.delete(this.policy.secretKey),
+            Effect.andThen(
+              record === null
+                ? this.secrets.delete(this.recordKey(account))
+                : session === null
+                  ? Effect.void
+                  : this.store(account, signedOut(session)),
+              this.handOver(account),
+            ),
           );
           return ended;
         }),
@@ -269,26 +424,89 @@ export class SubscriptionOAuthCoordinator<
     },
   );
 
+  readonly remove = Effect.fn('SubscriptionOAuthCoordinator.remove')(function* (
+    this: SubscriptionOAuthCoordinator<S>,
+    account: string,
+  ) {
+    yield* this.lock.withPermit(
+      Effect.gen({ self: this }, function* () {
+        // An unreadable record is listed as signed out, so it can be
+        // removed; only a readable signed-in session signs out first.
+        const record = yield* this.loadRecord(account).pipe(
+          Effect.catchTag('SubscriptionOAuthError', () => Effect.succeed(null)),
+        );
+        if (record === undefined) return yield* this.noSuchAccount();
+        if (record !== null && !isSignedOut(record))
+          return yield* new SubscriptionOAuthError({
+            message: `Sign out of ${record.email ?? `this ${this.policy.displayName} account`} before removing it.`,
+            kind: 'config',
+          });
+        yield* Effect.uninterruptible(
+          Effect.andThen(
+            this.secrets.delete(this.recordKey(account)),
+            this.handOver(account),
+          ),
+        );
+      }),
+    );
+  });
+
+  /** When `account` was the active one, make the first other account still
+   *  signed in active; with none, `account` stays named, and its work asks
+   *  for a sign-in. */
+  private readonly handOver = Effect.fn(
+    'SubscriptionOAuthCoordinator.handOver',
+  )(function* (this: SubscriptionOAuthCoordinator<S>, account: string) {
+    if ((yield* this.secrets.get(this.activeKey)) !== account) return;
+    const next = (yield* this.listAccounts()).find(
+      (other) => other.key !== account && other.signedIn,
+    );
+    if (next) yield* this.secrets.set(this.activeKey, next.key);
+  });
+
   /**
-   * Persist tokens from a completed grant: the session built from them
-   * becomes the stored one, after any refresh in flight.
+   * Persist tokens from a completed grant as their account's session, and
+   * make it the active account, after any refresh in flight. With
+   * `expected`, a sign-in again to that account: a grant for any other is
+   * rejected and nothing is stored.
    */
   private readonly storeTokens = Effect.fn(
     'SubscriptionOAuthCoordinator.storeTokens',
   )(function* (
     this: SubscriptionOAuthCoordinator<S>,
     tokens: SubscriptionTokenResponse,
-    clientId?: string,
-  ) {
+    clientId: string | undefined,
+    expected: string | undefined,
+  ): Effect.fn.Return<SubscriptionAccountSession<S>, SubscriptionFailure> {
+    const identity = this.policy.accountOf(tokens);
+    if (identity === undefined)
+      return yield* new SubscriptionOAuthError({
+        message: `${this.policy.displayName} sign-in did not say which account it signed in to. Sign in again.`,
+        kind: 'config',
+      });
+    const account = hash('sha256', identity, 'hex').slice(0, 16);
+    if (expected !== undefined && account !== expected)
+      return yield* new SubscriptionOAuthError({
+        message: `That sign-in was to another ${this.policy.displayName} account. To use it, add it as another account.`,
+        kind: 'config',
+      });
     const session = yield* this.buildSession(tokens, undefined, clientId);
-    yield* this.lock.withPermit(Effect.uninterruptible(this.store(session)));
-    return session;
+    yield* this.lock.withPermit(
+      Effect.uninterruptible(
+        Effect.andThen(
+          this.store(account, session),
+          this.secrets.set(this.activeKey, account),
+        ),
+      ),
+    );
+    return { ...session, account };
   });
 
   /**
    * The code exchange, yielded by the loopback login so its interruption
    * reaches the exchange and the store. A registering attempt takes the
-   * client the callback names; a returning one rejects any other.
+   * client the callback names; any other rejects a callback that names a
+   * client but its own.
    */
   private readonly loginWithCode = Effect.fn(
     'SubscriptionOAuthCoordinator.loginWithCode',
@@ -296,8 +514,12 @@ export class SubscriptionOAuthCoordinator<
     this: SubscriptionOAuthCoordinator<S>,
     request: SubscriptionAuthorizeRequest,
     callback: SubscriptionCallback,
+    expected: string | undefined,
   ) {
-    const clientId = request.registering ? callback.clientId : request.clientId;
+    const registering =
+      this.policy.registration !== undefined &&
+      request.clientId === this.policy.tokenEndpoint.clientId;
+    const clientId = registering ? callback.clientId : request.clientId;
     if (
       clientId === undefined ||
       (callback.clientId !== undefined && callback.clientId !== clientId)
@@ -317,40 +539,52 @@ export class SubscriptionOAuthCoordinator<
       grantFailure,
     );
     if (this.policy.acceptGrant)
-      yield* this.policy.acceptGrant(
-        tokens,
-        { ...request, clientId },
-        this.secrets,
-      );
-    return yield* this.storeTokens(tokens, clientId);
+      yield* this.policy.acceptGrant(tokens, { ...request, clientId });
+    return yield* this.storeTokens(tokens, clientId, expected);
   });
 
   /**
-   * The stored session, refreshed when expiring soon or when it still holds
-   * `rejected`. Under the lock, so a caller that waited for another's refresh
-   * finds the refreshed session and refreshes nothing. The exchange and the
-   * store are one uninterruptible step: a provider that rotates a single-use
-   * refresh token on the exchange must see the new one stored, whoever stops
-   * waiting; the token request carries its own deadline.
+   * `account`'s session (the active account's when omitted), refreshed when
+   * expiring soon or when it still holds `rejected`. Under the lock, so a
+   * caller that waited for another's refresh finds the refreshed session and
+   * refreshes nothing. The exchange and the store are one uninterruptible
+   * step: a provider that rotates a single-use refresh token on the exchange
+   * must see the new one stored, whoever stops waiting; the token request
+   * carries its own deadline.
    */
-  readonly getFreshSession = Effect.fn(
-    'SubscriptionOAuthCoordinator.getFreshSession',
-  )(function* (this: SubscriptionOAuthCoordinator<S>, rejected?: string) {
+  private readonly freshSession = Effect.fn(
+    'SubscriptionOAuthCoordinator.freshSession',
+  )(function* (
+    this: SubscriptionOAuthCoordinator<S>,
+    requested: string | undefined,
+    rejected: string | undefined,
+  ): Effect.fn.Return<
+    SubscriptionAccountSession<S>,
+    SubscriptionFailure,
+    HttpClient.HttpClient
+  > {
     return yield* this.lock.withPermit(
       Effect.gen({ self: this }, function* () {
-        const session = yield* this.loadSession();
-        if (!session) {
+        const { displayName } = this.policy;
+        const account = requested ?? (yield* this.secrets.get(this.activeKey));
+        const record =
+          account === undefined ? undefined : yield* this.loadRecord(account);
+        if (account === undefined || record === undefined)
           return yield* new SubscriptionOAuthError({
-            message: `Not signed in with ${this.policy.displayName}. Run sign-in first.`,
+            message: `Not signed in with ${displayName}. Run sign-in first.`,
             kind: 'expired',
           });
-        }
-        if (
-          session.accessToken !== rejected &&
-          !this.isExpiringSoon(session, yield* Clock.currentTimeMillis)
-        )
-          return session;
-        return yield* Effect.uninterruptible(this.refresh(session));
+        if (isSignedOut(record))
+          return yield* new SubscriptionOAuthError({
+            message: `${record.email ?? `The ${displayName} account`} is signed out. Sign in again.`,
+            kind: 'expired',
+          });
+        const session =
+          record.accessToken !== rejected &&
+          !this.isExpiringSoon(record, yield* Clock.currentTimeMillis)
+            ? record
+            : yield* Effect.uninterruptible(this.refresh(account, record));
+        return { ...session, account };
       }),
     );
   });
@@ -358,14 +592,20 @@ export class SubscriptionOAuthCoordinator<
   /**
    * Exchange `previous`'s refresh token and store the session it buys.
    *
-   * The lock holds the stored session unchanged against this process only.
-   * The credential file is shared by every host, so a fatal refusal can
-   * mean another process spent the token first: the session it stored is
-   * then the live one, and this call adopts it. A refused session that is
-   * still the stored one is deleted.
+   * The lock holds the record unchanged against this process only. The
+   * credential file is shared by every host, so a fatal refusal can mean
+   * another process spent the token first: the session it stored is then the
+   * live one, and this call adopts it. A refused session that is still the
+   * stored one is signed out, keeping the account listed and active: its
+   * work stops until the person signs in again, rather than billing another
+   * account.
    */
   private readonly refresh = Effect.fn('SubscriptionOAuthCoordinator.refresh')(
-    function* (this: SubscriptionOAuthCoordinator<S>, previous: S) {
+    function* (
+      this: SubscriptionOAuthCoordinator<S>,
+      account: string,
+      previous: S,
+    ) {
       const exchange = yield* refreshOAuthTokens(
         this.policy.tokenEndpoint,
         previous.refreshToken,
@@ -378,25 +618,25 @@ export class SubscriptionOAuthCoordinator<
           (error) => error.kind === 'fatal',
           (error) =>
             Effect.gen({ self: this }, function* () {
-              // A stored session that cannot be read is no session to
-              // adopt; the delete below reports a store that cannot be
-              // reached.
-              const stored = yield* this.loadSession().pipe(
-                Effect.orElseSucceed(() => null),
+              // A record that cannot be read is no session to adopt; the
+              // write below reports a store that cannot be reached.
+              const stored = yield* this.loadRecord(account).pipe(
+                Effect.orElseSucceed(() => undefined),
               );
               if (
-                stored !== null &&
+                stored !== undefined &&
+                !isSignedOut(stored) &&
                 stored.refreshToken !== previous.refreshToken
               )
                 return Result.fail(stored);
-              yield* this.secrets.delete(this.policy.secretKey);
+              yield* this.store(account, signedOut(previous));
               return yield* error;
             }),
         ),
       );
       if (Result.isFailure(exchange)) return exchange.failure;
       const session = yield* this.buildSession(exchange.success, previous);
-      yield* this.store(session);
+      yield* this.store(account, session);
       return session;
     },
   );

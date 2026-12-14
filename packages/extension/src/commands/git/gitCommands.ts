@@ -32,11 +32,11 @@ import {
   overleafCloneNotice,
 } from '@ui/copy/clone';
 import { platformManagerInstalled } from '@texra/utils/system/toolChecks';
+import type { CredentialStore } from '@texra-ai/llm';
 import {
   Secrets,
   withLogChannel,
   WorkspaceFs,
-  type PlatformSecrets,
 } from '@texra-ai/worldline/plugins';
 
 const CHANNEL = 'gitCommands';
@@ -116,7 +116,7 @@ const promptGitMissing = Effect.fnUntraced(function* () {
  *  validation, precondition checks, auth-failure handling) lives in
  *  `@texra/latex/overleafClone`. */
 function buildOverleafClonePorts(
-  secrets: PlatformSecrets,
+  secrets: CredentialStore,
   remote: OverleafRemote,
 ): OverleafCloneWorkflowPorts {
   return {

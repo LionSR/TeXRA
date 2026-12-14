@@ -255,6 +255,22 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Features
 
+- **Each task shows whose model it runs on.** A task's row carries the
+  mark of the company behind its model (Claude, OpenAI, Google or Meta),
+  so a list of tasks on different models reads at a glance. Hover the mark
+  for the model's name. Models from other providers show no mark yet.
+
+- **Several accounts per subscription.** Sign in to more than one ChatGPT
+  or Grok account (a personal account and a work workspace, say) with
+  **Add account** under Settings → Models → Subscriptions, or
+  `texra auth <provider> login`. Each account has its own row; the one
+  marked **In use** bills new tasks, and **Use** switches to another
+  (`texra auth <provider> use`, or `/login` in the chat). A running task
+  keeps its account. Signing out keeps the account listed so you can sign
+  in to it again, and **Remove** forgets it. TeXRA never switches accounts
+  by itself. Sign in again once after updating: sessions stored by
+  earlier previews are not read.
+
 - **GPT-6.3 Astra** accepts PDFs and audio recordings with an OpenAI API
   key. For long tasks, use `openai/gpt-6.3-astra+persistent` without a
   fixed effort. This beta gives Astra up to 24 hours per turn, including
@@ -413,6 +429,21 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   type and suggests a mistyped flag or subcommand.
 
 ### Bug Fixes
+
+- **A conversation from an earlier preview opens and continues.** A
+  stored record this version cannot read, such as a retry or approval
+  request in an older format, is now skipped with a warning in the log.
+  The rest of the conversation shows and resumes as before. Until now one
+  such record made the whole conversation read-only, or refused the
+  project's history outright.
+
+- **Sign in with ChatGPT works with another account or workspace.** After
+  a first sign-in, every later one reused the client OpenAI had registered
+  for that account. Choosing a different account or workspace then stopped
+  on OpenAI's page with "This app is only available to members of its
+  workspace", and retrying failed the same way. Adding an account now
+  registers TeXRA for the account you choose, and signing in again to an
+  account uses that account's own registration, as OpenAI asks.
 
 - **OpenAI API models answer again.** With an OpenAI API key, GPT models
   failed on the first message with "400 Encrypted content cannot be

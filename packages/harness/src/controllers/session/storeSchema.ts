@@ -7,10 +7,12 @@
  *
  * The physical stamp identifies incompatible DDL and the project store's
  * v1 baseline. Within that baseline, row kinds carry their own versions
- * (`rowVersions.ts`) and are checked by `rowCodec.ts`. An unstamped file gets the schema. A file stamped
- * with another schema fails the open unchanged: an earlier one has no step
- * to this one (there is no migration), a later one is a newer build's. A
- * file SQLite reports damaged is renamed aside and a fresh store opened.
+ * (`rowVersions.ts`), and `rowCodec.ts` skips a row at a version it does
+ * not read. An unstamped file gets the schema. A file stamped with another
+ * schema fails the open unchanged: an earlier one has no step to this one
+ * (there is no migration), a later one is a newer build's. A file SQLite
+ * reports damaged is renamed aside and a fresh store opened. A file an
+ * earlier build made may hold a `stored_kind` table, which nothing reads.
  * This module knows no row kind or payload field.
  */
 import { Clock, Effect, Exit, FileSystem, Scope } from 'effect';
@@ -49,11 +51,6 @@ interface StoreSchema {
   readonly additive: readonly string[];
 }
 
-/** The kinds a store holds, read by the store gate (`rowCodec.ts`). */
-const STORED_KIND = `CREATE TABLE IF NOT EXISTS stored_kind (
-    type    TEXT PRIMARY KEY,
-    version INTEGER NOT NULL
-  ) STRICT, WITHOUT ROWID`;
 /** The current values (`currentValues.ts`), and the index their listing
  *  by age reads. */
 const CURRENT_VALUE = `CREATE TABLE IF NOT EXISTS current_value (
@@ -72,7 +69,6 @@ const CURRENT_VALUE_AT = `CREATE INDEX IF NOT EXISTS current_value_at ON current
 export const GLOBAL_SCHEMA: StoreSchema = Object.freeze({
   version: 107,
   tables: Object.freeze([
-    STORED_KIND,
     CURRENT_VALUE,
     `CREATE TABLE IF NOT EXISTS input_history (
     id    INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -135,7 +131,6 @@ const PROJECT_TABLES = [
     inline   INTEGER NOT NULL CHECK (inline IN (0, 1)),
     PRIMARY KEY ("commit", digest)
   ) STRICT, WITHOUT ROWID`,
-  STORED_KIND,
   CURRENT_VALUE,
 ];
 

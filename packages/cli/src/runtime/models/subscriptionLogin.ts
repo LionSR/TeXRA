@@ -63,7 +63,8 @@ function resolveLoginTransport(
 /**
  * One subscription sign-in program for every OAuth provider, on the
  * transport `requested` resolves to in this terminal, announced with its
- * start line. Everything provider-specific is a catalog row; this file owns
+ * start line: a sign-in again to the stored `account` when given, else an
+ * added account. Everything provider-specific is a catalog row; this file owns
  * only the terminal rendering of the start line and the two prompts. The command action or slash handler runs it,
  * where its cancellation signal (if any) becomes fiber interruption.
  */
@@ -75,6 +76,7 @@ export const signInCliSubscription = Effect.fn(
   requested: LoginTransport,
   context: CliContext,
   writeProgress: CliSignInProgress,
+  account?: string,
 ) {
   const transport = resolveLoginTransport(context, requested);
   writeProgress(loginStartMessage(providerId, transport));
@@ -114,18 +116,31 @@ export const signInCliSubscription = Effect.fn(
   return yield* provider.signIn({
     present,
     stores,
+    account,
   });
 });
 
 /**
- * Sign out of a subscription provider; the app's sign-out also turns its
- * preference off and reports a failed write in the result. The command
- * action or slash handler runs the program at its Promise edge.
+ * Sign out of `account` of a subscription provider, or of its active
+ * account; the app's sign-out also turns its preference off when no other
+ * account takes over, and reports a failed write in the result. Undefined:
+ * no account was signed in. The command action or slash handler runs the
+ * program at its Promise edge.
  */
 export const signOutCliSubscription = Effect.fn(
   'subscriptionLogin.signOutCliSubscription',
-)(function* (stores: SettingsStores, providerId: SubscriptionProviderId) {
-  return yield* subscriptionProvider(providerId)
-    .signOut(stores)
+)(function* (
+  stores: SettingsStores,
+  providerId: SubscriptionProviderId,
+  account?: string,
+) {
+  const provider = subscriptionProvider(providerId);
+  const key =
+    account ??
+    (yield* provider.getStatus().pipe(Effect.mapError(ensureError))).active
+      ?.key;
+  if (key === undefined) return undefined;
+  return yield* provider
+    .signOut(stores, key)
     .pipe(Effect.mapError(ensureError));
 });

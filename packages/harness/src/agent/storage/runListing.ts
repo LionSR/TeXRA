@@ -5,16 +5,14 @@ import { withLogChannel } from '@logger/effectLog';
 import { isAgentRunRecord } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import {
-  isUnreadable,
   LISTED_RUN_FIELDS,
   topRuns,
   type AgentRunListingEntry,
 } from '@shared/session/sessionView';
-import { continuationOf, deriveContinuation } from './continuation';
+import { continuationOf } from './continuation';
 
 /** The runs a person started, newest first. The replay has already read
- *  each run's configuration, lifecycle and plugin facts. Only a run with
- *  unreadable rows needs the strict record read for its precise cause. */
+ *  each run's configuration, lifecycle and plugin facts. */
 export const listRuns = Effect.fn('listRuns')(function* () {
   const { view, record } = yield* (yield* SessionViewAccess).listing;
   const entries: AgentRunListingEntry[] = [];
@@ -30,9 +28,7 @@ export const listRuns = Effect.fn('listRuns')(function* () {
       ).pipe(withLogChannel('RunListing'));
       continue;
     }
-    const continuation = isUnreadable(run)
-      ? yield* deriveContinuation(id)
-      : continuationOf(facts);
+    const continuation = continuationOf(facts);
     entries.push({
       ...Struct.pick(run, LISTED_RUN_FIELDS),
       identity,

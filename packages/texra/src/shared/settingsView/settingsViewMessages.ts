@@ -408,14 +408,27 @@ const RunToolCommandMessageSchema = Schema.Struct({
 });
 export type ToolCommandKind =
   (typeof RunToolCommandMessageSchema)['Type']['kind'];
-// Subscription sign-in messages, addressed by provider
+// Subscription account messages, addressed by provider and account key
 const SignInSubscriptionMessageSchema = Schema.Struct({
   command: Schema.Literal(SETTINGS_VIEW_COMMANDS.SIGN_IN_SUBSCRIPTION),
   provider: Schema.Literals(SUBSCRIPTION_AUTH_PROVIDERS),
+  /** A stored account to sign in to again; absent: add an account. */
+  account: Schema.optional(Schema.NonEmptyString),
 });
 const SignOutSubscriptionMessageSchema = Schema.Struct({
   command: Schema.Literal(SETTINGS_VIEW_COMMANDS.SIGN_OUT_SUBSCRIPTION),
   provider: Schema.Literals(SUBSCRIPTION_AUTH_PROVIDERS),
+  account: Schema.NonEmptyString,
+});
+const UseSubscriptionAccountMessageSchema = Schema.Struct({
+  command: Schema.Literal(SETTINGS_VIEW_COMMANDS.USE_SUBSCRIPTION_ACCOUNT),
+  provider: Schema.Literals(SUBSCRIPTION_AUTH_PROVIDERS),
+  account: Schema.NonEmptyString,
+});
+const RemoveSubscriptionAccountMessageSchema = Schema.Struct({
+  command: Schema.Literal(SETTINGS_VIEW_COMMANDS.REMOVE_SUBSCRIPTION_ACCOUNT),
+  provider: Schema.Literals(SUBSCRIPTION_AUTH_PROVIDERS),
+  account: Schema.NonEmptyString,
 });
 const SetSubscriptionPreferenceMessageSchema = Schema.Struct({
   command: Schema.Literal(SETTINGS_VIEW_COMMANDS.SET_SUBSCRIPTION_PREFERENCE),
@@ -509,6 +522,8 @@ export const SettingsViewInboundMessageSchema = Schema.Union([
   // Subscription sign-in messages
   SignInSubscriptionMessageSchema,
   SignOutSubscriptionMessageSchema,
+  UseSubscriptionAccountMessageSchema,
+  RemoveSubscriptionAccountMessageSchema,
   SetSubscriptionPreferenceMessageSchema,
   GetSubscriptionUsageMessageSchema,
   // Generic catalog-driven scalar-setting write

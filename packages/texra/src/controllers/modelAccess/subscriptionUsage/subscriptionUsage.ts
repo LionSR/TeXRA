@@ -7,6 +7,7 @@
  */
 import { Effect } from 'effect';
 import type { KeyPlanRoute } from '@texra-ai/llm';
+import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 import { PlanQuotas, type PlanQuota } from '@texra-ai/worldline/host';
 import type { Secrets, SettingsStores } from '@texra-ai/worldline/plugins';
 import type { DeclinableUsageRoute } from '@texra-ai/worldline/schemas';
@@ -57,7 +58,7 @@ export const subscriptionUsage = (
 ): Effect.Effect<
   PlanUsage,
   never,
-  PlanQuotas | HttpClient.HttpClient | Secrets
+  PlanQuotas | HttpClient.HttpClient | Secrets | SubscriptionAccounts
 > =>
   PlanQuotas.use((quotas) => quotas.read(route, stores)).pipe(
     Effect.flatMap((quota) => {
@@ -78,7 +79,7 @@ export const allSubscriptionUsage = (
 ): Effect.Effect<
   readonly PlanUsage[],
   never,
-  PlanQuotas | HttpClient.HttpClient | Secrets
+  PlanQuotas | HttpClient.HttpClient | Secrets | SubscriptionAccounts
 > =>
   Effect.forEach(
     CODING_PLAN_SUBSCRIPTIONS,

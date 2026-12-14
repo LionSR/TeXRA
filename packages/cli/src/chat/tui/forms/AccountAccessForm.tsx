@@ -21,10 +21,14 @@ import {
 } from '@texra/controllers/modelAccess/modelAccessPreference';
 import type { SubscriptionProviderId } from '@texra/controllers/modelAccess/subscriptionProviders';
 import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
-import { subscriptionAccountLabel } from '@texra/shared/model/subscriptionAuthStatus';
+import {
+  signedInAccount,
+  subscriptionAccountLabel,
+} from '@texra/shared/model/subscriptionAuthStatus';
 import { PROVIDER_KEY_COPY } from '@ui/copy/credentials';
 import { OWN_API_KEYS } from '@ui/copy/modelAccess';
 import {
+  ACCOUNT_LIST,
   DEVICE_CODE_DESCRIPTION,
   SUBSCRIPTION_AUTH_COPY,
 } from '@ui/copy/accountAuth';
@@ -40,6 +44,11 @@ export type AccountAccessFormValue =
   | { readonly kind: 'access'; readonly selection: CliModelAccessSelection }
   | ({ readonly kind: 'login' } & CliLoginSlashArgs)
   | { readonly kind: 'logout'; readonly target: CliLogoutTarget }
+  | {
+      readonly kind: 'use';
+      readonly target: SubscriptionProviderId;
+      readonly account: string;
+    }
   | { readonly kind: 'key' };
 
 interface AccountAccessFormProps {
@@ -69,7 +78,8 @@ function signInItem(
 /**
  * The rows of `/login`: a preference toggle per subscription and coding
  * plan, then the account rows, one per provider by sign-in state and stored
- * preference. A signed-in subscription gets exactly one sign-out row. A
+ * preference. A signed-in subscription gets exactly one sign-out row, for
+ * the account in use, and a row to use each other account signed in. A
  * signed-out one gets a browser sign-in row only when its preference is
  * still on (an expired or revoked session blocking the preference): with
  * the preference off the toggle row is already the sign-in path, and a
@@ -136,22 +146,34 @@ function buildAccountAccessFormItems(
   const accountItems: Array<SelectItem<AccountAccessFormValue>> = [];
   for (const provider of SUBSCRIPTION_AUTH_PROVIDERS) {
     const subscription = status.subscriptions[provider];
-    if (subscription.signedIn) {
+    const active = signedInAccount(subscription);
+    if (active) {
       accountItems.push({
         value: { kind: 'logout', target: provider },
         label: SUBSCRIPTION_AUTH_COPY[provider].signOutLabel,
-        description: subscriptionAccountLabel(provider, subscription),
+        description: subscriptionAccountLabel(provider, active),
       });
+      for (const other of subscription.accounts) {
+        if (!other.signedIn || other.key === active.key) continue;
+        const name = subscriptionAccountLabel(provider, other);
+        accountItems.push({
+          value: { kind: 'use', target: provider, account: other.key },
+          label: ACCOUNT_LIST.useLabel(name),
+          description: `${SUBSCRIPTION_AUTH_COPY[provider].label} account`,
+        });
+      }
     } else if (subscription.preferSubscription) {
       accountItems.push(signInItem(provider, 'auto'));
     }
   }
   for (const provider of SUBSCRIPTION_AUTH_PROVIDERS) {
-    if (status.subscriptions[provider].signedIn) continue;
+    if (signedInAccount(status.subscriptions[provider])) continue;
     accountItems.push(signInItem(provider, 'device'));
   }
-  const signedInCount = SUBSCRIPTION_AUTH_PROVIDERS.filter(
-    (provider) => status.subscriptions[provider].signedIn,
+  const signedInCount = SUBSCRIPTION_AUTH_PROVIDERS.flatMap((provider) =>
+    status.subscriptions[provider].accounts.filter(
+      (account) => account.signedIn,
+    ),
   ).length;
   if (signedInCount >= 2) {
     accountItems.push({

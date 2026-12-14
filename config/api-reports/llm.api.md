@@ -30,7 +30,7 @@ Exports: 104
 - `CredentialOrigin` — `type CredentialOrigin = typeof CredentialOriginSchema.Type; ≡ "env" | "none" | "secret"`
 - `CredentialOriginSchema` — `const CredentialOriginSchema: Literals<readonly ["secret", "env", "none"]>`
 - `CredentialRoute` — `type CredentialRoute = Exclude<ModelRoute, { kind: 'no-api-key' | 'unserved'; }>; ≡ CredentialRoute`
-- `CredentialStore` — `interface CredentialStore { get(name: string): Effect.Effect<string | undefined, SecretsFailed>; set(name: string, value: string): Effect.Effect<void, SecretsFailed>; delete(name: string): Effect.Effect<void, SecretsFailed>; }`
+- `CredentialStore` — `interface CredentialStore { get(name: string): Effect.Effect<string | undefined, SecretsFailed>; set(name: string, value: string): Effect.Effect<void, SecretsFailed>; delete(name: string): Effect.Effect<void, SecretsFailed>; listStoredKeys(): Effect.Effect<readonly string[], SecretsFailed>; }`
 - `decideModelRoute` — `function decideModelRoute: (config: ModelConfig, facts: RouteFacts) => ModelRoute`
 - `DEFAULT_MODEL_CAPABILITIES` — `const DEFAULT_MODEL_CAPABILITIES: ModelCapabilities`
 - `EFFORT_SCALE` — `const EFFORT_SCALE: readonly ReasoningEffort[]`

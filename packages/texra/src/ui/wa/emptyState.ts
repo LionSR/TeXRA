@@ -72,6 +72,14 @@ export const placeholderStyles: CSSResult = css`
     gap: var(--wa-space-xs);
     padding: var(--wa-space-l);
     color: var(--color-text-secondary);
+    /* Held back 200 ms: a load that is already there shows no spinner. */
+    animation: loading-state-appear 0s 200ms both;
+  }
+
+  @keyframes loading-state-appear {
+    from {
+      visibility: hidden;
+    }
   }
 `;
 

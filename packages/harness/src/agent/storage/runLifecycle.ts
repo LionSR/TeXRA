@@ -31,7 +31,7 @@ import {
   Approvals,
   type CellError,
   RunHistory,
-  unusableRowsReason,
+  unusableRows,
   SessionLog,
 } from '@shared/session/runHistory';
 import {
@@ -365,8 +365,7 @@ const endIn = Effect.fn('endIn')(function* (
     );
     yield* cell.success.append(cancels, Effect.succeed(beside));
   } else {
-    if (unusableRowsReason(cell.failure) === undefined)
-      return yield* cell.failure;
+    if (!unusableRows(cell.failure)) return yield* cell.failure;
     yield* Effect.logWarning(
       `Run ${runId} ends unloaded: ${cell.failure.message}`,
     );

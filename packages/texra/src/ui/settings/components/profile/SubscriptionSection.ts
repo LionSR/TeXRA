@@ -2,7 +2,8 @@
  * Subscription sign-in and routing preference for one provider.
  *
  * ChatGPT (Codex) and Grok (xAI) render the identical section — a "prefer this
- * subscription" switch plus a sign-in/sign-out account row — so the markup is
+ * subscription" switch, one row per account signed in on this machine with
+ * the one in use marked, and a row that adds an account — so the markup is
  * written once. Its words are the account copy every host shows
  * (`SUBSCRIPTION_AUTH_COPY`) and the switch's setting row
  * (`PREFER_SUBSCRIPTION_SETTINGS`); the descriptor
@@ -27,10 +28,7 @@ import {
 } from '@texra/shared/model/subscriptionAuthStatus';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { postToHost } from '@ui/settings/messageDispatcher';
-import {
-  ACCOUNT_ROW_LABEL,
-  SUBSCRIPTION_AUTH_COPY,
-} from '@ui/copy/accountAuth';
+import { ACCOUNT_LIST, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { TexraSignalElement } from '@ui/litBase';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
@@ -102,6 +100,84 @@ export class SubscriptionSection extends TexraSignalElement {
     });
   };
 
+  /** Post an account command of this section's provider. */
+  private post(
+    command:
+      | typeof SETTINGS_VIEW_COMMANDS.SIGN_IN_SUBSCRIPTION
+      | typeof SETTINGS_VIEW_COMMANDS.SIGN_OUT_SUBSCRIPTION
+      | typeof SETTINGS_VIEW_COMMANDS.USE_SUBSCRIPTION_ACCOUNT
+      | typeof SETTINGS_VIEW_COMMANDS.REMOVE_SUBSCRIPTION_ACCOUNT,
+    account: string,
+  ): void {
+    postToHost({ command, provider: this.provider.providerId, account });
+  }
+
+  /** One account's row: its name, whether it is the one in use, and what
+   *  can be done with it (use or sign out; sign in again or remove). */
+  private renderAccount(
+    account: SubscriptionAuthStatus['accounts'][number],
+    inUse: boolean,
+  ): TemplateResult {
+    const name = subscriptionAccountLabel(this.provider.providerId, account);
+    const { key } = account;
+    const commands = SETTINGS_VIEW_COMMANDS;
+    const tone = account.signedIn ? 'success' : 'warning';
+    return html`<div class="settings-row">
+      <div class="settings-row-text">
+        <span class="settings-row-label">
+          ${waIcon(statusGlyph({ tone }), { className: `status-mark tone-${tone}` })}
+          <bdi dir="auto">${name}</bdi>
+          ${inUse ? renderStatusBadge({ label: ACCOUNT_LIST.inUse }) : nothing}
+        </span>
+        <span class="settings-row-help">
+          ${
+            !account.signedIn
+              ? ACCOUNT_LIST.signedOutHelp
+              : inUse
+                ? ACCOUNT_LIST.inUseHelp
+                : ACCOUNT_LIST.signedInHelp
+          }
+        </span>
+      </div>
+      <div class="settings-row-control">
+        ${
+          account.signedIn
+            ? html`${
+                inUse
+                  ? nothing
+                  : renderLabeledActionButton({
+                      text: ACCOUNT_LIST.use,
+                      label: ACCOUNT_LIST.useLabel(name),
+                      kind: 'primary',
+                      onClick: () =>
+                        this.post(commands.USE_SUBSCRIPTION_ACCOUNT, key),
+                    })
+              }
+              ${renderLabeledActionButton({
+                text: ACCOUNT_LIST.signOut,
+                label: ACCOUNT_LIST.signOutLabel(name),
+                kind: 'secondary',
+                onClick: () => this.post(commands.SIGN_OUT_SUBSCRIPTION, key),
+              })}`
+            : html`${renderLabeledActionButton({
+                icon: ACTION_ICON.signIn,
+                text: ACCOUNT_LIST.signIn,
+                label: ACCOUNT_LIST.signInLabel(name),
+                kind: 'primary',
+                onClick: () => this.post(commands.SIGN_IN_SUBSCRIPTION, key),
+              })}
+              ${renderLabeledActionButton({
+                text: ACCOUNT_LIST.remove,
+                label: ACCOUNT_LIST.removeLabel(name),
+                kind: 'secondary',
+                onClick: () =>
+                  this.post(commands.REMOVE_SUBSCRIPTION_ACCOUNT, key),
+              })}`
+        }
+      </div>
+    </div>`;
+  }
+
   override render(): TemplateResult {
     const provider = this.provider;
     const copy = SUBSCRIPTION_AUTH_COPY[provider.providerId];
@@ -109,12 +185,9 @@ export class SubscriptionSection extends TexraSignalElement {
     const sectionId = `${provider.providerId}-subscription`;
     const headingId = `${sectionId}-heading`;
     const contextWindowSetting = provider.contextWindowSetting;
-    const signedIn = this.auth?.signedIn ?? false;
     const preferSubscription = this.auth?.preferSubscription ?? false;
-    const account = subscriptionAccountLabel(
-      provider.providerId,
-      this.auth ?? {},
-    );
+    const accounts = this.auth?.accounts ?? [];
+    const active = this.auth?.active?.key;
     return html`
       <section id=${sectionId} aria-labelledby=${headingId}>
         ${renderSettingsSectionHeading({
@@ -139,50 +212,37 @@ export class SubscriptionSection extends TexraSignalElement {
             checked: preferSubscription,
             onChange: this.handlePreferSubscriptionChange,
           })}
+          <div aria-live="polite">
+            ${accounts.map((account) =>
+              this.renderAccount(account, account.key === active),
+            )}
+          </div>
           <div class="settings-row">
             <div class="settings-row-text">
-              <span class="settings-row-label" aria-live="polite">
-                ${
-                  signedIn
-                    ? html`${waIcon(statusGlyph({ tone: 'success' }), { className: 'status-mark tone-success' })}
-                        <bdi dir="auto"
-                          >${ACCOUNT_ROW_LABEL(copy.label, account)}</bdi
-                        >`
-                    : 'Account'
-                }
+              <span class="settings-row-label">
+                ${accounts.length === 0 ? 'Account' : ACCOUNT_LIST.add}
               </span>
               <span class="settings-row-help">
                 ${
-                  signedIn
-                    ? 'Your subscription is ready to use.'
-                    : copy.signInDescription
+                  accounts.length === 0
+                    ? copy.signInDescription
+                    : ACCOUNT_LIST.addHelp(copy.label)
                 }
               </span>
             </div>
             <div class="settings-row-control">
-              ${
-                signedIn
-                  ? renderLabeledActionButton({
-                      text: 'Sign out',
-                      label: copy.signOutLabel,
-                      kind: 'secondary',
-                      onClick: () =>
-                        postToHost({
-                          command: SETTINGS_VIEW_COMMANDS.SIGN_OUT_SUBSCRIPTION,
-                          provider: provider.providerId,
-                        }),
-                    })
-                  : renderLabeledActionButton({
-                      icon: ACTION_ICON.signIn,
-                      text: copy.signInLabel,
-                      kind: 'primary',
-                      onClick: () =>
-                        postToHost({
-                          command: SETTINGS_VIEW_COMMANDS.SIGN_IN_SUBSCRIPTION,
-                          provider: provider.providerId,
-                        }),
-                    })
-              }
+              ${renderLabeledActionButton({
+                icon: ACTION_ICON.signIn,
+                text:
+                  accounts.length === 0 ? copy.signInLabel : ACCOUNT_LIST.add,
+                label: copy.signInLabel,
+                kind: accounts.length === 0 ? 'primary' : 'secondary',
+                onClick: () =>
+                  postToHost({
+                    command: SETTINGS_VIEW_COMMANDS.SIGN_IN_SUBSCRIPTION,
+                    provider: provider.providerId,
+                  }),
+              })}
             </div>
           </div>
           ${
