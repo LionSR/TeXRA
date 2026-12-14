@@ -392,8 +392,8 @@ function sceneDesktopNarrow(): TemplateResult {
   </div>`;
 }
 
-// The Review pane over three pending edits in two folders, the second
-// selected: the changed-files tree beside the diff.
+// The Review pane over three pending edits in two folders, the
+// last opened (proofs.tex) selected: the changed-files tree beside the diff.
 function sceneDesktopReview(): TemplateResult {
   const pane = createReviewPane();
   const review = (path: string, original: string, proposed: string) => ({
