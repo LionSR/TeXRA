@@ -4,9 +4,10 @@
  * queued as the call returns and not read before its time
  * (`FollowUpSender` `self`), so a pending wake is a queued follow-up: it
  * survives the process, is listed and cancelled as one, and is read once,
- * by the run a fiber drives then or by the resume the session starts for it
- * (`submitFollowUp`). The harness decides nothing about what the run does
- * when it reads the note.
+ * by the run's own reader when the time comes while a fiber here drives
+ * it, or else at its next resume. Nothing starts a run for a note by
+ * itself, so a run that ends after its cycle cannot set one. The harness
+ * decides nothing about what the run does when it reads the note.
  */
 // Node imports
 
@@ -16,12 +17,10 @@ import { Clock, DateTime, Effect, Option, Schema } from 'effect';
 // Local imports
 import { wakeNotes } from '@agent/followUp/followUpMessages';
 import { Inbox } from '@agent/followUp/Inbox';
-import {
-  submitFollowUp,
-  waitForWakeNotes,
-} from '@agent/followUp/ToolUseFollowUp';
+import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { ToolError, type RunId, PositiveIntSchema } from '@shared/schemas';
+import { SessionLog } from '@shared/session/runHistory';
 import { conversationOf } from '@tools/codemode/SelfTool';
 import { defineTool } from '@tools/core/definition';
 import { nullishWithDefault, optionalInput } from '@tools/core/inputSchema';
@@ -107,6 +106,19 @@ const wokenRun = Effect.fn('wake.run')(function* (call: RunToolCall) {
   return conversation.id;
 });
 
+/** Whether `runId`, the run a call's wake continues, ends after its cycle
+ *  (a child, a one-shot run): no reader of it waits for a note's time, so
+ *  the note would be read only when something else resumes it. */
+const endsAfterCycle = Effect.fn('wake.endsAfterCycle')(function* (
+  call: RunToolCall,
+  runId: RunId,
+) {
+  if (runId === call.run.runId)
+    return call.run.toolPolicy.stopAfterCycle === true;
+  const facts = yield* (yield* SessionLog).facts(runId);
+  return facts?.start?.parent != null;
+});
+
 /** A command's answer: what it did, then every wake the run has pending. */
 const answer = Effect.fn('wake.answer')(function* (
   runId: RunId,
@@ -155,14 +167,15 @@ const runWake = Effect.fn('wake.call')(function* (
       return yield* new ToolError(
         `No pending wake has the id ${input.id}. \`list\` answers the pending ones.`,
       );
-    // A run no fiber drives (a background script's conversation) waits
-    // for the notes it has left, not the one dropped.
-    yield* waitForWakeNotes(runId);
     return yield* answer(runId, {
       text: `Cancelled the wake due ${formatLocalTime(dropped.due)}.`,
       summary: 'Cancelled a wake',
     });
   }
+  if (yield* endsAfterCycle(call, runId))
+    return yield* new ToolError(
+      'This run ends after its current turn (a subagent, a one-shot run, or a script one of them started), so no wake can fire in it. Say in your answer what should be checked later instead.',
+    );
   const { note, afterSeconds, at } = input;
   if ((afterSeconds == null) === (at == null))
     return yield* new ToolError('Give `afterSeconds` or `at`, and not both.');
@@ -227,7 +240,7 @@ Commands:
 
 Every command also returns the updated pending list in \`pending\`.
 
-Timers are tracked by the process hosting this project. If no process is running when a wake is due, the note is delivered once, late, when the project next opens. Stopping this run cancels its pending wakes. When called from a background script, the note goes to the script's parent conversation. One-shot runs and programs do not accept follow-up messages, so the call fails.`,
+A wake fires only while this conversation stays open in a running process. A note that comes due while it is not open is delivered once, late, when the conversation is next continued; opening the project alone does not start a turn. Stopping this run cancels its pending wakes. When called from a background script, the note goes to the script's parent conversation. Subagents, one-shot runs and programs end after their turn, so the call fails there.`,
   schema: WakeInputSchema,
   execute: (input: WakeInput) => inRunSession((call) => runWake(call, input)),
 });

@@ -10,8 +10,6 @@
  *   takes one that does not read the note;
  * - the note reaches the model as a person's message, without the times it
  *   was asked for, due and delivered;
- * - no process holds the run when the wake is due, and the note is lost, or
- *   delivered again at each later open;
  * - a cancelled wake fires anyway.
  */
 import { layer } from '@effect/vitest';
@@ -126,50 +124,6 @@ describe('a run that arranges a wake', { timeout: REAL_RUN_TIMEOUT }, () => {
           expect(note).toContain('You wrote this note to yourself');
           expect(note).toContain('Check the build.');
         }),
-      );
-
-      it.effect(
-        'reads its note once, late, when no process held it at the due time',
-        () =>
-          Effect.gen(function* () {
-            const { roots } = yield* FakeHost;
-            // The process that arranged the wake exits before it is due.
-            const runId = yield* Effect.scoped(
-              Effect.flatMap(persistentTestSession(), (session) =>
-                arrange(session, 'Arrange a wake.'),
-              ),
-            );
-            yield* TestClock.adjust('3 hours');
-            // The next process to open the project resumes the run for it.
-            yield* Effect.scoped(
-              Effect.gen(function* () {
-                yield* persistentTestSession();
-                yield* answered(roots.storage, runId, 2);
-              }),
-            );
-            const [note, ...more] = notesRead(roots.storage, runId);
-            assert(note !== undefined, 'the note became a message');
-            expect(more).toStrictEqual([]);
-            expect(frameTimes(note)).toStrictEqual({
-              asked: 0,
-              due: 3_600_000,
-              delivered: 10_800_000,
-            });
-            // A later open delivers nothing more: the next turn is the
-            // person's, and it still holds the one note.
-            const session = yield* persistentTestSession();
-            yield* submitFollowUp(
-              runId,
-              { text: 'Anything new?', from: { kind: 'user' } },
-              {},
-            ).pipe(Effect.provide(session));
-            yield* answered(roots.storage, runId, 3);
-            expect(answersOf(roots.storage, runId)).toStrictEqual([
-              'Notes read: 0',
-              'Notes read: 1',
-              'Notes read: 1',
-            ]);
-          }),
       );
 
       it.effect('reads no note of a wake it cancelled', () =>

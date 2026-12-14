@@ -190,7 +190,7 @@ const inputOf = (
 
 /** Sleep until the clock reads `due`, in epoch milliseconds. The clock is
  *  read again after each sleep: one set back leaves time to wait. */
-export const sleepUntil = (due: number): Effect.Effect<void> =>
+const sleepUntil = (due: number): Effect.Effect<void> =>
   Effect.gen(function* () {
     for (;;) {
       const wait = due - (yield* Clock.currentTimeMillis);
