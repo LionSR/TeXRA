@@ -190,8 +190,12 @@ export class RunTab extends LitElement {
     const notice = runNoticeText(run);
     const status = rowStatus(run);
     const runTitle = run.title;
+    // A script's run records a model it never calls, so only an agent's
+    // run shows one, as its tooltip does.
     const provider =
-      run.model === null ? undefined : modelConfig(run.model)?.provider;
+      run.identity.kind === 'agent' && run.model !== null
+        ? modelConfig(run.model)?.provider
+        : undefined;
     const makerIcon = provider && MAKER_ICON[provider];
     const nowMs = this.ticker.now;
     const tooltip = buildTooltip(run, nowMs);
