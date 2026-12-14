@@ -1,8 +1,4 @@
 // Third-party imports
-import { faClaude } from '@fortawesome/free-brands-svg-icons/faClaude';
-import { faGoogle } from '@fortawesome/free-brands-svg-icons/faGoogle';
-import { faMeta } from '@fortawesome/free-brands-svg-icons/faMeta';
-import { faOpenai } from '@fortawesome/free-brands-svg-icons/faOpenai';
 import { faArrowDown } from '@fortawesome/free-solid-svg-icons/faArrowDown';
 import { faTableColumns } from '@fortawesome/free-solid-svg-icons/faTableColumns';
 import { faArrowRight } from '@fortawesome/free-solid-svg-icons/faArrowRight';
@@ -101,7 +97,8 @@ import { registerIconLibrary } from '@awesome.me/webawesome/dist/components/icon
 import { html, type TemplateResult } from 'lit';
 import { ifDefined } from 'lit/directives/if-defined.js';
 
-import { ICON_NAMES, type IconName } from '@ui/wa/iconNames';
+import type { IconName } from '@ui/wa/iconNames';
+import { MAKER_MARKS } from '@ui/wa/makerMarks';
 
 const TEXRA_ICON_LIBRARY = 'texra';
 
@@ -223,14 +220,19 @@ const icons = {
   'table-columns': faTableColumns,
   wrench: faWrench,
   xmark: faXmark,
-  'brand-claude': faClaude,
-  'brand-google': faGoogle,
-  'brand-meta': faMeta,
-  'brand-openai': faOpenai,
 } as const satisfies Record<
-  (typeof ICON_NAMES)[number],
+  Exclude<IconName, MakerMarkName>,
   FontAwesomeIconDefinition
 >;
+
+/** The icon names whose artwork is a maker's mark, not Font Awesome's. */
+type MakerMarkName = Extract<IconName, `brand-${string}`>;
+
+/** Each maker's mark by its icon name; a name without artwork, or artwork
+ *  without a name, is a compile error. */
+const MAKER_MARK_BY_NAME: ReadonlyMap<string, string> = new Map(
+  Object.entries(MAKER_MARKS satisfies Record<MakerMarkName, string>),
+);
 
 /** The resolver's lookup: a name it is handed is any string. */
 const ICON_BY_NAME: ReadonlyMap<string, FontAwesomeIconDefinition> = new Map(
@@ -239,9 +241,19 @@ const ICON_BY_NAME: ReadonlyMap<string, FontAwesomeIconDefinition> = new Map(
 
 let isRegistered = false;
 
+function makerMarkSvg(path: string): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="${path}"/></svg>`;
+}
+
 function texraIconResolver(name: string): string {
   const icon = ICON_BY_NAME.get(name);
-  return icon ? `data:image/svg+xml,${encodeURIComponent(iconSvg(icon))}` : '';
+  const mark = MAKER_MARK_BY_NAME.get(name);
+  const svg = icon
+    ? iconSvg(icon)
+    : mark === undefined
+      ? ''
+      : makerMarkSvg(mark);
+  return svg && `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
 export function registerTeXRAWebAwesomeIcons(): void {
