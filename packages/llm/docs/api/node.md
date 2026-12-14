@@ -373,7 +373,7 @@ interface SubscriptionCoordinator<S extends SubscriptionSession> {
    *  way, keeping the account listed as signed out with the client it
    *  registered; a provider that could not confirm the end fails after the
    *  local sign-out. When it was the active account, the first other account
-   *  still signed in becomes active. */
+   *  still signed in becomes active, and with none, no account is. */
   signOut(
     account: string,
   ): Effect.Effect<void, SubscriptionFailure, HttpClient.HttpClient>;
