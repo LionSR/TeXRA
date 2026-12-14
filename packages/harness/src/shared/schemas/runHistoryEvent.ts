@@ -16,7 +16,6 @@
  */
 import { Schema } from 'effect';
 
-import { ModelFailureSchema } from './errors';
 import { Sha256Schema } from './identifiers';
 import { RunInputSchema } from './runInput';
 import { TokenUsageStatsSchema } from './usage';
@@ -43,39 +42,15 @@ import { NonNegativeIntSchema, PositiveIntSchema } from './nonNegativeInt';
 const ResponseIdSchema = Schema.String.check(Schema.isUUID());
 
 /**
- * One model invocation and its billed attempt. `attempt` increases only for a
- * retry of the same invocation. The package carries no attempt correlation
- * and retries belong to the runtime, so it lives on the row envelope.
+ * One model invocation and the attempt that answered it. `attempt` increases
+ * only for a retry of the same invocation, which the invoker keeps in
+ * memory: no row records an attempt that failed.
  */
 const InvocationRefSchema = Schema.Struct({
   invocationId: Schema.String.check(Schema.isUUID()),
   attempt: PositiveIntSchema,
 });
 export type InvocationRef = typeof InvocationRefSchema.Type;
-
-/**
- * What follows a failed attempt: another attempt (`retry`, or `unchain`,
- * which also drops the provider continuation the vendor no longer holds),
- * the person's answer to the retry request `requestId` (`ask`), or the end
- * of the invocation as failed (`stop`). A person's cancel is their answer
- * to the `ask`.
- */
-const StepAfterFailureSchema = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal('retry') }),
-  Schema.Struct({ kind: Schema.Literal('unchain') }),
-  Schema.Struct({
-    kind: Schema.Literal('ask'),
-    requestId: Schema.NonEmptyString,
-  }),
-  Schema.Struct({ kind: Schema.Literal('stop') }),
-]);
-/** The step a `failed` row records after its attempt. */
-export type StepAfterFailure = typeof StepAfterFailureSchema.Type;
-
-/** Whether `next` sends another attempt without asking anyone (`retry`,
- *  `unchain`); otherwise the failure ends the turn or asks a person. */
-export const resendsAlone = (next: StepAfterFailure): boolean =>
-  next.kind === 'retry' || next.kind === 'unchain';
 
 /** The canonical call key: `providerCallId`, never null, so a completed
  *  turn cannot carry a call without an identity. */
@@ -124,42 +99,30 @@ const DispatchFactsSchema = Schema.Struct({
 export type DispatchFacts = typeof DispatchFactsSchema.Type;
 
 export const ModelMessagePayloadSchema = Schema.Union([
-  /** A billed request is about to leave the process. Carries no history,
-   *  only the address of the rest it sends (`recordedRequest.ts`). */
-  Schema.Struct({
-    kind: Schema.Literal('attempt'),
-    invocation: InvocationRefSchema,
-    request: Sha256Schema,
-    origin: StoredOriginSchema,
-  }),
-  /** The attempt failed: what went wrong, as its verdict (llm's on the
-   *  vendor's reply, or the route's), and what the invoker does next,
-   *  decided once here so a resume replays it. */
-  Schema.Struct({
-    kind: Schema.Literal('failed'),
-    invocation: InvocationRefSchema,
-    error: ModelFailureSchema,
-    next: StepAfterFailureSchema,
-    /** The priced usage of a response the provider billed before refusing
-     *  it (Anthropic's overflowed turn), counted like a response's. */
-    usage: Schema.optional(TokenUsageStatsSchema),
-  }),
   /** The commit barrier: the accepted remote operation, committed before
-   *  `observe` is called. `deadlineAtMs` is the limit accepted with the
+   *  `observe` is called, with the request it was submitted as, which a
+   *  resume observes it under. `deadlineAtMs` is the limit accepted with the
    *  submission, never one recomputed from current settings; the package
    *  produces neither it nor an attempt, so both ride the envelope. */
   Schema.Struct({
     kind: Schema.Literal('accepted'),
     invocation: InvocationRefSchema,
+    /** What it was submitted as: the request's recorded context
+     *  (`recordedRequest.ts`), a blob, and the binding's origin. */
+    request: Sha256Schema,
+    origin: StoredOriginSchema,
+    /** Sent without the provider continuation, which the vendor had lost:
+     *  the resend after a lost chain. */
+    unchained: Schema.optional(Schema.Literal(true)),
     operation: StoredOperationSchema,
     deadlineAtMs: PositiveIntSchema,
   }),
-  /** A user stop cancelled the accepted operation, as the provider
-   *  confirmed. It retires the operation, so a resume starts a new attempt
-   *  instead of observing work the user stopped. A cancel not confirmed
-   *  leaves no row, and the operation stays observable. */
+  /** The accepted operation is not observed again: a user stop cancelled
+   *  it, as the provider confirmed, or observing it failed. A resume sends
+   *  the turn anew. A cancel not confirmed leaves no row, and the operation
+   *  stays observable. */
   Schema.Struct({
-    kind: Schema.Literal('cancelled'),
+    kind: Schema.Literal('retired'),
     invocation: InvocationRefSchema,
   }),
   /**

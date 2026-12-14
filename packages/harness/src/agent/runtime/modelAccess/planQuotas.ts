@@ -195,6 +195,10 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
               }),
             );
           if (!isReplyPlan(route)) return Effect.succeed({ state: 'unread' });
+          // A reply's word needs no read of the account list.
+          const told =
+            account === undefined ? undefined : observedFor(route, account);
+          if (told?.state === 'observed') return Effect.succeed(told);
           return Effect.gen(function* () {
             const status = yield* readSubscriptionStatus(
               yield* SubscriptionAccounts,
@@ -204,17 +208,15 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
             const known = observedFor(route, key);
             if (known.state !== 'unobserved') return known;
             // No reply yet: the Codex CLI's word, when it is this account's.
+            // It is not kept with the replies', so a refresh asks again.
             const accountId = status?.accounts.find(
               (stored) => stored.key === key,
             )?.accountId;
-            if (key === undefined || accountId === undefined) return known;
+            if (accountId === undefined) return known;
             const asked = yield* Cache.get(codex, 'codex');
-            if (asked?.accountId !== accountId) return known;
-            observed.set(observedKey(route, key), {
-              at: asked.at,
-              windows: asked.windows,
-            });
-            return observedFor(route, key);
+            return asked?.accountId === accountId
+              ? { state: 'observed', at: asked.at, windows: asked.windows }
+              : known;
           });
         };
         const invalidateCodex = Cache.invalidateAll(codex);
@@ -332,10 +334,11 @@ const askCodex = (spawner: ChildProcessSpawner['Service']) =>
           : [
               {
                 name,
-                percentUsed: window.usedPercent,
-                ...(window.resetsAt != null && {
-                  resetAt: window.resetsAt * 1000,
-                }),
+                percentUsed: Math.min(100, Math.max(0, window.usedPercent)),
+                ...(window.resetsAt != null &&
+                  window.resetsAt >= 0 && {
+                    resetAt: Math.trunc(window.resetsAt * 1000),
+                  }),
                 ...(window.windowDurationMins != null && {
                   windowMinutes: window.windowDurationMins,
                 }),

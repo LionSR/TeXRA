@@ -83,15 +83,14 @@ async function writeCanonicalRunFixtures(
           runId: WAITING_RUN,
           agent: 'e2e-waiting',
           step: 'waiting' as const,
-          // A provider whose maker has a mark in the icon set.
           model: 'anthropic/claude-fable-5-2',
         },
         {
           runId: ORPHAN_RUN,
           agent: 'e2e-orphan',
           step: 'turn.begin' as const,
-          // One whose maker has none.
-          model: 'deepseek/deepseek-flash',
+          // A model routed through another provider: no one maker to name.
+          model: 'others/meta-llama/llama-3.1-405b-instruct',
         },
       ];
       for (const runFixture of fixtures) {

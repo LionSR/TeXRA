@@ -56,10 +56,6 @@ import {
   exportRunTranscript,
   type TranscriptExportFormat,
 } from '@texra/controllers/progressView/exportTranscript';
-import {
-  ApiKeyPromptFailed,
-  ProgressApiKeyRetryController,
-} from '@texra/controllers/progressView/ProgressApiKeyRetryController';
 import type { WindowHost } from '@texra/controllers/server/windowHost';
 import { texraGuideUrl } from '@ui/copy/guide';
 import { pickLauncherFiles, type OpenFilesDialog } from './launcherFilePicker';
@@ -378,22 +374,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
       ),
     ),
   });
-  const apiKeyRetry = new ProgressApiKeyRetryController({
-    // The set-key verb either runs or faults, so its failure is the one
-    // failure, as `ApiKeyPromptFailed`.
-    promptForApiKey: (provider) =>
-      host.setApiKey(provider).pipe(
-        Effect.provide(requestLayer),
-        Effect.mapError(
-          (failure) =>
-            new ApiKeyPromptFailed({
-              message: 'The host could not ask for a provider API key.',
-              cause: failure,
-            }),
-        ),
-      ),
-    session,
-  });
   /**
    * One program per request: it runs on the fiber the window's dispatch
    * already owns and finishes nothing, so its failure reaches the bridge's
@@ -572,9 +552,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           bridge.surfaceAction({ kind: 'select', runId: forked });
           return done;
         }
-        case 'useOwnApiKey':
-          yield* apiKeyRetry.useOwnApiKey(request);
-          return done;
         case 'record':
         case 'polish':
         case 'savePastedImage':

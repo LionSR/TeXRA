@@ -54,6 +54,7 @@ import {
   type RunId,
   type RunOutcome,
   STRUCTURED_OUTPUT_TOOL_NAME,
+  type ModelFailure,
 } from '@shared/schemas';
 import {
   Approvals,
@@ -462,9 +463,13 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   });
 
   // ------------------------------------------------------------ the turn
+  // The failure that ended the last turn, kept in memory as Codex keeps it:
+  // the next turn clears it, and a resume starts without one.
+  let lastError: ModelFailure | null = null;
   const runTurn = Effect.fn('toolUse.turn')(function* (
     cell: RunCell,
   ): Effect.fn.Return<RunExit, LoopError, TurnServices | ModelInvoker> {
+    lastError = null;
     let state = yield* cell.current;
     // A turn begins at a finished boundary; a resumed one where its rows left.
     const begins =
@@ -496,7 +501,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       // A committed text-only response whose policy has not run: the
       // response this turn just received, or one a resume finds.
       const last =
-        state.at === 'response.ready' && state.invocation === null
+        state.at === 'response.ready' && state.accepted === null
           ? state.messages.at(-1)
           : undefined;
       if (last?.role === 'assistant') {
@@ -513,7 +518,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       // the boundary's compaction, whose summary then covers it. One sent
       // after a `/compact` still pending waits for a later request.
       const tail = state.messages.findLast((m) => m.role !== 'system');
-      if (state.invocation === null && tail?.role === 'tool') {
+      if (state.accepted === null && tail?.role === 'tool') {
         const queued = input.batch('request');
         if (queued !== null)
           state = yield* followUps.consume(cell, queued, {
@@ -526,8 +531,8 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       let tools = sentDefinitions(step.tools);
       // One round: the replacements the agent asked for, then the
       // compaction the history may need, the `/compact`s it answers, the
-      // invocation. An open attempt's history is fixed.
-      if (state.invocation === null) {
+      // invocation. An accepted operation's history is fixed.
+      if (state.accepted === null) {
         state = yield* agentEditsAtBoundary(cell, bound.config.contextWindow);
         // A `/compact`: the edit answering it applies it, else it is a no-op.
         const compacts = consumedRows(runId, 'compact');
@@ -558,12 +563,12 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         system: step.system,
       });
       state = outcome.state;
-      if (outcome.kind === 'cancelled')
-        return { state, outcome: RUN_OUTCOME.CANCELLED } as const;
       if (outcome.kind !== 'failed') continue;
-      const compacted = yield* compactAfterOverflow(cell);
-      if (compacted === null)
+      const compacted = yield* compactAfterOverflow(cell, outcome.error);
+      if (compacted === null) {
+        lastError = outcome.error;
         return { state, outcome: RUN_OUTCOME.FAILED } as const;
+      }
       state = compacted;
     }
   });
@@ -575,9 +580,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
     for (;;) {
       let state = yield* cell.current;
       const waiting = state.at === 'waiting' || state.at === 'turn.end';
-      // The invoker commits the run's failure fact and the input that recovers
-      // the run clears it, so the run state is the one place to read it.
-      const afterError = state.lastError !== null;
+      const afterError = lastError !== null;
       if (waiting) {
         if (state.handedDown !== null) return completeTurn(state);
         // A native child waits in this same run scope, just like its root:
@@ -673,8 +676,8 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         structured: at.structured.value,
       }),
     },
-    ...(outcome === RUN_OUTCOME.FAILED && at.lastError !== null
-      ? { failure: { kind: 'model' as const, failure: at.lastError } }
+    ...(outcome === RUN_OUTCOME.FAILED && lastError !== null
+      ? { failure: { kind: 'model' as const, failure: lastError } }
       : {}),
   });
 

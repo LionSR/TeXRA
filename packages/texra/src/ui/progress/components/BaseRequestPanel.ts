@@ -349,8 +349,6 @@ export abstract class BaseRequestPanel<
 
   private renderDecline(): TemplateResult {
     const label = requestDeclineLabel(this.permission.kind);
-    // A decline that stops the run carries no note the agent would read.
-    const takesNote = REQUEST_ACTIONS[this.permission.kind].n !== 'stop';
     return html`
       ${renderLabeledActionButton({
         icon: 'xmark',
@@ -360,7 +358,7 @@ export abstract class BaseRequestPanel<
         onClick: () => this.sendDecline(),
       })}
       ${
-        takesNote && !this.noteOpen
+        !this.noteOpen
           ? renderLabeledActionButton({
               text: 'Add a note…',
               kind: 'link',

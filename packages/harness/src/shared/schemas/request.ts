@@ -5,10 +5,9 @@
  * surface answers it (`RequestDecision`, the decision of
  * `request.decided`); pending is a request opened and not yet decided. Every
  * kind of request is answered with a case of the decision union, so the
- * frontend action vocabulary, the runtime's reading, and the recovery
- * bindings (a model retry's `failed` row) read one word. The kinds are a
+ * frontend action vocabulary and the runtime's reading read one word. The kinds are a
  * closed set the harness declares, each with the answers it takes
- * ({@link REQUEST_ANSWERS}); every request blocks the call or turn that
+ * ({@link REQUEST_ANSWERS}); every request blocks the call that
  * opened it, and one decision answers it and lets that one waiting call go
  * on.
  *
@@ -29,7 +28,6 @@ import {
   BashRequestSchema,
   PlanApprovalRequestSchema,
   PluginTrustRequestSchema,
-  RetryRequestSchema,
   ToolEditRequestSchema,
   UserQuestionAnswersSchema,
   UserQuestionRequestSchema,
@@ -78,14 +76,6 @@ export const RequestDecisionSchema = Schema.Union([
     action: Schema.Literal('skip'),
     feedback: Schema.optional(Schema.String),
   }),
-  /** A retry, on the configured credentials (no `credentials`) or on the
-   *  user's own key once the host has stored one (`credentials:
-   *  'personal'`). */
-  Schema.Struct({
-    action: Schema.Literal('retry'),
-    feedback: Schema.optional(Schema.String),
-    credentials: Schema.optional(Schema.Literal('personal')),
-  }),
   Schema.Struct({
     action: Schema.Literal('reject'),
     feedback: Schema.optional(Schema.String),
@@ -117,7 +107,6 @@ export const RequestPayloadSchema = Schema.Union([
     kind: Schema.Literal('pluginTrust'),
     data: PluginTrustRequestSchema,
   }),
-  Schema.Struct({ kind: Schema.Literal('retry'), data: RetryRequestSchema }),
   Schema.Struct({
     kind: Schema.Literal('proposal'),
     data: AgentProposalRequestSchema,
@@ -153,7 +142,6 @@ const REQUEST_ANSWERS = {
   pluginTrust: ['approve'],
   proposal: ['approve'],
   planApproval: ['approve', 'approve_and_goal'],
-  retry: ['retry'],
   userQuestion: ['submit', 'skip'],
 } as const satisfies Record<RequestKind, readonly AnswerAction[]>;
 
@@ -183,7 +171,7 @@ export type DecisionOf<K extends RequestKind> =
  * that records the grant. Decided once as the request opens
  * (`openRequest`), from the operation it asks about and what the call's
  * hooks said, and stored on its `request.opened`: a request a hook asked
- * about, a question and a retry are a person's.
+ * about and a question are a person's.
  */
 export const AnsweredBySchema = Schema.Union([
   Schema.Literal('person'),

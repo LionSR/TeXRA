@@ -204,15 +204,9 @@ function livePayload(
   p: typeof ModelMessagePayloadSchema.Type,
 ): ModelMessagePayload {
   switch (p.kind) {
-    case 'failed':
-    case 'cancelled':
+    case 'retired':
     case 'handed-down':
       return p;
-    case 'attempt':
-      return {
-        ...p,
-        origin: Schema.decodeUnknownSync(ModelOriginSchema)(p.origin),
-      };
     case 'response':
       return {
         ...p,
@@ -223,6 +217,7 @@ function livePayload(
     case 'accepted':
       return {
         ...p,
+        origin: Schema.decodeUnknownSync(ModelOriginSchema)(p.origin),
         operation: Schema.decodeUnknownSync(RemoteOperationSchema)(p.operation),
       };
   }

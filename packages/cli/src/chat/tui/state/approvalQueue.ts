@@ -6,8 +6,8 @@
 // tool edit's before and after text), the "decided here, not yet applied
 // there" gap, and the jump-to-waiting order.
 // A decision leaves as the case `approvalDecisionDelivery` names: the run's
-// `request.decide` (with the bypass a session-wide approval grants), or the
-// host capability a retry on the user's own key needs.
+// `request.decide` (with the bypass a session-wide approval grants), or a
+// host capability (a tool edit's preview verbs).
 
 import { computed } from '@lit-labs/signals';
 import { Cause, Effect, absurd } from 'effect';
@@ -57,9 +57,6 @@ export type TuiRequest =
   | Exclude<RequestPayload, { kind: 'toolEdit' }>
   | ToolEditTuiRequest;
 
-/** The retry kind, which its modal reads by name. */
-export type RetryTuiRequest = Extract<RequestPayload, { kind: 'retry' }>;
-
 /** Where a decision lands: the chat's session, here or in the service. */
 export type SessionRequests = Pick<Session, 'request'>;
 
@@ -83,8 +80,7 @@ export interface PendingApproval {
 /** Where a decision goes: the session its `request.decide` lands on, the
  *  chat's runner that request runs on (a decision lands even when its
  *  modal has closed), and the chat's attached host, which
- *  performs the host command a decision names instead (a retry on the
- *  user's own key lands the decision itself once the key is in place). */
+ *  performs the host command a decision names instead. */
 interface DecisionSurface {
   readonly requests: SessionRequests;
   readonly chat: ScopeRunner;
@@ -163,7 +159,6 @@ function presentedPayload(
     case 'bash':
     case 'planApproval':
     case 'proposal':
-    case 'retry':
     case 'userQuestion':
     case 'pluginTrust':
       return payload;
@@ -313,9 +308,7 @@ function issue(
 
 /**
  * Apply one decision: the case the shared vocabulary names, the
- * `request.decide`, or the host command a retry on the user's own key
- * needs instead of a decision, since that host lands the decision itself
- * once the credential is in place.
+ * `request.decide`, or the host command it names instead.
  */
 function decideRequest(
   { requests, chat, performHost }: DecisionSurface,
