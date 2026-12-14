@@ -20,12 +20,11 @@ import { logFailure } from '@logger/effectLog';
 import { cappedBackoff } from '@utils/core/backoffSchedule';
 import type { CurrentValues } from '@shared/session/database';
 import type { ValueFamily, ValuesChange } from '@shared/session/valueFamily';
-import { UPSERT_KINDS, VALUE_KINDS, type SqlRow } from './rowCodec';
+import type { SqlRow } from './rowCodec';
 import { StoreCheckFailed } from './storeAside';
 import type { StoreConnection } from './storeConnection';
 
-/** Replace one current value in place. The version values are written at
- *  is the store's (`stored_kind`), which the store gate reads. */
+/** Replace one current value in place. */
 const UPSERT_VALUE = `
 INSERT INTO current_value (family, key, value, at) VALUES (?, ?, ?, ?)
 ON CONFLICT(family, key) DO UPDATE SET
@@ -86,8 +85,7 @@ const decodeString = Schema.decodeUnknownSync(Schema.String);
 
 /** One current value, decoded by its family's schema; one that no longer
  *  decodes fails the read naming itself, as a failure the read's caller
- *  types, never a defect. A newer build's values refuse the store at open
- *  (`storeGate`), so no row read here is one. */
+ *  types, never a defect. */
 function decodeValue<T>(
   family: ValueFamily<T>,
   row: SqlRow,
@@ -185,7 +183,6 @@ export function currentValues(
             ]);
             upserted = true;
           }
-          if (upserted) yield* exec(UPSERT_KINDS, [VALUE_KINDS]);
           if (upserted || deleted) yield* notifyWritten;
           return result;
         }),

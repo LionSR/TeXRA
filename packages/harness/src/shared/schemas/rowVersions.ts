@@ -4,21 +4,12 @@
  * keeps its newest row. The session store's row codec is the one reader of
  * the version; `listingTypeOf` reads the listing class.
  *
- * A row is always written at its kind's current version, and read at that
- * version only: a lower stored version is an earlier build's row
- * (`DatabaseRowEarlier`, its whole run listed as written by an earlier
- * build), never damaged or silently stripped; a higher one, or a kind this
- * registry lacks and never retired, refuses the whole store (`storeGate`)
- * and is never rewritten. A kind's version is bumped when an older build's
- * row would read wrong (or fail). Nothing converts a stored row: the first
- * released version that must stay readable across a change brings the
- * first upcaster with it.
- *
- * The release watermark is the schemas frozen at a release: a version
- * frozen there never changes in place.
+ * A row is always written at its kind's current version and read at that
+ * version only. A stored row at another version, or of a kind this registry
+ * lacks, is skipped on read with a warning, and its run reads and resumes
+ * from the rest: bump a kind's version when an older build's row would read
+ * wrong, and delete a kind outright. Nothing converts a stored row.
  */
-// The frozen schemas live in `config/storage/frozen/`, written by
-// `npm run storage:freeze` at a release and checked by `rowVersions.vitest.ts`.
 import type { SessionRowDraft } from './sessionEvent';
 
 interface RowKind {
@@ -45,58 +36,6 @@ interface RowKind {
 
 const V1 = { version: 1 } as const;
 
-/**
- * The row kinds this build deleted from `ROW_KINDS`, each with what its rows
- * fed. A store that holds one is not a newer build's, and the rest of the
- * store opens. A `display` row fed only what a view showed: it is skipped on
- * read (logged once) and its run resumes, since no decision of the run was
- * made from it. An `execution` row fed a decision the run made (its
- * context, a retry permit, a request, its result): its run reads as an
- * earlier build's (`DatabaseRowEarlier`), shown read-only, since resuming
- * without it would continue from a different state. A kind moves here from
- * `ROW_KINDS` in the change that deletes it; every kind ever stored is
- * listed in `config/storage/row-kinds-ever.json`, which never shrinks.
- */
-export const RETIRED_ROW_KINDS: ReadonlyMap<string, 'display' | 'execution'> =
-  new Map([
-    // A completed turn's tool-call count, which only the view showed.
-    ['conversation.progress', 'display'],
-    // A run's model switch, projected from the `run.config` that carries it.
-    ['run.model', 'display'],
-    // A plugin's labelled section, which only the view showed.
-    ['stage.start', 'display'],
-    ['stage.end', 'display'],
-    // An external inquiry thread's state: an open request.
-    ['inquiryThreadUpdated', 'execution'],
-    // A compaction of the model context.
-    ['model.compaction', 'execution'],
-    // The human retry permit a restart read back.
-    ['model.retry', 'execution'],
-    // A document round's outputs: the run's files.
-    ['output.produced', 'execution'],
-    // A child's parent edge severed by its parent's stop, which decided
-    // where its end delivered and the grants it kept.
-    ['run.detach', 'execution'],
-    // A goal run's plan.
-    ['run.fact', 'execution'],
-    // The loop state a resume continued from.
-    ['run.snapshot', 'execution'],
-    // A child's turns, waits and result manifest, which its resume and its
-    // parent's call read: a child is a run that ends, its `run.end` the
-    // result.
-    ['child.turn', 'execution'],
-    ['child.park', 'execution'],
-    ['run.result', 'execution'],
-    // An approval request's binding to its tool call.
-    ['tool.binding', 'execution'],
-    // The script engine's journal, plan, script, calls and attempts.
-    ['workflow.attempt', 'execution'],
-    ['workflow.call', 'execution'],
-    ['workflow.journal', 'execution'],
-    ['workflow.plan', 'execution'],
-    ['workflow.script', 'execution'],
-  ]);
-
 /** Why a plugin fact is read uninterpreted: no plugin of this process
  *  registers its kind. Its row stays as written; the store and an imported
  *  trace read it with this reason (`unavailable`), its value and version
@@ -106,10 +45,6 @@ export const unavailableFactReason = (fact: {
   readonly kind: string;
 }): string =>
   `Plugin "${fact.plugin}" is unavailable: nothing loaded here registers its fact kind ${fact.kind}, so the fact is kept as written and not interpreted.`;
-
-/** The version every current-value family writes and reads
- *  (each `ValueFamily`). */
-export const CURRENT_VALUE_VERSION = 1;
 
 /** Every case of `SessionRowDraftSchema`: a new case without an entry, its
  *  version and its listing class, does not compile. */

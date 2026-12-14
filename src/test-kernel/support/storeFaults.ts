@@ -247,8 +247,6 @@ const storeFile = (storage: string) => join(storage, 'texra.project-v1.db');
  * not the later store with rows cut away. Rows, their blobs and sequences
  * go back to commit `n`; current values written after the cut's
  * clock go (one the later run overwrote in place reads as never written).
- * `stored_kind` is append-only and kept: every version in it is this
- * build's, so the gate reads it as it would at the cut.
  * The projections rebuild from the rows on open.
  */
 export function crashAt(clean: string, storage: string, n: number): void {

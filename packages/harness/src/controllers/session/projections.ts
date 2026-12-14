@@ -33,14 +33,13 @@ import {
   SessionRowDraftSchema,
   sumUsageStats,
   TokenUsageStatsSchema,
-  RunIdSchema,
   type DisplayRow,
   type RunId,
   type SessionRow,
   NonNegativeIntSchema,
 } from '@shared/schemas';
 import { EVENT_COLUMNS, EVENT_FROM, aggregateColumns } from './rowCodec';
-import { AGGREGATE, UNREAD_KEY } from './rowReader';
+import { AGGREGATE } from './rowReader';
 import type { RowReader } from './rowReader';
 import type { StoreConnection } from './storeConnection';
 
@@ -80,13 +79,6 @@ interface Projector {
     event: SessionRow,
     prior: string | undefined,
   ) => readonly ProjectionOp[];
-  /** What an input row a catch-up could not decode (at `commit`, of
-   *  `aggregate`) writes; absent, the row is left out, as the wide read that
-   *  marks its run damaged leaves it out. */
-  readonly unread?: (
-    aggregate: RunId,
-    commit: number,
-  ) => readonly ProjectionOp[];
 }
 
 /** The `usage` display row a priced row shows, on that row's envelope, or
@@ -114,27 +106,14 @@ type ProjectionName = (typeof PROJECTION_NAMES)[number];
 
 const PROJECTORS = {
   listing: {
-    // v2: a run's first row a catch-up could not read is listed
-    // (`UNREAD_KEY`): a run's record is read from the listing.
     // v3: a `run.position` is listed by where it stands (`listingKeyOf`).
-    version: 3,
+    // v4: a row a catch-up cannot read is skipped, never listed.
+    version: 4,
     inputs: SessionRowDraftSchema.members
       .map((schema) => schema.fields.type.literal)
       .filter((type) => listingTypeOf({ type }) !== null),
     prior: null,
     table: 'listing_entry',
-    // A run's first row a catch-up could not read is listed too, so a read
-    // of its listing or its record meets the row and never answers without
-    // it.
-    unread: (aggregate, commit) => [
-      {
-        table: 'listing_entry',
-        aggregate,
-        key: UNREAD_KEY,
-        commit,
-        first: true,
-      },
-    ],
     // Every input has a listing key (`inputs`); the row that closes a
     // request or a follow-up drops its key.
     project: (event) => {
@@ -317,22 +296,8 @@ export function projectionUpkeep(
                    ORDER BY e."commit" LIMIT 1000`,
                 [JSON.stringify(PROJECTORS[name].inputs), through, top],
               );
-        const events = yield* read(rows, false);
+        const events = yield* read(rows);
         yield* project(events, [name]);
-        // The rows the wide read left out, for a projector that records them.
-        const projector: Projector = PROJECTORS[name];
-        const decoded = new Set(events.map((event) => event.commit));
-        for (const row of projector.unread === undefined ? [] : rows) {
-          const commit = Schema.decodeUnknownSync(Schema.Int)(row.commit);
-          // A row under another aggregate kind than a run's is an earlier
-          // build's, of no run: there is no listing to record it in.
-          if (decoded.has(commit) || row.kind !== 'run') continue;
-          const aggregate = Schema.decodeUnknownSync(RunIdSchema)(
-            row.logicalId,
-          );
-          for (const op of projector.unread?.(aggregate, commit) ?? [])
-            yield* exec(...opStatement(op));
-        }
         const reached =
           rows.length < 1000
             ? top

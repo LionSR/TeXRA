@@ -68,7 +68,6 @@ import {
   aggregateList,
   encodeDraft,
   prepareEventDraft,
-  UPSERT_KINDS,
   type EncodedRow,
   type SqlRow,
 } from './rowCodec';
@@ -257,7 +256,7 @@ export const databaseLayer = (
           ? 0
           : Schema.decodeUnknownSync(EventSeqSchema)(row.seq);
       const { factKinds } = yield* ToolRegistry;
-      const store = storeConnection(sql, path, { shared: false, factKinds });
+      const store = storeConnection(sql, path, { shared: false });
       const {
         exec,
         execOne,
@@ -269,20 +268,11 @@ export const databaseLayer = (
         writeFailed,
       } = store;
       const reader = rowReader(store, factKinds);
-      const decodedRows = (
-        statement: string,
-        params: readonly unknown[],
-        whole = false,
-      ) =>
-        exec(statement, params).pipe(
-          Effect.flatMap((rows) => reader.read(rows, whole)),
-        );
+      const decodedRows = (statement: string, params: readonly unknown[]) =>
+        exec(statement, params).pipe(Effect.flatMap(reader.read));
       const currentCommit = exec(highWater, []).pipe(
         Effect.map(commitFromRows),
       );
-      // The store gate, run once: this process is the store's one writer,
-      // so what the store holds cannot change under it.
-      yield* store.gate.pipe(mapDatabaseFailure(openFailed));
       // An aggregate and its open descendants. A descendant an earlier
       // deletion closed belongs to that deletion's marker alone, which
       // names its files and collects it.
@@ -363,8 +353,7 @@ export const databaseLayer = (
             Schema.decodeUnknownSync(AggregateStateSchema)(row),
           ),
         );
-      // A deletion marker closes its aggregate before collection. A
-      // row the reader could not decode marks its run unreadable.
+      // A deletion marker closes its aggregate before collection.
       const readExistence = Effect.fnUntraced(function* (
         checkedAggregateIds: readonly RunId[],
       ) {
@@ -377,7 +366,6 @@ export const databaseLayer = (
           present: state
             .filter((row) => !row.closed)
             .map(({ aggregateId }) => aggregateId),
-          unreadable: yield* reader.damaged,
         };
       });
       /** A row whose aggregate is closed rejects this writer; one whose
@@ -398,8 +386,6 @@ export const databaseLayer = (
         const committed = yield* Effect.forEach(prepared, ({ draft, row }) =>
           appendRow(draft, row, at),
         );
-        const kinds = new Map(prepared.flatMap(({ row }) => row.kinds));
-        yield* exec(UPSERT_KINDS, [JSON.stringify([...kinds])]);
         yield* upkeep.follow(committed);
         return committed;
       });
@@ -574,11 +560,10 @@ export const databaseLayer = (
         readRunRecord: (id) =>
           query(
             Effect.map(
-              decodedRows(
-                READ_RUN_RECORD,
-                [...aggregateColumns(id), RECORD_TYPES],
-                true,
-              ),
+              decodedRows(READ_RUN_RECORD, [
+                ...aggregateColumns(id),
+                RECORD_TYPES,
+              ]),
               // A run whose start has not committed has no record.
               (rows) => {
                 const record = rows.reduce(recordAfter, NO_RUN_ROWS);
@@ -589,11 +574,12 @@ export const databaseLayer = (
         values: currentValues(store, valuesWritten),
         readAggregate: (id, fromSeq, types, toSeq = Number.MAX_SAFE_INTEGER) =>
           query(
-            decodedRows(
-              typedRows,
-              [...aggregateColumns(id), fromSeq, toSeq, JSON.stringify(types)],
-              true,
-            ),
+            decodedRows(typedRows, [
+              ...aggregateColumns(id),
+              fromSeq,
+              toSeq,
+              JSON.stringify(types),
+            ]),
           ),
         readDisplayAggregate: (id) =>
           query(readTranscripts([{ id, fromSeq: 1 }])),

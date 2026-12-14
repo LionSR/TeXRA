@@ -15,15 +15,10 @@ import {
 } from 'react';
 
 // Local imports - shared runtime
-import {
-  type RunId,
-  acceptsFollowUp,
-  isUnreadable,
-} from '@texra-ai/worldline/schemas';
+import { type RunId, acceptsFollowUp } from '@texra-ai/worldline/schemas';
 import { isScriptCall } from '@texra-ai/worldline/transcript';
 import { isCtrlInput, metaChordInput } from '@cli/tui/inputKeys';
 import { defaultShortcutModifierLabel } from '@cli/runtime/terminal/shortcutLabels';
-import { runNoticeText, runStatus } from '@ui/copy/runStatus';
 import { AGENT_LIST } from '@ui/copy/nestedRuns';
 import {
   APPROVAL_FOREGROUND_MAX_ROWS,
@@ -160,12 +155,7 @@ export function App(props: AppProps): React.JSX.Element {
     activeRun !== undefined &&
     activeRun.parentId !== null &&
     !acceptsFollowUp(activeRun);
-  const unavailableDetail =
-    sessionViewFailure ??
-    outage ??
-    (activeRun !== undefined && isUnreadable(activeRun)
-      ? (runNoticeText(activeRun) ?? runStatus(activeRun).word)
-      : undefined);
+  const unavailableDetail = sessionViewFailure ?? outage ?? undefined;
   const appInputDisabled = foregroundOpen || childListFocused;
   const inputDisabledMessage = childListFocused
     ? AGENT_LIST.choosing

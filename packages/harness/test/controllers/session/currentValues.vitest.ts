@@ -38,9 +38,6 @@ it.live(
         `CREATE TABLE current_value (family TEXT, key TEXT, value TEXT,
        at INTEGER, PRIMARY KEY (family, key))`,
       );
-      yield* sql.unsafe(
-        'CREATE TABLE stored_kind (type TEXT PRIMARY KEY, version INTEGER)',
-      );
       const committed = yield* Deferred.make<void>();
       const releaseCommit = yield* Deferred.make<void>();
       let holdCommit = true;
@@ -93,7 +90,7 @@ it.live(
           afterCommit: sql.afterCommit,
         },
         ':memory:',
-        { shared: false, factKinds: {} },
+        { shared: false },
       );
       const values = currentValues(store, written);
       const family = { name: 'settings', schema: Schema.Boolean };
@@ -147,12 +144,9 @@ it.effect('reports a change when it cannot read whether one happened', () =>
       filename: ':memory:',
       disableWAL: true,
     });
-    yield* sql.unsafe(
-      'CREATE TABLE stored_kind (type TEXT PRIMARY KEY, version INTEGER)',
-    );
     // No `current_value` table: every snapshot read fails.
     const values = currentValues(
-      storeConnection(sql, ':memory:', { shared: false, factKinds: {} }),
+      storeConnection(sql, ':memory:', { shared: false }),
       yield* SubscriptionRef.make(0),
     );
     const woken = yield* Deferred.make<void>();

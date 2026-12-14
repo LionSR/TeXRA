@@ -161,18 +161,6 @@ const rowsOf = (
     Effect.map((rows) => rows.flat().toSorted((x, y) => x.commit - y.commit)),
   );
 
-/** A read refused on a stored row that does not decode: the typed failure a
- *  caller catches, its message naming the row's kind and commit (a pattern
- *  where the commit is not known). */
-const rowCorrupt = (type: string, commit: number | string) => ({
-  _tag: 'DatabaseReadFailed',
-  message: expect.stringMatching(
-    new RegExp(
-      `'s ${type.replaceAll('.', String.raw`\.`)} row at commit ${commit} does not decode`,
-    ),
-  ),
-});
-
 const runStartRow = runStart(RUN);
 
 /** The loop blocked on the request below: the phase the session view reads. */
@@ -597,19 +585,18 @@ describe('the session event table and its one publisher', () => {
   );
 
   it.effect(
-    'fails a run history read of a row that does not decode, and the session still opens and lists it damaged',
+    'skips a row that does not decode, and the run still reads and lists from the rest',
     () => {
       const storage = workspace();
-      const corrupt = (commit: number) =>
+      const corrupt = (commit: number, data: string) =>
         Effect.sync(() =>
           execOn(
             storage,
-            `UPDATE event SET data = '{}' WHERE "commit" = ${commit};`,
+            `UPDATE event SET data = '${data}' WHERE "commit" = ${commit};`,
           ),
         );
       return Effect.gen(function* () {
-        // Any undecodable row of a run damages it, not only its start. The
-        // store is held while open, so the row is damaged between opens.
+        // The store is held while open, so a row is damaged between opens.
         const closed: SessionRowDraft = {
           type: 'followup.closed',
           aggregateId: runStartRow.aggregateId,
@@ -617,75 +604,46 @@ describe('the session event table and its one publisher', () => {
         yield* Effect.flatMap(Database, (db) =>
           db.appendAll([runStartRow, olderStart, waiting, closed]),
         ).pipe(Effect.provide(substrate(storage)));
-        // A record's fact that no one row states is read from the row that
-        // set it: that row broken since fails the record's read.
-        yield* Effect.sync(() =>
-          execOn(storage, `UPDATE event SET data = '{' WHERE "commit" = 4;`),
-        );
+        // A record whose row stopped decoding still reads, without it.
+        yield* corrupt(4, '{');
         expect(
-          yield* Effect.flip(
-            Effect.flatMap(Database, (db) =>
-              db.readRunRecord(runStartRow.aggregateId),
-            ).pipe(Effect.provide(substrate(storage))),
-          ),
-        ).toMatchObject(rowCorrupt('followup.closed', 4));
-        yield* corrupt(3);
-        yield* Effect.gen(function* () {
-          const db = yield* Database;
-          expect(
-            yield* Effect.flip(
-              db.readAggregate(runStartRow.aggregateId, 0, ROW_TYPES),
-            ),
-          ).toMatchObject(rowCorrupt('run.position', 3));
-        }).pipe(Effect.provide(substrate(storage)));
-        // A listing built at open over that row (a store that held none
-        // yet) lists it as the run's unread row, so the record's read fails
-        // on it, never answers without it.
-        yield* Effect.sync(() =>
-          execOn(
-            storage,
-            `DELETE FROM listing_entry;
-              DELETE FROM projection_state WHERE name = 'listing';`,
-          ),
+          yield* Effect.flatMap(Database, (db) =>
+            db.readRunRecord(runStartRow.aggregateId),
+          ).pipe(Effect.provide(substrate(storage))),
+        ).not.toBeNull();
+        // So does the run's history: every row but the one skipped.
+        yield* corrupt(3, '{}');
+        const commits = yield* Effect.flatMap(Database, (db) =>
+          db.readAggregate(runStartRow.aggregateId, 0, ROW_TYPES),
+        ).pipe(
+          Effect.map((rows) => rows.map((row) => row.commit)),
+          Effect.provide(substrate(storage)),
         );
-        expect(
-          yield* Effect.flip(
-            Effect.flatMap(Database, (db) =>
-              db.readRunRecord(runStartRow.aggregateId),
-            ).pipe(Effect.provide(substrate(storage))),
-          ),
-        ).toMatchObject(rowCorrupt('run.position', 3));
-        // A fresh session over the store opens: the healthy run lists, and
-        // the damaged one lists too, shown damaged and read-only, with
-        // delete its one way out of the list.
+        expect(commits).toContain(1);
+        expect(commits).not.toContain(3);
+        // A fresh session lists both runs, neither marked: the run with the
+        // skipped rows offers what any idle run offers, not only deletion.
         yield* Effect.gen(function* () {
           const view = yield* SessionViewService;
           yield* viewReaches(
             view.ref,
-            (v) =>
-              v.runs.has(OLDER) &&
-              v.runs.get(RUN)?.statusNotice?.kind === 'damaged',
+            (v) => v.runs.has(OLDER) && v.runs.has(RUN),
           );
-          expect(
-            (yield* SubscriptionRef.get(view.ref)).runs.get(RUN),
-          ).toMatchObject({
-            statusNotice: { kind: 'damaged' },
-            actions: ['delete', 'openRunStorage', 'export', 'copy'],
-          });
+          const run = (yield* SubscriptionRef.get(view.ref)).runs.get(RUN);
+          expect(run?.statusNotice).toBeNull();
+          expect(run?.actions).toContain('rename');
         }).pipe(
           Effect.provide(graph([], substrate(storage).pipe(Layer.orDie))),
           Effect.scoped,
         );
-        // A record decision reads strictly: a damaged start fails it, never
-        // a placeholder that reads as an unopened run.
-        yield* corrupt(1);
+        // A start row that does not decode reads bare, so the run keeps its
+        // record and its place in the list.
+        yield* corrupt(1, '{}');
         expect(
-          yield* Effect.flip(
-            Effect.flatMap(Database, (db) =>
-              db.readRunRecord(runStartRow.aggregateId),
-            ).pipe(Effect.provide(substrate(storage))),
-          ),
-        ).toMatchObject(rowCorrupt('run.start', 1));
+          yield* Effect.flatMap(Database, (db) =>
+            db.readRunRecord(runStartRow.aggregateId),
+          ).pipe(Effect.provide(substrate(storage))),
+        ).not.toBeNull();
       });
     },
   );
@@ -891,9 +849,9 @@ describe('the session event table and its one publisher', () => {
         );
         yield* Effect.gen(function* () {
           const fresh = yield* Database;
-          expect(
-            yield* Effect.flip(fresh.readAggregate(OLDER, 0, ROW_TYPES)),
-          ).toMatchObject(rowCorrupt('tool.start', String.raw`\d+`));
+          // A row whose blob no longer reads is skipped; the rest read.
+          const rows = yield* fresh.readAggregate(OLDER, 0, ROW_TYPES);
+          expect(rows.some((row) => row.type === 'tool.start')).toBe(false);
           yield* remove(OLDER);
           expect(yield* count('blob')).toBe(0);
         }).pipe(Effect.provide(opened));

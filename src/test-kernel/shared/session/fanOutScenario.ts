@@ -136,7 +136,6 @@ export class Log {
       existence: {
         checkedAggregateIds: [...present, ...removed],
         present: [...present],
-        unreadable: [],
       },
     };
   }

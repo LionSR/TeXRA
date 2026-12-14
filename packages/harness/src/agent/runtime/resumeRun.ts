@@ -25,7 +25,7 @@ import {
   type RunId,
   RunIdSchema,
 } from '@shared/schemas';
-import { unusableRowsReason, SessionLog } from '@shared/session/runHistory';
+import { unusableRows, SessionLog } from '@shared/session/runHistory';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
 import {
@@ -94,14 +94,10 @@ function refusalFor<E extends Error>(
   error: E,
   runId: RunId,
 ): Effect.Effect<ResumeRefusalAnswer, E> {
-  const refused = unusableRowsReason(error);
-  if (refused === undefined) return Effect.fail(error);
-  const cause = toErrorMessage(error);
-  if (refused === 'earlierBuild')
-    return Effect.succeed({ failed: { kind: 'earlierBuild', cause } });
+  if (!unusableRows(error)) return Effect.fail(error);
   return logFailure(
     CHANNEL,
-    `Refusing to resume ${runId}: its saved state cannot be used (${refused}): ${cause}`,
+    `Refusing to resume ${runId}: its saved state cannot be used: ${toErrorMessage(error)}`,
   )(error).pipe(Effect.as({ failed: { kind: 'unusableCheckpoint' } } as const));
 }
 

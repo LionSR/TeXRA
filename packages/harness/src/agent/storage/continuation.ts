@@ -3,7 +3,7 @@ import { Effect, Schema } from 'effect';
 import { withLogChannel } from '@logger/effectLog';
 import { programOf, type ResumeRefusal, type RunId } from '@shared/schemas';
 import { continuesFromRows } from '@shared/session/runActions';
-import { unusableRowsReason, SessionLog } from '@shared/session/runHistory';
+import { unusableRows, SessionLog } from '@shared/session/runHistory';
 import type { ListedRunRecord } from '@shared/session/runRowsShape';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
@@ -23,10 +23,7 @@ type ContinuationDecision =
   | { readonly kind: 'checkpoint' }
   | { readonly kind: 'unreadable'; readonly cause: string }
   | { readonly kind: 'unusableCheckpoint'; readonly cause: string }
-  | Extract<
-      ResumeRefusal,
-      { readonly kind: 'finished' | 'earlierBuild' | 'pluginUnavailable' }
-    >;
+  | Extract<ResumeRefusal, { readonly kind: 'finished' | 'pluginUnavailable' }>;
 
 /**
  * The one answer to "can this run continue here?". An opened run continues whatever its outcome: rows live
@@ -41,23 +38,18 @@ export const deriveContinuation = Effect.fn('deriveContinuation')(function* (
 ): Effect.fn.Return<ContinuationDecision, never, SessionLog> {
   const read = yield* (yield* SessionLog).facts(runId).pipe(Effect.result);
   if (read._tag === 'Failure') {
-    const refused = unusableRowsReason(read.failure);
     const message = toErrorMessage(read.failure);
-    // An earlier build's row: this build cannot open the run, and says so.
-    if (refused === 'earlierBuild')
-      return { kind: 'earlierBuild', cause: message };
-    // A damaged or unusable row reads the same way every time: no retry
-    // helps, unlike a read that failed.
-    const decision: ContinuationDecision =
-      refused === undefined
-        ? {
-            kind: 'unreadable',
-            cause: `run state could not be read (${message})`,
-          }
-        : {
-            kind: 'unusableCheckpoint',
-            cause: `run state cannot be used (${message})`,
-          };
+    // Unusable rows read the same way every time: no retry helps, unlike a
+    // read that failed.
+    const decision: ContinuationDecision = unusableRows(read.failure)
+      ? {
+          kind: 'unusableCheckpoint',
+          cause: `run state cannot be used (${message})`,
+        }
+      : {
+          kind: 'unreadable',
+          cause: `run state could not be read (${message})`,
+        };
     yield* Effect.logWarning(`Run ${runId}: ${decision.cause}`).pipe(
       withLogChannel(CHANNEL),
     );

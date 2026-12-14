@@ -425,6 +425,13 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Bug Fixes
 
+- **A conversation from an earlier preview opens and continues.** A
+  stored record this version cannot read, such as a retry or approval
+  request in an older format, is now skipped with a warning in the log.
+  The rest of the conversation shows and resumes as before. Until now one
+  such record made the whole conversation read-only, or refused the
+  project's history outright.
+
 - **Sign in with ChatGPT works with another account or workspace.** After
   a first sign-in, every later one reused the client OpenAI had registered
   for that account. Choosing a different account or workspace then stopped

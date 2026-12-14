@@ -31,7 +31,6 @@ import {
   type RunId,
   type SessionViewInput,
   type ExistenceReconciliation,
-  type UnreadableRun,
   type DisplayRow,
   type TextChunk,
   type TranscriptSubscription,
@@ -179,11 +178,6 @@ function reconcileExistence(
   u: Update,
   existence: ExistenceReconciliation,
 ): void {
-  for (const { runId, reason } of existence.unreadable) {
-    if (u.state.unreadable.get(runId) === reason) continue;
-    u.state.unreadable.set(runId, reason);
-    u.affected.add(runId);
-  }
   const present = new Set(existence.present);
   for (const id of existence.checkedAggregateIds) {
     if (present.has(id)) continue;
@@ -246,8 +240,6 @@ interface SessionState {
    *  skipped. The lifecycle entry outlives its run: it keeps a replayed
    *  `run.start` from bringing a removed run back. */
   readonly latest: Map<string, number>;
-  /** The runs this build cannot open, and why (`ExistenceReconciliation`). */
-  readonly unreadable: Map<RunId, UnreadableRun['reason']>;
   /** The runs a launch in this process holds, as the latest local
    *  snapshot says. */
   runsHere: ReadonlySet<RunId>;
@@ -258,7 +250,6 @@ function emptySessionState(): SessionState {
     listed: new Set(),
     runs: new Map(),
     latest: new Map(),
-    unreadable: new Map(),
     runsHere: new Set(),
   };
 }
@@ -465,7 +456,6 @@ function withAggregates(u: Update, run: RunView): RunView {
   const { view } = u;
   const waiting =
     run.holder === 'here' && view.requests.some((r) => r.runId === run.id);
-  const unreadable = u.state.unreadable.get(run.id);
   const children = childRuns(view, run);
   const treeUsage = sumUsageStats([
     run.usage,
@@ -479,13 +469,13 @@ function withAggregates(u: Update, run: RunView): RunView {
   // its record holds no end once an activation started it over.
   const work = runWork(u, run.id);
   const { end } = work.record;
-  let statusNotice: RunView['statusNotice'] = null;
-  if (unreadable !== undefined) statusNotice = { kind: unreadable };
-  else if (end?.error?.kind === 'result-lost')
-    statusNotice = { kind: 'lost', message: end.error.message };
+  const statusNotice: RunView['statusNotice'] =
+    end?.error?.kind === 'result-lost'
+      ? { kind: 'lost', message: end.error.message }
+      : null;
   const derived = {
     approval,
-    actions: runActions(run, unreadable !== undefined),
+    actions: runActions(run),
     runStartedAt: isWorking(run) && !waiting ? work.turnStartedAt : null,
     rollup: rollupOf(children),
     treeUsage,
@@ -861,7 +851,6 @@ function removeRun(u: Update, runId: RunId): boolean {
   if (!run) return false;
   view.runs = without(u, view.runs, run.id);
   state.runs.delete(run.id);
-  state.unreadable.delete(run.id);
   u.affected.add(run.id);
   const aggregateId = run.id;
   view.transcriptSeq = without(u, view.transcriptSeq, aggregateId);
