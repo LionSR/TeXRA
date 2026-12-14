@@ -8,6 +8,13 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Breaking Changes
 
+- **An approval prompt left open when TeXRA quits is not kept.** A command,
+  edit, question or plan waiting for your answer is held only while TeXRA
+  runs it, as in Codex and opencode. After a restart the assistant is told
+  the call did not finish, and asks again if it still needs it; an answer
+  given from a window that still shows the old prompt is refused. An
+  "approve all in this task" choice is still kept.
+
 - **After a crash or a restart, work that was cut short is not run again by
   itself.** When you resume a conversation, a tool call, script or helper
   agent that was running when TeXRA stopped is shown as interrupted, with an
