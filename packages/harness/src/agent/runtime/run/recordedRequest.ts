@@ -119,25 +119,28 @@ function recorded(run: Pick<AgentRunShape, 'config'>, resolved: ResolvedTurn) {
 
 /**
  * The context of a request that sends `resolved`, the turn the bound model
- * prepared: the blobs the rows do not hold yet, written before it goes out,
- * and what it sends by address (its recorded context and the binding's
- * origin), which an `accepted` row records.
+ * prepared: what it sends by address (its recorded context and the
+ * binding's origin), which an `accepted` row records, and the blobs a
+ * `state` does not hold yet, written before it goes out.
  */
 export function requestContext(
   run: Pick<AgentRunShape, 'runId' | 'config'>,
-  state: RunState,
   origin: ModelOrigin,
   resolved: ResolvedTurn,
-): { readonly rows: RunHistoryDraft[]; readonly sent: SentRequest } {
+): {
+  readonly sent: SentRequest;
+  readonly rows: (state: RunState) => RunHistoryDraft[];
+} {
   const { agent, request } = recorded(run, resolved);
+  const blobs = [
+    ...(resolved.system === undefined ? [] : [resolved.system]),
+    ...resolved.tools,
+    agent,
+    request,
+  ];
   return {
-    rows: blobRows(run.runId, state, [
-      ...(resolved.system === undefined ? [] : [resolved.system]),
-      ...resolved.tools,
-      agent,
-      request,
-    ]),
     sent: { request: sha256(request), origin },
+    rows: (state) => blobRows(run.runId, state, blobs),
   };
 }
 

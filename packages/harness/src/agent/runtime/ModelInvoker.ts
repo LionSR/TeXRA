@@ -46,12 +46,7 @@ import {
 } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import type { HistoryMessage } from '@shared/session/historyTurns';
-import {
-  failedNext,
-  type AcceptedOperation,
-  type Failure,
-  type StepAfterFailure,
-} from '@shared/session/inFlight';
+import type { AcceptedOperation } from '@shared/session/inFlight';
 import { turnText } from '@shared/session/runFacts';
 import { readCause } from './causeReading';
 import {
@@ -128,6 +123,11 @@ const isCallFailure = (error: unknown): error is CallFailure =>
 interface AttemptFailure {
   readonly error: CallFailure;
 }
+
+/** The step after a failed attempt: another attempt (`retry`, or `unchain`,
+ *  which also drops the continuation the vendor no longer holds), or the
+ *  end of the turn (`stop`). */
+type StepAfterFailure = 'retry' | 'unchain' | 'stop';
 
 export class ModelInvoker extends Context.Service<
   ModelInvoker,
@@ -390,10 +390,8 @@ export const modelInvokerLayer = (): Layer.Layer<
         });
         // The context the request sends, which the rows alone must rebuild:
         // the blobs they do not hold yet, before it goes out.
-        const { sent } = requestContext(run, state, bound.origin, resolved);
-        yield* cell.append(
-          (state) => requestContext(run, state, bound.origin, resolved).rows,
-        );
+        const { sent, rows } = requestContext(run, bound.origin, resolved);
+        yield* cell.append(rows);
         yield* checkRecordedRequest(run, resolved, sent, chained);
         const started = yield* monotonicMillis;
         attemptStarts.set(invocation, started);
@@ -463,7 +461,7 @@ export const modelInvokerLayer = (): Layer.Layer<
         bound: BoundModel,
       ) {
         const failure = modelFailureOf(error, bound.config.provider);
-        if (next.kind === 'stop')
+        if (next === 'stop')
           yield* logProviderError(
             logger,
             'Model request failed',
@@ -551,8 +549,8 @@ export const modelInvokerLayer = (): Layer.Layer<
       ): Effect.fn.Return<InvocationOutcome, InvokeError, AttemptServices> {
         const retries = (yield* ScopedRef.get(run.model)).automaticRetries;
         const invocationId = crypto.randomUUID();
-        const failures: Failure[] = [];
         let chained = true;
+        let retried = 0;
         for (let attempt = 1; ; attempt += 1) {
           const { accepted } = yield* cell.current;
           const ref = accepted?.ref ?? { invocationId, attempt };
@@ -575,23 +573,18 @@ export const modelInvokerLayer = (): Layer.Layer<
                 payload: { kind: 'retired', invocation: ref },
               },
             ]);
-          const next = failedNext(
-            failures,
-            {
-              unchain:
-                accepted === null &&
-                error instanceof ModelError &&
-                error.kind === 'continuation-gone',
-              automatic:
-                accepted === null &&
-                error instanceof ModelError &&
-                error.retryable,
-            },
-            retries,
-          );
+          // A lost chain is resent once without its continuation, outside
+          // the budget; a failure llm says may pass is resent while the budget
+          // lasts. A failed observation always ends the turn.
+          const sent = accepted === null && error instanceof ModelError;
+          const next: StepAfterFailure =
+            sent && chained && error.kind === 'continuation-gone'
+              ? 'unchain'
+              : sent && error.retryable && retried < retries
+                ? 'retry'
+                : 'stop';
           const failure = yield* noteFailure(ref, error, next, bound);
-          failures.push({ error: failure, next });
-          if (next.kind === 'stop')
+          if (next === 'stop')
             return {
               kind: 'failed',
               state: yield* cell.current,
@@ -599,15 +592,17 @@ export const modelInvokerLayer = (): Layer.Layer<
             };
           // The pause before an automatic resend, unchained or not.
           const delayMs = resendDelayMs(error);
-          if (next.kind === 'unchain') {
+          if (next === 'unchain') {
             chained = false;
             logger.warn(
               `Chained response gone (${error.message}); retrying once with the full transcript.`,
             );
-          } else
+          } else {
+            retried += 1;
             logger.debug(resendWaitMessage(delayMs), {
               data: error.message,
             });
+          }
           if (delayMs > 0) yield* Effect.sleep(delayMs);
         }
       });

@@ -1,9 +1,9 @@
 /**
  * What a run has in flight between asking and delivering. First the model
  * invocation: the accepted background operation a resume observes, the one
- * part of a request its rows hold, and the step after a failed attempt,
- * which the invoker decides in memory, as Codex and opencode do: no row
- * records an attempt or its failure. Then the response it stands on until
+ * part of a request its rows hold (an attempt and its failure are the
+ * invoker's, in memory, as Codex and opencode keep them). Then the response
+ * it stands on until
  * its calls finish: a model's `response`, or the `handed-down` call a
  * script's run opens on, which no model made, so its assistant message has
  * a null origin.
@@ -12,11 +12,10 @@ import type {
   CommitOrdinal,
   DispatchFacts,
   InvocationRef,
-  ModelFailure,
   ScriptCallPayload,
   ToolResultPayload,
 } from '@shared/schemas';
-import { Array as Arr, Result } from 'effect';
+import { Result } from 'effect';
 
 import type { ModelOrigin, RemoteOperation } from '@texra-ai/llm';
 import type { RunRowState } from './runRowsShape';
@@ -45,54 +44,6 @@ export type AcceptedOperation = {
   readonly operation: RemoteOperation;
   readonly deadlineAtMs: number;
 };
-
-/** The step after a failed attempt: another attempt (`retry`, or `unchain`,
- *  which also drops the provider continuation the vendor no longer holds),
- *  or the end of the turn as failed (`stop`). */
-export type StepAfterFailure = {
-  readonly kind: 'retry' | 'unchain' | 'stop';
-};
-
-/** One failed attempt of a turn, as the invoker keeps it. */
-export type Failure = {
-  readonly error: ModelFailure;
-  readonly next: StepAfterFailure;
-};
-
-/** The automatic retries `failures` spent: one per failure but a lost
- *  chain's, which is resent once outside them. */
-const spentRetries = (failures: readonly Failure[]): number =>
-  Arr.countBy(failures, (failure) => failure.next.kind !== 'unchain');
-
-/** What one failure says about the step after it. */
-interface FailureFacts {
-  /** The vendor no longer holds the response this attempt chained on;
-   *  true only for an attempt that sent a continuation. */
-  readonly unchain: boolean;
-  /** The same request may succeed when sent again. */
-  readonly automatic: boolean;
-}
-
-/**
- * What follows a failed attempt, given the turn's failures before it:
- * `retries` automatic resends, and a lost chain's once outside them; past
- * them, the turn ends with the failure.
- */
-export function failedNext(
-  before: readonly Failure[],
-  facts: FailureFacts,
-  retries: number,
-): StepAfterFailure {
-  // Once per turn: the resend after it carries no continuation.
-  if (
-    facts.unchain &&
-    !before.some((failure) => failure.next.kind === 'unchain')
-  )
-    return { kind: 'unchain' };
-  if (facts.automatic && spentRetries(before) < retries)
-    return { kind: 'retry' };
-  return { kind: 'stop' };
-}
 
 /** A call's result, as its `tool.result` row records it. */
 export type ToolCallResult = Pick<

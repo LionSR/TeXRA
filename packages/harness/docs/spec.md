@@ -614,8 +614,8 @@ person.
 | a failure, `retry` or `unchain` next | wait the resend delay, send the next attempt |
 | a failure, `stop` next               | end the turn failed, with that failure       |
 
-What follows a failure is decided once, by `failedNext`
-(`shared/session/inFlight.ts#failedNext`):
+What follows a failure is decided once, in the loop
+(`agent/runtime/ModelInvoker.ts#StepAfterFailure`):
 
 - A `continuation-gone` failure of an attempt that sent a continuation answers
   `unchain`, once per turn: the next attempt sends the full transcript.
