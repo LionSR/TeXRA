@@ -7,7 +7,7 @@
  */
 import { zstdDecompressSync } from 'node:zlib';
 
-import { Effect, Result, Schema } from 'effect';
+import { Array as Arr, Effect, Result, Schema } from 'effect';
 import type { SqlError } from 'effect/sql/SqlError';
 
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
@@ -15,9 +15,13 @@ import { withLogChannel } from '@logger/effectLog';
 import {
   RunIdSchema,
   TOOL_CALL_STATUS,
+  responseCalls,
+  toJsonValue,
   type DisplayRow,
   type SessionRow,
+  type ToolCard,
 } from '@shared/schemas';
+import { parseCallArguments } from '@agent/runtime/run/tools';
 import type { StoredBlobs } from '@shared/session/database';
 import { turnReasoning, turnText } from '@shared/session/runFacts';
 import type { FactKinds } from '@tools/plugins';
@@ -39,13 +43,13 @@ import type { StoreConnection } from './storeConnection';
 /** One aggregate's surrogate, from its two columns. */
 export const AGGREGATE =
   '(SELECT id FROM event_sequence WHERE kind = ? AND logical_id = ?)';
-/** The call rows a display read shows as tool cards: {@link callCard} has
- *  a case for each, which the compiler checks. */
+/** The call rows a display read shows as tool cards ({@link callCard}):
+ *  the rows that issue calls and their results. */
 export const CARD_ROW_TYPES = Object.freeze([
-  'tool.intent',
+  'model.message',
+  'script.call',
   'tool.result',
-] as const);
-const CARD_KINDS: readonly string[] = CARD_ROW_TYPES;
+] as const satisfies readonly SessionRow['type'][]);
 /** The listing (each aggregate's `listing_entry` rows and each run's spend
  *  on its newest priced row's envelope, in commit order), driven from `listing_entry` (`CROSS JOIN` holds the order: a
  *  store is never `ANALYZE`d), each by its event's primary key. */
@@ -238,22 +242,57 @@ function bareStart(row: typeof RowSchema.Type): SessionRow | null {
   };
 }
 
-const isCardRow = (
-  row: SessionRow,
-): row is Extract<SessionRow, { type: (typeof CARD_ROW_TYPES)[number] }> =>
-  CARD_KINDS.includes(row.type);
+/** The card a tool states for a call's input (`ToolDefinition.card`), as
+ *  the table this process loaded reads it; none for a tool that states
+ *  none, one the table lacks, or an input its schema refuses. */
+export type StatedCard = (
+  toolName: string,
+  input: unknown,
+) => ToolCard | undefined;
+
+/** The calls a row issues, each as its card opens: a response's local
+ *  calls with their dispatch facts (the schema binds them one to one, in
+ *  order), a script run's handed-down call, or a script's call. */
+function issuedCalls(row: SessionRow): readonly {
+  readonly logId: string | null;
+  readonly toolName: string;
+  readonly input: unknown;
+  readonly section?: string | null;
+}[] {
+  if (row.type === 'script.call') return [row.payload];
+  if (row.type !== 'model.message') return [];
+  const p = row.payload;
+  if (p.kind === 'handed-down')
+    return [{ ...p.call, input: parseCallArguments(p.argumentsText) }];
+  if (p.kind !== 'response') return [];
+  return Arr.zipWith(
+    responseCalls(p),
+    p.turn.content.filter((part) => part.kind === 'local-call'),
+    (fact, { argumentsText }) => ({
+      ...fact,
+      input: parseCallArguments(argumentsText),
+    }),
+  );
+}
 
 /**
- * The tool card row a call row shows, on that row's envelope, or none: a
- * `tool.intent` opens its call's card (`tool.start`), and a `tool.result`
- * that names a card closes it (`tool.end`) with the call's stored result.
- * A display read returns it in the call row's place, so a
- * card is never stored beside the call it shows and each row shows at most
- * one.
+ * The tool card rows a call row shows, on that row's envelope: the row that
+ * issues a call (a `response`, a script run's `handed-down` call, a
+ * `script.call`) opens its card (`tool.start`), with the input the model or
+ * the script gave it and the card its tool states; a `tool.result` that
+ * names a card closes it (`tool.end`) with the call's stored result. A
+ * display read returns them in the call row's place, so a card is never
+ * stored beside the calls it shows.
  */
-export function callCard(row: SessionRow): readonly DisplayRow[] {
-  if (!isCardRow(row)) return [];
-  const { aggregateId, seq, commit, at, stageId } = row;
+export function callCard(
+  row: SessionRow,
+  statedCard: StatedCard,
+): readonly DisplayRow[] {
+  const { aggregateId, seq, commit, at } = row;
+  const stageId =
+    row.type === 'script.call' || row.type === 'tool.result'
+      ? row.stageId
+      : undefined;
   const envelope = {
     aggregateId,
     seq,
@@ -261,35 +300,38 @@ export function callCard(row: SessionRow): readonly DisplayRow[] {
     at,
     ...(stageId === undefined ? {} : { stageId }),
   };
-  if (row.type === 'tool.intent') {
-    const { logId, toolName, input, card, section } = row.payload;
+  if (row.type === 'tool.result') {
+    const { logId, result, skipped } = row.payload;
+    if (logId === null) return [];
+    return [
+      {
+        ...envelope,
+        type: 'tool.end',
+        logId,
+        status:
+          result.status === 'error'
+            ? TOOL_CALL_STATUS.FAILED
+            : TOOL_CALL_STATUS.COMPLETED,
+        result,
+        ...(skipped === true ? { skipped } : {}),
+      },
+    ];
+  }
+  return issuedCalls(row).flatMap(({ logId, toolName, input, section }) => {
+    if (logId === null) return [];
+    const card = statedCard(toolName, input);
     return [
       {
         ...envelope,
         type: 'tool.start',
         logId,
         toolName,
-        input,
-        ...(section === undefined ? {} : { section }),
+        input: toJsonValue(input),
+        ...(section == null ? {} : { section }),
         ...(card === undefined ? {} : { card }),
       },
     ];
-  }
-  const { logId, result, skipped } = row.payload;
-  if (logId === null) return [];
-  return [
-    {
-      ...envelope,
-      type: 'tool.end',
-      logId,
-      status:
-        result.status === 'error'
-          ? TOOL_CALL_STATUS.FAILED
-          : TOOL_CALL_STATUS.COMPLETED,
-      result,
-      ...(skipped === true ? { skipped } : {}),
-    },
-  ];
+  });
 }
 
 /**

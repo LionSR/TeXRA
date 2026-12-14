@@ -59,11 +59,12 @@ export const TraceRowFieldsSchema = Schema.Union([
     elided: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
   }),
   /**
-   * A call's card opens. A run with a run history stores this row only for
-   * a call that ends before its body starts (one its guard or a hook denied,
-   * a tool the run lacks); a call whose body starts shows its `tool.intent`
-   * as this row (`callCard`). A run without one (an agent-CLI child) stores
-   * every card's.
+   * A call's card opens. A run with a run history stores none: a display
+   * read shows the row that issues a call (its `response`, a script run's
+   * `handed-down` call, a script's `script.call`) as this row, with the
+   * input the call was given and the card its tool states for it
+   * (`callCard`). A run without one (an agent-CLI child) stores every
+   * card's.
    */
   trace('tool.start', {
     stageId: CardStageIdSchema,

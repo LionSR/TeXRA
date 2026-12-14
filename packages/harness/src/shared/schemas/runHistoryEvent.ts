@@ -25,7 +25,6 @@ import {
   StoredOriginSchema,
   StoredTurnSchema,
 } from './storedTurn';
-import { ToolCardSchema } from './toolCard';
 import {
   FinishedAttachmentSchema,
   FinishedToolResultSchema,
@@ -85,9 +84,8 @@ export const RunPositionPayloadSchema = Schema.Struct({
  *  order; the call's id and tool are that part's ({@link responseCalls}). */
 const CallDispatchSchema = Schema.Struct({
   lane: Schema.Literals(['parallel', 'barrier', 'own']),
-  /** The call's card id, minted with the response: the card opens under it
-   *  when the call's body starts, and its result closes that card, a
-   *  resumed call's too. */
+  /** The call's card id, minted with the response: the response opens the
+   *  card under it, and the call's result closes it. */
   logId: Schema.NonEmptyString,
 });
 /** What a response row stamps for one call ({@link CallDispatchSchema}). */
@@ -300,7 +298,8 @@ export const scriptCallId = (script: string, seq: number): string =>
 /**
  * One call a `script` call's guest issued: its arguments, which no response
  * carries, and the facts its dispatch needs, committed with the call's first
- * row.
+ * row. It is also the call's card opening: a display read shows the row as
+ * the card's `tool.start`, under the script's stage (`stageId`).
  */
 export const ScriptCallPayloadSchema = Schema.Struct({
   /** The `script` call of the pending response that issued this one. */
@@ -337,24 +336,13 @@ const ToolIntentOriginSchema = Schema.Union([
 ]);
 
 /** One call's body starts: committed after its PreToolUse hooks, guard and
- *  approval, so before it nothing of the attempt ran and after it the body
- *  may. It is also the call's card opening: a display read shows the row as
- *  a `tool.start` of these fields, so no card row is stored beside it. */
+ *  approval, so before it nothing of the call ran and after it the body
+ *  may. It names the call and nothing else: its tool, input and card are
+ *  the row that issued it (the response, or the `script.call`), which
+ *  opened its card. */
 export const ToolIntentPayloadSchema = Schema.Struct({
   origin: ToolIntentOriginSchema,
   callId: CallIdSchema,
-  /** The call's card id and tool, as its dispatch fact or `script.call`
-   *  names them: the row shows its card with no other row read. */
-  logId: Schema.NonEmptyString,
-  toolName: Schema.NonEmptyString,
-  /** What the body runs on: the issued input as the call's PreToolUse hooks
-   *  left it. */
-  input: Schema.Json,
-  /** The card the tool states for that input (`ToolDefinition.card`). */
-  card: Schema.optional(ToolCardSchema),
-  /** A script's call: the guest's latest `section()` title when it issued
-   *  the call (`script.call.section`). */
-  section: Schema.optional(Schema.String),
 });
 
 /* ------------------------------------------------------------ tool.result */

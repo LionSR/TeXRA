@@ -203,8 +203,8 @@ only after the session's view has applied every commit the job made
 (`controllers/session/sessionStore.ts#viewApplied`).
 A trace row emitted on its own reaches the publisher through
 `SessionLog.publish` (`shared/session/sessionLog.ts#SessionLogShape`). A call's
-card is no row of its own: a display read shows the call's `tool.intent` and
-`tool.result` as it (`controllers/session/rowReader.ts#callCard`), and a
+card is no row of its own: a display read shows the row that issued the call
+and its `tool.result` as it (`controllers/session/rowReader.ts#callCard`), and a
 model's text is its `response` (`controllers/session/rowReader.ts#responseRow`). `SessionLog.drained` returns
 once the terminal-result presenter has run over the view's rows past every
 commit made so far
@@ -253,8 +253,9 @@ priced usage on `response` and `context.edit` rows, and on a
 model's `run.description`, into each run's spend
 (`controllers/session/projections.ts#pricedUsage`), and by
 the display reader, which selects the rows it shows something of and shows
-each in the private row's place: a `tool.intent` or a `tool.result` as its
-call's card row, a `tool.start` or a `tool.end`
+each in the private row's place: a row that issues calls (a `response`, a
+`handed-down` call, a `script.call`) as each call's card opening, a
+`tool.start`, and a `tool.result` as its card's close, a `tool.end`
 (`controllers/session/rowReader.ts#callCard`), and a priced row as its `usage`
 row (`controllers/session/projections.ts#usageRows`). One function says what a
 row shows, for a committed batch and a cold read alike, and it reads decoded
@@ -279,12 +280,12 @@ The private rows themselves are never sent to a renderer
   each exactly once.
 - `tool.intent` (folded: yes): The point after which a call's body may have run;
   it commits just before the body starts, so it does not prove the body ran,
-  and once per call. It names the card it opens: its id, its tool,
-  the input the body runs on and the card the tool states
+  and once per call. It names the call (its origin and id) and nothing else
   (`shared/schemas/runHistoryEvent.ts#ToolIntentPayloadSchema`,
   `agent/runtime/loop/toolUseDispatch.ts#bodyStarts`).
 - `script.call` (folded: yes): A call a `script` guest issued, with its
-  arguments (`shared/schemas/runHistoryEvent.ts#ScriptCallPayloadSchema`).
+  arguments, under the script's stage (`stageId`), committed with the call's
+  first row (`shared/schemas/runHistoryEvent.ts#ScriptCallPayloadSchema`).
 - `tool.result` (folded: yes): A call's one settlement and its disposition,
   naming the card it closes, or none
   (`shared/schemas/runHistoryEvent.ts#ToolResultPayloadSchema`).
@@ -375,10 +376,11 @@ with reasoning or text as a `response` row, which no row stores
 fill the transcript rows their streams wrote live, and it names the limit
 that ended the response early.
 
-A run with a run history stores no `tool.end`, and a `tool.start` only for a
-call that ends before its body starts: a display read shows a call's
-`tool.intent` as its `tool.start` and its `tool.result` as its `tool.end`
-(section 4, W3 and W4). A run without one (an agent-CLI child) stores both
+A run with a run history stores neither: a display read shows the row that
+issues a call as its `tool.start`, with the card the call's tool states for
+its input read off the process's tool table
+(`controllers/session/databaseLayer.ts#statedCardOf`), and its `tool.result`
+as its `tool.end` (section 4, W3 and W4). A run without one (an agent-CLI child) stores both
 (`agent/trace/TraceEmitter.ts#openToolCard`).
 
 A stream (`stream.start`, `stream.chunk`, `stream.end`) is transient: a
@@ -450,28 +452,26 @@ helper call, which records no row (W1).
 guard, and before its body (`agent/runtime/loop/toolUseDispatch.ts#bodyStarts`,
 `agent/runtime/loop/toolGuard.ts#guardedToolCall`). The guard asks for a
 command's approval (`agent/runtime/loop/toolGuard.ts#commandApproval`). The
-intent names the card it opens, and a display read shows the row as
-that card's `tool.start`, so every call's card opens as its body starts and no
-card row commits beside the intent
+intent names the call (its origin and id) and nothing else: the call's tool,
+input and card are the row that issued it, a `response` or a `script.call`,
+which a display read shows as the card's `tool.start`
 (`shared/schemas/runHistoryEvent.ts#ToolIntentPayloadSchema`,
 `controllers/session/rowReader.ts#callCard`). A call whose intent is
-already committed MUST NOT commit another
-(`agent/runtime/loop/toolUseDispatch.ts#bodyStarted`).
+already committed MUST NOT commit another, and the fold refuses one
+(`shared/session/turnRowHandlers.ts#already`).
 
 **W4.** A call's `tool.result` names the card it closes, and a display read
 shows the row as that card's `tool.end`, with the call's output and the files
 it edited (`shared/schemas/runHistoryEvent.ts#ToolResultPayloadSchema`,
-`controllers/session/rowReader.ts#callCard`). A call that ends before its body
-starts (its guard or a hook denied it, or its tool is not in the run) has no
-intent to open its card: its `tool.start` MUST commit in its result's batch,
-before the result (`agent/runtime/loop/toolUseDispatch.ts#opening`). A body
-interrupted or cut by a crash commits no result; a resume settles it (section
-9, "`tool.intent`, no result"). A result no body returned names a card only
-when the call's start opened one: a call a recovered response never
-started, a script's host function and a call after the turn ended name
-none, and one that settles a started call as outcome unknown closes the
-card its intent opened (`agent/runtime/loop/toolUseDispatch.ts#skipCall`,
-`#commitResult`). The delivering `append` MUST
+`controllers/session/rowReader.ts#callCard`). A body interrupted or cut by a
+crash commits no result; a resume settles it (section 9, "`tool.intent`, no
+result"). Every result names its call's card but a script's host
+function's, which has none: a call that ends before its body starts (its
+guard or a hook denied it, or its tool is not in the run), one a recovered
+response never started, one after the turn ended and a started call settled
+as outcome unknown each close the card their issuing row opened
+(`agent/runtime/loop/toolUseDispatch.ts#skipCall`, `#resultRow`). The
+delivering `append` MUST
 commit only once every call of the response has settled, as one tool group bound
 to the response (`agent/runtime/loop/toolUseDispatch.ts#'toolUse.deliver'`). A
 delivery its settlements do not match is a defect

@@ -128,9 +128,6 @@ export function toolUseTurn(runId: RunId) {
     payload: {
       origin: { kind: 'response', responseId: RESPONSE_ID },
       callId: 'call-a',
-      logId: 'card-0',
-      toolName: 'bash',
-      input: { command: 'ls' },
     },
   };
   const delivery: HistoryDraft<'model.message'> = {

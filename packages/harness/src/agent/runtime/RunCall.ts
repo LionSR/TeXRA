@@ -32,7 +32,7 @@ export interface ScriptSource {
 /**
  * How a `script` call's guest reaches the run's tools: through the run
  * loop's per-call program, which commits each call's rows (`script.call`,
- * `tool.intent`, its card, `tool.result`).
+ * `tool.intent`, `tool.result`).
  */
 export interface ScriptDoor {
   /** The tools the guest may call, as the step that offered the script

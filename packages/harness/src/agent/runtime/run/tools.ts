@@ -36,16 +36,16 @@ export function localCallsOf(
  * object; bytes that are not JSON stay a string the tool's own schema will
  * refuse with a diagnostic the model can act on.
  */
-export function parseCallArguments(call: LocalCall): unknown {
-  if (call.argumentsText.trim() === '') return {};
-  const parsed = safeParseJson(call.argumentsText);
-  return Result.isFailure(parsed) ? call.argumentsText : parsed.success;
+export function parseCallArguments(argumentsText: string): unknown {
+  if (argumentsText.trim() === '') return {};
+  const parsed = safeParseJson(argumentsText);
+  return Result.isFailure(parsed) ? argumentsText : parsed.success;
 }
 
 /**
  * What is stamped at append time for a local call of tool `name`: its
  * tool's lane (a tool the step does not offer is a barrier), and its card
- * id, which its card opens under when its body starts and its result
+ * id, which the response opens its card under and its result
  * closes.
  */
 export function dispatchFact(

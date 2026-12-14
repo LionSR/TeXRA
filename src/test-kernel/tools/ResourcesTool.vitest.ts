@@ -300,16 +300,17 @@ describe(
                 });
 
                 // What the run's priced rows held when the call ran, before
-                // it started any child.
-                const intent = rows.find(
+                // it started any child: its `script.call` commits with its
+                // start.
+                const issued = rows.find(
                   (row) =>
                     row.run === root &&
-                    row.type === 'tool.intent' &&
+                    row.type === 'script.call' &&
                     row.data.includes('"resources"'),
                 );
-                assert(intent !== undefined, 'the script called resources');
+                assert(issued !== undefined, 'the script called resources');
                 expect(own.spend.runUsd).toBe(
-                  spentBefore(rows, root, intent.commit),
+                  spentBefore(rows, root, issued.commit),
                 );
                 expect(own.spend.runUsd).toBeGreaterThan(0);
                 expect(own.spend.treeUsd).toBe(own.spend.runUsd);
