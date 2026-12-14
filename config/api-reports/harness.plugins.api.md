@@ -4,7 +4,7 @@ Generated from `packages/harness/src/plugins.ts` by `npm run docgen`; do not edi
 
 Exports: 129
 
-- `AgentTrace` — `interface AgentTrace { emit(event: AgentEvent): void; debug(message: string, options?: LogOptions): void; info(message: string, options?: LogOptions): void; warn(message: string, options?: LogOptions): void; error(message: string, options?: LogOptions): void; output(stream: ProcessOutputStream, text: string): void; openStream(kind: StreamKind, id: string): StreamHandle; openToolCard(log: ToolUseLog): ToolCardHandle; }`
+- `AgentTrace` — `interface AgentTrace { emit(event: AgentEvent): void; info(message: string, options?: LogOptions): void; warn(message: string, options?: LogOptions): void; error(message: string, options?: LogOptions): void; output(stream: ProcessOutputStream, text: string): void; openStream(kind: StreamKind, id: string): StreamHandle; openToolCard(log: ToolUseLog): ToolCardHandle; }`
 - `ApprovedEditConflictError` — `class ApprovedEditConflictError extends ToolError { constructor: new (path: string) => ApprovedEditConflictError; static: ; instance: cause: unknown; message: string; summary: string | undefined }`
 - `approvedWriteConflict` — `function approvedWriteConflict: (path: string, original: null | string, finalContent: string) => Effect<ApprovedEditConflictError | undefined, PlatformError, FileSystem | WorkspaceFs>`
 - `AppSignal` — `type AppSignal = keyof AppSignalPayloads; ≡ keyof AppSignalPayloads`

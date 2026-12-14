@@ -9,8 +9,7 @@
  * text out of the chunks it emits.
  *
  * Every event reaches the one sink the trace was built with, until it
- * closes; a sink that throws is logged and does not break the run. A debug
- * entry is no event: it goes to the process log.
+ * closes; a sink that throws is logged and does not break the run.
  */
 import { Result, Schema, Stream } from 'effect';
 
@@ -78,11 +77,6 @@ export class TraceEmitter implements AgentTrace {
   }
 
   // ─── Plain logging ─────────────────────────────────────────────────
-
-  /** A diagnostic for the process log, never a row of the run. */
-  debug(message: string, options: LogOptions = {}): void {
-    writeLogLine(CHANNEL, message, 'DEBUG', options.data);
-  }
 
   info(message: string, options: LogOptions = {}): void {
     this.emitLog('info', message, options);

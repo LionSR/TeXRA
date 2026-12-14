@@ -24,8 +24,8 @@ history (`RunCell.append`), never through the trace.
                                       ▼
             ┌───────────────────────────────────────────────────┐
             │ AgentTrace (interface, AgentTrace.ts)              │
-            │ emit · debug/info/warn/error · output ·            │
-            │ openStream · openToolCard                          │
+            │ emit · info/warn/error · output · openStream ·     │
+            │ openToolCard                                       │
             └─────────────────────────┬─────────────────────────┘
                                       │ implemented by
                                       ▼
@@ -96,7 +96,8 @@ implicit stage stack.
 stream's arms (`stream.start`, `stream.chunk`, `stream.end`) are transient:
 they have no row, and the session graph carries their text instead. What a
 run keeps of a model's text is its response, which a display read shows as
-the rows its streams wrote. `debug` is no event: it goes to the process log.
+the rows its streams wrote. A diagnostic is no event: it is `Effect.logDebug`,
+which the process log takes.
 
 ## Adding a new event case
 

@@ -23,6 +23,7 @@ import {
 } from '@texra-ai/llm';
 
 import { saveModelIOIfEnabled } from '@agent/debug/debugMessageSaver';
+import { withLogChannel } from '@logger/effectLog';
 import {
   logContextManagementEvent,
   logProviderError,
@@ -75,6 +76,8 @@ import {
 import { providerMessages } from './providerMessages';
 import { dispatchFact, localCallsOf } from './run/tools';
 import type { SessionServices } from './rootLaunch';
+
+const CHANNEL = 'ModelInvoker';
 
 const EMPTY_RESPONSE_ERROR_MESSAGE =
   'Model response was empty or aborted; this may indicate a server issue or network problem.';
@@ -590,9 +593,10 @@ export const modelInvokerLayer = (): Layer.Layer<
             );
           } else {
             retried += 1;
-            logger.debug(resendWaitMessage(delayMs), {
-              data: error.message,
-            });
+            yield* Effect.logDebug(resendWaitMessage(delayMs)).pipe(
+              Effect.annotateLogs({ data: error.message }),
+              withLogChannel(CHANNEL),
+            );
           }
           if (delayMs > 0) yield* Effect.sleep(delayMs);
         }
@@ -609,7 +613,6 @@ export const modelInvokerLayer = (): Layer.Layer<
                 request: { ...request, messages },
                 settings: roots,
                 attribution,
-                debug: (message) => Effect.sync(() => logger.debug(message)),
               }),
             ).pipe(Effect.provideService(UsageLog, usageLog)),
         );

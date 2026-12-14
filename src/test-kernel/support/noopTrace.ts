@@ -10,7 +10,6 @@ const NOOP: () => void = () => undefined;
 export const noopTrace: AgentTrace = {
   emit: NOOP,
 
-  debug: NOOP,
   info: NOOP,
   warn: NOOP,
   error: NOOP,

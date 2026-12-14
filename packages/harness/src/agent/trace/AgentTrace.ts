@@ -3,9 +3,9 @@
  *
  * Discriminated-event channel for an agent run. Every {@link AgentEvent}
  * reaches the sink the trace was built with ({@link AgentTraceSink}). Every
- * other method on this interface but `debug` is sugar over `emit()` so the
- * trace channel remains a single source of truth; a debug entry goes to the
- * process log.
+ * other method on this interface is sugar over `emit()` so the trace channel
+ * remains a single source of truth. A diagnostic is no event: it is
+ * `Effect.logDebug`, which the process log takes.
  *
  * App-specific helpers (`logSdkError`, `logUserMessage`, …) are plain
  * functions in `traceLogs.ts` that operate on this interface — there is no
@@ -59,18 +59,15 @@ export interface ToolCardHandle {
 }
 
 /**
- * Agent-general SDK surface. Every method but `debug` reduces to `emit()`
- * so the trace channel is a single source of truth. App-specific helpers
- * are plain functions over this interface.
+ * Agent-general SDK surface. Every method ultimately reduces to `emit()` so
+ * the trace channel is a single source of truth. App-specific helpers are
+ * plain functions over this interface.
  */
 export interface AgentTrace {
   // ─── SSoT primitives ────────────────────────────────────────────────
   emit(event: AgentEvent): void;
 
   // ─── Plain logging (sugar over emit) ────────────────────────────────
-  /** A diagnostic for the process log, as `Effect.logDebug` writes one:
-   *  never a row of the run. */
-  debug(message: string, options?: LogOptions): void;
   info(message: string, options?: LogOptions): void;
   warn(message: string, options?: LogOptions): void;
   error(message: string, options?: LogOptions): void;

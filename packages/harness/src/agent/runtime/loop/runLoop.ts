@@ -37,6 +37,7 @@ import { buildOpeningSystemPrompt } from '@agent/prompt/PromptBuilder';
 import { getDisplayedInstruction } from '@agent/runtime/sessionDescription';
 import { outcomeFromCause } from '@agent/runtime/causeReading';
 import { logUserMessage } from '@agent/trace/traceLogs';
+import { withLogChannel } from '@logger/effectLog';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import { sourceLocationUnder } from '@common/storage/storageLayout';
 import {
@@ -292,7 +293,9 @@ export const openToolUse = Effect.fn('toolUse.open')(
       const cell = yield* run.entry.enter(() =>
         runHistory.open(runId, { activation }),
       );
-      logger.debug('Resuming tool-use run from the run history.');
+      yield* Effect.logDebug(`Resuming run ${runId} from its history.`).pipe(
+        withLogChannel('runLoop'),
+      );
       return { cell, activation: cell.opened.commit };
     }
     // A fresh run enters with its opening batch below; a stop lands before

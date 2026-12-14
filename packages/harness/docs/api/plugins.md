@@ -50,9 +50,9 @@ plugin is written with. The built-in plugins are
 
 ## AgentTrace
 
-Agent-general SDK surface. Every method but `debug` reduces to `emit()`
-so the trace channel is a single source of truth. App-specific helpers
-are plain functions over this interface.
+Agent-general SDK surface. Every method ultimately reduces to `emit()` so
+the trace channel is a single source of truth. App-specific helpers are
+plain functions over this interface.
 
 ```ts
 interface AgentTrace {
@@ -60,9 +60,6 @@ interface AgentTrace {
   emit(event: AgentEvent): void;
 
   // ─── Plain logging (sugar over emit) ────────────────────────────────
-  /** A diagnostic for the process log, as `Effect.logDebug` writes one:
-   *  never a row of the run. */
-  debug(message: string, options?: LogOptions): void;
   info(message: string, options?: LogOptions): void;
   warn(message: string, options?: LogOptions): void;
   error(message: string, options?: LogOptions): void;

@@ -74,9 +74,10 @@ Left by these cuts, each a format change for a later step:
   (`responseStreamId`). The start, chunk and end are live only, carried on
   the session's transient text. An attempt cut off mid-stream leaves
   nothing stored, as in Codex.
-- **Debug log rows.** A debug entry goes to the process log
-  (`TraceEmitter.debug`), never to the session store; a `log` row's level
-  is never `debug`.
+- **Debug log rows.** A diagnostic is `Effect.logDebug`, which the process
+  log takes, never a session row: `AgentTrace` has no `debug`, a `log` row's
+  level is never `debug`, and the verbose transcript setting that showed
+  debug rows is gone.
 
 ## Open: next steps of the storage plan
 
