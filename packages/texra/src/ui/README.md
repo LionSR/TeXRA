@@ -181,18 +181,20 @@ supervise each step. Every surface serves one of these:
 - **Color says state.** The chrome is neutral: surfaces, borders and text
   come from the neutral steps. Color is for the one accent (what is
   selected, focused or the view's primary action), a status's tone, and the
-  red text of an action that deletes what is stored. A new surface gets no
-  color of its own.
+  red text of an action that loses work. A new surface gets no color of its
+  own.
 - **Backing out is quiet.** Cancel, Close and Dismiss are `.btn-ghost` or
   `.btn-secondary`: no color and no shortcut hint, though Esc still works.
-  `.is-danger` is only for an action that deletes what is stored.
-- **Feedback follows the wait.** Under 100 ms nothing changes. Up to a
-  second, the control is disabled and nothing else. From one to three
-  seconds it also shows a spinner. Longer, or in several steps, it names the
-  step it is on. Disable at once, so a second click cannot send twice;
-  `renderLoadingState` (`wa/loadingState.ts`) holds its spinner back 200 ms,
-  so a load that is already there never flashes one. A control keeps its
-  width when its label or icon changes.
+  `.is-danger` is only for an action that loses work: deleting what is
+  stored, or discarding unsaved edits.
+- **Feedback follows the wait.** A control that starts work is disabled at
+  once, so a second click cannot send twice. What it shows next depends on
+  how long the work takes: under 100 ms nothing; up to a second, only the
+  disabled state; from one to three seconds, a spinner as well; longer, or
+  in several steps, the step it is on. It keeps its width when its label or
+  icon changes. A region waiting for its content is a different case: its
+  `.loading-state` line (`wa/emptyState.ts`) stays hidden for 200 ms, spinner
+  and label together, so content that is already there never flashes one.
 - **Neighbours read as one design.** Two components a person meets in the
   same flow share their icons, their shortcut conventions and what Enter
   does. One differs only for a difference in its role; otherwise change
