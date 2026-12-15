@@ -98,7 +98,7 @@ export const runTabStyles = css`
   }
 
   /* Canonical states use only the glyph, except a pending approval, which
-     also says its word ("Waiting on you").
+     also says its word ("Waiting for input").
      Selection overrides both below so row hierarchy remains stronger than
      lifecycle. */
   .tab-status {

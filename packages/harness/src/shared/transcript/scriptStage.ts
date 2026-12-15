@@ -145,17 +145,18 @@ export interface ScriptStageView {
 /** A tool row as a reader holds it (`Session.view`). */
 type ToolRow = ReadonlyDeep<AppliedToolRow>;
 
-/** The run under `run` that is asking: itself, else the first descendant
- *  the projection marked, following `descendant` down. */
-function askingRun(
+// A run can be waiting in a different window. Only the client with
+// the request can offer to review it.
+function askingRequest(
   view: Pick<SessionView, 'runs' | 'requests'>,
   run: RunView,
-): RunView | undefined {
-  if (run.approval === 'own') return run;
-  if (run.approval !== 'descendant') return undefined;
+): SessionView['requests'][number] | undefined {
+  if (view.requests.length === 0 || run.approval === 'none') return undefined;
+  if (run.approval === 'own')
+    return view.requests.find((item) => item.runId === run.id);
   for (const child of childRuns(view, run)) {
-    const asking = askingRun(view, child);
-    if (asking) return asking;
+    const request = askingRequest(view, child);
+    if (request) return request;
   }
   return undefined;
 }
@@ -210,11 +211,7 @@ function callView(
   const agent = childRunOf(toolName) !== undefined;
   const input = Predicate.isObject(row.log.input) ? row.log.input : {};
   const status = statusOf(row, agent, child);
-  const asking = child === undefined ? undefined : askingRun(view, child);
-  const request =
-    asking === undefined
-      ? undefined
-      : view.requests.find((entry) => entry.runId === asking.id);
+  const request = child === undefined ? undefined : askingRequest(view, child);
   // What the call took and cost, once it and its child have ended: the
   // child's own live view carries the running figures.
   const ended =
@@ -266,10 +263,10 @@ function callView(
     facts,
     ...(detail !== undefined ? { detail } : {}),
     ...(child !== undefined ? { childRunId: child.id } : {}),
-    ...(asking !== undefined ? { askingRunId: asking.id } : {}),
+    ...(request !== undefined ? { askingRunId: request.runId } : {}),
     talkable:
       agent &&
-      asking === undefined &&
+      request === undefined &&
       child !== undefined &&
       acceptsFollowUp(child),
     stoppable: status === 'running' && child?.actions.includes('stop') === true,

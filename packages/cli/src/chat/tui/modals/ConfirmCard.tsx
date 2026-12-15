@@ -41,7 +41,7 @@ import { PROMPT_PREFIX_COLUMNS, PromptInput } from '../input/TextInput';
 const FEEDBACK_MARGIN_ROWS = 1;
 
 /** Every request card's frame colour, whatever it asks: the tone of the
- *  status a request puts its run in, "Waiting on you", as the web cards
+ *  status a request puts its run in, "Waiting for input", as the web cards
  *  wear one frame for every kind. */
 export const REQUEST_CARD_COLOR =
   TONE_PAINT[runStatusLook('waitingOnUser').tone].color;

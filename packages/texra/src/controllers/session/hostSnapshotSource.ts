@@ -112,10 +112,7 @@ type SnapshotCommand =
  *  service would hold (it was out of reach); null for a window with no
  *  folder, which the service never holds. */
 export type RunsWhere =
-  | {
-      readonly service: ServiceLink;
-      readonly observed: Stream.Stream<HostSnapshot['observed']>;
-    }
+  | { readonly service: ServiceLink }
   | { readonly local: string | null };
 
 /** The window's other projects, where it holds several: open a folder as
@@ -169,7 +166,6 @@ interface Inputs {
   readonly loaded: boolean;
   readonly modelOptions: HostSnapshot['modelOptions'];
   readonly planUsage: HostSnapshot['planUsage'];
-  readonly observed: HostSnapshot['observed'];
   readonly workspaceRoots: HostSnapshot['workspaceRoots'];
   /** The project starter is offered when no file can be used as input. */
   readonly hasInputFiles: boolean;
@@ -222,7 +218,6 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       loaded: false,
       modelOptions: [],
       planUsage: [],
-      observed: [],
       workspaceRoots: options.workspaceRoots(),
       hasInputFiles: false,
       missingTools: [],
@@ -481,9 +476,6 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     // sits frozen without saying so.
     if ('service' in where) {
       yield* Effect.forkScoped(
-        Stream.runForEach(where.observed, (observed) => write({ observed })),
-      );
-      yield* Effect.forkScoped(
         Stream.runForEach(linkOutage(where.service), (reason) =>
           write({
             service: reason === null ? null : { kind: 'offline', reason },
@@ -500,7 +492,6 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       agents,
       modelOptions: s.modelOptions,
       planUsage: s.planUsage,
-      observed: s.observed,
       workspaceRoots: s.workspaceRoots,
       recording: s.recording,
       banners: {

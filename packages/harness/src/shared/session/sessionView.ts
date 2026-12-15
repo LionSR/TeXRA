@@ -106,6 +106,8 @@ const RunViewSchema = Schema.Struct({
    *  activation until its end. A run with no outcome that nobody here
    *  holds is interrupted (its process stopped before it finished). */
   holder: Schema.Literals(['here', 'none']),
+  /** Another client controls this run's conversation, including its children. */
+  controlledElsewhere: Schema.Boolean,
   /** What `run.end` stored as the run's output; `run.activate` clears it. */
   output: Schema.NullOr(RunEndSchema.fields.output),
   /** What the run's banner says: its end lost its result, in that
@@ -451,7 +453,7 @@ export const hasSavedSteps = (run: Pick<RunView, 'turn' | 'forkPoint'>) =>
  * ends.
  */
 export function acceptsFollowUp(run: RunView): boolean {
-  if (!run.takesFollowUps) return false;
+  if (run.controlledElsewhere || !run.takesFollowUps) return false;
   if (run.holder === 'here' && run.position !== 'ready') return true;
   if (run.identity.kind !== 'agent' || run.program) return false;
   // An external agent's conversation has no loop steps: its next message
@@ -506,6 +508,19 @@ export function runViewOf<Run extends RunView = RunView>(
   return !view || id == null
     ? undefined
     : Option.getOrUndefined(HashMap.get(view.runs, id));
+}
+
+/** A conversation belongs to the first run in the line of descent. */
+export function rootIdOf(run: RunView): RunId {
+  return run.ancestors[0]?.id ?? run.id;
+}
+
+/** The run that owns the conversation's budget and follow-up policy. */
+export function rootRunOf(
+  view: Pick<SessionView, 'runs'>,
+  run: RunView | undefined,
+): RunView | undefined {
+  return run && run.parentId !== null ? runViewOf(view, rootIdOf(run)) : run;
 }
 
 /** The run under `id`, which the view holds: an id in `order` or a run's

@@ -80,6 +80,8 @@ export type SessionSubscription = typeof SessionSubscriptionSchema.Type;
 const LocalInputSchema = Schema.TaggedStruct('local', {
   runsHere: Schema.Array(RunIdSchema),
   requests: Schema.Array(PendingRequestSchema),
+  /** Roots whose conversations another connected client controls. */
+  controlledElsewhere: Schema.optionalKey(Schema.Array(RunIdSchema)),
 });
 /** The local snapshot ({@link LocalInputSchema}) without its tag. */
 export type LocalSnapshot = Omit<typeof LocalInputSchema.Type, '_tag'>;

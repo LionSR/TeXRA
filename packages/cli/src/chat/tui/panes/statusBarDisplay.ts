@@ -8,7 +8,7 @@ import {
   formatCostUsd,
   formatResultCount,
 } from '@texra-ai/worldline/schemas';
-import { isWorking } from '@texra-ai/worldline/schemas';
+import { isWorking, rootRunOf } from '@texra-ai/worldline/schemas';
 import {
   keyHintsText,
   LEFT_RIGHT_KEYS,
@@ -52,7 +52,6 @@ import {
 } from '@ui/copy/nestedRuns';
 import { RUN_GRANT_COPY, RUN_GRANT_ORDER } from '@ui/copy/delegationApproval';
 
-import { taskOf } from '../sessionStatus';
 import { type TransientNotice } from '../state/cliState';
 import type {
   RequestKind,
@@ -245,7 +244,7 @@ function taskCostSegment(
   run: RunView | undefined,
   view: Pick<SessionView, 'runs'>,
 ): StatusBarSegment | undefined {
-  const cost = taskOf(view, run)?.treeUsage.cost ?? 0;
+  const cost = rootRunOf(view, run)?.treeUsage.cost ?? 0;
   if (cost <= 0) return undefined;
   return {
     text: formatCostUsd(cost),

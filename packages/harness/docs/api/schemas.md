@@ -1911,6 +1911,25 @@ function rollupOf(
 ): RunView['rollup']
 ```
 
+## rootIdOf
+
+A conversation belongs to the first run in the line of descent.
+
+```ts
+function rootIdOf(run: RunView): RunId
+```
+
+## rootRunOf
+
+The run that owns the conversation's budget and follow-up policy.
+
+```ts
+function rootRunOf(
+  view: Pick<SessionView, 'runs'>,
+  run: RunView | undefined,
+): RunView | undefined
+```
+
 ## RUN_OUTCOME
 
 Canonical terminal outcome of an agent run — the single fact "how did this

@@ -47,7 +47,7 @@ const RUN_STATUS: Readonly<Record<RunStatusKey, StatusWord>> = Object.freeze({
   cancelled: Object.freeze({ word: 'Stopped', tone: 'neutral' }),
   failed: Object.freeze({ word: 'Error', tone: 'danger' }),
   interrupted: Object.freeze({ word: 'Interrupted', tone: 'warning' }),
-  waitingOnUser: Object.freeze({ word: 'Waiting on you', tone: 'warning' }),
+  waitingOnUser: Object.freeze({ word: 'Waiting for input', tone: 'warning' }),
 });
 
 /** How each section reads, in the order the sections are painted: its
@@ -71,7 +71,7 @@ export function runSection(run: RunView): RunSection {
     : 'recent';
 }
 
-/** A count of runs in one section, as a rollup reads it: `2 waiting on you`. */
+/** A count of runs in one section, as a rollup reads it: `2 waiting for input`. */
 export function sectionCountLabel(section: RunSection, count: string): string {
   return `${count} ${RUN_SECTIONS[section].word.toLowerCase()}`;
 }
@@ -194,7 +194,7 @@ export function runStatusLook(key: RunStatusKey): StatusLook {
 }
 
 /** A run's news as a notification says it, in the status's word:
- *  `Draft review: Waiting on you.` Every host that announces a run reads
+ *  `Draft review: Waiting for input.` Every host that announces a run reads
  *  it, whatever event it announces on. */
 export function runAttentionLine(
   run: Pick<RunView, 'title'>,

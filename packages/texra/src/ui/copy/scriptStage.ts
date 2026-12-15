@@ -100,7 +100,7 @@ export function scriptCallLine(call: ScriptCallView): string {
   return `${SCRIPT_CALL_STATUS_LABEL[call.status]}: ${joinFacts([call.label, ...call.facts])}${detail}`;
 }
 
-/** `3 agents · 1 waiting on you · $0.840`; a count or cost of zero is left
+/** `3 agents · 1 waiting for input · $0.840`; a count or cost of zero is left
  *  out. A call waiting on the user is counted in its status's word. */
 export function scriptStageSummary(stage: ScriptStageView): string {
   return joinFacts([
