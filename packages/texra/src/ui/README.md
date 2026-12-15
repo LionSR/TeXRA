@@ -105,8 +105,10 @@ supervise each step. Every surface serves one of these:
   from `statusGlyph`; it names neither directly. A labelled one gives
   `renderStatusBadge` (`wa/statusIcons.ts`) the `tone`, which draws both.
 - **Hover hints.** A button's hint in its caller's words is `tooltip`, a
-  `wa-tooltip` anchored to the button's `id`; no caller names a native
-  `title`. A button that runs a command shows the command as its hint.
+  `wa-tooltip` anchored to the button's `id`; no caller passes a native
+  `title`. The helper alone falls back to one, for a button that states
+  its key and has no `id` (a request card's Approve and Decline). A button
+  that runs a command shows the command as its hint.
 - **File links.** A file path that opens its file is `buildFileLinkSpan`,
   and the view's delegated click reads it with `fileLinkTarget`
   (`progress/formatters/htmlBuilders.ts`).
