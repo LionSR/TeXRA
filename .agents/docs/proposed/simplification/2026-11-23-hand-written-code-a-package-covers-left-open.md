@@ -1446,3 +1446,70 @@ run took three open items instead:
 
 Items 2, 5, 12, 15 (both), 19, 21, 23, 24, 25, 29 and 30 are unchanged.
 Items 26, 27 and 28 are closed.
+
+## The 2026-12-15 run
+
+The eighteenth read. Since 2026-12-14 the tree gained the Antigravity tool
+over the Agent Client Protocol, the Codex CLI's limits read, several accounts
+per subscription and the makers' marks; the dependency bumps (`lru-cache`
+11.6, `ws` 8.23.2, `glob` 15.0.3, the two agent SDKs) export nothing that
+hand-written code restates. This run did read `registry.npmjs.org`;
+`api.npmjs.org` (download counts) is still outside the network policy. Two
+things were taken:
+
+- **Item 29, the line break before `.**Heading`** (`createMarkdownRenderer.ts`).
+  The `replaceAll` over the whole source is gone. A markdown-it core rule
+  after `inline` puts a soft break between a text token ending in a period
+  and a `**` bold run starting with a capital, so a fenced block, a code
+  span, math and a `**` that opens nothing stay as written, and a table
+  row holding `one.**Two**` is no longer cut in two. The paragraph, list and
+  heading cases render as before, on both hosts.
+- **The Codex limits read spawned a bare `codex`** (`askCodex`,
+  `planQuotas.ts`). Every other command is looked up with the installed
+  **which** ([npm](https://www.npmjs.com/package/which)) on the search path
+  extended with the app's directories (`whichOnExtendedPath`,
+  `CommandDirs`), since a desktop app started from the dock may lack the
+  folders a CLI is installed to. The read does the same now, and asks
+  nothing when there is no executable. Not run against a Codex CLI: none is
+  installed here.
+
+### Open after 2026-12-15
+
+Items 2, 5, 12, 15 (both), 19, 21, 23, 24, 25 and 30 are unchanged. Item 29
+is closed.
+
+31. **`askCodex` writes its own JSON-RPC lines** (`CODEX_REQUESTS`, the
+    `id: 2` literal its answer is matched on, about 40 lines), while
+    `connectJsonRpcProcess` with `framing: 'lines'` landed the same day for
+    Antigravity. Moving the read onto the connection deletes the request
+    text and the line filter, and gives a signed-out Codex's error a
+    message. It sends `"jsonrpc": "2.0"`, which Codex's app server leaves
+    out of its own lines; whether it accepts the field needs a run against
+    a Codex CLI.
+32. **The npm shim on Windows.** The app's `codex` tool finds the native
+    binary inside a global `@openai/codex` install (`findCliBinary`,
+    `vendorPackages.ts`); the limits read in the harness finds only an
+    executable on the search path, so an npm-installed Codex on Windows
+    shows no limits before the first reply. The lookup is the app's, the
+    read the harness's; a port for one binary is more than the read is
+    worth unless a second harness caller appears.
+
+### Checked and declined on 2026-12-15
+
+- **`@agentclientprotocol/sdk` for `antigravity.ts`**
+  ([npm](https://www.npmjs.com/package/@agentclientprotocol/sdk), 2.15.0,
+  published 2026-12-11). Its `ClientSideConnection` and `ndJsonStream` would
+  replace the five wire schemas (about 85 lines); the connection is already
+  the harness's. It has Zod as a peer dependency, which this tree removed,
+  and a Promise-based connection whose handlers would each need a runtime.
+  The tool also uses two methods that are the CLI's own (`session/set_model`,
+  the `accept-edits` mode), which the package's types do not name.
+- **An icon package for `MAKER_MARKS`** (`@lobehub/icons-static-svg`,
+  `simple-icons`). Twelve path strings, one per mark, are in the bundle
+  under the source's licence; a package would add a dependency to the UI
+  kit to read the same twelve. Neither package's contents were compared
+  mark by mark.
+- **`Schedule` for `resendDelayMs`** (`resend.ts`). The pause is the
+  provider's `retryAfterMs` when it names one, which a schedule over
+  failure counts does not read; `jitteredExponentialBackoffMs` already has
+  one owner.
