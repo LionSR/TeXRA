@@ -76,6 +76,8 @@ The PR that adds this note:
    as a native `title` and has no `id`; the Plugins page's
    (`settings/components/plugins/PluginCard.ts`) shows the bare command
    as a `wa-tooltip`. One wording and one hint kind is a visible call.
+   Taken by open PR #15552 (2026-12-15), which gives the LaTeX page's
+   button an `id` and the bare command as its tooltip.
 
 6. **The disclosure chevron does not mirror in RTL.** `renderDisclosureToggle`
    (`wa/settingsSection.ts`) and `renderLabeledActionButton({ expanded })`

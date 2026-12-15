@@ -26,6 +26,8 @@ and #15344 touch no wording, status or tone in the UI.
    One frame tone for every card (`runStatusLook('waitingOnUser')` through
    `TONE_PAINT`) would delete the per-card choice; the colours are visible,
    so it is the owner's call.
+   Decided 2026-12-15, not landed: one frame tone (entry 1 of
+   `2026-12-15-terminal-left-open.md`).
 2. **A turn folds by `position === 'running'`**
    (`packages/texra/src/ui/progress/components/StageList.ts`) beside the
    same file's `isWorking`. They differ for an interrupted run (the open
@@ -36,6 +38,8 @@ and #15344 touch no wording, status or tone in the UI.
    "Script agent request:"** (`packages/cli/src/runtime/approval/approvalSummaries.ts`)
    where the web card and the terminal card show `SCRIPT_REQUEST_COPY.title`
    alone. Dropping it changes `texra run`'s prompt text.
+   Decided 2026-12-15, not landed: drop it (entry 1 of
+   `2026-12-15-terminal-left-open.md`).
 
 ## Checked and declined
 
