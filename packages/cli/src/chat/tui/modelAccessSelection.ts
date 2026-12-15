@@ -66,7 +66,7 @@ export const updateCliModelAccess = Effect.fn(
       return ACCOUNT_OUTCOME.planDisabled(title, plan.modelFamily);
     case 'needs-key':
       // The provider API key is the plan's credential: there is no sign-in.
-      return `No ${yield* getProviderDisplayName(stores, plan.apiProvider)} API key configured — add one with /key or /config → API keys (get one at ${yield* getProviderKeyUrl(stores, plan.apiProvider)}).`;
+      return `${ACCOUNT_OUTCOME.planNeedsKey(title, yield* getProviderDisplayName(stores, plan.apiProvider))} Use /key or /config → API keys (get one at ${yield* getProviderKeyUrl(stores, plan.apiProvider)}).`;
     default:
       return `${title} enabled for ${plan.modelFamily} · other models still use ${OWN_API_KEYS.inline}.`;
   }
