@@ -4,6 +4,7 @@ import { formatConversationMessage } from '@texra-ai/worldline/host';
 import {
   acceptsFollowUp,
   runViewOf,
+  runStatusKey,
   headExcerpt,
   Rejected,
   type RunView,
@@ -20,8 +21,7 @@ import { entryAgent } from '@texra/agent/entryAgent';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
 import type { Dialogs } from '@texra/hosts/uiHosts';
 import { projectName } from '@texra/shared/session/hostSnapshot';
-import { runStatusKey, runSection } from '@texra/shared/session/runStatusKey';
-import { runStatusLabel } from '@ui/copy/runStatus';
+import { runSection, runStatusLabel } from '@ui/copy/runStatus';
 import {
   CoordinateRequestSchema,
   CoordinateResultSchema,

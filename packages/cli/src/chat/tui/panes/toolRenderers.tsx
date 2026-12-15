@@ -48,8 +48,8 @@ import { formatLineChanges, formatLineRange } from '@ui/copy/format';
 // Local imports - CLI TUI rendering
 import {
   diffDisplayLines,
-  type InlinePatchGroup,
-  wrappedDiffDisplayLines,
+  type DiffDisplayLine,
+  wrapDiffDisplayLines,
 } from '../render/DiffView';
 import { elidedTextLines } from '../render/transcriptRowLines';
 
@@ -80,14 +80,13 @@ function toolHeaderPreviewBudget(
   return available >= MIN_HEADER_PREVIEW ? available : 0;
 }
 
+// Preview elides long bodies. The ring measures them in full. Only
+// the transcript reader includes output withheld from the tool card.
+type ToolDisplayMode = 'preview' | 'measured' | 'reader';
+
 interface DisplayLineOptions {
-  /** When false, emit the full text of every block instead of the head+tail
-   *  slice. The ctrl+t print path sets this to include everything. */
-  readonly elide?: boolean;
-  /** Terminal columns when the projection must match rich rendered rows. */
+  readonly mode?: ToolDisplayMode;
   readonly width?: number;
-  /** Include complete output even when the ordinary tool card omits it. */
-  readonly showFullOutput?: boolean;
 }
 
 /** One styled fragment of a tool row. */
@@ -98,14 +97,17 @@ interface ToolDisplaySpan {
   readonly dim?: boolean;
 }
 
-/** A tool card row: ordinary span rows, plus one rich patch block whose
- *  plain-text projection is carried alongside its DiffView groups. */
+interface InlinePatchGroup {
+  readonly fileLabel: string;
+  readonly lines: readonly DiffDisplayLine[];
+}
+
+/** Styled text and rich patch rows. The plain reader uses the same lines. */
 export type ToolDisplayLine =
   | { readonly kind: 'row'; readonly spans: readonly ToolDisplaySpan[] }
   | {
       readonly kind: 'patch';
       readonly groups: readonly InlinePatchGroup[];
-      readonly textLines: readonly string[];
     };
 
 function row(spans: readonly ToolDisplaySpan[]): ToolDisplayLine {
@@ -289,28 +291,11 @@ function patchGroupsFromSections(
           timeout === undefined
             ? label
             : `${label} (diff timed out; shown as a whole replacement)`,
-        hunks,
+        lines: diffDisplayLines(hunks),
       });
     }
   }
   return groups.length > 0 ? groups : undefined;
-}
-
-function patchTextLines(
-  groups: readonly InlinePatchGroup[],
-  width?: number,
-): string[] {
-  // Plain text only: the colored full-width bands come from the `DiffView`
-  // component; these lines feed row budgeting and full-output printing.
-  const diffWidth =
-    width === undefined ? undefined : width - PATCH_PREVIEW_INDENT;
-  return groups.flatMap((group) => [
-    `${TOOL_OUTPUT_PREFIX}${group.fileLabel}`,
-    ...(diffWidth === undefined
-      ? diffDisplayLines(group.hunks)
-      : wrappedDiffDisplayLines(group.hunks, diffWidth)
-    ).map((line) => `  ${line.text}`),
-  ]);
 }
 
 // ---------------------------------------------------------------------------
@@ -319,22 +304,21 @@ function patchTextLines(
 
 function buildStyledLines(
   toolRow: ToolRow,
-  options: DisplayLineOptions,
+  mode: ToolDisplayMode,
+  { width, groups: patchGroups }: ToolLayout,
 ): readonly ToolDisplayLine[] {
   const { model } = toolRow;
   const { headerPreview, output } = model;
-  const elide = options.elide !== false;
+  const elide = mode === 'preview';
   const isBashKind = model.kind === 'bash';
-  const failed = model.status === 'failed';
 
-  const budget = toolHeaderPreviewBudget(options.width, model.headerLabel);
+  const budget = toolHeaderPreviewBudget(width, model.headerLabel);
   const preview =
     budget > 0 && headerPreview
       ? truncateSummaryToWidth(safeTerminalText(headerPreview), budget)
       : '';
   const statusColor = TONE_PAINT[toolRowLook(model).tone].color;
 
-  const patchGroups = patchGroupsFromSections(model.sections, failed);
   const sectionRows = model.sections.flatMap((section) =>
     isHeaderRedundantSection(section, headerPreview, isBashKind)
       ? []
@@ -372,7 +356,7 @@ function buildStyledLines(
   // The full transcript prints what the card withheld: the card says it
   // only in another form (a file link, the header cut to its width, an
   // edit's diff of its input), and the full transcript does not elide.
-  if (options.showFullOutput && output.kind === 'withheld') {
+  if (mode === 'reader' && output.kind === 'withheld') {
     compactOutput.push(row([{ text: 'Full output:' }]));
     for (const line of elidedTextLines(output.text, false)) {
       compactOutput.push(row([{ text: line }]));
@@ -399,7 +383,6 @@ function buildStyledLines(
           {
             kind: 'patch' as const,
             groups: patchGroups,
-            textLines: patchTextLines(patchGroups, options.width),
           },
         ]
       : []),
@@ -422,32 +405,51 @@ function buildStyledLines(
   ];
 }
 
-// Memoized per projected `ToolRow` object. The session view replaces a row object only
-// when its source entry changed, so the derived lines (including diff hunks
-// for edit tools) can be shared by the live painter, the row estimator, the
-// bounded renderer, and static row counting instead of being recomputed for
-// every visible row on each frame. The map key carries elision and the
-// width-adaptive header budget.
+interface ToolLayout extends Partial<
+  Record<ToolDisplayMode, readonly ToolDisplayLine[]>
+> {
+  readonly width?: number;
+  readonly groups: readonly InlinePatchGroup[] | undefined;
+}
+
+// A projected tool row is immutable. Build each edit once and keep only
+// the current terminal width alongside the unwrapped reader lines.
 const styledLinesCache = new WeakMap<
   ToolRow,
-  Map<string, readonly ToolDisplayLine[]>
+  {
+    readonly source: ToolLayout;
+    fitted?: ToolLayout;
+  }
 >();
 
 export function toolUseStyledLines(
   toolRow: ToolRow,
-  options: DisplayLineOptions = {},
+  { width, mode = 'preview' }: DisplayLineOptions = {},
 ): readonly ToolDisplayLine[] {
-  const key = `${options.elide === false ? 'f' : 'e'}|${options.showFullOutput ? 'f' : 'n'}|${options.width ?? 'd'}`;
-  let cached = styledLinesCache.get(toolRow);
-  const hit = cached?.get(key);
-  if (hit) return hit;
-  const lines = buildStyledLines(toolRow, options);
-  if (!cached) {
-    cached = new Map();
-    styledLinesCache.set(toolRow, cached);
+  let card = styledLinesCache.get(toolRow);
+  if (!card) {
+    const { sections, status } = toolRow.model;
+    card = {
+      source: {
+        groups: patchGroupsFromSections(sections, status === 'failed'),
+      },
+    };
+    styledLinesCache.set(toolRow, card);
   }
-  cached.set(key, lines);
-  return lines;
+  let layout = card.source;
+  if (width !== undefined) {
+    if (card.fitted?.width !== width) {
+      card.fitted = {
+        width,
+        groups: card.source.groups?.map(({ fileLabel, lines }) => ({
+          fileLabel,
+          lines: wrapDiffDisplayLines(lines, width - PATCH_PREVIEW_INDENT),
+        })),
+      };
+    }
+    layout = card.fitted;
+  }
+  return (layout[mode] ??= buildStyledLines(toolRow, mode, layout));
 }
 
 /** Plain-text projection of the same styled lines, for row budgeting, static
@@ -458,7 +460,10 @@ export function toolUseDisplayLines(
 ): readonly string[] {
   return toolUseStyledLines(toolRow, options).flatMap((line) =>
     line.kind === 'patch'
-      ? line.textLines
+      ? line.groups.flatMap((group) => [
+          `${TOOL_OUTPUT_PREFIX}${group.fileLabel}`,
+          ...group.lines.map((row) => `  ${row.text}`),
+        ])
       : [line.spans.map((span) => span.text).join('')],
   );
 }
@@ -466,5 +471,6 @@ export function toolUseDisplayLines(
 /** Tool detail rows are separated from the next conversation entry. Derive
  *  that geometry from the same display-line model used by row budgeting. */
 export function toolUseMarginBottomRows(toolRow: ToolRow): 0 | 1 {
-  return toolUseDisplayLines(toolRow).length > 1 ? 1 : 0;
+  // A patch contributes at least its file label beneath the header.
+  return toolUseStyledLines(toolRow).length > 1 ? 1 : 0;
 }

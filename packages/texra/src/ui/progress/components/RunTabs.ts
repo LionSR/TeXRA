@@ -16,7 +16,11 @@ import {
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { EMPTY_TASK_LIST } from '@ui/copy/nestedRuns';
-import { runListSections, runSectionTone, runStatus } from '@ui/copy/runStatus';
+import {
+  runListSections,
+  runSectionTone,
+  runSection,
+} from '@ui/copy/runStatus';
 import { overlineDeclarations } from '@ui/styles/commonViewStyles';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { TexraElement } from '@ui/litBase';
@@ -212,7 +216,7 @@ export class RunTabs extends TexraElement {
     const query = surface.search;
     const top = topRuns(view).filter(
       (run) =>
-        (!this.activeOnly || runStatus(run).section !== 'recent') &&
+        (!this.activeOnly || runSection(run) !== 'recent') &&
         (query === '' || this.matchesSearch(run, query)),
     );
 

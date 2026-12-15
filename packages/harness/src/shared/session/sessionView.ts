@@ -18,6 +18,7 @@ import {
 import { ApprovalGrantsSchema } from '@shared/approvalBypassKind';
 import {
   AgentConfigSchema,
+  isPlainAgentIdentity,
   RunIdSchema,
   CommitOrdinalSchema,
   ContextStateDataSchema,
@@ -254,6 +255,30 @@ export const RunSetupSchema = Schema.Struct({
 /** The saved setup of an existing run. */
 export type RunSetup = typeof RunSetupSchema.Type;
 
+const RunStatusKeySchema = Schema.Union([
+  RunPositionSchema,
+  RunOutcomeSchema,
+  Schema.Literals(['starting', 'resuming', 'interrupted', 'waitingOnUser']),
+]);
+
+/** A run's outcome, loop position or more specific status while in progress. */
+export type RunStatusKey = typeof RunStatusKeySchema.Type;
+
+/** A top-level run in the task list across projects. */
+export const ProjectRunSchema = Schema.Struct({
+  /** The project folder. */
+  workspace: Schema.String,
+  runId: RunViewSchema.fields.id,
+  /** The title shown in the session. */
+  label: RunViewSchema.fields.title,
+  statusKey: RunStatusKeySchema,
+  launchedAt: RunViewSchema.fields.launchedAt,
+  /** This process holds the run, including while it waits for a message. */
+  live: Schema.Boolean,
+});
+/** The project and status of one top-level run. */
+export type ProjectRun = typeof ProjectRunSchema.Type;
+
 /** The title, status and launch details history lists take from a run. */
 export const LISTED_RUN_FIELDS = Object.freeze([
   'id',
@@ -307,19 +332,28 @@ export function rollupOf(
   below = (child: RunView) => child.rollup,
 ): RunView['rollup'] {
   const rollup = emptyRollup();
-  for (const child of children) {
-    const under = below(child);
-    rollup.kinds[child.identity.kind] += 1;
-    rollup.kinds.agent += under.kinds.agent;
-    rollup.kinds.process += under.kinds.process;
-    rollup.kinds.script += under.kinds.script;
-    rollup.running += (isLive(child) ? 1 : 0) + under.running;
-    rollup.open += (child.outcome === null ? 1 : 0) + under.open;
-    rollup.waiting +=
-      (isInterrupted(child) || child.approval === 'own' ? 1 : 0) +
-      under.waiting;
-  }
+  for (const child of children) countChild(rollup, child, 1, below(child));
   return rollup;
+}
+
+/** Add a child's contribution, or subtract its previous contribution as
+ *  one changed run updates its parent. */
+export function countChild(
+  rollup: ReturnType<typeof emptyRollup>,
+  child: RunView,
+  delta: 1 | -1,
+  under = child.rollup,
+): void {
+  rollup.kinds[child.identity.kind] += delta;
+  rollup.kinds.agent += delta * under.kinds.agent;
+  rollup.kinds.process += delta * under.kinds.process;
+  rollup.kinds.script += delta * under.kinds.script;
+  rollup.running += delta * ((isLive(child) ? 1 : 0) + under.running);
+  rollup.open += delta * ((child.outcome === null ? 1 : 0) + under.open);
+  rollup.waiting +=
+    delta *
+    ((isInterrupted(child) || child.approval === 'own' ? 1 : 0) +
+      under.waiting);
 }
 
 /** Whether the run waits between turns with nothing of its own asked of
@@ -344,6 +378,34 @@ export const isInterrupted = (
   run: Pick<RunView, 'holder' | 'outcome' | 'position'>,
 ): boolean =>
   run.holder === 'none' && run.outcome === null && run.position !== 'waiting';
+
+/**
+ * The one reading of a run's status: an interrupted run outranks one
+ * waiting on the user, which outranks its outcome and then its position.
+ */
+export function runStatusKey(
+  run: Pick<
+    RunView,
+    | 'holder'
+    | 'position'
+    | 'outcome'
+    | 'approval'
+    | 'turn'
+    | 'identity'
+    | 'forkPoint'
+  >,
+): RunStatusKey {
+  if (isInterrupted(run)) return 'interrupted';
+  if (run.approval === 'own') return 'waitingOnUser';
+  if (run.outcome !== null) return run.outcome;
+  if (
+    run.position === 'running' &&
+    run.turn === null &&
+    isPlainAgentIdentity(run.identity)
+  )
+    return hasSavedSteps(run) ? 'resuming' : 'starting';
+  return run.position;
+}
 
 /**
  * A run's status in one word, as a model reads it wherever it is told of a

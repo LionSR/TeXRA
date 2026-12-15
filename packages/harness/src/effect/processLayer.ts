@@ -13,18 +13,20 @@ import {
   type ManagedRuntime,
   type Path,
 } from 'effect';
-import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
+import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import type { RunServices } from '@agent/runtime/ToolServices';
 import type { OpenOptions } from '@agent/runtime/SessionHandle';
 import { LabelsRootRuns } from '@agent/runtime/sessionDescription';
 import { globalAppStateLayer } from '@controllers/session/appStateStore';
+import { projectRuns } from '@controllers/session/projectRuns';
 import {
-  projectViews,
-  type ProjectView,
-} from '@controllers/session/readSessionView';
-import {
+  builtSessions,
+  closeAllSessions,
+  closeSession,
   type NodeServices,
+  openSession,
+  SessionMap,
   processServicesLayer,
   type ProcessServicesOptions,
 } from '@controllers/session/sessionLayer';
@@ -37,9 +39,11 @@ import { Secrets } from '@platform/secrets';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import {
   type DatabaseReadFailed,
+  type ProjectRunQuery,
   ProjectDatabases,
   type SessionOpenError,
 } from '@shared/session/database';
+import type { ProjectRun } from '@shared/session/sessionView';
 import { HostSkillSources } from '@skills/runtimeSkills';
 import type { HostSkillOptions } from '@skills/skillSources';
 import { seedDisabledToolDefaults } from '@tools/toolAvailability';
@@ -53,7 +57,7 @@ import { toErrorMessage } from '@utils/errors/errorMessage';
 import { AppNamespace } from '@utils/system/appNamespace';
 
 import { PluginsRefused } from './errors.js';
-import { makeSessions } from './sessionPrograms.js';
+import { sessionOf } from './sessionPrograms.js';
 import type { Composition, LocalSession } from './sessions.js';
 
 /**
@@ -128,16 +132,12 @@ export class Sessions extends Context.Service<
     /** The sessions open now. One still opening is left out: the read
      *  never waits on a store being opened. */
     readonly list: Effect.Effect<readonly LocalSession[]>;
-    /**
-     * Every project under the process's storage root, from the record a
-     * host writes as it opens one: a session this process holds answers
-     * from its live view, any other is read cold from its store. A store
-     * that cannot be read is logged and left out.
-     */
-    readonly projects: Effect.Effect<
-      readonly ProjectView[],
-      DatabaseReadFailed
-    >;
+    /** Top-level runs across projects, newest first. An open session
+     *  answers from its live view. A store that cannot be read is logged
+     *  and left out. A limit always includes every live match. */
+    readonly projectRuns: (
+      query?: ProjectRunQuery,
+    ) => Effect.Effect<readonly ProjectRun[], DatabaseReadFailed>;
   }
 >()('@texra-ai/worldline/Sessions') {
   /**
@@ -253,20 +253,38 @@ function sessionsLayer(
     Layer.effect(
       Sessions,
       Effect.gen(function* () {
-        // What a cold read of a project's store needs of the process.
         const stores = Context.pick(
+          SessionMap,
           GlobalValues,
           FileSystem.FileSystem,
-          ChildProcessSpawner,
           ProjectDatabases,
           ToolRegistry,
           AppNamespace,
-        )(yield* Effect.context<ProcessServices | ProjectDatabases>());
-        return yield* makeSessions((held) =>
-          projectViews(options.storageRoot, held).pipe(
-            Effect.provideContext(stores),
-          ),
+        )(
+          yield* Effect.context<
+            ProcessServices | SessionMap | ProjectDatabases
+          >(),
         );
+        const withMap = Effect.provideService(
+          SessionMap,
+          Context.get(stores, SessionMap),
+        );
+        const closeAll = withMap(closeAllSessions);
+        yield* Effect.addFinalizer(() => closeAll);
+        return {
+          open: (roots: WorkspaceRoots, options: OpenOptions = {}) =>
+            Effect.map(withMap(openSession({ ...options, roots })), sessionOf),
+          close: (roots: WorkspaceRoots) =>
+            withMap(closeSession(roots.storage)),
+          closeAll,
+          list: Effect.map(withMap(builtSessions), (sessions) =>
+            sessions.map(sessionOf),
+          ),
+          projectRuns: (query: ProjectRunQuery = {}) =>
+            projectRuns(options.storageRoot, query).pipe(
+              Effect.provideContext(stores),
+            ),
+        };
       }),
     ).pipe(
       Layer.provideMerge(processServicesLayer({ ...options, appState }, table)),

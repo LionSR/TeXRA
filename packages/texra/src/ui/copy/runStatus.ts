@@ -1,11 +1,14 @@
 /**
  * How a run's place reads in every renderer: its word, tone and glyph, the
  * label of the section a run list groups it into, and its loop position.
- * English copy over the classification in `shared/session/runStatusKey.ts`,
+ * English copy for the session's status keys,
  * so the dock, the TUI and the trace viewer cannot word one thing two ways.
  */
+import { Struct } from 'effect';
 import {
   isInterrupted,
+  runStatusKey,
+  type RunStatusKey,
   type RunOutcome,
   type RunView,
   type Stage,
@@ -15,13 +18,6 @@ import type {
   ToolRowModel,
   ToolRowStatus,
 } from '@texra-ai/worldline/transcript';
-import {
-  runSection,
-  runStatusKey,
-  type RunSection,
-  type RunStatusFacts,
-  type RunStatusKey,
-} from '@texra/shared/session/runStatusKey';
 import type { IconName } from '@ui/wa/iconNames';
 
 /** Compact position label: `t2` for a run's second turn. */
@@ -57,12 +53,23 @@ const RUN_STATUS: Readonly<Record<RunStatusKey, StatusWord>> = Object.freeze({
 /** How each section reads, in the order the sections are painted: its
  *  label, and the tone of a count of its runs, the tone of the status that
  *  puts a run there. */
-const RUN_SECTIONS: Readonly<Record<RunSection, StatusWord>> = Object.freeze({
+const RUN_SECTIONS = Object.freeze({
   running: RUN_STATUS.running,
   waiting: RUN_STATUS.waitingOnUser,
   interrupted: RUN_STATUS.interrupted,
   recent: Object.freeze({ word: 'Recent', tone: 'neutral' }),
 });
+
+type RunSection = keyof typeof RUN_SECTIONS;
+
+/** The section a run list puts `run` in. */
+export function runSection(run: RunView): RunSection {
+  if (isInterrupted(run)) return 'interrupted';
+  if (run.approval === 'own') return 'waiting';
+  return run.holder === 'here' && run.position !== 'ready'
+    ? 'running'
+    : 'recent';
+}
 
 /** A count of runs in one section, as a rollup reads it: `2 waiting for input`. */
 export function sectionCountLabel(section: RunSection, count: string): string {
@@ -75,25 +82,21 @@ export function runSectionTone(section: RunSection): RunTone {
 }
 
 /** Section order, in the table's own order. */
-const RUN_SECTION_ORDER: readonly RunSection[] = Object.freeze(
-  Object.keys(RUN_SECTIONS).filter((key): key is RunSection =>
-    Object.hasOwn(RUN_SECTIONS, key),
-  ),
-);
+const RUN_SECTION_ORDER = Object.freeze(Struct.keys(RUN_SECTIONS));
 
 /** One section of a grouped run list: its key, its label and its runs. */
-interface RunListSection<R> {
+interface RunListSection {
   readonly section: RunSection;
   readonly label: string;
-  readonly runs: readonly R[];
+  readonly runs: readonly RunView[];
 }
 
 /** `runs` grouped by section in paint order, each section keeping the
  *  order it was given; an empty section is left out. The one grouping the
  *  webview tab strip and the TUI's run tree both paint. */
-export function runListSections<R extends RunStatusFacts>(
-  runs: readonly R[],
-): readonly RunListSection<R>[] {
+export function runListSections(
+  runs: readonly RunView[],
+): readonly RunListSection[] {
   const bySection = Map.groupBy(runs, runSection);
   return RUN_SECTION_ORDER.flatMap((section) => {
     const members = bySection.get(section);
@@ -175,19 +178,8 @@ export const COMPACTION_ACTIVITY_TONE: Readonly<
 });
 
 /** How one run reads, in every renderer. */
-interface RunStatus {
-  readonly key: RunStatusKey;
-  readonly word: string;
-  readonly tone: RunTone;
-  readonly section: RunSection;
-}
-
-/** How one run reads in every renderer: its status key and section
- *  (`shared/session/runStatusKey.ts`), worded. */
-export function runStatus(run: RunStatusFacts): RunStatus {
-  const key = runStatusKey(run);
-  const { word, tone } = RUN_STATUS[key];
-  return { key, word, tone, section: runSection(run) };
+export function runStatus(run: RunView): StatusWord {
+  return RUN_STATUS[runStatusKey(run)];
 }
 
 /** The word a status key reads as. */
@@ -217,7 +209,7 @@ export function runAttentionLine(
 export function stageStatus(
   stage: Pick<Stage, 'end'>,
   run: Pick<RunView, 'holder' | 'outcome' | 'position'>,
-): Pick<RunStatus, 'word' | 'tone'> & {
+): StatusWord & {
   readonly key: RunOutcome | 'running' | 'interrupted';
 } {
   const key =

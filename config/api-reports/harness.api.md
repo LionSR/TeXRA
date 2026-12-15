@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/index.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 47
+Exports: 48
 
 - `AgentEvent` — `type AgentEvent = TraceRow<(typeof TRACE_ROW_TYPES)[number]> | StreamStartEvent | StreamChunkEvent | StreamEndEvent; ≡ AgentEvent`
 - `AgentPlatform` — `interface AgentPlatform { readonly roots: WorkspaceRoots; readonly secrets: CredentialStore; }`
@@ -27,7 +27,8 @@ Exports: 47
 - `Outcome` — `type Outcome = typeof OutcomeSchema.Type; ≡ { readonly kind: "done"; } | { readonly kind: "followUp"; readonly status: "queued" | "sent"; } | { readonly kind: "forked"; readonly runId: RunId; } | { readonly kind: "preview"; readonly preview: null | ToolEditContent; }`
 - `OutcomeOf` — `type OutcomeOf<K extends RuntimeCommand['kind']> = Extract<Outcome, { kind: K extends keyof typeof OUTCOME_KIND ? (typeof OUTCOME_KIND)[K] : 'done'; }>; ≡ OutcomeOf<K>`
 - `PluginsRefused` — `class PluginsRefused extends Schema.TaggedError<PluginsRefused>()("PluginsRefused", { message: Schema.String, }) { constructor: new (props: { readonly _tag?: "PluginsRefused" | undefined; readonly message: string; }, options?: MakeOptions | undefined) => PluginsRefused; static: ; instance: message: string }`
-- `ProjectView` — `interface ProjectView { readonly workspace: string; readonly storage: string; readonly view: SessionView; }`
+- `ProjectRun` — `type ProjectRun = typeof ProjectRunSchema.Type; ≡ { readonly label: string; readonly launchedAt: number; readonly live: boolean; readonly runId: RunId; readonly statusKey: RunStatusKey; readonly workspace: string; }`
+- `ProjectRunQuery` — `interface ProjectRunQuery { readonly prefix?: string; readonly limit?: number; }`
 - `responseText` — `const responseText: <E, R>(events: Stream<AgentEvent, E, R>) => Stream<string, E, R>`
 - `ResumeInput` — `type ResumeInput = Pick<StartInput, 'runTools' | 'interactive' | 'apiKeys'>; ≡ ResumeInput`
 - `ResumeRefused` — `class ResumeRefused extends Schema.TaggedError<ResumeRefused>()("ResumeRefused", { runId: Schema.String, reason: ResumeRefusalSchema, message: Schema.String, }) { constructor: new (props: { readonly _tag?: "ResumeRefused" | undefined; readonly message: string; readonly reason: { readonly cause: string; readonly kind: "pluginUnavailable"; readonly plugin: string; } | { readonly kind: "finished"; } | { readonly kind: "notResumable"; } | { readonly kind: "unusableCheckpoint"; }; readonly runId: string; }, options?: MakeOptions | undefined) => ResumeRefused; static: ; instance: message: string; reason: { readonly cause: string; readonly kind: "pluginUnavailable"; readonly plugin: string; } | { readonly kind: "finished"; } | { readonly kind: "notResumable"; } | { readonly kind: "unusableCheckpoint"; }; runId: string }`
@@ -44,7 +45,7 @@ Exports: 47
 - `SessionHost` — `interface SessionHost extends HostInteractions { readonly approve?: ApprovalHandler; }`
 - `SessionOpenError` — `type SessionOpenError = DatabaseOpenFailed | DatabaseReadFailed | SessionOptionsConflict; ≡ SessionOpenError`
 - `SessionOptionsConflict` — `class SessionOptionsConflict extends Schema.TaggedError<SessionOptionsConflict>()("SessionOptionsConflict", { storage: Schema.String, message: Schema.String }) { constructor: new (props: { readonly _tag?: "SessionOptionsConflict" | undefined; readonly message: string; readonly storage: string; }, options?: MakeOptions | undefined) => SessionOptionsConflict; static: ; instance: message: string; storage: string }`
-- `Sessions` — `class Sessions extends Context.Service<Sessions, { readonly close: (roots: WorkspaceRoots) => Effect<void, never, never>; readonly closeAll: Effect<void, never, never>; readonly list: Effect<readonly LocalSession[], never, never>; readonly open: (roots: WorkspaceRoots, options?: OpenOptions | undefined) => Effect<LocalSession, SessionOpenError, never>; readonly projects: Effect<readonly ProjectView[], DatabaseReadFailed, never>; }>()("@texra-ai/worldline/Sessions") { constructor: new (_: never) => Sessions; static: layer: ({ platform, plugins, client, skills, }: Composition) => Layer<Sessions, PluginsRefused, never>; instance:  }`
+- `Sessions` — `class Sessions extends Context.Service<Sessions, { readonly close: (roots: WorkspaceRoots) => Effect<void, never, never>; readonly closeAll: Effect<void, never, never>; readonly list: Effect<readonly LocalSession[], never, never>; readonly open: (roots: WorkspaceRoots, options?: OpenOptions | undefined) => Effect<LocalSession, SessionOpenError, never>; readonly projectRuns: (query?: ProjectRunQuery | undefined) => Effect<readonly ProjectRun[], DatabaseReadFailed, never>; }>()("@texra-ai/worldline/Sessions") { constructor: new (_: never) => Sessions; static: layer: ({ platform, plugins, client, skills, }: Composition) => Layer<Sessions, PluginsRefused, never>; instance:  }`
 - `StartInput` — `type StartInput = typeof StartRequestSchema.Type & { readonly runTools?: readonly ITool[]; }; ≡ StartInput`
 - `StreamChunkEvent` — `interface StreamChunkEvent { readonly type: 'stream.chunk'; readonly id: string; readonly text: string; }`
 - `StreamEndEvent` — `interface StreamEndEvent { readonly type: 'stream.end'; readonly id: string; }`

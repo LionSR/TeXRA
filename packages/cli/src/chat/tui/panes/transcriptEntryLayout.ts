@@ -259,12 +259,9 @@ function entryLines(
       // Rich rows keep each display line on one terminal row; the reader's
       // full output is plain text, wrapped here.
       if (mode === 'reader')
-        return wrapDisplayLines(
-          toolUseDisplayLines(row, { elide: false, showFullOutput: true }),
-          columns,
-        );
+        return wrapDisplayLines(toolUseDisplayLines(row, { mode }), columns);
       return toolUseDisplayLines(row, {
-        elide: mode !== 'measured',
+        mode: mode === 'measured' ? mode : 'preview',
         width: columns,
       });
     default: {
@@ -282,12 +279,8 @@ function entryLines(
   }
 }
 
-/** Separator rows an entry declares below itself, without laying out its
- *  lines. Needed to collapse the next entry's top margin against it. Exposed
- *  for the static-scrollback budget walk, which needs the bottom margin of a
- *  previous entry to collapse the next entry's top margin without laying out
- *  that next entry a second time. */
-export function transcriptEntryMarginBottomRows(row: TranscriptRow): number {
+/** Separator rows an entry offers to the row below it. */
+function transcriptEntryMarginBottomRows(row: TranscriptRow): number {
   if (row.kind === 'tool') return toolUseMarginBottomRows(row);
   return ROW_GEOMETRY[row.kind].marginBottomRows;
 }

@@ -1,7 +1,6 @@
 /** Pure row allocation and visibility policy for the root CLI TUI layout. */
 
 import { Number as Num } from 'effect';
-import { type RunId } from '@texra-ai/worldline/schemas';
 import { SLASH_PALETTE_ROWS } from './commands/SlashPalette';
 import { REVERSE_SEARCH_ROWS } from './input/ReverseSearch';
 
@@ -154,32 +153,4 @@ export function staticTranscriptRowBudget({
     maximum: COMPACT_LIVE_TRANSCRIPT_RESERVE_ROWS,
   });
   return Math.max(0, optionalRows - liveTranscriptReserveRows);
-}
-
-interface StaticScrollbackTarget {
-  readonly ownerKey: string;
-  readonly runId: RunId | undefined;
-}
-
-export function staticScrollbackTarget({
-  activeRunId,
-  rootRunId,
-  scopedRunId,
-}: {
-  readonly activeRunId: RunId | undefined;
-  readonly rootRunId: RunId | undefined;
-  /** The focused child that owns the scrollback, when one does. */
-  readonly scopedRunId: RunId | undefined;
-}): StaticScrollbackTarget {
-  if (scopedRunId !== undefined) {
-    return { ownerKey: `run:${scopedRunId}`, runId: scopedRunId };
-  }
-  // Before a root run resolves, local helper output and harness-built root
-  // runs still need static scrollback. The root owner key is deliberately
-  // stable across the later rootRunId resolution so Ink's append-only
-  // <Static> cache does not remount and reprint pre-run root entries.
-  return {
-    ownerKey: 'root',
-    runId: rootRunId ?? activeRunId,
-  };
 }

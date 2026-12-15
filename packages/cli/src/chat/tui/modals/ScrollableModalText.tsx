@@ -7,7 +7,7 @@
 import { useContext, useMemo } from 'react';
 import { Box, Text } from 'ink';
 
-import { clampModalWidth, MIN_MODAL_CONTENT_WIDTH } from '@cli/tui/ui/theme';
+import { clampModalWidth } from '@cli/tui/ui/theme';
 import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
 import { KeyHints, scrollKeyHints, type KeyHint } from '@cli/tui/ui/KeyHints';
 import { ConfirmCardFeedback } from './ConfirmCard';
@@ -17,62 +17,11 @@ import {
   COMPACT_SCROLLABLE_CONTENT_ROWS,
   scrolledBodyLines,
   scrollPageRows,
-  type ScrollableDisplayLine,
 } from '../render/scrollBounds';
 import { useScrollableOffset } from '../state/useScrollableOffset';
 
-type ModalTextDisplayLine = ScrollableDisplayLine<'text'>;
-
 /** The blank row above and below a spacious body that does not scroll. */
 const SPACIOUS_MARGIN_ROWS = 1;
-
-/**
- * Wrap modal body text to display lines, preserving empty source lines.
- * Prefixes apply per source line (first vs subsequent), e.g. the bash
- * command's `$ ` / `  ` gutter.
- */
-function modalTextDisplayLines({
-  continuationPrefix = '',
-  firstLinePrefix = '',
-  minContentWidth = MIN_MODAL_CONTENT_WIDTH,
-  preWrapped = false,
-  text,
-  trimWrappedLeadingWhitespace = false,
-  width,
-}: {
-  readonly continuationPrefix?: string;
-  readonly firstLinePrefix?: string;
-  readonly minContentWidth?: number;
-  /** The caller already wrapped `text` to `width`. Re-running wrap-ansi over
-   *  content that already fits costs a full grapheme-segmentation pass per
-   *  render for identical output — worth skipping for a large body that
-   *  refreshes as a run runs. */
-  readonly preWrapped?: boolean;
-  readonly text: string;
-  /** Strip leading whitespace on wrap continuations (prose bodies only —
-   *  never commands, where quoted whitespace is semantic). */
-  readonly trimWrappedLeadingWhitespace?: boolean;
-  readonly width: number;
-}): ModalTextDisplayLine[] {
-  const contentWidth = clampModalWidth(width, minContentWidth);
-  return text.split('\n').flatMap((line, index) => {
-    const prefixed = `${index === 0 ? firstLinePrefix : continuationPrefix}${line}`;
-    const wrapped =
-      prefixed.length === 0 || preWrapped
-        ? [prefixed]
-        : wrapAnsiToWidth(prefixed, contentWidth)
-            .split('\n')
-            .map((part, partIndex) =>
-              trimWrappedLeadingWhitespace && partIndex !== 0
-                ? part.trimStart()
-                : part,
-            );
-    return wrapped.map((part): ModalTextDisplayLine => ({
-      kind: 'text',
-      text: part,
-    }));
-  });
-}
 
 interface ScrollableModalTextProps {
   readonly continuationPrefix?: string;
@@ -88,12 +37,6 @@ interface ScrollableModalTextProps {
   readonly minContentWidth?: number;
   /** Suppress the spacious blank margins (e.g. a metadata row sits above). */
   readonly marginWhenSpacious?: boolean;
-  /** Forwarded to {@link modalTextDisplayLines}: `text` is already wrapped to
-   *  `width`, so skip the internal wrap pass. */
-  readonly preWrapped?: boolean;
-  /** Open at the last line instead of the first. A transcript reads newest-last,
-   *  so the rows worth seeing on open are at the bottom. */
-  readonly startAtEnd?: boolean;
   /** What counts as "new content" for the purpose of restoring the initial
    *  scroll position. Defaults to the text itself, which is right for a modal
    *  whose body is replaced wholesale. A view over a growing transcript passes
@@ -104,7 +47,9 @@ interface ScrollableModalTextProps {
   readonly showScrollHints?: boolean;
   /** ↑/↓ hint verb, e.g. `scroll command`. */
   readonly scrollHint: string;
-  readonly text: string;
+  /** A modal supplies prose to wrap. A growing transcript supplies
+   * its display lines directly and opens at the bottom. */
+  readonly text: string | readonly string[];
   readonly trimWrappedLeadingWhitespace?: boolean;
   /** Content width in columns (already inside the card decoration). */
   readonly width: number;
@@ -114,43 +59,39 @@ export function ScrollableModalText(
   props: ScrollableModalTextProps,
 ): React.JSX.Element {
   const {
-    continuationPrefix,
-    firstLinePrefix,
+    continuationPrefix = '',
+    firstLinePrefix = '',
     footerHints,
     hiddenNoun,
     marginWhenSpacious,
     minContentWidth,
-    preWrapped,
     resetKey,
     rows,
     scrollHint,
     showScrollHints,
-    startAtEnd,
     text,
     trimWrappedLeadingWhitespace,
     width,
   } = props;
-  const lines = useMemo(
-    () =>
-      modalTextDisplayLines({
-        continuationPrefix,
-        firstLinePrefix,
-        minContentWidth,
-        preWrapped,
-        text,
-        trimWrappedLeadingWhitespace,
-        width,
-      }),
-    [
-      continuationPrefix,
-      firstLinePrefix,
-      minContentWidth,
-      preWrapped,
-      trimWrappedLeadingWhitespace,
-      text,
-      width,
-    ],
-  );
+  const contentWidth = clampModalWidth(width, minContentWidth);
+  const lines = useMemo(() => {
+    if (typeof text !== 'string') return text;
+    return text.split('\n').flatMap((line, index) => {
+      const prefixed = `${index === 0 ? firstLinePrefix : continuationPrefix}${line}`;
+      if (!prefixed) return [''];
+      const wrapped = wrapAnsiToWidth(prefixed, contentWidth).split('\n');
+      // Keep spaces in commands, where quoted whitespace is meaningful.
+      return trimWrappedLeadingWhitespace
+        ? wrapped.map((part, i) => (i === 0 ? part : part.trimStart()))
+        : wrapped;
+    });
+  }, [
+    text,
+    contentWidth,
+    firstLinePrefix,
+    continuationPrefix,
+    trimWrappedLeadingWhitespace,
+  ]);
   // A spacious body draws its blank margins only while it does not scroll and
   // its hint row only while it does, so it keeps room for the larger of the
   // two; a compact one keeps room for the hint row.
@@ -171,7 +112,7 @@ export function ScrollableModalText(
   const scrollActive = !useContext(ConfirmCardFeedback);
   const { scrollOffset, scrollable } = useScrollableOffset({
     active: scrollActive,
-    initialOffset: startAtEnd ? maxScrollOffset : 0,
+    initialOffset: typeof text === 'string' ? 0 : maxScrollOffset,
     maxScrollOffset,
     resetKey: resetKey ?? text,
     pageRows: scrollPageRows({
@@ -186,7 +127,6 @@ export function ScrollableModalText(
     scrollOffset,
     width,
   });
-  const contentWidth = clampModalWidth(width, minContentWidth);
 
   return (
     <>
@@ -200,8 +140,8 @@ export function ScrollableModalText(
         flexDirection="column"
       >
         {displayLines.map((line, index) => (
-          <Text key={index} dimColor={line.kind === 'overflow'}>
-            {line.text || ' '}
+          <Text key={index} dimColor={typeof line !== 'string'}>
+            {(typeof line === 'string' ? line : line.text) || ' '}
           </Text>
         ))}
       </Box>

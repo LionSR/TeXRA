@@ -15,7 +15,7 @@ import {
   type RequestError,
   collapseWhitespace,
 } from '@texra-ai/worldline/schemas';
-import type { TaskSummary } from '@texra/controllers/server/protocol';
+import type { ProjectRun } from '@texra-ai/worldline';
 import {
   linkedClient,
   requestOnService,
@@ -26,7 +26,7 @@ import { requestErrorText } from '@ui/copy/requestErrors';
 import { runStatusLabel } from '@ui/copy/runStatus';
 
 import { entryAgent } from '@texra/agent/entryAgent';
-import { ambiguousTaskId, taskIdsNamed } from '../runtime/history';
+import { taskFromMatches } from '../runtime/history';
 import { CliUsageError, launchApproval } from '../runtime/platform/cliContext';
 import { CliExitCode } from '../runtime/platform/exitCodes';
 import { cliPlatform } from '../runtime/platform/initPlatform';
@@ -57,26 +57,17 @@ const TASK_ID_ARG = taskIdArgument('texra tasks list');
 /** The task `id` names among every task the service holds: its full id,
  *  or a prefix only one task has. Naming none or several is a usage
  *  error. */
-const taskNamed = (client: ServiceClient, id: string) =>
-  Effect.flatMap(client['tasks.list']({ all: true }), (tasks) => {
-    const named = taskIdsNamed(
-      tasks.map((task) => task.runId),
-      id,
-    );
-    const task =
-      named.length === 1
-        ? tasks.find((candidate) => candidate.runId === named[0])
-        : undefined;
-    return task
-      ? Effect.succeed(task)
-      : Effect.fail(
-          named.length === 0
-            ? new CliUsageError({
-                message: `Task not found: ${id}. Run \`texra tasks list\` to see tasks.`,
-              })
-            : ambiguousTaskId(named.length, id),
-        );
+const taskNamed = Effect.fn('cli.taskNamed')(function* (
+  client: ServiceClient,
+  id: string,
+) {
+  const matches = id === '' ? [] : yield* client['tasks.list']({ prefix: id });
+  const task = yield* taskFromMatches(matches, id, (entry) => entry.runId);
+  if (task) return task;
+  return yield* new CliUsageError({
+    message: `Task not found: ${id}. Run \`texra tasks list\` to see tasks.`,
   });
+});
 
 /** The service's client, through the platform's link; a command that
  *  holds none fails with why. */
@@ -108,7 +99,7 @@ function requestTask<R extends RuntimeCommand>(
   }).pipe(Effect.scoped);
 }
 
-function taskLine(task: TaskSummary): string {
+function taskLine(task: ProjectRun): string {
   const live = task.live ? '*' : ' ';
   // A title is a model's or a person's text: one line of it, no control
   // characters, as `texra history` prints a run's title.
@@ -124,7 +115,7 @@ const listCommand = cliCommand('list', {
   catchExitCode: CliExitCode.AgentError,
   run: Effect.fn('run')(function* () {
     const client = yield* serviceClient;
-    const tasks = yield* client['tasks.list']({ all: false });
+    const tasks = yield* client['tasks.list']({});
     yield* emitCliResult(
       cliResult(
         'task',

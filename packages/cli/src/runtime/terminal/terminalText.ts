@@ -7,7 +7,6 @@ import {
 import { normalizeLineEndings } from '@texra/shared/utils/lineEndings';
 import cliTruncate from 'cli-truncate';
 import sliceAnsi from 'slice-ansi';
-import stringWidth from 'string-width';
 
 /** Remove terminal control sequences while preserving printable text and line breaks. */
 export function safeTerminalText(text: string): string {
@@ -77,12 +76,4 @@ export function firstFittingCandidate<T>({
     }
   }
   return fallback;
-}
-
-/** Pad each visual row to `width` display columns. */
-export function fillRows(text: string, width: number): string {
-  return text
-    .split('\n')
-    .map((row) => row + ' '.repeat(Math.max(0, width - stringWidth(row))))
-    .join('\n');
 }
