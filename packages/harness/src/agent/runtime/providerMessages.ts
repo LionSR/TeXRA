@@ -1,6 +1,6 @@
 /**
  * The conversion between the package's turn and history values and their
- * storage-owned shapes (`@shared/schemas` `storedTurn.ts`), at the run
+ * storage-owned shapes (`@shared/schemas` `storedTurn.ts`), at the
  * run history's boundary: `RunHistory` stores what the loop authored through
  * {@link storedDraft} and folds what it reads through {@link runHistoryRows}.
  *
@@ -8,15 +8,7 @@
  * the package's own schemas parse them back here, so a turn another build of
  * the package can no longer read is a rejection of that run, never a default.
  */
-import {
-  Effect,
-  Iterable,
-  Predicate,
-  Record as EffectRecord,
-  Result,
-  Schema,
-  absurd,
-} from 'effect';
+import { Effect, Result, Schema, absurd } from 'effect';
 
 import {
   AssistantMessageSchema,
@@ -86,55 +78,61 @@ type _EveryToolStatusIsStored = AssertNever<
   >
 >;
 
-/** The keys whose value is provider evidence, wherever a turn or a history
- *  entry holds one. */
-const EVIDENCE = new Set(['evidence', 'providerUsage', 'continuation']);
-
-/** `value` with each provider-evidence object rewritten by `rewrite`. */
-const mapEvidence = (
-  value: unknown,
-  rewrite: (evidence: Record<string, unknown>, key: string) => unknown,
-): unknown => {
-  if (Array.isArray(value)) return value.map((v) => mapEvidence(v, rewrite));
-  if (!Predicate.isObject(value)) return value;
-  return EffectRecord.map(value, (v, key) =>
-    EVIDENCE.has(key) && Predicate.isObject(v)
-      ? rewrite(v, key)
-      : mapEvidence(v, rewrite),
-  );
-};
-
-/** The part of a continuation's origin its stored `kind` names. */
-const ContinuationOriginSchema = Schema.Struct({
-  protocol: Schema.String,
-});
-/** Evidence as storage keeps it: a continuation under its protocol, any
- *  other under its own `kind`. */
-const stored = (value: unknown) =>
-  toJsonValue(
-    mapEvidence(value, ({ kind, ...data }, key) =>
-      key === 'continuation'
-        ? {
-            kind: Schema.decodeUnknownSync(ContinuationOriginSchema)(
-              data.origin,
-            ).protocol,
-            data,
-          }
-        : { kind, data },
+/** Only a response or an assistant message can contain provider evidence.
+ *  Tool results, user input and system text already have the stored shape. */
+function mapEvidence<E, C>(
+  evidence: (value: E) => unknown,
+  continuation: (value: C) => unknown,
+) {
+  return (entry: {
+    readonly content: readonly { readonly evidence?: E | null }[];
+    readonly usage?: { readonly providerUsage?: E } | null;
+    readonly continuation?: C;
+  }) => ({
+    ...entry,
+    content: entry.content.map((part) =>
+      part.evidence == null
+        ? part
+        : { ...part, evidence: evidence(part.evidence) },
     ),
-  );
-/** Evidence as storage keeps it, read back: its `data` is a JSON object. */
-const StoredEvidenceSchema = Schema.Struct({
-  kind: Schema.String,
-  data: Schema.Record(Schema.String, Schema.Unknown),
-});
-const live = (value: unknown) =>
-  mapEvidence(value, (evidence, key) => {
-    if (key === 'continuation') return evidence.data;
-    const { kind, data } =
-      Schema.decodeUnknownSync(StoredEvidenceSchema)(evidence);
-    return { kind, ...data };
+    ...(entry.usage?.providerUsage && {
+      usage: {
+        ...entry.usage,
+        providerUsage: evidence(entry.usage.providerUsage),
+      },
+    }),
+    ...(entry.continuation && {
+      continuation: continuation(entry.continuation),
+    }),
   });
+}
+type Evidence = NonNullable<StoredTurn['content'][number]['evidence']>;
+const stored = mapEvidence(
+  ({ kind, ...data }: { readonly kind: string }) => ({
+    kind,
+    data: toJsonValue(data),
+  }),
+  (value: NonNullable<TurnResult['continuation']>) => ({
+    kind: value.origin.protocol,
+    data: toJsonValue(value),
+  }),
+);
+const live = mapEvidence(
+  ({ kind, data }: Evidence) => ({ kind, ...data }),
+  ({ data }: Evidence) => data,
+);
+const storedMessages = (messages: readonly HistoryMessage[]) =>
+  messages.map((message) =>
+    message.role === 'assistant' ? stored(message) : message,
+  );
+const readAssistant = Schema.decodeUnknownSync(AssistantMessageSchema);
+const liveMessages = (messages: readonly StoredMessage[]): HistoryMessage[] =>
+  messages.map((message) =>
+    message.role === 'assistant' ? readAssistant(live(message)) : message,
+  );
+
+const writeEdit = Schema.decodeUnknownSync(ContextEditPayloadSchema);
+const writeMessage = Schema.decodeUnknownSync(ModelMessagePayloadSchema);
 
 /**
  * A run history row as the store keeps it, or why this build cannot store
@@ -144,60 +142,47 @@ const live = (value: unknown) =>
 export function storedDraft(
   row: RunHistoryDraft,
 ): Result.Result<WithBlobs<SessionRowDraft>, RunHistoryInconsistent> {
-  const unstorable = (issue: Schema.SchemaError) =>
-    new RunHistoryInconsistent({
-      reason: 'unreadable-turn',
-      detail: `a ${row.type} row this build of the harness cannot store: ${issue.message}`,
-      commit: null,
-    });
-  if (row.type === 'context.edit')
-    return Result.map(
-      Result.mapError(
-        Schema.decodeUnknownResult(ContextEditPayloadSchema)(
-          stored(row.payload),
-        ),
-        unstorable,
-      ),
-      (payload) => ({ ...row, payload }),
-    );
-  if (row.type !== 'model.message') return Result.succeed(row);
-  return Result.map(
-    Result.mapError(
-      Schema.decodeUnknownResult(ModelMessagePayloadSchema)(
-        stored(row.payload),
-      ),
-      unstorable,
-    ),
-    (payload) => ({ ...row, payload }),
-  );
+  if (row.type !== 'context.edit' && row.type !== 'model.message')
+    return Result.succeed(row);
+  return Result.try({
+    try: () => {
+      if (row.type === 'context.edit')
+        return {
+          ...row,
+          payload: writeEdit({
+            ...row.payload,
+            messages: storedMessages(row.payload.messages),
+          }),
+        };
+      const p = row.payload;
+      const payload =
+        p.kind === 'append'
+          ? { ...p, messages: storedMessages(p.messages) }
+          : p.kind === 'response'
+            ? { ...p, turn: stored(p.turn) }
+            : p;
+      return { ...row, payload: writeMessage(payload) };
+    },
+    catch: (cause) =>
+      new RunHistoryInconsistent({
+        reason: 'unreadable-turn',
+        detail: `a ${row.type} row this build of the harness cannot store: ${toErrorMessage(cause)}`,
+        commit: null,
+      }),
+  });
 }
 
-/** A history entry as the run state holds it: the stored user, tool and system
- *  messages (media by address), the assistant message in the package's. */
-const HistoryMessageSchema = Schema.Union([
-  AssistantMessageSchema,
-  ...StoredMessageSchema.members.filter(
-    (
-      member,
-    ): member is Exclude<
-      (typeof StoredMessageSchema.members)[number],
-      { fields: { role: Schema.Literal<'assistant'> } }
-    > => member.fields.role.literal !== 'assistant',
-  ),
-]);
-const liveMessages = (messages: readonly unknown[]): HistoryMessage[] =>
-  messages.map((message) =>
-    Schema.decodeUnknownSync(HistoryMessageSchema)(live(message)),
-  );
-const PreparedRunHistorySchema = Schema.Array(HistoryMessageSchema)
-  .check(Schema.isMinLength(1))
-  .check(Schema.makeFilter(checkPreparedHistory));
-/** Why `history` breaks the package's prepared-history rules, or null. */
+const messagesSchema = Schema.Array(StoredMessageSchema);
+const prepared = Schema.makeFilter(checkPreparedHistory);
+/** Check adjacent calls and results in the assembled history. */
 export function unpreparedHistory(
   history: readonly HistoryMessage[],
 ): string | null {
-  const parsed = Schema.decodeUnknownResult(PreparedRunHistorySchema)(history);
-  return Result.isSuccess(parsed) ? null : parsed.failure.message;
+  if (history.length === 0) return 'A request requires at least one message.';
+  // Run only the filter. Its AST locates errors in the array without
+  // decoding every message a second time after the row boundary.
+  const issue = prepared.run(history, messagesSchema.ast, {});
+  return issue === undefined ? null : new Schema.SchemaError(issue).message;
 }
 
 function livePayload(
@@ -259,36 +244,63 @@ export function runHistoryRows(
 // back into addresses to compare them with the rows.
 
 type ProviderMessage = typeof MessageSchema.Type;
-type AppendedPart = InputPart | StoredInputPart;
 /** A message the loop appends: its media parts with their bytes (the
  *  package's), by address (the history's), or both. */
-export type AppendedMessage =
-  | { readonly role: 'user'; readonly content: readonly AppendedPart[] }
+export type AppendedMessage = InputMessage<InputPart | StoredInputPart>;
+
+type InputMessage<Part> =
+  | { readonly role: 'user'; readonly content: readonly Part[] }
   | {
       readonly role: 'tool';
       readonly results: readonly {
         readonly callOrdinal: number;
         readonly status: 'success' | 'error';
-        readonly content: readonly AppendedPart[];
+        readonly content: readonly Part[];
       }[];
     }
   | Exclude<HistoryMessage, { readonly role: 'user' | 'tool' }>;
 
-/** The input parts of a user or tool message; none for any other. */
-const inputParts = <P>(
-  message:
-    | { readonly role: 'user'; readonly content: readonly P[] }
-    | {
-        readonly role: 'tool';
-        readonly results: readonly { readonly content: readonly P[] }[];
-      }
-    | { readonly role: 'assistant' | 'system' },
-): readonly P[] => {
-  if (message.role === 'user') return message.content;
-  if (message.role === 'tool')
-    return message.results.flatMap((result) => result.content);
-  return [];
-};
+/** Convert only the input parts. A user message's edit marker stays in
+ *  history and never enters a request. */
+function mapInputs<A, B>(
+  messages: readonly InputMessage<A>[],
+  convert: (part: A) => B,
+): InputMessage<B>[] {
+  return messages.map((message) => {
+    switch (message.role) {
+      case 'user':
+        return { role: 'user', content: message.content.map(convert) };
+      case 'tool':
+        return {
+          role: 'tool',
+          results: message.results.map((entry) => ({
+            ...entry,
+            content: entry.content.map(convert),
+          })),
+        };
+      case 'assistant':
+      case 'system':
+        return message;
+      default:
+        return absurd(message);
+    }
+  });
+}
+
+/** The addresses a fork links and a request resolves, in first-use order. */
+export function mediaDigests(messages: readonly HistoryMessage[]): string[] {
+  const digests = new Set<string>();
+  const collect = (parts: readonly StoredInputPart[]) => {
+    for (const part of parts)
+      if (part.kind !== 'text') digests.add(part.digest);
+  };
+  for (const message of messages) {
+    if (message.role === 'user') collect(message.content);
+    if (message.role === 'tool')
+      for (const entry of message.results) collect(entry.content);
+  }
+  return [...digests];
+}
 
 /** `messages` with each media part's bytes replaced by their address, and
  *  the blobs the row stores (bytes in hand) or links (already by address). */
@@ -309,27 +321,10 @@ export function addressedMessages(messages: readonly AppendedMessage[]): {
     blobs.set(digest, { digest, text: base64 });
     return { ...rest, digest };
   };
-  const result = messages.map((message): HistoryMessage => {
-    switch (message.role) {
-      case 'user':
-        return { role: 'user', content: message.content.map(addressed) };
-      case 'tool':
-        return {
-          role: 'tool',
-          results: message.results.map((entry) => ({
-            ...entry,
-            content: entry.content.map(addressed),
-          })),
-        };
-      // These hold no media part.
-      case 'assistant':
-      case 'system':
-        return message;
-      default:
-        return absurd(message);
-    }
-  });
-  return { messages: result, blobs: [...blobs.values()] };
+  return {
+    messages: mapInputs(messages, addressed),
+    blobs: [...blobs.values()],
+  };
 }
 
 /**
@@ -340,43 +335,15 @@ export function addressedMessages(messages: readonly AppendedMessage[]): {
 export const providerMessages = <E>(
   messages: readonly HistoryMessage[],
   read: (digests: readonly string[]) => Effect.Effect<StoredBlobs, E>,
-): Effect.Effect<readonly ProviderMessage[], E> => {
-  const digests = new Set(
-    Iterable.flatMap(Iterable.flatMap(messages, inputParts), (part) =>
-      part.kind === 'text' ? [] : [part.digest],
+): Effect.Effect<readonly ProviderMessage[], E> =>
+  Effect.map(read(mediaDigests(messages)), (texts) =>
+    mapInputs(messages, (part) =>
+      part.kind === 'text'
+        ? part
+        : {
+            kind: part.kind,
+            mimeType: part.mimeType,
+            base64: texts(part.digest),
+          },
     ),
   );
-  const resolved = (part: StoredInputPart, texts: StoredBlobs): InputPart => {
-    if (part.kind === 'text') return part;
-    return {
-      kind: part.kind,
-      mimeType: part.mimeType,
-      base64: texts(part.digest),
-    };
-  };
-  return Effect.map(read([...digests]), (texts) =>
-    messages.map((message): ProviderMessage => {
-      switch (message.role) {
-        case 'user':
-          return {
-            role: 'user',
-            content: message.content.map((part) => resolved(part, texts)),
-          };
-        case 'tool':
-          return {
-            role: 'tool',
-            results: message.results.map((entry) => ({
-              ...entry,
-              content: entry.content.map((part) => resolved(part, texts)),
-            })),
-          };
-        // These hold no media part.
-        case 'assistant':
-        case 'system':
-          return message;
-        default:
-          return absurd(message);
-      }
-    }),
-  );
-};

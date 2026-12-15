@@ -63,14 +63,12 @@ import {
 } from '@shared/schemas';
 import { Settings } from '@shared/config/settings';
 import {
-  toolDeclaration,
   toolEntry,
   type HeldPlugins,
   type ToolEntry,
 } from '@tools/catalogEntries';
 import { ToolAvailability } from '@tools/toolAvailabilityService';
 import { ToolRegistry } from '@tools/toolTable';
-import { sha256 } from '@utils/core/idHash';
 
 /** Whether `tool` may ask a person, so a run nobody can ask withholds it. */
 export const asksApproval = <E, R>(
@@ -109,11 +107,21 @@ export interface StepToolInputs {
   readonly held: HeldPlugins;
 }
 
+/** The tool a step may dispatch, paired with the declaration it records
+ *  and the identity and visibility it checks on a resume. */
+export interface StepTool {
+  readonly tool: ToolEntry['tool'];
+  readonly definition: ToolDefinition;
+  readonly declaration: ToolEntry['declaration'];
+  readonly offer: OfferedTool;
+}
+
 /** Resolve the tools one step offers from the catalog entries it pinned,
  *  reading the settings and the probes of the session it runs in. */
 export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
   catalog: ReadonlyMap<string, ToolEntry>,
   input: StepToolInputs,
+  recorded: readonly OfferedTool[] | null,
 ) {
   const table = yield* ToolRegistry;
   const roots = yield* SessionRoots;
@@ -260,27 +268,44 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
     }
     selected.set(name, toolEntry(RUN_TOOLS_PLUGIN, tool, RUN_TOOLS_PLUGIN));
   }
-  const scriptAlone = hasScript;
-  const definitions: ToolDefinition[] = [];
-  const registry = new Map<string, ToolEntry['tool']>();
-  const offered: OfferedTool[] = [];
-  for (const [name, { tool, ...entry }] of selected) {
-    const { definition } = tool;
-    definitions.push(definition);
-    registry.set(name, tool);
-    offered.push({
-      name,
-      ...entry,
-      shown: sha256(toolDeclaration(definition)),
-      sent:
-        entry.plugin === RUN_TOOLS_PLUGIN ||
-        (!scriptOnly(name) && (!scriptAlone || name === SCRIPT_TOOL_NAME)),
+  const registry = new Map<string, StepTool>();
+  const register = (
+    name: string,
+    { tool, declaration, ...identity }: ToolEntry,
+    sent: boolean,
+  ) =>
+    registry.set(name, {
+      tool,
+      definition: tool.definition,
+      declaration,
+      offer: { name, ...identity, sent },
     });
+  if (recorded === null) {
+    for (const [name, entry] of selected)
+      register(
+        name,
+        entry,
+        entry.plugin === RUN_TOOLS_PLUGIN ||
+          (!scriptOnly(name) && (!hasScript || name === SCRIPT_TOOL_NAME)),
+      );
+  } else {
+    // A resumed step takes today's matching tools, in the order and
+    // with the visibility the run recorded.
+    for (const prior of recorded) {
+      const { name } = prior;
+      const entry = selected.get(name);
+      if (entry && sameIdentity({ name, ...entry }, prior))
+        register(name, entry, prior.sent);
+      else
+        warnings.push(
+          entry
+            ? `Tool "${name}" changed since this run was offered it; the resumed run does not offer it at this step.`
+            : `Tool "${name}" was offered to this run but is no longer available; the resumed run continues without it.`,
+        );
+    }
   }
   return {
-    definitions,
     registry,
-    offered,
     warnings,
     withheldForApproval,
     // What else a step takes from a plugin (its programs, its prompt
@@ -288,50 +313,3 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
     unavailable: new Set(probedOff.keys()),
   };
 });
-
-/** The tools a step resolves from its pin. */
-export interface ResolvedTools {
-  readonly definitions: readonly ToolDefinition[];
-  /** The offered tools by name: dispatch runs nothing else. */
-  readonly registry: ReadonlyMap<string, ITool<Error, PluginToolServices>>;
-  /** Each offered tool's identity, in offer order. */
-  readonly offered: readonly OfferedTool[];
-}
-
-/** The recorded tools a resumed step may still offer, and why the rest
- *  are not offered. */
-export function heldToRecord(
-  resolved: ResolvedTools,
-  recorded: readonly OfferedTool[],
-): { readonly tools: ResolvedTools; readonly notes: string[] } {
-  const current = new Map(resolved.offered.map((tool) => [tool.name, tool]));
-  // The current entry, which may describe the tool anew; sent as recorded.
-  const kept = recorded.flatMap((tool) => {
-    const now = current.get(tool.name);
-    return now !== undefined && sameIdentity(now, tool)
-      ? [{ ...now, sent: tool.sent }]
-      : [];
-  });
-  const names = new Set(kept.map(({ name }) => name));
-  const notes = recorded
-    .filter(({ name }) => !names.has(name))
-    .map(({ name }) =>
-      current.has(name)
-        ? `Tool "${name}" changed since this run was offered it; the resumed run does not offer it at this step.`
-        : `Tool "${name}" was offered to this run but is no longer available; the resumed run continues without it.`,
-    );
-  const byName = new Map(resolved.definitions.map((d) => [d.name, d]));
-  return {
-    tools: {
-      definitions: kept.flatMap(({ name }) => byName.get(name) ?? []),
-      registry: new Map(
-        kept.flatMap(({ name }) => {
-          const tool = resolved.registry.get(name);
-          return tool ? [[name, tool] as const] : [];
-        }),
-      ),
-      offered: kept,
-    },
-    notes,
-  };
-}
