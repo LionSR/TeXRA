@@ -31,7 +31,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 
-import { Effect, Layer, Option, Schema, Stream } from 'effect';
+import { HashMap, Effect, Layer, Option, Schema, Stream } from 'effect';
 import { Sessions, type LocalSession } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
 import {
@@ -79,7 +79,7 @@ The bound is sharp for constant functions.
 const TITLES = ['Setup', 'Main bound', 'Discussion'];
 
 const childrenOf = (session: LocalSession, runId: RunId) =>
-  [...session.view.current().runs.values()].filter(
+  [...HashMap.values(session.view.current().runs)].filter(
     (run) => run.parentId === runId,
   );
 
@@ -529,7 +529,7 @@ const crashResume = (dir: string) =>
             session.view.changes,
           ),
           (view) =>
-            [...view.runs.values()].some(
+            [...HashMap.values(view.runs)].some(
               (run) => run.parentId === runId && run.outcome !== null,
             ),
         ),

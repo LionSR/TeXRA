@@ -16,8 +16,8 @@ desktop app. A page with more than one
 section shows a second row of sub-tabs, and each sub-tab shows one section.
 The last selected sub-tab on each page is preserved while Settings remains open.
 
-- **Models**: **API keys** (including Kimi Code and the GLM Coding Plan),
-  **Subscriptions** (ChatGPT and Grok sign-in), and
+- **Models**: **API keys**,
+  **Subscriptions** (ChatGPT, Grok, Kimi Code, and the GLM Coding Plan), and
   **Models** (which models appear, and the helper model).
 - **Agents**: **Skills**, and **Advanced** (compaction, retries, and
   multi-agent coordination).
@@ -30,6 +30,7 @@ The last selected sub-tab on each page is preserved while Settings remains open.
 - **General**: **Appearance** (desktop app only), **Approval** (the approval
   policy and project-folder protection), **Privacy**
   (telemetry), and **Git** (Git commit attribution).
+- **Projects** (desktop app only) finds local project folders from agent session history.
 
 Commands such as **TeXRA: Model Settings**, **TeXRA: Approval Settings**, or **TeXRA: Git Settings**
 open the matching section directly.
@@ -85,9 +86,10 @@ exception: a project file can disable it (`false`), but cannot enable it
 
 The **Models** page centralizes model access settings: provider API keys,
 provider behavior, subscription sign-in (ChatGPT and Grok), and model
-visibility. Because Kimi Code and the GLM Coding Plan authenticate with API
-keys, they appear on their respective provider rows alongside their usage
-meters. TeXRA does not require a TeXRA account.
+visibility. Under **Subscriptions → Coding plans** you can enter your Kimi
+Code and GLM keys, choose the GLM region, and check usage. TeXRA cannot
+infer a GLM subscription from a key alone. Turn on **Use GLM Coding Plan**
+only for a key covered by that plan. TeXRA does not require a TeXRA account.
 
 Saved provider keys and subscription tokens are stored in `~/.texra/secrets/` (shared across VS Code, the desktop app, and the CLI), not in JSON configuration files. Environment-variable keys are available to any TeXRA app launched with that environment.
 

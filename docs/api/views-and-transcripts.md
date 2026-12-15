@@ -12,6 +12,7 @@ import {
   acceptsFollowUp,
   attentionOf,
   generateRunId,
+  runViewOf,
   sessionActivity,
 } from '@texra-ai/worldline/schemas';
 import {
@@ -55,7 +56,7 @@ const inspectRun = Effect.gen(function* () {
   yield* session.drained;
 
   const view = session.view.current();
-  const runView = view.runs.get(run.runId);
+  const runView = runViewOf(view, run.runId);
   if (!runView) return;
   console.log(
     sessionActivity(view),
@@ -86,7 +87,9 @@ Run state is represented by three fields on `RunView`, computed by the reducer: 
 - **[`sessionActivity(view)`](./harness/schemas#sessionactivity)**: returns `'approval' | 'running' | 'idle'` for window titles and status indicators.
 - **[`attentionOf(view, previous?)`](./harness/schemas#attentionof)**: returns the pending [`PendingRequest`](./harness/schemas#pendingrequest)s (`requests`) and, since `previous`, newly arrived requests (`arrived`) and runs whose turn finished, waiting for the next message or at their outcome (`finished`).
 - **[`acceptsFollowUp(runView)`](./harness/schemas#acceptsfollowup)**: returns whether a composer should allow `followUp.send` on `runView`: true for a run this process holds that is running or waiting, and for a stopped agent run (not a program) with saved steps, which a resume continues from its history; false for a run launched taking no follow-ups or one this build cannot read.
-- **[`descendantRuns(view, rootRunId)`](./harness/schemas#descendantruns)** and **[`rollupOf(children)`](./harness/schemas#rollupof)**: walk a parent run's child tree.
+- [`runViewOf(view, id)`](./harness/schemas#runviewof) looks up a run in the immutable Effect `HashMap` shared by successive views. Use `topRuns(view)` and `childRuns(view, run)` for display order.
+- [`descendantRuns(view, rootRunId)`](./harness/schemas#descendantruns) returns a map of the selected run and its descendants in breadth-first order. [`heldRuns(view)`](./harness/schemas#heldruns) visits only the runs held here.
+- Each run's `rollup` counts its descendants. [`rollupOf(children)`](./harness/schemas#rollupof) computes the same counts for a chosen group of children.
 
 ## Listing runs
 

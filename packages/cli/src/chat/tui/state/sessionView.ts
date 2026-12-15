@@ -7,9 +7,10 @@
  * `view`; a component rendered before that is a programming error, not a
  * case to paper over with an empty view.
  */
-import { signal, type Signal } from '@lit-labs/signals';
+import { computed, signal, type Signal } from '@lit-labs/signals';
 import { Cause, Stream } from 'effect';
 import type { RunId } from '@texra-ai/worldline/schemas';
+import { sameRunListing } from '@texra/shared/session/surface';
 import { toSignal, type StreamSignal } from '@texra/shared/signals';
 import type {
   RunView,
@@ -74,16 +75,20 @@ export function sessionView(): Signal.State<SessionView> {
   return current;
 }
 
+/** The run list, requests and controls stay put while text streams.
+ * Read the transcript itself from `sessionView()`. */
+export const listing = computed(() => sessionView().get(), {
+  equals: sameRunListing,
+});
+
+/** Whether a run is the root of a conversation or belongs to it. */
+export function inConversation(run: RunView, root: RunId | undefined): boolean {
+  return run.id === root || run.ancestors.some(({ id }) => id === root);
+}
+
 /** The current view, read outside a render (keystroke handlers, commands). */
 export function currentView(): SessionView {
   return sessionView().get();
-}
-
-export function runViewOf(
-  view: SessionView,
-  runId: RunId | undefined,
-): RunView | undefined {
-  return runId === undefined ? undefined : view.runs.get(runId);
 }
 
 /** The child run a kill targets, while its `actions` offers a stop. */

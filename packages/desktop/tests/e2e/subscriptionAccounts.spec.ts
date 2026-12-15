@@ -56,6 +56,14 @@ test("lists every ChatGPT account, switches the one in use, and shows each one's
   profile,
   launch,
 }) => {
+  // These synthetic accounts can be listed and switched locally. Keep
+  // model discovery from sending their tokens to the account catalog.
+  const global = join(profile.dataRoot, 'v1', 'global-storage');
+  mkdirSync(global, { recursive: true });
+  writeFileSync(
+    join(global, 'config.json'),
+    JSON.stringify({ 'texra.chatgptCodex.preferSubscription': false }),
+  );
   const secrets = seedAccounts(profile.dataRoot);
   const launched = await launch();
   await dismissOnboarding(launched.page);
@@ -162,12 +170,12 @@ test("lists every ChatGPT account, switches the one in use, and shows each one's
     path: test.info().outputPath('subscription-accounts.png'),
     animations: 'disabled',
   });
-  // The one switch names the other way to pay, and is off.
+  // Switching accounts preserves the explicit choice to bill the API key.
   const routeSwitch = chatgpt.getByRole('switch', {
     name: 'Use an API key instead',
   });
   await routeSwitch.scrollIntoViewIfNeeded();
-  await expect(routeSwitch).not.toBeChecked();
+  await expect(routeSwitch).toBeChecked();
   await launched.page.screenshot({
     path: test.info().outputPath('subscription-accounts-switch.png'),
     animations: 'disabled',
@@ -229,4 +237,43 @@ test('offers sign-in again when the active account has expired', async ({
     account.getByRole('button', { name: 'Sign in to carol@example.com again' }),
   ).toBeVisible();
   await expect(account).not.toContainText('In use');
+  // The default keeps the subscription selected even when it needs sign-in.
+  await expect(
+    launched.page
+      .getByRole('region', { name: 'ChatGPT subscription' })
+      .getByRole('switch', { name: 'Use an API key instead' }),
+  ).not.toBeChecked();
+});
+
+test('choose a coding plan from Welcome and list the latest models first', async ({
+  launch,
+}) => {
+  const { page } = await launch({ DEEPSEEK_API_KEY: 'synthetic-deepseek-key' });
+  const welcome = page.locator('welcome-page');
+  await welcome.locator('#welcomeAddModelsButton').click();
+  await expect(welcome.locator('#onboarding-grok')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('welcome.png') });
+  await welcome.locator('#onboardingCodingPlans').click();
+  const settings = page.locator('wa-dialog.desktop-settings-overlay');
+  for (const provider of ['kimiCode', 'glm']) {
+    await expect(
+      settings.locator(`subscriptions-tab #provider-key-set-${provider}`),
+    ).toBeVisible();
+  }
+  await expect(
+    settings.getByRole('switch', { name: 'Use Kimi Code' }),
+  ).toBeChecked();
+  await expect(
+    settings.getByRole('switch', { name: 'Use GLM Coding Plan' }),
+  ).not.toBeChecked();
+  await settings.locator('.coding-plan').last().scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath('coding-plans.png') });
+  await settings.locator('[data-section="models"]').click();
+  const list = settings.locator('model-selection-list');
+  await list
+    .locator('.provider-group-name')
+    .filter({ hasText: 'OpenAI' })
+    .click();
+  await expect(list.locator('.model-name').first()).toHaveText('GPT-6.3 Astra');
+  await page.screenshot({ path: test.info().outputPath('model-order.png') });
 });

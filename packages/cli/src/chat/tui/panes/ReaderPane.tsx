@@ -11,12 +11,12 @@
 import { useCallback, useMemo } from 'react';
 import { useInput, useWindowSize } from 'ink';
 
-import { planOf, type RunId } from '@texra-ai/worldline/schemas';
+import { runViewOf, planOf, type RunId } from '@texra-ai/worldline/schemas';
 import { ReaderPanel, readerLayout } from '@cli/tui/ui/BorderedPanel';
 import { CLOSE_HINTS, READER_SCROLL_HINTS } from '@cli/tui/ui/KeyHints';
 
 import { ScrollableModalText } from '../modals/ScrollableModalText';
-import { sessionView, runViewOf } from '../state/sessionView';
+import { sessionView } from '../state/sessionView';
 import {
   conversationRows,
   notices as noticesSignal,
@@ -113,7 +113,7 @@ export function TranscriptReader(props: ReaderProps): React.JSX.Element {
 
 /** A run's plan as the view the chat renders states it, live. */
 export function WorkPlanReader(props: ReaderProps): React.JSX.Element {
-  const run = useSignal(sessionView()).runs.get(props.runId);
+  const run = runViewOf(useSignal(sessionView()), props.runId);
   const objective = (run ? planOf(run) : null)?.objective ?? '(no objective)';
   const text = useCallback(() => `Objective\n${objective}`, [objective]);
   return <ReaderPane {...props} hiddenNoun="work plan row" text={text} />;

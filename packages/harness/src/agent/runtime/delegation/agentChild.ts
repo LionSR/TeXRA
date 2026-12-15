@@ -39,7 +39,7 @@ import {
   type ToolResult,
 } from '@shared/schemas';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
-import { type SessionView } from '@shared/session/sessionView';
+import { runViewOf, type SessionView } from '@shared/session/sessionView';
 import { errorResult, type ToolAnswer } from '@tools/core/result';
 import { normalizeStructuredOutputSchema } from '@tools/structuredOutput';
 import { toErrorMessage } from '@utils/errors/errorMessage';
@@ -197,7 +197,7 @@ export const fingerprint = Effect.fn('agent.fingerprint')(function* (
  *  run with a row, so a run missing from it is a broken invariant, never a
  *  spend of $0 that would let a script's cost cap pass. */
 export function treeCostOf(view: SessionView, runId: RunId): number {
-  const run = view.runs.get(runId);
+  const run = runViewOf(view, runId);
   if (run === undefined)
     throw new Error(`Run ${runId} is missing from its session's view.`);
   return run.treeUsage.cost;
@@ -234,14 +234,15 @@ export const reusable = Effect.fn('agent.reusable')(function* (
   // A script can reuse calls of its launcher or another script it
   // launched. If the launcher is gone, its children are top-level.
   const access = yield* SessionViewAccess;
-  const { runs, order } = yield* access.latest;
+  const view = yield* access.latest;
   const { runId } = call.run;
-  const self = runs.get(runId);
+  const self = runViewOf(view, runId);
   const root =
     self?.identity.kind === 'script' ? (self.launch?.id ?? runId) : runId;
   const scope = [root];
-  for (const id of runs.get(root)?.childIds ?? order) {
-    const run = runs.get(id);
+  for (const id of (root === runId ? self : runViewOf(view, root))?.childIds ??
+    view.order) {
+    const run = runViewOf(view, id);
     if (run?.identity.kind === 'script' && run.launch?.id === root)
       scope.push(id);
   }

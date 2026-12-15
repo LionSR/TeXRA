@@ -19,7 +19,9 @@ import { logFailure } from '@logger/effectLog';
 import type { RunId, RunStopReason } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import {
+  runViewOf,
   childRuns,
+  requireRun,
   type RunView,
   type SessionView,
 } from '@shared/session/sessionView';
@@ -33,15 +35,14 @@ function* openUnder(view: SessionView, run: RunView): Generator<RunId> {
     yield run.id;
     return;
   }
-  for (const child of childRuns(view, run)) yield* openUnder(view, child);
+  if (run.rollup.open > 0)
+    for (const child of childRuns(view, run)) yield* openUnder(view, child);
 }
 
 /** The open runs a reached cap stops. A stop covers the runs under the one
  *  it names, so each capped tree is named once, at its top open runs. */
 function* toStop(view: SessionView): Generator<RunId> {
-  for (const run of view.runs.values())
-    if (run.maxCostUsd !== null && run.treeUsage.cost >= run.maxCostUsd)
-      yield* openUnder(view, run);
+  for (const id of view.atCap) yield* openUnder(view, requireRun(view, id));
 }
 
 /**
@@ -50,22 +51,22 @@ function* toStop(view: SessionView): Generator<RunId> {
  * started with one, with what that run's tree has spent.
  */
 export function capsOver(view: SessionView, runId: RunId) {
-  const self = view.runs.get(runId);
+  const self = runViewOf(view, runId);
   if (self === undefined) return [];
-  return [self.id, ...self.ancestors.toReversed().map(({ id }) => id)].flatMap(
-    (id) => {
-      const run = view.runs.get(id);
-      return run === undefined || run.maxCostUsd === null
-        ? []
-        : [
-            {
-              runId: run.id,
-              maxCostUsd: run.maxCostUsd,
-              spentUsd: run.treeUsage.cost,
-            },
-          ];
-    },
-  );
+  return [
+    self,
+    ...self.ancestors.toReversed().map(({ id }) => runViewOf(view, id)),
+  ].flatMap((run) => {
+    return run === undefined || run.maxCostUsd === null
+      ? []
+      : [
+          {
+            runId: run.id,
+            maxCostUsd: run.maxCostUsd,
+            spentUsd: run.treeUsage.cost,
+          },
+        ];
+  });
 }
 
 /**
@@ -111,7 +112,7 @@ export function capReached(
   runId: RunId,
   stop: RunStopReason | undefined,
 ): string | null {
-  const run = view.runs.get(runId);
+  const run = runViewOf(view, runId);
   if (stop !== 'cap' || run === undefined || run.maxCostUsd === null)
     return null;
   const { cost } = run.treeUsage;

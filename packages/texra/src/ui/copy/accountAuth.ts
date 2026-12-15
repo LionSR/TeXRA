@@ -77,8 +77,7 @@ export const SUBSCRIPTION_AUTH_COPY = Object.freeze({
     copyTarget: 'ChatGPT',
     modelFamily: 'OpenAI models',
     signInDescription: 'Use a ChatGPT subscription',
-    connectDescription:
-      'OpenAI models through ChatGPT Plus, Pro, or Team; no API key needed',
+    connectDescription: 'OpenAI models through ChatGPT Plus, Pro, or Team',
   }),
   grok: accountCopy({
     label: 'Grok',
@@ -86,7 +85,7 @@ export const SUBSCRIPTION_AUTH_COPY = Object.freeze({
     copyTarget: 'Grok / xAI',
     modelFamily: 'xAI models',
     signInDescription: 'Use a Grok / SuperGrok subscription',
-    connectDescription: 'Grok models through SuperGrok; no API key needed',
+    connectDescription: 'Grok models through SuperGrok',
   }),
 } as const satisfies Record<
   (typeof SUBSCRIPTION_AUTH_PROVIDERS)[number],

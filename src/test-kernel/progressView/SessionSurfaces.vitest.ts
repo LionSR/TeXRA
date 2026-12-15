@@ -31,7 +31,7 @@ import {
 import { createSessionSurfaces } from '@ui/progress/sessionSurfaces';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import type { WebviewTransport } from '@ui/progress/sessionTransport';
-import type { RuntimeCommand } from '@texra-ai/worldline/schemas';
+import { runViewOf, type RuntimeCommand } from '@texra-ai/worldline/schemas';
 import { Rejected } from '@texra-ai/worldline/schemas';
 
 const transport = vi.hoisted(() => ({
@@ -118,23 +118,21 @@ describe('session Surface ownership', () => {
   it('collapses a task tree that opened for a child approval', () => {
     const sessionView = fanOutView();
     view.set(sessionView);
-    const parent = sessionView.runs.get(ROOT);
+    const parent = runViewOf(sessionView, ROOT);
     const session = surfaces.get(KEY);
     assert(parent && session);
     expect(parent.approval).toBe('descendant');
-    expect(runExpanded(session.surface$.get(), sessionView, parent)).toBe(true);
+    expect(runExpanded(session.surface$.get(), parent)).toBe(true);
 
     root.dispatchEvent(
       SessionUiEvents.surface({ kind: 'expand', runId: ROOT, expanded: false }),
     );
-    expect(runExpanded(session.surface$.get(), sessionView, parent)).toBe(
-      false,
-    );
+    expect(runExpanded(session.surface$.get(), parent)).toBe(false);
 
     root.dispatchEvent(
       SessionUiEvents.surface({ kind: 'expand', runId: ROOT, expanded: true }),
     );
-    expect(runExpanded(session.surface$.get(), sessionView, parent)).toBe(true);
+    expect(runExpanded(session.surface$.get(), parent)).toBe(true);
   });
 
   it('starts one task when Send is pressed again before the host admits it', async () => {

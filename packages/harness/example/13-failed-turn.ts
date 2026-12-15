@@ -16,6 +16,7 @@
  *    `error` (`kind: 'model'`, a `provider-rejection` with its status).
  */
 import { Effect, Layer, Stream } from 'effect';
+import { runViewOf } from '@texra-ai/worldline/schemas';
 import { Sessions } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
 
@@ -90,7 +91,7 @@ const program = Effect.gen(function* () {
   );
   const refused = yield* session.records(run.runId).readConversation;
   yield* session.drained;
-  const waiting = session.view.current().runs.get(run.runId);
+  const waiting = runViewOf(session.view.current(), run.runId);
   if (
     taken !== 2 ||
     failures.length !== 1 ||

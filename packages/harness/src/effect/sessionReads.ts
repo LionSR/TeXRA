@@ -5,7 +5,7 @@
  * the user's run listing and its deletion, and the notices it presents. No
  * row type the run history keeps private and no store facet leaves here.
  */
-import { Array as Arr, Context, Effect, Result } from 'effect';
+import { HashMap, Array as Arr, Context, Effect, Result } from 'effect';
 
 import { Interactions } from '@agent/runtime/HostInteractions';
 import { SessionRequests } from '@agent/runtime/requests';
@@ -73,8 +73,8 @@ const deleteRuns =
       const listed = yield* Context.get(session, SessionViewAccess).latest;
       const named =
         target === 'all'
-          ? [...listed.runs.keys()]
-          : listed.runs.has(target)
+          ? [...HashMap.keys(listed.runs)]
+          : HashMap.has(listed.runs, target)
             ? [target]
             : [];
       const requests = Context.get(session, SessionRequests);

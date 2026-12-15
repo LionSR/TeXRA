@@ -39,7 +39,7 @@ import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionEvents } from '@shared/session/sessionEvents';
 import { SessionInputs } from '@shared/session/sessionInputs';
 import { makeSessionViewUpdater } from '@shared/session/sessionViewUpdate';
-import type { SessionView } from '@shared/session/sessionView';
+import { runViewOf, type SessionView } from '@shared/session/sessionView';
 import type {
   SessionViewAccessShape,
   SubscribeTranscripts,
@@ -295,7 +295,7 @@ export const makeSessionViewAccess = Effect.fn(
   return {
     current: () => SubscriptionRef.getUnsafe(ref),
     changes,
-    run: (runId) => SubscriptionRef.getUnsafe(ref).runs.get(runId),
+    run: (runId) => runViewOf(SubscriptionRef.getUnsafe(ref), runId),
     latest,
     read: snapshot,
     record,

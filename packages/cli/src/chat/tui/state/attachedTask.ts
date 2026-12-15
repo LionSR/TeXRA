@@ -9,7 +9,7 @@ import {
   type RuntimeCommand,
   Rejected,
   attentionOf,
-  descendantRuns,
+  runViewOf,
   type RunView,
   type SessionView,
 } from '@texra-ai/worldline/schemas';
@@ -19,6 +19,7 @@ import {
   requestOnService,
   type ServiceClient,
 } from '@texra/controllers/server/client';
+import { inConversation } from './sessionView';
 import { requestErrorText } from '@ui/copy/requestErrors';
 import type { OutcomeOf } from '@texra-ai/worldline';
 import type { GlobalValues } from '@texra-ai/worldline/plugins';
@@ -78,17 +79,19 @@ export function followAttachedTask(
       ),
       ([{ run, view }, ids]) =>
         Effect.sync(() => {
-          const tree = new Set<string>(descendantRuns(view, task.runId));
           onLevel({
             run,
             runs: view.runs,
             observed: ids.includes(task.runId),
-            // Only what the service can take an answer for now (the rule
-            // every window reads): the requests its held runs wait on.
-            requests: attentionOf(view).requests.filter(
-              (request) =>
-                tree.has(request.runId) && !ids.includes(request.runId),
-            ),
+            // An observed run takes its answers from the controlling window.
+            requests: attentionOf(view).requests.filter(({ runId }) => {
+              const asking = runViewOf(view, runId);
+              return (
+                asking &&
+                inConversation(asking, task.runId) &&
+                !ids.includes(runId)
+              );
+            }),
           });
         }),
     );

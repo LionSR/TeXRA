@@ -7,14 +7,9 @@
  */
 import { Effect, Predicate } from 'effect';
 import type { KeyPlanRoute, PlanRoute } from '@texra-ai/llm';
-import { SubscriptionAccounts } from '@texra-ai/llm/node';
+import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 import { PlanQuotas, type PlanQuota } from '@texra-ai/worldline/host';
 import type { Secrets, SettingsStores } from '@texra-ai/worldline/plugins';
-import {
-  SUBSCRIPTION_AUTH_PROVIDERS,
-  SUBSCRIPTION_ROUTES,
-  type SubscriptionAuthProvider,
-} from '@texra-ai/worldline/schemas';
 import type { HttpClient } from 'effect/http';
 
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
@@ -62,41 +57,6 @@ export const subscriptionUsage = (
     Effect.map((quota) => planUsageOf(route, quota)),
   );
 
-/**
- * What the replies billed to each of `provider`'s accounts said of its quota
- * in this process, for that account's row in Settings. An account none has
- * said it of has no entry, and neither has a subscription whose replies state
- * no quota (Grok). Accounts that cannot be listed have none: the
- * subscription's own section says why.
- */
-const accountUsage = (
-  stores: SettingsStores,
-  provider: SubscriptionAuthProvider,
-) => {
-  const plan = SUBSCRIPTION_ROUTES[provider];
-  return Effect.gen(function* () {
-    const quotas = yield* PlanQuotas;
-    const { accounts } = yield* SubscriptionAccounts.use((all) =>
-      all[plan].getStatus(),
-    );
-    const usages = yield* Effect.forEach(accounts, ({ key }) =>
-      Effect.map(quotas.read(plan, stores, key), (quota) => {
-        const usage = planUsageOf(plan, quota);
-        return usage === undefined || 'unknown' in usage
-          ? []
-          : [{ ...usage, account: key }];
-      }),
-    );
-    return usages.flat();
-  }).pipe(
-    Effect.catch((error) =>
-      Effect.logWarning(
-        `Could not list the ${plan} accounts for their usage: ${error.message}`,
-      ).pipe(Effect.as([])),
-    ),
-  );
-};
-
 /** Every coding plan's usage and each subscription account's, for a
  *  settings-view refresh. */
 export const allSubscriptionUsage = (
@@ -113,16 +73,12 @@ export const allSubscriptionUsage = (
         (plan) => subscriptionUsage(stores, plan.usageRoute),
         { concurrency: 'unbounded' },
       ),
-      Effect.forEach(
-        SUBSCRIPTION_AUTH_PROVIDERS,
-        (provider) => accountUsage(stores, provider),
-        { concurrency: 'unbounded' },
-      ),
+      PlanQuotas.use((quotas) => quotas.accounts),
     ],
     { concurrency: 'unbounded' },
   ).pipe(
     Effect.map(([plans, accounts]) => [
       ...plans.filter(Predicate.isNotUndefined),
-      ...accounts.flat(),
+      ...accounts,
     ]),
   );

@@ -1,6 +1,7 @@
 // Third-party imports
 import { it } from '@effect/vitest';
 import {
+  HashMap,
   Cause,
   Context,
   Deferred,
@@ -32,7 +33,7 @@ interface FakeRunView {
   readonly outcome: 'completed' | null;
 }
 type FakeSessionView = Omit<RuntimeSessionView, 'runs'> & {
-  readonly runs: Map<string, FakeRunView>;
+  readonly runs: HashMap.HashMap<string, FakeRunView>;
 };
 
 const RUN_ID = Schema.decodeUnknownSync(RunIdSchema)('ae0001');
@@ -47,7 +48,7 @@ class FakeSession {
   readonly viewRef = Effect.runSync(
     SubscriptionRef.make<FakeSessionView>({
       ...emptySessionView(),
-      runs: new Map(),
+      runs: HashMap.empty(),
     }),
   );
   readonly runs = { get: () => undefined };
@@ -97,7 +98,7 @@ class FakeSession {
   open(): Effect.Effect<number> {
     return SubscriptionRef.update(this.viewRef, (current) => ({
       ...current,
-      runs: new Map(current.runs).set(RUN_ID, {
+      runs: HashMap.set(current.runs, RUN_ID, {
         id: RUN_ID,
         ancestors: [],
         childIds: [],

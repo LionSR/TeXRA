@@ -14,7 +14,11 @@ import {
   withProcessServices,
   type ProcessRuntime,
 } from '@texra-ai/worldline/host';
-import { ensureError, toErrorMessage } from '@texra-ai/worldline/schemas';
+import {
+  runViewOf,
+  ensureError,
+  toErrorMessage,
+} from '@texra-ai/worldline/schemas';
 import {
   formatResumeCommand,
   type ResumeInvocation,
@@ -147,7 +151,7 @@ export function createSessionExitController(
     const rootRunId = rootRunIdSignal.get();
     if (!rootRunId) return;
     const hint = formatResumeHint(
-      view.runs.get(rootRunId)?.treeUsage,
+      runViewOf(view, rootRunId)?.treeUsage,
       resumeCommand(rootRunId),
     );
     writeTextStdout(`\n${hint}`);

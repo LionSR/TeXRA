@@ -29,11 +29,12 @@
  * answers them in order; the program stops the conversation once it has
  * read the goal's result.
  */
-import { Effect, Layer, Schema, Stream } from 'effect';
+import { HashMap, Effect, Layer, Schema, Stream } from 'effect';
 import { Sessions, type LocalSession } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
 import { definePlugin, defineTool } from '@texra-ai/worldline/plugins';
 import {
+  runViewOf,
   GOAL_MAX_COST_SETTING,
   GOAL_STRATEGY_SETTING,
   GoalResultSchema,
@@ -222,7 +223,7 @@ const runGoal = (session: LocalSession, opening: string) =>
       approval: 'ask',
     });
     const ended = (current: SessionView) =>
-      [...current.runs.values()].find(
+      [...HashMap.values(current.runs)].find(
         (run) => run.launch?.id === conversation.runId && run.outcome !== null,
       );
     // Ended, and its result delivered to the conversation as a follow-up.
@@ -231,8 +232,8 @@ const runGoal = (session: LocalSession, opening: string) =>
         conversation.view,
         (current) =>
           ended(current) !== undefined &&
-          (current.runs.get(conversation.runId)?.queuedFollowUps.length ?? 0) >
-            0,
+          (runViewOf(current, conversation.runId)?.queuedFollowUps.length ??
+            0) > 0,
       ),
     );
     const goal = ended(session.view.current());
@@ -367,7 +368,7 @@ const program = Effect.gen(function* () {
   const returned = scriptReturnsOf(
     yield* session.records(d.runId).readConversation,
   ).at(-1) as { agree: boolean; claims: unknown[] } | undefined;
-  const dChildren = session.view.current().runs.get(d.runId)?.childIds ?? [];
+  const dChildren = runViewOf(session.view.current(), d.runId)?.childIds ?? [];
   if (
     dEnd.outcome !== 'completed' ||
     returned?.agree !== true ||

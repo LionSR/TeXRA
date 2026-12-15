@@ -19,7 +19,6 @@ import type { GettingStartedAction } from '@texra/shared/session/hostRequest';
 import type { HistorySource } from '@texra/shared/session/hostSnapshot';
 import type { IconName } from '@ui/wa/iconNames';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
-import { SUBSCRIPTION_AUTH_COPY } from './accountAuth';
 import { OWN_API_KEYS } from './modelAccess';
 
 /** The credential prompt's name: the CLI's connect panel's title, and what
@@ -34,10 +33,6 @@ export const WELCOME_TITLE = 'Welcome to TeXRA';
  */
 export const TEXRA_TAGLINE = 'Your AI theorist. Hand it the problem.';
 
-/** The ChatGPT subscription's connect row, as the terminal's connect panel
- *  words it. */
-export const ONBOARDING_CHOICE_CHATGPT = SUBSCRIPTION_AUTH_COPY.chatgpt.connect;
-
 /**
  * The own-keys choice. Same name as the model-access setting's option, so the
  * terminal's connect panel and the settings radio group cannot drift apart.
@@ -50,7 +45,7 @@ export const ONBOARDING_CHOICE_API_KEY = {
 } as const;
 
 /** The two ways to connect a model, as every first-run surface names them. */
-export const ONBOARDING_WAYS = 'Sign in with ChatGPT or add an API key.';
+export const ONBOARDING_WAYS = 'Connect a subscription or add an API key.';
 
 /**
  * The API-key banner: shown once a task has finished and no sign-in or API
@@ -59,7 +54,7 @@ export const ONBOARDING_WAYS = 'Sign in with ChatGPT or add an API key.';
  * finished on a route the check does not count.
  */
 export const CREDENTIAL_LOST_NOTICE =
-  'No ChatGPT sign-in or API key can reach a model right now. Connect a model to continue.';
+  'No model is available. Connect a subscription or add an API key to continue.';
 
 /** The quiet way past the page without a model: persists the shared
  *  declined flag. */

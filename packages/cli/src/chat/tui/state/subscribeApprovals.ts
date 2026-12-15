@@ -10,6 +10,7 @@
 
 import { Effect } from 'effect';
 
+import { runViewOf } from '@texra-ai/worldline/schemas';
 import type { PresentationEventHandlers } from '@texra-ai/worldline/host';
 import { followToolEditPreviews } from '@texra/controllers/approval/ToolEditApprovalController';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
@@ -21,7 +22,7 @@ import { shownFailureText } from '@ui/copy/modelAccess';
 
 import { notify } from '../notifications/terminalNotifier';
 import { runAttentionLine, runStatusLabel } from '@ui/copy/runStatus';
-import { currentView, runViewOf } from './sessionView';
+import { currentView } from './sessionView';
 import {
   attentionRequests,
   currentApproval,

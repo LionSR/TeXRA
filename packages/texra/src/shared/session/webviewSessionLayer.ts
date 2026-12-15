@@ -6,8 +6,12 @@
  * calls it again for every transcript set, from where it stands, and
  * interrupts the read it replaces.
  */
-import type { RunId, SessionView } from '@texra-ai/worldline/schemas';
-import { Context, Effect, Layer, type Scope } from 'effect';
+import {
+  runViewOf,
+  type RunId,
+  type SessionView,
+} from '@texra-ai/worldline/schemas';
+import { Context, Effect, HashMap, Layer, type Scope } from 'effect';
 
 // The browser entry, not the harness root: this runs in the webview, which
 // must not evaluate the Node process composition.
@@ -37,22 +41,24 @@ export function clientView(
   observed: readonly RunId[],
 ): SessionView {
   if (!observed.length) return view;
-  const runs = new Map(view.runs);
-  for (const id of observed) {
-    const run = runs.get(id);
-    if (!run) continue;
-    // These act on the local copy or its files without directing the task.
-    const actions = run.actions.filter(
-      (action) =>
-        action === 'openRunStorage' || action === 'export' || action === 'copy',
-    );
-    runs.set(id, { ...run, actions, takesFollowUps: false });
-  }
+  const owners = new Set(observed);
+  const runs = HashMap.mutate(view.runs, (runs) => {
+    for (const id of owners) {
+      const run = runViewOf(view, id);
+      if (!run) continue;
+      // These act on the local copy or its files without directing the task.
+      const actions = run.actions.filter(
+        (action) =>
+          action === 'openRunStorage' ||
+          action === 'export' ||
+          action === 'copy',
+      );
+      HashMap.set(runs, id, { ...run, actions, takesFollowUps: false });
+    }
+  });
   return {
     ...view,
     runs,
-    requests: view.requests.filter(
-      (request) => !observed.includes(request.runId),
-    ),
+    requests: view.requests.filter((request) => !owners.has(request.runId)),
   };
 }

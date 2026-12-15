@@ -10,7 +10,11 @@ import { Effect } from 'effect';
 import { endRunRows } from '@agent/storage/runLifecycle';
 import { DELIVERY_ATTRIBUTE, DELIVERY_FAMILY } from '@shared/deliveryTags';
 import { NESTED_NOUNS, RUN_OUTCOME, type RunId } from '@shared/schemas';
-import { childRuns, type RunView } from '@shared/session/sessionView';
+import {
+  runViewOf,
+  childRuns,
+  type RunView,
+} from '@shared/session/sessionView';
 import { SessionViewAccess, SessionLog } from '@shared/session/runHistory';
 
 import { AgentRun } from './run/AgentRun';
@@ -74,7 +78,7 @@ export const endLeftoverChildren = Effect.fn('endLeftoverChildren')(
     const view = yield* (yield* SessionViewAccess).latest;
     const below: RunView[] = [];
     const visit = (id: RunId): void => {
-      const run = view.runs.get(id);
+      const run = runViewOf(view, id);
       if (!run) return;
       for (const child of childRuns(view, run).toReversed()) {
         if (registry.get(child.id) !== undefined) continue;

@@ -42,7 +42,6 @@ import {
 } from '@test/support/scriptedRunLayers';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import { isolatedTestSession, SessionGraph } from '@test/support/testKernel';
-import { toolDeclaration } from '@tools/catalogEntries';
 import { ToolCatalogOwner, toolCatalogLayer } from '@tools/liveTools';
 import { mcpPluginLoader } from '@tools/mcp/mcpConfig';
 import { toolTable } from '@tools/toolTable';
@@ -218,7 +217,7 @@ describe('MCP server plugins', () => {
             const pin = yield* Scope.make();
             const resolved = yield* open(pin);
             expect(resolved.warnings).toEqual([]);
-            expect(resolved.tools.definitions).toEqual([
+            expect(resolved.tools.sent).toEqual([
               expect.objectContaining({
                 name: 'mcp__fixture__echo',
                 parameters: expect.objectContaining({ required: ['text'] }),
@@ -226,9 +225,7 @@ describe('MCP server plugins', () => {
             ]);
             // A property is not a keyword: on the wire the array property
             // named `default` names its `items`, as OpenAI requires.
-            expect(
-              toolDeclaration(resolved.tools.definitions[0]).parameters,
-            ).toMatchObject({
+            expect(resolved.tools.sent[0].parameters).toMatchObject({
               properties: { default: { type: 'array', items: {} } },
             });
             const pid = Number(readFileSync(pidFile, 'utf8'));
@@ -253,7 +250,8 @@ describe('MCP server plugins', () => {
               Deferred.doneUnsafe(requestOpened, Effect.void);
               return null;
             });
-            const tool = resolved.tools.registry.get('mcp__fixture__echo');
+            const tool =
+              resolved.tools.registry.get('mcp__fixture__echo')?.tool;
             assert.exists(tool);
             const call = yield* Effect.forkChild(
               guardedToolCall(
@@ -330,7 +328,7 @@ describe('MCP server plugins', () => {
           const { tools } = yield* openFixtureStep(session).pipe(
             Effect.provideContext(services),
           );
-          const tool = tools.registry.get('mcp__fixture__echo');
+          const tool = tools.registry.get('mcp__fixture__echo')?.tool;
           assert.exists(tool);
 
           const call = yield* Effect.forkChild(tool.call({ text: 'hi' }));
@@ -369,7 +367,7 @@ describe('MCP server plugins', () => {
           const { tools, warnings } = yield* openFixtureStep(session).pipe(
             Effect.provideContext(services),
           );
-          expect(tools.definitions).toEqual([]);
+          expect(tools.sent).toEqual([]);
           expect(warnings.join('\n')).toContain(
             'it answered MCP revision 2025-06-18, but MCP 2025-11-25 is required',
           );

@@ -348,9 +348,6 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
           setup: {
             models: shown,
             ready: launchModel !== null,
-            chatGptSignIn: !models.some(
-              ({ option }) => option.usageRoute === 'chatgpt-subscription',
-            ),
           },
         });
       }).pipe(underProjectEnv),

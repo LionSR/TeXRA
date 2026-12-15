@@ -8,6 +8,7 @@
  */
 // Third-party imports
 import { Clock, Effect, Result, Schema, Struct } from 'effect';
+import { runViewOf } from '@shared/session/sessionView';
 import { PLAN_ROUTES, requestRates, type ModelConfig } from '@texra-ai/llm';
 import type { PlanUsageWindow } from '@texra-ai/llm/node';
 
@@ -231,7 +232,7 @@ const plansNow = Effect.fn('resources.plans')(function* (call: RunToolCall) {
 /** What the call's run, and it with every run under it, have spent. */
 const spendNow = Effect.fn('resources.spend')(function* (call: RunToolCall) {
   const view = yield* (yield* SessionViewAccess).latest;
-  const run = view.runs.get(call.run.runId);
+  const run = runViewOf(view, call.run.runId);
   return {
     runUsd: run?.usage.cost ?? 0,
     treeUsd: run?.treeUsage.cost ?? 0,

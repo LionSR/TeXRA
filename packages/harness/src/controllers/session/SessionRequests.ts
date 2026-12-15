@@ -40,7 +40,7 @@ import {
   type RuntimeCommand,
 } from '@shared/session/runtimeRequest';
 import type { SessionEventsShape } from '@shared/session/sessionEvents';
-import type { SessionView } from '@shared/session/sessionView';
+import { runViewOf, type SessionView } from '@shared/session/sessionView';
 import {
   Approvals,
   RunHistory,
@@ -414,7 +414,7 @@ export function sessionRequests(
       // saw. All inputs to runActions are in the listing.
       const view = listed ?? (yield* (yield* SessionViewAccess).latest);
       // A run the view does not hold is left to `accept`.
-      const run = view.runs.get(runId);
+      const run = runViewOf(view, runId);
       if (run !== undefined && !run.actions.includes(gate))
         return yield* new Rejected({ reason: runActionRefusal(run, gate) });
     }

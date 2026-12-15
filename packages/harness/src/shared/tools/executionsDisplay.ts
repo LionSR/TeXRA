@@ -12,14 +12,8 @@ export function executionsAction(input: Record<string, unknown>): string {
   return action || EXECUTIONS_DEFAULT_ACTION;
 }
 
-/** The runs an `executions` call may name, by id: the session's `view.runs`.
- *  A run whose label is its id adds nothing, so it counts as unlabeled. */
-export type RunLabels = ReadonlyMap<string, { readonly label: string }>;
-
-function labelOf(labels: RunLabels, id: string): string | undefined {
-  const label = labels.get(id)?.label.trim();
-  return label && label !== id ? label : undefined;
-}
+/** The label of a run visible when a transcript row is written. */
+export type RunLabels = (id: string) => string | undefined;
 
 interface RunPathTarget {
   id: string;
@@ -63,12 +57,12 @@ export function executionsSubagentSummary(
   if (targets.length === 0 && pathTarget) targets.push(pathTarget);
   if (targets.length === 0) return undefined;
 
-  const hasKnownTarget = targets.some(({ id }) => labelOf(labels, id));
-  if (!hasKnownTarget) return undefined;
-
-  const displayTargets = targets.map(
-    ({ id, resourceSuffix }) => `${labelOf(labels, id) ?? id}${resourceSuffix}`,
-  );
-
+  let known = false;
+  const displayTargets = targets.map(({ id, resourceSuffix }) => {
+    const label = labels(id)?.trim();
+    if (label && label !== id) known = true;
+    return `${label || id}${resourceSuffix}`;
+  });
+  if (!known) return undefined;
   return `${executionsAction(input)}: ${displayTargets.join(', ')}`;
 }

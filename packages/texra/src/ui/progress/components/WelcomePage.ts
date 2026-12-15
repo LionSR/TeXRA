@@ -5,7 +5,14 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { unsafeSVG } from 'lit/directives/unsafe-svg.js';
 
 // Local imports
-import { isModelOptionAvailable } from '@texra-ai/worldline/schemas';
+import {
+  SUBSCRIPTION_AUTH_PROVIDERS,
+  SUBSCRIPTION_ROUTES,
+  isModelOptionAvailable,
+} from '@texra-ai/worldline/schemas';
+import { PLAN_ROUTES } from '@texra-ai/llm';
+import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
+import { makerIcon } from '@ui/copy/makerIcons';
 import { commandCatalogById } from '@texra/shared/commands/catalog';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import type {
@@ -17,7 +24,6 @@ import { SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import { modelAvailabilityLabel, OWN_API_KEYS } from '@ui/copy/modelAccess';
 import {
   ONBOARDING_CHOICE_API_KEY,
-  ONBOARDING_CHOICE_CHATGPT,
   ONBOARDING_CHOICE_SKIP_LABEL,
   ONBOARDING_OPEN_WALKTHROUGH,
   ONBOARDING_SETUP_HANDOFF,
@@ -180,6 +186,17 @@ export class WelcomePage extends TexraElement {
   private renderModels(): TemplateResult {
     const { setup, onboarding } = this.host;
     const { ready } = setup;
+    const activePlans = new Set(
+      setup.models
+        .filter(isModelOptionAvailable)
+        .map((model) => model.usageRoute),
+    );
+    const accounts = SUBSCRIPTION_AUTH_PROVIDERS.filter(
+      (provider) => !activePlans.has(SUBSCRIPTION_ROUTES[provider]),
+    );
+    const plans = CODING_PLAN_SUBSCRIPTIONS.filter(
+      (plan) => !activePlans.has(plan.usageRoute),
+    );
     const adding = this.addingModels ?? !ready;
     return renderBand({
       id: 'welcome-models',
@@ -204,17 +221,39 @@ export class WelcomePage extends TexraElement {
           : nothing
       }
       ${
-        adding && setup.chatGptSignIn
+        adding
+          ? accounts.map((provider, index) => {
+              const account = SUBSCRIPTION_AUTH_COPY[provider];
+              return this.renderWay({
+                id: `onboarding-${provider}`,
+                icon:
+                  makerIcon(
+                    PLAN_ROUTES[SUBSCRIPTION_ROUTES[provider]].provider,
+                  ) ?? 'comments',
+                name: account.subscriptionLabel,
+                detail: account.connect.description,
+                action: 'Sign in',
+                primary: onboarding === 'needs-credential' && index === 0,
+                onClick: () =>
+                  this.send({ kind: 'signInSubscription', provider }),
+              });
+            })
+          : nothing
+      }
+      ${
+        adding && plans.length
           ? this.renderWay({
-              id: 'onboardingChatGptButton',
-              icon: 'comments',
-              name: SUBSCRIPTION_AUTH_COPY.chatgpt.subscriptionLabel,
-              detail: ONBOARDING_CHOICE_CHATGPT.description,
-              action: 'Sign in',
-              // The one accent on the page: the step that ends the funnel
-              // once a model is ready, the first way to connect one before.
-              primary: onboarding === 'needs-credential',
-              onClick: () => this.onboarding('signInChatGpt'),
+              id: 'onboardingCodingPlans',
+              icon: 'gem',
+              name: plans.map((plan) => plan.displayName).join(' or '),
+              detail: 'Connect a coding plan with its API key',
+              action: 'Set up',
+              primary: false,
+              onClick: () =>
+                this.send({
+                  kind: 'openSettings',
+                  target: 'models/subscriptions',
+                }),
             })
           : nothing
       }
@@ -238,7 +277,7 @@ export class WelcomePage extends TexraElement {
     const access = modelAvailabilityLabel(model);
     return isModelOptionAvailable(model)
       ? renderRow({
-          lead: waIcon('cube'),
+          lead: waIcon(makerIcon(model.provider) ?? 'cube'),
           name: model.label,
           detail: access,
           end: html`<span class="ready status-mark tone-success"

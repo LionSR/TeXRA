@@ -39,7 +39,7 @@ import {
 } from '@shared/schemas';
 import type { DraftBlob, WithBlobs } from '@shared/session/historyTurns';
 import type { FactKinds } from '@tools/plugins';
-import { blobAddress, sha256Hex } from '@utils/core/idHash';
+import { sha256Hex } from '@utils/core/idHash';
 
 /** One selected store row, its columns by name, decoded where it is read. */
 export type SqlRow = Readonly<Record<string, unknown>>;
@@ -71,24 +71,6 @@ export const EVENT_JOINS = `JOIN event_sequence s ON s.id = e.aggregate`;
 /** An event with its aggregate's key. */
 export const EVENT_FROM = `event e ${EVENT_JOINS}`;
 
-/** A draft as `Database` inserts it, with the blobs it references. */
-export interface EncodedRow {
-  readonly type: string;
-  readonly version: number;
-  readonly data: string;
-  /** The blobs to store with the row: `inline` ones are strings the codec
-   *  moved out of the row, which a read inflates back; the others are
-   *  media the draft brought, addressed by the row and never inflated. */
-  readonly blobs: readonly {
-    digest: string;
-    value: Uint8Array;
-    inline: boolean;
-  }[];
-  /** Media the row names that the store already holds: linked to the row,
-   *  so collection keeps them while it lives. */
-  readonly references: readonly string[];
-}
-
 /** A run's aggregate as its two columns. */
 export const aggregateColumns = (
   id: RunId,
@@ -116,22 +98,20 @@ function skipReason(row: typeof RowSchema.Type): string | null {
     : `it is at version ${at}; this build reads version ${version}`;
 }
 
-/** Validate a draft and encode it at its kind's current version, with the
- *  blobs it brings. Throws on a draft that does not parse, is not JSON, or
- *  whose blob does not hash to its digest. */
-export function prepareEventDraft(input: WithBlobs<SessionRowDraft>): {
-  readonly draft: SessionRowDraft;
-  readonly row: EncodedRow;
-} {
-  const { blobs = [], ...rest } = input;
-  const draft = Schema.decodeUnknownSync(SessionRowDraftSchema)(rest);
-  return { draft, row: encodeDraft(draft, blobs) };
-}
+const decodeDraft = Schema.decodeUnknownSync(SessionRowDraftSchema);
+/** Validate the draft before its transaction. The schema leaves the
+ *  separately stored media out of the committed row. */
+export const prepareEventDraft = (input: WithBlobs<SessionRowDraft>) => ({
+  draft: decodeDraft(input),
+  blobs: input.blobs,
+});
 
+/** Encode the row once, after SQLite has supplied the parent's identity
+ *  or the descendants a deletion owns. Compress only absent blobs. */
 export function encodeDraft(
   draft: SessionRowDraft,
   brought: readonly DraftBlob[] = [],
-): EncodedRow {
+) {
   const { type, aggregateId: _key, ...payload } = draft;
   const { version } = ROW_KINDS[type];
   let stored: object = payload;
@@ -142,38 +122,29 @@ export function encodeDraft(
       throw new Error(`The context blob ${digest} does not hash to its digest`);
     stored = { ...payload, payload: { digest, value: canonical } };
   }
-  const blobs = new Map<string, string>();
-  const inlined = new Set<string>();
-  const references = new Set<string>();
+  const blobs = new Map<string, () => Uint8Array>();
+  const links = new Map<string, number>();
   for (const { digest, text } of brought) {
-    if (text === undefined) references.add(digest);
-    else if (blobAddress(text) !== digest)
+    links.set(digest, 0);
+    if (text === undefined) continue;
+    const json = JSON.stringify(text);
+    if (sha256Hex(json) !== digest)
       throw new Error(`The blob ${digest} does not hash to its address`);
-    else blobs.set(digest, JSON.stringify(text));
+    blobs.set(digest, () => zstdCompressSync(json, ZSTD_LEVEL_3));
   }
   // The replacer sees each value (after `toJSON`) before its children.
   const data = JSON.stringify(stored, (_key, value: unknown) => {
     if (typeof value === 'string' && value.length >= 4096) {
       const json = JSON.stringify(value);
       const digest = sha256Hex(json);
-      blobs.set(digest, json);
-      inlined.add(digest);
+      blobs.set(digest, () => zstdCompressSync(json, ZSTD_LEVEL_3));
+      links.set(digest, 1);
       return { $b: digest };
     }
     if (!Predicate.isObject(value)) return value;
     return renameRefShaped(value, (key) => `$${key}`);
   });
-  return {
-    type,
-    version,
-    data,
-    blobs: Array.from(blobs, ([digest, text]) => ({
-      digest,
-      value: zstdCompressSync(text, ZSTD_LEVEL_3),
-      inline: inlined.has(digest),
-    })),
-    references: [...references].filter((digest) => !blobs.has(digest)),
-  };
+  return { type, version, data, blobs, links };
 }
 
 /** Where a row or a blob failed, never its stored text (a JSON parse error

@@ -6,7 +6,7 @@
  * barrier runs alone.
  */
 import { Result } from 'effect';
-import type { ResolvedTools } from '@agent/runtime/agentToolResolution';
+import type { StepTool } from '@agent/runtime/agentToolResolution';
 import { safeParseJson } from '@common/parsing/safeParseJson';
 import type { CallDispatch } from '@shared/schemas';
 import type { HistoryMessage } from '@shared/session/historyTurns';
@@ -51,10 +51,10 @@ export function parseCallArguments(argumentsText: string): unknown {
 export function dispatchFact(
   name: string,
   /** The request's step's tools; undefined while no step is open. */
-  registry: ResolvedTools['registry'] | undefined,
+  registry: ReadonlyMap<string, StepTool> | undefined,
 ): CallDispatch {
   return {
-    lane: registry?.get(name)?.lane ?? 'barrier',
+    lane: registry?.get(name)?.tool.lane ?? 'barrier',
     logId: crypto.randomUUID(),
   };
 }

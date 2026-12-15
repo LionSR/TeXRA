@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { Effect } from 'effect';
 
 import {
+  runViewOf,
   collapseWhitespace,
   formatBytes,
   isRunId,
@@ -161,7 +162,7 @@ export const resolveTaskId = Effect.fn('cli.resolveTaskId')(function* (
   // needs neither a second setup read nor a search through other runs.
   const id = isRunId(given) ? given : undefined;
   if (id !== undefined) {
-    const run = session.view.current().runs.get(id);
+    const run = runViewOf(session.view.current(), id);
     if (
       run?.parentId === null &&
       run.identity.kind === 'agent' &&

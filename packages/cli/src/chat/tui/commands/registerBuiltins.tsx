@@ -3,7 +3,11 @@
 
 import { Effect } from 'effect';
 
-import { type RunId, runBypasses } from '@texra-ai/worldline/schemas';
+import {
+  runViewOf,
+  type RunId,
+  runBypasses,
+} from '@texra-ai/worldline/schemas';
 import { resolveTaskId } from '@cli/runtime/history';
 import { CliUsageError } from '@cli/runtime/platform/cliContext';
 import type { ConnectService } from '../state/attachedTask';
@@ -28,7 +32,7 @@ import { ResumeListForm } from '../forms/ResumeListForm';
 import { TasksForm } from '../forms/TasksForm';
 import { SkillsListForm } from '../forms/SkillsListForm';
 import { selectedRunId } from '../state/cliState';
-import { currentView, runViewOf } from '../state/sessionView';
+import { currentView } from '../state/sessionView';
 import { appendLocalNotice } from '../state/transcript';
 import {
   applyCliEffortSelection,

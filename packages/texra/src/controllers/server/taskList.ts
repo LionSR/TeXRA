@@ -6,7 +6,7 @@
 import { Array as Arr, Effect } from 'effect';
 
 import { Sessions } from '@texra-ai/worldline';
-import { type SessionView } from '@texra-ai/worldline/schemas';
+import { topRuns, type SessionView } from '@texra-ai/worldline/schemas';
 
 import { runStatusKey } from '@texra/shared/session/runStatusKey';
 
@@ -17,16 +17,14 @@ const TASK_LIST_LIMIT = 200;
 
 /** The top-level tasks one view holds, as the list states them. */
 function summaries(view: SessionView, workspace: string): TaskSummary[] {
-  return [...view.runs.values()]
-    .filter((run) => run.parentId === null)
-    .map((run) => ({
-      workspace,
-      runId: run.id,
-      label: run.title,
-      statusKey: runStatusKey(run),
-      launchedAt: run.launchedAt,
-      live: run.holder === 'here',
-    }));
+  return topRuns(view).map((run) => ({
+    workspace,
+    runId: run.id,
+    label: run.title,
+    statusKey: runStatusKey(run),
+    launchedAt: run.launchedAt,
+    live: run.holder === 'here',
+  }));
 }
 
 /**

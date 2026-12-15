@@ -79,8 +79,13 @@ import { findLabelInWorkspace } from './workspaceFileOptions';
 import { windowNotices, type AskNotice } from './windowNotices';
 import { answerWorkspaceFile } from './workspaceFileRequest';
 import type { WriteProjectFile } from '@texra/controllers/session/projectFileWrite';
-import type { AgentConfig } from '@texra-ai/worldline/schemas';
+import type {
+  AgentConfig,
+  SubscriptionAuthProvider,
+} from '@texra-ai/worldline/schemas';
 import {
+  heldRuns,
+  runViewOf,
   formatResultCount,
   Cancelled,
   Rejected,
@@ -161,7 +166,7 @@ export interface GuiWindowHost {
    *  takes, the two skips write the funnel's flags and Run Setup launches
    *  the window's setup conversation in the body below. */
   readonly onboarding: {
-    readonly signInChatGpt: HostVerb<void>;
+    signInSubscription(provider: SubscriptionAuthProvider): HostVerb<void>;
     readonly openGettingStarted: HostVerb<void>;
   };
   /** The host's code editor, where it has one. Its files are absolute
@@ -366,13 +371,12 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   // while the first is resolving credentials or already running.
   const setupLane = yield* Semaphore.make(1);
   const runSetup = Effect.gen(function* () {
-    const live = [...session.view.current().runs.values()].find(
-      (run) =>
-        run.holder === 'here' &&
-        run.identity.kind === 'agent' &&
-        run.identity.agent === SETUP_AGENT_NAME,
-    );
-    if (live) {
+    for (const live of heldRuns(session.view.current())) {
+      if (
+        live.identity.kind !== 'agent' ||
+        live.identity.agent !== SETUP_AGENT_NAME
+      )
+        continue;
       yield* host.runs.showRunView();
       bridge.surfaceAction({ kind: 'select', runId: live.id });
       return;
@@ -608,7 +612,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           yield* toolEditApprovals.handleAction(request);
           return done;
         case 'exportTranscript':
-          if (!session.view.current().runs.has(request.runId))
+          if (!runViewOf(session.view.current(), request.runId))
             return yield* new Unavailable({
               runId: request.runId,
               reason: 'The run is no longer open.',
@@ -651,11 +655,11 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           // page.
           yield* host.openExternal(texraGuideUrl('installation'));
           return done;
+        case 'signInSubscription':
+          yield* host.onboarding.signInSubscription(request.provider);
+          return done;
         case 'onboarding':
           switch (request.action) {
-            case 'signInChatGpt':
-              yield* host.onboarding.signInChatGpt;
-              return done;
             case 'setApiKey':
               yield* host.setApiKey;
               return done;

@@ -13,6 +13,7 @@ import { computed, signal } from '@lit-labs/signals';
 import { Cause, Effect, absurd } from 'effect';
 
 import {
+  runViewOf,
   attentionOf,
   offeredGrant,
   type ApprovalBypassKind,
@@ -26,8 +27,8 @@ import {
 } from '@texra/shared/session/surfaceDecision';
 import type { ToolEditPreviewRead } from '@texra/controllers/approval/ToolEditApprovalController';
 
-import { chatField, fieldOf, sessionRunIds } from './cliState';
-import { sessionView } from './sessionView';
+import { chatField, fieldOf, inChat } from './cliState';
+import { listing } from './sessionView';
 import {
   appendLocalErrorTranscript,
   appendLocalRequestRejection,
@@ -130,13 +131,10 @@ function leads(request: { readonly runId: RunId }): boolean {
  * all read this one list.
  */
 export const attentionRequests = computed((): readonly PendingRequest[] => {
-  const included = sessionRunIds.get();
-  const view = sessionView().get();
-  // This surface renders only what this window can answer (`attentionOf`, the rule every host reads):
-  // not a stopped run's leftover (its modal would trap the keys `/resume`
-  // needs), nor a request on a run another process holds.
+  const view = listing.get();
+  // An answer can resume a run that no process holds.
   const requests = attentionOf(view).requests.filter((request) =>
-    included.has(request.runId),
+    inChat(runViewOf(view, request.runId)),
   );
   return [...requests.filter(leads), ...requests.filter((r) => !leads(r))];
 });
@@ -181,7 +179,7 @@ export const currentApproval = computed<PendingApproval | undefined>(() => {
     runId: request.runId,
     requestId: request.requestId,
     payload,
-    grant: offeredGrant(request, sessionView().get().runs.get(request.runId)),
+    grant: offeredGrant(request, runViewOf(listing.get(), request.runId)),
     decide: (surface, decision) => decideRequest(surface, request, decision),
   };
 });

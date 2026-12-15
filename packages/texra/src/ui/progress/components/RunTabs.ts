@@ -1,4 +1,5 @@
 // Third-party imports
+import { HashMap } from 'effect';
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
@@ -8,6 +9,7 @@ import { when } from 'lit/directives/when.js';
 // Local imports
 import {
   runExpanded,
+  sameRunListing,
   shownRun,
   isRunUnseen,
   type Surface,
@@ -33,7 +35,7 @@ import { runTabsContainerStyles } from './RunTabsContainer.styles';
 import { getComposedPathElement } from './composedPath';
 import { RunTab } from './RunTab';
 import {
-  descendantRuns,
+  runViewOf,
   needsUser,
   type SessionView,
   type RunView,
@@ -71,7 +73,12 @@ export class RunTabs extends TexraElement {
     `,
   ];
 
-  @property({ attribute: false }) view!: SessionView;
+  @property({
+    attribute: false,
+    hasChanged: (next: SessionView, previous?: SessionView) =>
+      !previous || !sameRunListing(next, previous),
+  })
+  view!: SessionView;
   @property({ attribute: false }) surface!: Surface;
   /** Only top-level rows, no tree: the Active-now strip and the desktop
    *  rail. */
@@ -94,7 +101,7 @@ export class RunTabs extends TexraElement {
   protected override updated(): void {
     const pending = this.focusAfterDelete;
     if (pending === null) return;
-    if (this.view.runs.has(pending.runId)) {
+    if (HashMap.has(this.view.runs, pending.runId)) {
       const ended =
         !this.surface.deleting.has(pending.runId) &&
         this.surface.runs.get(pending.runId)?.rejected !== undefined;
@@ -118,13 +125,12 @@ export class RunTabs extends TexraElement {
 
   /** A run is listed when it or any run under it matches the filter. */
   private matchesSearch(run: RunView, query: string): boolean {
-    return descendantRuns(this.view, run.id).some((id) => {
-      const shown = this.view.runs.get(id);
-      return (
-        shown !== undefined &&
-        matchesQuery(`${shown.label} ${shown.title}`, query)
-      );
-    });
+    return (
+      matchesQuery(`${run.label} ${run.title}`, query) ||
+      childRuns(this.view, run).some((child) =>
+        this.matchesSearch(child, query),
+      )
+    );
   }
 
   // Finished scripts live in Activity. A child they started may still
@@ -145,7 +151,7 @@ export class RunTabs extends TexraElement {
   private renderNode(run: RunView, selected: RunId | null): TemplateResult {
     const children = this.topLevelOnly ? [] : this.listedChildren(run);
     const expandable = children.length > 0;
-    const expanded = expandable && runExpanded(this.surface, this.view, run);
+    const expanded = expandable && runExpanded(this.surface, run);
     return html`
       <run-tab
         .run=${run}
@@ -177,11 +183,11 @@ export class RunTabs extends TexraElement {
   ): TemplateResult {
     // Only the selected row's ancestors can hold it. A collapsed branch
     // still counts, but a branch excluded from this list does not.
-    let shown = selected === null ? undefined : this.view.runs.get(selected);
+    let shown = runViewOf(this.view, selected);
     if (!this.topLevelOnly && shown) {
       for (const { id } of shown.ancestors.toReversed()) {
         if (!shown || shown.identity.kind === 'process') break;
-        shown = this.view.runs.get(id);
+        shown = runViewOf(this.view, id);
       }
     }
     return html`${repeat(
@@ -215,8 +221,7 @@ export class RunTabs extends TexraElement {
       // Check each tree once and preserve the view's order in each group.
       const attention: RunView[] = [];
       const rest: RunView[] = [];
-      for (const run of top)
-        (needsUser(run, view.runs) ? attention : rest).push(run);
+      for (const run of top) (needsUser(run) ? attention : rest).push(run);
       body = this.renderRows([...attention, ...rest], selected);
     } else {
       body = html`${runListSections(top).map(

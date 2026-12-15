@@ -31,7 +31,11 @@ import { join } from 'node:path';
 import { Effect, Layer, Option, Schema, Stream } from 'effect';
 import { Sessions, type LocalSession } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
-import { RunIdSchema, type RunId } from '@texra-ai/worldline/schemas';
+import {
+  RunIdSchema,
+  runViewOf,
+  type RunId,
+} from '@texra-ai/worldline/schemas';
 import { InstalledPlugins } from '@texra-ai/worldline/host';
 import { nodePlatformServices } from '@texra-ai/worldline/node';
 import { acmeNotes, NoteSchema } from 'acme-notes';
@@ -84,7 +88,7 @@ const { route } = withPlugin;
  *  can be forked. The session can close while it waits for another turn. */
 const waitForTurn = (session: LocalSession, id: RunId, after: number) =>
   session.view.changes.pipe(
-    Stream.map((view) => view.runs.get(id)),
+    Stream.map((view) => runViewOf(view, id)),
     Stream.filter(
       (run) => run?.position === 'waiting' && (run.forkPoint ?? 0) > after,
     ),

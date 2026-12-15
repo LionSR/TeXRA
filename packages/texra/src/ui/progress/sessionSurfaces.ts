@@ -10,7 +10,7 @@
  * runtime this hands out.
  */
 import { computed, signal, type Signal } from '@lit-labs/signals';
-import { Effect, Result } from 'effect';
+import { Effect, HashMap, Result } from 'effect';
 
 import { clientView } from '@texra/shared/session/webviewSessionLayer';
 import type { BridgeError } from '@texra/shared/session/bridgeErrors';
@@ -29,6 +29,7 @@ import {
   persistSurface,
   PersistedSurfaceSchema,
   pruneSurface,
+  sameRunListing,
   reconcileLaunch,
   runSurface,
   shownRun,
@@ -49,11 +50,12 @@ import {
   installWebviewTransport,
   type WebviewTransport,
 } from './sessionTransport';
-import type {
-  OutcomeSchema,
-  SessionView,
-  RuntimeCommand,
-  RunId,
+import {
+  runViewOf,
+  type OutcomeSchema,
+  type SessionView,
+  type RuntimeCommand,
+  type RunId,
 } from '@texra-ai/worldline/schemas';
 
 type Outcome = typeof OutcomeSchema.Type;
@@ -172,15 +174,21 @@ export function createSessionSurfaces(options: {
     // The per-run maps drop what the view no longer holds, the
     // launcher's selections follow the host's catalogs, and the transcript
     // subscription follows the selection.
+    const listing = computed(() => session.view$.get(), {
+      equals: sameRunListing,
+    });
+    const reconciled = computed(() => {
+      const view = listing.get();
+      const host = session.host$.get();
+      const current = surface$.get();
+      const next =
+        view === beforeReplay ? current : pruneSurface(current, view);
+      return host ? reconcileLaunch(next, host) : next;
+    });
     entry.unsubscribe = subscribeToSignalChanges(
       [session.view$, surface$, session.host$],
       () => {
-        const view = session.view$.get();
-        const host = session.host$.get();
-        let next = entry.surface$.get();
-        if (view !== beforeReplay) next = pruneSurface(next, view);
-        if (host) next = reconcileLaunch(next, host);
-        setSurface(entry, next);
+        setSurface(entry, reconciled.get());
         if (subscribed !== undefined) entry.followSelection();
         notify();
       },
@@ -201,7 +209,7 @@ export function createSessionSurfaces(options: {
   function setDraftText(entry: Held, origin: RunId | null, text: string): void {
     if (origin !== null) {
       // A completed operation cannot recreate a deleted conversation.
-      if (!entry.view$.get().runs.has(origin)) return;
+      if (!HashMap.has(entry.view$.get().runs, origin)) return;
       act(entry, { kind: 'draft', runId: origin, patch: { text } });
       return;
     }
@@ -489,7 +497,7 @@ export function createSessionSurfaces(options: {
     const view = entry.view$.get();
     const runId = shownRun(surface);
     if (runId !== null) {
-      const run = view.runs.get(runId);
+      const run = runViewOf(view, runId);
       const { draft } = runSurface(surface, runId);
       // The same decision the composer's Send takes, from the same view
       // fields: a run that ended or that another process owns takes no

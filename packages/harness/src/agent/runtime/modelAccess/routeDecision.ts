@@ -38,7 +38,7 @@ interface RouteAsk {
    *  this build has no such backend, or when today's route would serve the
    *  model from another one. */
   readonly backend?: string;
-  /** The provider reasoning mode the request asks for (OpenAI `pro`). */
+  /** The reasoning mode the request asks for, if any. */
   readonly mode?: ReasoningMode;
 }
 

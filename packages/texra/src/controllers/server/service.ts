@@ -25,6 +25,7 @@ import type { RpcGroup } from 'effect/rpc';
 
 import { type LocalSession, type Run, Sessions } from '@texra-ai/worldline';
 import {
+  runViewOf,
   RUN_RECORDS,
   type RunId,
   descendantRuns,
@@ -106,10 +107,10 @@ export interface ServiceControl {
  *  view applies it, and counts. The one reading of "at work": a project's
  *  hold, the service's load and a drain's end all ask it. */
 export const runsAtWork = (session: LocalSession): number => {
-  const { runs } = session.view.current();
+  const view = session.view.current();
   return Arr.countBy(
     session.held(),
-    ({ runId }) => runs.get(runId)?.position !== 'waiting',
+    ({ runId }) => runViewOf(view, runId)?.position !== 'waiting',
   );
 };
 
@@ -172,7 +173,7 @@ export const serviceHandlers = (
           ),
         );
       const rootOf = (held: LocalSession, id: RunId) =>
-        held.view.current().runs.get(id)?.ancestors[0]?.id ?? id;
+        runViewOf(held.view.current(), id)?.ancestors[0]?.id ?? id;
       // A child can resume after its parent ends. Control covers the
       // conversation while any of its runs is held, even before the view
       // has applied the latest change of holder.
@@ -288,9 +289,9 @@ export const serviceHandlers = (
                 SubscriptionRef.changes(control.owners),
                 held.view.changes,
                 (owners, view) =>
-                  elsewhere(held, client.id, owners).flatMap((root) =>
-                    descendantRuns(view, root),
-                  ),
+                  elsewhere(held, client.id, owners).flatMap((root) => [
+                    ...descendantRuns(view, root).keys(),
+                  ]),
               ).pipe(Stream.changes),
             ),
           ),

@@ -397,11 +397,12 @@ export const modelInvokerLayer = (): Layer.Layer<
         // the blobs they do not hold yet, before it goes out.
         const { sent, rows } = requestContext(
           run,
+          state,
           bound.origin,
           resolved,
           chained,
         );
-        yield* cell.append(rows);
+        if (rows.length > 0) yield* cell.append(rows);
         yield* checkRecordedRequest(run, resolved, sent);
         const started = yield* monotonicMillis;
         attemptStarts.set(invocation, started);

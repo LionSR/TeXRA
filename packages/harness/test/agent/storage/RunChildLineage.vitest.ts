@@ -1,3 +1,4 @@
+import { runViewOf } from '@shared/session/sessionView';
 import { layer } from '@effect/vitest';
 import { Effect, Context, Layer, Schema } from 'effect';
 import { expect } from 'vitest';
@@ -45,7 +46,7 @@ layer(
         expect(facts?.start?.parent?.id).toBe('aaa0ff');
         const view = yield* Context.get(session, SessionViewAccess).read([]);
         expect(
-          view.runs.get(Schema.decodeUnknownSync(RunIdSchema)('aaa010'))
+          runViewOf(view, Schema.decodeUnknownSync(RunIdSchema)('aaa010'))
             ?.parentId,
         ).toBe('aaa0ff');
       }),
