@@ -265,7 +265,7 @@ export const terminalParts = Effect.fn('llm.responses.terminalParts')(
  * file id. An image outside the formats Responses takes is refused here,
  * before any request, rather than by the provider.
  */
-export const responsesContent = Effect.fn('llm.responses.content')(function* (
+export const responsesContent = Effect.fnUntraced(function* (
   part: InputPart,
   documents: DocumentAccess,
 ): Effect.fn.Return<OpenAI.Responses.ResponseInputContent, ModelError> {

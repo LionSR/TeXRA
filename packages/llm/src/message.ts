@@ -420,32 +420,28 @@ export const replayableHistory = Effect.fn('llm.replayableHistory')(function* (
   from = 0,
 ): Effect.fn.Return<readonly LowerableMessage[], ModelError> {
   const out: LowerableMessage[] = [];
+  let joined: (typeof InputPartSchema.Type)[] | undefined;
   let dropped = false;
-  for (const [index, message] of messages.entries()) {
-    if (index < from) continue;
+  for (let index = from; index < messages.length; index++) {
+    const message = messages[index];
     let next: LowerableMessage;
     if (message.role === 'tool') {
       const previous = messages[index - 1];
       const calls =
         previous?.role === 'assistant'
-          ? previous.content.flatMap((part) =>
-              part.kind === 'local-call' ? [part] : [],
-            )
+          ? previous.content.filter((part) => part.kind === 'local-call')
           : [];
-      const answered = yield* Effect.forEach(
-        message.results,
-        Effect.fnUntraced(function* (result) {
-          const call =
-            result.callOrdinal < 0 ? undefined : calls.at(result.callOrdinal);
-          if (call === undefined)
-            return yield* new ModelError({
-              kind: 'invalid-request',
-              message:
-                'A tool result answers no local call of the assistant message before it.',
-            });
-          return { call, result } satisfies AnsweredCall;
-        }),
-      );
+      const answered: AnsweredCall[] = [];
+      for (const result of message.results) {
+        const call = calls[result.callOrdinal];
+        if (call === undefined)
+          return yield* new ModelError({
+            kind: 'invalid-request',
+            message:
+              'A tool result answers no local call of the assistant message before it.',
+          });
+        answered.push({ call, result });
+      }
       next = { role: 'tool', answered };
     } else if (
       message.role === 'assistant' &&
@@ -472,15 +468,18 @@ export const replayableHistory = Effect.fn('llm.replayableHistory')(function* (
     } else next = message;
     const previous = out.at(-1);
     if (dropped && next.role === 'user' && previous?.role === 'user') {
-      dropped = false;
-      out[out.length - 1] = {
-        role: 'user',
-        content: [...previous.content, ...next.content],
-      };
-      continue;
+      // Only a dropped assistant joins its neighbours. Copy the first
+      // user's parts once even when several such replies disappear.
+      if (joined === undefined) {
+        joined = [...previous.content];
+        out[out.length - 1] = { role: 'user', content: joined };
+      }
+      for (const part of next.content) joined.push(part);
+    } else {
+      joined = undefined;
+      out.push(next);
     }
     dropped = false;
-    out.push(next);
   }
   return out;
 });

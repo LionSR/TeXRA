@@ -6,7 +6,7 @@
  * entry names what a caller reads from each.
  */
 // Third-party imports
-import { Effect, Schema, Stream, Struct } from 'effect';
+import { Effect, Schema, Stream, Struct, Tuple } from 'effect';
 
 // Local imports - canonical protocol binding
 import {
@@ -230,48 +230,58 @@ export type GoogleInteractionsConfiguration =
 export type OpenAIResponsesConfiguration = ConfigurationOf<'openai-responses'>;
 export type AnthropicMessagesConfiguration =
   ConfigurationOf<'anthropic-messages'>;
-const PreparedInputSchema = ModelOriginSchema.mapFields(
-  Struct.assign({
-    mode: Schema.Literal('foreground'),
-    system: Schema.optional(Schema.String),
-    messages: PreparedHistorySchema,
-    tools: ToolDefinitionsSchema,
-  }),
+const ForegroundSchema = ModelOriginSchema.mapFields(
+  Struct.assign({ mode: Schema.Literal('foreground') }),
 );
-const ResponsesPreparedSchema = PreparedInputSchema.mapFields(
+const ResponsesPreparedSchema = ForegroundSchema.mapFields(
   Struct.assign({
     protocol: Schema.Literal('openai-responses'),
     controls: ResponsesControlsSchema,
     continuation: Schema.optional(ResponsesContinuationSchema),
   }),
 );
-const GooglePreparedSchema = PreparedInputSchema.mapFields(
+const GooglePreparedSchema = ForegroundSchema.mapFields(
   Struct.assign({
     protocol: Schema.Literal('google-interactions'),
     controls: GoogleControlsSchema,
     continuation: Schema.optional(GoogleContinuationSchema),
   }),
 );
+const ForegroundControlsSchema = Schema.Union([
+  GooglePreparedSchema,
+  ResponsesPreparedSchema,
+  ForegroundSchema.mapFields(
+    Struct.assign({
+      protocol: Schema.Literal('anthropic-messages'),
+      controls: AnthropicControlsSchema,
+    }),
+  ),
+]);
+const BackgroundControlsSchema = Schema.Union([
+  ResponsesPreparedSchema.mapFields(
+    Struct.assign({ mode: Schema.Literal('background') }),
+  ),
+  GooglePreparedSchema.mapFields(
+    Struct.assign({ mode: Schema.Literal('background') }),
+  ),
+]);
+/** Only the fields a binding resolves. The request has already validated
+ *  the history and its tools. */
+export const TurnControlsSchema = Schema.Union([
+  ForegroundControlsSchema,
+  BackgroundControlsSchema,
+]);
+const withInput = Tuple.map(
+  Schema.fieldsAssign({
+    system: TurnRequestSchema.fields.system,
+    messages: TurnRequestSchema.fields.messages,
+    tools: ToolDefinitionsSchema,
+  }),
+);
 /** Prepared semantic input; execution never reapplies current defaults. */
 export const ResolvedTurnSchema = Schema.Union([
-  Schema.Union([
-    GooglePreparedSchema,
-    ResponsesPreparedSchema,
-    PreparedInputSchema.mapFields(
-      Struct.assign({
-        protocol: Schema.Literal('anthropic-messages'),
-        controls: AnthropicControlsSchema,
-      }),
-    ),
-  ]),
-  Schema.Union([
-    ResponsesPreparedSchema.mapFields(
-      Struct.assign({ mode: Schema.Literal('background') }),
-    ),
-    GooglePreparedSchema.mapFields(
-      Struct.assign({ mode: Schema.Literal('background') }),
-    ),
-  ]),
+  ForegroundControlsSchema.mapMembers(withInput),
+  BackgroundControlsSchema.mapMembers(withInput),
 ]);
 /** A prepared turn: the request with the binding's controls fixed. */
 export type ResolvedTurn = typeof ResolvedTurnSchema.Type;
