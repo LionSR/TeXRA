@@ -15,7 +15,10 @@ import { Effect, Result } from 'effect';
 import type { BridgeError } from '@texra/shared/session/bridgeErrors';
 
 import type { HostCommand } from '@texra/shared/session/hostRequest';
-import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
+import {
+  coordinatorChat,
+  type HostSnapshot,
+} from '@texra/shared/session/hostSnapshot';
 import type {
   HostOutcome,
   SessionWire,
@@ -175,7 +178,19 @@ export function createSessionSurfaces(options: {
         const view = session.view$.get();
         const host = session.host$.get();
         let next = entry.surface$.get();
-        if (view !== beforeReplay) next = pruneSurface(next, view);
+        if (view !== beforeReplay) {
+          const chat = host?.project.coordinator
+            ? coordinatorChat(view)
+            : undefined;
+          next = pruneSurface(
+            next,
+            view,
+            chat
+              ? (selected) =>
+                  selected && view.runs.has(selected) ? selected : chat
+              : undefined,
+          );
+        }
         if (host) next = reconcileLaunch(next, host);
         setSurface(entry, next);
         if (subscribed !== undefined) entry.followSelection();

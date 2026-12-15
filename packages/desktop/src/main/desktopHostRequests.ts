@@ -18,6 +18,7 @@ import {
   DESKTOP_DOCS_URL,
   postDesktopSettingsView,
 } from '../shared/desktopCommandSurface.js';
+import { coordinate } from './coordinator.js';
 import type { DesktopSettingsIpc } from './desktopSettingsIpc.js';
 import type {
   DesktopProject,
@@ -82,6 +83,8 @@ export const createDesktopHostRequests = (
     // A folder that opens joins the rail. Showing one asks the registry for
     // it by the same path, which answers the project already open.
     projects: {
+      openFolders: () =>
+        options.projects.list().flatMap(({ roots }) => roots.workspace ?? []),
       open: (root) =>
         options.projects.open(root).pipe(
           Effect.asVoid,
@@ -95,7 +98,12 @@ export const createDesktopHostRequests = (
           Effect.mapError((cause) => hostFailure('projects.show', cause)),
         ),
     },
-    window: {},
+    window: project.display.coordinator
+      ? {
+          coordinate: (request) =>
+            coordinate(window, project, options.projects, request),
+        }
+      : {},
     runs: {
       // The progress surface is always on screen in the desktop window.
       revealProgress: () => Effect.void,

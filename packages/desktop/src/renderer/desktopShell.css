@@ -111,6 +111,11 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
   background: var(--wa-color-surface-raised);
   color: var(--color-text-secondary);
 }
+.shell-waiting {
+  margin-inline-start: var(--wa-space-s);
+  color: var(--wa-color-warning-on-quiet);
+  font-size: var(--font-size);
+}
 .shell-sidebar-scroll {
   min-height: 0;
   overflow: auto;
@@ -142,8 +147,34 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
 .shell-project-item:hover {
   background: var(--surface-hover);
 }
-.shell-project-row wa-icon {
-  color: var(--color-text-secondary);
+.shell-project-item:not(:hover, :focus-within) .shell-project-toggle {
+  opacity: 0;
+}
+.shell-project-item:is(:hover, :focus-within) .shell-project-mark {
+  visibility: hidden;
+}
+.shell-project-mark {
+  position: absolute;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.45rem;
+  height: 1.45rem;
+  border-radius: var(--wa-border-radius-s, 5px);
+  font-size: 0.6875rem;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1;
+  background: light-dark(
+    oklch(92% 0.04 var(--project-hue)),
+    oklch(31% 0.055 var(--project-hue))
+  );
+  color: light-dark(
+    oklch(36% 0.1 var(--project-hue)),
+    oklch(86% 0.09 var(--project-hue))
+  );
 }
 .shell-project-name {
   display: block;
@@ -168,7 +199,7 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
   color: var(--color-text-secondary);
 }
 /* A project's tasks sit under its row. A task row leads with its status,
-   in the column the project's folder stands in, then its title and when it
+   in the column the project's mark stands in, then its title and when it
    last moved; the agents it started sit under it. The task on screen is
    one raised card, its shown row tinted. */
 .shell-project-runs {
@@ -180,11 +211,10 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
   --run-tab-rollup-display: none;
   --run-tab-time-display: inline;
   --run-tab-status-width: var(--height-control-compact);
-  --run-tab-status-order: -1;
+  --run-tab-layout: grid;
   --run-tab-idle-status-display: inline-flex;
   --run-tab-status-label-display: none;
   --run-tab-nested-icon-display: none;
-  --run-tab-expand-order: 1;
   --run-tab-child-indent: 0;
   --run-tab-child-margin: var(--wa-space-s);
   --wa-color-list-active-bg: var(--surface-hover);

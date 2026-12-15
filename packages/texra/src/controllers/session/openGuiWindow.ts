@@ -35,7 +35,12 @@ import type {
   GettingStartedAction,
   HostCommand,
 } from '@texra/shared/session/hostRequest';
-import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
+import { entryAgent } from '@texra/agent/entryAgent';
+import {
+  COORDINATOR_NAME,
+  coordinatorChat,
+  type HostSnapshot,
+} from '@texra/shared/session/hostSnapshot';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import type { HostOutcome } from '@texra/shared/session/sessionFrames';
 import { imageChip } from '@texra/shared/utils/pastedImageName';
@@ -202,6 +207,7 @@ export interface GuiWindowHost {
 
 interface GuiWindowPorts {
   readonly runs: GuiSession;
+  readonly project?: HostSnapshot['project'];
   readonly roots: WorkspaceRoots;
   /** The folders this host has open, which only it can answer. */
   readonly workspaceRoots: () => HostSnapshot['workspaceRoots'];
@@ -255,6 +261,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
     filesChanged: ports.filesChanged,
     roots,
     projects: host.projects,
+    project: ports.project,
     // A host with no getting-started page has setup surfaces of its own.
     setupNotices: host.gettingStarted !== undefined,
     where: runs.where,
@@ -504,11 +511,23 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
               reason:
                 'Choose one of the open project folders as the working directory.',
             });
-          const config = yield* prepareSurfaceLaunch(request);
+          const coordinator = ports.project?.coordinator;
+          if (coordinator && coordinatorChat(session.view.current()))
+            return yield* new Rejected({
+              reason: 'Return to Coordinator to continue the existing chat.',
+            });
+          const launch = coordinator
+            ? {
+                ...request.launch,
+                agent: '',
+                chat: entryAgent(COORDINATOR_NAME),
+              }
+            : request.launch;
+          const config = yield* prepareSurfaceLaunch({ ...request, launch });
           // The launcher has told, in this window, why a run did not start:
           // `Cancelled` is the answer the form shows nothing for, and it keeps
           // the instruction to send again.
-          const { agent } = request.launch;
+          const { agent } = launch;
           yield* runValidated(
             config,
             agent === '' ? undefined : { externalAgent: agent },

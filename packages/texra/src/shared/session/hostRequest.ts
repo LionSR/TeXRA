@@ -187,7 +187,7 @@ export const HostCommandSchema = Schema.Union([
       'findProjects',
     ]),
   }),
-  /** Open folders the welcome page found (`HostSnapshot.foundProjects`). */
+  /** Open folders the project finder found (`HostSnapshot.foundProjects`). */
   Schema.Struct({
     kind: Schema.Literal('openFoundProjects'),
     paths: Schema.NonEmptyArray(Schema.NonEmptyString),

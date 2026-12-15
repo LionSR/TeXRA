@@ -69,6 +69,16 @@ export class SubscriptionSection extends TexraSignalElement {
         display: block;
       }
 
+      .accounts:has(subscription-account-row) {
+        border: var(--border-thin) solid var(--color-border);
+        border-radius: var(--border-radius);
+        margin-block: var(--wa-space-xs);
+        padding-inline: var(--wa-space-s);
+      }
+      subscription-account-row + subscription-account-row {
+        border-top: var(--border-thin) solid var(--border-hairline);
+      }
+
       /* Quiet limitation note under a keyless (subscription-backed) source. */
       .keyless-source__limit {
         display: flex;
@@ -141,7 +151,7 @@ export class SubscriptionSection extends TexraSignalElement {
             : nothing
         }
         <div class="settings-section">
-          <div aria-live="polite">
+          <div class="accounts" aria-live="polite">
             ${
               accounts.length === 0
                 ? html`<div class="settings-row">

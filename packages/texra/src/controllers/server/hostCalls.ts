@@ -16,7 +16,10 @@ import {
   RequestShowErrorPayloadSchema,
 } from '@texra-ai/worldline/schemas';
 import { RpcClientMessageSchema } from '@texra/shared/rpcOverMessages';
-import { ManualCriticismEntrySchema } from '@texra/tools/editorHost';
+import {
+  CoordinateRequestSchema,
+  ManualCriticismEntrySchema,
+} from '@texra/tools/editorHost';
 import { GenericDiagnosticSchema } from '@texra/tools/diagnosticFormatting';
 
 /** The runtime's notices, by event, as a window presents them: the one a
@@ -41,7 +44,7 @@ export class HostCallFailed extends Schema.TaggedError<HostCallFailed>()(
 
 /**
  * The calls a window serves its project's tasks, one procedure per
- * capability. A run waits on the first three, each for as long as
+ * capability. A run waits on the requests below, each for as long as
  * {@link ASKED_WITHIN} says; `notices` and `filesWritten` are told: the
  * service waits only until the window has them, and the window says itself
  * when it could not carry one out.
@@ -55,6 +58,11 @@ export const WindowRpcs = RpcGroup.make(
   Rpc.make('addCriticism', {
     payload: { entry: ManualCriticismEntrySchema },
     success: Schema.Boolean,
+    error: HostCallFailed,
+  }),
+  Rpc.make('coordinate', {
+    payload: CoordinateRequestSchema,
+    success: Schema.String,
     error: HostCallFailed,
   }),
   Rpc.make('openPdf', {
@@ -76,17 +84,19 @@ export const WindowRpcs = RpcGroup.make(
 export const HostCapabilitySchema = Schema.Literals([
   'readDiagnostics',
   'addCriticism',
+  'coordinate',
   'openPdf',
   'notices',
   'filesWritten',
 ] satisfies ReadonlyArray<RpcGroup.Rpcs<typeof WindowRpcs>['_tag']>);
 export type HostCapability = typeof HostCapabilitySchema.Type;
 
-/** How long a run waits for each call it waits on. A diagnostics read may
- *  build the document first, so it waits longest. */
+/** How long a run waits for each call it waits on. A Coordinator request
+ *  can wait for the user to confirm a new task or follow-up. */
 export const ASKED_WITHIN = Object.freeze({
   readDiagnostics: '2 minutes',
   addCriticism: '10 seconds',
+  coordinate: '10 minutes',
   openPdf: '30 seconds',
 } as const satisfies Partial<Record<HostCapability, Duration.Input>>);
 

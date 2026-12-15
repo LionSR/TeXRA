@@ -37,6 +37,7 @@ import {
   type TranscriptSubscription,
   factName,
 } from '@shared/schemas';
+import { truncateSummary } from '@utils/text/stringUtils';
 import { modelSelectionLabel } from '@shared/model/modelLabel';
 import { roundedUtilizationPercent } from '@shared/runs/contextUtilization';
 import { compareByNewestCreationTime } from '@shared/runs/runOrdering';
@@ -636,12 +637,22 @@ function applyRunEvent(
     case 'run.config': {
       // A process has no model; any other run is on its newest config's.
       const { config } = event;
+      // Only root conversations get automatic titles. For a delegated task
+      // use the assignment, respecting any redaction in its display text.
+      const assignment =
+        run.parentId !== null &&
+        run.identity.kind === 'agent' &&
+        'label' in config &&
+        !config.script
+          ? truncateSummary(config.displayInstruction ?? config.instruction, 80)
+          : '';
       // Trimmed, as its launch reads it (`parseWorkingDirectory`).
       const workingDirectory = config.workingDirectory?.trim();
       const kept = config.model ?? run.model;
       const model = run.identity.kind === 'process' ? null : kept;
       return {
         ...run,
+        title: run.description || assignment || run.label,
         model,
         modelLabel: model === null ? null : modelSelectionLabel(model),
         command: run.identity.kind === 'process' ? config.instruction : null,

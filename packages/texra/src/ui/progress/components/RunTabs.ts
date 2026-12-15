@@ -46,9 +46,6 @@ import {
 // RunTabs: the list
 // =============================================================================
 
-// A command is reached from its call or the task's background panel.
-const listedChild = (run: RunView) => run.identity.kind !== 'process';
-
 @customElement('run-tabs')
 export class RunTabs extends TexraElement {
   static override styles = [
@@ -84,8 +81,8 @@ export class RunTabs extends TexraElement {
   @property({ type: Boolean }) activeOnly = false;
   /** Group headings (Running, Waiting on you, Interrupted, Recent). */
   @property({ type: Boolean }) sections = false;
-  /** Rows offer an immediate Delete: the desktop rail. */
-  @property({ type: Boolean }) removable = false;
+  /** The desktop project list offers Delete and keeps finished scripts in Activity. */
+  @property({ type: Boolean }) projectRail = false;
 
   /** The row to focus once the deleted row, which held focus, is gone. */
   private focusAfterDelete: { runId: RunId; next: RunTab | undefined } | null =
@@ -125,15 +122,28 @@ export class RunTabs extends TexraElement {
       const shown = this.view.runs.get(id);
       return (
         shown !== undefined &&
-        matchesQuery(`${shown.label} ${shown.description ?? ''}`, query)
+        matchesQuery(`${shown.label} ${shown.title}`, query)
       );
     });
   }
 
+  // Finished scripts live in Activity. A child they started may still
+  // need attention, so keep its row under the nearest visible task.
+  private listedChildren(run: RunView): RunView[] {
+    return childRuns(this.view, run).flatMap((child) => {
+      if (child.identity.kind === 'process') return [];
+      if (
+        this.projectRail &&
+        child.identity.kind === 'script' &&
+        child.outcome !== null
+      )
+        return this.listedChildren(child);
+      return [child];
+    });
+  }
+
   private renderNode(run: RunView, selected: RunId | null): TemplateResult {
-    const children = this.topLevelOnly
-      ? []
-      : childRuns(this.view, run).filter(listedChild);
+    const children = this.topLevelOnly ? [] : this.listedChildren(run);
     const expandable = children.length > 0;
     const expanded = expandable && runExpanded(this.surface, this.view, run);
     return html`
@@ -143,7 +153,7 @@ export class RunTabs extends TexraElement {
         ?unseen=${isRunUnseen(this.surface, run)}
         ?expandable=${expandable}
         ?expanded=${expanded}
-        ?removable=${this.removable && run.actions.includes('delete')}
+        ?removable=${this.projectRail && run.actions.includes('delete')}
       ></run-tab>
       ${
         expanded
@@ -170,7 +180,7 @@ export class RunTabs extends TexraElement {
     let shown = selected === null ? undefined : this.view.runs.get(selected);
     if (!this.topLevelOnly && shown) {
       for (const { id } of shown.ancestors.toReversed()) {
-        if (!shown || !listedChild(shown)) break;
+        if (!shown || shown.identity.kind === 'process') break;
         shown = this.view.runs.get(id);
       }
     }
@@ -225,7 +235,7 @@ export class RunTabs extends TexraElement {
           <div
             @run-row-delete=${(event: Event) => {
               const tab = getComposedPathElement(event, 'run-tab', RunTab);
-              if (tab && this.removable && tab.run.actions.includes('delete'))
+              if (tab && this.projectRail && tab.run.actions.includes('delete'))
                 this.deleteRun(tab, tab.run.id);
             }}
           >

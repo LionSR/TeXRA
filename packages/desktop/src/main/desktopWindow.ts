@@ -386,6 +386,8 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
           pageAskedForProjects = true;
           postProjects();
         }),
+      [DESKTOP_PROJECT_COMMANDS.OPEN_COORDINATOR]: () =>
+        navigation.openCoordinator,
       [DESKTOP_PROJECT_COMMANDS.SELECT_PROJECT]: parsedRoute(
         DesktopSelectProjectMessageSchema,
         (message) => navigation.select(message.key),

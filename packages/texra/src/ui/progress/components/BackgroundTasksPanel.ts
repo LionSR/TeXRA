@@ -14,9 +14,13 @@ import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
 // Local imports
-import { rollupOf, formatCompactDuration } from '@texra-ai/worldline/schemas';
+import {
+  rollupOf,
+  formatCompactDuration,
+  truncateSummary,
+} from '@texra-ai/worldline/schemas';
 import { dispatchedChildren } from '@texra-ai/worldline/transcript';
-import type { Surface } from '@texra/shared/session/surface';
+import { shownRun, type Surface } from '@texra/shared/session/surface';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { TickerController } from '@ui/litControllers/TickerController';
 import { runStatus, runStatusLabel, runStatusLook } from '@ui/copy/runStatus';
@@ -143,6 +147,44 @@ export class BackgroundTasksPanel extends TexraElement {
         color: var(--tone-color);
       }
 
+      :host([side]) wa-details.dispatch::part(base) {
+        border: 0;
+      }
+
+      :host([side]) wa-details.dispatch::part(header) {
+        padding-inline: var(--wa-space-xs);
+      }
+
+      :host([side]) .task-row {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        padding-block: var(--wa-space-xs);
+        column-gap: var(--wa-space-xs);
+        row-gap: var(--wa-space-3xs);
+      }
+
+      :host([side]) .task-row[aria-current='true'] {
+        background: var(--wa-color-brand-fill-quiet);
+      }
+
+      :host([side]) .task-name {
+        max-width: none;
+      }
+
+      :host([side]) .task-latest {
+        grid-column: 2 / -1;
+        grid-row: 2;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+
+      :host([side]) .task-chevron {
+        display: none;
+      }
+
       .task-chevron {
         flex-shrink: 0;
         ${captionDeclarations}
@@ -227,22 +269,28 @@ export class BackgroundTasksPanel extends TexraElement {
 
   private renderChildRow(child: RunView, depth: number): TemplateResult {
     const status = runStatus(child);
-    const latest = child.latestLine ?? child.description;
+    const latest = truncateSummary(
+      child.output?.response || child.latestLine || '',
+      180,
+    );
+    const detail = latest && latest !== child.title ? latest : status.word;
     return html`
       <button
         type="button"
         role="listitem"
         class="task-row focus-ring-inset tone-${status.tone}"
         style=${styleMap({ '--tree-depth': String(depth) })}
-        aria-label=${`Open ${child.label}: ${status.word}`}
+        aria-label=${`Open ${child.title}: ${status.word}`}
+        aria-current=${String(shownRun(this.surface) === child.id)}
+        title=${child.title}
         @click=${() =>
           this.dispatchEvent(
             SessionUiEvents.surface({ kind: 'select', runId: child.id }),
           )}
       >
         ${statusMark(status, 'task-icon')}
-        <span class="task-name">${child.label}</span>
-        ${latest && latest !== child.label ? html`<span class="task-latest">${latest}</span>` : nothing}
+        <span class="task-name">${child.title}</span>
+        <span class="task-latest">${detail}</span>
         ${renderClock(child, this._ticker.now)}
         ${waIcon('chevron-right', { className: 'task-chevron mirror-in-rtl' })}
       </button>

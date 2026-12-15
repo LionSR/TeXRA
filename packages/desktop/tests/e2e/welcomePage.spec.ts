@@ -9,8 +9,10 @@
 // - a session that ran in an agent's own home (a worktree it made).
 import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { pathToFileURL } from 'node:url';
 
-import { expect, test } from './electronApp.js';
+import { expect, test, setSettingsTab } from './electronApp.js';
 
 const jsonl = (...records: readonly object[]) =>
   `${records.map((record) => JSON.stringify(record)).join('\n')}\n`;
@@ -75,10 +77,17 @@ test('the welcome page opens folders found in agent history', async ({
     source: 'cli',
   });
 
-  const { page } = await launch({
+  const kimiHome = join(profile.home, '.kimi-code');
+  const grokHome = join(profile.home, '.grok');
+  const data = join(profile.home, '.local', 'share');
+  const launched = await launch({
     CLAUDE_CONFIG_DIR: claudeHome,
     CODEX_HOME: codexHome,
+    KIMI_CODE_HOME: kimiHome,
+    GROK_HOME: grokHome,
+    XDG_DATA_HOME: data,
   });
+  const { page } = launched;
   const welcome = page.locator('welcome-page');
   await expect(welcome.getByRole('heading', { level: 1 })).toHaveText(
     'Welcome to TeXRA',
@@ -113,4 +122,57 @@ test('the welcome page opens folders found in agent history', async ({
     path: test.info().outputPath('welcome-project-opened.png'),
     animations: 'disabled',
   });
+
+  // The settings page scans again after onboarding. One folder can be in
+  // several histories, while the project already open stays off the list.
+  const work = join(profile.home, 'papers', 'wave equations');
+  mkdirSync(work);
+  for (const [root, file, metadata] of [
+    [kimiHome, 'state.json', { workDir: work }],
+    [grokHome, 'summary.json', { info: { cwd: work } }],
+  ] as const) {
+    const session = join(root, 'sessions', 'group', 'session');
+    mkdirSync(session, { recursive: true });
+    writeFileSync(join(session, file), JSON.stringify(metadata));
+  }
+  const gravity = join(profile.home, '.gemini', 'antigravity');
+  mkdirSync(gravity, { recursive: true });
+  const summary = new DatabaseSync(join(gravity, 'conversation_summaries.db'));
+  summary.exec(
+    'CREATE TABLE conversation_summaries(conversation_id,workspace_uris,last_modified_time,nesting_depth)',
+  );
+  summary
+    .prepare(
+      "INSERT INTO conversation_summaries VALUES ('one', ?, datetime('now'), 0)",
+    )
+    .run(JSON.stringify([pathToFileURL(work).href]));
+  summary.close();
+  const openCode = join(data, 'opencode');
+  mkdirSync(openCode, { recursive: true });
+  const index = new DatabaseSync(join(openCode, 'opencode.db'));
+  index.exec('CREATE TABLE session(directory, time_updated, parent_id)');
+  index
+    .prepare('INSERT INTO session VALUES (?, ?, NULL)')
+    .run(work, Date.now());
+  index.close();
+  await setSettingsTab(launched, 'projects');
+  const settings = page.locator('settings-app project-finder');
+  await settings.getByRole('button', { name: 'Find my projects' }).click();
+  await expect(settings.locator('.project')).toHaveCount(2);
+  const merged = settings
+    .locator('.project')
+    .filter({ hasText: basename(work) });
+  await expect(merged).toContainText('Antigravity, Grok, Kimi Code, OpenCode');
+  await expect(merged).toContainText('4 sessions');
+  await page.screenshot({
+    path: test.info().outputPath('settings-projects.png'),
+    animations: 'disabled',
+  });
+  await settings.locator('#welcomeOpenProjectsButton').click();
+  await expect(
+    rail.getByRole('button', { name: basename(work), exact: true }),
+  ).toBeVisible();
+  await expect(
+    rail.getByRole('button', { name: basename(notes), exact: true }),
+  ).toHaveCount(0);
 });

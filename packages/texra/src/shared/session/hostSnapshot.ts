@@ -10,6 +10,7 @@ import { Schema } from 'effect';
 import { PlanRouteSchema } from '@texra-ai/llm';
 import {
   getBasename,
+  type SessionView,
   ModelAvailabilityKindSchema,
 } from '@texra-ai/worldline/schemas';
 import { PlanUsageSchema } from '@texra/shared/model/subscriptionUsage';
@@ -33,10 +34,29 @@ const MissingToolSchema = Schema.Struct({
 });
 export type MissingTool = typeof MissingToolSchema.Type;
 
+export const COORDINATOR_NAME = 'Coordinator';
+
+/** The ongoing chat, excluding setup, children and independent conversations. */
+export function coordinatorChat(view: SessionView) {
+  return view.order.find((id) => {
+    const run = view.runs.get(id);
+    return (
+      run?.label === COORDINATOR_NAME &&
+      !run.launch &&
+      !run.forkedFrom &&
+      run.takesFollowUps
+    );
+  });
+}
+
 /** How a project is named in a rail row, a chip, and the hero title. */
 const ProjectDisplaySchema = Schema.Struct({
+  /** Session identity, distinct from the folder where tasks run. */
   key: Schema.NonEmptyString,
   name: Schema.String,
+  /** Absent while the window has no open folder. */
+  root: Schema.optional(Schema.NonEmptyString),
+  coordinator: Schema.optional(Schema.Literal(true)),
 });
 export type ProjectDisplay = typeof ProjectDisplaySchema.Type;
 
@@ -54,7 +74,7 @@ export function projectDisplayOf(
   root: string | undefined,
 ): ProjectDisplay {
   if (root === undefined) return { key, name: 'No project open' };
-  return { key, name: projectName(root) };
+  return { key, name: projectName(root), root };
 }
 
 /**
@@ -83,10 +103,17 @@ const SetupModelSchema = Schema.Struct({
 export type SetupModel = typeof SetupModelSchema.Type;
 
 /** The agents whose session history names the folders a person worked in. */
-const HistorySourceSchema = Schema.Literals(['claude-code', 'codex']);
+const HistorySourceSchema = Schema.Literals([
+  'claude-code',
+  'codex',
+  'antigravity',
+  'kimi-code',
+  'grok',
+  'opencode',
+]);
 export type HistorySource = typeof HistorySourceSchema.Type;
 
-/** A folder found in another agent's session history, as the welcome page
+/** A folder found in another agent's session history, as the project finder
  *  lists it. */
 const FoundProjectSchema = Schema.Struct({
   path: Schema.NonEmptyString,
@@ -102,7 +129,7 @@ const FoundProjectSchema = Schema.Struct({
 export type FoundProject = typeof FoundProjectSchema.Type;
 
 /**
- * The welcome page's offer to open the folders found in other agents'
+ * The offer to open the folders found in other agents'
  * history. The history is read only once the user asks (`idle` until then).
  */
 const FoundProjectsSchema = Schema.Union([
@@ -110,6 +137,7 @@ const FoundProjectsSchema = Schema.Union([
   Schema.Struct({
     status: Schema.Literal('read'),
     projects: Schema.Array(FoundProjectSchema),
+    unavailable: Schema.optional(Schema.Array(HistorySourceSchema)),
   }),
 ]);
 

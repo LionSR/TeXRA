@@ -4,8 +4,9 @@
 // releases its resources.
 
 import { app } from 'electron';
-import { Effect } from 'effect';
+import { Effect, FileSystem } from 'effect';
 
+import { coordinatorChat } from '@texra/shared/session/hostSnapshot';
 import type { RunId } from '@texra-ai/worldline/schemas';
 import {
   DESKTOP_LOCAL_COMMANDS,
@@ -34,6 +35,22 @@ export function createProjectNavigation(options: {
 
   return {
     open,
+    openCoordinator: Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      yield* fs.makeDirectory(projects.coordinatorRoot, {
+        recursive: true,
+        mode: 0o700,
+      });
+      yield* open(projects.coordinatorRoot);
+      const project = projects.active();
+      if (project.display.coordinator) {
+        const runId = coordinatorChat(project.session.view.current());
+        if (runId)
+          bindings
+            .get(project.key)
+            ?.bridge.surfaceAction({ kind: 'select', runId });
+      }
+    }),
     select: (key: string) =>
       Effect.suspend(() => {
         const project = projectByKey(key);

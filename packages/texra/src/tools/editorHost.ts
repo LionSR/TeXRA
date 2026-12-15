@@ -9,6 +9,7 @@
  * for the capability and its code.
  */
 import { Context, type Effect, Schema } from 'effect';
+import { RunIdSchema } from '@texra-ai/worldline/schemas';
 
 import {
   CriticismConfidenceSchema,
@@ -53,8 +54,24 @@ export const ManualCriticismEntrySchema = Schema.Struct({
 });
 export type ManualCriticismEntry = typeof ManualCriticismEntrySchema.Type;
 
+export const CoordinateInputSchema = Schema.Struct({
+  action: Schema.Literals(['list', 'result', 'start', 'send']),
+  project: Schema.optional(Schema.NullOr(Schema.String)),
+  task: Schema.optional(Schema.NullOr(RunIdSchema)),
+  instruction: Schema.optional(Schema.NullOr(Schema.String)),
+});
+
+export const CoordinateRequestSchema = Schema.Struct({
+  runId: RunIdSchema,
+  input: CoordinateInputSchema,
+});
+
 /** What a host's editor offers one session; a member left out is not offered. */
 export interface EditorCapabilities {
+  /** Inspect or direct work in other projects of this window. */
+  readonly coordinate?: (
+    request: typeof CoordinateRequestSchema.Type,
+  ) => Effect.Effect<string, Error>;
   /** A file's diagnostics from the editor's own tooling (`path` absolute). */
   readonly readDiagnostics?: (
     path: string,

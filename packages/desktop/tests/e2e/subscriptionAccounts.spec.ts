@@ -173,3 +173,38 @@ test("lists every ChatGPT account, switches the one in use, and shows each one's
     animations: 'disabled',
   });
 });
+
+test('open Coordinator outside the project list and keep its draft', async ({
+  launch,
+  profile,
+}) => {
+  const { page } = await launch({ DEEPSEEK_API_KEY: 'synthetic-deepseek-key' });
+  await dismissOnboarding(page);
+  await page.locator('#shellCoordinator').click();
+  await expect(page.locator('.shell-workspace-project')).toHaveText(
+    'Coordinator',
+  );
+  await expect(page.locator('#shellNewTask')).toHaveCount(0);
+  await expect(
+    page.locator('session-composer:visible #composer-agent'),
+  ).toHaveCount(0);
+  const draft = page
+    .locator('session-composer:visible textarea:visible')
+    .first();
+  await draft.fill('Which tasks need my attention?');
+  await page.locator('.shell-project-row').first().click();
+  await expect(page.locator('#shellNewTask')).toBeVisible();
+  const file = join(profile.dataRoot, 'Personal', 'note.txt');
+  writeFileSync(file, 'A personal note.');
+  await page.locator('#shellCoordinator').click();
+  await expect(page.locator('.shell-project-item')).toHaveCount(1);
+  await expect(page.locator('.shell-workspace-project')).toHaveText(
+    'Coordinator',
+  );
+  await expect(draft).toHaveValue('Which tasks need my attention?');
+  await page.locator('#shellToggleSidePanel').click();
+  await expect(
+    page.getByText('note.txt', { exact: true }).first(),
+  ).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('coordinator.png') });
+});

@@ -78,6 +78,7 @@ export class RunConversation extends LitElement {
           .view=${view}
           .surface=${surface}
           .host=${this.host}
+          ><slot></slot
         ></tool-use-run-content>`;
   }
 }

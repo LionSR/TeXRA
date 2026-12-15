@@ -24,6 +24,8 @@ import { withStoreCopy } from './workspaceStorageFixture.js';
 // name the tab shows comes from the run's identity, not from the id.
 const WAITING_RUN = 'a11ce1' as RunId;
 const ORPHAN_RUN = 'baddad' as RunId;
+const REVIEW = 'e2ea11' as RunId;
+const CHECK = 'e2ec11' as RunId;
 
 /** Both canonical runs' rows and the store's last commit: a rewrite or a
  *  new row changes one of them. */
@@ -134,6 +136,48 @@ async function writeCanonicalRunFixtures(
           },
         ]);
       }
+      // A delegated review and its finished script, with no helper-generated title.
+      for (const id of [REVIEW, CHECK]) {
+        const review = id === REVIEW;
+        yield* database.appendAll([
+          {
+            type: 'run.start',
+            aggregateId: id,
+            maxCostUsd: null,
+            identity: review
+              ? { kind: 'agent', agent: 'agent' }
+              : { kind: 'script', title: 'Check signs' },
+            takesFollowUps: review,
+            parent: { id: review ? WAITING_RUN : REVIEW, call: null },
+            provenance: null,
+            grants: { own: {}, goal: [] },
+          },
+          { type: 'run.activate', aggregateId: id },
+          {
+            type: 'run.config',
+            aggregateId: id,
+            config: {
+              label: 'agent',
+              system: '',
+              tools: [],
+              model: 'anthropic/claude-fable-5-2',
+              instruction: review ? 'Review the derivation' : '',
+              inputFiles: [],
+              contextFiles: [],
+              mediaFiles: [],
+            },
+          },
+          {
+            type: 'run.end',
+            aggregateId: id,
+            outcome: 'completed',
+            output: {
+              response: review ? 'The identity holds.' : 'Both signs agree.',
+              files: [],
+            },
+          },
+        ]);
+      }
       // These rows belong to a stopped writer. The next process must read
       // each run's status from its recorded loop position, without
       // rewriting a single row.
@@ -227,6 +271,28 @@ test('a new desktop process loads waiting and orphaned histories without rewriti
   await sidebar.getByRole('button', { name: /^Show .*'s tasks$/ }).click();
   await expect(railRow(launched, ORPHAN_RUN)).toBeVisible();
   await expect(railRow(launched, WAITING_RUN)).toBeVisible();
+  await railRow(launched, WAITING_RUN).locator('.tab-expand').click();
+  const review = railRow(launched, REVIEW);
+  await expect(review.locator('.tab-title')).toHaveText(
+    'Review the derivation',
+  );
+  await expect(review.locator('.tab-expand')).toHaveCount(0);
+  await review.locator('.tab-title').click();
+  const activity = launched.page.getByRole('complementary', {
+    name: 'Activity',
+  });
+  await launched.page.locator('#shell-activity').click();
+  await expect(activity).toContainText('Both signs agree.');
+  await launched.page.screenshot({
+    path: test.info().outputPath('activity.png'),
+    animations: 'disabled',
+  });
+  await activity.locator('.task-row').click();
+  await expect(launched.page.locator('#activeRunName')).toHaveText(
+    'Check signs',
+  );
+  await launched.page.locator('#shell-activity').click();
+  await expect(activity).toBeHidden();
   // The service holds the store: its rows are read from a copy.
   const reloaded = await withStoreCopy(storagePath, (copy) =>
     inEventDatabase(fixture, copy, canonicalRows(fixture)),
@@ -363,6 +429,11 @@ test('the rail deletes a finished conversation at once, and it stays deleted', a
   await expect(
     currentLaunch.page.locator('.shell-workspace-project'),
   ).toHaveText('Research workspace');
+  // Renaming changes only the label. The tooltip still identifies the
+  // working folder, even when the session is stored elsewhere.
+  await expect(
+    currentLaunch.page.locator('.shell-project-row + wa-tooltip'),
+  ).toHaveText(profile.workspaceRoot);
 
   await closeTexraApp(currentLaunch);
   currentLaunch = await launch();

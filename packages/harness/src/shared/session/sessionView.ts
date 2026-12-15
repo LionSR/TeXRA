@@ -72,7 +72,7 @@ const RunViewSchema = Schema.Struct({
   label: Schema.String,
   /** The run's title: the user's rename, else the AI one-liner. */
   description: Schema.NullOr(Schema.String),
-  /** What every surface names the run by: `description`, else `label`. */
+  /** The title shown on every surface, from a description, assignment or label. */
   title: Schema.String,
   model: Schema.NullOr(Schema.String),
   /** `model` as a person reads it (`modelSelectionLabel`): the selection the

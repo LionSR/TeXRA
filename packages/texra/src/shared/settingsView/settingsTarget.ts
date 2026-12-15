@@ -14,6 +14,7 @@ import { Schema } from 'effect';
  */
 export const SETTINGS_TAB_ORDER = Object.freeze([
   'general',
+  'projects',
   'models',
   'agents',
   'memory',
@@ -35,6 +36,7 @@ export type SettingsTabPanelName = (typeof SETTINGS_TAB_ORDER)[number];
  * second nav row. `vscode` (LaTeX) exists on the extension only.
  */
 export const SETTINGS_PAGE_SECTIONS = Object.freeze({
+  projects: Object.freeze([] as const),
   models: Object.freeze(['subscriptions', 'keys', 'models'] as const),
   agents: Object.freeze(['skills', 'advanced'] as const),
   plugins: Object.freeze([] as const),

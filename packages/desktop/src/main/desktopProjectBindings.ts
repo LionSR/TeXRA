@@ -140,6 +140,7 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
       const gui = yield* openGuiWindow({
         runs: project,
         roots: project.roots,
+        project: project.display,
         // The window is its project: no other folder, and no watcher of its
         // files beside TeXRA's own writes.
         workspaceRoots: () => [],

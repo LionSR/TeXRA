@@ -52,6 +52,7 @@ import {
   type EditorRegistry,
 } from './editorHost';
 import { lean4 } from './lean/plugin';
+import { CoordinateTool } from './CoordinateTool';
 import { OpenPdfTool } from './OpenPdfTool';
 /**
  * Setup functions: script functions (offered with the script tool, never
@@ -178,7 +179,12 @@ const core = (
 ): TexraPlugin => ({
   ...definePlugin<EditorHost>({
     id: 'core',
-    tools: [InlineCommentTool, OpenPdfTool, AskUserQuestionTool],
+    tools: [
+      InlineCommentTool,
+      OpenPdfTool,
+      AskUserQuestionTool,
+      CoordinateTool,
+    ],
     // The section writes math for a rendered reply: a run that writes a
     // document, with no tool offered, gets none of it (`$$\\begin{align}`
     // inside a .tex file does not compile).

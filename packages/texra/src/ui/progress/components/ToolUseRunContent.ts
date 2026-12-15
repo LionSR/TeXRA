@@ -5,7 +5,6 @@ import { acceptsFollowUp, planOf } from '@texra-ai/worldline/schemas';
 import { BaseRunContent } from './BaseRunContent';
 import { conversationContentStyles } from './ConversationContent.styles';
 import './PlanView';
-import './BackgroundTasksPanel';
 import './SessionComposer';
 
 @customElement('tool-use-run-content')
@@ -27,11 +26,7 @@ export class ToolUseRunContent extends BaseRunContent {
             .runId=${run.id}
             .surface=${this.surface}
           ></plan-view>
-          <background-tasks-panel
-            .run=${run}
-            .view=${this.view}
-            .surface=${this.surface}
-          ></background-tasks-panel>
+          <slot></slot>
         </div>
         ${this.renderLog()}
         <div class="conversation-column conversation-epilogue">

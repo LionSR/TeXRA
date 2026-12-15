@@ -18,10 +18,11 @@
  */
 
 // Third-party imports
+import { dispatchedChildren } from '@texra-ai/worldline/transcript';
 import { getBasename } from '@texra-ai/worldline/schemas';
 import { String as Str } from 'effect';
 import { html, LitElement, nothing, type TemplateResult } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
 
@@ -54,6 +55,7 @@ import { progressAppStyles } from './progressAppStyles';
 import { renderTaskFilter, taskFilterStyles } from './components/taskFilter';
 import './components/RunTabs';
 import './components/RunConversation';
+import './components/BackgroundTasksPanel';
 import './components/SessionBanners';
 import './components/SessionComposer';
 import './components/NewTaskHero';
@@ -91,6 +93,8 @@ export class ProgressApp extends LitElement {
     this.host = session?.host$.get() ?? null;
   }
 
+  @state() private activityOpen = false;
+
   private selectNew = (): void => {
     this.dispatchEvent(SessionUiEvents.surface({ kind: 'selectNew' }));
   };
@@ -118,10 +122,28 @@ export class ProgressApp extends LitElement {
     const selected = shownRun(surface);
     const run = selected === null ? null : (view.runs.get(selected) ?? null);
     const docked = this.placement === 'editor';
+    const desktop = this.placement === 'embedded';
+    // Keep the list available when a script is opened from its parent's activity.
+    const ancestor =
+      desktop && run?.identity.kind === 'script'
+        ? run.ancestors.findLast(
+            ({ id }) => view.runs.get(id)?.identity.kind === 'agent',
+          )
+        : undefined;
+    const owner = ancestor ? view.runs.get(ancestor.id) : run;
+    const activity =
+      owner && dispatchedChildren(owner, view).length > 0
+        ? html`<background-tasks-panel
+            .run=${owner}
+            .view=${view}
+            .surface=${surface}
+            ?side=${desktop}
+          ></background-tasks-panel>`
+        : nothing;
 
     return html`
       <div class=${classMap({ shell: true, 'is-editor': docked })}>
-        ${this.renderHeader(run, host, surface, view)}
+        ${this.renderHeader(run, host, surface, view, desktop && activity !== nothing)}
         <div class="shell-body">
           ${docked ? this.renderDockedList(view, surface) : nothing}
           <main class="reading">
@@ -135,10 +157,19 @@ export class ProgressApp extends LitElement {
                     .view=${view}
                     .surface=${surface}
                     .host=${host}
-                  ></run-conversation>`
+                    >${desktop ? nothing : activity}</run-conversation
+                  >`
                 : this.renderEmptyState(view, surface, host)
             }
           </main>
+          ${
+            desktop && this.activityOpen && activity !== nothing
+              ? html`<aside class="activity" aria-label="Activity">
+                  <h2>Activity</h2>
+                  ${activity}
+                </aside>`
+              : nothing
+          }
         </div>
         ${
           surface.drawerOpen && this.placement !== 'embedded'
@@ -180,6 +211,7 @@ export class ProgressApp extends LitElement {
     host: HostSnapshot,
     surface: Surface,
     view: SessionView,
+    hasActivity: boolean,
   ): TemplateResult | typeof nothing {
     const embedded = this.placement === 'embedded';
     const sessions = renderIconActionButtonParts({
@@ -228,10 +260,27 @@ export class ProgressApp extends LitElement {
                     >${start.map((b) => b.button)}${end.map((b) => b.button)}</run-header
                   >${start.map((b) => b.tooltip)}${end.map((b) => b.tooltip)}`
               : html`${start.map((b) => [b.button, b.tooltip])}
-                  <span class="shell-title header-main-title">New task</span>
+                  <span class="shell-title header-main-title"
+                    >${host.project.coordinator ? 'Coordinator' : 'New task'}</span
+                  >
                   <span class="spacer"></span>
                   ${end.map((b) => [b.button, b.tooltip])}
                   ${this.renderOverflow()}`
+          }
+          ${
+            hasActivity
+              ? renderLabeledActionButton({
+                  id: 'shell-activity',
+                  icon: 'diagram-project',
+                  text: 'Activity',
+                  kind: 'ghost',
+                  className: 'is-compact',
+                  pressed: this.activityOpen,
+                  onClick: () => {
+                    this.activityOpen = !this.activityOpen;
+                  },
+                })
+              : nothing
           }
           <slot name="header-end"></slot>
         </div>
@@ -268,6 +317,11 @@ export class ProgressApp extends LitElement {
    *  has no LaTeX files, else the prompt. Until the onboarding funnel is
    *  done the welcome page replaces the whole state (see below). */
   private renderHero(host: HostSnapshot): TemplateResult {
+    if (host.project.coordinator) {
+      return html`<section class="hero" aria-labelledby="coordinator-title">
+        <h1 id="coordinator-title">What needs your attention?</h1>
+      </section>`;
+    }
     if (host.banners.gettingStarted) {
       return html`<new-task-hero
           .projectName=${host.project.name}

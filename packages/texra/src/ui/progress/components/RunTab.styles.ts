@@ -24,7 +24,11 @@ export const runTabStyles = css`
   }
 
   .tab-container {
-    display: flex;
+    display: var(--run-tab-layout, flex);
+    grid-template-columns: var(--run-tab-status-width) minmax(0, 1fr) repeat(
+        2,
+        var(--control-size-s)
+      );
     align-items: center;
     position: relative;
     width: 100%;
@@ -39,6 +43,8 @@ export const runTabStyles = css`
   }
 
   .tab-select-tooltip-anchor {
+    grid-column: 2;
+    grid-row: 1;
     flex: 1;
     display: flex;
     min-width: 0;
@@ -100,7 +106,7 @@ export const runTabStyles = css`
     align-items: center;
     flex-shrink: 0;
     gap: var(--wa-space-3xs);
-    max-width: 50%;
+    max-width: var(--run-tab-status-width, 50%);
     overflow: hidden;
     color: var(--wa-color-text-normal);
     font-size: var(--font-size-xs);
@@ -108,7 +114,8 @@ export const runTabStyles = css`
     white-space: nowrap;
     justify-content: center;
     width: var(--run-tab-status-width, auto);
-    order: var(--run-tab-status-order, 0);
+    grid-column: 1;
+    grid-row: 1;
   }
 
   /* A run with nothing to say: no lane where the status trails the row, a
@@ -192,7 +199,8 @@ export const runTabStyles = css`
   /* Whose model the run calls, as that company's mark, in the caption's
      color so the title stays the row's one strong element. */
   .tab-maker {
-    flex-shrink: 0;
+    flex: none;
+    width: 1em;
     ${captionDeclarations}
   }
 
@@ -200,6 +208,9 @@ export const runTabStyles = css`
      sets the property); a list with a meta line says it there. */
   .tab-time {
     display: var(--run-tab-time-display, none);
+    inline-size: 4.7em;
+    text-align: end;
+    white-space: nowrap;
     flex-shrink: 0;
     ${captionDeclarations}
     font-variant-numeric: tabular-nums;
@@ -240,7 +251,8 @@ export const runTabStyles = css`
 
   .tab-actions {
     /* Last in the row wherever a list puts the status and the chevron. */
-    order: 2;
+    grid-column: 4;
+    grid-row: 1;
     display: block;
     width: var(--control-size-s);
     height: var(--control-size-s);
@@ -271,7 +283,8 @@ export const runTabStyles = css`
    * sheet, so the reset lives locally rather
    * than through .action-icon-button's cross-component rules. */
   .tab-expand {
-    order: var(--run-tab-expand-order, 0);
+    grid-column: 3;
+    grid-row: 1;
     display: flex;
     align-items: center;
     justify-content: center;

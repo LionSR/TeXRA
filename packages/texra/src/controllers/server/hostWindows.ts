@@ -238,6 +238,11 @@ export const makeWindowTable = () => {
       return (entry) =>
         ask(key, 'addCriticism', (calls) => calls.addCriticism({ entry }));
     },
+    get coordinate(): EditorCapabilities['coordinate'] {
+      if (!offers(key, 'coordinate')) return undefined;
+      return (request) =>
+        ask(key, 'coordinate', (calls) => calls.coordinate(request));
+    },
     get openPdf(): EditorCapabilities['openPdf'] {
       if (!offers(key, 'openPdf')) return undefined;
       return (request) =>

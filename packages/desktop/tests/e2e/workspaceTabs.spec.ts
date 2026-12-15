@@ -51,11 +51,11 @@ async function setWindowSize(width: number, height: number) {
     { width, height },
   );
 }
-/** A project row's title, the project's path. */
-async function titleOf(row: Locator): Promise<string> {
-  const title = await row.getAttribute('title');
-  if (title === null) throw new Error('The project row has no title.');
-  return title;
+/** Commands address sessions by their storage key. The row shows the folder. */
+async function sessionOf(workbench: Locator): Promise<string> {
+  const key = await workbench.getAttribute('data-session');
+  if (!key) throw new Error('The active workbench has no session.');
+  return key;
 }
 async function openFile(name: string) {
   await launched.page.locator('#shellToggleSidePanel').click();
@@ -535,8 +535,8 @@ test('preserves each project’s grid and unsaved editor when switching projects
     join(otherPath, 'first.ts'),
     'export const otherProject = true;\n',
   );
-  const activeRow = page.locator('.shell-project-row[aria-current="true"]');
-  const projectA = await titleOf(activeRow);
+  const workbench = page.locator('.shell-project-workbench:not([hidden])');
+  const projectA = await sessionOf(workbench);
   // Give the offscreen command a terminal group before measuring the grid.
   await page.locator('#shellToggleTerminalPanel').click();
   await expect(tab('terminal').first()).toBeVisible();
@@ -562,7 +562,7 @@ test('preserves each project’s grid and unsaved editor when switching projects
       .getByRole('button', { name: 'Open Project Folder', exact: true })
       .click();
     await expect(page.locator('.shell-project-row')).toHaveCount(2);
-    const projectB = await titleOf(activeRow);
+    const projectB = await sessionOf(workbench);
     expect(projectB).not.toBe(projectA);
     await expect(panel('agent')).toBeVisible();
     await expect(tab('terminal')).toHaveCount(0);
@@ -585,7 +585,7 @@ test('preserves each project’s grid and unsaved editor when switching projects
         () => existsSync(commandOutput) && readFileSync(commandOutput, 'utf8'),
       )
       .toBe('background');
-    await expect(activeRow).toHaveAttribute('title', projectB);
+    await expect(workbench).toHaveAttribute('data-session', projectB);
     // Back through the palette: Switch Project lists the other open project.
     await page.locator('#shellCommands').click();
     const palette = page.locator('.desktop-command-palette');
@@ -600,7 +600,7 @@ test('preserves each project’s grid and unsaved editor when switching projects
     });
     await palette.locator(`[data-command-id="${projectA}"]`).click();
     await expect(page.locator('.desktop-command-palette[open]')).toHaveCount(0);
-    await expect(activeRow).toHaveAttribute('title', projectA);
+    await expect(workbench).toHaveAttribute('data-session', projectA);
     await expect(
       panel('editor').filter({ hasText: 'project A draft' }),
     ).toBeVisible();

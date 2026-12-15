@@ -221,12 +221,23 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
             if (known.state !== 'unobserved') return known;
             // No reply yet: the Codex CLI's word, when it is this account's.
             // It is not kept with the replies', so a refresh asks again.
-            const accountId = status?.accounts.find(
-              (stored) => stored.key === key,
-            )?.accountId;
-            if (accountId === undefined) return known;
+            const stored = status?.accounts.find((item) => item.key === key);
+            if (!stored?.signedIn) return known;
             const asked = yield* Cache.get(codex, 'codex');
-            return asked?.accountId === accountId
+            if (!asked) return known;
+            // Token sharing may omit the workspace id. An email then
+            // identifies a single saved account only if no other entry uses it.
+            const matches =
+              stored.accountId !== undefined
+                ? stored.accountId === asked.accountId
+                : !!asked.email &&
+                  stored.email?.trim().toLowerCase() === asked.email &&
+                  !status?.accounts.some(
+                    (other) =>
+                      other.key !== key &&
+                      other.email?.trim().toLowerCase() === asked.email,
+                  );
+            return matches
               ? { state: 'observed', at: asked.at, windows: asked.windows }
               : known;
           });
@@ -271,27 +282,36 @@ const CodexWindow = Schema.NullOr(
   }),
 );
 
-/** The answer to request 2 below, among the server's other lines. A Codex
- *  that is signed out answers with an error and no result. */
-const CodexRateLimits = Schema.fromJsonString(
-  Schema.Struct({
-    id: Schema.Literal(2),
-    result: Schema.optional(
+/** The two reads can finish in either order. Errors have no result. */
+const decodeCodexReply = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Union([
       Schema.Struct({
-        accountId: Schema.optional(Schema.NullOr(Schema.String)),
-        rateLimits: Schema.Struct({
-          primary: Schema.optional(CodexWindow),
-          secondary: Schema.optional(CodexWindow),
-        }),
+        id: Schema.Literal(2),
+        result: Schema.optional(
+          Schema.Struct({
+            accountId: Schema.optional(Schema.NullOr(Schema.String)),
+            rateLimits: Schema.Struct({
+              primary: Schema.optional(CodexWindow),
+              secondary: Schema.optional(CodexWindow),
+            }),
+          }),
+        ),
       }),
-    ),
-  }),
+      Schema.Struct({
+        id: Schema.Literal(3),
+        result: Schema.optional(
+          Schema.Struct({
+            account: Schema.NullOr(
+              Schema.Struct({ email: Schema.optional(Schema.String) }),
+            ),
+          }),
+        ),
+      }),
+    ]),
+  ),
 );
 
-const decodeCodexRateLimits = Schema.decodeUnknownOption(CodexRateLimits);
-
-/** What the Codex app server is sent: the handshake as `client`, then the
- *  one read. */
 const codexRequests = (client: ClientIdentity) =>
   [
     {
@@ -303,6 +323,7 @@ const codexRequests = (client: ClientIdentity) =>
     },
     { method: 'initialized', params: {} },
     { id: 2, method: 'account/rateLimits/read' },
+    { id: 3, method: 'account/read', params: { refreshToken: false } },
   ]
     .map((message) => `${JSON.stringify(message)}\n`)
     .join('');
@@ -310,7 +331,7 @@ const codexRequests = (client: ClientIdentity) =>
 /**
  * The ChatGPT plan's windows as the Codex CLI installed on this machine
  * reads them for the account it is signed in to (`codex app-server`,
- * `account/rateLimits/read`), with that account's id. Codex makes the
+ * `account/rateLimits/read`), with that account's id and email. Codex makes the
  * request with its own sign-in; nothing of the app's but its name is sent. Undefined when
  * there is no `codex` to run, it is signed out, or it does not answer in
  * time: the plan then stays unobserved until a reply arrives.
@@ -342,16 +363,21 @@ const askCodex = (
       Stream.run(handle.stdin),
       Effect.forkScoped,
     );
-    const answer = yield* handle.stdout.pipe(
+    const answers = yield* handle.stdout.pipe(
       Stream.decodeText(),
       Stream.splitLines,
-      Stream.map((line) => decodeCodexRateLimits(line)),
+      Stream.map((line) => decodeCodexReply(line)),
       Stream.filter(Option.isSome),
-      Stream.runHead,
-      Effect.map(Option.flatten),
+      Stream.map((reply) => reply.value),
+      Stream.take(2),
+      Stream.runCollect,
     );
-    const result = Option.getOrUndefined(answer)?.result;
-    if (result?.accountId == null) return undefined;
+    const result = answers.find((answer) => answer.id === 2)?.result;
+    if (!result) return undefined;
+    const email = answers
+      .find((answer) => answer.id === 3)
+      ?.result?.account?.email?.trim()
+      .toLowerCase();
     const { accountId, rateLimits } = result;
     const windows = (['primary', 'secondary'] as const).flatMap(
       (name): PlanUsageWindow[] => {
@@ -376,7 +402,9 @@ const askCodex = (
             ];
       },
     );
-    return { accountId, at: yield* Clock.currentTimeMillis, windows };
+    return windows.length
+      ? { accountId, email, at: yield* Clock.currentTimeMillis, windows }
+      : undefined;
   }).pipe(
     Effect.scoped,
     Effect.timeoutOption('15 seconds'),

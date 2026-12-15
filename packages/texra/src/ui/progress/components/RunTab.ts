@@ -94,7 +94,7 @@ function buildTooltip(run: RunView, nowMs: number): string {
   // the id is for bug reports ("Copy diagnostics").
   return [
     mainLine,
-    run.description,
+    run.title !== run.label && run.title,
     runNoticeText(run),
     lastSeen && `Last activity ${lastSeen}`,
   ]
@@ -257,7 +257,7 @@ export class RunTab extends LitElement {
               })
             : nothing
         }
-        <div class="tab-select-tooltip-anchor">
+        <div id="run-tab-anchor" class="tab-select-tooltip-anchor">
           ${
             this.renaming
               ? renameRunField(this, {
@@ -347,6 +347,7 @@ export class RunTab extends LitElement {
             </div>
             ${notice ? html`<div class="tab-detail tone-warning">${notice}</div>` : nothing}
           </button>
+          ${this.renaming ? nothing : html`<wa-tooltip for="run-tab-anchor" placement="right" distance="64">${tooltip}</wa-tooltip>`}
           ${status.shown ? html`<wa-tooltip for="run-tab-status">${status.word}</wa-tooltip>` : nothing}
         </div>
         ${
