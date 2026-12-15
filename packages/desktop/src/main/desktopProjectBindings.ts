@@ -5,7 +5,7 @@
 // their own views. A binding is a scope: everything it holds is a finalizer
 // of it, and releasing a project closes that scope, awaited.
 
-import { Effect, Exit, Queue, Scope, Stream, SubscriptionRef } from 'effect';
+import { Effect, Exit, Queue, Scope, Stream } from 'effect';
 
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
@@ -41,12 +41,13 @@ interface ProjectBinding {
   readonly terminals: ReturnType<typeof createDesktopPtyHost>;
   /** The binding's lifetime; closing it releases everything above. */
   readonly scope: Scope.Closeable;
+  readonly focus: () => void;
 }
 
 export interface ProjectBindings {
   get(key: string): ProjectBinding | undefined;
-  /** Bind a project that opened and release one that closed. */
-  readonly sync: Effect.Effect<void, never, ProcessServices>;
+  bind(project: DesktopProject): Effect.Effect<void, never, ProcessServices>;
+  release(project: DesktopProject): Effect.Effect<void>;
   /** Release every binding: a navigation destroys the document's request
    *  correlations and recording ownership, new ports on the same sessions. */
   readonly releaseAll: Effect.Effect<void>;
@@ -71,72 +72,50 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
     options: ProjectBindingsOptions,
   ): Effect.fn.Return<ProjectBindings, never, Scope.Scope> {
     const { host, projects } = options;
-    // Registered here, so the window's close releases the bindings after the
-    // surfaces registered later (its IPC listener among them) have stopped.
+    // Window shutdown stops the surfaces registered later before their bindings.
     const bindingsScope = yield* Scope.fork(yield* Scope.Scope);
     const bindings = new Map<string, ProjectBinding>();
-
-    /** Each document/project owns one auxiliary transport and its resources.
-     *  Callbacks capture the project before any asynchronous file or PTY work,
-     *  and a released binding's late callbacks are dropped. */
-    const createProjectWorkspace = (project: DesktopProject, cwd: string) => {
-      let released = false;
-      const post = (message: DesktopWorkspaceReply) =>
-        !released && host.post({ ...message, session: project.key });
-      const terminals = createDesktopPtyHost({
-        cwd,
-        post,
-        onError: host.reportTerminalError,
-      });
-      return {
-        post,
-        terminals,
-        /** Stop posting, then end the terminals. */
-        release: Effect.sync(() => {
-          released = true;
-          terminals.disposeAll();
+    const focused = () => bindings.get(projects.state.active.key)?.focus();
+    yield* Effect.acquireRelease(
+      Effect.sync(() => host.window.on('focus', focused)),
+      () =>
+        Effect.sync(() => {
+          if (!host.window.isDestroyed()) host.window.off('focus', focused);
         }),
-      };
-    };
+    );
 
     const bindProject = Effect.fn('desktop.bindProject')(function* (
       project: DesktopProject,
     ) {
-      const { post, terminals, release } = createProjectWorkspace(
-        project,
-        // A project's terminal opens where its window works.
-        yield* windowWorkingDirectory(project.roots.workspace),
-      );
-      // The window's focus, told to the service as a VS Code window's is:
-      // the project's host calls go to the window the user last worked in.
-      // The window shows one project at a time, so only that project's
-      // binding reports its focus, and a project shown while the window is
-      // focused reports it then.
-      const shown = () =>
-        SubscriptionRef.getUnsafe(projects.state).activeKey === project.key;
-      const gained = Stream.merge(
-        Stream.callback<void>((queue) =>
-          Effect.acquireRelease(
+      // A late terminal callback belongs to the old document, even after
+      // the same folder opens again under this key.
+      const owner = yield* Scope.Scope;
+      const post = (message: DesktopWorkspaceReply) =>
+        owner.state._tag !== 'Closed' &&
+        host.post({ ...message, session: project.key });
+      const terminals = createDesktopPtyHost({
+        cwd: yield* windowWorkingDirectory(project.roots.workspace),
+        post,
+        onError: host.reportTerminalError,
+      });
+      // A reconnect starts a new subscription. Tell it the current focus,
+      // never a focus the project had before the connection was lost.
+      const now = () =>
+        projects.state.active === project && host.window.isFocused();
+      let target: Queue.Enqueue<void> | undefined;
+      const focus = () => {
+        if (target) Queue.offerUnsafe(target, undefined);
+      };
+      const gained = Stream.callback<void>((queue) =>
+        Effect.acquireRelease(
+          Effect.sync(() => {
+            target = queue;
+            if (now()) focus();
+          }),
+          () =>
             Effect.sync(() => {
-              const onFocus = () => {
-                if (shown()) Queue.offerUnsafe(queue, undefined);
-              };
-              host.window.on('focus', onFocus);
-              if (host.window.isFocused()) onFocus();
-              return onFocus;
+              if (target === queue) target = undefined;
             }),
-            (onFocus) =>
-              Effect.sync(() => {
-                if (!host.window.isDestroyed())
-                  host.window.off('focus', onFocus);
-              }),
-          ),
-        ),
-        SubscriptionRef.changes(projects.state).pipe(
-          Stream.map((state) => state.activeKey === project.key),
-          Stream.changes,
-          Stream.filter((isShown) => isShown && host.window.isFocused()),
-          Stream.map(() => undefined),
         ),
       );
       const gui = yield* openGuiWindow({
@@ -154,7 +133,7 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         toolEdits: desktopToolEditApprovalHost(
           host.toolEditPreviewIn(project.roots),
         ),
-        focus: { now: () => shown() && host.window.isFocused(), gained },
+        focus: { now, gained },
         draftRequests: options.draftRequests,
         host: createDesktopHostRequests({
           window: host,
@@ -186,8 +165,16 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         }),
         (attached) => attached.close,
       ).pipe(Effect.orDie);
-      yield* Effect.addFinalizer(() => release);
-      return { bridge, port, terminals, runSetup: gui.runSetup };
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => terminals.disposeAll()),
+      );
+      return {
+        bridge,
+        port,
+        terminals,
+        runSetup: gui.runSetup,
+        focus,
+      };
     });
 
     const bind = Effect.fn('bind')(function* (project: DesktopProject) {
@@ -196,36 +183,29 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         Scope.provide(scope),
         Effect.onError(() => Scope.close(scope, Exit.void)),
       );
-      return { ...binding, scope };
+      bindings.set(project.key, { ...binding, scope });
     });
-    const release = (binding: ProjectBinding) =>
-      Scope.close(binding.scope, Exit.void);
-
+    const release = Effect.fnUntraced(function* (project: DesktopProject) {
+      const binding = bindings.get(project.key);
+      if (!binding) return;
+      bindings.delete(project.key);
+      yield* Scope.close(binding.scope, Exit.void);
+    });
     const releaseAll = Effect.suspend(() => {
       const open = [...bindings.values()];
       bindings.clear();
-      return Effect.forEach(open, release, { discard: true });
+      return Effect.forEach(
+        open,
+        (binding) => Scope.close(binding.scope, Exit.void),
+        { discard: true },
+      );
     });
     yield* Effect.addFinalizer(() => releaseAll);
 
     return {
       get: (key) => bindings.get(key),
-      sync: Effect.gen(function* () {
-        const open = new Map(
-          [projects.fallback(), ...projects.list()].map(
-            (project) => [project.key, project] as const,
-          ),
-        );
-        for (const [key, binding] of bindings) {
-          if (open.has(key)) continue;
-          bindings.delete(key);
-          yield* release(binding);
-        }
-        for (const [key, project] of open) {
-          if (bindings.has(key)) continue;
-          bindings.set(key, yield* bind(project));
-        }
-      }),
+      bind,
+      release,
       releaseAll,
       workspaceRoute: parsedRoute(
         DesktopWorkspaceInboundMessageSchema,

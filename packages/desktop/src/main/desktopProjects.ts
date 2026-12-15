@@ -14,7 +14,6 @@ import {
   Result,
   Scope,
   Semaphore,
-  SubscriptionRef,
   type Path,
 } from 'effect';
 
@@ -26,6 +25,7 @@ import {
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import {
   AppState,
+  GlobalValues,
   StateStores,
   withPerKeyLane,
   type PerKeyLane,
@@ -41,7 +41,7 @@ import {
   openProjectSession,
 } from '@texra/controllers/session/openProjectSession';
 import type { GuiSession } from '@texra/controllers/session/openGuiWindow';
-import { DesktopProjectRecords } from './desktopProjectRecords.js';
+import { openDesktopProjectRecords } from './desktopProjectRecords.js';
 import { noticeIn } from './desktopDialogs.js';
 import type { ConfigStore } from '@texra-ai/worldline/node';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
@@ -67,13 +67,12 @@ interface DesktopProjectFacts {
 export type DesktopProject = DesktopProjectFacts & GuiSession;
 
 /** What the window shows and offers, as one value its surfaces follow. */
-export interface DesktopProjectsState {
+interface DesktopProjectsState {
   /** Open projects in the order they were opened; the no-workspace session
    *  is not one. */
-  readonly projects: readonly DesktopProject[];
-  /** The session key of the project the window shows: an open project's,
-   *  or the no-workspace session's. */
-  readonly activeKey: string;
+  readonly open: readonly DesktopProject[];
+  /** The open project or no-workspace session the window shows. */
+  readonly active: DesktopProject;
   /** Closed projects File > Open Recent offers, the most recently closed
    *  first. */
   readonly recent: readonly string[];
@@ -92,7 +91,19 @@ interface DesktopProjectRegistryOptions {
   /** The app's one attempt to reach the background service: a folder's
    *  runs run there when it succeeded, and here, with the banner saying
    *  why, when it failed. */
-  readonly service: Result.Result<ServiceLink, Error>;
+  readonly service: Effect.Effect<Result.Result<ServiceLink, Error>>;
+}
+
+/** Each window binding and each process notification follows one project
+ * from open to close. Both must release it before the next session can take
+ * its storage key. Only the initial display binds all projects. */
+interface ProjectObserver {
+  bind(project: DesktopProject): Effect.Effect<void>;
+  release(project: DesktopProject): Effect.Effect<void>;
+  show(
+    current: DesktopProjectsState,
+    previous?: DesktopProjectsState,
+  ): Effect.Effect<void>;
 }
 
 export interface DesktopProjectRegistry {
@@ -110,15 +121,13 @@ export interface DesktopProjectRegistry {
     Error,
     FileSystem.FileSystem | Path.Path | ChildProcessSpawner
   >;
-  /** The open projects, the shown one and the recent list; every surface
-   *  that follows a project switch reads its `changes`. */
-  readonly state: SubscriptionRef.SubscriptionRef<DesktopProjectsState>;
-  /** Open projects in the order they were opened; the no-workspace session is not one. */
-  list(): readonly DesktopProject[];
-  /** The project the window shows: the active folder, else the no-workspace session. */
-  active(): DesktopProject;
-  /** The no-workspace session's project; open for the process lifetime, never in `list()`. */
-  fallback(): DesktopProject;
+  readonly state: DesktopProjectsState;
+  /** The no-workspace session, open for the process lifetime. */
+  readonly fallback: DesktopProject;
+  /** Follow each open and close in order, for the caller's scope. */
+  observe(observer: ProjectObserver): Effect.Effect<void, never, Scope.Scope>;
+  /** A document reload replaces every binding at a fixed selection. */
+  readonly withSelection: Semaphore.Semaphore['withPermit'];
   /** Make an open project the one the window shows, and remember it as such. */
   activate(root: string | undefined): Effect.Effect<void, Error>;
   /**
@@ -183,45 +192,21 @@ const partitionFolders = Effect.fn('desktopProjects.partitionFolders')(
 );
 
 /**
- * The folders to reopen at launch (`roots`, the one to show last): the
- * remembered list, deduplicated by canonical root, with entries that are no
- * longer a folder dropped and forgotten (`missing`; a remembered path that a
- * regular file has since replaced is not a project either). One that cannot
- * be read at all (`unreadable`: permissions, a dead mount) is not opened but
- * stays remembered, since nothing says it is gone. The recent list
- * is pruned the same way, silently: nothing asked for those. Both lists are
- * written back whenever that changed them.
+ * Open the sessions remembered by the desktop and the no-workspace session.
+ * A missing folder leaves the profile. A folder we could not read or open
+ * stays in it so a later launch can try again.
  */
-export const readRememberedDesktopProjects = Effect.fn(
-  'desktopProjects.readRemembered',
-)(function* () {
-  const records = yield* DesktopProjectRecords;
-  // The two lists are independent, so they are read and checked at once.
+export const openDesktopProjectRegistry = Effect.fn(
+  'openDesktopProjectRegistry',
+)(function* (options: DesktopProjectRegistryOptions) {
+  // Check both lists while the process reaches the background service.
+  const records = openDesktopProjectRecords(yield* GlobalValues);
+  const stored = yield* records.read;
   const [remembered, recent] = yield* Effect.all(
-    [
-      Effect.flatMap(records.read, partitionFolders),
-      Effect.flatMap(records.readRecent, partitionFolders),
-    ],
+    [partitionFolders(stored.remembered), partitionFolders(stored.recent)],
     { concurrency: 'unbounded' },
   );
-  yield* records.replace(remembered.kept);
-  yield* records.replaceRecent(Arr.difference(recent.kept, remembered.kept));
-  return remembered;
-});
-
-/**
- * Build the registry with its no-workspace session open, so a window always
- * has a session to show even before the first folder opens.
- */
-export const openDesktopProjectRegistry: (
-  options: DesktopProjectRegistryOptions,
-) => Effect.Effect<
-  DesktopProjectRegistry,
-  Error,
-  DesktopProjectRecords | StateStores | AppState | Sessions | HostWindows
-> = Effect.fn('openDesktopProjectRegistry')(function* (
-  options: DesktopProjectRegistryOptions,
-) {
+  const service = yield* options.service;
   // The process's sessions and windows, which every project opens with.
   const sessions = yield* Sessions;
   const hosts = yield* HostWindows;
@@ -232,11 +217,7 @@ export const openDesktopProjectRegistry: (
     join(options.dataRoot, 'Personal'),
   );
   /** One session over `roots`, released by closing `scope`. */
-  const openProject = (
-    roots: WorkspaceRoots,
-    scope: Scope.Closeable,
-    service: Result.Result<ServiceLink, Error>,
-  ) =>
+  const openProject = (roots: WorkspaceRoots, scope: Scope.Closeable) =>
     openProjectSession(roots, service, warn).pipe(
       Effect.map((opened): DesktopProject => ({
         key: roots.storage,
@@ -256,7 +237,6 @@ export const openDesktopProjectRegistry: (
       Effect.provideService(Sessions, sessions),
       Effect.provideService(HostWindows, hosts),
     );
-  const records = yield* DesktopProjectRecords;
   // Every project's roots share the process's state stores.
   const stateStores = yield* StateStores;
   const appState = yield* AppState;
@@ -265,82 +245,131 @@ export const openDesktopProjectRegistry: (
   const lanes = new Map<string, PerKeyLane>();
   const selectionLane = yield* Semaphore.make(1);
   const fallback = yield* Effect.uninterruptible(
-    openProject(
-      options.processRoots,
-      options.processScope,
-      options.service,
-    ).pipe(
+    openProject(options.processRoots, options.processScope).pipe(
       Scope.provide(options.processScope),
       Effect.onError(() => Scope.close(options.processScope, Exit.void)),
     ),
   );
-  const state = yield* SubscriptionRef.make<DesktopProjectsState>({
-    projects: [],
-    activeKey: fallback.key,
-    recent: yield* records.readRecent,
+  const openFolder = Effect.fn('desktop.openFolder')(function* (root: string) {
+    // The process owns the session even if startup stops before it has
+    // handed the registry to the window. Closing a folder releases it early.
+    const scope = yield* Scope.fork(options.processScope);
+    return yield* Effect.gen(function* () {
+      const roots = yield* openProjectRoots(
+        options.dataRoot,
+        root,
+        options.globalConfigStore,
+        Result.getOrUndefined(service),
+        warn,
+      ).pipe(
+        Effect.provideService(StateStores, stateStores),
+        Effect.provideService(AppState, appState),
+      );
+      return yield* Effect.uninterruptible(openProject(roots, scope));
+    }).pipe(
+      Scope.provide(scope),
+      Effect.onError(() => Scope.close(scope, Exit.void)),
+    );
   });
-  const current = () => SubscriptionRef.getUnsafe(state);
+  const unopenedProjects = [
+    ...remembered.missing.map(
+      (root) => `${root} — folder not found (removed from list)`,
+    ),
+    ...remembered.unreadable.map(
+      ({ root, reason }) => `${root} — could not read: ${reason}`,
+    ),
+  ];
+  const reopened: DesktopProject[] = [];
+  for (const root of remembered.roots) {
+    const result = yield* Effect.result(openFolder(root));
+    if (Result.isSuccess(result)) reopened.push(result.success);
+    else unopenedProjects.push(`${root}: ${toErrorMessage(result.failure)}`);
+  }
+  const active = reopened.at(-1) ?? fallback;
+  const restored = yield* records.restore(
+    stored,
+    {
+      remembered: remembered.kept,
+      recent: Arr.difference(recent.kept, remembered.kept),
+    },
+    active.roots.workspace,
+  );
+  let state: DesktopProjectsState = {
+    open: reopened,
+    active,
+    recent: restored.recent,
+  };
+  const observers = new Set<ProjectObserver>();
   const byRoot = (root: string) =>
-    current().projects.find((project) => project.roots.workspace === root);
-  const active = (): DesktopProject =>
-    current().projects.find((project) => project.key === current().activeKey) ??
-    fallback;
+    state.open.find((project) => project.roots.workspace === root);
+
+  // The selection lane owns the state and the lifetimes it changes. A
+  // second reader of "what's open now" could miss a close followed by an
+  // open of the same folder while it was binding a different one.
+  const publish = Effect.fnUntraced(function* (
+    next: DesktopProjectsState,
+    change?: { opened: DesktopProject } | { closed: DesktopProject },
+  ) {
+    const previous = state;
+    state = next;
+    for (const observer of observers) {
+      if (change) {
+        if ('opened' in change) yield* observer.bind(change.opened);
+        else yield* observer.release(change.closed);
+      }
+      yield* observer.show(next, previous);
+    }
+  }, Effect.uninterruptible);
   const activate = Effect.fn('activate')(function* (root: string | undefined) {
-    const next = root === undefined ? undefined : byRoot(root);
-    const folder = next?.roots.workspace;
-    if (folder !== undefined) yield* records.activate(folder);
-    const activeKey = (next ?? fallback).key;
-    if (activeKey === current().activeKey) return;
-    yield* SubscriptionRef.update(state, (s) => ({ ...s, activeKey }));
+    const active = (root === undefined ? undefined : byRoot(root)) ?? fallback;
+    if (active.roots.workspace !== undefined)
+      yield* records.activate(active.roots.workspace);
+    if (active !== state.active) yield* publish({ ...state, active });
   }, selectionLane.withPermit);
-  return {
-    state,
+  const registry: DesktopProjectRegistry = {
+    get state() {
+      return state;
+    },
+    fallback,
     coordinatorRoot,
+    withSelection: selectionLane.withPermit,
+    observe: (observer) =>
+      Effect.acquireRelease(
+        selectionLane.withPermit(
+          Effect.gen(function* () {
+            yield* observer.bind(fallback);
+            for (const project of state.open) yield* observer.bind(project);
+            yield* observer.show(state);
+            observers.add(observer);
+          }),
+        ),
+        () =>
+          selectionLane.withPermit(
+            Effect.sync(() => observers.delete(observer)),
+          ),
+        { interruptible: true },
+      ),
     open(rootInput) {
       const root = canonicalizeWorkspaceRoot(rootInput);
-      return Effect.gen(function* () {
-        const existing = byRoot(root);
-        if (existing) return existing;
-        const projectScope = yield* Scope.make();
-        return yield* Effect.gen(function* () {
-          const roots = yield* openProjectRoots(
-            options.dataRoot,
-            root,
-            options.globalConfigStore,
-            Result.getOrUndefined(options.service),
-            warn,
-          ).pipe(
-            Effect.provideService(StateStores, stateStores),
-            Effect.provideService(AppState, appState),
-          );
-          // Acquire the session, remember it for the next launch and
-          // install its registry owner before interruption can leave this
-          // operation; a failed write closes the session again.
-          return yield* Effect.uninterruptible(
-            openProject(roots, projectScope, options.service).pipe(
-              Effect.tap(
-                Effect.fnUntraced(function* (project) {
-                  const { recent } = yield* records.remember(root);
-                  yield* SubscriptionRef.update(state, (s) => ({
-                    ...s,
-                    projects: [...s.projects, project],
-                    recent,
-                  }));
-                }, selectionLane.withPermit),
+      return Effect.uninterruptibleMask((restore) =>
+        Effect.gen(function* () {
+          const existing = byRoot(root);
+          if (existing) return existing;
+          const project = yield* restore(openFolder(root));
+          yield* records.remember(root).pipe(
+            Effect.onError(() => project.dispose()),
+            Effect.flatMap(({ recent }) =>
+              publish(
+                { ...state, open: [...state.open, project], recent },
+                { opened: project },
               ),
             ),
+            selectionLane.withPermit,
           );
-        }).pipe(
-          Scope.provide(projectScope),
-          Effect.onError(() =>
-            byRoot(root) ? Effect.void : Scope.close(projectScope, Exit.void),
-          ),
-        );
-      }).pipe(withPerKeyLane(lanes, root));
+          return project;
+        }),
+      ).pipe(withPerKeyLane(lanes, root));
     },
-    list: () => current().projects,
-    active,
-    fallback: () => fallback,
     activate,
     close(root) {
       return Effect.gen(function* () {
@@ -351,43 +380,36 @@ export const openDesktopProjectRegistry: (
         // runs.
         yield* Effect.uninterruptible(
           Effect.gen(function* () {
-            const wasActive = active() === project;
-            const remembered = yield* records.read;
-            const next =
-              remembered.findLast(
-                (candidate) => candidate !== root && byRoot(candidate),
-              ) ??
-              current().projects.findLast(
-                (candidate) => candidate.roots.workspace !== root,
-              )?.roots.workspace;
-            const { recent } = yield* records.forget(
-              root,
-              wasActive ? next : undefined,
+            const open = state.open.filter(
+              (candidate) => candidate !== project,
             );
-            yield* SubscriptionRef.update(state, (s) => ({
-              projects: s.projects.filter((candidate) => candidate !== project),
-              activeKey: wasActive
-                ? ((next === undefined ? undefined : byRoot(next)) ?? fallback)
-                    .key
-                : s.activeKey,
-              recent,
-            }));
-            yield* project.dispose();
+            const wasActive = state.active === project;
+            const { recent, remembered } = yield* records.forget(
+              root,
+              wasActive
+                ? open.flatMap(({ roots }) => roots.workspace ?? [])
+                : [],
+            );
+            const active = wasActive
+              ? (open.find((p) => p.roots.workspace === remembered.at(-1)) ??
+                fallback)
+              : state.active;
+            yield* publish({ open, active, recent }, { closed: project }).pipe(
+              Effect.ensuring(project.dispose()),
+            );
           }).pipe(selectionLane.withPermit),
         );
       }).pipe(withPerKeyLane(lanes, root));
     },
     clearRecent: () =>
-      records.replaceRecent([]).pipe(
-        Effect.flatMap(({ recent }) =>
-          SubscriptionRef.update(state, (s) => ({ ...s, recent })),
-        ),
+      records.clearRecent.pipe(
+        Effect.flatMap(({ recent }) => publish({ ...state, recent })),
         selectionLane.withPermit,
       ),
     dispose: () =>
       Effect.suspend(() =>
-        current()
-          .projects.toReversed()
+        state.open
+          .toReversed()
           .reduce(
             (cleanup, project) =>
               cleanup.pipe(Effect.ensuring(project.dispose())),
@@ -396,12 +418,11 @@ export const openDesktopProjectRegistry: (
       ).pipe(
         Effect.ensuring(fallback.dispose()),
         Effect.ensuring(
-          SubscriptionRef.update(state, (s) => ({
-            ...s,
-            projects: [],
-            activeKey: fallback.key,
-          })),
+          Effect.sync(() => {
+            state = { ...state, open: [], active: fallback };
+          }),
         ),
       ),
-  } satisfies DesktopProjectRegistry;
+  };
+  return { registry, unopenedProjects };
 });

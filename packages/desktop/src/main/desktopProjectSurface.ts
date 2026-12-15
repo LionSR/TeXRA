@@ -18,10 +18,7 @@ import { desktopSpawner } from './desktopWindows.js';
 import type { ProcessRuntime, ProcessServices } from '@texra-ai/worldline/host';
 import type { ProjectBindings } from './desktopProjectBindings.js';
 import type { makeDesktopPrompts } from './desktopPromptController.js';
-import type {
-  DesktopProject,
-  DesktopProjectRegistry,
-} from './desktopProjects.js';
+import type { DesktopProject } from './desktopProjects.js';
 import type { DesktopWindowHost } from './desktopWindowHost.js';
 import type { DesktopPush } from '../shared/desktopOutboundMessages.js';
 
@@ -33,30 +30,24 @@ export interface ProjectSurface {
    * first, so an attach that fails partway leaves settings messages
    * unhandled, not routed to a closed project's IPC.
    */
-  attach(): Effect.Effect<void, never, ProcessServices>;
-  /** Bind again to the same project: a navigation destroyed its
-   *  correlations. */
-  reattach(): Effect.Effect<void, never, ProcessServices>;
+  attach(project: DesktopProject): Effect.Effect<void, never, ProcessServices>;
 }
 
 export const openProjectSurface = Effect.fn('desktop.openProjectSurface')(
   function* (options: {
     readonly host: DesktopWindowHost;
     readonly runtime: ProcessRuntime;
-    readonly projects: DesktopProjectRegistry;
     readonly bindings: ProjectBindings;
     readonly promptController: Effect.Success<
       ReturnType<typeof makeDesktopPrompts>
     >;
   }): Effect.fn.Return<ProjectSurface, never, Scope.Scope> {
-    const { host, runtime, projects, bindings } = options;
+    const { host, runtime, bindings } = options;
     const windowScope = yield* Scope.Scope;
-    let attached: DesktopProject | undefined;
     let surfaceScope: Scope.Closeable | undefined;
     let settings: DesktopSettingsIpc | undefined;
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
-        attached = undefined;
         settings = undefined;
       }),
     );
@@ -107,11 +98,10 @@ export const openProjectSurface = Effect.fn('desktop.openProjectSurface')(
       };
     };
 
-    const attach = Effect.fn('desktop.attachProject')(function* () {
-      const project = projects.active();
-      if (project === attached) return;
+    const attach = Effect.fn('desktop.attachProject')(function* (
+      project: DesktopProject,
+    ) {
       const previous = surfaceScope;
-      attached = project;
       const owner = yield* Scope.fork(windowScope);
       surfaceScope = owner;
       settings = undefined;
@@ -134,14 +124,6 @@ export const openProjectSurface = Effect.fn('desktop.openProjectSurface')(
       );
     });
 
-    return {
-      settings: () => settings,
-      attach,
-      reattach: () =>
-        Effect.suspend(() => {
-          attached = undefined;
-          return attach();
-        }),
-    };
+    return { settings: () => settings, attach };
   },
 );
