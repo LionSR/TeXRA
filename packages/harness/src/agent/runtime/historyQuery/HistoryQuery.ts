@@ -27,6 +27,7 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { withLogChannel } from '@logger/effectLog';
 import {
   readsSkipped,
+  deliveredResults,
   type CommitOrdinal,
   type DispatchFacts,
   type FinishedToolResult,
@@ -42,7 +43,6 @@ import {
   SessionViewAccess,
   unusableRows,
 } from '@shared/session/runHistory';
-import { deliveredResults } from '@shared/transcript/scriptCall';
 import { type SessionView } from '@shared/session/sessionView';
 
 import {
@@ -175,8 +175,8 @@ function modelWrites(
     // The messages a run appends end no request and issue no call; a
     // delivery ends the calls whose result it alone holds.
     case 'append':
-      return deliveredResults(p).flatMap(({ logId, result, skipped }) =>
-        toolEnd(calls.byCard.get(logId), at, result, skipped),
+      return deliveredResults(p).flatMap(({ logId, result }) =>
+        toolEnd(calls.byCard.get(logId), at, result, false),
       );
   }
 }

@@ -1,9 +1,5 @@
-import { Number as Num, Record as EffectRecord, Result, Schema } from 'effect';
-import {
-  type FinishedToolResult,
-  type ScriptTally,
-  type StoredMessage,
-} from '@shared/schemas';
+import { Number as Num, Record as EffectRecord } from 'effect';
+import { type ScriptTally } from '@shared/schemas';
 import { formatClippedList, joinFacts } from '@utils/text/stringUtils';
 
 const CALL_FILE_PREVIEW_LIMIT = 3;
@@ -55,68 +51,3 @@ export function formatScriptTally(tally: ScriptTally): string {
 /** The line a finished script's output puts before the value it returned.
  *  The script tool writes it and the script card's sections read past it. */
 export const SCRIPT_RETURNED_HEADING = 'The script returned:';
-
-const decodeJson = Schema.decodeUnknownResult(
-  Schema.fromJsonString(Schema.Json),
-);
-
-/** The value a script's output says it returned: the indented JSON the
- *  script tool writes after {@link SCRIPT_RETURNED_HEADING}, which no blank
- *  line interrupts, before its log. None when the output holds none (a
- *  failure, a value that is not JSON, an output cut to its size cap). */
-function returnedValue(output: string): Schema.Json | undefined {
-  const at = output.indexOf(`${SCRIPT_RETURNED_HEADING}\n`);
-  if (at === -1) return undefined;
-  const [json = ''] = output
-    .slice(at + SCRIPT_RETURNED_HEADING.length + 1)
-    .split('\n\n', 1);
-  const value = decodeJson(json);
-  return Result.isSuccess(value) ? value.success : undefined;
-}
-
-/**
- * The results a delivering `append` alone holds (`closes`, a model's
- * `script` calls'), each with the card it closes: what the model was given,
- * its first part's text, as the call's output and the value it says the
- * script returned, or, for a failed call, as its error.
- */
-export const deliveredResults = ({
-  closes = [],
-  messages: [group],
-}: {
-  readonly closes?: readonly {
-    readonly callOrdinal: number;
-    readonly logId: string;
-    readonly skipped?: true;
-  }[];
-  readonly messages: readonly StoredMessage[];
-}): readonly {
-  readonly callOrdinal: number;
-  readonly logId: string;
-  readonly skipped: boolean;
-  readonly result: FinishedToolResult;
-}[] => {
-  const results = group?.role === 'tool' ? group.results : [];
-  return closes.flatMap(({ callOrdinal, logId, skipped = false }) => {
-    const delivered = results.find((r) => r.callOrdinal === callOrdinal);
-    if (delivered === undefined) return [];
-    const [first] = delivered.content;
-    const text = first?.kind === 'text' ? first.text : '';
-    const value = returnedValue(text);
-    return [
-      {
-        callOrdinal,
-        logId,
-        skipped,
-        result:
-          delivered.status === 'error'
-            ? { status: 'error', error: text }
-            : {
-                status: 'executed',
-                output: text,
-                ...(value !== undefined && { value }),
-              },
-      },
-    ];
-  });
-};

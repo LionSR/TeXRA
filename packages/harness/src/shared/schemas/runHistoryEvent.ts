@@ -24,10 +24,12 @@ import {
   StoredOperationSchema,
   StoredOriginSchema,
   StoredTurnSchema,
+  type StoredMessage,
 } from './storedTurn';
 import {
   FinishedAttachmentSchema,
   FinishedToolResultSchema,
+  type FinishedToolResult,
 } from './toolResult';
 import { NonNegativeIntSchema, PositiveIntSchema } from './nonNegativeInt';
 
@@ -186,9 +188,6 @@ export const ModelMessagePayloadSchema = Schema.Union([
         Schema.Struct({
           callOrdinal: NonNegativeIntSchema,
           logId: Schema.NonEmptyString,
-          /** The call ended without its body running, as a skipped
-           *  `tool.result` says (`ToolResultPayloadSchema.skipped`). */
-          skipped: Schema.optional(Schema.Literal(true)),
         }),
       ),
     ),
@@ -242,6 +241,42 @@ export const responseCalls = ({
       ...stamped,
     }),
   );
+
+/** The results a delivering `append` alone holds (`closes`), each with the
+ *  card it closes: what the model was given, its first part's text, as the
+ *  call's output or, for a failed call, its error. */
+export const deliveredResults = ({
+  closes = [],
+  messages: [group],
+}: {
+  readonly closes?: readonly {
+    readonly callOrdinal: number;
+    readonly logId: string;
+  }[];
+  readonly messages: readonly StoredMessage[];
+}): readonly {
+  readonly callOrdinal: number;
+  readonly logId: string;
+  readonly result: FinishedToolResult;
+}[] => {
+  const results = group?.role === 'tool' ? group.results : [];
+  return closes.flatMap(({ callOrdinal, logId }) => {
+    const delivered = results.find((r) => r.callOrdinal === callOrdinal);
+    if (delivered === undefined) return [];
+    const [first] = delivered.content;
+    const text = first?.kind === 'text' ? first.text : '';
+    return [
+      {
+        callOrdinal,
+        logId,
+        result:
+          delivered.status === 'error'
+            ? { status: 'error', error: text }
+            : { status: 'executed', output: text },
+      },
+    ];
+  });
+};
 
 /* ----------------------------------------------------------- context.edit */
 
