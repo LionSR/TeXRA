@@ -20,7 +20,7 @@ import { customElement, property } from 'lit/decorators.js';
 import WaSwitch from '@awesome.me/webawesome/dist/components/switch/switch.js';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
-import { postToHost } from '@ui/settings/messageDispatcher';
+import { openExternalUrl, postToHost } from '@ui/settings/messageDispatcher';
 import type { PluginActionMessage } from '@texra/shared/settingsView/pluginMessages';
 import type {
   PluginRow,
@@ -227,11 +227,7 @@ export class PluginCard extends TexraElement {
           icon: ACTION_ICON.openExternal,
           text: PLUGINS_PAGE.openInstallPage,
           kind: auxiliaryKind,
-          onClick: () =>
-            postToHost({
-              command: SETTINGS_VIEW_COMMANDS.OPEN_EXTERNAL_URL,
-              url: action.url,
-            }),
+          onClick: () => openExternalUrl(action.url),
         });
     }
   }
