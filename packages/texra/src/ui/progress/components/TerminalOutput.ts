@@ -6,6 +6,8 @@ import { createRef, ref } from 'lit/directives/ref.js';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 
+// Local imports - transcript and theme
+import type { TranscriptRow } from '@texra-ai/worldline/transcript';
 import { onWaColorSchemeChange } from '@ui/wa/waColorScheme';
 import { resolveXtermTheme, xtermStyles } from '@ui/wa/xtermTheme';
 
@@ -25,6 +27,17 @@ const TERMINAL_REFIT_EVENTS = ['wa-show', 'wa-after-show'] as const;
 
 /** Ancestor selector for the `<wa-details>` disclosure container. */
 const DETAILS_ANCESTOR_SELECTOR = 'wa-details';
+
+type TerminalText = string | readonly TranscriptRow[];
+
+function terminalText(source: TerminalText): string {
+  if (typeof source === 'string') return source;
+  let text = '';
+  for (const row of source) {
+    if (row.kind === 'log') text += row.text.full;
+  }
+  return text;
+}
 
 /**
  * Read-only terminal renderer for shell output.
@@ -59,7 +72,7 @@ class TerminalOutput extends LitElement {
     `,
   ];
 
-  @property({ type: String }) text = '';
+  @property({ attribute: false }) text: TerminalText = '';
 
   /**
    * Fill the host box instead of sizing rows to the content.
@@ -82,7 +95,7 @@ class TerminalOutput extends LitElement {
     /** A write xterm has not yet reported done. */
     flushing: boolean;
     /** The text the buffer shows, and the rows it takes. */
-    renderedText: string;
+    renderedText: TerminalText;
     renderedRows: number;
   } | null = null;
   /** Theme tokens this terminal already reported missing. */
@@ -205,8 +218,22 @@ class TerminalOutput extends LitElement {
 
     const buffer = terminal.buffer.active;
     const distanceFromBottom = buffer.baseY - buffer.viewportY;
-    const append = text.startsWith(xterm.renderedText);
-    const chunk = append ? text.slice(xterm.renderedText.length) : text;
+    // A process appends immutable log rows. The last row we wrote marks
+    // where to continue, even across hidden or skipped updates. On replay
+    // compare the text, as for a tool card, to avoid repeating escapes.
+    const previous = xterm.renderedText;
+    const continued =
+      typeof text !== 'string' &&
+      typeof previous !== 'string' &&
+      previous.at(-1) === text[previous.length - 1];
+    const before = continued ? '' : terminalText(previous);
+    const after = terminalText(continued ? text.slice(previous.length) : text);
+    if (before === after) {
+      xterm.renderedText = text;
+      return;
+    }
+    const append = after.startsWith(before);
+    const chunk = append ? after.slice(before.length) : after;
     let rows = append ? xterm.renderedRows : 1;
     for (let i = chunk.indexOf('\n'); i >= 0; i = chunk.indexOf('\n', i + 1))
       rows += 1;

@@ -6,7 +6,7 @@
 
 import { Number as Num, Predicate, Record as EffectRecord } from 'effect';
 
-import type { FinishedToolResult, ToolCallLog } from '@shared/schemas';
+import type { ToolCallLog } from '@shared/schemas';
 import { stringifyPayload } from '@shared/transcript/transcriptText';
 
 function trimmed(value: string | undefined): string {
@@ -22,27 +22,6 @@ export const TOOL_RESULT_METADATA_FIELDS: ReadonlySet<string> = new Set([
   'diagnostics',
   'userInstruction',
 ]);
-
-/** A stored result's fields as its card reads them: without the `status`
- *  the card states, and without a key left `undefined`. */
-function resultFields(result: FinishedToolResult): Record<string, unknown> {
-  const fields: Readonly<Record<string, unknown>> = result;
-  return EffectRecord.filter(
-    fields,
-    (value, field) => field !== 'status' && value !== undefined,
-  );
-}
-
-/** What a stored result shows as its output: its `output`, else its fields
- *  but the ones shown on their own. */
-function storedOutput(result: FinishedToolResult): unknown {
-  if (result.status === 'executed' && result.output !== undefined)
-    return result.output;
-  return EffectRecord.filter(
-    resultFields(result),
-    (_, field) => !TOOL_RESULT_METADATA_FIELDS.has(field),
-  );
-}
 
 /** A tool's output as text: an empty object shows no output section. */
 function formatOutputText(content: unknown): string {
@@ -81,12 +60,22 @@ export function toolCallOutput(log: ToolCallLog): {
   text: string;
 } {
   const { result } = log;
-  return result === undefined
-    ? { parsed: log.output, text: formatOutputText(log.output) }
-    : {
-        parsed: resultFields(result),
-        text: formatOutputText(storedOutput(result)),
-      };
+  if (result === undefined)
+    return { parsed: log.output, text: formatOutputText(log.output) };
+
+  const fields: Readonly<Record<string, unknown>> = result;
+  const parsed = EffectRecord.filter(
+    fields,
+    (value, field) => field !== 'status' && value !== undefined,
+  );
+  const output =
+    result.status === 'executed' && result.output !== undefined
+      ? result.output
+      : EffectRecord.filter(
+          parsed,
+          (_, field) => !TOOL_RESULT_METADATA_FIELDS.has(field),
+        );
+  return { parsed, text: formatOutputText(output) };
 }
 
 // ============================================================================

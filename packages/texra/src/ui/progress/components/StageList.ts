@@ -428,18 +428,6 @@ class StageList extends LitElement {
     `;
   }
 
-  /** A process stream's output: its plain log rows, in order, as one text. */
-  private renderTerminalOutput(): TemplateResult {
-    return html`<terminal-output
-      fill
-      .text=${guard([this.rows], () =>
-        this.rows
-          .map((row) => (row.kind === 'log' ? row.text.full : ''))
-          .join(''),
-      )}
-    ></terminal-output>`;
-  }
-
   private handleKeyEvent = (event: Event): void => {
     if (!(event instanceof KeyboardEvent)) return;
     delegateKeyActivation(event, `${FILE_LINK}, .latex-ref`, () =>
@@ -497,9 +485,8 @@ class StageList extends LitElement {
       );
     }
 
-    if (this.terminal) {
-      return this.renderTerminalOutput();
-    }
+    if (this.terminal)
+      return html`<terminal-output fill .text=${this.rows}></terminal-output>`;
 
     return this.renderItems(this.layout, undefined);
   }

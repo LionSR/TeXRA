@@ -232,49 +232,28 @@ const TRIVIAL_WRITE_OUTPUT = 'written';
  *  tool that folds stdout into its summary does not push the actual summary
  *  off the row. No length cut — that belongs to the painter. */
 function headerSummaryText(summary: string): string {
-  const oneLine = collapseWhitespace(summary);
-  const marker = oneLine.search(/\s+<(?:stdout|stderr)>/i);
-  return marker >= 0 ? oneLine.slice(0, marker).trim() || oneLine : oneLine;
-}
-
-/**
- * The header preview both hosts show, and the only statement of its
- * precedence: a `bash`-kind call is named by the model's description, else its
- * command (the input preview), else its summary; a `script` by its title, and
- * by nothing when it has none; every other tool reports its own summary first
- * and falls back to the input preview while it is still in flight. An
- * `executions` call names its child runs by label: the session view passes
- * its runs as `runLabels`, so the label lands in the row once, for every host.
- */
-function toolHeaderPreview(
-  toolName: string,
-  input: unknown,
-  headerSummary: string,
-  ctx: ToolRowModelContext,
-): string {
-  const labeled =
-    normalizeToolName(toolName) === EXECUTIONS_TOOL_NAME && ctx.runLabels
-      ? executionsSubagentSummary(input, ctx.runLabels)
-      : undefined;
-  const inputPreview =
-    labeled ?? collapseWhitespace(deriveToolInputPreview(toolName, input));
-  const summary = headerSummaryText(headerSummary);
-  const kind = toolDisplayKind(toolName);
-  // A script is named by its title (the input preview) in every state.
-  if (kind === 'script') return inputPreview;
-  if (kind !== 'bash') return summary || inputPreview;
-  // The model's description names a command; the command itself stays in the
-  // row's code section.
-  const description =
-    Predicate.isObject(input) && typeof input.description === 'string'
-      ? collapseWhitespace(input.description)
-      : '';
-  return description || inputPreview || summary;
+  const marker = summary.search(/\s<(?:stdout|stderr)>/i);
+  return collapseWhitespace(marker < 0 ? summary : summary.slice(0, marker));
 }
 
 // ---------------------------------------------------------------------------
 // Output suppression — the one ruleset
 // ---------------------------------------------------------------------------
+
+/** Compare nonempty words as collapseWhitespace does, stopping at the first
+ *  difference so a short preview need not scan a growing output on each chunk. */
+function sameWords(output: string, preview: string): boolean {
+  if (!preview) return false;
+  if (output === preview) return /\S/.test(output);
+  let rest = output.trimStart();
+  if (!rest) return false;
+  for (const [word] of preview.matchAll(/\S+/g)) {
+    if (!rest.startsWith(word) || /\S/.test(rest.charAt(word.length)))
+      return false;
+    rest = rest.slice(word.length).trimStart();
+  }
+  return !rest;
+}
 
 /**
  * Tool output is SHOWN, unless there is none (`empty`). It is kept out of
@@ -306,13 +285,8 @@ function rowOutput(
   const text = transcriptText(outputText);
   const withheld: ToolRowOutput = { kind: 'withheld', text };
   const repeated: ToolRowOutput = { kind: 'repeated' };
-  const collapsed = collapseWhitespace(outputText);
-  if (collapsed && collapsed === collapseWhitespace(headerPreview)) {
-    return withheld;
-  }
-  if (collapsed && collapsed === collapseWhitespace(errorText)) {
-    return repeated;
-  }
+  if (sameWords(outputText, headerPreview)) return withheld;
+  if (sameWords(outputText, errorText)) return repeated;
   if (sections === 'rendered-by-sections') return repeated;
   if (sections === 'replaced-by-diff' || sections === 'read-link')
     return withheld;
@@ -367,12 +341,27 @@ export function toolRowModel(
   const toolName = log.toolName.trim();
   const texts = toolCallTexts(log);
   const output = toolCallOutput(log);
-  const headerPreview = toolHeaderPreview(
-    toolName,
-    input,
-    texts.headerSummary,
-    ctx,
-  );
+  const kind = toolDisplayKind(toolName);
+  const labeled =
+    normalizeToolName(toolName) === EXECUTIONS_TOOL_NAME && ctx.runLabels
+      ? executionsSubagentSummary(input, ctx.runLabels)
+      : undefined;
+  const inputPreview =
+    labeled ?? collapseWhitespace(deriveToolInputPreview(toolName, input));
+  // A script is named only by its title. A shell command takes precedence
+  // over the summary, even when a description replaces it in the header:
+  // output that repeats the description is still a result.
+  const echoPreview =
+    kind === 'script' || (kind === 'bash' && inputPreview)
+      ? inputPreview
+      : headerSummaryText(texts.headerSummary) || inputPreview;
+  const description =
+    kind === 'bash' &&
+    Predicate.isObject(input) &&
+    typeof input.description === 'string'
+      ? collapseWhitespace(input.description)
+      : '';
+
   // A card the tool stated is painted as given, its file lists with the
   // line changes the call's output edits report; any other call's sections
   // are derived from its name and input.
@@ -402,14 +391,6 @@ export function toolRowModel(
         failed: log.status === TOOL_CALL_STATUS.FAILED,
       });
 
-  // A bash call's output is its result even when it echoes the description,
-  // so the duplicate check compares against the command, as before
-  // descriptions named the row.
-  const echoPreview =
-    toolDisplayKind(toolName) === 'bash'
-      ? collapseWhitespace(deriveToolInputPreview(toolName, input)) ||
-        headerSummaryText(texts.headerSummary)
-      : headerPreview;
   const shownOutput = rowOutput(
     output.text,
     texts.errorText,
@@ -434,10 +415,9 @@ export function toolRowModel(
       ? toolTimeoutMs(toolName, input)
       : undefined;
 
-  const kind = toolDisplayKind(toolName);
   return {
     headerLabel: card?.title ?? displayToolName(toolName),
-    headerPreview,
+    headerPreview: description || echoPreview,
     ...(kind ? { kind } : {}),
     isEdit: sections.some((section) => section.kind === 'diff'),
     sections,
