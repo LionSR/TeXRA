@@ -14,7 +14,7 @@ export const GoalBudgetUsdSchema = Schema.Finite.check(
 export const PlanSchema = Schema.Struct({
   objective: Schema.NonEmptyString.annotate({
     description:
-      'The plan document: what to achieve, the approach, and a verifiable stopping condition',
+      'Describe the objective, the approach and a verifiable stopping condition in plain prose or Markdown. Omit structured steps.',
   }),
 });
 /** A plan: one objective document, what to achieve, the approach and a
