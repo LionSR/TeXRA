@@ -90,6 +90,8 @@ export interface SessionSurfaces {
     root: HTMLElement,
     sessionOf: (event: Event) => string | undefined,
   ): () => void;
+  /** A conversation became visible without a session change. */
+  markSeen(key: string | undefined): void;
   /** Follow each open session and mark the visible run as seen while
    *  the window has focus. A transcript fragment affects only its own
    *  conversation, never the project list. Returns the unsubscribe. */
@@ -123,7 +125,7 @@ export function createSessionSurfaces(options: {
     unsubscribe(): void;
   }
   const held = new Map<string, Held>();
-  let notify: ((entry?: Held, listingChanged?: boolean) => void) | undefined;
+  let notify: ((entry: Held, listingChanged: boolean) => void) | undefined;
 
   function setSurface(entry: Held, next: Surface): void {
     const previous = entry.surface$.get();
@@ -135,7 +137,7 @@ export function createSessionSurfaces(options: {
       shownRun(next) !== shownRun(previous) ||
       next.requestDrafts !== previous.requestDrafts ||
       next.drawerOpen !== previous.drawerOpen ||
-      next.workbench !== previous.workbench
+      next.projectName !== previous.projectName
     )
       options.storage.update(`surface:${entry.key}`, persistSurface(next));
     if (next.runs !== previous.runs) {
@@ -229,7 +231,7 @@ export function createSessionSurfaces(options: {
         const refresh =
           changed ||
           host !== snapshot ||
-          surface.workbench !== next.workbench ||
+          surface.projectName !== next.projectName ||
           !sameTaskList(surface, next);
         listing = view;
         host = snapshot;
@@ -613,6 +615,12 @@ export function createSessionSurfaces(options: {
     }
   });
 
+  function seen(key: string | undefined): void {
+    const entry = key === undefined ? undefined : held.get(key);
+    if (entry && document.hasFocus())
+      act(entry, { kind: 'seen', view: entry.view$.get() });
+  }
+
   return {
     receive: transport.receive,
     sync(active, ...openKeys) {
@@ -630,7 +638,6 @@ export function createSessionSurfaces(options: {
         if (!entry) open(key, active);
         else if (key === active) entry.followSelection();
       }
-      notify?.();
       return keys;
     },
     get: (key) => held.get(key),
@@ -672,17 +679,12 @@ export function createSessionSurfaces(options: {
         root.removeEventListener('composer-submit', onSubmit);
       };
     },
+    markSeen: seen,
     follow(shown, onChange) {
-      const markSeen = () => {
-        const key = shown();
-        const entry = key === undefined ? undefined : held.get(key);
-        if (entry && document.hasFocus()) {
-          act(entry, { kind: 'seen', view: entry.view$.get() });
-        }
-      };
-      notify = (entry, listingChanged = true) => {
+      const markSeen = () => seen(shown());
+      notify = (entry, listingChanged) => {
         if (listingChanged) markSeen();
-        if (entry) onChange(entry, listingChanged);
+        onChange(entry, listingChanged);
       };
       window.addEventListener('focus', markSeen);
       return () => {
