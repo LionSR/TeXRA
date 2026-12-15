@@ -28,7 +28,7 @@ The last selected sub-tab on each page is preserved while Settings remains open.
 - **LaTeX**: **Dependencies**, **Compile & diff**, **Formatting**, and, in VS
   Code, the recommended **VS Code settings**.
 - **General**: **Appearance** (desktop app only), **Approval** (the approval
-  policy, project-folder protection, and the goal spend cap), **Privacy**
+  policy and project-folder protection), **Privacy**
   (telemetry), and **Git** (Git commit attribution).
 
 Commands such as **TeXRA: Model Settings**, **TeXRA: Approval Settings**, or **TeXRA: Git Settings**
@@ -73,7 +73,7 @@ them at the intended project or user scope.
 The approval policy is the main exception to project scope: because
 `.texra/config.json` can come from a cloned repository, TeXRA does not read
 `texra.approvalPolicy` from it. It is stored per project in your user storage,
-and a value in your user file applies to every project. The goal spend cap and
+and a value in your user file applies to every project. The default goal budget and
 user-wide provider switches (such as OpenAI fast mode) are likewise read only
 from your user file. A project file that sets any of these is ignored with a
 warning naming the key.
@@ -147,7 +147,11 @@ Approve a plan with **Run as goal** (press `r` in the terminal) to run it as a b
 
 **Spend cap and duration limits:**
 
-Because a goal running on your API key has no automatic stopping point, it is bounded by a user-wide spend cap (`texra.goal.maxCostUsd`, under **General → Approval** and in `/config`; default `$5`, not read from a project `.texra/config.json`, and `0` disables the cap). It counts every round—including failed rounds, judge runs, and child agents—and is checked after each round, so one long round can overshoot it. When the cap is reached, the goal pauses and reports the reason; increase the cap and rerun the goal to continue. There is no round limit, and each run has a 24-hour wall-clock limit (resuming starts a fresh 24 hours).
+You can request a budget for one goal, for example, “Run this as a goal with a $12 budget.” You can also ask for no spending limit. Check the amount before selecting **Run as goal**. Approving the plan alone does not start a goal.
+
+The default budget is $5. To change it, set `texra.goal.maxCostUsd` in your user configuration to an amount up to $10,000. A value of `0` disables the default limit. A project cannot change this default.
+
+TeXRA checks spending after each round, including failed rounds, judges and child agents. One round can take the total over budget. If the goal pauses for this reason, you can rerun it with a larger budget. There is no round limit. Each run has a 24-hour time limit, which starts again when you resume.
 
 ## File discovery
 

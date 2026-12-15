@@ -1,5 +1,10 @@
 import { Schema } from 'effect';
 
+/** A goal checks this amount between rounds. Zero disables the limit. */
+export const GoalBudgetUsdSchema = Schema.Finite.check(
+  Schema.isBetween({ minimum: 0, maximum: 10_000 }),
+);
+
 /**
  * A plan is a plain objective document: what to achieve, the intended
  * approach, and a verifiable stopping condition. It deliberately has no

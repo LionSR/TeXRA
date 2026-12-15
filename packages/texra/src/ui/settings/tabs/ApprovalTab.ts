@@ -1,24 +1,16 @@
 /**
- * General › Approval: when agents pause for approval before acting, and
- * the goal spend cap. The task-start
- * policy a task begins under; a grant made on a request card lasts for that
- * task only and is not set here.
+ * General › Approval: when agents pause for approval before acting.
+ * A grant made on a request card lasts for that task only.
  */
 
 import { html, css, type TemplateResult } from 'lit';
 import { customElement } from 'lit/decorators.js';
 
-import {
-  GOAL_MAX_COST_SETTING,
-  APPROVAL_POLICY_SETTING,
-} from '@texra-ai/worldline/schemas';
+import { APPROVAL_POLICY_SETTING } from '@texra-ai/worldline/schemas';
 import { renderSettingsSectionHeading } from '@ui/wa/settingsSection';
 import { TexraSignalElement } from '@ui/litBase';
 
-import {
-  renderStateSettingChoiceRow,
-  renderStateSettingNumberRow,
-} from '../components/shared/stateSettingRows';
+import { renderStateSettingChoiceRow } from '../components/shared/stateSettingRows';
 
 @customElement('approval-tab')
 export class ApprovalTab extends TexraSignalElement {
@@ -41,9 +33,6 @@ export class ApprovalTab extends TexraSignalElement {
             description: 'Choose when agents pause for approval before acting.',
           })}
           ${renderStateSettingChoiceRow(APPROVAL_POLICY_SETTING)}
-          ${renderStateSettingNumberRow(GOAL_MAX_COST_SETTING, {
-            step: 0.5,
-          })}
         </div>
       </div>
     `;
