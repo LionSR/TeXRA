@@ -3,8 +3,9 @@
  * one transaction, then publishes the rows it wrote, from memory, to the
  * session's subscribers in commit order. Listing and aggregate reads are
  * finite; a tail reads what it starts behind from the store and follows the
- * publisher's batches after. The text its runs stream between those rows is
- * held here too (`liveText.ts`), written and dropped in the same turns.
+ * publisher's batches after. What a reader is handed beside the rows is
+ * held here too, written in the same turns: the text its runs stream
+ * between those rows (`liveText.ts`) and what this process knows of them.
  */
 // Third-party imports
 import {
@@ -26,6 +27,7 @@ import { writeLogLine } from '@logger/logSink';
 import {
   type CommitOrdinal,
   type DisplayRow,
+  type LocalSnapshot,
   type SessionRow,
 } from '@shared/schemas';
 import {
@@ -91,14 +93,15 @@ export const sessionEventsLayer = Layer.effect(
       yield* PubSub.sliding<Take.Take<CommittedBatch>>(KEPT_BATCHES);
     let head = yield* log.currentCommit;
     let closed = false;
-    // The live text, and the signal of its growth. One slot that replays:
-    // a reader needs to hear that the text changed, not how often, and one
-    // that subscribes after a change still hears of it.
+    // What a reader is handed beside the rows, and the signal that it or
+    // the rows changed. One slot that replays: a reader needs to hear that
+    // something changed, not how often, and one that subscribes later still
+    // hears once, so its first read never waits for the next change.
     let liveText = NO_LIVE_TEXT;
-    const liveTextChanged = yield* PubSub.sliding<void>({
-      capacity: 1,
-      replay: 1,
-    });
+    let local: LocalSnapshot = { runsHere: [], requests: [] };
+    const changes = yield* PubSub.sliding<void>({ capacity: 1, replay: 1 });
+    const changed = () => void PubSub.publishUnsafe(changes, undefined);
+    changed();
     /** What a committed job wrote, published in commit order:
      *  `head` moves first, so a reader that subscribes between the two
      *  steps reads the batch from the store and drops its copy. The live
@@ -112,9 +115,13 @@ export const sessionEventsLayer = Layer.effect(
         head = last.commit;
         const display = log.displayRows(rows);
         liveText = withoutClosedText(liveText, display);
-        return PubSub.publish(committed, [
-          { rows: display, from, through: last.commit },
-        ]);
+        // The signal follows the batch: a reader it wakes finds the batch.
+        return Effect.andThen(
+          PubSub.publish(committed, [
+            { rows: display, from, through: last.commit },
+          ]),
+          Effect.sync(changed),
+        );
       });
     /** One job: its transaction, then the publication of what it wrote, in
      *  one turn. A rolled-back job publishes nothing, and a commit is never
@@ -264,10 +271,15 @@ export const sessionEventsLayer = Layer.effect(
         const next = withStreamEvent(liveText, runId, event);
         if (next === liveText) return;
         liveText = next;
-        PubSub.publishUnsafe(liveTextChanged, undefined);
+        changed();
       },
       liveText: () => liveText,
-      liveTextChanged: Stream.fromPubSub(liveTextChanged),
+      local: () => local,
+      setLocal: (part) => {
+        local = { ...local, ...part };
+        changed();
+      },
+      changed: Stream.fromPubSub(changes),
       removeRun,
       close: Effect.sync(() => {
         closed = true;

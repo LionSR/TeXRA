@@ -18,7 +18,6 @@ import {
   Scope,
   Semaphore,
   Stream,
-  SubscriptionRef,
 } from 'effect';
 import * as path from 'node:path';
 
@@ -71,7 +70,6 @@ import { ToolRegistry } from '@tools/toolTable';
 import { deletionCollector } from './deletionCleanup';
 import { sessionRequests } from './SessionRequests';
 import { makeSessionStore } from './sessionStore';
-import { LocalRuntimeSource } from './sessionInputsLayer';
 import {
   makeSessionViewAccess,
   type SessionViewService,
@@ -117,7 +115,6 @@ export const sessionOwnersLayer = (
   | SessionWorkspace
   | SessionInputs
   | SessionViewService
-  | LocalRuntimeSource
   | TranscriptSubscriptions
   | ToolCatalogOwner
   | RunServices
@@ -179,10 +176,9 @@ export const sessionOwnersLayer = (
       // What this process knows that the rows cannot say, which the view
       // reads: the requests waiting here (the approvals') and the runs held
       // here (the registry's).
-      const local = (yield* LocalRuntimeSource).ref;
-      const approvals = yield* sessionApprovals(local).pipe(
-        Effect.provide(project),
-      );
+      const approvals = yield* sessionApprovals((requests) =>
+        events.setLocal({ requests }),
+      ).pipe(Effect.provide(project));
       const withPolicy = project.pipe(
         Context.add(Inbox, inbox),
         Context.add(Interactions, interactions),
@@ -246,15 +242,7 @@ export const sessionOwnersLayer = (
       >().pipe(Effect.provide(services));
       const runs: SessionRunRegistry = new SessionRunRegistry({
         log,
-        // Set, never updated from a read: each call carries the whole set,
-        // and the fork runs it before this fiber goes on.
-        runsHere: (runIds) =>
-          void fork(
-            SubscriptionRef.update(local, (snapshot) => ({
-              ...snapshot,
-              runsHere: [...runIds],
-            })),
-          ),
+        runsHere: (runIds) => events.setLocal({ runsHere: [...runIds] }),
         inSession: (effect) => Effect.provide(effect, services),
         fork: forkRun,
         background: (effect) => void fork(effect),

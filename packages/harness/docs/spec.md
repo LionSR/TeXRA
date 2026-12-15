@@ -763,7 +763,7 @@ A decision is one of `approve`, `approve_and_goal`, `submit`, `skip`,
   as in Codex and opencode. It is listed in the session view's local
   snapshot beside the runs held there, which crosses to every window
   attached to the service
-  (`controllers/session/sessionInputsLayer.ts#LocalRuntimeSource`), and
+  (`shared/session/sessionEvents.ts#SessionEvents`, its `local`), and
   nothing of it is written: its outcome reaches the model as the asking
   call's result. A grant ("approve all in this task") stays durable as the
   run's `approval.policy` row.

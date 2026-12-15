@@ -1,9 +1,9 @@
 /**
  * The runtime event layer: the publisher, what it publishes as each job
- * commits, the text its runs stream between those commits, and the
+ * commits, what it holds that no row says (the text its runs stream between
+ * those commits, and what this process knows of its runs), and the
  * exhaustive event readers, including the NDJSON projection. Renderers read
- * SessionInputs, which orders the rows against that text and the local
- * level.
+ * SessionInputs, which reads that state before the rows published by then.
  */
 import {
   Context,
@@ -18,6 +18,7 @@ import {
 import type {
   RunId,
   CommitOrdinal,
+  LocalSnapshot,
   SessionRow,
   DisplayRow,
   SessionRowDraft,
@@ -143,10 +144,19 @@ export class SessionEvents extends Context.Service<
      *  that reads it before it takes the published batches is handed a row
      *  committed before a chunk ahead of that chunk. */
     readonly liveText: () => LiveText;
-    /** One value after each {@link streamText} that changed the text, and
-     *  one on subscribe once any has: a signal to read {@link liveText},
-     *  never a count of the changes. */
-    readonly liveTextChanged: Stream.Stream<void>;
+    /** What this process knows that no row says, as of now: the runs a
+     *  launch here holds and the requests their calls wait on a person for.
+     *  Each has one writer, which holds the fact and states it whole. */
+    readonly local: () => LocalSnapshot;
+    /** Replace the parts of {@link local} that `part` names, now. A writer
+     *  that states a fact before it commits the rows the fact is about has
+     *  it read before those rows. */
+    readonly setLocal: (part: Partial<LocalSnapshot>) => void;
+    /** One value after each batch published, each {@link streamText} that
+     *  changed the text and each {@link setLocal}, and one on subscribe: a
+     *  signal to read what the publisher holds and take its batches, never
+     *  a count of the changes. */
+    readonly changed: Stream.Stream<void>;
     /** Remove a run and its dependents: the deletion's transaction is a
      *  job like any other, so what this publisher tracks forgets every run
      *  it names. */

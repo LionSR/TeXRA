@@ -1,24 +1,16 @@
 /**
  * Read durable events before the live text that follows them. The replay
  * reads the store; after it the rows come from the publisher's batches as
- * each job commits. Each step reads the publisher's live text first, then
- * the batches published by then, so a row committed before a chunk (the
- * publisher takes both in its own order) reaches this reader first.
+ * each job commits. Each step reads what the publisher holds beside the
+ * rows (its live text, its local facts) first, then the batches published
+ * by then, so a row committed before a chunk (the publisher takes both in
+ * its own order) reaches this reader first.
  */
 // Node imports
 import { isDeepStrictEqual } from 'node:util';
 
 // Third-party imports
-import {
-  Context,
-  Effect,
-  Exit,
-  Layer,
-  PubSub,
-  Schedule,
-  Stream,
-  SubscriptionRef,
-} from 'effect';
+import { Context, Effect, Exit, Layer, PubSub, Schedule, Stream } from 'effect';
 
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import {
@@ -37,29 +29,6 @@ import {
 } from '@shared/session/sessionEvents';
 import { SessionInputs } from '@shared/session/sessionInputs';
 import { LISTED_KINDS } from './projections';
-
-/**
- * What this process knows that the events cannot say: the runs a launch
- * here holds (`runsHere`, written by the session's run registry) and the
- * requests they wait on a person for (`requests`, written by the session's
- * approvals). A level in a `SubscriptionRef`, which replays its current
- * value on subscribe, so this reader loses nothing between a snapshot and
- * its changes.
- */
-export class LocalRuntimeSource extends Context.Service<
-  LocalRuntimeSource,
-  {
-    readonly ref: SubscriptionRef.SubscriptionRef<LocalSnapshot>;
-  }
->()('@texra-ai/worldline/session/LocalRuntimeSource') {
-  static readonly layer = Layer.effect(
-    LocalRuntimeSource,
-    Effect.map(
-      SubscriptionRef.make<LocalSnapshot>({ runsHere: [], requests: [] }),
-      (ref) => ({ ref }),
-    ),
-  );
-}
 
 /**
  * A read the view cannot continue without. A failure is logged and retried
@@ -106,18 +75,16 @@ export const sessionInputsLayer = Layer.effect(
   Effect.gen(function* () {
     const log = yield* Database;
     const events = yield* SessionEvents;
-    const local = yield* LocalRuntimeSource;
     return {
       read: ({ aggregates, cursor: fromCommit }) =>
         Stream.unwrap(
           Effect.gen(function* () {
-            // Both before the head is read: every batch past it reaches
-            // them, one to wake this reader, one to take the batches from.
-            const wake = yield* events.subscribe;
+            // Before the head is read: every batch past it reaches the
+            // subscription.
             const batches = yield* events.subscribe;
             const head = events.head();
             const anchor = fromCommit === 0 ? head : fromCommit;
-            const initially = yield* SubscriptionRef.get(local.ref);
+            const initially = events.local();
             const replay = yield* readReplay(log, {
               local: initially,
               subscriptions: aggregates,
@@ -127,19 +94,12 @@ export const sessionInputsLayer = Layer.effect(
              *  any aggregate, any row of a subscribed one. */
             const wanted = (row: DisplayRow) =>
               LISTED_KINDS.has(row.type) || subscribed.has(row.aggregateId);
-            // The local level replays on subscribe, so the first step reads
-            // the text and the local state as of now.
-            const wakes = Stream.mergeAll<unknown, never, never>(
-              [
-                Stream.flattenTake(Stream.fromSubscription(wake)),
-                SubscriptionRef.changes(local.ref),
-                subscribed.size === 0 ? Stream.empty : events.liveTextChanged,
-              ],
-              { concurrency: 3 },
-            );
-            const tail = wakes.pipe(
-              // Wakeups carry no data: the next step takes every source's
-              // current state. Retain one pending step, not a backlog.
+            // The signal replays on subscribe, so the first step reads the
+            // text and the local facts as of now.
+            const tail = events.changed.pipe(
+              // A signal carries no data: the next step reads what the
+              // publisher holds and takes its batches. Retain one pending
+              // step, not a backlog.
               Stream.buffer({ capacity: 1, strategy: 'dropping' }),
               Stream.mapAccumEffect(
                 () => ({
@@ -158,7 +118,7 @@ export const sessionInputsLayer = Layer.effect(
                   // Text first, then the batches: a row committed before a
                   // chunk was published before the chunk reached the text.
                   const nextText = events.liveText();
-                  const here = yield* SubscriptionRef.get(local.ref);
+                  const here = events.local();
                   const from = previous.first
                     ? Math.max(anchor, head)
                     : previous.cursor;

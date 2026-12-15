@@ -58,10 +58,7 @@ import {
 import { sessionEventsLayer } from '@agent/runtime/sessionEventsLayer';
 import { WORKSPACE_STORAGE_LAYOUT } from '@common/storage/storageLayout';
 import { SessionWorkspace } from '@controllers/session/sessionWorkspace';
-import {
-  LocalRuntimeSource,
-  sessionInputsLayer,
-} from '@controllers/session/sessionInputsLayer';
+import { sessionInputsLayer } from '@controllers/session/sessionInputsLayer';
 import {
   SessionViewService,
   TranscriptSubscriptions,
@@ -205,9 +202,7 @@ const graph = (
         Layer.provideMerge(seeded.pipe(Layer.provideMerge(store))),
       ),
     ),
-    Layer.provideMerge(
-      Layer.mergeAll(LocalRuntimeSource.layer, TranscriptSubscriptions.layer),
-    ),
+    Layer.provideMerge(TranscriptSubscriptions.layer),
     Layer.provide(Layer.succeed(SessionWorkspace)(roots)),
     Layer.provide(nodePlatformLayer),
   );
