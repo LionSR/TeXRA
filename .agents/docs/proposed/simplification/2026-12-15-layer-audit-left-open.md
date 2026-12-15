@@ -3,29 +3,20 @@
 Date: 2026-12-15
 Status: proposed
 Origin: a scheduled audit for abstraction-layer violations, on `main` at
-`a066842`. It took items 3 and 4 of the
-[2026-12-14 note](2026-12-14-layer-audit-left-open.md) first. Then it ran
+`a066842`. Items 3 and 4 of the
+[2026-12-14 note](2026-12-14-layer-audit-left-open.md) are taken by #15553,
+opened the same morning, so this run left them. It ran
 two read-only sweeps: a rule or wording a host implements beside its
 owner, and provider or product knowledge sitting in the wrong one of llm,
 the harness and the app (with facts a renderer derives). Each candidate was
 checked against `.agents/docs/refuted-candidates.json` and the earlier
 notes.
 
-The PR that adds this note lands seven findings, one commit each. Their
+The PR that adds this note lands five findings, one commit each. Their
 theme: the layer below already holds the answer as data, and a site above
 it looked the answer up again, worded it again, or read it back out of a
 sentence.
 
-- **The coding-plan tip follows a saved key on every terminal path.** The
-  tip was worded in the `/key` handler, so `/config` → API keys showed
-  none. `ProviderApiKeyForm` (`packages/cli/src/chat/tui/forms/ProviderApiKeyForm.tsx`)
-  now stores the key and says the tip itself; both mounts lose `onSave`.
-- **A coding plan's missing key is worded once.**
-  `ACCOUNT_OUTCOME.planNeedsKey` (`packages/texra/src/ui/copy/accountAuth.ts`)
-  is read by `applyStateSettingUpdate` and by the terminal's `/login`,
-  which adds only where it takes a key. The settings write named the
-  provider by its international name whatever the region toggle said; it
-  reads the regional name now.
 - **A plan with no credential has no usage record.** `planUsageOf`
   (`packages/texra/src/controllers/modelAccess/subscriptionUsage/subscriptionUsage.ts`)
   answers none for it. The status-bar producer's filter, the settings
@@ -95,7 +86,7 @@ sentence.
    puts the one-time code on the clipboard; the terminal's copy key takes
    the verification link, which is now an explicit value. Decision: which
    one.
-7. Items 1, 2, 5 and 6 of the 2026-12-14 note stand, with the earlier
+7. Items 1, 2, 5 and 6 of the 2026-12-14 note stand (3 and 4 are #15553's), with the earlier
    items its item 7 lists. Item 6 there cannot be done as written: the
    pinned-model suite refuses a deprecated id, so adding the transcription
    model to `PINNED` fails until the model is replaced.
