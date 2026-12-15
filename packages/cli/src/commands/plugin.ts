@@ -200,10 +200,15 @@ const pluginInstallCommand = cliCommand('install', {
             cliResult(
               'plugin',
               installed,
-              `${PLUGINS_PAGE.added(
-                installed.map(({ name }) => name),
-                'with `texra plugin enable <name>`',
-              )}\n${formatPluginList(installed)}`,
+              [
+                PLUGINS_PAGE.added(
+                  installed.map(({ name }) => name),
+                  'with `texra plugin enable <name>`',
+                ),
+                ...(installed.length === 0
+                  ? []
+                  : [formatPluginList(installed)]),
+              ].join('\n'),
             ),
           ),
         ),
