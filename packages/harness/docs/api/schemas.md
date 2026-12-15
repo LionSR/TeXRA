@@ -1380,7 +1380,9 @@ function modelFailureMessage(failure: ModelFailure): string
 A model selection as a person reads it, the effort and mode it names
 included: `GPT 6.1 Sol · High · Pro` for `openai/gpt-6.1-sol@high+pro`.
 Two selections that run differently never read the same. A persistent
-selection sends no effort, so it names none.
+selection sends no effort, so it names none. It states the selection as
+written: a route that lacks the named effort runs its nearest one, which
+only a picker holding the route's levels can say.
 
 ```ts
 function modelSelectionLabel(model: string): string

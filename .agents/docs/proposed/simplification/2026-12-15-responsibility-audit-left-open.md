@@ -25,8 +25,11 @@ Landed in the PR that adds this note, one commit each:
   `…@high+pro` read `GPT 6.1 Sol` in the agent list and
   `GPT 6.1 Sol · High · Pro` on its proposal card. The script stage's
   not-yet-started child read the raw model id.
-- **An error row carries no `rawMessage`.** Nothing wrote it. The schema
-  field, its projection and its `ERROR_DETAIL_KEYS` entry are gone.
+- **An error row carries no `rawMessage`.** Nothing has written it since
+  2026-12-14. The schema field, its projection and its `ERROR_DETAIL_KEYS`
+  entry are gone. An error row is read strictly, so a row an earlier build
+  wrote with the field now reads as "Malformed error payload", as the
+  schema's comment says such a row must; its original words are not shown.
 - **An unknown or unserved model and a missing key read one way.**
   `unknownModelSentence` and `unservedModelSentence`
   (`packages/harness/src/model/computeModelOptions.ts`) are read by the

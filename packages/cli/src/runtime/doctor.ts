@@ -248,8 +248,8 @@ function checkConfig(
  * wording states what is in a record and how to switch it off.
  */
 
-/** The setting's key as the config file stores it: the line the hint tells
- *  the user to paste. */
+/** The setting's key as the config file stores it, which the check names
+ *  when the setting is what switched usage logging off. */
 const TELEMETRY_STORED_KEY = TEXRA_SETTINGS.catalog.storedKey(
   TELEMETRY_ENABLED_SETTING.key,
 );
