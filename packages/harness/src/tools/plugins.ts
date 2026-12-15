@@ -7,10 +7,10 @@
  * the switches, a run's injected tools, and the bundled skills at
  * `resources/plugins/<id>/skills`, which a switched-off plugin withholds with
  * its tools. How the app shows a plugin is its own record, keyed by id. An
- * installed plugin's native entry (`harness.mjs`) returns one too, loaded
- * while the process runs (`@tools/nativePlugins`): it joins the table a run
- * reads from its next step, and has no row kinds, switch, probe or
- * injected tools.
+ * installed plugin's native entry (`harness.mjs`) returns one too. The
+ * process loads these entries once, at the first read of the plugin table
+ * (`@tools/liveTools`). They have no row kinds, switch, probe or injected
+ * tools.
  *
  * Rules: an id is persisted (the disabled-tools key, and the plugin a run's
  * offered tool records), so it never changes and is never reused; every
