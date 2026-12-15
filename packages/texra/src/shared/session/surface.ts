@@ -270,6 +270,7 @@ export const PersistedSurfaceSchema = Schema.Struct({
   ),
   requestDrafts: entries(Schema.String, RequestDraftSchema),
   drawerOpen: decodingDefault(Schema.Boolean, false),
+  // Keep the project name at its saved key when the desktop layout changes.
   // A damaged display name must not destroy the user's unsent drafts.
   workbench: decodingDefault(
     Schema.NullOr(
