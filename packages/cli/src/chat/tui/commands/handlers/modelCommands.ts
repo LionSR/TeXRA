@@ -76,7 +76,7 @@ const MODEL_SWITCH_MESSAGES: ModelChangeMessages = {
     'Model switching requires an active chat. Start a new one with `texra chat --model=<name>`.',
   beforeStart: (model) => `Model set to ${model}.`,
   queued: (model) =>
-    `Model switch to ${model} queued; it applies when this conversation resumes.`,
+    `Model set to ${model}; it applies when this conversation resumes.`,
   switched: (model) => `Model switched to ${model}. Future turns will use it.`,
 };
 
@@ -203,7 +203,7 @@ export const applyCliEffortSelection = Effect.fn('applyCliEffortSelection')(
         beforeStart: () =>
           `Reasoning effort set to ${levelLabel} for ${label}.`,
         queued: () =>
-          `Reasoning effort ${levelLabel} queued for ${label}; it applies when this conversation resumes.`,
+          `Reasoning effort set to ${levelLabel} for ${label}; it applies when this conversation resumes.`,
         switched: () =>
           `Reasoning effort set to ${levelLabel} for ${label}. Future turns will use it.`,
       },
