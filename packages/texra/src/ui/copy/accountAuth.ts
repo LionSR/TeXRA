@@ -178,6 +178,10 @@ export const ACCOUNT_OUTCOME = Object.freeze({
    *  subscription", "Kimi Code subscription"), by a sign-out or by hand. */
   planDisabled: (planName: string, modelFamily: string): string =>
     `${planName} disabled for ${modelFamily}.`,
+  /** A coding plan's switch that stayed off: the provider's API key is the
+   *  plan's credential, and none is set. A host adds its own way to add one. */
+  planNeedsKey: (planName: string, providerDisplayName: string): string =>
+    `Add a ${providerDisplayName} API key before turning on "${planName}".`,
   signedOut: (providerDisplayName: string): string =>
     `Signed out of ${providerDisplayName}.`,
   signedOutOf: (providerDisplayName: string, accountLabel: string): string =>

@@ -30,11 +30,12 @@ import {
   formatError,
   type SettingRow,
 } from '@texra-ai/worldline/schemas';
-import { providerDisplayName } from '@texra-ai/llm';
 import { Effect, Result, Schema } from 'effect';
 
 import { setCodingPlanPreference } from '@texra/controllers/modelAccess/modelAccessPreference';
+import { getProviderDisplayName } from '@texra/model/providerPresentation';
 import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
+import { ACCOUNT_OUTCOME } from '@ui/copy/accountAuth';
 
 import { SettingsRequestFailed } from '@texra/controllers/settingsView/settingsHostBindings';
 import type { TexraSettingRow } from '@texra/shared/settings/settingSurfaces';
@@ -117,15 +118,21 @@ export function applyStateSettingUpdate(
     ({ preference }) => preference.key === entry.key,
   );
   if (plan !== undefined && typeof parsed?.success === 'boolean') {
-    return setCodingPlanPreference(roots, plan, parsed.success).pipe(
+    return Effect.all([
+      setCodingPlanPreference(roots, plan, parsed.success),
+      getProviderDisplayName(roots, plan.apiProvider),
+    ]).pipe(
       Effect.match({
-        onSuccess: (outcome) =>
+        onSuccess: ([outcome, providerName]) =>
           outcome === 'needs-key'
             ? ({
                 kind: 'failed',
                 shownAs: 'notice',
                 error: new SettingsRequestFailed({
-                  message: `Add a ${providerDisplayName(plan.apiProvider)} API key before turning on "${entry.title}".`,
+                  message: ACCOUNT_OUTCOME.planNeedsKey(
+                    entry.title,
+                    providerName,
+                  ),
                 }),
               } as const)
             : ({ kind: 'applied' } as const),
