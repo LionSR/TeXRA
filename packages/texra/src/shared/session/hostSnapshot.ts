@@ -126,6 +126,12 @@ export const HostSnapshotSchema = Schema.Struct({
     icons: Schema.Record(Schema.String, Schema.String),
     terminalOutput: Schema.Array(Schema.String),
   }),
+  /** The coding agents a new task can run on in place of TeXRA's own
+   *  agent, as the process's plugins register them: the name a launch
+   *  sends and the plugin's name as the settings show it. */
+  agents: Schema.Array(
+    Schema.Struct({ name: Schema.String, label: Schema.String }),
+  ),
   workspaceRoots: Schema.Array(WorkspaceRootOptionDataSchema),
   /** The one recorder per process and where its take is going. */
   recording: Schema.NullOr(
@@ -178,6 +184,7 @@ export function emptyHostSnapshot(project: ProjectDisplay): HostSnapshot {
     modelOptions: [],
     planUsage: [],
     tools: { icons: {}, terminalOutput: [] },
+    agents: [],
     workspaceRoots: [],
     recording: null,
     banners: {

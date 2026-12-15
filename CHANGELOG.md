@@ -311,7 +311,8 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   `codex`, `antigravity`) hands the task to that installed agent on your own
   sign-in in its CLI, with its own prompt and tools. A message sent to the
   task afterwards continues the agent's own session. The agent's plugin must
-  be on under **Settings → Plugins**.
+  be on under **Settings → Plugins**. In the desktop app and the VS Code
+  extension, the new-task box has an agent menu for the same choice.
 
 - **Google Antigravity joins Codex and Claude Code as a local agent the
   assistant can hand work to.** Switch on **Google Antigravity CLI** under

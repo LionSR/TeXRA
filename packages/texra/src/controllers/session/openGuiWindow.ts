@@ -508,9 +508,11 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           // The launcher has told, in this window, why a run did not start:
           // `Cancelled` is the answer the form shows nothing for, and it keeps
           // the instruction to send again.
-          yield* runValidated(config).pipe(
-            Effect.mapError(() => new Cancelled()),
-          );
+          const { agent } = request.launch;
+          yield* runValidated(
+            config,
+            agent === '' ? undefined : { externalAgent: agent },
+          ).pipe(Effect.mapError(() => new Cancelled()));
           return done;
         }
         case 'resume':
