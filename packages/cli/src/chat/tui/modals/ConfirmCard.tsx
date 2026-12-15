@@ -20,7 +20,7 @@ import { clampModalWidth, confirmCardContentWidth } from '@cli/tui/ui/theme';
 import { useLiveNowMs } from '@cli/tui/useLiveNowMs';
 import {
   declineDecision,
-  type SurfaceDecision,
+  type RunDecision,
 } from '@texra/shared/session/surfaceDecision';
 import {
   confirmCardCompactChromeRows,
@@ -51,7 +51,7 @@ export interface RequestCardProps<P> {
    *  answers it, none when only a person answers it. */
   readonly grant: ApprovalBypassKind | null;
   /** Land the user's decision on the request. */
-  readonly onDecide: (decision: SurfaceDecision) => void;
+  readonly onDecide: (decision: RunDecision) => void;
 }
 
 interface ConfirmCardProps extends ConfirmCardHintOptions<ConfirmCardKeyRow> {
@@ -63,7 +63,7 @@ interface ConfirmCardProps extends ConfirmCardHintOptions<ConfirmCardKeyRow> {
   /** The card's body, given the rows its title, border, key hints and open
    *  rejection note leave, and the columns its border leaves. */
   readonly children: (bodyRows: number, bodyWidth: number) => React.ReactNode;
-  readonly onDecide: (decision: SurfaceDecision) => void;
+  readonly onDecide: (decision: RunDecision) => void;
 }
 
 export function ConfirmCard({

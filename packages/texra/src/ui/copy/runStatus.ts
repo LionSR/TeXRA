@@ -231,13 +231,13 @@ export function stageStatus(
 
 /**
  * The banner a run reads as, in every host: its banner, tooltip and copied
- * diagnostics. Null when it has nothing to say. Rows this build cannot read
- * outrank an interrupted run, which outranks a result its end lost.
+ * diagnostics. Null when it has nothing to say. An interrupted run
+ * outranks a result its end lost.
  */
 export function runNoticeText(
   run: Pick<RunView, 'statusNotice' | 'holder' | 'outcome' | 'position'>,
 ): string | null {
   if (isInterrupted(run))
     return 'The process running this task stopped before it finished. Resume it to continue.';
-  return run.statusNotice?.message ?? null;
+  return run.statusNotice;
 }

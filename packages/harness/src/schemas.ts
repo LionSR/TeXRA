@@ -91,7 +91,6 @@ export type { RunStanding } from '@shared/session/runRowReads';
 export type {
   CompactionActivityData,
   CompactionActivityOutcome,
-  DeclinableUsageRoute,
   DispatchFacts,
   DisplayRow,
   FileLocation,
@@ -130,7 +129,6 @@ export type {
   ToolEditRequest,
   LineChanges,
   ToolUseLog,
-  UsageRoute,
 } from '@shared/schemas';
 // Default a schema field to a plain constant when it decodes from an absent
 // or `undefined` value, without the `Effect.succeed` ceremony.
@@ -346,7 +344,6 @@ export {
   MESSAGE_TYPES,
   MODEL_AVAILABILITY_STATUS,
   ModelAvailabilityKindSchema,
-  DeclinableUsageRouteSchema,
   FileFieldsSchema,
   type Plan,
   type PlanApprovalRequest,

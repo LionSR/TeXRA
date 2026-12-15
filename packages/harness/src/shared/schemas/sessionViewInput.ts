@@ -47,17 +47,6 @@ const TextChunkSchema = Schema.TaggedStruct('chunk', {
 export type TextChunk = typeof TextChunkSchema.Type;
 
 /**
- * Why a run's banner speaks, as a key and the data its words need; the
- * app's `@ui/copy/runStatus` words it: its end lost its result. An
- * interrupted run is read from its `holder` and `outcome`, not from a
- * notice.
- */
-export const RunNoticeSchema = Schema.Struct({
-  kind: Schema.Literal('lost'),
-  message: Schema.String,
-});
-
-/**
  * The aggregates whose transcripts the view holds, each with the seq its
  * history is read from. Every value of the set is a view input: an
  * aggregate entering it gets its `transcriptSeq` entry, one leaving it loses

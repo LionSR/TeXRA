@@ -19,17 +19,6 @@ const HookEventSchema = Schema.Literals(SUPPORTED_HOOK_EVENTS);
 /** A hook event the harness runs ({@link SUPPORTED_HOOK_EVENTS}). */
 export type HookEvent = typeof HookEventSchema.Type;
 
-/** How a hook invocation ended: `blocked` is exit code 2, `failed` any other
- *  non-zero exit whose output did not decide, `malformed` output that failed
- *  to parse or validate, `unstartable` a process that never ran. */
-export type HookStatus =
-  | 'ok'
-  | 'blocked'
-  | 'failed'
-  | 'timeout'
-  | 'malformed'
-  | 'unstartable';
-
 /** What one hook invocation said, for the point it ran at. */
 export interface HookOutcome {
   readonly event: HookEvent;
@@ -45,6 +34,4 @@ export interface HookOutcome {
   /** Text the model reads beside the prompt or the tool result; for a
    *  stop, the instruction its block continues the run with. */
   readonly context: string | null;
-  /** What the hook asked for that v1 parses and does not act on. */
-  readonly ignored: readonly string[];
 }
