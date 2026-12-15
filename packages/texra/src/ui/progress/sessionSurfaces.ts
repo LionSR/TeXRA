@@ -27,6 +27,7 @@ import {
   loadSurface,
   persistSurface,
   PersistedSurfaceSchema,
+  RunControlsSchema,
   pruneSurface,
   reconcileLaunch,
   runDraft,
@@ -129,7 +130,6 @@ export function createSessionSurfaces(options: {
     if (next === previous) return;
     entry.surface$.set(next);
     if (
-      next.runs !== previous.runs ||
       next.drafts !== previous.drafts ||
       next.launch !== previous.launch ||
       shownRun(next) !== shownRun(previous) ||
@@ -138,6 +138,18 @@ export function createSessionSurfaces(options: {
       next.workbench !== previous.workbench
     )
       options.storage.update(`surface:${entry.key}`, persistSurface(next));
+    if (next.runs !== previous.runs) {
+      options.storage.update(`runControls:${entry.key}`, {
+        runs: [...next.runs].map(([id, run]) => [
+          id,
+          {
+            expanded: run.expanded,
+            groups: [...run.disclosures],
+            seen: run.seen,
+          },
+        ]),
+      } satisfies typeof RunControlsSchema.Type);
+    }
   }
 
   function act(entry: Held, action: SurfaceAction): void {
@@ -156,7 +168,12 @@ export function createSessionSurfaces(options: {
       `surface:${key}`,
       PersistedSurfaceSchema,
     );
-    const surface$ = signal(loadSurface(key, persisted));
+    const controls = readState(
+      options.storage,
+      `runControls:${key}`,
+      RunControlsSchema,
+    );
+    const surface$ = signal(loadSurface(key, persisted, controls));
     // Every project needs its listing for approvals. A restored selection
     // needs history only on first visit. Keep following it across switches.
     let subscribed = key === active ? shownRun(surface$.get()) : undefined;

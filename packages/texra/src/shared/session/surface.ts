@@ -269,9 +269,6 @@ export const PersistedSurfaceSchema = Schema.Struct({
     Schema.Struct({
       /** Text only; image bytes are not persisted. */
       draft: decodingDefault(Schema.String, ''),
-      expanded: Schema.optional(Schema.Boolean),
-      groups: entries(Schema.String, Schema.Boolean),
-      seen: Schema.optional(Schema.Number),
     }),
   ),
   requestDrafts: entries(Schema.String, RequestDraftSchema),
@@ -283,10 +280,23 @@ export const PersistedSurfaceSchema = Schema.Struct({
 });
 type PersistedSurface = typeof PersistedSurfaceSchema.Type;
 
+/** Visit history grows independently of the few drafts being edited. */
+export const RunControlsSchema = Schema.Struct({
+  runs: entries(
+    RunIdSchema,
+    Schema.Struct({
+      expanded: Schema.optional(Schema.Boolean),
+      groups: entries(Schema.String, Schema.Boolean),
+      seen: Schema.optional(Schema.Number),
+    }),
+  ),
+});
+
 export function emptySurface(session: string): Surface {
   return loadSurface(
     session,
     Schema.decodeUnknownSync(PersistedSurfaceSchema)({}),
+    { runs: [] },
   );
 }
 
@@ -294,16 +304,19 @@ export function emptySurface(session: string): Surface {
 export function loadSurface(
   session: string,
   persisted: PersistedSurface,
+  controls: typeof RunControlsSchema.Type,
 ): Surface {
   const runs = new Map<RunId, RunSurface>();
   const drafts = new Map<RunId, FollowUpDraft>();
-  for (const [id, run] of persisted.runs) {
+  for (const [id, run] of controls.runs) {
     runs.set(id, {
       expanded: run.expanded,
       disclosures: new Map(run.groups),
       seen: run.seen,
       rejected: undefined,
     });
+  }
+  for (const [id, run] of persisted.runs) {
     if (run.draft) drafts.set(id, { ...EMPTY_DRAFT, text: run.draft });
   }
   return {
@@ -328,20 +341,8 @@ export function loadSurface(
  *  A proposal's form is not restored: it persists as the New-task form. */
 export function persistSurface(surface: Surface): PersistedSurface {
   const runs: Array<PersistedSurface['runs'][number]> = [];
-  for (const [id, run] of surface.runs) {
-    runs.push([
-      id,
-      {
-        draft: runDraft(surface, id).text,
-        expanded: run.expanded,
-        groups: [...run.disclosures],
-        seen: run.seen,
-      },
-    ]);
-  }
   for (const [id, draft] of surface.drafts) {
-    if (!surface.runs.has(id) && draft.text)
-      runs.push([id, { draft: draft.text, groups: [] }]);
+    if (draft.text) runs.push([id, { draft: draft.text }]);
   }
   return {
     selected: shownRun(surface),
