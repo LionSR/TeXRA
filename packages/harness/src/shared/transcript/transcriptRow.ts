@@ -128,7 +128,6 @@ export const ERROR_DETAIL_KEYS = Object.freeze([
   'statusCode',
   'statusText',
   'requestId',
-  'rawMessage',
 ] as const);
 /** One of {@link ERROR_DETAIL_KEYS}. */
 export type ErrorDetailKey = (typeof ERROR_DETAIL_KEYS)[number];

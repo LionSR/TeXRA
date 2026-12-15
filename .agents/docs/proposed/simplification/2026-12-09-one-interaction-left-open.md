@@ -52,6 +52,8 @@ The PR that adds this note:
    tone; the web card's lede (`ProposalRequestPanel.styles.ts`) shows it in
    the body colour. Which one the line is, a warning or a statement, is a
    presentation call.
+   Decided 2026-12-15, not landed: a statement on every host (entry 1 of
+   `2026-12-15-terminal-left-open.md`).
 4. **What a LaTeX tool is for is worded in three tables.** The settings
    view's dependency cards (`DEPENDENCIES` in
    `packages/texra/src/ui/settings/tabs/LaTeXTab.ts`), `texra doctor`'s
@@ -65,6 +67,8 @@ The PR that adds this note:
    is parsed back by `CHIP_RE` and kept in the input history, so its
    spelling is a stored format; singular for one line needs the reader and
    the history it recalls to move together.
+   Already done (seen 2026-12-15): the chip reads `+1 line` and `CHIP_RE`
+   takes `lines?` (`input/draftAttachments.ts`).
 
 ## Checked and declined
 

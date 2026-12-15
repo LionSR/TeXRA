@@ -24,6 +24,7 @@ import {
   Effect,
   Equal,
   Option,
+  Predicate,
   Semaphore,
   Sink,
   Stream,
@@ -296,12 +297,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
           { concurrency: 'unbounded' },
         );
         yield* write({
-          planUsage: planUsage.flatMap((usage) =>
-            usage === undefined ||
-            ('unknown' in usage && usage.unknown === 'missing_credentials')
-              ? []
-              : [usage],
-          ),
+          planUsage: planUsage.filter(Predicate.isNotUndefined),
         });
       }).pipe(underProjectEnv),
     );

@@ -1363,6 +1363,19 @@ message under its status.
 function modelFailureMessage(failure: ModelFailure): string
 ```
 
+## modelSelectionLabel
+
+A model selection as a person reads it, the effort and mode it names
+included: `GPT 6.1 Sol · High · Pro` for `openai/gpt-6.1-sol@high+pro`.
+Two selections that run differently never read the same. A persistent
+selection sends no effort, so it names none. It states the selection as
+written: a route that lacks the named effort runs its nearest one, which
+only a picker holding the route's levels can say.
+
+```ts
+function modelSelectionLabel(model: string): string
+```
+
 ## MOONSHOT_REGION_SETTING
 
 Use the China endpoint instead of the international one. Enabled by default. Keys are platform-specific: a key from one region does not work on the other.
@@ -1746,6 +1759,23 @@ function readTraceFacts(
   document: TraceDocument,
   appRetired: readonly { readonly plugin: string; readonly kind: string }[],
 ): TraceDocument
+```
+
+## REASONING_LEVEL_LABELS
+
+What each reasoning effort reads as, written low → high. The key type
+keeps the record exhaustive against the registry vocabulary.
+
+```ts
+const REASONING_LEVEL_LABELS: Record<ReasoningEffort, string>
+```
+
+## REASONING_MODE_LABELS
+
+What each run mode a model selection can name reads as.
+
+```ts
+const REASONING_MODE_LABELS: Readonly<Record<ReasoningMode, string>>
 ```
 
 ## referencedAggregates

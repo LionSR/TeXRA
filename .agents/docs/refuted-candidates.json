@@ -47,14 +47,14 @@
     },
     {
       "id": "EFF-ADOPT-jitter-helper-stays",
-      "candidate": "Folding jitteredExponentialBackoffMs into the shared [1, 2) backoff Schedule",
-      "why": "A different contract: symmetric ±20 % jitter with a cap, used by ModelRetryGate and GitHub polling. Schedule.jittered over the [1, 2) contract would cut the mean wait by a third.",
+      "candidate": "Replacing the resend's symmetric ±20 % jitter formula with Schedule.jittered",
+      "why": "A different shape, not a different range: resendDelayMs returns a scalar Effect<number> the resend loop sleeps on, and it re-caps the jittered value with Math.min(RESEND_MAX_MS, …) so a large delay times the jitter can never exceed the cap. Schedule.jittered is a Schedule transform whose default factor is the same [0.8, 1.2) the inline math uses, but it jitters the schedule's own delay with no second cap, so swapping it in would change the return shape and let the pause exceed RESEND_MAX_MS. 2026-12-15: ModelRetryGate was deleted, leaving the former jitteredExponentialBackoffMs helper with one caller, so it was inlined into resendDelayMs (agent/runtime/resend.ts); the refusal is unchanged — do not replace the inline math with Schedule.jittered.",
       "ruling": ".agents/docs/implemented/simplification/2026-09-20-effect-facility-adoption.md#2-changes",
       "symbols": [
         {
-          "file": "packages/harness/src/utils/core/backoffSchedule.ts",
-          "symbol": "jitteredExponentialBackoffMs",
-          "signature": "export function jitteredExponentialBackoffMs( baseMs: number, failures: number, maxMs: number, unitRandom: number, ): number {…}"
+          "file": "packages/harness/src/agent/runtime/resend.ts",
+          "symbol": "resendDelayMs",
+          "signature": "export const resendDelayMs: (error: unknown, failures: number) => Effect.Effect<number>"
         }
       ]
     },
@@ -929,6 +929,20 @@
           "file": "packages/texra/src/latex/braceBalancedMacro.ts",
           "symbol": "findBraceBalancedMacroCalls",
           "signature": "export function findBraceBalancedMacroCalls(source: string, macroName: string, argCount: number): BraceMacroCall[]"
+        }
+      ]
+    },
+    {
+      "id": "DISPATCH-output-policy-resolver",
+      "candidate": "Hang a per-row output-policy resolver on each SECTION_BUILDERS row and delete the isMcpToolName / toolDisplayKind==='script' / DELEGATION_TOOLS.has re-derivation in dispatchSections (holdsOutput), folding fileLinkKind into it",
+      "why": "The holdsOutput re-check is not a redundant second run of the match loop; it is a cross-cutting precedence the match does not capture, so the fold is not behavior-preserving. isEditLikeToolName and isMcpToolName overlap: a delegated agent's MCP editor tool reaches the transcript as `mcp:<server>/<tool>` (buildMcpToolName, produced by the Codex agent CLI, packages/texra/src/tools/agentCli/codex.ts), and an MCP editor tool whose name both isMcpToolName and isEditLikeToolName accept -- e.g. `mcp:server/edit`, whose tool segment normalizes to `edit` -- matches the edit builder first and, given old_str/new_str input, builds a diff. (This is an existence case, not the full overlap set: which names satisfy both follows from the two predicates -- isMcpToolName on the name shape, isEditLikeToolName on the normalized name. isEditLikeToolName's match alone, e.g. `foo_str_replace`, is edit-like but not an MCP call.) Today holdsOutput tags that call `rendered-by-sections` (rowOutput -> repeated); a per-row edit resolver returning diffStandsIn?'replaced-by-diff':undefined tags it `replaced-by-diff` (rowOutput -> withheld), an observable change to the output row. The fold is also net-element-neutral by the audit mappers' own accounting (-1 fileLinkKind field, +1 resolver field), below the audit PR bar. The load-bearing reason is now stated in a comment at the holdsOutput site so it is not re-proposed.",
+      "ruling": ".agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#candidate-b--dispatchsections-output-policy--refused-on-new-evidence",
+      "reopenWhen": "no MCP tool name can match any earlier SECTION_BUILDERS matcher (edit, read, write or script) -- not only the edit matcher, since toolDisplayKind normalizes the last name segment and an MCP name can land on any of them -- so the matched builder alone fixes the output policy and the MCP output-suppression check is no longer load-bearing",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/transcript/toolRowSections.ts",
+          "symbol": "dispatchSections",
+          "signature": "export function dispatchSections(ctx: SectionContext): { sections: ToolSection[]; output?: SectionsOutput; }"
         }
       ]
     }

@@ -6,6 +6,7 @@ import {
   getProposalFileGroups,
   proposalOptionFlags,
   type AgentProposalRequest,
+  modelSelectionLabel,
 } from '@texra-ai/worldline/schemas';
 import { html, nothing, type TemplateResult } from 'lit';
 import { customElement } from 'lit/decorators.js';
@@ -20,7 +21,6 @@ import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js';
 // Local imports - shared styles
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { CHILD_AGENT_COPY } from '@ui/copy/delegationApproval';
-import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
 import { REQUEST_ASK, WORKING_DIRECTORY_LABEL } from '@ui/copy/requestCards';
 
 // Local imports - shared utils

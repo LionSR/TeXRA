@@ -43,6 +43,7 @@ import {
   replyPlanUsage,
   type ReplyPlanRoute,
   SubscriptionAccounts,
+  type ClientIdentity,
 } from '@texra-ai/llm/node';
 
 import { logFailure } from '@logger/effectLog';
@@ -157,10 +158,18 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
         const clock = yield* Clock.Clock;
         const spawner = yield* ChildProcessSpawner;
         const dirs = yield* CommandDirs;
-        const codex = yield* Cache.makeWith(() => askCodex(spawner, dirs()), {
-          capacity: 1,
-          timeToLive: () => CODEX_TTL,
-        });
+        // Codex is told the app the accounts sign in as.
+        const codex = yield* Cache.makeWith(
+          () =>
+            SubscriptionAccounts.use(({ client }) =>
+              askCodex(spawner, dirs(), client),
+            ),
+          {
+            capacity: 1,
+            timeToLive: () => CODEX_TTL,
+            requireServicesAt: 'lookup',
+          },
+        );
         // By plan, then account.
         const observed = new Map<
           string,
@@ -281,24 +290,28 @@ const CodexRateLimits = Schema.fromJsonString(
 
 const decodeCodexRateLimits = Schema.decodeUnknownOption(CodexRateLimits);
 
-/** What the Codex app server is sent: the handshake, then the one read. */
-const CODEX_REQUESTS = [
-  {
-    id: 1,
-    method: 'initialize',
-    params: { clientInfo: { name: 'texra', title: 'TeXRA', version: '1' } },
-  },
-  { method: 'initialized', params: {} },
-  { id: 2, method: 'account/rateLimits/read' },
-]
-  .map((message) => `${JSON.stringify(message)}\n`)
-  .join('');
+/** What the Codex app server is sent: the handshake as `client`, then the
+ *  one read. */
+const codexRequests = (client: ClientIdentity) =>
+  [
+    {
+      id: 1,
+      method: 'initialize',
+      params: {
+        clientInfo: { name: client.id, title: client.name, version: '1' },
+      },
+    },
+    { method: 'initialized', params: {} },
+    { id: 2, method: 'account/rateLimits/read' },
+  ]
+    .map((message) => `${JSON.stringify(message)}\n`)
+    .join('');
 
 /**
  * The ChatGPT plan's windows as the Codex CLI installed on this machine
  * reads them for the account it is signed in to (`codex app-server`,
  * `account/rateLimits/read`), with that account's id. Codex makes the
- * request with its own sign-in; nothing of TeXRA's is sent. Undefined when
+ * request with its own sign-in; nothing of the app's but its name is sent. Undefined when
  * there is no `codex` to run, it is signed out, or it does not answer in
  * time: the plan then stays unobserved until a reply arrives.
  *
@@ -310,6 +323,7 @@ const CODEX_REQUESTS = [
 const askCodex = (
   spawner: ChildProcessSpawner['Service'],
   appDirs: readonly string[],
+  client: ClientIdentity,
 ) =>
   Effect.gen(function* () {
     const binary = whichOnExtendedPath('codex', appDirs, { pathExt: '.EXE' });
@@ -322,7 +336,7 @@ const askCodex = (
       }),
     );
     // Stdin stays open: the server exits when it closes.
-    yield* Stream.make(CODEX_REQUESTS).pipe(
+    yield* Stream.make(codexRequests(client)).pipe(
       Stream.concat(Stream.never),
       Stream.encodeText,
       Stream.run(handle.stdin),

@@ -21,6 +21,14 @@ import {
   usageLoggingOptOut,
 } from './UsageLogService';
 
+/**
+ * How to turn usage logging off, for the first-run notice and `texra
+ * doctor`: the config line as the file stores it, or an opt-out variable.
+ * It names no file, since the stores decide where the config is read from.
+ */
+export const usageLoggingTurnOff = (catalog: ConfigProvider['catalog']) =>
+  `Turn it off with "${catalog.storedKey(TELEMETRY_ENABLED_SETTING.key)}": false, ${USAGE_LOGGING_ENV_OPT_OUT}.`;
+
 /** Set once the first-run telemetry notice has been shown on this machine. */
 const NOTICE_SHOWN_KEY = {
   key: 'telemetry.noticeShown',
@@ -41,8 +49,7 @@ export const telemetryNoticeIfDue = Effect.fn('telemetryNoticeIfDue')(
     const state = yield* AppState;
     if (yield* Settings.state(state, NOTICE_SHOWN_KEY)) return null;
     yield* Settings.setState(state, NOTICE_SHOWN_KEY, true);
-    // The config line as the file stores it.
-    return `${USAGE_LOGGING_SENDS} Turn it off with "${config.catalog.storedKey(TELEMETRY_ENABLED_SETTING.key)}": false, ${USAGE_LOGGING_ENV_OPT_OUT}. The agent field names only a program TeXRA ships; a chat sends none. The "Usage logging" section of the configuration guide on texra.ai shows how to reset the ID.`;
+    return `${USAGE_LOGGING_SENDS} ${usageLoggingTurnOff(config.catalog)} The agent field names only a program TeXRA ships; a chat sends none. The "Usage logging" section of the configuration guide on texra.ai shows how to reset the ID.`;
   },
   // A store failure must not stop a host starting; say so and show nothing.
   Effect.catch((error) =>

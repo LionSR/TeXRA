@@ -19,10 +19,8 @@ import { redactDiagnostics } from '@texra-ai/worldline/host';
 import { readHomeDirectory } from '@texra-ai/worldline/node';
 import type { CliNdjsonRecord } from '@cli/schemas/cliOutput';
 import { latexToolchainHealth } from '@texra/latex/latexToolchain';
-import {
-  USAGE_LOGGING_ENV_OPT_OUT,
-  type UsageLoggingOptOut,
-} from '@texra/telemetry/UsageLogService';
+import type { UsageLoggingOptOut } from '@texra/telemetry/UsageLogService';
+import { usageLoggingTurnOff } from '@texra/telemetry/telemetryNotice';
 import { workspaceTexraConfigPath } from '@texra/platform/defaults/nodeStorage';
 import {
   installAdvice,
@@ -40,6 +38,7 @@ import { NO_RUNNABLE_MODEL_COPY } from './models/modelAccess';
 import { writeCliResult } from './platform/output';
 import { cliErrorMessage, writeTextStderr } from './platform/logSinks';
 import { createCliStyle } from './terminal/style';
+import { SUBSCRIPTION_LOGIN_HINT } from './models/subscriptionLogin';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { readCliNodeRange, type CliContext } from './platform/cliContext';
 import type { CliStyle } from './terminal/style';
@@ -155,7 +154,7 @@ function checkModels(deps: ReadyDoctorInput): Effect.Effect<DoctorVerdict> {
       return {
         status: 'fail',
         message: NO_RUNNABLE_MODEL_COPY,
-        hint: 'Run `texra models list --all` to inspect access, sign in with `texra auth chatgpt login`, or add a provider API key with `texra setup`.',
+        hint: `Run \`texra models list --all\` to inspect access, sign in with ${SUBSCRIPTION_LOGIN_HINT}, or add a provider API key with \`texra setup\`.`,
       };
     }),
     Effect.catch((error) =>
@@ -250,8 +249,8 @@ function checkConfig(
  * wording states what is in a record and how to switch it off.
  */
 
-/** The setting's key as the config file stores it: the line the hint tells
- *  the user to paste. */
+/** The setting's key as the config file stores it, which the check names
+ *  when the setting is what switched usage logging off. */
 const TELEMETRY_STORED_KEY = TEXRA_SETTINGS.catalog.storedKey(
   TELEMETRY_ENABLED_SETTING.key,
 );
@@ -268,7 +267,7 @@ function checkTelemetry(deps: ReadyDoctorInput): Effect.Effect<DoctorVerdict> {
       return {
         status: 'pass',
         message: `On. ${USAGE_LOGGING_SENDS}`,
-        hint: `Turn it off with ${USAGE_LOGGING_ENV_OPT_OUT}, or "${TELEMETRY_STORED_KEY}": false in ~/.texra/v1/global-storage/config.json.`,
+        hint: usageLoggingTurnOff(TEXRA_SETTINGS.catalog),
       };
     }),
     // A config store that throws reports as this check's failure.

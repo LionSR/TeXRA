@@ -44,6 +44,7 @@ import { pluginCommand } from './plugin';
 import { resumeCommand } from './resume';
 import { serveCommand, serviceCommand } from './service';
 import { setupCommand } from './setup';
+import { SUBSCRIPTION_LOGIN_COMMANDS } from '../runtime/models/subscriptionLogin';
 import { skillsCommand } from './skills';
 import { tasksCommand } from './tasks';
 import { versionCommand } from './version';
@@ -52,8 +53,9 @@ import { headlessRunCommand } from './run';
 const EXAMPLES = [
   ['texra', 'start an interactive chat session'],
   ['texra setup', 'choose ChatGPT or add a key (guided)'],
-  ['texra auth chatgpt login', 'sign in with a ChatGPT subscription'],
-  ['texra auth grok login', 'sign in with a Grok (xAI) subscription'],
+  ...SUBSCRIPTION_LOGIN_COMMANDS.map(
+    ({ command, description }) => [command, description] as const,
+  ),
   [
     'texra clone <project> ./project',
     'clone an Overleaf or ShareLaTeX project',

@@ -11,10 +11,8 @@ import { useState } from 'react';
 
 import { modelRefOf, type ReasoningEffort } from '@texra-ai/llm';
 import { loadModelOptions } from '@texra/model/modelOptions';
-import {
-  effectiveReasoningLevel,
-  REASONING_LEVEL_LABELS,
-} from '@texra/shared/model/modelPicker';
+import { REASONING_LEVEL_LABELS } from '@texra-ai/worldline/schemas';
+import { effectiveReasoningLevel } from '@texra/shared/model/modelPicker';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
 import { clampListIndex } from '@ui/wa/listInteraction';
 import { COLOR_BORDER, COLOR_HINT } from '@cli/tui/ui/colors';

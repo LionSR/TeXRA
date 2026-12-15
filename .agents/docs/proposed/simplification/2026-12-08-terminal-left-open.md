@@ -37,6 +37,8 @@ The PR that adds this note:
    titles a question with its `header` (or "Question") and the web card
    shows the header as a chip; the headless prompt prints the question
    alone. Whether it should print the header is a wording call.
+   Decided 2026-12-15, not landed: print it (entry 1 of
+   `2026-12-15-terminal-left-open.md`).
 2. **Skipping differs between the card and the headless prompt.** In the
    card, Esc skips the whole request; at the headless prompt, a blank answer
    skips one question and the next is asked. Which one a skip means is a
@@ -47,6 +49,9 @@ The PR that adds this note:
    `packages/texra/src/ui/copy/toolEditPreview.ts`). The card's title
    already names the path, so moving to the label repeats it; the line is a
    presentation call.
+   Landed 2026-12-15: the line drops `source: <tool>` and reads
+   `formatLineChanges` (with the hunk count beside a shown diff), as the
+   web card's meta shows the line changes alone.
 
 The decisions in `2026-12-02-one-interaction-left-open.md` (one frame tone
 for every request card, which predicate folds a turn, the headless "Script

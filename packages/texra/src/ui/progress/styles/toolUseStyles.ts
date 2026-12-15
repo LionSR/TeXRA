@@ -121,7 +121,7 @@ export const toolUseStyles = css`
   }
 
   .tool-output-full {
-    max-height: var(--height-large);
+    max-height: 300px;
     overflow: auto;
   }
 

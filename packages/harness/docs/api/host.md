@@ -840,18 +840,6 @@ registers now.
 const programLaunch: (name: string, args: Readonly<Record<string, Json>>, roots: Pick<WorkspaceRoots, "storage">) => Effect<{ label: string; script: { args: Readonly<Record<string, Json>>; kind: "program"; name: string; }; }, LaunchRefused, AppState | FileSystem | ToolRegistry>
 ```
 
-## programsNow
-
-Every program a run of the project at `roots` can open on now, by name:
-those the plugin list registers and those read from files
-({@link programFiles}); a program read from a file has the description
-and tools its file declares. `withheld` says why an enabled plugin or a
-program file is not loaded.
-
-```ts
-const programsNow: (roots: Pick<WorkspaceRoots, "storage">) => Effect<{ programs: Map<string, Program>; withheld: string[]; }, never, AppState | FileSystem | ToolRegistry>
-```
-
 ## ProviderError
 
 A failure as a host reads it: its plain words, and the vendor's raw body

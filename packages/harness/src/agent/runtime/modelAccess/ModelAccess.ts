@@ -17,6 +17,7 @@ import { type ModelConfig, type ModelRoute, selectModel } from '@texra-ai/llm';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 
 import { RouteUnavailable } from '@common/errors/agentErrors';
+import { unknownModelSentence } from '@model/computeModelOptions';
 import { readModelSettings } from '@model/modelSettings';
 import { Secrets } from '@platform/secrets';
 import type { SettingsStores } from '@shared/config/settings';
@@ -124,9 +125,7 @@ export const modelAccessLayer = (
         switchRejection: (modelId, current) => {
           if (current.modelId === modelId) return Effect.succeed(null);
           const selected = selectModel(modelId);
-          if (!selected) {
-            return Effect.succeed(`Model ${modelId} is not registered`);
-          }
+          if (!selected) return Effect.succeed(unknownModelSentence(modelId));
           return inProject(
             Effect.flatMap(settingsOf(stores), (settings) =>
               acceptSwitch(selected, current.backend, settings),

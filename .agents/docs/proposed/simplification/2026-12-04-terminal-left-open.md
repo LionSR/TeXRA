@@ -19,6 +19,15 @@ except where the old sums were wrong (entry 10 of
    now takes, but the bash, plugin, retry and proposal cards would then
    turn compact on a short terminal too: a visible change, so the owner's
    call.
+   Landed 2026-12-15: `ConfirmCard` decides it (`isCompactConfirmCard`,
+   `modals/ConfirmCardState.ts`, nine rows or fewer) and hands its body
+   `compact`; the bash, plugin trust and proposal cards turn compact on a
+   short terminal too, and the bash and plugin trust cards' text bodies
+   draw no margins or scroll hints there, as the plan and edit cards'
+   already did. The proposal card's body, in a file open PR #15554
+   changes, still draws them (entry 1 of `2026-12-15-terminal-left-open.md`).
+   The question card, which is not a `ConfirmCard`, keeps its own ten-row
+   threshold.
 2. **A text body keeps a row for its scroll hint while the rejection note
    is open.** The hint row hides while the note owns the keys, so a
    scrolling bash or plan body shows one row fewer than fits with the note
@@ -28,6 +37,8 @@ except where the old sums were wrong (entry 10 of
    this retry.", `RetryRequest.tsx`) restates the `k` key hint the footer
    already shows, including on a narrow card (the card keeps its first
    extra key). Dropping it changes what the card says.
+   Gone 2026-12-15: the retry card itself was removed with the turn's
+   retries moving into memory (#15534).
 
 ## Checked and left
 

@@ -161,7 +161,8 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
   const modelAccess = displayUsage?.usageRoute ?? prospectiveRoute;
 
   // `subscriptionUsage` always succeeds (see its module): a failed request
-  // is the usage record's `unknown`, not an error.
+  // is the usage record's `unknown`, not an error, and a plan with no key
+  // has no record.
   // The plan whose quota is shown: the route of completed usage, else the
   // one the next request would take, when it bills a coding plan.
   const quotaPlan = codingPlanForUsageRoute(modelAccess)?.usageRoute;

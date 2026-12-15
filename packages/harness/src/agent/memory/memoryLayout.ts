@@ -2,7 +2,7 @@
  * An agent's memory: two folders of Markdown notes that outlast a
  * conversation, one the person's own across every project and one the
  * project's. They are ordinary files. A run reads and writes them with its
- * file tools (each folder is a root its steps accept), and the only thing
+ * file tools, as it does any other file, and the only thing
  * the harness does with them is show each folder's index, `MEMORY.md`, in
  * the system text of every step, so what was written reaches the next
  * request and the next conversation without a tool call.
@@ -94,7 +94,7 @@ const bounded = (text: string): string => {
  * each one is, and each index as it reads now. The paths are stated here and
  * nowhere else: the section is built again at every step, so a step that
  * turns memory on mid-run, or a run resumed with its storage somewhere else,
- * names the folders its file tools accept now. A folder with no index says
+ * names the folders as they are now. A folder with no index says
  * so. An index that is there and cannot be read is named with its error, and
  * logged, because a section that silently dropped it would read as a folder
  * the agent never wrote to.

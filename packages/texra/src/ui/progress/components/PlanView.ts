@@ -35,7 +35,7 @@ export class PlanView extends TexraElement {
       }
 
       .plan-body {
-        max-height: var(--height-xlarge);
+        max-height: 400px;
         overflow-y: auto;
       }
 

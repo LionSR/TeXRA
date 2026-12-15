@@ -1,36 +1,21 @@
 /**
  * The model picker's own copy: the premium-pricing hint a row's tooltip and
- * badge carry, and the reasoning-level and run-mode labels. Plain data, so the settings
- * webview renders the same words the hosts build rows with.
+ * badge carry, and what a chip says of a selection on the host's row for it.
+ * Plain data, so the settings webview renders the same words the hosts build
+ * rows with.
  */
 import {
   nearestEffort,
-  ReasoningEffort,
   selectModel,
-  type ReasoningMode,
+  type ReasoningEffort,
 } from '@texra-ai/llm';
-import { getModelLabel, joinFacts } from '@texra-ai/worldline/schemas';
+import {
+  getModelLabel,
+  REASONING_LEVEL_LABELS,
+  REASONING_MODE_LABELS,
+} from '@texra-ai/worldline/schemas';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
 
-/**
- * Display labels for llm-zoo's reasoning efforts, written low → high. The key type keeps the record
- * exhaustive against the registry vocabulary.
- */
-export const REASONING_LEVEL_LABELS: Record<ReasoningEffort, string> =
-  Object.freeze({
-    [ReasoningEffort.NONE]: 'None',
-    [ReasoningEffort.MINIMAL]: 'Minimal',
-    [ReasoningEffort.LOW]: 'Low',
-    [ReasoningEffort.MEDIUM]: 'Medium',
-    [ReasoningEffort.HIGH]: 'High',
-    [ReasoningEffort.XHIGH]: 'Extra High',
-    [ReasoningEffort.MAX]: 'Max',
-  });
-/** What each run mode a model selection can name reads as. */
-const MODE_LABELS: Readonly<Record<ReasoningMode, string>> = Object.freeze({
-  pro: 'Pro',
-  persistent: 'Persistent (24h)',
-});
 /** Hint prepended to an expensive model's picker tooltip, and its badge. */
 export const EXPENSIVE_MODEL_HINT = 'Premium API pricing';
 
@@ -76,7 +61,7 @@ export function modelChipFacts(
   return {
     label: row?.label ?? getModelLabel(selected),
     effort: level === undefined ? undefined : REASONING_LEVEL_LABELS[level],
-    mode: mode === undefined ? undefined : MODE_LABELS[mode],
+    mode: mode === undefined ? undefined : REASONING_MODE_LABELS[mode],
   };
 }
 
@@ -92,14 +77,4 @@ export function modelChoiceWithEffort(
   const current = currentSelected ? selectModel(currentSelected) : undefined;
   const pro = current?.config.ref === ref && current.request.mode === 'pro';
   return `${ref}@${level}${pro ? '+pro' : ''}`;
-}
-
-/**
- * A model selection as a person reads it, the effort and mode it names
- * included: `GPT 6.1 Sol · High · Pro` for `openai/gpt-6.1-sol@high+pro`.
- * Two selections that run differently never read the same.
- */
-export function modelSelectionLabel(model: string): string {
-  const chip = modelChipFacts(model, undefined);
-  return joinFacts([chip.label, chip.effort, chip.mode]);
 }
