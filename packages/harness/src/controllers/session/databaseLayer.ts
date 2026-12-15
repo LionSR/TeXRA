@@ -624,31 +624,21 @@ export const databaseLayer = (
           snapshot(
             Effect.gen(function* () {
               const aggregate = aggregateColumns(id);
-              // The last two ends bound the work already reported. A message
-              // queued before an end may have been taken only afterwards.
-              const [last, before] = yield* exec(
+              // An earlier message can be consumed after the last end.
+              const [last] = yield* exec(
                 `SELECT "commit" FROM event WHERE aggregate = ${AGGREGATE}
-                 AND type = 'run.end' ORDER BY seq DESC LIMIT 2`,
+                 AND type = 'run.end' ORDER BY seq DESC LIMIT 1`,
                 aggregate,
               );
               const senders = yield* exec(
-                `SELECT sender, consumed FROM follow_up
+                `SELECT sender FROM follow_up
                  WHERE aggregate = ${AGGREGATE} AND sender IS NOT NULL AND consumed > ?
-                 ORDER BY consumed`,
-                [...aggregate, before?.commit ?? 0],
+                 GROUP BY sender ORDER BY MIN(consumed)`,
+                [...aggregate, last?.commit ?? 0],
               );
-              const previous = new Set<RunId>();
-              const since = new Set<RunId>();
-              for (const { sender, consumed } of senders) {
-                const group =
-                  last && Number(consumed) <= Number(last.commit)
-                    ? previous
-                    : since;
-                group.add(runIdOf(sender));
-              }
               return {
-                since: [...since],
-                atEnd: last ? [...previous] : null,
+                since: senders.map(({ sender }) => runIdOf(sender)),
+                firstEnd: last === undefined,
               };
             }),
           ),

@@ -125,6 +125,8 @@ export const commitEnd = Effect.fn('commitEnd')(function* (
       }),
     ),
   );
+  if (ended?.delivered.length)
+    (yield* RunRegistry).wakeOnExit(runId, ended.delivered);
   const resolved = ended?.outcome ?? ending.outcome;
   yield* Effect.logDebug(`Task completed with outcome: ${resolved}`).pipe(
     withLogChannel(RUN_LIFECYCLE_CHANNEL),

@@ -230,7 +230,7 @@ export interface RunReads {
     fromSeq: number,
     through: number,
   ) => Read<TokenUsageStats[]>;
-  /** The senders whose work the run took, now and at its last end. */
+  /** The senders whose work the next end reports. */
   readonly asking: (id: RunId) => Read<AskedBy>;
   /** A run's pending messages and the lifecycle that governs them, from
    *  the listing in the reader's transaction. */

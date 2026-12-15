@@ -9,7 +9,6 @@
  */
 import {
   Cause,
-  Exit,
   Context,
   Effect,
   FiberSet,
@@ -22,7 +21,6 @@ import * as path from 'node:path';
 import { Inbox, SessionInbox } from '@agent/followUp/Inbox';
 import { wakeIfOwed } from '@agent/followUp/ToolUseFollowUp';
 import { stopRunsAtCap } from '@agent/runtime/spendCap';
-import { storedParent } from '@agent/runtime/runRelation';
 import {
   ChildRunBudget,
   resolveChildRunConcurrencyBudget,
@@ -203,38 +201,22 @@ export const sessionOwnersLayer = (
       const fork = yield* FiberSet.runtime(fibers)<
         Exclude<AgentRunServices, RunRegistry>
       >().pipe(Effect.provide(services));
-      const runs: SessionRunRegistry = new SessionRunRegistry({
+      const runs = new SessionRunRegistry({
         log,
         runsHere: (runIds) => events.setLocal({ runsHere: runIds }),
         inSession: (effect) => Effect.provide(effect, services),
         fork,
-        wake: (id) =>
-          runs.background(
-            Effect.gen(function* () {
-              // The parent is checked even when it awaited the call. All
-              // other recipients asked the run for work at its last end.
-              const parent = yield* Effect.exit(storedParent(log, id));
-              const reported = yield* Effect.exit(log.asking(id));
-              yield* wakeIfOwed(id);
-              const woken = new Set<RunId>();
-              if (Exit.isSuccess(parent)) {
-                if (parent.value !== null) woken.add(parent.value);
-              } else
-                yield* logFailure(
-                  CHANNEL,
-                  `Run ${id}: its parent edge could not be read, so no parent is woken for its last delivery`,
-                )(Cause.squash(parent.cause));
-              if (Exit.isSuccess(reported))
-                for (const recipient of reported.value.atEnd ?? [])
-                  woken.add(recipient);
-              else
-                yield* logFailure(
-                  CHANNEL,
-                  `Run ${id}: who its last end reported to could not be read, so only its parent is woken for it`,
-                )(Cause.squash(reported.cause));
-              for (const recipient of woken) yield* wakeIfOwed(recipient);
-            }),
-          ),
+        wake: Effect.fnUntraced(function* (id, delivered) {
+          // Check the parent even when it awaited the call. A report's
+          // other recipients are known from the transaction itself.
+          yield* view.latest;
+          const parent = view.record(id)?.start?.parent?.id;
+          yield* wakeIfOwed(id);
+          if (parent !== undefined) yield* wakeIfOwed(parent);
+          for (const recipient of delivered)
+            if (recipient !== parent && recipient !== id)
+              yield* wakeIfOwed(recipient);
+        }),
       });
       yield* Effect.addFinalizer(() => Effect.sync(() => runs.dispose()));
       const session: Context.Context<SessionServices> = withRequests.pipe(
