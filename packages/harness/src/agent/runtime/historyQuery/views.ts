@@ -8,9 +8,15 @@
  */
 
 // Local imports
-import { Option, HashMap } from 'effect';
-import { runIdentityName, type CommitOrdinal } from '@shared/schemas';
-import { runStatusWord, type SessionView } from '@shared/session/sessionView';
+import { HashMap } from 'effect';
+import { runIdentityName, type RunId } from '@shared/schemas';
+import {
+  runStatusWord,
+  runViewOf,
+  type RunView,
+  type SessionView,
+} from '@shared/session/sessionView';
+import type { CommittedRows } from '@shared/session/sessionEvents';
 import { headExcerpt } from '@utils/text/appendTail';
 
 /**
@@ -269,23 +275,65 @@ export interface CallPositions {
 
 /** What the history process already holds. */
 export interface HistoryProjection {
-  cursor: CommitOrdinal;
-  runs?: SessionView['runs'];
+  view?: Pick<SessionView, 'cursor' | 'runs' | 'local'>;
   readonly calls: CallPositions;
 }
 
 /** Read the view after all new calls have positions, even when a child
  *  precedes its parent in the view. Dropped runs take their calls with them. */
 export function* runWrites(
-  runs: SessionView['runs'],
+  view: SessionView,
   store: HistoryProjection,
   previousPosition: number,
+  recent: CommittedRows | undefined,
 ): Generator<HistoryWrite> {
-  for (const id of store.runs ? HashMap.keys(store.runs) : []) {
-    if (HashMap.has(runs, id)) continue;
-    yield { statement: 'removeRun', params: { run_id: id } };
+  const previous = store.view;
+  const { runs, local } = view;
+  let candidates: Iterable<RunView> = HashMap.values(runs);
+  if (
+    previous &&
+    recent?.from === previous.cursor &&
+    recent.through >= view.cursor
+  ) {
+    // The publisher still holds every change since this store's last read.
+    // A card can reach a child whose start was already in the listing.
+    const touched = new Set<RunId>();
+    const parents = new Set<RunId>();
+    for (const row of recent.rows) {
+      if (row.commit > view.cursor) break;
+      touched.add(row.aggregateId);
+      if (row.type === 'run.removed') {
+        for (const id of row.runIds) {
+          touched.add(id);
+          // A surviving child is now a root.
+          for (const child of runViewOf(previous, id)?.childIds ?? [])
+            touched.add(child);
+        }
+      }
+      if (row.type === 'tool.start') parents.add(row.aggregateId);
+    }
+    for (const id of parents)
+      for (const child of runViewOf(view, id)?.childIds ?? [])
+        touched.add(child);
+    if (previous.local !== local) {
+      for (const id of previous.local.keys()) touched.add(id);
+      for (const id of local.keys()) touched.add(id);
+    }
+    const changed: RunView[] = [];
+    for (const id of touched) {
+      const current = runViewOf(view, id);
+      if (current) changed.push(current);
+      else if (HashMap.has(previous.runs, id))
+        yield { statement: 'removeRun', params: { run_id: id } };
+    }
+    candidates = changed;
+  } else if (previous) {
+    // A gap can contain a deletion the store has already collected.
+    for (const id of HashMap.keys(previous.runs))
+      if (!HashMap.has(runs, id))
+        yield { statement: 'removeRun', params: { run_id: id } };
   }
-  for (const run of HashMap.values(runs)) {
+  for (const run of candidates) {
     const parentPosition =
       run.parentId === null || run.launch?.card == null
         ? null
@@ -293,8 +341,7 @@ export function* runWrites(
     // Even an unchanged view may now name a call issued since the previous
     // query.
     if (
-      store.runs &&
-      Option.getOrUndefined(HashMap.get(store.runs, run.id)) === run &&
+      runViewOf(previous, run.id) === run &&
       (parentPosition ?? 0) <= previousPosition
     )
       continue;
