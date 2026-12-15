@@ -32,6 +32,9 @@ still stand.
    `progress/components/PlanView.ts`) are scroll caps no host varies. As
    literals at their one rule they would say what they cap; as tokens they
    read as a scale. Which reading the kit wants is a design call.
+   Landed 2026-12-15: literals. Each cap is written at its one rule
+   (`max-height: 100px`, `300px`, `400px`) and the three tokens are gone
+   from `litStyles.ts`; no host set them.
 2. **Fixed sizes that equal a token only at its fallback.** A script
    stage's row (`min-height: 28px`, `progress/components/ScriptStage.ts`),
    the new-task mark (24px, `progress/components/NewTaskHero.ts`) and the
