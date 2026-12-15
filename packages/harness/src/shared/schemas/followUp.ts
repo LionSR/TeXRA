@@ -175,15 +175,8 @@ export const ResumeRefusalSchema = Schema.Union([
 /** One reason a resume is refused ({@link ResumeRefusalSchema}). */
 export type ResumeRefusal = typeof ResumeRefusalSchema.Type;
 
-/**
- * The one wording of a refused resume or message, shared by every host and
- * tool output: a resume's refusal (`ResumeRefusal`), or `readFailed`,
- * a message whose run's rows could not be read just now (a failing store),
- * which says nothing about the run itself.
- */
-export function describeRefusal(
-  reason: ResumeRefusal | { readonly kind: 'readFailed' },
-): string {
+/** The reason a message or resume was refused, shared by hosts and tools. */
+export function describeRefusal(reason: ResumeRefusal): string {
   switch (reason.kind) {
     case 'finished':
       return 'This run has finished. Start a new agent task to continue.';
@@ -191,8 +184,6 @@ export function describeRefusal(
       return "This run's saved state could not be loaded, so it cannot be continued. Delete it from history and start a new agent task.";
     case 'pluginUnavailable':
       return `This run needs the ${reason.plugin} plugin, which is not loaded here (${reason.cause}). It can continue once the plugin loads.`;
-    case 'readFailed':
-      return "This run couldn't be read right now. Try again in a moment.";
     case 'notResumable':
       return 'This run cannot accept messages right now. Resume it, or start a new agent task.';
   }

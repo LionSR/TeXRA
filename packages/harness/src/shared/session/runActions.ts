@@ -29,7 +29,7 @@ const inspectActions = (): RunAction[] => ['openRunStorage', 'export', 'copy'];
  * plain agent's conversation run again from the launch form. Resume is offered
  * where it is the way to continue: on any loop-driven run that was
  * interrupted. A finished conversation continues through its composer.
- * Whether a resume can proceed is `deriveContinuation`'s.
+ * Whether a resume can proceed is `continuationOf`'s.
  */
 export function runActions(
   run: Pick<
@@ -82,7 +82,7 @@ export function runActions(
  * when it takes messages (an external agent's conversation, which its next
  * message resumes), and a process child, which takes none, does not. The
  * one standing
- * `deriveContinuation` reads from a run's records and `runActions` from its
+ * `continuationOf` reads from a run's records and `runActions` from its
  * view, so the two never decide apart.
  */
 export const continuesFromRows = (

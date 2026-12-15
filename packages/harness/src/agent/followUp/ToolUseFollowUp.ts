@@ -1,10 +1,10 @@
 import { Cause, Context, Effect, Exit } from 'effect';
 /** Tool-use follow-up routing and continuation ownership. */
 
-import { checkpointRefusal } from '@agent/storage/continuation';
+import { continuationOf } from '@agent/storage/continuation';
 import { resumeRun } from '@agent/runtime/resumeRun'; // oxlint-disable-line import/no-cycle
 import { LaunchKeys, RunRegistry } from '@agent/runtime/runRegistry';
-import { logFailure, withLogChannel } from '@logger/effectLog';
+import { withLogChannel } from '@logger/effectLog';
 import { describeRefusal, type RunId } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
@@ -62,20 +62,7 @@ const CHANNEL = 'ToolUseFollowUp';
  */
 const wakeRun = Effect.fn('wakeRun')(function* (
   runId: RunId,
-): Effect.fn.Return<void, never, RunRegistry | SessionLog> {
-  // The store's answer, not the view's: the view trails the log, and a run
-  // it has not applied yet would lose its wake.
-  const facts = yield* (yield* SessionLog)
-    .facts(runId)
-    .pipe(
-      Effect.catch((error) =>
-        logFailure(
-          CHANNEL,
-          `Cannot read whether ${runId} still exists`,
-        )(error).pipe(Effect.as(null)),
-      ),
-    );
-  if (facts === null) return;
+): Effect.fn.Return<void, never, RunRegistry> {
   const resumed = yield* Effect.exit(resumeRun(runId, {}));
   if (Exit.isFailure(resumed)) {
     if (Cause.hasInterruptsOnly(resumed.cause)) return;
@@ -158,41 +145,26 @@ export const submitFollowUp = Effect.fn('submitFollowUp')(function* <E = never>(
   // run's messages commit in call order; the wake runs after, so a send that
   // resumes the run does not hold later sends for the resumed turn.
   const sent = yield* Effect.gen(function* () {
-    // A run that takes no input (a process run, a one-shot root) reads
-    // none, live or resumed: nothing would read the row.
-    // The view answers, not the store: a run the view has not loaded skips
-    // this check, because the store's answer would refuse every ended
-    // one-shot root, and a later resume of one does read a message sent to
-    // it (`example/10-external-plugin.ts`).
-    const target = view.run(runId);
-    if (target?.takesFollowUps === false)
+    // A sender can reach a stored run before the first listing arrives.
+    // The start decides whether it takes messages, even after a resume.
+    const facts = yield* log.facts(runId);
+    if (facts?.start?.takesFollowUps === false)
       // A fork is offered only to a run that has one (`RunView.actions`):
       // a background command or an agent CLI's turn cannot be forked.
       return failed(
         `This run ran once and takes no messages. ${
-          target.actions.includes('fork')
+          view.run(runId)?.actions.includes('fork')
             ? 'Continue it as a fork, or start'
             : 'Start'
         } a new agent task.`,
       );
     const live = runs.get(runId);
     if (live === undefined) {
-      const rejection = yield* checkpointRefusal(runId).pipe(
-        Effect.catch((error) =>
-          logFailure(
-            CHANNEL,
-            `Cannot read whether ${runId} can continue`,
-          )(error).pipe(Effect.as({ kind: 'readFailed' } as const)),
-        ),
-      );
-      if (rejection !== null) return failed(describeRefusal(rejection));
-    }
-    // A message to a run that is stopping is decided after the stop: its
-    // verdict and its wake read the run's end (a user's continues the run,
-    // another run's is refused).
-    if (live !== undefined) {
-      const facts = yield* log.facts(runId);
-      if (facts?.stop !== null && facts?.end === null) yield* live.drained;
+      const { failed: reason } = continuationOf(facts);
+      if (reason) return failed(describeRefusal(reason));
+    } else if (facts?.stop !== null && facts?.end === null) {
+      // The verdict and wake for a stopping run must see its end.
+      yield* live.drained;
     }
     const prepared = prepare === undefined ? {} : yield* prepare;
     const verdict = yield* inbox.send(

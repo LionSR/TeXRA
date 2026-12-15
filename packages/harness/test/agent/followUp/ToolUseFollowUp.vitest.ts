@@ -17,10 +17,11 @@ import { FollowUpReader } from '@agent/followUp/FollowUpReader';
 import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
-import { SessionLog } from '@shared/session/runHistory';
+import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { seedRunRecord } from '@test/support/runRecordSeeds';
 import { startedRun } from '@test/support/scriptedRunLayers';
-import { holdTestRun } from '@test/support/sessionTestUtils';
+import { runStart } from '@test/support/sessionRows';
+import { holdTestRun, publishTestRows } from '@test/support/sessionTestUtils';
 import {
   persistentTestSession,
   sessionStoreFaults,
@@ -106,6 +107,31 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
             'two',
             'three',
           ]);
+        }),
+    );
+
+    it.effect(
+      'a one-shot run takes no messages while the view is loading',
+      () =>
+        Effect.gen(function* () {
+          const session = yield* isolatedTestSession();
+          const runId = RunIdSchema.make('2f2d6d73f290');
+          yield* publishTestRows(session, [
+            runStart(runId, { takesFollowUps: false }),
+          ]);
+          yield* holdTestRun(session, runId);
+          // The sender can reach the stored run before its listing arrives.
+          const loading = Context.add(session, SessionViewAccess, {
+            ...Context.get(session, SessionViewAccess),
+            run: () => undefined,
+          });
+          const result = yield* submitFollowUp(
+            runId,
+            user('one more'),
+            {},
+          ).pipe(Effect.provide(loading));
+          expect(result.status).toBe('failed');
+          expect(yield* queuedTexts(session, runId)).toEqual([]);
         }),
     );
 

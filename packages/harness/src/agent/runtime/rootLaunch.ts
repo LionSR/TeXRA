@@ -112,27 +112,23 @@ export const rootRun = Effect.fn('rootRun')(function* (
   const { externalAgent } = launch;
   if (externalAgent !== undefined) {
     const { config } = launch;
-    const opened = yield* runs.start(
+    return yield* runs.start(
       runId,
-      externalAgentRun(
-        runId,
-        Effect.succeed({
-          kind: 'fresh',
-          agent: externalAgent,
-          config,
-          registration: {
-            ...registration,
-            description: launch.title ?? config.instruction,
-          },
-        }),
-      ),
+      externalAgentRun(runId, {
+        kind: 'fresh',
+        agent: externalAgent,
+        config,
+        registration: {
+          ...registration,
+          description: launch.title ?? config.instruction,
+        },
+      }),
     );
-    return opened.activation;
   }
   // The model (the helper model swap reads the enabled-model list and the
   // routing switches from this session's setting slots), the agent and its
   // tools resolve in the opening, each refused before any run is registered.
-  const opened = yield* runs.start(
+  return yield* runs.start(
     runId,
     executeAgent(
       runId,
@@ -159,5 +155,4 @@ export const rootRun = Effect.fn('rootRun')(function* (
       }),
     ),
   );
-  return opened.activation;
 });

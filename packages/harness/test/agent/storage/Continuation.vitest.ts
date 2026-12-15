@@ -9,7 +9,7 @@ import {
   type RunId,
 } from '@texra-ai/worldline/schemas';
 import { emptyRunEndOutput } from '@shared/schemas';
-import { deriveContinuation } from '@agent/storage/continuation';
+import { continuationOf } from '@agent/storage/continuation';
 import { positionRow } from '@agent/runtime/loop/rows';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { SessionLog, RunHistory } from '@shared/session/runHistory';
@@ -49,7 +49,7 @@ const fail = (session: Session, runId: RunId) =>
   ]);
 
 layer(SessionGraph.hosted, { excludeTestServices: true })(
-  'deriveContinuation',
+  'continuationOf',
   (it) => {
     it.layer(FakeHost.layer({ workspaceRoot: '/workspace' }), {
       buildPerTest: true,
@@ -71,10 +71,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           yield* open(session, runId);
 
           expect(
-            yield* deriveContinuation(runId).pipe(Effect.provide(session)),
-          ).toMatchObject({
-            kind: 'checkpoint',
-          });
+            continuationOf(yield* Context.get(session, SessionLog).facts(runId))
+              .failed,
+          ).toBeUndefined();
         }),
       );
 
@@ -98,7 +97,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             yield* fail(session, runId);
 
             expect(
-              yield* deriveContinuation(runId).pipe(Effect.provide(session)),
+              continuationOf(
+                yield* Context.get(session, SessionLog).facts(runId),
+              ).failed,
             ).toEqual({
               kind: 'finished',
             });

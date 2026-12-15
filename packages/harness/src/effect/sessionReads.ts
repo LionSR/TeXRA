@@ -13,12 +13,9 @@ import { RunRegistry } from '@agent/runtime/runRegistry';
 import type { RouteUnavailable } from '@common/errors/agentErrors';
 import type { LiveRun, RunsShape } from '@agent/runtime/runs';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import {
-  continuationOf,
-  deriveContinuation,
-} from '@agent/storage/continuation';
+import { continuationOf } from '@agent/storage/continuation';
 import { listRuns } from '@agent/storage/runListing';
-import { agentConfigOf, getRunRecords } from '@agent/storage/runOwnership';
+import { getRunRecords } from '@agent/storage/runOwnership';
 import {
   listRunWorkspaceFiles,
   readRecordedWorkspaceFiles,
@@ -136,10 +133,11 @@ export function sessionReads(
           const run = view.run(runId);
           const facts = view.record(runId);
           if (!run || !facts?.start) return null;
+          const { config, failed } = continuationOf(facts);
           return {
             ...runFields(run, RUN_SETUP_FIELDS),
-            config: agentConfigOf(facts),
-            continues: continuationOf(facts).kind === 'checkpoint',
+            config,
+            continues: failed === undefined,
           };
         }),
         readReport: read(stored.readReport()),
@@ -149,10 +147,6 @@ export function sessionReads(
           read,
         ),
         readSkills: read(stored.readSkills()),
-        readContinues: Effect.map(
-          read(deriveContinuation(runId)),
-          (decision) => decision.kind === 'checkpoint',
-        ),
         readConversation: read(readCompletedRunConversation(runId)),
         readTrace: read(assembleTrace(runId)),
       };

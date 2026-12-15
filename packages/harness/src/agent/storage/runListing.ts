@@ -2,7 +2,7 @@
 import { Effect } from 'effect';
 
 import { withLogChannel } from '@logger/effectLog';
-import { isAgentRunRecord, type RunId } from '@shared/schemas';
+import { type RunId } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import {
   LISTED_RUN_FIELDS,
@@ -25,24 +25,23 @@ export const listRuns = Effect.fn('listRuns')(function* () {
     const run = requireRun(current, id);
     const { identity } = run;
     if (identity.kind !== 'agent') continue;
-    const facts = view.record(id);
-    const config = facts?.config;
-    if (!facts || !config || !isAgentRunRecord(config)) {
+    const facts = view.record(id) ?? null;
+    const { config, failed } = continuationOf(facts);
+    if (!config) {
       corrupt.push(id);
       continue;
     }
-    const continuation = continuationOf(facts);
     entries.push({
       ...runFields(run, LISTED_RUN_FIELDS),
       identity,
       agentLabel: config.label,
       model: config.model,
       continuation:
-        continuation.kind === 'checkpoint'
+        failed === undefined
           ? { kind: 'continues' }
-          : continuation.kind === 'finished'
+          : failed.kind === 'finished'
             ? { kind: 'finished' }
-            : { kind: 'blocked', cause: continuation.cause },
+            : { kind: 'blocked', cause: failed.cause },
     });
   }
   for (const id of corrupt)

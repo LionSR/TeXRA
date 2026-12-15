@@ -68,7 +68,7 @@ export const startChildRun = Effect.fn('startChildRun')(function* (
   AgentRunServices
 > {
   const definition = yield* prepareAgentDefinition(config);
-  const opened = yield* (yield* RunRegistry).start(
+  return yield* (yield* RunRegistry).start(
     runId,
     executeAgent(
       runId,
@@ -78,7 +78,6 @@ export const startChildRun = Effect.fn('startChildRun')(function* (
       }),
     ),
   );
-  return opened.activation;
 });
 
 const CHANNEL = 'childLaunch';

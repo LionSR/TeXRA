@@ -261,7 +261,7 @@ export const AgentRunListingEntrySchema = Schema.Struct({
   /** The saved configuration's label, which can differ from the title. */
   agentLabel: Schema.String,
   model: Schema.String,
-  /** Whether the run continues in this process (`deriveContinuation`),
+  /** Whether the run continues in this process (`continuationOf`),
    *  whatever its outcome: `continues` for a finished conversation, which
    *  takes another message, as for an interrupted run; `finished` for a
    *  program whose result is in; `blocked` with why its rows cannot be

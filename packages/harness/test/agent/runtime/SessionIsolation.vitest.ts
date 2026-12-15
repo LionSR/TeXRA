@@ -10,7 +10,7 @@ import { Sessions } from '@texra-ai/worldline';
 import { RUN_OUTCOME, RunIdSchema } from '@texra-ai/worldline/schemas';
 import { endRunRows } from '@agent/storage/runLifecycle';
 
-import { RunRegistry } from '@agent/runtime/runRegistry';
+import { openedRun, RunRegistry } from '@agent/runtime/runRegistry';
 import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 import { SessionLog } from '@shared/session/runHistory';
 import { createFakeWorkspaceRoots } from '@test/support/FakePlatform';
@@ -54,32 +54,34 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const runs = Context.get(session, RunRegistry);
           const runId = yield* publishTestRunStart(session);
           const observed = yield* Deferred.make<string | undefined>();
-          const opened = yield* runs.start(runId, {
-            open: Effect.gen(function* () {
+          const opened = yield* runs.start(
+            runId,
+            Effect.gen(function* () {
               const environment = yield* ProjectEnvironment;
               yield* Effect.sync(() =>
                 writeFileSync(file, 'TEXRA_TEST_LAUNCH_VALUE=changed\n'),
               );
-              return environment.TEXRA_TEST_LAUNCH_VALUE;
-            }),
-            run: () =>
-              Effect.gen(function* () {
-                const environment = yield* ProjectEnvironment;
-                yield* Deferred.succeed(
-                  observed,
-                  environment.TEXRA_TEST_LAUNCH_VALUE,
-                );
-                return yield* Effect.never;
-              }).pipe(
-                Effect.onInterrupt(() =>
-                  endRunRows({ runId, outcome: RUN_OUTCOME.CANCELLED }).pipe(
-                    Effect.orDie,
-                    Effect.provide(session),
+              return openedRun(
+                environment.TEXRA_TEST_LAUNCH_VALUE,
+                Effect.gen(function* () {
+                  const environment = yield* ProjectEnvironment;
+                  yield* Deferred.succeed(
+                    observed,
+                    environment.TEXRA_TEST_LAUNCH_VALUE,
+                  );
+                  return yield* Effect.never;
+                }).pipe(
+                  Effect.onInterrupt(() =>
+                    endRunRows({ runId, outcome: RUN_OUTCOME.CANCELLED }).pipe(
+                      Effect.orDie,
+                      Effect.provide(session),
+                    ),
                   ),
                 ),
-              ),
-            end: (_, exit) => exit,
-          });
+                (exit) => exit,
+              );
+            }),
+          );
           const executing = yield* Deferred.await(observed);
           const management = yield* runs.inSession(ProjectEnvironment);
           expect(yield* runs.stop(runId, 'user')).toBe(true);

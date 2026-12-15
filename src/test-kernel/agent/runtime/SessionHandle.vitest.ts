@@ -16,7 +16,7 @@ import {
   JsonStore,
   nodeFileServices,
 } from '@texra-ai/worldline/node';
-import { RunRegistry } from '@agent/runtime/runRegistry';
+import { openedRun, RunRegistry } from '@agent/runtime/runRegistry';
 import { SessionRoots } from '@platform/rootedFs';
 import { Approvals } from '@shared/session/runHistory';
 import {
@@ -83,11 +83,10 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         const session = yield* isolatedTestSession();
         yield* (yield* Sessions).close(Context.get(session, SessionRoots));
         const refusal = yield* Context.get(session, RunRegistry)
-          .start(generateRunId(), {
-            open: Effect.void,
-            run: () => Effect.never,
-            end: (_, exit) => exit,
-          })
+          .start(
+            generateRunId(),
+            Effect.succeed(openedRun(undefined, Effect.never, (exit) => exit)),
+          )
           .pipe(Effect.flip);
         expect(refusal.message).toBe(
           'Cannot register run work after session disposal.',

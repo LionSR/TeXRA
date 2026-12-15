@@ -6,11 +6,11 @@
  * answers the commit of its activation. A run a fiber here already drives
  * is answered as it runs.
  */
-import { Effect, Option, Result, Schema } from 'effect';
+import { Effect, Schema } from 'effect';
 
 import { Inbox } from '@agent/followUp/Inbox';
 import { continuationOf } from '@agent/storage/continuation';
-import { agentConfigOf, getRunRecords } from '@agent/storage/runOwnership';
+import { getRunRecords } from '@agent/storage/runOwnership';
 import { logFailure } from '@logger/effectLog';
 import {
   type CommitOrdinal,
@@ -28,7 +28,7 @@ import {
   type ExecuteAgentOptions,
 } from './executeAgent'; // oxlint-disable-line import/no-cycle
 import { prepareAgentDefinition } from './AgentLaunchContext';
-import { type ExternalEntry, externalAgentRun } from './processRun';
+import { externalAgentRun } from './processRun';
 import type { LogWriteError } from '@shared/session/sessionLog';
 import { type RunAdmissionClosed, RunRegistry } from './runRegistry';
 
@@ -101,54 +101,8 @@ export const resumeRun = (
   RunRegistry
 > =>
   Effect.flatMap(RunRegistry, (runs) =>
-    Effect.gen(function* () {
-      // Which program runs it is its `run.start`'s, which never changes:
-      // an external agent's conversation, or the loop's run. A run whose
-      // facts cannot be read takes the loop's opening, which says why.
-      const facts = yield* runs.inSession(
-        Effect.option(SessionLog.use((log) => log.facts(runId))),
-      );
-      // A process child has the same identity and takes no messages: it
-      // is never resumed.
-      const start = Option.getOrNull(facts)?.start;
-      const agent =
-        start?.identity.kind === 'agent' && start.takesFollowUps
-          ? start.identity.tool
-          : undefined;
-      const opening = openResume(runId);
-      const opened =
-        agent === undefined
-          ? yield* runs.start(
-              runId,
-              executeAgent(
-                runId,
-                Effect.flatMap(opening, ({ config, start }) =>
-                  Effect.map(
-                    prepareAgentDefinition(config),
-                    (definition): AgentLaunch => ({
-                      definition,
-                      options: {
-                        stopAfterCycle: options.stopAfterCycle,
-                        tools: options.tools,
-                        onProgress: options.onProgress,
-                        entry: { kind: 'resume', start },
-                      },
-                    }),
-                  ),
-                ),
-              ),
-            )
-          : yield* runs.start(
-              runId,
-              externalAgentRun(
-                runId,
-                Effect.flatMap(opening, (resumed) =>
-                  externalEntry(runId, agent, resumed),
-                ),
-              ),
-            );
-      return { activation: opened.activation } satisfies ResumeHandOff;
-    }).pipe(
+    runs.start(runId, openResume(runId, options)).pipe(
+      Effect.map((activation): ResumeHandOff => ({ activation })),
       Effect.catchTag('ResumeNotOpened', ({ failed }) =>
         Effect.succeed<ResumeHandOff>({ failed }),
       ),
@@ -207,53 +161,34 @@ const joinOpening = (
     ),
   );
 
-/** An external agent's conversation resumes for the messages queued on
- *  it, on the thread its last report names: with none queued there is
- *  nothing to ask it. */
-const externalEntry = Effect.fn('resumeRun.externalEntry')(function* (
+/** Read the stored launch once, after the registry holds the id. A
+ *  concurrent resume joins that opening even while storage is loading. */
+const openResume = Effect.fn('resumeRun.open')(function* (
   runId: RunId,
-  agent: string,
-  { config }: Effect.Success<ReturnType<typeof openResume>>,
+  options: ResumeRunOptions,
 ) {
-  const input = yield* (yield* Inbox).read(runId);
-  if (input.followUps.length === 0)
-    return yield* new ResumeNotOpened({ failed: { kind: 'notResumable' } });
-  return {
-    kind: 'resume',
-    agent,
-    config,
-    previous: yield* getRunRecords(runId).readReport(),
-  } satisfies ExternalEntry;
-});
-
-/** The resume's decision, on the run's fiber before it opens: the run's
- *  stored configuration and start, or the refusal it fails
- *  with. */
-const openResume = Effect.fn('resumeRun.open')(function* (runId: RunId) {
   const refuse = ({ failed }: ResumeRefused) =>
     Effect.fail(new ResumeNotOpened({ failed }));
-  const inbox = yield* Inbox;
-  // The run's facts, read once: every decision below, and the opening's
-  // (`ExecuteAgentOptions.entry`, its resume case), is made from them.
-  // The read fails on a row this build cannot use, wherever it sits.
-  const read = yield* Effect.result((yield* SessionLog).facts(runId));
-  if (Result.isFailure(read))
-    return yield* Effect.flatMap(refusalFor(read.failure, runId), refuse);
-  const facts = read.success;
-  // Deleted while that read ran.
-  if ((yield* inbox.read(runId)).inputClosed) return yield* refuse(REFUSED);
-  // Nothing to continue from: no `run.start`, no configuration, or a run
-  // that does not continue from its rows (a process).
+  const facts = yield* (yield* SessionLog).facts(runId);
+  if (facts?.inputClosed) return yield* refuse(REFUSED);
   const continuation = continuationOf(facts);
-  if (continuation.kind !== 'checkpoint')
-    return yield* refuse({ failed: continuation });
-  const config = agentConfigOf(facts);
-  const stored = facts?.start;
-  // Never taken: `continuationOf` answers `finished` for a run with no
-  // `run.start` or configuration, and a run that continues from its rows
-  // is an agent's. It narrows the types alone.
-  if (config === null || stored == null)
-    return yield* refuse({ failed: { kind: 'finished' } });
+  if (continuation.failed) return yield* refuse(continuation);
+  const { config, start: stored } = continuation;
+  // An external agent continues its previous thread with the queued messages.
+  if (
+    stored.identity.kind === 'agent' &&
+    stored.takesFollowUps &&
+    stored.identity.tool !== undefined
+  ) {
+    const input = yield* (yield* Inbox).read(runId);
+    if (!input.followUps.length) return yield* refuse(REFUSED);
+    return yield* externalAgentRun(runId, {
+      kind: 'resume',
+      agent: stored.identity.tool,
+      config,
+      previous: yield* getRunRecords(runId).readReport(),
+    });
+  }
   // Its parent, less one the store no longer lists: the run's edge for
   // this activation, taken from its rows, never from its caller.
   const edge = stored.parent?.id;
@@ -261,5 +196,11 @@ const openResume = Effect.fn('resumeRun.open')(function* (runId: RunId) {
     edge === undefined || (yield* getRunRecords(edge).exists())
       ? stored
       : { ...stored, parent: null };
-  return { config, start };
+  return yield* executeAgent(
+    runId,
+    Effect.map(prepareAgentDefinition(config), (definition): AgentLaunch => ({
+      definition,
+      options: { ...options, entry: { kind: 'resume', start } },
+    })),
+  );
 });
