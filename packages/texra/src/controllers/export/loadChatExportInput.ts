@@ -5,7 +5,7 @@ import { Effect, Schema } from 'effect';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import type { ChatExportInput } from '@texra/controllers/export/chatExport/markdown';
 import { TraceUnavailable } from '@texra/controllers/export/standaloneTraceHtml';
-import type { Session } from '@texra-ai/worldline';
+import type { SessionHistory } from '@texra-ai/worldline';
 import type { RunId } from '@texra-ai/worldline/schemas';
 
 /**
@@ -33,7 +33,7 @@ function unreadable(cause: unknown): ChatExportInputUnreadable {
 
 export const loadChatExportInput = Effect.fn('loadChatExportInput')(function* (
   id: RunId,
-  session: Session,
+  session: SessionHistory,
 ): Effect.fn.Return<
   ChatExportInput,
   ChatExportInputUnreadable | TraceUnavailable

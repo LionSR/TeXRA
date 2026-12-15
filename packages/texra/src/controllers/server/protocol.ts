@@ -249,7 +249,7 @@ export const TexraRpcs = RpcGroup.make(
   /** `Session.listRuns`: the runs a person started in the project, newest
    *  first. */
   Rpc.make('session.listRuns', {
-    payload: { workspace },
+    payload: { workspace, prefix: Schema.optionalKey(Schema.String) },
     success: Schema.Array(AgentRunListingEntrySchema),
     error: TaskFailed,
   }),

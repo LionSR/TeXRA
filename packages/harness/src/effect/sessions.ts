@@ -144,11 +144,33 @@ export interface Run extends RunHandle {
   readonly events: Stream.Stream<AgentEvent, RunFailure>;
 }
 
+/** Stored runs in one project. Reading or deleting them needs no live subscription. */
+export interface SessionHistory {
+  /** One run's stored records. */
+  readonly records: (runId: RunId) => RunRecords;
+  /** Top-level agent runs, newest first, with their title, status and
+   *  continuation. A prefix restricts the result to matching ids.
+   *  Read one run's full setup through `records`. */
+  readonly listRuns: (
+    prefix?: string,
+  ) => Effect.Effect<readonly AgentRunListingEntry[], Error>;
+  /**
+   * Delete one run, or every stored run (`'all'`), each as a `run.delete`
+   * request would. A run this session is running is skipped and reported
+   * as `active`.
+   */
+  readonly deleteRuns: (
+    target: RunId | 'all',
+  ) => Effect.Effect<RunDeletion, Error>;
+}
+
 /** One workspace's runs, the view of them, its store's records, and the
  *  hosts attached to it. `Sessions.open` gives the {@link LocalSession}
  *  this process holds; a window connected to a background process holds a
  *  plain `Session`, whose members that process answers. */
-export interface Session<Handle extends RunHandle = RunHandle> {
+export interface Session<
+  Handle extends RunHandle = RunHandle,
+> extends SessionHistory {
   readonly roots: WorkspaceRoots;
   /** The session's state as immutable snapshots: its runs, their status,
    *  and the requests waiting on a person. */
@@ -158,19 +180,6 @@ export interface Session<Handle extends RunHandle = RunHandle> {
      *  the named transcripts and subsequent changes without changing this view. */
     readonly watch: WatchSession;
   };
-  /** One run's stored records. */
-  readonly records: (runId: RunId) => RunRecords;
-  /** Top-level agent runs, newest first, with their title, status and
-   *  continuation. Read one run's full setup through `records`. */
-  readonly listRuns: Effect.Effect<readonly AgentRunListingEntry[], Error>;
-  /**
-   * Delete one run, or every stored run (`'all'`), each as a `run.delete`
-   * request would. A run this session is running is skipped and reported
-   * as `active`.
-   */
-  readonly deleteRuns: (
-    target: RunId | 'all',
-  ) => Effect.Effect<RunDeletion, Error>;
   /**
    * Start a run. Succeeds once the run exists: it is in the view and its
    * events are flowing. A caller that does not get a {@link RunHandle} back has

@@ -16,6 +16,7 @@ import {
   type WorkspaceRoots,
   type LocalSession,
   type Session,
+  type SessionHistory,
   type SessionOpenError,
 } from '@texra-ai/worldline';
 import type { ProcessServices } from '@texra-ai/worldline/host';
@@ -23,6 +24,7 @@ import { openNodeWorkspaceRoots } from '@texra-ai/worldline/node';
 import { telemetryNoticeIfDue } from '@texra/telemetry/telemetryNotice';
 import { openLocalSession } from '@texra/controllers/session/openProjectSession';
 import {
+  serviceHistory,
   serviceProjectState,
   serviceSession,
 } from '@texra/controllers/server/serviceSession';
@@ -82,9 +84,10 @@ export type CliPlatformServices = {
    *  runs are then its ({@link runSession}), and this process opens no store
    *  of the project. Else why none, which the caller says. */
   readonly service: Result.Result<ServiceLink, ServiceUnavailable>;
-  /** Where the chat's runs and requests land, and the project's stored
-   *  runs are read: the service's session when one holds the project, else
-   *  {@link session}. */
+  /** The project's stored runs, also available before a chat opens. */
+  readonly history: Effect.Effect<SessionHistory, SessionOpenError>;
+  /** The service holds the chat session when connected. Otherwise the
+   *  chat shares the command's local {@link session}. */
   readonly runSession: Effect.Effect<Session, SessionOpenError>;
   /**
    * Leave the process with `code`: the platform's scope closes (its
@@ -202,7 +205,7 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
     ),
   );
   // The service's session of the project, for the platform's life, where
-  // the chat's runs and the record reads go.
+  // the chat's runs and interactive requests go.
   const runSession =
     link === undefined
       ? openSession
@@ -244,6 +247,9 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
   return {
     runtime: runtime(),
     session: openSession,
+    history: link
+      ? Effect.succeed(serviceHistory(link, context.cwd))
+      : openSession,
     service,
     runSession,
     shutdownScope: scope,
