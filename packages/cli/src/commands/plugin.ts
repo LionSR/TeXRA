@@ -1,4 +1,4 @@
-import { Effect, type FileSystem, Option, Result } from 'effect';
+import { Effect, type FileSystem, Option } from 'effect';
 import { Argument, Command, Flag } from 'effect/cli';
 
 import {
@@ -14,6 +14,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 
 import type { PluginRow } from '@texra/shared/settingsView/settingsViewMessages';
+import { installPluginsFrom } from '@texra/controllers/settingsView/settingsPluginCommands';
 import {
   PLUGINS_PAGE,
   pluginRowProblem,
@@ -66,7 +67,7 @@ function pluginExitCode(error: unknown): number {
  */
 const withPluginEnv = Effect.fn('withPluginEnv')(function* <A, E>(
   operation: (
-    env: PluginEnv,
+    env: PluginEnv & { readonly workspace: string | undefined },
   ) => Effect.Effect<
     A,
     E,
@@ -174,18 +175,17 @@ const pluginInstallCommand = cliCommand('install', {
     ),
   },
   catchExitCode: pluginExitCode,
-  run: (context, input) => {
-    // Parsed while building, so a bad source refuses before anything opens.
-    const origin = InstalledPlugins.origin(
-      input.source,
-      context.cwd,
-      Option.getOrUndefined(input.ref),
-    );
-    if (Result.isFailure(origin))
-      throw new CliUsageError({ message: origin.failure.message });
-    const only = input.plugin;
-    return withPluginEnv((env) =>
-      InstalledPlugins.install(origin.success, only, env).pipe(
+  run: (_, input) =>
+    // A relative folder resolves in this directory, the CLI's project.
+    withPluginEnv((env) =>
+      installPluginsFrom(
+        {
+          source: input.source,
+          plugins: input.plugin,
+          ref: Option.getOrUndefined(input.ref),
+        },
+        env,
+      ).pipe(
         // An install that added nothing lists nothing: no names means all.
         Effect.flatMap((added) =>
           added.length === 0
@@ -200,13 +200,15 @@ const pluginInstallCommand = cliCommand('install', {
             cliResult(
               'plugin',
               installed,
-              `Installed:\n${formatPluginList(installed)}\nEnable with \`texra plugin enable <name>\`.`,
+              `${PLUGINS_PAGE.added(
+                installed.map(({ name }) => name),
+                'with `texra plugin enable <name>`',
+              )}\n${formatPluginList(installed)}`,
             ),
           ),
         ),
       ),
-    );
-  },
+    ),
 });
 
 const pluginListCommand = cliCommand('list', {
