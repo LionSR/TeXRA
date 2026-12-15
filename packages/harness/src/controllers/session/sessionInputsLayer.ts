@@ -1,18 +1,17 @@
 /**
- * Read durable events before the live text that follows them. The replay
- * reads the store; after it the rows come from the publisher's batches as
- * each job commits. Each step reads what the publisher holds beside the
- * rows (its live text, its local facts) first, then the batches published
- * by then, so a row committed before a chunk (the publisher takes both in
- * its own order) reaches this reader first.
+ * A session view's inputs: the replay, read from the store, then one step
+ * per change the publisher signals. A step reads what the publisher holds
+ * (the rows committed since the last step, its live text, its local facts)
+ * at once, so the three agree: a row and the text it closed never reach
+ * this reader apart, and a row committed before a chunk comes before it.
  */
 // Node imports
 import { isDeepStrictEqual } from 'node:util';
 
 // Third-party imports
-import { Context, Effect, Exit, Layer, PubSub, Schedule, Stream } from 'effect';
+import { Context, Effect, Layer, Schedule, Stream } from 'effect';
 
-import { logFailure, withLogChannel } from '@logger/effectLog';
+import { logFailure } from '@logger/effectLog';
 import {
   replayInputs,
   type LocalSnapshot,
@@ -23,10 +22,7 @@ import {
 } from '@shared/schemas';
 import { Database, type DatabaseReadFailed } from '@shared/session/database';
 import { NO_LIVE_TEXT, textChunksSince } from '@shared/session/liveText';
-import {
-  SessionEvents,
-  type CommittedBatch,
-} from '@shared/session/sessionEvents';
+import { SessionEvents } from '@shared/session/sessionEvents';
 import { SessionInputs } from '@shared/session/sessionInputs';
 import { LISTED_KINDS } from './projections';
 
@@ -79,11 +75,7 @@ export const sessionInputsLayer = Layer.effect(
       read: ({ aggregates, cursor: fromCommit }) =>
         Stream.unwrap(
           Effect.gen(function* () {
-            // Before the head is read: every batch past it reaches the
-            // subscription.
-            const batches = yield* events.subscribe;
-            const head = events.head();
-            const anchor = fromCommit === 0 ? head : fromCommit;
+            const anchor = fromCommit === 0 ? events.head() : fromCommit;
             const initially = events.local();
             const replay = yield* readReplay(log, {
               local: initially,
@@ -95,12 +87,8 @@ export const sessionInputsLayer = Layer.effect(
             const wanted = (row: DisplayRow) =>
               LISTED_KINDS.has(row.type) || subscribed.has(row.aggregateId);
             // The signal replays on subscribe, so the first step reads the
-            // text and the local facts as of now.
+            // session as of now.
             const tail = events.changed.pipe(
-              // A signal carries no data: the next step reads what the
-              // publisher holds and takes its batches. Retain one pending
-              // step, not a backlog.
-              Stream.buffer({ capacity: 1, strategy: 'dropping' }),
               Stream.mapAccumEffect(
                 () => ({
                   cursor: anchor,
@@ -115,62 +103,33 @@ export const sessionInputsLayer = Layer.effect(
                   ),
                 }),
                 Effect.fnUntraced(function* (previous) {
-                  // Text first, then the batches: a row committed before a
-                  // chunk was published before the chunk reached the text.
+                  // One reading, in one step: no job runs in between.
                   const nextText = events.liveText();
                   const here = events.local();
-                  const from = previous.first
-                    ? Math.max(anchor, head)
-                    : previous.cursor;
-                  const taken = (yield* PubSub.takeUpTo(
-                    batches,
-                    Number.MAX_SAFE_INTEGER,
-                  )).flatMap((take): readonly CommittedBatch[] =>
-                    Exit.isExit(take) ? [] : take,
-                  );
-                  const cursor = Math.max(
-                    from,
-                    ...taken.map(({ through }) => through),
-                  );
-                  // What the publisher did not hand this view is read from
-                  // the store: the stretch it starts behind the publisher,
-                  // by the first step, and every commit through the last
-                  // batch taken when the publisher dropped the batches
-                  // before the first (this view fell too far behind).
-                  const dropped = (taken.at(0)?.from ?? from) > from;
-                  if (dropped)
-                    yield* Effect.logWarning(
-                      `A session view fell too far behind the publisher to be handed every batch; reading commits ${(previous.first ? anchor : from) + 1} to ${cursor} from the store.`,
-                    ).pipe(withLogChannel('sessionInputs'));
-                  const readFrom = previous.first ? anchor : from;
-                  const readThrough = dropped ? cursor : from;
-                  // A dropped batch may have removed a run whose deletion
+                  const recent = events.since(previous.cursor);
+                  const cursor = recent.through;
+                  // The commits the publisher no longer keeps are read
+                  // from the store: the stretch a view starts behind, and
+                  // the one a view that ran late fell behind by. A job in
+                  // that stretch may have removed a run whose deletion
                   // marker the store has since collected, so no row read
                   // back says so: the read checks every aggregate this view
                   // was shown, and one the store no longer holds leaves it.
-                  const checked = dropped ? [...previous.shown] : [];
-                  const stored =
-                    readFrom < readThrough
-                      ? yield* requiredRead(
-                          log.readInputBatch(
-                            aggregates.map(({ id }) => id),
-                            readFrom,
-                            readThrough,
-                            checked,
-                          ),
-                        )
-                      : {
-                          events: [],
-                          existence: { present: [] },
-                        };
-                  const rows = [
-                    ...stored.events.filter(wanted),
-                    ...taken.flatMap(({ rows }) =>
-                      rows.filter(
-                        (row) => row.commit > readThrough && wanted(row),
-                      ),
-                    ),
-                  ];
+                  const behind = recent.from > previous.cursor;
+                  const checked = behind ? [...previous.shown] : [];
+                  const stored = behind
+                    ? yield* requiredRead(
+                        log.readInputBatch(
+                          aggregates.map(({ id }) => id),
+                          previous.cursor,
+                          recent.from,
+                          checked,
+                        ),
+                      )
+                    : { events: [], existence: { present: [] } };
+                  const rows = [...stored.events, ...recent.rows].filter(
+                    wanted,
+                  );
                   for (const row of rows) previous.shown.add(row.aggregateId);
                   // A removal closes its run and the runs under it, which
                   // the marker names.
@@ -183,8 +142,7 @@ export const sessionInputsLayer = Layer.effect(
                     ...stored.existence,
                     checkedAggregateIds: [...checked, ...closed],
                   };
-                  // The snapshot was read before the rows: it goes before
-                  // them, as in the replay.
+                  // The snapshot goes before the rows, as in the replay.
                   const changed: SessionViewInput[] = isDeepStrictEqual(
                     previous.local,
                     here,

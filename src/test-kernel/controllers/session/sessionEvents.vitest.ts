@@ -38,7 +38,6 @@ import {
   type FileSystem,
   Layer,
   PlatformError,
-  PubSub,
   Result,
   Scheduler,
   Schema,
@@ -340,6 +339,37 @@ describe('session events and view', () => {
     }).pipe(Effect.provide(graph([runStartRow]))),
   );
 
+  // Failure mode: a change's signal waited behind one a stalled reader had
+  // not taken, so a reader that was up to date never heard the next change.
+  it.effect('wakes a reader for each change while another reader stalls', () =>
+    Effect.gen(function* () {
+      const events = yield* SessionEvents;
+      yield* Effect.forkScoped(
+        events.changed.pipe(Stream.runForEach(() => Effect.never)),
+      );
+      const steps = [
+        yield* Deferred.make<void>(),
+        yield* Deferred.make<void>(),
+        yield* Deferred.make<void>(),
+      ];
+      yield* Effect.forkScoped(
+        events.changed.pipe(
+          Stream.zipWithIndex,
+          Stream.runForEach(([, step]) => {
+            const reached = steps[step];
+            return reached === undefined
+              ? Effect.void
+              : Deferred.succeed(reached, undefined);
+          }),
+        ),
+      );
+      for (const [step, reached] of steps.entries()) {
+        if (step > 0) events.setLocal({ runsHere: [] });
+        yield* Deferred.await(reached);
+      }
+    }).pipe(Effect.provide(graph([runStartRow]))),
+  );
+
   // Failure mode: a reader slower than the publisher made the publisher
   // keep every batch for it, without end; a bound must not cost it a row.
   it.effect(
@@ -373,16 +403,14 @@ describe('session events and view', () => {
         );
         yield* events.transact(position(0));
         yield* Deferred.await(following);
-        const idle = yield* events.subscribe;
         for (let turn = 1; turn <= jobs; turn++) events.detach(position(turn));
         expect(events.head()).toBe(start + jobs);
-        const kept = (yield* PubSub.takeAll(idle)).flatMap((take) =>
-          Exit.isExit(take) ? [] : take,
-        );
-        // The publisher kept a bounded number of batches, and the first one
-        // left says how far back the reader's gap starts.
-        expect(kept.length).toBeLessThan(jobs);
-        expect(kept.at(0)?.from).toBe(start + jobs - kept.length);
+        // The publisher kept a bounded number of commits, and says how far
+        // back a reader's gap starts.
+        const kept = events.since(start);
+        expect(kept.from).toBeGreaterThan(start);
+        expect(kept.rows.at(0)?.commit).toBe(kept.from + 1);
+        expect(kept.through).toBe(start + jobs);
         // Every row, once, in order.
         expect(yield* Fiber.join(tail)).toEqual(
           Array.from({ length: jobs + 1 }, (_, index) => start + index),

@@ -3,16 +3,14 @@
  * commits, what it holds that no row says (the text its runs stream between
  * those commits, and what this process knows of its runs), and the
  * exhaustive event readers, including the NDJSON projection. Renderers read
- * SessionInputs, which reads that state before the rows published by then.
+ * SessionInputs, which reads that state and the rows in one step.
  */
 import {
   Context,
   type Effect,
-  type PubSub,
   type Scope,
   type Stream,
   type SubscriptionRef,
-  type Take,
 } from 'effect';
 
 import type {
@@ -38,13 +36,9 @@ import type { LiveText } from './liveText';
 import type { RunStateRowType } from './runState';
 import type { WithBlobs } from './historyTurns';
 
-/** One committed job as the publisher publishes it: its display rows, as
- *  a display read of the store returns them, and the commits it covers,
- *  every one above `from` through `through`. Batches follow each other with
- *  no commit between: a reader handed a batch whose `from` is past the
- *  `through` it last saw missed the commits between, and reads them from
- *  the store. */
-export interface CommittedBatch {
+/** Committed display rows, as a display read of the store returns them, and
+ *  the commits they cover: every one above `from` through `through`. */
+export interface CommittedRows {
   readonly rows: readonly DisplayRow[];
   readonly from: CommitOrdinal;
   readonly through: CommitOrdinal;
@@ -141,8 +135,8 @@ export class SessionEvents extends Context.Service<
       event: StreamStartEvent | StreamChunkEvent | StreamEndEvent,
     ) => void;
     /** The live text as of now: the text of every row still open. A reader
-     *  that reads it before it takes the published batches is handed a row
-     *  committed before a chunk ahead of that chunk. */
+     *  reads it in the step that reads {@link since}, so the rows it is
+     *  handed are the ones that text already left. */
     readonly liveText: () => LiveText;
     /** What this process knows that no row says, as of now: the runs a
      *  launch here holds and the requests their calls wait on a person for.
@@ -152,10 +146,12 @@ export class SessionEvents extends Context.Service<
      *  that states a fact before it commits the rows the fact is about has
      *  it read before those rows. */
     readonly setLocal: (part: Partial<LocalSnapshot>) => void;
-    /** One value after each batch published, each {@link streamText} that
-     *  changed the text and each {@link setLocal}, and one on subscribe: a
-     *  signal to read what the publisher holds and take its batches, never
-     *  a count of the changes. */
+    /** A reader's steps: one value at once, then one after each commit,
+     *  each {@link streamText} that changed the text and each
+     *  {@link setLocal} since the value before, and it ends after the first
+     *  value that finds the publisher closed. A signal to read what the
+     *  publisher holds, never a count of the changes: a reader behind by
+     *  many hears once, and none misses the last. */
     readonly changed: Stream.Stream<void>;
     /** Remove a run and its dependents: the deletion's transaction is a
      *  job like any other, so what this publisher tracks forgets every run
@@ -167,9 +163,10 @@ export class SessionEvents extends Context.Service<
       readonly SessionRow[],
       DatabaseAggregateClosed | RunChanged | DatabaseWriteFailed
     >;
-    /** Close the session events: no publication is taken after it. Nothing is left
-     *  to wait for, every job having finished in its own call. Idempotent;
-     *  the publisher's scope closes it too. */
+    /** Close the session events: no publication is taken after it, and
+     *  each reader of {@link changed} and {@link batches} ends after one
+     *  more step. Nothing is left to wait for, every job having finished in
+     *  its own call. Idempotent; the publisher's scope closes it too. */
     readonly close: Effect.Effect<void>;
     /** Whether the session events have closed, by {@link close} or the
      *  publisher's scope: the one record of the session's doors being shut,
@@ -178,28 +175,21 @@ export class SessionEvents extends Context.Service<
     /** The last commit this publisher published; the store's commit when
      *  it opened, before any. Where a reader that starts now begins. */
     readonly head: () => CommitOrdinal;
-    /** Subscribe, for the caller's scope, to the jobs committed from here
-     *  on, one batch per job in commit order, published from what the job
-     *  wrote (nothing is read back); it ends (a final `Take`) when the
-     *  publisher closes. A subscriber that must not miss a batch subscribes
-     *  before it reads {@link head}. The publisher never waits for a
-     *  subscriber, and keeps a bounded number of batches for one that is
-     *  behind: past that the oldest are dropped, which the next batch's
-     *  `from` shows ({@link CommittedBatch}). A reader that needs every row
-     *  reads {@link batches} or {@link all}, which read the store then. */
-    readonly subscribe: Effect.Effect<
-      PubSub.Subscription<Take.Take<CommittedBatch>>,
-      never,
-      Scope.Scope
-    >;
+    /** The rows committed above `cursor` through {@link head}, as the
+     *  publisher holds them from the jobs that wrote them (nothing is read
+     *  back). Read in the caller's own step, with {@link liveText} and
+     *  {@link local}, it is one reading of the session: no job runs in
+     *  between. The publisher keeps the newest commits only: a `from` above
+     *  `cursor` says the commits between are not among `rows`, and the
+     *  caller reads those from the store. */
+    readonly since: (cursor: CommitOrdinal) => CommittedRows;
     /** Every commit above `fromCommit` as batches in commit order, none
      *  missed and none twice, then the tail, which ends when the session
-     *  closes: what the reader starts behind {@link head}, and any stretch
-     *  it fell too far behind to be handed, is read from the store; the
-     *  rest is the publisher's batches. */
+     *  closes: {@link since} at each {@link changed}, and from the store
+     *  the commits the publisher no longer keeps. */
     readonly batches: (
       fromCommit: CommitOrdinal,
-    ) => Stream.Stream<Omit<CommittedBatch, 'from'>, DatabaseReadFailed>;
+    ) => Stream.Stream<Omit<CommittedRows, 'from'>, DatabaseReadFailed>;
     /** Every event with commit above `fromCommit`, in commit order across
      *  aggregates, then the tail, which ends when the session closes: the
      *  rows of {@link batches}. Transcript rows of unsubscribed
