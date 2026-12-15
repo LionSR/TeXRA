@@ -49,12 +49,7 @@ import { type FakeHost, sessionHandleOf, TestSession } from './testKernel';
 import type { Sessions } from '@texra-ai/worldline';
 
 const WRITES = ['appendAll', 'job'] as const;
-const READS = [
-  'readRunRecord',
-  'readAggregate',
-  'readReplay',
-  'aggregateState',
-] as const;
+const READS = ['readRunRecord', 'readReplay', 'aggregateState'] as const;
 /** The store operations a fault can be armed on. */
 type StoreOperation = (typeof WRITES)[number] | (typeof READS)[number];
 

@@ -44,9 +44,7 @@ import { testLaunch } from '@test/support/scriptedRunLayers';
 const runEnds = (session: Context.Context<SessionServices>, runId: RunId) =>
   Effect.andThen(
     Context.get(session, SessionLog).drained,
-    Effect.map(Context.get(session, SessionLog).history(runId), (rows) =>
-      rows.filter((row) => row.type === 'run.end'),
-    ),
+    Context.get(session, SessionLog).rows(runId, ['run.end']),
   );
 
 afterEach(() => {

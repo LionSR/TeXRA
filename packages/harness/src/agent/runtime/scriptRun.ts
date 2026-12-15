@@ -23,6 +23,7 @@ import {
   type RunOutcome,
   type RunStopReason,
   type ToolResultPayload,
+  type ScriptCallPayload,
   type ScriptDeliverySummary,
 } from '@shared/schemas';
 import { tallyTotal } from '@shared/transcript/scriptCall';
@@ -55,26 +56,30 @@ const statusOf = (result: ToolResultPayload | undefined): ScriptCallOutcome => {
 
 /**
  * The run's script call's result and the calls its script issued, in
- * issue order, from the run's script calls and its calls' results (the
- * `toolResults` read). The script's own host functions (`searchTools()`,
+ * issue order. The script's own host functions (`searchTools()`,
  * `describeTool()`) answer from the catalog and open no card (their
  * `script.call` names none), so they are not among the calls.
  */
 export const scriptRunCalls = Effect.fn('scriptRun.calls')(function* (
   runId: RunId,
 ) {
-  const { scriptCalls, results } = yield* (yield* SessionLog).runRows(
-    runId,
-    'toolResults',
-  );
-  const latest = new Map(results.map((payload) => [payload.callId, payload]));
+  const rows = yield* (yield* SessionLog).rows(runId, [
+    'script.call',
+    'tool.result',
+  ]);
+  const scriptCalls: ScriptCallPayload[] = [];
+  const latest = new Map<string, ToolResultPayload>();
+  for (const { type, payload } of rows) {
+    if (type === 'tool.result') latest.set(payload.callId, payload);
+    else if (payload.logId !== null) scriptCalls.push(payload);
+  }
   const script = latest.get(SCRIPT_CALL_ID) ?? null;
-  const calls = scriptCalls.flatMap((call): ScriptCallCard[] => {
-    if (call.logId === null) return [];
-    const { seq, toolName, section, callId } = call;
-    const result = latest.get(callId);
-    return [{ seq, toolName, section, status: statusOf(result), result }];
-  });
+  const calls = scriptCalls.map(
+    ({ seq, toolName, section, callId }): ScriptCallCard => {
+      const result = latest.get(callId);
+      return { seq, toolName, section, status: statusOf(result), result };
+    },
+  );
   return { script, calls };
 });
 

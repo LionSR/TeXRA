@@ -14,8 +14,6 @@ import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 import { withLogChannel } from '@logger/effectLog';
 import {
   RunIdSchema,
-  type RunEnd,
-  type RunRecord,
   TOOL_CALL_STATUS,
   responseCalls,
   toJsonValue,
@@ -25,7 +23,7 @@ import {
 } from '@shared/schemas';
 import { parseCallArguments } from '@agent/runtime/run/tools';
 import { BARE_START } from '@shared/session/runRowReads';
-import type { StoredBlobs } from '@shared/session/database';
+import type { RunReads } from '@shared/session/database';
 import { turnReasoning, turnText } from '@shared/session/runFacts';
 import type { FactKinds } from '@tools/plugins';
 import { sha256Hex } from '@utils/core/idHash';
@@ -144,20 +142,8 @@ const decodeRunId = Schema.decodeUnknownSync(RunIdSchema);
 
 /** A selected row's reader. */
 export interface RowReader {
-  /** The original launch, including the fields omitted from a display. */
-  readonly config: (
-    row: Extract<SessionRow, { type: 'run.config' }>,
-  ) => Effect.Effect<RunRecord | null, SqlError | StoreCheckFailed>;
-  /** The stored result, including the output omitted from a display. */
-  readonly result: (
-    end: Extract<SessionRow, { type: 'run.end' }>,
-  ) => Effect.Effect<RunEnd | null, SqlError | StoreCheckFailed>;
-  /** The strings stored under `digests`, inflated and verified; a digest
-   *  the store lacks, or whose bytes do not read, fails the read naming
-   *  which. */
-  readonly blobs: (
-    digests: readonly string[],
-  ) => Effect.Effect<StoredBlobs, SqlError | StoreCheckFailed>;
+  /** The full contents this connection can read by address. */
+  readonly bodies: Pick<RunReads, 'config' | 'result' | 'blobs'>;
   /** The events of `rows`, each row this build cannot read skipped (one
    *  warning per kind and reason). An absent plugin's fact reads
    *  unavailable. A run whose `run.start` was skipped has no start here, so
@@ -167,14 +153,12 @@ export interface RowReader {
   ) => Effect.Effect<readonly SessionRow[], SqlError>;
   /** {@link read} for the listing and its projection: a skipped `run.start`
    *  reads bare, so its run still lists. */
-  readonly readListed: (
-    rows: readonly SqlRow[],
-  ) => Effect.Effect<readonly SessionRow[], SqlError>;
+  readonly readListed: RowReader['read'];
 }
 
 /** The reader of a store's rows, over the process's plugin `factKinds`. */
 export function rowReader(
-  { exec, path }: Pick<StoreConnection, 'exec' | 'path'>,
+  { exec, path, query }: Pick<StoreConnection, 'exec' | 'path' | 'query'>,
   factKinds: FactKinds,
 ): RowReader {
   const warned = new Set<string>();
@@ -274,11 +258,13 @@ export function rowReader(
       });
     });
   return {
-    result: (row) => body(row, decodeEnd),
-    config: (row) => body(row, decodeConfig),
+    bodies: {
+      result: (row) => query(body(row, decodeEnd)),
+      config: (row) => query(body(row, decodeConfig)),
+      blobs: (digests) => query(blobs(digests)),
+    },
     read: (rows) => decode(rows, false),
     readListed: (rows) => decode(rows, true),
-    blobs,
   };
 }
 

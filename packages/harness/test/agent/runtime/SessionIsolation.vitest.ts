@@ -160,11 +160,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               sessionHandleOf,
             );
             const ends = (runId: string) =>
-              Effect.map(
-                Context.get(reopened, SessionLog).history(
-                  Schema.decodeUnknownSync(RunIdSchema)(runId),
-                ),
-                (rows) => rows.filter((row) => row.type === 'run.end'),
+              Context.get(reopened, SessionLog).rows(
+                Schema.decodeUnknownSync(RunIdSchema)(runId),
+                ['run.end'],
               );
             expect(yield* ends(own)).toMatchObject([
               { outcome: RUN_OUTCOME.CANCELLED },

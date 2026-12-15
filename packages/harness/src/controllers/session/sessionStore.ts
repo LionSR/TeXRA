@@ -9,7 +9,7 @@
  *  back. "Finished" waits further, for the presenter to run over a commit. */
 import { Deferred, Effect, Option, Stream, SubscriptionRef } from 'effect';
 
-import { type DisplayRow, type SessionRow } from '@shared/schemas';
+import type { DisplayRow } from '@shared/schemas';
 import {
   Database,
   type DatabaseAggregateClosed,
@@ -23,8 +23,6 @@ import {
   type SessionEventsShape,
   type NonStateDraft,
 } from '@shared/session/sessionEvents';
-import { RUN_ROW_READS, type RunRowsRead } from '@shared/session/runRowReads';
-import { RUN_STATE_ROW_TYPES } from '@shared/session/runState';
 import type { SessionLogShape } from '@shared/session/sessionLog';
 
 import { makeRunTrace } from './runTrace';
@@ -98,6 +96,7 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
     });
     const trace = makeRunTrace(storage, events);
     const log: SessionLogShape = {
+      ...database.reads,
       transact: <A, E>(
         work:
           | readonly NonStateDraft[]
@@ -112,29 +111,6 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       lost: trace.lost,
       drained,
       now: events.head,
-      calls: database.readCalls,
-      history: (id, through) =>
-        database.readAggregate(id, RUN_STATE_ROW_TYPES, through),
-      runRows: (id, read, through) => {
-        const { kinds, fold } = RUN_ROW_READS[read];
-        // cast: the store selects only the rows of the read's kinds, which
-        // its fold takes; TypeScript cannot tie a generic key to its own
-        // entry's parameter.
-        return Effect.map(
-          database.readAggregate(id, kinds, through),
-          fold as (rows: readonly SessionRow[]) => RunRowsRead<typeof read>,
-        );
-      },
-      blobs: database.readBlobs,
-      inbox: database.readInbox,
-      delivery: database.readDelivery,
-      asking: database.readAsking,
-      config: database.readConfig,
-      result: database.readResult,
-      spend: database.readSpend,
-      last: database.readLast,
-      workspaceFiles: database.readWorkspaceFiles,
-      reusable: database.readReusable,
       // A transaction must see its own uncommitted writes. Outside a job
       // the view already keeps this record, including each plugin fact.
       facts: (id) =>
@@ -146,13 +122,8 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
                 return record?.start ? record : null;
               }),
         ),
-      descendants: database.readDescendants,
-      lifecycle: database.readLifecycle,
-      display: database.readDisplayAggregate,
-      transcripts: database.readTranscripts,
       changed: events.changed,
       tail: events.all,
-      movedAside: database.movedAside,
     };
     return {
       log,

@@ -117,7 +117,7 @@ export const sessionViewLayer = Layer.effect(
                 // The reader has the listing through its own cursor.
                 batch.push({ _tag: 'subscriptions', set: [...aggregates] });
                 for (const event of yield* requiredRead(
-                  log.readTranscripts(aggregates, from),
+                  log.reads.transcripts(aggregates, from),
                 ))
                   batch.push({ _tag: 'event', read: 'aggregate', event });
               }

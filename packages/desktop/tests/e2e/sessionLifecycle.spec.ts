@@ -38,7 +38,7 @@ const canonicalRows = (fixture: DatabaseFixture) =>
     return {
       commit: yield* database.currentCommit,
       runs: yield* Effect.forEach([WAITING_RUN, ORPHAN_RUN], (runId) =>
-        database.readAggregate(runId, types),
+        database.reads.rows(runId, types),
       ),
     };
   });

@@ -209,15 +209,20 @@ Every projection is caught up when the store opens, and each append keeps it
 current in its own transaction, so a read never checks it
 (`controllers/session/databaseLayer.ts#upkeep.catchUp`,
 `controllers/session/projections.ts#follow`).
+For each launch and terminal result, the listing stores the display fields
+under the event's commit in `run_display`. A new write and a rebuild use
+the same two functions (`controllers/session/rowCodec.ts#listedConfig`,
+`#listedEnd`). A reader that needs the full record looks up the original
+event by its run, commit, sequence and kind.
 The usage projection indexes requests, calls and charges by commit in
 `model_activity`. A trace skips messages added only to the model's context.
 An activation's result reads just its charges in sequence order and the
 charge for its title, if any. Resuming the run still reads the full history
-(`controllers/session/databaseLayer.ts#MODEL_ACTIVITY`, `#readSpend`).
+(`controllers/session/databaseLayer.ts#MODEL_ACTIVITY`, `#spend`).
 The results projection indexes only calls with a reuse key or edited files.
 A script looks up prior answers by key within its launch group. Listing
 edited files reads their paths without fetching tool output
-(`controllers/session/databaseLayer.ts#readReusable`, `#readWorkspaceFiles`).
+(`controllers/session/databaseLayer.ts#reusable`, `#workspaceFiles`).
 
 Above the publisher, the session's own door (`SessionLog.transact`) SHALL return
 only after the session's view has applied every commit the job made
@@ -357,12 +362,12 @@ index for that row type and stops at the first readable row
 
 The listing keeps one entry per delivery id in `follow_up`. A reader asks
 only for pending entries. A sender checks its own id, if it has one, without
-reading any message bodies (`controllers/session/databaseLayer.ts#readDelivery`).
+reading any message bodies (`controllers/session/databaseLayer.ts#delivery`).
 A consumed entry prevents a retry from queuing the message again. For work
 requested by another run, the consumption commit determines which end reports
 back, even if the message arrived before the previous end
 (`controllers/session/rowReader.ts#READ_INBOX`,
-`controllers/session/databaseLayer.ts#readAsking`).
+`controllers/session/databaseLayer.ts#asking`).
 
 A loop waiting for input wakes when a message is queued for that run.
 A caller waiting for the result observes activations and ends of the same

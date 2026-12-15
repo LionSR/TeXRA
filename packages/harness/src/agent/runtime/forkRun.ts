@@ -24,6 +24,8 @@ import {
 import type { SessionRoots } from '@platform/rootedFs';
 import {
   type RunId,
+  type FactName,
+  type ToolFact,
   generateRunId,
   factName,
   runNoun,
@@ -94,12 +96,11 @@ const cutOf = Effect.fn('forkRun.cut')(function* (
     return yield* refused(`The ${noun} ${from} has no recorded start.`);
   }
   // The cut is a position row: a turn boundary of the source, not any seq.
-  const boundaries = (yield* log.runRows(from, 'positions')).positions.filter(
-    (row) =>
-      before === undefined
-        ? row.payload.at === 'waiting'
-        : row.commit < before &&
-          ['waiting', 'turn.begin'].includes(row.payload.at),
+  const boundaries = (yield* log.rows(from, ['run.position'])).filter((row) =>
+    before === undefined
+      ? row.payload.at === 'waiting'
+      : row.commit < before &&
+        ['waiting', 'turn.begin'].includes(row.payload.at),
   );
   // By default, take the latest boundary whose state is quiet.
   const candidates =
@@ -144,13 +145,18 @@ const forkRows = Effect.fn('forkRun.rows')(function* (
       factKinds.map(factName),
     ),
   );
-  const { facts } = yield* (yield* SessionLog).runRows(from, 'facts', seq);
-  const kept = Object.values(facts).flatMap(
-    ({ plugin, kind, version, value }) =>
-      copied.has(factName({ plugin, kind }))
-        ? [{ plugin, kind, version, value }]
-        : [],
-  );
+  const latest = new Map<FactName, ToolFact>();
+  if (copied.size > 0) {
+    const rows = yield* (yield* SessionLog).rows(from, ['plugin.fact'], seq);
+    for (const row of rows) {
+      const key = factName(row);
+      if (copied.has(key)) {
+        const { plugin, kind, version, value } = row;
+        latest.set(key, { plugin, kind, version, value });
+      }
+    }
+  }
+  const kept = [...latest.values()];
   const system = input.system;
   const named =
     system === undefined ? [] : [{ digest: system, value: contents[system] }];

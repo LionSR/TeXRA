@@ -1,6 +1,6 @@
 /**
  * The run history over one session's log, and every run's cell: reads take
- * the run's history rows (`SessionLog.history`, never the display tail),
+ * the run's history rows (`SessionLog.rows`, never the display tail),
  * writes go through the session's one door (`SessionLog.transact`, done
  * once the view has applied them), and
  * `applyRunRows` rebuilds the state on both paths.
@@ -25,6 +25,7 @@ import {
   applyRunRows,
   freshRunState,
   isRunStateRow,
+  RUN_STATE_ROW_TYPES,
   RunHistoryInconsistent,
   type RunHistoryDraft,
   type RunState,
@@ -268,10 +269,10 @@ const commit = Effect.fn('RunCell.commit')(function* (
  * the transaction that activates it.
  */
 export function makeRunHistory(
-  sessionLog: Pick<SessionLogShape, 'transact' | 'history' | 'facts'>,
+  sessionLog: Pick<SessionLogShape, 'transact' | 'rows' | 'facts'>,
 ): RunHistory['Service'] {
   const load = Effect.fn('RunHistory.load')((run: RunId, through?: number) =>
-    Effect.flatMap(sessionLog.history(run, through), (rows) =>
+    Effect.flatMap(sessionLog.rows(run, RUN_STATE_ROW_TYPES, through), (rows) =>
       loaded(run, applyStored(null, rows)),
     ),
   );

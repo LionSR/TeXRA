@@ -49,6 +49,7 @@ import {
   RECORD_ROW_TYPES,
   recordAfter,
 } from '@shared/session/runRowReads';
+import type { RowOf } from '@shared/session/runRowsShape';
 import { InPublisherJob } from '@shared/session/sessionEvents';
 import {
   AggregateStateSchema,
@@ -56,6 +57,8 @@ import {
   DatabaseOpenFailed,
   DatabaseAggregateClosed,
   RunChanged,
+  type RunReads,
+  type DatabaseReadFailed,
 } from '@shared/session/database';
 import { ToolRegistry, type ToolTable } from '@tools/toolTable';
 import { readCallInput } from '@agent/runtime/loop/toolGuard';
@@ -534,8 +537,220 @@ export const databaseLayer = (
         Effect.flatMap(currentCommit, upkeep.catchUp),
         openFailed,
       ).pipe(Effect.repeat({ until: (done) => done }));
-      return {
+      const reads: RunReads = {
         movedAside,
+        calls: (from, through) =>
+          Stream.paginate(from, (after) =>
+            snapshot(
+              Effect.gen(function* () {
+                const page = yield* exec(CALL_PAGE, [
+                  after,
+                  through,
+                  CALL_READ_TYPES,
+                ]);
+                // A row the decoder skipped still advances the page.
+                const last = page.at(-1);
+                const next =
+                  last && page.length === PAGE_ROWS
+                    ? Option.some(Number(last.commit))
+                    : Option.none();
+                return [yield* reader.read(page), next] as const;
+              }),
+            ),
+          ),
+        rows: <K extends SessionRow['type']>(
+          id: RunId,
+          kinds: readonly K[],
+          through = Number.MAX_SAFE_INTEGER,
+        ) =>
+          // cast: typedRows selects e.type from kinds, and the decoder
+          // takes the type from that column even for a malformed payload.
+          query(
+            decodedRows(typedRows, [
+              ...aggregateColumns(id),
+              through,
+              JSON.stringify(kinds),
+            ]),
+          ) as Effect.Effect<readonly RowOf<K>[], DatabaseReadFailed>,
+        ...reader.bodies,
+        workspaceFiles: (id) =>
+          query(
+            Effect.map(
+              exec(
+                `SELECT p.value AS path FROM event e
+                 CROSS JOIN tool_effect t ON t."commit" = e."commit"
+                 CROSS JOIN json_each(t.paths) p
+                 WHERE e.aggregate = ${AGGREGATE} AND e.type = 'tool.result'
+                   AND t.paths IS NOT NULL
+                 ORDER BY e.seq, p.key`,
+                aggregateColumns(id),
+              ),
+              (rows) =>
+                Schema.decodeUnknownSync(RunWorkspaceFilesSchema)(
+                  rows.map(({ path }) => path),
+                ),
+            ),
+          ),
+        reusable: (ids, key) =>
+          query(
+            Effect.gen(function* () {
+              // Try scripts in reverse launch order, then their parent. A
+              // key can recur on every retry. Decode only the last readable
+              // result, never the output of each previous copy.
+              const matches = yield* exec(
+                `SELECT t."commit" FROM tool_effect t
+                 CROSS JOIN event e ON e."commit" = t."commit" ${EVENT_JOINS}
+                 WHERE t.reuse_key = ? AND e.aggregate IN (${AGGREGATE_LIST})
+                 ORDER BY s.start_commit DESC, e.seq DESC`,
+                [key, aggregateList(ids)],
+              );
+              for (const { commit } of matches) {
+                const [row] = yield* decodedRows(
+                  `SELECT ${EVENT_COLUMNS} FROM ${EVENT_FROM} WHERE e."commit" = ?`,
+                  [commit],
+                );
+                if (row?.type === 'tool.result') return row.payload;
+              }
+            }),
+          ),
+        spend: (id, fromSeq, through) =>
+          query(
+            Effect.map(
+              exec(
+                `SELECT m.usage FROM event e
+                 CROSS JOIN model_activity m ON m."commit" = e."commit"
+                 WHERE e.aggregate = ${AGGREGATE} AND e.seq BETWEEN ? AND ?
+                   AND m.usage IS NOT NULL ORDER BY e.seq`,
+                [...aggregateColumns(id), fromSeq, through],
+              ),
+              (rows) => rows.map(({ usage }) => decodeStoredUsage(usage).usage),
+            ),
+          ),
+        asking: (id) =>
+          snapshot(
+            Effect.gen(function* () {
+              const aggregate = aggregateColumns(id);
+              // The last two ends bound the work already reported. A message
+              // queued before an end may have been taken only afterwards.
+              const [last, before] = yield* exec(
+                `SELECT "commit" FROM event WHERE aggregate = ${AGGREGATE}
+                 AND type = 'run.end' ORDER BY seq DESC LIMIT 2`,
+                aggregate,
+              );
+              const senders = yield* exec(
+                `SELECT sender, consumed FROM follow_up
+                 WHERE aggregate = ${AGGREGATE} AND sender IS NOT NULL AND consumed > ?
+                 ORDER BY consumed`,
+                [...aggregate, before?.commit ?? 0],
+              );
+              const previous = new Set<RunId>();
+              const since = new Set<RunId>();
+              for (const { sender, consumed } of senders) {
+                const group =
+                  last && Number(consumed) <= Number(last.commit)
+                    ? previous
+                    : since;
+                group.add(runIdOf(sender));
+              }
+              return {
+                since: [...since],
+                atEnd: last ? [...previous] : null,
+              };
+            }),
+          ),
+        inbox: (id) =>
+          query(
+            Effect.map(
+              decodedRows(READ_INBOX, aggregateColumns(id)),
+              (rows) => ({
+                ...inputStatus(rows),
+                followUps: rows.filter((row) => row.type === 'followup.queued'),
+              }),
+            ),
+          ),
+        delivery: (id, deliveryId) =>
+          query(
+            Effect.gen(function* () {
+              const aggregate = aggregateColumns(id);
+              const rows = yield* decodedRows(
+                `${READ_INPUT_STATUS} ORDER BY "commit"`,
+                aggregate,
+              );
+              const prior =
+                deliveryId === undefined
+                  ? undefined
+                  : yield* execOne(
+                      `SELECT consumed FROM follow_up WHERE aggregate = ${AGGREGATE} AND id = ?`,
+                      [...aggregate, deliveryId],
+                    );
+              return {
+                ...inputStatus(rows),
+                previous: prior && { queued: prior.consumed === null },
+              };
+            }),
+          ),
+        last: (id, type, through = Number.MAX_SAFE_INTEGER) =>
+          query(
+            Effect.gen(function* () {
+              const statement = type === 'binding' ? READ_BINDING : READ_LAST;
+              const kind = type === 'binding' ? 'run.config' : type;
+              let at = through;
+              for (;;) {
+                const rows = yield* exec(statement, [
+                  ...aggregateColumns(id),
+                  kind,
+                  at,
+                ]);
+                const [last] = rows;
+                if (!last) return null;
+                const [event] = yield* reader.read(rows);
+                if (event) return event;
+                at = Schema.decodeUnknownSync(EventSeqSchema)(last.seq) - 1;
+              }
+            }),
+          ),
+        lifecycle: (id, at) =>
+          query(
+            Effect.map(
+              decodedRows(lifecycle, [...aggregateColumns(id), at]),
+              ([first, second]) => {
+                const activation =
+                  first?.type === 'run.activate' && first.commit <= at
+                    ? first
+                    : null;
+                const next = activation ? second : first;
+                return {
+                  activation,
+                  next:
+                    next?.type === 'run.end' || next?.type === 'run.activate'
+                      ? next
+                      : null,
+                };
+              },
+            ),
+          ),
+        display: (id) =>
+          query(readByRun([{ id, fromSeq: 1 }], DISPLAY_READ_TYPES)),
+        transcripts: (subscriptions, through) =>
+          query(readByRun(subscriptions, TRANSCRIPT_READ_TYPES, through)),
+        descendants: (id, candidates) =>
+          query(
+            Effect.map(
+              // A stop and a deletion cover the same tree. Testing the
+              // parent excludes the root, even if it is itself running.
+              exec(
+                `${dependents}
+                 SELECT s.logical_id AS runId FROM ${NAMED_AGGREGATES}
+                 WHERE s.closed_by IS NULL AND s.parent_id IN (SELECT id FROM dependents)
+                 ORDER BY l.key`,
+                [...aggregateColumns(id), aggregateList(candidates)],
+              ),
+              (rows) => rows.map(({ runId }) => runIdOf(runId)),
+            ),
+          ),
+      };
+      return {
+        reads,
         currentCommit: query(currentCommit),
         displayRows: (rows) => rows.flatMap(shown),
         readDisplay: (fromCommit) =>
@@ -573,25 +788,6 @@ export const databaseLayer = (
               ),
             );
           }),
-        readCalls: (from, through) =>
-          Stream.paginate(from, (after) =>
-            snapshot(
-              Effect.gen(function* () {
-                const page = yield* exec(CALL_PAGE, [
-                  after,
-                  through,
-                  CALL_READ_TYPES,
-                ]);
-                // A row the decoder skipped still advances the page.
-                const last = page.at(-1);
-                const next =
-                  last && page.length === PAGE_ROWS
-                    ? Option.some(Number(last.commit))
-                    : Option.none();
-                return [yield* reader.read(page), next] as const;
-              }),
-            ),
-          ),
         readProjectRuns: ({ prefix, limit }) =>
           snapshot(
             Effect.gen(function* () {
@@ -645,145 +841,6 @@ export const databaseLayer = (
               };
             }),
           ),
-        readBlobs: (digests) => query(reader.blobs(digests)),
-        readWorkspaceFiles: (id) =>
-          query(
-            Effect.map(
-              exec(
-                `SELECT p.value AS path FROM event e
-                 CROSS JOIN tool_effect t ON t."commit" = e."commit"
-                 CROSS JOIN json_each(t.paths) p
-                 WHERE e.aggregate = ${AGGREGATE} AND e.type = 'tool.result'
-                   AND t.paths IS NOT NULL
-                 ORDER BY e.seq, p.key`,
-                aggregateColumns(id),
-              ),
-              (rows) =>
-                Schema.decodeUnknownSync(RunWorkspaceFilesSchema)(
-                  rows.map(({ path }) => path),
-                ),
-            ),
-          ),
-        readReusable: (ids, key) =>
-          query(
-            Effect.gen(function* () {
-              // Try scripts in reverse launch order, then their parent. A
-              // key can recur on every retry. Decode only the last readable
-              // result, never the output of each previous copy.
-              const matches = yield* exec(
-                `SELECT t."commit" FROM tool_effect t
-                 CROSS JOIN event e ON e."commit" = t."commit" ${EVENT_JOINS}
-                 WHERE t.reuse_key = ? AND e.aggregate IN (${AGGREGATE_LIST})
-                 ORDER BY s.start_commit DESC, e.seq DESC`,
-                [key, aggregateList(ids)],
-              );
-              for (const { commit } of matches) {
-                const [row] = yield* decodedRows(
-                  `SELECT ${EVENT_COLUMNS} FROM ${EVENT_FROM} WHERE e."commit" = ?`,
-                  [commit],
-                );
-                if (row?.type === 'tool.result') return row.payload;
-              }
-            }),
-          ),
-        readConfig: (row) => query(reader.config(row)),
-        readResult: (end) => query(reader.result(end)),
-        readSpend: (id, fromSeq, through) =>
-          query(
-            Effect.map(
-              exec(
-                `SELECT m.usage FROM event e
-                 CROSS JOIN model_activity m ON m."commit" = e."commit"
-                 WHERE e.aggregate = ${AGGREGATE} AND e.seq BETWEEN ? AND ?
-                   AND m.usage IS NOT NULL ORDER BY e.seq`,
-                [...aggregateColumns(id), fromSeq, through],
-              ),
-              (rows) => rows.map(({ usage }) => decodeStoredUsage(usage).usage),
-            ),
-          ),
-        readAsking: (id) =>
-          snapshot(
-            Effect.gen(function* () {
-              const aggregate = aggregateColumns(id);
-              // The last two ends bound the work already reported. A message
-              // queued before an end may have been taken only afterwards.
-              const [last, before] = yield* exec(
-                `SELECT "commit" FROM event WHERE aggregate = ${AGGREGATE}
-                 AND type = 'run.end' ORDER BY seq DESC LIMIT 2`,
-                aggregate,
-              );
-              const senders = yield* exec(
-                `SELECT sender, consumed FROM follow_up
-                 WHERE aggregate = ${AGGREGATE} AND sender IS NOT NULL AND consumed > ?
-                 ORDER BY consumed`,
-                [...aggregate, before?.commit ?? 0],
-              );
-              const previous = new Set<RunId>();
-              const since = new Set<RunId>();
-              for (const { sender, consumed } of senders) {
-                const group =
-                  last && Number(consumed) <= Number(last.commit)
-                    ? previous
-                    : since;
-                group.add(runIdOf(sender));
-              }
-              return {
-                since: [...since],
-                atEnd: last ? [...previous] : null,
-              };
-            }),
-          ),
-        readInbox: (id) =>
-          query(
-            Effect.map(
-              decodedRows(READ_INBOX, aggregateColumns(id)),
-              (rows) => ({
-                ...inputStatus(rows),
-                followUps: rows.filter((row) => row.type === 'followup.queued'),
-              }),
-            ),
-          ),
-        readDelivery: (id, deliveryId) =>
-          query(
-            Effect.gen(function* () {
-              const aggregate = aggregateColumns(id);
-              const rows = yield* decodedRows(
-                `${READ_INPUT_STATUS} ORDER BY "commit"`,
-                aggregate,
-              );
-              const prior =
-                deliveryId === undefined
-                  ? undefined
-                  : yield* execOne(
-                      `SELECT consumed FROM follow_up WHERE aggregate = ${AGGREGATE} AND id = ?`,
-                      [...aggregate, deliveryId],
-                    );
-              return {
-                ...inputStatus(rows),
-                previous: prior && { queued: prior.consumed === null },
-              };
-            }),
-          ),
-        readLast: (id, type, through = Number.MAX_SAFE_INTEGER) =>
-          query(
-            Effect.gen(function* () {
-              const statement = type === 'binding' ? READ_BINDING : READ_LAST;
-              const kind = type === 'binding' ? 'run.config' : type;
-              let at = through;
-              for (;;) {
-                const rows = yield* exec(statement, [
-                  ...aggregateColumns(id),
-                  kind,
-                  at,
-                ]);
-                const [last] = rows;
-                if (!last) return null;
-                const [event] = yield* reader.read(rows);
-                if (event) return event;
-                at = Schema.decodeUnknownSync(EventSeqSchema)(last.seq) - 1;
-              }
-            }),
-          ),
         readRunRecord: (id) =>
           query(
             Effect.map(
@@ -798,54 +855,7 @@ export const databaseLayer = (
               },
             ),
           ),
-        readLifecycle: (id, at) =>
-          query(
-            Effect.map(
-              decodedRows(lifecycle, [...aggregateColumns(id), at]),
-              ([first, second]) => {
-                const activation =
-                  first?.type === 'run.activate' && first.commit <= at
-                    ? first
-                    : null;
-                const next = activation ? second : first;
-                return {
-                  activation,
-                  next:
-                    next?.type === 'run.end' || next?.type === 'run.activate'
-                      ? next
-                      : null,
-                };
-              },
-            ),
-          ),
         values: currentValues(store, valuesWritten),
-        readAggregate: (id, types, toSeq = Number.MAX_SAFE_INTEGER) =>
-          query(
-            decodedRows(typedRows, [
-              ...aggregateColumns(id),
-              toSeq,
-              JSON.stringify(types),
-            ]),
-          ),
-        readDisplayAggregate: (id) =>
-          query(readByRun([{ id, fromSeq: 1 }], DISPLAY_READ_TYPES)),
-        readTranscripts: (subscriptions, through) =>
-          query(readByRun(subscriptions, TRANSCRIPT_READ_TYPES, through)),
-        readDescendants: (id, candidates) =>
-          query(
-            Effect.map(
-              // A stop and a deletion cover the same tree. Testing the
-              // parent excludes the root, even if it is itself running.
-              exec(
-                `${dependents}
-                 SELECT s.logical_id AS runId FROM ${NAMED_AGGREGATES}
-                 WHERE s.closed_by IS NULL AND s.parent_id IN (SELECT id FROM dependents)
-                 ORDER BY l.key`,
-                [...aggregateColumns(id), aggregateList(candidates)],
-              ),
-              (rows) => rows.map(({ runId }) => runIdOf(runId)),
-            ),
-          ),
         aggregateState: (ids) => query(readState(ids)),
         readInputBatch: (ids, fromCommit, throughCommit) =>
           query(
