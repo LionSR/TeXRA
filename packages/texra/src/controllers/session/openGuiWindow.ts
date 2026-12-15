@@ -278,14 +278,12 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
     // A host with no getting-started page has setup surfaces of its own.
     setupNotices: host.gettingStarted !== undefined,
     where: runs.where,
-    recording: ports.draftRequests.recording,
+    recordingTarget: ports.draftRequests.recordingFor(roots.storage),
   });
-  const draftRequests = yield* ports.draftRequests.attach(roots);
   const bridge = yield* SessionBridge.make({
     session,
     host: snapshot.changes,
     handleHostCommand: handle,
-    onPortClosed: draftRequests.closePort,
   }).pipe(Scope.provide(bridgeScope));
 
   // The window is its project's window wherever its runs run: here,
@@ -425,7 +423,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
    */
   function handle(
     request: HostCommand,
-    port: string,
+    owner: Scope.Scope,
   ): Effect.Effect<HostOutcome, HostCommandFailure, ProcessServices> {
     // The editor only needs the rooted filesystem. Listing folders and
     // reading or saving files need no synchronous read of the project's .env.
@@ -603,7 +601,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         case 'record':
         case 'polish':
         case 'savePastedImage':
-          return yield* draftRequests.handle(request, port);
+          return yield* ports.draftRequests.handle(roots, request, owner);
         case 'refreshUsage':
         case 'dismissBanner':
         case 'recheckDependencies':

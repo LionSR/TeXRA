@@ -234,12 +234,7 @@ export class SessionComposer extends TexraElement {
   }
 
   private get recording(): boolean {
-    const recording = this.host?.recording;
-    return (
-      recording != null &&
-      recording.session === this.surface.session &&
-      recording.target === this.recordingTarget
-    );
+    return this.host?.recordingTarget === this.recordingTarget;
   }
 
   private setText(text: string, patch: Partial<FollowUpDraft> = {}): void {

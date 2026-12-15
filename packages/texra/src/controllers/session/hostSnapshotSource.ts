@@ -154,8 +154,8 @@ interface HostSnapshotSourceOptions {
   /** Where the window's runs run, for the banner that says so when the user
    *  should be told. */
   where: RunsWhere;
-  /** The one recorder per process, as it starts and stops. */
-  recording: Stream.Stream<HostSnapshot['recording']>;
+  /** The composer receiving this project's current dictation. */
+  recordingTarget: Stream.Stream<HostSnapshot['recordingTarget']>;
 }
 
 /** What the producers write; the snapshot is {@link snapshotOf} of it. */
@@ -169,7 +169,7 @@ interface Inputs {
   /** The project starter is offered when no file can be used as input. */
   readonly hasInputFiles: boolean;
   readonly missingTools: readonly MissingTool[];
-  readonly recording: HostSnapshot['recording'];
+  readonly recordingTarget: HostSnapshot['recordingTarget'];
   readonly service: HostSnapshot['banners']['service'];
   /** A dismissal lasts the session. */
   readonly dismissed: ReadonlySet<DismissibleBanner>;
@@ -220,7 +220,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       workspaceRoots: options.workspaceRoots(),
       hasInputFiles: false,
       missingTools: [],
-      recording: null,
+      recordingTarget: null,
       // A folder's tasks running here, because the service was out of reach
       // at open, is said from the first snapshot on.
       service:
@@ -461,7 +461,9 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       Effect.forkScoped,
     );
     yield* Effect.forkScoped(
-      Stream.runForEach(options.recording, (recording) => write({ recording })),
+      Stream.runForEach(options.recordingTarget, (recordingTarget) =>
+        write({ recordingTarget }),
+      ),
     );
     yield* Effect.forkScoped(
       Stream.runForEach(options.workspaceRootsChanged, () =>
@@ -490,7 +492,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       modelOptions: s.modelOptions,
       planUsage: s.planUsage,
       workspaceRoots: s.workspaceRoots,
-      recording: s.recording,
+      recordingTarget: s.recordingTarget,
       banners: {
         // A credential that worked stopped working: raised only once a task
         // has finished; before that the welcome page is the prompt.

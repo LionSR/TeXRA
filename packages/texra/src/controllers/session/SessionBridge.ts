@@ -6,12 +6,10 @@
  * reads the transcripts it names. The host shares its own snapshot with
  * every port.
  *
- * Ownership is scoped: `make` builds the bridge in the scope its host
- * holds and closes; `attach` forks a port scope from it, and the port's
- * server runs in that scope. Closing a port tells the host before it
- * interrupts the port's calls, including its watch. Closing the
- * bridge closes every port the same way. A request's work runs in the
- * bridge's set of requests, not the port's scope, so a `stop` or a decision
+ * Each attachment has its own scope. Closing either the host surface
+ * or the bridge closes its RPC server, watch and recording. A replacement
+ * waits for the previous attachment at its placement to finish closing.
+ * A request's work runs in the bridge's set of requests, so a stop or decision
  * sent just before a tab closes still completes: closing the bridge waits
  * for the requests in flight, up to the session's close deadline, then
  * interrupts what still hangs. A launch answers once its run is started, so
@@ -30,11 +28,11 @@ import {
   Exit,
   Fiber,
   FiberSet,
-  Latch,
   Queue,
   Result,
   Schema,
   Scope,
+  Semaphore,
   Stream,
 } from 'effect';
 import { RpcServer } from 'effect/rpc';
@@ -76,7 +74,6 @@ interface SessionBridgeOptions {
   /** The host snapshot every port frames, which the host's producers
    *  write. */
   readonly host: Stream.Stream<HostSnapshot>;
-  readonly onPortClosed: (port: string) => Effect.Effect<void>;
   /** The host's capabilities, performed on the surface's behalf, as
    *  one program per request over the process services `attach` ran with.
    *  A handler cancels with `Cancelled` or refuses with `Unavailable` or
@@ -88,7 +85,7 @@ interface SessionBridgeOptions {
    *  bare rejection value can no longer reach this channel. */
   readonly handleHostCommand: (
     request: HostCommand,
-    port: string,
+    owner: Scope.Scope,
   ) => Effect.Effect<HostOutcome, HostCommandFailure, ProcessServices>;
 }
 
@@ -96,19 +93,17 @@ interface SessionBridgeOptions {
 interface SessionPort {
   readonly id: string;
   readonly send: (message: SessionWire) => void;
-  /** A host view that can disappear while its attachment is still pending. */
-  readonly owner?: Scope.Scope;
 }
 
 /** What the bridge gives a host per attached port. */
 export interface AttachedPort {
+  /** The listeners and page render live only while this attachment does. */
+  readonly scope: Scope.Scope;
   /** One message from the port, unparsed. */
   readonly receive: (message: unknown) => Effect.Effect<void>;
   /** One host action for this port alone (the composer's Send, the
    *  drawer), held until the port's surface takes it. */
   readonly surfaceAction: (action: HostSurfaceAction) => void;
-  /** Notify the host and interrupt the port's calls. A second close is a no-op. */
-  readonly close: Effect.Effect<void>;
 }
 
 /** Expected rejection when a host attaches after the bridge has closed. */
@@ -121,12 +116,17 @@ class SessionBridgeClosedError extends Schema.TaggedError<SessionBridgeClosedErr
   }
 }
 
-/** One attached port: the actions it holds and its scope's close. */
-interface PortEntry {
-  readonly actions: Queue.Queue<HostSurfaceAction>;
-  readonly scope: Scope.Closeable;
-  readonly close: Effect.Effect<void>;
+/** One placement lasts for the bridge's lifetime: the sidebar and editor
+ * of an extension window, or the renderer of a desktop project. */
+interface Placement {
+  readonly lock: Semaphore.Semaphore;
+  current?: AttachedPort & { readonly scope: Scope.Closeable };
 }
+
+const closeCurrent = (slot: Placement) =>
+  Effect.suspend(() =>
+    slot.current ? Scope.close(slot.current.scope, Exit.void) : Effect.void,
+  );
 
 export class SessionBridge {
   /** The bridge in the caller's scope: the host holds that scope and closes
@@ -146,13 +146,23 @@ export class SessionBridge {
           Effect.asVoid,
         ),
       );
-      return new SessionBridge(options, scope, requests);
+      const bridge = new SessionBridge(options, scope, requests);
+      // A host can already be closing its attachment. Wait for its cleanup
+      // before releasing the bridge, even when Scope.close has begun.
+      yield* Effect.addFinalizer(() =>
+        Effect.forEach(
+          bridge.placements.values(),
+          (slot) => slot.lock.withPermit(closeCurrent(slot)),
+          { concurrency: 'unbounded', discard: true },
+        ),
+      );
+      return bridge;
     });
   }
 
   /** The session key on every message: the session's storage root. */
   readonly key: string;
-  private readonly ports = new Map<string, PortEntry>();
+  private readonly placements = new Map<string, Placement>();
 
   private readonly options: SessionBridgeOptions;
   private readonly scope: Scope.Scope;
@@ -172,84 +182,79 @@ export class SessionBridge {
   /** The host acting on surface-owned state: every attached port
    *  applies it, so the sidebar and the editor tab follow together. */
   surfaceAction(action: HostSurfaceAction): void {
-    for (const entry of this.ports.values())
-      if (entry.scope.state._tag !== 'Closed')
-        Queue.offerUnsafe(entry.actions, action);
+    for (const { current } of this.placements.values())
+      current?.surfaceAction(action);
   }
 
-  readonly attach = (port: SessionPort) =>
-    Effect.acquireUseRelease(
-      Scope.fork(this.scope),
-      (scope) =>
-        this.scope.state._tag === 'Closed'
-          ? Effect.fail(new SessionBridgeClosedError())
-          : this.install(port, scope),
-      (scope, exit) =>
-        Exit.isFailure(exit) ? Scope.close(scope, exit) : Effect.void,
-    );
-
-  private readonly install = Effect.fn('SessionBridge.attach')(
+  /** Attach for the caller's scope. A disposed view waiting for its turn
+   * never starts a server or replaces a later view. */
+  readonly attach = Effect.fn('SessionBridge.attach')(
     { self: this },
     function* (
       port: SessionPort,
-      scope: Scope.Closeable,
     ): Effect.fn.Return<
       AttachedPort,
       SessionBridgeClosedError,
-      ProcessServices
+      Scope.Scope | ProcessServices
     > {
-      const released = yield* Latch.make();
-      const entry: PortEntry = {
-        actions: yield* Queue.sliding<HostSurfaceAction>(HELD_ACTIONS),
-        scope,
-        // Scope.close returns immediately if another fiber started the close.
-        close: Scope.close(scope, Exit.void).pipe(
-          Effect.andThen(released.await),
-        ),
+      const owner = yield* Effect.scope;
+      const slot = this.placements.get(port.id) ?? {
+        lock: Semaphore.makeUnsafe(1),
       };
-      // Registered first, so the ID remains occupied until the host's
-      // cleanup and the RPC server's interruption have both completed.
+      this.placements.set(port.id, slot);
+      return yield* Effect.acquireRelease(
+        slot.lock.withPermit(
+          Effect.acquireUseRelease(
+            Scope.make(),
+            (scope) => this.install(port, slot, owner, scope),
+            (scope, exit) =>
+              Exit.isFailure(exit) ? Scope.close(scope, exit) : Effect.void,
+          ),
+        ),
+        (attached) =>
+          slot.lock.withPermit(Scope.close(attached.scope, Exit.void)),
+        { interruptible: true },
+      );
+    },
+  );
+
+  private readonly install = Effect.fnUntraced(
+    { self: this },
+    function* (
+      port: SessionPort,
+      slot: Placement,
+      owner: Scope.Scope,
+      scope: Scope.Closeable,
+    ) {
+      const closed = () =>
+        this.scope.state._tag === 'Closed' || owner.state._tag === 'Closed';
+      if (closed()) return yield* new SessionBridgeClosedError();
+      yield* closeCurrent(slot);
+      if (closed()) return yield* new SessionBridgeClosedError();
+      const actions = yield* Queue.sliding<HostSurfaceAction>(HELD_ACTIONS);
       yield* Scope.addFinalizer(
         scope,
         Effect.sync(() => {
-          if (this.ports.get(port.id) === entry) this.ports.delete(port.id);
-          released.openUnsafe();
+          delete slot.current;
         }),
       );
-      if (port.owner) yield* Scope.addFinalizer(port.owner, entry.close);
       const { protocol, receive } = yield* serveOverMessages(
         (client, message) =>
-          Effect.sync(() => port.send({ session: this.key, client, message })),
+          Effect.sync(() => {
+            if (scope.state._tag !== 'Closed')
+              port.send({ session: this.key, client, message });
+          }),
       );
-      // The host releases the port before the server interrupts its calls.
       yield* RpcServer.make(SessionRpcs).pipe(
-        Effect.provide(SessionRpcs.toLayer(this.handlers(port.id, entry))),
+        Effect.provide(
+          SessionRpcs.toLayer(this.handlers(port.id, scope, actions)),
+        ),
         Effect.provideService(RpcServer.Protocol, protocol),
         Effect.forkIn(scope),
       );
-      const { onPortClosed } = this.options;
-      yield* Scope.addFinalizer(
+      if (closed()) return yield* new SessionBridgeClosedError();
+      slot.current = {
         scope,
-        Effect.suspend(() => {
-          if (this.ports.get(port.id) !== entry) return Effect.void;
-          return onPortClosed(port.id);
-        }),
-      );
-      // More than one replacement can await the same close. Recheck the
-      // ID when woken, and claim it in the same turn that found it vacant.
-      for (;;) {
-        if (
-          this.scope.state._tag === 'Closed' ||
-          scope.state._tag === 'Closed' ||
-          port.owner?.state._tag === 'Closed'
-        )
-          return yield* new SessionBridgeClosedError();
-        const previous = this.ports.get(port.id);
-        if (!previous) break;
-        yield* previous.close;
-      }
-      this.ports.set(port.id, entry);
-      return {
         receive: (message) =>
           Effect.suspend(() => {
             if (scope.state._tag === 'Closed') return Effect.void;
@@ -267,16 +272,19 @@ export class SessionBridge {
             return receive(envelope.client, envelope.message);
           }),
         surfaceAction: (action) => {
-          if (scope.state._tag !== 'Closed')
-            Queue.offerUnsafe(entry.actions, action);
+          if (scope.state._tag !== 'Closed') Queue.offerUnsafe(actions, action);
         },
-        close: entry.close,
       };
+      return slot.current;
     },
   );
 
   /** The procedures one port is served. */
-  private handlers(port: string, entry: PortEntry) {
+  private handlers(
+    port: string,
+    owner: Scope.Scope,
+    actions: Queue.Queue<HostSurfaceAction>,
+  ) {
     const { session, host, handleHostCommand } = this.options;
     return {
       'session.frames': (subscribe: SessionSubscription) =>
@@ -285,7 +293,7 @@ export class SessionBridge {
           .pipe(endLogged(`Transcript frames for port ${port} stopped`)),
       'session.host': () =>
         host.pipe(endLogged(`The host snapshot for port ${port} stopped`)),
-      'session.actions': () => Stream.fromQueue(entry.actions),
+      'session.actions': () => Stream.fromQueue(actions),
       'session.request': ({
         request,
       }: {
@@ -294,7 +302,7 @@ export class SessionBridge {
       'host.request': ({ request }: { readonly request: HostCommand }) =>
         this.answer(
           port,
-          handleHostCommand(request, port).pipe(
+          handleHostCommand(request, owner).pipe(
             Effect.catch(hostAnswer),
             withLogChannel(CHANNEL),
           ),

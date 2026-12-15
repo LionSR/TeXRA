@@ -155,16 +155,12 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         ),
         { startImmediately: true },
       );
-      // Registered after the host requests, so a port's release (its map
-      // entry, `onPortClosed`) precedes their release, as
-      // the extension's `dispose` orders them; awaited, unlike the bridge's.
-      const port = yield* Effect.acquireRelease(
-        bridge.attach({
+      const port = yield* bridge
+        .attach({
           id: `window:${host.window.id}`,
           send: host.postSession,
-        }),
-        (attached) => attached.close,
-      ).pipe(Effect.orDie);
+        })
+        .pipe(Effect.orDie);
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => terminals.disposeAll()),
       );

@@ -435,16 +435,17 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
           ),
         );
       };
-      const attached = yield* this.window.bridge
-        .attach({ id, send, owner: scope })
-        .pipe(Effect.mapError((cause) => hostFailed('attach', cause)));
+      const attached = yield* this.window.bridge.attach({ id, send }).pipe(
+        Scope.provide(scope),
+        Effect.mapError((cause) => hostFailed('attach', cause)),
+      );
       if (closed()) return;
       surface.attached = attached;
       yield* scopedDisposable(() =>
         view.webview.onDidReceiveMessage((message) => {
           this.fork(attached.receive(message));
         }),
-      ).pipe(Scope.provide(scope));
+      ).pipe(Scope.provide(attached.scope));
       // The template is read off this tick (it never fails: a failed render
       // is a reported error page); a port closed before it lands paints
       // nothing, because closing the port interrupts the render.
@@ -456,7 +457,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
           },
           { sessionKey: this.window.bridge.key, placement: id },
         ),
-        surface.scope,
+        attached.scope,
       );
     },
     withLogChannel(CHANNEL),

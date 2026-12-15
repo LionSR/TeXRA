@@ -114,8 +114,8 @@ export const startDesktop = (mainDir: string): void => {
         yield* initializeElectronPlatform(mainDir);
       // The process's shutdown is this scope's close. Its finalizers run in
       // the reverse of their registration: the window releases everything it
-      // held (awaited), every session closes (its runs stopped and finished,
-      // its artifacts flushed), the recording stops, the external-editor patch
+      // held including any recording, every session closes (its runs stopped
+      // and finished, its artifacts flushed), the external-editor patch
       // directories every window's diff host recorded are removed, every
       // project is released (or, before the registry opened, the fallback
       // project's scope), and the runtime goes last. The window's release is
@@ -132,12 +132,7 @@ export const startDesktop = (mainDir: string): void => {
           () => projects?.dispose() ?? Scope.close(processScope, Exit.void),
         ),
       );
-      // Recording has one process owner, shared by every project and window.
-      // It is made here so the shutdown stops a take at this point of the
-      // order, after the sessions close and before the projects go.
-      const draftRequests = yield* HostDraftRequests.make.pipe(
-        Scope.provide(shutdownScope),
-      );
+      const draftRequests = yield* HostDraftRequests.make;
       yield* Scope.addFinalizer(
         shutdownScope,
         withProcessServices(
