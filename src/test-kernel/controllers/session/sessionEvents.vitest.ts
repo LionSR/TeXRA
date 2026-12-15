@@ -61,7 +61,6 @@ import { SessionWorkspace } from '@controllers/session/sessionWorkspace';
 import {
   LocalRuntimeSource,
   sessionInputsLayer,
-  TextChunkSource,
 } from '@controllers/session/sessionInputsLayer';
 import {
   SessionViewService,
@@ -207,11 +206,7 @@ const graph = (
       ),
     ),
     Layer.provideMerge(
-      Layer.mergeAll(
-        LocalRuntimeSource.layer,
-        TextChunkSource.layer,
-        TranscriptSubscriptions.layer,
-      ),
+      Layer.mergeAll(LocalRuntimeSource.layer, TranscriptSubscriptions.layer),
     ),
     Layer.provide(Layer.succeed(SessionWorkspace)(roots)),
     Layer.provide(nodePlatformLayer),

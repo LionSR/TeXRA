@@ -4,21 +4,11 @@
  *
  *  "Published" means applied: a transaction returns once the session's view
  *  has applied every commit it made, so a caller that reads the view next
- *  sees what it wrote. The view, the presenter and the trace's text all take
- *  the publisher's batches, published from what each job wrote; nothing here
- *  reads the store back. "Finished" waits further, for the presenter to run
- *  over a commit. */
-import {
-  Deferred,
-  Effect,
-  FiberSet,
-  Option,
-  Scope,
-  Stream,
-  SubscriptionRef,
-} from 'effect';
+ *  sees what it wrote. The view and the presenter take the publisher's
+ *  batches, published from what each job wrote; nothing here reads the store
+ *  back. "Finished" waits further, for the presenter to run over a commit. */
+import { Deferred, Effect, Option, Stream, SubscriptionRef } from 'effect';
 import { logFailure } from '@logger/effectLog';
-import { writeLogLine } from '@logger/logSink';
 
 import {
   type CommitOrdinal,
@@ -48,7 +38,6 @@ import type { SessionLogShape } from '@shared/session/sessionLog';
 import { makeRunTrace } from './runTrace';
 import { SessionViewService } from '@shared/session/sessionViewService';
 import { SessionWorkspace } from './sessionWorkspace';
-import { TextChunkSource } from './sessionInputsLayer';
 
 /** What the session layer composes a session from, beside the handle. The
  *  store is the one owner of the session's publisher: nothing else reaches
@@ -64,10 +53,9 @@ interface SessionStore {
    *  applied it, for the session's one presenter: `finished` waits until it
    *  has run over a commit, so the presenter never waits on `finished`. */
   readonly applied: Stream.Stream<DisplayRow>;
-  /** Completes, with what to tell the person, if a feed of committed rows
-   *  (the presenter's, or the one that drops finished transient text)
-   *  stopped: it could not read from the store a stretch it fell behind.
-   *  The session's owner shows it; nothing else would. */
+  /** Completes, with what to tell the person, if the presenter's feed of
+   *  committed rows stopped: it could not read from the store a stretch it
+   *  fell behind. The session's owner shows it; nothing else would. */
   readonly feedStopped: Effect.Effect<string>;
 }
 
@@ -92,47 +80,33 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
   function* (): Effect.fn.Return<
     SessionStore,
     never,
-    | Scope.Scope
-    | SessionEvents
-    | Database
-    | SessionViewService
-    | TextChunkSource
-    | SessionWorkspace
+    SessionEvents | Database | SessionViewService | SessionWorkspace
   > {
     const { storage } = yield* SessionWorkspace;
     const events = yield* SessionEvents;
     const database = yield* Database;
     const view = yield* SessionViewService;
-    const chunks = yield* TextChunkSource;
-    // From the head as of now, before anything can publish: every batch. A
-    // feed reads the store only for a stretch it fell too far behind to be
-    // handed; a read that fails then ends the feed as a defect (rows nobody
-    // was shown must not pass for shown), logged and told to the person.
+    // From the head as of now, before anything can publish: every batch.
+    // The feed reads the store only for a stretch it fell too far behind to
+    // be handed; a read that fails then ends the feed as a defect (rows
+    // nobody was shown must not pass for shown), logged and told to the
+    // person.
     const feedStopped = yield* Deferred.make<string>();
-    const feed = (reader: string, lost: string) =>
-      events.batches(events.head()).pipe(
-        Stream.tapError((error) =>
-          logFailure(
-            'sessionStore',
-            `The ${reader} could not read the committed rows it fell behind; it stops`,
-          )(error).pipe(
-            Effect.andThen(
-              Deferred.succeed(
-                feedStopped,
-                `Could not read the rows this session wrote (${error.message}), so ${lost} until the project is opened again.`,
-              ),
+    const presenterFeed = events.batches(events.head()).pipe(
+      Stream.tapError((error) =>
+        logFailure(
+          'sessionStore',
+          'The presenter could not read the committed rows it fell behind; it stops',
+        )(error).pipe(
+          Effect.andThen(
+            Deferred.succeed(
+              feedStopped,
+              `Could not read the rows this session wrote (${error.message}), so a finished run may not be announced and changed files may not refresh until the project is opened again.`,
             ),
           ),
         ),
-        Stream.orDie,
-      );
-    const textFeed = feed(
-      'transient text feed',
-      'text a run has finished streaming may stay on screen',
-    );
-    const presenterFeed = feed(
-      'presenter',
-      'a finished run may not be announced and changed files may not refresh',
+      ),
+      Stream.orDie,
     );
     const presented = yield* SubscriptionRef.make(events.head());
     const presenterEnded = yield* Deferred.make<void>();
@@ -164,28 +138,7 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
         'Session presenter stopped before settling',
       ),
     );
-    const applyNow = yield* FiberSet.makeRuntime<never, void, never>();
-    const trace = makeRunTrace({
-      storage,
-      events,
-      text: chunks.ref,
-      run: (update) => {
-        // An update that awaited is still running: the next one may land
-        // before it.
-        if (applyNow(update).pollUnsafe() === undefined)
-          writeLogLine(
-            'sessionStore',
-            'A transient text update did not finish in its call; a stream may show its text out of order',
-          );
-      },
-    });
-    // The text a committed row closes is dropped as its batch is published.
-    yield* textFeed.pipe(
-      Stream.runForEach(({ rows }) =>
-        Effect.forEach(rows, trace.committed, { discard: true }),
-      ),
-      Effect.forkScoped,
-    );
+    const trace = makeRunTrace(storage, events);
     const log: SessionLogShape = {
       transact: <A, E>(
         work:

@@ -27,7 +27,7 @@ const EventInputSchema = Schema.TaggedStruct('event', {
 
 /**
  * A live text delta for one row, carrying its own offsets into the row's
- * in-flight text: the transient analogue of `seq`.
+ * live text: the transient analogue of `seq`.
  * The view ignores a chunk whose `to` is not past the text it holds,
  * otherwise truncates at `from` and appends, so a redelivery in any order is
  * a no-op, a `from: 0` chunk replaces the row, and two adjacent chunks merge

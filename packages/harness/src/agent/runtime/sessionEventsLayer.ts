@@ -3,7 +3,8 @@
  * one transaction, then publishes the rows it wrote, from memory, to the
  * session's subscribers in commit order. Listing and aggregate reads are
  * finite; a tail reads what it starts behind from the store and follows the
- * publisher's batches after.
+ * publisher's batches after. The text its runs stream between those rows is
+ * held here too (`liveText.ts`), written and dropped in the same turns.
  */
 // Third-party imports
 import {
@@ -32,6 +33,11 @@ import {
   type DatabaseReadFailed,
   type DatabaseWriteFailed,
 } from '@shared/session/database';
+import {
+  NO_LIVE_TEXT,
+  withStreamEvent,
+  withoutClosedText,
+} from '@shared/session/liveText';
 import {
   InPublisherJob,
   SessionEvents,
@@ -85,17 +91,29 @@ export const sessionEventsLayer = Layer.effect(
       yield* PubSub.sliding<Take.Take<CommittedBatch>>(KEPT_BATCHES);
     let head = yield* log.currentCommit;
     let closed = false;
+    // The live text, and the signal of its growth. One slot that replays:
+    // a reader needs to hear that the text changed, not how often, and one
+    // that subscribes after a change still hears of it.
+    let liveText = NO_LIVE_TEXT;
+    const liveTextChanged = yield* PubSub.sliding<void>({
+      capacity: 1,
+      replay: 1,
+    });
     /** What a committed job wrote, published in commit order:
      *  `head` moves first, so a reader that subscribes between the two
-     *  steps reads the batch from the store and drops its copy. */
+     *  steps reads the batch from the store and drops its copy. The live
+     *  text those rows are done with goes in the same turn, before any
+     *  reader is handed them. */
     const publish = (rows: readonly SessionRow[]) =>
       Effect.suspend(() => {
         const last = rows.at(-1);
         if (last === undefined) return Effect.void;
         const from = head;
         head = last.commit;
+        const display = log.displayRows(rows);
+        liveText = withoutClosedText(liveText, display);
         return PubSub.publish(committed, [
-          { rows: log.displayRows(rows), from, through: last.commit },
+          { rows: display, from, through: last.commit },
         ]);
       });
     /** One job: its transaction, then the publication of what it wrote, in
@@ -242,6 +260,14 @@ export const sessionEventsLayer = Layer.effect(
     return {
       transact,
       detach,
+      streamText: (runId, event) => {
+        const next = withStreamEvent(liveText, runId, event);
+        if (next === liveText) return;
+        liveText = next;
+        PubSub.publishUnsafe(liveTextChanged, undefined);
+      },
+      liveText: () => liveText,
+      liveTextChanged: Stream.fromPubSub(liveTextChanged),
       removeRun,
       close: Effect.sync(() => {
         closed = true;

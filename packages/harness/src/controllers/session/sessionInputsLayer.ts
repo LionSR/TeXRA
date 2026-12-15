@@ -1,9 +1,9 @@
 /**
  * Read durable events before the live text that follows them. The replay
  * reads the store; after it the rows come from the publisher's batches as
- * each job commits. Each step captures the text first, then the batches
- * published by then, so a row committed before a chunk (the publisher
- * applies chunks in its order) reaches this reader first.
+ * each job commits. Each step reads the publisher's live text first, then
+ * the batches published by then, so a row committed before a chunk (the
+ * publisher takes both in its own order) reaches this reader first.
  */
 // Node imports
 import { isDeepStrictEqual } from 'node:util';
@@ -24,15 +24,13 @@ import { logFailure, withLogChannel } from '@logger/effectLog';
 import {
   replayInputs,
   type LocalSnapshot,
-  type RunId,
   type DisplayRow,
   type ExistenceReconciliation,
   type SessionViewInput,
-  type StreamKind,
-  type TextChunk,
   type TranscriptSubscription,
 } from '@shared/schemas';
 import { Database, type DatabaseReadFailed } from '@shared/session/database';
+import { NO_LIVE_TEXT, textChunksSince } from '@shared/session/liveText';
 import {
   SessionEvents,
   type CommittedBatch,
@@ -60,61 +58,6 @@ export class LocalRuntimeSource extends Context.Service<
       SubscriptionRef.make<LocalSnapshot>({ runsHere: [], requests: [] }),
       (ref) => ({ ref }),
     ),
-  );
-}
-
-/** An immutable append and its preceding text, shared by successive reads. */
-export interface InflightTextChunk {
-  readonly previous: InflightTextChunk | undefined;
-  readonly text: string;
-  readonly length: number;
-  /** A model's stream: what its row shows; a card's output has none. */
-  readonly kind?: StreamKind;
-  /** The stream ended with nothing to fill its row (`stream.end`). */
-  readonly ended?: true;
-}
-
-/** Each run's streaming rows, by row id, each at its current chunk tail. */
-export type InflightText = ReadonlyMap<
-  RunId,
-  ReadonlyMap<string, InflightTextChunk>
->;
-
-/** The text `chunk` holds past `tail`, from the tail's length when `chunk`
- *  extends it, else the whole chain from 0 (no tail, or a new chain). */
-export function textSince(
-  chunk: InflightTextChunk,
-  tail?: InflightTextChunk,
-): { readonly from: number; readonly text: string } {
-  const parts: string[] = [];
-  let at: InflightTextChunk | undefined = chunk;
-  while (at !== undefined && at !== tail) {
-    parts.push(at.text);
-    at = at.previous;
-  }
-  return {
-    from: at === tail ? (tail?.length ?? 0) : 0,
-    text: parts.toReversed().join(''),
-  };
-}
-
-/**
- * The in-flight text per streaming row, by run and row id, a level like
- * {@link LocalRuntimeSource}: this reader derives suffixes from successive
- * chunk tails after reading the events committed before them, and a webview
- * receives the ordered inputs without building another copy of the text.
- */
-export class TextChunkSource extends Context.Service<
-  TextChunkSource,
-  {
-    readonly ref: SubscriptionRef.SubscriptionRef<InflightText>;
-  }
->()('@texra-ai/worldline/session/TextChunkSource') {
-  static readonly layer = Layer.effect(
-    TextChunkSource,
-    Effect.map(SubscriptionRef.make<InflightText>(new Map()), (ref) => ({
-      ref,
-    })),
   );
 }
 
@@ -164,7 +107,6 @@ export const sessionInputsLayer = Layer.effect(
     const log = yield* Database;
     const events = yield* SessionEvents;
     const local = yield* LocalRuntimeSource;
-    const text = yield* TextChunkSource;
     return {
       read: ({ aggregates, cursor: fromCommit }) =>
         Stream.unwrap(
@@ -185,15 +127,13 @@ export const sessionInputsLayer = Layer.effect(
              *  any aggregate, any row of a subscribed one. */
             const wanted = (row: DisplayRow) =>
               LISTED_KINDS.has(row.type) || subscribed.has(row.aggregateId);
-            // Every level replays on subscribe, so the first step captures
+            // The local level replays on subscribe, so the first step reads
             // the text and the local state as of now.
             const wakes = Stream.mergeAll<unknown, never, never>(
               [
                 Stream.flattenTake(Stream.fromSubscription(wake)),
                 SubscriptionRef.changes(local.ref),
-                subscribed.size === 0
-                  ? Stream.empty
-                  : SubscriptionRef.changes(text.ref),
+                subscribed.size === 0 ? Stream.empty : events.liveTextChanged,
               ],
               { concurrency: 3 },
             );
@@ -205,7 +145,7 @@ export const sessionInputsLayer = Layer.effect(
                 () => ({
                   cursor: anchor,
                   first: true,
-                  text: new Map() as InflightText,
+                  text: NO_LIVE_TEXT,
                   local: initially,
                   // Every aggregate this view was handed a row of.
                   shown: new Set(
@@ -217,7 +157,7 @@ export const sessionInputsLayer = Layer.effect(
                 Effect.fnUntraced(function* (previous) {
                   // Text first, then the batches: a row committed before a
                   // chunk was published before the chunk reached the text.
-                  const nextText = yield* SubscriptionRef.get(text.ref);
+                  const nextText = events.liveText();
                   const here = yield* SubscriptionRef.get(local.ref);
                   const from = previous.first
                     ? Math.max(anchor, head)
@@ -291,7 +231,7 @@ export const sessionInputsLayer = Layer.effect(
                   )
                     ? []
                     : [{ _tag: 'local', ...here }];
-                  const inputs: SessionViewInput[] = textChunks(
+                  const inputs: SessionViewInput[] = textChunksSince(
                     previous.text,
                     nextText,
                     subscribed,
@@ -336,36 +276,3 @@ export const sessionInputsLayer = Layer.effect(
     };
   }),
 );
-
-/** The text each row gained since `held`, this reader's captured tail:
- *  only the appends since it, or the whole row when a replacement row
- *  started a new chain; with a stream's kind, and its end once it ended. */
-function textChunks(
-  held: InflightText,
-  next: InflightText,
-  subscribed: ReadonlySet<RunId>,
-): TextChunk[] {
-  const chunks: TextChunk[] = [];
-  for (const [runId, rows] of next) {
-    if (!subscribed.has(runId)) continue;
-    const heldRows = held.get(runId);
-    for (const [rowId, value] of rows) {
-      const tail = heldRows?.get(rowId);
-      if (value === tail) continue;
-      const { from, text } = textSince(value, tail);
-      const { length: to, kind, ended } = value;
-      if (to === 0 || (to <= from && ended === undefined)) continue;
-      chunks.push({
-        _tag: 'chunk',
-        runId,
-        rowId,
-        from,
-        to,
-        text,
-        ...(kind === undefined ? {} : { kind }),
-        ...(ended === undefined ? {} : { ended }),
-      });
-    }
-  }
-  return chunks;
-}

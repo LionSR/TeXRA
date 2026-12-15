@@ -71,7 +71,7 @@ import { ToolRegistry } from '@tools/toolTable';
 import { deletionCollector } from './deletionCleanup';
 import { sessionRequests } from './SessionRequests';
 import { makeSessionStore } from './sessionStore';
-import { LocalRuntimeSource, type TextChunkSource } from './sessionInputsLayer';
+import { LocalRuntimeSource } from './sessionInputsLayer';
 import {
   makeSessionViewAccess,
   type SessionViewService,
@@ -118,7 +118,6 @@ export const sessionOwnersLayer = (
   | SessionInputs
   | SessionViewService
   | LocalRuntimeSource
-  | TextChunkSource
   | TranscriptSubscriptions
   | ToolCatalogOwner
   | RunServices

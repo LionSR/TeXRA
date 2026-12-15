@@ -1,8 +1,9 @@
 /**
  * The runtime event layer: the publisher, what it publishes as each job
- * commits, and the exhaustive event readers, including the NDJSON
- * projection. Renderers read SessionInputs, which orders this log against
- * the transient text and local levels.
+ * commits, the text its runs stream between those commits, and the
+ * exhaustive event readers, including the NDJSON projection. Renderers read
+ * SessionInputs, which orders the rows against that text and the local
+ * level.
  */
 import {
   Context,
@@ -22,11 +23,17 @@ import type {
   SessionRowDraft,
 } from '@shared/schemas';
 import type {
+  StreamChunkEvent,
+  StreamEndEvent,
+  StreamStartEvent,
+} from './agentEvent';
+import type {
   RunChanged,
   DatabaseAggregateClosed,
   DatabaseReadFailed,
   DatabaseWriteFailed,
 } from './database';
+import type { LiveText } from './liveText';
 import type { RunStateRowType } from './runState';
 import type { WithBlobs } from './historyTurns';
 
@@ -124,6 +131,22 @@ export class SessionEvents extends Context.Service<
       >,
       failed?: (error: unknown) => void,
     ) => void;
+    /** Apply one event of a stream to the session's live text, now: the
+     *  synchronous door beside {@link detach} for what is never a row. The
+     *  text a row finishes is dropped as the job that commits the row
+     *  publishes it, so nothing but this and a commit changes it. */
+    readonly streamText: (
+      runId: RunId,
+      event: StreamStartEvent | StreamChunkEvent | StreamEndEvent,
+    ) => void;
+    /** The live text as of now: the text of every row still open. A reader
+     *  that reads it before it takes the published batches is handed a row
+     *  committed before a chunk ahead of that chunk. */
+    readonly liveText: () => LiveText;
+    /** One value after each {@link streamText} that changed the text, and
+     *  one on subscribe once any has: a signal to read {@link liveText},
+     *  never a count of the changes. */
+    readonly liveTextChanged: Stream.Stream<void>;
     /** Remove a run and its dependents: the deletion's transaction is a
      *  job like any other, so what this publisher tracks forgets every run
      *  it names. */
