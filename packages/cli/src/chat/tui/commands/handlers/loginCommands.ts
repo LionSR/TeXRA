@@ -39,10 +39,13 @@ import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 import type { HttpClient } from 'effect/http';
 
 const CHAT_LOGIN_USAGE = [
-  'Usage: /login chatgpt [--no-browser] [--device]',
-  '       /login grok [--no-browser] [--device]',
-  '       /login status',
-].join('\n');
+  ...SUBSCRIPTION_AUTH_PROVIDERS.map(
+    (provider) => `/login ${provider} [--no-browser] [--device]`,
+  ),
+  '/login status',
+]
+  .map((line, index) => `${index === 0 ? 'Usage: ' : '       '}${line}`)
+  .join('\n');
 
 export const loginFromChat = Effect.fn('loginFromChat')(function* (
   input: string,

@@ -4,14 +4,17 @@ import { Command } from 'effect/cli';
 import { interactiveTerminalRejection } from '../runtime/terminal/terminalRequirements';
 
 import { cliCommand } from './_helpers/cliCommand';
+import {
+  SUBSCRIPTION_LOGIN_COMMANDS,
+  SUBSCRIPTION_LOGIN_HINT,
+} from '../runtime/models/subscriptionLogin';
 import { CliUsageError, type CliContext } from '../runtime/platform/cliContext';
 
 /** The command's program builder; the command's `run` is its only caller. */
 function runSetup(context: CliContext) {
   // Refused before the runtime is built (see `cliCommand`).
   const terminalRejection = interactiveTerminalRejection(context, 'setup', {
-    headlessMessage:
-      'texra setup requires an interactive terminal (TTY stdin and stdout). For scripting, set a provider API key env var (e.g. ANTHROPIC_API_KEY) or run `texra auth chatgpt login`.',
+    headlessMessage: `texra setup requires an interactive terminal (TTY stdin and stdout). For scripting, set a provider API key env var (e.g. ANTHROPIC_API_KEY) or run ${SUBSCRIPTION_LOGIN_HINT}.`,
   });
   if (terminalRejection)
     throw new CliUsageError({ message: terminalRejection });
@@ -37,10 +40,7 @@ export const setupCommand = cliCommand('setup', {
       command: 'texra setup',
       description: 'guided setup: environment checks, first task',
     },
-    {
-      command: 'texra auth chatgpt login',
-      description: 'sign in with a ChatGPT subscription',
-    },
+    ...SUBSCRIPTION_LOGIN_COMMANDS,
     {
       command: 'texra auth chatgpt status',
       description: 'show ChatGPT subscription sign-in status',

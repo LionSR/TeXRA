@@ -81,7 +81,7 @@ export const transcriptSlashCommandOutput: SlashCommandOutput = {
   // launch) stay in the transcript; a status line ("Opening browser...") is
   // not a result worth a permanent row.
   writeProgress: (message, options) =>
-    options?.copyable || options?.persistent
+    options?.copy !== undefined || options?.persistent
       ? appendLocalNotice(message)
       : setTransientNotice(message),
 };

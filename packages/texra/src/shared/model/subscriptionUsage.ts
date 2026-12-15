@@ -21,10 +21,16 @@ export type SubscriptionUsageWindow =
 
 const PlanUsageUnknownSchema = Schema.Literals([
   'unobserved',
-  ...PlanQuotaFailureSchema.literals,
+  ...PlanQuotaFailureSchema.pick([
+    'invalid_credentials',
+    'request_failed',
+    'malformed_response',
+  ]).literals,
 ]);
 /** Why no window of a plan's quota is known. `unobserved` is a plan whose
- *  replies state its quota and none has arrived in this process yet. */
+ *  replies state its quota and none has arrived in this process yet. A plan
+ *  with no credential to ask with has no record at all: its key row says
+ *  so. */
 export type PlanUsageUnknown = typeof PlanUsageUnknownSchema.Type;
 
 const KnownPlanUsageSchema = Schema.Struct({

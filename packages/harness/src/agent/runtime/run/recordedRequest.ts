@@ -53,7 +53,7 @@ import type { AgentRunShape } from './AgentRun';
  * included, is the `context.blob` kind's: a change to it is that kind's
  * new version.
  */
-export const RecordedRequestSchema = Schema.Struct({
+const RecordedRequestSchema = Schema.Struct({
   mode: Schema.Literals(['foreground', 'background']),
   system: Schema.NullOr(Sha256Schema),
   tools: Schema.Array(Sha256Schema),
