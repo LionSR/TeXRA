@@ -37,6 +37,9 @@ The PR that adds this note:
    titles a question with its `header` (or "Question") and the web card
    shows the header as a chip; the headless prompt prints the question
    alone. Whether it should print the header is a wording call.
+   Landed 2026-12-15: the headless prompt prints a question's `header`
+   on its own line above the question when it has one, and nothing when
+   it has none, as the web card shows no chip there.
 2. **Skipping differs between the card and the headless prompt.** In the
    card, Esc skips the whole request; at the headless prompt, a blank answer
    skips one question and the next is asked. Which one a skip means is a

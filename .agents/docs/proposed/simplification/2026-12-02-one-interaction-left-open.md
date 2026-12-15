@@ -39,6 +39,8 @@ and #15344 touch no wording, status or tone in the UI.
    "Script agent request:"** (`packages/cli/src/runtime/approval/approvalSummaries.ts`)
    where the web card and the terminal card show `SCRIPT_REQUEST_COPY.title`
    alone. Dropping it changes `texra run`'s prompt text.
+   Landed 2026-12-15: the headless prompt opens with `proposalAsk`, the
+   cards' ask, for a script's request as for any other proposal.
 
 ## Checked and declined
 

@@ -147,7 +147,7 @@ function agentProposalApprovalSummary(
   const script = proposal.script;
   if (script)
     return [
-      `Script agent request: ${SCRIPT_REQUEST_COPY.title(script)}`,
+      proposalAsk(proposal),
       SCRIPT_REQUEST_COPY.grant,
       ...definedAgentLines(proposal, promptLines),
       scriptRequestFirstAgentLine(
@@ -299,7 +299,8 @@ export function numberedQuestionText(
   return `${position}${question.question}`;
 }
 
-/** The headless prompt for the request's question at `index`: the question,
+/** The headless prompt for the request's question at `index`: its topic
+ *  when it names one (the card's title, the web card's chip), the question,
  *  its numbered options and how to answer beyond picking one. */
 export function formatUserQuestionPrompt(
   payload: Pick<UserQuestionRequest, 'questions'>,
@@ -320,6 +321,7 @@ export function formatUserQuestionPrompt(
     .filter(Boolean)
     .join(' ');
   return [
+    ...(question.header ? [question.header] : []),
     numberedQuestionText(question, index, questions.length),
     ...options,
     ...(howToAnswer ? [howToAnswer] : []),
