@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/schemas.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 279
+Exports: 281
 
 - `acceptsFollowUp` — `function acceptsFollowUp: (run: RunView) => boolean`
 - `ACTIVATED_SKILLS_MAX` — `const ACTIVATED_SKILLS_MAX: 20`
@@ -48,6 +48,7 @@ Exports: 279
 - `decodingDefault` — `function decodingDefault: <S extends Schema.Top>(schema: S, value: S["Encoded"]) => withDecodingDefault<S, never>`
 - `decodingDefaultType` — `function decodingDefaultType: <S extends Schema.Top>(schema: S, value: S["Type"]) => withDecodingDefaultType<S, never>`
 - `descendantRuns` — `function descendantRuns: (view: Pick<SessionView, "runs">, rootRunId: (RunId) | undefined) => ReadonlyMap<RunId, RunView>`
+- `describeRefusal` — `function describeRefusal: (reason: ResumeRefusal) => string`
 - `DETAIL_SEPARATOR` — `const DETAIL_SEPARATOR: " — "`
 - `DISABLED_SKILL_SOURCES_SETTING` — `const DISABLED_SKILL_SOURCES_SETTING: { readonly description: "Enable or disable skill folders in this project. Imported folders (.agents, .claude, .codex, .gemini) start off."; readonly key: "skills.disabledSources"; readonly schema: withDecodingDefault<$Array<Literals<readonly ["bundled", "user", "project", "interop", "custom"]>>, never>; readonly slot: "config"; readonly title: "Skill sources"; }`
 - `DISABLED_SKILLS_SETTING` — `const DISABLED_SKILLS_SETTING: { readonly description: "Enable or disable individual skills in this project."; readonly key: "skills.disabled"; readonly schema: withDecodingDefault<$Array<String>, never>; readonly slot: "config"; readonly title: "Skills"; }`
@@ -190,6 +191,7 @@ Exports: 279
 - `RequestShowErrorPayloadSchema` — `const RequestShowErrorPayloadSchema: Struct<{ readonly failure: optional<Union<readonly [Struct<{ readonly kind: Literals<readonly ["invalid-request", "authentication", "context-overflow", "continuation-gone", "transport", "provider-rejection"]>; readonly message: String; readonly provider: optional<String>; readonly quota: optional<Struct<{ readonly plan: NullOr<Literals<(PlanRoute)[]>>; readonly resetsInMs: optional<Int>; }>>; readonly requestId: optional<String>; readonly source: Literal<"model">; readonly status: optional<Int>; }>, Struct<{ readonly message: String; readonly missingApiKey: optional<Literal<true>>; readonly provider: optional<String>; readonly session: optional<Struct<{ readonly needsReauth: Boolean; readonly route: Literals<("chatgpt-subscription" | "xai-subscription")[]>; }>>; readonly source: Literal<"route">; }>]>>; readonly message: String; }>`
 - `RequestShowInstructionPayload` — `interface RequestShowInstructionPayload { key: string; message: string; }`
 - `ResponseCut` — `type ResponseCut = typeof ResponseCutSchema.Type; ≡ "content-filter" | "length"`
+- `ResumeRefusal` — `type ResumeRefusal = typeof ResumeRefusalSchema.Type; ≡ { readonly cause: string; readonly kind: "pluginUnavailable"; readonly plugin: string; } | { readonly kind: "finished"; } | { readonly kind: "missing"; readonly record: "configuration" | "run"; } | { readonly kind: "notResumable"; } | { readonly kind: "unusableCheckpoint"; }`
 - `rollupOf` — `function rollupOf: (children: readonly RunView[], below?: (child: RunView) => { readonly kinds: { readonly agent: number; readonly process: number; readonly script: number; }; readonly open: number; readonly running: number; readonly waiting: number; }) => { readonly kinds: { readonly agent: number; readonly process: number; readonly script: number; }; readonly open: number; readonly running: number; readonly waiting: number; }`
 - `rootIdOf` — `function rootIdOf: (run: RunView) => RunId`
 - `rootRunOf` — `function rootRunOf: (view: Pick<SessionView, "runs">, run: undefined | RunView) => undefined | RunView`

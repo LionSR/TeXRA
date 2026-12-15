@@ -172,7 +172,8 @@ const openResume = Effect.fn('resumeRun.open')(function* (
   const continuation = continuationOf(facts);
   if (continuation.failed) return yield* refuse(continuation);
   const config = yield* readAgentConfig(facts);
-  if (!config) return yield* refuse(REFUSED);
+  if (!config)
+    return yield* refuse({ failed: { kind: 'missing', record: 'run' } });
   const { start: stored } = continuation;
   // An external agent continues its previous thread with the queued messages.
   if (

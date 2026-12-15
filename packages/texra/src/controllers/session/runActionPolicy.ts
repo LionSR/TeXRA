@@ -15,6 +15,7 @@ import {
 } from '@texra-ai/worldline';
 import type { RunId } from '@texra-ai/worldline/schemas';
 import {
+  describeRefusal,
   Rejected,
   toErrorMessage,
   Unavailable,
@@ -48,7 +49,7 @@ export const readRelaunchSetup = Effect.fn('readRelaunchSetup')(function* (
   const { config } = setup;
   if (config === null)
     return yield* new Rejected({
-      reason: 'This task has no saved configuration.',
+      reason: describeRefusal({ kind: 'missing', record: 'configuration' }),
     });
   return { ...setup, config };
 });
@@ -66,8 +67,12 @@ export const resumeRun = (
 ): Effect.Effect<RunHandle, RequestRejection | LaunchRefused | RunFailure> =>
   session.resume(runId, { interactive: true }).pipe(
     Effect.catchTags({
-      ResumeRefused: (rejection) =>
-        Effect.fail(new Unavailable({ runId, reason: rejection.message })),
+      ResumeRefused: ({ reason, message }) =>
+        Effect.fail(
+          reason.kind === 'missing' && reason.record === 'configuration'
+            ? new Rejected({ reason: message })
+            : new Unavailable({ runId, reason: message }),
+        ),
       ToolsRefused: (rejection) =>
         Effect.fail(new Unavailable({ runId, reason: rejection.message })),
     }),

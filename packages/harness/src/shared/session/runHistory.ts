@@ -129,7 +129,8 @@ export function runWriteError(
   return new RunHistoryRefused({ runId, detail });
 }
 
-/** The same append, every row type allowed: used by the run's cell alone. */
+/** The run cell may append state rows. An inactive model switch holds the
+ *  run exclusively until its configuration commits. */
 export const runStateAppend = (
   append: Append,
 ): ((events: readonly SessionRowDraft[]) => ReturnType<Append>) =>
@@ -158,7 +159,7 @@ export type CellError =
 /**
  * One run's state holder and the writer of the run's own rows: the opening,
  * every step, tool result and delivery, the input it consumes, a
- * compaction's edit, and a model switch all commit through
+ * compaction's edit, and a live model switch all commit through
  * {@link RunCell.append}, and nothing sets the state it holds but what that
  * returns. Even a run that could not open a cell can end: `endIn`
  * (`agent/storage/runLifecycle.ts`) appends its `run.end` and closing rows
