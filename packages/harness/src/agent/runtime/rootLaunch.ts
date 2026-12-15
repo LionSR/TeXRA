@@ -27,8 +27,10 @@ import {
   type ExecuteAgentOptions,
 } from './executeAgent';
 import { servableHelperModel } from './helperModelName';
+import { externalAgentRun } from './processRun';
 import { type LaunchRejection, RunRegistry } from './runRegistry';
 import type { SecretsFailed } from '@texra-ai/llm';
+import type { LogWriteError } from '@shared/session/sessionLog';
 import type { Interactions } from './HostInteractions';
 import type { ProjectTools } from './loop/step';
 import type { SessionRequests } from './requests';
@@ -78,7 +80,7 @@ export const rootRun = Effect.fn('rootRun')(function* (
   launch: RootLaunch,
 ): Effect.fn.Return<
   CommitOrdinal,
-  SecretsFailed | AgentOpeningError | LaunchRejection,
+  SecretsFailed | AgentOpeningError | LogWriteError | LaunchRejection,
   SessionServices
 > {
   const runs = yield* RunRegistry;
@@ -100,6 +102,33 @@ export const rootRun = Effect.fn('rootRun')(function* (
   const limit: ApprovalPolicyLimit | undefined = autoApprove
     ? undefined
     : approval;
+  const registration = {
+    grants: limit === undefined ? grants : { ...grants, limit },
+    description: launch.title,
+    maxCostUsd: launch.maxCostUsd,
+  };
+  // A task an external agent answers: no model of this process binds, and
+  // its instruction titles it unless the launch did.
+  const { externalAgent } = launch;
+  if (externalAgent !== undefined) {
+    const { config } = launch;
+    const opened = yield* runs.start(
+      runId,
+      externalAgentRun(
+        runId,
+        Effect.succeed({
+          kind: 'fresh',
+          agent: externalAgent,
+          config,
+          registration: {
+            ...registration,
+            description: launch.title ?? config.instruction,
+          },
+        }),
+      ),
+    );
+    return opened.activation;
+  }
   // The model (the helper model swap reads the enabled-model list and the
   // routing switches from this session's setting slots), the agent and its
   // tools resolve in the opening, each refused before any run is registered.
@@ -124,14 +153,7 @@ export const rootRun = Effect.fn('rootRun')(function* (
           options: {
             stopAfterCycle: launch.interactive !== true,
             tools: launch.tools,
-            entry: {
-              kind: 'fresh',
-              registration: {
-                grants: limit === undefined ? grants : { ...grants, limit },
-                description: launch.title,
-                maxCostUsd: launch.maxCostUsd,
-              },
-            },
+            entry: { kind: 'fresh', registration },
           },
         };
       }),

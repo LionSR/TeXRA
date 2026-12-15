@@ -32,7 +32,6 @@ import {
   connectJsonRpcProcess,
   defineTool,
   optionalInput,
-  ToolContext,
   ToolError,
   type AgentTrace,
 } from '@texra-ai/worldline/plugins';
@@ -50,6 +49,7 @@ import { AntigravitySessions } from './agentCliSessionStores';
 import {
   agentCliCallCard,
   agentCliTool,
+  type AgentCliPlace,
   buildAgentWorkspaceOptions,
   StreamedToolCards,
   type AgentCliTurn,
@@ -475,6 +475,7 @@ export const findAntigravityBinary = Effect.map(
 
 const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
   input: AntigravityInput,
+  env: AgentCliPlace,
   autoApproved: boolean,
 ) {
   const binary = yield* findAntigravityBinary;
@@ -483,7 +484,6 @@ const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
       'The Antigravity CLI (`agy`) was not found. Install it from https://antigravity.google and sign in by running `agy` once.',
     );
   }
-  const { env } = yield* ToolContext;
   const workspace = buildAgentWorkspaceOptions(env.roots.workspace, env.cwd);
   if (workspace.workingDirectory === undefined) {
     return yield* new ToolError(
@@ -513,6 +513,30 @@ const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
   };
 });
 
+const antigravity = agentCliTool({
+  name: ANTIGRAVITY_AGENT_NAME,
+  label: 'Antigravity',
+  threadLabel: 'Antigravity session',
+  idField: 'session_id',
+  store: AntigravitySessions,
+  resumeId: (input: AntigravityInput) => input.session_id ?? undefined,
+  // A task's model is the CLI's own id, with or without the launch
+  // reference's `google/`; `google/antigravity` is the model the CLI is
+  // set to. Any other name reaches the CLI, which refuses one it lacks.
+  input: ({ prompt, model, thread }) => ({
+    prompt,
+    model:
+      model === `google/${ANTIGRAVITY_AGENT_NAME}`
+        ? null
+        : model.replace(/^google\//, ''),
+    session_id: thread,
+  }),
+  prepare: prepareLaunch,
+});
+
+/** Antigravity as a task's own agent. */
+export const antigravityAgent = antigravity.agent;
+
 export const AntigravityTool = defineTool({
   name: ANTIGRAVITY_AGENT_NAME,
   description:
@@ -532,13 +556,5 @@ export const AntigravityTool = defineTool({
       `[${ANTIGRAVITY_AGENT_NAME}] ${input.prompt}`,
     cwd: 'unknown',
   },
-  execute: agentCliTool({
-    name: ANTIGRAVITY_AGENT_NAME,
-    label: 'Antigravity',
-    threadLabel: 'Antigravity session',
-    idField: 'session_id',
-    store: AntigravitySessions,
-    resumeId: (input: AntigravityInput) => input.session_id ?? undefined,
-    prepare: prepareLaunch,
-  }),
+  execute: antigravity.execute,
 });

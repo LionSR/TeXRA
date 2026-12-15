@@ -116,6 +116,23 @@ refused anything else it asks permission for, such as a shell command; under
 To continue an earlier session, the calling agent calls `antigravity` again
 with the `session_id` returned in the previous result.
 
+## A coding agent as the task's own agent
+
+From the terminal, a task can run on one of these agents directly, with no
+TeXRA model in between, so it needs no API key of your own:
+
+```bash
+texra run --agent claude_code --instruction "Tighten the abstract in main.tex"
+texra run --agent antigravity --instruction "List the open TODOs in this project"
+```
+
+`--agent` takes `claude_code`, `codex` or `antigravity`; its plugin must be
+on. The agent works with its own prompt and its own tools, not TeXRA's, and
+bills your sign-in in that CLI. `--model` picks one of the agent's models
+(for Antigravity, the CLI's own model id); without it the agent's
+default runs. A message sent to such a task later continues the agent's own
+session.
+
 ## Running an integration
 
 Turn the integration on under **Settings → Plugins**, then ask the assistant:

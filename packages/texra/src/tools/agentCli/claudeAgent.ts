@@ -39,7 +39,6 @@ import {
   asToolError,
   defineTool,
   optionalInput,
-  ToolContext,
   ToolError,
   withLogChannel,
   type AgentTrace,
@@ -64,6 +63,7 @@ import { buildClaudeAgentEnv } from './claudeAgentConfig';
 import { ClaudeAgentSessions } from './agentCliSessionStores';
 import {
   agentCliTool,
+  type AgentCliPlace,
   buildAgentWorkspaceOptions,
   StreamedToolCards,
   type AgentCliTurn,
@@ -430,7 +430,13 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
         usage = claudeResultUsage(raw);
         totalCostUsd = raw.total_cost_usd;
         if (raw.subtype === 'success') {
-          if (typeof raw.result === 'string' && raw.result.trim() !== '')
+          // The result repeats the last assistant text when the turn
+          // ended on one.
+          if (
+            typeof raw.result === 'string' &&
+            raw.result.trim() !== '' &&
+            raw.result !== responseParts.at(-1)
+          )
             responseParts.push(raw.result);
         } else {
           failure =
@@ -572,9 +578,9 @@ function extractToolErrorMessage(content: unknown): string | undefined {
  *  turn runs with. */
 const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
   input: ClaudeAgentInput,
+  { roots, cwd }: AgentCliPlace,
   autoApproved: boolean,
 ) {
-  const { roots, cwd } = (yield* ToolContext).env;
   // File edits auto-accepted when a person approved the launch; every
   // permission bypassed when the run's work is auto-approved.
   const permissionMode: ClaudePermissionMode = autoApproved
@@ -632,6 +638,22 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
   };
 });
 
+const claudeCode = agentCliTool({
+  name: CLAUDE_AGENT_NAME,
+  label: 'Claude Code CLI',
+  threadLabel: 'Claude Code session',
+  idField: 'session_id',
+  store: ClaudeAgentSessions,
+  // A fork only reads its source session: it claims nothing.
+  resumeId: (input: ClaudeAgentInput) =>
+    input.fork_session === true ? undefined : (input.session_id ?? undefined),
+  input: ({ prompt, model, thread }) => ({ prompt, model, session_id: thread }),
+  prepare: prepareLaunch,
+});
+
+/** Claude Code as a task's own agent. */
+export const claudeCodeAgent = claudeCode.agent;
+
 export const ClaudeAgentTool = defineTool({
   name: CLAUDE_AGENT_NAME,
   description:
@@ -645,15 +667,5 @@ export const ClaudeAgentTool = defineTool({
   command: {
     text: (input: ClaudeAgentInput) => `[${CLAUDE_AGENT_NAME}] ${input.prompt}`,
   },
-  execute: agentCliTool({
-    name: CLAUDE_AGENT_NAME,
-    label: 'Claude Code CLI',
-    threadLabel: 'Claude Code session',
-    idField: 'session_id',
-    store: ClaudeAgentSessions,
-    // A fork only reads its source session: it claims nothing.
-    resumeId: (input: ClaudeAgentInput) =>
-      input.fork_session === true ? undefined : (input.session_id ?? undefined),
-    prepare: prepareLaunch,
-  }),
+  execute: claudeCode.execute,
 });

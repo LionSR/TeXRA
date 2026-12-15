@@ -25,12 +25,10 @@ import {
   asToolError,
   defineTool,
   optionalInput,
-  ToolContext,
   ToolError,
   withLogChannel,
   type AgentTrace,
   type ToolCardHandle,
-  type ToolEnv,
 } from '@texra-ai/worldline/plugins';
 import {
   cacheReadSplit,
@@ -54,6 +52,7 @@ import { CodexThreads } from './agentCliSessionStores';
 import {
   agentCliCallCard,
   agentCliTool,
+  type AgentCliPlace,
   buildAgentWorkspaceOptions,
   StreamedToolCards,
   type AgentCliTurn,
@@ -504,7 +503,7 @@ function runStreamedTurn(
 const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
   input: CodexInput,
   sandboxMode: SandboxMode,
-  env: ToolEnv,
+  env: AgentCliPlace,
 ) {
   const { codex, codexPath } = yield* openCodexClient();
   // Resumed threads keep their stored workspace unless the run names its
@@ -544,6 +543,7 @@ const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
  *  thread the turn runs on. */
 const prepareLaunch = Effect.fn('codex.prepareLaunch')(function* (
   input: CodexInput,
+  env: AgentCliPlace,
   autoApproved: boolean,
 ) {
   // The workspace when a person approved the launch; everything when the
@@ -551,17 +551,27 @@ const prepareLaunch = Effect.fn('codex.prepareLaunch')(function* (
   const sandboxMode: SandboxMode = autoApproved
     ? 'danger-full-access'
     : 'workspace-write';
-  const { thread, run } = yield* createCodexThread(
-    input,
-    sandboxMode,
-    (yield* ToolContext).env,
-  );
+  const { thread, run } = yield* createCodexThread(input, sandboxMode, env);
   return {
     modelRef: run.ref,
     launchedLine: `Codex agent launched (model: ${run.ref}, effort: ${run.effort ?? 'none'}, sandbox: ${sandboxMode}).${run.note ? ` ${run.note}` : ''}`,
     turn: (logger: AgentTrace) => runStreamedTurn(thread, input.prompt, logger),
   };
 });
+
+const codex = agentCliTool({
+  name: CODEX_AGENT_NAME,
+  label: 'Codex',
+  threadLabel: 'Codex thread',
+  idField: 'thread_id',
+  store: CodexThreads,
+  resumeId: (input: CodexInput) => input.thread_id ?? undefined,
+  input: ({ prompt, model, thread }) => ({ prompt, model, thread_id: thread }),
+  prepare: prepareLaunch,
+});
+
+/** Codex as a task's own agent. */
+export const codexAgent = codex.agent;
 
 export const CodexTool = defineTool({
   name: CODEX_AGENT_NAME,
@@ -580,13 +590,5 @@ export const CodexTool = defineTool({
     // A resumed thread keeps its stored workspace: name none, not the wrong one.
     cwd: 'unknown',
   },
-  execute: agentCliTool({
-    name: CODEX_AGENT_NAME,
-    label: 'Codex',
-    threadLabel: 'Codex thread',
-    idField: 'thread_id',
-    store: CodexThreads,
-    resumeId: (input: CodexInput) => input.thread_id ?? undefined,
-    prepare: prepareLaunch,
-  }),
+  execute: codex.execute,
 });

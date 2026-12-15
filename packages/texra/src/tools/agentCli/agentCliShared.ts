@@ -16,9 +16,11 @@ import {
   noLaterTurn,
   type AgentTrace,
   type ChildRunDelivery,
+  type ExternalAgent,
   type PluginToolServices,
   type ProcessTurn,
   type ToolCardHandle,
+  type ToolEnv,
   executed,
   ToolContext,
   ToolError,
@@ -187,23 +189,113 @@ interface AgentCliProvider<I, S, R> {
   readonly store: Context.Key<S, ClaimThread>;
   /** The thread the call continues, if any. */
   resumeId(input: I): string | undefined;
-  /** The launch for `input`. `autoApproved` says whether the run's work is
-   *  auto-approved, which decides how much the launch lets the CLI do
-   *  unasked. */
+  /** The tool input of one turn of a task the agent answers itself
+   *  ({@link agentCliAgent}): the task's model as the CLI names
+   *  it, and the thread the turn continues. */
+  input(turn: {
+    readonly prompt: string;
+    readonly model: string;
+    readonly thread: string | undefined;
+  }): I;
+  /** The launch for `input`, working in `place`. `autoApproved` says
+   *  whether the run's work is auto-approved, which decides how much the
+   *  launch lets the CLI do unasked. */
   prepare(
     input: I,
+    place: AgentCliPlace,
     autoApproved: boolean,
   ): Effect.Effect<AgentCliLaunch, ToolError, R>;
 }
 
+/** Where a launch works: the run's roots and directories. */
+export type AgentCliPlace = Pick<ToolEnv, 'roots' | 'workingDirectory' | 'cwd'>;
+
 /**
- * An agent-CLI tool's whole `execute()`: refuse a call whose run has no later
+ * The provider as a task's own agent (`Plugin.externalAgents`): each turn
+ * is the tool's launch with the task's prompt, on the thread the task's
+ * last report names. The report is the stored envelope a tool's delivery
+ * renders to, whose attribute after the provider's `idField` (`-` for `_`)
+ * holds that thread; a failed turn's report repeats the thread it
+ * continued, so the turn after it still finds it.
+ */
+function agentCliAgent<I extends { readonly prompt: string }, S, R>(
+  provider: AgentCliProvider<I, S, R>,
+): ExternalAgent<R | S> {
+  const attribute = provider.idField.replaceAll('_', '-');
+  const threadIn = new RegExp(`^<[^>]* ${attribute}="([^"]+)"`);
+  return {
+    turn: ({ logger, runId, prompt, model, previous, autoApproved, env }) => {
+      const thread = previous?.match(threadIn)?.[1];
+      const turn = childTurn({
+        family: provider.name.replaceAll('_', '-'),
+        prompt,
+        runId,
+        logger,
+        claim: undefined,
+        turn: Effect.gen(function* () {
+          const launch = yield* provider.prepare(
+            provider.input({ prompt, model, thread }),
+            env,
+            autoApproved,
+          );
+          if (thread === undefined) return yield* launch.turn(logger);
+          // The thread is this task's own, so only a tool call that named
+          // it holds the claim.
+          const claimThread = yield* provider.store;
+          return yield* Effect.acquireUseRelease(
+            claimThread(thread),
+            (claim) =>
+              claim === undefined
+                ? Effect.fail(
+                    new ToolError(
+                      `${provider.threadLabel} '${thread}' is still processing a turn another run sent it.`,
+                    ),
+                  )
+                : launch.turn(logger),
+            (claim, exit) =>
+              claim === undefined ? Effect.void : Scope.close(claim, exit),
+          );
+        }),
+      });
+      if (thread === undefined) return turn;
+      return {
+        ...turn,
+        reportError: (error) => {
+          const report = turn.reportError(error);
+          return {
+            ...report,
+            attributes: [
+              ...(report.attributes ?? []),
+              { name: attribute, value: thread },
+            ],
+          };
+        },
+      };
+    },
+  };
+}
+
+/**
+ * An agent CLI as a tool and as a task's own agent. The tool's whole
+ * `execute()`: refuse a call whose run has no later
  * turn to collect the result, claim the thread the call continues for the
  * turn's life, and launch the provider's turn as a child run that delivers
  * its result as a follow-up. The command each tool gets approved is the
  * loop-side guard each declares, not a step in here.
  */
 export function agentCliTool<I extends { readonly prompt: string }, S, R>(
+  provider: AgentCliProvider<I, S, R>,
+): {
+  readonly execute: (
+    input: I,
+  ) => Effect.Effect<ToolResult, ToolError, R | S | PluginToolServices>;
+  /** The same agent as a task's own (`Plugin.externalAgents`). */
+  readonly agent: ExternalAgent<R | S>;
+} {
+  return { execute: agentCliExecute(provider), agent: agentCliAgent(provider) };
+}
+
+function agentCliExecute<I extends { readonly prompt: string }, S, R>(
   provider: AgentCliProvider<I, S, R>,
 ): (
   input: I,
@@ -254,7 +346,11 @@ function launchTurn<I extends { readonly prompt: string }, S, R>(
     const autoApproved = yield* childRuns.autoApproved.pipe(
       Effect.mapError(asToolError),
     );
-    const launch = yield* provider.prepare(input, autoApproved);
+    const launch = yield* provider.prepare(
+      input,
+      (yield* ToolContext).env,
+      autoApproved,
+    );
     // An external CLI drives this agent: the CLI is both the agent name and
     // the driving tool, and `identity.tool` is what gates native-only
     // affordances (resume/rerun) off for this cohort.
@@ -305,15 +401,15 @@ function launchTurn<I extends { readonly prompt: string }, S, R>(
  * with its wall time, its usage on the child's trace, its delivery or error
  * report, and the thread's claim closed as the turn ends.
  */
-function childTurn(params: {
+function childTurn<R = never>(params: {
   family: string;
   prompt: string;
   runId: RunId;
   logger: AgentTrace;
-  turn: Effect.Effect<AgentCliTurn, ToolError>;
+  turn: Effect.Effect<AgentCliTurn, ToolError, R>;
   /** The claim on the thread this turn continues, closed as it ends. */
   claim: Scope.Closeable | undefined;
-}): ProcessTurn {
+}): ProcessTurn<R> {
   const { family, runId, logger, claim } = params;
   // The delivery echoes the start of the prompt the child took, first after
   // its id, so the parent's model can tell its reports apart.
@@ -344,7 +440,8 @@ function childTurn(params: {
         report: {
           family,
           runId,
-          attributes: [prompt],
+          // The thread it ran on, so a later turn can continue it.
+          attributes: [prompt, ...turn.attributes],
           lines: turn.lines,
           message: turn.failure,
         },

@@ -306,6 +306,13 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Features
 
+- **A task can run on Claude Code, Codex or Antigravity directly, with no
+  API key.** `texra run --agent claude_code --instruction "..."` (or
+  `codex`, `antigravity`) hands the task to that installed agent on your own
+  sign-in in its CLI, with its own prompt and tools. A message sent to the
+  task afterwards continues the agent's own session. The agent's plugin must
+  be on under **Settings → Plugins**.
+
 - **Google Antigravity joins Codex and Claude Code as a local agent the
   assistant can hand work to.** Switch on **Google Antigravity CLI** under
   **Settings → Plugins**: the `antigravity` tool then runs a turn in the
