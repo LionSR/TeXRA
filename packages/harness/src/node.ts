@@ -153,7 +153,7 @@ export {
 // whether it ignores a project file's value for a row.
 export {
   JsonConfigProvider,
-  projectValueIgnored,
+  projectValue,
   type ConfigStore,
   type JsonConfigProviderOptions,
 } from '@platform/defaults/jsonConfigProvider';

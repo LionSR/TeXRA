@@ -19,12 +19,13 @@ import { Effect, Result, Schema } from 'effect';
 // Local imports
 import {
   JsonStore,
-  projectValueIgnored,
+  projectValue,
   resolveGlobalStoragePath,
   resolveWorkspaceStoragePath,
   type JsonConfigProviderOptions,
 } from '@texra-ai/worldline/node';
 import {
+  type ConfigTarget,
   type SettingsCatalog,
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
@@ -34,33 +35,36 @@ import {
   workspaceTexraConfigPath,
 } from './nodeStorage';
 
-/**
- * Name the entries of a config file that cannot apply. An unknown key (a
- * typo such as `texra.modle`) is a setting that silently never applies, and
- * so is a known key whose value its catalog row rejects: a read gets its
- * row's default, or the row's `invalidValue` (telemetry reads as off). Unknown keys are named for the project file only: the
- * internal and user files are shared by every TeXRA build on the machine,
- * and may hold rows this one does not declare.
- */
+/** Inspect one file version. A user's file is shared by builds that may
+ *  define different keys. Only an unknown project key warrants a warning. */
 function configFileWarnings(
   catalog: SettingsCatalog,
   store: JsonStore,
-  isProjectFile: boolean,
-): string[] {
-  return store.keys().flatMap((key) => {
+  target: ConfigTarget,
+) {
+  const warnings: string[] = [];
+  const unknownKeys: string[] = [];
+  for (const [key, value] of Object.entries(store.snapshot())) {
     const row = catalog.byStoredKey(key);
     if (row?.slot !== 'config') {
-      return isProjectFile
-        ? [`Ignoring unknown ${store.filePath} key "${key}".`]
-        : [];
+      if (target === 'workspace')
+        unknownKeys.push(`Ignoring unknown ${store.filePath} key "${key}".`);
+    } else if (
+      target === 'workspace' &&
+      projectValue(row, () => value) === undefined
+    ) {
+      warnings.push(
+        `Ignoring "${key}" in ${store.filePath}: a project file cannot set it. Set it in the settings view or with /config.`,
+      );
+    } else if (
+      Result.isFailure(Schema.decodeUnknownResult(row.schema)(value))
+    ) {
+      warnings.push(
+        `Ignoring invalid ${store.filePath} value ${JSON.stringify(value)} for "${key}".`,
+      );
     }
-    const value = store.get(key);
-    return Result.isFailure(Schema.decodeUnknownResult(row.schema)(value))
-      ? [
-          `Ignoring invalid ${store.filePath} value ${JSON.stringify(value)} for "${key}".`,
-        ]
-      : [];
-  });
+  }
+  return { warnings, unknownKeys };
 }
 
 /**
@@ -85,8 +89,8 @@ function configFileWarnings(
  * must not loosen approvals, and the person must not find out by surprise.
  * A project opt-out of telemetry is honoured, not ignored, so it is not warned.
  * The file is left as it is, so the warning repeats until the key is removed.
- * `warnings` also names each entry of either store that cannot apply (an
- * unknown project key, a value its row rejects).
+ * Unknown project keys are separate so a GUI can log them without opening
+ * a dialog for every setting written by another build.
  *
  * No write runner is supplied: a config store is written through the store's
  * own Effect `set`, which composes into the writer's program.
@@ -109,7 +113,7 @@ export const openTexraWorkspaceConfigStores = Effect.fn(
     return {
       workspace: store,
       local: store,
-      warnings: configFileWarnings(catalog, store, false),
+      ...configFileWarnings(catalog, store, 'local'),
     };
   }
   const projectConfigPath = workspaceTexraConfigPath(workspaceRoot);
@@ -130,19 +134,14 @@ export const openTexraWorkspaceConfigStores = Effect.fn(
     ],
     { concurrency: 'unbounded' },
   );
-  const warnings = warning === undefined ? [] : [warning];
-  for (const key of workspace.keys()) {
-    const row = catalog.byStoredKey(key);
-    if (!projectValueIgnored(row, workspace.get(key))) continue;
-    warnings.push(
-      `Ignoring "${key}" in ${projectConfigPath}: a project file cannot set it. Set it in the settings view or with /config.`,
-    );
-  }
-  warnings.push(
-    ...configFileWarnings(catalog, workspace, true),
-    ...configFileWarnings(catalog, local, false),
+  const { warnings, unknownKeys } = configFileWarnings(
+    catalog,
+    workspace,
+    'workspace',
   );
-  return { workspace, local, warnings };
+  if (warning !== undefined) warnings.unshift(warning);
+  warnings.push(...configFileWarnings(catalog, local, 'local').warnings);
+  return { workspace, local, warnings, unknownKeys };
 });
 
 /**
@@ -157,7 +156,10 @@ export const openTexraGlobalConfigStore = Effect.fn(
   const store = yield* JsonStore.open(
     path.join(resolveGlobalStoragePath(storageRoot), TEXRA_CONFIG_FILE_NAME),
   );
-  return { store, warnings: configFileWarnings(catalog, store, false) };
+  return {
+    store,
+    warnings: configFileWarnings(catalog, store, 'global').warnings,
+  };
 });
 
 /**
@@ -175,13 +177,14 @@ export const openTexraConfigStores = Effect.fn(
   storageRoot: string,
   workspaceRoot: string | undefined,
 ) {
-  const [{ workspace, local, warnings }, global] = yield* Effect.all(
-    [
-      openTexraWorkspaceConfigStores(catalog, storageRoot, workspaceRoot),
-      openTexraGlobalConfigStore(catalog, storageRoot),
-    ],
-    { concurrency: 'unbounded' },
-  );
+  const [{ workspace, local, warnings, unknownKeys }, global] =
+    yield* Effect.all(
+      [
+        openTexraWorkspaceConfigStores(catalog, storageRoot, workspaceRoot),
+        openTexraGlobalConfigStore(catalog, storageRoot),
+      ],
+      { concurrency: 'unbounded' },
+    );
   return {
     stores: {
       workspace,
@@ -189,6 +192,6 @@ export const openTexraConfigStores = Effect.fn(
       local,
       catalog,
     } satisfies JsonConfigProviderOptions,
-    warnings: [...warnings, ...global.warnings],
+    warnings: [...warnings, ...unknownKeys, ...global.warnings],
   };
 });

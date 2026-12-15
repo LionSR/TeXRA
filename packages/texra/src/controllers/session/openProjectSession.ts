@@ -46,8 +46,8 @@ const CHANNEL = 'openProjectSession';
 /** How a host shows a warning, without waiting for the person. */
 type Warn = (message: string) => Effect.Effect<void>;
 
-/** What a config file's open found wrong is logged and shown, on every
- *  host and for every file. */
+/** Log and show problems with values, file access or the scope of a setting.
+ *  An unknown project key is logged separately and needs no dialog. */
 const tellConfigWarnings = (warnings: readonly string[], warn: Warn) =>
   Effect.forEach(
     warnings,
@@ -113,11 +113,14 @@ export const openProjectRoots = Effect.fn('openProjectRoots')(function* (
   service: ServiceLink | undefined,
   warn: Warn,
 ) {
-  const { warnings, ...configs } = yield* openTexraWorkspaceConfigStores(
-    TEXRA_SETTINGS.catalog,
-    storageRoot,
-    workspaceRoot,
-  );
+  const { warnings, unknownKeys, ...configs } =
+    yield* openTexraWorkspaceConfigStores(
+      TEXRA_SETTINGS.catalog,
+      storageRoot,
+      workspaceRoot,
+    );
+  for (const message of unknownKeys)
+    yield* Effect.logWarning(message).pipe(withLogChannel(CHANNEL));
   yield* tellConfigWarnings(warnings, warn);
   return yield* openNodeWorkspaceRoots({
     workspaceRoot,

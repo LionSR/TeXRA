@@ -1,4 +1,4 @@
-import { Effect, Predicate } from 'effect';
+import { Effect } from 'effect';
 
 import type { SettingRow, SettingsCatalog } from '@shared/state/stateSettings';
 import {
@@ -36,26 +36,25 @@ export interface JsonConfigProviderOptions {
 }
 
 /**
- * Whether a project file's `value` for a key of catalog row `row` is ignored:
- * the one scope rule every read and the open-time warning share. A row the
- * catalog leaves at the workspace scope reads its project value; a `global` or
- * `local` row (the approval settings) does not, so a cloned repository cannot
- * set it, except that a `projectMayOptOut` row (telemetry) still takes
- * anything but `true`.
+ * A project may supply an ordinary setting, but only the user sets a
+ * global or local one. Telemetry accepts a project's opt-out. An invalid
+ * value reaches the schema, where it disables telemetry as well.
  */
-export function projectValueIgnored(
+export function projectValue(
   row: SettingRow | undefined,
-  value: unknown,
-): boolean {
-  if ((row?.configTarget ?? 'workspace') === 'workspace') return false;
-  return row?.projectMayOptOut !== true || value === true;
+  read: () => unknown,
+): unknown {
+  if ((row?.configTarget ?? 'workspace') === 'workspace') return read();
+  if (!row?.projectMayOptOut) return undefined;
+  const value = read();
+  return value === true ? undefined : value;
 }
 
 /**
  * Store-backed {@link ConfigProvider}. Keys are relative to the catalog's
  * namespace and stored flat under it (`<namespace>.<key>`). Workspace values
  * shadow global values on read and `update()` routes writes by {@link ConfigTarget}. The project file answers
- * only where {@link projectValueIgnored} lets it; past it, `local` shadows
+ * only where {@link projectValue} lets it; past it, `local` shadows
  * `global` for `local` rows, and `global` alone answers for the others.
  */
 export class JsonConfigProvider implements ConfigProvider {
@@ -79,16 +78,12 @@ export class JsonConfigProvider implements ConfigProvider {
   get<T>(key: string): T {
     const storedKey = this.catalog.storedKey(key);
     const row = this.catalog.byKey(key);
-    const projectValue = this.workspaceStore.get(storedKey);
-    const layers =
-      row?.configTarget === 'local'
-        ? [this.localStore, this.globalStore]
-        : [this.globalStore];
+    let value = projectValue(row, () => this.workspaceStore.get(storedKey));
+    if (value === undefined && row?.configTarget === 'local')
+      value = this.localStore.get(storedKey);
+    if (value === undefined) value = this.globalStore.get(storedKey);
     // cast: the caller names the value type of the key it reads.
-    return [
-      ...(projectValueIgnored(row, projectValue) ? [] : [projectValue]),
-      ...layers.map((store) => store.get(storedKey)),
-    ].find(Predicate.isNotUndefined) as T;
+    return value as T;
   }
 
   update<T>(

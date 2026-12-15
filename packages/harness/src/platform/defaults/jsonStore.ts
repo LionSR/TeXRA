@@ -261,11 +261,8 @@ export class JsonStore {
     );
   }
 
+  /** All entries at one file version, with one check for external edits. */
   snapshot(): Record<string, unknown> {
     return { ...this.current() };
-  }
-
-  keys(): string[] {
-    return Object.keys(this.current());
   }
 }

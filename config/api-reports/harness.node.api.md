@@ -36,7 +36,7 @@ Exports: 71
 - `isStrictlyWithin` — `function isStrictlyWithin: (base: string, target: string) => boolean`
 - `JsonConfigProvider` — `class JsonConfigProvider { constructor: new ({ workspace, global, local, catalog, }: JsonConfigProviderOptions) => JsonConfigProvider; static: ; instance: catalog: SettingsCatalog; get: <T>(key: string) => T; inspect: <T = unknown>(key: string) => Partial<Record<"globalValue" | "workspaceValue", T>>; update: <T>(key: string, value: T, target?: ConfigTarget) => Effect<void, ConfigWriteFailed, never> }`
 - `JsonConfigProviderOptions` — `interface JsonConfigProviderOptions { workspace: ConfigStore; global: ConfigStore; local: ConfigStore; catalog: SettingsCatalog; }`
-- `JsonStore` — `class JsonStore { constructor: new (filePath: string, data: JsonRecord, version: string | undefined) => JsonStore; static: open: (filePath: string) => Effect<JsonStore, Error, Path>; unreadable: (filePath: string) => Effect<JsonStore, never, Path>; instance: filePath: string; get: (key: string) => unknown; keys: () => string[]; set: (key: string, value: unknown) => Effect<void, Error, never>; snapshot: () => Record<string, unknown> }`
+- `JsonStore` — `class JsonStore { constructor: new (filePath: string, data: JsonRecord, version: string | undefined) => JsonStore; static: open: (filePath: string) => Effect<JsonStore, Error, Path>; unreadable: (filePath: string) => Effect<JsonStore, never, Path>; instance: filePath: string; get: (key: string) => unknown; set: (key: string, value: unknown) => Effect<void, Error, never>; snapshot: () => Record<string, unknown> }`
 - `listedEntryGone` — `const listedEntryGone: (error: PlatformError) => boolean`
 - `localBranchExists` — `function localBranchExists: (cwd: string, branch: string) => Effect<boolean, never, ChildProcessSpawner>`
 - `LogEntry` — `type LogEntry = Omit<ReturnType<typeof Logger.formatStructured.log>, 'level'> & { readonly level: Uppercase<LogLevel.Severity>; }; ≡ LogEntry`
@@ -54,7 +54,7 @@ Exports: 71
 - `pathExists` — `const pathExists: (fs: FileSystem, target: string) => Effect<boolean, PlatformError, never>`
 - `probeVersion` — `const probeVersion: (command: readonly string[]) => Effect<{ readonly answered: boolean; readonly result: ExecResult; }, never, ChildProcessSpawner>`
 - `processRunning` — `function processRunning: (pid: number) => boolean`
-- `projectValueIgnored` — `function projectValueIgnored: (row: SettingRow<unknown> | undefined, value: unknown) => boolean`
+- `projectValue` — `function projectValue: (row: SettingRow<unknown> | undefined, read: () => unknown) => unknown`
 - `readDirectoryTypedTolerant` — `const readDirectoryTypedTolerant: (target: string) => Effect<(readonly [string, Type])[], PlatformError, FileSystem | Path>`
 - `readEditorText` — `const readEditorText: (fs: FileSystem, target: string) => Effect<EditorText, PlatformError, never>`
 - `readHomeDirectory` — `function readHomeDirectory: () => Result<string, HomeDirectoryUnresolved>`
