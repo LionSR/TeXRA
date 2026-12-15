@@ -55,7 +55,7 @@ function buildMcpToolName(server: string, tool: string): string
 
 What child run a call by this tool name starts, or undefined for a call
 that starts none. Only the harness's own names count: a namespaced
-lookalike (`claude:agent`, an MCP tool) is another tool.
+lookalike (`claude:subagent`, an MCP tool) is another tool.
 
 ```ts
 const childRunOf: (toolName: string) => "agent" | "program" | undefined
@@ -387,7 +387,7 @@ interface ScriptCallView {
   /** The card's id (`logId`). */
   readonly id: string;
   readonly toolName: string;
-  /** An `subagent` call's label or agent; any other call's tool and preview. */
+  /** A `subagent` call's label or agent; any other call's tool and preview. */
   readonly label: string;
   readonly status: ScriptCallStatus;
   readonly section: string | null;
@@ -402,9 +402,9 @@ interface ScriptCallView {
         readonly kind: 'request';
         readonly payload: ReadonlyDeep<RequestPayload>;
       };
-  /** The child run an `subagent` call launched: the row opens it, and a host
+  /** The child run a `subagent` call launched: the row opens it, and a host
    *  shows the call as a summary of that run. A call with none (any other
-   *  tool's, or an `subagent` call that launched nothing: rejected before its
+   *  tool's, or a `subagent` call that launched nothing: rejected before its
    *  launch, reused, still queued) has only its own card to show. */
   readonly childRunId?: RunId;
   /** The run under the call waiting on the user: Review opens it. */
