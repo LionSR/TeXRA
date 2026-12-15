@@ -5,18 +5,18 @@ import SearchResultsHero from '../.vitepress/components/SearchResultsHero.vue';
 import CliSearchChatHero from '../.vitepress/components/CliSearchChatHero.vue';
 </script>
 
-TeXRA's assistant integrates with arXiv, Zotero, DuckDuckGo, WolframScript, and Lean 4 so you can search literature, manage BibTeX references, and verify symbolic or formal mathematics from your workspace.
+TeXRA's assistant integrates with Zotero, DuckDuckGo, WolframScript, and Lean 4 so you can search literature, manage BibTeX references, and verify symbolic or formal mathematics from your workspace.
 
 <wa-callout variant="brand">
   <wa-icon slot="icon" library="texra" name="shield"></wa-icon>
-  Citation lookups query <strong>arXiv</strong> directly or search your local <strong>Zotero</strong> library rather than generating references from model memory.
+  Citation lookups search the web or your local <strong>Zotero</strong> library rather than generating references from model memory.
 </wa-callout>
 
 ## What you can do
 
 ### <wa-icon library="texra" name="mortar-board"></wa-icon> Find papers
 
-Ask the assistant to find papers. It searches **arXiv** through arXiv's public API, the web, and your Zotero library:
+Ask the assistant to find papers. It searches the web and your Zotero library:
 
 ```
 Find recent papers on transformer architectures for document understanding.
@@ -25,7 +25,7 @@ Focus on work from 2023-2024 that handles mathematical equations.
 
 <SearchResultsHero />
 
-<p class="hero-caption">Example search results: each preprint entry displays its title, authors, and an arXiv source tag returned directly by the lookup.</p>
+<p class="hero-caption">Example search results: each preprint entry displays its title, authors and where it was found.</p>
 
 The same search streams in a terminal, with each lookup shown as a tool call:
 
@@ -72,7 +72,7 @@ Add this arXiv paper to my Zotero library.
 Each request to Zotero is a `bash` call you approve like any other shell command.
 
 ::: tip Turn skills on
-Instructions for querying arXiv and Zotero are provided by two bundled skills, `arxiv` and `zotero`. The assistant loads them only when **Enable skills for agents** is enabled (**Settings → Agents → Skills**, or `texra.skills.enabled`).
+Instructions for querying Zotero are provided by the bundled `zotero` skill. The assistant loads them only when **Enable skills for agents** is enabled (**Settings → Agents → Skills**, or `texra.skills.enabled`).
 :::
 
 ::: tip Default bibliography path

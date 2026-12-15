@@ -9,7 +9,7 @@ panel (or run `texra` in a terminal), describe the task and target files, and
 send the message; no mode or agent selection is required.
 
 The assistant reads your project, edits files, runs shell commands, searches
-arXiv, the web and your Zotero library, runs Wolfram and Python computations,
+the web and your Zotero library, runs Wolfram and Python computations,
 works on Lean 4 proofs, and compiles your documents. For larger tasks, it can
 take one of two approaches:
 
