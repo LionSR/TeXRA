@@ -210,6 +210,56 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         }),
       );
 
+      // A reopened subscription turn must not gain another day. Here the
+      // provider asks for a retry just before the original day expires.
+      it.effect('keeps the original deadline across a resume and a retry', () =>
+        Effect.gen(function* () {
+          const session = yield* isolatedTestSession();
+          const stub = scriptedModel([
+            httpError('busy', 503),
+            textTurn('late'),
+          ]);
+          const kit = yield* openRun(session, stub.model, {
+            modelId: 'openai/gpt-6.3-astra+persistent',
+            route: {
+              kind: 'session',
+              plan: 'chatgpt-subscription',
+              endpoint: 'https://example.test',
+              contextWindow: 200_000,
+            },
+            automaticRetries: 1,
+          });
+          const { runId } = kit;
+          const ready = yield* kit.cell.current;
+          yield* kit.cell.append([
+            positionRow(
+              runId,
+              { ...ready, turn: ready.turn + 1 },
+              'turn.begin',
+            ),
+          ]);
+          const start = (yield* Context.get(session, SessionLog).history(
+            runId,
+          )).at(-1);
+          if (start?.type !== 'run.position')
+            throw new Error('Missing turn start');
+          yield* TestClock.setTime(start.at + 86_399_999);
+          const cell = yield* Context.get(session, RunHistory).open(runId);
+          const waits = yield* observedWaits;
+          const invoked = yield* Effect.forkChild(
+            invokeOn({ ...kit, cell }, waits.clock),
+          );
+          yield* TestClock.adjust(yield* waits.next);
+          expect(yield* Fiber.join(invoked)).toMatchObject({
+            kind: 'failed',
+            error: {
+              message: 'The 24-hour persistent reasoning deadline expired.',
+            },
+          });
+          expect(stub.attempts()).toBe(1);
+        }),
+      );
+
       // Each automatic resend waits out the route's cooldown, which doubles
       // per failure; the budget spent, the turn fails, and no attempt or
       // failure is left on the run for a resume to read.

@@ -66,9 +66,9 @@ export type CommitOrdinal = typeof CommitOrdinalSchema.Type;
 
 /**
  * The envelope every durable case rides, in the event table's own columns.
- * Every row's aggregate is its run. `at` is the publish clock,
- * informational only; ordering is `seq` within an aggregate and `commit`
- * across them.
+ * Every row's aggregate is its run. The publish time `at` dates the row
+ * and anchors turn deadlines. Order rows by `seq` within an aggregate
+ * and by `commit` across aggregates.
  */
 const envelope = {
   seq: SeqSchema,

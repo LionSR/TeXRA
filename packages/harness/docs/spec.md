@@ -125,8 +125,11 @@ row carries an envelope that the store stamps and no caller supplies:
   never reused
   (`controllers/session/storeSchema.ts#CREATE TABLE IF NOT EXISTS event`).
 - `seq`: Dense from 1 per aggregate (`controllers/session/databaseLayer.ts#NEXT_SEQ`).
-- `at`: Publish clock in whole milliseconds, one value for a whole batch;
-  informational only (`controllers/session/databaseLayer.ts#'Database.appendAll'`).
+- `at` records the wall clock in whole milliseconds, one value for a whole
+  batch (`controllers/session/databaseLayer.ts#'Database.appendAll'`). The
+  `turn.begin` time sets a persistent ChatGPT turn's deadline, including
+  across a resume (`agent/runtime/modelAccess/ModelAccess.ts#subscriptionDeadline`).
+  Only `seq` and `commit` determine order.
 
 The first row of a `run` aggregate MUST be its `run.start`, and seq 1 MUST NOT
 hold any other row
