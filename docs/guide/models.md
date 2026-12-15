@@ -152,7 +152,7 @@ regional Responses API endpoint at `/api/v1`.
 
 - **International (Z.AI)**: Get your API key at [z.ai](https://z.ai/); endpoint: api.z.ai
 - **China (BigModel)**: Get your API key at [open.bigmodel.cn](https://open.bigmodel.cn/); endpoint: open.bigmodel.cn (default)
-- **Coding Plan**: GLM offers monthly subscription plans as an alternative to pay-as-you-go, with access to all GLM models. A Coding Plan key uses the same endpoint as an API key in its region. Turn on the **GLM Coding Plan** toggle on the GLM row of the Models page. [Subscribe to the GLM Coding Plan](https://z.ai/subscribe).
+- **Coding Plan**: GLM offers monthly subscription plans as an alternative to pay-as-you-go, with access to all GLM models. A Coding Plan key uses the same endpoint as an API key in its region. Plan tracking is on by default. For pay-as-you-go access, turn off **Use GLM Coding Plan** under **Models → Subscriptions**. [Subscribe to the GLM Coding Plan](https://z.ai/subscribe).
 
 ## Meta (Muse) models
 
@@ -216,17 +216,11 @@ You can sign in to several accounts of one subscription, such as a personal Chat
 
 TeXRA shows the quota and reset times reported by ChatGPT replies. When no reply has reported usage, TeXRA checks the local Codex CLI. It matches the account ID or, if TeXRA has no ID, an email unique to one saved account. Other accounts show no figures until usage is available. **See usage on ChatGPT** opens ChatGPT's own usage page. Grok accounts show no usage.
 
-Kimi Code and the GLM Coding Plan also use existing subscriptions, authenticated with a
-plan-specific key rather than a standard provider key. See
-[Quick start → Add a key or connect a subscription](./quick-start.md#add-a-key-or-connect-a-subscription).
+Under **Models → Subscriptions → Coding plans**, enter a Kimi Code or GLM key. Both plan preferences are on by default. When you have a Kimi Code key, TeXRA prefers it for models also available through Moonshot. Turn off **Use Kimi Code** to prefer Moonshot. GLM uses the same key for the plan and the regular API. Select your GLM region in the same section. See [Quick start → Add a key or connect a subscription](./quick-start.md#add-a-key-or-connect-a-subscription).
 
-The ChatGPT section's **Advanced → Input token budget** (`texra.chatgptCodex.contextWindowK`) is the
-input budget for ChatGPT-subscription (Codex) routing, in thousands of tokens, like Codex CLI's
-`model_context_window`. When left empty, each model uses the default context window provided by the
-Codex backend; setting a value overrides that window for every model, up to 872.
-Automatic compaction may run earlier, according to the separate compaction threshold, and the context
-window TeXRA displays adds the model's output budget. OpenAI enforces the real per-account limit: a value
-above what your plan allows fails and triggers compaction recovery.
+Under **Models → Models**, each provider’s list starts with the most recently released models. Models without a known release date appear last. Deprecated models have a separate list.
+
+For ChatGPT subscriptions TeXRA uses each model's default input window. Adjust **Agents → Advanced → Compaction threshold** to control when TeXRA summarizes earlier messages. The default is 75% of the context limit. If your configuration sets `texra.chatgptCodex.contextWindowK`, that value still overrides the input window in thousands of tokens. Remove the entry to use the model default. The provider enforces the actual limit for your account.
 
 ## Customizing the model list
 

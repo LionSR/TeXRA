@@ -1,9 +1,4 @@
-/**
- * Subscription sign-in on the Models page: ChatGPT and Grok. Kimi Code and
- * GLM Coding Plan are API keys, so they live on their provider rows above,
- * with their usage meters.
- */
-
+/** Plans connected by account sign-in or a provider key. */
 import { html, css, type TemplateResult } from 'lit';
 import { customElement } from 'lit/decorators.js';
 
@@ -22,6 +17,7 @@ import '@awesome.me/webawesome/dist/components/button/button.js';
 
 // Local imports - settings view components (importing the descriptors also
 // registers the <subscription-section> element)
+import '../components/profile/ProviderKeyList';
 import { SUBSCRIPTION_SECTIONS } from '../components/profile/SubscriptionSection';
 
 @customElement('subscriptions-tab')
@@ -37,8 +33,7 @@ export class SubscriptionsTab extends TexraSignalElement {
     `,
   ];
 
-  // The coding plans' usage meters on the provider rows above, and each
-  // subscription account's below, read this request's snapshots.
+  // The account and coding plan meters share one usage snapshot.
   override connectedCallback(): void {
     super.connectedCallback();
     postToHost({
@@ -55,7 +50,7 @@ export class SubscriptionsTab extends TexraSignalElement {
         ${renderSettingsSectionHeading({
           title: 'Subscriptions',
           description:
-            'Run models on a ChatGPT or Grok plan you already pay for. Usage refreshes when this page opens.',
+            'Sign in with an account or add a coding plan key below.',
           icon: 'gem',
           actions: renderLabeledActionButton({
             icon: ACTION_ICON.refresh,
@@ -76,6 +71,7 @@ export class SubscriptionsTab extends TexraSignalElement {
               .usage=${usage}
             ></subscription-section>`,
         )}
+        <provider-key-list section="subscriptions"></provider-key-list>
       </div>
     `;
   }

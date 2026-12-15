@@ -60,22 +60,23 @@ export const createDesktopHostRequests = (
     ),
     openExternal: (url) => window.openExternalUrl(url),
     onboarding: {
-      signInChatGpt: Effect.suspend(() => {
-        const settings = options.settings();
-        return settings
-          ? settings
-              .signInSubscription('chatgpt')
-              .pipe(
-                Effect.mapError((cause) =>
-                  hostFailure('settings.signInSubscription', cause),
-                ),
-              )
-          : Effect.fail(
-              new Rejected({
-                reason: 'Settings are still loading. Try again in a moment.',
-              }),
-            );
-      }),
+      signInSubscription: (provider) =>
+        Effect.suspend(() => {
+          const settings = options.settings();
+          return settings
+            ? settings
+                .signInSubscription(provider)
+                .pipe(
+                  Effect.mapError((cause) =>
+                    hostFailure('settings.signInSubscription', cause),
+                  ),
+                )
+            : Effect.fail(
+                new Rejected({
+                  reason: 'Settings are still loading. Try again in a moment.',
+                }),
+              );
+        }),
       // The desktop has no walkthrough of its own: the welcome page's "Open
       // walkthrough" opens the desktop docs, as the other links open.
       openGettingStarted: Effect.suspend(() =>

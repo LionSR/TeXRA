@@ -132,12 +132,13 @@ export function createExtensionHostRequests(
     setApiKey: runHandler('setApiKey', setApiKey(roots)),
     openExternal: (url) => vscodeOpener.openExternal(url),
     onboarding: {
-      signInChatGpt: runHandler(
-        'signInChatGpt',
-        // Suspended: the settings view this waits for is asked when the
-        // card's program runs, not when this table is built.
-        Effect.suspend(() => options.signInSubscription('chatgpt')),
-      ),
+      signInSubscription: (provider) =>
+        runHandler(
+          'signInSubscription',
+          // Suspended: the settings view this waits for is asked when the
+          // card's program runs, not when this table is built.
+          Effect.suspend(() => options.signInSubscription(provider)),
+        ),
       openGettingStarted: runHandler(
         'openGettingStarted',
         openGettingStarted(options.extensionId),

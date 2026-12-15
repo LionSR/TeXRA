@@ -482,17 +482,27 @@ interface PlanQuotasShape {
   /** What is known of `route`'s quota now, asked of its endpoint with the
    *  key and settings `stores` hold when the cached answer has expired. A
    *  failure is the answer's `failed` state, logged here, never the
-   *  read's. A plan whose replies state its quota is asked nothing: its
-   *  quota is the last word of the replies billed to `account`, the plan's
-   *  active account when omitted. An endpoint plan's key has no accounts. */
+   *  read's. For a ChatGPT subscription use the active account's last
+   *  reply, then the local Codex CLI if it identifies the same account. */
   readonly read: (
     route: PlanRoute,
     stores: SettingsStores,
-    account?: string,
   ) => Effect.Effect<
     PlanQuota,
     never,
     HttpClient.HttpClient | Secrets | SubscriptionAccounts
+  >;
+  /** Known usage for each saved account, from one account list per
+   *  plan that reports usage in replies. */
+  readonly accounts: Effect.Effect<
+    readonly {
+      readonly plan: ReplyPlanRoute;
+      readonly account: string;
+      readonly at: number;
+      readonly windows: readonly PlanUsageWindow[];
+    }[],
+    never,
+    SubscriptionAccounts
   >;
   /** Drop `route`'s cached and in-flight answers (every plan's when
    *  omitted), so the next read asks: after its key or account changed, or

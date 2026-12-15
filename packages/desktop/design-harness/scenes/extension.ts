@@ -211,8 +211,8 @@ function firstRunHost(
     onboarding,
     setup:
       onboarding === 'needs-credential'
-        ? { models: [], ready: false, chatGptSignIn: true }
-        : { models: SETUP_MODELS, ready: true, chatGptSignIn: false },
+        ? { models: [], ready: false }
+        : { models: SETUP_MODELS, ready: true },
     banners: {
       ...base.banners,
       dependency: missingTools,

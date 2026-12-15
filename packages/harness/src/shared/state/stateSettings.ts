@@ -448,7 +448,7 @@ export const HELPER_MODEL_SETTING = {
 export const KIMI_CODE_PREFER_SETTING = {
   key: 'kimiCode.prefer',
   slot: 'globalState',
-  schema: booleanWithDefault(false),
+  schema: booleanWithDefault(true),
   title: 'Kimi Code subscription',
   description:
     'Route dual-backend Kimi models (K3) through Kimi Code when a Kimi Code API key is set.',
@@ -457,7 +457,7 @@ export const KIMI_CODE_PREFER_SETTING = {
 export const GLM_CODING_PLAN_SETTING = {
   key: 'glm.codingPlan',
   slot: 'globalState',
-  schema: booleanWithDefault(false),
+  schema: booleanWithDefault(true),
   title: 'GLM Coding Plan',
   description:
     'Use your GLM API key with GLM Coding Plan quota tracking (ignored with a custom endpoint).',

@@ -175,12 +175,7 @@ export const HARNESS_ROW_SURFACES: Readonly<
   // The subscription switches have their own controls on the Models page.
   [CHATGPT_PREFER_SUBSCRIPTION_SETTING.key]: null,
   [XAI_PREFER_SUBSCRIPTION_SETTING.key]: null,
-  // The `agents` snapshot controls rebroadcast routing, not tab placement; the
-  // Subscriptions control reuses it because no subscriptions snapshot exists.
-  [CHATGPT_CODEX_CONTEXT_WINDOW_SETTING.key]: Object.freeze({
-    ...shown('agents', 'model'),
-    invalidatesModelOptions: true,
-  }),
+  [CHATGPT_CODEX_CONTEXT_WINDOW_SETTING.key]: null,
   // Written by the setup assistant's `update_config`, read by their tools.
   [MAX_IMAGE_DIMENSION_SETTING.key]: null,
   // Debugging switches, set in `config.json`.
@@ -211,7 +206,7 @@ export const HARNESS_ROW_SURFACES: Readonly<
     surfaces: Object.freeze({ settingsView: 'models' }),
   }),
   [KIMI_CODE_PREFER_SETTING.key]: providerToggle(
-    { provider: 'kimiCode' },
+    { provider: 'kimiCode', label: 'Use Kimi Code' },
     true,
   ),
   [MOONSHOT_REGION_SETTING.key]: providerToggle({
@@ -239,6 +234,7 @@ export const HARNESS_ROW_SURFACES: Readonly<
   [GLM_CODING_PLAN_SETTING.key]: providerToggle(
     {
       provider: 'glm',
+      label: 'Use GLM Coding Plan',
       link: { url: 'https://z.ai/subscribe', label: 'Subscribe' },
     },
     true,
