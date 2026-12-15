@@ -28,6 +28,7 @@ import {
   RunRegistry,
   type AgentRunServices,
   type Launch,
+  openedRun,
   type LaunchRejection,
 } from '@agent/runtime/runRegistry';
 import {
@@ -259,20 +260,17 @@ export const launchProcessChild = Effect.fn('launchProcessChild')(function* (
     });
     const logger = new TraceEmitter((event) => log.publish(runId, event));
     const turn = launch.turn({ logger, runId });
-    return { logger, turn } satisfies OpenedProcess;
+    return openedRun(runId, turn.run, (exit) =>
+      endProcessChild(runId, { logger, turn }, exit),
+    );
   });
-  yield* (yield* RunRegistry).start(runId, {
-    open,
-    run: ({ turn }) => turn.run,
-    end: (opened, exit) => endProcessChild(runId, opened, exit),
-  });
-  return runId;
+  return yield* (yield* RunRegistry).start(runId, open);
 });
 
 /** How an external agent's conversation is entered: started, with what its
  *  registration records beside its identity, or resumed for the messages
  *  queued on it, on the thread its last report names. */
-export type ExternalEntry = {
+type ExternalEntry = {
   /** The agent: the name a plugin registers it under for a fresh run,
    *  and for a resumed one what its start recorded
    *  (`run.start.identity.tool`), `<plugin id>:<name>`. */
@@ -290,31 +288,24 @@ export type ExternalEntry = {
 );
 
 /**
- * The run program of an external agent's own conversation, fresh or
- * resumed, as the registry runs it on the run's fiber: `prepare` (the
- * launch's own decision), the opening, which holds the agent's plugin for
- * the run and commits its registration or activation, the agent's one turn,
- * and the end every process run commits. One lifecycle is one turn: a
- * message sent meanwhile stays queued, and the run is woken for it as its
- * fiber leaves.
+ * Open one turn on an external agent's thread and keep its plugin loaded
+ * until the turn ends. Messages sent during the turn stay queued. When
+ * the run releases its id, a queued message starts the next turn.
  */
-export const externalAgentRun = <E extends Error>(
+export const externalAgentRun = (
   runId: RunId,
-  prepare: Effect.Effect<ExternalEntry, E, AgentRunServices>,
+  entry: ExternalEntry,
 ): Launch<
-  OpenedProcess & { readonly activation: CommitOrdinal },
-  | E
+  CommitOrdinal,
   | RegistrationError
   | CellError
   | LogWriteError
   | LaunchRefused
   | StateReadFailed
   | ToolError,
-  ProcessReport,
   Error
-> => ({
-  open: Effect.gen(function* () {
-    const entry = yield* prepare;
+> =>
+  Effect.gen(function* () {
     const { agent, config } = entry;
     const log = yield* SessionLog;
     const roots = yield* SessionRoots;
@@ -407,12 +398,11 @@ export const externalAgentRun = <E extends Error>(
         cwd: workingDirectory ?? roots.workspace,
       },
     });
-    return {
-      activation,
+    const opened = {
       logger,
       turn: { ...turn, run: Effect.provide(turn.run, services) },
     };
-  }),
-  run: ({ turn }) => turn.run,
-  end: (opened, exit) => endProcessChild(runId, opened, exit),
-});
+    return openedRun(activation, opened.turn.run, (exit) =>
+      endProcessChild(runId, opened, exit),
+    );
+  });

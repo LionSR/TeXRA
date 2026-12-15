@@ -6,6 +6,7 @@ import { expect } from 'vitest';
 // Local imports
 import { AgentConfigSchema, generateRunId } from '@texra-ai/worldline/schemas';
 import {
+  openedRun,
   RunRegistry,
   SessionRunRegistry,
   type RunRegistryInit,
@@ -136,11 +137,12 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
           );
           const opened = yield* Deferred.make<void>();
           const parent = yield* Effect.forkChild(
-            runs.start(parentId, {
-              open: Deferred.await(opened),
-              run: () => Effect.never,
-              end: (_, exit) => exit,
-            }),
+            runs.start(
+              parentId,
+              Deferred.await(opened).pipe(
+                Effect.as(openedRun(undefined, Effect.never, (exit) => exit)),
+              ),
+            ),
             { startImmediately: true },
           );
           expect(yield* runs.stop(parentId, 'user')).toBe(true);

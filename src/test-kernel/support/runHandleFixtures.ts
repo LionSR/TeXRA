@@ -1,10 +1,11 @@
 import { Deferred, Effect, FiberSet, type Scope } from 'effect';
 
 // Local imports
-import type {
-  RunRegistry,
-  RunRegistryInit,
-  AgentRunServices,
+import {
+  openedRun,
+  type RunRegistry,
+  type RunRegistryInit,
+  type AgentRunServices,
 } from '@agent/runtime/runRegistry';
 import type { RunServices } from '@agent/runtime/ToolServices';
 import type { RunId } from '@shared/schemas';
@@ -47,11 +48,14 @@ export function startAwaited<A, E, R extends AgentRunServices>(
     // The run's exit, as its end receives it: a launch answers its opening
     // alone, so the run's own result is handed over here.
     const ended = yield* Deferred.make<A, E>();
-    yield* runs.start(runId, {
-      open: Effect.void,
-      run: () => program,
-      end: (_, exit) => Effect.andThen(Deferred.done(ended, exit), exit),
-    });
+    yield* runs.start(
+      runId,
+      Effect.succeed(
+        openedRun(undefined, program, (exit) =>
+          Effect.andThen(Deferred.done(ended, exit), exit),
+        ),
+      ),
+    );
     return yield* Deferred.await(ended).pipe(
       Effect.onInterrupt(() =>
         Effect.andThen(

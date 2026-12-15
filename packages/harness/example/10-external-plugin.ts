@@ -28,8 +28,8 @@ import { mkdir, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 // Public SDK and plugin
-import { Effect, Layer, Schema } from 'effect';
-import { Sessions } from '@texra-ai/worldline';
+import { Effect, Layer, Option, Schema, Stream } from 'effect';
+import { Sessions, type LocalSession } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
 import { RunIdSchema, type RunId } from '@texra-ai/worldline/schemas';
 import { InstalledPlugins } from '@texra-ai/worldline/host';
@@ -80,6 +80,20 @@ const withPlugin = await makeExampleWorkspace(turns);
 const withoutPlugin = await makeExampleWorkspace([], withPlugin.workspace);
 const { route } = withPlugin;
 
+/** Each completed turn leaves a new point at which the conversation
+ *  can be forked. The session can close while it waits for another turn. */
+const waitForTurn = (session: LocalSession, id: RunId, after: number) =>
+  session.view.changes.pipe(
+    Stream.map((view) => view.runs.get(id)),
+    Stream.filter(
+      (run) => run?.position === 'waiting' && (run.forkPoint ?? 0) > after,
+    ),
+    Stream.map((run) => run?.forkPoint ?? 0),
+    Stream.runHead,
+    Effect.map(Option.getOrThrow),
+    Effect.timeout('10 seconds'),
+  );
+
 /** The session over `platform`'s store, and the run's `note` facts in its
  *  exported trace. */
 const notesOf = (platform: typeof withPlugin.platform, runId: RunId) =>
@@ -120,7 +134,7 @@ export default ({ plugins, effect: { Effect, Layer } }) =>
   });
 `,
 );
-const runId = await Effect.runPromise(
+const { runId, firstTurn } = await Effect.runPromise(
   Effect.gen(function* () {
     const { roots } = withPlugin.platform;
     yield* InstalledPlugins.install({ kind: 'local', path: folder }, [], roots);
@@ -131,26 +145,24 @@ const runId = await Effect.runPromise(
     const session = yield* (yield* Sessions).open(roots, { persistent: true });
     const run = yield* session.start({
       ...NOTE_TAKER,
+      interactive: true,
       instruction: 'Note the draft.',
       model: route.model,
       // Starting a program asks a person first; nobody is attached here to
       // answer, so the embedder approves the run's work at its start.
       approval: 'autoApprove',
     });
-    const end = yield* run.result;
+    const firstTurn = yield* waitForTurn(session, run.runId, 0);
     yield* InstalledPlugins.disable('note-sync', roots);
     const returned = scriptReturnsOf(
       yield* session.records(run.runId).readConversation,
     );
-    if (
-      end.outcome !== 'completed' ||
-      JSON.stringify(returned) !== JSON.stringify([FIRST])
-    )
-      throw new Error(`first run: ${JSON.stringify({ end, returned })}`);
+    if (JSON.stringify(returned) !== JSON.stringify([FIRST]))
+      throw new Error(`first turn returned ${JSON.stringify(returned)}`);
     console.log(
       `[10] with acme-notes: the script imported builtIn:notes and returned ${JSON.stringify(returned[0])}`,
     );
-    return run.runId;
+    return { runId: run.runId, firstTurn };
   }).pipe(
     Effect.scoped,
     Effect.provide(
@@ -233,16 +245,14 @@ await Effect.runPromise(
         JSON.stringify(FIRST)
     )
       throw new Error(`restored fact: ${JSON.stringify(notes)}`);
-    // A message to a run no process holds waits in its queue; the resume
-    // delivers it, and the run, launched to run once, answers it and ends.
+    // The message resumes the conversation. Its first wait is also in
+    // the replay, so wait for the next one.
     yield* session.request({
       kind: 'followUp.send',
       runId,
       text: 'Add a second note.',
     });
-    const resumed = yield* session.resume(runId);
-    const end = yield* resumed.result.pipe(Effect.timeout('10 seconds'));
-    yield* session.drained;
+    yield* waitForTurn(session, runId, firstTurn);
     const returned = Schema.decodeUnknownSync(
       Schema.Struct({ runId: RunIdSchema, kept: Schema.Unknown }),
     )(scriptReturnsOf(yield* session.records(runId).readConversation).at(-1));
@@ -250,14 +260,13 @@ await Effect.runPromise(
     const { notes: kept } = yield* notesOf(withPlugin.platform, returned.runId);
     const programEnd = yield* session.records(returned.runId).readRunEnd;
     if (
-      end.outcome !== 'completed' ||
       programEnd?.outcome !== 'completed' ||
       JSON.stringify(returned.kept) !== JSON.stringify([SECOND]) ||
       JSON.stringify(kept.map(({ value }) => value)) !==
         JSON.stringify([SECOND])
     )
       throw new Error(
-        `resume with the plugin: ${JSON.stringify({ end, returned, programEnd, kept })}`,
+        `resume with the plugin: ${JSON.stringify({ returned, programEnd, kept })}`,
       );
     console.log(
       `[10] with it again: the fact reads interpreted, value unchanged; the resumed run started program notes as run ${returned.runId}, which noted ${JSON.stringify(SECOND)}`,

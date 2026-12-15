@@ -1,7 +1,7 @@
 import { Effect, Context, type Scope, Stream } from 'effect';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { RunRegistry } from '@agent/runtime/runRegistry';
+import { openedRun, RunRegistry } from '@agent/runtime/runRegistry';
 import {
   runStateAppend,
   SessionLog,
@@ -73,11 +73,10 @@ export const holdTestRun = (
     const runs = Context.get(session, RunRegistry);
     yield* Effect.acquireRelease(
       runs
-        .start(runId, {
-          open: Effect.void,
-          run: () => Effect.never,
-          end: (_, exit) => exit,
-        })
+        .start(
+          runId,
+          Effect.succeed(openedRun(undefined, Effect.never, (exit) => exit)),
+        )
         .pipe(Effect.orDie),
       () =>
         Effect.andThen(

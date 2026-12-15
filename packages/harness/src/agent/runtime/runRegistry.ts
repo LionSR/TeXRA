@@ -183,26 +183,30 @@ type StopClaim =
  *  run had no rows to record it on. */
 type StopResult = 'took' | 'none' | 'no-rows';
 
-/** A run as its own fiber runs it ({@link SessionRunRegistry.start}): the
- *  opening, whose answer its launcher awaits; the run over what it opened;
- *  and the end every exit of the run reaches. All three on the session's
- *  context, the opening and the run interruptible, the end not. The
- *  opening fails with `O`, which its launcher is told; the run and the end
- *  with `E`, which, like what the end returns, is the fiber's alone:
- *  nobody joins a run's fiber. */
-export interface Launch<A, O, B, E> {
-  /** The run's opening: its resources, acquired into the fiber's scope,
-   *  and its registration or activation batch. A failure here is the
-   *  launch's: nothing of the run is left but what the batch committed. */
-  readonly open: Effect.Effect<A, O, AgentRunServices | Scope.Scope>;
-  /** The run, over what the opening answered. */
-  readonly run: (opened: A) => Effect.Effect<B, E, AgentRunServices>;
-  /** The run's one terminal, from every exit of `run`. */
-  readonly end: (
-    opened: A,
-    exit: Exit.Exit<B, E>,
-  ) => Effect.Effect<unknown, E, AgentRunServices>;
-}
+/** Opening a run on its own fiber produces just the answer for its
+ *  caller and the work the session keeps after the caller leaves. */
+export type Launch<A, O, E> = Effect.Effect<
+  {
+    readonly answer: A;
+    readonly run: (
+      restore: typeof Effect.interruptible,
+    ) => Effect.Effect<unknown, E, AgentRunServices>;
+  },
+  O,
+  AgentRunServices | Scope.Scope
+>;
+
+/** The registry masks interruption between opening and recording the end.
+ *  Only the work itself is interruptible. The end receives every exit. */
+export const openedRun = <A, B, E, F>(
+  answer: A,
+  run: Effect.Effect<B, E, AgentRunServices>,
+  end: (exit: Exit.Exit<B, E>) => Effect.Effect<unknown, F, AgentRunServices>,
+) => ({
+  answer,
+  run: (restore: typeof Effect.interruptible) =>
+    Effect.flatMap(Effect.exit(restore(run)), end),
+});
 
 /** Why a launch is refused before or as its run opens. */
 export type LaunchRejection = RunLive | RunAdmissionClosed | RunStopped;
@@ -429,9 +433,9 @@ export class SessionRunRegistry implements RunsShape {
    * opening refuses the launch (`RunStopped`), and the run ends on the rows
    * the opening had committed, if any.
    */
-  start<A, O, B, E>(
+  start<A, O, E>(
     runId: RunId,
-    launch: Launch<A, O, B, E>,
+    launch: Launch<A, O, E>,
   ): Effect.Effect<A, O | LaunchRejection> {
     return Effect.flatMap(Effect.service(LaunchKeys), (keys) =>
       Effect.suspend(() => {
@@ -456,9 +460,9 @@ export class SessionRunRegistry implements RunsShape {
 
   /** A launch's one step: the launch is refused, asks again once the
    *  operation holding the run ends, or its run is forked and held here. */
-  private enter<A, O, B, E>(
+  private enter<A, O, E>(
     runId: RunId,
-    launch: Launch<A, O, B, E>,
+    launch: Launch<A, O, E>,
     keys: Readonly<Record<string, string>>,
   ):
     | {
@@ -595,15 +599,15 @@ export class SessionRunRegistry implements RunsShape {
    * the opening committed ({@link endUnopened}). An opening that failed is
    * handed to `unopened` for the launcher, and is the fiber's exit too.
    */
-  private program<A, O, B, E>(
+  private program<A, O, E>(
     runId: RunId,
-    launch: Launch<A, O, B, E>,
+    launch: Launch<A, O, E>,
     answer: Deferred.Deferred<A, O | LaunchRejection>,
     unopened: (cause: Cause.Cause<O>) => void,
   ): Effect.Effect<unknown, O | E, AgentRunServices> {
     return Effect.uninterruptibleMask((restore) =>
       Effect.flatMap(
-        Effect.exit(restore(launch.open)),
+        Effect.exit(restore(launch)),
         (opened): Effect.Effect<unknown, O | E, AgentRunServices> => {
           if (Exit.isFailure(opened)) {
             unopened(opened.cause);
@@ -613,9 +617,9 @@ export class SessionRunRegistry implements RunsShape {
             );
           }
           const { value } = opened;
-          return Deferred.succeed(answer, value).pipe(
-            Effect.andThen(Effect.exit(restore(launch.run(value)))),
-            Effect.flatMap((exit) => launch.end(value, exit)),
+          return Effect.andThen(
+            Deferred.succeed(answer, value.answer),
+            value.run(restore),
           );
         },
       ),

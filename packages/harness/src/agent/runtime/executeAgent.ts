@@ -21,6 +21,7 @@ import {
   backgroundScriptOf,
   runsScript,
   type AgentConfig,
+  type CommitOrdinal,
   type RunId,
   type RunIdentity,
   type SubagentProgressNotify,
@@ -40,8 +41,12 @@ import { ProjectTools } from './loop/step';
 import { modelInvokerLayer } from './ModelInvoker';
 import { agentRunLayer, type RunLaunch } from './run/AgentRun';
 import { LabelsRootRuns, withSessionDescription } from './sessionDescription';
-import { type AgentRunServices, type Launch, LaunchKeys } from './runRegistry';
-import type { RunReport } from './runReport';
+import {
+  type AgentRunServices,
+  type Launch,
+  LaunchKeys,
+  openedRun,
+} from './runRegistry';
 import {
   parseWorkingDirectory,
   type PreparedAgentDefinition,
@@ -323,21 +328,16 @@ export type AgentOpeningError = Effect.Error<ReturnType<typeof openAgent>>;
 export const executeAgent = <E extends Error>(
   runId: RunId,
   prepare: Effect.Effect<AgentLaunch, E, AgentRunServices>,
-): Launch<
-  OpenedAgent & { readonly table: ToolTable },
-  E | AgentOpeningError,
-  RunReport,
-  LoopError
-> => ({
-  open: Effect.gen(function* () {
-    const tools = yield* ProjectTools;
-    const table = yield* tools.table;
+): Launch<CommitOrdinal, E | AgentOpeningError, LoopError> =>
+  Effect.gen(function* () {
+    const table = yield* (yield* ProjectTools).table;
     const opened = yield* Effect.flatMap(prepare, (launch) =>
       withLaunchKeys(openAgent(launch, runId)),
     ).pipe(onTable(table));
-    return { ...opened, table };
-  }),
-  run: (opened) => withLaunchKeys(runAgent(opened)).pipe(onTable(opened.table)),
-  end: (opened, exit) =>
-    withLaunchKeys(endRun(opened.launch, exit)).pipe(onTable(opened.table)),
-});
+    return openedRun(
+      opened.activation,
+      withLaunchKeys(runAgent(opened)).pipe(onTable(table)),
+      (exit) =>
+        withLaunchKeys(endRun(opened.launch, exit)).pipe(onTable(table)),
+    );
+  });

@@ -1,4 +1,4 @@
-import { Effect, Schema } from 'effect';
+import { Effect } from 'effect';
 
 import { withLogChannel } from '@logger/effectLog';
 import { programOf, type ResumeRefusal, type RunId } from '@shared/schemas';
@@ -8,12 +8,6 @@ import type { RunRows } from '@shared/session/runRowsShape';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
 const CHANNEL = 'Continuation';
-
-/** A run's state that could not be read right now. */
-class RunStateUnread extends Schema.TaggedError<RunStateUnread>()(
-  'RunStateUnread',
-  { message: Schema.String },
-) {}
 
 /** Where a run continues from: a point its loop opened, none, rows that
  *  cannot be continued, a point whose plugin facts this process cannot
@@ -76,8 +70,7 @@ export function continuationOf(
     facts.config === null ||
     !continuesFromRows({
       ended: facts.end !== null,
-      program:
-        facts.config === null ? null : (programOf(facts.config)?.name ?? null),
+      program: programOf(facts.config)?.name ?? null,
       identity: facts.start.identity,
       takesFollowUps: facts.start.takesFollowUps,
     })
@@ -88,23 +81,3 @@ export function continuationOf(
       return { kind: 'pluginUnavailable', plugin, cause: unavailable };
   return { kind: 'checkpoint' };
 }
-
-/**
- * {@link deriveContinuation} as a refusal, or null when the run may
- * continue; facts that could not be read right now fail. The decider for
- * a message to a stored run with no loop here; a resume and a recovered
- * child ask {@link continuationOf} over their own read.
- */
-export const checkpointRefusal = Effect.fn('checkpointRefusal')(function* (
-  runId: RunId,
-): Effect.fn.Return<ResumeRefusal | null, RunStateUnread, SessionLog> {
-  const decision = yield* deriveContinuation(runId);
-  if (decision.kind === 'checkpoint') return null;
-  if (decision.kind === 'unreadable')
-    return yield* new RunStateUnread({
-      message: `Could not read the state of run ${runId}: ${decision.cause}`,
-    });
-  if (decision.kind === 'unusableCheckpoint')
-    return { kind: 'unusableCheckpoint' };
-  return decision;
-});
