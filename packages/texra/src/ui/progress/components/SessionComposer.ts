@@ -65,6 +65,7 @@ import { launcherChipMenus, type ChipMenu } from './composerChipMenus';
 import { chipTriggerStyles } from './ModelPicker';
 import {
   acceptsFollowUp,
+  isPlainAgentIdentity,
   type SessionView,
   type RunView,
   type RunId,
@@ -430,6 +431,13 @@ export class SessionComposer extends TexraElement {
     const run = this.run;
     const selected = run ? run.model : this.surface.launch.model;
     if (!host || selected == null) return nothing;
+    // A coding agent runs its task on its own model.
+    if (
+      run === null
+        ? this.surface.launch.agent !== ''
+        : run.identity.kind === 'agent' && !isPlainAgentIdentity(run.identity)
+    )
+      return nothing;
     return html`<model-picker
       .options=${host.modelOptions}
       .selected=${selected}

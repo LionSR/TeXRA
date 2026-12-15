@@ -1,6 +1,7 @@
 /**
- * The new-task composer's chip menu beside its model picker: the working
- * directory, when there are two or more roots. A chip is a menu over the
+ * The new-task composer's chip menus beside its model picker: the agent
+ * that runs the task, when a plugin registers a coding agent, and the
+ * working directory, when there are two or more roots. A chip is a menu over the
  * launcher's selections; the composer renders it and owns the dispatch.
  */
 import { html, type TemplateResult } from 'lit';
@@ -31,6 +32,33 @@ export function launcherChipMenus(
   actions: { setLaunch(patch: Partial<Launch>): void },
 ): ChipMenu[] {
   const menus: ChipMenu[] = [];
+  if (host.agents.length > 0) {
+    const options = [{ name: '', label: 'TeXRA' }, ...host.agents];
+    menus.push({
+      id: 'composer-agent',
+      icon: 'robot',
+      label:
+        options.find((option) => option.name === launch.agent)?.label ??
+        launch.agent,
+      title: 'Agent that runs the task',
+      items: html`${repeat(
+        options,
+        (option) => option.name,
+        (option) =>
+          html`<wa-dropdown-item
+            value=${`agent:${option.name}`}
+            type="checkbox"
+            .checked=${live(option.name === launch.agent)}
+            >${option.label}</wa-dropdown-item
+          >`,
+      )}`,
+      onSelect: (value) => {
+        if (value.startsWith('agent:')) {
+          actions.setLaunch({ agent: value.slice(6) });
+        }
+      },
+    });
+  }
   if (host.workspaceRoots.length >= 2) {
     const root = host.workspaceRoots.find(
       (option) => option.value === launch.workingDirectory,

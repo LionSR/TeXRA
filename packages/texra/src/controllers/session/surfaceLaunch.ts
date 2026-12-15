@@ -2,6 +2,7 @@ import { Effect } from 'effect';
 
 import { type AgentConfig, Rejected } from '@texra-ai/worldline/schemas';
 import { entryAgent } from '@texra/agent/entryAgent';
+import { EXTERNAL_AGENT_MODELS } from '@texra/tools/agentCli/externalAgents';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import { chatOf, type LaunchPatchSchema } from '@texra/shared/session/surface';
@@ -16,13 +17,24 @@ export const prepareSurfaceLaunch = Effect.fn('prepareSurfaceLaunch')(
   function* ({
     launch,
   }: LaunchRequest): Effect.fn.Return<AgentConfig, Rejected> {
+    // A coding agent brings its own prompt, tools and model access; the
+    // model named is its default, which no route of TeXRA's has to serve.
+    const agentModel = Object.hasOwn(EXTERNAL_AGENT_MODELS, launch.agent)
+      ? EXTERNAL_AGENT_MODELS[launch.agent]
+      : undefined;
+    if (launch.agent !== '' && agentModel === undefined)
+      return yield* new Rejected({
+        reason: `No agent named "${launch.agent}" is installed.`,
+      });
     // The form sends an empty model while nothing is selected; say so in
     // the form's words rather than as a schema issue.
-    if (!launch.model)
+    if (agentModel === undefined && !launch.model)
       return yield* new Rejected({ reason: 'Choose a model first.' });
     return yield* decodeLaunchConfig({
-      ...(launch.chat ?? entryAgent()),
-      model: launch.model,
+      ...(agentModel === undefined
+        ? (launch.chat ?? entryAgent())
+        : { label: launch.agent, system: '', tools: [] }),
+      model: agentModel ?? launch.model,
       instruction: launch.instruction.trim(),
       ...(launch.skills.length > 0 && { skills: launch.skills }),
       workingDirectory: launch.workingDirectory.trim() || undefined,
@@ -47,6 +59,8 @@ export function launchFormOf(
   return {
     // Effort and mode included: the model menu offers it as itself.
     model: config.model,
+    // Only a run of TeXRA's own agent offers Run again….
+    agent: '',
     instruction: config.instruction,
     skills: [...(config.skills ?? [])],
     workingDirectory: config.workingDirectory ?? '',
