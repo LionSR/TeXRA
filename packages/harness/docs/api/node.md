@@ -455,7 +455,7 @@ function isStrictlyWithin(base: string, target: string): boolean
 Store-backed {@link ConfigProvider}. Keys are relative to the catalog's
 namespace and stored flat under it (`<namespace>.<key>`). Workspace values
 shadow global values on read and `update()` routes writes by {@link ConfigTarget}. The project file answers
-only where {@link projectValueIgnored} lets it; past it, `local` shadows
+only where {@link projectValue} lets it; past it, `local` shadows
 `global` for `local` rows, and `global` alone answers for the others.
 
 ```ts
@@ -748,20 +748,17 @@ Whether a process with the id `pid` is running on this machine.
 function processRunning(pid: number): boolean
 ```
 
-## projectValueIgnored
+## projectValue
 
-Whether a project file's `value` for a key of catalog row `row` is ignored:
-the one scope rule every read and the open-time warning share. A row the
-catalog leaves at the workspace scope reads its project value; a `global` or
-`local` row (the approval settings) does not, so a cloned repository cannot
-set it, except that a `projectMayOptOut` row (telemetry) still takes
-anything but `true`.
+A project may supply an ordinary setting, but only the user sets a
+global or local one. Telemetry accepts a project's opt-out. An invalid
+value reaches the schema, where it disables telemetry as well.
 
 ```ts
-function projectValueIgnored(
+function projectValue(
   row: SettingRow | undefined,
-  value: unknown,
-): boolean
+  read: () => unknown,
+): unknown
 ```
 
 ## readDirectoryTypedTolerant
