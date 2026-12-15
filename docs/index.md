@@ -148,7 +148,6 @@ import { DESKTOP_RELEASE } from './.vitepress/downloads.js';
   <!-- Tools bar -->
   <div class="tools-bar">
     <span class="tool-tag">lean</span>
-    <span class="tool-tag">web</span>
     <span class="tool-tag">bash</span>
     <span class="tool-tag">web</span>
     <span class="tool-tag">zotero</span>

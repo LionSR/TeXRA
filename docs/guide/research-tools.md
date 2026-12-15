@@ -35,13 +35,7 @@ The same search streams in a terminal, with each lookup shown as a tool call:
 
 ### <wa-icon library="texra" name="cloud-download"></wa-icon> Download paper sources
 
-For deeper analysis, ask to download the LaTeX source of a paper:
-
-```
-Download the source files for arxiv:2401.12345 so I can see how they made their figures.
-```
-
-The assistant fetches the source archive from arXiv with a shell command and unpacks it under `References/<paper id>/` in your workspace.
+For deeper analysis, download a paper's LaTeX source with the **Download arXiv Source** command in VS Code (Command Palette), which unpacks it into your workspace. In VS Code the assistant can also open that command for you when you ask for a paper's source.
 
 ### <wa-icon library="texra" name="globe"></wa-icon> Search the web
 
@@ -100,5 +94,5 @@ See [The assistant and programs](./programs.md) for the full list.
 
 - [Lean 4 proofs](./lean.md): formalize proofs, inspect goal states, and search Mathlib
 - [LaTeX tools](./latex-tools.md): formatting, diffs, document statistics, figures, bibliography
-- [Agent integrations](./agent-integrations.md): delegate long-running code tasks to Codex or Claude Code, monitor GitHub activity
+- [Agent integrations](./agent-integrations.md): delegate long-running code tasks to Codex or Claude Code
 - [Working with figures](./working-with-figures.md): pass figures and PDFs to vision models

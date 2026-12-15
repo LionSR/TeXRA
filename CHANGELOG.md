@@ -11,7 +11,7 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 - **The bundled `arxiv` and `github` skills are gone.** The assistant still
   finds papers on the web and in your Zotero library, and can still run
   `gh` in its shell when you ask; it just no longer carries step-by-step
-  instructions for either. The **Prepare for arXiv** LaTeX command is
+  instructions for either. The **Download arXiv Source** command is
   unchanged.
 
 - **An approval prompt left open when TeXRA quits is not kept.** A command,
