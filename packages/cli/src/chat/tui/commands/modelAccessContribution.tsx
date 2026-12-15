@@ -14,6 +14,7 @@ import { ProviderApiKeyForm } from '../forms/ProviderApiKeyForm';
 import { useAsyncResource } from '../forms/_shared/useAsyncListForm';
 import { modelConnectionNeeded } from '../modelConnection';
 import { setTransientNotice } from '../state/cliState';
+import { appendLocalNotice } from '../state/transcript';
 import {
   applyCliModelAccessSelection,
   showCliAccountStatus,

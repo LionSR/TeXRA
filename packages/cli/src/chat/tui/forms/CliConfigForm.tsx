@@ -20,7 +20,11 @@ import { useState } from 'react';
 import { isCtrlInput } from '@cli/tui/inputKeys';
 import { BACK_HINT } from '@cli/tui/ui/KeyHints';
 import type { SelectItem } from '@cli/tui/ui/Select';
-import { providerKeyRows } from '@texra/controllers/settingsView/providerKeyActions';
+import { tuiUi } from '@cli/chat/tui/hosts/tuiUiHost';
+import {
+  commitProviderKey,
+  providerKeyRows,
+} from '@texra/controllers/settingsView/providerKeyActions';
 import { SettingsRequestFailed } from '@texra/controllers/settingsView/settingsHostBindings';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 import { applyStateSettingUpdate } from '@texra/controllers/settingsView/stateSettingWrite';
