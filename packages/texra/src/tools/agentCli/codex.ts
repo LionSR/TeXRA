@@ -486,9 +486,7 @@ function runStreamedTurn(
         Effect.map((): AgentCliTurn => ({
           response: responseParts.join('\n\n'),
           usage: codexTurnUsage(usage),
-          attributes: thread.id
-            ? [{ name: 'thread-id', value: thread.id }]
-            : [],
+          ...(thread.id && { thread: thread.id }),
         })),
         Effect.ensuring(Effect.sync(() => finalizeTurnCard('failed'))),
       );

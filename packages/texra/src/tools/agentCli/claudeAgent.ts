@@ -480,7 +480,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   return {
     response: responseParts.join('\n\n'),
     usage,
-    attributes: sessionId ? [{ name: 'session-id', value: sessionId }] : [],
+    thread: sessionId,
     ...(typeof totalCostUsd === 'number' &&
       totalCostUsd > 0 && {
         lines: [`<cost-usd>${totalCostUsd.toFixed(4)}</cost-usd>`],

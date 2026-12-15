@@ -448,7 +448,7 @@ function runTurn(
             ...cacheReadSplit(input, cached),
           }
         : null,
-      attributes: [{ name: 'session-id', value: sessionId }],
+      thread: sessionId,
       lines: [
         ...(stopReason === 'end_turn'
           ? []

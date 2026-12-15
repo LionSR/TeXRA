@@ -15,7 +15,6 @@ import {
   ChildRuns,
   noLaterTurn,
   type AgentTrace,
-  type ChildRunDelivery,
   type ExternalAgent,
   type PluginToolServices,
   type ProcessTurn,
@@ -153,9 +152,8 @@ export interface AgentCliTurn {
   readonly response: string;
   /** The turn's own spend; null when the provider reported none. */
   readonly usage: TokenUsageStats | null;
-  /** The delivery's attributes after its prompt: the id a later call
-   *  continues with, when the provider gave one. */
-  readonly attributes: NonNullable<ChildRunDelivery['attributes']>;
+  /** The thread a later call continues, when the provider named one. */
+  readonly thread?: string;
   /** Body lines the delivery carries, failed or not (Claude's cost). */
   readonly lines?: readonly string[];
   /** Set when the provider reported the turn failed without throwing. */
@@ -210,6 +208,19 @@ interface AgentCliProvider<I, S, R> {
 /** Where a launch works: the run's roots and directories. */
 export type AgentCliPlace = Pick<ToolEnv, 'roots' | 'workingDirectory' | 'cwd'>;
 
+/** A provider's envelope family and the attribute that holds its thread in
+ *  a delivery: its `name` and `idField` with `-` for `_`. */
+const deliveryNames = ({
+  name,
+  idField,
+}: {
+  readonly name: string;
+  readonly idField: string;
+}) => ({
+  family: name.replaceAll('_', '-'),
+  attribute: idField.replaceAll('_', '-'),
+});
+
 /**
  * The provider as a task's own agent (`Plugin.externalAgents`): each turn
  * is the tool's launch with the task's prompt, on the thread the task's
@@ -221,13 +232,14 @@ export type AgentCliPlace = Pick<ToolEnv, 'roots' | 'workingDirectory' | 'cwd'>;
 function agentCliAgent<I extends { readonly prompt: string }, S, R>(
   provider: AgentCliProvider<I, S, R>,
 ): ExternalAgent<R | S> {
-  const attribute = provider.idField.replaceAll('_', '-');
+  const { family, attribute } = deliveryNames(provider);
   const threadIn = new RegExp(`^<[^>]* ${attribute}="([^"]+)"`);
   return {
     turn: ({ logger, runId, prompt, model, previous, autoApproved, env }) => {
       const thread = previous?.match(threadIn)?.[1];
       const turn = childTurn({
-        family: provider.name.replaceAll('_', '-'),
+        family,
+        attribute,
         prompt,
         runId,
         logger,
@@ -368,7 +380,7 @@ function launchTurn<I extends { readonly prompt: string }, S, R>(
         description: input.prompt,
         turn: ({ logger, runId }) =>
           childTurn({
-            family: provider.name.replaceAll('_', '-'),
+            ...deliveryNames(provider),
             prompt: input.prompt,
             runId,
             logger,
@@ -403,6 +415,8 @@ function launchTurn<I extends { readonly prompt: string }, S, R>(
  */
 function childTurn<R = never>(params: {
   family: string;
+  /** The attribute that names the thread the turn ran on. */
+  attribute: string;
   prompt: string;
   runId: RunId;
   logger: AgentTrace;
@@ -410,7 +424,7 @@ function childTurn<R = never>(params: {
   /** The claim on the thread this turn continues, closed as it ends. */
   claim: Scope.Closeable | undefined;
 }): ProcessTurn<R> {
-  const { family, runId, logger, claim } = params;
+  const { family, attribute, runId, logger, claim } = params;
   // The delivery echoes the start of the prompt the child took, first after
   // its id, so the parent's model can tell its reports apart.
   const prompt = {
@@ -434,6 +448,12 @@ function childTurn<R = never>(params: {
       logger.emit({ type: 'usage', usage: turn.usage });
     }
     logger.info(`Turn completed in ${formatWallTime(wallTimeMs)}`);
+    const attributes = [
+      prompt,
+      ...(turn.thread === undefined
+        ? []
+        : [{ name: attribute, value: turn.thread }]),
+    ];
     if (turn.failure !== undefined) {
       logger.error(turn.failure);
       return {
@@ -441,7 +461,7 @@ function childTurn<R = never>(params: {
           family,
           runId,
           // The thread it ran on, so a later turn can continue it.
-          attributes: [prompt, ...turn.attributes],
+          attributes,
           lines: turn.lines,
           message: turn.failure,
         },
@@ -451,7 +471,7 @@ function childTurn<R = never>(params: {
       report: {
         family,
         runId,
-        attributes: [prompt, ...turn.attributes],
+        attributes,
         wallTimeMs,
         response: turn.response,
         ...(turn.usage !== null && { usage: turn.usage }),
