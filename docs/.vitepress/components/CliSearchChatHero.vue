@@ -4,8 +4,7 @@
 // (packages/cli/src/chat/tui/panes/): session header with `agent: … ·
 // model: …`, a `› ` reverse-video user band, `● tool (preview)` rows (dot dim
 // while running, green when done) and a dim `⎿ ` result line. The calls are
-// the ones a search makes: `bash` running `curl` against arXiv's API, as the
-// bundled `arxiv` skill describes, and `web_search`.
+// the ones a search makes: `web_search`, one done and one running.
 //
 // Built on <TermWindow>; .mockup-scoped and token-only. Static strings; the
 // quoted paper is a real arXiv preprint, not fabricated.
@@ -37,10 +36,8 @@
       <li class="csr-call">
         <div class="csr-row">
           <span class="csr-dot csr-dot--done">●</span>
-          <span class="csr-tname">bash</span>
-          <span class="csr-preview"
-            >(curl -sG https://export.arxiv.org/api/query …)</span
-          >
+          <span class="csr-tname">web_search</span>
+          <span class="csr-preview">(long-document transformer)</span>
         </div>
         <div class="csr-out">
           <span class="csr-corner">⎿</span>
@@ -63,7 +60,7 @@
       <span class="csr-diamond">◆</span>
       <span class="csr-seg">running</span>
       <span class="csr-seg">API keys</span>
-      <span class="csr-seg-dim">live arXiv and web lookups</span>
+      <span class="csr-seg-dim">live web lookups</span>
     </template>
   </TermWindow>
 </template>

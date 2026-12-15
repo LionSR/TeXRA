@@ -77,7 +77,7 @@ const view = ref('search');
             ></wa-icon>
             <wa-icon class="tc-ic" library="texra" name="circle-user"></wa-icon>
             <span class="tc-label"
-              ><span class="tc-tool">program</span> — search · arXiv</span
+              ><span class="tc-tool">program</span> — search · web</span
             >
             <span class="tc-time">0:31</span>
           </button>
@@ -181,7 +181,7 @@ const view = ref('search');
 
       <!-- search: grounded BibTeX -->
       <div v-show="view === 'search'" class="term">
-        <div class="cmt">% 3 references found · grounded in arXiv</div>
+        <div class="cmt">% 3 references found · grounded in their sources</div>
         <div class="bib">
           <div class="bl">
             <span class="bk">@article</span>{<span class="bid"
@@ -200,7 +200,7 @@ const view = ref('search');
           <div class="bl">}</div>
         </div>
         <div class="term-note">
-          All entries are retrieved directly from arXiv metadata.
+          All entries are retrieved from their sources' metadata.
           <span class="term-ok">✓ 3/3 verified</span>
         </div>
       </div>

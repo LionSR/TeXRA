@@ -136,14 +136,6 @@ Both tools deliver their result as a follow-up message, so they are not availabl
 <DelegatedStreamHero />
 <p class="hero-caption">The delegated session streams live in its own Tasks view tab (reasoning, commands, file changes, and web searches), then shows <strong>Completed</strong> and returns its result to the calling agent.</p>
 
-## GitHub activity
-
-The assistant can monitor pull request reviews, CI checks, issues, and repositories using the [`gh` CLI](https://cli.github.com) in its shell, scheduling follow-up turns to recheck status later. The bundled `github` skill provides the commands; the assistant loads it only while **Enable skills for agents** is enabled (**Settings → Agents → Skills**, or `texra.skills.enabled`; off by default).
-
-- Sign in with `gh auth login` in a terminal, or start TeXRA with `GH_TOKEN` set. TeXRA does not store its own GitHub token.
-- There is no background polling loop: each check executes as a scheduled turn at least one minute after the previous one. Scheduled turns are held by the running TeXRA process; if TeXRA is closed when a turn is due, it executes once when the project is next opened. Stopping the task cancels all pending scheduled turns.
-- A one-shot run such as `texra run` cannot be continued later, so it can check once (or wait on `gh pr checks --watch`) but not monitor over time.
-
 ## MCP servers
 
 TeXRA supports local stdio [Model Context Protocol](https://modelcontextprotocol.io) servers:
@@ -205,4 +197,4 @@ The exact error message is shown inline on the row, below its description. Read 
 
 - [Configuration](./configuration.md): full Settings reference
 - [LaTeX tools](./latex-tools.md): other local tools TeXRA integrates with
-- [Research tools](./research-tools.md): arXiv, Zotero, and web search
+- [Research tools](./research-tools.md): Zotero and web search
