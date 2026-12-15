@@ -172,6 +172,7 @@ export const modelInvokerLayer = (): Layer.Layer<
     Effect.gen(function* () {
       const run = yield* AgentRun;
       const { runId, logger } = run;
+      const recordRequest = requestContext(run);
       const log = yield* SessionLog;
       const roots = yield* SessionRoots;
       const aggregateId = runId;
@@ -395,8 +396,7 @@ export const modelInvokerLayer = (): Layer.Layer<
         });
         // The context the request sends, which the rows alone must rebuild:
         // the blobs they do not hold yet, before it goes out.
-        const { sent, rows } = requestContext(
-          run,
+        const { sent, rows } = recordRequest(
           state,
           bound.origin,
           resolved,
