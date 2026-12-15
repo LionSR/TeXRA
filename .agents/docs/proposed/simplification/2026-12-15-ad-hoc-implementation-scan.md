@@ -79,14 +79,14 @@ removing it changes behavior:
 - `isEditLikeToolName` and `isMcpToolName` **overlap**. A delegated agent's
   MCP editor tool reaches this projection as `mcp:<server>/<tool>`
   (`buildMcpToolName`, produced by the Codex agent CLI,
-  `packages/texra/src/tools/agentCli/codex.ts`). An MCP tool whose tool
-  segment is `edit`/`multiedit` or carries `str_replace`/`text_editor`
-  (e.g. `mcp:server/edit`) is both edit-like (the edit builder is row 0, so it
-  matches first and, given `old_str`/`new_str` input, builds a diff) and an MCP
-  call. (The overlap is a call `isMcpToolName` accepts, in any of the name
-  shapes it recognizes, whose tool segment is edit-like; `isEditLikeToolName`'s
-  substring match alone, e.g. `foo_str_replace`, is edit-like but not an MCP
-  call.)
+  `packages/texra/src/tools/agentCli/codex.ts`). An MCP editor tool whose name
+  both `isMcpToolName` and `isEditLikeToolName` accept — e.g.
+  `mcp:server/edit`, whose tool segment normalizes to `edit` — matches the
+  edit builder (row 0) first and, given `old_str`/`new_str` input, builds a
+  diff. (This is an existence case, not the full overlap set: which names
+  satisfy both follows from the two predicates — `isMcpToolName` on the name
+  shape, `isEditLikeToolName` on the normalized name. `isEditLikeToolName`'s
+  match alone, e.g. `foo_str_replace`, is edit-like but not an MCP call.)
 - For such a call, `holdsOutput` is true via `isMcpToolName`, so the row is
   tagged `rendered-by-sections` (`rowOutput` -> `repeated`). A per-row edit
   resolver returning `diffStandsIn ? 'replaced-by-diff' : undefined` would

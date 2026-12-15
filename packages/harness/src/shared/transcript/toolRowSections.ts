@@ -585,10 +585,9 @@ export function dispatchSections(ctx: SectionContext): {
     // raw output is always suppressed by rule. These tool-kind checks are
     // deliberate, not a redundant re-run of the match above: the MCP rule is a
     // cross-cutting precedence the match does not capture. The overlap that
-    // makes it load-bearing: a call `isMcpToolName` accepts (an MCP tool, in
-    // any of the name shapes it recognizes) whose tool segment is
-    // `edit`/`multiedit` or carries `str_replace`/`text_editor`
-    // (e.g. `mcp:<server>/edit`) is also `isEditLikeToolName`, so it matches
+    // makes it load-bearing: an MCP editor tool whose name both
+    // `isMcpToolName` and `isEditLikeToolName` accept — e.g.
+    // `mcp:<server>/edit`, whose tool segment normalizes to `edit` — matches
     // the edit builder first and shows a diff while its raw output is dropped,
     // not rendered by those sections. Reading this off the matched (edit) row
     // would tag it `replaced-by-diff` instead of `rendered-by-sections`.
