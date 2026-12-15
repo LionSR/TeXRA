@@ -19,10 +19,8 @@ import { redactDiagnostics } from '@texra-ai/worldline/host';
 import { readHomeDirectory } from '@texra-ai/worldline/node';
 import type { CliNdjsonRecord } from '@cli/schemas/cliOutput';
 import { latexToolchainHealth } from '@texra/latex/latexToolchain';
-import {
-  USAGE_LOGGING_ENV_OPT_OUT,
-  type UsageLoggingOptOut,
-} from '@texra/telemetry/UsageLogService';
+import type { UsageLoggingOptOut } from '@texra/telemetry/UsageLogService';
+import { usageLoggingTurnOff } from '@texra/telemetry/telemetryNotice';
 import { workspaceTexraConfigPath } from '@texra/platform/defaults/nodeStorage';
 import {
   installAdvice,
@@ -268,7 +266,7 @@ function checkTelemetry(deps: ReadyDoctorInput): Effect.Effect<DoctorVerdict> {
       return {
         status: 'pass',
         message: `On. ${USAGE_LOGGING_SENDS}`,
-        hint: `Turn it off with ${USAGE_LOGGING_ENV_OPT_OUT}, or "${TELEMETRY_STORED_KEY}": false in ~/.texra/v1/global-storage/config.json.`,
+        hint: usageLoggingTurnOff(TEXRA_SETTINGS.catalog),
       };
     }),
     // A config store that throws reports as this check's failure.
