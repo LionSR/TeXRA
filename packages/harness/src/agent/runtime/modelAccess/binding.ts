@@ -20,6 +20,7 @@ import {
 } from '@texra-ai/llm/node';
 
 import { RouteUnavailable } from '@common/errors/agentErrors';
+import { unknownModelSentence } from '@model/computeModelOptions';
 import { decideReasoning } from '@model/reasoningLevel';
 import type { ModelSettings } from '@model/modelSettings';
 import { runModelFetch } from '@platform/defaults/longRunningModelTransport';
@@ -100,7 +101,7 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
   const requested = selected?.config;
   if (requested === undefined) {
     return yield* new RouteUnavailable({
-      message: `Model ${request.modelId} is not registered`,
+      message: unknownModelSentence(request.modelId),
     });
   }
   const ask = selected?.request ?? {};

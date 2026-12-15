@@ -301,7 +301,7 @@ describe(
                 return message.startsWith('The switch to') ? [message] : [];
               });
               expect(notes).toEqual([
-                `The switch to ${model} was not applied: Model ${model} is not registered`,
+                `The switch to ${model} was not applied: Model "${model}" is not recognized.`,
               ]);
               expect(endsOf(storage, runId)).not.toContain('failed');
             }),

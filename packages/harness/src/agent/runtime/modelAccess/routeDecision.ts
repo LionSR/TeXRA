@@ -19,6 +19,7 @@ import {
 } from '@texra-ai/llm';
 
 import { RouteUnavailable } from '@common/errors/agentErrors';
+import { unservedModelSentence } from '@model/computeModelOptions';
 import { type ModelSettings } from '@model/modelSettings';
 import { decideReasoning, servingBackend } from '@model/reasoningLevel';
 import { ModelBackendSchema, type ModelBackend } from '@shared/schemas';
@@ -107,9 +108,7 @@ export const decideRoute = Effect.fn('decideRoute')(function* (
     mode,
   });
   if (decided.kind === 'unserved') {
-    return yield* unavailable(
-      `${config.label} ${decided.reason}. Choose another model.`,
-    );
+    return yield* unavailable(unservedModelSentence(config, decided.reason));
   }
   const served = servingBackend(config);
   if (served === undefined) {
