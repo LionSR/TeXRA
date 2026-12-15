@@ -1,13 +1,5 @@
-// Interactive terminal pane (xterm.js front end over a main-process pty).
-//
-// xterm.js was already a dependency, used read-only by progressView's
-// TerminalOutput to replay captured agent output. This pane is the interactive
-// counterpart: keystrokes go to a real pty, so the user can run builds, git, or
-// `lake` without leaving the app.
-//
-// Sizing note: xterm cannot measure a `display:none` container, so `fit()` must
-// run after the pane becomes visible, not when the session starts. The dock
-// calls activate() on each layout of a visible terminal.
+// The dock calls activate() on each layout of a visible terminal.
+// A hidden tab can start a background command before its first measurement.
 
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
