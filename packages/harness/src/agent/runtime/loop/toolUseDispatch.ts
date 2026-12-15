@@ -763,7 +763,7 @@ const deliver = Effect.fn('toolUse.deliver')(function* (dispatch: Dispatch) {
   // Offer each delivered document to the binding's upload cache, so requests
   // replaying this history can send a file id instead of the bytes: under the
   // parallel-call bound and one deadline that warns with the unfinished paths.
-  // Ids uploaded on a binding a queued model switch then replaces are never
+  // Ids uploaded on a binding a model switch then replaces are never
   // sent: the new binding's cache starts empty and sends the bytes.
   const uploadFile =
     documents.length === 0 ? undefined : bound.model.uploadFile;

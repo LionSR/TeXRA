@@ -27,10 +27,9 @@ from the assistant's tools and instructions.
 ## Skills
 
 A skill is a directory containing a `SKILL.md` file with instructions for a
-specific type of task. TeXRA includes five built-in skills (`arxiv` and
-`zotero`, see [Research tools](./research-tools.md); `github`, see
-[Agent integrations](./agent-integrations.md); `plugin-authoring`, for writing
-a plugin with a native `harness.mjs`; and `write-up`, for turning completed
+specific type of task. TeXRA includes three built-in skills (`zotero`, see
+[Research tools](./research-tools.md); `plugin-authoring`, for writing a
+plugin with a native `harness.mjs`; and `write-up`, for turning completed
 work into a readable note and testing it with a helper agent that has no prior
 context from the run). TeXRA also loads skills from installed plugins, from
 `.texra/skills/` in the project, from your personal skills directory, and—when

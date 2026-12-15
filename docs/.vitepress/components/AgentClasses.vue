@@ -30,7 +30,7 @@ const toolUse = [
   'fix LaTeX',
   'latexdiff',
 ];
-const tools = ['arXiv', 'Lean', 'Wolfram', 'compile', 'files', 'shell'];
+const tools = ['web', 'Lean', 'Wolfram', 'compile', 'files', 'shell'];
 </script>
 
 <template>

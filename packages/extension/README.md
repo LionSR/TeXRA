@@ -20,7 +20,7 @@ Open-source AI theorist for VS Code, Cursor, Windsurf, and Antigravity.
 ---
 
 TeXRA connects frontier models inside your editor to Wolfram and Python, a live
-Lean 4 server with Loogle, arXiv and Zotero, LaTeX compilation with `latexdiff`
+Lean 4 server with Loogle, Zotero, LaTeX compilation with `latexdiff`
 PDFs, and parallel multi-agent scripts. Every document edit arrives as a diff
 you inspect line by line.
 
@@ -46,7 +46,7 @@ and Linux.
 ## What it does
 
 There is one assistant and no agent menu. Tell it what you need and which files
-to work on; it runs shell commands, searches arXiv and Zotero, drives Lean 4,
+to work on; it runs shell commands, searches the web and Zotero, drives Lean 4,
 delegates coding to Codex or Claude Code, fans large jobs out across parallel
 helper agents, and runs autonomous multi-round goals verified by an independent
 judge. Interrupted tasks resume from SQLite without repeating finished work, and

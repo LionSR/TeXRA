@@ -79,7 +79,7 @@ graph TB
     Output --> Diff[Color-Coded Diff]
 
     IA --> Tools[Tool Access]
-    Tools --> Search[arXiv / Zotero]
+    Tools --> Search[Web / Zotero]
     Tools --> Lean[Lean 4 / Loogle / Mathlib]
     Tools --> Compile[LaTeX Compilation]
     Tools --> FileOps[File Operations]

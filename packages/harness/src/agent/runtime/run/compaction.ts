@@ -26,7 +26,7 @@ import type { ModelFailure } from '@shared/schemas';
 import type { RunCell } from '@shared/session/runHistory';
 import { turnText } from '@shared/session/runFacts';
 import type { HistoryMessage } from '@shared/session/historyTurns';
-import type { RunHistoryDraft, RunState } from '@shared/session/runState';
+import type { RunState } from '@shared/session/runState';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { AgentRun } from './AgentRun';
 import {
@@ -84,7 +84,7 @@ function retainedDeadline(
 }
 
 /** The message a `/compact` on an idle run wakes it with (`FollowUpReader.next`);
- *  the compaction at that turn's request boundary consumes the request. */
+ *  the compaction at that turn's request boundary takes the request. */
 export const COMPACTION_REQUEST =
   'The user requested immediate context compaction. Do not start a new task. Continue only far enough for the runtime to process any available compaction, and do not claim that compaction has completed.';
 
@@ -198,16 +198,14 @@ const completed = (
 /**
  * Summarize the part of the history `rangeOf` names on the run's binding
  * now in force, the one its summary call goes out on, and land the summary
- * on `cell`, on the caller's fiber: messages `[from, to)` are replaced by it, a provider-side
- * continuation over the old history is dropped with them, and a `/compact`'s
- * `answers` ride the edit. The state is unchanged when that part is too
+ * on `cell`, on the caller's fiber: messages `[from, to)` are replaced by it, and a provider-side
+ * continuation over the old history is dropped with them. The state is unchanged when that part is too
  * short to summarize or the summary failed, each logged and shown as the
  * compaction's activity, never silent and never a stop.
  */
 const compact = Effect.fn('compaction.compact')(function* (
   cell: RunCell,
   trigger: Trigger,
-  answers: readonly RunHistoryDraft[],
   /** The tokens a threshold summary leaves as written. */
   tail = 0,
 ) {
@@ -301,7 +299,6 @@ const compact = Effect.fn('compaction.compact')(function* (
     return yield* cell.current;
   }
   const compacted = yield* cell.append([
-    ...answers,
     {
       type: 'context.edit',
       aggregateId: runId,
@@ -379,18 +376,17 @@ export const agentEditsAtBoundary = Effect.fn('compaction.agentEdits')(
 );
 
 /**
- * The compaction a request boundary may need, no attempt open: one for the
- * `/compact`s waiting (`requests`, which the edit consumes), else one when
- * the history has reached the threshold share of the run's window (none
- * with the threshold off or the window unknown; the setting is read at each
- * check). The request waits for the summary and goes out over the state
- * this answers.
+ * The compaction a request boundary may need, no attempt open: one a
+ * `/compact` asked for (`asked`), else one when the history has reached
+ * the threshold share of the run's window (none with the threshold off or
+ * the window unknown; the setting is read at each check). The request waits
+ * for the summary and goes out over the state this answers.
  */
 export const compactAtBoundary = Effect.fn('compaction.atBoundary')(function* (
   cell: RunCell,
-  requests: readonly RunHistoryDraft[],
+  asked: boolean,
 ) {
-  if (requests.length > 0) return yield* compact(cell, 'user', requests);
+  if (asked) return yield* compact(cell, 'user');
   const state = yield* cell.current;
   const percent = yield* Settings.get(
     yield* SessionRoots,
@@ -401,7 +397,7 @@ export const compactAtBoundary = Effect.fn('compaction.atBoundary')(function* (
   const threshold =
     contextWindow > 0 ? Math.floor((percent / 100) * contextWindow) : 0;
   if (threshold === 0 || contextTokens(state) <= threshold) return state;
-  return yield* compact(cell, 'context-limit', [], TAIL_SHARE * threshold);
+  return yield* compact(cell, 'context-limit', TAIL_SHARE * threshold);
 });
 
 /**
@@ -418,7 +414,7 @@ export const compactAfterOverflow = Effect.fn('compaction.afterOverflow')(
       error.kind !== 'context-overflow'
     )
       return null;
-    const compacted = yield* compact(cell, 'overflow', []);
+    const compacted = yield* compact(cell, 'overflow');
     // Its edit is what marks the turn compacted: none landed without it.
     return compacted.overflowCompacted ? compacted : null;
   },

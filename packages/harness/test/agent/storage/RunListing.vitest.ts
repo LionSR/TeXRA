@@ -35,7 +35,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           yield* seedRows(Context.get(session, SessionLog))([
             runStart(broken),
             { type: 'run.config', aggregateId: broken, config },
-            { type: 'followup.closed', aggregateId: broken },
+            { type: 'run.report', aggregateId: broken, report: 'Checked.' },
             runStart(healthy),
             { type: 'run.config', aggregateId: healthy, config },
           ]);
@@ -46,9 +46,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             join(roots.storage, 'texra.project-v1.db'),
           );
           try {
-            db.exec(
-              "UPDATE event SET data = '{' WHERE type = 'followup.closed'",
-            );
+            db.exec("UPDATE event SET data = '{' WHERE type = 'run.report'");
           } finally {
             db.close();
           }

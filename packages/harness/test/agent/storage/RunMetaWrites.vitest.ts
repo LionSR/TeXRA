@@ -3,7 +3,6 @@ import { Effect, Context, Schema } from 'effect';
 import { expect } from 'vitest';
 import { RunIdSchema } from '@texra-ai/worldline/schemas';
 import { endRunRows } from '@agent/storage/runLifecycle';
-import { Inbox } from '@agent/followUp/Inbox';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import {
@@ -58,26 +57,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               outcome: 'completed',
             });
           }),
-      );
-      // A model switch that cannot apply fails the run: its end consumes the
-      // request, so no resume meets it again.
-      it.effect('settles a request the run never applied with its end', () =>
-        Effect.gen(function* () {
-          const session = yield* startedSession;
-          yield* Context.get(session, Inbox).send(id, {
-            control: { kind: 'model', model: 'gone' },
-            from: { kind: 'user' },
-          });
-          expect(
-            (yield* Context.get(session, Inbox).read(id)).followUps,
-          ).toHaveLength(1);
-          yield* endRunRows({ runId: id, outcome: 'failed' }).pipe(
-            Effect.provide(session),
-          );
-          expect(
-            (yield* Context.get(session, Inbox).read(id)).followUps,
-          ).toEqual([]);
-        }),
       );
     });
   },

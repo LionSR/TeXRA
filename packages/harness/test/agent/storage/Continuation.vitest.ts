@@ -13,6 +13,7 @@ import { deriveContinuation } from '@agent/storage/continuation';
 import { positionRow } from '@agent/runtime/loop/rows';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { SessionLog, RunHistory } from '@shared/session/runHistory';
+import { seedRunRecord } from '@test/support/runRecordSeeds';
 import { publishTestRunStart, seedRows } from '@test/support/sessionTestUtils';
 import { asProgramRun } from '@test/support/programRuns';
 import {
@@ -58,6 +59,14 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const session = yield* processSession;
           const runId = Schema.decodeUnknownSync(RunIdSchema)('ac0000');
           yield* publishTestRunStart(session, runId);
+          yield* seedRunRecord(
+            session,
+            runId,
+            Schema.decodeUnknownSync(AgentConfigSchema)({
+              label: 'chat',
+              model: 'test-model',
+            }),
+          );
           yield* fail(session, runId);
           yield* open(session, runId);
 

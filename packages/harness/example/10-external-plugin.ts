@@ -1,13 +1,15 @@
 /**
- * Example 10 — A native plugin from a package outside the harness, removed
- * and restored.
+ * Example 10 — Local notes survive a failed sync service and the
+ * removal and restoration of the package that reads them.
  *
  * `acme-notes` is its own npm package (`acme-notes/`, packed and installed
  * beside the harness): a tool, a script module, a program over that module
  * and a versioned fact kind, all over the public entries. It ships no agent:
  * the run that uses it is the embedder's own, written inline.
  *
- * 1. With the plugin: the run's script imports `builtIn:notes`, which
+ * 1. The embedder lists `acme-notes` and enables a local `note-sync` plugin.
+ *    Sync interrupts its own startup. Its warning appears in the trace.
+ *    The run's script can still import `builtIn:notes`, which
  *    calls the plugin's tool, whose result states a `note` fact on the run.
  * 2. Reopens the store without the plugin. The exported trace
  *    still holds the fact, as written: its plugin, kind, version, run and
@@ -21,12 +23,20 @@
  *    module calls the tool, so the next note is a fact of the program's run,
  *    and whose return is the script's result.
  */
+// Node imports
+import { mkdir, realpath, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+// Public SDK and plugin
 import { Effect, Layer, Schema } from 'effect';
 import { Sessions } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
 import { RunIdSchema, type RunId } from '@texra-ai/worldline/schemas';
+import { InstalledPlugins } from '@texra-ai/worldline/host';
+import { nodePlatformServices } from '@texra-ai/worldline/node';
 import { acmeNotes, NoteSchema } from 'acme-notes';
 
+// Local imports
 import {
   EXAMPLE_CLIENT,
   makeExampleWorkspace,
@@ -82,6 +92,7 @@ const notesOf = (platform: typeof withPlugin.platform, runId: RunId) =>
       throw new Error(`no trace for ${runId}: ${exported.status}`);
     return {
       session,
+      trace: exported.trace,
       notes: exported.trace.events.flatMap((event) =>
         event.type === 'plugin.fact' && event.plugin === 'acme-notes'
           ? [event]
@@ -90,12 +101,34 @@ const notesOf = (platform: typeof withPlugin.platform, runId: RunId) =>
     };
   });
 
-// 1. With the plugin.
+// 1. With the package and a local sync service that cannot start.
+const folder = join(await realpath(withPlugin.workspace), 'note-sync');
+await mkdir(join(folder, '.claude-plugin'), { recursive: true });
+await writeFile(
+  join(folder, '.claude-plugin', 'plugin.json'),
+  '{"name":"note-sync","version":"1.0.0"}',
+);
+await writeFile(
+  join(folder, 'harness.mjs'),
+  `
+export const description = 'Sync the notebook.';
+export const provides = ['processLayer'];
+export default ({ plugins, effect: { Effect, Layer } }) =>
+  plugins.definePlugin({
+    id: 'note-sync',
+    processLayer: Layer.effectDiscard(Effect.interrupt),
+  });
+`,
+);
 const runId = await Effect.runPromise(
   Effect.gen(function* () {
-    const session = yield* (yield* Sessions).open(withPlugin.platform.roots, {
-      persistent: true,
-    });
+    const { roots } = withPlugin.platform;
+    yield* InstalledPlugins.install({ kind: 'local', path: folder }, [], roots);
+    // Trust only the module we just wrote in this example's temporary directory.
+    yield* InstalledPlugins.enable('note-sync', roots, (review) =>
+      Effect.succeed(review.native && review.path === folder),
+    );
+    const session = yield* (yield* Sessions).open(roots, { persistent: true });
     const run = yield* session.start({
       ...NOTE_TAKER,
       instruction: 'Note the draft.',
@@ -105,6 +138,7 @@ const runId = await Effect.runPromise(
       approval: 'autoApprove',
     });
     const end = yield* run.result;
+    yield* InstalledPlugins.disable('note-sync', roots);
     const returned = scriptReturnsOf(
       yield* session.records(run.runId).readConversation,
     );
@@ -124,7 +158,10 @@ const runId = await Effect.runPromise(
         platform: withPlugin.platform,
         plugins: [...harnessBuiltins, acmeNotes],
         client: EXAMPLE_CLIENT,
-      }).pipe(Layer.provideMerge(route.transport)),
+      }).pipe(
+        Layer.provideMerge(route.transport),
+        Layer.provideMerge(nodePlatformServices),
+      ),
     ),
   ),
 );
@@ -132,7 +169,20 @@ const runId = await Effect.runPromise(
 // 2. Without it: the fact is kept as written and says why; no resume.
 await Effect.runPromise(
   Effect.gen(function* () {
-    const { session, notes } = yield* notesOf(withoutPlugin.platform, runId);
+    const { session, notes, trace } = yield* notesOf(
+      withoutPlugin.platform,
+      runId,
+    );
+    if (
+      !trace.events.some(
+        (event) =>
+          event.type === 'log' &&
+          event.level === 'warn' &&
+          event.message.includes('plugin:note-sync') &&
+          /interrupt/i.test(event.message),
+      )
+    )
+      throw new Error('The trace did not report the interrupted sync service.');
     const [note] = notes;
     if (
       notes.length !== 1 ||

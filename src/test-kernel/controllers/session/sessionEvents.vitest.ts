@@ -566,12 +566,13 @@ describe('the session event table and its one publisher', () => {
         );
       return Effect.gen(function* () {
         // The store is held while open, so a row is damaged between opens.
-        const closed: SessionRowDraft = {
-          type: 'followup.closed',
+        const report: SessionRowDraft = {
+          type: 'run.report',
           aggregateId: runStartRow.aggregateId,
+          report: 'Checked.',
         };
         yield* Effect.flatMap(Database, (db) =>
-          db.appendAll([runStartRow, olderStart, waiting, closed]),
+          db.appendAll([runStartRow, olderStart, waiting, report]),
         ).pipe(Effect.provide(substrate(storage)));
         // A record whose row stopped decoding still reads, without it.
         yield* corrupt(4, '{');

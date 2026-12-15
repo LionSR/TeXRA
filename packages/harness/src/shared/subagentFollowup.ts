@@ -11,7 +11,7 @@ import { DELIVERY_ATTRIBUTE, DELIVERY_FAMILY } from '@shared/deliveryTags';
 import {
   exitFailure,
   type ChildRunDelivery,
-  type FollowUpMessageContent,
+  type FollowUpContent,
   type ScriptDeliverySummary,
 } from '@shared/schemas';
 import { formatScriptTally, tallyTotal } from '@shared/transcript/scriptCall';
@@ -131,7 +131,7 @@ function deliverySummary(delivery: ChildRunDelivery): string {
 /** A follow-up as every surface shows it: a child's or a script's delivery
  *  as the summary of its facts, a message as its `displayText`, else its
  *  text. */
-export function followUpDisplay(content: FollowUpMessageContent): string {
+export function followUpDisplay(content: FollowUpContent): string {
   return 'delivery' in content
     ? deliverySummary(content.delivery)
     : (content.displayText ?? content.text);
