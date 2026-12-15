@@ -4,33 +4,37 @@
 
 // Third-party imports
 import { Result } from 'effect';
-import { memo } from 'react';
 import { Box, Text } from 'ink';
 import stringWidth from 'string-width';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 
 // Local imports - CLI TUI rendering
-import { RESPONSE_CUT_NOTE } from '@ui/copy/responseCut';
 import { COMPACTION_ACTIVITY_TONE } from '@ui/copy/runStatus';
-import { Markdown } from '../render/Markdown';
 import { ToolUseRow } from './ToolUseRow';
 import {
   boundedTranscriptEntryLayout,
-  transcriptEntryLayout,
   type TranscriptEntryLayout,
 } from './transcriptEntryLayout';
-import { transcriptRowHeadline } from './transcriptEntries';
 
-function PlainEntryRows({
+export function TranscriptEntry({
   entry,
   fillWidth,
   layout,
+  maxRows,
+  previousBottom = 0,
 }: {
   readonly entry: TranscriptRow;
   readonly fillWidth?: boolean;
   readonly layout: TranscriptEntryLayout;
+  readonly maxRows?: number;
+  readonly previousBottom?: number;
 }): React.JSX.Element {
+  if (entry.kind === 'tool') {
+    return (
+      <ToolUseRow maxRows={maxRows} toolRow={entry} width={layout.columns} />
+    );
+  }
   // The person's turns are full-width inverse bands in both static and live
   // panes. A message another run, a notice or the run's own note sent is
   // not the person's: it prints dim, under its sender.
@@ -47,7 +51,7 @@ function PlainEntryRows({
   const boxProps = {
     flexDirection: 'column' as const,
     marginBottom: layout.marginBottomRows,
-    marginTop: layout.marginTopRows,
+    marginTop: Math.max(0, layout.marginTopRows - previousBottom),
     paddingX,
   };
 
@@ -69,59 +73,10 @@ function PlainEntryRows({
       >
         {lines.join('\n')}
       </Text>
+      {layout.note && <Text dimColor>{layout.note}</Text>}
     </Box>
   );
 }
-
-// Entry objects stay reference-identical across stream ticks, so memoization
-// limits wrapping and Markdown work to the entry that actually changed.
-export const TranscriptEntry = memo(function TranscriptEntry({
-  entry,
-  previousEntry,
-  width,
-}: {
-  readonly entry: TranscriptRow;
-  /** The row printed directly above this one, so its bottom separator can
-   *  absorb this row's top one. Yoga does not collapse margins. */
-  readonly previousEntry?: TranscriptRow;
-  readonly width: number;
-}): React.JSX.Element {
-  if (entry.kind === 'tool') {
-    return <ToolUseRow toolRow={entry} width={width} />;
-  }
-
-  const layout = transcriptEntryLayout(entry, {
-    mode: 'printed',
-    previousEntry,
-    width,
-  });
-
-  switch (entry.kind) {
-    case 'assistant':
-    case 'log':
-      // A local notice is the TUI's own report, not model text: plain, marked.
-      if (entry.kind === 'log' && entry.origin === 'local') {
-        return <PlainEntryRows entry={entry} layout={layout} />;
-      }
-      return (
-        <Box
-          flexDirection="column"
-          marginBottom={layout.marginBottomRows}
-          marginTop={layout.marginTopRows}
-        >
-          <Markdown
-            content={transcriptRowHeadline(entry)}
-            width={layout.columns}
-          />
-          {entry.kind === 'assistant' && entry.cut !== undefined ? (
-            <Text dimColor>{RESPONSE_CUT_NOTE[entry.cut]}</Text>
-          ) : null}
-        </Box>
-      );
-    default:
-      return <PlainEntryRows entry={entry} layout={layout} />;
-  }
-});
 
 export function LiveTranscriptEntry({
   entry,
@@ -133,17 +88,13 @@ export function LiveTranscriptEntry({
   readonly maxRows?: number;
 }): React.JSX.Element {
   const layout = Result.getOrThrow(measured);
-  if (entry.kind === 'tool') {
-    return (
-      <ToolUseRow maxRows={maxRows} toolRow={entry} width={layout.columns} />
-    );
-  }
   return (
-    <PlainEntryRows
+    <TranscriptEntry
+      maxRows={maxRows}
       entry={entry}
       fillWidth
       layout={
-        maxRows === undefined
+        entry.kind === 'tool' || maxRows === undefined
           ? layout
           : boundedTranscriptEntryLayout(layout, maxRows)
       }

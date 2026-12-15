@@ -6,7 +6,6 @@ import path from 'node:path';
 import { useMemo, useState } from 'react';
 import { Result } from 'effect';
 import { Box, Static, Text } from 'ink';
-import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 
 import { COLOR_HINT } from '@cli/tui/ui/colors';
 
@@ -22,7 +21,6 @@ import {
   advanceScrollback,
   type ChatProcessFacts,
   EMPTY_SCROLLBACK,
-  type StaticTranscriptItem,
 } from './staticTranscriptRing';
 import { TranscriptEntry } from './TranscriptEntry';
 import { transcriptColumns } from './transcriptEntryLayout';
@@ -135,49 +133,6 @@ function SessionHeaderBlock({
   );
 }
 
-/** The transcript entry an item sits directly below, when that neighbor is
- *  itself an entry. A header above carries no margin for the next entry to
- *  collapse against. */
-function entryAbove(
-  item: StaticTranscriptItem | undefined,
-): TranscriptRow | undefined {
-  return item?.kind === 'entry' ? item.entry : undefined;
-}
-
-function StaticTranscriptItemContent({
-  item,
-  previousItem,
-  width,
-}: {
-  readonly item: StaticTranscriptItem;
-  readonly previousItem?: StaticTranscriptItem;
-  readonly width: number;
-}): React.JSX.Element {
-  switch (item.kind) {
-    case 'header':
-      return (
-        <EntryErrorBoundary label="session header">
-          <SessionHeaderBlock
-            compact={item.compact}
-            identityLine={item.identityLine}
-            processFacts={item.processFacts}
-            width={width}
-          />
-        </EntryErrorBoundary>
-      );
-    case 'entry':
-      return (
-        <EntryErrorBoundary label={item.entry.kind}>
-          <TranscriptEntry
-            entry={item.entry}
-            previousEntry={entryAbove(previousItem)}
-            width={width}
-          />
-        </EntryErrorBoundary>
-      );
-  }
-}
-
 export function StaticConversationTranscript({
   maxRows,
   processFacts,
@@ -212,22 +167,30 @@ export function StaticConversationTranscript({
       key={`transcript:${next.origin}:${normalizedWidth}`}
       items={staticItems}
     >
-      {(item: StaticTranscriptItem, index: number) => (
-        // A row is keyed by its own id, not paired with its stream's:
-        // `moveLocalTranscriptToRun` re-homes pre-agent local rows onto the
-        // real stream keeping their id, and a stream-scoped key would print
-        // the moved rows twice.
-        <Box
-          key={item.kind === 'header' ? 'session-header' : item.entry.id}
-          flexDirection="column"
-        >
-          <StaticTranscriptItemContent
-            item={item}
-            previousItem={staticItems[index - 1]}
-            width={normalizedWidth}
-          />
-        </Box>
-      )}
+      {(item, index) => {
+        if (item.kind === 'header')
+          return (
+            <EntryErrorBoundary key="session-header" label="session header">
+              <SessionHeaderBlock
+                compact={item.compact}
+                identityLine={item.identityLine}
+                processFacts={item.processFacts}
+                width={normalizedWidth}
+              />
+            </EntryErrorBoundary>
+          );
+        // A pre-agent local row keeps its id when it joins the real stream.
+        const entry = transcript.rows[item.index];
+        return (
+          <EntryErrorBoundary key={entry.id} label={entry.kind}>
+            <TranscriptEntry
+              entry={entry}
+              layout={item.layout}
+              previousBottom={staticItems[index - 1]?.bottom}
+            />
+          </EntryErrorBoundary>
+        );
+      }}
     </Static>
   );
 }

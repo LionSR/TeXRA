@@ -2,7 +2,7 @@
 // budgeting, static scrollback, and print-once full output.
 
 import stringWidth from 'string-width';
-import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
+import { wrapAnsiToWidth, wrappedRowCount } from '@cli/tui/ansiWrap';
 import {
   ERROR_ENTRY_PREFIX,
   NOTICE_ENTRY_PREFIX,
@@ -32,16 +32,10 @@ const LIVE_TAIL_ROWS = 24;
  *   elided to the terminal's budget.
  * - `printed`: a finalized row Ink prints once to scrollback, its body
  *   elided; a tool row there is painted by `ToolUseRow`, as in `live`.
- * - `measured`: the scrollback ring's size estimate of a printed row, every
- *   line of it.
  * - `reader`: the print-once full text (the transcript reader, an attached
  *   task), tool output in full.
  */
-type TranscriptEntryLayoutMode = 'live' | 'printed' | 'measured' | 'reader';
-
-/** Whether the surface shows a row's body whole rather than elided. */
-const showsWholeBody = (mode: TranscriptEntryLayoutMode): boolean =>
-  mode === 'measured' || mode === 'reader';
+type TranscriptEntryLayoutMode = 'live' | 'printed' | 'reader';
 
 interface RowGeometry {
   readonly firstPrefix: string;
@@ -119,6 +113,7 @@ export interface TranscriptEntryLayout {
   readonly marginBottomRows: number;
   readonly marginTopRows: number;
   readonly kind: TranscriptRowKind;
+  readonly note?: string;
 }
 
 export function transcriptColumns(width: number, inset = 0): number {
@@ -198,7 +193,7 @@ function entryBodyLines(
   mode: TranscriptEntryLayoutMode,
   columns: number,
 ): readonly string[] {
-  const lines = transcriptRowBodyLines(row, !showsWholeBody(mode));
+  const lines = transcriptRowBodyLines(row, mode !== 'reader');
   if (lines.length === 0) return lines;
   // The body hangs under the headline, in the kind's own continuation gutter.
   const gutter = ROW_GEOMETRY[row.kind].continuationPrefix;
@@ -234,36 +229,20 @@ function entryLines(
           hangingIndent(NOTICE_ENTRY_PREFIX),
         );
       }
-      // An answer its model ended early says so under its text, wrapped
-      // like every other row so the layout counts the rows Ink paints.
-      const cut =
-        row.kind === 'assistant' && row.cut !== undefined
-          ? wrapAnsiToWidth(RESPONSE_CUT_NOTE[row.cut], columns).split('\n')
-          : [];
-      if (mode === 'live') {
-        return [
-          ...liveAssistantDisplayLines({
+      return mode === 'live'
+        ? liveAssistantDisplayLines({
             rows: LIVE_TAIL_ROWS,
             text: headline,
             width: columns,
-          }),
-          ...cut,
-        ];
-      }
-      return [
-        ...renderAnsiMarkdown(headline, { width: columns }).split('\n'),
-        ...cut,
-      ];
+          })
+        : renderAnsiMarkdown(headline, { width: columns }).split('\n');
     }
     case 'tool':
       // Rich rows keep each display line on one terminal row; the reader's
       // full output is plain text, wrapped here.
       if (mode === 'reader')
         return wrapDisplayLines(toolUseDisplayLines(row, { mode }), columns);
-      return toolUseDisplayLines(row, {
-        mode: mode === 'measured' ? mode : 'preview',
-        width: columns,
-      });
+      return toolUseDisplayLines(row, { width: columns });
     default: {
       const geometry = ROW_GEOMETRY[row.kind];
       return [
@@ -280,8 +259,11 @@ function entryLines(
 }
 
 /** Separator rows an entry offers to the row below it. */
-function transcriptEntryMarginBottomRows(row: TranscriptRow): number {
-  if (row.kind === 'tool') return toolUseMarginBottomRows(row);
+function transcriptEntryMarginBottomRows(
+  row: TranscriptRow,
+  width?: number,
+): number {
+  if (row.kind === 'tool') return toolUseMarginBottomRows(row, width);
   return ROW_GEOMETRY[row.kind].marginBottomRows;
 }
 
@@ -310,11 +292,25 @@ export function transcriptEntryLayout(
           0,
           base.marginTopRows - transcriptEntryMarginBottomRows(previousEntry),
         );
-  const marginBottomRows = transcriptEntryMarginBottomRows(row);
   const columns = transcriptColumns(width, inset);
+  const marginBottomRows = transcriptEntryMarginBottomRows(
+    row,
+    mode === 'reader' ? undefined : columns,
+  );
+  const lines = entryLines(row, mode, columns);
+  // A cut note is dim under the printed answer. In the live tail and the
+  // reader it participates in the same line slicing as the answer itself.
+  const note =
+    row.kind === 'assistant' && row.cut !== undefined
+      ? RESPONSE_CUT_NOTE[row.cut]
+      : undefined;
   return {
     columns,
-    lines: entryLines(row, mode, columns),
+    lines:
+      note && mode !== 'printed'
+        ? [...lines, ...wrapAnsiToWidth(note, columns).split('\n')]
+        : lines,
+    note: mode === 'printed' ? note : undefined,
     inset,
     marginBottomRows,
     marginTopRows,
@@ -345,6 +341,7 @@ export function transcriptEntryLayoutRows(
 ): number {
   return (
     Math.max(1, layout.lines.length) +
+    (layout.note ? wrappedRowCount(layout.note, layout.columns) : 0) +
     layout.marginTopRows +
     layout.marginBottomRows
   );

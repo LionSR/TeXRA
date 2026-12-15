@@ -11,6 +11,7 @@ import {
   scrollbackEnd,
 } from './transcriptEntries';
 import {
+  type TranscriptEntryLayout,
   transcriptEntryLayout,
   transcriptEntryLayoutRows,
 } from './transcriptEntryLayout';
@@ -21,7 +22,7 @@ export interface ChatProcessFacts {
   readonly version: string;
 }
 
-export type StaticTranscriptItem =
+type StaticTranscriptItem =
   | {
       readonly kind: 'header';
       readonly compact: boolean;
@@ -30,7 +31,9 @@ export type StaticTranscriptItem =
     }
   | {
       readonly kind: 'entry';
-      readonly entry: TranscriptRow;
+      /** The full row belongs to the source. Keep just its visible layout. */
+      readonly index: number;
+      readonly layout: TranscriptEntryLayout;
     };
 
 /** What the terminal's scrollback shows, and where it was printed from. */
@@ -43,9 +46,9 @@ interface Scrollback extends Tail {
   readonly layoutWidth: number | undefined;
   /** How many leading source rows are printed or passed over, and the last
    *  of them: a source whose row there differs is not an extension of what
-   *  was printed, so the next advance prints from a new origin. */
+   *  was printed. The source owns the row, including any hidden output. */
   readonly printedThrough: number;
-  readonly lastRow: TranscriptRow | undefined;
+  readonly lastRow: WeakRef<TranscriptRow> | undefined;
 }
 
 /** Above either limit, return to three quarters of both. Keep the header
@@ -99,12 +102,13 @@ function appendRows(
   for (let i = through - 1; i >= from; i -= 1) {
     const entry = entries[i];
     if (!isRenderableTranscriptEntry(entry)) continue;
-    const layout = transcriptEntryLayout(entry, { mode: 'measured', width });
-    let size = 0;
+    const layout = transcriptEntryLayout(entry, { mode: 'printed', width });
+    let size = Buffer.byteLength(layout.note ?? '');
     for (const line of layout.lines) size += Buffer.byteLength(line);
     const item: Measured = {
       kind: 'entry',
-      entry,
+      index: i,
+      layout,
       rows: transcriptEntryLayoutRows(layout),
       bytes: size,
       top: layout.marginTopRows,
@@ -180,7 +184,7 @@ export function advanceScrollback(
   const { rows: entries } = source;
   const fresh =
     entries.length < current.printedThrough ||
-    entries[current.printedThrough - 1] !== current.lastRow;
+    entries[current.printedThrough - 1] !== current.lastRow?.deref();
   const prior = fresh ? EMPTY_SCROLLBACK : current;
   let origin = current.origin + (fresh ? 1 : 0);
   let tail: Tail = prior;
@@ -188,15 +192,13 @@ export function advanceScrollback(
   if (!header && identityLine === undefined)
     return fresh ? { ...prior, origin, layoutWidth: width } : current;
 
-  if (prior.items.length > (header ? 1 : 0) && width !== prior.layoutWidth) {
-    const retained = prior.items.flatMap((item) =>
-      item.kind === 'entry' ? [item.entry] : [],
-    );
+  const first = prior.items[header ? 1 : 0];
+  if (first?.kind === 'entry' && width !== prior.layoutWidth) {
     tail = appendRows(
       header ? { items: [header], totals: header } : EMPTY_SCROLLBACK,
-      retained,
-      0,
-      retained.length,
+      entries,
+      first.index,
+      prior.printedThrough,
       width,
     );
   }
@@ -261,6 +263,6 @@ export function advanceScrollback(
     totals: tail.totals,
     layoutWidth: width,
     printedThrough: through,
-    lastRow: entries[through - 1],
+    lastRow: through > 0 ? new WeakRef(entries[through - 1]) : undefined,
   };
 }

@@ -80,9 +80,9 @@ function toolHeaderPreviewBudget(
   return available >= MIN_HEADER_PREVIEW ? available : 0;
 }
 
-// Preview elides long bodies. The ring measures them in full. Only
+// Preview elides long bodies in live and finalized rows. Only
 // the transcript reader includes output withheld from the tool card.
-type ToolDisplayMode = 'preview' | 'measured' | 'reader';
+type ToolDisplayMode = 'preview' | 'reader';
 
 interface DisplayLineOptions {
   readonly mode?: ToolDisplayMode;
@@ -470,7 +470,10 @@ export function toolUseDisplayLines(
 
 /** Tool detail rows are separated from the next conversation entry. Derive
  *  that geometry from the same display-line model used by row budgeting. */
-export function toolUseMarginBottomRows(toolRow: ToolRow): 0 | 1 {
+export function toolUseMarginBottomRows(
+  toolRow: ToolRow,
+  width?: number,
+): 0 | 1 {
   // A patch contributes at least its file label beneath the header.
-  return toolUseStyledLines(toolRow).length > 1 ? 1 : 0;
+  return toolUseStyledLines(toolRow, { width }).length > 1 ? 1 : 0;
 }

@@ -5,6 +5,7 @@
 // — a head/tail line slice with a `N lines hidden` marker, and a terminal-safe pass
 // over text a producer wrote. Nothing here truncates the model.
 
+import { countLines } from '@texra-ai/worldline/schemas';
 import {
   elideText,
   transcriptText,
@@ -46,7 +47,7 @@ function safeTranscriptText(text: TranscriptText): TranscriptText {
 export function elidedTextLines(
   text: TranscriptText,
   elide: boolean,
-): string[] {
+): readonly string[] {
   const { head, tail, hiddenLines } = elideText(
     safeTranscriptText(text),
     elide
@@ -54,7 +55,7 @@ export function elidedTextLines(
       : UNBOUNDED_BUDGET,
   );
   return hiddenLines === 0
-    ? [...head, ...tail]
+    ? head
     : [...head, hiddenLinesMarker(hiddenLines), ...tail];
 }
 
@@ -90,13 +91,9 @@ export function transcriptRowBodyLines(
         // behind the reader, as the web row keeps them in a closed
         // disclosure.
         const { detailText } = errorRowText(row);
-        const { hiddenLines } = elideText(safeTranscriptText(detailText), {
-          headLines: 0,
-          tailLines: 0,
-        });
-        return elide && hiddenLines > 0
-          ? [hiddenLinesMarker(hiddenLines)]
-          : elidedTextLines(detailText, elide);
+        if (!elide) return elidedTextLines(detailText, false);
+        const hiddenLines = countLines(safeTranscriptText(detailText).full);
+        return hiddenLines > 0 ? [hiddenLinesMarker(hiddenLines)] : [];
       }
       case 'contextManagement':
         return row.items.map((item) => `${item.label}: ${item.value}`);

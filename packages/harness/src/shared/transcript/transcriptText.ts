@@ -10,7 +10,7 @@
 import { Result } from 'effect';
 import { Yaml } from 'effect/encoding';
 
-import { splitContentLines } from '@utils/text/stringUtils';
+import { countLines, splitContentLines } from '@utils/text/stringUtils';
 
 /** One text-bearing field of a transcript row. */
 export interface TranscriptText {
@@ -57,16 +57,35 @@ export function elideText(
   text: TranscriptText,
   budget: TextBudget,
 ): ElidedText {
-  const lines = splitContentLines(text.full);
   const headLines = Math.max(0, budget.headLines);
   const tailLines = Math.max(0, budget.tailLines);
-  if (lines.length <= headLines + tailLines) {
-    return { head: lines, tail: [], hiddenLines: 0 };
+  const limit = headLines + tailLines;
+  const { full } = text;
+  const hiddenLines =
+    limit === Infinity ? 0 : countLines(full) - headLines - tailLines;
+  if (hiddenLines <= 0) {
+    return { head: splitContentLines(full), tail: [], hiddenLines: 0 };
   }
+
+  // Include each retained line's own terminator. Split one string with an
+  // empty line in place of the gap so that even a head-only or tail-only
+  // result does not retain the discarded text via a substring. Fractional
+  // budgets leave the rounding to Array.slice on the original lines.
+  let visible = full;
+  if (Number.isInteger(headLines) && Number.isInteger(tailLines)) {
+    let start = 0;
+    for (let i = 0; i < headLines; i += 1)
+      start = full.indexOf('\n', start) + 1;
+    let end = full.endsWith('\n') ? full.length - 1 : full.length;
+    for (let i = 0; i < tailLines; i += 1)
+      end = full.lastIndexOf('\n', end - 1);
+    visible = full.slice(0, start) + '\n' + full.slice(end + 1);
+  }
+  const lines = splitContentLines(visible);
   return {
     head: lines.slice(0, headLines),
     tail: tailLines > 0 ? lines.slice(lines.length - tailLines) : [],
-    hiddenLines: lines.length - headLines - tailLines,
+    hiddenLines,
   };
 }
 

@@ -175,6 +175,7 @@ export function formatClippedList(
  */
 export function splitContentLines(text: string): string[] {
   if (!text) return [];
+  if (!text.includes('\n')) return [text];
   const lines = text.replaceAll('\r\n', '\n').split('\n');
   if (lines.at(-1) === '') lines.pop();
   return lines;
@@ -201,7 +202,17 @@ export function firstLine(text: string): string {
  * countLines('') // 0
  */
 export function countLines(text: string): number {
-  return splitContentLines(text).length;
+  // A CRLF ends at the same character as an LF. Count each content
+  // line from its start, without allocating an array of the lines.
+  let count = 0;
+  let start = 0;
+  while (start < text.length) {
+    count += 1;
+    const end = text.indexOf('\n', start);
+    if (end === -1) break;
+    start = end + 1;
+  }
+  return count;
 }
 
 /**
