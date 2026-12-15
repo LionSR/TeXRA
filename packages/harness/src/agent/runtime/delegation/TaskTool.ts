@@ -2,7 +2,7 @@
  * The `task` tool: start a new top-level run of the calling run's session
  * on a prompt, in the caller's working directory or the one the call names,
  * configured as the calling run is unless the call gives it another system
- * text. Unlike an `subagent` call's child it
+ * text. Unlike a `subagent` call's child it
  * has no parent edge: it is a root like one a person starts, so it takes
  * messages from the person, a stop of the calling run leaves it running,
  * and its spend is its own. Nothing ties it to the run that started it:

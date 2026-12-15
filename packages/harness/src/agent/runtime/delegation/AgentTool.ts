@@ -74,7 +74,7 @@ import {
   delegatedChildGrants,
 } from './proposalFlow';
 
-/** The fields that name what an `subagent` call runs. */
+/** The fields that name what a `subagent` call runs. */
 const LAUNCH_FIELDS = {
   prompt: Schema.NonEmptyString.annotate({
     description:
@@ -121,7 +121,7 @@ type AgentInput = typeof AgentInputSchema.Type;
 /**
  * One child launch as the shared core runs it: the fields of its call
  * (`CALL_FIELDS`), its prompt and what the child is. A chat
- * (`program: null`) is an `subagent` call's input; a program's child is a run
+ * (`program: null`) is a `subagent` call's input; a program's child is a run
  * named for the registered program `name`, works over `files` and is
  * called with `args`, which its proposal shows as its options.
  */

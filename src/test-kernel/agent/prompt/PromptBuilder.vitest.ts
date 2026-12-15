@@ -71,7 +71,7 @@ describe('PromptBuilder', () => {
         const storageRoot = yield* fs.makeTempDirectoryScoped({
           prefix: 'texra-prompt-',
         });
-        // A system text may be a model's (an `subagent` call's) and a folder
+        // A system text may be a model's (a `subagent` call's) and a folder
         // name is the project's: an expression in either must reach the
         // model as written, never run in this process. (No `*` in the folder
         // name: Windows refuses it in a path.)
