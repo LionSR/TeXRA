@@ -65,8 +65,8 @@ export function createPdfPane(options: {
     // around a PDF, which shares the app page's origin and process: that it
     // runs no script is Chromium's behavior, which nothing here enforces.
     const view: PdfView = { element, frame, notice };
-    // The main process built the URL from the path. A damaged saved URL has
-    // no path, as its frame has no page.
+    // The tab's URL is a `file:` URL of a PDF (`PdfUrlSchema`); one whose
+    // percent-escapes do not decode names no path.
     const path = filePathOfFileUrl(tab.target) ?? '';
     const footer = createPathToolbar(path, {
       text: 'Open externally',

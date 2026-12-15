@@ -7,6 +7,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 
 import type { IconName } from '@ui/wa/iconNames';
+import { PdfUrlSchema } from './desktopPdfMessages';
 import type { SerializedDockview } from 'dockview';
 
 export const WORKBENCH_KIND_META = Object.freeze({
@@ -36,12 +37,13 @@ const WorkbenchTabSchema = Schema.Union([
     kind: Schema.Literal('editor'),
     target: Schema.NonEmptyString,
   }),
-  /** `target` is the PDF's `file:` URL; `build` reloads the frame when a
-   *  rebuild changes it. */
+  /** `target` is the PDF's `file:` URL, held to the rule a `desktop:showPdf`
+   *  message is, so a damaged one resets the layout as any bad field does;
+   *  `build` reloads the frame when a rebuild changes it. */
   Schema.Struct({
     ...TAB_FIELDS,
     kind: Schema.Literal('pdf'),
-    target: Schema.NonEmptyString,
+    target: PdfUrlSchema,
     build: Schema.Number,
   }),
 ]);
