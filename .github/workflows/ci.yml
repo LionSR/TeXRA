@@ -14,11 +14,11 @@ concurrency:
   cancel-in-progress: true
 
 # A pull request and a push run only what is cheap and static: lint and the
-# invariants, the docs checks, typecheck + formatting, the Effect diagnostics
-# and a compile of the extension. Nothing here runs a test suite, launches an
-# app or needs a macOS or Windows runner. Every suite (the kernel shards on
-# Linux and Windows, both hosts' e2e, the packed example, the VSIX package)
-# runs in `nightly.yml`, and a scheduled
+# invariants, the docs checks, typecheck + formatting and a compile of the
+# extension. Nothing here runs a test suite, launches an app or needs a macOS
+# or Windows runner. Every suite (the kernel shards on Linux and Windows, both
+# hosts' e2e, the packed example, the VSIX package) and the Effect language
+# service's diagnostics run in `nightly.yml`, and a scheduled
 # agent repairs a failing night (`.github/prompts/nightly-fix-prompt.md`). Run
 # `npm test` before opening a pull request: no check here will.
 jobs:
@@ -70,10 +70,11 @@ jobs:
           fi
 
   # The static gate is `npm run gate` (package.json): lint and the
-  # invariants, the docs checks, typecheck + formatting, then the Effect
-  # language service's diagnostics. CI runs the four groups as parallel jobs
-  # (the docs group ungated, see `guidance-refs`), and a local `npm run gate`
-  # reproduces exactly what these jobs enforce.
+  # invariants, the docs checks, typecheck + formatting. CI runs the three
+  # groups as parallel jobs (the docs group ungated, see `guidance-refs`),
+  # and a local `npm run gate` reproduces exactly what these jobs enforce.
+  # The Effect language service's diagnostics (`npm run gate:effect`) run in
+  # `nightly.yml`.
   invariants:
     name: invariants (linux)
     needs: changes
@@ -157,25 +158,6 @@ jobs:
       # its token, retrigger, cancellation, and branch-race complexity.
       - name: Check types and formatting
         run: pnpm run gate:typecheck
-
-  effect-diagnostics:
-    name: effect diagnostics (linux)
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Setup workspace
-        uses: ./.github/actions/setup-workspace
-
-      # The Effect language service over every source project: the editor
-      # plugin's diagnostics, which `tsc` does not report.
-      - name: Check Effect diagnostics
-        run: pnpm run gate:effect
 
   guidance-refs:
     name: guidance references
@@ -264,7 +246,6 @@ jobs:
       - changes
       - invariants
       - typecheck
-      - effect-diagnostics
       - guidance-refs
       - compile
       - docs-check
@@ -287,7 +268,7 @@ jobs:
           if [ -n "$failed" ]; then echo "$failed"; exit 1; fi
           required='changes guidance-refs'
           if [ "$CODE" = true ]; then
-            required="$required invariants typecheck effect-diagnostics compile"
+            required="$required invariants typecheck compile"
           elif [ "$EVENT" = pull_request ]; then
             required="$required docs-check"
           fi

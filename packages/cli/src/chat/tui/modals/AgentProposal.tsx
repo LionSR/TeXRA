@@ -6,8 +6,6 @@ import {
   type AgentProposalRequest,
   modelSelectionLabel,
 } from '@texra-ai/worldline/schemas';
-import { COLOR_ACCENT } from '@cli/tui/ui/colors';
-import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import { formatAgentProposalFileGroup } from '@cli/runtime/approval/approvalSummaries';
 import {
@@ -41,8 +39,8 @@ interface MetadataSegment {
 /**
  * One line of the proposal card's metadata block. Segments (rather than a
  * single bold prefix) let a line carry a bold label and its plain value
- * (`Working directory: paper/`). `tone` maps to the
- * shared color/dim vocabulary; `marginTop` reproduces a blank spacer row
+ * (`Working directory: paper/`). `dim` marks a line as secondary;
+ * `marginTop` reproduces a blank spacer row
  * (not text) above the line, matching the plain-approval branch's file-group
  * Box marginTop.
  *
@@ -53,7 +51,7 @@ interface MetadataSegment {
  */
 interface MetadataLine {
   readonly segments: readonly MetadataSegment[];
-  readonly tone?: 'warning' | 'dim';
+  readonly dim?: boolean;
   readonly marginTop?: boolean;
 }
 
@@ -113,7 +111,7 @@ function agentProposalMetadataLines({
     const { calls } = payload.script;
     return [
       ...defined,
-      { segments: [{ text: SCRIPT_REQUEST_COPY.grant }], tone: 'warning' },
+      { segments: [{ text: SCRIPT_REQUEST_COPY.grant }] },
       {
         segments: [
           {
@@ -129,17 +127,17 @@ function agentProposalMetadataLines({
         ? [
             {
               segments: [{ text: `${SCRIPT_REQUEST_COPY.callsHeading}:` }],
-              tone: 'dim' as const,
+              dim: true,
             },
             ...calls.map((call) => ({
               segments: [{ text: `  ${scriptRequestCallLine(call)}` }],
-              tone: 'dim' as const,
+              dim: true,
             })),
           ]
         : []),
       {
         segments: [{ text: `${SCRIPT_REQUEST_COPY.code(payload.script)}:` }],
-        tone: 'dim',
+        dim: true,
       },
     ];
   }
@@ -164,7 +162,7 @@ function agentProposalMetadataLines({
   lines.push(...fileGroupLines(fileGroups));
   lines.push({
     segments: [{ text: DELEGATION_APPROVAL_COPY.cliExplanation }],
-    tone: 'dim',
+    dim: true,
   });
   return lines;
 }
@@ -193,10 +191,7 @@ function MetadataLineRow(props: {
 }): React.JSX.Element {
   const { line } = props;
   const text = (
-    <Text
-      color={line.tone === 'warning' ? TONE_PAINT.warning.color : undefined}
-      dimColor={line.tone === 'dim'}
-    >
+    <Text dimColor={line.dim}>
       {line.segments.map((segment, index) =>
         segment.bold ? (
           <Text key={index} bold>
@@ -236,13 +231,12 @@ export function AgentProposal(
   return (
     <ConfirmCard
       availableRows={props.availableRows}
-      color={COLOR_ACCENT}
       title={proposalAsk(props.payload)}
       kind="proposal"
       grant={props.grant}
       onDecide={props.onDecide}
     >
-      {(bodyRows, bodyWidth) => (
+      {(bodyRows, bodyWidth, compact) => (
         <>
           <Box marginTop={METADATA_MARGIN_ROWS} flexDirection="column">
             {metadataLines.map((line, index) => (
@@ -251,8 +245,10 @@ export function AgentProposal(
           </Box>
           <ScrollableModalText
             hiddenNoun={script ? 'code row' : AGENT_PROPOSAL_HIDDEN_NOUN}
+            marginWhenSpacious={!compact}
             rows={bodyRows - metadataLinesRows(metadataLines, bodyWidth)}
             scrollHint={script ? 'scroll code' : 'scroll prompt'}
+            showScrollHints={!compact}
             text={proposalText(props.payload)}
             width={bodyWidth}
           />

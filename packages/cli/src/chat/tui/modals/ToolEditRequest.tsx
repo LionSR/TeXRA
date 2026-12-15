@@ -2,7 +2,6 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Text, useWindowSize } from 'ink';
 
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
-import { COLOR_HINT } from '@cli/tui/ui/colors';
 import { ToneLine } from '@cli/tui/ui/ToneLine';
 import { clampModalWidth } from '@cli/tui/ui/theme';
 
@@ -49,7 +48,6 @@ export function ToolEditRequest(
   return (
     <ConfirmCard
       availableRows={props.availableRows}
-      color={COLOR_HINT}
       title={title}
       kind="toolEdit"
       grant={props.grant}

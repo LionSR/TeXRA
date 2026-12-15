@@ -1,6 +1,5 @@
 import { Text } from 'ink';
 
-import { COLOR_WARNING } from '@cli/tui/ui/colors';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 
 import {
@@ -23,7 +22,6 @@ export function PluginTrustRequest(
   return (
     <ConfirmCard
       availableRows={props.availableRows}
-      color={COLOR_WARNING}
       title={pluginTrustAsk(payload)}
       kind="pluginTrust"
       grant={props.grant}

@@ -40,10 +40,11 @@ const LIGHT_TERMINAL_BACKGROUND = ((): boolean => {
   return background === '7' || background === '15';
 })();
 
-/** Positive/affirmative state: completed tool runs, "agent asks" prompts. */
+/** Positive/affirmative state: completed tool runs. */
 export const COLOR_SUCCESS = LIGHT_TERMINAL_BACKGROUND ? '#007132' : 'green';
 
-/** Caution: retryable failures, bash/edit auto-approval, queued/empty states. */
+/** Caution: every request card's frame, retryable failures, bash/edit
+ *  auto-approval, queued/empty states. */
 export const COLOR_WARNING = LIGHT_TERMINAL_BACKGROUND ? '#7f5400' : 'yellow';
 
 /** Failure/destructive state: errors, non-zero exit codes, the yolo policy. */
@@ -52,12 +53,8 @@ export const COLOR_ERROR = 'red';
 /** Default informational emphasis: form/panel borders, headings, previews. */
 export const COLOR_HINT = LIGHT_TERMINAL_BACKGROUND ? '#006980' : 'cyan';
 
-/** Distinctive one-off highlight: reverse-search mode, agent-proposal review. */
+/** Distinctive one-off highlight: reverse-search mode. */
 export const COLOR_ACCENT = 'magenta';
-
-/** Secondary informational callout, distinct from the default hint (used to
- *  set the plan-review card apart from the edit/bash approval cards). */
-export const COLOR_INFO = 'blue';
 
 /** Neutral chrome with no semantic weight: the idle input box border and
  *  the neutral cancelled/stopped subagent status marker (a user stop is

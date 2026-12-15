@@ -16,6 +16,7 @@ import {
   borderedPanelChromeRows,
 } from '@cli/tui/ui/BorderedPanel';
 import { KeyHints, keyHintSpans, type KeyHint } from '@cli/tui/ui/KeyHints';
+import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import { clampModalWidth, confirmCardContentWidth } from '@cli/tui/ui/theme';
 import { useLiveNowMs } from '@cli/tui/useLiveNowMs';
 import {
@@ -35,9 +36,16 @@ import {
   type ConfirmCardKeyRow,
 } from './ConfirmCardState';
 import { REJECTION_NOTE_PROMPT } from '@ui/copy/requestCards';
+import { runStatusLook } from '@ui/copy/runStatus';
 import { PROMPT_PREFIX_COLUMNS, PromptInput } from '../input/TextInput';
 
 const FEEDBACK_MARGIN_ROWS = 1;
+
+/** Every request card's frame colour, whatever it asks: the tone of the
+ *  status a request puts its run in, "Waiting on you", as the web cards
+ *  wear one frame for every kind. */
+export const REQUEST_CARD_COLOR =
+  TONE_PAINT[runStatusLook('waitingOnUser').tone].color;
 
 /** True while the enclosing card's rejection note owns the keyboard, so a
  *  scrollable body releases ↑/↓. The card is the one owner of this state. */
@@ -58,7 +66,6 @@ export interface RequestCardProps<P> {
 interface ConfirmCardProps extends ConfirmCardHintOptions<ConfirmCardKeyRow> {
   /** Rows granted to the whole card. */
   readonly availableRows: number;
-  readonly color: string;
   readonly title: string;
   /** The card's body, given the rows its title, border, key hints and open
    *  rejection note leave, the columns its border leaves, and whether the
@@ -74,7 +81,6 @@ interface ConfirmCardProps extends ConfirmCardHintOptions<ConfirmCardKeyRow> {
 
 export function ConfirmCard({
   availableRows,
-  color,
   title,
   children,
   onDecide,
@@ -161,13 +167,13 @@ export function ConfirmCard({
         <Box flexDirection="column">
           {stackCompactHints ? (
             <>
-              <Text bold color={color} wrap="truncate-end">
+              <Text bold color={REQUEST_CARD_COLOR} wrap="truncate-end">
                 {pulsedTitle}
               </Text>
               <KeyHints hints={hints} />
             </>
           ) : (
-            <Text bold color={color} wrap="truncate-end">
+            <Text bold color={REQUEST_CARD_COLOR} wrap="truncate-end">
               {pulsedTitle}
               <Text dimColor>{FACT_SEPARATOR}</Text>
               <Text dimColor>{keyHintSpans(hints)}</Text>
@@ -180,7 +186,7 @@ export function ConfirmCard({
       ) : (
         <BorderedPanel
           borderStyle="double"
-          color={color}
+          color={REQUEST_CARD_COLOR}
           title={pulsedTitle}
           footer={<KeyHints hints={hints} />}
         >
