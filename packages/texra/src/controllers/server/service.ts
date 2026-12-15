@@ -16,6 +16,7 @@ import {
   Result,
   Schema,
   Scope,
+  type Semaphore,
   Stream,
   Struct,
   SubscriptionRef,
@@ -31,6 +32,7 @@ import {
 import {
   RUN_RECORDS,
   type RunId,
+  descendantRuns,
   toErrorMessage,
   Rejected,
 } from '@texra-ai/worldline/schemas';
@@ -59,6 +61,13 @@ export interface ServiceLoad {
   readonly working: number;
 }
 
+/** A start publishes the run before returning its id. Serialize the
+ * acceptance of commands with that publication, never the task itself. */
+export interface ServiceProject {
+  readonly session: LocalSession;
+  readonly commands: Semaphore.Semaphore;
+}
+
 /** The projects the service serves: one session per folder, opened on
  *  demand and released once nothing has held it for a while (`serve`
  *  opens them). */
@@ -67,9 +76,16 @@ export interface ServiceProjects {
    *  caller's scope: a leased session is never released. */
   readonly open: (
     workspace: string,
-  ) => Effect.Effect<LocalSession, Error, Scope.Scope>;
+  ) => Effect.Effect<ServiceProject, Error, Scope.Scope>;
   /** The load the projects carry now, as it changes. */
   readonly load: SubscriptionRef.SubscriptionRef<ServiceLoad>;
+}
+
+/** Control lasts only for this client connection and the live conversation. */
+export interface TaskOwner {
+  readonly client: number;
+  readonly project: string;
+  readonly root: RunId;
 }
 
 /** The service's own state, kept by the transport that serves it. */
@@ -77,7 +93,8 @@ export interface ServiceControl {
   readonly socket: string;
   readonly startedAt: number;
   /** Clients connected now. */
-  readonly clients: Effect.Effect<number>;
+  readonly clients: Effect.Effect<ReadonlySet<number>>;
+  readonly owners: SubscriptionRef.SubscriptionRef<readonly TaskOwner[]>;
   /** The service is leaving (a drain or a stop): no new task starts. */
   readonly draining: Effect.Effect<boolean>;
   /** Hold a task's start for the caller's scope, which a drain
@@ -189,10 +206,44 @@ export const serviceHandlers = (
         read: (session: LocalSession) => Effect.Effect<A, Error>,
       ): Effect.Effect<A, TaskFailed> =>
         Effect.scoped(
-          projects
-            .open(workspace)
-            .pipe(Effect.flatMap(read), Effect.mapError(failed)),
+          projects.open(workspace).pipe(
+            Effect.flatMap(({ session }) => read(session)),
+            Effect.mapError(failed),
+          ),
         );
+      const rootOf = (held: LocalSession, id: RunId) =>
+        held.view.current().runs.get(id)?.ancestors[0]?.id ?? id;
+      const elsewhere = (held: LocalSession, client: number, id: RunId) => {
+        const root = rootOf(held, id);
+        return (
+          held.held(root) !== undefined &&
+          SubscriptionRef.getUnsafe(control.owners).some(
+            (owner) =>
+              owner.project === held.roots.storage &&
+              owner.root === root &&
+              owner.client !== client,
+          )
+        );
+      };
+      const claim = (held: LocalSession, client: number, id: RunId) =>
+        Effect.gen(function* () {
+          const root = rootOf(held, id);
+          const project = held.roots.storage;
+          const connected = yield* control.clients;
+          yield* SubscriptionRef.update(control.owners, (owners) => {
+            if (!connected.has(client)) return owners;
+            return [
+              ...owners.filter(
+                (owner) =>
+                  owner.project !== project ||
+                  (owner.root !== root && held.held(owner.root) !== undefined),
+              ),
+              { client, project, root },
+            ];
+          });
+        });
+      const busy =
+        'Another TeXRA window or terminal controls this task. Close it there and try again.';
       // A service task stays open for its windows' follow-ups.
       const startTask = (held: LocalSession, start: StartInput) =>
         held.start({ ...start, interactive: true });
@@ -219,7 +270,7 @@ export const serviceHandlers = (
             pid: process.pid,
             socket: control.socket,
             startedAt: control.startedAt,
-            clients: yield* control.clients,
+            clients: (yield* control.clients).size,
             running: yield* runningTasks(sessions, draining),
             draining,
           } satisfies ServiceInfo;
@@ -228,6 +279,23 @@ export const serviceHandlers = (
         'tasks.list': Effect.fn('tasks.list')(function* ({ all }) {
           return yield* listTasks(all);
         }, Effect.orDie),
+        'task.observed': ({ workspace }, { client }) =>
+          Stream.unwrap(
+            Effect.map(open(workspace), ({ session: held }) =>
+              Stream.zipLatestWith(
+                SubscriptionRef.changes(control.owners),
+                held.view.changes,
+                (owners, view) =>
+                  owners.flatMap((owner) =>
+                    owner.client !== client.id &&
+                    owner.project === held.roots.storage &&
+                    view.runs.get(owner.root)?.holder === 'here'
+                      ? descendantRuns(view, owner.root)
+                      : [],
+                  ),
+              ).pipe(Stream.changes),
+            ),
+          ),
         'task.watch': ({ workspace, subscribe }) =>
           Stream.unwrap(
             Effect.gen(function* () {
@@ -237,7 +305,7 @@ export const serviceHandlers = (
                 SubscriptionRef.update(control.watching, (n) => n + 1),
                 () => SubscriptionRef.update(control.watching, (n) => n - 1),
               );
-              const session = yield* open(workspace);
+              const { session } = yield* open(workspace);
               return frameSubscription(session.view.watch(subscribe));
             }),
           ),
@@ -255,29 +323,58 @@ export const serviceHandlers = (
         'session.deleteRuns': ({ workspace, target }) =>
           session(workspace, (held) => held.deleteRuns(target)),
         ...records,
-        'task.request': ({ workspace, request }) =>
+        'task.request': ({ workspace, request }, { client }) =>
           Effect.scoped(
             projects.open(workspace).pipe(
               Effect.mapError(
                 (error) => new Rejected({ reason: error.message }),
               ),
-              Effect.flatMap((session) => session.request(request)),
+              Effect.flatMap(({ session: held, commands }) => {
+                const id =
+                  request.kind === 'policy.set'
+                    ? request.change.runId
+                    : request.runId;
+                return Effect.gen(function* () {
+                  if (
+                    request.kind !== 'request.preview' &&
+                    elsewhere(held, client.id, id)
+                  )
+                    return yield* new Rejected({ reason: busy });
+                  const result = yield* held.request(request);
+                  if (
+                    request.kind === 'followUp.send' ||
+                    request.kind === 'request.decide'
+                  )
+                    yield* claim(held, client.id, id);
+                  return result;
+                }).pipe(commands.withPermit);
+              }),
               Effect.catchDefect((defect) =>
                 internal(Cause.die(defect)).pipe(Effect.flatMap(Effect.fail)),
               ),
             ),
           ),
-        'task.start': ({ workspace, start }) =>
+        'task.start': ({ workspace, start }, { client }) =>
           Effect.scoped(
             Effect.gen(function* () {
               yield* refuseWhileDraining;
-              return yield* started(startTask(yield* open(workspace), start));
+              const { session: held, commands } = yield* open(workspace);
+              return yield* Effect.gen(function* () {
+                if (
+                  start.continues &&
+                  elsewhere(held, client.id, start.continues)
+                )
+                  return yield* new TaskFailed({ message: busy });
+                const task = yield* started(startTask(held, start));
+                yield* claim(held, client.id, task.runId);
+                return task;
+              }).pipe(commands.withPermit);
             }),
           ),
         'host.attach': ({ workspace, capabilities }) =>
           // The window's stream leases its project's session while it runs.
           Stream.unwrap(
-            Effect.map(open(workspace), (session) =>
+            Effect.map(open(workspace), ({ session }) =>
               hosts.attach(session, capabilities),
             ),
           ),
@@ -329,17 +426,20 @@ export const serviceHandlers = (
         'host.focus': ({ attachment }) => hosts.focus(attachment),
         'host.answer': ({ attachment, message }) =>
           hosts.answer(attachment, message),
-        'task.resume': ({ workspace, runId, apiKeys }) =>
+        'task.resume': ({ workspace, runId, apiKeys }, { client }) =>
           Effect.scoped(
             Effect.gen(function* () {
               yield* refuseWhileDraining;
-              const session = yield* open(workspace);
-              // A run this service is running is answered as it runs: the
-              // client takes up the conversation it belongs to (a chat left
-              // it waiting here), which the session names.
-              return yield* started(
-                session.resume(runId, { interactive: true, apiKeys }),
-              );
+              const { session, commands } = yield* open(workspace);
+              return yield* Effect.gen(function* () {
+                if (elsewhere(session, client.id, runId))
+                  return yield* new TaskFailed({ message: busy });
+                const task = yield* started(
+                  session.resume(runId, { interactive: true, apiKeys }),
+                );
+                yield* claim(session, client.id, task.runId);
+                return task;
+              }).pipe(commands.withPermit);
             }),
           ),
       };

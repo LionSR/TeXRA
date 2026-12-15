@@ -119,6 +119,7 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
   const { columns } = useWindowSize();
   const [level, setLevel] = useState<AttachedTaskLevel>({
     run: undefined,
+    observed: false,
     runs: new Map(),
     requests: [],
   });
@@ -237,6 +238,7 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
   const composing =
     !answering &&
     !ended &&
+    !level.observed &&
     level.run !== undefined &&
     acceptsFollowUp(level.run);
   // The composer takes Esc while it shows; without one, Esc still
@@ -247,7 +249,13 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
 
   const runWord = level.run && runStatus(level.run).word;
   const status = ended ? `detached: ${ended}` : (runWord ?? 'connecting…');
-  const title = joinFacts([task.label, status]);
+  const title = joinFacts([
+    task.label,
+    status,
+    ...(level.observed
+      ? ['View only · open in another window or terminal']
+      : []),
+  ]);
   // While a request is on screen its card owns Esc (reject or skip);
   // detaching waits until it is answered.
   const hints = [

@@ -25,6 +25,7 @@ import {
   type Scope,
   Stream,
   Struct,
+  SubscriptionRef,
 } from 'effect';
 import type { RpcClientError } from 'effect/rpc';
 
@@ -47,7 +48,10 @@ import {
   withLogChannel,
 } from '@texra-ai/worldline/plugins';
 import { activationView, replayTrace } from '@texra-ai/worldline/host';
-import { remoteSessionView } from '@texra/shared/session/webviewSessionLayer';
+import {
+  clientView,
+  remoteSessionView,
+} from '@texra/shared/session/webviewSessionLayer';
 import {
   writeFileIfUnchanged,
   type WriteProjectFile,
@@ -272,7 +276,11 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
   link: ServiceLink,
   workspace: string,
   roots: WorkspaceRoots,
-): Effect.fn.Return<Session, never, Scope.Scope> {
+): Effect.fn.Return<
+  Session & { observed: Stream.Stream<readonly RunId[]> },
+  never,
+  Scope.Scope
+> {
   /** The client, once the link has one; or why it is away for good (a
    *  newer TeXRA's service refused this window, or the service keeps
    *  failing to start), which no wait undoes. */
@@ -342,6 +350,21 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
       );
     });
   const view = yield* remoteSessionView(inputs);
+  const observed = yield* SubscriptionRef.make<readonly RunId[]>([]);
+  yield* link.connections.pipe(
+    Stream.switchMap(({ client, lost }) =>
+      client['task.observed']({ workspace }).pipe(
+        Stream.interruptWhen(lost),
+        Stream.catch((error) =>
+          Stream.fromEffectDrain(
+            logFailure(CHANNEL, 'Unable to follow task control')(error),
+          ),
+        ),
+      ),
+    ),
+    Stream.runForEach((ids) => SubscriptionRef.set(observed, ids)),
+    Effect.forkScoped,
+  );
   const scope = yield* Effect.scope;
   /** The service's answer to how the activation of a task it runs ended
    *  (`Run.result` there), with `at`, its log's position when it answered:
@@ -476,8 +499,16 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
   ) => callService(link, failedCall, call);
   return {
     roots,
+    observed: SubscriptionRef.changes(observed),
     view: {
       ...view,
+      current: () =>
+        clientView(view.current(), SubscriptionRef.getUnsafe(observed)),
+      changes: Stream.zipLatestWith(
+        view.changes,
+        SubscriptionRef.changes(observed),
+        clientView,
+      ),
       watch: inputs,
       read: (runIds) =>
         read((client) => client['session.view']({ workspace, runIds })),
