@@ -9,7 +9,10 @@ import {
   LATEX_BUILD_DIRECTORY,
 } from '@texra/common/files/fileHandlingRules';
 import { removeBestEffort } from '@texra-ai/worldline/node';
-import { listWorkspaceFiles } from '@texra/common/files/workspaceFileListing';
+import {
+  sortedPaths,
+  workspacePaths,
+} from '@texra/common/files/workspaceFileListing';
 
 // Local file imports
 import { CHANNEL } from './constants';
@@ -29,24 +32,19 @@ export const findBuildDirectories = Effect.gen(function* () {
 
   // A `build/` inside a package or environment tree is not this project's
   // LaTeX output, so those trees are not searched.
-  const [{ directories }] = yield* listWorkspaceFiles({
-    root: workspaceRoot,
-    configs: [
-      {
-        include: [],
-        excludeExtensions: [],
-        excludeDirs:
-          FILE_HANDLING_RULES.ignored.bulkOperationDirectories.filter(
-            (dir) => dir !== LATEX_BUILD_DIRECTORY,
-          ),
-        excludeKeywords: [],
-        excludeFiles: [],
-      },
-    ],
-    links: 'skip',
-  });
-  return directories.filter(
-    (dir) => getBasename(dir).toLowerCase() === LATEX_BUILD_DIRECTORY,
+  const excludeDirs =
+    FILE_HANDLING_RULES.ignored.bulkOperationDirectories.filter(
+      (dir) => dir !== LATEX_BUILD_DIRECTORY,
+    );
+  return yield* sortedPaths(
+    workspacePaths(
+      workspaceRoot,
+      { excludeDirs },
+      'skip',
+      (path, type) =>
+        type === 'Directory' &&
+        getBasename(path).toLowerCase() === LATEX_BUILD_DIRECTORY,
+    ),
   );
 });
 

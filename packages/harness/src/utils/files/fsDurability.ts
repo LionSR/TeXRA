@@ -133,18 +133,29 @@ export const writeFileAtomic = Effect.fn('fsDurability.writeFileAtomic')(
   },
 );
 
-const readListedEntry = (
-  fs: FileSystem.FileSystem,
-  path: Path.Path,
-  target: string,
-  { name, type }: FileSystem.DirectoryEntry,
-) =>
-  type === 'Unknown'
-    ? Effect.map(
-        fs.lstat(path.join(target, name)),
-        (info) => [name, info.type] as const,
-      )
-    : Effect.succeed([name, type] as const);
+// Keep the directory order even when the few unknown types finish out of
+// order. Ordinary entries need no effect, probe or fiber of their own.
+const listedEntries = Effect.fnUntraced(function* (target: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const entries = yield* fs.readDirectoryEntries(target);
+  const rows: (readonly [string, FileSystem.File.Type])[] = [];
+  const probes = [];
+  for (const [index, { name, type }] of entries.entries()) {
+    if (type !== 'Unknown') {
+      rows[index] = [name, type];
+      continue;
+    }
+    const file = path.join(target, name);
+    probes.push({
+      file,
+      resolve: Effect.map(fs.lstat(file), (info) => {
+        rows[index] = [name, info.type];
+      }),
+    });
+  }
+  return { rows, probes };
+});
 
 /**
  * The entries of `target` with the type of each, as the listing reports it:
@@ -154,12 +165,9 @@ const readListedEntry = (
  */
 export const readDirectoryTyped = Effect.fn('fsDurability.readDirectoryTyped')(
   function* (target: string) {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const entries = yield* fs.readDirectoryEntries(target);
-    return yield* Effect.forEach(entries, (entry) =>
-      readListedEntry(fs, path, target, entry),
-    );
+    const { rows, probes } = yield* listedEntries(target);
+    for (const probe of probes) yield* probe.resolve;
+    return rows;
   },
 );
 
@@ -180,21 +188,19 @@ export const readDirectoryTyped = Effect.fn('fsDurability.readDirectoryTyped')(
 export const readDirectoryTypedTolerant = Effect.fn(
   'fsDurability.readDirectoryTypedTolerant',
 )(function* (target: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const entries = yield* fs.readDirectoryEntries(target);
-  const rows = yield* Effect.forEach(
-    entries,
-    (entry) =>
-      readListedEntry(fs, path, target, entry).pipe(
-        Effect.catch((error) =>
-          Effect.logWarning(
-            `Skipping ${path.join(target, entry.name)}: its entry type could not be read (${error.reason._tag}).`,
-          ).pipe(withLogChannel(CHANNEL), Effect.as(undefined)),
-        ),
+  const { rows, probes } = yield* listedEntries(target);
+  if (!probes.length) return rows;
+  yield* Effect.forEach(
+    probes,
+    ({ file, resolve }) =>
+      Effect.catch(resolve, (error) =>
+        Effect.logWarning(
+          `Skipping ${file}: its entry type could not be read (${error.reason._tag}).`,
+        ).pipe(withLogChannel(CHANNEL)),
       ),
-    { concurrency: 'unbounded' },
+    { concurrency: 'unbounded', discard: true },
   );
+  // A probe that failed left its position empty.
   return rows.filter(Predicate.isNotUndefined);
 });
 

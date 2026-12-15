@@ -15,7 +15,10 @@ import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { FILE_HANDLING_RULES } from '@texra/common/files/fileHandlingRules';
 import { LATEX_EXTENSIONS } from '@texra/shared/latexFileTypes';
 import type { FileFilterConfig } from '@texra/common/files/fileListingRules';
-import { listWorkspaceFiles } from '@texra/common/files/workspaceFileListing';
+import {
+  sortedPaths,
+  workspaceFiles,
+} from '@texra/common/files/workspaceFileListing';
 
 import { LATEX_COMMANDS_CHANNEL as CHANNEL } from '../latexLogging';
 import { LatexProgress } from '../progress';
@@ -106,12 +109,10 @@ export const indentLatexFilesInDirectory = Effect.fn(
 
   // The formatter rewrites what the walk finds, so links are skipped: it
   // never formats a file outside the directory it was given.
-  return yield* listWorkspaceFiles({
-    root: directory,
-    configs: [TEX_SOURCES],
-    links: 'skip',
-  }).pipe(
-    Effect.flatMap(([{ files }]) =>
+  return yield* sortedPaths(
+    workspaceFiles(directory, TEX_SOURCES, 'skip'),
+  ).pipe(
+    Effect.flatMap((files) =>
       Effect.forEach(files, (file) => formatFile(path.join(directory, file))),
     ),
     Effect.flatMap((outcomes) => {
