@@ -33,7 +33,6 @@ export const HISTORY_TABLES = Object.freeze({
     'cost',
     'input_tokens',
     'output_tokens',
-    'calls_unreadable',
   ] as const),
   run_tree: Object.freeze(['ancestor_id', 'id', 'depth'] as const),
   tool_calls: Object.freeze([
@@ -312,9 +311,6 @@ export function* runWrites(
       cost: run.usage.cost,
       input_tokens: run.usage.inputTokens,
       output_tokens: run.usage.outputTokens,
-      // The SQL column is public. The store skips individual unreadable
-      // rows with a warning and never rejects a whole run on this read.
-      calls_unreadable: null,
     };
     yield { statement: 'run', params };
   }
