@@ -8,7 +8,7 @@
  * Nothing here is a fact of its own: a status is the card's, read with its
  * result (`reusedFrom`, a `Skipped` error, a cut by the run's end) and
  * whether a child exists;
- * a row's agent, model, files and attempt are its input's and its card's;
+ * a row's agent, model and files are its input's and its card's;
  * its answer is its card's typed result (`childAnswer`); its duration and
  * cost are its child's rows.
  */
@@ -224,7 +224,6 @@ function callView(
   const facts = [
     agent ? nameOf(input) : undefined,
     agent ? (child?.modelLabel ?? modelOf(input)) : undefined,
-    row.attempt !== undefined && row.attempt > 1 ? 'retried' : undefined,
     agent
       ? formatScriptCallFiles({
           input: namesOf(input.inputFiles),

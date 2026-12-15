@@ -110,8 +110,8 @@ function closeCardStage(
 }
 
 // A card closes on its own result, or is cut when its run waits or ends. A second
-// start reopens an open card (a re-run attempt) or a cut one (a resume
-// running the call again) and is a no-op on one its own result closed;
+// start restates an open card or reopens a cut one, and is a no-op on one
+// its own result closed;
 // progress after the close and a close without an open are dropped. Under
 // the one publisher those rows cannot arrive out of order, so nothing here
 // compensates for a race; the shape is the card's definition.
@@ -135,13 +135,10 @@ function record(d: TranscriptUpdate, event: TranscriptEvent): void {
         ...(event.card ? { card: event.card } : {}),
         status: TOOL_CALL_STATUS.IN_PROGRESS,
       } satisfies ToolUseLog;
-      const call = {
-        ...(event.section !== undefined ? { section: event.section } : {}),
-        ...(event.attempt !== undefined ? { attempt: event.attempt } : {}),
-      };
-      // A card starting under a stage (a new call, or a resumed call's
-      // retry under the same card) opens it, or reopens it after the run's
-      // end closed it.
+      const call =
+        event.section !== undefined ? { section: event.section } : {};
+      // A card starting under a stage opens it, or reopens it after the
+      // run's end closed it.
       if (event.stageId !== undefined) openCardStage(d, event.stageId);
       const slot = ix.slots.get(event.logId);
       if (slot) {

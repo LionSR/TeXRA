@@ -66,12 +66,7 @@ export const scriptRunCalls = Effect.fn('scriptRun.calls')(function* (
     runId,
     'script',
   );
-  const latest = new Map<string, ToolResultPayload>();
-  for (const payload of results) {
-    const known = latest.get(payload.callId);
-    if (known === undefined || known.attempt <= payload.attempt)
-      latest.set(payload.callId, payload);
-  }
+  const latest = new Map(results.map((payload) => [payload.callId, payload]));
   const script = latest.get(SCRIPT_CALL_ID) ?? null;
   const calls = scriptCalls.flatMap((call): ScriptCallCard[] => {
     if (call.logId === null) return [];

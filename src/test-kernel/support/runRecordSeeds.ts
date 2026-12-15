@@ -74,7 +74,6 @@ export const seedEditedFiles = (
         payload: {
           responseId,
           callId,
-          attempt: 1,
           logId: null,
           result: {
             status: 'executed',

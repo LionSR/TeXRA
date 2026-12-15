@@ -1,6 +1,6 @@
-// What the agent-CLI tools (codex.ts, claudeAgent.ts) share: the tool's
-// whole call over a provider record, the tool cards a streamed turn opens,
-// and the directories a CLI runs in. Host-agnostic, VS Code-free.
+// What the agent-CLI tools (codex.ts, claudeAgent.ts, antigravity.ts) share:
+// the tool's whole call over a provider record, the card of a call, the tool
+// cards a streamed turn opens, and the directories a CLI runs in. Host-agnostic, VS Code-free.
 
 // Standard library imports
 import * as path from 'node:path';
@@ -11,6 +11,7 @@ import { Clock, Effect, Exit, Schema, Scope, type Context } from 'effect';
 // Local imports
 import { isStrictlyWithin } from '@texra-ai/worldline/node';
 import {
+  asToolError,
   ChildRuns,
   noLaterTurn,
   type AgentTrace,
@@ -31,6 +32,7 @@ import {
   truncateWithEllipsis,
   type RunId,
   type TokenUsageStats,
+  type ToolCard,
   type ToolUseLog,
 } from '@texra-ai/worldline/schemas';
 
@@ -93,6 +95,28 @@ export class StreamedToolCards {
     card.update(log);
     this.cards.delete(id);
   }
+}
+
+/**
+ * The card of an agent-CLI call: its prompt, and a badge when it continues
+ * an existing thread.
+ */
+export function agentCliCallCard(
+  title: string,
+  prompt: string,
+  followUp: boolean,
+): ToolCard {
+  return {
+    title,
+    sections: [
+      ...(prompt
+        ? [{ kind: 'text' as const, label: 'Prompt:', text: prompt }]
+        : []),
+      ...(followUp
+        ? [{ kind: 'badges' as const, label: 'Mode:', badges: ['follow-up'] }]
+        : []),
+    ],
+  };
 }
 
 interface AgentWorkspaceOptions {
@@ -163,7 +187,13 @@ interface AgentCliProvider<I, S, R> {
   readonly store: Context.Key<S, ClaimThread>;
   /** The thread the call continues, if any. */
   resumeId(input: I): string | undefined;
-  prepare(input: I): Effect.Effect<AgentCliLaunch, ToolError, R>;
+  /** The launch for `input`. `autoApproved` says whether the run's work is
+   *  auto-approved, which decides how much the launch lets the CLI do
+   *  unasked. */
+  prepare(
+    input: I,
+    autoApproved: boolean,
+  ): Effect.Effect<AgentCliLaunch, ToolError, R>;
 }
 
 /**
@@ -220,11 +250,15 @@ function launchTurn<I extends { readonly prompt: string }, S, R>(
   claim: Scope.Closeable | undefined,
 ): Effect.Effect<ToolResult, ToolError, R | PluginToolServices> {
   return Effect.gen(function* () {
-    const launch = yield* provider.prepare(input);
+    const childRuns = yield* ChildRuns;
+    const autoApproved = yield* childRuns.autoApproved.pipe(
+      Effect.mapError(asToolError),
+    );
+    const launch = yield* provider.prepare(input, autoApproved);
     // An external CLI drives this agent: the CLI is both the agent name and
     // the driving tool, and `identity.tool` is what gates native-only
     // affordances (resume/rerun) off for this cohort.
-    const runId = yield* (yield* ChildRuns)
+    const runId = yield* childRuns
       .launchProcess({
         identity: { kind: 'agent', agent: provider.name, tool: provider.name },
         // Synthetic run metadata: the CLI runs outside the normal run loop,

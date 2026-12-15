@@ -80,9 +80,7 @@ export function nativeToolTestLayer(
   options: Partial<Omit<ToolEnv, 'run' | 'cwd'>> &
     Partial<Pick<ToolContextShape, 'callId' | 'emit'>> & {
       run?: TestCallRun;
-      origin?: Partial<
-        Pick<RunCallShape, 'responseId' | 'attempt' | 'logId' | 'script'>
-      >;
+      origin?: Partial<Pick<RunCallShape, 'responseId' | 'logId' | 'script'>>;
     } = {},
 ) {
   return Layer.unwrap(
@@ -133,7 +131,6 @@ export function nativeToolTestLayer(
       const runCall: RunCallShape = {
         run: toolRun,
         responseId: 'test-response',
-        attempt: 1,
         logId: `log-${callId}`,
         // The run's rows as the store holds them: what a case seeds
         // (`seedEditedFiles`) is what the call reads.
