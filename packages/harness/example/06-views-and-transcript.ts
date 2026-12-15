@@ -18,6 +18,7 @@ import { Effect, Layer } from 'effect';
 import { Sessions } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
 import {
+  runViewOf,
   acceptsFollowUp,
   attentionOf,
   generateRunId,
@@ -76,7 +77,7 @@ const program = Effect.gen(function* () {
   yield* session.drained;
 
   const view = session.view.current();
-  const runView = view.runs.get(run.runId);
+  const runView = runViewOf(view, run.runId);
   if (!runView) throw new Error('Missing RunView after settlement.');
 
   console.log(

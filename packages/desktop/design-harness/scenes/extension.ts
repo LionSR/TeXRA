@@ -2,12 +2,13 @@
 // and a Surface, never hand-built stream fixtures. Screenshots of these are
 // the verification for the extension boards (Real-ExtensionNew, -Session,
 // -Drawer, -Wide, -Tools, -Proposal, -Inline).
-import { Schema } from 'effect';
+import { HashMap, Schema } from 'effect';
 import { html, type TemplateResult } from 'lit';
 
 import { ReasoningEffort as E } from '@texra-ai/llm';
 
 import {
+  runViewOf,
   AgentConfigSchema,
   MESSAGE_TYPES,
   RunIdSchema,
@@ -138,14 +139,15 @@ function surface(view: SessionView, ...actions: SurfaceAction[]): Surface {
 
 /** The view with two run grants on the child: the header's read-only chips. */
 function withChildGrants(view: SessionView): SessionView {
-  const runs = new Map(view.runs);
-  const child = runs.get(CHILD);
-  if (child !== undefined)
-    runs.set(CHILD, {
+  const child = runViewOf(view, CHILD);
+  if (!child) return view;
+  return {
+    ...view,
+    runs: HashMap.set(view.runs, CHILD, {
       ...child,
       grants: { own: { toolEdit: 'on', bash: 'on' }, goal: [] },
-    });
-  return { ...view, runs };
+    }),
+  };
 }
 
 function sidebar(
@@ -633,7 +635,7 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
   // calls inside it opened to their own lines.
   'desktop-conversation-open': () => {
     const view = conversationView();
-    const rows = view.runs.get(TALK)?.transcript.rows ?? [];
+    const rows = runViewOf(view, TALK)?.transcript.rows ?? [];
     const first = (kind: string) => rows.find((row) => row.kind === kind)?.id;
     return desktopColumn(
       view,

@@ -1,6 +1,7 @@
 import { Effect, Result, Stream } from 'effect';
 
 import {
+  runViewOf,
   isInterrupted,
   planOf,
   formatResultCount,
@@ -20,7 +21,7 @@ import {
   sessionMeta,
   setTransientNotice,
 } from '@cli/chat/tui/state/cliState';
-import { currentView, runViewOf } from '@cli/chat/tui/state/sessionView';
+import { currentView } from '@cli/chat/tui/state/sessionView';
 import { terminalCapabilities } from '@cli/chat/tui/state/terminalCapabilities';
 import {
   appendLocalErrorTranscript,
@@ -225,7 +226,7 @@ const forkCliTask: (context: SlashCommandContext) => SlashCommandEffect =
     }
     const ended = yield* context.runSession.view.changes.pipe(
       Stream.takeUntil((view) => {
-        const run = view.runs.get(runId);
+        const run = runViewOf(view, runId);
         return run === undefined || run.holder !== 'here';
       }),
       Stream.runDrain,

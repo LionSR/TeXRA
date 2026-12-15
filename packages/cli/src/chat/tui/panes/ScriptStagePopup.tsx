@@ -7,7 +7,12 @@
 // call's agent, which the script sees as `Skipped`.
 
 // Third-party imports
-import { formatResultCount, joinFacts } from '@texra-ai/worldline/schemas';
+import { HashMap } from 'effect';
+import {
+  runViewOf,
+  formatResultCount,
+  joinFacts,
+} from '@texra-ai/worldline/schemas';
 import { Box, Text, useInput, useWindowSize } from 'ink';
 import { clampListIndex } from '@ui/wa/listInteraction';
 
@@ -46,7 +51,7 @@ import type { IconName } from '@ui/wa/iconNames';
 
 // Local imports - TUI state
 import { type ScriptPopupView } from '../state/cliState';
-import { runViewOf, sessionView } from '../state/sessionView';
+import { sessionView } from '../state/sessionView';
 import { useSignal } from '../state/useSignal';
 import { RowSegment } from './SubagentList';
 import type { RuntimeCommand, RunId } from '@texra-ai/worldline/schemas';
@@ -245,7 +250,7 @@ export function ScriptStagePopup({
     const entry = byKey.get(selectedValue);
     if (entry?.kind !== 'call') return;
     const open = entry.call.askingRunId ?? entry.call.childRunId;
-    if (open !== undefined && session.runs.has(open)) onFocusRun(open);
+    if (open !== undefined && HashMap.has(session.runs, open)) onFocusRun(open);
   };
 
   return (

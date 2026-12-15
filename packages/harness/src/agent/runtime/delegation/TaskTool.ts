@@ -11,6 +11,7 @@
  */
 
 // Third-party imports
+import { runViewOf } from '@shared/session/sessionView';
 import { Effect, Schema } from 'effect';
 
 // Local imports
@@ -94,8 +95,10 @@ const taskCall = Effect.fn('TaskTool.taskCall')(function* (
     );
   // A root launched to run once ends with its process, and a task started
   // under it, by the root or by a run it started, would be cut off there.
-  const { runs } = (yield* SessionViewAccess).current();
-  const root = runs.get(runs.get(run.runId)?.ancestors[0]?.id ?? run.runId);
+  const view = (yield* SessionViewAccess).current();
+  const current = runViewOf(view, run.runId);
+  const ancestor = current?.ancestors[0];
+  const root = ancestor ? runViewOf(view, ancestor.id) : current;
   if (root?.takesFollowUps === false)
     return errorResult(
       'This conversation ends when its first run answers, and a task started in it would be cut off then. Use `subagent`, whose call waits for its child here.',

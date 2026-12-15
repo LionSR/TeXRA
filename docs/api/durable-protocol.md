@@ -9,7 +9,7 @@ A run's state in [`@texra-ai/worldline`](./harness/) is the reduction of the app
 Attach a [`SessionHost`](./harness/#sessionhost) with [`session.attach({ approve })`](./harness/#session) to answer pending requests (`bash`, `toolEdit`, `pluginTrust`, `proposal`, `planApproval`, `userQuestion`: a closed set; a plugin opens none of its own), and call [`session.resume(runId)`](./harness/#session) to continue an interrupted run (see [`04-approvals-and-requests.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/04-approvals-and-requests.ts) and [`05-durable-resume-and-fork.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/05-durable-resume-and-fork.ts)):
 
 ```ts
-import { Effect } from 'effect';
+import { Effect, HashMap } from 'effect';
 import { Sessions } from '@texra-ai/worldline';
 import {
   isInterrupted,
@@ -34,7 +34,7 @@ const resumeInterruptedRuns = Effect.gen(function* () {
   });
 
   const view = session.view.current();
-  for (const runView of view.runs.values()) {
+  for (const runView of HashMap.values(view.runs)) {
     if (isInterrupted(runView)) {
       const resumed = yield* session.resume(runView.id);
       const end = yield* resumed.result;

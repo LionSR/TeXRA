@@ -19,12 +19,12 @@
  * decided by {@link operationPermission}, so they present.
  */
 
-import { Context, Effect, Option, Scope } from 'effect';
+import { Context, Effect, HashMap, Option, Scope } from 'effect';
 import { withLogChannel } from '@logger/effectLog';
 import { SessionRoots } from '@platform/rootedFs';
 import { Approvals, SessionViewAccess } from '@shared/session/runHistory';
 
-import { resolveBypass, withUnborn } from '@shared/approvalBypassKind';
+import { ancestry, resolveBypass } from '@shared/approvalBypassKind';
 import type { ApprovalPolicy } from '@shared/approvalPolicy';
 import {
   grantAnswering,
@@ -281,11 +281,12 @@ export const liveToolGates = Effect.fn('liveToolGates')(function* ({
   const owners = yield* policyOwners;
   const view = (yield* SessionViewAccess).current();
   const start = entry.opening.kind === 'register' ? entry.start : null;
-  const parent = start?.parent?.id ?? null;
-  const source =
-    start === null ? view : withUnborn(view, runId, parent, start.grants);
-  const policy = runPolicy(owners.approvals.policy(), source, runId);
-  const bypassed = resolveBypass(source, runId, 'superYolo') !== null;
+  const line =
+    start !== null && !HashMap.has(view.runs, runId)
+      ? [start.grants, ...ancestry(view, start.parent?.id)]
+      : [...ancestry(view, runId)];
+  const policy = runPolicy(owners.approvals.policy(), line);
+  const bypassed = resolveBypass(line, 'superYolo') !== null;
   return {
     approvalPromptsUnavailable:
       typeof decideExecutable(owners, runId, policy, bypassed) === 'object',

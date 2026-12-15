@@ -59,6 +59,8 @@ export {
   childRuns,
   rollupOf,
   sessionActivity,
+  heldRuns,
+  runViewOf,
   SessionViewSchema,
   type RunSetup,
   AgentRunListingEntrySchema,

@@ -13,7 +13,11 @@ import { Array as Arr, Cause, Effect } from 'effect';
 
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { transcriptText } from '@texra-ai/worldline/transcript';
-import { toErrorMessage, type RequestError } from '@texra-ai/worldline/schemas';
+import {
+  runViewOf,
+  toErrorMessage,
+  type RequestError,
+} from '@texra-ai/worldline/schemas';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 import { requestErrorText } from '@ui/copy/requestErrors';
 import {
@@ -23,9 +27,9 @@ import {
   selectedRunId,
   rootRunId,
   chatField,
-  sessionRunIds,
+  sessionRuns,
 } from './cliState';
-import { currentView, runViewOf } from './sessionView';
+import { currentView } from './sessionView';
 import type { RunView, RunId } from '@texra-ai/worldline/schemas';
 
 /**
@@ -37,7 +41,7 @@ import type { RunView, RunId } from '@texra-ai/worldline/schemas';
  */
 export const paintedRunIds = computed((): readonly RunId[] => {
   const reader = foregroundReader.get()?.runId;
-  return [...sessionRunIds.get(), ...(reader ? [reader] : [])];
+  return [...sessionRuns.get().keys(), ...(reader ? [reader] : [])];
 });
 
 export interface LocalNotice {

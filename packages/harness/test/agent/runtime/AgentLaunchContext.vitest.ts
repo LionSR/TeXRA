@@ -1,3 +1,4 @@
+import { runViewOf } from '@shared/session/sessionView';
 import { layer } from '@effect/vitest';
 import { Effect, Schema, Context } from 'effect';
 import { expect } from 'vitest';
@@ -80,7 +81,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               toolEdit: true,
               superYolo: false,
             });
-            expect(view.runs.get(EXECUTION_ID)?.grants).toEqual({
+            expect(runViewOf(view, EXECUTION_ID)?.grants).toEqual({
               own: { toolEdit: 'on' },
               goal: [],
             });

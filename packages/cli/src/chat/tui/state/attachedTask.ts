@@ -78,7 +78,7 @@ export function followAttachedTask(
       ),
       ([{ run, view }, ids]) =>
         Effect.sync(() => {
-          const tree = new Set<string>(descendantRuns(view, task.runId));
+          const tree = descendantRuns(view, task.runId);
           onLevel({
             run,
             runs: view.runs,

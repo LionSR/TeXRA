@@ -19,7 +19,7 @@
 
 // Third-party imports
 import { dispatchedChildren } from '@texra-ai/worldline/transcript';
-import { getBasename } from '@texra-ai/worldline/schemas';
+import { runViewOf, getBasename } from '@texra-ai/worldline/schemas';
 import { String as Str } from 'effect';
 import { html, LitElement, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -120,17 +120,17 @@ export class ProgressApp extends LitElement {
     const { view, surface, host } = this;
     if (!view || !surface || !host) return nothing;
     const selected = shownRun(surface);
-    const run = selected === null ? null : (view.runs.get(selected) ?? null);
+    const run = selected === null ? null : (runViewOf(view, selected) ?? null);
     const docked = this.placement === 'editor';
     const desktop = this.placement === 'embedded';
     // Keep the list available when a script is opened from its parent's activity.
     const ancestor =
       desktop && run?.identity.kind === 'script'
         ? run.ancestors.findLast(
-            ({ id }) => view.runs.get(id)?.identity.kind === 'agent',
+            ({ id }) => runViewOf(view, id)?.identity.kind === 'agent',
           )
         : undefined;
-    const owner = ancestor ? view.runs.get(ancestor.id) : run;
+    const owner = ancestor ? runViewOf(view, ancestor.id) : run;
     const children = owner ? dispatchedChildren(owner, view) : [];
     const activity =
       owner && children.length > 0

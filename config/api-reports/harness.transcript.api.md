@@ -13,7 +13,7 @@ Exports: 70
 - `CompactionActivityStatus` — `type CompactionActivityStatus = 'running' | CompactionActivityOutcome | 'interrupted'; ≡ CompactionActivityStatus`
 - `compareByNewestCreationTime` — `function compareByNewestCreationTime: (a: { readonly createdAt: number; readonly id: string; }, b: { readonly createdAt: number; readonly id: string; }) => number`
 - `ContextManagementRow` — `interface ContextManagementRow extends TranscriptRowBase { readonly kind: 'contextManagement'; readonly label: string; readonly items: readonly StatItem[]; }`
-- `dispatchedChildren` — `function dispatchedChildren: <Run extends RunView>(run: Run, view: { readonly runs: ReadonlyMap<RunId, Run>; }) => Run[]`
+- `dispatchedChildren` — `function dispatchedChildren: <Run extends RunView>(run: Run, view: { readonly runs: HashMap<RunId, Run>; }) => Run[]`
 - `ElidedText` — `interface ElidedText { readonly head: readonly string[]; readonly tail: readonly string[]; readonly hiddenLines: number; }`
 - `elideText` — `function elideText: (text: TranscriptText, budget: TextBudget) => ElidedText`
 - `ErrorDetailKey` — `type ErrorDetailKey = (typeof ERROR_DETAIL_KEYS)[number]; ≡ "message" | "operation" | "provider" | "requestId" | "statusCode" | "statusText"`

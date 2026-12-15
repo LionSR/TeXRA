@@ -1,3 +1,4 @@
+import { HashMap } from 'effect';
 import '@awesome.me/webawesome/dist/components/tag/tag.js';
 import {
   html,
@@ -10,7 +11,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
 
-import { runBypasses } from '@texra-ai/worldline/schemas';
+import { runViewOf, runBypasses } from '@texra-ai/worldline/schemas';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { CopyButtonController } from '@ui/litControllers/CopyButtonController';
@@ -229,7 +230,7 @@ export class RunHeader extends TexraElement {
   private renderForkedFrom(run: RunView): TemplateResult | typeof nothing {
     const source = run.forkedFrom;
     if (source === null) return nothing;
-    const from = this.view.runs.get(source.id);
+    const from = runViewOf(this.view, source.id);
     const label = TASK_ACTIONS.forkedFromRun(from);
     return html`<button
       type="button"
@@ -318,7 +319,7 @@ export class RunHeader extends TexraElement {
       run.actions.includes(action.action),
     );
     const { copied } = this.copyDiagnostics;
-    const forks = [...this.view.runs.values()].filter(
+    const forks = [...HashMap.values(this.view.runs)].filter(
       (candidate) => candidate.forkedFrom?.id === run.id,
     );
     const items: ActionMenuItem[] = [

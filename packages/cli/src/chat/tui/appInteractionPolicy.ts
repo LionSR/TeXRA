@@ -1,10 +1,11 @@
 /** Pure foreground-surface and keyboard interaction policy for the root TUI. */
 
 import { isUnhandledControlInput } from '@cli/tui/inputKeys';
-import type {
-  RequestKind,
-  RunId,
-  SessionView,
+import {
+  runViewOf,
+  type RequestKind,
+  type RunId,
+  type SessionView,
 } from '@texra-ai/worldline/schemas';
 // Local imports - shared schemas and utilities
 import type { Key } from 'ink';
@@ -92,7 +93,7 @@ export function approvalVisibleForSelection({
   if (!pending) return false;
   const { runId } = pending;
   if (runId === selectedRunId) return true;
-  const asking = view.runs.get(runId);
+  const asking = runViewOf(view, runId);
   return (
     asking?.ancestors.some((ancestor) => ancestor.id === selectedRunId) ?? false
   );

@@ -6,7 +6,7 @@
  * `superYolo` here is the delegated-work scoped bypass, not an approval
  * policy value.
  */
-import { Schema } from 'effect';
+import { HashMap, Option, Schema } from 'effect';
 
 import type { RunId } from './schemas/identifiers';
 
@@ -62,33 +62,21 @@ export const ApprovalGrantsSchema = Schema.Struct({
 /** A run's own approval grants ({@link ApprovalGrantsSchema}). */
 export type ApprovalGrants = typeof ApprovalGrantsSchema.Type;
 
-/** `source` holding a run it has not applied yet with the parent edge and
- *  grants its `run.start` names: what the run is born with, read before
- *  that row commits. A run `source` holds is read as it holds it. */
-export function withUnborn(
-  source: ApprovalGrantSource,
-  runId: RunId,
-  parentId: RunId | null,
-  grants: ApprovalGrants,
-): ApprovalGrantSource {
-  if (source.runs.has(runId)) return source;
-  return { runs: new Map(source.runs).set(runId, { parentId, grants }) };
-}
-
-/** The grants of a run and each ancestor while its edges stand, the run
- *  first; a cycle in the edges ends the walk. */
+/** One lookup per run, nearest first. Stop at a missing parent or a
+ *  cycle. A reader deciding several kinds can keep the resulting line. */
 export function* ancestry(
   source: ApprovalGrantSource,
-  runId: RunId,
-): Generator<ApprovalGrants | undefined> {
-  const seen = new Set();
-  for (
-    let current: RunId | null | undefined = runId;
-    current !== null && current !== undefined && !seen.has(current);
-    current = source.runs.get(current)?.parentId
-  ) {
-    seen.add(current);
-    yield source.runs.get(current)?.grants;
+  runId: RunId | undefined,
+): Generator<ApprovalGrants> {
+  const seen = new Set<RunId>();
+  let id: RunId | null | undefined = runId;
+  while (id != null && !seen.has(id)) {
+    const run: HashMap.HashMap.Value<typeof source.runs> | undefined =
+      Option.getOrUndefined(HashMap.get(source.runs, id));
+    if (!run) return;
+    seen.add(id);
+    yield run.grants;
+    id = run.parentId;
   }
 }
 
@@ -98,12 +86,14 @@ export const NO_APPROVAL_GRANTS: ApprovalGrants = Object.freeze({
   goal: Object.freeze([]),
 });
 
-/** The rows a bypass is read from: each run's parent edge and its own
- *  grants, as the session view folds them. */
+/** A run and the parent edge along which it inherits approval grants. */
 export interface ApprovalGrantSource {
-  readonly runs: ReadonlyMap<
+  readonly runs: HashMap.HashMap<
     RunId,
-    { readonly parentId: RunId | null; readonly grants: ApprovalGrants }
+    {
+      readonly parentId: RunId | null;
+      readonly grants: ApprovalGrants;
+    }
   >;
 }
 
@@ -118,14 +108,13 @@ export type ApprovalBypasser = 'goal' | 'human';
  * grants, for enforcement and every surface.
  */
 export function resolveBypass(
-  source: ApprovalGrantSource,
-  runId: RunId,
+  line: Iterable<ApprovalGrants>,
   kind: ApprovalBypassKind,
 ): ApprovalBypasser | null {
   let goals = true;
-  for (const grants of ancestry(source, runId)) {
-    if (goals && grants?.goal.includes(kind)) return 'goal';
-    const own = grants?.own[kind];
+  for (const grants of line) {
+    if (goals && grants.goal.includes(kind)) return 'goal';
+    const own = grants.own[kind];
     if (own === 'parent') goals = false;
     else if (own !== undefined) return own === 'on' ? 'human' : null;
   }
@@ -137,34 +126,10 @@ export function runBypasses(
   source: ApprovalGrantSource,
   runId: RunId,
 ): Readonly<Record<ApprovalBypassKind, boolean>> {
+  const line = [...ancestry(source, runId)];
   return {
-    bash: resolveBypass(source, runId, 'bash') !== null,
-    toolEdit: resolveBypass(source, runId, 'toolEdit') !== null,
-    superYolo: resolveBypass(source, runId, 'superYolo') !== null,
+    bash: resolveBypass(line, 'bash') !== null,
+    toolEdit: resolveBypass(line, 'toolEdit') !== null,
+    superYolo: resolveBypass(line, 'superYolo') !== null,
   };
-}
-
-/** The grant source over runs' rows: each run's parent edge and its grants,
- *  none for a run whose rows carry none. */
-export function grantSource(
-  rows: ReadonlyMap<
-    RunId,
-    {
-      readonly start: {
-        readonly parent: { readonly id: RunId } | null;
-      } | null;
-      readonly grants: ApprovalGrants | null;
-    }
-  >,
-): ApprovalGrantSource {
-  const runs = new Map<
-    RunId,
-    { parentId: RunId | null; grants: ApprovalGrants }
-  >();
-  for (const [id, own] of rows)
-    runs.set(id, {
-      parentId: own.start?.parent?.id ?? null,
-      grants: own.grants ?? NO_APPROVAL_GRANTS,
-    });
-  return { runs };
 }

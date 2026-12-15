@@ -13,6 +13,7 @@ import { computed, signal } from '@lit-labs/signals';
 import { Cause, Effect, absurd } from 'effect';
 
 import {
+  runViewOf,
   attentionOf,
   offeredGrant,
   type ApprovalBypassKind,
@@ -26,7 +27,7 @@ import {
 } from '@texra/shared/session/surfaceDecision';
 import type { ToolEditPreviewRead } from '@texra/controllers/approval/ToolEditApprovalController';
 
-import { chatField, fieldOf, sessionRunIds } from './cliState';
+import { chatField, fieldOf, sessionRuns } from './cliState';
 import { sessionView } from './sessionView';
 import {
   appendLocalErrorTranscript,
@@ -130,7 +131,7 @@ function leads(request: { readonly runId: RunId }): boolean {
  * all read this one list.
  */
 export const attentionRequests = computed((): readonly PendingRequest[] => {
-  const included = sessionRunIds.get();
+  const included = sessionRuns.get();
   const view = sessionView().get();
   // This surface renders only what this window can answer (`attentionOf`, the rule every host reads):
   // not a stopped run's leftover (its modal would trap the keys `/resume`
@@ -181,7 +182,7 @@ export const currentApproval = computed<PendingApproval | undefined>(() => {
     runId: request.runId,
     requestId: request.requestId,
     payload,
-    grant: offeredGrant(request, sessionView().get().runs.get(request.runId)),
+    grant: offeredGrant(request, runViewOf(sessionView().get(), request.runId)),
     decide: (surface, decision) => decideRequest(surface, request, decision),
   };
 });

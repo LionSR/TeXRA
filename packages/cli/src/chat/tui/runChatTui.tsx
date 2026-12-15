@@ -19,6 +19,7 @@ import { render, type Instance as InkInstance } from 'ink';
 
 import { appSignalStream } from '@texra-ai/worldline/host';
 import {
+  runViewOf,
   APPROVAL_POLICY_SETTING,
   type RuntimeCommand,
   type RunId,
@@ -81,12 +82,7 @@ import {
   sessionMeta as sessionMetaSignal,
   setTransientNotice,
 } from './state/cliState';
-import {
-  bindSessionView,
-  currentView,
-  sessionView,
-  runViewOf,
-} from './state/sessionView';
+import { bindSessionView, currentView, sessionView } from './state/sessionView';
 import { discoverTerminalCapabilities } from './state/terminalCapabilities';
 import {
   appendLocalNotice,

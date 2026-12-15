@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import type { KeyPlanRoute } from '@texra-ai/llm';
 import {
+  runViewOf,
   isEmptyUsage,
   joinFacts,
   toErrorMessage,
@@ -29,7 +30,6 @@ import {
 import {
   killableRunId,
   resumableRunId,
-  runViewOf,
   sessionView,
 } from '../state/sessionView';
 import { canStopRootRun as canStopRootRunSignal } from '../state/sessionRunState';

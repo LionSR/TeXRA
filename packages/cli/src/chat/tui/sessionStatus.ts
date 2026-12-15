@@ -1,5 +1,6 @@
 import type { BillingRoute } from '@texra-ai/llm';
 import {
+  runViewOf,
   truncateSummary,
   isEmptyUsage,
   runBypasses,
@@ -66,7 +67,7 @@ export function taskCostStatus(
   run: RunView | undefined,
 ): CliSessionCostStatus | undefined {
   if (run === undefined) return undefined;
-  const root = view.runs.get(run.ancestors[0]?.id ?? run.id);
+  const root = runViewOf(view, run.ancestors[0]?.id ?? run.id);
   if (root === undefined || isEmptyUsage(root.treeUsage)) return undefined;
   return {
     total: root.treeUsage,

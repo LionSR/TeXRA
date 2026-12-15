@@ -4,6 +4,7 @@
  * events. Reading the same batch again must not duplicate them.
  */
 // Third-party imports
+import { runViewOf } from '@shared/session/sessionView';
 import { it } from '@effect/vitest';
 import { Effect, Stream } from 'effect';
 import { expect } from 'vitest';
@@ -93,9 +94,8 @@ it.effect('reads every event of a shared sequence once', () =>
     ]);
     updater.apply(live);
     const view = updater.apply(live);
-    expect(view.runs.get(runId)?.transcript.rows.map((row) => row.id)).toEqual([
-      'first',
-      'second',
-    ]);
+    expect(
+      runViewOf(view, runId)?.transcript.rows.map((row) => row.id),
+    ).toEqual(['first', 'second']);
   }),
 );

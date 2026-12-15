@@ -79,13 +79,6 @@ export function currentView(): SessionView {
   return sessionView().get();
 }
 
-export function runViewOf(
-  view: SessionView,
-  runId: RunId | undefined,
-): RunView | undefined {
-  return runId === undefined ? undefined : view.runs.get(runId);
-}
-
 /** The child run a kill targets, while its `actions` offers a stop. */
 export function killableRunId(run: RunView | undefined): RunId | undefined {
   return run && run.parentId !== null && run.actions.includes('stop')

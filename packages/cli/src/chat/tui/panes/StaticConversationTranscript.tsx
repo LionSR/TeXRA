@@ -20,7 +20,7 @@ import {
   sessionMeta as sessionMetaSignal,
   type SessionMeta,
 } from '../state/cliState';
-import { sessionView, runLabelOf, runViewOf } from '../state/sessionView';
+import { sessionView, runLabelOf } from '../state/sessionView';
 import {
   conversationRows,
   notices as noticesSignal,
@@ -38,7 +38,11 @@ import {
 } from './staticTranscriptRing';
 import { TranscriptEntry } from './TranscriptEntry';
 import { transcriptColumns } from './transcriptEntryLayout';
-import type { SessionView, RunId } from '@texra-ai/worldline/schemas';
+import {
+  runViewOf,
+  type SessionView,
+  type RunId,
+} from '@texra-ai/worldline/schemas';
 import {
   isWorking,
   joinFacts,

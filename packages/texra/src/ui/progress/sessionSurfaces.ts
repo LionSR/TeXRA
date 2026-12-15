@@ -10,7 +10,7 @@
  * runtime this hands out.
  */
 import { computed, signal, type Signal } from '@lit-labs/signals';
-import { Effect, Result } from 'effect';
+import { Effect, HashMap, Result } from 'effect';
 
 import { clientView } from '@texra/shared/session/webviewSessionLayer';
 import type { BridgeError } from '@texra/shared/session/bridgeErrors';
@@ -49,11 +49,12 @@ import {
   installWebviewTransport,
   type WebviewTransport,
 } from './sessionTransport';
-import type {
-  OutcomeSchema,
-  SessionView,
-  RuntimeCommand,
-  RunId,
+import {
+  runViewOf,
+  type OutcomeSchema,
+  type SessionView,
+  type RuntimeCommand,
+  type RunId,
 } from '@texra-ai/worldline/schemas';
 
 type Outcome = typeof OutcomeSchema.Type;
@@ -201,7 +202,7 @@ export function createSessionSurfaces(options: {
   function setDraftText(entry: Held, origin: RunId | null, text: string): void {
     if (origin !== null) {
       // A completed operation cannot recreate a deleted conversation.
-      if (!entry.view$.get().runs.has(origin)) return;
+      if (!HashMap.has(entry.view$.get().runs, origin)) return;
       act(entry, { kind: 'draft', runId: origin, patch: { text } });
       return;
     }
@@ -489,7 +490,7 @@ export function createSessionSurfaces(options: {
     const view = entry.view$.get();
     const runId = shownRun(surface);
     if (runId !== null) {
-      const run = view.runs.get(runId);
+      const run = runViewOf(view, runId);
       const { draft } = runSurface(surface, runId);
       // The same decision the composer's Send takes, from the same view
       // fields: a run that ended or that another process owns takes no

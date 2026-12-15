@@ -10,6 +10,8 @@ import {
   isEmptyUsage,
   formatCount,
   sessionActivity,
+  heldRuns,
+  runViewOf,
   sumUsageStats,
   type RunId,
   type SessionTitleState,
@@ -38,13 +40,12 @@ interface TaskStatus {
 
 function taskStatus(view: SessionView): TaskStatus {
   const liveRoots = new Set<RunId>();
-  for (const run of view.runs.values()) {
-    if (run.holder === 'here') liveRoots.add(run.ancestors[0]?.id ?? run.id);
-  }
+  for (const run of heldRuns(view))
+    liveRoots.add(run.ancestors[0]?.id ?? run.id);
   const usage: TokenUsageStats[] = [];
-  for (const run of view.runs.values()) {
-    if (run.parentId === null && liveRoots.has(run.id))
-      usage.push(run.treeUsage);
+  for (const id of liveRoots) {
+    const root = runViewOf(view, id);
+    if (root?.parentId === null) usage.push(root.treeUsage);
   }
   return {
     activity: sessionActivity(view),

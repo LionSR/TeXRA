@@ -84,6 +84,8 @@ import type {
   SubscriptionAuthProvider,
 } from '@texra-ai/worldline/schemas';
 import {
+  heldRuns,
+  runViewOf,
   formatResultCount,
   Cancelled,
   Rejected,
@@ -369,13 +371,12 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   // while the first is resolving credentials or already running.
   const setupLane = yield* Semaphore.make(1);
   const runSetup = Effect.gen(function* () {
-    const live = [...session.view.current().runs.values()].find(
-      (run) =>
-        run.holder === 'here' &&
-        run.identity.kind === 'agent' &&
-        run.identity.agent === SETUP_AGENT_NAME,
-    );
-    if (live) {
+    for (const live of heldRuns(session.view.current())) {
+      if (
+        live.identity.kind !== 'agent' ||
+        live.identity.agent !== SETUP_AGENT_NAME
+      )
+        continue;
       yield* host.runs.showRunView();
       bridge.surfaceAction({ kind: 'select', runId: live.id });
       return;
@@ -611,7 +612,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           yield* toolEditApprovals.handleAction(request);
           return done;
         case 'exportTranscript':
-          if (!session.view.current().runs.has(request.runId))
+          if (!runViewOf(session.view.current(), request.runId))
             return yield* new Unavailable({
               runId: request.runId,
               reason: 'The run is no longer open.',

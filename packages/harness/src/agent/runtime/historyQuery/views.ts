@@ -8,6 +8,7 @@
  */
 
 // Local imports
+import { Option, HashMap } from 'effect';
 import { runIdentityName, type CommitOrdinal } from '@shared/schemas';
 import { runStatusWord, type SessionView } from '@shared/session/sessionView';
 import { headExcerpt } from '@utils/text/appendTail';
@@ -280,11 +281,11 @@ export function* runWrites(
   store: HistoryProjection,
   previousPosition: number,
 ): Generator<HistoryWrite> {
-  for (const id of store.runs?.keys() ?? []) {
-    if (runs.has(id)) continue;
+  for (const id of store.runs ? HashMap.keys(store.runs) : []) {
+    if (HashMap.has(runs, id)) continue;
     yield { statement: 'removeRun', params: { run_id: id } };
   }
-  for (const run of runs.values()) {
+  for (const run of HashMap.values(runs)) {
     const parentPosition =
       run.parentId === null || run.launch?.card == null
         ? null
@@ -292,7 +293,8 @@ export function* runWrites(
     // Even an unchanged view may now name a call issued since the previous
     // query.
     if (
-      store.runs?.get(run.id) === run &&
+      store.runs &&
+      Option.getOrUndefined(HashMap.get(store.runs, run.id)) === run &&
       (parentPosition ?? 0) <= previousPosition
     )
       continue;

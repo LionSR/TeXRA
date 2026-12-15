@@ -206,14 +206,16 @@ type ApprovalGrants = typeof ApprovalGrantsSchema.Type;
 
 ## ApprovalGrantSource
 
-The rows a bypass is read from: each run's parent edge and its own
-grants, as the session view folds them.
+A run and the parent edge along which it inherits approval grants.
 
 ```ts
 interface ApprovalGrantSource {
-  readonly runs: ReadonlyMap<
+  readonly runs: HashMap.HashMap<
     RunId,
-    { readonly parentId: RunId | null; readonly grants: ApprovalGrants }
+    {
+      readonly parentId: RunId | null;
+      readonly grants: ApprovalGrants;
+    }
   >;
 }
 ```
@@ -348,7 +350,7 @@ const CHILD_RUN_CONCURRENCY_BUDGET_SETTING: { readonly description: "Maximum age
 The runs `run` launched and the view holds under it, in launch order.
 
 ```ts
-const childRuns: <Run extends RunView = RunView>(view: { readonly runs: ReadonlyMap<RunId, Run>; }, run: Pick<RunView, "childIds">) => readonly Run[]
+const childRuns: <Run extends RunView = RunView>(view: { readonly runs: HashMap<RunId, Run>; }, run: Pick<RunView, "childIds">) => readonly Run[]
 ```
 
 ## collapseWhitespace
@@ -469,15 +471,14 @@ function decodingDefaultType<S extends Schema.Top>(
 
 ## descendantRuns
 
-`rootRunId` and every run under it, parents first: the topology `childIds`
-(root to leaf) and `ancestors` (leaf to root) already state on every row,
-so a host walks the view's own facts instead of re-deriving them.
+The run and its descendants in breadth-first order, indexed by id.
+An absent root has no descendants in this view.
 
 ```ts
 function descendantRuns(
   view: Pick<SessionView, 'runs'>,
   rootRunId: RunId | undefined,
-): readonly RunId[]
+): ReadonlyMap<RunId, RunView>
 ```
 
 ## DETAIL_SEPARATOR
@@ -1041,6 +1042,15 @@ many it leaves out, `[... N characters elided ...]`.
 function headExcerpt(text: string, maxChars: number): string
 ```
 
+## heldRuns
+
+The runs held by this process whose starts are visible and whose ends
+have yet to arrive.
+
+```ts
+function* heldRuns(view: SessionView): Generator<RunView>
+```
+
 ## HELPER_MODEL_SETTING
 
 No default here: absent means none is configured, and a helper call uses
@@ -1389,10 +1399,7 @@ Whether the run or a run under it needs the user: a request of its own
 waits here, it is interrupted, or a descendant needs the user.
 
 ```ts
-function needsUser(
-  run: RunView,
-  runs: ReadonlyMap<RunId, RunView>,
-): boolean
+const needsUser: (run: RunView) => boolean
 ```
 
 ## NESTED_NOUNS
@@ -1732,15 +1739,17 @@ type ReadonlyDeep<T> = T extends
   | undefined
   | ((...args: never[]) => unknown)
   ? T
-  : T extends ReadonlyMap<infer K, infer V>
-    ? ReadonlyMap<K, ReadonlyDeep<V>>
-    : T extends ReadonlySet<infer V>
-      ? ReadonlySet<ReadonlyDeep<V>>
-      : T extends readonly (infer E)[]
-        ? readonly ReadonlyDeep<E>[]
-        : T extends object
-          ? { readonly [P in keyof T]: ReadonlyDeep<T[P]> }
-          : T;
+  : T extends HashMap.HashMap<infer K, infer V>
+    ? HashMap.HashMap<K, ReadonlyDeep<V>>
+    : T extends ReadonlyMap<infer K, infer V>
+      ? ReadonlyMap<K, ReadonlyDeep<V>>
+      : T extends ReadonlySet<infer V>
+        ? ReadonlySet<ReadonlyDeep<V>>
+        : T extends readonly (infer E)[]
+          ? readonly ReadonlyDeep<E>[]
+          : T extends object
+            ? { readonly [P in keyof T]: ReadonlyDeep<T[P]> }
+            : T;
 ```
 
 ## readTraceFacts
@@ -2161,6 +2170,18 @@ One stream of the {@link SessionView}.
 type RunView = ReadonlyDeep<typeof RunViewSchema.Type>;
 ```
 
+## runViewOf
+
+Look up a run in this view. A selection can be absent or name a run
+removed since the user made it.
+
+```ts
+function runViewOf<Run extends RunView = RunView>(
+  view: { readonly runs: HashMap.HashMap<RunId, Run> } | null | undefined,
+  id: RunId | null | undefined,
+): Run | undefined
+```
+
 ## SAVE_MODEL_IO_SETTING
 
 Save raw model requests and responses (JSON) and final prompts (XML) for debugging.
@@ -2253,7 +2274,7 @@ type SessionView = ReadonlyDeep<typeof SessionViewSchema.Type>;
 One session's view at one moment: its runs and requests.
 
 ```ts
-const SessionViewSchema: Struct<{ readonly cursor: Int; readonly order: $Array<brand<String, "RunId">>; readonly requests: $Array<Struct<{ readonly answeredBy: Union<readonly [Literal<"person">, Literals<readonly ["bash", "toolEdit", "superYolo"]>]>; readonly payload: Union<readonly [Struct<{ readonly data: Struct<{ readonly lineChanges: Struct<{ readonly added: Int; readonly removed: Int; }>; readonly path: String; readonly relativePath: String; readonly sourceTool: String; }>; readonly kind: Literal<"toolEdit">; }>, Struct<{ readonly data: Struct<{ readonly command: String; readonly cwd: optional<String>; }>; readonly kind: Literal<"bash">; }>, Struct<{ readonly data: Struct<{ readonly digest: String; readonly native: Boolean; readonly path: String; readonly plugin: String; readonly review: $Array<String>; readonly version: optional<String>; }>; readonly kind: Literal<"pluginTrust">; }>, Struct<{ readonly data: Struct<{ readonly contextFiles: withDecodingDefault<$Array<String>, never>; readonly inputFiles: withDecodingDefault<$Array<String>, never>; readonly instruction: String; readonly label: String; readonly mediaFiles: withDecodingDefault<$Array<String>, never>; readonly model: String; readonly options: optional<NullOr<$Record<String, Codec<Json, Json, never, never>>>>; readonly script: optional<NullOr<Struct<{ readonly calls: $Array<Struct<{ readonly preview: String; readonly toolName: String; }>>; readonly source: String; readonly title: NullOr<String>; }>>>; readonly system: withDecodingDefault<String, never>; readonly task: Boolean; readonly tools: withDecodingDefault<$Array<NonEmptyString>, never>; readonly workingDirectory: optional<String>; }>; readonly kind: Literal<"proposal">; }>, Struct<{ readonly data: Struct<{ readonly maxCostUsd: Finite; readonly plan: Struct<{ readonly objective: NonEmptyString; }>; }>; readonly kind: Literal<"planApproval">; }>, Struct<{ readonly data: Struct<{ readonly context: optional<String>; readonly questions: $Array<Struct<{ readonly allowFreeText: Boolean; readonly header: optional<String>; readonly multiSelect: Boolean; readonly options: $Array<Struct<{ readonly description: optional<String>; readonly label: NonEmptyString; }>>; readonly question: NonEmptyString; }>>; }>; readonly kind: Literal<"userQuestion">; }>]>; readonly requestId: String; readonly runId: brand<String, "RunId">; }>>; readonly rollup: Struct<{ readonly running: Int; readonly waiting: Int; }>; readonly runs: $ReadonlyMap<brand<String, "RunId">, Struct<{ readonly actions: $Array<Literals<readonly ["stop", "grant", "compact", "resume", "runAgain", "fork", "delete", "rename", "openRunStorage", "export", "copy"]>>; readonly ancestors: $Array<Struct<{ readonly id: brand<String, "RunId">; readonly label: String; }>>; readonly approval: Literals<readonly ["none", "own", "descendant"]>; readonly childIds: $Array<brand<String, "RunId">>; readonly command: NullOr<String>; readonly compactingActive: Boolean; readonly context: NullOr<Struct<{ readonly contextWindow: Int; readonly inputTokens: Int; readonly utilizationPercent: Finite; }>>; readonly createdAt: Int; readonly description: NullOr<String>; readonly facts: $Record<brand<String, "FactName">, Codec<Json, Json, never, never>>; readonly forkPoint: NullOr<Int>; readonly forkedFrom: NullOr<Struct<{ readonly at: Int; readonly id: brand<String, "RunId">; }>>; readonly grants: Struct<{ readonly goal: $Array<Literals<readonly ["bash", "toolEdit", "superYolo"]>>; readonly limit: optional<Literal<"ask">>; readonly own: $Record<Literals<readonly ["bash", "toolEdit", "superYolo"]>, optionalKey<Literals<readonly ["on", "off", "parent"]>>>; }>; readonly holder: Literals<readonly ["here", "none"]>; readonly id: brand<String, "RunId">; readonly identity: Union<readonly [Struct<{ readonly agent: NonEmptyString; readonly kind: Literal<"agent">; readonly tool: optional<NonEmptyString>; }>, Struct<{ readonly kind: Literal<"process">; readonly tool: NonEmptyString; }>, Struct<{ readonly kind: Literal<"script">; readonly title: NonEmptyString; }>]>; readonly inputFiles: $Array<String>; readonly label: String; readonly lastTimestamp: Number; readonly latestLine: NullOr<String>; readonly launch: NullOr<Struct<{ readonly card: NullOr<String>; readonly id: brand<String, "RunId">; }>>; readonly launchedAt: Int; readonly maxCostUsd: NullOr<Finite>; readonly model: NullOr<String>; readonly modelLabel: NullOr<String>; readonly outcome: NullOr<Enum<{ readonly CANCELLED: "cancelled"; readonly COMPLETED: "completed"; readonly FAILED: "failed"; }>>; readonly output: NullOr<Struct<{ readonly files: $Array<String>; readonly response: String; readonly structured: optional<Codec<Json, Json, never, never>>; }>>; readonly parentId: NullOr<brand<String, "RunId">>; readonly position: Literals<readonly ["ready", "running", "waiting"]>; readonly program: NullOr<String>; readonly queuedFollowUps: $Array<Struct<{ readonly followUpId: String; readonly text: String; }>>; readonly rollup: Struct<{ readonly kinds: Struct<{ readonly agent: Int; readonly process: Int; readonly script: Int; }>; readonly running: Int; }>; readonly runStartedAt: NullOr<Int>; readonly statusNotice: NullOr<String>; readonly takesFollowUps: Boolean; readonly thinkingActive: Boolean; readonly title: String; readonly toolCalls: Int; readonly transcript: Struct<{ readonly finalRows: Int; readonly rows: $Array<declare<TranscriptRow, TranscriptRow>>; readonly stages: $Array<Struct<{ readonly end: NullOr<Struct<{ readonly at: Number; readonly outcome: Enum<{ readonly CANCELLED: "cancelled"; readonly COMPLETED: "completed"; readonly FAILED: "failed"; }>; }>>; readonly id: NonEmptyString; readonly name: String; readonly seqNo: Int; readonly startTime: Number; }>>; }>; readonly treeUsage: Struct<{ readonly cacheMissInputTokens: optional<Int>; readonly cacheWriteTokens: optional<Int>; readonly cachedInputTokens: optional<Int>; readonly cost: Finite; readonly inputTokens: Int; readonly outputTokens: Int; readonly reasoningTokens: optional<Int>; readonly toolUsePromptTokens: optional<Int>; readonly usagePlan: optional<String>; readonly usageRoute: optional<Literals<readonly [...(PlanRoute)[], "api-key"]>>; }>; readonly turn: NullOr<Int>; readonly usage: Struct<{ readonly cacheMissInputTokens: optional<Int>; readonly cacheWriteTokens: optional<Int>; readonly cachedInputTokens: optional<Int>; readonly cost: Finite; readonly inputTokens: Int; readonly outputTokens: Int; readonly reasoningTokens: optional<Int>; readonly toolUsePromptTokens: optional<Int>; readonly usagePlan: optional<String>; readonly usageRoute: optional<Literals<readonly [...(PlanRoute)[], "api-key"]>>; }>; readonly workingDirectory: NullOr<String>; }>>; readonly transcriptSeq: $ReadonlyMap<brand<String, "RunId">, Int>; }>
+const SessionViewSchema: Struct<{ readonly atCap: $ReadonlySet<brand<String, "RunId">>; readonly cursor: Int; readonly lastFinish: NullOr<Struct<{ readonly commit: Int; readonly id: brand<String, "RunId">; }>>; readonly local: $ReadonlyMap<brand<String, "RunId">, Boolean>; readonly order: $Array<brand<String, "RunId">>; readonly requests: $Array<Struct<{ readonly answeredBy: Union<readonly [Literal<"person">, Literals<readonly ["bash", "toolEdit", "superYolo"]>]>; readonly payload: Union<readonly [Struct<{ readonly data: Struct<{ readonly lineChanges: Struct<{ readonly added: Int; readonly removed: Int; }>; readonly path: String; readonly relativePath: String; readonly sourceTool: String; }>; readonly kind: Literal<"toolEdit">; }>, Struct<{ readonly data: Struct<{ readonly command: String; readonly cwd: optional<String>; }>; readonly kind: Literal<"bash">; }>, Struct<{ readonly data: Struct<{ readonly digest: String; readonly native: Boolean; readonly path: String; readonly plugin: String; readonly review: $Array<String>; readonly version: optional<String>; }>; readonly kind: Literal<"pluginTrust">; }>, Struct<{ readonly data: Struct<{ readonly contextFiles: withDecodingDefault<$Array<String>, never>; readonly inputFiles: withDecodingDefault<$Array<String>, never>; readonly instruction: String; readonly label: String; readonly mediaFiles: withDecodingDefault<$Array<String>, never>; readonly model: String; readonly options: optional<NullOr<$Record<String, Codec<Json, Json, never, never>>>>; readonly script: optional<NullOr<Struct<{ readonly calls: $Array<Struct<{ readonly preview: String; readonly toolName: String; }>>; readonly source: String; readonly title: NullOr<String>; }>>>; readonly system: withDecodingDefault<String, never>; readonly task: Boolean; readonly tools: withDecodingDefault<$Array<NonEmptyString>, never>; readonly workingDirectory: optional<String>; }>; readonly kind: Literal<"proposal">; }>, Struct<{ readonly data: Struct<{ readonly maxCostUsd: Finite; readonly plan: Struct<{ readonly objective: NonEmptyString; }>; }>; readonly kind: Literal<"planApproval">; }>, Struct<{ readonly data: Struct<{ readonly context: optional<String>; readonly questions: $Array<Struct<{ readonly allowFreeText: Boolean; readonly header: optional<String>; readonly multiSelect: Boolean; readonly options: $Array<Struct<{ readonly description: optional<String>; readonly label: NonEmptyString; }>>; readonly question: NonEmptyString; }>>; }>; readonly kind: Literal<"userQuestion">; }>]>; readonly requestId: String; readonly runId: brand<String, "RunId">; }>>; readonly rollup: Struct<{ readonly running: Int; readonly waiting: Int; }>; readonly runs: HashMap<brand<String, "RunId">, Struct<{ readonly actions: $Array<Literals<readonly ["stop", "grant", "compact", "resume", "runAgain", "fork", "delete", "rename", "openRunStorage", "export", "copy"]>>; readonly ancestors: $Array<Struct<{ readonly id: brand<String, "RunId">; readonly label: String; }>>; readonly approval: Literals<readonly ["none", "own", "descendant"]>; readonly childIds: $Array<brand<String, "RunId">>; readonly command: NullOr<String>; readonly compactingActive: Boolean; readonly context: NullOr<Struct<{ readonly contextWindow: Int; readonly inputTokens: Int; readonly utilizationPercent: Finite; }>>; readonly createdAt: Int; readonly description: NullOr<String>; readonly facts: $Record<brand<String, "FactName">, Codec<Json, Json, never, never>>; readonly forkPoint: NullOr<Int>; readonly forkedFrom: NullOr<Struct<{ readonly at: Int; readonly id: brand<String, "RunId">; }>>; readonly grants: Struct<{ readonly goal: $Array<Literals<readonly ["bash", "toolEdit", "superYolo"]>>; readonly limit: optional<Literal<"ask">>; readonly own: $Record<Literals<readonly ["bash", "toolEdit", "superYolo"]>, optionalKey<Literals<readonly ["on", "off", "parent"]>>>; }>; readonly holder: Literals<readonly ["here", "none"]>; readonly id: brand<String, "RunId">; readonly identity: Union<readonly [Struct<{ readonly agent: NonEmptyString; readonly kind: Literal<"agent">; readonly tool: optional<NonEmptyString>; }>, Struct<{ readonly kind: Literal<"process">; readonly tool: NonEmptyString; }>, Struct<{ readonly kind: Literal<"script">; readonly title: NonEmptyString; }>]>; readonly inputFiles: $Array<String>; readonly label: String; readonly lastTimestamp: Number; readonly latestLine: NullOr<String>; readonly launch: NullOr<Struct<{ readonly card: NullOr<String>; readonly id: brand<String, "RunId">; }>>; readonly launchedAt: Int; readonly maxCostUsd: NullOr<Finite>; readonly model: NullOr<String>; readonly modelLabel: NullOr<String>; readonly outcome: NullOr<Enum<{ readonly CANCELLED: "cancelled"; readonly COMPLETED: "completed"; readonly FAILED: "failed"; }>>; readonly output: NullOr<Struct<{ readonly files: $Array<String>; readonly response: String; readonly structured: optional<Codec<Json, Json, never, never>>; }>>; readonly parentId: NullOr<brand<String, "RunId">>; readonly position: Literals<readonly ["ready", "running", "waiting"]>; readonly program: NullOr<String>; readonly queuedFollowUps: $Array<Struct<{ readonly followUpId: String; readonly text: String; }>>; readonly rollup: Struct<{ readonly kinds: Struct<{ readonly agent: Int; readonly process: Int; readonly script: Int; }>; readonly open: Int; readonly running: Int; readonly waiting: Int; }>; readonly runStartedAt: NullOr<Int>; readonly statusNotice: NullOr<String>; readonly takesFollowUps: Boolean; readonly thinkingActive: Boolean; readonly title: String; readonly toolCalls: Int; readonly transcript: Struct<{ readonly finalRows: Int; readonly rows: $Array<declare<TranscriptRow, TranscriptRow>>; readonly stages: $Array<Struct<{ readonly end: NullOr<Struct<{ readonly at: Number; readonly outcome: Enum<{ readonly CANCELLED: "cancelled"; readonly COMPLETED: "completed"; readonly FAILED: "failed"; }>; }>>; readonly id: NonEmptyString; readonly name: String; readonly seqNo: Int; readonly startTime: Number; }>>; }>; readonly treeUsage: Struct<{ readonly cacheMissInputTokens: optional<Int>; readonly cacheWriteTokens: optional<Int>; readonly cachedInputTokens: optional<Int>; readonly cost: Finite; readonly inputTokens: Int; readonly outputTokens: Int; readonly reasoningTokens: optional<Int>; readonly toolUsePromptTokens: optional<Int>; readonly usagePlan: optional<String>; readonly usageRoute: optional<Literals<readonly [...(PlanRoute)[], "api-key"]>>; }>; readonly turn: NullOr<Int>; readonly usage: Struct<{ readonly cacheMissInputTokens: optional<Int>; readonly cacheWriteTokens: optional<Int>; readonly cachedInputTokens: optional<Int>; readonly cost: Finite; readonly inputTokens: Int; readonly outputTokens: Int; readonly reasoningTokens: optional<Int>; readonly toolUsePromptTokens: optional<Int>; readonly usagePlan: optional<String>; readonly usageRoute: optional<Literals<readonly [...(PlanRoute)[], "api-key"]>>; }>; readonly workingDirectory: NullOr<String>; }>>; readonly transcriptSeq: $ReadonlyMap<brand<String, "RunId">, Int>; }>
 ```
 
 ## SettingChoiceCopy

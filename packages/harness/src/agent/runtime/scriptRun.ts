@@ -10,6 +10,7 @@
  */
 import { Clock, Effect, Result, Schema } from 'effect';
 
+import { runViewOf } from '@shared/session/sessionView';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { DELIVERY_FAMILY } from '@shared/deliveryTags';
@@ -161,7 +162,7 @@ export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
     outcome: ended,
     sectionCount: new Set(calls.flatMap(({ section }) => section ?? [])).size,
     tally,
-    costUsd: view.runs.get(runId)?.treeUsage.cost ?? 0,
+    costUsd: runViewOf(view, runId)?.treeUsage.cost ?? 0,
     durationMs: Math.max(0, Math.round(now - startedAt)),
     files: deliveredFiles(calls),
     errorCause,

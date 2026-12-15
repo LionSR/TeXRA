@@ -2,7 +2,7 @@ import { Effect } from 'effect';
 
 import { modelRefOf } from '@texra-ai/llm';
 import { setReasoningLevel } from '@texra-ai/worldline/host';
-import { getModelLabel } from '@texra-ai/worldline/schemas';
+import { runViewOf, getModelLabel } from '@texra-ai/worldline/schemas';
 import { resolveKnownCliModelId } from '@cli/runtime/platform/cliConfig';
 import { CliUsageError } from '@cli/runtime/platform/cliContext';
 import { loadModelOptions } from '@texra/model/modelOptions';
@@ -18,7 +18,7 @@ import {
   setTransientNotice,
   setCliSessionModelOverride,
 } from '@cli/chat/tui/state/cliState';
-import { currentView, runViewOf } from '@cli/chat/tui/state/sessionView';
+import { currentView } from '@cli/chat/tui/state/sessionView';
 import {
   appendLocalNotice,
   appendLocalRequestRejection,

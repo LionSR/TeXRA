@@ -3,14 +3,14 @@
  * focus, overlays, exit hints) lives here as signals.
  */
 import { computed, signal, type Signal } from '@lit-labs/signals';
-import { Schema } from 'effect';
+import { HashMap, Schema } from 'effect';
 import {
   RunIdSchema,
   type RunId,
   descendantRuns,
   FACT_SEPARATOR,
   childRuns,
-  topRuns,
+  heldRuns,
 } from '@texra-ai/worldline/schemas';
 import { compareByNewestCreationTime } from '@texra-ai/worldline/transcript';
 import type { ChatLaunch } from '@texra/shared/session/surface';
@@ -164,7 +164,7 @@ export function actOnSurface(action: SurfaceAction): void {
  *  this terminal owns. The pre-run placeholder stays; anything else outside
  *  the scope, or nothing, lands on the root. */
 function chatSelection(): SelectionRule {
-  const included = sessionRunIds.get();
+  const included = sessionRuns.get();
   const root = rootRunId.get();
   const fallback = root !== undefined && included.has(root) ? root : null;
   return (selected) =>
@@ -212,22 +212,21 @@ export type SessionListRow =
 /** The visible tree, including section headings, shared by the list and its shortcuts. */
 export const sessionListRows = computed<readonly SessionListRow[]>(() => {
   const view = sessionView().get();
-  const included = sessionRunIds.get();
+  const included = sessionRuns.get();
   const shown = surface.get();
   const rows: SessionListRow[] = [];
-  // Top-level runs come in the session view's order. A child this terminal owns
-  // under a parent outside the scope (detached from an earlier turn) is a
-  // root here but not in `view.order`: only these sort, after the session view's.
-  const tops = topRuns(view);
-  const detached = [...view.runs.values()].filter(
-    (run) =>
-      run.parentId !== null &&
-      included.has(run.id) &&
-      !included.has(run.parentId),
-  );
-  detached.sort(compareByNewestCreationTime);
+  // The terminal's roots, followed by any children it still holds under
+  // parents outside this conversation. Each group is newest first.
+  const roots: RunView[] = [];
+  const detached: RunView[] = [];
+  for (const run of included.values()) {
+    if (run.parentId === null) roots.push(run);
+    else if (!included.has(run.parentId)) detached.push(run);
+  }
+  roots.sort(compareByNewestCreationTime);
+  roots.push(...detached.sort(compareByNewestCreationTime));
   const append = (run: RunView, depth: number): void => {
-    const open = runExpanded(shown, view, run);
+    const open = runExpanded(shown, run);
     rows.push({ kind: 'run', run, depth, expanded: open });
     if (open) {
       for (const child of childRuns(view, run)) {
@@ -235,7 +234,6 @@ export const sessionListRows = computed<readonly SessionListRow[]>(() => {
       }
     }
   };
-  const roots = [...tops, ...detached].filter((run) => included.has(run.id));
   for (const { label, runs } of runListSections(roots)) {
     rows.push({ kind: 'group', label });
     for (const run of runs) append(run, 0);
@@ -313,17 +311,15 @@ export function focusChildList(focused: boolean): void {
 export const rootRunId = chatField('rootRunId');
 
 /** The root run and every run under it. */
-export const rootRunIds = computed(() =>
+export const rootRuns = computed(() =>
   descendantRuns(sessionView().get(), rootRunId.get()),
 );
 
 /** The current conversation and all runs this terminal still owns,
  *  including children detached from an earlier turn. */
-export const sessionRunIds = computed((): ReadonlySet<RunId> => {
-  const included = new Set(rootRunIds.get());
-  for (const run of sessionView().get().runs.values()) {
-    if (run.holder === 'here') included.add(run.id);
-  }
+export const sessionRuns = computed((): ReadonlyMap<RunId, RunView> => {
+  const included = new Map(rootRuns.get());
+  for (const run of heldRuns(sessionView().get())) included.set(run.id, run);
   return included;
 });
 
@@ -372,7 +368,8 @@ export const foregroundReader: Signal.Computed<
   ForegroundReaderTarget | undefined
 > = computed(() => {
   const reader = FOREGROUND_READER.get();
-  return reader !== undefined && sessionView().get().runs.has(reader.runId)
+  return reader !== undefined &&
+    HashMap.has(sessionView().get().runs, reader.runId)
     ? reader
     : undefined;
 });
