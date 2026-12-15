@@ -45,7 +45,7 @@ export class DependencyBanner extends TexraElement {
     const tools = this.missingTools;
     // The names to list: tools that satisfy one requirement as a choice.
     const groups = tools.map((tool) => formatWordList(tool.labels, 'or'));
-    const uses = [...new Set(tools.map((tool) => tool.usedFor))];
+    const uses = tools.map((tool) => tool.usedFor);
     const single = groups.length === 1 ? groups[0] : undefined;
     // One tool: its name is plain text and Install guide opens the guide.
     // Several: each name is its own install-guide link ("a and b",
