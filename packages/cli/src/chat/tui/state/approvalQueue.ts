@@ -1,14 +1,15 @@
 // The TUI's request surface.
 //
-// Which requests are pending is a session view fact: `view.requests` holds every
-// request a run waits on in the process that runs it. This module owns only
-// what the session view cannot: the presentation a host stages beside the fact (a
-// tool edit's before and after text), the "decided here, not yet applied
-// there" gap, and the jump-to-waiting order.
+// Which requests are pending, and in what order, is a session view fact:
+// `view.requests` holds every request a run waits on in the process that
+// runs it. This module owns only what the session view cannot: the
+// presentation a host stages beside the fact (a tool edit's before and after
+// text), the "decided here, not yet applied there" gap, and the
+// jump-to-waiting lead.
 // A decision leaves as the `request.decide` `runDecisionRequest` names (with
 // the bypass a session-wide approval grants).
 
-import { computed } from '@lit-labs/signals';
+import { computed, signal } from '@lit-labs/signals';
 import { Cause, Effect, absurd } from 'effect';
 
 import {
@@ -99,8 +100,6 @@ export const pendingApprovalKindsByRun = computed(
  *  starts empty: the pending requests themselves are the session view's,
  *  closed by the runs they belong to. */
 export interface ApprovalSurface {
-  /** The preview staged for each listed tool edit, by request id. */
-  readonly staged: ReadonlyMap<string, ToolEditPreviewRead>;
   /** Decided on this surface; hidden until the session view drops the
    *  fact. */
   readonly decided: ReadonlySet<string>;
@@ -108,19 +107,20 @@ export interface ApprovalSurface {
   readonly promoted: RunId | undefined;
 }
 
+/** The preview staged for each listed tool edit, by request id. An entry
+ *  lives as long as the view lists its request, which a run this terminal
+ *  still holds keeps waiting on across `/clear`, so it is no part of a
+ *  conversation's state: whoever staged it drops it. */
+const stagedPresentations = signal<ReadonlyMap<string, ToolEditPreviewRead>>(
+  new Map(),
+);
 const approvals = chatField('approvals');
-const stagedPresentations = fieldOf(approvals, 'staged');
 const decided = fieldOf(approvals, 'decided');
 const promoted = fieldOf(approvals, 'promoted');
 
 /** Whether the promoted stream's requests lead `request`'s. */
 function leads(request: { readonly runId: RunId }): boolean {
   return request.runId === promoted.get();
-}
-
-/** Drop each request id that is no longer in `live`. */
-export function pruneToLive(live: ReadonlySet<string>, ids: Set<string>): void {
-  for (const id of ids) if (!live.has(id)) ids.delete(id);
 }
 
 /**
@@ -164,49 +164,25 @@ export function presentedPayload(
   absurd(payload);
 }
 
-/** The requests in the order they became presentable (a `Set` keeps first
- *  insertion order): a request that only became showable now (a staged tool
- *  edit) joins behind the modal the user is already answering rather than
- *  displacing it. */
-const presentedOrder = new Set<string>();
-
-/** The entry the modal shows: the first pending request this surface can
- *  render and has not decided, in presentation order under the promoted
- *  stream's lead. */
+/** The entry the modal shows: the first pending request, in the view's
+ *  order under the promoted stream's lead, that this surface has not
+ *  decided. A tool edit shows once its preview is staged, and a request
+ *  asked after it waits behind it, so a card that becomes showable never
+ *  replaces the one the user is answering. */
 export const currentApproval = computed<PendingApproval | undefined>(() => {
-  const staged = stagedPresentations.get();
   const done = decided.get();
-  const candidates: Array<{
-    readonly request: PendingRequest;
-    readonly payload: TuiRequest;
-  }> = [];
-  for (const request of attentionRequests.get()) {
-    if (done.has(request.requestId)) continue;
-    const payload = presentedPayload(request, staged);
-    if (!payload) continue;
-    presentedOrder.add(request.requestId);
-    candidates.push({ request, payload });
-  }
-  const order = new Map([...presentedOrder].map((id, index) => [id, index]));
-  const orderOf = (request: PendingRequest): number =>
-    order.get(request.requestId) ?? 0;
-  candidates.sort(
-    (a, b) =>
-      Number(leads(b.request)) - Number(leads(a.request)) ||
-      orderOf(a.request) - orderOf(b.request),
-  );
-  const first = candidates[0];
-  if (!first) return undefined;
+  const request = attentionRequests
+    .get()
+    .find(({ requestId }) => !done.has(requestId));
+  if (!request) return undefined;
+  const payload = presentedPayload(request, stagedPresentations.get());
+  if (!payload) return undefined;
   return {
-    runId: first.request.runId,
-    requestId: first.request.requestId,
-    payload: first.payload,
-    grant: offeredGrant(
-      first.request,
-      sessionView().get().runs.get(first.request.runId),
-    ),
-    decide: (surface, decision) =>
-      decideRequest(surface, first.request, decision),
+    runId: request.runId,
+    requestId: request.requestId,
+    payload,
+    grant: offeredGrant(request, sessionView().get().runs.get(request.runId)),
+    decide: (surface, decision) => decideRequest(surface, request, decision),
   };
 });
 
@@ -219,14 +195,15 @@ export function promoteApprovalsForRun(runId: RunId): void {
   promoted.set(runId);
 }
 
+/** Hide `requestId` from this surface; the ids the view has dropped since
+ *  go with the write. */
 function markDecided(requestId: string): void {
   const live = new Set(
     attentionRequests.get().map((request) => request.requestId),
   );
-  const next = new Set([...decided.get()].filter((id) => live.has(id)));
-  next.add(requestId);
-  decided.set(next);
-  pruneToLive(live, presentedOrder);
+  decided.set(
+    new Set([...decided.get()].filter((id) => live.has(id))).add(requestId),
+  );
 }
 
 /** Publish the preview read for one listed tool edit, which its modal
@@ -248,13 +225,12 @@ export function dropPresentation(requestId: string): Effect.Effect<void> {
     const remaining = new Map(staged);
     remaining.delete(requestId);
     stagedPresentations.set(remaining);
-    presentedOrder.delete(requestId);
   });
 }
 
 /** Put a request the user answered on this surface back in front of them:
  *  the answer did not land, and the request is still pending. */
-export function reopenRequest(requestId: string): void {
+function reopenRequest(requestId: string): void {
   const next = new Set(decided.get());
   next.delete(requestId);
   decided.set(next);

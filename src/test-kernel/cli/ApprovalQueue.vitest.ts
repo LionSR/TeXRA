@@ -10,6 +10,7 @@ import { RunIdSchema, type RunId } from '@texra-ai/worldline/schemas';
 import {
   attentionRequests,
   currentApproval,
+  stagePresentation,
   type TuiRequest,
 } from '@cli/chat/tui/state/approvalQueue';
 import {
@@ -81,5 +82,39 @@ layer(Layer.provideMerge(boundTestSessionView, SessionGraph.hosted), {
       RUN_A,
     ]);
     expect(sessionListRunIds.get()).toEqual([RUN_A]);
+  });
+
+  // Failure mode: `/clear` emptied the staged previews with the chat's
+  // state, and the follower that staged them, which outlives the chat, never
+  // stages a listed request again: the edit kept its count and lost its card.
+  it("keeps a background child's tool edit card across a cleared chat", () => {
+    const edit = {
+      runId: RUN_A,
+      requestId: 'edit-a',
+      payload: {
+        kind: 'toolEdit' as const,
+        data: {
+          path: '/project/a.tex',
+          relativePath: 'a.tex',
+          sourceTool: 'edit',
+          lineChanges: { added: 1, removed: 0 },
+        },
+      },
+      answeredBy: 'toolEdit' as const,
+    };
+    seedView(
+      viewWith([{ id: ROOT }, { id: RUN_A, parentId: ROOT }], {
+        requests: [edit],
+      }),
+    );
+    stagePresentation(edit.requestId, {
+      kind: 'unavailable',
+      reason: 'not read',
+    });
+    expect(currentApproval.get()?.requestId).toBe(edit.requestId);
+
+    startChat();
+    seedView(viewWith([{ id: RUN_A }], { requests: [edit] }));
+    expect(currentApproval.get()?.requestId).toBe(edit.requestId);
   });
 });
