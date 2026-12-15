@@ -79,9 +79,6 @@ export const designTokens: CSSResult = css`
        start their content at the same baseline (and match the desktop rail). */
     --height-header: var(--wa-height-header, 34px);
     --height-button: var(--wa-height-button, 30px);
-    --height-small: 100px;
-    --height-large: 300px;
-    --height-xlarge: 400px;
 
     /* Borders */
     --border-thin: 1px;

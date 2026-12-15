@@ -112,7 +112,7 @@ const multiFilesStyles = css`
     border-radius: var(--border-radius);
     padding: var(--wa-space-2xs);
     font-size: var(--font-size);
-    max-height: var(--height-small);
+    max-height: 100px;
     overflow-y: auto;
   }
 
