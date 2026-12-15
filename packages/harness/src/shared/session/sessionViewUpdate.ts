@@ -255,6 +255,8 @@ interface Update {
   state: SessionState;
   /** Listing and holder changes. Transcript edits alone affect no totals. */
   readonly affected: Set<RunId>;
+  /** One stored commit can show several rows together in this batch. */
+  transcriptCommit?: number;
   /** The containers this `apply` call created, written in place. Any other
    *  belongs to a view already returned and is copied on its first write. */
   readonly owned: WeakSet<object>;
@@ -789,15 +791,22 @@ function applyEvent(
 /** One transcript or lifecycle row onto a subscribed run's transcript. */
 function applyTranscriptRow(u: Update, event: DisplayRow): boolean {
   const applied = u.view.transcriptSeq.get(event.aggregateId);
-  if (applied === undefined || event.seq <= applied) return false;
+  if (
+    applied === undefined ||
+    (event.seq <= applied && event.commit !== u.transcriptCommit)
+  )
+    return false;
   const run = u.view.runs.get(event.aggregateId);
   if (!run) return false;
   const work = transcriptWork(u, run);
   const transcript = applyTranscriptEvent(run.transcript, work, event);
-  u.view.transcriptSeq = writable(u, u.view.transcriptSeq).set(
-    event.aggregateId,
-    event.seq,
-  );
+  if (event.seq > applied) {
+    u.transcriptCommit = event.commit;
+    u.view.transcriptSeq = writable(u, u.view.transcriptSeq).set(
+      event.aggregateId,
+      event.seq,
+    );
+  }
   // A filtered row still advances the run's seq. Keep the run and transcript
   // references stable when that row showed nothing.
   if (transcript === run.transcript) return true;

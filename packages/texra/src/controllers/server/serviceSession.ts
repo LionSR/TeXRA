@@ -435,7 +435,12 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
       // store, final once it answered.
       events: replayTrace(
         {
-          inputs,
+          inputs: Stream.suspend(() =>
+            inputs({
+              aggregates: [{ id: runId, fromSeq: 0 }],
+              cursor: view.current().cursor,
+            }),
+          ),
           log: {
             drained: Effect.exit(answer).pipe(
               Effect.map((exit) => {

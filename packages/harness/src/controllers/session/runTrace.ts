@@ -7,8 +7,8 @@
  * those rows and that text read back (`replayTrace`).
  */
 import {
-  type Context,
   Effect,
+  Fiber,
   Scheduler,
   Stream,
   Struct,
@@ -37,7 +37,6 @@ import {
 } from '@shared/schemas';
 import { boundsLifecycle } from '@shared/session/runFacts';
 import { closesRunWindow } from '@shared/session/runRowReads';
-import type { SessionInputs } from '@shared/session/sessionInputs';
 import type { SessionEventsShape } from '@shared/session/sessionEvents';
 import type { SessionLogShape } from '@shared/session/sessionLog';
 import { ensureError } from '@utils/errors/errorMessage';
@@ -226,8 +225,8 @@ const ENVELOPE = ['aggregateId', 'seq', 'commit', 'at'] as const;
 export function replayTrace<E>(
   session: {
     /** The reader of this run's own history. */
-    readonly inputs: Context.Service.Shape<typeof SessionInputs>['read'];
-    /** `finished`: the view applied every write committed so far; `now()`:
+    readonly inputs: Stream.Stream<readonly SessionViewInput[]>;
+    /** `drained`: the view applied every write committed so far; `now()`:
      *  the head. */
     readonly log: {
       readonly drained: Effect.Effect<void>;
@@ -235,7 +234,7 @@ export function replayTrace<E>(
     };
   },
   runId: RunId,
-  /** A commit in the reader's activation: it reads the latest at or before. */
+  /** A commit in the reader's activation. */
   activation: CommitOrdinal,
   result: Effect.Effect<unknown, E>,
 ): Stream.Stream<AgentEvent, E> {
@@ -248,12 +247,8 @@ export function replayTrace<E>(
     input.read !== 'listing' &&
     input.event.aggregateId === id;
   interface Reading {
-    /** Inputs up through `replay.complete`, possibly split over frames. */
-    history: SessionViewInput[] | null;
-    /** The last read sequence and its kinds. A priced row and its usage
-     *  projection can share a sequence. */
+    /** The last sequence delivered by a complete read. */
     seq: number;
-    readonly kinds: Set<DisplayRow['type']>;
     /** Open streams' and cards' text. Null marks one that ended. */
     readonly text: Map<string, string | null>;
     drainedTo: CommitOrdinal;
@@ -313,11 +308,8 @@ export function replayTrace<E>(
     });
   /** A row of the run as the trace events it stands for. */
   const eventsOf = (reading: Reading, row: DisplayRow): AgentEvent[] => {
-    const { seq, kinds, text } = reading;
-    if (row.seq < seq || (row.seq === seq && kinds.has(row.type))) return [];
-    if (row.seq > seq) kinds.clear();
+    const { text } = reading;
     reading.seq = row.seq;
-    kinds.add(row.type);
     // Its end, the next activation, or the run's removal ends the read.
     reading.ended ||= row.type === 'run.removed' || boundsLifecycle(row);
     if (row.type === 'response') return responseOf(reading, row);
@@ -337,58 +329,58 @@ export function replayTrace<E>(
       reading.endAt = next;
       return [];
     }
+    // Every input batch is a complete read. A remote watch can include
+    // earlier activations, whereas a local read starts at this one.
+    if (reading.seq < 0) {
+      const first = next.findLast(
+        (input) =>
+          own(input) &&
+          input.event.type === 'run.activate' &&
+          input.event.commit <= activation,
+      );
+      if (first?._tag === 'event') reading.seq = first.event.seq;
+    }
+    // One response can contribute text, several calls and usage. They
+    // arrive together, so skip only sequences read in an earlier batch.
+    const through = reading.seq;
     const readInput = (input: SessionViewInput): AgentEvent[] => {
       if (done(reading)) return [];
       if (input._tag === 'chunk') return chunkOf(reading, input);
       if (input._tag === 'drained') reading.drainedTo = input.cursor;
-      return own(input) ? eventsOf(reading, input.event) : [];
+      return own(input) && input.event.seq > through
+        ? eventsOf(reading, input.event)
+        : [];
     };
-    const { history } = reading;
-    if (history === null) return next.flatMap(readInput);
-    for (const input of next) history.push(input);
-    if (!next.some((input) => input._tag === 'replay.complete')) return [];
-    // The whole history: read from the reader's activation on.
-    reading.history = null;
-    // The lifecycle the reader's activation is in starts at its
-    // `run.activate`, whether or not it has ended since. That row is read:
-    // the reader starts after it.
-    const start = history.findLast(
-      (input): input is Extract<SessionViewInput, { _tag: 'event' }> =>
-        own(input) &&
-        input.event.commit <= activation &&
-        input.event.type === 'run.activate',
-    )?.event;
-    if (start !== undefined) {
-      reading.seq = start.seq;
-      reading.kinds.add(start.type);
-    }
-    return history.flatMap(readInput);
+    return next.flatMap(readInput);
   };
-  const over = Effect.exit(result).pipe(
-    Effect.andThen(session.log.drained),
-    Effect.andThen(Effect.sync(session.log.now)),
-  );
-  return Stream.suspend(() =>
-    session.inputs({ aggregates: [{ id, fromSeq: 0 }], cursor: 0 }).pipe(
-      Stream.merge(Stream.fromEffect(over)),
-      Stream.mapAccum(
-        (): Reading => ({
-          history: [],
-          seq: -1,
-          kinds: new Set(),
-          text: new Map(),
-          drainedTo: -1,
-          endAt: null,
-          ended: false,
-        }),
-        (reading, next) => {
-          const events = take(reading, next);
-          return [reading, [{ events, last: done(reading) }]] as const;
-        },
-      ),
-      Stream.takeUntil((read) => read.last),
-      Stream.flatMap((read) => Stream.fromIterable(read.events)),
-      Stream.onEnd(result),
-    ),
+  return Stream.unwrap(
+    Effect.gen(function* () {
+      // Wait once. A missing end stops the read at the last commit and
+      // reports the same failure after the reader has seen those rows.
+      const ending = yield* Effect.forkScoped(result);
+      const over = Fiber.await(ending).pipe(
+        Effect.andThen(session.log.drained),
+        Effect.andThen(Effect.sync(session.log.now)),
+      );
+      return session.inputs.pipe(
+        Stream.merge(Stream.fromEffect(over)),
+        Stream.mapAccum(
+          (): Reading => ({
+            seq: -1,
+            text: new Map(),
+            drainedTo: -1,
+            endAt: null,
+            ended: false,
+          }),
+          (reading, next) => {
+            const events = take(reading, next);
+            return [reading, [{ events, last: done(reading) }]] as const;
+          },
+        ),
+        Stream.takeUntil((read) => read.last),
+        Stream.flatMap((read) => Stream.fromIterable(read.events)),
+        Stream.onEnd(Fiber.join(ending)),
+      );
+    }),
   );
 }

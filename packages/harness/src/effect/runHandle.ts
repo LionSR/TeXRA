@@ -11,7 +11,11 @@ import { Context, Effect, Equivalence, Stream } from 'effect';
 import { awaitRunEnd } from '@agent/runtime/runRegistry';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { replayTrace } from '@controllers/session/runTrace';
-import { type CommitOrdinal, type RunId } from '@shared/schemas';
+import {
+  type CommitOrdinal,
+  type RunId,
+  type SessionViewInput,
+} from '@shared/schemas';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { descendantRuns } from '@shared/session/sessionView';
 import type { SessionView } from '@shared/session/sessionView';
@@ -113,12 +117,41 @@ export function runView(
     activation,
     result,
     view: activationView(view, runId, activation),
-    // Every reader replays this activation from the session's rows.
-    events: replayTrace(
-      { inputs: view.inputs, log },
-      runId,
-      activation,
-      result,
+    events: Stream.unwrap(
+      Effect.gen(function* () {
+        const { activation: first, next } = yield* log.lifecycle(
+          runId,
+          activation,
+        );
+        const fromSeq = first?.seq ?? 0;
+        // A finished activation has both bounds. Only an open one needs
+        // live text and a subscription to later commits.
+        const inputs =
+          next === null
+            ? view.inputs({
+                aggregates: [{ id: runId, fromSeq }],
+                cursor: log.now(),
+              })
+            : Stream.make(
+                (yield* log.transcripts(
+                  [{ id: runId, fromSeq }],
+                  next.commit,
+                )).map((event): SessionViewInput => ({
+                  _tag: 'event',
+                  read: 'aggregate',
+                  event,
+                })),
+              );
+        return replayTrace({ inputs, log }, runId, activation, result);
+      }).pipe(
+        Effect.mapError(
+          (cause) =>
+            new RunFailure({
+              cause,
+              message: `Run ${runId}'s trace could not be read: ${cause.message}`,
+            }),
+        ),
+      ),
     ),
   };
 }

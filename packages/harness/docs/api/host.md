@@ -941,8 +941,8 @@ add up to each response's text.
 function replayTrace<E>(
   session: {
     /** The reader of this run's own history. */
-    readonly inputs: Context.Service.Shape<typeof SessionInputs>['read'];
-    /** `finished`: the view applied every write committed so far; `now()`:
+    readonly inputs: Stream.Stream<readonly SessionViewInput[]>;
+    /** `drained`: the view applied every write committed so far; `now()`:
      *  the head. */
     readonly log: {
       readonly drained: Effect.Effect<void>;
@@ -950,7 +950,7 @@ function replayTrace<E>(
     };
   },
   runId: RunId,
-  /** A commit in the reader's activation: it reads the latest at or before. */
+  /** A commit in the reader's activation. */
   activation: CommitOrdinal,
   result: Effect.Effect<unknown, E>,
 ): Stream.Stream<AgentEvent, E>
