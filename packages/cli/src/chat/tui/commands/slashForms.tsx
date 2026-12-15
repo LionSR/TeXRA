@@ -88,8 +88,8 @@ function FormBusyFrame(props: {
     : progress.copyable?.text;
   useInput((input, key) => {
     if (key.ctrl) return;
-    if (input === 'c' && liveCopyable) {
-      copyToClipboard(/https?:\/\/\S+/.exec(liveCopyable)?.[0] ?? liveCopyable);
+    if (input === 'c' && liveCopyable && progress.copyable) {
+      copyToClipboard(progress.copyable.link);
       setCopied(true);
       return;
     }

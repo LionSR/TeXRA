@@ -83,15 +83,11 @@ export const loadCliDetailedAccountStatusLines = Effect.fn(
   yield* PlanQuotas.use((quotas) => quotas.invalidate());
   const codingPlanUsageEntries = yield* Effect.forEach(
     CODING_PLAN_SUBSCRIPTIONS,
-    (plan) => {
-      const status = access.codingPlans[plan.usageRoute];
-      return Effect.map(
-        status.keySet
-          ? subscriptionUsage(stores, plan.usageRoute)
-          : Effect.undefined,
+    (plan) =>
+      Effect.map(
+        subscriptionUsage(stores, plan.usageRoute),
         (usage) => [plan.usageRoute, usage] as const,
-      );
-    },
+      ),
     { concurrency: 'unbounded' },
   );
   const codingPlanUsage = new Map(codingPlanUsageEntries);

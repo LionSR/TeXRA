@@ -133,7 +133,6 @@ export function subscriptionUsageUnavailable(reason: PlanUsageUnknown): string {
       return 'The provider rejected the configured credentials.';
     case 'malformed_response':
       return 'The provider returned usage data TeXRA could not read.';
-    case 'missing_credentials':
     case 'request_failed':
       return 'The provider usage request failed. Try refreshing again shortly.';
   }
@@ -144,10 +143,7 @@ export function formatSubscriptionUsageSummary(
   usage: PlanUsage,
   now: number,
 ): string | undefined {
-  if ('unknown' in usage)
-    return usage.unknown === 'missing_credentials'
-      ? undefined
-      : 'usage unavailable';
+  if ('unknown' in usage) return 'usage unavailable';
   return (
     currentUsageWindows(usage, now)
       .map((window) => {
