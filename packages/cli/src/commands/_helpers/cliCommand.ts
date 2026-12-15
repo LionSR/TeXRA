@@ -11,6 +11,7 @@ import {
   Predicate,
   Ref,
   Result,
+  Schema,
 } from 'effect';
 import {
   Argument,
@@ -126,20 +127,6 @@ const OutputFormat = GlobalFlag.Setting('output-format')({
     Flag.optional,
   ),
 });
-const ApprovalPolicy = GlobalFlag.Setting('approval-policy')({
-  flag: Flag.Literals('approval-policy', APPROVAL_POLICIES).pipe(
-    Flag.withDescription(
-      `Approval policy: ${formatWordList(
-        APPROVAL_POLICIES.map(
-          (policy) =>
-            `${policy} (${approvalPolicyLabel(policy)}${policy === APPROVAL_POLICY_DEFAULT ? '; default' : ''})`,
-        ),
-        'or',
-      )}`,
-    ),
-    Flag.optional,
-  ),
-});
 const Color = GlobalFlag.Setting('color')({
   flag: Flag.Boolean('color').pipe(
     Flag.withDefault(true),
@@ -169,11 +156,28 @@ export const SKILL_SOURCES_CONFIG = {
   ),
 };
 
-const skillSourcesOf = (input: unknown): readonly string[] =>
-  Predicate.hasProperty(input, 'skillSources') &&
-  Array.isArray(input.skillSources)
-    ? input.skillSources
-    : [];
+/**
+ * `--approval-policy`: the policy a command that starts a chat or a service
+ * task asks for (bare `texra`, `chat`, `resume`, `tasks start`), each of which
+ * spreads it into its config. `texra run` takes none: a headless run
+ * approves every request.
+ */
+export const APPROVAL_POLICY_CONFIG = {
+  approvalPolicy: Flag.Literals('approval-policy', APPROVAL_POLICIES).pipe(
+    Flag.withDescription(
+      `Approval policy: ${formatWordList(
+        APPROVAL_POLICIES.map(
+          (policy) =>
+            `${policy} (${approvalPolicyLabel(policy)}${policy === APPROVAL_POLICY_DEFAULT ? '; default' : ''})`,
+        ),
+        'or',
+      )}`,
+    ),
+    Flag.optional,
+  ),
+};
+
+const isApprovalPolicy = Schema.is(Schema.Literals(APPROVAL_POLICIES));
 
 /** The global flags, declared once on the root command. */
 export const CLI_GLOBAL_FLAGS = [
@@ -182,7 +186,6 @@ export const CLI_GLOBAL_FLAGS = [
   Verbose,
   Cwd,
   OutputFormat,
-  ApprovalPolicy,
   Color,
   NoInput,
 ] as const;
@@ -202,10 +205,11 @@ export const CLI_GLOBAL_FLAG_DESCRIPTORS = Completions.fromCommand(
   ),
 ).flags;
 
-/** The global flags as the context reads them, with a command's skill
- *  roots. */
+/** The global flags as the context reads them, with the local flags the
+ *  context also reads off a command's parsed `input`, when it takes them:
+ *  its skill roots (`--source`) and its `--approval-policy`. */
 export const readCliGlobalArgs = Effect.fn('readCliGlobalArgs')(function* (
-  skillSourcePaths: readonly string[] = [],
+  input: unknown = {},
 ) {
   const cwd = Option.getOrUndefined(yield* Cwd);
   return {
@@ -214,10 +218,20 @@ export const readCliGlobalArgs = Effect.fn('readCliGlobalArgs')(function* (
     verbose: yield* Verbose,
     cwd: cwd !== undefined && cwd.trim() !== '' ? cwd : undefined,
     outputFormat: Option.getOrUndefined(yield* OutputFormat),
-    approvalPolicy: Option.getOrUndefined(yield* ApprovalPolicy),
+    approvalPolicy:
+      Predicate.hasProperty(input, 'approvalPolicy') &&
+      Option.isOption(input.approvalPolicy)
+        ? Option.getOrUndefined(
+            Option.filter(input.approvalPolicy, isApprovalPolicy),
+          )
+        : undefined,
     noColor: !(yield* Color),
     noInput: yield* NoInput,
-    skillSourcePaths,
+    skillSourcePaths:
+      Predicate.hasProperty(input, 'skillSources') &&
+      Array.isArray(input.skillSources)
+        ? input.skillSources
+        : [],
   } satisfies CliGlobalArgs;
 });
 
@@ -395,7 +409,7 @@ export function selectCliCommand<
   const { onHeadlessFlags } = options;
   return (input: Command.Command.Config.Infer<Config>) =>
     Effect.gen(function* () {
-      const globalArgs = yield* readCliGlobalArgs(skillSourcesOf(input));
+      const globalArgs = yield* readCliGlobalArgs(input);
       const flags = headlessOnlyFlags(globalArgs);
       const run =
         flags.length > 0 && onHeadlessFlags !== undefined

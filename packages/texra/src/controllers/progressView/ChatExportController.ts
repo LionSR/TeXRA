@@ -1,27 +1,17 @@
 /**
  * Write a transcript in the chosen format. The GUI loads this module only
- * after a format is selected, keeping formatters and the LaTeX compiler out
- * of window startup. File opening and notices belong to the caller.
+ * after a format is selected, keeping the formatters out of window startup.
+ * File opening and notices belong to the caller.
  */
 
-// Node imports
-import * as path from 'node:path';
-
 // Third-party imports
-import { Effect, FileSystem } from 'effect';
+import { Effect } from 'effect';
 
 // Local imports - export data and storage
-import {
-  type SettingsStores,
-  StorageFs,
-  WorkspaceFs,
-  pathToLocationIn,
-} from '@texra-ai/worldline/plugins';
+import { StorageFs } from '@texra-ai/worldline/plugins';
 import { toErrorMessage, Rejected } from '@texra-ai/worldline/schemas';
-import { compileLatex2Pdf } from '@texra/latex/texTools';
 import { ResourcesRoot } from '@texra/hosts/resourcesRoot';
-import { formatChatAsMarkdown } from '@texra/controllers/export/chatExport/markdownSpec';
-import { formatChatAsLatex } from '@texra/controllers/export/chatExport/latexSpec';
+import { formatChatAsMarkdown } from '@texra/controllers/export/chatExport/markdown';
 import { generateExportFilename } from '@texra/controllers/export/chatExport/filenames';
 import { loadChatExportInput } from '@texra/controllers/export/loadChatExportInput';
 import {
@@ -58,23 +48,30 @@ const unavailable = ({ status }: TraceUnavailable) =>
   );
 
 /**
- * Load the run's records, write its transcript, and compile a LaTeX export.
- * Missing records reject with the reason the surface presents. A failed
- * compilation preserves the written source and its log for the caller.
+ * Load the run's records and write its transcript. Missing records reject
+ * with the reason the surface presents.
  */
 export const writeTranscript = Effect.fn('writeTranscript')(function* (
   runId: RunId,
-  format: 'html' | 'md' | 'tex',
+  format: 'html' | 'md',
   options: {
-    /** The settings a LaTeX export's compile reads. */
-    readonly roots: SettingsStores;
     /** The run's session, whose records the export reads: this process's
      *  own, or the service's. */
     readonly session: Session;
   },
 ) {
-  // The packaged resources hold the trace-viewer bundle and the LaTeX
-  // export's preamble.
+  if (format === 'md') {
+    const exportInput = yield* loadChatExportInput(runId, options.session).pipe(
+      Effect.catchTag('TraceUnavailable', unavailable),
+    );
+    return yield* writeExport(
+      runId,
+      generateExportFilename(exportInput, 'md'),
+      formatChatAsMarkdown(exportInput),
+    );
+  }
+
+  // The packaged resources hold the trace-viewer bundle the page embeds.
   const resourcesRoot = yield* ResourcesRoot;
   if (resourcesRoot === undefined) {
     return yield* new TranscriptExportFailed({
@@ -82,81 +79,40 @@ export const writeTranscript = Effect.fn('writeTranscript')(function* (
         'Export assets are missing in this build, so this conversation cannot be exported.',
     });
   }
-  if (format === 'html') {
-    const { html, trace, record } = yield* traceHtml(
-      options.session,
-      runId,
-      resourcesRoot,
-    ).pipe(
-      Effect.catch(
-        (error): Effect.Effect<never, Rejected | TranscriptExportFailed> => {
-          if (error instanceof TraceUnavailable) return unavailable(error);
-          if (error instanceof TraceViewerMissing)
-            return Effect.fail(
-              new TranscriptExportFailed({
-                message: `HTML export template is missing (${error.path}). Reinstall or rebuild TeXRA.`,
-                cause: error,
-              }),
-            );
+  const { html, trace, record } = yield* traceHtml(
+    options.session,
+    runId,
+    resourcesRoot,
+  ).pipe(
+    Effect.catch(
+      (error): Effect.Effect<never, Rejected | TranscriptExportFailed> => {
+        if (error instanceof TraceUnavailable) return unavailable(error);
+        if (error instanceof TraceViewerMissing)
           return Effect.fail(
             new TranscriptExportFailed({
-              message: toErrorMessage(error),
+              message: `HTML export template is missing (${error.path}). Reinstall or rebuild TeXRA.`,
               cause: error,
             }),
           );
-        },
-      ),
-    );
-    // The first row, the creation row when the run has one, carries the
-    // launch time the filename is stamped with.
-    const firstEvent = trace.events.at(0);
-    if (firstEvent === undefined)
-      return yield* new TranscriptExportFailed({
-        message: `The assembled trace of run ${runId} is empty.`,
-      });
-    const filename = generateExportFilename(
-      {
-        timestamp: firstEvent.at,
-        config: record,
+        return Effect.fail(
+          new TranscriptExportFailed({
+            message: toErrorMessage(error),
+            cause: error,
+          }),
+        );
       },
-      'html',
-    );
-    return { ...(yield* writeExport(runId, filename, html)), format };
-  }
-
-  const exportInput = yield* loadChatExportInput(runId, options.session).pipe(
-    Effect.catchTag('TraceUnavailable', unavailable),
-  );
-
-  const result = yield* writeExport(
-    runId,
-    generateExportFilename(exportInput, format),
-    format === 'md'
-      ? formatChatAsMarkdown(exportInput)
-      : formatChatAsLatex(
-          exportInput,
-          yield* FileSystem.FileSystem.use((fs) =>
-            fs.readFileString(
-              path.join(resourcesRoot, 'templates', 'chatExport.tex'),
-            ),
-          ),
-        ),
-  );
-  if (format === 'md') return { ...result, format };
-
-  const compiled = yield* compileLatex2Pdf(
-    pathToLocationIn((yield* WorkspaceFs).root, result.absolutePath),
-    options.roots,
-  ).pipe(
-    // No compiler still leaves the written source; the reason is its log.
-    Effect.catchTag('ToolMissing', (missing) =>
-      Effect.succeed({ ok: false, logTail: missing.message } as const),
     ),
   );
-  return {
-    ...result,
-    format,
-    pdfPath: compiled.ok ? compiled.pdfPath : undefined,
-    logTail: compiled.ok ? undefined : compiled.logTail,
-  };
+  // The first row, the creation row when the run has one, carries the
+  // launch time the filename is stamped with.
+  const firstEvent = trace.events.at(0);
+  if (firstEvent === undefined)
+    return yield* new TranscriptExportFailed({
+      message: `The assembled trace of run ${runId} is empty.`,
+    });
+  const filename = generateExportFilename(
+    { timestamp: firstEvent.at, config: record },
+    'html',
+  );
+  return yield* writeExport(runId, filename, html);
 });

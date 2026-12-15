@@ -3,7 +3,7 @@
 import { Effect, Schema } from 'effect';
 
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
-import type { ChatExportInput } from '@texra/controllers/export/chatExport/formatSpec';
+import type { ChatExportInput } from '@texra/controllers/export/chatExport/markdown';
 import { TraceUnavailable } from '@texra/controllers/export/standaloneTraceHtml';
 import type { Session } from '@texra-ai/worldline';
 import type { RunId } from '@texra-ai/worldline/schemas';

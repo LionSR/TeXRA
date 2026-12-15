@@ -21,11 +21,6 @@ export const TRANSCRIPT_EXPORT_COPY = Object.freeze({
       label: 'Markdown',
       description: 'Plain-text conversation',
     }),
-    Object.freeze({
-      format: 'tex',
-      label: 'PDF',
-      description: 'Formatted via LaTeX',
-    }),
   ] as const),
   /** Why a task has nothing to export, in every format. */
   unavailable: Object.freeze({
@@ -33,8 +28,4 @@ export const TRANSCRIPT_EXPORT_COPY = Object.freeze({
     no_rows: 'No conversation was saved for this task.',
   }),
   exported: (fileName: string) => `Transcript exported: ${fileName}`,
-  compiled: (fileName: string) =>
-    `Transcript exported and compiled: ${fileName}`,
-  compileFailed:
-    'LaTeX compilation failed. The .tex source file has been opened instead.',
 });

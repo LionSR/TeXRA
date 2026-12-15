@@ -39,7 +39,12 @@ import { attachTask } from '../runtime/headless/taskAttach';
 import { runOutcomeExitCode } from '../runtime/headless/terminalStatus';
 import { safeTerminalText } from '../runtime/terminal/terminalText';
 
-import { cliCommand, modelFlag, taskIdArgument } from './_helpers/cliCommand';
+import {
+  APPROVAL_POLICY_CONFIG,
+  cliCommand,
+  modelFlag,
+  taskIdArgument,
+} from './_helpers/cliCommand';
 import { cliResult, emitCliResult } from '../runtime/platform/output';
 import type { RuntimeCommand } from '@texra-ai/worldline/schemas';
 
@@ -167,6 +172,7 @@ const attachCommand = cliCommand('attach', {
 const startCommand = cliCommand('start', {
   description: 'Start a task in the TeXRA service and print its id',
   config: {
+    ...APPROVAL_POLICY_CONFIG,
     instruction: Flag.String('instruction').pipe(
       Flag.withDescription('What the assistant should do'),
     ),

@@ -118,7 +118,6 @@ const JOURNEYS = {
     fixture: 'polish',
     args: ['chat'],
     instruction: `In paper.tex: ${POLISH_PROMPT}`,
-    approval: 'yolo',
     check(dir) {
       const out = read(dir, 'paper.tex');
       assertPolished(out);
@@ -132,7 +131,6 @@ const JOURNEYS = {
     fixture: 'polish',
     args: ['annotate', '--input', 'paper.tex'],
     instruction: 'Referee the mathematics.',
-    approval: 'yolo',
     check(dir) {
       const out = read(dir, 'paper.tex');
       assert(out.includes('\\criticize{'), 'no \\criticize annotation');
@@ -149,7 +147,6 @@ const JOURNEYS = {
     args: ['chat'],
     instruction:
       'broken.tex fails to compile. Fix it in place so that latexmk -pdf builds it without errors. Do not change the mathematics.',
-    approval: 'yolo',
     check(dir) {
       compile(dir, 'broken.tex');
       const fixed = read(dir, 'broken.tex');
@@ -171,7 +168,6 @@ const JOURNEYS = {
     args: ['chat'],
     instruction:
       'old.tex and new.tex are two versions of one paper. Use latexdiff to write the marked-up difference from old.tex to new.tex into diff.tex, then compile diff.tex to a PDF with latexmk. Do not modify old.tex or new.tex.',
-    approval: 'yolo',
     check(dir) {
       const diff = read(dir, 'diff.tex');
       assert(
@@ -189,7 +185,6 @@ const JOURNEYS = {
     requires: 'lake',
     args: ['prove', '--input', 'Fixture.lean'],
     instruction: 'Prove both theorems.',
-    approval: 'ask',
     check(dir) {
       const proved = read(dir, 'Fixture.lean');
       for (const kept of [
@@ -217,7 +212,6 @@ const JOURNEYS = {
     args: ['chat'],
     instruction:
       'paper.tex cites a key that refs.bib does not define. Build it with latexmk -pdf and fix the citation so every \\cite resolves. Do not add, remove or edit any entry in refs.bib.',
-    approval: 'yolo',
     check(dir) {
       const log = compile(dir, 'paper.tex');
       assert(
@@ -273,8 +267,6 @@ function runJourney(name, model, outDir, attempt) {
         journey.instruction,
         '--model',
         model,
-        '--approval-policy',
-        journey.approval,
         '--output-format',
         'ndjson',
       ],

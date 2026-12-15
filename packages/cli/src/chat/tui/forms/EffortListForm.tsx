@@ -4,14 +4,15 @@
 import { Text } from 'ink';
 import { Effect } from 'effect';
 
-import { selectModel, type ReasoningEffort } from '@texra-ai/llm';
+import { selectModel } from '@texra-ai/llm';
 import { loadModelOptions } from '@texra/model/modelOptions';
+import { getModelLabel, joinFacts } from '@texra-ai/worldline/schemas';
 import {
-  getModelLabel,
-  joinFacts,
-  REASONING_LEVEL_LABELS,
-} from '@texra-ai/worldline/schemas';
-import { effectiveReasoningLevel } from '@texra/shared/model/modelPicker';
+  effectiveReasoningPick,
+  REASONING_PICK_LABELS,
+  reasoningPicks,
+  type ReasoningPick,
+} from '@texra/shared/model/modelPicker';
 import type { SelectItem } from '@cli/tui/ui/Select';
 import { CANCEL_HINT } from '@cli/tui/ui/KeyHints';
 
@@ -20,15 +21,15 @@ import { useChatProcess } from '../chatProcess';
 
 interface LoadedEffortChoices {
   readonly modelLabel: string;
-  readonly activeLevel: ReasoningEffort | undefined;
-  readonly items: readonly SelectItem<ReasoningEffort>[];
+  readonly activeLevel: ReasoningPick | undefined;
+  readonly items: readonly SelectItem<ReasoningPick>[];
 }
 
 interface EffortListFormProps {
   readonly currentModel: string;
   readonly availableRows: number;
   readonly selectable: boolean;
-  readonly onSelect: (level: ReasoningEffort) => void;
+  readonly onSelect: (level: ReasoningPick) => void;
   readonly onClose: () => void;
 }
 
@@ -43,7 +44,7 @@ export function EffortListForm(props: EffortListFormProps): React.JSX.Element {
       (selected.request.mode ? `+${selected.request.mode}` : '')
     : props.currentModel;
   return (
-    <AsyncListForm<LoadedEffortChoices, ReasoningEffort>
+    <AsyncListForm<LoadedEffortChoices, ReasoningPick>
       title="/effort"
       loadingLabel="Loading reasoning levels…"
       load={() =>
@@ -51,24 +52,27 @@ export function EffortListForm(props: EffortListFormProps): React.JSX.Element {
           Effect.map(([option]): LoadedEffortChoices => {
             const modelLabel = option?.label ?? fallbackLabel;
             const efforts = option?.efforts;
-            const activeLevel = effectiveReasoningLevel(
+            const activeLevel = effectiveReasoningPick(
               props.currentModel,
               efforts,
             );
-            const items: SelectItem<ReasoningEffort>[] = (
-              efforts?.levels ?? []
-            ).map((level) => {
-              const label = REASONING_LEVEL_LABELS[level];
-              const description = joinFacts([
-                level !== label.toLowerCase() && level,
-                level === efforts?.fallback && 'default',
-              ]);
-              return {
-                value: level,
-                label,
-                ...(description ? { description } : {}),
-              };
-            });
+            const items = (efforts ? reasoningPicks(efforts) : []).map(
+              (level) => {
+                const label = REASONING_PICK_LABELS[level];
+                const description =
+                  level === 'persistent'
+                    ? 'Uses your OpenAI API key. Token costs can be substantially higher.'
+                    : joinFacts([
+                        level !== label.toLowerCase() && level,
+                        level === efforts?.fallback && 'default',
+                      ]);
+                return {
+                  value: level,
+                  label,
+                  ...(description ? { description } : {}),
+                };
+              },
+            );
             return { modelLabel, activeLevel, items };
           }),
         )

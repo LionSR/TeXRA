@@ -29,10 +29,9 @@ interface CliRuntimeHost {
     session: Session,
     runId: RunId,
   ): Effect.Effect<void, never, Scope.Scope>;
-  prepareInteractivePrompt(): void;
-  /** {@link prepareInteractivePrompt}, held until the returned release is
-   *  called: for a prompt, which owns the terminal while it is open. */
-  holdForPrompt(): (() => void) | undefined;
+  /** End the live status line where it stands, so a line written next
+   *  starts below it instead of over it. */
+  preserveStatusLine(): void;
   close(): Effect.Effect<void>;
 }
 
@@ -94,8 +93,7 @@ export function createCliRuntimeHost(context: CliContext): CliRuntimeHost {
   return {
     attachRunProgressRenderer: (session, runId) =>
       runProgress ? runProgress.attach(session, runId) : Effect.void,
-    prepareInteractivePrompt: () => runProgress?.preserve(),
-    holdForPrompt: () => runProgress?.suspend(),
+    preserveStatusLine: () => runProgress?.preserve(),
     emit<K extends RuntimePresentationEvent>(
       event: K,
       payload: RuntimePresentationEventPayloads[K],

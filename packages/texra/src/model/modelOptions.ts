@@ -142,6 +142,7 @@ function optionRow(verdict: ModelVerdict): ModelOptionData {
             }),
           ...(!('refused' in route.sent) &&
             route.sent.effort !== undefined && { sent: route.sent.effort }),
+          ...(config.modes?.includes('persistent') && { persistent: true }),
         };
   // The row's identity stays the base model; the badge names the route.
   const routeLabel =

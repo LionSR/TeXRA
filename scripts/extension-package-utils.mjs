@@ -29,7 +29,6 @@ export const REQUIRED_PACKAGED_PATHS = [
   'resources/logo-128x128.svg',
   'resources/logo-512x512.png',
   'resources/plugins',
-  'resources/templates',
   'resources/walkthroughs',
   'src/common/styles/common.css',
   'src/progressView/index.html',

@@ -80,8 +80,6 @@ class RunProgressRenderer {
   private painted: RunStanding | undefined;
   /** The heartbeat's one fiber, in the scope that follows the view. */
   private heartbeat: FiberHandle.FiberHandle<number> | undefined;
-  /** Open prompts holding the line ({@link suspend}). */
-  private suspended = 0;
 
   constructor(context: Pick<CliContext, 'stderrColorEnabled' | 'stderrIsTty'>) {
     this.ansi = context.stderrColorEnabled;
@@ -117,7 +115,7 @@ class RunProgressRenderer {
                     this.applyView(view);
                     if (this.rootRunTerminal || this.root() === undefined) {
                       yield* FiberHandle.clear(heartbeat);
-                    } else if (this.ansi && this.suspended === 0) {
+                    } else if (this.ansi) {
                       // A start waits a full interval.
                       yield* FiberHandle.run(heartbeat, beat, {
                         onlyIfMissing: true,
@@ -149,20 +147,6 @@ class RunProgressRenderer {
       writeRawStderr('\n');
       this.liveLine = false;
     }
-  }
-
-  /** {@link preserve}, held: no paint and no heartbeat until the returned
-   *  release is called. A prompt owns the terminal while it is open; a view
-   *  level landing meanwhile must not repaint the status line over it. */
-  suspend(): () => void {
-    this.preserve();
-    this.suspended += 1;
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      this.suspended -= 1;
-    };
   }
 
   /** The terminal's width, when stderr is one that reports it. */
@@ -207,7 +191,6 @@ class RunProgressRenderer {
   }
 
   private render(force = false): void {
-    if (this.suspended > 0) return;
     const now = Date.now();
     if (!force && now - this.lastRenderAt < MIN_PAINT_INTERVAL_MS) return;
     const { line, state } = this.formatLine(now);

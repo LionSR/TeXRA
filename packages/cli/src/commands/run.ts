@@ -1,5 +1,5 @@
 import { Effect, Option } from 'effect';
-import { Argument, Flag } from 'effect/cli';
+import { Argument, Command, Flag } from 'effect/cli';
 
 import {
   failUsage,
@@ -221,7 +221,8 @@ const fileFlag = (name: string, description: string) =>
   );
 
 export const headlessRunCommand = cliCommand('run', {
-  description: 'Run a program, or one chat answer, headlessly',
+  description:
+    "Run a program, or one chat answer, headlessly. Nobody is asked: every command, edit, tool call, plan and helper agent is approved, as under Auto-approve, even when your approval policy is Ask (`TEXRA_APPROVAL_POLICY` does not apply, and there is no `--approval-policy`). A question for you is declined, and trusting a plugin's native code is refused.",
   config: {
     ...SKILL_SOURCES_CONFIG,
     target: Argument.String('target').pipe(
@@ -265,4 +266,6 @@ export const headlessRunCommand = cliCommand('run', {
       model: Option.getOrUndefined(input.model),
       agent: Option.getOrUndefined(input.agent),
     }),
-});
+}).pipe(
+  Command.withShortDescription('Run a program, or one chat answer, headlessly'),
+);

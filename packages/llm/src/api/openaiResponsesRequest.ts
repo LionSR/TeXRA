@@ -12,7 +12,7 @@ import {
 import { boundTurn, resolveTurn } from './turnInput.js';
 import { onOpenAiEndpoint } from './responsesConfiguration.js';
 import { ModelError } from '../errors.js';
-import { responseInput } from './openaiResponsesLower.js';
+import { reasoningSettings, responseInput } from './openaiResponsesLower.js';
 import { refuseAmbientHeaders } from './transport.js';
 import type { ResponseOrigin } from './openaiResponsesCodec.js';
 import type { UploadCache } from './uploadCache.js';
@@ -88,7 +88,16 @@ export const responseParameters = Effect.fn('llm.responses.parameters')(
         kind: 'invalid-request',
         message: 'The prepared controls are unsupported by the selected route.',
       });
-    const wireInput = yield* responseInput(turn, config, uploads);
+    const settings = reasoningSettings(config, turn);
+    const wireInput = yield* responseInput(turn, config, uploads, settings);
+    // The request carries the conversation's first setting; the input
+    // carries every change since as an update.
+    const sent =
+      settings === null || reasoning === null
+        ? reasoning
+        : { ...reasoning, ...settings.baseline };
+    const sentPersistent = sent?.mode === 'persistent';
+    const clock = settings?.clock ?? persistent;
     // A stored response keeps its reasoning, which the next request names by
     // id; OpenAI refuses to return it encrypted as well. A stateless request
     // carries its reasoning back encrypted. A compatible route sends `store`
@@ -122,27 +131,23 @@ export const responseParameters = Effect.fn('llm.responses.parameters')(
       ...(turn.controls.promptCacheKey !== undefined
         ? { prompt_cache_key: turn.controls.promptCacheKey }
         : {}),
-      ...(reasoning !== null
+      ...(sent !== null
         ? {
             reasoning: {
-              ...(reasoning.effort !== null
-                ? { effort: reasoning.effort }
-                : {}),
-              ...(persistent
+              ...(sent.effort !== null ? { effort: sent.effort } : {}),
+              ...(sentPersistent
                 ? { experimental: { persistent: { deadline: '24h' as const } } }
-                : reasoning.mode === 'pro'
-                  ? { mode: reasoning.mode }
+                : sent.mode === 'pro'
+                  ? { mode: sent.mode }
                   : {}),
-              ...(reasoning.summary !== null
-                ? { summary: reasoning.summary }
-                : {}),
+              ...(sent.summary !== null ? { summary: sent.summary } : {}),
             },
           }
         : {}),
-      ...(turn.tools.length > 0 || persistent
+      ...(turn.tools.length > 0 || clock
         ? {
             tools: [
-              ...(persistent ? [{ type: 'clock' as const }] : []),
+              ...(clock ? [{ type: 'clock' as const }] : []),
               ...groupedTools(
                 config.requestDialect,
                 turn.tools.map((tool): OpenAI.Responses.FunctionTool => {

@@ -2,7 +2,7 @@
  * `<model-picker>`: the composer's model choice. Its chip names the model and its reasoning
  * level; its panel searches the host's models and sets the level. It owns
  * no selection: every pick goes out as `model-pick` with the model string
- * to run (`provider/id[@effort]`), and a level is also remembered for its
+ * to run (`provider/id[@effort][+mode]`), and a level is also remembered for its
  * model (`setReasoningLevel`), so returning to a model returns to its level.
  */
 
@@ -16,16 +16,18 @@ import { repeat } from 'lit/directives/repeat.js';
 import '@awesome.me/webawesome/dist/components/popover/popover.js';
 
 // Local imports
-import { modelRefOf, type ReasoningEffort } from '@texra-ai/llm';
+import { modelRefOf } from '@texra-ai/llm';
 import {
   getModelLabel,
   isModelOptionAvailable,
-  REASONING_LEVEL_LABELS,
 } from '@texra-ai/worldline/schemas';
 import {
-  effectiveReasoningLevel,
+  effectiveReasoningPick,
   modelChipFacts,
-  modelChoiceWithEffort,
+  modelChoiceAt,
+  REASONING_PICK_LABELS,
+  reasoningPicks,
+  type ReasoningPick,
 } from '@texra/shared/model/modelPicker';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
@@ -245,16 +247,16 @@ export class ModelPicker extends TexraElement {
     void this.panel?.hide();
   }
 
-  /** The selected model at `level`, keeping the mode it carries. */
-  /** The selected model at `level`: this task takes it now, and the model
-   *  remembers it for the next one. */
-  private setLevel(current: ModelChoice, level: ReasoningEffort): void {
+  /** The selected model at `level`: this task takes it now, even mid-run,
+   *  and the model remembers an effort level for the next one. */
+  private setLevel(current: ModelChoice, level: ReasoningPick): void {
     const ref = modelRefOf(current.value);
     this.dispatchEvent(
       new CustomEvent<string>('model-pick', {
-        detail: modelChoiceWithEffort(ref, level, this.selected),
+        detail: modelChoiceAt(ref, level, this.selected),
       }),
     );
+    if (level === 'persistent') return;
     this.dispatchEvent(
       SessionUiEvents.host({ kind: 'setReasoningLevel', model: ref, level }),
     );
@@ -293,22 +295,27 @@ export class ModelPicker extends TexraElement {
   /** The selected model's levels, where its route offers a choice. */
   private renderLevels(
     current: ModelChoice,
-    sent: ReasoningEffort | undefined,
+    sent: ReasoningPick | undefined,
   ): TemplateResult | typeof nothing {
     const efforts = current.row?.efforts;
     if (efforts === undefined) return nothing;
     return html`<div class="foot">
       <div class="levels" role="radiogroup" aria-label="Reasoning level">
-        ${efforts.levels.map(
-          (level) =>
+        ${reasoningPicks(efforts).map(
+          (pick) =>
             html`<button
               type="button"
               role="radio"
               class="level"
-              aria-checked=${level === sent}
-              @click=${() => this.setLevel(current, level)}
+              aria-checked=${pick === sent}
+              title=${
+                pick === 'persistent'
+                  ? 'Uses your OpenAI API key for up to 24 hours. Token costs can be substantially higher.'
+                  : nothing
+              }
+              @click=${() => this.setLevel(current, pick)}
             >
-              ${REASONING_LEVEL_LABELS[level]}
+              ${REASONING_PICK_LABELS[pick]}
             </button>`,
         )}
       </div>
@@ -318,7 +325,7 @@ export class ModelPicker extends TexraElement {
   override render(): TemplateResult {
     const { current, choices } = modelChoices(this.selected, this.options);
     const shown = this.filtered(choices);
-    const sent = effectiveReasoningLevel(this.selected, current.row?.efforts);
+    const sent = effectiveReasoningPick(this.selected, current.row?.efforts);
     const chip = modelChipFacts(this.selected, current.row);
     return html`
       ${renderLabeledActionButton({

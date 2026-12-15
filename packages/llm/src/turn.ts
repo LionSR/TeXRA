@@ -25,6 +25,7 @@ import {
   ContinuationSchema,
   GoogleContinuationSchema,
   PreparedHistorySchema,
+  ReasoningEffortLevelSchema,
   ResponsesContinuationSchema,
   validateAssistantContent,
   type AssistantMessage,
@@ -53,22 +54,9 @@ const ToolChoiceSchema = Schema.Union([
   Schema.Literal('auto'),
   Schema.Struct({ name: Schema.NonEmptyString }),
 ]);
-// The turn contract spells efforts in its own literals, not llm-zoo's
-// `ReasoningEffort` enum; the enum is checked against them by assignment in
-// the configuration builders (`api/configuration.ts`).
-const ReasoningEffortLevelSchema = Schema.Literals([
-  'none',
-  'minimal',
-  'low',
-  'medium',
-  'high',
-  'xhigh',
-  'max',
-]);
-const ReasoningEffortSchema = Schema.NullOr(ReasoningEffortLevelSchema);
 const ResponsesReasoningSchema = Schema.NullOr(
   Schema.Struct({
-    effort: ReasoningEffortSchema,
+    effort: Schema.NullOr(ReasoningEffortLevelSchema),
     mode: Schema.NullOr(Schema.Literals(['pro', 'persistent'])),
     summary: Schema.NullOr(Schema.Literal('auto')),
   }),
@@ -192,7 +180,12 @@ export type ModelConfiguration =
        * that is only the default.
        */
       readonly requestDialect:
-        | { readonly kind: 'openai' | 'compatible' }
+        | {
+            readonly kind: 'openai';
+            /** Changes a conversation can carry in configuration_update items. */
+            readonly reasoningUpdates?: 'effort' | 'persistent';
+          }
+        | { readonly kind: 'compatible' }
         | { readonly kind: 'chatgpt'; readonly toolNamespace: string };
       readonly defaults: Omit<
         typeof ResponsesControlsSchema.Type,

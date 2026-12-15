@@ -572,7 +572,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
             openPath: (file) => host.openPath(file, undefined),
             openExternal: host.openExternal,
             notify: host.notify,
-            roots,
             session,
           });
           return done;
