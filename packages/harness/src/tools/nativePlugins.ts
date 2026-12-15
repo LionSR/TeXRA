@@ -166,11 +166,21 @@ export const notLoaded = (
   id: string,
   reason: string,
   cause?: unknown,
-): PluginError =>
-  new PluginError({
-    message: `The native code of ${id} is not loaded: ${reason}`,
+): PluginError => {
+  // A layer can fail both on startup and while releasing its resources.
+  // Keep both messages in the warning the step records.
+  const detail = Cause.isCause(cause)
+    ? Cause.prettyErrors(cause)
+        .map((error) => error.message)
+        .join('. ')
+    : cause === undefined
+      ? ''
+      : ensureError(cause).message;
+  return new PluginError({
+    message: `The native code of ${id} is not loaded: ${reason}${detail ? `: ${detail}` : ''}`,
     ...(cause === undefined ? {} : { cause }),
   });
+};
 
 // External values the harness only checks the kind of: a layer, a function.
 const LayerValue = Schema.declare((value): value is Layer.Layer<never> =>
@@ -396,13 +406,12 @@ const importEntry = (
     if (Result.isFailure(copies)) return yield* failed(copies.failure);
     const copy = path.join(copies.success, name);
     yield* copyPlugin(path.dirname(entry.file), copy).pipe(
-      Effect.mapError((error) => failed(error.message, error)),
+      Effect.mapError((error) => failed('copying it failed', error)),
     );
     const url = pathToFileURL(path.join(copy, NATIVE_ENTRY_FILE)).href;
     const module: unknown = yield* Effect.tryPromise({
       try: () => import(/* @vite-ignore */ url),
-      catch: (cause) =>
-        failed(`importing it threw: ${ensureError(cause).message}`, cause),
+      catch: (cause) => failed('importing it threw', cause),
     });
     const make = Predicate.hasProperty(module, 'default')
       ? module.default
@@ -413,11 +422,7 @@ const importEntry = (
       );
     const value = yield* Effect.try({
       try: (): unknown => make(HOST),
-      catch: (cause) =>
-        failed(
-          `its default export threw: ${ensureError(cause).message}`,
-          cause,
-        ),
+      catch: (cause) => failed('its default export threw', cause),
     });
     const loaded = checked(value, source, entry.provides);
     if (Result.isFailure(loaded)) return yield* failed(loaded.failure);
@@ -459,13 +464,10 @@ export const importNatives = Effect.fnUntraced(function* (
     ),
     Effect.result,
   );
-  const results = yield* Effect.forEach(
+  const [loaded, failed] = yield* Effect.partition(
     entries,
-    ({ source, entry }) => Effect.result(importEntry(source, entry, home)),
+    ({ source, entry }) => importEntry(source, entry, home),
     { concurrency: 'unbounded' },
   );
-  return {
-    loaded: results.filter(Result.isSuccess).map(({ success }) => success),
-    failed: results.filter(Result.isFailure).map(({ failure }) => failure),
-  };
+  return { loaded, failed };
 });

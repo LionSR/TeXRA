@@ -23,6 +23,7 @@
  * Every resource is an entry of an `RcMap` in its lifetime's scope.
  */
 import {
+  Array as Arr,
   Context,
   Effect,
   Exit,
@@ -32,7 +33,6 @@ import {
   Layer,
   Path,
   RcMap,
-  Result,
   Scope,
   Stream,
   SubscriptionRef,
@@ -40,7 +40,6 @@ import {
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 
-import type { PluginError } from '@common/plugins/pluginManifest';
 import { withLogChannel } from '@logger/effectLog';
 import { AppSignals } from '@platform/appSignals';
 import { AppState } from '@platform/interfaces';
@@ -49,6 +48,7 @@ import { entriesOf } from '@tools/catalogEntries';
 import {
   buildPluginLayer,
   follow,
+  holdNativeLayer,
   LayerKey,
   sessionTools,
   type SessionTools,
@@ -60,7 +60,6 @@ import {
   type ToolCatalogShape,
   ToolRegistry,
   withNatives,
-  type NativePlugin,
   type PluginLayerServices,
   type ToolTable,
 } from '@tools/toolTable';
@@ -70,7 +69,6 @@ import {
   type PluginLoader,
 } from '@tools/mcp/mcpConfig';
 import { readDisabledTools, setToolEnabled } from '@shared/state/disabledTools';
-import { ensureError } from '@utils/errors/errorMessage';
 
 /** The owner's catalog's identifier: what the process's owner requires. */
 export interface ToolCatalogOwner {
@@ -162,37 +160,6 @@ export const toolCatalogLayer = (
               Effect.provide(process),
             ),
         });
-      // `native`'s process layer up, held in its own scope of this
-      // catalog's, or why it did not come up.
-      const upFor = (
-        native: NativePlugin,
-      ): Effect.Effect<
-        Result.Result<
-          { readonly native: NativePlugin; readonly hold: Scope.Closeable },
-          PluginError
-        >
-      > =>
-        Effect.gen(function* () {
-          const hold = yield* Scope.fork(nativeScope);
-          if (native.plugin.processLayer === undefined)
-            return Result.succeed({ native, hold });
-          const up = yield* RcMap.get(
-            processLayers,
-            new LayerKey(native.plugin),
-          ).pipe(
-            Scope.provide(hold),
-            Effect.catchDefect(Effect.fail),
-            Effect.result,
-          );
-          if (Result.isSuccess(up)) return Result.succeed({ native, hold });
-          yield* Scope.close(hold, Exit.void);
-          return Result.fail(
-            notLoaded(
-              native.plugin.id,
-              `its services did not come up: ${ensureError(up.failure).message}`,
-            ),
-          );
-        });
       // Only the process can stop the load. Even if every reader cancels,
       // later readers join the same fiber and import nothing twice.
       const firstRead = yield* Latch.make();
@@ -204,34 +171,47 @@ export const toolCatalogLayer = (
             found.plugins.map(({ source }) => source),
             nativeCopies,
           ).pipe(Scope.provide(nativeScope));
-          const up = yield* Effect.forEach(imported.loaded, upFor, {
-            concurrency: 'unbounded',
-          });
-          const held = up
-            .filter(Result.isSuccess)
-            .map(({ success }) => success);
-          const composed = withNatives(
-            table,
-            held.map(({ native }) => native),
+          const holds = yield* Effect.forEach(
+            imported.loaded,
+            Effect.fnUntraced(function* (native) {
+              const hold = yield* Scope.fork(nativeScope);
+              const up = yield* holdNativeLayer(
+                native,
+                'processLayer',
+                processLayers,
+              ).pipe(Scope.provide(hold), Effect.result);
+              return { native, hold, up };
+            }),
+            { concurrency: 'unbounded' },
           );
-          const withheld = new Set(
-            composed.withheld.map(({ native }) => native),
-          );
-          yield* Effect.forEach(
-            held.filter(({ native }) => withheld.has(native)),
-            ({ hold }) => Scope.close(hold, Exit.void),
-            { discard: true },
-          );
-          yield* SubscriptionRef.set(live, composed.table);
+          const [ready, failed] = Arr.partition(holds, ({ up }) => up);
+          const { table: loaded, withheld } = withNatives(table, ready);
+          const warnings = [
+            ...imported.failed,
+            ...failed,
+            ...withheld.map(({ native, reason }) =>
+              notLoaded(native.plugin.id, reason),
+            ),
+          ];
+          // Keep the accepted plugins for this process. A rejected plugin's
+          // finalizer must not prevent the others from loading.
+          const accepted = new Set(loaded.natives);
+          for (const { native, hold } of holds) {
+            if (accepted.has(native)) continue;
+            const closed = yield* Effect.exit(Scope.close(hold, Exit.void));
+            if (Exit.isFailure(closed))
+              warnings.push(
+                notLoaded(
+                  native.plugin.id,
+                  'releasing its services failed',
+                  closed.cause,
+                ),
+              );
+          }
+          yield* SubscriptionRef.set(live, loaded);
           return {
-            table: composed.table,
-            warnings: [
-              ...imported.failed,
-              ...up.filter(Result.isFailure).map(({ failure }) => failure),
-              ...composed.withheld.map(({ native, reason }) =>
-                notLoaded(native.plugin.id, reason),
-              ),
-            ].map(({ message }) => message),
+            table: loaded,
+            warnings: warnings.map(({ message }) => message),
           };
         }),
       );

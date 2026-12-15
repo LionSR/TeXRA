@@ -22,7 +22,6 @@ import {
   Hash,
   Layer,
   RcMap,
-  Result,
   Scope,
   Stream,
 } from 'effect';
@@ -40,9 +39,13 @@ import {
 } from '@tools/catalogEntries';
 import { notLoaded } from '@tools/nativePlugins';
 import type { Plugin } from '@tools/plugins';
-import { PluginHold, ToolRegistry, type ToolTable } from '@tools/toolTable';
+import {
+  PluginHold,
+  ToolRegistry,
+  type NativePlugin,
+  type ToolTable,
+} from '@tools/toolTable';
 import type { InstalledToolReader, ProjectServers } from '@tools/mcp/mcpConfig';
-import { ensureError } from '@utils/errors/errorMessage';
 
 /** What one step pinned: its tools and the plugins they come from. */
 export interface ToolStep {
@@ -210,6 +213,25 @@ export const follow = (
     );
   }).pipe(Effect.forkScoped, Effect.asVoid);
 
+/** Keep the native layer in the caller's scope. A layer that interrupts
+ *  its own startup has failed just that plugin. Interrupting the caller
+ *  itself still stops the wait. */
+export const holdNativeLayer = Effect.fnUntraced(function* (
+  native: NativePlugin,
+  layer: 'processLayer' | 'sessionLayer',
+  layers: RcMap.RcMap<LayerKey, PluginContext>,
+) {
+  if (native.plugin[layer] === undefined) return native;
+  const up = yield* Effect.exit(RcMap.get(layers, new LayerKey(native.plugin)));
+  if (Exit.isSuccess(up)) return native;
+  const services = layer === 'processLayer' ? 'process' : 'session';
+  return yield* notLoaded(
+    native.plugin.id,
+    `its ${services} services did not come up`,
+    up.cause,
+  );
+});
+
 /** One step's pin over its session's resources. */
 const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
   shared: ProcessCatalog,
@@ -225,27 +247,11 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
   // Each native plugin's session layer up for the step before the step
   // offers anything of it; one whose layer does not come up is left out of
   // the step, which says why.
-  const sessionUp = yield* Effect.forEach(
+  const [natives, failed] = yield* Effect.partition(
     table.natives,
-    (native) =>
-      native.plugin.sessionLayer === undefined
-        ? Effect.succeed(Result.succeed(native))
-        : RcMap.get(session.layers, new LayerKey(native.plugin)).pipe(
-            Effect.catchDefect(Effect.fail),
-            Effect.as(native),
-            Effect.mapError((cause) =>
-              notLoaded(
-                native.plugin.id,
-                `its session services did not come up: ${ensureError(cause).message}`,
-              ),
-            ),
-            Effect.result,
-          ),
+    (native) => holdNativeLayer(native, 'sessionLayer', session.layers),
     { concurrency: 'unbounded' },
   );
-  const natives = sessionUp
-    .filter(Result.isSuccess)
-    .map(({ success }) => success);
   const plugins = [
     ...builtIn.map(({ plugin }) => plugin),
     ...natives.map(({ plugin }) => plugin),
@@ -312,9 +318,7 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
     ),
     warnings: [
       ...read.warnings,
-      ...sessionUp
-        .filter(Result.isFailure)
-        .map(({ failure }) => failure.message),
+      ...failed.map(({ message }) => message),
       ...failures,
       ...merged.warnings,
     ],
