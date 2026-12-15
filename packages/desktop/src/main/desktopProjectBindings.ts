@@ -8,10 +8,10 @@
 import { Effect, Exit, Queue, Scope, Stream, SubscriptionRef } from 'effect';
 
 import type { ProcessServices } from '@texra-ai/worldline/host';
-import { readHomeDirectory } from '@texra-ai/worldline/node';
-import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
+import { withLogChannel } from '@texra-ai/worldline/plugins';
 import type { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
 import { openGuiWindow } from '@texra/controllers/session/openGuiWindow';
+import { windowWorkingDirectory } from '@texra/controllers/session/openProjectSession';
 import type {
   AttachedPort,
   SessionBridge,
@@ -74,22 +74,6 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
     const bindingsScope = yield* Scope.fork(yield* Scope.Scope);
     const bindings = new Map<string, ProjectBinding>();
 
-    /** Where a project's terminal opens, decided once: the project's folder;
-     *  for the no-workspace session the home directory, not the app's own
-     *  process cwd (`/` when launched from the dock). Where no home can be
-     *  determined (some containers and remote hosts) the process cwd
-     *  stands, and the warning says why. */
-    const terminalCwd = (root: string | undefined): Effect.Effect<string> =>
-      root !== undefined
-        ? Effect.succeed(root)
-        : Effect.suspend(() => Effect.fromResult(readHomeDirectory())).pipe(
-            Effect.catch((error) =>
-              logFailure(
-                'desktop',
-                'No home directory could be determined; the terminal opens in the app directory.',
-              )(error).pipe(Effect.as(process.cwd())),
-            ),
-          );
     /** Each document/project owns one auxiliary transport and its resources.
      *  Callbacks capture the project before any asynchronous file or PTY work,
      *  and a released binding's late callbacks are dropped. */
@@ -118,7 +102,8 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
     ) {
       const { post, terminals, release } = createProjectWorkspace(
         project,
-        yield* terminalCwd(project.roots.workspace),
+        // A project's terminal opens where its window works.
+        yield* windowWorkingDirectory(project.roots.workspace),
       );
       // The window's focus, told to the service as a VS Code window's is:
       // the project's host calls go to the window the user last worked in.

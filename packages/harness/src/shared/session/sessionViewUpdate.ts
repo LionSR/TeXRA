@@ -461,10 +461,8 @@ function withAggregates(u: Update, run: RunView): RunView {
   // its record holds no end once an activation started it over.
   const work = runWork(u, run.id);
   const { end } = work.record;
-  const statusNotice: RunView['statusNotice'] =
-    end?.error?.kind === 'result-lost'
-      ? { kind: 'lost', message: end.error.message }
-      : null;
+  const statusNotice =
+    end?.error?.kind === 'result-lost' ? end.error.message : null;
   const derived = {
     approval,
     actions: runActions(run),

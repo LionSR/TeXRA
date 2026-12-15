@@ -117,12 +117,14 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
       return yield* failUsage(requestErrorText(forked.failure));
     }
     const forkId = forked.success;
-    const forkConfig = (yield* runSession.records(forkId).readSetup)?.config;
-    if (!forkConfig) {
-      writeTextStderr(`Task ${forkId} was forked without a configuration.`);
-      return CliExitCode.AgentError;
-    }
-    return { chat: { initialResume: { id: forkId, config: forkConfig } } };
+    const forkSetup = yield* Effect.result(
+      readResumeSetup(runSession, forkId, context),
+    );
+    if (Result.isFailure(forkSetup))
+      return resumeFailureExit(forkId, forkSetup.failure);
+    return {
+      chat: { initialResume: { id: forkId, config: forkSetup.success.config } },
+    };
   }
   // An ended one-shot run continues as a fork (`oneShotResumeNotice`).
   if (!program) {

@@ -199,4 +199,8 @@ export const ACCOUNT_OUTCOME = Object.freeze({
     reason: string,
   ): string =>
     `${ACCOUNT_OUTCOME.signOutFailed(providerDisplayName)}: ${reason}`,
+  /** A coding plan's switch left off: its provider's API key is the plan's
+   *  credential, and none is saved. A host may add where the key is added. */
+  planNeedsKey: (planName: string, providerDisplayName: string): string =>
+    `Add a ${providerDisplayName} API key before turning on "${planName}".`,
 } as const);

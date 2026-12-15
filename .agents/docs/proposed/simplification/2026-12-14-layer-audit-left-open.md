@@ -67,11 +67,15 @@ either parsed it back out of a string, or only one surface read it.
    and the terminal's `modelAccessSelection.ts`. The facts agree today. One
    sentence in `packages/texra/src/ui/copy/accountAuth.ts` would hold it,
    with the terminal adding only its own way to add the key.
+   Landed 2026-12-15: `ACCOUNT_OUTCOME.planNeedsKey` is that sentence.
 4. **The tip after saving a coding-plan key depends on the terminal
    path.** `/key` goes through `applyCliProviderApiKey`, which adds the
    plan's tip. `/config` → API keys calls `commitProviderKey` directly and
    shows none. The tip belongs beside `commitProviderKey`
    (`packages/texra/src/controllers/settingsView/providerKeyActions.ts`).
+   Landed 2026-12-15: the shared save step reports the tip through the
+   host's dialogs, so `/config`, the VS Code command and the settings page
+   show it too; each host names only where it shows the plan's switch.
 5. **The fallback notice is worded by the harness and again by the
    terminal.** `Fallback.notice`
    (`packages/harness/src/model/runModelDecision.ts`) is what the `agent`
@@ -87,7 +91,17 @@ either parsed it back out of a string, or only one surface read it.
    retires it fails nothing. The decision is item 1 of the
    [2026-11-15 note](2026-11-15-layer-misplacements-left-open.md). Until
    it is made, the id belongs in `PINNED`.
-7. Items 1, 4, 5 and 7 of the 2026-12-13 note, items 1, 4 and 5 of the
+7. **A sign-out is reported in different lines per host.** The settings
+   body (`packages/texra/src/controllers/settingsView/settingsViewBody.ts`)
+   shows "Signed out of X (acct)." alone when no other account takes over;
+   `texra auth logout`
+   (`packages/cli/src/commands/_helpers/subscriptionAuthCommand.ts`) and
+   `/logout` also say the plan is disabled. `signOutReport`
+   (`packages/texra/src/controllers/modelAccess/subscriptionProviders.ts`)
+   would return the lines for every host to join. Found 2026-12-15 and
+   held back: #15551 (consolidation audit) rewrites the same report
+   module and its copy; take it once that lands.
+8. Items 1, 4, 5 and 7 of the 2026-12-13 note, items 1, 4 and 5 of the
    2026-12-12 note, items 2 to 4 of the 2026-12-11 note and items 1, 3 and
    4 of the 2026-12-10 note stand.
 

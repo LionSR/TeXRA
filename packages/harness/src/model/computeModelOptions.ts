@@ -17,6 +17,7 @@ import {
   modelConfig,
   type ModelConfig,
   type ModelRoute,
+  type PlanRoute,
   providerDisplayName,
   type ReasoningEffort,
   type ReasoningRequest,
@@ -37,7 +38,6 @@ import type { SettingsStores } from '@shared/config/settings';
 import {
   MODEL_AVAILABILITY_STATUS,
   type ModelAvailabilityKind,
-  type DeclinableUsageRoute,
 } from '@shared/schemas';
 import type { StateKey } from '@shared/state/stateSettings';
 
@@ -527,7 +527,7 @@ export type ModelVerdict =
       /** Why it cannot run now, worded as a run would fail; absent when it can. */
       readonly unavailableReason?: string;
       /** The plan paying for a runnable model, absent for unavailable models and direct keys. */
-      readonly usageRoute?: DeclinableUsageRoute;
+      readonly usageRoute?: PlanRoute;
       /** The registry config as published: what the model is. */
       readonly published: ModelConfig;
       /** The config it runs with on its route. */
@@ -566,7 +566,7 @@ function optionOf(
   const source =
     route.kind === 'api-key' ? route.provider : resolveModelSource(config);
   // The plan the route pays through, when the verdict says it can run.
-  const usageRoute: DeclinableUsageRoute | undefined =
+  const usageRoute: PlanRoute | undefined =
     route.kind === 'session' && verdict.kind === 'subscription-access'
       ? route.plan
       : route.kind === 'api-key' && verdict.kind === 'provider-key'

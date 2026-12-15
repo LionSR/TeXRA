@@ -6,14 +6,13 @@
  * to write.
  */
 import { Effect } from 'effect';
-import type { KeyPlanRoute } from '@texra-ai/llm';
+import type { KeyPlanRoute, PlanRoute } from '@texra-ai/llm';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 import { PlanQuotas, type PlanQuota } from '@texra-ai/worldline/host';
 import type { Secrets, SettingsStores } from '@texra-ai/worldline/plugins';
 import {
   SUBSCRIPTION_AUTH_PROVIDERS,
   SUBSCRIPTION_ROUTES,
-  type DeclinableUsageRoute,
   type SubscriptionAuthProvider,
 } from '@texra-ai/worldline/schemas';
 import type { HttpClient } from 'effect/http';
@@ -26,7 +25,7 @@ import {
 
 /** `quota` as `plan`'s meter; none for a plan nothing states the quota of. */
 export const planUsageOf = (
-  plan: DeclinableUsageRoute,
+  plan: PlanRoute,
   quota: PlanQuota,
 ): PlanUsage | undefined => {
   switch (quota.state) {

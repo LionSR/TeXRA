@@ -19,8 +19,8 @@ import { previousRowsText } from '@cli/tui/overflowText';
 import { ToneLine } from '@cli/tui/ui/ToneLine';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import {
-  approvalDecisionDelivery,
-  type SurfaceDecision,
+  runDecisionRequest,
+  type RunDecision,
 } from '@texra/shared/session/surfaceDecision';
 import {
   readToolEditPreview,
@@ -47,7 +47,7 @@ import {
   formFrameContentWidth,
 } from './_shared/FormFrame';
 import { AsyncListForm } from './_shared/ListForm';
-import type { TuiRequest } from '../state/approvalQueue';
+import { presentedPayload } from '../state/approvalQueue';
 
 interface TasksFormProps {
   readonly connect: ConnectService;
@@ -212,32 +212,15 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
     );
   });
 
-  const presentable = ((): TuiRequest | undefined => {
-    if (!pending) return undefined;
-    const { payload } = pending;
-    switch (payload.kind) {
-      case 'toolEdit': {
-        const tui = previews.get(pending.requestId);
-        return tui === undefined ? undefined : { ...payload, tui };
-      }
-      default:
-        return payload;
-    }
-  })();
+  const presentable = pending && presentedPayload(pending, previews);
 
-  const decide = (decision: SurfaceDecision): void => {
+  const decide = (decision: RunDecision): void => {
     if (!pending) return;
-    const delivery = approvalDecisionDelivery(pending, decision);
-    if ('host' in delivery) {
-      setNotice(
-        'That choice needs the window running the task; approve or reject here instead.',
-      );
-      return;
-    }
+    const command = runDecisionRequest(pending, decision);
     const { requestId } = pending;
     setDecided((held) => new Set(held).add(requestId));
     act(
-      (ready) => ready.request(delivery.runtime),
+      (ready) => ready.request(command),
       // Refused: the request is still open, so it comes back.
       () =>
         setDecided((held) => {

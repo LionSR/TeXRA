@@ -133,7 +133,7 @@ export class ToolEditRequestPanel extends BaseRequestPanel<'toolEdit'> {
   // ===========================================================================
 
   // Every host answers `openDiff` with its own diff surface: the extension
-  // opens a VS Code diff tab (VscodeDiffViewHost), the desktop posts
+  // opens a VS Code diff tab (VscodeToolEditApprovalHost), the desktop posts
   // `desktop:showDiff` to its Review workbench (desktopDiffHost).
   private handleDiffAction = (): void => {
     this.emitAction({ action: 'openDiff' });
