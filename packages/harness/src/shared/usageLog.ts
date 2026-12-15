@@ -1,12 +1,11 @@
 import { Context, Effect, Layer, Schema } from 'effect';
 
-import { TurnProtocolSchema } from '@texra-ai/llm';
+import { BillingRouteSchema, TurnProtocolSchema } from '@texra-ai/llm';
 import type { ConfigProvider } from '@shared/config/settings';
 import {
   NonNegativeFiniteSchema,
   NonNegativeIntSchema,
   RunIdSchema,
-  UsageRouteSchema,
 } from '@shared/schemas';
 
 const Count = NonNegativeIntSchema;
@@ -27,7 +26,7 @@ export const UsageRecordSchema = Schema.Struct({
    *  chat run and a call outside any run's program. */
   agentName: Schema.optional(Schema.NonEmptyString),
   /** The route the call was billed through. */
-  usageRoute: Schema.optional(UsageRouteSchema),
+  usageRoute: Schema.optional(BillingRouteSchema),
   /** The run the call served; absent for a call that serves no run. */
   runId: Schema.optional(RunIdSchema),
   /** Cache-miss input tokens; the cache reads are `cachedInputTokens`. */

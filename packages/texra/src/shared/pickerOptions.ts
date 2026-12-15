@@ -4,11 +4,8 @@
  * without circular dependencies.
  */
 import { Schema } from 'effect';
-import { ReasoningEffortSchema } from '@texra-ai/llm';
-import {
-  DeclinableUsageRouteSchema,
-  ModelAvailabilityKindSchema,
-} from '@texra-ai/worldline/schemas';
+import { PlanRouteSchema, ReasoningEffortSchema } from '@texra-ai/llm';
+import { ModelAvailabilityKindSchema } from '@texra-ai/worldline/schemas';
 
 /**
  * Resolved per-model access. Computed once by `readModelOptions` and
@@ -21,7 +18,7 @@ export const ModelAvailabilityFieldsSchema = Schema.Struct({
   availability: ModelAvailabilityKindSchema,
   /** Why it cannot run now, worded as a run would fail; absent when it can. */
   unavailableReason: Schema.optional(Schema.String),
-  usageRoute: Schema.optional(DeclinableUsageRouteSchema),
+  usageRoute: Schema.optional(PlanRouteSchema),
   /** Effective request route for a model that can use multiple backends. */
   routeLabel: Schema.optional(Schema.String),
 });

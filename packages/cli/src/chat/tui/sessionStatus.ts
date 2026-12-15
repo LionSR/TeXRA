@@ -1,9 +1,9 @@
+import type { BillingRoute } from '@texra-ai/llm';
 import {
   truncateSummary,
   isEmptyUsage,
   runBypasses,
   type TokenUsageStats,
-  type UsageRoute,
   childRuns,
 } from '@texra-ai/worldline/schemas';
 import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
@@ -36,7 +36,7 @@ interface CliSessionStatusInput {
   readonly modelReasoning?: string;
   /** The route the next request would take; a run's completed request
    *  cannot change route, so its own outranks this one. */
-  readonly modelAccess: UsageRoute | undefined;
+  readonly modelAccess: BillingRoute | undefined;
   /** Skill names in effect for the focused tool-use stream, newest snapshot. */
   readonly activeSkills: readonly string[];
   /** Root run id, when a run has started. Surfaces the resume command

@@ -15,12 +15,11 @@ import {
 import { absurd } from 'effect';
 import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
 import { SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
+import type { BillingRoute, PlanRoute } from '@texra-ai/llm';
 import type {
-  DeclinableUsageRoute,
   ModelAvailabilityKind,
   ModelFailure,
   TokenUsageStats,
-  UsageRoute,
 } from '@texra-ai/worldline/schemas';
 import {
   formatCostUsd,
@@ -54,10 +53,10 @@ const PLAN_NAMES = Object.freeze({
       .title,
     fallback: 'the regular GLM endpoint',
   },
-} satisfies Record<DeclinableUsageRoute, { plan: string; fallback: string }>);
+} satisfies Record<PlanRoute, { plan: string; fallback: string }>);
 
 /** What a model of `route`'s plan takes with the plan's switch off. */
-export function planFallbackName(route: DeclinableUsageRoute): string {
+export function planFallbackName(route: PlanRoute): string {
   return PLAN_NAMES[route].fallback;
 }
 
@@ -92,7 +91,7 @@ export function modelAvailabilityLabel({
   usageRoute,
 }: {
   readonly availability: ModelAvailabilityKind;
-  readonly usageRoute?: DeclinableUsageRoute;
+  readonly usageRoute?: PlanRoute;
 }): string {
   if (usageRoute !== undefined) return PLAN_NAMES[usageRoute].plan;
   return availability === 'subscription-access'
@@ -240,7 +239,7 @@ function chatGptPlanName(planType: string | undefined): string | undefined {
   return CHATGPT_PLAN_NAMES[planType.trim().toLowerCase()];
 }
 
-/** User-facing labels for a {@link UsageRoute}. `label` is the detailed
+/** User-facing labels for a {@link BillingRoute}. `label` is the detailed
  *  payment name and `compactLabel` its width-constrained badge name. Hosts
  *  share this contract so payment attribution and compact copy cannot drift. */
 interface UsageRouteBadge {
@@ -250,7 +249,7 @@ interface UsageRouteBadge {
 
 /** Whether a plan pays for the route's calls: every route but the user's
  *  own API keys. */
-export function isPlanRoute(route: UsageRoute | undefined): boolean {
+export function isPlanRoute(route: BillingRoute | undefined): boolean {
   return route !== undefined && route !== 'api-key';
 }
 
@@ -262,7 +261,7 @@ export function isPlanRoute(route: UsageRoute | undefined): boolean {
  * was not covered by anything".
  */
 export function usageRouteBadge(
-  route: UsageRoute | undefined,
+  route: BillingRoute | undefined,
   plan?: string,
 ): UsageRouteBadge | undefined {
   switch (route) {
