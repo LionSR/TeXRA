@@ -109,8 +109,7 @@ class TerminalOutput extends LitElement {
   }
 
   override updated(changedProperties: Map<string, unknown>): void {
-    if (this.xterm && changedProperties.has('text'))
-      this.renderTerminalText();
+    if (this.xterm && changedProperties.has('text')) this.renderTerminalText();
   }
 
   override disconnectedCallback(): void {

@@ -438,7 +438,7 @@
         {
           "file": "packages/cli/src/chat/tui/state/approvalQueue.ts",
           "symbol": "DecisionSurface",
-          "signature": "export interface DecisionSurface { readonly requests: SessionRequests; readonly runtime: ProcessRuntime; readonly performHost: (command: HostCommand) => void; }"
+          "signature": "interface DecisionSurface { readonly requests: SessionRequests; readonly chat: ScopeRunner; }"
         }
       ]
     },

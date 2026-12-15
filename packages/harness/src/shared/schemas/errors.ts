@@ -11,7 +11,6 @@ import {
 import { SUBSCRIPTION_ROUTES } from '@shared/model/subscriptionAuth';
 import { formatResetDuration } from '@utils/text/stringUtils';
 
-
 /** A route that bills a signed-in subscription session (ChatGPT, Grok). */
 const SubscriptionSessionRouteSchema = PlanRouteSchema.pick(
   Object.values(SUBSCRIPTION_ROUTES),

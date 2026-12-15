@@ -69,10 +69,7 @@ export interface PendingApproval {
   /** Answer this request on `surface`, which the view that renders the
    *  modal holds: this entry is a level of a module-level computed, so it
    *  has none of its own to close over. */
-  readonly decide: (
-    surface: DecisionSurface,
-    decision: RunDecision,
-  ) => void;
+  readonly decide: (surface: DecisionSurface, decision: RunDecision) => void;
 }
 
 /** Where a decision goes: the session its `request.decide` lands on, and
