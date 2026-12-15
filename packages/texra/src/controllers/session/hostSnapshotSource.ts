@@ -63,6 +63,7 @@ import {
   setupLaunchModelOf,
 } from '@texra/model/setupCredentialAccess';
 import { loadModelOptions } from '@texra/model/modelOptions';
+import { EXTERNAL_AGENT_MODELS } from '@texra/tools/agentCli/externalAgents';
 import { missingDependencyTools } from '@texra/latex/latexToolchain';
 import {
   deriveOnboardingFunnelState,
@@ -206,11 +207,11 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       ),
       terminalOutput: plugins.flatMap((plugin) => plugin.terminalOutput ?? []),
     };
+    // Only the agents a launch can start: the ones with a default model.
     const agents = plugins.flatMap((plugin) =>
-      Object.keys(plugin.externalAgents ?? {}).map((name) => ({
-        name,
-        label: plugin.dashboard?.name ?? name,
-      })),
+      Object.keys(plugin.externalAgents ?? {})
+        .filter((name) => Object.hasOwn(EXTERNAL_AGENT_MODELS, name))
+        .map((name) => ({ name, label: plugin.dashboard?.name ?? name })),
     );
     const inputs = yield* SubscriptionRef.make<Inputs>({
       loaded: false,

@@ -39,8 +39,9 @@ const CHANNEL = 'HostRunActions';
 
 /** The launch facts an action adds to a validated request, as the
  *  session's `start` takes them: the run's id when the host minted it, the
- *  run a chat's new round continues, the round's approval, and whether the
- *  run takes the helper model (the compile fixer). */
+ *  run a chat's new round continues, the round's approval, whether the
+ *  run takes the helper model (the compile fixer), and the coding agent
+ *  that answers it in place of TeXRA's own. */
 type RunValidatedOptions = Pick<
   StartInput,
   'helperModel' | 'approval' | 'runId' | 'continues' | 'externalAgent'

@@ -51,6 +51,8 @@ export function proposalLaunchPatch(data: AgentProposalRequest): LaunchPatch {
     // As proposed, effort and mode included: the model menu offers a
     // model it does not list as itself.
     model: data.model,
+    // A proposal is always for TeXRA's own agent.
+    agent: '',
     instruction: data.instruction,
     inputFiles: [...data.inputFiles],
     contextFiles: [...data.contextFiles],

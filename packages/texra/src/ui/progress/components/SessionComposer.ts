@@ -65,6 +65,7 @@ import { launcherChipMenus, type ChipMenu } from './composerChipMenus';
 import { chipTriggerStyles } from './ModelPicker';
 import {
   acceptsFollowUp,
+  isPlainAgentIdentity,
   type SessionView,
   type RunView,
   type RunId,
@@ -434,7 +435,7 @@ export class SessionComposer extends TexraElement {
     if (
       run === null
         ? this.surface.launch.agent !== ''
-        : run.identity.kind === 'agent' && run.identity.tool !== undefined
+        : run.identity.kind === 'agent' && !isPlainAgentIdentity(run.identity)
     )
       return nothing;
     return html`<model-picker
