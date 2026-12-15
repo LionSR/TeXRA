@@ -200,7 +200,9 @@ export const serviceHandlers = (
             const root = rootOf(session, id);
             if (current.get(root) === client) return Option.none();
             const live = liveRoots(session);
-            const next = new Map([...current].filter(([id]) => live.has(id)));
+            const next = new Map(
+              [...current].filter(([candidate]) => live.has(candidate)),
+            );
             return Option.some(next.set(root, client));
           }),
         );
