@@ -2,6 +2,7 @@ import stringWidth from 'string-width';
 import { FACT_SEPARATOR } from '@texra-ai/worldline/schemas';
 import { type ReturnKeyInput } from '@cli/tui/inputKeys';
 import { BACK_HINT, keyHintsText, type KeyHint } from '@cli/tui/ui/KeyHints';
+import { confirmCardContentWidth } from '@cli/tui/ui/theme';
 import { loadingFrameAt } from '@cli/tui/ui/LoadingIndicator';
 import { firstFittingCandidate } from '@cli/runtime/terminal/terminalText';
 import { HOLLOW_DOT, STATUS_DOT } from '@cli/tui/ui/glyphs';
@@ -216,8 +217,15 @@ export function confirmCardCompactHintLayout({
  *  Every request card turns compact at the same height. */
 const COMPACT_CONFIRM_CARD_MAX_ROWS = 9;
 
-export function isCompactConfirmCard(availableRows: number): boolean {
-  return availableRows > 0 && availableRows <= COMPACT_CONFIRM_CARD_MAX_ROWS;
+/** Physical room for text and shortcuts. The minimum width used to wrap
+ *  long text cannot give a narrow terminal more visible columns. */
+export function confirmCardLayout(availableRows: number, columns: number) {
+  const compact =
+    availableRows > 0 && availableRows <= COMPACT_CONFIRM_CARD_MAX_ROWS;
+  return {
+    compact,
+    visibleWidth: compact ? columns : confirmCardContentWidth(columns),
+  };
 }
 
 export function confirmCardCompactChromeRows(

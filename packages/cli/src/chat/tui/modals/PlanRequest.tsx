@@ -1,7 +1,6 @@
 import { useContext } from 'react';
 import { Box, Text, useWindowSize } from 'ink';
 
-import { BORDERED_PANEL_CHROME_COLUMNS } from '@cli/tui/ui/BorderedPanel';
 import { REQUEST_ACTIONS } from '@texra/shared/session/surfaceDecision';
 import { PLAN_GOAL_COPY } from '@ui/copy/delegationApproval';
 import { REQUEST_ASK } from '@ui/copy/requestCards';
@@ -14,7 +13,7 @@ import {
 import { ScrollableModalText } from './ScrollableModalText';
 import {
   confirmCardCompactChromeRows,
-  isCompactConfirmCard,
+  confirmCardLayout,
   type ConfirmCardKeyRow,
 } from './ConfirmCardState';
 import type { PlanApprovalRequest } from '@texra-ai/worldline/schemas';
@@ -45,15 +44,14 @@ export function PlanRequest(
 ): React.JSX.Element {
   const { columns } = useWindowSize();
   const { availableRows, onDecide, payload } = props;
-  const compact = isCompactConfirmCard(availableRows);
+  const { compact, visibleWidth } = confirmCardLayout(availableRows, columns);
   // A compact card pins the notice above the plan, so the goal keys show
   // only while the card, with them among its hints, keeps a row for the
   // notice and one for the plan.
   const budget = PLAN_GOAL_COPY.budget(payload.maxCostUsd);
-  const width = compact ? columns : columns - BORDERED_PANEL_CHROME_COLUMNS;
   const goalActionVisible =
     // Leave room for the ellipsis when the rest of the notice is clipped.
-    width > budget.length &&
+    visibleWidth > budget.length &&
     (!compact ||
       availableRows -
         confirmCardCompactChromeRows({

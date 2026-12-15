@@ -13,7 +13,7 @@ export function clampModalWidth(
   return Math.max(min, width);
 }
 
-/** Content width inside a bordered ConfirmCard at `columns`. */
+/** Visible columns inside a bordered confirmation card, before wrapping. */
 export function confirmCardContentWidth(columns: number): number {
-  return clampModalWidth(columns - BORDERED_PANEL_CHROME_COLUMNS);
+  return Math.max(0, columns - BORDERED_PANEL_CHROME_COLUMNS);
 }

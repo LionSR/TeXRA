@@ -11,13 +11,12 @@ import { Box, Text, useInput, useWindowSize } from 'ink';
 
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import {
-  BORDERED_PANEL_CHROME_COLUMNS,
   BorderedPanel,
   borderedPanelChromeRows,
 } from '@cli/tui/ui/BorderedPanel';
 import { KeyHints, keyHintSpans, type KeyHint } from '@cli/tui/ui/KeyHints';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
-import { clampModalWidth, confirmCardContentWidth } from '@cli/tui/ui/theme';
+import { clampModalWidth } from '@cli/tui/ui/theme';
 import { useLiveNowMs } from '@cli/tui/useLiveNowMs';
 import {
   declineDecision,
@@ -31,7 +30,7 @@ import {
   confirmCardKeyHintsForWidth,
   confirmCardKeyRows,
   confirmCardPulsedTitle,
-  isCompactConfirmCard,
+  confirmCardLayout,
   type ConfirmCardHintOptions,
   type ConfirmCardKeyRow,
 } from './ConfirmCardState';
@@ -69,7 +68,7 @@ interface ConfirmCardProps extends ConfirmCardHintOptions<ConfirmCardKeyRow> {
   readonly title: string;
   /** The card's body, given the rows its title, border, key hints and open
    *  rejection note leave, the columns its border leaves, and whether the
-   *  card is compact (`isCompactConfirmCard`), so it draws no margins or
+   *  card is compact (`confirmCardLayout`), so it draws no margins or
    *  scroll hints. */
   readonly children: (
     bodyRows: number,
@@ -96,7 +95,7 @@ export function ConfirmCard({
   const now = useLiveNowMs(true);
   const pulsedTitle = confirmCardPulsedTitle(now, title);
   const keyRows = confirmCardKeyRows(keyOptions);
-  const compact = isCompactConfirmCard(availableRows);
+  const { compact, visibleWidth } = confirmCardLayout(availableRows, columns);
 
   function feedbackInput(marginTop: number): React.JSX.Element {
     return (
@@ -142,7 +141,7 @@ export function ConfirmCard({
   } else {
     hints = confirmCardKeyHintsForWidth({
       ...keyOptions,
-      maxColumns: Math.max(0, columns - BORDERED_PANEL_CHROME_COLUMNS),
+      maxColumns: visibleWidth,
     });
   }
   const stackCompactHints = compactHintLayout?.stacked ?? false;
@@ -150,17 +149,14 @@ export function ConfirmCard({
   // A compact card is its title row (and a stacked hint row) over the body,
   // which the rejection note replaces; a bordered one adds the border, the
   // wrapped title, the footer and, while open, the note under the body.
-  // A compact card has no border, so its body has every column.
-  const bodyWidth = compact
-    ? clampModalWidth(columns)
-    : confirmCardContentWidth(columns);
+  const bodyWidth = clampModalWidth(visibleWidth);
   const bodyRows = compact
     ? availableRows -
       confirmCardCompactChromeRows({ ...keyOptions, title, columns })
     : availableRows -
       borderedPanelChromeRows(1) -
       wrappedRowCount(pulsedTitle, bodyWidth) -
-      (feedbackMode ? feedbackRows(columns, feedback) : 0);
+      (feedbackMode ? feedbackRows(visibleWidth, feedback) : 0);
   return (
     <ConfirmCardFeedback value={feedbackMode}>
       {compact ? (
@@ -202,6 +198,6 @@ export function ConfirmCard({
  *  height of what it shows (the typed note, or the prompt while empty). */
 function feedbackRows(columns: number, value: string): number {
   const text = value.length > 0 ? value : REJECTION_NOTE_PROMPT;
-  const width = columns - BORDERED_PANEL_CHROME_COLUMNS - PROMPT_PREFIX_COLUMNS;
+  const width = columns - PROMPT_PREFIX_COLUMNS;
   return FEEDBACK_MARGIN_ROWS + wrappedRowCount(text, width);
 }
