@@ -18,12 +18,9 @@ import {
   runFormWrite,
   type ResourceStatus,
 } from './_shared/useAsyncListForm';
-import type { SettingsStores } from '@texra-ai/worldline/plugins';
-import { commitProviderKey } from '@texra/controllers/settingsView/providerKeyActions';
-import { planFallbackName } from '@ui/copy/modelAccess';
-import { Effect } from 'effect';
+import type { Secrets } from '@texra-ai/worldline/plugins';
+import type { Effect } from 'effect';
 import { useChatProcess } from '../chatProcess';
-import { tuiUi } from '../hosts/tuiUiHost';
 
 /** A provider in the key list as `providerKeyRows` reads it: its name and
  *  key page on the platform its region toggle picks, and where its key comes
@@ -99,40 +96,21 @@ interface ProviderApiKeyFormProps {
   readonly availableRows: number;
   /** Each provider's key status, shown beside its row; never the key. */
   readonly status: ProviderKeyChoices;
-  /** The key is stored and its notices are in the transcript. */
-  readonly onDone: () => void;
+  /** The key write as a program; this form owns its one run. It yields the
+   *  extra notice a provider needs, if any. */
+  readonly onSave: (
+    provider: ApiKeyProviderId,
+    key: string,
+  ) => Effect.Effect<string | void, Error, Secrets>;
+  readonly onDone: (provider: ApiKeyProviderId, modelNotice?: string) => void;
   readonly onCancel: () => void;
 }
-
-/**
- * Store a provider key through the shared key action, then say what a coding
- * plan's key changes. That action owns the write and the "<provider> API key
- * has been set" notice on every host; the tip names the terminal's own
- * commands, so it is worded here, once for `/key` and `/config`.
- */
-const saveProviderKey = Effect.fn('ProviderApiKeyForm.saveProviderKey')(
-  function* (stores: SettingsStores, provider: ApiKeyProviderId, key: string) {
-    yield* commitProviderKey(tuiUi, stores, provider, key);
-    const codingPlan = CODING_PLAN_BY_API_PROVIDER.get(provider);
-    if (!codingPlan) return;
-    const { title, description } = codingPlan.preference;
-    // The switch is named as `/config` and `/login` show it; what it routes
-    // is its setting row's description, so no model is named here by hand.
-    const opener = codingPlan.exclusiveCredential
-      ? `the ${codingPlan.displayName} models use your subscription automatically`
-      : `${planFallbackName(codingPlan.usageRoute)} is the default`;
-    yield* tuiUi.notify(
-      'info',
-      `Tip: ${opener}. '${title}' in \`/login\` or \`/config\`: ${description}`,
-    );
-  },
-);
 
 /** Keep provider selection and masked key entry inside the CLI process. */
 export function ProviderApiKeyForm(
   props: ProviderApiKeyFormProps,
 ): React.JSX.Element {
-  const { chat, roots } = useChatProcess();
+  const { chat } = useChatProcess();
   const [provider, setProvider] = useState<ApiKeyProviderId>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
@@ -171,8 +149,9 @@ export function ProviderApiKeyForm(
       }}
       onSubmit={(key) => {
         setSaving(true);
-        runFormWrite(chat, () => saveProviderKey(roots, provider, key), {
-          onSuccess: props.onDone,
+        runFormWrite(chat, () => props.onSave(provider, key), {
+          onSuccess: (modelNotice) =>
+            props.onDone(provider, modelNotice || undefined),
           onError: (cause) => {
             setSaving(false);
             setError(toErrorMessage(cause));

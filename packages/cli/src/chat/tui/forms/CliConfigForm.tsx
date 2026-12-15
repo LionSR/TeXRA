@@ -470,10 +470,21 @@ export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
         <ProviderApiKeyForm
           availableRows={props.availableRows}
           status={apiKeys}
-          onDone={() => {
-            apiKeys.reload();
-            onBack();
-          }}
+          // The save and the refresh that follows it are one program.
+          onSave={(provider, key) =>
+            Effect.gen(function* () {
+              yield* commitProviderKey(tuiUi, roots, provider, key);
+              apiKeys.setData((current) =>
+                current?.map((row) =>
+                  row.provider === provider
+                    ? { ...row, status: 'secret' as const }
+                    : row,
+                ),
+              );
+              yield* apiKeys.refresh();
+            })
+          }
+          onDone={onBack}
           onCancel={onBack}
         />
       )}
