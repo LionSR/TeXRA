@@ -7,12 +7,16 @@ import { it } from '@effect/vitest';
 import { Effect, Result, Stream } from 'effect';
 import { afterEach, describe, expect, vi } from 'vitest';
 import {
+  assistantMessageFromResult,
   completedTurn,
+  chooseReasoning,
+  selectModel,
   MODEL_CONFIGS,
   turnCost,
   takesImageInput,
   type TurnRequest,
 } from '@texra-ai/llm';
+import { bindModel } from '@texra-ai/llm/node';
 import { openaiResponsesModel } from '../../src/api/openaiResponses.js';
 import { responsesContent } from '../../src/api/openaiResponsesCodec.js';
 import type { OpenAIResponsesConfiguration } from '../../src/turn.js';
@@ -363,6 +367,109 @@ describe('native OpenAI Responses protocol', () => {
             output: 'Error: missing',
           },
         ]);
+      }),
+  );
+
+  // A changed tool list invalidates earlier reasoning. A misplaced update
+  // changes the turn it governs, and older models reject updates altogether.
+  it.effect(
+    'keeps the original reasoning and tools across Astra switches and sends o3 only its current effort',
+    () =>
+      Effect.gen(function* () {
+        const fetch = vi
+          .fn<typeof globalThis.fetch>()
+          .mockImplementation(async () => response(events([MESSAGE])));
+        const body = (call: number) =>
+          JSON.parse(String(fetch.mock.calls[call]?.[1]?.body));
+        const user = (text: string) => ({
+          role: 'user' as const,
+          content: [{ kind: 'text' as const, text }],
+        });
+        const messages: TurnRequest['messages'][number][] = [];
+        const send = Effect.fn(function* (
+          id: string,
+          continuation?: TurnRequest['continuation'],
+        ) {
+          const selected = selectModel(id);
+          assert(selected);
+          const reasoning = yield* Effect.fromResult(
+            chooseReasoning(selected.config, selected.request),
+          );
+          const { model } = yield* bindModel({
+            model: selected.config,
+            route: {
+              kind: 'api-key',
+              plan: null,
+              provider: 'openai',
+              endpoint: 'https://api.openai.com/v1',
+            },
+            client: { name: 'Test', id: 'test' },
+            bearer: 'synthetic-not-a-secret',
+            options: { reasoning, fetch },
+          });
+          messages.push(user('next'));
+          const turn = yield* model.prepareTurn({ messages, continuation });
+          assert(turn.mode === 'foreground');
+          const result = yield* completedTurn(model.streamTurn(turn));
+          messages.push(assistantMessageFromResult(result));
+          return result.continuation;
+        });
+        const astra = 'openai/gpt-6.3-astra';
+        const high = astra + '@high';
+        const persistent = astra + '+persistent';
+        const initial = yield* send(high);
+        assert(initial);
+        const changed = yield* send(persistent, initial);
+        assert(changed);
+        yield* send(persistent, changed);
+        yield* send(high);
+        const next = {
+          role: 'user',
+          content: [{ type: 'input_text', text: 'next' }],
+        };
+        const toPersistent = {
+          type: 'configuration_update',
+          reasoning: { experimental: { persistent: { deadline: '24h' } } },
+        };
+        for (const index of [0, 1, 2, 3]) {
+          expect(body(index).reasoning).toEqual({
+            effort: 'high',
+            summary: 'auto',
+          });
+          expect(body(index).tools).toEqual([{ type: 'clock' }]);
+        }
+        expect(body(1)).toMatchObject({
+          previous_response_id: 'resp_1',
+          input: [toPersistent, next],
+        });
+        expect(body(2).input).toEqual([next]);
+        // A full replay after losing the stored response restores the update
+        // once, before the same user message, and then changes back.
+        expect(body(3).input).toEqual([
+          next,
+          MESSAGE,
+          toPersistent,
+          next,
+          MESSAGE,
+          next,
+          MESSAGE,
+          { type: 'configuration_update', reasoning: { effort: 'high' } },
+          next,
+        ]);
+        messages.length = 0;
+        yield* send(persistent);
+        expect(body(4).reasoning).toEqual({
+          ...toPersistent.reasoning,
+          summary: 'auto',
+        });
+        expect(body(4).tools).toEqual([{ type: 'clock' }]);
+
+        messages.length = 0;
+        yield* send('openai/o3-2025-04-16@high');
+        yield* send('openai/o3-2025-04-16@low');
+        expect(body(6).reasoning.effort).toBe('low');
+        expect(body(6).tools).toBeUndefined();
+        expect(body(6).input).toEqual([next, MESSAGE, next]);
       }),
   );
 

@@ -19,23 +19,32 @@ import type { ModelOptionData } from '@texra/shared/pickerOptions';
 /** Hint prepended to an expensive model's picker tooltip, and its badge. */
 export const EXPENSIVE_MODEL_HINT = 'Premium API pricing';
 
-/**
- * The reasoning level `selected` runs at on a route with `efforts`: the
- * explicit `@effort` on `selected` (snapped to the route's nearest accepted
- * level when the route lacks it), else what the route sends by default/saved
- * preference. Shared by the desktop/VS Code picker and the CLI TUI.
- */
-export function effectiveReasoningLevel(
+/** Persistent reasoning replaces a fixed effort for one conversation. */
+export type ReasoningPick = ReasoningEffort | 'persistent';
+
+/** Labels shared by the composer and the terminal pickers. */
+export const REASONING_PICK_LABELS = Object.freeze({
+  ...REASONING_LEVEL_LABELS,
+  persistent: REASONING_MODE_LABELS.persistent,
+});
+
+/** Choices available for the model, in display order. */
+export function reasoningPicks(
+  efforts: NonNullable<ModelOptionData['efforts']>,
+): readonly ReasoningPick[] {
+  return efforts.persistent
+    ? [...efforts.levels, 'persistent']
+    : efforts.levels;
+}
+
+/** The active choice, using the route's nearest level for an explicit
+ *  effort and its saved or default level when the selection omits one. */
+export function effectiveReasoningPick(
   selected: string,
-  efforts:
-    | {
-        readonly levels: readonly ReasoningEffort[];
-        readonly sent?: ReasoningEffort;
-      }
-    | undefined,
-): ReasoningEffort | undefined {
+  efforts: ModelOptionData['efforts'],
+): ReasoningPick | undefined {
   const request = selectModel(selected)?.request;
-  if (request?.mode === 'persistent') return undefined;
+  if (request?.mode === 'persistent') return 'persistent';
   const named = request?.effort;
   if (named === undefined) return efforts?.sent;
   return efforts === undefined ? named : nearestEffort(efforts.levels, named);
@@ -56,24 +65,28 @@ export function modelChipFacts(
   readonly effort: string | undefined;
   readonly mode: string | undefined;
 } {
-  const level = effectiveReasoningLevel(selected, row?.efforts);
+  const level = effectiveReasoningPick(selected, row?.efforts);
   const mode = selectModel(selected)?.request.mode;
   return {
     label: row?.label ?? getModelLabel(selected),
-    effort: level === undefined ? undefined : REASONING_LEVEL_LABELS[level],
+    effort:
+      level === undefined || level === 'persistent'
+        ? undefined
+        : REASONING_LEVEL_LABELS[level],
     mode: mode === undefined ? undefined : REASONING_MODE_LABELS[mode],
   };
 }
 
 /**
- * Format `ref` at `level`, preserving `+pro`
- * when `currentSelected` names the same model.
+ * Format `ref` at `level`, preserving `+pro` when `currentSelected` names
+ * the same model; persistent reasoning is `ref+persistent`.
  */
-export function modelChoiceWithEffort(
+export function modelChoiceAt(
   ref: string,
-  level: ReasoningEffort,
+  level: ReasoningPick,
   currentSelected?: string,
 ): string {
+  if (level === 'persistent') return `${ref}+persistent`;
   const current = currentSelected ? selectModel(currentSelected) : undefined;
   const pro = current?.config.ref === ref && current.request.mode === 'pro';
   return `${ref}@${level}${pro ? '+pro' : ''}`;

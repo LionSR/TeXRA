@@ -30,6 +30,30 @@ const InputPartSchema = Schema.Union([
   ),
 ]);
 
+// The turn contract spells efforts in its own literals, not llm-zoo's
+// `ReasoningEffort` enum; the enum is checked against them by assignment in
+// the configuration builders (`api/configuration.ts`).
+export const ReasoningEffortLevelSchema = Schema.Literals([
+  'none',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+]);
+
+/**
+ * The reasoning a Responses turn ran under, which a request changes with a
+ * `configuration_update` item rather than its own `reasoning` so the
+ * reasoning before it stays valid. Pro mode takes no such item, so it never
+ * appears here.
+ */
+export const ResponsesReasoningSettingSchema = Schema.Struct({
+  effort: Schema.NullOr(ReasoningEffortLevelSchema),
+  mode: Schema.NullOr(Schema.Literal('persistent')),
+});
+
 // The hosted clock and deadline belong to the reasoning history. Replaying
 // them in order preserves the cutoff when a stored response is unavailable.
 export const ResponsesTimingSchema = Schema.Union([
@@ -114,6 +138,13 @@ const OutputPartSchema = Schema.Union([
           kind: Schema.Literal('openai-responses-timing'),
           item: ResponsesTimingSchema,
         }),
+        // No output item: the setting the response ran under, recorded on
+        // the first response of a conversation and on each one that changed
+        // it, so a later request rebuilds the same updates in the same places.
+        Schema.Struct({
+          kind: Schema.Literal('openai-responses-reasoning-setting'),
+          setting: ResponsesReasoningSettingSchema,
+        }),
         Schema.Struct({
           kind: Schema.Literal('openai-responses-reasoning'),
           itemId: Schema.NonEmptyString,
@@ -149,6 +180,7 @@ const EVIDENCE_PROTOCOL = Object.freeze({
   'google-interactions-thought-signature': 'google-interactions',
   'openai-responses-message': 'openai-responses',
   'openai-responses-timing': 'openai-responses',
+  'openai-responses-reasoning-setting': 'openai-responses',
   'openai-responses-reasoning': 'openai-responses',
   'openai-responses-function-call': 'openai-responses',
   'anthropic-thinking-signature': 'anthropic-messages',
