@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/host.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 86
+Exports: 85
 
 - `activationView` — `function activationView: (source: ActivationViewSource, runId: RunId, activation: number) => Stream<SessionView, never, never>`
 - `ActivationViewSource` — `interface ActivationViewSource { readonly current: () => SessionView; readonly changes: Stream.Stream<SessionView>; readonly subscribe: SubscribeTranscripts; }`
@@ -53,7 +53,6 @@ Exports: 86
 - `ProcessServices` — `type ProcessServices = RunServices | ToolCatalog; ≡ ProcessServices`
 - `ProcessServicesOptions` — `interface ProcessServicesOptions { readonly storageRoot: string; readonly settings: SettingsCatalog; readonly plugins: readonly Plugin[]; readonly secrets: Layer.Layer<Secrets | SubscriptionAccounts, never, AppSignals>; readonly appState: Layer.Layer<AppState, DatabaseOpenFailed, GlobalDatabase>; readonly toolAvailability?: typeof toolAvailabilityLayer; readonly usageLog?: Layer.Layer<UsageLog, never, HttpClient.HttpClient | AppState>; readonly minimumLogLevel?: LogLevel.LogLevel; readonly workspace?: string; }`
 - `programLaunch` — `const programLaunch: (name: string, args: Readonly<Record<string, Json>>, roots: Pick<WorkspaceRoots, "storage">) => Effect<{ label: string; script: { args: Readonly<Record<string, Json>>; kind: "program"; name: string; }; }, LaunchRefused, AppState | FileSystem | ToolRegistry>`
-- `programsNow` — `const programsNow: (roots: Pick<WorkspaceRoots, "storage">) => Effect<{ programs: Map<string, Program>; withheld: string[]; }, never, AppState | FileSystem | ToolRegistry>`
 - `ProviderError` — `interface ProviderError { readonly message: string; readonly rawErrorBody?: unknown; }`
 - `readMcpConfig` — `const readMcpConfig: (file: string) => Effect<null | { servers: McpServerConfig[]; warnings: string[]; }, never, FileSystem>`
 - `readModelOptions` — `const readModelOptions: (stores: SettingsStores, models?: readonly string[] | undefined) => Effect<ModelVerdict[], RouteUnavailable | SecretsFailed | StateReadFailed, HttpClient | Secrets | SubscriptionAccounts>`
