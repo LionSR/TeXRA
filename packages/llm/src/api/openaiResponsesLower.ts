@@ -29,11 +29,9 @@ import type { UploadCache } from './uploadCache.js';
 import type { InputPart } from './parts.js';
 
 /**
- * How many items the messages lower to: one per tool result, one per user
- * message, one per assistant content part. A continuation's covered prefix is
- * counted with this instead of lowered, so the bytes it covers are never
- * materialized again; a count that drifts from the lowering fails the
- * continuation's `coveredItems` check loudly.
+ * Count the history entries covered by a continuation without reading
+ * their attachments again. Each assistant part counts once, even when it
+ * records an initial reasoning setting that produces no input item.
  */
 const coveredItemCount = (prefix: ResponsesTurn['messages']): number =>
   Num.sumAll(
@@ -80,54 +78,52 @@ interface ReasoningSettings {
   readonly baseline: ReasoningSetting;
   /** The setting this turn runs under. */
   readonly current: ReasoningSetting;
-  /** The setting recorded by the message at each history index. */
-  readonly recorded: ReadonlyMap<number, ReasoningSetting>;
-  /** Some setting is persistent, so every request offers the clock: a
-   *  change of tools would also change the prefix. */
+  /** The last setting in history, if any. */
+  readonly previous: ReasoningSetting | undefined;
+  /** The setting inherited from the stored response, or the baseline. */
+  readonly inherited: ReasoningSetting;
+  /** Offer the clock from the start so the tool list stays unchanged. */
   readonly clock: boolean;
 }
 
-/**
- * The turn's {@link ReasoningSettings}, or null where a request sends its
- * own setting as it is: a model without reasoning, pro mode (which refuses
- * `configuration_update`), and any route but OpenAI's own API.
- */
+/** Recover the first setting and the last settings before and after the
+ *  continuation boundary. An unsupported route sends only its current setting. */
 export function reasoningSettings(
   config: OpenAIResponsesConfiguration,
   turn: ResponsesTurn,
 ): ReasoningSettings | null {
   const reasoning = turn.controls.reasoning;
+  const dialect = config.requestDialect;
   if (
     reasoning === null ||
     reasoning.mode === 'pro' ||
-    config.requestDialect.kind !== 'openai' ||
-    !onOpenAiEndpoint(config)
+    dialect.kind !== 'openai' ||
+    dialect.reasoningUpdates === undefined
   )
     return null;
   const current = { effort: reasoning.effort, mode: reasoning.mode };
-  const recorded = new Map<number, ReasoningSetting>();
+  let first: ReasoningSetting | undefined;
+  let previous: ReasoningSetting | undefined;
+  let covered: ReasoningSetting | undefined;
+  const from = turn.continuation?.coveredMessages ?? 0;
   for (const [index, message] of turn.messages.entries()) {
     if (message.role !== 'assistant' || !sameModelOrigin(message.origin, turn))
       continue;
     const setting = recordedSetting(message.content);
-    if (setting !== undefined) recorded.set(index, setting);
+    if (setting === undefined) continue;
+    first ??= setting;
+    previous = setting;
+    if (index < from) covered = setting;
   }
-  const settings = [...recorded.values()];
+  const baseline = first ?? current;
   return {
-    baseline: settings[0] ?? current,
+    baseline,
     current,
-    recorded,
-    clock: [...settings, current].some((s) => s.mode === 'persistent'),
+    previous,
+    inherited: covered ?? baseline,
+    clock: dialect.reasoningUpdates === 'persistent',
   };
 }
-
-/** The setting in force before history entry `index`. */
-const settingBefore = (settings: ReasoningSettings, index: number) => {
-  let inForce = settings.baseline;
-  for (const [at, setting] of settings.recorded)
-    if (at < index) inForce = setting;
-  return inForce;
-};
 
 const configurationUpdate = (
   setting: ReasoningSetting,
@@ -142,9 +138,8 @@ const configurationUpdate = (
 /**
  * The turn's messages from entry `from` on as Responses input items. Each
  * tool result names its call, which may be one a continuation's covered
- * prefix made. Where the reasoning setting changed, its update comes before
- * the output of the response that ran under it, and this turn's own change
- * comes last.
+ * prefix made. Each change of setting precedes the next user message or,
+ * within a tool loop, follows the tool results.
  */
 const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
   turn: ResponsesTurn,
@@ -158,11 +153,16 @@ const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
   const invalidRequest = (message: string) =>
     new ModelError({ kind: 'invalid-request', message });
   const input: OpenAI.Responses.ResponseInput = [];
-  let inForce = settings === null ? null : settingBefore(settings, from);
+  let inForce = settings?.inherited;
+  // We learn of a past change from the assistant's reply, after reading
+  // the user input it applied to. Keep its insertion point until then.
+  let userStart: number | undefined;
   const changeTo = (setting: ReasoningSetting | undefined) => {
-    if (inForce === null || setting === undefined) return;
+    const at = userStart ?? input.length;
+    userStart = undefined;
+    if (inForce === undefined || setting === undefined) return;
     if (!sameSetting(inForce, setting))
-      input.push(configurationUpdate(setting));
+      input.splice(at, 0, configurationUpdate(setting));
     inForce = setting;
   };
   for (const message of yield* replayableHistory(turn.messages, turn, from)) {
@@ -200,6 +200,7 @@ const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
       continue;
     }
     if (message.role === 'user') {
+      userStart ??= input.length;
       // The SDK accepts audio in user messages only. Raw PCM also needs a
       // sample rate, which the attachment does not carry.
       const parts: OpenAI.Responses.ResponseUserInputContent[] = [];
@@ -343,8 +344,7 @@ export function finishResponsesTurn(
   completed: TurnResult,
 ): TurnResult {
   const settings = reasoningSettings(config, turn);
-  const last =
-    settings === null ? undefined : [...settings.recorded.values()].at(-1);
+  const last = settings?.previous;
   const result: TurnResult =
     settings === null ||
     (last !== undefined && sameSetting(last, settings.current))

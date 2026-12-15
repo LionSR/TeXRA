@@ -180,7 +180,12 @@ export type ModelConfiguration =
        * that is only the default.
        */
       readonly requestDialect:
-        | { readonly kind: 'openai' | 'compatible' }
+        | {
+            readonly kind: 'openai';
+            /** Changes a conversation can carry in configuration_update items. */
+            readonly reasoningUpdates?: 'effort' | 'persistent';
+          }
+        | { readonly kind: 'compatible' }
         | { readonly kind: 'chatgpt'; readonly toolNamespace: string };
       readonly defaults: Omit<
         typeof ResponsesControlsSchema.Type,

@@ -143,7 +143,19 @@ function firstPartyResponses(facts: Facts): OpenAIResponsesConfiguration {
     allowedReasoningEfforts: facts.acceptedEfforts,
     continuationInheritsInstructions: xai,
     supportsForcedToolChoice: true,
-    requestDialect: { kind: 'openai' },
+    requestDialect: {
+      kind: 'openai',
+      // Only standard GPT-6 requests to the public API support changes
+      // between responses. The catalog identifies models with a hosted clock.
+      ...(config.provider === ModelProvider.OPENAI &&
+        route.endpoint === OPENAI_DEFAULT_ENDPOINT &&
+        /^gpt-6[.-]/.test(config.id) &&
+        options.reasoning.mode !== 'pro' && {
+          reasoningUpdates: config.modes?.includes('persistent')
+            ? 'persistent'
+            : 'effort',
+        }),
+    },
     defaults: {
       maxOutputTokens: controls.maxOutputTokens,
       temperature: controls.temperature,

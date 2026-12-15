@@ -6,15 +6,11 @@ import { Effect } from 'effect';
 
 import { selectModel } from '@texra-ai/llm';
 import { loadModelOptions } from '@texra/model/modelOptions';
+import { getModelLabel, joinFacts } from '@texra-ai/worldline/schemas';
 import {
-  getModelLabel,
-  joinFacts,
-  REASONING_LEVEL_LABELS,
-} from '@texra-ai/worldline/schemas';
-import {
-  effectiveReasoningLevel,
-  PERSISTENT_LABEL,
-  runsPersistent,
+  effectiveReasoningPick,
+  REASONING_PICK_LABELS,
+  reasoningPicks,
   type ReasoningPick,
 } from '@texra/shared/model/modelPicker';
 import type { SelectItem } from '@cli/tui/ui/Select';
@@ -56,29 +52,27 @@ export function EffortListForm(props: EffortListFormProps): React.JSX.Element {
           Effect.map(([option]): LoadedEffortChoices => {
             const modelLabel = option?.label ?? fallbackLabel;
             const efforts = option?.efforts;
-            const activeLevel = runsPersistent(props.currentModel)
-              ? 'persistent'
-              : effectiveReasoningLevel(props.currentModel, efforts);
-            const items: SelectItem<ReasoningPick>[] = (
-              efforts?.levels ?? []
-            ).map((level) => {
-              const label = REASONING_LEVEL_LABELS[level];
-              const description = joinFacts([
-                level !== label.toLowerCase() && level,
-                level === efforts?.fallback && 'default',
-              ]);
-              return {
-                value: level,
-                label,
-                ...(description ? { description } : {}),
-              };
-            });
-            if (efforts?.persistent === true)
-              items.push({
-                value: 'persistent',
-                label: PERSISTENT_LABEL,
-                description: 'up to 24h on your OpenAI API key',
-              });
+            const activeLevel = effectiveReasoningPick(
+              props.currentModel,
+              efforts,
+            );
+            const items = (efforts ? reasoningPicks(efforts) : []).map(
+              (level) => {
+                const label = REASONING_PICK_LABELS[level];
+                const description =
+                  level === 'persistent'
+                    ? 'Uses your OpenAI API key. Token costs can be substantially higher.'
+                    : joinFacts([
+                        level !== label.toLowerCase() && level,
+                        level === efforts?.fallback && 'default',
+                      ]);
+                return {
+                  value: level,
+                  label,
+                  ...(description ? { description } : {}),
+                };
+              },
+            );
             return { modelLabel, activeLevel, items };
           }),
         )
