@@ -23,7 +23,6 @@
  * Every resource is an entry of an `RcMap` in its lifetime's scope.
  */
 import {
-  Array as Arr,
   Context,
   Effect,
   Exit,
@@ -48,7 +47,7 @@ import { entriesOf } from '@tools/catalogEntries';
 import {
   buildPluginLayer,
   follow,
-  holdNativeLayer,
+  holdNatives,
   LayerKey,
   sessionTools,
   type SessionTools,
@@ -171,21 +170,15 @@ export const toolCatalogLayer = (
             found.plugins.map(({ source }) => source),
             nativeCopies,
           ).pipe(Scope.provide(nativeScope));
-          const holds = yield* Effect.forEach(
+          const [holds, failed] = yield* holdNatives(
             imported.loaded,
-            Effect.fnUntraced(function* (native) {
-              const hold = yield* Scope.fork(nativeScope);
-              const up = yield* holdNativeLayer(
-                native,
-                'processLayer',
-                processLayers,
-              ).pipe(Scope.provide(hold), Effect.result);
-              return { native, hold, up };
-            }),
-            { concurrency: 'unbounded' },
+            'processLayer',
+            processLayers,
+          ).pipe(Scope.provide(nativeScope));
+          const { table: loaded, withheld } = withNatives(
+            table,
+            holds.map(({ native }) => native),
           );
-          const [ready, failed] = Arr.partition(holds, ({ up }) => up);
-          const { table: loaded, withheld } = withNatives(table, ready);
           const warnings = [
             ...imported.failed,
             ...failed,
@@ -197,7 +190,7 @@ export const toolCatalogLayer = (
           // finalizer must not prevent the others from loading.
           const accepted = new Set(loaded.natives);
           for (const { native, hold } of holds) {
-            if (accepted.has(native)) continue;
+            if (hold === undefined || accepted.has(native)) continue;
             const closed = yield* Effect.exit(Scope.close(hold, Exit.void));
             if (Exit.isFailure(closed))
               warnings.push(

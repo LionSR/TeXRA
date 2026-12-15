@@ -174,6 +174,22 @@ export const buildPluginLayer = <R>(
   );
 };
 
+// Successive steps overlap. Keep only successful borrows in the owner's
+// scope, or each new step would take over the previous step's failed entry.
+const holdLayer = Effect.fnUntraced(function* (
+  plugin: Plugin,
+  layer: 'processLayer' | 'sessionLayer',
+  layers: RcMap.RcMap<LayerKey, PluginContext>,
+) {
+  if (plugin[layer] === undefined) return;
+  const hold = yield* Scope.fork(yield* Effect.scope);
+  yield* RcMap.get(layers, new LayerKey(plugin)).pipe(
+    Scope.provide(hold),
+    Effect.onError(() => Scope.close(hold, Exit.void)),
+  );
+  return hold;
+});
+
 /**
  * Hold each plugin's layer while it is in the stream's latest list.
  * Take the new holds before releasing the old so a plugin in both lists
@@ -191,14 +207,10 @@ export const follow = (
       Effect.gen(function* () {
         const next = yield* Scope.fork(scope);
         yield* Effect.forEach(
-          held.filter((plugin) => plugin[layer] !== undefined),
+          held,
           (plugin) =>
-            Effect.flatMap(Scope.fork(next), (own) =>
-              RcMap.get(layers, new LayerKey(plugin)).pipe(
-                Scope.provide(own),
-                Effect.onError(() => Scope.close(own, Exit.void)),
-              ),
-            ).pipe(
+            holdLayer(plugin, layer, layers).pipe(
+              Scope.provide(next),
               Effect.sandbox,
               Effect.ignore({
                 log: 'Error',
@@ -213,24 +225,28 @@ export const follow = (
     );
   }).pipe(Effect.forkScoped, Effect.asVoid);
 
-/** Keep the native layer in the caller's scope. A layer that interrupts
- *  its own startup has failed just that plugin. Interrupting the caller
- *  itself still stops the wait. */
-export const holdNativeLayer = Effect.fnUntraced(function* (
-  native: NativePlugin,
+/** Keep the native layers that came up and report the others. A plugin
+ *  interrupting its own startup fails just that plugin. Interrupting the
+ *  caller itself still stops the wait. */
+export const holdNatives = (
+  natives: readonly NativePlugin[],
   layer: 'processLayer' | 'sessionLayer',
   layers: RcMap.RcMap<LayerKey, PluginContext>,
-) {
-  if (native.plugin[layer] === undefined) return native;
-  const up = yield* Effect.exit(RcMap.get(layers, new LayerKey(native.plugin)));
-  if (Exit.isSuccess(up)) return native;
-  const services = layer === 'processLayer' ? 'process' : 'session';
-  return yield* notLoaded(
-    native.plugin.id,
-    `its ${services} services did not come up`,
-    up.cause,
+) =>
+  Effect.partition(
+    natives,
+    Effect.fnUntraced(function* (native) {
+      const up = yield* Effect.exit(holdLayer(native.plugin, layer, layers));
+      if (Exit.isSuccess(up)) return { native, hold: up.value };
+      const services = layer === 'processLayer' ? 'process' : 'session';
+      return yield* notLoaded(
+        native.plugin.id,
+        `its ${services} services did not come up`,
+        up.cause,
+      );
+    }),
+    { concurrency: 'unbounded' },
   );
-});
 
 /** One step's pin over its session's resources. */
 const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
@@ -247,11 +263,12 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
   // Each native plugin's session layer up for the step before the step
   // offers anything of it; one whose layer does not come up is left out of
   // the step, which says why.
-  const [natives, failed] = yield* Effect.partition(
+  const [up, failed] = yield* holdNatives(
     table.natives,
-    (native) => holdNativeLayer(native, 'sessionLayer', session.layers),
-    { concurrency: 'unbounded' },
+    'sessionLayer',
+    session.layers,
   );
+  const natives = up.map(({ native }) => native);
   const plugins = [
     ...builtIn.map(({ plugin }) => plugin),
     ...natives.map(({ plugin }) => plugin),
