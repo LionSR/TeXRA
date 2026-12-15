@@ -25,6 +25,8 @@ and declared by one `returns` schema. What it found and did not land:
    behavior change for the executions reads (a long file then ends with
    `...(truncated, N more lines)` and pages with `view_range`). Needs the
    owner's word on whether the executions read should be bounded.
+   Landed 2026-12-15: the executions file reads are gone, and the option
+   with them ([peer-parity note](2026-12-14-peer-parity-left-open.md)).
 
 2. **The `workspace/` retry in `/executions/{id}/workspace-files/{path}`**
    (`readWorkspaceFile`, `packages/harness/src/tools/ExecutionsTool.ts`)
@@ -33,6 +35,9 @@ and declared by one `returns` schema. What it found and did not land:
    from the tool's own listing. It is a second spelling of one path for a
    surface the model does not see; deleting it refuses a path a person
    copied from `texra history show`. Left for the owner.
+   Landed 2026-12-15: the route is gone; a run's summary lists its edited
+   files by absolute path for `read_file`
+   ([peer-parity note](2026-12-14-peer-parity-left-open.md)).
 
 3. **A refused candidate whose reason is gone.**
    `HARNESS-line-range-one-field-name` in

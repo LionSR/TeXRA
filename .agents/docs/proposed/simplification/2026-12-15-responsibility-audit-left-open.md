@@ -107,6 +107,8 @@ Landed in the PR that adds this note, one commit each:
    one caller in `packages/harness/src/tools/ExecutionsTool.ts`). The owner
    also refuses a symlinked entry. Decision first: should `executions`
    refuse one, when `listRunGeneratedFiles` lists them?
+   Landed 2026-12-15: the `/files/{path}` read and its check are gone
+   ([peer-parity note](2026-12-14-peer-parity-left-open.md)).
 8. **The terminal says an unreachable service twice.**
    `linkCliService` (`packages/cli/src/runtime/platform/cliService.ts`)
    prefixes the link's reason, prints it and fails with the prefixed text;

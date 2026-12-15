@@ -150,6 +150,20 @@ Left by these cuts, each a format change for a later step:
   rule between a `/compact` and a message are gone. An earlier build's
   control rows are skipped on read.
 
+## Landed after this run: the executions routes
+
+- **Six file-browser routes of `executions` are gone**, which neither
+  Codex nor opencode has: `/executions/{id}/config` (the start config the
+  model launched with; `texra history show` keeps its view through
+  `serializeFilteredConfig`), `/report` (the summary prints it under
+  "Result:"), `/files` and `/files/{path}` (the run's storage directory
+  holds debug dumps when `debug.saveModelIO` is on and the person's
+  transcript exports) and `/workspace-files` and `/workspace-files/{path}`
+  (the live file at the run's root, as `read_file` reads it). A run's
+  summary lists the files its calls edited by absolute path ("Edited
+  files:"), for `read_file`. `assertNoParentTraversal` and
+  `formatFileView`'s `maxLines` go with them.
+
 ## Open: next steps of the storage plan
 
 - **`run.report` is not derivable as planned.** The text is not rebuilt from
