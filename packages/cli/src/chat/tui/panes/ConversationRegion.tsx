@@ -16,7 +16,6 @@ import {
   allocateConversationPanelRows,
   allocateMiddleRows,
   PINNED_CHROME_ROWS,
-  staticScrollbackTarget,
   staticTranscriptRowBudget,
 } from '../appLayout';
 import { ConversationPane } from './ConversationPane';
@@ -85,17 +84,10 @@ export function ConversationRegion({
   const view = useSignal(sessionView());
   const childListFocused = useSignal(childListFocusedSignal);
   const activeRun = runViewOf(view, activeRunId);
-  // Which scrollback the transcript paints: the root's history, or a focused
-  // child's own history while that child owns the scrollback.
-  const scopedRunId = activeRun?.parentId != null ? activeRunId : undefined;
-  const scopedTranscript = scopedRunId !== undefined;
-  const scrollbackTarget = staticScrollbackTarget({
-    activeRunId,
-    rootRunId,
-    scopedRunId,
-  });
-
-  const { runId: historyId } = scrollbackTarget;
+  // Ink appends to the root's scrollback before the root id is known.
+  // Keep its key stable when the id arrives. A focused child owns its own.
+  const scopedTranscript = activeRun?.parentId != null;
+  const historyId = scopedTranscript ? activeRunId : (rootRunId ?? activeRunId);
   const historyRun =
     historyId === activeRunId ? activeRun : runViewOf(view, historyId);
   const allNotices = useSignal(notices);
@@ -159,6 +151,14 @@ export function ConversationRegion({
     planContentRows,
     transcriptRows,
   });
+  const separateLive = liveRows > 0 && activeRunId !== historyId;
+  const liveTranscript = useMemo(
+    () =>
+      separateLive
+        ? conversationRows(activeRun, allNotices, activeRunId)
+        : undefined,
+    [separateLive, activeRun, allNotices, activeRunId],
+  );
   const bottomPanelRows = subagentRows + planRows;
   const childListVisible = subagentRows > 0;
   // The list's rows are a layout fact: a focused list the layout leaves no
@@ -174,7 +174,7 @@ export function ConversationRegion({
     <>
       <StaticConversationTranscript
         maxRows={staticTranscriptRows}
-        ownerKey={scrollbackTarget.ownerKey}
+        ownerKey={scopedTranscript ? `run:${activeRunId}` : 'root'}
         scrollback={scrollback}
         scrollbackRunId={historyId}
         transcript={history}
@@ -187,11 +187,7 @@ export function ConversationRegion({
             <ConversationPane
               width={transcriptWidth}
               maxRows={liveRows}
-              transcript={
-                historyId === activeRunId
-                  ? history
-                  : conversationRows(activeRun, allNotices, activeRunId)
-              }
+              transcript={liveTranscript ?? history}
             />
           ) : null}
           {foregroundSurface ? (
