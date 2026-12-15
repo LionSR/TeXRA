@@ -1,16 +1,23 @@
 // Node imports
 import { join } from 'node:path';
+
+// Third-party imports
+import {
+  Effect,
+  FileSystem,
+  type Path,
+  type PlatformError,
+  Predicate,
+  Stream,
+} from 'effect';
+
+// Local imports
 import { normalizeFilePath } from '@texra-ai/worldline/schemas';
 import {
   listedEntryGone,
   meansAbsent,
   readDirectoryTypedTolerant,
 } from '@texra-ai/worldline/node';
-
-// Third-party imports
-import { Effect, FileSystem, type Path, type PlatformError } from 'effect';
-
-// Local imports
 import {
   passesFileFilters,
   prepareFileFilters,
@@ -18,118 +25,100 @@ import {
   type FileFilterConfig,
 } from '@texra/common/files/fileListingRules';
 
-interface WorkspaceFileListingOptions {
-  root: string;
-  configs: readonly FileFilterConfig[];
-  /**
-   * What the walk does with a symbolic link. A listing a person picks from
-   * follows links, since a linked folder of shared sources is theirs to
-   * pick. A walk whose results are rewritten or deleted skips them, so it
-   * never reaches through a link out of the tree it was given.
-   */
-  links: 'follow' | 'skip';
-}
-
-/** One config's share of a walk, relative to the root and sorted. */
-interface WorkspaceListing {
-  /** The files the config's filters accept. */
-  readonly files: string[];
-  /** The directories the config entered. */
-  readonly directories: string[];
-}
+type Paths = Stream.Stream<
+  string,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+>;
 
 /**
- * For each config, the paths under `root` its filters accept. One walk serves
- * every config: a directory is entered when any config still visits it, and
- * only those configs judge what is below. A hidden entry, and a directory
- * the config excludes (by name, case-insensitively), is never entered.
- * Each entry's type comes with the `FileSystem` directory listing. A followed
- * symlink costs a `stat`, through the `FileSystem` service: a link to a
- * directory is visited, a link to a file is listed, and a dangling,
- * circular, or unreadable link is skipped. A directory that vanished
- * between its parent's listing and its own is skipped; a file that did is
- * still listed, since nothing probes it.
+ * Each directory's own entries precede its children. A presence check can
+ * stop at a file in the project root without reading another directory.
+ * Listings a user picks from follow links. Anything that can rewrite or
+ * delete files skips links, so it never acts outside the tree it was given.
  */
-export const listWorkspaceFiles = Effect.fn(
-  'workspaceFileListing.listWorkspaceFiles',
-)(function* (options: WorkspaceFileListingOptions) {
-  const fs = yield* FileSystem.FileSystem;
-  const filters = options.configs.map(prepareFileFilters);
-  const results = filters.map((): WorkspaceListing => ({
-    files: [],
-    directories: [],
-  }));
-
-  // A link's target type, or undefined when links are skipped or this one
-  // does not resolve. A target that went away (`listedEntryGone`) or may
-  // not be read skips the entry; any other failure is real.
-  const followLink = (absolutePath: string) =>
-    options.links === 'skip'
-      ? Effect.undefined
-      : fs.stat(absolutePath).pipe(
-          Effect.map((info) => info.type),
-          Effect.catchIf(
-            (error) =>
-              listedEntryGone(error) ||
-              error.reason._tag === 'PermissionDenied',
-            () => Effect.undefined,
-          ),
-        );
-
-  // `active` holds the indexes of the configs that visit `directory`.
-  const visit = Effect.fn('visit')(function* (
+export function workspacePaths(
+  root: string,
+  filters: Pick<FileFilterConfig, 'excludeDirs'>,
+  links: 'follow' | 'skip',
+  select: (path: string, type: 'Directory' | 'File') => boolean,
+): Paths {
+  const visit = (
     directory: string,
-    relativeDirectory: string,
-    active: readonly number[],
-  ): Effect.fn.Return<
-    void,
-    PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
-  > {
-    const entries = yield* readDirectoryTypedTolerant(directory);
-
-    // Results are sorted at the end, so entries are handled concurrently.
-    yield* Effect.forEach(
-      entries,
-      Effect.fnUntraced(function* ([name, entryType]) {
-        const relativePath = normalizeFilePath(
-          relativeDirectory ? `${relativeDirectory}/${name}` : name,
-        );
-        const absolutePath = join(directory, name);
-        const type =
-          entryType === 'SymbolicLink'
-            ? yield* followLink(absolutePath)
-            : entryType;
-
-        if (type === 'Directory') {
-          const visiting = active.filter((i) =>
-            shouldVisitDirectory(relativePath, filters[i]),
+    relative: string,
+    read: ReturnType<typeof readDirectoryTypedTolerant>,
+  ): Paths =>
+    Stream.unwrap(
+      Effect.map(read, (entries) => {
+        const here: string[] = [];
+        const children: Paths[] = [];
+        const linked: string[] = [];
+        for (const [name, type] of entries) {
+          if (type === 'SymbolicLink' && links === 'follow') linked.push(name);
+          if (type !== 'Directory' && type !== 'File') continue;
+          const path = normalizeFilePath(
+            relative ? `${relative}/${name}` : name,
           );
-          for (const i of visiting) results[i].directories.push(relativePath);
-          if (visiting.length > 0) {
-            yield* visit(absolutePath, relativePath, visiting).pipe(
-              Effect.catchIf(meansAbsent, () => Effect.void),
+          if (type === 'Directory') {
+            if (!shouldVisitDirectory(path, filters)) continue;
+            const child = join(directory, name);
+            children.push(
+              visit(child, path, readDirectoryTypedTolerant(child)).pipe(
+                Stream.catchIf(meansAbsent, () => Stream.empty),
+              ),
             );
           }
-        } else if (type === 'File') {
-          for (const i of active)
-            if (passesFileFilters(relativePath, filters[i]))
-              results[i].files.push(relativePath);
+          if (select(path, type)) here.push(path);
         }
+        if (linked.length) {
+          // Follow links only after a consumer asks for more than the direct
+          // matches. Their targets obey the same rules as ordinary entries.
+          const targets = Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            const rows = yield* Effect.forEach(
+              linked,
+              (name) =>
+                fs.stat(join(directory, name)).pipe(
+                  Effect.map(({ type }) => [name, type] as const),
+                  Effect.catchIf(
+                    (error) =>
+                      listedEntryGone(error) ||
+                      error.reason._tag === 'PermissionDenied',
+                    () => Effect.undefined,
+                  ),
+                ),
+              { concurrency: 8 },
+            );
+            return rows.filter(Predicate.isNotUndefined);
+          });
+          children.push(visit(directory, relative, targets));
+        }
+        const paths = Stream.fromIterable(here);
+        return children.length === 0
+          ? paths
+          : Stream.concat(paths, Stream.mergeAll(children, { concurrency: 8 }));
       }),
-      { concurrency: 8, discard: true },
     );
-  });
+  return visit(root, '', readDirectoryTypedTolerant(root));
+}
 
-  yield* visit(
-    options.root,
-    '',
-    filters.map((_, i) => i),
+/** Paths a file picker, label search or formatter accepts, relative to the root. */
+export function workspaceFiles(
+  root: string,
+  config: FileFilterConfig,
+  links: 'follow' | 'skip',
+) {
+  const filters = prepareFileFilters(config);
+  return workspacePaths(
+    root,
+    filters,
+    links,
+    (path, type) => type === 'File' && passesFileFilters(path, filters),
   );
-  const sorted = (paths: readonly string[]) =>
-    paths.toSorted((a, b) => a.localeCompare(b));
-  return results.map(({ files, directories }): WorkspaceListing => ({
-    files: sorted(files),
-    directories: sorted(directories),
-  }));
-});
+}
+
+/** Full listings visit sibling directories concurrently and sort the result. */
+export const sortedPaths = <E, R>(paths: Stream.Stream<string, E, R>) =>
+  Stream.runCollect(paths).pipe(
+    Effect.map((files) => files.sort((a, b) => a.localeCompare(b))),
+  );
