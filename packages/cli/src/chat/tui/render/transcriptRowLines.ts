@@ -5,7 +5,6 @@
 // — a head/tail line slice with a `N lines hidden` marker, and a terminal-safe pass
 // over text a producer wrote. Nothing here truncates the model.
 
-import { providerDisplayName } from '@texra-ai/llm';
 import {
   elideText,
   transcriptText,
@@ -56,11 +55,12 @@ export function elidedTextLines(
   );
   return hiddenLines === 0
     ? [...head, ...tail]
-    : [
-        ...head,
-        `${hiddenRowsText(hiddenLines, 'line')} (Ctrl-T to view full output)`,
-        ...tail,
-      ];
+    : [...head, hiddenLinesMarker(hiddenLines), ...tail];
+}
+
+/** Where an elided body's hidden lines went: the Ctrl-T reader. */
+function hiddenLinesMarker(count: number): string {
+  return `${hiddenRowsText(count, 'line')} (Ctrl-T to view full output)`;
 }
 
 /** Open a block with the corner glyph and indent its continuation rows. */
@@ -84,26 +84,20 @@ export function transcriptRowBodyLines(
     switch (row.kind) {
       case 'thinking':
         return elidedTextLines(row.text, elide);
-      case 'error':
-        // The reader keeps the full diagnostic, including the request ID.
-        if (
-          elide &&
-          row.failure?.source === 'model' &&
-          row.failure.status !== undefined &&
-          row.failure.status >= 500 &&
-          row.failure.status < 600 &&
-          row.failure.quota === undefined
-        ) {
-          const { provider, status, message } = row.failure;
-          const name = provider ? providerDisplayName(provider) : 'Provider';
-          return elidedTextLines(
-            transcriptText(
-              `${name} returned HTTP ${status}.${message ? ' ' + message : ''}\nCtrl-T for details.`,
-            ),
-            true,
-          );
-        }
-        return elidedTextLines(errorRowText(row).detailText, elide);
+      case 'error': {
+        // An error row's headline says what failed; its details (status,
+        // provider, request id) are a diagnostic. The elided row keeps them
+        // behind the reader, as the web row keeps them in a closed
+        // disclosure.
+        const { detailText } = errorRowText(row);
+        const { hiddenLines } = elideText(safeTranscriptText(detailText), {
+          headLines: 0,
+          tailLines: 0,
+        });
+        return elide && hiddenLines > 0
+          ? [hiddenLinesMarker(hiddenLines)]
+          : elidedTextLines(detailText, elide);
+      }
       case 'contextManagement':
         return row.items.map((item) => `${item.label}: ${item.value}`);
       case 'progressStatus':

@@ -52,6 +52,11 @@ The PR that adds this note:
    `errorRowText` / `modelFailureText` (`copy/modelAccess.ts`). The short
    form is deliberate for the elided row; whether `copy/` should own a
    short form every host reads is the call.
+   Landed 2026-12-15: no host has a short form. Every elided error row
+   in the terminal shows its headline (`errorRowText`) and keeps its
+   details behind the reader with the elision marker (`… 4 lines hidden
+   (Ctrl-T to view full output)`), as the web row keeps them in a closed
+   disclosure; the 5xx branch and its own sentence are gone.
 4. **A LaTeX recommended setting's row is built by hand.**
    `renderSettingCard` (`settings/tabs/LaTeXTab.ts`) writes the
    `.settings-row` skeleton because its text column holds the config key
