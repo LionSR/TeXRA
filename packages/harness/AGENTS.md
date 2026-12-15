@@ -44,7 +44,7 @@ load its native loader.
   - A write reachable from a settings UI (extension/desktop `UPDATE_STATE_SETTING`, CLI `/config`) goes through `applyStateSettingUpdate` (`packages/texra/src/controllers/settingsView/stateSettingWrite.ts`), which adds the open-workspace guard and announces the row's write consequences (`modelAccessChanged` for an `invalidatesModelOptions` row, `approvalPolicyChanged`); its callers add only their own feedback and repaint.
 - **Files.** Inside Effect, use the rooted services (`WorkspaceFs`, `StorageFs`, `GlobalStorageFs` in `@platform/rootedFs`), which refuse a path escaping their root. Workspace path math is pure in the root (`@utils/files/workspaceFS`); outside Effect, every run-directory helper in `@common/storage/storageLayout` takes the storage root as its first parameter. Nothing in `@utils/files` or `@common/storage` resolves a root on its own.
 - Pasted images: names from `@texra/shared/utils/pastedImageName`, paths from `@texra/utils/files/pastedImageUtils` (keeps Node filesystem code out of browser bundles).
-- Discover files with `listWorkspaceFiles` (`packages/texra/src/common/files/workspaceFileListing.ts`); don't duplicate discovery.
+- In the app, discover files with `workspaceFiles` or `workspacePaths` in `packages/texra/src/common/files/workspaceFileListing.ts`. Use `sortedPaths` when the caller needs the full list.
 
 ## Agent execution
 
