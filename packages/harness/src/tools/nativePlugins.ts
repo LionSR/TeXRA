@@ -168,7 +168,7 @@ export const notLoaded = (
   cause?: unknown,
 ): PluginError => {
   // A layer can fail both on startup and while releasing its resources.
-  // Keep both messages in the warning the step records.
+  // ensureError squashes a Cause to one error. The step needs both messages.
   const detail = Cause.isCause(cause)
     ? Cause.prettyErrors(cause)
         .map((error) => error.message)
