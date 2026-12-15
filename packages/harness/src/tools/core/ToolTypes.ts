@@ -89,7 +89,7 @@ export interface ITool<E = Error, R = never> {
   /**
    * The tool is also a global function of a script, taking its `positional`
    * field as the first argument and the rest as the second:
-   * `agent(prompt, opts)` for `tools.agent({ prompt, ...opts })`.
+   * `subagent(prompt, opts)` for `tools.subagent({ prompt, ...opts })`.
    * `withScript`: a function of scripts alone (`self()`), offered whenever
    * the script tool is and never sent to the model as a tool of its own.
    */

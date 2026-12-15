@@ -16,9 +16,9 @@ export const BaseProposalFieldsSchema = Schema.Struct({
   model: Schema.String,
   instruction: Schema.String,
   /**
-   * The script whose `agent` calls one request approves together: its
+   * The script whose `subagent` calls one request approves together: its
    * title, its source, and the calls it had issued when it asked. The
-   * proposal's other fields are its first `agent` call's.
+   * proposal's other fields are its first `subagent` call's.
    */
   script: Schema.optional(
     Schema.NullOr(

@@ -125,7 +125,7 @@ export function promptLines(
  * then the user's and project's `AGENTS.md`, and the workspace facts, which
  * a text-only run (one that declares no tools) goes without. Every part
  * reaches the model as written: a run's system text may be a model's (an
- * `agent` call's) or an installed plugin's, so none of it is a template.
+ * `subagent` call's) or an installed plugin's, so none of it is a template.
  * What each step's plugins add is appended per request
  * (`stepInstructions`).
  */

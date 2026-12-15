@@ -141,7 +141,7 @@ const runSelf = Effect.fn('self.call')(function* (
   const outputSchema = yield* childOutputSchema(input.schema);
   const notify = printSubagentProgress(name, call.emit);
 
-  // A model the call names is chosen as `agent()` chooses one: it runs, or
+  // A model the call names is chosen as `subagent()` chooses one: it runs, or
   // the call fails. None named, the child runs on the conversation's.
   const model =
     input.model == null ? undefined : yield* childModel(call, input.model);

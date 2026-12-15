@@ -40,7 +40,7 @@ const availableModelNames = (options: readonly ModelVerdict[]): string[] =>
  * ---------------------------------------------------------------------- */
 
 /**
- * What the `agent` tool can launch, or `undefined` when the step's tools
+ * What the `subagent` tool can launch, or `undefined` when the step's tools
  * hold none: the agents of the installed plugins the step loaded (so they
  * come and go with the plugin's tools and programs in the same request)
  * and the models a child can run.

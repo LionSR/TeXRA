@@ -72,7 +72,7 @@ export type PreparedAgentDefinition = Effect.Success<
 >;
 
 /** A launch's working directory, trimmed: absolute when given. A run's
- *  launch decides it once, and the `agent` tool's input is checked by the
+ *  launch decides it once, and the `subagent` tool's input is checked by the
  *  same rule before a child is launched. */
 export function parseWorkingDirectory(
   raw: string | null | undefined,

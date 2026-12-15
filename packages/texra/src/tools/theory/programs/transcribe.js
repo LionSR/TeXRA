@@ -20,7 +20,7 @@ export default async (
       'transcribe works on media: pass the images, scans or recordings as mediaFiles.',
     );
   const context = [...inputFiles, ...contextFiles];
-  const reply = await agent(
+  const reply = await subagent(
     [
       ...(instruction.trim()
         ? ['<instruction>\n' + instruction.trim() + '\n</instruction>']

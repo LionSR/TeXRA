@@ -1,7 +1,7 @@
 /**
  * How a parent's call launches a native child, and how it awaits one.
  *
- * Every native child (an `agent` call's subagent, a `script` sent to the
+ * Every native child (an `subagent` call's subagent, a `script` sent to the
  * background, a goal round through `self()`) is `executeAgent` under a
  * parent edge, so it runs one cycle: it ends with its `run.end`, whose transaction delivers
  * its report to the parent's input unless the call awaits it

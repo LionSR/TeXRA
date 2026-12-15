@@ -123,7 +123,7 @@ export default async (args, { instruction, inputFiles, contextFiles }) => {
     held[file] = definitionLines(text);
     before[file] = original(text, held[file]);
   }
-  const reply = await agent(
+  const reply = await subagent(
     [
       ...(instruction.trim()
         ? ['<instruction>\n' + instruction.trim() + '\n</instruction>']

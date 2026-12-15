@@ -31,7 +31,7 @@ const tempRoots = useTempDirs();
 
 const GOOD = `// A program.
 export const description = 'Say hello.';
-export const uses = ['read_file', "agent"];
+export const uses = ['read_file', "subagent"];
 export default async () => 'hello';
 `;
 
@@ -56,7 +56,7 @@ it.layer(nodePlatformLayer)('an installed plugin’s programs', (it) => {
           {
             name: 'kit:edit',
             description: 'Say hello.',
-            tools: ['read_file', 'agent'],
+            tools: ['read_file', 'subagent'],
             source,
           },
         ],

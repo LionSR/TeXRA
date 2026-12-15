@@ -1,5 +1,5 @@
 /**
- * The child run an awaited `agent`, `program` or `self()` call answers
+ * The child run an awaited `subagent`, `program` or `self()` call answers
  * from, and what its card and its result read of it.
  *
  * The child's own aggregate says what became of it: `run.start` is the
@@ -94,7 +94,7 @@ export const childOutputSchema = (
           ),
       });
 
-/** Most children one script may launch, by `agent()` and `self()` together. */
+/** Most children one script may launch, by `subagent()` and `self()` together. */
 const AGENT_CALL_LIMIT = 1000;
 
 /** The key of the children a script has launched (`ScriptScope.shared`). */

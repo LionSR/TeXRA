@@ -1,7 +1,7 @@
 /**
  * Codex tool — spin off an OpenAI Codex agent via the @openai/codex-sdk.
  *
- * Mirrors the `agent` model: every call is async, and every call is one
+ * Mirrors the `subagent` model: every call is async, and every call is one
  * turn, run as one child run that ends with its result delivered as a
  * follow-up to the parent. Without a thread_id, a new Codex thread is
  * started. With a thread_id, the prompt continues that thread; a thread

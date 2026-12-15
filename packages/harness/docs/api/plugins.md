@@ -987,7 +987,7 @@ interface ITool<E = Error, R = never> {
   /**
    * The tool is also a global function of a script, taking its `positional`
    * field as the first argument and the rest as the second:
-   * `agent(prompt, opts)` for `tools.agent({ prompt, ...opts })`.
+   * `subagent(prompt, opts)` for `tools.subagent({ prompt, ...opts })`.
    * `withScript`: a function of scripts alone (`self()`), offered whenever
    * the script tool is and never sent to the model as a tool of its own.
    */
@@ -1598,7 +1598,7 @@ module and calls that export with the launch's `args` and
 `{ instruction, inputFiles, contextFiles, mediaFiles }`; what it returns
 is the run's reply. The plugin wrote
 it, not a model, so the launch that chose it granted it: its tools are
-the listed ones past any switch, its `agent` calls run under the launch's
+the listed ones past any switch, its `subagent` calls run under the launch's
 approval, and its prompts and files pass as written.
 
 ```ts

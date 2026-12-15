@@ -1,7 +1,7 @@
 /**
  * Claude Code CLI tool — spin off a Claude Code agent via @anthropic-ai/claude-agent-sdk.
  *
- * Mirrors the codex / `agent` model: every call is async, and every call
+ * Mirrors the codex / `subagent` model: every call is async, and every call
  * is one turn, run as one child run that ends with its result delivered as
  * a follow-up to the parent. Without a session_id, a new Claude Code
  * session is started. With a session_id, the prompt continues that session

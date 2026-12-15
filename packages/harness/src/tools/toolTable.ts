@@ -140,7 +140,7 @@ export type PromptSection = (ctx: {
  * `{ instruction, inputFiles, contextFiles, mediaFiles }`; what it returns
  * is the run's reply. The plugin wrote
  * it, not a model, so the launch that chose it granted it: its tools are
- * the listed ones past any switch, its `agent` calls run under the launch's
+ * the listed ones past any switch, its `subagent` calls run under the launch's
  * approval, and its prompts and files pass as written.
  */
 export interface Program {

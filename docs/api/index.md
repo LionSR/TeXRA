@@ -37,7 +37,7 @@ Service tags hold capabilities fixed for their scope; per-run values (`runId`, a
 
 ### 4. Single execution loop and plugin architecture
 
-Every run executes on the same loop. [`codemode`](./plugins-and-codemode#codemode-script-and-tool-discovery) provides the `script` tool—a QuickJS worker that calls the run's tools (`await tools.read_file(...)`, `await agent(...)`, `await self(...)`), each call recorded like a direct one—and [`Plugin`](./harness/plugins#plugin)s contribute tools, prompt sections, Effect layers, versioned durable rows (`FactKind`), and programs started by name (`Program`).
+Every run executes on the same loop. [`codemode`](./plugins-and-codemode#codemode-script-and-tool-discovery) provides the `script` tool—a QuickJS worker that calls the run's tools (`await tools.read_file(...)`, `await subagent(...)`, `await self(...)`), each call recorded like a direct one—and [`Plugin`](./harness/plugins#plugin)s contribute tools, prompt sections, Effect layers, versioned durable rows (`FactKind`), and programs started by name (`Program`).
 
 The harness's own tools are six plugins of that same type ([`harnessBuiltins`](./plugins-and-codemode#built-in-plugins-harnessbuiltins)). The TeXRA app passes the same six plus eight of its own, including LaTeX, Lean, Wolfram, coding-agent integrations, and its LaTeX programs. Embedders pass their own plugin list to `Sessions.layer({ platform, plugins, client })`; omitted built-ins are not loaded. Switching off a listed plugin releases its layers once their last user finishes, even when no run is active. The next step omits its tools and prompt section. Previously committed rows stay in the store.
 

@@ -337,13 +337,13 @@ export const ScriptTool = defineTool({
       SURFACE,
       ...(offered.includes(AGENT_TOOL_NAME)
         ? [
-            '`await agent("Check notes.md", { system: "Review the argument.", tools: ["read_file"] })` starts with no chat history. Custom agents default to no tools. For a plugin agent, pass `agentName` without `system` or `tools`.',
+            '`await subagent("Check notes.md", { system: "Review the argument.", tools: ["read_file"] })` starts with no chat history. Custom agents default to no tools. For a plugin agent, pass `agentName` without `system` or `tools`.',
           ]
         : []),
       ...(offered.includes(AGENT_TOOL_NAME) ||
       offered.includes(PROGRAM_TOOL_NAME)
         ? [
-            'In scripts, `agent` and `program` wait by default. Use `timeoutMs` only when waiting. `background: true` returns `{ runId }` and delivers a follow-up. One-shot runs ignore `background` and always wait. `maxCostUsd` includes descendants and is checked after each reply, so concurrent replies can exceed it.',
+            'In scripts, `subagent` and `program` wait by default. Use `timeoutMs` only when waiting. `background: true` returns `{ runId }` and delivers a follow-up. One-shot runs ignore `background` and always wait. `maxCostUsd` includes descendants and is checked after each reply, so concurrent replies can exceed it.',
           ]
         : []),
       ...(offered.includes(WAKE_TOOL_NAME)

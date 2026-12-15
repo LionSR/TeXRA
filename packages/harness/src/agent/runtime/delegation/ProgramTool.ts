@@ -2,9 +2,9 @@
  * The `program` tool: start a program (one a plugin registers or carries,
  * or one the agent wrote for itself) by name as a child of the calling run.
  * The child is a run opened on the program (`AgentConfig.script` of kind
- * `program`), launched through the same core as `agent`
+ * `program`), launched through the same core as `subagent`
  * (`launchChildAgent`): one proposal, one reuse key, one awaited or
- * background child. A model that wants a conversation calls `agent`
+ * background child. A model that wants a conversation calls `subagent`
  * instead.
  */
 import { Schema } from 'effect';

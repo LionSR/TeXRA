@@ -6,7 +6,7 @@
  * said, its model and cost. It opens its child run; Review opens the run
  * that is asking; "Stop this agent", in a running row's menu, stops the
  * call's child, which the call then answers as `Skipped`. Any other call,
- * an `agent` call that launched nothing included, is its own tool card, which its host slots in under the call's id: the card is
+ * an `subagent` call that launched nothing included, is its own tool card, which its host slots in under the call's id: the card is
  * the row, and its disclosure opens the call's output in place. Holds no
  * state: every send is a surface or runtime event.
  */

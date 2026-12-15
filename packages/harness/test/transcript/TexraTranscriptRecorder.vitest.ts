@@ -43,7 +43,7 @@ describe('createTestRunTrace script stage across a stop and resume', () => {
       type: 'tool.start',
       logId: 'call-1',
       stageId: 'script-card',
-      toolName: 'agent',
+      toolName: 'subagent',
       input: {},
     } as const;
     trace.emit({
