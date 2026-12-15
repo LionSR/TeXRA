@@ -307,7 +307,7 @@ agents from `agents/`, MCP servers from `.mcp.json`, plus any paths declared in
 the manifest. A plugin can also include [programs](#programs-in-a-plugin) for
 TeXRA in `programs/` and a native `harness.mjs` entry that adds in-process
 tools, layers, or prompt sections once explicitly trusted at its file digest
-(loaded from a snapshot of the trusted files). In chat, `/plugins add` installs
+(loaded from a snapshot of the trusted files, once, when TeXRA starts). In chat, `/plugins add` installs
 a plugin interactively, and the assistant can also list, install, or toggle
 plugins (always prompting you before trusting, disabling, or removing one)
 through the `plugin_manager` tool.
@@ -335,11 +335,11 @@ Once enabled and trusted, a plugin's components load under its namespace:
 
 - **Names**: Skills, commands, agents and programs become `<plugin>:<name>`, and MCP tools are offered to top-level chat runs as `mcp__plugin_<plugin>_<server>__<tool>`.
 - **Tool inheritance**: The assistant starts a plugin agent by name with the `agent` tool. One that lists `tools` receives exactly those. One that omits `tools` receives the file, shell and web tools and, as a top-level run does, the tools the enabled plugins add, including installed plugins' MCP tools.
-- **Runtime changes**: Each MCP server runs as its own process in the plugin folder, with tool calls approved like shell commands. Enabling, disabling, or modifying a plugin takes effect at the next model request in a running conversation; calls to removed tools are rejected, while earlier history is preserved.
+- **Runtime changes**: Each MCP server runs as its own process in the plugin folder, with tool calls approved like shell commands. Enabling, disabling, or modifying a plugin takes effect at the next model request in a running conversation; calls to removed tools are rejected, while earlier history is preserved. A native `harness.mjs` entry is the exception: it is loaded once, when TeXRA starts, so a change to it takes effect the next time TeXRA starts, and one that fails to load is left out with its reason.
 
 Fetched plugins are stored in `~/.texra/v1/global-storage/plugins/<name>/`, pinned to the resolved commit. `texra plugin update` re-fetches the branch or tag and pins the new commit. Local folders are used in place without copying, so edits take effect immediately and `texra plugin remove` only unregisters them (if removing a fetched plugin fails to delete its folder, run `texra plugin remove` again).
 
-A repository with a marketplace file (`.claude-plugin/marketplace.json` or `.agents/plugins/marketplace.json`) and no plugin manifest installs the plugin it lists; if it lists several, pass `--plugin <name>` (repeatable). <!-- guidance-refs-ignore -->
+A repository with a marketplace file (`.claude-plugin/marketplace.json` or `.agents/plugins/marketplace.json`) and no plugin manifest installs the plugin it lists; if it lists several, pass `--plugin <name>` (repeatable), also after the source in `/plugins add` and in **Settings → Plugins → Add plugin**. <!-- guidance-refs-ignore -->
 
 The CLI, VS Code extension, and desktop app share installed plugins and trust decisions. In the extension and desktop app, manage them under **Settings → Plugins**.
 

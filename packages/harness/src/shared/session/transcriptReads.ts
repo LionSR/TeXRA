@@ -67,7 +67,6 @@ export function applyLiveText(
       base: open({ ix, at }, id, false),
       rowKind: STREAMING_TEXT_ROW_KIND[chunk.kind],
       text: '',
-      running: true,
     };
     ix.slots.set(id, slot);
   } else if (!grows && chunk.ended === undefined) return IGNORED;
@@ -76,7 +75,6 @@ export function applyLiveText(
   if (slot?.kind === 'text' && chunk.ended === true) {
     slot.base = markFinal(ix, slot.base);
     slot.text = text;
-    slot.running = false;
     ix.live.delete(id);
   }
   // A chunk ahead of its card: the card paints when its event is applied,

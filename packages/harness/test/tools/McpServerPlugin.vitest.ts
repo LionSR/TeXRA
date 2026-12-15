@@ -110,12 +110,7 @@ const mcpToolTableLayer = (dir: string) =>
           TEST_REVISION_KEY,
         ),
         // No plugin is installed and none is switched.
-        installed: Effect.succeed({
-          plugins: [],
-          warnings: [],
-          enabled: new Set<string>(),
-        }),
-        installedChanges: Stream.empty,
+        installed: Effect.succeed({ plugins: [], warnings: [] }),
         nativeCopies: path.join(dir, 'native'),
         switches: Stream.succeed(new Set<string>()),
       }),

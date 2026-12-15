@@ -7,8 +7,8 @@
  * harness passes literals. A schema because it crosses the bridge.
  */
 import { Schema } from 'effect';
+import { PlanRouteSchema } from '@texra-ai/llm';
 import {
-  DeclinableUsageRouteSchema,
   getBasename,
   ModelAvailabilityKindSchema,
 } from '@texra-ai/worldline/schemas';
@@ -78,7 +78,7 @@ const SetupModelSchema = Schema.Struct({
   provider: Schema.String,
   label: Schema.String,
   availability: ModelAvailabilityKindSchema,
-  usageRoute: Schema.optional(DeclinableUsageRouteSchema),
+  usageRoute: Schema.optional(PlanRouteSchema),
 });
 export type SetupModel = typeof SetupModelSchema.Type;
 

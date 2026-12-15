@@ -2,7 +2,7 @@
  * The process's plugin catalog: the `ToolRegistry` over the `ToolTable`
  * `processLayer` validated at build, the tool catalog over it, the
  * user's MCP servers and the installed plugins with the native plugins they
- * load, following the switches and the install record.
+ * load once, following the switches.
  */
 
 // Third-party imports
@@ -18,7 +18,6 @@ import {
 } from 'effect';
 
 // Local imports
-import { INSTALLED_PLUGINS_KEY } from '@common/plugins/installRecord';
 import { revisionKey } from '@common/plugins/mcpServers';
 import {
   installedPluginId,
@@ -46,12 +45,12 @@ const SWITCH_READ = Schedule.exponential('200 millis');
  * `processLayer` passes the table it validated at build. The layer takes the process `FileSystem`
  * that `processLayer` serves, to read that file, and its
  * `AppState`, which holds the key MCP env values are digested under, the
- * switches and the plugin install record. A switch flipped or a plugin
- * disabled in any process sharing that state reaches the catalog at once
- * (`AppState.changes`), not only at a run's next step, so what follows the
- * catalog outside a run (a plugin layer's lifetime) follows the switch and
- * the record. A native plugin enabled meanwhile is imported only when a
- * step or a launch next reads the table.
+ * switches and the plugin install record. A switch flipped in any process
+ * sharing that state reaches the catalog at once (`AppState.changes`), not
+ * only at a run's next step, so what follows the catalog outside a run (a
+ * plugin layer's lifetime) follows the switch. The native plugins load
+ * once, at the first read of the table; a change to the install record
+ * reaches them at the next process start.
  */
 export const pluginCatalogLayer = (
   table: ToolTable,
@@ -101,12 +100,6 @@ export const pluginCatalogLayer = (
               source,
             };
           }),
-          enabled: new Set([
-            ...loadable.map(({ record }) => installedPluginId(record.name)),
-            ...withheld.flatMap(({ plugin }) =>
-              plugin === null ? [] : [installedPluginId(plugin)],
-            ),
-          ]),
           warnings: [
             ...withheld.map(({ reason }) => reason),
             ...loadable.flatMap(({ plugin }) => [
@@ -142,7 +135,6 @@ export const pluginCatalogLayer = (
       return toolCatalogLayer(table, {
         loader: mcpPluginLoader(fs, mcpConfigPath, envKey),
         installed,
-        installedChanges: appState.changes([INSTALLED_PLUGINS_KEY.key]),
         nativeCopies,
         switches,
       });

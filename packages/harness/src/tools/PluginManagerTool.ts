@@ -8,7 +8,8 @@
  * trust record for the plugin's digest, so each version is asked about
  * once. A disable or a removal asks too; a listing or an install, which
  * records the plugin disabled and runs nothing of it, does not. Each change
- * reaches the run at its next step; a call already running keeps the
+ * reaches the run at its next step, but a native module's, which loads once
+ * per process, at the next process start; a call already running keeps the
  * version its step pinned.
  */
 // Third-party imports
@@ -31,7 +32,6 @@ import { operationOf, operationPermission } from '@agent/runtime/requests';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { refusalCopy } from '@tools/approval/refusalCopy';
 import {
-  shortPluginId,
   ToolError,
   type PluginTrustRequest,
   type RequestPayload,
@@ -39,7 +39,6 @@ import {
 import { defineTool } from '@tools/core/definition';
 import { executed } from '@tools/core/result';
 import { nullishWithDefault } from '@tools/core/inputSchema';
-import { nativeRevision } from '@tools/nativePlugins';
 import { THIRD_PARTY_CALL_TIMEOUT } from '@tools/thirdPartyTool';
 import { ToolRegistry, type ToolTable } from '@tools/toolTable';
 import { formatResultCount } from '@utils/text/stringUtils';
@@ -87,31 +86,28 @@ const PluginManagerInputSchema = Schema.Union([
 ]);
 type PluginManagerInput = typeof PluginManagerInputSchema.Type;
 
-/** Which revision of `plugin`'s native module the step's table (`table`)
- *  runs, and whether the one trusted now did not load, so the one before
- *  it stands in. */
+/** Whether this process loaded `plugin`'s native module (`table` holds
+ *  what it loaded at its start), and whether that is the one trusted now:
+ *  a change loads at the next process start. */
 const nativeState = (
   plugin: Exclude<PluginListing, { readonly problem: string }>,
   table: ToolTable,
 ): string[] => {
   if (plugin.native === null) return [];
   const id = installedPluginId(plugin.name);
-  const inUse = table.natives.find(
-    (native) => native.plugin.id === id,
-  )?.revision;
+  const loaded = table.natives.find((native) => native.plugin.id === id);
   const trustedNow =
-    plugin.enabled && plugin.trusted && plugin.trust !== undefined
-      ? nativeRevision(plugin.native.file, plugin.trust.digest)
-      : null;
-  if (inUse === undefined)
-    return trustedNow === null ? [] : ['  native module: not loaded'];
-  return [
-    `  native module: revision ${shortPluginId(inUse)} in use`,
-    ...(trustedNow === null || trustedNow === inUse
+    plugin.enabled && plugin.trusted ? plugin.trust?.digest : undefined;
+  if (loaded === undefined)
+    return trustedNow === undefined
       ? []
       : [
-          `  revision ${shortPluginId(trustedNow)}, trusted now, did not load (your step's warnings say why); the one in use stays until the plugin is fixed or disabled, and only while this process runs`,
-        ]),
+          "  native module: not loaded in this process (it loads at the next start; if it was trusted when this one started, your step's warnings say why it did not)",
+        ];
+  return [
+    loaded.digest === trustedNow
+      ? '  native module: loaded'
+      : '  native module: the one loaded when this process started runs until it restarts; the plugin as it is now loads at the next start',
   ];
 };
 
@@ -178,7 +174,8 @@ const asCommand = (call: RunToolCall, command: string) =>
   });
 
 /** What a change answers: what happened, and when it reaches the run. */
-const NEXT_STEP = 'It takes effect from your next step.';
+const NEXT_STEP =
+  'It takes effect from your next step; a native module, if it has one, loads or stops at the next start of this process.';
 
 const runPluginManager = Effect.fn('plugin_manager.call')(function* (
   call: RunToolCall,
@@ -296,7 +293,7 @@ Commands:
 - \`disable\` takes \`name\`: it stays installed and trusted, and loads nothing. The user is asked first.
 - \`remove\` takes \`name\`: it is forgotten with its trust. The user is asked first.
 
-A change reaches you at your next step (your next request to the model): its tools are offered, or withdrawn, then. A call already running keeps the version it started with; a call a stopped run left unfinished is not run again on another version when the run resumes: it ends with its outcome unknown, and the version loaded then serves your next step. When a newly trusted version of a native module does not load, the version in use before it stays in use until the plugin is fixed or disabled, but only while this process runs: after a restart the plugin is withheld with the new version's reason. \`list\` names the version in use and one that did not load.`,
+A change reaches you at your next step (your next request to the model): its skills, programs and MCP servers' tools are offered, or withdrawn, then. A native module loads once, when this process first reads its plugins, as it was trusted then: enabling, disabling, removing or editing one reaches you after the process restarts, and one that does not load is withheld with its reason, which your steps' warnings give. A call a stopped run left unfinished is not run again when the run resumes: it ends with its outcome unknown. \`list\` says whether the native module loaded is the one trusted now.`,
   schema: PluginManagerInputSchema,
   execute: (input: PluginManagerInput) =>
     inRunSession((call) => runPluginManager(call, input)),

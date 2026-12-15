@@ -4,7 +4,10 @@
 
 import { Effect } from 'effect';
 
-import { providerKeyRows } from '@texra/controllers/settingsView/providerKeyActions';
+import {
+  commitProviderKey,
+  providerKeyRows,
+} from '@texra/controllers/settingsView/providerKeyActions';
 
 import {
   AccountAccessForm,
@@ -14,10 +17,10 @@ import { ProviderApiKeyForm } from '../forms/ProviderApiKeyForm';
 import { useAsyncResource } from '../forms/_shared/useAsyncListForm';
 import { modelConnectionNeeded } from '../modelConnection';
 import { setTransientNotice } from '../state/cliState';
-import { appendLocalNotice } from '../state/transcript';
+import { tuiUi } from '../hosts/tuiUiHost';
 import {
   applyCliModelAccessSelection,
-  applyCliProviderApiKey,
+  CLI_PLAN_SWITCH_PLACE,
   showCliAccountStatus,
 } from './handlers/modelAccessCommands';
 import {
@@ -114,15 +117,18 @@ export function modelAccessContribution(): {
       <ProviderApiKeyForm
         availableRows={props.availableRows}
         status={apiKeys}
+        // The shared key action posts the "key has been set" notice and a
+        // coding plan's tip on every host.
         onSave={(provider, apiKey) =>
-          applyCliProviderApiKey(context.stores, provider, apiKey)
+          commitProviderKey(
+            tuiUi,
+            context.stores,
+            provider,
+            apiKey,
+            CLI_PLAN_SWITCH_PLACE,
+          )
         }
-        onDone={(_provider, modelNotice) => {
-          // The shared key action posts the "key has been set" notice on
-          // every host; only the coding-plan tip is this surface's to write.
-          if (modelNotice) appendLocalNotice(modelNotice);
-          props.onDone();
-        }}
+        onDone={() => props.onDone()}
         onCancel={() => props.onDone()}
       />
     );

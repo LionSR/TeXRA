@@ -60,7 +60,7 @@ load its native loader.
 
   A quirk outside the request (the DashScope, Gemini and Kimi reasoning rules in `routeControls`, `packages/llm/src/models/reasoningChoice.ts`) is not enforced.
 
-- A subscription plan is a `PLAN_ROUTES` row in `packages/llm/src/errors.ts`. Once it is added, the compiler stops at each place that decides something per plan: when it serves a model and what config it runs with (`PLAN_DECISIONS`, `routeConfig`, `packages/llm/src/models/modelRoute.ts`), how its limit reply reads (`PLAN_LIMITS`, `packages/llm/src/api/verdict.ts`), how its quota is learned (`PLAN_QUOTA_SOURCES`, `packages/llm/src/providers/planUsage.ts`: an endpoint asked with its key, its replies' headers, or nothing, and an endpoint plan's request), its Responses request (`packages/llm/src/api/responsesConfiguration.ts`), its switch (`on` in `packages/harness/src/model/modelSettings.ts`), and the app's plan name and usage badge (`packages/texra/src/ui/copy/modelAccess.ts`); the stored route lists (`DeclinableUsageRouteSchema`, `packages/harness/src/shared/schemas/usage.ts`) are its keys. A `session` plan also needs its account (`SubscriptionAccounts`, `packages/llm/src/oauth/subscriptionAccounts.ts`), its credential (`subscriptionCredential`, `modelAccess/credentials.ts`) and its sign-in id (`SUBSCRIPTION_ROUTES`, `packages/harness/src/shared/model/subscriptionAuth.ts`, checked total over the session plans), which the settings sections and the CLI read. A `key` plan also needs its coding-plan catalog row (`packages/texra/src/shared/model/codingPlans.ts`, keyed by route) and, for a usage meter, its id in the stored usage enum (`packages/texra/src/shared/model/subscriptionUsage.ts`). Not enforced: the model eligibility the plan reads from llm-zoo, the setup probe and the hosts' sign-in commands (ChatGPT only). The step that puts a plan in one row: `.agents/docs/proposed/architecture/2026-11-19-a-subscription-plan-is-one-row.md`.
+- A subscription plan is a `PLAN_ROUTES` row in `packages/llm/src/errors.ts`. Once it is added, the compiler stops at each place that decides something per plan: when it serves a model and what config it runs with (`PLAN_DECISIONS`, `routeConfig`, `packages/llm/src/models/modelRoute.ts`), how its limit reply reads (`PLAN_LIMITS`, `packages/llm/src/api/verdict.ts`), how its quota is learned (`PLAN_QUOTA_SOURCES`, `packages/llm/src/providers/planUsage.ts`: an endpoint asked with its key, its replies' headers, or nothing, and an endpoint plan's request), its Responses request (`packages/llm/src/api/responsesConfiguration.ts`), its switch (`on` in `packages/harness/src/model/modelSettings.ts`), and the app's plan name and usage badge (`packages/texra/src/ui/copy/modelAccess.ts`); the stored route lists (`PlanRouteSchema` and `BillingRouteSchema`, beside the table) are its keys. A `session` plan also needs its account (`SubscriptionAccounts`, `packages/llm/src/oauth/subscriptionAccounts.ts`), its credential (`subscriptionCredential`, `modelAccess/credentials.ts`) and its sign-in id (`SUBSCRIPTION_ROUTES`, `packages/harness/src/shared/model/subscriptionAuth.ts`, checked total over the session plans), which the settings sections and the CLI read. A `key` plan also needs its coding-plan catalog row (`packages/texra/src/shared/model/codingPlans.ts`, keyed by route) and, for a usage meter, its id in the stored usage enum (`packages/texra/src/shared/model/subscriptionUsage.ts`). Not enforced: the model eligibility the plan reads from llm-zoo, the setup probe and the hosts' sign-in commands (ChatGPT only). The step that puts a plan in one row: `.agents/docs/proposed/architecture/2026-11-19-a-subscription-plan-is-one-row.md`.
 
 ## Run loop architecture
 
@@ -81,45 +81,37 @@ A run is one Effect program in `packages/harness/src/agent/runtime/loop/`, with 
 
 The plugins a run sees are the app's listed plugins (`processLayer`'s
 `plugins`, validated once by `toolTable`) and the native plugins the
-installed plugins load now (`harness.mjs`, `tools/nativePlugins.ts`, each
-judged against the table by `withNatives`). The catalog owns the current
-table (`ProcessCatalog.live`, `tools/liveTools.ts`), republished by every
-read of the installed plugins. `ToolRegistry` holds one snapshot: the
-listed table outside any run (a native plugin contributes nothing read
-there: no row kinds, switch, probe or injected tools), the table a run's
-launch read on its fiber (`executeAgent`), and the table a step read for
-that step's calls (`ToolStep.services`). A plugin's layers are `RcMap`
-entries keyed by id and revision (`LayerKey`), so a replaced native plugin's
-new revision comes up beside the old one, which goes down when the last step
-that pinned it ends; a swap interrupts nothing. A native module is imported
-only when a step or a launch reads the table, from a copy of its plugin
-made for that revision (`copyPlugin`, `common/plugins/pluginDigest.ts`) in
-the process's own directory under `<global storage>/plugins/.native`: Node
-caches a module by its path, so a revision imported from the plugin's own
-folder would run the modules the first revision's entry imported, and the
-copy is the files that were trusted whatever is written there afterwards.
-The directory goes with the process (one a killed process left is removed
-by the next loader); a change to the install record
-only takes out what no longer loads, so listing, installing or reviewing a
-plugin runs none of its code. The host decides how a native tool runs, not
-its definition: the loader (`hostRun`, `tools/nativePlugins.ts`) gives
-each the gate and deadline an MCP server's tool has
-(`tools/thirdPartyTool.ts`), so every call asks under the session's
-approval policy through the loop's one guard, and however it ends but by
-interruption it ends that call alone, its error naming the plugin. Which
-revision of a native plugin is in use is decided by the catalog's read
-alone (`toolCatalogLayer`): a step's read brings each native plugin's
-layers up before it publishes the table and before the step offers
-anything of it (`pinStep`, `tools/sessionTools.ts`). A revision that does
-not load (its import, its value, the table's check or its layers) is not
-tried again until its trust digest changes (`refused`; the loader keeps a
-failed import), and the revision of that plugin the table held before it
-stays in use, in memory only, until the plugin is fixed, disabled or
-removed (`previous`); with none, the plugin is withheld. Either way the
-step says why. A call's tool is its
-plugin's revision as its step recorded it (`sameIdentity`), and a resume
-runs no started call again, of any revision: it ends with its outcome
-unknown. Trusting a native
+process loaded (`harness.mjs`, `tools/nativePlugins.ts`). Native plugins
+load once per process, as opencode's do, at the first read of the table (a
+step's or a launch's; `toolCatalogLayer`, `tools/liveTools.ts`), from the
+installed plugins enabled and trusted then: each entry is imported from a
+copy of its plugin made at that load (`copyPlugin`,
+`common/plugins/pluginDigest.ts`) in the process's own directory under
+`<global storage>/plugins/.native`, so what runs is the files that were
+trusted whatever is written to the folder afterwards (the directory goes
+with the process; one a killed process left is removed by the next load).
+Its process layer comes up and is held for the life of the process, and the
+ones that came up are judged against the table once (`withNatives`). One
+whose import, value, `provides` check, layer or place in the table fails is
+withheld with its reason, which every step's warnings give; nothing stands
+in for it. Trusting, enabling, disabling or editing a native plugin later
+takes effect at the next process start, and listing, installing or
+reviewing one runs none of its code. A plugin's layers are `RcMap` entries
+keyed by its id (`LayerKey`); a native plugin's session layer comes up in
+each step before the step offers anything of it, and one that does not is
+left out of that step. `ToolRegistry` holds the listed table outside any
+run (a native plugin contributes nothing read there: no row kinds, switch,
+probe or injected tools) and the loaded one inside a run.
+
+The host decides how a native tool runs, not its definition: the loader
+(`hostRun`, `tools/nativePlugins.ts`) gives each the gate and deadline an
+MCP server's tool has (`tools/thirdPartyTool.ts`), so every call asks under
+the session's approval policy through the loop's one guard, and however it
+ends but by interruption it ends that call alone, its error naming the
+plugin. A native tool's recorded revision is the trust digest its process
+loaded it at, part of its identity (`sameIdentity`): a resumed step held to
+its record offers it only while that digest is loaded, and a resume runs no
+started call again: it ends with its outcome unknown. Trusting a native
 module is a person's own answer whatever the policy, and so is enabling
 again one a person trusted and then disabled: `plugin_manager` opens that
 request, a `pluginTrust` request (what the plugin is, where, what it

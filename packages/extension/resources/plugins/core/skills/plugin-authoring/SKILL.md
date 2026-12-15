@@ -60,4 +60,4 @@ Each call of a native module's tool asks under the approval policy, whatever the
 
 ## Installing and changing it
 
-`plugin_manager` `install` takes the folder, a git URL or `github.com/<owner>/<repo>[@ref]`; `enable` asks the user to trust it. Any edit to the folder withdraws the plugin until it is enabled and trusted again, so finish the edit before asking.
+`plugin_manager` `install` takes the folder, a git URL or `github.com/<owner>/<repo>[@ref]`; `enable` asks the user to trust it. Any edit to the folder withdraws the plugin until it is enabled and trusted again, so finish the edit before asking. The native module loads once, when TeXRA starts: once the user trusts it, its tools are offered from the next start of TeXRA, not before, and a module that fails to load is left out with its reason, which the steps' warnings give.

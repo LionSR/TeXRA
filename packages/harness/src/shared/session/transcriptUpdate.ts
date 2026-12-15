@@ -221,7 +221,6 @@ function record(d: TranscriptUpdate, event: TranscriptEvent): void {
             base: open(d, id, true),
             rowKind: STREAMING_TEXT_ROW_KIND[kind],
             text,
-            running: false,
             ...(cut === undefined ? {} : { cut }),
           });
       }
@@ -240,7 +239,6 @@ function closeText(
 ): void {
   slot.base = markFinal(d.ix, slot.base);
   slot.text = text ?? d.ix.live.get(slot.base.id) ?? slot.text;
-  slot.running = false;
   write(d, slot);
 }
 

@@ -40,7 +40,6 @@ import {
   enablePlugin,
   listPlugins,
   readInstalledPluginLoad,
-  rereadPlugin,
 } from './pluginTrust';
 import { checkoutDetached, fetchPinned } from './pluginGit';
 import {
@@ -441,7 +440,7 @@ const updatePlugins = Effect.fn('updatePlugins')(function* (
           : yield* fetchPinned(dir, plugin.source, plugin.ref);
       // The new checkout must read as a plugin, or the record would pin a
       // commit no host can load.
-      yield* rereadPlugin(plugin).pipe(
+      yield* readPlugin(plugin.path, plugin).pipe(
         Effect.tapError(() =>
           plugin.commit === undefined
             ? Effect.void

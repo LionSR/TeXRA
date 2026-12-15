@@ -103,28 +103,24 @@ export const resumeRun = (
   RunRegistry
 > =>
   Effect.flatMap(RunRegistry, (runs) =>
-    runs
-      .start(runId, executeAgent(runId, null, openResume(runId, options)))
-      .pipe(
-        Effect.map((opened): ResumeHandOff => ({
-          activation: opened.activation,
-        })),
-        Effect.catchTag('ResumeNotOpened', ({ failed }) =>
-          Effect.succeed<ResumeHandOff>({ failed }),
-        ),
-        Effect.catchTag('RunStopped', () =>
-          Effect.succeed<ResumeHandOff>(REFUSED),
-        ),
-        Effect.catch((error) => refusalFor(error, runId)),
-        // `refusalFor` passes a launch already here through unchanged.
-        Effect.catchTag('RunLive', () =>
-          Effect.flatMap(joinOpening(runs, runId), (joined) =>
-            joined === null
-              ? resumeRun(runId, options)
-              : Effect.succeed(joined),
-          ),
+    runs.start(runId, executeAgent(runId, openResume(runId, options))).pipe(
+      Effect.map((opened): ResumeHandOff => ({
+        activation: opened.activation,
+      })),
+      Effect.catchTag('ResumeNotOpened', ({ failed }) =>
+        Effect.succeed<ResumeHandOff>({ failed }),
+      ),
+      Effect.catchTag('RunStopped', () =>
+        Effect.succeed<ResumeHandOff>(REFUSED),
+      ),
+      Effect.catch((error) => refusalFor(error, runId)),
+      // `refusalFor` passes a launch already here through unchanged.
+      Effect.catchTag('RunLive', () =>
+        Effect.flatMap(joinOpening(runs, runId), (joined) =>
+          joined === null ? resumeRun(runId, options) : Effect.succeed(joined),
         ),
       ),
+    ),
   );
 
 /**
