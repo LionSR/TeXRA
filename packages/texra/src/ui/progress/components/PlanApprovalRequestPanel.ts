@@ -54,7 +54,7 @@ export class PlanApprovalRequestPanel extends BaseRequestPanel<'planApproval'> {
   }
 
   override render(): TemplateResult {
-    const { plan } = this.permission.data;
+    const { plan, maxCostUsd } = this.permission.data;
 
     return this.renderCard(
       // Kept to one line so the pre-wrap body gets no template whitespace.
@@ -64,6 +64,10 @@ export class PlanApprovalRequestPanel extends BaseRequestPanel<'planApproval'> {
         <div class="plan-request__goal-explanation">
           <strong>${PLAN_GOAL_COPY.action}</strong>
           ${PLAN_GOAL_COPY.progressViewExplanation}
+          <div>
+            <strong>${PLAN_GOAL_COPY.budget(maxCostUsd)}</strong>
+            ${maxCostUsd > 0 ? 'Checked between rounds. The last round can exceed the budget.' : ''}
+          </div>
         </div>
       `,
       renderLabeledActionButton({

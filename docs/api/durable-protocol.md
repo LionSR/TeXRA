@@ -44,6 +44,13 @@ const resumeInterruptedRuns = Effect.gen(function* () {
 });
 ```
 
+For a `planApproval` request, `approve` accepts the plan in the current conversation.
+Only `approve_and_goal` starts a background goal. Before returning that decision,
+check `request.payload.data.maxCostUsd`. It is the proposed budget in US dollars
+for this goal, which can differ from the user default. Zero means no spending limit.
+The built-in strategy checks spending between rounds, so the final round can take
+the total over budget.
+
 ### Sending runtime commands (`session.request`)
 
 Host commands go through [`session.request(runtimeCommand)`](./harness/#session) (validated by [`RuntimeCommandSchema`](./harness/schemas#runtimecommandschema)) so each decision commits to SQLite before taking effect:

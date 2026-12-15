@@ -159,8 +159,9 @@ export const HARNESS_ROW_SURFACES: Readonly<
 > = Object.freeze({
   // --- Config-file-backed rows ---------------------------------------------
   [CHILD_RUN_CONCURRENCY_BUDGET_SETTING.key]: shown('agents', 'agents'),
-  [GOAL_MAX_COST_SETTING.key]: shown('approval', 'tools'),
-  // Set in the global `config.json`, as the cap it checks is.
+  // The approval card shows one goal's budget. Its default and the strategy
+  // that checks it are set only in the user's global `config.json`.
+  [GOAL_MAX_COST_SETTING.key]: null,
   [GOAL_STRATEGY_SETTING.key]: null,
   [GOOGLE_INTERACTIONS_SERVER_STATE_SETTING.key]: Object.freeze({
     surfaces: Object.freeze({

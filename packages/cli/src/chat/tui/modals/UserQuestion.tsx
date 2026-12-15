@@ -257,7 +257,7 @@ interface QuestionShellProps extends Omit<
 function QuestionShell(props: QuestionShellProps): React.JSX.Element {
   const { columns } = useWindowSize();
   const compact = isCompactUserQuestionRows(props.availableRows);
-  const contentWidth = confirmCardContentWidth(columns);
+  const contentWidth = clampModalWidth(confirmCardContentWidth(columns));
   const promptRows = userQuestionPromptRowsBudget({
     availableRows: props.availableRows,
     controlRows: props.controlRows,
@@ -371,7 +371,7 @@ function ChoiceQuestion(props: QuestionVariantProps): React.JSX.Element {
 function FreeTextQuestion(props: QuestionVariantProps): React.JSX.Element {
   const { columns } = useWindowSize();
   const [answer, setAnswer] = useState('');
-  const contentWidth = confirmCardContentWidth(columns);
+  const contentWidth = clampModalWidth(confirmCardContentWidth(columns));
   const optionRows = userQuestionFreeTextOptionRowsBudget({
     availableRows: props.availableRows,
     optionCount: props.question.options.length,

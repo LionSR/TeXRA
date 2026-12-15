@@ -3,6 +3,7 @@ import { Predicate, Schema } from 'effect';
 import { CHATGPT_SUBSCRIPTION_MAX_CONTEXT_WINDOW } from '@texra-ai/llm';
 import {
   decodingDefault,
+  GoalBudgetUsdSchema,
   ActiveSkillSourceScopeSchema,
   QualifiedSkillNameSchema,
   scriptModuleSpecifier,
@@ -143,21 +144,17 @@ export const CHILD_RUN_CONCURRENCY_BUDGET_SETTING = {
 } as const satisfies SettingRow<number>;
 
 /**
- * What a goal's rounds may spend before it pauses instead of starting another
- * round; `0` disables the cap. Read when the goal launches, into its script.
- * Global: a committed project config must not raise or remove the user's cap.
+ * Default budget shown when a plan proposes no amount of its own. Only
+ * the user's global settings can change this default.
  */
 export const GOAL_MAX_COST_SETTING = {
   key: 'goal.maxCostUsd',
   slot: 'config',
-  schema: decodingDefault(
-    Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 10_000 })),
-    5,
-  ),
+  schema: decodingDefault(GoalBudgetUsdSchema, 5),
   configTarget: 'global',
-  title: 'Goal spend cap (USD)',
+  title: 'Default goal budget (USD)',
   description:
-    'Maximum spend (USD) across rounds before an autonomous goal pauses. Set to 0 for no cap.',
+    'Budget for a goal that specifies no amount. Set to 0 for no default limit. Spending is checked between rounds.',
 } as const satisfies SettingRow<number>;
 
 /**

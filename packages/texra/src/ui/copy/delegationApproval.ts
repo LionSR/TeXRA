@@ -89,5 +89,7 @@ export const PLAN_GOAL_COPY = Object.freeze({
   action: 'Run as goal',
   progressViewExplanation:
     'runs until the plan is complete or needs input. Only Bash commands are auto-approved.',
-  cliNotice: 'Runs until done; only Bash is automatic.',
+  budget: (usd: number) =>
+    usd === 0 ? 'No spending limit' : `$${usd} goal budget`,
+  cliNotice: 'r approves Bash, a approves all work.',
 } as const);

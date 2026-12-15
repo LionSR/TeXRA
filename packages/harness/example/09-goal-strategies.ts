@@ -13,7 +13,7 @@
  *    and the setting selects it. Its rounds start fresh (`fork: false`) and
  *    are told every earlier round's report. With the spend cap set between
  *    one round's spend and two rounds', it pauses with `spend_cap`.
- * 3. Conversation C runs the default strategy again, uncapped. A round's
+ * 3. Conversation C explicitly lifts the limit for this goal alone. A round's
  *    `done` is a claim: the module's `judge`, a fresh `self()` child that
  *    did not do the work, checks it. The first judge fails one requirement,
  *    the next round is told what it found, and the second judge verifies,
@@ -103,13 +103,17 @@ const RUN = {
 };
 
 /** A conversation's one turn: a script that proposes the plan, then holds. */
-const proposeAndHold = (opening: string, objective: string) => ({
+const proposeAndHold = (
+  opening: string,
+  objective: string,
+  maxCostUsd: number | 'unlimited' | null,
+) => ({
   expect: opening,
   toolCalls: [
     {
       name: 'script',
       input: {
-        code: `await tools.plan(${JSON.stringify({ objective })});\nawait tools.hold_turn({});`,
+        code: `await tools.plan(${JSON.stringify({ objective, maxCostUsd })});\nawait tools.hold_turn({});`,
       },
     },
   ],
@@ -164,13 +168,21 @@ return { agree: first.failed.length === second.failed.length, claims: [...first.
 const D_CLAIM = claim('The note is filed.', 'verified', 'Filed under D.');
 
 const { platform, requests, route } = await makeExampleWorkspace([
-  proposeAndHold('Pursue goal A.', 'Goal A: tighten the abstract.'),
+  proposeAndHold(
+    'Pursue goal A. Budget $12.',
+    'Goal A: tighten the abstract.',
+    12,
+  ),
   verdict('<goal_round>', 'continue', 'A round one report.'),
   verdict('A round one report.', 'needs_user', 'A needs the venue.'),
-  proposeAndHold('Pursue goal B.', 'Goal B: check the bound.'),
+  proposeAndHold('Pursue goal B.', 'Goal B: check the bound.', null),
   verdict('Ledger round 1', 'continue', 'B round one report.'),
   verdict('B round one report.', 'continue', 'B round two report.'),
-  proposeAndHold('Pursue goal C.', 'Goal C: prove the bound.'),
+  proposeAndHold(
+    'Pursue goal C. No spending limit.',
+    'Goal C: prove the bound.',
+    'unlimited',
+  ),
   verdict('<goal_round>', 'done', 'C round one report.'),
   judged('C round one report.', [
     claim(
@@ -253,7 +265,7 @@ const program = Effect.gen(function* () {
   });
 
   // 1. The default strategy: forked rounds, the previous report.
-  const a = yield* runGoal(session, 'Pursue goal A.');
+  const a = yield* runGoal(session, 'Pursue goal A. Budget $12.');
   if (
     a.result.outcome !== 'paused' ||
     a.result.pause.reason !== 'needs_user' ||
@@ -264,8 +276,8 @@ const program = Effect.gen(function* () {
     throw new Error(`goal A: ${JSON.stringify(a.result)}`);
   // Forked: each round's request carries the conversation's opening.
   if (
-    !sent(1).includes('Pursue goal A.') ||
-    !sent(2).includes('Pursue goal A.')
+    !sent(1).includes('Pursue goal A. Budget $12.') ||
+    !sent(2).includes('Pursue goal A. Budget $12.')
   )
     throw new Error('goal A rounds were not forked from the conversation');
   console.log(
@@ -308,8 +320,8 @@ const program = Effect.gen(function* () {
     'builtIn:goal',
     'global',
   );
-  yield* platform.roots.config.update(GOAL_MAX_COST_SETTING.key, 0, 'global');
-  const c = yield* runGoal(session, 'Pursue goal C.');
+  // C still has B's default budget. Its plan asks to lift that limit.
+  const c = yield* runGoal(session, 'Pursue goal C. No spending limit.');
   const perTurn = a.result.spent / a.result.rounds;
   if (
     c.result.outcome !== 'completed' ||
@@ -326,11 +338,11 @@ const program = Effect.gen(function* () {
   // objective and the round's report alone; the second round is told the
   // first judge's failed claim.
   if (
-    !sent(7).includes('Pursue goal C.') ||
+    !sent(7).includes('Pursue goal C. No spending limit.') ||
     !sent(8).includes('<goal_judge>') ||
-    sent(8).includes('Pursue goal C.') ||
+    sent(8).includes('Pursue goal C. No spending limit.') ||
     !sent(9).includes('<judge_findings>') ||
-    sent(10).includes('Pursue goal C.')
+    sent(10).includes('Pursue goal C. No spending limit.')
   )
     throw new Error('goal C judges did not start fresh on the report');
   // The claims' shape is the strategy's, not the harness's: the reader
