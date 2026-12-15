@@ -52,8 +52,9 @@ export const createDesktopHostRequests = (
     // Only the "ask the user for a key" step is host-specific: on the
     // desktop that means opening the Models tab rather than a modal
     // prompt.
-    setApiKey: () =>
-      Effect.sync(() => postDesktopSettingsView(window.post, 'models/keys')),
+    setApiKey: Effect.sync(() =>
+      postDesktopSettingsView(window.post, 'models/keys'),
+    ),
     openExternal: (url) => window.openExternalUrl(url),
     onboarding: {
       signInChatGpt: Effect.suspend(() => {

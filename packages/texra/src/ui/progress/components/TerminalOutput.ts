@@ -73,16 +73,22 @@ class TerminalOutput extends LitElement {
 
   private readonly terminalContainer = createRef<HTMLDivElement>();
 
-  private terminal: Terminal | null = null;
+  /** The xterm this element opened at its first visible layout, with what
+   *  lives exactly as long as it does; null until then and once detached. */
+  private xterm: {
+    readonly terminal: Terminal;
+    readonly fit: FitAddon;
+    readonly stopTheme: () => void;
+    /** A write xterm has not yet reported done. */
+    flushing: boolean;
+    /** The text the buffer shows, and the rows it takes. */
+    renderedText: string;
+    renderedRows: number;
+  } | null = null;
   /** Theme tokens this terminal already reported missing. */
   private readonly reportedTokens = new Set<string>();
-  private fitAddon: FitAddon | null = null;
   private resizeObserver: ResizeObserver | null = null;
-  private unsubscribeTheme: (() => void) | null = null;
   private detailsElement: Element | null = null;
-  private isFlushingText = false;
-  private renderedText = '';
-  private renderedRowCount = 1;
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -97,14 +103,13 @@ class TerminalOutput extends LitElement {
 
   private refreshTheme(): void {
     const container = this.terminalContainer.value;
-    if (!this.terminal || !container) return;
+    if (!this.xterm || !container) return;
     const { theme } = resolveXtermTheme(container, this.reportedTokens);
-    this.terminal.options.theme = theme;
+    this.xterm.terminal.options.theme = theme;
   }
 
   override updated(changedProperties: Map<string, unknown>): void {
-    if (this.terminal && changedProperties.has('text'))
-      this.renderTerminalText();
+    if (this.xterm && changedProperties.has('text')) this.renderTerminalText();
   }
 
   override disconnectedCallback(): void {
@@ -117,15 +122,9 @@ class TerminalOutput extends LitElement {
 
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
-    this.unsubscribeTheme?.();
-    this.unsubscribeTheme = null;
-
-    this.terminal?.dispose();
-    this.terminal = null;
-    this.fitAddon = null;
-    this.isFlushingText = false;
-    this.renderedText = '';
-    this.renderedRowCount = 1;
+    this.xterm?.stopTheme();
+    this.xterm?.terminal.dispose();
+    this.xterm = null;
   }
 
   // A closed disclosure can have a width even though its content is
@@ -135,7 +134,7 @@ class TerminalOutput extends LitElement {
     const container = this.terminalContainer.value;
     if (!container || !this.checkVisibility() || this.clientWidth === 0) return;
 
-    if (!this.terminal) {
+    if (!this.xterm) {
       // The container, not the host: this element's shadow root has no slot,
       // so a colour probe appended to the host itself is never rendered.
       const { theme, fontFamily } = resolveXtermTheme(
@@ -145,7 +144,7 @@ class TerminalOutput extends LitElement {
       const editorFontSize = Number.parseFloat(
         getComputedStyle(this).getPropertyValue('--wa-editor-font-size'),
       );
-      this.terminal = new Terminal({
+      const terminal = new Terminal({
         disableStdin: true,
         convertEol: true,
         scrollback: MIN_SCROLLBACK,
@@ -157,49 +156,58 @@ class TerminalOutput extends LitElement {
         theme,
       });
 
-      this.fitAddon = new FitAddon();
-      this.terminal.loadAddon(this.fitAddon);
-      this.terminal.open(container);
-      this.terminal.textarea?.setAttribute('aria-label', 'Terminal output');
-      this.terminal.element
+      const fit = new FitAddon();
+      terminal.loadAddon(fit);
+      terminal.open(container);
+      terminal.textarea?.setAttribute('aria-label', 'Terminal output');
+      terminal.element
         ?.querySelector<HTMLElement>('.live-region')
         ?.setAttribute('aria-live', 'off');
-      this.unsubscribeTheme = onWaColorSchemeChange(() => this.refreshTheme());
+      this.xterm = {
+        terminal,
+        fit,
+        stopTheme: onWaColorSchemeChange(() => this.refreshTheme()),
+        flushing: false,
+        renderedText: '',
+        renderedRows: 1,
+      };
     }
+    const { terminal, fit } = this.xterm;
     this.renderTerminalText();
 
     // Get optimal column and row count from FitAddon (based on container box)
-    const dims = this.fitAddon?.proposeDimensions();
-    const cols = dims?.cols ?? this.terminal.cols;
+    const dims = fit.proposeDimensions();
+    const cols = dims?.cols ?? terminal.cols;
 
     // Size rows to content instead of filling the container, unless the host
     // asked for a fill.
-    const buffer = this.terminal.buffer.active;
+    const buffer = terminal.buffer.active;
     const contentRows = buffer.baseY + buffer.cursorY + 1;
     const rows = this.fill
-      ? (dims?.rows ?? this.terminal.rows)
+      ? (dims?.rows ?? terminal.rows)
       : Num.clamp(contentRows, { minimum: 1, maximum: MAX_VISIBLE_ROWS });
 
-    if (cols !== this.terminal.cols || rows !== this.terminal.rows) {
-      this.terminal.resize(cols, rows);
+    if (cols !== terminal.cols || rows !== terminal.rows) {
+      terminal.resize(cols, rows);
     }
   };
 
   private renderTerminalText(): void {
-    const { terminal, text } = this;
+    const { xterm, text } = this;
     if (
-      !terminal ||
-      this.isFlushingText ||
-      this.renderedText === text ||
+      !xterm ||
+      xterm.flushing ||
+      xterm.renderedText === text ||
       !this.checkVisibility()
     )
       return;
+    const { terminal } = xterm;
 
     const buffer = terminal.buffer.active;
     const distanceFromBottom = buffer.baseY - buffer.viewportY;
-    const append = text.startsWith(this.renderedText);
-    const chunk = append ? text.slice(this.renderedText.length) : text;
-    let rows = append ? this.renderedRowCount : 1;
+    const append = text.startsWith(xterm.renderedText);
+    const chunk = append ? text.slice(xterm.renderedText.length) : text;
+    let rows = append ? xterm.renderedRows : 1;
     for (let i = chunk.indexOf('\n'); i >= 0; i = chunk.indexOf('\n', i + 1))
       rows += 1;
     const scrollback = Math.max(MIN_SCROLLBACK, rows);
@@ -209,12 +217,12 @@ class TerminalOutput extends LitElement {
 
     // xterm tells us when the buffer reflects the write. A slower parser
     // can skip intermediate snapshots and continue from the latest text.
-    this.isFlushingText = true;
+    xterm.flushing = true;
     terminal.write(chunk, () => {
-      if (this.terminal !== terminal) return;
-      this.isFlushingText = false;
-      this.renderedText = text;
-      this.renderedRowCount = rows;
+      if (this.xterm !== xterm) return;
+      xterm.flushing = false;
+      xterm.renderedText = text;
+      xterm.renderedRows = rows;
       if (distanceFromBottom > 1)
         terminal.scrollToLine(
           Math.max(0, terminal.buffer.active.baseY - distanceFromBottom),

@@ -23,8 +23,7 @@
  *      recorded as offered and never sent: the script's declarations
  *      describe them. When the step offers `script`, its requests send
  *      `script` alone of these; every other tool is called from inside a
- *      script. A model that keeps direct tool calls (`keepsDirectToolCalls`)
- *      is not injected `script` and is sent every tool.
+ *      script.
  *   3. The run's own tools (caller-supplied, and the structured-output
  *      terminal tool) laid over the result: each replaces a same-named
  *      entry and wins the name in the returned registry. That registry holds
@@ -108,10 +107,6 @@ export interface StepToolInputs {
   readonly injectInstalled: boolean;
   /** The loaded plugins the run holds, from its open. */
   readonly held: HeldPlugins;
-  /** The step's model is sent its tools directly (`keepsDirectToolCalls`):
-   *  `script` is not injected and sends beside the rest. Read live each
-   *  step. */
-  readonly directToolCalls: boolean;
 }
 
 /** Resolve the tools one step offers from the catalog entries it pinned,
@@ -251,9 +246,7 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
   };
   for (const name of [...new Set(input.tools)].flatMap(expandDeclared))
     offer(name, true);
-  for (const name of injected)
-    if (!(input.directToolCalls && name === SCRIPT_TOOL_NAME))
-      offer(name, false);
+  for (const name of injected) offer(name, false);
   // A script's functions come with the script tool.
   const hasScript = selected.has(SCRIPT_TOOL_NAME);
   if (hasScript)
@@ -267,7 +260,7 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
     }
     selected.set(name, toolEntry(RUN_TOOLS_PLUGIN, tool, RUN_TOOLS_PLUGIN));
   }
-  const scriptAlone = !input.directToolCalls && hasScript;
+  const scriptAlone = hasScript;
   const definitions: ToolDefinition[] = [];
   const registry = new Map<string, ToolEntry['tool']>();
   const offered: OfferedTool[] = [];

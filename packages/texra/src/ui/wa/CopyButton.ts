@@ -89,8 +89,9 @@ export class CopyButton extends LitElement {
     return this.look === 'labeled'
       ? renderLabeledActionButton({
           ...shared,
+          id: this.buttonId,
           text: copied ? 'Copied' : 'Copy',
-          title,
+          tooltip: title,
         })
       : renderIconActionButton({
           ...shared,

@@ -383,6 +383,18 @@ export function signOutReport(
   };
 }
 
+/** What a finished account switch reports, in the words every surface
+ *  uses: the account `providerId`'s plan now bills. */
+export function switchReport(
+  providerId: SubscriptionProviderId,
+  used: { readonly label: string },
+): string {
+  return ACCOUNT_OUTCOME.nowUsing(
+    SUBSCRIPTION_AUTH_COPY[providerId].subscriptionLabel,
+    used.label,
+  );
+}
+
 /**
  * Run a subscription sign-in and tell the user how it ended, in the words
  * every surface uses: `notice` shows the signed-in sentence, and a user who

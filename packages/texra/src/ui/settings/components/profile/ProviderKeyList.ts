@@ -8,7 +8,7 @@ import WaInput from '@awesome.me/webawesome/dist/components/input/input.js';
 import WaSwitch from '@awesome.me/webawesome/dist/components/switch/switch.js';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
-import { postToHost } from '@ui/settings/messageDispatcher';
+import { openExternalUrl, postToHost } from '@ui/settings/messageDispatcher';
 import { hostState } from '@ui/settings/settingsState';
 import type {
   ProviderKeyStatus,
@@ -95,11 +95,7 @@ export class ProviderKeyList extends TexraSignalElement {
           icon: ACTION_ICON.openExternal,
           label: `Open ${displayName} API key page`,
           tooltip: 'Get API key from provider',
-          onClick: () =>
-            postToHost({
-              command: SETTINGS_VIEW_COMMANDS.OPEN_EXTERNAL_URL,
-              url: keyUrl,
-            }),
+          onClick: () => openExternalUrl(keyUrl),
         })}
         ${removeButton}
       </div>
@@ -192,7 +188,6 @@ export class ProviderKeyList extends TexraSignalElement {
             expanded: isExpanded,
             onToggle: () => this.toggleExpanded(entry.provider),
             label: `${entry.displayName} settings`,
-            title: isExpanded ? 'Collapse settings' : 'Expand settings',
             content: html`<span class="provider-name"
               ><bdi dir="auto">${entry.displayName}</bdi></span
             >`,
@@ -249,8 +244,7 @@ function renderProviderLink(text: string, url: string): TemplateResult {
     text,
     kind: 'link',
     className: 'provider-setting-link',
-    onClick: () =>
-      postToHost({ command: SETTINGS_VIEW_COMMANDS.OPEN_EXTERNAL_URL, url }),
+    onClick: () => openExternalUrl(url),
   });
 }
 

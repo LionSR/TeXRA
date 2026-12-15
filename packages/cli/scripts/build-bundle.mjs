@@ -18,53 +18,32 @@ const {
     // `--serve` bundles the headless background service (`texra serve` with no
     // chat TUI), the file the VS Code extension and the desktop app ship.
     serve,
-    // `--host-harness` bundles the validator's editor-less window
-    // (scripts/service-host-harness.ts), which attaches to the service.
-    'host-harness': hostHarness,
-    // `--sdk-harness` bundles the validator's SDK embedder
-    // (scripts/sdk-harness.ts).
-    'sdk-harness': sdkHarness,
   },
 } = parseArgs({
   args: process.argv.slice(2).filter((arg) => arg !== '--'),
   options: {
     serve: { type: 'boolean' },
-    'host-harness': { type: 'boolean' },
-    'sdk-harness': { type: 'boolean' },
   },
 });
 const configuredOutfile = process.env.TEXRA_CLI_BUNDLE_OUTFILE?.trim();
-const entryPoint = hostHarness
-  ? 'scripts/service-host-harness.ts'
-  : sdkHarness
-    ? 'scripts/sdk-harness.ts'
-    : serve
-      ? 'src/bin/texraServe.ts'
-      : 'src/bin/texra.ts';
-const outfile = hostHarness
-  ? configuredOutfile || 'dist/bin/service-host-harness.js'
-  : sdkHarness
-    ? configuredOutfile || 'dist/bin/sdk-harness.js'
-    : configuredOutfile ||
-      (serve ? 'dist/bin/texra-serve.js' : 'dist/bin/texra.js');
+const entryPoint = serve ? 'src/bin/texraServe.ts' : 'src/bin/texra.ts';
+const outfile =
+  configuredOutfile ||
+  (serve ? 'dist/bin/texra-serve.js' : 'dist/bin/texra.js');
 /** The `texra` command the package's `bin` names (see the build's end). */
 const LAUNCHER = 'dist/texra.js';
-const includeInternalValidationModel =
-  process.env.TEXRA_CLI_INCLUDE_INTERNAL_VALIDATION_MODEL === '1';
 
 try {
   const [
     { build },
     { reactCompilerPlugin },
     { esmCjsGlobalsBanner },
-    { stubInternalValidationModel },
     { harnessBundleOptions },
     { default: semver },
   ] = await Promise.all([
     import('esbuild'),
     import('./reactCompilerPlugin.mjs'),
     import('../../../scripts/esm-cjs-globals-banner.mjs'),
-    import('../../../scripts/stub-internal-validation-model.mjs'),
     import('../../../scripts/code-sandbox-worker.mjs'),
     import('semver'),
   ]);
@@ -106,11 +85,7 @@ try {
     // packages/cli/src/chat/tui/ and packages/cli/src/tui/ (the shared Ink UI
     // kit). Confirmed addition is only `react/compiler-runtime`; see
     // 2026-05-14-20-implementation.md (Phase 0). Risk R12.
-    plugins: [
-      reactCompilerPlugin(),
-      ...base.plugins,
-      ...(includeInternalValidationModel ? [] : [stubInternalValidationModel]),
-    ],
+    plugins: [reactCompilerPlugin(), ...base.plugins],
     // JSX needs to be transformed for ink (which uses React's JSX runtime).
     jsx: 'automatic',
     banner: {

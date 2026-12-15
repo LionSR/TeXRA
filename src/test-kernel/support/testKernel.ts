@@ -45,7 +45,6 @@ import {
   UsageLog,
   type ProcessRuntime,
   type ProcessServices,
-  type ValidationModel,
 } from '@texra-ai/worldline/host';
 import { AppNamespace, nodePlatformServices } from '@texra-ai/worldline/node';
 import {
@@ -64,7 +63,6 @@ import {
 } from '@agent/runtime/HostInteractions';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { PlanQuotas } from '@agent/runtime/modelAccess/planQuotas';
-import { validationModelLayer } from '@cli/runtime/models/validationModel';
 import { listSessions, SessionMap } from '@controllers/session/sessionLayer';
 import { withForkFailureReporting } from '@platform/processRuntime';
 import type { CredentialStore } from '@texra-ai/llm';
@@ -222,19 +220,14 @@ type KernelProcess = ProcessServices | Sessions | SessionMap | ProjectDatabases;
 
 /**
  * The process over the host's app (its settings and plugins) and `plugins`,
- * its validation route served by `model` and its files and child processes
- * by `platform`, built over the block's host. The model is the CLI
- * validation bundle's, whose gate a suite opens by setting its switch
- * (`validationHost`); the platform is Node's unless a
- * block scripts the spawner.
+ * its files and child processes served by `platform`, built over the
+ * block's host. The platform is Node's unless a block scripts the spawner.
  */
 const composedProcess = ({
   plugins: extra = [],
-  model = validationModelLayer,
   platform = nodePlatformServices,
 }: {
   readonly plugins?: readonly Plugin[];
-  readonly model?: Layer.Layer<ValidationModel>;
   readonly platform?: Layer.Layer<
     FileSystem.FileSystem | Path.Path | ChildProcessSpawner
   >;
@@ -262,7 +255,7 @@ const composedProcess = ({
         // The suite's captured entries are the assertion surface: emit every
         // level the programs run and let each test filter what it reads.
         minimumLogLevel: 'Trace',
-      }).pipe(Layer.provide(Layer.merge(model, platform)));
+      }).pipe(Layer.provide(platform));
     }),
   ) as Layer.Layer<KernelProcess, never, FakeHost | CurrentHost>;
 
@@ -272,9 +265,7 @@ const composedProcess = ({
  * another) and the fake host's ports. The process reads the host as
  * it builds and after (its tool switches), and its ports read the host the block points at when they are
  * called, so a block's graph follows its per-test hosts. Built once per block and
- * released with it, which closes the sessions still open on it. The CLI's
- * validation model stands in for a real one, as the suites open runs the
- * way validation does.
+ * released with it, which closes the sessions still open on it.
  */
 const graph = composedProcess();
 
@@ -291,11 +282,10 @@ export const SessionGraph = {
   hosted: Layer.provideMerge(graph, FakeHost.layer()),
 
   /**
-   * The same process with `plugins` beside the app's, `model` answering
-   * every model call, or `platform` in place of the Node filesystem, path
-   * and spawner: for a case that composes two processes in turn (a restart
-   * with a changed plugin), counts its model's turns, or starts scripted
-   * processes.
+   * The same process with `plugins` beside the app's, or `platform` in
+   * place of the Node filesystem, path and spawner: for a case that composes
+   * two processes in turn (a restart with a changed plugin) or starts
+   * scripted processes.
    */
   with: composedProcess,
 

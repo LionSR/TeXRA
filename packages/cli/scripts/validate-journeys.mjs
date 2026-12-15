@@ -10,8 +10,7 @@
  * on a real LaTeX or Lean build of them, never on how the prose reads.
  *
  * Run by hand only: it spends money and needs a TeX Live; a journey whose
- * `requires` binary is not on PATH is skipped. `validate-run.mjs` is the hermetic sibling
- * that runs on every PR against the canned validation model.
+ * `requires` binary is not on PATH is skipped.
  *
  *   node scripts/validate-journeys.mjs [--model <ref>]... [--journey edit]...
  *     [--no-build] [--out dir] [--repeat n]
@@ -42,7 +41,7 @@ import {
   isolateProcessHome,
   testLaunchEnv,
 } from '../../../scripts/isolated-home.mjs';
-import { runCliBuild } from './validationAgent.mjs';
+import { runCliBuild } from './runCliBuild.mjs';
 
 // Every `texra` this script starts resolves `~/.texra` in a temporary home.
 isolateProcessHome();

@@ -69,8 +69,6 @@ the home-isolation setup files, so no suite sees the developer's home:
   suite imports) or `vi.resetModules`, or brings its own DOM (`lit`, `jsdom`),
   itself or through a helper it imports. A Lit element class is bound to the
   window that first loaded it.
-- **`crash`** — the crash conformance replays, on the `kernel` setup, apart
-  so the edit loops can leave them out by name (see "Scoping the test run").
 
 Membership is computed from the suite's source, not declared: a suite that
 needs its own registry is `isolated`; otherwise a suite under a `pure`
@@ -102,7 +100,7 @@ only by hand, never in CI or `npm test`, and skips a model whose key is not set 
 
 ## Scoping the test run
 
-The loop (`test:watch`, `test:changed [ref]`, `test:pure`, `npm test`) is in root `AGENTS.md` "Commands". Selection is only as good as that graph: a changed YAML resource or image selects nothing, and a change to the harness itself (`vitest.config.mjs`, `src/test-kernel/support/`) is not covered; those are what `npm test` is for. The crash conformance suites (`packages/harness/test/controllers/session/crashConformance*.vitest.ts`) replay a run from every commit point, half a second of CPU each, so they are their own project (`crash`), which `test:watch` and `test:changed` leave out (`--project '!crash'`) and `npm test` runs, sharded over files.
+The loop (`test:watch`, `test:changed [ref]`, `test:pure`, `npm test`) is in root `AGENTS.md` "Commands". Selection is only as good as that graph: a changed YAML resource or image selects nothing, and a change to the harness itself (`vitest.config.mjs`, `src/test-kernel/support/`) is not covered; those are what `npm test` is for.
 
 ## Writing tests that earn a place
 
