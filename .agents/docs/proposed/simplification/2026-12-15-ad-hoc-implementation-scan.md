@@ -94,8 +94,9 @@ removing it changes behavior:
   change to how the output row renders.
 
 So the "classification decided twice" framing is wrong: the second decision
-encodes the rule "an MCP call's output is rendered by its sections, even when
-an edit-named MCP tool matched the edit builder." The fold is also
+encodes the rule "an MCP call's raw output is always suppressed, even when an
+edit-named MCP tool matched the edit builder and its sections show a diff
+rather than the output." The fold is also
 net-element-neutral by the mappers' own accounting (`-1` `fileLinkKind` field,
 `+1` resolver field), well below the audit's PR bar. Recorded as
 `DISPATCH-output-policy-resolver` in `refuted-candidates.json`; reopen only
