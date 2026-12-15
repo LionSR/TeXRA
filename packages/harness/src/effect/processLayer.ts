@@ -9,7 +9,9 @@ import {
   Context,
   Effect,
   FileSystem,
+  Function,
   Layer,
+  ScopedCache,
   type ManagedRuntime,
   type Path,
 } from 'effect';
@@ -21,7 +23,6 @@ import { LabelsRootRuns } from '@agent/runtime/sessionDescription';
 import { globalAppStateLayer } from '@controllers/session/appStateStore';
 import { projectRuns } from '@controllers/session/projectRuns';
 import {
-  builtSessions,
   closeAllSessions,
   closeSession,
   type NodeServices,
@@ -265,20 +266,19 @@ function sessionsLayer(
             ProcessServices | SessionMap | ProjectDatabases
           >(),
         );
-        const withMap = Effect.provideService(
-          SessionMap,
-          Context.get(stores, SessionMap),
-        );
+        const map = Context.get(stores, SessionMap);
+        const withMap = Effect.provideService(SessionMap, map);
+        // A reopened root has a new context and therefore a new handle.
+        const handle = Function.memoize(sessionOf);
         const closeAll = withMap(closeAllSessions);
         yield* Effect.addFinalizer(() => closeAll);
         return {
           open: (roots: WorkspaceRoots, options: OpenOptions = {}) =>
-            Effect.map(withMap(openSession({ ...options, roots })), sessionOf),
-          close: (roots: WorkspaceRoots) =>
-            withMap(closeSession(roots.storage)),
+            Effect.map(withMap(openSession({ ...options, roots })), handle),
+          close: (roots: WorkspaceRoots) => withMap(closeSession(roots)),
           closeAll,
-          list: Effect.map(withMap(builtSessions), (sessions) =>
-            sessions.map(sessionOf),
+          list: Effect.map(ScopedCache.values(map), (entries) =>
+            entries.map(({ context }) => handle(context)),
           ),
           projectRuns: (query: ProjectRunQuery = {}) =>
             projectRuns(options.storageRoot, query).pipe(
