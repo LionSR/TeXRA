@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/schemas.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 275
+Exports: 276
 
 - `acceptsFollowUp` — `function acceptsFollowUp: (run: RunView) => boolean`
 - `ACTIVATED_SKILLS_MAX` — `const ACTIVATED_SKILLS_MAX: 20`
@@ -44,6 +44,7 @@ Exports: 275
 - `ContextStateData` — `type ContextStateData = typeof ContextStateDataSchema.Type; ≡ { readonly contextWindow: number; readonly inputTokens: number; readonly utilizationPercent: number; }`
 - `countLines` — `function countLines: (text: string) => number`
 - `DASHSCOPE_REGION_SETTING` — `const DASHSCOPE_REGION_SETTING: { readonly description: "Use the China region endpoint instead of the international one. Display name switches to \"Bailian\"."; readonly key: "dashscope.useChina"; readonly provider: "dashscope"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "globalState"; readonly title: "Qwen China region (Bailian)"; }`
+- `DatabaseAggregateClosed` — `class DatabaseAggregateClosed extends Schema.TaggedError<DatabaseAggregateClosed>()("DatabaseAggregateClosed", { aggregateId: RunIdSchema }) { constructor: new (props: { readonly _tag?: "DatabaseAggregateClosed" | undefined; readonly aggregateId: RunId; }, options?: MakeOptions | undefined) => DatabaseAggregateClosed; static: ; instance: aggregateId: RunId; message: string }`
 - `DeclinableUsageRoute` — `type DeclinableUsageRoute = typeof DeclinableUsageRouteSchema.Type; ≡ "chatgpt-subscription" | "glm-coding-plan-subscription" | "kimi-code-subscription" | "xai-subscription"`
 - `DeclinableUsageRouteSchema` — `const DeclinableUsageRouteSchema: Literals<("chatgpt-subscription" | "glm-coding-plan-subscription" | "kimi-code-subscription" | "xai-subscription")[]>`
 - `decodingDefault` — `function decodingDefault: <S extends Schema.Top>(schema: S, value: S["Encoded"]) => withDecodingDefault<S, never>`
