@@ -65,6 +65,7 @@ import {
   isInterrupted,
   isLive,
   isWorking,
+  rootIdOf,
   runViewOf,
   emptyRollup,
   rollupOf,
@@ -126,7 +127,7 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
               }
               const { run } = work;
               const controlledElsewhere = state.controlledElsewhere.has(
-                run.ancestors[0]?.id ?? id,
+                rootIdOf(run),
               );
               if (controlledElsewhere !== run.controlledElsewhere) {
                 const next = { ...run, controlledElsewhere };

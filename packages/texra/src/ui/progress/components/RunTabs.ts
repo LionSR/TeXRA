@@ -86,7 +86,7 @@ export class RunTabs extends TexraElement {
   /** Streams that need the user or are still running; `recent` is left
    *  out. */
   @property({ type: Boolean }) activeOnly = false;
-  /** Group headings (Running, Waiting on you, Interrupted, Recent). */
+  /** Group headings (Running, Waiting for input, Interrupted, Recent). */
   @property({ type: Boolean }) sections = false;
   /** The desktop project list offers Delete and keeps finished scripts in Activity. */
   @property({ type: Boolean }) projectRail = false;

@@ -1,6 +1,6 @@
 import type { BillingRoute } from '@texra-ai/llm';
 import {
-  runViewOf,
+  rootRunOf,
   truncateSummary,
   isEmptyUsage,
   runBypasses,
@@ -46,20 +46,11 @@ interface CliSessionStatusInput {
   readonly approvalPolicy: ApprovalPolicy;
 }
 
-/** The task that owns the displayed run's spend, including all its agents. */
-export function taskOf(
-  view: Pick<SessionView, 'runs'>,
-  run: RunView | undefined,
-): RunView | undefined {
-  const root = run?.ancestors[0];
-  return root ? runViewOf(view, root.id) : run;
-}
-
 function costStatusLines(
   view: SessionView,
   run: RunView | undefined,
 ): string[] {
-  const task = taskOf(view, run);
+  const task = rootRunOf(view, run);
   if (!task || isEmptyUsage(task.treeUsage)) return [];
   const cost = `cost: ${usageCostLabel(task.treeUsage)}`;
   if (!agentsSpent(task.usage, task.treeUsage)) return [cost];

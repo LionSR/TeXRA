@@ -11,6 +11,7 @@ import {
   formatCount,
   sessionActivity,
   heldRuns,
+  rootIdOf,
   runViewOf,
   sumUsageStats,
   type RunId,
@@ -40,8 +41,7 @@ interface TaskStatus {
 
 function taskStatus(view: SessionView): TaskStatus {
   const liveRoots = new Set<RunId>();
-  for (const run of heldRuns(view))
-    liveRoots.add(run.ancestors[0]?.id ?? run.id);
+  for (const run of heldRuns(view)) liveRoots.add(rootIdOf(run));
   const usage: TokenUsageStats[] = [];
   for (const id of liveRoots) {
     const root = runViewOf(view, id);

@@ -61,6 +61,8 @@ export {
   sessionActivity,
   heldRuns,
   sameRunListing,
+  rootIdOf,
+  rootRunOf,
   runViewOf,
   type RunSetup,
   AgentRunListingEntrySchema,

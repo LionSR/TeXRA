@@ -448,6 +448,19 @@ export function runViewOf<Run extends RunView = RunView>(
     : Option.getOrUndefined(HashMap.get(view.runs, id));
 }
 
+/** A conversation belongs to the first run in the line of descent. */
+export function rootIdOf(run: RunView): RunId {
+  return run.ancestors[0]?.id ?? run.id;
+}
+
+/** The run that owns the conversation's budget and follow-up policy. */
+export function rootRunOf(
+  view: Pick<SessionView, 'runs'>,
+  run: RunView | undefined,
+): RunView | undefined {
+  return run && run.parentId !== null ? runViewOf(view, rootIdOf(run)) : run;
+}
+
 /** The run under `id`, which the view holds: an id in `order` or a run's
  *  `childIds` names a run of `runs`, so a miss is a broken view and throws. */
 export function requireRun<Run extends RunView = RunView>(
