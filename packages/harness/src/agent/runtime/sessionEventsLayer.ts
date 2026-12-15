@@ -55,11 +55,12 @@ const CHANNEL = 'sessionEvents';
  *  together, so they finish under one deadline for the process, not one each. */
 export const SESSION_CLOSE_DEADLINE_MS = 5_000;
 
-/** The commits whose rows the publisher keeps for its readers, newest
- *  last. A reader wakes within a few commits of each; one further behind
- *  (it starts from an older position, or a long stretch of jobs ran before
- *  it did) reads the older commits from the store. */
-const KEPT_COMMITS = 256;
+/** The jobs whose rows the publisher keeps for its readers, newest last.
+ *  Few, since they stay in memory while the session is open: a reader
+ *  wakes within a few commits of each, and one further behind (it starts
+ *  from an older position, or a long stretch of jobs ran before it did)
+ *  reads the older commits from the store. */
+const KEPT_COMMITS = 64;
 
 /** A job that opened another would publish the inner one's rows before its
  *  own transaction committed. */
