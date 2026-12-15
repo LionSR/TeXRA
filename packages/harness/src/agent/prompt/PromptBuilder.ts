@@ -63,7 +63,7 @@ export function promptLines(
       );
   }
 
-  // Removing the agent tool already tells the model it cannot delegate.
+  // Removing the subagent tool already tells the model it cannot delegate.
   if (!now.delegation) return lines;
   const { agents, models } = now.delegation;
   const previous = told?.delegation;

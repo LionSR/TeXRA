@@ -306,7 +306,7 @@ function agentCliExecute<I extends { readonly prompt: string }, S, R>(
     // than launch work nobody collects.
     if (noLaterTurn(run)) {
       return yield* new ToolError(
-        `${provider.name} is unavailable in one-shot runs: it delivers its result as a follow-up message, and this run ends after the current cycle so no follow-up can be collected. Delegate with \`agent\`, which returns the child's result directly.`,
+        `${provider.name} is unavailable in one-shot runs: it delivers its result as a follow-up message, and this run ends after the current cycle so no follow-up can be collected. Delegate with \`subagent\`, which returns the child's result directly.`,
       );
     }
     const resumeId = provider.resumeId(input);

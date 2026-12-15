@@ -254,7 +254,7 @@ export const reusable = Effect.fn('agent.reusable')(function* (
   // Claimed before the read yields, so two calls at once cannot both pass.
   if (claimed.has(key))
     return errorResult(
-      'Another agent call of this script has the same prompt, options and files. Give each a distinct `id` to run both.',
+      'Another subagent call of this script has the same prompt, options and files. Give each a distinct `id` to run both.',
       { name: 'DuplicateCall' },
     );
   claimed.add(key);
