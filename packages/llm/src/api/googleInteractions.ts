@@ -51,9 +51,7 @@ import type { InputPart, Part, PartEvent } from './parts.js';
 
 const GOOGLE_PREFIX_DOMAIN = 'texra-google-interactions-prefix-v1';
 
-const lowerInputPart = Effect.fn('llm.google.lowerInputPart')(function* (
-  part: InputPart,
-) {
+const lowerInputPart = Effect.fnUntraced(function* (part: InputPart) {
   if (part.kind === 'text') {
     return { type: 'text', text: part.text } satisfies Interactions.TextContent;
   }
@@ -108,15 +106,17 @@ const lowerMessages = Effect.fn('llm.google.lowerMessages')(function* (
   const steps: Interactions.Step[] = [];
   for (const message of yield* replayableHistory(messages, origin, from)) {
     if (message.role === 'system' || message.role === 'user') {
-      const content =
-        message.role === 'system'
-          ? [{ type: 'text' as const, text: systemUpdateText(message.text) }]
-          : yield* Effect.forEach(message.content, lowerInputPart);
-      // A context update and the user turn beside it are one user turn.
+      // A context update and the user turns beside it form one input.
       const previous = steps.at(-1);
-      if (previous?.type === 'user_input')
-        previous.content = [...(previous.content ?? []), ...content];
-      else steps.push({ type: 'user_input', content });
+      const content: Interactions.Content[] =
+        previous?.type === 'user_input' ? (previous.content ??= []) : [];
+      if (previous?.type !== 'user_input')
+        steps.push({ type: 'user_input', content });
+      if (message.role === 'system')
+        content.push({ type: 'text', text: systemUpdateText(message.text) });
+      else
+        for (const part of message.content)
+          content.push(yield* lowerInputPart(part));
     } else if (message.role === 'tool') {
       // A function result takes text and images alone; a document, audio or
       // video a tool attached is accepted in a user turn only, so those parts
@@ -573,15 +573,12 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
       background,
       // A background turn on a binding that does not store is refused
       // before this: such a binding has no `background` member.
-      (input) =>
-        Effect.succeed({
-          controls: {
-            maxOutputTokens:
-              input.maxOutputTokens ?? config.defaults.maxOutputTokens,
-            store: config.defaults.store,
-            thinkingLevel: config.defaults.thinkingLevel,
-          },
-        }),
+      (input) => ({
+        maxOutputTokens:
+          input.maxOutputTokens ?? config.defaults.maxOutputTokens,
+        store: config.defaults.store,
+        thinkingLevel: config.defaults.thinkingLevel,
+      }),
       (turn) =>
         Effect.flatMap(boundTurn(turn, origin, turn.mode), (bound) =>
           invocationInput(bound, origin),

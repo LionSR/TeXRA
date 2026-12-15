@@ -39,22 +39,19 @@ export const prepareResponsesTurn = (
     request,
     origin,
     background,
-    (author) =>
-      Effect.succeed({
-        controls: {
-          temperature: config.defaults.temperature,
-          maxOutputTokens:
-            config.defaults.maxOutputTokens === null
-              ? null
-              : (author.maxOutputTokens ?? config.defaults.maxOutputTokens),
-          store: config.defaults.store,
-          reasoning: config.defaults.reasoning,
-          serviceTier: config.defaults.serviceTier,
-          ...(onOpenAiEndpoint(config) && author.cacheKey !== undefined
-            ? { promptCacheKey: author.cacheKey }
-            : {}),
-        },
-      }),
+    (author) => ({
+      temperature: config.defaults.temperature,
+      maxOutputTokens:
+        config.defaults.maxOutputTokens === null
+          ? null
+          : (author.maxOutputTokens ?? config.defaults.maxOutputTokens),
+      store: config.defaults.store,
+      reasoning: config.defaults.reasoning,
+      serviceTier: config.defaults.serviceTier,
+      ...(onOpenAiEndpoint(config) && author.cacheKey !== undefined
+        ? { promptCacheKey: author.cacheKey }
+        : {}),
+    }),
     (turn) => responseParameters(config, origin, turn, turn.mode, uploads),
   );
 

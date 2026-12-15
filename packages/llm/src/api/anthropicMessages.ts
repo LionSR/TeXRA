@@ -67,7 +67,7 @@ function sdkFailure(cause: unknown): ModelError {
   );
 }
 
-const inputPart = Effect.fn('llm.anthropic.inputPart')(function* (
+const inputPart = Effect.fnUntraced(function* (
   part: InputPart,
   /** The live file id this binding holds for some bytes, or `null`. */
   fileIdFor: (base64: string) => string | null,
@@ -153,17 +153,15 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
         content: yield* Effect.forEach(message.content, lowerPart),
       });
     } else if (message.role === 'tool') {
-      const content = yield* Effect.forEach(
-        message.answered,
-        Effect.fnUntraced(function* ({ call, result }) {
-          return {
-            type: 'tool_result',
-            tool_use_id: call.providerCallId,
-            is_error: result.status === 'error',
-            content: yield* Effect.forEach(result.content, lowerPart),
-          } satisfies ToolResultBlockParam;
-        }),
-      );
+      const content: ToolResultBlockParam[] = [];
+      for (const { call, result } of message.answered) {
+        content.push({
+          type: 'tool_result',
+          tool_use_id: call.providerCallId,
+          is_error: result.status === 'error',
+          content: yield* Effect.forEach(result.content, lowerPart),
+        });
+      }
       messages.push({ role: 'user', content });
     } else {
       // The history carries reasoning and evidence only from this origin,
@@ -214,22 +212,19 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
       messages.push({ role: 'assistant', content });
     }
   }
-  const tools: NonNullable<MessageCreateParamsStreaming['tools']> =
-    yield* Effect.forEach(
-      turn.tools,
-      Effect.fnUntraced(function* (tool) {
-        if (tool.parameters.type !== 'object')
-          return yield* new ModelError({
-            kind: 'invalid-request',
-            message: `Tool "${tool.name}": Anthropic local tools require JSON object parameter schemas.`,
-          });
-        return {
-          name: tool.name,
-          description: tool.description,
-          input_schema: { ...tool.parameters, type: 'object' as const },
-        };
-      }),
-    );
+  const tools: NonNullable<MessageCreateParamsStreaming['tools']> = [];
+  for (const tool of turn.tools) {
+    if (tool.parameters.type !== 'object')
+      return yield* new ModelError({
+        kind: 'invalid-request',
+        message: `Tool "${tool.name}": Anthropic local tools require JSON object parameter schemas.`,
+      });
+    tools.push({
+      name: tool.name,
+      description: tool.description,
+      input_schema: { ...tool.parameters, type: 'object' },
+    });
+  }
   const { thinking } = controls;
   const wireThinking: MessageCreateParamsStreaming['thinking'] =
     thinking.mode === 'disabled'
@@ -581,14 +576,12 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
           const fits =
             thinking.mode !== 'enabled' ||
             thinking.budgetTokens < maxOutputTokens;
-          return Effect.succeed({
-            controls: {
-              maxOutputTokens,
-              thinking: fits ? thinking : ({ mode: 'disabled' } as const),
-              effort: config.defaults.effort,
-              cache: config.defaults.cache,
-            },
-          });
+          return {
+            maxOutputTokens,
+            thinking: fits ? thinking : ({ mode: 'disabled' } as const),
+            effort: config.defaults.effort,
+            cache: config.defaults.cache,
+          };
         },
         (turn) => invocationBody(turn, origin, config, uploads),
       );
