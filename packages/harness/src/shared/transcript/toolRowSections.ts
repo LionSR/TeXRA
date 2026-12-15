@@ -584,13 +584,14 @@ export function dispatchSections(ctx: SectionContext): {
     // row need not repeat the raw text. These tool-kind checks are deliberate,
     // not a redundant re-run of the match above: they encode an MCP
     // output-precedence (an MCP call's raw output is always suppressed) the
-    // match does not. The overlap that makes it load-bearing: `isMcpToolName`
-    // recognizes only `mcp:` / `mcp__...` names, and `isEditLikeToolName` also
-    // matches an MCP name whose tool segment is `edit`/`multiedit` or carries
-    // `str_replace`/`text_editor` (e.g. `mcp:<server>/edit`), so that call
-    // matches the edit builder first and shows a diff. Reading this off the
-    // matched (edit) row would tag it `replaced-by-diff` instead of suppressing
-    // the output as `rendered-by-sections`.
+    // match does not. The overlap that makes it load-bearing: a call
+    // `isMcpToolName` accepts (an MCP tool, in any of the name shapes it
+    // recognizes) whose tool segment is `edit`/`multiedit` or carries
+    // `str_replace`/`text_editor` (e.g. `mcp:<server>/edit`) is also
+    // `isEditLikeToolName`, so it matches the edit builder first and shows a
+    // diff. Reading this off the matched (edit) row would tag it
+    // `replaced-by-diff` instead of suppressing the output as
+    // `rendered-by-sections`.
     const holdsOutput =
       isMcpToolName(ctx.toolName) ||
       (toolDisplayKind(ctx.toolName) === 'script' &&

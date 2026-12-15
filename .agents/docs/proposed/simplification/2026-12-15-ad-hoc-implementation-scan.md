@@ -83,10 +83,10 @@ removing it changes behavior:
   segment is `edit`/`multiedit` or carries `str_replace`/`text_editor`
   (e.g. `mcp:server/edit`) is both edit-like (the edit builder is row 0, so it
   matches first and, given `old_str`/`new_str` input, builds a diff) and an MCP
-  call. (`isMcpToolName` recognizes only `mcp:` / `mcp__...` names;
-  `isEditLikeToolName`'s substring match alone, e.g. `foo_str_replace`, is
-  edit-like but not an MCP call — so the overlap is specifically an MCP name
-  whose tool segment is edit-like.)
+  call. (The overlap is a call `isMcpToolName` accepts, in any of the name
+  shapes it recognizes, whose tool segment is edit-like; `isEditLikeToolName`'s
+  substring match alone, e.g. `foo_str_replace`, is edit-like but not an MCP
+  call.)
 - For such a call, `holdsOutput` is true via `isMcpToolName`, so the row is
   tagged `rendered-by-sections` (`rowOutput` -> `repeated`). A per-row edit
   resolver returning `diffStandsIn ? 'replaced-by-diff' : undefined` would
