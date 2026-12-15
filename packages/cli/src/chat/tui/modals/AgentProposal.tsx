@@ -5,7 +5,6 @@ import {
   proposalOptionFlags,
   type AgentProposalRequest,
 } from '@texra-ai/worldline/schemas';
-import { COLOR_ACCENT } from '@cli/tui/ui/colors';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import { formatAgentProposalFileGroup } from '@cli/runtime/approval/approvalSummaries';
@@ -236,7 +235,6 @@ export function AgentProposal(
   return (
     <ConfirmCard
       availableRows={props.availableRows}
-      color={COLOR_ACCENT}
       title={proposalAsk(props.payload)}
       kind="proposal"
       grant={props.grant}

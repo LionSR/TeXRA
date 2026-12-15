@@ -1,7 +1,6 @@
 import { Text } from 'ink';
 
 import { visibleControlText } from '@cli/runtime/terminal/terminalText';
-import { COLOR_WARNING } from '@cli/tui/ui/colors';
 
 import { REQUEST_ASK, WORKING_DIRECTORY_LABEL } from '@ui/copy/requestCards';
 import { ConfirmCard, type RequestCardProps } from './ConfirmCard';
@@ -17,7 +16,6 @@ export function BashRequest(
   return (
     <ConfirmCard
       availableRows={props.availableRows}
-      color={COLOR_WARNING}
       title={REQUEST_ASK.command}
       kind="bash"
       grant={props.grant}

@@ -15,7 +15,6 @@ import {
 } from '@cli/tui/ui/BorderedPanel';
 import { KeyHints, type KeyHint, NAVIGATE_HINT } from '@cli/tui/ui/KeyHints';
 import { Select, selectHotkeyRangeLabel } from '@cli/tui/ui/Select';
-import { COLOR_SUCCESS } from '@cli/tui/ui/colors';
 import { clampModalWidth, confirmCardContentWidth } from '@cli/tui/ui/theme';
 import { clipToWidth } from '@cli/runtime/terminal/terminalText';
 import { numberedQuestionText } from '@cli/runtime/approval/approvalSummaries';
@@ -26,7 +25,7 @@ import {
   type UserQuestionEntry,
 } from '@texra/shared/session/userQuestionAnswer';
 import { PROMPT_PREFIX_COLUMNS, PromptInput } from '../input/TextInput';
-import type { RequestCardProps } from './ConfirmCard';
+import { REQUEST_CARD_COLOR, type RequestCardProps } from './ConfirmCard';
 import type {
   UserQuestionRequest,
   UserQuestionPrompt,
@@ -281,7 +280,7 @@ function QuestionShell(props: QuestionShellProps): React.JSX.Element {
   return (
     <BorderedPanel
       borderStyle="double"
-      color={COLOR_SUCCESS}
+      color={REQUEST_CARD_COLOR}
       width={columns}
       // The question's own chip, as the other hosts show it: an agent's
       // question names its topic, the run's own question (did an interrupted

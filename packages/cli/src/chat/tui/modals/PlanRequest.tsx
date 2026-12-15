@@ -1,7 +1,6 @@
 import { useContext } from 'react';
 import { Box, Text, useWindowSize } from 'ink';
 
-import { COLOR_INFO } from '@cli/tui/ui/colors';
 import { REQUEST_ACTIONS } from '@texra/shared/session/surfaceDecision';
 import { PLAN_GOAL_COPY } from '@ui/copy/delegationApproval';
 import { REQUEST_ASK } from '@ui/copy/requestCards';
@@ -75,7 +74,6 @@ export function PlanRequest(
   return (
     <ConfirmCard
       availableRows={availableRows}
-      color={COLOR_INFO}
       compact={compact}
       title={REQUEST_ASK.plan}
       kind="planApproval"
