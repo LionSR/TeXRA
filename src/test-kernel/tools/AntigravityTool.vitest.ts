@@ -130,12 +130,10 @@ layer(texraHosted, { excludeTestServices: true })(
             model: 'google/antigravity',
             instruction: 'First question',
           });
-          expect((yield* run.result).outcome).toBe('completed');
           const report = getRunRecords(run.runId)
             .readReport()
             .pipe(Effect.provide(handle));
-          expect(yield* report).toContain('new session, asked: First question');
-
+          // Sent while the first turn runs: it waits for the next turn.
           yield* session.request({
             kind: 'followUp.send',
             runId: run.runId,

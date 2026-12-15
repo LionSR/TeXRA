@@ -440,7 +440,8 @@ function childTurn<R = never>(params: {
         report: {
           family,
           runId,
-          attributes: [prompt],
+          // The thread it ran on, so a later turn can continue it.
+          attributes: [prompt, ...turn.attributes],
           lines: turn.lines,
           message: turn.failure,
         },

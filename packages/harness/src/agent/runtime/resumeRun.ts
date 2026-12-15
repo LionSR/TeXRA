@@ -29,7 +29,6 @@ import {
 } from './executeAgent'; // oxlint-disable-line import/no-cycle
 import { prepareAgentDefinition } from './AgentLaunchContext';
 import { type ExternalEntry, externalAgentRun } from './processRun';
-import { isMessage } from '@shared/session/runRows';
 import type { LogWriteError } from '@shared/session/sessionLog';
 import { type RunAdmissionClosed, RunRegistry } from './runRegistry';
 
@@ -212,7 +211,7 @@ const externalEntry = Effect.fn('resumeRun.externalEntry')(function* (
   { config, report }: Effect.Success<ReturnType<typeof openResume>>,
 ) {
   const input = yield* (yield* Inbox).read(runId);
-  if (!input.followUps.some(isMessage))
+  if (input.followUps.length === 0)
     return yield* new ResumeNotOpened({ failed: { kind: 'notResumable' } });
   return {
     kind: 'resume',

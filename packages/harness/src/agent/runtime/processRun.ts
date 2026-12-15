@@ -68,7 +68,6 @@ import {
   RunHistory,
   SessionLog,
 } from '@shared/session/runHistory';
-import { isMessage } from '@shared/session/runRows';
 import { parseWorkingDirectory } from './AgentLaunchContext';
 import { formatDelivery } from './deliveryEnvelope';
 import { ProjectTools } from './loop/step';
@@ -361,9 +360,7 @@ export const externalAgentRun = <E extends Error>(
       const inbox = yield* Inbox;
       const queued = yield* log.transact((append) =>
         Effect.gen(function* () {
-          const messages = (yield* inbox.read(runId)).followUps.filter(
-            isMessage,
-          );
+          const messages = (yield* inbox.read(runId)).followUps;
           yield* append(
             messages.map(({ followUpId }) =>
               consumedRow(runId, followUpId, 'turn'),
