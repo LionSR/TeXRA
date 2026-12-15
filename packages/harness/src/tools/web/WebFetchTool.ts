@@ -25,7 +25,7 @@ import { createHtmlToMarkdown } from '@tools/web/htmlToMarkdown';
 import { formatBytes } from '@utils/text/stringUtils';
 import type { LookupFunction } from 'node:net';
 
-const WEB_FETCH_TIMEOUT_MS = 30_000; // 30 s
+const WEB_FETCH_TIMEOUT = Duration.seconds(30);
 const WEB_FETCH_RETRIES = 2;
 const MAX_CONTENT_BYTES = 10 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
@@ -250,7 +250,7 @@ const fetchPage = Effect.fn('WebFetchTool.fetchPage')((url: string) =>
     {
       retries: WEB_FETCH_RETRIES,
       minTimeout: 500,
-      timeoutMs: WEB_FETCH_TIMEOUT_MS,
+      timeout: WEB_FETCH_TIMEOUT,
     },
   ).pipe(
     Effect.mapError((error) =>
@@ -258,7 +258,7 @@ const fetchPage = Effect.fn('WebFetchTool.fetchPage')((url: string) =>
         ? error
         : toFetchToolError(error, {
             timeout:
-              `Request to ${url} timed out after ${Duration.format(Duration.millis(WEB_FETCH_TIMEOUT_MS))}. ` +
+              `Request to ${url} timed out after ${Duration.format(WEB_FETCH_TIMEOUT)}. ` +
               `The remote server did not respond in time. Retry the request, or try a different URL.`,
             http: (status) => `HTTP ${status}: Failed to fetch ${url}`,
             network: (message) => `Network error fetching ${url}: ${message}`,
