@@ -17,6 +17,7 @@ import {
 } from '@cli/runtime/models/loginOptions';
 import {
   signOutReport,
+  switchReport,
   subscriptionAuthStatus,
   subscriptionProvider,
   type SubscriptionAccount,
@@ -223,10 +224,7 @@ export function defineSubscriptionAuthCommand(
       yield* emitCliResult({
         json: payload,
         ndjson: { kind: ndjsonKind, ...payload },
-        text: ACCOUNT_OUTCOME.nowUsing(
-          copy.subscriptionLabel,
-          result.value.label,
-        ),
+        text: switchReport(options.providerId, result.value),
       });
     }),
   });

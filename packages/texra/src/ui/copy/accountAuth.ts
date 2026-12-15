@@ -155,13 +155,6 @@ export const SIGN_IN_PROMPT = Object.freeze({
   openVerificationLabel: 'Open verification page',
 });
 
-/** The signed-in account as a settings row names it: the outcome sentence
- *  without its period. */
-export const ACCOUNT_ROW_LABEL = (
-  providerDisplayName: string,
-  accountLabel: string,
-): string => `Signed in with ${providerDisplayName} as ${accountLabel}`;
-
 /**
  * Sign-in / sign-out outcome sentences that read the same for any account,
  * parameterized by the provider's display name.
@@ -172,14 +165,10 @@ export const ACCOUNT_ROW_LABEL = (
  * account gets one sentence.
  */
 export const ACCOUNT_OUTCOME = Object.freeze({
-  signedInAs: (providerDisplayName: string, accountLabel: string): string =>
-    `${ACCOUNT_ROW_LABEL(providerDisplayName, accountLabel)}.`,
   /** A plan's switch turned off (`planName`: the switch's own name, "ChatGPT
    *  subscription", "Kimi Code subscription"), by a sign-out or by hand. */
   planDisabled: (planName: string, modelFamily: string): string =>
     `${planName} disabled for ${modelFamily}.`,
-  signedOut: (providerDisplayName: string): string =>
-    `Signed out of ${providerDisplayName}.`,
   signedOutOf: (providerDisplayName: string, accountLabel: string): string =>
     `Signed out of ${providerDisplayName} (${accountLabel}).`,
   /** The account that took over a plan after a sign-out or a switch. */

@@ -47,6 +47,7 @@ import { appSignalStream } from '@texra-ai/worldline/host';
 import {
   announceSignIn,
   signOutReport,
+  switchReport,
   subscriptionAuthStatuses,
   subscriptionProvider,
   type SubscriptionProviderId,
@@ -229,13 +230,12 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       providerId: SubscriptionProviderId,
       account: string,
     ) => {
-      const { label, subscriptionLabel } = SUBSCRIPTION_AUTH_COPY[providerId];
+      const { label } = SUBSCRIPTION_AUTH_COPY[providerId];
       return subscriptionChange(
         `Could not switch the ${label} account`,
         Effect.flatMap(
           subscriptionProvider(providerId).switchTo(account),
-          (used) =>
-            notice(ACCOUNT_OUTCOME.nowUsing(subscriptionLabel, used.label)),
+          (used) => notice(switchReport(providerId, used)),
         ),
       );
     };
