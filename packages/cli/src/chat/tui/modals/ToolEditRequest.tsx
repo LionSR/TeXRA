@@ -68,12 +68,7 @@ export function ToolEditRequest(
           />
         ) : (
           <>
-            <Text dimColor>
-              {joinFacts([
-                formatLineChanges(data.lineChanges),
-                `source: ${data.sourceTool}`,
-              ])}
-            </Text>
+            <Text dimColor>{formatLineChanges(data.lineChanges)}</Text>
             <ToneLine tone="warning" text={previewUnavailable(tui.reason)} />
           </>
         )
@@ -112,7 +107,6 @@ function ToolEditDiff({
   const summary = joinFacts([
     formatLineChanges(data.lineChanges),
     formatResultCount(hunks.length, 'hunk'),
-    `source: ${data.sourceTool}`,
   ]);
   const diffRows = bodyRows - wrappedRowCount(summary, bodyWidth);
   const maxDiffLines = compact
