@@ -36,6 +36,7 @@ import {
   decodeConfig,
   READ_BODY,
   EVENT_COLUMNS,
+  EVENT_FROM,
   EVENT_JOINS,
   EVENT_POSITION,
   readSqlRow,
@@ -62,12 +63,20 @@ const PENDING = `follow_up f INDEXED BY follow_up_pending
 export const LISTED = `listing_entry l
   CROSS JOIN event e ON e."commit" = l."commit" ${EVENT_JOINS}`;
 
-/** The cold listing: the latest listing row per open run and type and the
- *  runs' priced usage, in commit order. */
+/** The current listing in commit order. A returning reader needs the
+ *  most recent consumption for the run's activity time. The pending
+ *  deliveries themselves are all in the listing. */
 export const READ_LISTING = `SELECT * FROM (
   SELECT ${EVENT_COLUMNS} FROM ${LISTED} WHERE s.closed_by IS NULL
   UNION ALL
   SELECT ${EVENT_COLUMNS} FROM ${PENDING} WHERE s.closed_by IS NULL
+  UNION ALL
+  SELECT ${EVENT_COLUMNS} FROM ${EVENT_FROM}
+  WHERE s.closed_by IS NULL AND e."commit" IN (
+    SELECT MAX("commit") FROM event INDEXED BY event_type_commit
+    WHERE type = 'followup.consumed' AND "commit" > NULLIF(?, 0)
+    GROUP BY aggregate
+  )
   UNION ALL
   SELECT ${EVENT_POSITION}, 'usage' AS type, NULL AS version, u.usage AS data
   FROM run_usage u

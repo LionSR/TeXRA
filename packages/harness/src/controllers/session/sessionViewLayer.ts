@@ -9,7 +9,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
 // Third-party imports
-import { Context, Effect, Layer, Schedule, Stream } from 'effect';
+import { Effect, Layer, Schedule, Stream } from 'effect';
 
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import {
@@ -17,7 +17,7 @@ import {
   type CommitOrdinal,
   type LocalSnapshot,
   type SessionViewInput,
-  type TranscriptSubscription,
+  type SessionSubscription,
 } from '@shared/schemas';
 import { Database, type DatabaseReadFailed } from '@shared/session/database';
 import {
@@ -64,24 +64,23 @@ export const requiredRead = <A>(
     Effect.orDie,
   );
 
-/** Load the listing and the requested transcripts from one snapshot. */
-const readReplay = Effect.fnUntraced(function* (
-  log: Context.Service.Shape<typeof Database>,
-  read: {
-    readonly local: LocalSnapshot;
-    readonly subscriptions: readonly TranscriptSubscription[];
-  },
-) {
-  const stored = yield* requiredRead(log.readReplay(read.subscriptions));
-  return replayInputs({ ...read, ...stored });
-});
-
 export const sessionViewLayer = Layer.effect(
   SessionViewAccess,
   Effect.gen(function* () {
     const log = yield* Database;
     const events = yield* SessionEvents;
-    const watch: WatchSession = ({ aggregates, cursor: fromCommit }) => {
+    const readReplay = Effect.fnUntraced(function* (
+      local: LocalSnapshot,
+      subscription: SessionSubscription,
+      previous?: CommitOrdinal,
+    ) {
+      const stored = yield* requiredRead(
+        log.readReplay(subscription, previous),
+      );
+      return replayInputs({ local, ...stored });
+    });
+    const watch: WatchSession = (subscription) => {
+      const { aggregates, cursor: fromCommit } = subscription;
       const subscribed = new Set(aggregates.map(({ id }) => id));
       return events.changed({ transcripts: subscribed }).pipe(
         Stream.mapAccumEffect(
@@ -101,14 +100,12 @@ export const sessionViewLayer = Layer.effect(
             const missed = recent !== undefined && recent.from > from;
             if (missed && previous)
               yield* Effect.logWarning(
-                `A session view fell too far behind the publisher to be handed every batch; reading commits ${from + 1} to ${cursor} from the store.`,
+                `A session view fell too far behind the publisher to be handed every batch; refreshing the listing and selected transcripts after commit ${from}.`,
               ).pipe(withLogChannel('sessionInputs'));
 
-            // A missed deletion may already have been collected. Reconcile
-            // membership first, then recover facts absent from the listing.
             const batch: SessionViewInput[] =
               cold || missed
-                ? yield* readReplay(log, { local, subscriptions: aggregates })
+                ? yield* readReplay(local, subscription, previous?.cursor)
                 : [];
             if (!cold && !missed) {
               if (!previous || !isDeepStrictEqual(previous.local, local))
@@ -121,18 +118,13 @@ export const sessionViewLayer = Layer.effect(
                 ))
                   batch.push({ _tag: 'event', read: 'aggregate', event });
               }
-            }
-            const rows = missed
-              ? yield* requiredRead(
-                  log.readInputBatch([...subscribed], from, cursor),
+              for (const event of recent?.rows ?? []) {
+                if (
+                  LISTED_KINDS.has(event.type) ||
+                  subscribed.has(event.aggregateId)
                 )
-              : (recent?.rows ?? []);
-            for (const event of rows) {
-              if (
-                LISTED_KINDS.has(event.type) ||
-                subscribed.has(event.aggregateId)
-              )
-                batch.push({ _tag: 'event', read: 'all', event });
+                  batch.push({ _tag: 'event', read: 'all', event });
+              }
             }
             for (const chunk of textChunksSince(
               previous?.text ?? emptyLiveText(),
@@ -165,9 +157,9 @@ export const sessionViewLayer = Layer.effect(
       run: (id) => runViewOf(reader.current(), id),
       read: Effect.fnUntraced(function* (ids) {
         const cursor = events.head();
-        const replay = yield* readReplay(log, {
-          local: events.local(),
-          subscriptions: ids.map((id) => ({ id, fromSeq: 0 })),
+        const replay = yield* readReplay(events.local(), {
+          cursor: 0,
+          aggregates: ids.map((id) => ({ id, fromSeq: 0 })),
         });
         replay.push({ _tag: 'drained', cursor });
         return makeSessionViewUpdater().apply(replay);

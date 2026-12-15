@@ -384,16 +384,21 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
         // connection.
         Stream.tap((batch) =>
           Effect.sync(() => {
+            const before = cursor;
             const last = batch.at(-1);
             if (last?._tag === 'drained') cursor = last.cursor;
             if (!positions.size) return;
             for (const input of batch) {
-              if (input._tag !== 'event' || input.read === 'listing') continue;
-              const { aggregateId, seq } = input.event;
+              if (input._tag !== 'event') continue;
+              const { aggregateId, seq, type, commit } = input.event;
               const held = positions.get(aggregateId);
-              // The read includes fromSeq. The next one starts after
-              // every row this subscriber has already received.
-              if (held !== undefined && seq >= held)
+              if (held === undefined) continue;
+              // A new start invalidates the old run's position. Otherwise
+              // only the transcript advances it, never the listing.
+              if (
+                (type === 'run.start' && before > 0 && commit > before) ||
+                (input.read !== 'listing' && seq >= held)
+              )
                 positions.set(aggregateId, seq + 1);
             }
           }),

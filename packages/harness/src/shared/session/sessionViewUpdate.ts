@@ -166,9 +166,6 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
 function applyInput(u: Update, input: SessionViewInput): boolean {
   switch (input._tag) {
     case 'event':
-      if (input.read === 'listing' && input.event.type === 'run.start') {
-        u.state.listed.add(input.event.aggregateId);
-      }
       return applyEvent(u, input.event, input.read);
     case 'chunk': {
       const run = u.state.runs.get(input.runId)?.run;
@@ -190,11 +187,20 @@ function applyInput(u: Update, input: SessionViewInput): boolean {
     case 'replay.complete': {
       // The tail may repeat the last transcript row of the replay.
       u.transcriptCommit = undefined;
-      // A deletion collected while this reader was away has no row left
-      // to replay. The full listing names every run that still exists.
+      // A collected run and a consumed message both disappear from
+      // the listing. Neither needs its closing row to be read again.
       const missing = new Set<RunId>();
-      for (const id of u.state.runs.keys())
-        if (!u.state.listed.has(id)) missing.add(id);
+      const { listed } = u.state;
+      for (const [id, { run }] of u.state.runs) {
+        if (!listed.has(id)) missing.add(id);
+        else if (run.queuedFollowUps.length) {
+          const queuedFollowUps = run.queuedFollowUps.filter(({ followUpId }) =>
+            listed.has(deliveryKey(id, followUpId)),
+          );
+          if (queuedFollowUps.length !== run.queuedFollowUps.length)
+            setRun(u, { ...run, queuedFollowUps });
+        }
+      }
       if (missing.size) removeRuns(u, missing);
       u.state.listed.clear();
       return true;
@@ -314,8 +320,8 @@ interface SessionState {
   localRequests: SessionView['requests'];
   /** The conversation roots another client controls. */
   controlledElsewhere: ReadonlySet<RunId>;
-  /** The aggregates the listing named since the last `replay.complete`. */
-  readonly listed: Set<RunId>;
+  /** Runs and pending deliveries named by this listing. */
+  readonly listed: Set<string>;
   /** Each run the view holds, from its `run.start` to its removal. */
   readonly runs: Map<RunId, RunWork>;
   readonly label: (id: string) => string | undefined;
@@ -363,17 +369,13 @@ interface Update {
   readonly owned: WeakSet<object>;
 }
 
-/** `map` if this call created it, else a copy this call owns, which the
- *  caller stores back. */
-const writable = <K, V>(u: Update, map: ReadonlyMap<K, V>): Map<K, V> =>
-  ownCopy(u.owned, map, (held) => new Map(held));
-
-/** `map` without `key`; a map that never held the key is not copied. */
-function without<K, V>(u: Update, map: ReadonlyMap<K, V>, key: K) {
-  if (!map.has(key)) return map;
-  const copy = writable(u, map);
-  copy.delete(key);
-  return copy;
+function setTranscriptSeq(u: Update, id: RunId, seq: number): void {
+  const positions = ownCopy(
+    u.owned,
+    u.view.transcriptSeq,
+    (held) => new Map(held),
+  );
+  u.view.transcriptSeq = positions.set(id, seq);
 }
 
 function setRun(u: Update, run: RunView): void {
@@ -713,6 +715,9 @@ function link(u: Update, run: RunView): void {
   refreshAncestors(u, run, parent);
 }
 
+// A run id cannot contain a slash.
+const deliveryKey = (runId: RunId, id: string) => `${runId}/${id}`;
+
 /** Apply one durable event. Returns whether it changed anything. */
 function applyEvent(
   u: Update,
@@ -729,18 +734,29 @@ function applyEvent(
   if (listingType === null) return transcriptChanged;
   // Ordered by commit per (aggregate, listing key), whatever the read.
   const listingKey = `${event.aggregateId}/${listingType}`;
-  const { latest } = u.state;
+  const { latest, listed } = u.state;
   const newest = latest.get(listingKey);
+  const runId = event.aggregateId;
+  if (read === 'listing') {
+    if (event.type === 'run.start') listed.add(runId);
+    if (event.type === 'followup.queued')
+      listed.add(deliveryKey(runId, event.followUpId));
+  }
+  let known = u.state.runs.get(runId)?.run;
   // The pending key names one delivery. Once seen, even a replay after
   // consumption cannot put it back in the queue.
   if (
     newest !== undefined &&
-    (event.commit <= newest || event.type === 'followup.queued')
+    (event.commit <= newest ||
+      (event.type === 'followup.queued' && newest >= (known?.createdAt ?? 0)))
   )
     return transcriptChanged;
 
-  const runId = event.aggregateId;
-  const known = u.state.runs.get(runId)?.run;
+  if (event.type === 'run.start' && known) {
+    // A newer start under the same id belongs to a different run.
+    removeRuns(u, new Set([runId]));
+    known = undefined;
+  }
   // Only `run.start` creates a run, once. A fact for a run without one
   // changes nothing and leaves no entry (its publisher logs it).
   let before: RunView;
@@ -819,10 +835,7 @@ function applyTranscriptRow(u: Update, event: DisplayRow): boolean {
   const transcript = applyTranscriptEvent(run.transcript, work, event);
   if (event.seq > applied) {
     u.transcriptCommit = event.commit;
-    u.view.transcriptSeq = writable(u, u.view.transcriptSeq).set(
-      event.aggregateId,
-      event.seq,
-    );
+    setTranscriptSeq(u, event.aggregateId, event.seq);
   }
   // A filtered row still advances the run's seq. Keep the run and transcript
   // references stable when that row showed nothing.
@@ -850,7 +863,9 @@ function removeRuns(u: Update, removed: ReadonlySet<RunId>): void {
     u.changed.add(id);
     state.runs.delete(id);
     u.activity.add(id);
-    view.transcriptSeq = without(u, view.transcriptSeq, id);
+    // The selection can outlive a run. Another start under this id
+    // must read its own transcript from the beginning.
+    if (view.transcriptSeq.has(id)) setTranscriptSeq(u, id, 0);
     if (run.parentId === null || !removed.has(run.parentId))
       parents.add(run.parentId);
     for (const child of run.childIds)
@@ -913,20 +928,21 @@ function applySubscriptions(
   set: readonly TranscriptSubscription[],
 ): void {
   const { view } = u;
-  const subscribed = new Map(set.map((s) => [s.id, s.fromSeq]));
-  for (const [id, fromSeq] of subscribed) {
-    if (!view.transcriptSeq.has(id))
-      view.transcriptSeq = writable(u, view.transcriptSeq).set(
-        id,
-        Math.max(0, fromSeq - 1),
-      );
+  const subscribed = new Map<RunId, number>();
+  let added = false;
+  for (const { id, fromSeq } of set) {
+    const held = view.transcriptSeq.get(id);
+    if (held === undefined) added = true;
+    subscribed.set(id, held ?? Math.max(0, fromSeq - 1));
   }
-  for (const id of [...view.transcriptSeq.keys()]) {
+  if (!added && subscribed.size === view.transcriptSeq.size) return;
+  for (const id of view.transcriptSeq.keys()) {
     if (subscribed.has(id)) continue;
-    view.transcriptSeq = without(u, view.transcriptSeq, id);
     const run = u.state.runs.get(id)?.run;
     if (!run) continue;
     runWork(u, run.id).transcript = undefined;
     setRun(u, { ...run, ...emptyRunTranscript() });
   }
+  u.owned.add(subscribed);
+  view.transcriptSeq = subscribed;
 }

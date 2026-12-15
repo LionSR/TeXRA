@@ -23,6 +23,7 @@ import type {
   DisplayRow,
   SessionRow,
   SessionRowDraft,
+  SessionSubscription,
   TranscriptSubscription,
   TokenUsageStats,
   ToolResultPayload,
@@ -314,11 +315,14 @@ export class Database extends Context.Service<
     readonly readProjectRuns: (
       query: Required<ProjectRunQuery>,
     ) => Read<readonly DisplayRow[]>;
-    /** A replay from one snapshot. The listing is in commit order, the
-     *  transcripts in subscription order and then by sequence. */
+    /** The listing and selected transcripts from one snapshot. Positions
+     *  belong to the run at the subscription's cursor. A continuing reader
+     *  has already received the selected transcripts through `previous`. */
     readonly readReplay: (
-      subscriptions: readonly TranscriptSubscription[],
+      subscription: SessionSubscription,
+      previous: CommitOrdinal | undefined,
     ) => Read<{
+      readonly subscriptions: readonly TranscriptSubscription[];
       readonly listing: readonly DisplayRow[];
       readonly aggregateRows: readonly DisplayRow[];
     }>;
@@ -349,13 +353,6 @@ export class Database extends Context.Service<
         cleanup: (runIds: readonly RunId[]) => Effect.Effect<void, Error>,
       ) => Effect.Effect<void, Error>;
     };
-    /** A gap in a subscription: listing changes and the display rows of
-     *  the named runs, in commit order. */
-    readonly readInputBatch: (
-      ids: readonly RunId[],
-      fromCommit: CommitOrdinal,
-      throughCommit: CommitOrdinal,
-    ) => Read<readonly DisplayRow[]>;
     readonly aggregateState: (
       ids: readonly RunId[],
     ) => Read<readonly AggregateState[]>;
