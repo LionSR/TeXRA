@@ -34,7 +34,7 @@ import {
   type DatabaseWriteFailed,
 } from '@shared/session/database';
 import {
-  NO_LIVE_TEXT,
+  emptyLiveText,
   withStreamEvent,
   withoutClosedText,
 } from '@shared/session/liveText';
@@ -94,7 +94,7 @@ export const sessionEventsLayer = Layer.effect(
     // before with no commit between.
     let kept: readonly CommittedRows[] = [];
     // What a reader is handed beside the rows.
-    let liveText = NO_LIVE_TEXT;
+    let liveText = emptyLiveText();
     let local: LocalSnapshot = { runsHere: [], requests: [] };
     // Opens at the next change of anything a reader is handed, and is then
     // replaced: a reader that takes it before it reads misses no change,

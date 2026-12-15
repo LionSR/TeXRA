@@ -45,7 +45,8 @@ interface TextNode {
 /** Each run's open rows, by row id, each at its newest append. */
 export type LiveText = ReadonlyMap<RunId, ReadonlyMap<string, TextNode>>;
 
-export const NO_LIVE_TEXT: LiveText = new Map();
+/** Each publisher and reader starts with its own empty set of streams. */
+export const emptyLiveText = (): LiveText => new Map();
 
 /** `held` after one event of a stream: a start begins the row's text anew, a
  *  chunk extends it, and an end marks it ended, which its readers close the

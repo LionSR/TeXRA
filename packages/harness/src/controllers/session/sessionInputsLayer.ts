@@ -21,7 +21,7 @@ import {
   type TranscriptSubscription,
 } from '@shared/schemas';
 import { Database, type DatabaseReadFailed } from '@shared/session/database';
-import { NO_LIVE_TEXT, textChunksSince } from '@shared/session/liveText';
+import { emptyLiveText, textChunksSince } from '@shared/session/liveText';
 import { SessionEvents } from '@shared/session/sessionEvents';
 import { SessionInputs } from '@shared/session/sessionInputs';
 import { LISTED_KINDS } from './projections';
@@ -93,7 +93,7 @@ export const sessionInputsLayer = Layer.effect(
                 () => ({
                   cursor: anchor,
                   first: true,
-                  text: NO_LIVE_TEXT,
+                  text: emptyLiveText(),
                   local: initially,
                   // Every aggregate this view was handed a row of.
                   shown: new Set(
