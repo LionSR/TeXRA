@@ -119,7 +119,7 @@ function SessionRow({
   useEffect(() => {
     if (!metadataColumn) return;
     const row = chat.child();
-    row.sync(runSession.view.subscribe([{ id: run.id, fromSeq: 0 }]));
+    row.sync(runSession.view.subscribe([run.id]));
     return row.close;
   }, [chat, metadataColumn, run.id, runSession]);
   const { word: statusLabel, tone } = runStatus(run);

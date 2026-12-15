@@ -17,7 +17,7 @@ import {
   SubscriptionRef,
 } from 'effect';
 
-import type { Run, Session, Notices } from '@texra-ai/worldline';
+import type { RunHandle, Session, Notices } from '@texra-ai/worldline';
 import {
   presentRunFailure,
   type ProcessRuntime,
@@ -336,7 +336,7 @@ export function createChatSessionController(
    */
   const handOver = Effect.fnUntraced(function* (
     launched: Deferred.Deferred<RunId | null>,
-    run: Run,
+    run: RunHandle,
   ) {
     const result = yield* Effect.cached(run.result);
     yield* Effect.raceFirst(shownHeld(run.runId), Effect.ignore(result));

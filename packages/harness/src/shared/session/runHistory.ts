@@ -28,7 +28,7 @@ import {
 import type { Alongside, Append } from './sessionEvents';
 import type { SessionApprovals } from './sessionApprovals';
 import type { SessionLogShape } from './sessionLog';
-import type { SessionViewAccessShape } from './sessionViewAccess';
+import type { SessionViewAccessShape } from './sessionViews';
 
 /**
  * A rejection the run history itself decided. Database failures are kept OUT of

@@ -133,7 +133,7 @@ Sessions.layer({ platform, plugins: harnessBuiltins, client }).pipe(
 | :------------------------------- | :------------------------------------------------------------------------------------------------------------------------------ |
 | `@texra-ai/worldline`            | Core surface (~50 exports): `Sessions`, `Session`, `Run`, `AgentEvent`, `HostInteractions`, `ModelFetch`, tagged errors.        |
 | `@texra-ai/worldline/schemas`    | Browser-safe: Effect schemas, read-only `SessionView` / `RunView` / `TranscriptView`, approval policy, error formatters.        |
-| `@texra-ai/worldline/transcript` | Browser-safe: `RemoteSessionView` over transport `SessionInputs`, transcript rows and projections.                              |
+| `@texra-ai/worldline/transcript` | Browser-safe: `openSessionView` over a transport watch, transcript rows and projections.                                        |
 | `@texra-ai/worldline/builtins`   | Built-in plugins: `harnessBuiltins` (`codemode`, `fileOps`, `goal`, `memoryWorkflow`, `multiAgent`, `web`).                     |
 | `@texra-ai/worldline/plugins`    | Authoring: `defineTool`, `definePlugin`, `ToolContext`, `Settings`, `WorkspaceFs`, `Secrets`, `executed`, `nullishWithDefault`. |
 | `@texra-ai/worldline/node`       | `nodePlatform(options)`, `setLogSink`, `LogSink`, `effectDiagnosticsLayer`.                                                     |

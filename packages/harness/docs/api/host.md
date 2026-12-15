@@ -20,40 +20,6 @@ which a plugin passes through without naming a member.
 No stability promise: names move here when they leave the root entry and
 leave when the hosts stop needing them.
 
-## activationView
-
-`Run.view` of `runId`'s activation at `activation`, for every reader of
-it: the levels from the first that holds the activation, the run and its
-transcript, to the first that holds the activation's durable outcome, or
-shows the run gone. The transcript tier folds only for subscribed
-aggregates: while the view is read, on a subscription of its own, the run and its
-descendants are subscribed, taken before the first level is, so even an
-ended run's one level holds its transcript; descendants join as the view
-gains them.
-
-```ts
-function activationView(
-  source: ActivationViewSource,
-  runId: RunId,
-  activation: CommitOrdinal,
-): Stream.Stream<SessionView>
-```
-
-## ActivationViewSource
-
-What an activation's view is read over: a session view's levels, and
-the subscription its reader keeps the run's transcripts on, for the
-reader's scope. A session handle's own view, or a window's view of a
-session elsewhere.
-
-```ts
-interface ActivationViewSource {
-  readonly current: () => SessionView;
-  readonly changes: Stream.Stream<SessionView>;
-  readonly subscribe: SubscribeTranscripts;
-}
-```
-
 ## appSignalStream
 
 `signal`'s payloads, as a stream for a host to run where it holds the
@@ -934,36 +900,6 @@ tokens and provider key shapes replaced by `[redacted]`.
 
 ```ts
 function redactSecrets(text: string): string
-```
-
-## replayTrace
-
-A run's trace read back from its session's view inputs, for every reader
-of `Run.events`: the rows of the reader's activation, then each as it
-commits with the text streamed between them, until its `run.end` (or,
-with none stored, every row committed when the run was over);
-then `result`'s failure. A model's streams are read off the live text and
-the response that fills them: one that ended before the reader came
-arrives as one chunk of its response's text, so a reader's chunks always
-add up to each response's text.
-
-```ts
-function replayTrace<E>(
-  session: {
-    /** The reader of this run's own history. */
-    readonly inputs: Stream.Stream<readonly SessionViewInput[]>;
-    /** `drained`: the view applied every write committed so far; `now()`:
-     *  the head. */
-    readonly log: {
-      readonly drained: Effect.Effect<void>;
-      readonly now: () => CommitOrdinal;
-    };
-  },
-  runId: RunId,
-  /** A commit in the reader's activation. */
-  activation: CommitOrdinal,
-  result: Effect.Effect<unknown, E>,
-): Stream.Stream<AgentEvent, E>
 ```
 
 ## RouteReasoning

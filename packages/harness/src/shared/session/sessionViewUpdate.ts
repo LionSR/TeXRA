@@ -151,6 +151,8 @@ function applyInput(u: Update, input: SessionViewInput): boolean {
       u.view.cursor = input.cursor;
       return true;
     case 'replay.complete': {
+      // The tail may repeat the last transcript row of the replay.
+      u.transcriptCommit = undefined;
       // A deletion collected while this reader was away has no row left
       // to replay. The full listing names every run that still exists.
       const missing = new Set<RunId>();
@@ -926,7 +928,7 @@ function applyLocal(u: Update, { runsHere, requests }: LocalSnapshot): void {
 
 /**
  * The transcript subscription set: an aggregate entering it gets its
- * `transcriptSeq` entry at the seq the subscription names; one leaving it
+ * `transcriptSeq` entry just before its first requested row. A run leaving it
  * loses its transcript (rows, stages, compactions, live text) and its
  * entry, keeping every listing fact.
  */
@@ -938,7 +940,10 @@ function applySubscriptions(
   const subscribed = new Map(set.map((s) => [s.id, s.fromSeq]));
   for (const [id, fromSeq] of subscribed) {
     if (!view.transcriptSeq.has(id))
-      view.transcriptSeq = writable(u, view.transcriptSeq).set(id, fromSeq);
+      view.transcriptSeq = writable(u, view.transcriptSeq).set(
+        id,
+        Math.max(0, fromSeq - 1),
+      );
   }
   for (const id of [...view.transcriptSeq.keys()]) {
     if (subscribed.has(id)) continue;

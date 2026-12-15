@@ -398,7 +398,7 @@ export function acceptsFollowUp(run: RunView): boolean {
 }
 
 /** One session's view at one moment: its runs and requests. */
-export const SessionViewSchema = Schema.Struct({
+const SessionViewSchema = Schema.Struct({
   runs: Schema.HashMap(RunIdSchema, RunViewSchema),
   /** The process's latest list of holders, keyed by run. True while it
    *  asks for a decision. A holder can precede its start or outlive its end. */
@@ -413,7 +413,7 @@ export const SessionViewSchema = Schema.Struct({
    *  Listing and history rows never advance it. */
   cursor: CommitOrdinalSchema,
   /** One entry per subscribed aggregate: the highest seq its transcript has
-   *  applied (the subscription's `fromSeq` until a row is applied). Created
+   *  applied (initially one before `fromSeq`, with zero as the floor). Created
    *  when the aggregate enters the subscription set, deleted with its
    *  transcript when it leaves; never a commit ordinal. */
   transcriptSeq: Schema.ReadonlyMap(RunIdSchema, NonNegativeIntSchema),
@@ -546,6 +546,22 @@ export function sessionActivity(view: SessionView): SessionTitleState {
   if (view.requests.some(({ runId }) => HashMap.has(view.runs, runId)))
     return 'approval';
   return Iterable.some(heldRuns(view), isWorking) ? 'running' : 'idle';
+}
+
+/**
+ * Whether the two views have the same listing. Live text replaces a run
+ * and its transcript without changing its row in a task list. Commits,
+ * replay, local control and a transcript entering or leaving the view can
+ * all change what a list shows.
+ */
+export function sameRunListing(a: SessionView, b: SessionView): boolean {
+  return (
+    a.cursor === b.cursor &&
+    a.order === b.order &&
+    a.local === b.local &&
+    a.requests === b.requests &&
+    a.transcriptSeq === b.transcriptSeq
+  );
 }
 
 /** The empty view an updater starts from: its cursor at zero. */

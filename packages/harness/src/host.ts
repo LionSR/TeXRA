@@ -20,18 +20,10 @@
 
 // The process every host composes: one `processLayer`, built once.
 export { processLayer } from './effect/processLayer.js';
-// A run's trace and its activation's view read back from a session's rows,
-// for a session whose runs run elsewhere (a window over the background
-// service).
-export { replayTrace } from '@controllers/session/runTrace';
 // What launches a program as a run of its own: the config a host or an
 // app's command starts it with, and the programs there are to start now
 // (the plugin list's, the installed plugins' and the project's agent's own).
 export { programLaunch } from '@agent/runtime/programRun';
-export {
-  activationView,
-  type ActivationViewSource,
-} from './effect/runHandle.js';
 export { formatConversationMessage } from '@shared/transcript/conversationFormat';
 // The process the hosts compose: one `processLayer` for every host.
 export type { ProcessLayerOptions } from './effect/processLayer.js';

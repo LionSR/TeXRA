@@ -8,6 +8,7 @@ import { Effect, Scope, Stream } from 'effect';
 
 import {
   type RunId,
+  sameRunListing,
   collapseWhitespace,
   descendantRuns,
   type RunView,
@@ -73,11 +74,10 @@ export const attachScriptPlainOutput = Effect.fn('attachScriptPlainOutput')(
   ): Effect.fn.Return<void, never, Scope.Scope> {
     /** What each script run's lines read at the level before. */
     let printed: ReadonlyMap<RunId, ReadonlyMap<string, string>> = new Map();
-    let subscribed = '';
     const interest = yield* session.view.subscribe([]);
     yield* Effect.forkScoped(
       Stream.runForEach(
-        session.view.changes,
+        session.view.changes.pipe(Stream.changesWith(sameRunListing)),
         Effect.fnUntraced(function* (view) {
           // The view also holds every earlier run loaded from the
           // transcript summary; only the launched run's own subtree is this
@@ -89,13 +89,7 @@ export const attachScriptPlainOutput = Effect.fn('attachScriptPlainOutput')(
                 run.identity.kind === 'script' || run.id === options.runId,
             )
             .sort((a, b) => a.createdAt - b.createdAt);
-          const key = scriptRuns.map((run) => run.id).join('\0');
-          if (key !== subscribed) {
-            subscribed = key;
-            yield* interest.set(
-              scriptRuns.map(({ id }) => ({ id, fromSeq: 0 })),
-            );
-          }
+          yield* interest.set(scriptRuns.map(({ id }) => id));
           const lines = new Map(
             scriptRuns.map((run) => [run.id, scriptPlainLines(run, view)]),
           );

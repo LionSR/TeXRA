@@ -17,11 +17,9 @@ import type { AgentEvent } from '@shared/session/agentEvent';
 import type {
   CommitOrdinal,
   DisplayRow,
-  SessionViewInput,
   RequestDecision,
   RunEnd,
   RunId,
-  SessionSubscription,
 } from '@shared/schemas';
 import type {
   DatabaseReadFailed,
@@ -39,7 +37,10 @@ import type {
   PendingRequest,
   SessionView,
 } from '@shared/session/sessionView';
-import type { SubscribeTranscripts } from '@shared/session/sessionViewAccess';
+import type {
+  LiveSessionView,
+  WatchSession,
+} from '@shared/session/sessionViews';
 import type { HostSkillOptions } from '@skills/skillSources';
 import type { Plugin } from '@tools/plugins';
 import type { Effect, Stream, Scope, SubscriptionRef } from 'effect';
@@ -105,8 +106,8 @@ export type ResumeInput = Pick<
   'runTools' | 'interactive' | 'apiKeys'
 >;
 
-/** One run of an agent, from the moment it exists in its session. */
-export interface Run {
+/** An activation and its result, whether it runs here or in the background service. */
+export interface RunHandle {
   /** The run's id, known before its first model call. */
   readonly runId: RunId;
   /** The commit of the activation this handle is for: the one `start` or
@@ -121,6 +122,10 @@ export interface Run {
    * that end, so a view read afterwards includes it.
    */
   readonly result: Effect.Effect<RunEnd, RunFailure>;
+}
+
+/** An activation in the session that owns its history. */
+export interface Run extends RunHandle {
   /**
    * The session view while this run lasts: from the first snapshot that
    * shows the run to the first that shows its stored outcome. It cannot
@@ -143,28 +148,15 @@ export interface Run {
  *  hosts attached to it. `Sessions.open` gives the {@link LocalSession}
  *  this process holds; a window connected to a background process holds a
  *  plain `Session`, whose members that process answers. */
-export interface Session {
+export interface Session<Handle extends RunHandle = RunHandle> {
   readonly roots: WorkspaceRoots;
   /** The session's state as immutable snapshots: its runs, their status,
    *  and the requests waiting on a person. */
-  readonly view: {
-    readonly current: () => SessionView;
-    /** Every new snapshot, as the session changes. */
-    readonly changes: Stream.Stream<SessionView>;
-    /** Keep the named transcripts in this view for the caller's scope.
-     *  The handle replaces this caller's set without disturbing other readers. */
-    readonly subscribe: SubscribeTranscripts;
+  readonly view: LiveSessionView & {
     /** A separate reader's inputs. Start at cursor zero for a fresh view.
      *  A reader resuming from a recent commit reuses its listing and receives
      *  the named transcripts and subsequent changes without changing this view. */
-    readonly watch: (
-      subscription: SessionSubscription,
-    ) => Stream.Stream<readonly SessionViewInput[]>;
-    /** A one-off snapshot built from the store: every run's summary, and
-     *  the full transcript of the runs named. */
-    readonly read: (
-      runIds: readonly RunId[],
-    ) => Effect.Effect<SessionView, Error>;
+    readonly watch: WatchSession;
   };
   /** One run's stored records. */
   readonly records: (runId: RunId) => RunRecords;
@@ -181,7 +173,7 @@ export interface Session {
   ) => Effect.Effect<RunDeletion, Error>;
   /**
    * Start a run. Succeeds once the run exists: it is in the view and its
-   * events are flowing. A caller that does not get a {@link Run} back has
+   * events are flowing. A caller that does not get a {@link RunHandle} back has
    * none running, even if interrupted halfway. A failure before then is
    * returned to you and shown to no host: an input the launch will not run
    * is a `LaunchRefused`, which for an unknown model carries
@@ -189,7 +181,7 @@ export interface Session {
    */
   readonly start: (
     input: StartInput,
-  ) => Effect.Effect<Run, LaunchError | RunFailure>;
+  ) => Effect.Effect<Handle, LaunchError | RunFailure>;
   /**
    * Continue a stored run from where its history stops, with the same kind
    * of handle {@link start} gives. Pass the custom `runTools` it was started
@@ -203,7 +195,7 @@ export interface Session {
   readonly resume: (
     runId: RunId,
     input?: ResumeInput,
-  ) => Effect.Effect<Run, ResumeRefused | LaunchError | RunFailure>;
+  ) => Effect.Effect<Handle, ResumeRefused | LaunchError | RunFailure>;
   /** Everything else you ask of the session, as one typed request
    *  (`RuntimeCommand` in `./schemas`: send a follow-up, answer an
    *  approval, stop, fork or delete a run, switch its model, and so on).
@@ -226,11 +218,16 @@ export interface Session {
  * a {@link Session} has, plus the runs this process is running, its store's
  * positions and its notices.
  */
-export interface LocalSession extends Session {
+export interface LocalSession extends Session<Run> {
   /** Set when opening found a damaged store and moved it aside to start
    *  fresh; tell the person once. */
   readonly storeMovedAside: SessionStoreMovedAside | null;
   readonly view: Session['view'] & {
+    /** One snapshot from the store with every run's summary and the
+     * transcripts of just the runs named. */
+    readonly read: (
+      runIds: readonly RunId[],
+    ) => Effect.Effect<SessionView, Error>;
     /** The position of the store's latest write. Pass it to
      *  {@link events} to see only what is written from now on. */
     readonly head: () => CommitOrdinal;

@@ -15,13 +15,13 @@
  *   exit once the running tasks end (`drain: true`, the upgrade path).
  * - `tasks.list`: every task in every project this storage root holds.
  * - `task.observed`: the runs this client can only watch.
- * - `task.watch`: a project's session feed, one view input per message.
+ * - `task.watch`: a project's listing and transcripts in groups of inputs.
  * - `task.request`: one `RuntimeCommand` (send, approve, stop, fork, a
  *   model switch, a pending tool edit's preview, …).
  * - `task.start` / `task.resume`: launch or continue a task in the service,
  *   answered with the run and the activation the window's handle is for;
  *   `task.result`: that activation's stored end (`Run.result`).
- * - `session.view` / `session.listRuns` / `session.deleteRuns` and the
+ * - `session.listRuns` / `session.deleteRuns` and the
  *   `records.*` procedures ({@link RUN_RECORDS}): `Session`'s store reads and
  *   deletion, one procedure per member, answered from the service's own
  *   session.
@@ -56,7 +56,6 @@ import {
   Rejected,
   RequestErrorSchema,
   RuntimeCommandSchema,
-  SessionViewSchema,
   StartRequestSchema,
   NonNegativeIntSchema,
   PositiveIntSchema,
@@ -149,7 +148,7 @@ const TaskStarted = Schema.Struct({
 /** Why the service could not answer about a task for a reason of its own:
  *  it is shutting down, could not open the project, or its store refused a
  *  read or a write (a `task.start`/`task.resume` that reached no run, a
- *  watch, a view, a listing, a deletion, a run's records, or the project's
+ *  watch, a listing, a deletion, a run's records, or the project's
  *  state). The service shows it nowhere: the window that asked presents
  *  it. */
 export class TaskFailed extends Schema.TaggedError<TaskFailed>()('TaskFailed', {
@@ -269,13 +268,6 @@ export const TexraRpcs = RpcGroup.make(
   Rpc.make('task.result', {
     payload: TaskStarted.mapFields(Struct.assign({ workspace })),
     success: RunEndSchema.mapFields(Struct.assign({ at: CommitOrdinalSchema })),
-    error: TaskFailed,
-  }),
-  /** `Session.view.read`: a snapshot built from the store, with the full
-   *  transcript of the runs named. */
-  Rpc.make('session.view', {
-    payload: { workspace, runIds: Schema.Array(RunIdSchema) },
-    success: SessionViewSchema,
     error: TaskFailed,
   }),
   /** `Session.listRuns`: the runs a person started in the project, newest

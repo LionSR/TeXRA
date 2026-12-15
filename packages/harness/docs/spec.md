@@ -203,7 +203,7 @@ publisher, in order. A new view starts with the listing. After a gap the view
 needs both a fresh listing and the missed changes. A deleted run may already
 have been collected, and a message consumed during the gap no longer appears
 in the listing
-(`controllers/session/sessionInputsLayer.ts#readReplay`, `#readInputBatch`,
+(`controllers/session/sessionViewLayer.ts#readReplay`, `#readInputBatch`,
 `agent/runtime/sessionEventsLayer.ts#batches`).
 Every projection is caught up when the store opens, and each append keeps it
 current in its own transaction, so a read never checks it

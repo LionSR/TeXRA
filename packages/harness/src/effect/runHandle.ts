@@ -6,10 +6,9 @@
  * (`sessionPrograms.ts`), so a reader that leaves, or a handle nobody reads,
  * changes nothing about the run.
  */
-import { HashMap, Context, Effect, Equivalence, Stream } from 'effect';
+import { HashMap, Context, Effect, Stream } from 'effect';
 
-import { awaitRunEnd } from '@agent/runtime/runRegistry';
-import type { SessionServices } from '@agent/runtime/rootLaunch';
+import { awaitRunEnd, type RunRegistry } from '@agent/runtime/runRegistry';
 import { replayTrace } from '@controllers/session/runTrace';
 import {
   type CommitOrdinal,
@@ -17,22 +16,16 @@ import {
   type SessionViewInput,
 } from '@shared/schemas';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
-import { runViewOf, descendantRuns } from '@shared/session/sessionView';
+import {
+  runViewOf,
+  descendantRuns,
+  sameRunListing,
+} from '@shared/session/sessionView';
 import type { SessionView } from '@shared/session/sessionView';
-import type { SubscribeTranscripts } from '@shared/session/sessionViewAccess';
+import type { LiveSessionView } from '@shared/session/sessionViews';
 
 import { RunFailure } from './errors.js';
 import type { Run } from './sessions.js';
-
-/** What an activation's view is read over: a session view's levels, and
- *  the subscription its reader keeps the run's transcripts on, for the
- *  reader's scope. A session handle's own view, or a window's view of a
- *  session elsewhere. */
-export interface ActivationViewSource {
-  readonly current: () => SessionView;
-  readonly changes: Stream.Stream<SessionView>;
-  readonly subscribe: SubscribeTranscripts;
-}
 
 /**
  * `Run.view` of `runId`'s activation at `activation`, for every reader of
@@ -44,8 +37,8 @@ export interface ActivationViewSource {
  * ended run's one level holds its transcript; descendants join as the view
  * gains them.
  */
-export function activationView(
-  source: ActivationViewSource,
+function activationView(
+  source: LiveSessionView,
   runId: RunId,
   activation: CommitOrdinal,
 ): Stream.Stream<SessionView> {
@@ -56,37 +49,28 @@ export function activationView(
         const tree = descendantRuns(level, runId);
         return tree.size ? [...tree.keys()] : [runId];
       };
-      const setOf = (ids: readonly RunId[]) =>
-        ids.map((id) => ({ id, fromSeq: 0 }));
-      const subscribed = idsOf(source.current());
-      const held = yield* source.subscribe(setOf(subscribed));
-      const sameIds = Equivalence.Array(Equivalence.String);
+      let previous = source.current();
+      const initial = idsOf(previous);
+      const held = yield* source.subscribe(initial);
+      let ready = initial.every((id) => previous.transcriptSeq.has(id));
       return source.changes.pipe(
-        // The level replays on subscribe, and the view update lands the
-        // activation's row and the subscription's replay asynchronously,
-        // so a replayed level can predate them: the run absent, its
-        // transcript not yet read, or a resumed run with the outcome of
-        // the activation before.
-        Stream.dropWhile(
-          (level) =>
-            level.cursor < activation ||
-            !HashMap.has(level.runs, runId) ||
-            !level.transcriptSeq.has(runId),
-        ),
-        // The first level holding this activation's durable outcome, or
-        // showing the run removed, is the last element.
+        // A replay can still show the preceding activation. A removed run
+        // has no transcript to wait for once the view passes its activation.
+        Stream.dropWhile((level) => level.cursor < activation),
+        Stream.filterEffect((level) => {
+          if (!HashMap.has(level.runs, runId)) return Effect.succeed(true);
+          if (sameRunListing(previous, level)) return Effect.succeed(ready);
+          // Another reader may already hold just the parent. Even a finished
+          // run must wait for the full selection before its last publication.
+          previous = level;
+          const ids = idsOf(level);
+          ready = ids.every((id) => level.transcriptSeq.has(id));
+          return Effect.as(held.set(ids), ready);
+        }),
         Stream.takeUntil((level) => {
           const run = runViewOf(level, runId);
           return run === undefined || run.outcome != null;
         }),
-        Stream.mapAccumEffect(
-          () => subscribed,
-          Effect.fnUntraced(function* (previous, level) {
-            const ids = idsOf(level);
-            if (!sameIds(previous, ids)) yield* held.set(setOf(ids));
-            return [ids, [level]] as const;
-          }),
-        ),
       );
     }),
   );
@@ -94,7 +78,7 @@ export function activationView(
 
 /** The {@link Run} of `runId`'s activation at `activation` on `session`. */
 export function runView(
-  session: Context.Context<SessionServices>,
+  session: Context.Context<SessionLog | SessionViewAccess | RunRegistry>,
   runId: RunId,
   activation: CommitOrdinal,
 ): Run {
@@ -129,7 +113,7 @@ export function runView(
         // live text and a subscription to later commits.
         const inputs =
           next === null
-            ? view.inputs({
+            ? view.watch({
                 aggregates: [{ id: runId, fromSeq }],
                 cursor: log.now(),
               })

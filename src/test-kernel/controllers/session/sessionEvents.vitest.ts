@@ -43,7 +43,6 @@ import {
   Scheduler,
   Schema,
   Stream,
-  SubscriptionRef,
 } from 'effect';
 
 import { afterAll, assert, beforeAll, describe, expect, vi } from 'vitest';
@@ -59,17 +58,13 @@ import {
 import { sessionEventsLayer } from '@agent/runtime/sessionEventsLayer';
 import { WORKSPACE_STORAGE_LAYOUT } from '@common/storage/storageLayout';
 import { SessionWorkspace } from '@controllers/session/sessionWorkspace';
-import { sessionInputsLayer } from '@controllers/session/sessionInputsLayer';
-import {
-  SessionViewService,
-  TranscriptSubscriptions,
-} from '@shared/session/sessionViewService';
+import { sessionViewLayer } from '@controllers/session/sessionViewLayer';
 import { deletionCollector } from '@controllers/session/deletionCleanup';
 import {
   databaseLayer,
   STORE_HELD_MESSAGE,
 } from '@controllers/session/databaseLayer';
-import { runStateAppend } from '@shared/session/runHistory';
+import { runStateAppend, SessionViewAccess } from '@shared/session/runHistory';
 import { SessionRowSchema } from '@shared/schemas';
 import { Database } from '@shared/session/database';
 import { SessionEvents, type Append } from '@shared/session/sessionEvents';
@@ -139,10 +134,9 @@ const CHILD = Schema.decodeUnknownSync(RunIdSchema)('ab12cf');
  *  replays its current value on subscribe, so a view already there ends the
  *  wait at once and a later one ends it when the view publishes it. */
 const viewReaches = (
-  view: SubscriptionRef.SubscriptionRef<SessionView>,
+  view: Stream.Stream<SessionView>,
   ready: (view: SessionView) => boolean,
-) =>
-  SubscriptionRef.changes(view).pipe(Stream.takeUntil(ready), Stream.runDrain);
+) => view.pipe(Stream.takeUntil(ready), Stream.runDrain);
 
 /** Every row type: `readAggregate` reads only the types it is given. */
 const ROW_TYPES = SessionRowSchema.members.map(
@@ -196,14 +190,12 @@ const graph = (
       yield* log.appendAll(history).pipe(Effect.orDie);
     }),
   );
-  return SessionViewService.layer.pipe(
-    Layer.provideMerge(sessionInputsLayer),
+  return sessionViewLayer.pipe(
     Layer.provideMerge(
       sessionEventsLayer.pipe(
         Layer.provideMerge(seeded.pipe(Layer.provideMerge(store))),
       ),
     ),
-    Layer.provideMerge(TranscriptSubscriptions.layer),
     Layer.provide(Layer.succeed(SessionWorkspace)(roots)),
     Layer.provide(nodePlatformLayer),
   );
@@ -227,11 +219,9 @@ describe('session events and view', () => {
   it.effect('shows complete history before the live updates', () =>
     Effect.gen(function* () {
       const events = yield* SessionEvents;
-      const view = yield* SessionViewService;
-      // Read the visible status as each view arrives. Later views can update
-      // the same run index.
+      const view = yield* SessionViewAccess;
       const states = yield* Effect.forkScoped(
-        SubscriptionRef.changes(view.ref).pipe(
+        view.changes.pipe(
           Stream.filterMap((level) => {
             const run = runViewOf(level, RUN);
             return run === undefined
@@ -247,7 +237,7 @@ describe('session events and view', () => {
       );
       // The marker is out before the tail rows below are published, so
       // they reach the view as the tail and not as part of its cold read.
-      yield* viewReaches(view.ref, (v) => HashMap.has(v.runs, RUN));
+      yield* viewReaches(view.changes, (v) => HashMap.has(v.runs, RUN));
       yield* events.transact((append) => runStateAppend(append)([begun]));
       const shown = yield* Fiber.join(states);
       expect(shown[0]).toMatchObject({ status: 'waiting' });
@@ -261,9 +251,9 @@ describe('session events and view', () => {
   // fork cuts at has a key of its own: one newer position must not hide it.
   it.effect('keeps the fork point of a run read cold in a later turn', () =>
     Effect.gen(function* () {
-      const view = yield* SessionViewService;
-      yield* viewReaches(view.ref, (v) => HashMap.has(v.runs, RUN));
-      const run = runViewOf(yield* SubscriptionRef.get(view.ref), RUN);
+      const view = yield* SessionViewAccess;
+      yield* viewReaches(view.changes, (v) => HashMap.has(v.runs, RUN));
+      const run = runViewOf(view.current(), RUN);
       expect(run).toMatchObject({ position: 'running', forkPoint: 2 });
     }).pipe(
       Effect.provide(
@@ -298,11 +288,9 @@ describe('session events and view', () => {
         usage: { inputTokens: 3, outputTokens: 4, cost: 0.5 },
       });
       expect(rows.at(-1)).not.toHaveProperty('usage.provider');
-      const view = yield* SessionViewService;
-      yield* viewReaches(view.ref, (v) => HashMap.has(v.runs, RUN));
-      expect(
-        runViewOf(yield* SubscriptionRef.get(view.ref), RUN)?.usage.cost,
-      ).toBe(0.5);
+      const view = yield* SessionViewAccess;
+      yield* viewReaches(view.changes, (v) => HashMap.has(v.runs, RUN));
+      expect(runViewOf(view.current(), RUN)?.usage.cost).toBe(0.5);
     }).pipe(
       Effect.provide(
         graph([
@@ -381,9 +369,9 @@ describe('session events and view', () => {
     () =>
       Effect.gen(function* () {
         const events = yield* SessionEvents;
-        const view = yield* SessionViewService;
+        const view = yield* SessionViewAccess;
         // The view is following before the jobs, so it falls behind too.
-        yield* viewReaches(view.ref, (v) => HashMap.has(v.runs, RUN));
+        yield* viewReaches(view.changes, (v) => HashMap.has(v.runs, RUN));
         const position = (turn: number) => (append: Append) =>
           runStateAppend(append)([
             {
@@ -419,7 +407,7 @@ describe('session events and view', () => {
         expect(yield* Fiber.join(tail)).toEqual(
           Array.from({ length: jobs + 1 }, (_, index) => start + index),
         );
-        yield* viewReaches(view.ref, (v) => v.cursor >= start + jobs);
+        yield* viewReaches(view.changes, (v) => v.cursor >= start + jobs);
       }).pipe(Effect.provide(graph([runStartRow]))),
   );
 
@@ -616,12 +604,12 @@ describe('the session event table and its one publisher', () => {
         // A fresh session lists both runs, neither marked: the run with the
         // skipped rows offers what any idle run offers, not only deletion.
         yield* Effect.gen(function* () {
-          const view = yield* SessionViewService;
+          const view = yield* SessionViewAccess;
           yield* viewReaches(
-            view.ref,
+            view.changes,
             (v) => HashMap.has(v.runs, OLDER) && HashMap.has(v.runs, RUN),
           );
-          const run = runViewOf(yield* SubscriptionRef.get(view.ref), RUN);
+          const run = runViewOf(view.current(), RUN);
           expect(run?.statusNotice).toBeNull();
           expect(run?.actions).toContain('rename');
         }).pipe(
@@ -638,8 +626,8 @@ describe('the session event table and its one publisher', () => {
           ).pipe(Effect.provide(substrate(storage))),
         ).toBeNull();
         yield* Effect.gen(function* () {
-          const view = yield* SessionViewService;
-          yield* viewReaches(view.ref, (v) => HashMap.has(v.runs, RUN));
+          const view = yield* SessionViewAccess;
+          yield* viewReaches(view.changes, (v) => HashMap.has(v.runs, RUN));
         }).pipe(
           Effect.provide(graph([], substrate(storage).pipe(Layer.orDie))),
           Effect.scoped,

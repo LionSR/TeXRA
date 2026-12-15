@@ -348,22 +348,6 @@ export function persistSurface(surface: Surface): PersistedSurface {
 }
 
 /**
- * Whether the two views have the same listing. Live text replaces a run
- * and its transcript without changing its row in a task list. Commits,
- * replay, local control and a transcript entering or leaving the view can
- * all change what a list shows.
- */
-export function sameRunListing(a: SessionView, b: SessionView): boolean {
-  return (
-    a.cursor === b.cursor &&
-    a.order === b.order &&
-    a.local === b.local &&
-    a.requests === b.requests &&
-    a.transcriptSeq === b.transcriptSeq
-  );
-}
-
-/**
  * Where a selection lands against the view, applied by `pruneSurface`. The
  * default browses the whole project: a run that left the view moves to the
  * first top-level run, else `null`; an explicit `null` (New task) stays.

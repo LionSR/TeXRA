@@ -4,7 +4,7 @@
 
 ## Observing `SessionView` and formatting `TranscriptRow`s
 
-Every [`Run`](./harness/#run) exposes `run.view` (`Stream<SessionView>`), which subscribes to the run's transcript through completion. On any [`Session`](./harness/#session), call `session.view.subscribe([{ id: runId, fromSeq: 0 }])` (a run's aggregate id is its `RunId`) for scoped transcript materialization or `session.view.read([runId])` for a cold snapshot (see [`06-views-and-transcript.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/06-views-and-transcript.ts)):
+Every [`Session`](./harness/#session) publishes a live view. A reader calls `session.view.subscribe([runId])` to keep a transcript for its scope. The session that owns the store also provides `session.view.read([runId])` for a single snapshot. Its [`Run`](./harness/#run) exposes `run.view` through completion and `run.events` for the event history. A client of the background service receives the activation and its result, and reads transcripts from the shared session view (see [`06-views-and-transcript.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/06-views-and-transcript.ts)):
 
 ```ts
 import { Effect } from 'effect';
@@ -43,7 +43,7 @@ function formatRow(row: TranscriptRow): string {
 
 const inspectRun = Effect.gen(function* () {
   const runId = generateRunId();
-  yield* session.view.subscribe([{ id: runId, fromSeq: 0 }]);
+  yield* session.view.subscribe([runId]);
   const run = yield* session.start({
     runId,
     label: 'reader',
@@ -95,22 +95,23 @@ Run state is represented by three fields on `RunView`, computed by the reducer: 
 
 `session.listRuns` returns the project's top-level agent runs, newest first. Each [history entry](./harness/schemas#agentrunlistingentry) includes the title, launch time, model, input files, program, status fields and continuation decision from one snapshot. A blocked entry carries the reason. Use [`session.records(runId).readSetup`](./harness/#runrecords) for a single run, including a child. It returns the full agent configuration, launch time, description, follow-up policy, outcome and continuation flag. A missing run returns `null`. A process or background script has `config: null`.
 
-## Cross-process synchronization (`RemoteSessionView`)
+## Cross-process synchronization
 
-Use `session.view.subscribe` to keep transcripts in the current view. The returned handle replaces its set with `handle.set(subscriptions)`. Releasing its scope leaves other readers’ subscriptions intact.
+Use `session.view.subscribe(runIds)` to keep transcripts in the current view. The returned handle replaces its selection with `handle.set(runIds)`. Readers of a run share one transcript. Releasing a reader’s scope leaves the other selections intact.
 
-To forward inputs to another view, stream `session.view.watch({ aggregates, cursor })`. Each [subscription](./harness/transcript#sessionsubscription) has a session commit cursor and a [starting sequence per transcript](./harness/transcript#transcriptsubscription). The host’s own set stays unchanged.
+To forward inputs to another view, stream `session.view.watch({ aggregates, cursor })`. Each [subscription](./harness/transcript#sessionsubscription) has a session commit cursor and a [starting sequence per transcript](./harness/transcript#transcriptsubscription). The sequence is inclusive. A reader that has applied sequence 12 asks for sequence 13. The host’s own set stays unchanged.
 
 Start a new view with `cursor: 0` to receive the full listing. To change the selection, pass the last cursor the view applied. The host sends the selected transcripts through that point and then the subsequent changes in commit order. When that position is older than the commits the host keeps in memory, the reader also receives a fresh listing. This removes runs deleted while it was away, even if the database has already collected their rows.
 
-For a fixed subscription, pipe the stream through [`sessionViews`](./harness/transcript#sessionviews) to get a view after each complete read. For a renderer that changes its selection, provide [`SessionInputs`](./harness/transcript#sessioninputs) to [`RemoteSessionView`](./harness/transcript#remotesessionview).
+For a fixed subscription, pipe the stream through [`sessionViews`](./harness/transcript#sessionviews) to get a view after each complete read. For a renderer that changes its selection, pass the transport’s watch function to [`openSessionView`](./harness/transcript#opensessionview). Its scope owns one updater and all its subscriptions. The transport sends complete batches, so an interrupted replay cannot replace the last complete view.
 
 Each read is an ordered batch of [view inputs](./harness/transcript#sessionviewinputschema).
 
 - `local` lists the runs the host process holds and the requests awaiting a decision.
 - `event` carries a [display row](./harness/schemas#displayrow). A full replay starts with listing rows in commit order, then `subscriptions` and the selected transcripts in subscription and sequence order.
 - `chunk` carries streaming text for active assistant, thinking and tool rows.
-- `replay.complete` closes a full replay. Other batches end with `drained`, which records the commit the reader has reached.
+- `replay.complete` marks the end of a full listing and its selected transcripts. A reader catching up can receive later changes in the same batch.
+- `drained` ends every watch batch, including the first. Its cursor records the commit the reader has reached.
 
 ## `TranscriptRow` variants and `ToolRowModel`
 

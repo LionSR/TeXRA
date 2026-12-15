@@ -121,7 +121,7 @@ export function sessionReads(
       current: view.current,
       changes: view.changes,
       subscribe: view.subscribe,
-      watch: view.inputs,
+      watch: view.watch,
       read: view.read,
       head: log.now,
       events: log.tail,

@@ -18,7 +18,7 @@ import { NonNegativeIntSchema, PositiveIntSchema } from './nonNegativeInt';
 
 /**
  * The read that delivered a durable row: the cold listing, one
- * aggregate's history, or the tail. Only a tail row advances `cursor`.
+ * aggregate's history, or the tail. The closing `drained` advances `cursor`.
  */
 const EventInputSchema = Schema.TaggedStruct('event', {
   read: Schema.Literals(['listing', 'aggregate', 'all']),
@@ -48,7 +48,7 @@ export type TextChunk = typeof TextChunkSchema.Type;
 
 /**
  * The aggregates whose transcripts the view holds, each with the seq its
- * history is read from. Every value of the set is a view input: an
+ * history is read from, inclusive. Every value of the set is a view input: an
  * aggregate entering it gets its `transcriptSeq` entry, one leaving it loses
  * its transcript.
  */

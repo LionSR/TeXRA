@@ -31,7 +31,7 @@ import { meansAbsent, pathExists } from '@utils/files/fsEntryExists';
 import { databaseLayer } from './databaseLayer';
 import { projectStores } from './projectDatabase';
 import { cannotOpen } from './storeAside';
-import { readReplay } from './sessionInputsLayer';
+import { readReplay } from './sessionViewLayer';
 import { SessionWorkspace } from './sessionWorkspace';
 
 /** A cold read holds no run. */

@@ -9,7 +9,6 @@ import { when } from 'lit/directives/when.js';
 // Local imports
 import {
   runExpanded,
-  sameRunListing,
   shownRun,
   isRunUnseen,
   type Surface,
@@ -35,6 +34,7 @@ import { runTabsContainerStyles } from './RunTabsContainer.styles';
 import { getComposedPathElement } from './composedPath';
 import { RunTab } from './RunTab';
 import {
+  sameRunListing,
   runViewOf,
   needsUser,
   type SessionView,

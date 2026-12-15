@@ -66,12 +66,8 @@ import { databaseLayer } from './databaseLayer';
 import { globalDatabaseLayer } from './globalDatabaseLayer';
 import { processStoresLayer } from './appStateStore';
 import { projectDatabaseLayer } from './projectDatabase';
-import {
-  SessionViewService,
-  TranscriptSubscriptions,
-} from '@shared/session/sessionViewService';
 import { sessionOwnersLayer, stopSessionRuns } from './sessionOwners';
-import { sessionInputsLayer } from './sessionInputsLayer';
+import { sessionViewLayer } from './sessionViewLayer';
 import { SessionWorkspace } from './sessionWorkspace';
 
 const CHANNEL = 'sessionLayer';
@@ -117,10 +113,8 @@ const sessionGraphLayer = (key: SessionKey) => {
           ),
         )
       : databaseLayer('ephemeral');
-  return SessionViewService.layer.pipe(
-    Layer.provideMerge(sessionInputsLayer),
+  return sessionViewLayer.pipe(
     Layer.provideMerge(sessionEventsLayer.pipe(Layer.provideMerge(database))),
-    Layer.provideMerge(TranscriptSubscriptions.layer),
     Layer.provideMerge(Layer.succeed(SessionWorkspace)(key.open.roots)),
   );
 };

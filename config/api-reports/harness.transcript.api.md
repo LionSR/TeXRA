@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/transcriptEntry.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 70
+Exports: 71
 
 - `buildMcpToolName` — `function buildMcpToolName: (server: string, tool: string) => string`
 - `childRunOf` — `const childRunOf: (toolName: string) => "agent" | "program" | undefined`
@@ -20,20 +20,20 @@ Exports: 70
 - `ErrorRow` — `interface ErrorRow extends TranscriptRowBase { readonly kind: 'error'; readonly summary: TranscriptText; readonly details: readonly ErrorRowDetail[]; readonly failure?: ModelFailure; }`
 - `ErrorRowDetail` — `interface ErrorRowDetail { readonly key: ErrorDetailKey; readonly value: string; }`
 - `isScriptCall` — `function isScriptCall: (row: ReadonlyDeep<TranscriptRow>) => row is ToolRow & { readonly stageId: string; }`
+- `LiveSessionView` — `interface LiveSessionView { readonly current: () => SessionView; readonly changes: Stream.Stream<SessionView>; readonly subscribe: SubscribeTranscripts; }`
 - `LogRow` — `interface LogRow extends TranscriptRowBase { readonly kind: 'log'; readonly text: TranscriptText; }`
 - `MessageSender` — `type MessageSender = { readonly kind: 'run'; readonly runId: RunId; readonly label?: string; readonly inSession: boolean; } | { readonly kind: 'notification'; readonly source: string; } | { readonly kind: 'self'; }; ≡ MessageSender`
 - `normalizeToolName` — `function normalizeToolName: (toolName: string) => string`
+- `openSessionView` — `const openSessionView: (watch: WatchSession) => Effect<LiveSessionView, never, Scope>`
 - `paintsNothing` — `function paintsNothing: (text: string) => boolean`
 - `PayloadLanguage` — `type PayloadLanguage = 'yaml' | 'plaintext'; ≡ PayloadLanguage`
 - `ProgressStatusRow` — `interface ProgressStatusRow extends TranscriptRowBase { readonly kind: 'progressStatus'; readonly summary: TranscriptText; }`
-- `RemoteSessionView` — `class RemoteSessionView extends Context.Service<RemoteSessionView, { readonly changes: Stream<SessionView, never, never>; readonly current: () => SessionView; readonly subscribe: SubscribeTranscripts; }>()("@texra-ai/worldline/session/RemoteSessionView") { constructor: new (_: never) => RemoteSessionView; static: layer: Layer<RemoteSessionView, never, SessionInputs>; instance:  }`
 - `rowHeadline` — `function rowHeadline: (row: ReadonlyDeep<TranscriptRow>) => string`
 - `ScriptCallStatus` — `type ScriptCallStatus = 'queued' | 'running' | 'interrupted' | 'finished' | 'reused' | 'skipped' | 'cancelled' | 'failed' | 'not run'; ≡ ScriptCallStatus`
 - `ScriptCallView` — `interface ScriptCallView { readonly id: string; readonly toolName: string; readonly label: string; readonly status: ScriptCallStatus; readonly section: string | null; readonly facts: readonly string[]; readonly detail?: { readonly kind: 'error'; readonly text: string; } | { readonly kind: 'notRun' | 'interrupted'; } | { readonly kind: 'request'; readonly payload: ReadonlyDeep<RequestPayload>; }; readonly childRunId?: RunId; readonly askingRunId?: RunId; readonly talkable: boolean; readonly stoppable: boolean; readonly summary?: string; }`
 - `ScriptSectionView` — `interface ScriptSectionView { readonly title: string | null; readonly calls: readonly ScriptCallView[]; }`
 - `scriptStages` — `function scriptStages: (run: Pick<RunView, "childIds"> & { readonly transcript: Pick<TranscriptView, "rows" | "stages">; }, view: Pick<SessionView, "requests" | "runs">) => ScriptStageView[]`
 - `ScriptStageView` — `interface ScriptStageView { readonly id: string; readonly outcome: RunOutcome | null; readonly calls: readonly ScriptCallView[]; readonly sections: readonly ScriptSectionView[]; readonly agents: number; readonly needsYou: number; readonly costUsd: number; }`
-- `SessionInputs` — `class SessionInputs extends Context.Service<SessionInputs, { readonly read: (subscription: SessionSubscription) => Stream<readonly (SessionViewInput)[], never, never>; }>()("@texra-ai/worldline/session/SessionInputs") { constructor: new (_: never) => SessionInputs; static: ; instance:  }`
 - `SessionSubscription` — `type SessionSubscription = typeof SessionSubscriptionSchema.Type; ≡ { readonly aggregates: readonly TranscriptSubscription[]; readonly cursor: number; }`
 - `SessionSubscriptionSchema` — `const SessionSubscriptionSchema: Struct<{ readonly aggregates: $Array<Struct<{ readonly fromSeq: Int; readonly id: brand<String, "RunId">; }>>; readonly cursor: Int; }>`
 - `SessionViewInput` — `type SessionViewInput = typeof SessionViewInputSchema.Type; ≡ { readonly _tag: "chunk"; readonly ended?: true | undefined; readonly from: number; readonly kind?: "modelResponse" | "thinking" | undefined; readonly rowId: string; readonly runId: RunId; readonly text: string; readonly to: number; } | { readonly _tag: "drained"; readonly cursor: number; } | { readonly _tag: "event"; readonly event: DisplayRow; readonly read: "aggregate" | "all" | "listing"; } | { readonly _tag: "local"; readonly requests: readonly { readonly answeredBy: AnsweredBy; readonly payload: RequestPayload; readonly requestId: string; readonly runId: RunId; }[]; readonly runsHere: readonly (RunId)[]; } | { readonly _tag: "replay.complete"; } | { readonly _tag: "subscriptions"; readonly set: readonly TranscriptSubscription[]; }`
@@ -41,7 +41,7 @@ Exports: 70
 - `sessionViews` — `const sessionViews: <E, R>(reads: Stream<readonly (SessionViewInput)[], E, R>) => Stream<SessionView, E, R>`
 - `StatItem` — `interface StatItem { readonly key: 'maxTokens' | 'utilization' | 'contextWindow'; readonly label: string; readonly value: string; }`
 - `StreamingTextRow` — `interface StreamingTextRow extends TranscriptRowBase { readonly kind: 'assistant' | 'thinking'; readonly text: TranscriptText; readonly streaming: boolean; readonly cut?: ResponseCut; }`
-- `SubscribeTranscripts` — `type SubscribeTranscripts = (set: readonly TranscriptSubscription[]) => Effect.Effect<TranscriptInterest, never, Scope.Scope>; ≡ SubscribeTranscripts`
+- `SubscribeTranscripts` — `type SubscribeTranscripts = (ids: readonly RunId[]) => Effect.Effect<TranscriptInterest, never, Scope.Scope>; ≡ SubscribeTranscripts`
 - `TextBudget` — `interface TextBudget { readonly headLines: number; readonly tailLines: number; }`
 - `TimelineEntry` — `type TimelineEntry<Row extends Pick<TranscriptRow, 'id' | 'seqNo' | 'stageId'>, S extends Stage = Stage> = { readonly kind: 'row'; readonly row: Row; } | { readonly kind: 'stage'; readonly stage: S; readonly rows: Row[]; }; ≡ TimelineEntry<Row, S>`
 - `ToolBadgesSection` — `interface ToolBadgesSection extends ToolSectionBase { readonly kind: 'badges'; readonly badges: readonly string[]; }`
@@ -62,7 +62,7 @@ Exports: 70
 - `ToolSectionFile` — `interface ToolSectionFile { readonly path: string; readonly note?: string; readonly lineChanges?: LineChanges; }`
 - `ToolStatusSection` — `interface ToolStatusSection extends ToolSectionBase { readonly kind: 'status'; readonly status: ToolCallStatus; }`
 - `ToolTextSection` — `interface ToolTextSection extends ToolSectionBase { readonly kind: 'text'; readonly text: TranscriptText; }`
-- `TranscriptInterest` — `interface TranscriptInterest { readonly set: (next: readonly TranscriptSubscription[]) => Effect.Effect<void>; }`
+- `TranscriptInterest` — `interface TranscriptInterest { readonly set: (next: readonly RunId[]) => Effect.Effect<void>; }`
 - `TranscriptRow` — `type TranscriptRow = StreamingTextRow | UserRow | ErrorRow | ToolRow | WebSearchRow | ContextManagementRow | ProgressStatusRow | CompactionActivityRow | LogRow; ≡ TranscriptRow`
 - `TranscriptRowBase` — `interface TranscriptRowBase { readonly id: string; readonly seqNo: number; readonly finalSeqNo?: number; readonly timestamp: number; readonly level: LogLevel; readonly stageId?: string; readonly origin?: 'local'; }`
 - `TranscriptRowKind` — `type TranscriptRowKind = TranscriptRow['kind']; ≡ "assistant" | "compactionActivity" | "contextManagement" | "error" | "log" | "progressStatus" | "thinking" | "tool" | "user" | "webSearch"`
@@ -72,5 +72,6 @@ Exports: 70
 - `transcriptTimeline` — `function transcriptTimeline: <Row extends Pick<TranscriptRow, "id" | "seqNo" | "stageId">, S extends Stage>(transcript: { readonly rows: readonly Row[]; readonly stages: readonly S[]; }) => TimelineEntry<Row, S>[]`
 - `UserRow` — `interface UserRow extends TranscriptRowBase { readonly kind: 'user'; readonly sender?: MessageSender; readonly text: TranscriptText; readonly scriptDelivery?: true; readonly attachments: readonly MediaAttachmentKind[]; readonly media: readonly StoredMedia[]; readonly forkAt?: number; }`
 - `viewDiagnosticsLayer` — `const viewDiagnosticsLayer: Layer<never, never, never>`
+- `WatchSession` — `type WatchSession = (subscription: SessionSubscription) => Stream.Stream<readonly SessionViewInput[]>; ≡ WatchSession`
 - `WebSearchRow` — `interface WebSearchRow extends TranscriptRowBase { readonly kind: 'webSearch'; readonly query?: string; }`
 - `withForkFailureReporting` — `function withForkFailureReporting: <R, ER>(runtime: ManagedRuntime<R, ER>) => ManagedRuntime<R, ER>`

@@ -62,7 +62,7 @@ const program = Effect.gen(function* () {
   const session = yield* sessions.open(platform.roots);
 
   const runId = generateRunId();
-  yield* session.view.subscribe([{ id: runId, fromSeq: 0 }]);
+  yield* session.view.subscribe([runId]);
 
   const run = yield* session.start({
     runId,

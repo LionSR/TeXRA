@@ -28,7 +28,7 @@ import { RUN_STATE_ROW_TYPES } from '@shared/session/runState';
 import type { SessionLogShape } from '@shared/session/sessionLog';
 
 import { makeRunTrace } from './runTrace';
-import { SessionViewService } from '@shared/session/sessionViewService';
+import { SessionViewAccess } from '@shared/session/runHistory';
 import { SessionWorkspace } from './sessionWorkspace';
 
 /** What the session layer composes a session from, beside the handle. The
@@ -56,12 +56,12 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
   function* (): Effect.fn.Return<
     SessionStore,
     never,
-    SessionEvents | Database | SessionViewService | SessionWorkspace
+    SessionEvents | Database | SessionViewAccess | SessionWorkspace
   > {
     const { storage } = yield* SessionWorkspace;
     const events = yield* SessionEvents;
     const database = yield* Database;
-    const view = yield* SessionViewService;
+    const view = yield* SessionViewAccess;
     // The presenter starts from the head as of now, before anything can
     // publish: every batch.
     const opened = events.head();
@@ -139,7 +139,7 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
         Effect.flatMap(InPublisherJob, (writing) =>
           writing
             ? database.readRunRecord(id)
-            : Effect.map(view.applied(events.head()), () => {
+            : Effect.map(view.latest, () => {
                 const record = view.record(id);
                 return record?.start ? record : null;
               }),

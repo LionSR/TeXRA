@@ -97,7 +97,7 @@ const runId = await inSession((session) =>
       model: route.model,
       interactive: true,
     });
-    yield* session.view.subscribe([{ id: run.runId, fromSeq: 0 }]);
+    yield* session.view.subscribe([run.runId]);
     yield* waitsAtTurn(session, run.runId, 1);
     yield* session.drained;
     return run.runId;
@@ -120,7 +120,7 @@ console.log(
 
 await inSession((session) =>
   Effect.gen(function* () {
-    yield* session.view.subscribe([{ id: runId, fromSeq: 0 }]);
+    yield* session.view.subscribe([runId]);
     // What a person reads: the result is still there, beside the edit.
     const rows = yield* Stream.runHead(
       Stream.filter(
