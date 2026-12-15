@@ -25,7 +25,7 @@ import {
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { renderRow, welcomeBandStyles } from './welcomeBands';
 
-/** One folder selection for the welcome page and desktop settings. */
+/** The folder selection in desktop project settings. */
 @customElement('project-finder')
 export class ProjectFinder extends TexraSignalElement {
   static override styles = [
@@ -101,8 +101,6 @@ export class ProjectFinder extends TexraSignalElement {
    *  the suggested ones are then checked, or all when none is. */
   @state() private picked: ReadonlySet<string> | undefined;
 
-  @property({ type: Boolean }) reviewing = false;
-
   private scan(): void {
     this.dispatchEvent(
       SessionUiEvents.host({ kind: 'onboarding', action: 'findProjects' }),
@@ -131,7 +129,7 @@ export class ProjectFinder extends TexraSignalElement {
       name: 'Bring in your projects',
       detail: `Find folders you worked in with ${HISTORY_SOURCES}.`,
       end: renderLabeledActionButton({
-        id: 'welcomeFindProjectsButton',
+        id: 'findProjects',
         text: 'Find my projects',
         kind: 'secondary',
         onClick: () => this.scan(),
@@ -166,7 +164,7 @@ export class ProjectFinder extends TexraSignalElement {
     };
     return html`<div class="row">
         <wa-checkbox
-          id="welcomeProjectsCheckbox"
+          id="selectProjects"
           .checked=${live(picked.length > 0)}
           .indeterminate=${live(
             picked.length > 0 && picked.length < projects.length,
@@ -182,30 +180,14 @@ export class ProjectFinder extends TexraSignalElement {
           }}
         >
           <span class="row-name">
-            ${
-              this.reviewing
-                ? `${picked.length} of ${projects.length} selected`
-                : picked.length > 0
-                  ? `Open ${formatResultCount(picked.length, 'project')}`
-                  : 'Open projects'
-            }
+            ${picked.length} of ${projects.length} selected
           </span>
         </wa-checkbox>
         <span class="row-text"></span>
         <span class="row-end"
           >${this.refresh()}
           ${renderLabeledActionButton({
-            id: 'welcomeReviewProjectsButton',
-            text: this.reviewing ? 'Hide' : `Review all ${projects.length}`,
-            expanded: this.reviewing,
-            kind: 'ghost',
-            className: 'is-compact',
-            onClick: () => {
-              this.reviewing = !this.reviewing;
-            },
-          })}
-          ${renderLabeledActionButton({
-            id: 'welcomeOpenProjectsButton',
+            id: 'openProjects',
             icon: 'folder-open',
             text: 'Open',
             label:
@@ -226,43 +208,37 @@ export class ProjectFinder extends TexraSignalElement {
           })}
         </span>
       </div>
-      ${
-        this.reviewing
-          ? html`<ul class="projects">
-              ${repeat(
-                projects,
-                ({ path }) => path,
-                (project) =>
-                  html`<li class="project">
-                    <wa-checkbox
-                      .checked=${live(picked.includes(project.path))}
-                      @change=${(event: Event) =>
-                        // cast: the listener is on this `wa-checkbox`.
-                        pick(
-                          (event.target as HTMLInputElement).checked
-                            ? [...picked, project.path]
-                            : picked.filter((path) => path !== project.path),
-                        )}
-                    >
-                      <span class="project-name">${project.name}</span>
-                      <span class="project-facts"
-                        >${joinFacts([
-                          project.sources
-                            .map((source) => HISTORY_SOURCE_NAMES[source])
-                            .join(', '),
-                          formatResultCount(project.sessions, 'session'),
-                          project.lastActive,
-                        ])}</span
-                      >
-                      <span class="project-path"
-                        ><bdi>${project.path}</bdi></span
-                      >
-                    </wa-checkbox>
-                  </li>`,
-              )}
-            </ul>`
-          : nothing
-      }`;
+      <ul class="projects">
+        ${repeat(
+          projects,
+          ({ path }) => path,
+          (project) =>
+            html`<li class="project">
+              <wa-checkbox
+                .checked=${live(picked.includes(project.path))}
+                @change=${(event: Event) =>
+                  // cast: the listener is on this `wa-checkbox`.
+                  pick(
+                    (event.target as HTMLInputElement).checked
+                      ? [...picked, project.path]
+                      : picked.filter((path) => path !== project.path),
+                  )}
+              >
+                <span class="project-name">${project.name}</span>
+                <span class="project-facts"
+                  >${joinFacts([
+                    project.sources
+                      .map((source) => HISTORY_SOURCE_NAMES[source])
+                      .join(', '),
+                    formatResultCount(project.sessions, 'session'),
+                    project.lastActive,
+                  ])}</span
+                >
+                <span class="project-path"><bdi>${project.path}</bdi></span>
+              </wa-checkbox>
+            </li>`,
+        )}
+      </ul>`;
   }
 }
 declare global {

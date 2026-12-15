@@ -92,17 +92,17 @@ test('the welcome page opens folders found in agent history', async ({
   await expect(welcome.getByRole('heading', { level: 1 })).toHaveText(
     'Welcome to TeXRA',
   );
-  // Nothing is read until asked for.
-  await expect(welcome.locator('.project')).toHaveCount(0);
-  await welcome.locator('#welcomeFindProjectsButton').click();
+  await welcome.getByRole('button', { name: 'Open project settings' }).click();
+  const settings = page.locator('settings-app project-finder');
+  // Opening the settings page alone does not read local history.
+  await expect(settings.locator('.project')).toHaveCount(0);
+  await settings.getByRole('button', { name: 'Find my projects' }).click();
 
-  // The folder used in four sessions is checked to begin with; the one used
-  // once is listed, unchecked.
-  await expect(welcome.locator('#welcomeProjectsCheckbox')).toContainText(
-    'Open 1 project',
+  // The folder used in four sessions is checked to begin with.
+  await expect(settings.locator('#selectProjects')).toContainText(
+    '1 of 2 selected',
   );
-  await welcome.locator('#welcomeReviewProjectsButton').click();
-  const rows = welcome.locator('.project');
+  const rows = settings.locator('.project');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText(basename(paper));
   await expect(rows.nth(0)).toContainText('Claude Code, Codex');
@@ -113,7 +113,7 @@ test('the welcome page opens folders found in agent history', async ({
     animations: 'disabled',
   });
 
-  await welcome.locator('#welcomeOpenProjectsButton').click();
+  await settings.locator('#openProjects').click();
   const rail = page.getByRole('region', { name: 'Open projects' });
   await expect(
     rail.getByRole('button', { name: basename(paper), exact: true }),
@@ -156,7 +156,6 @@ test('the welcome page opens folders found in agent history', async ({
     .run(work, Date.now());
   index.close();
   await setSettingsTab(launched, 'projects');
-  const settings = page.locator('settings-app project-finder');
   await settings.getByRole('button', { name: 'Find my projects' }).click();
   await expect(settings.locator('.project')).toHaveCount(2);
   const merged = settings
@@ -168,7 +167,7 @@ test('the welcome page opens folders found in agent history', async ({
     path: test.info().outputPath('settings-projects.png'),
     animations: 'disabled',
   });
-  await settings.locator('#welcomeOpenProjectsButton').click();
+  await settings.locator('#openProjects').click();
   await expect(
     rail.getByRole('button', { name: basename(work), exact: true }),
   ).toBeVisible();

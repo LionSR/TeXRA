@@ -1,5 +1,4 @@
 // Third-party imports
-import './ProjectFinder';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import { html, css, nothing, unsafeCSS, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -265,7 +264,19 @@ export class WelcomePage extends TexraElement {
       rows: html`${
         foundProjects === null
           ? nothing
-          : html`<project-finder .read=${() => foundProjects}></project-finder>`
+          : renderRow({
+              lead: waIcon(ACTION_ICON.search),
+              name: 'Find my projects',
+              detail:
+                'Choose folders from your local agent history in Settings.',
+              end: renderLabeledActionButton({
+                id: 'welcomeProjectSettings',
+                text: 'Open project settings',
+                kind: 'secondary',
+                onClick: () =>
+                  this.send({ kind: 'openSettings', target: 'projects' }),
+              }),
+            })
       }
       ${
         banners.gettingStarted

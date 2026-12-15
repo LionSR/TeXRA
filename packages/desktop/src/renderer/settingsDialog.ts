@@ -63,7 +63,6 @@ export function createDesktopSettingsDialog(
       finder.slot = 'projects';
       finder.dataset.session = session.key;
       finder.read = () => session.host$.get()?.foundProjects;
-      finder.reviewing = true;
       finder.addEventListener('host-request', (event) => {
         if (event.detail.kind === 'openFoundProjects') dialog.open = false;
       });
