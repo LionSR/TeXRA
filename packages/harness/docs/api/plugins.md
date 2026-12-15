@@ -411,17 +411,6 @@ function cappedBackoff<E = never, R = never>(
 ): Schedule.Schedule<Duration.Duration, unknown, E, R>
 ```
 
-## CellError
-
-What a run cell's commits and re-reads fail with.
-
-```ts
-type CellError =
-  | RunHistoryRefused
-  | DatabaseWriteFailed
-  | DatabaseReadFailed;
-```
-
 ## ChildRunDelivery
 
 A child run's report to its parent ({@link ChildRunDeliverySchema}).

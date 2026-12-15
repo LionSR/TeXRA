@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/plugins.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 129
+Exports: 128
 
 - `AgentTrace` — `interface AgentTrace { emit(event: AgentEvent): void; info(message: string, options?: LogOptions): void; warn(message: string, options?: LogOptions): void; error(message: string, options?: LogOptions): void; output(stream: ProcessOutputStream, text: string): void; openStream(kind: StreamKind, id: string): StreamHandle; openToolCard(log: ToolUseLog): ToolCardHandle; }`
 - `ApprovedEditConflictError` — `class ApprovedEditConflictError extends ToolError { constructor: new (path: string) => ApprovedEditConflictError; static: ; instance: cause: unknown; message: string; summary: string | undefined }`
@@ -18,7 +18,6 @@ Exports: 129
 - `buildDiffHunks` — `function buildDiffHunks: (oldText: string, newText: string) => DiffHunks`
 - `CallRequests` — `interface CallRequests { readonly open: <P extends RequestPayload>(payload: P, opening?: { readonly preview?: ToolEditContent; readonly operation?: 'bash' | 'call'; }) => Effect.Effect<DecisionOf<P['kind']>>; readonly present: <K extends RuntimePresentationEvent>(event: K, payload: RuntimePresentationEventPayloads[K]) => Effect.Effect<void>; }`
 - `cappedBackoff` — `function cappedBackoff: <E = never, R = never>(inner: Schedule<Duration, unknown, E, R>, cap: Input) => Schedule<Duration, unknown, E, R>`
-- `CellError` — `type CellError = RunHistoryRefused | DatabaseWriteFailed | DatabaseReadFailed; ≡ CellError`
 - `ChildRunDelivery` — `type ChildRunDelivery = typeof ChildRunDeliverySchema.Type; ≡ { readonly attributes?: readonly { readonly name: string; readonly value: string; }[] | undefined; readonly exit?: undefined | ProcessExit; readonly family: string; readonly lines?: readonly string[] | undefined; readonly message?: string | undefined; readonly output?: undefined | { readonly files: readonly string[]; readonly response: string; }; readonly response?: string | undefined; readonly runId: string; readonly summary?: undefined | ScriptDeliverySummary; readonly usage?: undefined | { readonly inputTokens: number; readonly outputTokens: number; }; readonly wallTimeMs?: number | undefined; }`
 - `ChildRuns` — `class ChildRuns extends Context.Service<ChildRuns, ChildRunsShape>()("@texra-ai/worldline/agent/ChildRuns") { constructor: new (_: never) => ChildRuns; static: ; instance:  }`
 - `ChildRunsShape` — `interface ChildRunsShape { readonly launchProcess: (launch: ProcessChildLaunch) => Effect.Effect<RunId, Error, ToolContext | RunServices>; readonly inbox: (runId: RunId) => Effect.Effect<RunInbox, Error>; readonly records: (runId: RunId) => { readonly exists: Effect.Effect<boolean, Error>; readonly end: Effect.Effect<RunEnd | null, Error>; }; readonly autoApproved: Effect.Effect<boolean, Error>; }`
