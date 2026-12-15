@@ -239,7 +239,8 @@ const railProjects = (): RailProject[] =>
     const session = projectSessions.get(key);
     const canonicalDisplay = session?.host$.get()?.project;
     if (!session || !canonicalDisplay) return [];
-    const projectName = projectWorkbenches.get(key)?.getState().projectName;
+    const surface = session.surface$.get();
+    const { projectName } = surface;
     const display = projectName
       ? { ...canonicalDisplay, name: projectName }
       : canonicalDisplay;
@@ -248,17 +249,13 @@ const railProjects = (): RailProject[] =>
       {
         display,
         view,
-        surface: session.surface$.get(),
+        surface,
         pending: attentionOf(view).requests,
       },
     ];
   });
 let renamingProjectKey: string | undefined;
 
-function renameProject(key: string, name: string): void {
-  const project = projectWorkbenches.get(key);
-  project?.updateState({ ...project.getState(), projectName: name });
-}
 // The renderer has no Node types by design, so the platform is read from the
 // navigator, and an inconclusive one takes the non-mac branch.
 const rendererPlatform = ((): OsPlatform => {
@@ -300,6 +297,9 @@ function visibleConversation(): string | undefined {
   const project = projectWorkbenches.get(shell.active);
   return project?.workbench.isVisible('agent') ? project.session : undefined;
 }
+// The session whose approval cards the shell last showed. Dockview can
+// change this without an update to any conversation.
+let displayed: string | undefined;
 let nextPaint: (() => void) | undefined;
 projectSessions.follow(visibleConversation, (session, listingChanged) => {
   if (applyingProjectList) return;
@@ -315,16 +315,22 @@ projectSessions.follow(visibleConversation, (session, listingChanged) => {
   }
   // A listing change includes the conversation. A fragment alone can
   // only change the visible conversation of the project it belongs to.
-  const scheduled = nextPaint;
-  if (listingChanged) nextPaint = rerenderShell;
-  else if (app?.surface) nextPaint ??= () => app.showSession(session);
-  if (!nextPaint || scheduled) return;
-  requestAnimationFrame(() => {
-    const paint = nextPaint;
-    nextPaint = undefined;
-    paint?.();
-  });
+  if (listingChanged) schedulePaint(rerenderShell);
+  else if (app?.surface) schedulePaint(() => app.showSession(session));
 });
+
+function schedulePaint(paint: () => void): void {
+  if (nextPaint) {
+    if (paint === rerenderShell) nextPaint = paint;
+    return;
+  }
+  nextPaint = paint;
+  requestAnimationFrame(() => {
+    const pending = nextPaint;
+    nextPaint = undefined;
+    pending?.();
+  });
+}
 const selectProject = projectRail.selectProject;
 
 function currentWorkbench() {
@@ -340,16 +346,17 @@ function shellState(): DesktopShellState {
   );
 }
 
-function updateShell(next: DesktopShellState): void {
-  currentWorkbench().updateState(next);
-}
-
-function layoutChanged(session: string): void {
-  if (applyingProjectList) return;
-  const project = projectWorkbenches.get(session);
-  project?.workbench.syncState();
-  if (session === shell.active)
-    logsController.setActive(project?.workbench.isVisible('logs') ?? false);
+function layoutChanged(session: string, previous: DesktopShellState): void {
+  if (applyingProjectList || session !== shell.active) return;
+  const project = currentWorkbench();
+  logsController.setActive(project.workbench.isVisible('logs'));
+  const next = project.getState();
+  if (
+    previous.sidebarCollapsed !== next.sidebarCollapsed ||
+    previous.sidebarWidth !== next.sidebarWidth ||
+    visibleConversation() !== displayed
+  )
+    schedulePaint(rerenderShell);
 }
 
 function showTerminalView(): void {
@@ -462,7 +469,8 @@ function shellWorkspaceToolbarTemplate(
         label,
         className: 'shell-header-button',
         size: 's',
-        onClick: () => updateShell(toggleSidebar(shellState())),
+        onClick: () =>
+          currentWorkbench().updateState(toggleSidebar(shellState())),
       }),
   );
   return html`
@@ -507,14 +515,6 @@ function shellWorkspaceToolbarTemplate(
 }
 
 /**
- * Store the split handle's measured size on this project's surface.
- */
-function recordLayoutMeasurement(next: DesktopShellState): void {
-  if (applyingProjectList) return;
-  projectWorkbenches.get(shell.active)?.updateState(next);
-}
-
-/**
  * Read the split handle's measured size from a `wa-reposition` event.
  *
  * A panel that has not been laid out yet has `size === 0`, so the component's
@@ -529,10 +529,12 @@ function measuredSplitPosition(event: Event): number | undefined {
 }
 
 function rememberSidebarWidth(event: Event): void {
-  if (shellState().sidebarCollapsed) return;
+  if (applyingProjectList || shellState().sidebarCollapsed) return;
   const width = measuredSplitPosition(event);
   if (width == null) return;
-  recordLayoutMeasurement(setSidebarWidth(shellState(), width));
+  projectWorkbenches
+    .get(shell.active)
+    ?.updateState(setSidebarWidth(shellState(), width));
 }
 
 const CLOSED_SPLIT_STYLE = '--divider-width: 0px; --min: 0px';
@@ -609,7 +611,8 @@ function shellTemplate(projects: readonly RailProject[]): TemplateResult {
                       renamingProjectKey = key;
                       rerenderShell();
                     },
-                    onRenameProject: renameProject,
+                    onRenameProject: (key, name) =>
+                      projectSessions.act(key, { kind: 'renameProject', name }),
                     onCloseRename: () => {
                       renamingProjectKey = undefined;
                       rerenderShell();
@@ -641,9 +644,13 @@ function shellTemplate(projects: readonly RailProject[]): TemplateResult {
 function rerenderShell(): void {
   nextPaint = undefined;
   if (applyingProjectList) return;
-  const projects = railProjects();
   const project = projectWorkbenches.get(shell.active);
   const visible = visibleConversation();
+  if (visible !== displayed) {
+    displayed = visible;
+    projectSessions.markSeen(visible);
+  }
+  const projects = railProjects();
   projectRail.revealSidebarForOffScreenRequest(projects, visible);
   project?.conversationView?.showSession(
     visible === undefined ? undefined : projectSessions.get(visible),
@@ -823,7 +830,6 @@ const routeMessage = createMessageRoutes({
         projectWorkbenches
           .get(previousKey)
           ?.conversationView?.showSession(undefined);
-      // The seen marker reads the visible project when sync notifies it.
       setShell({
         active: message.activeKey,
         open,
@@ -840,6 +846,7 @@ const routeMessage = createMessageRoutes({
         const project = createProjectWorkbench({
           session: key,
           surfaces: projectSessions,
+          storage: rendererState,
           logsPane,
           isActive: () => shell.active === key,
           confirmDiscard,
@@ -853,7 +860,9 @@ const routeMessage = createMessageRoutes({
     }
     rerenderShell();
     // The active dock can restore its layout once its element is in the page.
-    layoutChanged(shell.active);
+    const project = currentWorkbench();
+    project.workbench.syncState();
+    layoutChanged(shell.active, project.getState());
     // The page shows the open projects: what a test's launch waits for. The
     // page itself loads before the main process has opened them.
     document.body.dataset.desktopReady = 'true';

@@ -63,10 +63,9 @@ const DockLayoutSchema = Schema.declare<SerializedDockview>(
     'panels' in value,
 );
 export const DesktopShellStateSchema = Schema.Struct({
-  projectName: decodingDefaultType(Schema.String, ''),
   sidebarCollapsed: decodingDefaultType(Schema.Boolean, false),
   sidebarWidth: decodingDefaultType(Schema.Number, 256),
-  workbenchTabs: Schema.Array(WorkbenchTabSchema),
+  workbenchTabs: decodingDefaultType(Schema.Array(WorkbenchTabSchema), []),
   activeTabId: Schema.optional(Schema.String),
   dockLayout: decodingDefaultType(Schema.NullOr(DockLayoutSchema), null),
   nextTerminalSerial: decodingDefaultType(PositiveIntSchema, 1),
@@ -74,17 +73,10 @@ export const DesktopShellStateSchema = Schema.Struct({
 export type DesktopShellState = typeof DesktopShellStateSchema.Type;
 
 export function initialDesktopShellState(): DesktopShellState {
-  return {
-    projectName: '',
-    sidebarCollapsed: false,
-    sidebarWidth: 256,
-    workbenchTabs: [
-      { id: workbenchTabId('agent'), kind: 'agent', title: 'Agent' },
-    ],
-    activeTabId: workbenchTabId('agent'),
-    dockLayout: null,
-    nextTerminalSerial: 1,
-  };
+  return openWorkbenchTab(
+    Schema.decodeUnknownSync(DesktopShellStateSchema)({}),
+    { kind: 'agent' },
+  );
 }
 
 /** A workbench tab's id, which the shell's stored layout keeps: the kind,

@@ -1,7 +1,7 @@
 // The document resources of one project. Selection changes which owner is visible;
 // only tab closure, project closure, or document disposal releases its resources.
 
-import { Effect, Result, Schema, Struct } from 'effect';
+import { Effect } from 'effect';
 import { html, render } from 'lit';
 
 import type { HostCommand } from '@texra/shared/session/hostRequest';
@@ -9,12 +9,12 @@ import type { HostOutcome } from '@texra/shared/session/sessionFrames';
 import { postToMain } from './messageRoutes';
 import type { Theme } from '@texra/shared/ipc';
 import type { SessionSurfaces } from '@ui/progress/sessionSurfaces';
+import { readState, type KeyValueStore } from '@ui/progress/PersistedState';
 import { ProgressApp } from '@ui/progress/ProgressApp';
 import { requestErrorText } from '@ui/copy/requestErrors';
 
 import {
   DesktopShellStateSchema,
-  initialDesktopShellState,
   openWorkbenchTab,
   workbenchTabId,
   type DesktopShellState,
@@ -44,29 +44,39 @@ const FILE_REQUEST_TIMEOUT_MS = 60_000;
 export function createProjectWorkbench(options: {
   session: string;
   surfaces: SessionSurfaces;
+  storage: KeyValueStore;
   logsPane: HTMLElement;
   isActive(): boolean;
   confirmDiscard(title: string, discard: () => void): void;
-  onLayoutChanged(session: string): void;
+  onLayoutChanged(session: string, previous: DesktopShellState): void;
 }) {
   const { session, surfaces } = options;
   const surface = surfaces.get(session);
   if (!surface) throw new Error(`No surface for project ${session}.`);
-  // `Surface.workbench` is the persisted blob, untyped because hosts without
-  // a workbench share the record. It is decoded once, here, and from then on
-  // this workbench holds the layout and is the blob's one writer.
-  const restored = restoredLayout(session, surface.surface$.get().workbench);
-  let state: DesktopShellState = restored;
-  surfaces.act(session, { kind: 'workbench', layout: state });
+  const layoutKey = `workbench:${session}`;
+  let state = readState(options.storage, layoutKey, DesktopShellStateSchema);
+  if (
+    !state.dockLayout &&
+    !state.workbenchTabs.some((tab) => tab.kind === 'agent')
+  )
+    state = openWorkbenchTab(state, { kind: 'agent' });
 
   let disposed = false;
   const getState = (): DesktopShellState => state;
   function updateState(next: DesktopShellState): void {
-    if (disposed) return;
-    if (state === next) return;
+    if (disposed || state === next) return;
+    const previous = state;
     state = next;
-    surfaces.act(session, { kind: 'workbench', layout: next });
-    options.onLayoutChanged(session);
+    options.storage.update(layoutKey, next);
+    // Dockview already selected the panel it reports. Reconcile only a
+    // change to the tabs or a selection the program is asking it to make.
+    if (
+      previous.workbenchTabs !== next.workbenchTabs ||
+      (previous.activeTabId !== next.activeTabId &&
+        next.activeTabId !== workbench.activeTabId())
+    )
+      workbench.syncState();
+    options.onLayoutChanged(session, previous);
   }
   const send = (message: DesktopWorkspaceRequest) =>
     postToMain({ ...message, session });
@@ -326,39 +336,5 @@ export function createProjectWorkbench(options: {
       disposed = true;
       workbench.dispose();
     },
-  };
-}
-
-/**
- * The persisted layout, or a fresh one when there is none or it no longer
- * parses (a tab kind this build does not have). The layout is view state, so
- * an unreadable one is reset rather than failing the whole project, and the
- * reset is logged with its cause. The project name shares the blob but is
- * user-typed, not view state: a still-valid one survives the reset, which is
- * written back over the blob.
- */
-function restoredLayout(session: string, restored: unknown): DesktopShellState {
-  if (restored === null) return initialDesktopShellState();
-  const parsed = Schema.decodeUnknownResult(DesktopShellStateSchema)(restored);
-  if (Result.isSuccess(parsed)) {
-    const state = parsed.success;
-    if (
-      !state.dockLayout &&
-      !state.workbenchTabs.some((tab) => tab.kind === 'agent')
-    )
-      return openWorkbenchTab(state, { kind: 'agent' });
-    return state;
-  }
-  console.warn(
-    `[desktop] resetting the unreadable workbench layout of ${session}: ${parsed.failure.message}`,
-  );
-  const kept = Schema.decodeUnknownResult(
-    DesktopShellStateSchema.mapFields(Struct.pick(['projectName'])),
-  )(restored);
-  return {
-    ...initialDesktopShellState(),
-    ...(Result.isSuccess(kept)
-      ? { projectName: kept.success.projectName }
-      : {}),
   };
 }
