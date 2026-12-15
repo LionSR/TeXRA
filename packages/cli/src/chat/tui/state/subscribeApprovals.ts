@@ -26,7 +26,6 @@ import {
   attentionRequests,
   currentApproval,
   dropPresentation,
-  pruneToLive,
   stagePresentation,
 } from './approvalQueue';
 import { appendLocalErrorTranscript, appendLocalNotice } from './transcript';
@@ -116,11 +115,12 @@ export function announceForegroundApprovals(): () => void {
   const check = (): void => {
     const pending = currentApproval.get();
     if (!pending) return;
-    // A decided request is never presented again, so its entry leaves too.
-    pruneToLive(
-      new Set(attentionRequests.get().map((request) => request.requestId)),
-      announced,
+    // A request the view dropped is never presented again, so its entry
+    // leaves too.
+    const live = new Set(
+      attentionRequests.get().map((request) => request.requestId),
     );
+    for (const id of announced) if (!live.has(id)) announced.delete(id);
     const { requestId: id, runId } = pending;
     if (announced.has(id)) return;
     announced.add(id);

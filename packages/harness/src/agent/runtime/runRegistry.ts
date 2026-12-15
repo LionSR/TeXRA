@@ -931,7 +931,7 @@ export const awaitRunEnd = Effect.fn('awaitRunEnd')(function* (
   const live = runs.get(runId);
   const unsaved = live
     ? yield* Effect.raceFirst(
-        log.runChanges(runId, 'lifecycle').pipe(
+        log.changed({ runId, kind: 'lifecycle' }).pipe(
           Stream.mapEffect(() => log.lifecycle(runId, activation)),
           Stream.filter(({ next }) => next !== null),
           Stream.runHead,

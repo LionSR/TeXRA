@@ -174,7 +174,7 @@ const sleepUntil = (due: number): Effect.Effect<void> =>
   });
 
 /** What a reader reads of the session's log. */
-type ReaderLog = Pick<SessionLogShape, 'inbox' | 'runChanges' | 'now'>;
+type ReaderLog = Pick<SessionLogShape, 'inbox' | 'changed' | 'now'>;
 
 /**
  * One run's reader over its pending rows: a row an earlier process left
@@ -255,7 +255,7 @@ export class FollowUpReader {
         // and ends the wait.
         Latch.closeUnsafe(this.asked);
         const arrived = yield* Effect.raceAllFirst([
-          this.log.runChanges(this.runId, 'input').pipe(
+          this.log.changed({ runId: this.runId, kind: 'input' }).pipe(
             Stream.filter((head) => head > input.from),
             Stream.runHead,
             Effect.map(Option.isSome),

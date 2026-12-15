@@ -22,7 +22,9 @@ model the hosts share. Five such facts moved to the module that reads them:
   `controllers/session/sessionInputsLayer.ts`; `TranscriptSubscriptions`,
   which `RemoteSessionView` needs on the transcript entry, to
   `shared/session/sessionViewService.ts`. `shared/session/sessionSources.ts`
-  is gone.
+  is gone. (2026-12-15: all three are gone. The session's publisher holds
+  the live text, whose value and rules are `shared/session/liveText.ts`, and
+  the local snapshot, both read by the reader in `sessionInputsLayer.ts`.)
 - `APP_STATE`, `REPO_STATE` and `WORKSPACE_STORES` to
   `controllers/session/appStateStore.ts`; `shared/session/valueFamily.ts`
   keeps the `ValueFamily` and `ValuesChange` types plugins declare against.

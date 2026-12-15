@@ -177,23 +177,28 @@ given after close is a defect; a detached one is logged and dropped
 (`agent/runtime/sessionEventsLayer.ts#'Session publication after the session events closed'`,
 `#'Session publication dropped: the session events have closed'`).
 
-Once a job's transaction commits, the publisher SHALL publish what the job
-wrote, from memory, to the session's subscribers, one batch per job in commit
-order: the batch's display rows as a display read of the same commits returns
-them, the commit before it and the commit it reached
+Once a job's transaction commits, the publisher SHALL keep what the job
+wrote, from memory, for the session's readers, one entry per job in commit
+order: its display rows as a display read of the same commits returns them,
+the commit before it and the commit it reached
 (`agent/runtime/sessionEventsLayer.ts#publish`,
 `controllers/session/databaseLayer.ts#displayRows`). Nothing in the session reads
 its own writes back to learn what it committed. The publisher MUST NOT wait
-for a subscriber: it keeps a bounded number of batches for one that is behind
-and drops the oldest past that (`agent/runtime/sessionEventsLayer.ts#KEPT_BATCHES`).
-A reader MUST NOT lose a row to that: a batch whose commit before is past the
-last commit the reader saw shows the gap, and the reader reads the commits
-between from the store. So a tail reads from the store only the rows it starts
-behind the publisher's last published commit and any stretch it fell too far
-behind to be handed, and otherwise follows the batches
-(`agent/runtime/sessionEventsLayer.ts#batches`). After a gap the session view
-also checks the full listing. A run deleted in the gap may already have
-been collected, leaving no row to signal its removal
+for a reader: it keeps a bounded number of commits
+(`agent/runtime/sessionEventsLayer.ts#KEPT_COMMITS`) and signals each reader
+when the facts it reads change. A view reads local state and the live text
+of its selected runs. A reader of committed rows wakes only on a commit
+(`agent/runtime/sessionEventsLayer.ts#changed`).
+A reader MUST NOT lose a row to that bound: what the publisher answers for a
+position says where its kept rows start
+(`agent/runtime/sessionEventsLayer.ts#since`), and the reader reads the commits
+between from the store. A reader takes the rows, the live text and the local
+facts in one step, so they agree.
+So a tail reads from the store only the commits the publisher no longer
+keeps: the stretch it starts behind, and any it fell too far behind for
+(`agent/runtime/sessionEventsLayer.ts#batches`). After a gap the view also
+checks the full listing. A run deleted in the gap may already have been
+collected, leaving no row to signal its removal
 (`controllers/session/sessionInputsLayer.ts#dropped`).
 Every projection is caught up when the store opens, and each append keeps it
 current in its own transaction, so a read never checks it
@@ -357,7 +362,7 @@ A loop waiting for input wakes when a message is queued for that run.
 A caller waiting for the result observes activations and ends of the same
 run. Both subscribe before reading the current commit, so a write between
 the initial read and the wait is visible
-(`agent/runtime/sessionEventsLayer.ts#runChanges`).
+(`agent/runtime/sessionEventsLayer.ts#changed`).
 
 ### 3.3 Display rows (session-authored and run-authored)
 
@@ -789,7 +794,7 @@ A decision is one of `approve`, `approve_and_goal`, `submit`, `skip`,
   as in Codex and opencode. It is listed in the session view's local
   snapshot beside the runs held there, which crosses to every window
   attached to the service
-  (`controllers/session/sessionInputsLayer.ts#LocalRuntimeSource`), and
+  (`shared/session/sessionEvents.ts#SessionEvents`, its `local`), and
   nothing of it is written: its outcome reaches the model as the asking
   call's result. A grant ("approve all in this task") stays durable as the
   run's `approval.policy` row.

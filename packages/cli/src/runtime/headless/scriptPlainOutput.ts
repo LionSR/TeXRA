@@ -71,47 +71,25 @@ export const attachScriptPlainOutput = Effect.fn('attachScriptPlainOutput')(
     session: ScriptPlainSession,
     options: ScriptPlainOutputOptions,
   ): Effect.fn.Return<void, never, Scope.Scope> {
-    const previous = new Map<RunId, ReadonlyMap<string, string>>();
+    /** What each script run's lines read at the level before. */
+    let printed: ReadonlyMap<RunId, ReadonlyMap<string, string>> = new Map();
     let subscribed = '';
-    let rootRunId: RunId | undefined;
-    const printRun = (run: RunView, view: SessionView): void => {
-      const before = previous.get(run.id);
-      const lines = scriptPlainLines(run, view);
-      previous.set(run.id, lines);
-      for (const [id, line] of lines) {
-        // A section, a call's label and a script's title are a script's own
-        // text: each prints as one line, without its control sequences.
-        if (before?.get(id) !== line)
-          options.writeLine(collapseWhitespace(safeTerminalText(line)));
-      }
-    };
     const interest = yield* session.view.subscribe([]);
     yield* Effect.forkScoped(
       Stream.runForEach(
         session.view.changes,
         Effect.fnUntraced(function* (view) {
-          for (const runId of [...previous.keys()]) {
-            if (!view.runs.has(runId)) previous.delete(runId);
-          }
           // The view also holds every earlier run loaded from the
           // transcript summary; only the launched run's own subtree is this
-          // run's output.
-          if (view.runs.has(options.runId)) rootRunId ??= options.runId;
-          const root = rootRunId;
-          const rootedIds =
-            root === undefined
-              ? undefined
-              : new Set(descendantRuns(view, root));
+          // run's output, once the view holds that run.
+          const rootedIds = new Set(descendantRuns(view, options.runId));
           // The runs a script can run in: the launched run itself and the
           // background script runs under it.
-          const scriptRuns =
-            rootedIds === undefined
-              ? []
-              : [...view.runs.values()].filter(
-                  (run) =>
-                    rootedIds.has(run.id) &&
-                    (run.identity.kind === 'script' || run.id === root),
-                );
+          const scriptRuns = [...view.runs.values()].filter(
+            (run) =>
+              rootedIds.has(run.id) &&
+              (run.identity.kind === 'script' || run.id === options.runId),
+          );
           const key = scriptRuns.map((run) => run.id).join('\0');
           if (key !== subscribed) {
             subscribed = key;
@@ -119,7 +97,20 @@ export const attachScriptPlainOutput = Effect.fn('attachScriptPlainOutput')(
               scriptRuns.map(({ id }) => ({ id, fromSeq: 0 })),
             );
           }
-          for (const run of scriptRuns) printRun(run, view);
+          const lines = new Map(
+            scriptRuns.map((run) => [run.id, scriptPlainLines(run, view)]),
+          );
+          for (const [runId, runLines] of lines) {
+            const before = printed.get(runId);
+            for (const [id, line] of runLines) {
+              // A section, a call's label and a script's title are a
+              // script's own text: each prints as one line, without its
+              // control sequences.
+              if (before?.get(id) !== line)
+                options.writeLine(collapseWhitespace(safeTerminalText(line)));
+            }
+          }
+          printed = lines;
         }),
       ),
       { startImmediately: true },

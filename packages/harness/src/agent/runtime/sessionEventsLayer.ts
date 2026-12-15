@@ -1,23 +1,23 @@
 /**
  * The session event layer over its root's SQLite database. Each job commits
- * one transaction, then publishes the rows it wrote, from memory, to the
- * session's subscribers in commit order. Listing and aggregate reads are
- * finite; a tail reads what it starts behind from the store and follows the
- * publisher's batches after.
+ * one transaction, then keeps the rows it wrote, in commit order, for the
+ * session's readers. Listing and aggregate reads are finite; a tail reads
+ * from the store what the publisher no longer keeps. What a reader is
+ * handed beside the rows is held here too, written in the same turns: the
+ * text its runs stream between those rows (`liveText.ts`) and what this
+ * process knows of them. One signal says any of it changed.
  */
 // Third-party imports
 import {
   Array as Arr,
   Cause,
   Effect,
-  Exit,
   FiberSet,
+  Latch,
   Layer,
-  PubSub,
   Scheduler,
   Stream,
   SubscriptionRef,
-  type Take,
 } from 'effect';
 import * as Reactivity from 'effect/reactivity/Reactivity';
 
@@ -27,6 +27,7 @@ import { writeLogLine } from '@logger/logSink';
 import {
   type CommitOrdinal,
   type DisplayRow,
+  type LocalSnapshot,
   type SessionRow,
 } from '@shared/schemas';
 import {
@@ -35,10 +36,15 @@ import {
   type DatabaseWriteFailed,
 } from '@shared/session/database';
 import {
+  emptyLiveText,
+  withStreamEvent,
+  withoutClosedText,
+} from '@shared/session/liveText';
+import {
   InPublisherJob,
   SessionEvents,
   type Append,
-  type CommittedBatch,
+  type CommittedRows,
   type SessionEventsShape,
 } from '@shared/session/sessionEvents';
 
@@ -51,11 +57,12 @@ const CHANNEL = 'sessionEvents';
  *  together, so they finish under one deadline for the process, not one each. */
 export const SESSION_CLOSE_DEADLINE_MS = 5_000;
 
-/** The batches the publisher keeps for a subscriber that is behind. The
- *  publisher runs inside a transaction's turn and cannot wait for a reader,
- *  so past this the oldest batch is dropped; the reader sees the gap in the
- *  next batch's `from` and reads the commits between from the store. */
-const KEPT_BATCHES = 1024;
+/** The jobs whose rows the publisher keeps for its readers, newest last.
+ *  Few, since they stay in memory while the session is open: a reader
+ *  wakes within a few commits of each, and one further behind (it starts
+ *  from an older position, or a long stretch of jobs ran before it did)
+ *  reads the older commits from the store. */
+const KEPT_COMMITS = 64;
 
 /** A job that opened another would publish the inner one's rows before its
  *  own transaction committed. */
@@ -83,38 +90,84 @@ export const sessionEventsLayer = Layer.effect(
   SessionEvents,
   Effect.gen(function* () {
     const log = yield* Database;
-    const committed =
-      yield* PubSub.sliding<Take.Take<CommittedBatch>>(KEPT_BATCHES);
     let head = yield* log.currentCommit;
     let closed = false;
-    // A waiting run needs a reason to check its own rows. Giving every
-    // waiter the full display stream costs one delivery per run per job.
+    // What the newest jobs wrote, one entry per job, each following the one
+    // before with no commit between.
+    let kept: readonly CommittedRows[] = [];
+    // What a reader is handed beside the rows.
+    let liveText = emptyLiveText();
+    let local: LocalSnapshot = { runsHere: [], requests: [] };
+    // One signal per reader. A reader can be arbitrarily far behind without
+    // retaining any rows or delaying another reader of the same changes.
     const changes = yield* Reactivity.make;
-    const close = Effect.sync(() => {
-      closed = true;
-      changes.invalidateUnsafe(['close']);
-    });
-    /** What a committed job wrote, published in commit order:
-     *  `head` moves first, so a reader that subscribes between the two
-     *  steps reads the batch from the store and drops its copy. */
+    const changed: SessionEventsShape['changed'] = (interest) =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          const keys =
+            interest === 'commits'
+              ? ['commits']
+              : 'transcripts' in interest
+                ? [
+                    'commits',
+                    'local',
+                    ...Array.from(interest.transcripts, (id) => `text/${id}`),
+                  ]
+                : [`${interest.kind}/${interest.runId}`];
+          const ready = Latch.makeUnsafe(true);
+          yield* Effect.acquireRelease(
+            Effect.sync(() =>
+              changes.registerUnsafe([...keys, 'close'], () =>
+                Latch.openUnsafe(ready),
+              ),
+            ),
+            (remove) => Effect.sync(remove),
+          );
+          // Take the signal before reading the head, so a change between
+          // this read and the next wait will already have opened the latch.
+          return Stream.fromEffectRepeat(
+            Effect.map(ready.await, () => {
+              Latch.closeUnsafe(ready);
+              return head;
+            }),
+          ).pipe(Stream.takeUntil(() => closed));
+        }),
+      );
+    /** What a committed job wrote, kept in commit order. The live text
+     *  those rows are done with goes in the same turn, so no reader is
+     *  handed one without the other. */
     const publish = (rows: readonly SessionRow[]) =>
-      Effect.suspend(() => {
+      Effect.sync(() => {
         const last = rows.at(-1);
-        if (last === undefined) return Effect.void;
-        const from = head;
+        if (last === undefined) return;
+        const display = log.displayRows(rows);
+        kept = [
+          ...kept.slice(1 - KEPT_COMMITS),
+          { rows: display, from: head, through: last.commit },
+        ];
         head = last.commit;
-        const keys: string[] = [];
+        liveText = withoutClosedText(liveText, display);
+        const keys = ['commits'];
         for (const row of rows) {
           if (row.type === 'followup.queued')
             keys.push(`input/${row.aggregateId}`);
           else if (boundsLifecycle(row))
             keys.push(`lifecycle/${row.aggregateId}`);
         }
-        if (keys.length > 0) changes.invalidateUnsafe(keys);
-        return PubSub.publish(committed, [
-          { rows: log.displayRows(rows), from, through: last.commit },
-        ]);
+        changes.invalidateUnsafe(keys);
       });
+    const since: SessionEventsShape['since'] = (cursor) => {
+      const held = kept.filter(({ through }) => through > cursor);
+      const from = Math.max(cursor, held.at(0)?.from ?? head);
+      return {
+        // Only the oldest kept job can start below the position asked.
+        rows: held.flatMap(({ rows }, index) =>
+          index === 0 ? rows.filter((row) => row.commit > from) : rows,
+        ),
+        from,
+        through: Math.max(cursor, head),
+      };
+    };
     /** One job: its transaction, then the publication of what it wrote, in
      *  one turn. A rolled-back job publishes nothing, and a commit is never
      *  left unpublished by an interrupt. */
@@ -156,10 +209,13 @@ export const sessionEventsLayer = Layer.effect(
         if (yield* InPublisherJob) return yield* reentered;
         return yield* work;
       }).pipe(Effect.provideService(Scheduler.PreventSchedulerYield, true));
-    // The tails end with the session events.
-    yield* Effect.addFinalizer(() =>
-      Effect.andThen(close, PubSub.end(committed, Exit.void)),
-    );
+    // The tails end with the session events, each after one more step.
+    const close = Effect.sync(() => {
+      if (closed) return;
+      closed = true;
+      changes.invalidateUnsafe(['close']);
+    });
+    yield* Effect.addFinalizer(() => close);
     // How the synchronous door runs a job: the fiber starts in the call and,
     // awaiting nothing, has finished when the call returns.
     const run = yield* FiberSet.makeRuntime<never>();
@@ -213,63 +269,44 @@ export const sessionEventsLayer = Layer.effect(
         );
     };
     const batches: SessionEventsShape['batches'] = (fromCommit) =>
-      Stream.unwrap(
-        Effect.map(PubSub.subscribe(committed), (subscription) => {
-          // Read after subscribing: every batch past it reaches the
-          // subscription, or shows as a gap.
-          const published = head;
-          return Stream.concat(
-            fromCommit < published
-              ? readThrough(log.readDisplay, fromCommit, published)
-              : Stream.empty,
-            Stream.flattenTake(Stream.fromSubscription(subscription)).pipe(
-              Stream.mapAccum(
-                () => Math.max(fromCommit, published),
-                (at, batch) => {
-                  if (batch.through <= at) return [at, []];
-                  // A requested starting position can fall inside a batch.
-                  const rows =
-                    batch.from < at
-                      ? batch.rows.filter((row) => row.commit > at)
-                      : batch.rows;
-                  const live = Stream.succeed({ rows, through: batch.through });
-                  if (batch.from <= at) return [batch.through, [live]];
-                  const missed = readThrough(
-                    log.readDisplay,
-                    at,
-                    batch.from,
-                  ).pipe(
-                    Stream.onStart(
-                      Effect.logWarning(
-                        `A reader of the session's events fell more than ${KEPT_BATCHES} batches behind; reading commits ${at + 1} to ${batch.from} from the store.`,
-                      ).pipe(withLogChannel(CHANNEL)),
-                    ),
-                  );
-                  return [batch.through, [missed, live]];
-                },
-              ),
-              Stream.flatten,
-            ),
-          );
-        }),
+      changed('commits').pipe(
+        Stream.mapAccum(
+          () => fromCommit,
+          (at) => {
+            const { rows, from, through } = since(at);
+            if (through === at) return [at, []];
+            const live = Stream.succeed({ rows, through });
+            return [
+              through,
+              from > at
+                ? [readThrough(log.readDisplay, at, from), live]
+                : [live],
+            ];
+          },
+        ),
+        Stream.flatten,
       );
     return {
       transact,
       detach,
+      streamText: (runId, event) => {
+        const next = withStreamEvent(liveText, runId, event);
+        if (next === liveText) return;
+        liveText = next;
+        changes.invalidateUnsafe([`text/${runId}`]);
+      },
+      liveText: () => liveText,
+      local: () => local,
+      setLocal: (part) => {
+        local = { ...local, ...part };
+        changes.invalidateUnsafe(['local']);
+      },
+      changed,
       removeRun,
       close,
       closed: () => closed,
       head: () => head,
-      // Reactivity subscribes before the first read, so a commit racing
-      // the subscription is visible on the first or the next level.
-      runChanges: (runId, kind) =>
-        changes
-          .stream(
-            [`${kind}/${runId}`, 'close'],
-            Effect.sync(() => head),
-          )
-          .pipe(Stream.takeWhile(() => !closed)),
-      subscribe: PubSub.subscribe(committed),
+      since,
       batches,
       all: (fromCommit, drained) =>
         batches(fromCommit).pipe(

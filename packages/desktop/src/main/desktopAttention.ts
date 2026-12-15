@@ -7,6 +7,7 @@
 import { app, Notification, type BrowserWindow } from 'electron';
 import {
   Effect,
+  FiberMap,
   Option,
   Number as Num,
   Queue,
@@ -22,7 +23,7 @@ import type {
   DesktopProjectRegistry,
 } from './desktopProjects.js';
 import { DESKTOP_HEADLESS } from './desktopPresentation.js';
-import type { SessionView, RunId } from '@texra-ai/worldline/schemas';
+import type { RunId } from '@texra-ai/worldline/schemas';
 
 /** The host's attention surfaces. */
 interface DesktopAttentionPort {
@@ -44,18 +45,17 @@ interface DesktopAttentionPort {
   readonly focused: Stream.Stream<void>;
 }
 
-// Each project's one live notification, held so its click can still be
-// delivered (one the collector reclaims cannot deliver it). A newer one for
-// the project replaces it, and looking at the project dismisses it: the OS
-// does not promise a `close`, so at most one per open project is ever held.
-const liveNotifications = new Map<string, Notification>();
-
 /** The port over Electron: the app icon's badge and the OS notification
  *  centre, clicks leading back through `reveal`. */
 export function electronAttentionPort(options: {
   window(): BrowserWindow | null;
   reveal(key: string, runId: RunId): void;
 }): DesktopAttentionPort {
+  // Each project's one live notification, held so its click can still be
+  // delivered (one the collector reclaims cannot deliver it). A newer one for
+  // the project replaces it, and looking at the project dismisses it: the OS
+  // does not promise a `close`, so at most one per open project is ever held.
+  const liveNotifications = new Map<string, Notification>();
   return {
     windowFocused: () => {
       const window = options.window();
@@ -108,102 +108,101 @@ export const followDesktopAttention = Effect.fnUntraced(function* (
   projects: DesktopProjectRegistry,
   port: DesktopAttentionPort,
 ) {
-  // One count per open project. Its session can still publish while it
-  // drains after a close, so each opening gets its own entry.
-  const pending = new Map<DesktopProject, number>();
-  const refreshBadge = () => port.setBadgeCount(Num.sumAll(pending.values()));
-  const observe = (
-    project: DesktopProject,
-    view: SessionView,
-    previous: SessionView | undefined,
-  ) =>
-    Effect.sync(() => {
-      const count = pending.get(project);
-      if (count === undefined) return;
-      const seen =
-        SubscriptionRef.getUnsafe(projects.state).activeKey === project.key &&
-        port.windowFocused();
-      const { requests, arrived, finished } = attentionOf(
-        view,
-        seen ? undefined : previous,
-      );
-      if (count !== requests.length) {
-        pending.set(project, requests.length);
-        refreshBadge();
-      }
-      if (arrived.length === 0 && finished.length === 0) return;
-      // One notification per update, replacing the project's last: its
-      // lines are every run this update asks about, its click the first.
-      const notices: { readonly runId: RunId; readonly line: string }[] = [];
-      for (const { runId } of arrived) {
-        const run = view.runs.get(runId);
-        if (run === undefined || notices.some((n) => n.runId === runId))
-          continue;
-        notices.push({
-          runId,
-          line: runAttentionLine(run, 'waitingOnUser'),
-        });
-      }
-      // A child's ending is its parent's news.
-      for (const run of finished) {
-        if (run.parentId !== null) continue;
-        notices.push({
-          runId: run.id,
-          line: runAttentionLine(run, runStatus(run).key),
-        });
-      }
-      const first = notices[0];
-      if (first !== undefined) {
-        port.notify({
-          title: project.display.name,
-          body: notices.map((notice) => notice.line).join('\n'),
-          key: project.key,
-          runId: first.runId,
-        });
-      }
-    });
-  const dismissActive = Effect.sync(() => {
-    port.dismiss(SubscriptionRef.getUnsafe(projects.state).activeKey);
-  });
-  const follow = SubscriptionRef.changes(projects.state).pipe(
-    // Selecting a project only dismisses its notification. The registry
-    // replaces the project list on open and close.
-    Stream.tap(() => (port.windowFocused() ? dismissActive : Effect.void)),
+  const shown = () => SubscriptionRef.getUnsafe(projects.state).activeKey;
+  // The projects with a view to follow. The registry replaces its list on
+  // open and close.
+  const openProjects = SubscriptionRef.changes(projects.state).pipe(
     Stream.changesWith((a, b) => a.projects === b.projects),
-    Stream.mapEffect(({ projects: open }) =>
-      Effect.sync(() => {
-        const added = new Set([projects.fallback(), ...open]);
-        let removed = 0;
-        for (const [project, count] of pending) {
-          if (added.delete(project)) continue;
-          pending.delete(project);
-          port.dismiss(project.key);
-          removed += count;
-        }
-        if (removed > 0) refreshBadge();
-        for (const project of added) pending.set(project, 0);
-        return added;
-      }),
-    ),
-    Stream.flattenIterable,
-    // Each view ends with its project, independently of other projects.
-    Stream.mapEffect(
-      (project) =>
-        project.session.view.changes.pipe(
-          Stream.zipWithPrevious,
-          Stream.runForEach(([previous, view]) =>
-            observe(project, view, Option.getOrUndefined(previous)),
+    Stream.map((state) => [projects.fallback(), ...state.projects]),
+  );
+  // The badge is the requests the open projects' views hold now.
+  const badge = openProjects.pipe(
+    Stream.switchMap((open) =>
+      Stream.zipLatestAll(
+        ...open.map((project) =>
+          project.session.view.changes.pipe(
+            Stream.map((view) => attentionOf(view).requests.length),
+            Stream.changes,
           ),
         ),
-      { concurrency: 'unbounded', unordered: true },
+      ),
     ),
-    Stream.runDrain,
+    Stream.map((counts) => Num.sumAll(counts)),
+    Stream.changes,
+    Stream.runForEach((count) => Effect.sync(() => port.setBadgeCount(count))),
   );
+  /** One notification per view that brings news the user cannot see,
+   *  replacing the project's last: its lines are every run that view asks
+   *  about, its click the first. */
+  const announce = (project: DesktopProject) =>
+    project.session.view.changes.pipe(
+      Stream.zipWithPrevious,
+      Stream.runForEach(([previous, view]) =>
+        Effect.sync(() => {
+          const seen = shown() === project.key && port.windowFocused();
+          const { arrived, finished } = attentionOf(
+            view,
+            seen ? undefined : Option.getOrUndefined(previous),
+          );
+          const notices: { readonly runId: RunId; readonly line: string }[] =
+            [];
+          for (const { runId } of arrived) {
+            const run = view.runs.get(runId);
+            if (run === undefined || notices.some((n) => n.runId === runId))
+              continue;
+            notices.push({
+              runId,
+              line: runAttentionLine(run, 'waitingOnUser'),
+            });
+          }
+          // A child's ending is its parent's news.
+          for (const run of finished) {
+            if (run.parentId !== null) continue;
+            notices.push({
+              runId: run.id,
+              line: runAttentionLine(run, runStatus(run).key),
+            });
+          }
+          const first = notices[0];
+          if (first !== undefined) {
+            port.notify({
+              title: project.display.name,
+              body: notices.map((notice) => notice.line).join('\n'),
+              key: project.key,
+              runId: first.runId,
+            });
+          }
+        }),
+      ),
+    );
+  // One announcer per open project, from its opening to its close: a closed
+  // project's session can still publish while it drains, to nobody.
+  const announcers = yield* FiberMap.make<DesktopProject, void, never>();
+  const follow = Stream.runForEach(openProjects, (open) =>
+    Effect.gen(function* () {
+      for (const [project] of Array.from(announcers)) {
+        if (open.includes(project)) continue;
+        yield* FiberMap.remove(announcers, project);
+        port.dismiss(project.key);
+      }
+      for (const project of open)
+        yield* FiberMap.run(announcers, project, announce(project), {
+          onlyIfMissing: true,
+        });
+    }),
+  );
+  const dismissShown = Effect.sync(() => port.dismiss(shown()));
   yield* Effect.all(
-    [follow, Stream.runForEach(port.focused, () => dismissActive)],
-    {
-      concurrency: 'unbounded',
-      discard: true,
-    },
+    [
+      badge,
+      follow,
+      FiberMap.join(announcers),
+      // Selecting a project, or coming back to the window, is looking at it.
+      Stream.runForEach(SubscriptionRef.changes(projects.state), () =>
+        port.windowFocused() ? dismissShown : Effect.void,
+      ),
+      Stream.runForEach(port.focused, () => dismissShown),
+    ],
+    { concurrency: 'unbounded', discard: true },
   );
-});
+}, Effect.scoped);

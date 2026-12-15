@@ -1,28 +1,15 @@
 /**
  * Each run's trace sink (the session log's `publish` and `lost`): its rows
- * in the publisher's order, and the transient text of what it streams. A
- * row the store refused is the run's own to hear at its end (`lost`), never
- * another writer's; the text a committed row fills or closes is dropped as
- * the publisher publishes it (`committed`). The trace's one read side is
- * those rows and that text read back (`replayTrace`).
+ * in the publisher's order, and what it streams as the publisher's live
+ * text. A row the store refused is the run's own to hear at its end
+ * (`lost`), never another writer's. The trace's one read side is those rows
+ * and that text read back (`replayTrace`).
  */
-import {
-  Effect,
-  Fiber,
-  Scheduler,
-  Stream,
-  Struct,
-  SubscriptionRef,
-} from 'effect';
+import { Effect, Fiber, Stream, Struct } from 'effect';
 
 import { runEventDraft } from '@agent/trace/TraceEmitter';
 import { writeLogLine } from '@logger/logSink';
-import type {
-  AgentEvent,
-  StreamChunkEvent,
-  StreamEndEvent,
-  StreamStartEvent,
-} from '@shared/session/agentEvent';
+import type { AgentEvent } from '@shared/session/agentEvent';
 import {
   TOOL_CALL_STATUS,
   responseParts,
@@ -30,47 +17,22 @@ import {
   type RunId,
   type CommitOrdinal,
   type DisplayRow,
-  type SessionRow,
   type SessionViewInput,
   type TextChunk,
   TRACE_ROW_TYPES,
 } from '@shared/schemas';
 import { boundsLifecycle } from '@shared/session/runFacts';
-import { closesRunWindow } from '@shared/session/runRowReads';
 import type { SessionEventsShape } from '@shared/session/sessionEvents';
 import type { SessionLogShape } from '@shared/session/sessionLog';
 import { ensureError } from '@utils/errors/errorMessage';
 
-import type { InflightText, InflightTextChunk } from './sessionInputsLayer';
-
-/** A session's trace sink, and the hand-off of each published row. */
-interface RunTraceSink extends Pick<SessionLogShape, 'publish' | 'lost'> {
-  /** Drop the transient text a committed row is done with: the streams a
-   *  response fills, a card's output at its terminal result, and every
-   *  chunk of the run at a phase change that rests or ends it, or at its
-   *  removal. */
-  readonly committed: (row: SessionRow) => Effect.Effect<void>;
-}
-
-/** What a trace sink is built over. */
-interface RunTraceInit {
-  /** The root, named in what the sink logs. */
-  readonly storage: string;
-  /** The session's publisher: past its close, a row writes nothing. */
-  readonly events: Pick<SessionEventsShape, 'detach' | 'closed'>;
-  /** The transient text the session's view folds beside its rows. */
-  readonly text: SubscriptionRef.SubscriptionRef<InflightText>;
-  /** Run one update of the transient text now, from synchronous code. */
-  readonly run: (update: Effect.Effect<void>) => unknown;
-}
-
-/** Build a session's {@link RunTraceSink}. */
-export function makeRunTrace({
-  storage,
-  events,
-  text,
-  run,
-}: RunTraceInit): RunTraceSink {
+/** Build a session's trace sink over its publisher: past the publisher's
+ *  close, an event writes nothing. `storage` names the root in what the
+ *  sink logs. */
+export function makeRunTrace(
+  storage: string,
+  events: Pick<SessionEventsShape, 'detach' | 'streamText' | 'closed'>,
+): Pick<SessionLogShape, 'publish' | 'lost'> {
   /** Each run's first refused row, until its end takes it. */
   const lost = new Map<RunId, Error>();
   const keep = (runId: RunId, failure: unknown) => {
@@ -90,57 +52,6 @@ export function makeRunTrace({
     }
     return true;
   };
-  /** One update of the transient text as one uninterrupted turn: the ref's
-   *  permit is never held while another update asks for it, so an update
-   *  run from the synchronous door has landed when the call returns. */
-  const updateText = (update: (held: InflightText) => InflightText) =>
-    Effect.provideService(
-      SubscriptionRef.update(text, update),
-      Scheduler.PreventSchedulerYield,
-      true,
-    );
-  /** Move one row's text to what `next` makes of its tail; nothing when it
-   *  makes nothing. */
-  const moveText = (
-    runId: RunId,
-    id: string,
-    next: (tail: InflightTextChunk | undefined) => InflightTextChunk | null,
-  ) =>
-    updateText((held) => {
-      const rows = held.get(runId);
-      const moved = next(rows?.get(id));
-      if (moved === null) return held;
-      return new Map(held).set(runId, new Map(rows).set(id, moved));
-    });
-  /** A stream's event as its text: a start begins a new chain, a chunk
-   *  extends it, and an end marks it ended, which its readers close on. */
-  const streamText = (
-    runId: RunId,
-    event: StreamStartEvent | StreamChunkEvent | StreamEndEvent,
-  ) => {
-    switch (event.type) {
-      case 'stream.start':
-        return moveText(runId, event.id, () => ({
-          previous: undefined,
-          text: '',
-          length: 0,
-          kind: event.kind,
-        }));
-      case 'stream.chunk':
-        return moveText(runId, event.id, (tail) => ({
-          previous: tail,
-          text: event.text,
-          length: (tail?.length ?? 0) + event.text.length,
-          ...(tail?.kind === undefined ? {} : { kind: tail.kind }),
-        }));
-      case 'stream.end':
-        return moveText(runId, event.id, (tail) =>
-          tail === undefined
-            ? null
-            : { ...tail, previous: tail, text: '', ended: true },
-        );
-    }
-  };
   return {
     publish: (runId, event) => {
       if (refusedAfterClose()) return;
@@ -148,7 +59,7 @@ export function makeRunTrace({
         case 'stream.start':
         case 'stream.chunk':
         case 'stream.end':
-          run(streamText(runId, event));
+          events.streamText(runId, event);
           return;
       }
       // The first lost row's error is kept.
@@ -174,36 +85,6 @@ export function makeRunTrace({
               message: `Rows this run published were not written: ${failure.message}`,
             };
       }),
-    committed: (row) => {
-      // The rows whose text is done with (null: every row of the run), or
-      // nothing to drop.
-      let closes: readonly string[] | null | undefined;
-      if (row.type === 'response')
-        closes = responseParts(row).map(([kind]) =>
-          responseStreamId(row.responseId, kind),
-        );
-      else if (
-        row.type === 'tool.end' &&
-        row.status !== TOOL_CALL_STATUS.IN_PROGRESS
-      )
-        closes = [row.logId];
-      else if (row.type === 'run.removed' || closesRunWindow(row))
-        closes = null;
-      const dropping = closes;
-      if (dropping === undefined) return Effect.void;
-      return updateText((held) => {
-        const rows = held.get(row.aggregateId);
-        if (rows === undefined) return held;
-        const remaining = new Map(rows);
-        if (dropping === null) remaining.clear();
-        else for (const id of dropping) remaining.delete(id);
-        if (remaining.size === rows.size) return held;
-        const next = new Map(held);
-        if (remaining.size === 0) next.delete(row.aggregateId);
-        else next.set(row.aggregateId, remaining);
-        return next;
-      });
-    },
   };
 }
 

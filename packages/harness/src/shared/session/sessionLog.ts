@@ -5,14 +5,8 @@
  * (`runHistory.ts`).
  */
 
-import type {
-  RunId,
-  CommitOrdinal,
-  DisplayRow,
-  RunEnd,
-  SessionRow,
-} from '@shared/schemas';
-import type { Effect, Stream, SubscriptionRef } from 'effect';
+import type { RunId, CommitOrdinal, RunEnd, SessionRow } from '@shared/schemas';
+import type { Effect, Stream } from 'effect';
 import type { AgentEvent } from './agentEvent';
 import type {
   Database,
@@ -39,7 +33,7 @@ export type LogWriteError = DatabaseAggregateClosed | DatabaseWriteFailed;
  * too, through the session's run history); trace rows go through
  * {@link publish}.
  */
-export interface SessionLogShape {
+export interface SessionLogShape extends Pick<SessionEventsShape, 'changed'> {
   /** One transaction on the session's publisher, returned once the view
    *  applied it: a batch of rows, or a job that reads
    *  committed rows and appends what depends on them with no other write
@@ -53,8 +47,9 @@ export interface SessionLogShape {
     job: (append: Append) => Effect.Effect<A, E>,
   ): Effect.Effect<A, E | LogWriteError>;
   /** Publish one trace event (display rows only: no {@link AgentEvent} is
-   *  part of the run's state) as its row, a stream's as transient text; its
-   *  order is this call, a rejection the run's own ({@link lost}). */
+   *  part of the run's state) as its row, a stream's as the publisher's
+   *  live text; its order is this call, a rejection the run's own
+   *  ({@link lost}). */
   publish(runId: RunId, event: AgentEvent): void;
   /** The first row of `runId` the store refused, taken, as its `run.end`
    *  error. */
@@ -112,14 +107,8 @@ export interface SessionLogShape {
   readonly display: Database['Service']['readDisplayAggregate'];
   /** The events of the requested transcript ranges, with their boundaries. */
   readonly transcripts: Database['Service']['readTranscripts'];
-  /** The head on subscribe and on changes to this run's input or lifecycle. */
-  readonly runChanges: SessionEventsShape['runChanges'];
-  /** Every display row above `fromCommit` in commit order, then the live
-   *  tail. `drained` receives the commit each forward read covered. */
-  tail(
-    fromCommit: CommitOrdinal,
-    drained?: SubscriptionRef.SubscriptionRef<CommitOrdinal>,
-  ): Stream.Stream<DisplayRow, DatabaseReadFailed>;
+  /** Every display row above the requested commit, then the live tail. */
+  readonly tail: SessionEventsShape['all'];
   /** Set when opening the store moved a damaged file aside; the host that
    *  opened the session presents it once. */
   readonly movedAside: SessionStoreMovedAside | null;

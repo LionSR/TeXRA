@@ -99,7 +99,7 @@ const newChatState = (meta: SessionMeta): ChatState => ({
   rootLaunch: undefined,
   localNotices: [],
   forms: { active: undefined, queued: [] },
-  approvals: { staged: new Map(), decided: new Set(), promoted: undefined },
+  approvals: { decided: new Set(), promoted: undefined },
 });
 
 const chat = signal<ChatState>(newChatState(EMPTY_SESSION_META));
