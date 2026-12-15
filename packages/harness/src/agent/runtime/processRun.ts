@@ -273,7 +273,9 @@ export const launchProcessChild = Effect.fn('launchProcessChild')(function* (
  *  registration records beside its identity, or resumed for the messages
  *  queued on it, on the thread its last report names. */
 export type ExternalEntry = {
-  /** The agent's registered name (`run.start.identity.tool`). */
+  /** The agent: the name a plugin registers it under for a fresh run,
+   *  and for a resumed one what its start recorded
+   *  (`run.start.identity.tool`), `<plugin id>:<name>`. */
   readonly agent: string;
   readonly config: AgentConfig;
 } & (
@@ -320,14 +322,23 @@ export const externalAgentRun = <E extends Error>(
     const pinned = yield* (yield* ProjectTools).pin(
       readDisabledTools(roots.globalState),
     );
+    // A conversation stays with the plugin that started it: its start
+    // records the plugin beside the name, and only that plugin resumes it.
+    const cut = entry.kind === 'resume' ? agent.lastIndexOf(':') : -1;
+    const name = agent.slice(cut + 1);
     const owner = pinned.plugins.find(
-      ({ externalAgents }) =>
-        externalAgents !== undefined && Object.hasOwn(externalAgents, agent),
+      ({ id, externalAgents }) =>
+        (cut < 0 || id === agent.slice(0, cut)) &&
+        externalAgents !== undefined &&
+        Object.hasOwn(externalAgents, name),
     );
-    const registered = owner?.externalAgents?.[agent];
+    const registered = owner?.externalAgents?.[name];
     if (owner === undefined || registered === undefined)
       return yield* new LaunchRefused({
-        message: `No plugin that is on runs the agent "${agent}". Turn its plugin on in the settings.`,
+        message:
+          cut < 0
+            ? `No plugin that is on runs the agent "${name}". Turn its plugin on in the settings.`
+            : `This task runs on the agent "${name}" of the plugin "${agent.slice(0, cut)}", which is not on. Turn it on in the settings; the task answers what is queued at its next message.`,
       });
     const services = yield* pinned.services(new Set([owner.id]));
     const workingDirectory = yield* Effect.fromResult(
@@ -339,7 +350,11 @@ export const externalAgentRun = <E extends Error>(
     if (entry.kind === 'fresh') {
       activation = yield* registerRun(runId, config, {
         ...entry.registration,
-        identity: { kind: 'agent', agent: config.label, tool: agent },
+        identity: {
+          kind: 'agent',
+          agent: config.label,
+          tool: `${owner.id}:${name}`,
+        },
         takesFollowUps: true,
       });
       prompt = config.instruction;
