@@ -7,11 +7,7 @@ import { Effect, Layer, Schema } from 'effect';
 
 import { expect } from 'vitest';
 
-import {
-  AgentConfigSchema,
-  generateRunId,
-  RunIdSchema,
-} from '@texra-ai/worldline/schemas';
+import { generateRunId, RunIdSchema } from '@texra-ai/worldline/schemas';
 import {
   callTool,
   nativeToolTestLayer,
@@ -26,6 +22,7 @@ import {
   testSessionHandle,
   TestSession,
 } from '@test/support/testKernel';
+import { outputOf } from '@test/support/toolResultFields';
 import { ExecutionsTool } from '@tools/ExecutionsTool';
 
 const tempDirs = useTempDirs();
@@ -53,25 +50,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
   'ExecutionsTool',
   (it) => {
     it.layer(perTest, { buildPerTest: true })((it) => {
-      it.effect(
-        "rejects '..' path traversal in /executions/{id}/files/{path}",
-        () =>
-          Effect.gen(function* () {
-            // A stored run, so the path is read past the run it names.
-            yield* publishTestRunStart(
-              yield* testSessionHandle,
-              Schema.decodeSync(RunIdSchema)('abc123def456'),
-            );
-            const error = yield* Effect.flip(
-              callTool(ExecutionsTool, {
-                path: '/executions/abc123def456/files/../../../../../../etc/passwd',
-              }),
-            );
-
-            expect(error.message).toContain("must not contain '..'");
-          }).pipe(Effect.provide(toolTestCall)),
-      );
-
       it.effect('rejects a wait on a run id no run answers to', () =>
         Effect.gen(function* () {
           const error = yield* Effect.flip(
@@ -87,40 +65,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         }).pipe(Effect.provide(toolTestCall)),
       );
 
-      it.effect('refuses unrecorded workspace file reads', () =>
-        Effect.gen(function* () {
-          const session = yield* testSessionHandle;
-          yield* withTempDirEffect('texra-exec-files-', (workspace) =>
-            Effect.gen(function* () {
-              yield* Effect.promise(() =>
-                writeFile(path.join(workspace, 'secret.md'), 'secret'),
-              );
-              // A stored run in this workspace whose settled calls edited
-              // only `review.md`.
-              const runId = Schema.decodeSync(RunIdSchema)('abc123');
-              yield* publishTestRunStart(session, runId);
-              yield* seedRunRecord(
-                session,
-                runId,
-                Schema.decodeUnknownSync(AgentConfigSchema)({
-                  label: 'chat',
-                  model: 'deepseek/deepseek-v4-flash',
-                  workingDirectory: workspace,
-                }),
-              );
-              yield* seedEditedFiles(session, runId, ['review.md']);
-
-              const error = yield* callTool(ExecutionsTool, {
-                path: '/executions/abc123/workspace-files/secret.md',
-              }).pipe(Effect.flip, Effect.provide(toolTestCall));
-
-              expect(error.message).toContain('Workspace file not found');
-            }),
-          );
-        }),
-      );
-
-      it.effect("lists a program run's recorded workspace files", () =>
+      it.effect("lists a program run's edited files in its summary", () =>
         Effect.gen(function* () {
           const session = yield* testSessionHandle;
           yield* withTempDirEffect('texra-exec-files-', (workspace) =>
@@ -140,11 +85,12 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               yield* seedEditedFiles(session, runId, ['review.md']);
 
               const result = yield* callTool(ExecutionsTool, {
-                path: '/executions/def456/workspace-files',
+                path: '/executions/def456',
               }).pipe(Effect.provide(toolTestCall));
 
-              expect(result.status).toBe('executed');
-              expect(JSON.stringify(result)).toContain('review.md');
+              expect(outputOf(result)).toContain(
+                `Edited files:\n  ${path.resolve(workspace, 'review.md')}`,
+              );
             }),
           );
         }),
