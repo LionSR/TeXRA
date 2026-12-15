@@ -78,17 +78,12 @@ import {
   loadRuntimeSkillCatalog,
   type SkillCatalogEntry,
 } from '@skills/runtimeSkills';
-import { toolDeclaration } from '@tools/catalogEntries';
 import { readDisabledTools } from '@shared/state/disabledTools';
 import type { SessionTools } from '@tools/sessionTools';
 import { ToolRegistry } from '@tools/toolTable';
 import { sha256 } from '@utils/core/idHash';
 
-import {
-  heldToRecord,
-  resolveStepTools,
-  type ResolvedTools,
-} from '../agentToolResolution';
+import { resolveStepTools, type StepTool } from '../agentToolResolution';
 import { hostCapabilitiesOf, liveToolGates } from '../requests';
 import { contextBlobs, systemTextAt, stored } from '../run/recordedRequest';
 import { appendRow } from './rows';
@@ -113,7 +108,12 @@ export class ProjectTools extends Context.Service<ProjectTools, SessionTools>()(
 ) {}
 
 /** The tools one step offers. */
-export interface StepTools extends ResolvedTools {
+export interface StepTools {
+  /** The step's one table for dispatch, in offer order. */
+  readonly registry: ReadonlyMap<string, StepTool>;
+  /** What the run records and what the provider receives. */
+  readonly offered: readonly OfferedTool[];
+  readonly sent: readonly StepTool['declaration'][];
   /** The pinned plugins' process and session services. */
   readonly services: PluginContext;
   /** The command hooks of the installed plugins it accepted, by plugin id:
@@ -163,58 +163,6 @@ const equalNames = Equivalence.Array(Equivalence.String);
 const RecordedDescription = Schema.Struct({ description: Schema.String });
 
 /**
- * The offered tools with each that renders its description from the run's
- * declared tools, the modules its scripts may import and the programs they
- * may start (`ITool.describe`, the `script` tool's declarations) described:
- * at the step that freezes the
- * system text, from the tools the run declares (an MCP server's and the
- * injected ones are left to discovery); at any later step, as the run's last
- * offered set recorded it, so the text holds until a compaction opens the
- * freeze again.
- */
-function describedAtFreeze<T extends ResolvedTools>(
-  tools: T,
-  state: RunState,
-  declaration: AgentRunShape['toolInputs']['tools'],
-  modules: readonly string[],
-  programs: Parameters<NonNullable<ITool['describe']>>[2],
-): T {
-  if (!tools.registry.has(SCRIPT_TOOL_NAME)) return tools;
-  const names = new Set(
-    declaration.filter((name) => mcpServerOfToolName(name) === undefined),
-  );
-  const declared = tools.definitions
-    .filter(({ name }) => names.has(name) && name !== SCRIPT_TOOL_NAME)
-    .map((definition) => ({
-      definition,
-      scriptGlobal: tools.registry.get(definition.name)?.scriptGlobal,
-      lane: tools.registry.get(definition.name)?.lane,
-    }));
-  const offered = tools.definitions.map(({ name }) => name);
-  const recorded = state.offeredContext === null ? null : state.offeredTools;
-  const shown = new Map<string, OfferedTool['shown']>();
-  const definitions = tools.definitions.map((definition) => {
-    const describe = tools.registry.get(definition.name)?.describe;
-    if (describe === undefined) return definition;
-    const previous = recorded?.find((tool) => tool.name === definition.name);
-    const description = previous
-      ? stored(state, previous.shown, RecordedDescription).description
-      : describe(declared, modules, programs, offered);
-    const described = { ...definition, description };
-    shown.set(definition.name, sha256(toolDeclaration(described)));
-    return described;
-  });
-  return {
-    ...tools,
-    definitions,
-    offered: tools.offered.map((tool) => ({
-      ...tool,
-      shown: shown.get(tool.name) ?? tool.shown,
-    })),
-  };
-}
-
-/**
  * Open the run's next step: read the switches and pin the tools they give
  * in the session's catalog (`SessionTools.pin`), release the previous
  * step's pin, and resolve what it offers.
@@ -249,19 +197,24 @@ const openStep = Effect.fn('Step.open')(function* (
     const pinned = yield* (yield* ProjectTools).pin(off, run.toolInputs.held);
     const gates = yield* liveToolGates(run);
     // The step resolves against the table it read, as its calls do.
-    const resolved = yield* resolveStepTools(pinned.entries, {
-      ...run.toolInputs,
-      ...gates,
-      hostCapabilities: yield* hostCapabilitiesOf(pinned, scope),
-      // A program a plugin ships is offered the tools that ask for
-      // approval, where no prompt can show too: its delegations stand
-      // approved by its launch, and any other call is still decided by the
-      // approval policy when made. One the agent wrote for itself is
-      // offered what the agent would be.
-      ...(grants.startsApproved && {
-        approvalPromptsUnavailable: false,
-      }),
-    }).pipe(Effect.provideService(ToolRegistry, pinned.table));
+    const resolved = yield* resolveStepTools(
+      pinned.entries,
+      {
+        ...run.toolInputs,
+        ...gates,
+        hostCapabilities: yield* hostCapabilitiesOf(pinned, scope),
+        // A program a plugin ships is offered the tools that ask for
+        // approval, where no prompt can show too: its delegations stand
+        // approved by its launch, and any other call is still decided by the
+        // approval policy when made. One the agent wrote for itself is
+        // offered what the agent would be.
+        ...(grants.startsApproved && {
+          approvalPromptsUnavailable: false,
+        }),
+      },
+      recorded,
+    ).pipe(Effect.provideService(ToolRegistry, pinned.table));
+    const { registry } = resolved;
     // The programs the project's agent wrote for itself, as their files
     // read now: a file written during one step is a program at the next.
     // All of them load; the description names the first by name. The run
@@ -270,17 +223,12 @@ const openStep = Effect.fn('Step.open')(function* (
     // never gets. It can still start one, as a run of its own. A step that
     // offers neither `script` nor `program` can import or start none, so it
     // reads none and does not wait on the directory listing.
-    const runsPrograms =
-      resolved.registry.has(SCRIPT_TOOL_NAME) ||
-      resolved.registry.has(PROGRAM_TOOL_NAME);
+    const scripts = registry.has(SCRIPT_TOOL_NAME);
+    const programs = registry.has(PROGRAM_TOOL_NAME);
     const own =
-      grants.startsApproved || !runsPrograms
+      grants.startsApproved || !(scripts || programs)
         ? { loaded: [], refused: [] }
         : yield* readOwnPrograms(roots.storage);
-    const unlisted = new Set(
-      own.loaded.slice(OWN_PROGRAMS_LISTED).map(({ name }) => name),
-    );
-    const held = recorded === null ? null : heldToRecord(resolved, recorded);
     // A plugin whose dependency is missing gives the step no program and no
     // prompt section, as it gives it no tool.
     const available = pinned.plugins.filter(
@@ -288,8 +236,9 @@ const openStep = Effect.fn('Step.open')(function* (
     );
     // A step held to the record loads the modules it recorded: the ones
     // its response's scripts were offered.
-    const imported =
-      held === null
+    const modules = !scripts
+      ? {}
+      : recorded === null
         ? {
             ...pinned.modules,
             ...Object.fromEntries(
@@ -299,35 +248,71 @@ const openStep = Effect.fn('Step.open')(function* (
         : Record.map(state.offeredWith.modules, (at) =>
             stored(state, at, Schema.String),
           );
-    const tools = describedAtFreeze(
-      held?.tools ?? resolved,
-      state,
-      run.toolInputs.tools,
-      Object.keys(imported).filter((specifier) => !unlisted.has(specifier)),
-      // Only a run offered `program` can start one: its plugins' programs,
-      // an installed plugin's while it loads (enabled, and trusted as it is
-      // now), and the agent's own that the description lists.
-      resolved.registry.has(PROGRAM_TOOL_NAME)
-        ? [
-            ...available.flatMap(({ programs = {} }) =>
-              Object.entries(programs).map(([name, { description }]) => ({
-                name,
-                description,
-              })),
-            ),
-            ...[...pinned.installed.values()].flatMap(
-              ({ plugin }) => plugin.programs.loaded,
-            ),
-            ...own.loaded.filter(({ name }) => !unlisted.has(name)),
-          ].map(({ name, description }) => ({ name, description }))
-        : [],
-    );
+    // Only the step freezing the system text needs the list of declared
+    // tools, visible modules and launchable programs for a description.
+    const render = (describe: NonNullable<ITool['describe']>) => {
+      const names = new Set(
+        run.toolInputs.tools.filter(
+          (name) => mcpServerOfToolName(name) === undefined,
+        ),
+      );
+      const unlisted = new Set(
+        own.loaded.slice(OWN_PROGRAMS_LISTED).map(({ name }) => name),
+      );
+      return describe(
+        [...registry.values()].flatMap(
+          ({ tool: { definition, scriptGlobal, lane } }) =>
+            names.has(definition.name) && definition.name !== SCRIPT_TOOL_NAME
+              ? [{ definition, scriptGlobal, lane }]
+              : [],
+        ),
+        Object.keys(modules).filter((specifier) => !unlisted.has(specifier)),
+        programs
+          ? [
+              ...available.flatMap(({ programs = {} }) =>
+                Object.entries(programs).map(([name, { description }]) => ({
+                  name,
+                  description,
+                })),
+              ),
+              ...[...pinned.installed.values()].flatMap(
+                ({ plugin }) => plugin.programs.loaded,
+              ),
+              ...own.loaded.filter(({ name }) => !unlisted.has(name)),
+            ].map(({ name, description }) => ({ name, description }))
+          : [],
+        [...registry.keys()],
+      );
+    };
+    const previousTools =
+      state.offeredContext === null ? null : state.offeredTools;
+    const offered: OfferedTool[] = [];
+    const sent: StepTool['declaration'][] = [];
+    for (const [name, entry] of registry) {
+      let { offer, declaration } = entry;
+      if (scripts && entry.tool.describe !== undefined) {
+        const previous = previousTools?.find((tool) => tool.name === name);
+        const description = previous
+          ? stored(state, previous.shown, RecordedDescription).description
+          : render(entry.tool.describe);
+        declaration = { ...declaration, description };
+        offer = { ...offer, shown: sha256(declaration) };
+        registry.set(name, {
+          tool: entry.tool,
+          definition: { ...entry.definition, description },
+          declaration,
+          offer,
+        });
+      }
+      offered.push(offer);
+      if (offer.sent) sent.push(declaration);
+    }
     // The plugins whose sections the step's system text renders.
     const contributing = available.filter(({ prompt }) => prompt !== undefined);
     // Only the plugins this step uses hold services: a waiting run keeps up
     // nothing it does not offer.
     const used = new Set([
-      ...tools.offered.map(({ plugin }) => plugin),
+      ...offered.map(({ plugin }) => plugin),
       ...contributing.map(({ id }) => id),
     ]);
     const services = yield* pinned.services(used);
@@ -360,11 +345,9 @@ const openStep = Effect.fn('Step.open')(function* (
           })
         : { catalog: [], named: [], issues: [] };
     const byName = new Map(catalog.named.map((entry) => [entry.name, entry]));
-    // A skill the run recorded (listed, or activated by its user) that this
-    // step does not offer, its plugin withdrawn or the skill gone, is left
-    // out and named, as a recorded tool is (`heldToRecord`).
+    // A recorded skill that disappeared is reported once, like a missing tool.
     const notOffered = new Set<string>();
-    const offered = (recordedNames: readonly string[]) =>
+    const listedSkills = (recordedNames: readonly string[]) =>
       recordedNames.flatMap((name) => {
         const entry = byName.get(name);
         if (entry === undefined) notOffered.add(name);
@@ -374,7 +357,7 @@ const openStep = Effect.fn('Step.open')(function* (
       ? []
       : recordedSkills === null
         ? catalog.catalog
-        : offered(recordedSkills);
+        : listedSkills(recordedSkills);
     // An activated skill this step cannot find is reported as the listed
     // ones are.
     for (const name of names) if (!byName.has(name)) notOffered.add(name);
@@ -386,14 +369,15 @@ const openStep = Effect.fn('Step.open')(function* (
     // tool, and neither has a step with nothing to read a note with.
     const memory =
       run.toolInputs.injectTools &&
-      MEMORY_FILE_TOOLS.some((name) => tools.registry.has(name)) &&
+      MEMORY_FILE_TOOLS.some((name) => registry.has(name)) &&
       (yield* Settings.get(roots, MEMORY_ENABLED_SETTING))
         ? yield* memorySection(memoryFolders(roots))
         : null;
-    const modules = tools.registry.has(SCRIPT_TOOL_NAME) ? imported : {};
     return {
       tools: {
-        ...tools,
+        registry,
+        offered,
+        sent,
         services,
         hooks,
         modules,
@@ -402,7 +386,6 @@ const openStep = Effect.fn('Step.open')(function* (
         ...pinned.warnings,
         ...own.refused,
         ...resolved.warnings,
-        ...(held?.notes ?? []),
         ...catalog.issues.map(
           ({ severity, message, path }) =>
             `Skill import ${severity}: ${message}${path ? ` (${path})` : ''}`,
@@ -521,7 +504,7 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
   const { tools, skills } = step;
   const roots = yield* SessionRoots;
   const delegation = yield* readDelegationTargets(tools, step.installed, roots);
-  const offered = tools.definitions.map(({ name }) => name);
+  const offered = [...tools.registry.keys()];
   const deadline = subscriptionDeadline(
     yield* ScopedRef.get(run.model),
     state.turnStartedAt,
@@ -559,8 +542,8 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
     state.input.system ?? (base === undefined ? undefined : record(base));
   if (changed) {
     include(contextDigest, () => context);
-    for (const [index, tool] of tools.offered.entries())
-      include(tool.shown, () => toolDeclaration(tools.definitions[index]));
+    for (const { offer, declaration } of tools.registry.values())
+      include(offer.shown, () => declaration);
     const systemDigest =
       state.offeredSystem ?? (system === undefined ? null : record(system));
     rows.push({

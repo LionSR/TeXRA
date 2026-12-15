@@ -11,11 +11,10 @@ import { JsonObjectSchema, type TurnRequest } from '@texra-ai/llm';
 import type { ITool } from '@tools/core/ToolTypes';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import { convertToolSchema, mapSubschemas } from '@tools/core/toolSchema';
-import type { OfferedTool, ToolDefinition } from '@shared/schemas';
+import type { ToolDefinition } from '@shared/schemas';
 import { sha256 } from '@utils/core/idHash';
 
 type ToolDefinitions = NonNullable<TurnRequest['tools']>;
-type Parameters = ToolDefinitions[number]['parameters'];
 
 /** A JSON value frozen through every level. */
 const deepFrozen = <T>(value: T): T => {
@@ -26,56 +25,13 @@ const deepFrozen = <T>(value: T): T => {
   return value;
 };
 
-/** Each input schema's wire parameters, frozen since every run shares them:
- *  a tool's schema is one value for the life of the process, and converting
- *  it is most of what building a step's request costs. */
-const parametersBySchema = new WeakMap<object, Parameters>();
-
-const parametersOf = (definition: ToolDefinition): Parameters => {
-  const convert = () =>
-    Schema.decodeUnknownSync(JsonObjectSchema)(
-      convertToolSchema(definition) ?? { type: 'object', properties: {} },
-    );
-  const { schema } = definition;
-  if (schema === undefined) return convert();
-  const known = parametersBySchema.get(schema);
-  if (known !== undefined) return known;
-  const parameters = deepFrozen(convert());
-  parametersBySchema.set(schema, parameters);
-  return parameters;
-};
-
-/** The declaration as the request sends it and the run records it. */
-export const toolDeclaration = (
-  definition: ToolDefinition,
-): ToolDefinitions[number] => ({
-  name: definition.name,
-  description: definition.description ?? '',
-  parameters: parametersOf(definition),
-});
-
-/**
- * The tool definitions a step's requests send, in wire form: the offered
- * tools whose record marks them `sent` (every tool but a script's own
- * function, or, when the step offers `script`, `script` and the run's own
- * alone). The step's record decides, so a resumed step sends what it
- * recorded, even if today's resolution would send another set.
- */
-export const sentDefinitions = (tools: {
-  readonly definitions: readonly ToolDefinition[];
-  readonly offered: readonly OfferedTool[];
-}): ToolDefinitions => {
-  const sent = new Set(
-    tools.offered.flatMap(({ name, sent }) => (sent ? [name] : [])),
-  );
-  return tools.definitions
-    .filter(({ name }) => sent.has(name))
-    .map(toolDeclaration);
-};
-
 /** One tool in the catalog, with the identity a step records. */
 export interface ToolEntry {
   readonly tool: ITool<Error, PluginToolServices>;
+  /** The provider declaration and its address, stable for this entry.
+   *  A step that supplies its own description replaces both together. */
+  readonly declaration: ToolDefinitions[number];
+  readonly shown: string;
   /** The contributing plugin's id. */
   readonly plugin: string;
   /** The plugin's revision, which rows record: `builtin` for a built-in
@@ -110,6 +66,15 @@ function withoutSchemaDescriptions(node: unknown): unknown {
   return mapSubschemas(rest, withoutSchemaDescriptions);
 }
 
+// A native plugin and a run-scoped tool can be pinned at many steps. Only
+// the immutable definition owns these values. Eligibility, revision and
+// the implementation come from the current registration.
+const declarations = new WeakMap<
+  ToolDefinition,
+  Pick<ToolEntry, 'declaration' | 'shown' | 'digest'>
+>();
+const readParameters = Schema.decodeUnknownSync(JsonObjectSchema);
+
 /**
  * Register the tool's identity once. The declaration a step shows can
  * change without invalidating a call the model already made.
@@ -120,15 +85,31 @@ export const toolEntry = (
   revision: string,
 ): ToolEntry => {
   const { definition } = tool;
-  return {
-    tool,
-    plugin,
-    revision,
-    digest: sha256({
+  let declared = declarations.get(definition);
+  if (declared === undefined) {
+    const parameters = readParameters(
+      convertToolSchema(definition) ?? { type: 'object', properties: {} },
+    );
+    const declaration = deepFrozen({
       name: definition.name,
-      parameters: withoutSchemaDescriptions(parametersOf(definition)),
-    }),
-  };
+      description: definition.description ?? '',
+      // A raw schema can share nested values with the plugin.
+      parameters:
+        definition.schema === undefined
+          ? structuredClone(parameters)
+          : parameters,
+    });
+    declared = {
+      declaration,
+      shown: sha256(declaration),
+      digest: sha256({
+        name: definition.name,
+        parameters: withoutSchemaDescriptions(parameters),
+      }),
+    };
+    declarations.set(definition, declared);
+  }
+  return { tool, plugin, revision, ...declared };
 };
 
 /** A plugin's tools as catalog entries under one revision. */
