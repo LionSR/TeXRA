@@ -15,7 +15,7 @@ import {
 } from '@shared/schemas';
 import type { CompactionActivityProjection } from '@shared/runs/compactionActivityProjection';
 import type { RunLabels } from '@shared/tools/executionsDisplay';
-import type { ToolRowModelContext } from '@shared/transcript/toolRowModel';
+import type { TranscriptText } from '@shared/transcript/transcriptText';
 import {
   compactionActivityRow,
   isFinishedTool,
@@ -25,7 +25,7 @@ import {
 } from '@shared/transcript/transcriptRow';
 import {
   logPayloadRow,
-  streamingTextRow,
+  shownText,
   toolRow,
   type LogRowPayload,
   type ToolCallFacts,
@@ -68,6 +68,13 @@ export type RowState =
       readonly forkAt?: number;
     };
 
+/** Chunk offsets count every character, including leading lines that
+ *  a model's row omits. A card uses its output as written. */
+interface LiveRow {
+  readonly raw: string;
+  readonly shown: TranscriptText | undefined;
+}
+
 export interface TranscriptIndexes {
   /** Row position by row id. */
   readonly rowIndex: Map<string, number>;
@@ -92,7 +99,7 @@ export interface TranscriptIndexes {
    *  can arrive before its row. A row paints its durable text joined with
    *  this entry; the entry goes when the row finalizes or the run ends, and
    *  with the whole state when the run is removed or unsubscribed. */
-  readonly live: Map<string, string>;
+  readonly live: Map<string, LiveRow>;
   /** The `seq` of the run's newest wait (a `run.position` at `waiting`):
    *  the point a user message that follows forks at. */
   lastWait: number | null;
@@ -287,28 +294,36 @@ export function write(d: TranscriptUpdate, slot: RowState): void {
  *  text is blank. */
 export function slotRow(
   slot: RowState,
-  live: string | undefined,
-  run: ToolRowModelContext,
+  work: TranscriptWork,
 ): TranscriptRow | undefined {
   switch (slot.kind) {
     case 'text': {
-      return streamingTextRow(
-        slot.base,
-        slot.rowKind,
-        live ?? slot.text,
-        slot.base.finalSeqNo === undefined,
-        slot.cut,
-      );
+      const live = work.ix.live.get(slot.base.id);
+      const text = live ? live.shown : shownText(slot.text);
+      if (!text) return undefined;
+      return {
+        ...slot.base,
+        kind: slot.rowKind,
+        text,
+        streaming: slot.base.finalSeqNo === undefined,
+        ...(slot.cut === undefined ? {} : { cut: slot.cut }),
+      };
     }
     case 'tool':
-      return toolRow(slot.base, slot.log, live, run, slot.call);
+      return toolRow(
+        slot.base,
+        slot.log,
+        work.ix.live.get(slot.base.id)?.raw,
+        work,
+        slot.call,
+      );
     case 'log':
       return logPayloadRow(
         slot.base,
         slot.text,
         slot.payload,
         slot.forkAt,
-        run.runLabels,
+        work.runLabels,
       );
   }
 }
@@ -320,16 +335,7 @@ export function slotRow(
  */
 export function paint(d: TranscriptUpdate, slot: RowState): void {
   const { ix, next } = d;
-  const id = slot.base.id;
-  const takesLive = takesLiveText(ix.slots.get(id));
-  // One holder of a row's live text, `live`, whichever arrives first: chunks
-  // extend it, and a stream applied before any chunk seeds it with the text
-  // it carried, so the chunk re-delivering that text from offset zero ends
-  // within the length held and is dropped.
-  if (takesLive && slot.kind === 'text' && slot.text && !ix.live.has(id)) {
-    ix.live.set(id, slot.text);
-  }
-  const row = slotRow(slot, takesLive ? ix.live.get(id) : undefined, d);
+  if (ix.live.size && !takesLiveText(slot)) ix.live.delete(slot.base.id);
+  const row = slotRow(slot, d);
   if (row) upsertRow(d, next, row);
-  if (!takesLive) ix.live.delete(id);
 }
