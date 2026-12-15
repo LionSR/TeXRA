@@ -28,6 +28,13 @@ export const REASONING_PICK_LABELS = Object.freeze({
   persistent: REASONING_MODE_LABELS.persistent,
 });
 
+/** Which account pays and who manages the turn's clock. */
+export function persistentHint(row: ModelOptionData | undefined): string {
+  return row?.usageRoute === 'chatgpt-subscription'
+    ? 'Uses your ChatGPT subscription. TeXRA tracks up to 24 hours per turn. This can use more of your plan.'
+    : 'Uses your OpenAI API key for up to 24 hours. Token costs can be substantially higher.';
+}
+
 /** Choices available for the model, in display order. */
 export function reasoningPicks(
   efforts: NonNullable<ModelOptionData['efforts']>,

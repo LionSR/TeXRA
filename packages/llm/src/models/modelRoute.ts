@@ -54,7 +54,7 @@ export type KeyPlanRoute = {
 
 /** The facts a route reads, and nothing else. */
 export interface RouteFacts {
-  /** The provider reasoning mode the request asks for (OpenAI `pro`), if any. */
+  /** The reasoning mode the request asks for, if any. */
   readonly mode?: ReasoningMode;
   /**
    * The plans enabled for this request after any declines. A session
@@ -300,11 +300,11 @@ const keyEndpoint = (config: ModelConfig, facts: RouteFacts) =>
  * all off or ineligible takes its own key.
  */
 const PLAN_DECISIONS = Object.freeze({
-  // The Codex backend serves no provider reasoning mode (OpenAI `pro`).
+  // Pro requires a key. On a ChatGPT plan the agent manages persistence.
   'chatgpt-subscription': (config, facts) => {
     const codex = codexSubscriptionOf(config);
     return facts.plans.includes('chatgpt-subscription') &&
-      facts.mode === undefined &&
+      facts.mode !== 'pro' &&
       codex !== undefined
       ? {
           kind: 'session',

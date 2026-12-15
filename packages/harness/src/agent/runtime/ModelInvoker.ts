@@ -34,6 +34,7 @@ import {
 } from '@agent/runtime/modelAccess/failureInfo';
 import {
   ModelAccess,
+  subscriptionDeadline,
   type BoundModel,
 } from '@agent/runtime/modelAccess/ModelAccess';
 import { RouteUnavailable } from '@common/errors/agentErrors';
@@ -337,6 +338,16 @@ export const modelInvokerLayer = (): Layer.Layer<
         AttemptServices
       > {
         const state = yield* cell.current;
+        const deadline = subscriptionDeadline(bound, state.turnStartedAt);
+        if (
+          deadline !== undefined &&
+          (yield* Clock.currentTimeMillis) >= deadline
+        )
+          return yield* new ModelError({
+            kind: 'invalid-request',
+            message: 'The 24-hour persistent reasoning deadline expired.',
+            retryable: false,
+          });
         const mode = bound.model.background ? 'background' : 'foreground';
         yield* saveDebug(state.messages, 'messages', invocation, bound);
         // What the window leaves a foreground request (`outputBudget`); a

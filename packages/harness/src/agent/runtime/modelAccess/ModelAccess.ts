@@ -55,6 +55,23 @@ export interface BoundModel extends Binding {
   readonly plan?: string;
 }
 
+/**
+ * The local limit for a turn on a ChatGPT subscription. A retry or a
+ * restored turn uses the same start time, including time spent in tools.
+ * On the direct API, OpenAI supplies and enforces the deadline instead.
+ */
+export function subscriptionDeadline(
+  bound: BoundModel,
+  startedAt: number | null,
+): number | undefined {
+  return startedAt !== null &&
+    bound.route.kind === 'session' &&
+    bound.route.plan === 'chatgpt-subscription' &&
+    selectModel(bound.modelId)?.request.mode === 'persistent'
+    ? startedAt + 86_400_000
+    : undefined;
+}
+
 /** What a run asks to bind. */
 export interface BindRequest {
   /** The run's model string; it also carries the effort, thinking and mode. */

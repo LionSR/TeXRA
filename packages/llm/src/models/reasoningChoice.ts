@@ -163,14 +163,24 @@ export function chooseReasoning(
   const mode = request.mode ?? null;
   const explicit = request.effort;
   if (mode === 'persistent') {
-    if (explicit !== undefined || options.route?.kind === 'session')
+    if (explicit !== undefined)
       return Result.fail(
         new ReasoningChoiceError({
           message:
-            'Persistent reasoning requires an OpenAI API key and no fixed effort.',
+            'Persistent reasoning cannot be combined with a fixed effort.',
         }),
       );
-    return Result.succeed({ thinking: true, effort: null, mode });
+    // A ChatGPT plan uses the agent's deadline and instructions. Only a
+    // direct API request asks the provider for a clock and a deadline.
+    return Result.succeed({
+      thinking: true,
+      effort: null,
+      mode:
+        options.route?.kind === 'session' &&
+        options.route.plan === 'chatgpt-subscription'
+          ? null
+          : mode,
+    });
   }
   const wanted = explicit ?? options.userEffort ?? DEFAULT_EFFORT;
 

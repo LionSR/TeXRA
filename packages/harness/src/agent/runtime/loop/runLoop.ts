@@ -25,6 +25,7 @@
  */
 
 import {
+  Clock,
   Context,
   Effect,
   Exit,
@@ -481,6 +482,19 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
           state = yield* cell.append(step.rows);
           tools = sentDefinitions(step.tools);
         }
+      }
+      // Append time after tool results and after any compaction. The prefix
+      // stays unchanged and the next request always sees the latest clock.
+      if (step.deadline !== undefined && state.accepted === null) {
+        const now = yield* Clock.currentTimeMillis;
+        state = yield* cell.append([
+          appendRow(runId, [
+            {
+              role: 'system',
+              text: `Persistent mode. Current time ${new Date(now).toISOString()}. This turn ends by ${new Date(step.deadline).toISOString()}.`,
+            },
+          ]),
+        ]);
       }
       const toolChoice =
         state.finalTool?.owed === true &&

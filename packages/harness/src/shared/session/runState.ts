@@ -92,6 +92,8 @@ export type RunState = RunFacts & {
   readonly commit: CommitOrdinal;
   /** The turn number of the latest run.position. */
   readonly turn: number;
+  /** Wall time of the current turn's first step, unchanged on resume. */
+  readonly turnStartedAt: number | null;
   /** Where the loop stands ({@link LoopAt}); `null` until the opening
    *  `run.position`: no row that needs an opened run comes before it. */
   readonly at: LoopAt | null;
@@ -163,6 +165,7 @@ export const freshRunState = (commit: CommitOrdinal): RunState => ({
   at: null,
   turn: 0,
   commit,
+  turnStartedAt: null,
   modelId: null,
   backend: null,
   messages: [],
@@ -223,7 +226,7 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
         ...state,
         at,
         turn,
-        ...(at === 'turn.begin' && { answer: '' }),
+        ...(at === 'turn.begin' && { answer: '', turnStartedAt: row.at }),
         steppedAt: row.seq,
       });
     },

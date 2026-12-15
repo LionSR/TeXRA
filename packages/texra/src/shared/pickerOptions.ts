@@ -35,8 +35,7 @@ export const ModelOptionDataSchema = Schema.Struct({
   reasoning: Schema.optional(Schema.String),
   /** The reasoning levels the model's route can carry, low to high, where
    *  it offers a choice, and the one a run sends now. `persistent`: the
-   *  model can also run persistent reasoning in place of a level, on the
-   *  user's API key. */
+   *  model can also run persistent reasoning in place of a level. */
   efforts: Schema.optional(
     Schema.Struct({
       levels: Schema.Array(ReasoningEffortSchema),
