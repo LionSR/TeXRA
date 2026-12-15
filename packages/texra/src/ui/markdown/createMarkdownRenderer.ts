@@ -41,6 +41,34 @@ export const MARKDOWN_PARSER_OPTIONS = Object.freeze({
   html: false,
 });
 
+/**
+ * OpenAI reasoning summaries sometimes omit the line break before a bold
+ * heading mid-sentence (`….**Heading**`). Put a soft break between the two
+ * where the parser found text ending in a period followed by bold text
+ * starting with a capital, so code, math and a `**` that opens nothing are
+ * left as written.
+ */
+function breakBeforeBoldHeading(md: MarkdownItInstance): void {
+  md.core.ruler.after('inline', 'break_before_bold_heading', (state) => {
+    for (const block of state.tokens) {
+      const children = block.children;
+      if (block.type !== 'inline' || children == null) continue;
+      for (let i = children.length - 2; i > 0; i--) {
+        if (
+          children[i].type === 'strong_open' &&
+          children[i].markup === '**' &&
+          children[i - 1].type === 'text' &&
+          children[i - 1].content.endsWith('.') &&
+          children[i + 1].type === 'text' &&
+          /^[A-Z]/.test(children[i + 1].content)
+        ) {
+          children.splice(i, 0, new state.Token('softbreak', 'br', 0));
+        }
+      }
+    }
+  });
+}
+
 export function createMarkdownRenderer(
   config: MarkdownRendererConfig,
 ): MarkdownItInstance {
@@ -49,6 +77,7 @@ export function createMarkdownRenderer(
     highlight: config.highlight,
   });
   md.linkify.set({ fuzzyLink: true, urlAuth: true });
+  breakBeforeBoldHeading(md);
   if (config.usePlugin) md = config.usePlugin(md);
   config.configure?.(md);
   return md;
