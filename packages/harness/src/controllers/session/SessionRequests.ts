@@ -9,6 +9,7 @@ import { selectModel } from '@texra-ai/llm';
 import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
 import { humanGrant } from '@agent/runtime/runGrants';
 import { forkRun } from '@agent/runtime/forkRun';
+import { continuationOf } from '@agent/storage/continuation';
 import { agentConfigOf } from '@agent/storage/runOwnership';
 import { attachedMedia } from '@agent/runtime/run/mediaInput';
 import { RunLive, RunRegistry } from '@agent/runtime/runRegistry';
@@ -252,12 +253,13 @@ const control = Effect.fn('SessionRequests.control')(function* (
   if (selectModel(model) === undefined)
     return yield* unavailable(`Model ${model} is not registered`);
   // Its `run.config` as a run of its own writes it, through the run's cell,
-  // while no launch here can open the run. A process, or a run no loop
-  // opened, has no model to switch.
+  // while no launch here can open the run. A process has no model to switch,
+  // and a run that does not continue (`continuationOf`: an ended program, a
+  // run with no configuration) none that a resume would bind.
   const switched = Effect.gen(function* () {
     const facts = yield* (yield* SessionLog).facts(runId);
     const config = agentConfigOf(facts);
-    if (config === null || facts?.position == null)
+    if (config === null || continuationOf(facts).kind !== 'checkpoint')
       return yield* unavailable(`This ${noun} runs no model to switch.`);
     if (config.model === model) return;
     const cell = yield* (yield* RunHistory).open(runId);
