@@ -306,8 +306,8 @@ and adjacent directories: skills from `skills/`, commands from `commands/`,
 agents from `agents/`, MCP servers from `.mcp.json`, plus any paths declared in
 the manifest. A plugin can also include [programs](#programs-in-a-plugin) for
 TeXRA in `programs/` and a native `harness.mjs` entry that adds in-process
-tools, layers, or prompt sections once explicitly trusted at its file digest
-(loaded from a snapshot of the trusted files, once, when TeXRA starts). In chat, `/plugins add` installs
+tools, layers, or prompt sections once explicitly trusted at its file digest.
+In chat, `/plugins add` installs
 a plugin interactively, and the assistant can also list, install, or toggle
 plugins (always prompting you before trusting, disabling, or removing one)
 through the `plugin_manager` tool.
@@ -335,9 +335,12 @@ Once enabled and trusted, a plugin's components load under its namespace:
 
 - **Names**: Skills, commands, agents and programs become `<plugin>:<name>`, and MCP tools are offered to top-level chat runs as `mcp__plugin_<plugin>_<server>__<tool>`.
 - **Tool inheritance**: The assistant starts a plugin agent by name with the `agent` tool. One that lists `tools` receives exactly those. One that omits `tools` receives the file, shell and web tools and, as a top-level run does, the tools the enabled plugins add, including installed plugins' MCP tools.
-- **Runtime changes**: Each MCP server runs as its own process in the plugin folder, with tool calls approved like shell commands. Enabling, disabling, or modifying a plugin takes effect at the next model request in a running conversation; calls to removed tools are rejected, while earlier history is preserved. A native `harness.mjs` entry is the exception: it is loaded once, when TeXRA starts, so a change to it takes effect the next time TeXRA starts, and one that fails to load is left out with its reason.
+- **Runtime changes** take effect for skills, programs, and MCP tools at the next model request. TeXRA rejects calls to removed tools and keeps earlier history. Each MCP server runs in its own process in the plugin folder, with tool calls approved like shell commands.
+- **Native modules** load once, when a launch or step first reads the plugin table. TeXRA runs a copy of each enabled, trusted `harness.mjs` and reports any that fail to load. Stopping the run leaves the load in progress. Restart the host process to pick up later changes, including disabling or removing a plugin.
 
-Fetched plugins are stored in `~/.texra/v1/global-storage/plugins/<name>/`, pinned to the resolved commit. `texra plugin update` re-fetches the branch or tag and pins the new commit. Local folders are used in place without copying, so edits take effect immediately and `texra plugin remove` only unregisters them (if removing a fetched plugin fails to delete its folder, run `texra plugin remove` again).
+Fetched plugins are stored in `~/.texra/v1/global-storage/plugins/<name>/`, pinned to the resolved commit. `texra plugin update` re-fetches the branch or tag and pins the new commit. If removal fails to delete a fetched plugin's folder, run `texra plugin remove` again.
+
+Local folders stay in place. Edits require renewed trust. For a local plugin, `texra plugin remove` only unregisters it.
 
 A repository with a marketplace file (`.claude-plugin/marketplace.json` or `.agents/plugins/marketplace.json`) and no plugin manifest installs the plugin it lists; if it lists several, pass `--plugin <name>` (repeatable). <!-- guidance-refs-ignore -->
 

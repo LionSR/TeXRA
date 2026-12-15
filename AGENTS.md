@@ -267,7 +267,7 @@ loads once per process, when the plugin table is first read
 (`packages/harness/src/tools/nativePlugins.ts`), its tools gated by the host
 as an MCP server's are. The table is the listed plugins and the native ones
 loaded then; trusting, enabling, disabling or editing a native plugin later
-takes effect at the next process start, as in opencode.
+takes effect at the next process start.
 
 **Prompts** (the entry agent's text, plugins' `prompt` sections and agents,
 templates, skills, `.github/prompts/`) use general behavioral rubrics: never an identifiable

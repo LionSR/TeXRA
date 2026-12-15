@@ -271,8 +271,8 @@ export const enablePlugin = <E, R>(
     enableAsRead(now, env, confirm),
   );
 
-/** Disable a recorded plugin: it stays installed, pinned and trusted, and
- *  contributes nothing from each host's next step. */
+/** Disable a plugin, keeping its installation, pin and trust. A process
+ *  that already loaded its native module keeps it until shutdown. */
 export const disablePlugin = (name: string, env: PluginEnv) =>
   updateInstalled(env, name, (found) => ({ ...found, enabled: false }));
 
