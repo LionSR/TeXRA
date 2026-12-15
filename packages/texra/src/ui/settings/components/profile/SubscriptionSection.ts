@@ -164,7 +164,7 @@ export class SubscriptionSection extends TexraSignalElement {
                       html`<subscription-account-row
                         .provider=${provider.providerId}
                         .account=${account}
-                        ?inUse=${account.key === active}
+                        ?inUse=${account.signedIn && account.key === active}
                         .usage=${this.usage?.find(
                           (usage) =>
                             usage.plan ===

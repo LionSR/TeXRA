@@ -208,3 +208,21 @@ test('open Coordinator outside the project list and keep its draft', async ({
   ).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('coordinator.png') });
 });
+
+test('offers sign-in again when the active account has expired', async ({
+  profile,
+  launch,
+}) => {
+  const secrets = seedAccounts(profile.dataRoot);
+  writeFileSync(join(secrets, 'auth.chatgpt.active'), 'cccc');
+  const launched = await launch();
+  await dismissOnboarding(launched.page);
+  await setSettingsTab(launched, 'models');
+  const account = launched.page
+    .locator('subscription-account-row')
+    .filter({ hasText: 'carol@example.com' });
+  await expect(
+    account.getByRole('button', { name: 'Sign in to carol@example.com again' }),
+  ).toBeVisible();
+  await expect(account).not.toContainText('In use');
+});
