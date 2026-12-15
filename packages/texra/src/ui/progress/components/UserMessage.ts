@@ -100,7 +100,7 @@ export class UserMessage extends LitElement {
         color: var(--wa-color-text-normal);
         ${preservedTextDeclarations}
         unicode-bidi: plaintext;
-        line-height: 1.55;
+        line-height: var(--line-height-reading);
         font-size: var(--font-size-reading);
       }
 
