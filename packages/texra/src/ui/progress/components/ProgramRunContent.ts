@@ -29,7 +29,7 @@ export class ProgramRunContent extends BaseRunContent {
         ${this.renderApprovalDock()}
       </div>
       ${
-        run.holder === 'here' && !this.host.observed.includes(run.id)
+        run.holder === 'here' && !run.controlledElsewhere
           ? nothing
           : html`<div class="conversation-composer-dock">
               <div class="conversation-column">

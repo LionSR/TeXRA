@@ -12,6 +12,7 @@ import {
   Cause,
   type Context,
   Effect,
+  Equal,
   Number as Num,
   Result,
   Schema,
@@ -25,14 +26,13 @@ import type { RpcGroup } from 'effect/rpc';
 
 import { type LocalSession, type Run, Sessions } from '@texra-ai/worldline';
 import {
-  sameRunListing,
   runViewOf,
   RUN_RECORDS,
   type RunId,
-  descendantRuns,
   toErrorMessage,
   Rejected,
 } from '@texra-ai/worldline/schemas';
+import type { SessionViewInput } from '@texra-ai/worldline/transcript';
 import { appSignalStream } from '@texra-ai/worldline/host';
 import { frameSubscription } from '@texra/controllers/session/SessionFramer';
 import { writeFileIfUnchanged } from '@texra/controllers/session/projectFileWrite';
@@ -180,19 +180,16 @@ export const serviceHandlers = (
       // has applied the latest change of holder.
       const liveRoots = (held: LocalSession) =>
         new Set(held.held().map(({ runId }) => rootOf(held, runId)));
-      const elsewhere = (
-        held: LocalSession,
-        client: number,
-        owners = SubscriptionRef.getUnsafe(control.owners),
-      ) => {
-        const live = liveRoots(held);
-        return owners.flatMap((owner) =>
-          owner.project === held.roots.storage &&
-          owner.client !== client &&
-          live.has(owner.root)
-            ? [owner.root]
-            : [],
-        );
+      const elsewhere = (held: LocalSession, client: number) => {
+        const roots: RunId[] = [];
+        let live: Set<RunId> | undefined;
+        for (const owner of SubscriptionRef.getUnsafe(control.owners)) {
+          if (owner.project !== held.roots.storage || owner.client === client)
+            continue;
+          live ??= liveRoots(held);
+          if (live.has(owner.root)) roots.push(owner.root);
+        }
+        return roots;
       };
       const claim = (held: LocalSession, client: number, id: RunId) =>
         SubscriptionRef.updateEffect(control.owners, (owners) =>
@@ -283,20 +280,7 @@ export const serviceHandlers = (
         'tasks.list': Effect.fn('tasks.list')(function* ({ all }) {
           return yield* listTasks(all);
         }, Effect.orDie),
-        'task.observed': ({ workspace }, { client }) =>
-          Stream.unwrap(
-            Effect.map(open(workspace), ({ session: held }) =>
-              Stream.zipLatestWith(
-                SubscriptionRef.changes(control.owners),
-                held.view.changes.pipe(Stream.changesWith(sameRunListing)),
-                (owners, view) =>
-                  elsewhere(held, client.id, owners).flatMap((root) => [
-                    ...descendantRuns(view, root).keys(),
-                  ]),
-              ).pipe(Stream.changes),
-            ),
-          ),
-        'task.watch': ({ workspace, subscribe }) =>
+        'task.watch': ({ workspace, subscribe }, { client }) =>
           Stream.unwrap(
             Effect.gen(function* () {
               // Counted while it runs: the service's socket closes once every
@@ -306,7 +290,44 @@ export const serviceHandlers = (
                 () => SubscriptionRef.update(control.watching, (n) => n - 1),
               );
               const { session } = yield* open(workspace);
-              return frameSubscription(session.view.watch(subscribe));
+              // A change of control can arrive without a commit. Repeat
+              // only the local snapshot and its last delivered cursor.
+              let local:
+                | Extract<SessionViewInput, { _tag: 'local' }>
+                | undefined;
+              let drained: SessionViewInput | undefined;
+              const ownership = SubscriptionRef.changes(control.owners).pipe(
+                Stream.map(() => undefined),
+              );
+              return frameSubscription(
+                session.view.watch(subscribe).pipe(
+                  Stream.merge(ownership, { haltStrategy: 'left' }),
+                  Stream.filterMap((batch) => {
+                    if (batch) {
+                      const last = batch.at(-1);
+                      if (last?._tag === 'drained') drained = last;
+                      const first = batch[0];
+                      if (first?._tag !== 'local') return Result.succeed(batch);
+                      local = {
+                        ...first,
+                        controlledElsewhere: elsewhere(session, client.id),
+                      };
+                      return Result.succeed(batch.with(0, local));
+                    }
+                    if (!local || !drained) return Result.failVoid;
+                    const controlledElsewhere = elsewhere(session, client.id);
+                    if (
+                      Equal.equals(
+                        local.controlledElsewhere,
+                        controlledElsewhere,
+                      )
+                    )
+                      return Result.failVoid;
+                    local = { ...local, controlledElsewhere };
+                    return Result.succeed([local, drained]);
+                  }),
+                ),
+              );
             }),
           ),
         'task.result': ({ workspace, runId, activation }) =>

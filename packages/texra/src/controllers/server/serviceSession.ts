@@ -25,7 +25,6 @@ import {
   type Scope,
   Stream,
   Struct,
-  SubscriptionRef,
 } from 'effect';
 import type { RpcClientError } from 'effect/rpc';
 
@@ -47,7 +46,6 @@ import {
   logFailure,
   withLogChannel,
 } from '@texra-ai/worldline/plugins';
-import { clientView } from '@texra/shared/session/clientView';
 import {
   writeFileIfUnchanged,
   type WriteProjectFile,
@@ -273,11 +271,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
   link: ServiceLink,
   workspace: string,
   roots: WorkspaceRoots,
-): Effect.fn.Return<
-  Session & { observed: Stream.Stream<readonly RunId[]> },
-  never,
-  Scope.Scope
-> {
+): Effect.fn.Return<Session, never, Scope.Scope> {
   /** The client, once the link has one; or why it is away for good (a
    *  newer TeXRA's service refused this window, or the service keeps
    *  failing to start), which no wait undoes. */
@@ -346,24 +340,6 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
       );
     });
   const view = yield* openSessionView(inputs);
-  const observed = yield* SubscriptionRef.make<readonly RunId[]>([]);
-  const observing = yield* link.connections.pipe(
-    Stream.switchMap(({ client, lost }) =>
-      client['task.observed']({ workspace }).pipe(
-        Stream.interruptWhen(lost),
-        Stream.catch((error) =>
-          Stream.fromEffectDrain(
-            logFailure(CHANNEL, 'Unable to follow task control')(error),
-          ),
-        ),
-      ),
-    ),
-    Stream.runForEach((ids) => SubscriptionRef.set(observed, ids)),
-    Effect.forkScoped,
-  );
-  const control = SubscriptionRef.changes(observed).pipe(
-    Stream.interruptWhen(Fiber.await(observing)),
-  );
   const scope = yield* Effect.scope;
   /** The service's answer to how the activation of a task it runs ended
    *  (`Run.result` there), with `at`, its log's position when it answered:
@@ -442,14 +418,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
   ) => callService(link, failedCall, call);
   return {
     roots,
-    observed: control,
-    view: {
-      ...view,
-      current: () =>
-        clientView(view.current(), SubscriptionRef.getUnsafe(observed)),
-      changes: Stream.zipLatestWith(view.changes, control, clientView),
-      watch: inputs,
-    },
+    view: { ...view, watch: inputs },
     // cast: each entry is its member's procedure, whose answer `RUN_RECORDS`
     // types as that member's.
     records: (runId) =>

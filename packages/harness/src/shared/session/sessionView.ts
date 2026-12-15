@@ -105,6 +105,8 @@ const RunViewSchema = Schema.Struct({
    *  activation until its end. A run with no outcome that nobody here
    *  holds is interrupted (its process stopped before it finished). */
   holder: Schema.Literals(['here', 'none']),
+  /** Another client controls this run's conversation, including its children. */
+  controlledElsewhere: Schema.Boolean,
   /** What `run.end` stored as the run's output; `run.activate` clears it. */
   output: Schema.NullOr(RunEndSchema.fields.output),
   /** What the run's banner says: its end lost its result, in that
@@ -389,7 +391,7 @@ export const hasSavedSteps = (run: Pick<RunView, 'turn' | 'forkPoint'>) =>
  * ends.
  */
 export function acceptsFollowUp(run: RunView): boolean {
-  if (!run.takesFollowUps) return false;
+  if (run.controlledElsewhere || !run.takesFollowUps) return false;
   if (run.holder === 'here' && run.position !== 'ready') return true;
   if (run.identity.kind !== 'agent' || run.program) return false;
   // An external agent's conversation has no loop steps: its next message

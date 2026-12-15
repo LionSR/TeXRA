@@ -120,12 +120,32 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
           (runs) => {
             for (const id of rebuild ? state.runs.keys() : u.changed) {
               const work = state.runs.get(id);
-              if (work) HashMap.set(runs, id, work.run);
-              else HashMap.remove(runs, id);
+              if (!work) {
+                HashMap.remove(runs, id);
+                continue;
+              }
+              const { run } = work;
+              const controlledElsewhere = state.controlledElsewhere.has(
+                run.ancestors[0]?.id ?? id,
+              );
+              if (controlledElsewhere !== run.controlledElsewhere) {
+                const next = { ...run, controlledElsewhere };
+                work.run = { ...next, actions: runActions(next) };
+                // A Set iterator visits appended ids. Only a change of
+                // control needs to reach the rest of the conversation.
+                for (const child of run.childIds) u.changed.add(child);
+              }
+              HashMap.set(runs, id, work.run);
             }
           },
         );
       }
+      // The local input precedes the listing. Resolve who may answer
+      // after the batch establishes each requesting run's parent.
+      if (state.controlledElsewhere.size && u.view.local !== view.local)
+        u.view.requests = u.view.requests.filter(
+          ({ runId }) => !state.runs.get(runId)?.run.controlledElsewhere,
+        );
       view = u.view;
       return view;
     },
@@ -258,6 +278,8 @@ interface RunWork {
 
 /** What one session's updates keep beside its view, never on it. */
 interface SessionState {
+  /** The conversation roots another client controls. */
+  controlledElsewhere: ReadonlySet<RunId>;
   /** The aggregates the listing named since the last `replay.complete`. */
   readonly listed: Set<RunId>;
   /** Each run the view holds, from its `run.start` to its removal. */
@@ -274,6 +296,7 @@ function emptySessionState(): SessionState {
   const runs = new Map<RunId, RunWork>();
   const byName: ReadonlyMap<string, RunWork> = runs;
   return {
+    controlledElsewhere: new Set(),
     listed: new Set(),
     runs,
     label: (id) => byName.get(id)?.run.label,
@@ -374,6 +397,7 @@ function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
     position: 'ready',
     outcome: null,
     holder: 'none',
+    controlledElsewhere: false,
     output: null,
     statusNotice: null,
     createdAt: event.commit,
@@ -905,9 +929,20 @@ function removeRuns(u: Update, removed: ReadonlySet<RunId>): void {
   for (const id of orphans) link(u, runWork(u, id).run);
 }
 
-/** Only a run that gained or lost its holder or a waiting request, and its
- *  ancestors, can change. */
-function applyLocal(u: Update, { runsHere, requests }: LocalSnapshot): void {
+/** Changes of holder and requests affect a run's ancestors. A change of
+ *  control affects the root's descendants. */
+function applyLocal(
+  u: Update,
+  { runsHere, requests, controlledElsewhere = [] }: LocalSnapshot,
+): void {
+  if (controlledElsewhere.length || u.state.controlledElsewhere.size) {
+    const next = new Set(controlledElsewhere);
+    for (const id of u.state.controlledElsewhere)
+      if (!next.has(id)) u.changed.add(id);
+    for (const id of next)
+      if (!u.state.controlledElsewhere.has(id)) u.changed.add(id);
+    u.state.controlledElsewhere = next;
+  }
   const previous = u.view.local;
   const held = new Map<RunId, boolean>();
   for (const id of runsHere) held.set(id, false);

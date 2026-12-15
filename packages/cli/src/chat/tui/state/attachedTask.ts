@@ -27,7 +27,6 @@ import type { GlobalValues } from '@texra-ai/worldline/plugins';
 /** One level of the attached task, as the view paints it. */
 export interface AttachedTaskLevel {
   readonly run: RunView | undefined;
-  readonly observed: boolean;
   /** The project's runs, for the run each request is on. */
   readonly runs: SessionView['runs'];
   /** The task's answerable requests, its agents' included, in commit order. */
@@ -72,28 +71,17 @@ export function followAttachedTask(
           ),
         ),
     });
-    yield* Stream.runForEach(
-      Stream.zipLatest(
-        watchTask(client, task),
-        client['task.observed']({ workspace: task.workspace }),
-      ),
-      ([{ run, view }, ids]) =>
-        Effect.sync(() => {
-          onLevel({
-            run,
-            runs: view.runs,
-            observed: ids.includes(task.runId),
-            // An observed run takes its answers from the controlling window.
-            requests: attentionOf(view).requests.filter(({ runId }) => {
-              const asking = runViewOf(view, runId);
-              return (
-                asking &&
-                inConversation(asking, task.runId) &&
-                !ids.includes(runId)
-              );
-            }),
-          });
-        }),
+    yield* Stream.runForEach(watchTask(client, task), ({ run, view }) =>
+      Effect.sync(() => {
+        onLevel({
+          run,
+          runs: view.runs,
+          requests: attentionOf(view).requests.filter(({ runId }) => {
+            const asking = runViewOf(view, runId);
+            return asking && inConversation(asking, task.runId);
+          }),
+        });
+      }),
     );
   }).pipe(
     Effect.scoped,

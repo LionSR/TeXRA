@@ -120,7 +120,6 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
   const { columns } = useWindowSize();
   const [level, setLevel] = useState<AttachedTaskLevel>({
     run: undefined,
-    observed: false,
     runs: HashMap.empty(),
     requests: [],
   });
@@ -239,7 +238,6 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
   const composing =
     !answering &&
     !ended &&
-    !level.observed &&
     level.run !== undefined &&
     acceptsFollowUp(level.run);
   // The composer takes Esc while it shows; without one, Esc still
@@ -253,7 +251,7 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
   const title = joinFacts([
     task.label,
     status,
-    ...(level.observed
+    ...(level.run?.controlledElsewhere
       ? ['View only · open in another window or terminal']
       : []),
   ]);

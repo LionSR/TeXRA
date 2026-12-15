@@ -100,7 +100,7 @@ export abstract class BaseRunContent extends LitElement {
    * holds it.
    */
   protected renderEndedLine(run: RunView): TemplateResult {
-    if (this.host.observed.includes(run.id))
+    if (run.controlledElsewhere)
       return html`<div class="conversation-ended" role="status">
         This task is open in another TeXRA window or terminal. Close it there to
         continue here.

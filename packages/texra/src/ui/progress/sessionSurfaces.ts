@@ -12,7 +12,6 @@
 import { computed, signal, type Signal } from '@lit-labs/signals';
 import { Effect, HashMap, Result } from 'effect';
 
-import { clientView } from '@texra/shared/session/clientView';
 import type { BridgeError } from '@texra/shared/session/bridgeErrors';
 
 import type { HostCommand } from '@texra/shared/session/hostRequest';
@@ -65,7 +64,7 @@ type Answer<A> = Result.Result<A, BridgeError>;
 /** One open session as the root holds it: its three records as signals. */
 export interface SessionSurface {
   readonly key: string;
-  readonly view$: Signal.Computed<SessionView>;
+  readonly view$: Signal.State<SessionView>;
   readonly surface$: Signal.State<Surface>;
   readonly host$: Signal.State<HostSnapshot | null>;
 }
@@ -157,9 +156,7 @@ export function createSessionSurfaces(options: {
     const beforeReplay = session.view$.get();
     const entry: Held = {
       key,
-      view$: computed(() =>
-        clientView(session.view$.get(), session.host$.get()?.observed ?? []),
-      ),
+      view$: session.view$,
       surface$,
       host$: session.host$,
       persisted,

@@ -107,11 +107,11 @@ For a fixed subscription, pipe the stream through [`sessionViews`](./harness/tra
 
 Each read is an ordered batch of [view inputs](./harness/transcript#sessionviewinputschema).
 
-- `local` lists the runs the host process holds and the requests awaiting a decision.
+- `local` lists the runs the host process holds and the requests awaiting a decision. A service also names the conversation roots another client controls in `controlledElsewhere`. The view marks each such run and its descendants with `run.controlledElsewhere`, limits their actions to inspection and omits their requests from `view.requests`.
 - `event` carries a [display row](./harness/schemas#displayrow). A full replay starts with listing rows in commit order, then `subscriptions` and the selected transcripts in subscription and sequence order.
 - `chunk` carries streaming text for active assistant, thinking and tool rows.
 - `replay.complete` marks the end of a full listing and its selected transcripts. A reader catching up can receive later changes in the same batch.
-- `drained` ends every watch batch, including the first. Its cursor records the commit the reader has reached.
+- `drained` ends every watch batch, including the first. Its cursor records the commit the reader has reached. Control can change without a new commit, so two consecutive batches can carry the same cursor.
 
 ## `TranscriptRow` variants and `ToolRowModel`
 

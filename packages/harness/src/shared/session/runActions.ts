@@ -34,6 +34,7 @@ const inspectActions = (): RunAction[] => ['openRunStorage', 'export', 'copy'];
 export function runActions(
   run: Pick<
     RunView,
+    | 'controlledElsewhere'
     | 'holder'
     | 'outcome'
     | 'position'
@@ -44,6 +45,7 @@ export function runActions(
     | 'takesFollowUps'
   >,
 ): RunAction[] {
+  if (run.controlledElsewhere) return inspectActions();
   if (run.holder === 'here') {
     const agent = run.identity.kind === 'agent';
     // Nothing to compact while its first activation has taken no loop step.

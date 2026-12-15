@@ -153,7 +153,7 @@ export const openProjectSession = Effect.fn('openProjectSession')(function* (
     const link = reached.success;
     const session = yield* serviceSession(link, workspace, roots);
     return {
-      where: { service: link, observed: session.observed },
+      where: { service: link },
       session,
       attachHost: (window, focused) =>
         attachWindowHost(link, workspace, window, focused),
