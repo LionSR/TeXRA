@@ -556,7 +556,16 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       const { foundProjects } = yield* SubscriptionRef.get(inputs);
       yield* Effect.gen(function* () {
         yield* write({ foundProjects: { status: 'reading' } });
-        const found = yield* findAgentHistoryProjects(projects.openFolders());
+        const found = yield* findAgentHistoryProjects(
+          projects.openFolders(),
+        ).pipe(
+          Effect.mapError(
+            (cause) =>
+              new Rejected({
+                reason: `Could not search local project history. TeXRA could not locate your home folder (${cause.message}).`,
+              }),
+          ),
+        );
         yield* write({ foundProjects: { status: 'read', ...found } });
       }).pipe(Effect.onError(() => write({ foundProjects })));
     }).pipe(projectLane.withPermit);

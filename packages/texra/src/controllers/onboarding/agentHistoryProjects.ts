@@ -20,7 +20,7 @@ import { ensureError } from '@texra-ai/worldline/schemas';
 import {
   envVar,
   expandHome,
-  homeDirectory,
+  readHomeDirectory,
   isPathWithin,
   listedEntryGone,
   meansAbsent,
@@ -153,8 +153,7 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
   function* (openFolders: readonly string[]) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const home = yield* homeDirectory;
-    if (home === undefined) return { projects: [], unavailable: [] };
+    const home = yield* Effect.fromResult(readHomeDirectory());
     /** An agent's home: where its variable says, a leading `~` read as the
      *  home directory as the agents read it, else its folder under home. */
     const agentHome = (variable: string, fallback: string) =>
