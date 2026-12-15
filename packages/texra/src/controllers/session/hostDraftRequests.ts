@@ -115,12 +115,13 @@ export class HostDraftRequests {
         };
       case 'record': {
         if (request.action.kind === 'stop') {
-          // A second view can stop a take. Check that the view still
-          // exists once it obtains the recorder, before signaling Start.
+          // A queued stop from a closed view or a different project
+          // must not reach the recording that replaced its own.
           yield* SubscriptionRef.updateSomeEffect(this.active, (state) => {
             if (owner.state._tag === 'Closed')
               return Effect.fail(new Cancelled());
-            if (state?.target == null) return Effect.succeed(Option.none());
+            if (state?.target == null || state.session !== roots.storage)
+              return Effect.succeed(Option.none());
             return Effect.as(
               state.stopped.open,
               Option.some({ ...state, target: null }),
@@ -167,7 +168,7 @@ export class HostDraftRequests {
     );
   });
 
-  /** Stop can come from another view. Start receives the transcription. */
+  /** Another view of this project can stop the take. Start receives its text. */
   private readonly runTake = Effect.fn('HostDraftRequests.take')(function* (
     roots: WorkspaceRoots,
     stopped: Latch.Latch,

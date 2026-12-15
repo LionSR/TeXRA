@@ -135,14 +135,11 @@ One commit each on `claude/friendly-cerf-fbuny0`.
    close and keep sending messages to the old session. The registry now
    delivers each change to the window and releases its bindings before
    another project can reuse the key.
-5. **Replacing an attached session port waits and rechecks**
-   (`packages/texra/src/controllers/session/SessionBridge.ts`): a map by
-   placement with manual delete, a `released` latch and a retry loop, because
-   a port's identity is the placement string its replacement reuses. An
-   identity per attachment would remove all three; the waiting design is a
-   recorded ruling
-   (`.agents/docs/implemented/architecture/2026-08-01-architecture-rulings-ledger.md`),
-   so it is the owner's to overturn.
+5. **Resolved. Each attached session port has its own scope.**
+   The placement orders replacements with a semaphore. Both the bridge
+   and the view can close the attachment, and the next attachment waits for
+   its predecessor's cleanup. A delayed request from a closed view cannot
+   stop a later recording.
 6. **A service window's run end arrives on two transports**
    (`packages/texra/src/controllers/server/serviceSession.ts`, `endOf`,
    `answeredAt`): the RPC answer and the watch stream, joined in one place
