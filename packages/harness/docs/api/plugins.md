@@ -316,7 +316,7 @@ const asToolError: (cause: unknown) => ToolError
 
 ## BoundModel
 
-One bound model: llm's `Binding` (or the validation model's) and the facts
+One bound model: llm's `Binding` and the facts
 of the run the binding serves. Everything else a binding needs (its
 credential, its reasoning choice, the toggles it was bound under) stays
 inside model access.
@@ -330,8 +330,8 @@ interface BoundModel extends Binding {
   readonly catalogEntry: ModelConfig;
   /** The backend its `run.config` records. */
   readonly backend: ModelBackend;
-  /** The route decision this binding carries out, or the validation model. */
-  readonly route: ModelRoute | { readonly kind: 'validation' };
+  /** The route decision this binding carries out. */
+  readonly route: ModelRoute;
   /** Automatic retries after a failed attempt, read with the binding. */
   readonly automaticRetries: number;
   /** Bound for a text-only run, with the model's whole output budget; a

@@ -14,7 +14,7 @@ Exports: 129
 - `AppState` — `class AppState extends Context.Service<AppState, AppStateStore>()("@texra-ai/worldline/platform/AppState") { constructor: new (_: never) => AppState; static: layer: (store: StateStore) => Layer<AppState, never, never>; instance:  }`
 - `AppStateStore` — `interface AppStateStore extends StateStore { changes(keys: readonly string[]): Stream.Stream<void>; }`
 - `asToolError` — `const asToolError: (cause: unknown) => ToolError`
-- `BoundModel` — `interface BoundModel extends Binding { readonly modelId: string; readonly catalogEntry: ModelConfig; readonly backend: ModelBackend; readonly route: ModelRoute | { readonly kind: 'validation'; }; readonly automaticRetries: number; readonly textOnly: boolean; readonly plan?: string; }`
+- `BoundModel` — `interface BoundModel extends Binding { readonly modelId: string; readonly catalogEntry: ModelConfig; readonly backend: ModelBackend; readonly route: ModelRoute; readonly automaticRetries: number; readonly textOnly: boolean; readonly plan?: string; }`
 - `buildDiffHunks` — `function buildDiffHunks: (oldText: string, newText: string) => DiffHunks`
 - `CallRequests` — `interface CallRequests { readonly open: <P extends RequestPayload>(payload: P, opening?: { readonly preview?: ToolEditContent; readonly operation?: 'bash' | 'call'; }) => Effect.Effect<DecisionOf<P['kind']>>; readonly present: <K extends RuntimePresentationEvent>(event: K, payload: RuntimePresentationEventPayloads[K]) => Effect.Effect<void>; }`
 - `cappedBackoff` — `function cappedBackoff: <E = never, R = never>(inner: Schedule<Duration, unknown, E, R>, cap: Input) => Schedule<Duration, unknown, E, R>`

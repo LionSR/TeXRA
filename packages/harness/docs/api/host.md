@@ -1354,25 +1354,6 @@ the sender's own.
 const UsageRecordSchema: Struct<{ readonly agentName: optional<NonEmptyString>; readonly cachedInputTokens: optional<Int>; readonly inputTokens: Int; readonly listCost: Finite; readonly model: NonEmptyString; readonly outputTokens: Int; readonly provider: Literals<readonly ["google-interactions", "openai-responses", "anthropic-messages"]>; readonly reasoningTokens: optional<Int>; readonly responseTimeMs: optional<Int>; readonly runId: optional<brand<String, "RunId">>; readonly usageRoute: optional<Literals<readonly [...(PlanRoute)[], "api-key"]>>; }>
 ```
 
-## ValidationModel
-
-The canned model a package-validation build provides beneath the process
-layer, and whether a new run takes it. Absent, none does, and a run
-recorded on the validation route fails to bind.
-
-```ts
-class ValidationModel extends Context.Service<
-  ValidationModel,
-  {
-    readonly enabled: Effect.Effect<boolean>;
-    readonly bind: (config: ModelConfig) => {
-      readonly model: Model;
-      readonly origin: ModelOrigin;
-    };
-  }
->()('@texra-ai/worldline/ValidationModel')
-```
-
 ## withProcessServices
 
 `effect` over this runtime's services (a {@link ProcessRuntime}'s, or a
