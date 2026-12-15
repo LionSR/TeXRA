@@ -84,7 +84,7 @@ export const stopSessionRuns = (
         Effect.interruptible,
         Effect.timeoutOption(SESSION_CLOSE_DEADLINE_MS),
       );
-    return runs.get().map((run) => run.runId);
+    return runs.heldIds();
   });
 
 /**

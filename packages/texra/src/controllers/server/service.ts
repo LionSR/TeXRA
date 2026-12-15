@@ -8,11 +8,10 @@
  */
 
 import {
-  Array as Arr,
   Cause,
-  type Context,
   Effect,
   Equal,
+  Iterable,
   Number as Num,
   Option,
   Result,
@@ -31,6 +30,7 @@ import {
   runViewOf,
   RUN_RECORDS,
   type RunId,
+  type SessionView,
   toErrorMessage,
   Rejected,
 } from '@texra-ai/worldline/schemas';
@@ -97,32 +97,15 @@ export interface ServiceControl {
   readonly stop: (drain: boolean) => Effect.Effect<void>;
 }
 
-/** The runs of `session` at work: those its registry holds live that are
- *  not waiting for their next message. A started run is held before the
- *  view applies it, and counts. The one reading of "at work": a project's
- *  hold, the service's load and a drain's end all ask it. */
-export const runsAtWork = (session: LocalSession): number => {
+/** A project holds its lease while any run is at work. A launch counts
+ * even before the view shows it. Only service.hello needs the full count. */
+export const runsAtWork = (session: LocalSession) => {
   const view = session.view.current();
-  return Arr.countBy(
-    session.held(),
-    ({ runId }) => runViewOf(view, runId)?.position !== 'waiting',
+  return Iterable.filter(
+    session.heldIds(),
+    (id) => runViewOf(view, id)?.position !== 'waiting',
   );
 };
-
-/** The tasks the service runs now, across the sessions its process holds
- *  open (`Sessions.list`, which waits on none still opening): every run
- *  their registries hold live, or with `atWork` only those at work
- *  ({@link runsAtWork}). */
-export const runningTasks = Effect.fn('server.runningTasks')(function* (
-  sessions: Context.Service.Shape<typeof Sessions>,
-  atWork: boolean,
-): Effect.fn.Return<number> {
-  return Num.sumAll(
-    (yield* sessions.list).map((session) =>
-      atWork ? runsAtWork(session) : session.held().length,
-    ),
-  );
-});
 
 /** A handler that died answers `Internal` under a reference the service
  *  log carries the cause under, as the session bridge does. */
@@ -167,16 +150,34 @@ export const serviceHandlers = (
             Effect.mapError(failed),
           ),
         );
-      const rootOf = (held: LocalSession, id: RunId) => {
-        const run = runViewOf(held.view.current(), id);
+      const rootOf = (view: SessionView, id: RunId) => {
+        const run = runViewOf(view, id);
         return run ? rootIdOf(run) : id;
       };
       // A child can resume after its parent ends. Control covers the
       // conversation while any of its runs is held, even before the view
       // has applied the latest change of holder.
-      const liveRoots = (held: LocalSession) =>
-        new Set(held.held().map(({ runId }) => rootOf(held, runId)));
-      const elsewhere = (
+      const liveRoots = (session: LocalSession) => {
+        const view = session.view.current();
+        return new Set(
+          Iterable.map(session.heldIds(), (id) => rootOf(view, id)),
+        );
+      };
+      const controlledByPeer = (
+        { session, owners }: ServiceProject,
+        client: number,
+        id: RunId,
+      ) => {
+        const view = session.view.current();
+        const root = rootOf(view, id);
+        const owner = SubscriptionRef.getUnsafe(owners).get(root);
+        return (
+          owner !== undefined &&
+          owner !== client &&
+          session.heldIds().some((held) => rootOf(view, held) === root)
+        );
+      };
+      const peerRoots = (
         { session, owners }: ServiceProject,
         client: number,
       ) => {
@@ -197,11 +198,11 @@ export const serviceHandlers = (
         SubscriptionRef.updateSomeEffect(owners, (current) =>
           Effect.map(control.clients, (connected) => {
             if (!connected.has(client)) return Option.none();
-            const root = rootOf(session, id);
+            const root = rootOf(session.view.current(), id);
             if (current.get(root) === client) return Option.none();
             const live = liveRoots(session);
             const next = new Map(
-              [...current].filter(([candidate]) => live.has(candidate)),
+              Iterable.filter(current, ([candidate]) => live.has(candidate)),
             );
             return Option.some(next.set(root, client));
           }),
@@ -225,7 +226,7 @@ export const serviceHandlers = (
             const project = yield* open(workspace);
             const { session: held, commands } = project;
             return yield* Effect.gen(function* () {
-              if (id && elsewhere(project, client).includes(rootOf(held, id)))
+              if (id && controlledByPeer(project, client, id))
                 return yield* new TaskFailed({ message: busy });
               const { runId, activation } = yield* start(held).pipe(
                 Effect.tapCause((cause) =>
@@ -271,7 +272,13 @@ export const serviceHandlers = (
             socket: control.socket,
             startedAt: control.startedAt,
             clients: (yield* control.clients).size,
-            running: yield* runningTasks(sessions, draining),
+            running: Num.sumAll(
+              (yield* sessions.list).map((session) =>
+                draining
+                  ? Iterable.size(runsAtWork(session))
+                  : session.heldIds().length,
+              ),
+            ),
             draining,
           } satisfies ServiceInfo;
         }),
@@ -312,12 +319,12 @@ export const serviceHandlers = (
                       if (first?._tag !== 'local') return Result.succeed(batch);
                       local = {
                         ...first,
-                        controlledElsewhere: elsewhere(project, client.id),
+                        controlledElsewhere: peerRoots(project, client.id),
                       };
                       return Result.succeed(batch.with(0, local));
                     }
                     if (!local || !drained) return Result.failVoid;
-                    const controlledElsewhere = elsewhere(project, client.id);
+                    const controlledElsewhere = peerRoots(project, client.id);
                     if (
                       Equal.equals(
                         local.controlledElsewhere,
@@ -359,7 +366,7 @@ export const serviceHandlers = (
                 return Effect.gen(function* () {
                   if (
                     request.kind !== 'request.preview' &&
-                    elsewhere(project, client.id).includes(rootOf(held, id))
+                    controlledByPeer(project, client.id, id)
                   )
                     return yield* new Rejected({ reason: busy });
                   const result = yield* held.request(request);

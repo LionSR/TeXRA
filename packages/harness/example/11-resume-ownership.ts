@@ -97,9 +97,6 @@ const waitsAtTurn = (session: LocalSession, runId: RunId, turn: number) =>
     (run) => run.position === 'waiting' && (run.turn ?? 0) >= turn,
   );
 
-const heldIds = (session: LocalSession) =>
-  session.held().map((run) => run.runId);
-
 // 1. A run left waiting by a session that closed.
 const runId = await inSession((session) =>
   Effect.gen(function* () {
@@ -144,9 +141,9 @@ await inSession((session) =>
     // the scripted model answers a third request only to `Add keywords.`.
     check(requests.length === 2, 'model requests after the wake', requests);
     check(
-      heldIds(session).join() === runId,
+      session.heldIds().join() === runId,
       'runs held after two resumes',
-      heldIds(session),
+      session.heldIds(),
     );
     console.log(
       `[11] a wake and two resumes: one activation, the message answered once (handles at commits ${first.activation} and ${second.activation})`,
@@ -188,7 +185,7 @@ await inSession((session) =>
     check(
       session.held(runId) !== undefined,
       'the run of a resume whose caller left is not held',
-      heldIds(session),
+      session.heldIds(),
     );
     const joined = yield* session.resume(runId, { interactive: true });
     yield* session.request({
@@ -200,9 +197,9 @@ await inSession((session) =>
     yield* session.drained;
     check(requests.length === 3, 'model requests after the join', requests);
     check(
-      heldIds(session).join() === runId,
+      session.heldIds().join() === runId,
       'runs held after the join',
-      heldIds(session),
+      session.heldIds(),
     );
     console.log(
       `[11] the resume's caller left: the session held the run, a second resume joined it at commit ${joined.activation}, and its message was answered once`,
@@ -215,9 +212,9 @@ await inSession((session) =>
   Effect.gen(function* () {
     const stored = yield* shown(session, runId);
     check(
-      heldIds(session).length === 0 && stored?.outcome == null,
+      session.heldIds().length === 0 && stored?.outcome == null,
       'the run after its session closed',
-      { held: heldIds(session), outcome: stored?.outcome },
+      { held: session.heldIds(), outcome: stored?.outcome },
     );
     const resumed = yield* session.resume(runId, { interactive: true });
     yield* session.request({ kind: 'run.stop', runId, reason: 'user' });
@@ -225,10 +222,10 @@ await inSession((session) =>
     yield* session.held(runId)?.drained ?? Effect.void;
     check(
       end.outcome === 'cancelled' &&
-        heldIds(session).length === 0 &&
+        session.heldIds().length === 0 &&
         requests.length === 3,
       'the stopped run',
-      { end, held: heldIds(session), requests: requests.length },
+      { end, held: session.heldIds(), requests: requests.length },
     );
     console.log(
       `[11] reopened and stopped: outcome=${end.outcome}, nothing held, ${requests.length} model requests in all`,

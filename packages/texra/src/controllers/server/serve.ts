@@ -36,6 +36,7 @@ import {
   Exit,
   FileSystem,
   identity,
+  Iterable,
   Layer,
   Option,
   Path,
@@ -85,7 +86,6 @@ import {
   type ServiceProject,
   type ServiceProjects,
   serviceHandlers,
-  runningTasks,
   runsAtWork,
 } from './service';
 import {
@@ -196,11 +196,9 @@ const openProjects = Effect.fn('server.openProjects')(function* (
     | StateStores
   > {
     const projectScope = yield* Effect.scope;
-    // Counted as open from the first read of the lookup, not from the
-    // session's open: the idle decision reads this count, and a project
-    // still opening when the idle deadline passes is one the service
-    // serves, not one it may leave. A failed lookup gives the count back
-    // with its scope.
+    // A project still opening at the idle deadline keeps the service
+    // alive. Closing its scope, even after a failed open, releases its
+    // place and all claims on its conversations.
     const owners = yield* SubscriptionRef.make<ReadonlyMap<RunId, number>>(
       new Map(),
     );
@@ -252,7 +250,7 @@ const openProjects = Effect.fn('server.openProjects')(function* (
     );
     yield* Effect.forkScoped(
       session.view.changes.pipe(
-        Stream.map(() => runsAtWork(session) > 0),
+        Stream.map(() => !Iterable.isEmpty(runsAtWork(session))),
         Stream.concat(Stream.succeed(false)),
         Stream.changes,
         Stream.switchMap((busy) => (busy ? held : Stream.empty)),
@@ -407,9 +405,10 @@ export const serve = Effect.fn('server.serve')(function* (
           SubscriptionRef.getUnsafe(projects.active),
           (owners) =>
             SubscriptionRef.updateSome(owners, (current) => {
-              if (![...current.values()].includes(id)) return Option.none();
+              if (!Iterable.contains(current.values(), id))
+                return Option.none();
               return Option.some(
-                new Map([...current].filter(([, owner]) => owner !== id)),
+                new Map(Iterable.filter(current, ([, owner]) => owner !== id)),
               );
             }),
           { discard: true },
@@ -456,7 +455,9 @@ export const serve = Effect.fn('server.serve')(function* (
     facts.pipe(
       Stream.filterEffect(([now]) =>
         now.leaving === 'drain' && now.starting === 0
-          ? Effect.map(runningTasks(sessions, true), (atWork) => atWork === 0)
+          ? Effect.map(sessions.list, (open) =>
+              open.every((session) => Iterable.isEmpty(runsAtWork(session))),
+            )
           : Effect.succeed(false),
       ),
       Stream.runHead,

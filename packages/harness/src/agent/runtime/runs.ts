@@ -32,7 +32,6 @@ export interface RunControls {
  *  from its launch until that fiber exits, which is what a stop reaches.
  *  Read when asked; a run with none has no record (`RunsShape.get`). */
 export interface LiveRun {
-  readonly runId: RunId;
   /** Its running loop's controls, while one runs here. */
   readonly controls: RunControls | undefined;
   /** Resolves once the fiber driving it here has exited, with the failure
@@ -59,5 +58,6 @@ export interface RunsShape {
   /** What this process holds for `runId`, or undefined while no fiber here
    *  drives it. */
   get(runId: RunId): LiveRun | undefined;
-  get(): readonly LiveRun[];
+  /** The immutable snapshot the registry publishes on each launch and exit. */
+  readonly heldIds: () => readonly RunId[];
 }

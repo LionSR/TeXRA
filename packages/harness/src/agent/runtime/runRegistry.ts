@@ -123,7 +123,7 @@ type AnyFiber = Fiber.Fiber<unknown, unknown>;
 
 /** The fiber driving the run here, from the launch's first step (its
  *  opening included) until it exits. */
-interface Live {
+interface Live extends LiveRun {
   readonly kind: 'live';
   readonly fiber: AnyFiber;
   /** Resolves once the run's opening answered its launcher, whichever way:
@@ -221,7 +221,7 @@ export class SessionRunRegistry implements RunsShape {
   private readonly entries = new Map<RunId, RunEntry>();
   /** The immutable list last given to the session. A launch or exit
    *  replaces it, even when a run starts again under the same id. */
-  private held: readonly RunId[] = [];
+  private held: readonly RunId[] = Object.freeze([]);
 
   // A message can arrive while a child is opening. Neither waits on
   // the other, and each queue leaves with its last operation.
@@ -277,25 +277,13 @@ export class SessionRunRegistry implements RunsShape {
     return Effect.provideService(effect, RunRegistry, this);
   }
 
-  /** One run this process holds (opening or running), or every one. */
-  // cast: the overloads RunsShape names, answered by one body.
-  readonly get = ((runId?: RunId) =>
-    runId === undefined
-      ? this.held.flatMap((id) => this.liveRun(id) ?? [])
-      : this.liveRun(runId)) as RunsShape['get'];
+  /** The runs opening or running here, in registration order. */
+  readonly heldIds = () => this.held;
 
-  private liveRun(runId: RunId): LiveRun | undefined {
+  /** The controls and exit of a run this process holds. */
+  get(runId: RunId): LiveRun | undefined {
     const entry = this.entries.get(runId);
-    if (entry?.kind !== 'live') return undefined;
-    return {
-      runId,
-      controls: entry.controls,
-      drained: Effect.map(Fiber.await(entry.fiber), (exit) =>
-        Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)
-          ? ensureError(exit.cause)
-          : undefined,
-      ),
-    };
+    return entry?.kind === 'live' ? entry : undefined;
   }
 
   /** The live descendants of `runId`, through any ended runs. If a
@@ -568,6 +556,11 @@ export class SessionRunRegistry implements RunsShape {
       kind: 'live',
       fiber,
       opened: Effect.asVoid(Effect.exit(Deferred.await(answer))),
+      drained: Effect.map(Fiber.await(fiber), (exit) =>
+        Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)
+          ? ensureError(exit.cause)
+          : undefined,
+      ),
       get openingParent() {
         return Deferred.isDoneUnsafe(answer) ? undefined : parent;
       },
@@ -911,15 +904,9 @@ export class SessionRunRegistry implements RunsShape {
   /** Resolve once no fiber here drives `runId` (or any run). */
   awaitDrained(runId?: RunId): Effect.Effect<void> {
     return Effect.suspend(() => {
-      const held =
-        runId === undefined
-          ? this.get()
-          : [this.get(runId)].flatMap((run) => run ?? []);
-      return held.length === 0
-        ? Effect.succeed(true)
-        : Effect.forEach(held, (run) => run.drained, { discard: true }).pipe(
-            Effect.as(false),
-          );
+      const id = runId ?? this.held[0];
+      const live = id === undefined ? undefined : this.get(id);
+      return live ? Effect.as(live.drained, false) : Effect.succeed(true);
     }).pipe(Effect.repeat({ until: (drained) => drained }), Effect.asVoid);
   }
 
