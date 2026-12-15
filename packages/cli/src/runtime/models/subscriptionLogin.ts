@@ -28,11 +28,13 @@ import type { SettingsStores } from '@texra-ai/worldline/plugins';
 /** The command that signs in to each subscription, with what it does: the
  *  help examples and every hint that names a sign-in read these, so a new
  *  subscription shows in all of them. */
-export const SUBSCRIPTION_LOGIN_COMMANDS = SUBSCRIPTION_AUTH_PROVIDERS.map(
-  (provider) => ({
-    command: `texra auth ${provider} login`,
-    description: `sign in with a ${SUBSCRIPTION_AUTH_COPY[provider].subscriptionLabel}`,
-  }),
+export const SUBSCRIPTION_LOGIN_COMMANDS = Object.freeze(
+  SUBSCRIPTION_AUTH_PROVIDERS.map((provider) =>
+    Object.freeze({
+      command: `texra auth ${provider} login`,
+      description: `sign in with a ${SUBSCRIPTION_AUTH_COPY[provider].subscriptionLabel}`,
+    }),
+  ),
 );
 
 /** "`texra auth chatgpt login` or `texra auth grok login`". */
