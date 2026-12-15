@@ -19,15 +19,13 @@ import {
   readsOf,
 } from '@texra/controllers/session/SessionFramer';
 
-const existence = { checkedAggregateIds: [], present: [], unreadable: [] };
-
 it.effect(
   'each input of a replay batch crosses the wire as its own frame',
   () =>
     Effect.gen(function* () {
       const batch: SessionViewInput[] = [
         { _tag: 'local', runsHere: [], requests: [] },
-        { _tag: 'drained', cursor: 7, existence },
+        { _tag: 'drained', cursor: 7 },
       ];
       const chunks = yield* frameSubscription(Stream.make(batch)).pipe(
         Stream.chunks,

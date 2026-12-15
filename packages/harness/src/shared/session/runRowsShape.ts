@@ -22,13 +22,6 @@ export type DeliveryState = InputStatus & {
   readonly previous: { readonly queued: boolean } | undefined;
 };
 
-/** The part of a run's record needed to decide whether it can continue.
- *  Every one of these rows also appears in the listing. */
-export type ListedRunRecord = Pick<
-  RunRows,
-  'start' | 'end' | 'config' | 'facts'
->;
-
 /**
  * What a run's record rows say about it, each field from the rows its
  * comment names, as `recordAfter` (`runRowReads.ts`) applies them: what
@@ -47,8 +40,7 @@ export type RunRows = {
   readonly stop: RowOf<'run.stop'> | null;
   /** Its input is closed: it was deleted (`run.removed`). */
   readonly inputClosed: boolean;
-  /** Its latest `run.report`, `run.config` and `run.position`. */
-  readonly report: string | null;
+  /** Its latest `run.config` and `run.position`. */
   readonly config: RowOf<'run.config'>['config'] | null;
   readonly position: RowOf<'run.position'> | null;
   /** Its title: the latest user `run.description`, else the latest one. */

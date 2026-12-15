@@ -26,10 +26,7 @@ import {
 import { CliUsageError } from './platform/cliContext';
 import { taskCommand, type TaskInvocation } from './resumeCommand';
 import { safeTerminalText } from './terminal/terminalText';
-import {
-  historyConversation,
-  formatConversation,
-} from './history/conversationFormat';
+import { formatConversation } from './history/conversationFormat';
 import type { RunView, AgentConfig } from '@texra-ai/worldline/schemas';
 
 export interface CliHistoryEntry {
@@ -67,16 +64,12 @@ interface CliHistoryDetails {
   readonly continues: boolean;
   /** The run's launch facts as the session view holds them, and how its
    *  status reads (`@ui/copy/runStatus`). */
-  readonly run:
-    | (Pick<RunView, 'launchedAt' | 'parentId' | 'description'> & {
-        readonly statusKey: RunStatusKey;
-      })
-    | null;
+  readonly run: Pick<RunView, 'launchedAt' | 'parentId' | 'description'> & {
+    readonly statusKey: RunStatusKey;
+  };
   readonly config: AgentConfig | null;
   readonly result: RunEnd | null;
   readonly report: string | null;
-  /** The whole conversation when the caller asked for it, else a preview. */
-  readonly conversation: CliHistoryConversation | null;
   /** The files the run generated in its own folder. */
   readonly files: readonly RunFileEntry[];
   /** The workspace files its calls edited, by the path the `executions`
@@ -138,10 +131,12 @@ export function taskIdsNamed<T extends string>(
   given: string,
 ): readonly T[] {
   if (given === '') return [];
-  const exact = ids.find((id) => id === given);
-  return exact !== undefined
-    ? [exact]
-    : ids.filter((id) => id.startsWith(given));
+  const matches: T[] = [];
+  for (const id of ids) {
+    if (id === given) return [id];
+    if (id.startsWith(given)) matches.push(id);
+  }
+  return matches;
 }
 
 /** The usage error for a prefix several tasks share. */
@@ -162,6 +157,18 @@ export const resolveTaskId = Effect.fn('cli.resolveTaskId')(function* (
   session: Session,
   given: string,
 ) {
+  // The current view already indexes tasks by id. An exact match
+  // needs neither a second setup read nor a search through other runs.
+  const id = isRunId(given) ? given : undefined;
+  if (id !== undefined) {
+    const run = session.view.current().runs.get(id);
+    if (
+      run?.parentId === null &&
+      run.identity.kind === 'agent' &&
+      run.model !== null
+    )
+      return id;
+  }
   // The runs `texra history list` shows: a prefix never names a child run,
   // which is reached by its full id.
   const listed = yield* session.listRuns;
@@ -170,7 +177,7 @@ export const resolveTaskId = Effect.fn('cli.resolveTaskId')(function* (
     given,
   );
   if (named === undefined) {
-    if (isRunId(given)) return given;
+    if (id !== undefined) return id;
     return yield* new CliUsageError({ message: `Invalid task id: ${given}` });
   }
   if (others.length > 0)
@@ -203,62 +210,37 @@ export const listCliHistoryEntries = Effect.fn('cli.listCliHistoryEntries')(
 );
 
 export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
-  function* (
-    session: Session,
-    storage: string,
-    id: RunId,
-    /** The whole conversation, or a preview of its latest message. */
-    scope: CliHistoryConversation['scope'] = 'preview',
-  ) {
+  function* (session: Session, storage: string, id: RunId) {
     const records = session.records(id);
-    const {
-      setup,
-      view,
-      result,
-      report,
-      conversation,
-      workspaceFiles,
-      generatedFiles,
-    } = yield* Effect.all(
-      {
-        setup: records.readSetup,
-        // The listing alone: every fact read off the view is a listing fact.
-        view: session.view.read([]),
-        result: records.readRunEnd,
-        report: records.readReport,
-        conversation: records.readConversation,
-        workspaceFiles: records.readWorkspaceFiles,
-        generatedFiles: listRunGeneratedFiles(id, storage),
-      },
-      { concurrency: 'unbounded' },
-    );
+    const setup = yield* records.readSetup;
     if (!setup) return null;
-    const { config } = setup;
-    const run = view.runs.get(id);
-    // The model the run is on, as the view derives it for the listing too.
-    const currentModel = config ? (run?.model ?? undefined) : undefined;
-    // Whether `texra resume` takes it: its rows hold a point it continues
-    // from, and its config to continue under (a run with none is corrupt).
-    const continues = config !== null && setup.continues;
+    const { config, model, launchedAt, parentId, description, outcome } = setup;
+    const { result, report, workspaceFiles, generatedFiles } =
+      yield* Effect.all(
+        {
+          result: records.readRunEnd,
+          report: records.readReport,
+          workspaceFiles: records.readWorkspaceFiles,
+          generatedFiles: listRunGeneratedFiles(id, storage),
+        },
+        { concurrency: 'unbounded' },
+      );
     return {
       id,
-      outcome: run?.outcome ?? null,
-      continues,
-      run: run
-        ? {
-            launchedAt: run.launchedAt,
-            parentId: run.parentId,
-            description: run.description,
-            statusKey: runStatusKey(run),
-          }
-        : null,
+      outcome,
+      continues: config !== null && setup.continues,
+      run: {
+        launchedAt,
+        parentId,
+        description,
+        statusKey: runStatusKey(setup),
+      },
       config,
       result,
       report,
-      conversation: historyConversation(conversation, scope),
       files: generatedFiles,
       workspaceFiles,
-      currentModel,
+      currentModel: config ? (model ?? undefined) : undefined,
     } satisfies CliHistoryDetails;
   },
 );
@@ -341,19 +323,18 @@ export function historyStanding(
 
 export function formatCliHistoryDetailsText(
   details: CliHistoryDetails,
+  conversation: CliHistoryConversation | null,
 ): string {
   const { config, run } = details;
   const model = details.currentModel ?? config?.model;
   // Worded as every host words it.
-  const status = `${run ? runStatusLabel(run.statusKey) : 'Unknown'}${
-    details.continues
-      ? ` (${run ? continueNote(details.outcome) : 'can continue'})`
-      : ''
+  const status = `${runStatusLabel(run.statusKey)}${
+    details.continues ? ` (${continueNote(details.outcome)})` : ''
   }`;
   const lines = [
     `Run: ${details.id}`,
     `Status: ${status}`,
-    `Timestamp: ${run ? new Date(run.launchedAt).toISOString() : 'unknown'}`,
+    `Timestamp: ${new Date(run.launchedAt).toISOString()}`,
     `Agent: ${config?.label ?? 'unknown'}`,
     `Model: ${model ?? 'unknown'}`,
   ];
@@ -366,21 +347,15 @@ export function formatCliHistoryDetailsText(
     lines.push(`Startup model: ${config.model}`);
   }
   if (config) lines.push(`Kind: ${runKindOf(programOf(config)?.name ?? null)}`);
-  if (run?.parentId) lines.push(`Parent: ${run.parentId}`);
-  if (run?.description) lines.push(`Description: ${run.description}`);
+  if (run.parentId) lines.push(`Parent: ${run.parentId}`);
+  if (run.description) lines.push(`Description: ${run.description}`);
   if (details.result) {
     lines.push(`Result: ${JSON.stringify(details.result)}`);
   }
   if (details.report) {
     lines.push('', 'Report:', details.report);
   }
-  // The report already says what a preview's last message would.
-  if (
-    details.conversation &&
-    (details.conversation.scope === 'transcript' || !details.report)
-  ) {
-    lines.push('', formatConversation(details.conversation));
-  }
+  if (conversation) lines.push('', formatConversation(conversation));
   const shown = config ? serializeFilteredConfig(config) : '{}';
   lines.push('', 'Config:', shown);
   for (const [title, files] of [

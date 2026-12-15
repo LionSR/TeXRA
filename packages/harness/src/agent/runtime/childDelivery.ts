@@ -27,7 +27,7 @@ import {
 } from '@shared/schemas';
 import { escapeText } from '@shared/utils/xmlEscape';
 import type { ToolRegistry } from '@tools/toolTable';
-import { SessionViewAccess, type SessionLog } from '@shared/session/runHistory';
+import { SessionViewAccess, SessionLog } from '@shared/session/runHistory';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import type { RunRows } from '@shared/session/runRowsShape';
 
@@ -74,7 +74,7 @@ export const unfinishedChildMessage = Effect.fn('unfinishedChildMessage')(
  * The delivery a run's end makes, or null when it delivers nothing
  * (a stopped agent run, a script its awaiting call released).
  * `report` is the run's own, with the outcome its end commits; `record` is
- * what its rows say before the end (its stop, an earlier report). A
+ * what its rows say about a stop before the end. A
  * report that cannot be built is delivered as that failure, in the run's
  * family, rather than lost.
  */
@@ -125,6 +125,9 @@ export const childEndReport = Effect.fn('childEndReport')(
       case RUN_OUTCOME.COMPLETED: {
         // A completed run's value is its reply and the files its tool
         // calls touched; a program's names the program.
+        const continued =
+          ctx.entry.opening.kind === 'activate' &&
+          (yield* (yield* SessionLog).last(runId, 'run.report')) !== null;
         const program = programOf(config);
         const { output } = report;
         return {
@@ -138,9 +141,7 @@ export const childEndReport = Effect.fn('childEndReport')(
             // A run that reported before (resumed for a message after its
             // end) reports again: said on the envelope, so its parent tells
             // the two reports apart.
-            ...(record?.report == null
-              ? []
-              : [{ name: 'continued', value: 'true' }]),
+            ...(continued ? [{ name: 'continued', value: 'true' }] : []),
           ],
           output: { response: output.response, files: output.files },
         };

@@ -201,15 +201,42 @@ const RunViewSchema = Schema.Struct({
 /** One stream of the {@link SessionView}. */
 export type RunView = ReadonlyDeep<typeof RunViewSchema.Type>;
 
-const RUN_SUMMARY_FIELDS = ['launchedAt', 'description', 'outcome'] as const;
+/** Copy just the fields the read exposes. Visiting every property of
+ *  each run would also enumerate transcript and live state for a list. */
+export function runFields<Key extends keyof RunView>(
+  run: RunView,
+  keys: readonly Key[],
+): Pick<RunView, Key> {
+  const fields: { [K in Key]?: RunView[K] } = {};
+  for (const key of keys) fields[key] = run[key];
+  // cast: the loop filled every key the caller selected.
+  return fields as Pick<RunView, Key>;
+}
+
+const RUN_SUMMARY_FIELDS = [
+  'launchedAt',
+  'description',
+  'outcome',
+  'position',
+  'holder',
+  'approval',
+  'turn',
+  'forkPoint',
+] as const;
+
+/** A run's current status and its launch details, without its transcript. */
+export const RUN_SETUP_FIELDS = Object.freeze([
+  ...RUN_SUMMARY_FIELDS,
+  'identity',
+  'model',
+  'parentId',
+  'takesFollowUps',
+] as const);
 
 /** One stored run's setup and lifecycle, read together for resume and
  *  export. A non-agent run has no agent configuration. */
 export const RunSetupSchema = Schema.Struct({
-  ...Struct.pick(RunViewSchema.fields, [
-    ...RUN_SUMMARY_FIELDS,
-    'takesFollowUps',
-  ]),
+  ...Struct.pick(RunViewSchema.fields, RUN_SETUP_FIELDS),
   config: Schema.NullOr(AgentConfigSchema),
   /** Whether the stored rows hold a point to continue from, ownership aside. */
   continues: Schema.Boolean,
@@ -222,11 +249,6 @@ export const LISTED_RUN_FIELDS = Object.freeze([
   'id',
   ...RUN_SUMMARY_FIELDS,
   'title',
-  'position',
-  'holder',
-  'approval',
-  'turn',
-  'forkPoint',
   'inputFiles',
   'program',
 ] as const);

@@ -98,7 +98,7 @@ Use `session.view.subscribe` to keep transcripts in the current view. The return
 
 To forward inputs to another view, stream `session.view.watch({ aggregates, cursor })`. Each [subscription](./harness/transcript#sessionsubscription) has a session commit cursor and a [starting sequence per transcript](./harness/transcript#transcriptsubscription). The host’s own set stays unchanged.
 
-Start a new view with `cursor: 0` to receive the full listing. When changing the selection on an existing view, pass its last applied cursor. If the view is up to date, the host sends only the local state, the subscription set and the requested transcript rows. A reader that has fallen behind receives a fresh listing so it can also discover runs deleted while it was away.
+Start a new view with `cursor: 0` to receive the full listing. To change the selection, pass the last cursor the view applied. The host sends the selected transcripts through that point and then the subsequent changes in commit order. When that position is older than the commits the host keeps in memory, the reader also receives a fresh listing. This removes runs deleted while it was away, even if the database has already collected their rows.
 
 For a fixed subscription, pipe the stream through [`sessionViews`](./harness/transcript#sessionviews) to get a view after each complete read. For a renderer that changes its selection, provide [`SessionInputs`](./harness/transcript#sessioninputs) to [`RemoteSessionView`](./harness/transcript#remotesessionview).
 

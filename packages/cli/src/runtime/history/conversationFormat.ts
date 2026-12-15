@@ -22,23 +22,33 @@ export function historyConversation(
   conversation: readonly ExportNode[],
   scope: ConversationScope,
 ): CliHistoryConversation | null {
-  if (conversation.length === 0) return null;
-  const messages = conversation
-    .map((message, i) => toConversationPreviewMessage(message, i + 1, scope))
-    .filter((message) => message.content.trim().length > 0);
-  if (!messages.length) return null;
-  if (scope === 'transcript')
-    return { scope, messageCount: conversation.length, messages };
-  const lastAssistant = messages.findLast(
-    (message) => message.role === 'assistant',
-  );
-  return {
-    scope,
-    messageCount: conversation.length,
-    messages: lastAssistant
-      ? [lastAssistant]
-      : messages.slice(-CONVERSATION_PREVIEW_MESSAGE_LIMIT),
-  };
+  const messages: CliHistoryConversationMessage[] = [];
+  if (scope === 'transcript') {
+    for (const [i, node] of conversation.entries()) {
+      const message = toConversationPreviewMessage(node, i + 1, scope);
+      if (message.content.trim()) messages.push(message);
+    }
+  } else {
+    // Search from the end. Only a conversation with no assistant text
+    // needs the fallback of its last few non-empty messages.
+    for (let i = conversation.length - 1; i >= 0; i--) {
+      const node = conversation[i];
+      if (!node) continue;
+      const message = toConversationPreviewMessage(node, i + 1, scope);
+      if (!message.content.trim()) continue;
+      if (message.role === 'assistant')
+        return {
+          scope,
+          messageCount: conversation.length,
+          messages: [message],
+        };
+      if (messages.length < CONVERSATION_PREVIEW_MESSAGE_LIMIT)
+        messages.unshift(message);
+    }
+  }
+  return messages.length
+    ? { scope, messageCount: conversation.length, messages }
+    : null;
 }
 
 function toConversationPreviewMessage(

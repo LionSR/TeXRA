@@ -213,7 +213,7 @@ const joinOpening = (
 const externalEntry = Effect.fn('resumeRun.externalEntry')(function* (
   runId: RunId,
   agent: string,
-  { config, report }: Effect.Success<ReturnType<typeof openResume>>,
+  { config }: Effect.Success<ReturnType<typeof openResume>>,
 ) {
   const input = yield* (yield* Inbox).read(runId);
   if (input.followUps.length === 0)
@@ -222,12 +222,12 @@ const externalEntry = Effect.fn('resumeRun.externalEntry')(function* (
     kind: 'resume',
     agent,
     config,
-    previous: report,
+    previous: yield* getRunRecords(runId).readReport(),
   } satisfies ExternalEntry;
 });
 
 /** The resume's decision, on the run's fiber before it opens: the run's
- *  stored configuration, start and last report, or the refusal it fails
+ *  stored configuration and start, or the refusal it fails
  *  with. */
 const openResume = Effect.fn('resumeRun.open')(function* (runId: RunId) {
   const refuse = ({ failed }: ResumeRefused) =>
@@ -261,5 +261,5 @@ const openResume = Effect.fn('resumeRun.open')(function* (runId: RunId) {
     edge === undefined || (yield* getRunRecords(edge).exists())
       ? stored
       : { ...stored, parent: null };
-  return { config, start, report: facts?.report ?? null };
+  return { config, start };
 });

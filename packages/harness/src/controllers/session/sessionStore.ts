@@ -17,6 +17,7 @@ import {
   type DatabaseWriteFailed,
 } from '@shared/session/database';
 import {
+  InPublisherJob,
   SessionEvents,
   type Append,
   type SessionEventsShape,
@@ -129,9 +130,20 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       delivery: database.readDelivery,
       asking: database.readAsking,
       spend: database.readSpend,
+      last: database.readLast,
       workspaceFiles: database.readWorkspaceFiles,
       reusable: database.readReusable,
-      facts: database.readRunRecord,
+      // A transaction must see its own uncommitted writes. Outside a job
+      // the view already keeps this record, including each plugin fact.
+      facts: (id) =>
+        Effect.flatMap(InPublisherJob, (writing) =>
+          writing
+            ? database.readRunRecord(id)
+            : Effect.map(view.applied(events.head()), () => {
+                const record = view.record(id);
+                return record?.start ? record : null;
+              }),
+        ),
       descendants: database.readDescendants,
       lifecycle: database.readLifecycle,
       display: database.readDisplayAggregate,

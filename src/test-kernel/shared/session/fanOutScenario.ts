@@ -116,26 +116,9 @@ export class Log {
     return { id, uid, call: null };
   }
 
-  /** Finite-read marker for this fixture log: every aggregate its first
-   *  facts created exists until its removal. */
+  /** Mark the last commit delivered to the reader. */
   drained(through = this.events.length): SessionViewInput {
-    const present = new Set<DisplayRow['aggregateId']>();
-    const removed = new Set<DisplayRow['aggregateId']>();
-    for (const event of this.events.slice(0, through)) {
-      if (event.seq === 1) present.add(event.aggregateId);
-      if (event.type === 'run.removed') {
-        present.delete(event.aggregateId);
-        removed.add(event.aggregateId);
-      }
-    }
-    return {
-      _tag: 'drained',
-      cursor: this.events[through - 1]?.commit ?? 0,
-      existence: {
-        checkedAggregateIds: [...present, ...removed],
-        present: [...present],
-      },
-    };
+    return { _tag: 'drained', cursor: this.events[through - 1]?.commit ?? 0 };
   }
 }
 

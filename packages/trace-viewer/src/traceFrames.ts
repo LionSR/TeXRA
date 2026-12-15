@@ -8,7 +8,6 @@
  */
 import {
   listingTypeOf,
-  referencedAggregates,
   replayInputs,
   runIdentityName,
   type DisplayRow,
@@ -89,18 +88,11 @@ export function traceFrame(
     (aggregate) => aggregate.id === trace.runId,
   );
   const listing = events.filter((event) => listingTypeOf(event) !== null);
-  const checkedAggregateIds = [
-    ...new Set(listing.flatMap(referencedAggregates)),
-  ];
   return replayInputs({
     // Nothing of an exported trace runs here, and none of it asks.
     local: { runsHere: [], requests: [] },
     listing,
     subscriptions: subscribe.aggregates,
     aggregateRows: named ? events : [],
-    existence: {
-      checkedAggregateIds,
-      present: checkedAggregateIds,
-    },
   });
 }

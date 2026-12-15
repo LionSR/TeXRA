@@ -155,8 +155,8 @@ export interface Session {
      *  The handle replaces this caller's set without disturbing other readers. */
     readonly subscribe: SubscribeTranscripts;
     /** A separate reader's inputs. Start at cursor zero for a fresh view.
-     *  A reader at the current commit reuses its listing and receives the
-     *  named transcripts, then subsequent changes, without changing this view. */
+     *  A reader resuming from a recent commit reuses its listing and receives
+     *  the named transcripts and subsequent changes without changing this view. */
     readonly watch: (
       subscription: SessionSubscription,
     ) => Stream.Stream<readonly SessionViewInput[]>;
@@ -240,9 +240,8 @@ export interface LocalSession extends Session {
      * new one as it is written. `drained`, if given, is updated to the
      * position each read reached.
      *
-     * Another process's commit reaches this stream and the view on the same
-     * poll of the store (about 250 ms), but the view applies it on its own
-     * update fiber, so `current` read right after an event here can still
+     * The view applies published commits on its own fiber. Reading
+     * `current` right after an event here can still
      * be the snapshot before it. A caller that acts on an event and then
      * needs the snapshot to show it waits on `changes` rather than reading
      * `current` once.
