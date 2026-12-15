@@ -430,6 +430,13 @@ export class SessionComposer extends TexraElement {
     const run = this.run;
     const selected = run ? run.model : this.surface.launch.model;
     if (!host || selected == null) return nothing;
+    // A coding agent runs its task on its own model.
+    if (
+      run === null
+        ? this.surface.launch.agent !== ''
+        : run.identity.kind === 'agent' && run.identity.tool !== undefined
+    )
+      return nothing;
     return html`<model-picker
       .options=${host.modelOptions}
       .selected=${selected}

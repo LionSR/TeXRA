@@ -60,6 +60,9 @@ export const LaunchSurfaceSchema = FileFieldsSchema.mapFields(
   Struct.assign({
     workingDirectory: decodingDefault(Schema.String, ''),
     model: decodingDefault(Schema.String, DEFAULT_AGENT_MODEL),
+    /** The coding agent that answers the task in place of TeXRA's own
+     *  agent (`HostSnapshot.agents`), on its own model; empty, TeXRA's. */
+    agent: decodingDefault(Schema.String, ''),
     instruction: decodingDefault(Schema.String, ''),
     /** The skills of the run Run again… opened the form on, which its
      *  launch activates again; a new task clears them. */

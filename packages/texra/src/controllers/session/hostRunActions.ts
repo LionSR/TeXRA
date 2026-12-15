@@ -43,7 +43,7 @@ const CHANNEL = 'HostRunActions';
  *  run takes the helper model (the compile fixer). */
 type RunValidatedOptions = Pick<
   StartInput,
-  'helperModel' | 'approval' | 'runId' | 'continues'
+  'helperModel' | 'approval' | 'runId' | 'continues' | 'externalAgent'
 >;
 
 interface HostRunActionPorts {

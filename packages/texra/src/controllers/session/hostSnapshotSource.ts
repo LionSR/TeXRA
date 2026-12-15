@@ -206,6 +206,12 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       ),
       terminalOutput: plugins.flatMap((plugin) => plugin.terminalOutput ?? []),
     };
+    const agents = plugins.flatMap((plugin) =>
+      Object.keys(plugin.externalAgents ?? {}).map((name) => ({
+        name,
+        label: plugin.dashboard?.name ?? name,
+      })),
+    );
     const inputs = yield* SubscriptionRef.make<Inputs>({
       loaded: false,
       modelOptions: [],
@@ -485,6 +491,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     const snapshotOf = (s: Inputs): HostSnapshot => ({
       project,
       tools,
+      agents,
       modelOptions: s.modelOptions,
       planUsage: s.planUsage,
       workspaceRoots: s.workspaceRoots,

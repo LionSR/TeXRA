@@ -118,8 +118,11 @@ with the `session_id` returned in the previous result.
 
 ## A coding agent as the task's own agent
 
-From the terminal, a task can run on one of these agents directly, with no
-TeXRA model in between, so it needs no API key of your own:
+A task can run on one of these agents directly, with no TeXRA model in
+between, so it needs no API key of your own. In the desktop app and the VS
+Code extension, pick the agent from the agent menu under the new-task box
+(it reads **TeXRA** until you change it) and start the task as usual. From
+the terminal:
 
 ```bash
 texra run chat --agent claude_code --instruction "Tighten the abstract in main.tex"
