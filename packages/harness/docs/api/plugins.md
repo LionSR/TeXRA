@@ -1683,7 +1683,7 @@ interface RetryTransientFetchOptions<E> {
    */
   readonly minTimeout: number;
   /** Deadline for each attempt, connection and body read included. */
-  readonly timeoutMs: number;
+  readonly timeout: Duration.Input;
   /**
    * Observes each transient failure — the attempts the schedule may retry,
    * the last exhausted one included. A permanent failure ends the retry

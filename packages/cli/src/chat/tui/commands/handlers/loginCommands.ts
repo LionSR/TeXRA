@@ -1,7 +1,5 @@
 import { Effect } from 'effect';
 
-import type { CliContext } from '@cli/runtime/platform/cliContext';
-
 import {
   type AppSignals,
   type Secrets,
@@ -21,12 +19,13 @@ import {
   LOGIN_TRANSPORT_CONFLICT_MESSAGE,
   parseChatLoginSlashArgs,
   type CliLoginSlashArgs,
-  type LoginTransport,
   type CliLogoutTarget,
 } from '@cli/runtime/models/loginOptions';
 import {
+  announceSignIn,
   signOutReport,
   subscriptionProvider,
+  switchReport,
   type SubscriptionProviderId,
 } from '@texra/controllers/modelAccess/subscriptionProviders';
 import { ACCOUNT_OUTCOME, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
@@ -44,31 +43,6 @@ const CHAT_LOGIN_USAGE = [
   '       /login grok [--no-browser] [--device]',
   '       /login status',
 ].join('\n');
-
-/**
- * Subscription sign-in from the chat TUI, mirroring the sign-out in
- * `logoutLines` below: sign in with a copyable progress writer, which also
- * turns on the subscription preference, then report the outcome in this
- * surface's copy.
- */
-const loginToSubscription = Effect.fn('loginToSubscription')(function* (
-  stores: SettingsStores,
-  providerId: SubscriptionProviderId,
-  transport: LoginTransport,
-  context: CliContext,
-  output: SlashCommandOutput,
-) {
-  const account = yield* signInCliSubscription(
-    stores,
-    providerId,
-    transport,
-    context,
-    output.writeProgress,
-  );
-  output.appendOutcome(
-    SUBSCRIPTION_AUTH_COPY[providerId].signedInEnabled(account.label),
-  );
-});
 
 export const loginFromChat = Effect.fn('loginFromChat')(function* (
   input: string,
@@ -89,21 +63,29 @@ export const loginFromChat = Effect.fn('loginFromChat')(function* (
   yield* loginWith(args, context, output);
 });
 
-/** Sign in as a `/login` request asks, on the transport this terminal can
- *  use for it. */
-export const loginWith = Effect.fn('loginWith')(function* (
+/**
+ * Sign in as a `/login` request asks, on the transport this terminal can
+ * use for it, with a copyable progress writer; the sign-in also turns on
+ * the subscription preference. The outcome is reported in the words every
+ * surface uses.
+ */
+export function loginWith(
   args: CliLoginSlashArgs,
   context: SlashCommandContext,
   output: SlashCommandOutput,
 ) {
-  yield* loginToSubscription(
-    context.stores,
+  return announceSignIn(
     args.target,
-    args.transport,
-    context.cliContext,
-    output,
+    signInCliSubscription(
+      context.stores,
+      args.target,
+      args.transport,
+      context.cliContext,
+      output.writeProgress,
+    ),
+    (message) => Effect.sync(() => output.appendOutcome(message)),
   );
-});
+}
 
 /**
  * The sign-out lines for one sign-out target. Every leg reports its failure
@@ -170,12 +152,7 @@ export const useAccountFromChat = Effect.fn('useAccountFromChat')(function* (
   output: SlashCommandOutput = transcriptSlashCommandOutput,
 ) {
   const used = yield* subscriptionProvider(providerId).switchTo(account);
-  output.appendOutcome(
-    ACCOUNT_OUTCOME.nowUsing(
-      SUBSCRIPTION_AUTH_COPY[providerId].subscriptionLabel,
-      used.label,
-    ),
-  );
+  output.appendOutcome(switchReport(providerId, used));
 });
 
 export const logoutFromChat = Effect.fn('logoutFromChat')(function* (

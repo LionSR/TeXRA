@@ -41,7 +41,7 @@ describe('retryTransientFetch transience classification', () => {
             Effect.sync(() => {
               attempts += 1;
             }).pipe(Effect.andThen(Effect.fail(statusError(status)))),
-            { retries: 1, minTimeout: 1, timeoutMs: 1000 },
+            { retries: 1, minTimeout: 1, timeout: 1000 },
           ),
         ),
       );
