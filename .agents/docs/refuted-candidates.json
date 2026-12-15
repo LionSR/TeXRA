@@ -47,14 +47,14 @@
     },
     {
       "id": "EFF-ADOPT-jitter-helper-stays",
-      "candidate": "Folding jitteredExponentialBackoffMs into the shared [1, 2) backoff Schedule",
-      "why": "A different contract: symmetric ±20 % jitter with a cap, used by ModelRetryGate and GitHub polling. Schedule.jittered over the [1, 2) contract would cut the mean wait by a third.",
+      "candidate": "Replacing the resend's symmetric ±20 % jitter formula with Schedule.jittered",
+      "why": "A different shape, not a different range: resendDelayMs returns a scalar Effect<number> the resend loop sleeps on, and it re-caps the jittered value with Math.min(RESEND_MAX_MS, …) so a large delay times the jitter can never exceed the cap. Schedule.jittered is a Schedule transform whose default factor is the same [0.8, 1.2) the inline math uses, but it jitters the schedule's own delay with no second cap, so swapping it in would change the return shape and let the pause exceed RESEND_MAX_MS. 2026-12-15: ModelRetryGate was deleted, leaving the former jitteredExponentialBackoffMs helper with one caller, so it was inlined into resendDelayMs (agent/runtime/resend.ts); the refusal is unchanged — do not replace the inline math with Schedule.jittered.",
       "ruling": ".agents/docs/implemented/simplification/2026-09-20-effect-facility-adoption.md#2-changes",
       "symbols": [
         {
-          "file": "packages/harness/src/utils/core/backoffSchedule.ts",
-          "symbol": "jitteredExponentialBackoffMs",
-          "signature": "export function jitteredExponentialBackoffMs( baseMs: number, failures: number, maxMs: number, unitRandom: number, ): number {…}"
+          "file": "packages/harness/src/agent/runtime/resend.ts",
+          "symbol": "resendDelayMs",
+          "signature": "export const resendDelayMs: (error: unknown, failures: number) => Effect.Effect<number>"
         }
       ]
     },
