@@ -5,22 +5,13 @@ import { expect } from 'vitest';
 
 // Local imports
 import { generateRunId } from '@texra-ai/worldline/schemas';
-import {
-  openedRun,
-  RunRegistry,
-  SessionRunRegistry,
-} from '@agent/runtime/runRegistry';
+import { openedRun, RunRegistry } from '@agent/runtime/runRegistry';
 import { registrationRows } from '@agent/storage/runLifecycle';
-import { SessionRoots } from '@platform/rootedFs';
-import { SessionLog } from '@shared/session/runHistory';
-import {
-  startAwaited,
-  testRunFork,
-  testRunInSession,
-} from '@test/support/runHandleFixtures';
+import { startAwaited } from '@test/support/runHandleFixtures';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import {
   FakeHost,
+  isolatedTestSession,
   SessionGraph,
   testSessionHandle,
   TestSession,
@@ -39,30 +30,9 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
       "keeps shutdown draining after the run's terminal until run cleanup releases its lane",
       () =>
         Effect.gen(function* () {
-          // The test owns this registry's shutdown over the session's store.
-          const session = yield* testSessionHandle;
-          const fork = yield* testRunFork;
-          const registry = new SessionRunRegistry({
-            log: Context.get(session, SessionLog),
-            runsHere: () => {},
-            inSession: (effect) =>
-              testRunInSession(Effect.provide(effect, session)),
-            // A launch's environment reads the session's roots.
-            fork: (runId, effect) =>
-              fork(
-                runId,
-                Effect.provideService(
-                  effect,
-                  SessionRoots,
-                  Context.get(session, SessionRoots),
-                ),
-              ),
-            background: () => {},
-            wake: () => {},
-          });
-
-          yield* Effect.addFinalizer(() =>
-            Effect.sync(() => registry.dispose()),
+          const registry = Context.get(
+            yield* isolatedTestSession(),
+            RunRegistry,
           );
           const runId = generateRunId();
           const ended = yield* Deferred.make<void>();

@@ -51,6 +51,8 @@ import {
 } from '@shared/session/runHistory';
 import { followUpDisplay } from '@shared/subagentFollowup';
 import { formatDelivery } from './deliveryEnvelope';
+import { ModelAccess } from './modelAccess/ModelAccess';
+import type { RunControls } from './runs';
 import { skippedMediaPart, storedMediaParts } from './run/mediaInput';
 import type { InputPart } from '@texra-ai/llm';
 import { appendRow, positionRow } from './loop/rows';
@@ -247,6 +249,18 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
     return committed;
   });
 
-  // The reader lives exactly as long as this loop. No other run waits on it.
-  return { reader: new FollowUpReader(runId, log), consume };
+  // A request can reach the reader as soon as the activation is returned,
+  // even when a child is still waiting for its turn to run.
+  const reader = new FollowUpReader(runId, log);
+  const access = yield* ModelAccess;
+  const controls: RunControls = {
+    modelSwitchDisabledReason: (model) =>
+      Effect.map(
+        access.switchRejection(model, ScopedRef.getUnsafe(run.model)),
+        (refused) => refused ?? undefined,
+      ),
+    switchModel: (model) => reader.switchModel(model),
+    compact: () => reader.compact(),
+  };
+  return { reader, consume, controls };
 });

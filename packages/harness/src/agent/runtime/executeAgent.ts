@@ -315,5 +315,6 @@ export const executeAgent = (
       withLaunchKeys(runAgent(opened)).pipe(onTable(table)),
       (exit) =>
         withLaunchKeys(endRun(opened.launch, exit)).pipe(onTable(table)),
+      opened.opening.followUps.controls,
     );
   });

@@ -24,14 +24,7 @@
  * (`results.final`).
  */
 
-import {
-  Clock,
-  Effect,
-  Exit,
-  type Schema,
-  type Scope,
-  ScopedRef,
-} from 'effect';
+import { Clock, Effect, Exit, type Schema, ScopedRef } from 'effect';
 
 import { buildOpeningSystemPrompt } from '@agent/prompt/PromptBuilder';
 import { getDisplayedInstruction } from '@agent/runtime/sessionDescription';
@@ -39,8 +32,8 @@ import { logUserMessage } from '@agent/trace/traceLogs';
 import { withLogChannel } from '@logger/effectLog';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import { sourceLocationUnder } from '@common/storage/storageLayout';
-import {
-  type BoundModel,
+import type {
+  BoundModel,
   ModelAccess,
 } from '@agent/runtime/modelAccess/ModelAccess';
 import type { EndError } from '@agent/storage/runLifecycle';
@@ -85,14 +78,15 @@ import { dispatchPendingResponse } from './toolUseDispatch'; // oxlint-disable-l
 import { hooksOf } from './hooks';
 import { activatedSkills, dispatchTools, stepFor } from './step';
 import { applyPendingModelSwitch } from './modelSwitch';
-import { RunRegistry, type AgentRunServices } from '../runRegistry';
+import type { AgentRunServices } from '../runRegistry';
 import type { RunReport } from '../runReport';
 
 const FINAL_TOOL_INSTRUCTION = 'Submit the final structured output now.';
 
-/** What {@link openToolUse} committed: the run's cell and the commit of
- *  the batch that opened this activation. */
+/** The run's cell, the commit that opened this activation and the
+ *  reader that accepts commands for the loop. */
 export interface ToolUseOpening {
+  readonly followUps: Effect.Success<ReturnType<typeof claimFollowUps>>;
   readonly cell: RunCell;
   readonly activation: CommitOrdinal;
 }
@@ -212,6 +206,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
     const run = yield* AgentRun;
     const { runId, logger } = run;
     const runHistory = yield* RunHistory;
+    const followUps = yield* claimFollowUps(run);
     const { opening: entered } = run.entry;
     if (entered.kind === 'activate') {
       const activation = Effect.fn('activation')(function* (
@@ -234,7 +229,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
       yield* Effect.logDebug(`Resuming run ${runId} from its history.`).pipe(
         withLogChannel('runLoop'),
       );
-      return { cell, activation: cell.opened.commit };
+      return { cell, followUps, activation: cell.opened.commit };
     }
     // A fresh run enters with its opening batch below; a stop lands before
     // or after.
@@ -357,26 +352,20 @@ export const openToolUse = Effect.fn('toolUse.open')(
       cell.append(rows, alongside),
     );
     run.onProgress?.('started');
-    return { cell, activation: state.commit };
+    return { cell, followUps, activation: state.commit };
   },
 );
 
 export const runToolUse = Effect.fn('toolUse.run')(function* (
   opened: ToolUseOpening,
-): Effect.fn.Return<
-  RunReport,
-  LoopError,
-  TurnServices | ModelInvoker | Scope.Scope
-> {
+): Effect.fn.Return<RunReport, LoopError, TurnServices | ModelInvoker> {
   const run = yield* AgentRun;
   const invoker = yield* ModelInvoker;
-  const access = yield* ModelAccess;
   const { runId } = run;
   const isChild = () => run.entry.start.parent !== null;
-  const followUps = yield* claimFollowUps(run);
 
   // ---------------------------------------------------------------- state
-  const { cell } = opened;
+  const { cell, followUps } = opened;
 
   /** A turn's exit, and a handed-down call's run's when it waits: a failed
    *  call's error fails it and is the reply (`turnResponse`). */
@@ -614,19 +603,6 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       : {}),
   });
 
-  // The host port: why `model` cannot replace the run's, decided as the
-  // next bind will, over the routes the run's cell holds, and the requests
-  // the run's reader holds until the loop takes them. The controls detach
-  // as the run's scope closes. Each `cell.append` protects its own commit.
-  yield* (yield* RunRegistry).attachControls(runId, {
-    modelSwitchDisabledReason: (model) =>
-      Effect.map(
-        access.switchRejection(model, ScopedRef.getUnsafe(run.model)),
-        (refused) => refused ?? undefined,
-      ),
-    switchModel: (model) => followUps.reader.switchModel(model),
-    compact: () => followUps.reader.compact(),
-  });
   const { outcome, state } = yield* loopBody(cell);
   return result(outcome, state);
-}, Effect.scoped);
+});
