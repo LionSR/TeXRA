@@ -8,9 +8,11 @@
 import {
   childRunOf,
   normalizeToolName,
+  transcriptTimeline,
   type TimelineEntry,
   type TranscriptRow,
 } from '@texra-ai/worldline/transcript';
+import type { RunView } from '@texra-ai/worldline/schemas';
 import type { ToolRunClause, ToolRunCounts } from '@ui/copy/toolRun';
 
 type Entry = TimelineEntry<TranscriptRow>;
@@ -71,39 +73,45 @@ export function groupToolRuns(
   entries: readonly Entry[],
 ): (Entry | ToolRunItem)[] {
   const items: (Entry | ToolRunItem)[] = [];
-  let stretch: { kind: 'row'; row: RunRow }[] = [];
-  const close = () => {
-    const calls = stretch.flatMap(({ row }) =>
-      row.kind === 'thinking' ? [] : [row],
-    );
-    if (calls.length < 2) items.push(...stretch);
-    else {
-      // A map keeps its keys in first-use order, the sentence's order.
-      const counts = new Map<ToolRunClause, number>();
-      for (const call of calls) {
-        const clause = clauseOf(call);
-        counts.set(clause, (counts.get(clause) ?? 0) + 1);
-      }
-      items.push({
-        kind: 'toolRun',
-        id: stretch[0].row.id,
-        rows: stretch.map(({ row }) => row),
-        counts: [...counts],
-        failed: calls.filter(
-          (call) => call.kind === 'tool' && call.model.status === 'failed',
-        ).length,
-      });
+  let i = 0;
+  while (i < entries.length) {
+    const first = entries[i];
+    if (!joinsRun(first)) {
+      items.push(first);
+      i++;
+      continue;
     }
-    stretch = [];
-  };
-  for (const entry of entries) {
-    if (joinsRun(entry)) stretch.push(entry);
-    else {
-      close();
-      items.push(entry);
+    const start = i;
+    const rows: RunRow[] = [];
+    let calls = 0;
+    while (i < entries.length) {
+      const entry = entries[i];
+      if (!joinsRun(entry)) break;
+      rows.push(entry.row);
+      if (entry.row.kind !== 'thinking') calls++;
+      i++;
     }
+    if (calls < 2) {
+      for (let j = start; j < i; j++) items.push(entries[j]);
+      continue;
+    }
+    // A map keeps its keys in first-use order, the sentence's order.
+    const counts = new Map<ToolRunClause, number>();
+    let failed = 0;
+    for (const row of rows) {
+      if (row.kind === 'thinking') continue;
+      const clause = clauseOf(row);
+      counts.set(clause, (counts.get(clause) ?? 0) + 1);
+      if (row.kind === 'tool' && row.model.status === 'failed') failed++;
+    }
+    items.push({
+      kind: 'toolRun',
+      id: first.row.id,
+      rows,
+      counts: [...counts],
+      failed,
+    });
   }
-  close();
   return items;
 }
 
@@ -124,54 +132,87 @@ const isOutcome = (entry: Entry): boolean =>
   ((entry.row.kind === 'assistant' && !entry.row.streaming) ||
     entry.row.kind === 'error');
 
-/**
- * The transcript as the conversation shows it. `running` is whether the run
- * is working now: its last turn then stays open, since its work is what
- * there is to read.
- */
-export function turnLayout(
-  timeline: readonly Entry[],
-  running: boolean,
-): LayoutItem[] {
-  const layout: LayoutItem[] = [];
+/** An unfinished row stands alone, outside the groups on either side. */
+const isOpen = (row: TranscriptRow): boolean =>
+  ((row.kind === 'assistant' || row.kind === 'thinking') && row.streaming) ||
+  (row.kind === 'tool' && row.model.status === 'in_progress');
+
+/** Update the list's own layout. A fragment of a trailing reply, thought
+ *  or tool changes one line. Check the preceding rows by identity since
+ *  a batch can also update an earlier card, even one that had finished. */
+export function updateTurnLayout(
+  layout: LayoutItem[],
+  previous: RunView | undefined,
+  { transcript, position }: RunView,
+): void {
+  if (previous?.position === position) {
+    const before = previous.transcript;
+    if (before === transcript) return;
+    const tail = layout.at(-1);
+    const { rows, stages } = transcript;
+    const row = rows.at(-1);
+    if (
+      stages === before.stages &&
+      rows.length === before.rows.length &&
+      tail?.kind === 'row' &&
+      tail.row === before.rows.at(-1) &&
+      row &&
+      row.stageId === tail.row.stageId &&
+      row.seqNo === tail.row.seqNo &&
+      isOpen(tail.row) &&
+      isOpen(row)
+    ) {
+      let i = 0;
+      while (i < rows.length - 1 && rows[i] === before.rows[i]) i++;
+      if (i === rows.length - 1) {
+        layout[layout.length - 1] = { kind: 'row', row };
+        return;
+      }
+    }
+  }
+  const timeline = transcriptTimeline(transcript);
+  layout.length = 0;
   let index = 0;
-  // What precedes the first message has no turn to stand behind.
-  const firstMessage = timeline.findIndex(isMessage);
-  const lead = firstMessage === -1 ? timeline.length : firstMessage;
-  layout.push(...groupToolRuns(timeline.slice(0, lead)));
-  index = lead;
   while (index < timeline.length) {
-    const message = timeline[index];
-    let end = index + 1;
-    while (end < timeline.length && !isMessage(timeline[end])) end += 1;
-    const body = timeline.slice(index + 1, end);
-    // The turn's outcome is its last answer (or error) and what runs with
-    // it, and any rows after it (a Stop hook's warning): those stay in view
-    // with the answer rather than folding it away.
-    const lastOutcome = body.findLastIndex(isOutcome);
-    let outcomeAt = lastOutcome === -1 ? body.length : lastOutcome;
-    while (outcomeAt > 0 && isOutcome(body[outcomeAt - 1])) outcomeAt -= 1;
-    const work = body.slice(0, outcomeAt);
-    const outcome = body.slice(outcomeAt);
-    const last = end === timeline.length;
-    // The last turn folds once it has answered and the run has stopped
-    // working; a turn cut short stays open to show where.
-    const folds =
-      work.length > 0 && (!last || (!running && outcome.length > 0));
-    layout.push(message);
-    // A folded turn still shows what it changed: its edits stand after the
-    // fold, each with its diff.
-    if (folds && isMessage(message)) {
+    // What precedes the first message has no turn to stand behind.
+    const first = timeline[index];
+    const message = isMessage(first) ? first : undefined;
+    if (message) {
+      layout.push(message);
+      index++;
+    }
+    const start = index;
+    // Keep the last stretch of answers or errors and anything after it
+    // (for example a Stop hook's warning) in view.
+    let outcome: number | undefined;
+    while (index < timeline.length && !isMessage(timeline[index])) {
+      if (
+        message &&
+        isOutcome(timeline[index]) &&
+        (index === start || !isOutcome(timeline[index - 1]))
+      )
+        outcome = index;
+      index++;
+    }
+    const end = outcome ?? index;
+    // The last turn stays open while running or cut short before an answer.
+    if (
+      message &&
+      (index < timeline.length ||
+        (position !== 'running' && outcome !== undefined))
+    ) {
       const edits: Entry[] = [];
       const behind: Entry[] = [];
-      for (const entry of work) {
+      for (let i = start; i < end; i++) {
+        const entry = timeline[i];
         if (entry.kind === 'row' && isEdit(entry.row)) edits.push(entry);
         else behind.push(entry);
       }
       if (behind.length > 0) {
-        const finishedAt = outcome.length
-          ? startOf(outcome[0])
-          : endOf(work[work.length - 1]);
+        const finishedAt =
+          outcome === undefined
+            ? endOf(timeline[end - 1])
+            : startOf(timeline[outcome]);
         layout.push({
           kind: 'work',
           id: message.row.id,
@@ -179,10 +220,11 @@ export function turnLayout(
           durationMs: Math.max(0, finishedAt - message.row.timestamp),
         });
       }
-      layout.push(...edits);
-    } else layout.push(...groupToolRuns(work));
-    layout.push(...outcome);
-    index = end;
+      for (const edit of edits) layout.push(edit);
+    } else {
+      for (const item of groupToolRuns(timeline.slice(start, end)))
+        layout.push(item);
+    }
+    for (let i = end; i < index; i++) layout.push(timeline[i]);
   }
-  return layout;
 }
