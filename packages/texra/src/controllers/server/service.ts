@@ -14,6 +14,7 @@ import {
   Effect,
   Equal,
   Number as Num,
+  Option,
   Result,
   Schema,
   Scope,
@@ -53,18 +54,13 @@ import { Internal } from '@texra/shared/session/bridgeErrors';
 /** The newest tasks shown together, with live tasks always included. */
 const TASK_LIST_LIMIT = 200;
 
-/** What the service's projects carry: how many are open, and how many have
- *  a run at work (not one waiting for its next message). */
-export interface ServiceLoad {
-  readonly open: number;
-  readonly working: number;
-}
-
 /** A start publishes the run before returning its id. Serialize the
  * acceptance of commands with that publication, never the task itself. */
 export interface ServiceProject {
   readonly session: LocalSession;
   readonly commands: Semaphore.Semaphore;
+  /** A conversation's root and the connection controlling it. */
+  readonly owners: SubscriptionRef.SubscriptionRef<ReadonlyMap<RunId, number>>;
 }
 
 /** The projects the service serves: one session per folder, opened on
@@ -76,15 +72,11 @@ export interface ServiceProjects {
   readonly open: (
     workspace: string,
   ) => Effect.Effect<ServiceProject, Error, Scope.Scope>;
-  /** The load the projects carry now, as it changes. */
-  readonly load: SubscriptionRef.SubscriptionRef<ServiceLoad>;
-}
-
-/** Control lasts only for this client connection and the live conversation. */
-export interface TaskOwner {
-  readonly client: number;
-  readonly project: string;
-  readonly root: RunId;
+  /** One entry per project from opening to release. A disconnect
+   * releases its conversations in every project it controlled. */
+  readonly active: SubscriptionRef.SubscriptionRef<
+    readonly ServiceProject['owners'][]
+  >;
 }
 
 /** The service's own state, kept by the transport that serves it. */
@@ -93,7 +85,6 @@ export interface ServiceControl {
   readonly startedAt: number;
   /** Clients connected now. */
   readonly clients: Effect.Effect<ReadonlySet<number>>;
-  readonly owners: SubscriptionRef.SubscriptionRef<readonly TaskOwner[]>;
   /** The service is leaving (a drain or a stop): no new task starts. */
   readonly draining: Effect.Effect<boolean>;
   /** Hold a task's start for the caller's scope, which a drain
@@ -185,32 +176,32 @@ export const serviceHandlers = (
       // has applied the latest change of holder.
       const liveRoots = (held: LocalSession) =>
         new Set(held.held().map(({ runId }) => rootOf(held, runId)));
-      const elsewhere = (held: LocalSession, client: number) => {
+      const elsewhere = (
+        { session, owners }: ServiceProject,
+        client: number,
+      ) => {
         const roots: RunId[] = [];
         let live: Set<RunId> | undefined;
-        for (const owner of SubscriptionRef.getUnsafe(control.owners)) {
-          if (owner.project !== held.roots.storage || owner.client === client)
-            continue;
-          live ??= liveRoots(held);
-          if (live.has(owner.root)) roots.push(owner.root);
+        for (const [root, owner] of SubscriptionRef.getUnsafe(owners)) {
+          if (owner === client) continue;
+          live ??= liveRoots(session);
+          if (live.has(root)) roots.push(root);
         }
         return roots;
       };
-      const claim = (held: LocalSession, client: number, id: RunId) =>
-        SubscriptionRef.updateEffect(control.owners, (owners) =>
+      const claim = (
+        { session, owners }: ServiceProject,
+        client: number,
+        id: RunId,
+      ) =>
+        SubscriptionRef.updateSomeEffect(owners, (current) =>
           Effect.map(control.clients, (connected) => {
-            if (!connected.has(client)) return owners;
-            const root = rootOf(held, id);
-            const project = held.roots.storage;
-            const live = liveRoots(held);
-            return [
-              ...owners.filter(
-                (owner) =>
-                  owner.project !== project ||
-                  (owner.root !== root && live.has(owner.root)),
-              ),
-              { client, project, root },
-            ];
+            if (!connected.has(client)) return Option.none();
+            const root = rootOf(session, id);
+            if (current.get(root) === client) return Option.none();
+            const live = liveRoots(session);
+            const next = new Map([...current].filter(([id]) => live.has(id)));
+            return Option.some(next.set(root, client));
           }),
         );
       const busy =
@@ -229,9 +220,10 @@ export const serviceHandlers = (
               return yield* new TaskFailed({
                 message: 'The service is shutting down; start the task again.',
               });
-            const { session: held, commands } = yield* open(workspace);
+            const project = yield* open(workspace);
+            const { session: held, commands } = project;
             return yield* Effect.gen(function* () {
-              if (id && elsewhere(held, client).includes(rootOf(held, id)))
+              if (id && elsewhere(project, client).includes(rootOf(held, id)))
                 return yield* new TaskFailed({ message: busy });
               const { runId, activation } = yield* start(held).pipe(
                 Effect.tapCause((cause) =>
@@ -248,7 +240,7 @@ export const serviceHandlers = (
                   ),
                 ),
               );
-              yield* claim(held, client, runId);
+              yield* claim(project, client, runId);
               return { runId, activation };
             }).pipe(commands.withPermit);
           }),
@@ -297,18 +289,18 @@ export const serviceHandlers = (
                 SubscriptionRef.update(control.watching, (n) => n + 1),
                 () => SubscriptionRef.update(control.watching, (n) => n - 1),
               );
-              const { session } = yield* open(workspace);
+              const project = yield* open(workspace);
               // A change of control can arrive without a commit. Repeat
               // only the local snapshot and its last delivered cursor.
               let local:
                 | Extract<SessionViewInput, { _tag: 'local' }>
                 | undefined;
               let drained: SessionViewInput | undefined;
-              const ownership = SubscriptionRef.changes(control.owners).pipe(
+              const ownership = SubscriptionRef.changes(project.owners).pipe(
                 Stream.map(() => undefined),
               );
               return frameSubscription(
-                session.view.watch(subscribe).pipe(
+                project.session.view.watch(subscribe).pipe(
                   Stream.merge(ownership, { haltStrategy: 'left' }),
                   Stream.filterMap((batch) => {
                     if (batch) {
@@ -318,12 +310,12 @@ export const serviceHandlers = (
                       if (first?._tag !== 'local') return Result.succeed(batch);
                       local = {
                         ...first,
-                        controlledElsewhere: elsewhere(session, client.id),
+                        controlledElsewhere: elsewhere(project, client.id),
                       };
                       return Result.succeed(batch.with(0, local));
                     }
                     if (!local || !drained) return Result.failVoid;
-                    const controlledElsewhere = elsewhere(session, client.id);
+                    const controlledElsewhere = elsewhere(project, client.id);
                     if (
                       Equal.equals(
                         local.controlledElsewhere,
@@ -356,7 +348,8 @@ export const serviceHandlers = (
               Effect.mapError(
                 (error) => new Rejected({ reason: error.message }),
               ),
-              Effect.flatMap(({ session: held, commands }) => {
+              Effect.flatMap((project) => {
+                const { session: held, commands } = project;
                 const id =
                   request.kind === 'policy.set'
                     ? request.change.runId
@@ -364,7 +357,7 @@ export const serviceHandlers = (
                 return Effect.gen(function* () {
                   if (
                     request.kind !== 'request.preview' &&
-                    elsewhere(held, client.id).includes(rootOf(held, id))
+                    elsewhere(project, client.id).includes(rootOf(held, id))
                   )
                     return yield* new Rejected({ reason: busy });
                   const result = yield* held.request(request);
@@ -372,7 +365,7 @@ export const serviceHandlers = (
                     request.kind === 'followUp.send' ||
                     request.kind === 'request.decide'
                   )
-                    yield* claim(held, client.id, id);
+                    yield* claim(project, client.id, id);
                   return result;
                 }).pipe(commands.withPermit);
               }),
