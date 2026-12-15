@@ -152,7 +152,7 @@ regional Responses API endpoint at `/api/v1`.
 
 - **International (Z.AI)**: Get your API key at [z.ai](https://z.ai/); endpoint: api.z.ai
 - **China (BigModel)**: Get your API key at [open.bigmodel.cn](https://open.bigmodel.cn/); endpoint: open.bigmodel.cn (default)
-- **Coding Plan**: GLM offers monthly subscription plans as an alternative to pay-as-you-go, with access to all GLM models. A Coding Plan key uses the same endpoint as an API key in its region. Plan tracking is on by default. For pay-as-you-go access, turn off **Use GLM Coding Plan** under **Models → Subscriptions**. [Subscribe to the GLM Coding Plan](https://z.ai/subscribe).
+- **Coding Plan**: GLM offers monthly subscription plans as an alternative to pay-as-you-go, with access to all GLM models. A Coding Plan key uses the same endpoint as an API key in its region. If your key is covered by a plan, turn on **Use GLM Coding Plan** under **Models → Subscriptions → Coding plans**. Otherwise TeXRA estimates the cost per token. [Subscribe to the GLM Coding Plan](https://z.ai/subscribe).
 
 ## Meta (Muse) models
 
@@ -195,7 +195,7 @@ and Google's own APIs).
 TeXRA stores provider API keys in `~/.texra/secrets/` (a directory readable only by your user account and shared across the extension, desktop app, and CLI) and does not write them to settings files.
 
 1.  **Open Settings**: Select the <wa-icon library="texra" name="settings-gear"></wa-icon> gear icon in the TeXRA panel header, or run **TeXRA: Open Settings** from the Command Palette.
-2.  **Go to the Models page**: The **API keys** list shows every provider with its current key status (`Key set`, `Env`, or `Not set`).
+2.  **Go to the Models page**: Find Kimi Code and GLM under **Subscriptions → Coding plans**. The **API keys** list shows other providers with their current key status (`Key set`, `Env`, or `Not set`).
 3.  **Set the key**: Find your provider's row and select the <wa-icon library="texra" name="key"></wa-icon> **Set API key** button, then paste your key. If you don't have a key yet, select the <wa-icon library="texra" name="arrow-up-right-from-square"></wa-icon> button that opens the provider's API key page (for example **Open DeepSeek API key page**; its tooltip reads "Get API key from provider").
 
 The Status column shows `Key set` once the key is stored. To replace a key, set it again; to remove one, select the <wa-icon library="texra" name="trash"></wa-icon> trash icon. Repeat for each provider you plan to use.
@@ -216,7 +216,7 @@ You can sign in to several accounts of one subscription, such as a personal Chat
 
 TeXRA shows the quota and reset times reported by ChatGPT replies. When no reply has reported usage, TeXRA checks the local Codex CLI. It matches the account ID or, if TeXRA has no ID, an email unique to one saved account. Other accounts show no figures until usage is available. **See usage on ChatGPT** opens ChatGPT's own usage page. Grok accounts show no usage.
 
-Under **Models → Subscriptions → Coding plans**, enter a Kimi Code or GLM key. Both plan preferences are on by default. When you have a Kimi Code key, TeXRA prefers it for models also available through Moonshot. Turn off **Use Kimi Code** to prefer Moonshot. GLM uses the same key for the plan and the regular API. Select your GLM region in the same section. See [Quick start → Add a key or connect a subscription](./quick-start.md#add-a-key-or-connect-a-subscription).
+Under **Models → Subscriptions → Coding plans**, enter a Kimi Code or GLM key. When you have a Kimi Code key, TeXRA prefers it for models also available through Moonshot. Turn off **Use Kimi Code** to prefer Moonshot. For GLM, select your region and enable plan tracking only if the key is covered by a subscription. See [Quick start → Add a key or connect a subscription](./quick-start.md#add-a-key-or-connect-a-subscription).
 
 Under **Models → Models**, each provider’s list starts with the most recently released models. Models without a known release date appear last. Deprecated models have a separate list.
 

@@ -260,6 +260,12 @@ test('choose a coding plan from Welcome and list the latest models first', async
       settings.locator(`subscriptions-tab #provider-key-set-${provider}`),
     ).toBeVisible();
   }
+  await expect(
+    settings.getByRole('switch', { name: 'Use Kimi Code' }),
+  ).toBeChecked();
+  await expect(
+    settings.getByRole('switch', { name: 'Use GLM Coding Plan' }),
+  ).not.toBeChecked();
   await settings.locator('.coding-plan').last().scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath('coding-plans.png') });
   await settings.locator('[data-section="models"]').click();

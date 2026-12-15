@@ -185,8 +185,9 @@ Every task in a project reads that project's `.env` file. An API key set in a
 terminal session (`OPENAI_API_KEY=… texra chat`) is forwarded to tasks started
 from that terminal, including tasks executed in the background service.
 
-**Provider subscriptions.** Kimi Code and the GLM Coding Plan use
-plan-specific keys configured like any provider key. A ChatGPT or Grok (xAI)
+**Provider subscriptions.** Kimi Code has a separate key. GLM uses the same key
+setting for both billing methods. Enable the GLM Coding Plan in `/login`
+only for a key covered by the plan. A ChatGPT or Grok (xAI)
 subscription can authenticate model calls in place of an API key:
 
 ```bash

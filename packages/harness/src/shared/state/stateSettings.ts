@@ -457,7 +457,7 @@ export const KIMI_CODE_PREFER_SETTING = {
 export const GLM_CODING_PLAN_SETTING = {
   key: 'glm.codingPlan',
   slot: 'globalState',
-  schema: booleanWithDefault(true),
+  schema: booleanWithDefault(false),
   title: 'GLM Coding Plan',
   description:
     'Use your GLM API key with GLM Coding Plan quota tracking (ignored with a custom endpoint).',

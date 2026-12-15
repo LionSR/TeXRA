@@ -87,9 +87,9 @@ exception: a project file can disable it (`false`), but cannot enable it
 The **Models** page centralizes model access settings: provider API keys,
 provider behavior, subscription sign-in (ChatGPT and Grok), and model
 visibility. Under **Subscriptions → Coding plans** you can enter your Kimi
-Code and GLM keys, choose the GLM region, and check usage. GLM uses one
-key for both billing methods. Turn off **Use GLM Coding Plan** for
-pay-as-you-go access. TeXRA does not require a TeXRA account.
+Code and GLM keys, choose the GLM region, and check usage. TeXRA cannot
+infer a GLM subscription from a key alone. Turn on **Use GLM Coding Plan**
+only for a key covered by that plan. TeXRA does not require a TeXRA account.
 
 Saved provider keys and subscription tokens are stored in `~/.texra/secrets/` (shared across VS Code, the desktop app, and the CLI), not in JSON configuration files. Environment-variable keys are available to any TeXRA app launched with that environment.
 
