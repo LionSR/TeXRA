@@ -299,7 +299,6 @@ const handle = (
       return forkRun({ id: req.runId, uid: accepted.uid }, req.at ?? null).pipe(
         Effect.provideService(ToolRegistry, deps.plugins),
         Effect.catchIf((e) => !(e instanceof Rejected), Effect.die),
-        Effect.map((runId): Outcome => ({ kind: 'forked', runId })),
       );
     case 'request.decide':
       return decideSurfaceRequest(req, runs);

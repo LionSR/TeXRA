@@ -1451,7 +1451,7 @@ const OPENAI_FAST_TIER_SETTING: { readonly configTarget: "global"; readonly desc
 What the runtime answers with: a typed value the host renders.
 
 ```ts
-const OutcomeSchema: Union<readonly [Struct<{ readonly kind: Literal<"done">; }>, Struct<{ readonly kind: Literal<"followUp">; readonly status: Literals<readonly ["sent", "queued"]>; }>, Struct<{ readonly kind: Literal<"forked">; readonly runId: brand<String, "RunId">; }>, Struct<{ readonly kind: Literal<"preview">; readonly preview: NullOr<Struct<{ readonly firstChangedLine: NullOr<Int>; readonly hunks: $Array<Struct<{ readonly lines: $Array<String>; readonly newLines: Int; readonly newStart: Int; readonly oldLines: Int; readonly oldStart: Int; }>>; readonly originalContent: String; readonly proposedContent: String; }>>; }>]>
+const OutcomeSchema: Union<readonly [Struct<{ readonly kind: Literal<"done">; }>, Struct<{ readonly kind: Literal<"followUp">; readonly status: Literals<readonly ["sent", "queued"]>; }>, Struct<{ readonly cursor: Int; readonly kind: Literal<"forked">; readonly runId: brand<String, "RunId">; }>, Struct<{ readonly kind: Literal<"preview">; readonly preview: NullOr<Struct<{ readonly firstChangedLine: NullOr<Int>; readonly hunks: $Array<Struct<{ readonly lines: $Array<String>; readonly newLines: Int; readonly newStart: Int; readonly oldLines: Int; readonly oldStart: Int; }>>; readonly originalContent: String; readonly proposedContent: String; }>>; }>]>
 ```
 
 ## parseApprovalPolicy

@@ -116,7 +116,7 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
     if (Result.isFailure(forked)) {
       return yield* failUsage(requestErrorText(forked.failure));
     }
-    const forkId = forked.success;
+    const forkId = forked.success.runId;
     const forkSetup = yield* Effect.result(
       readResumeSetup(runSession, forkId, context),
     );

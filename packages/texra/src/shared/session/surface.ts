@@ -135,6 +135,9 @@ interface DraftImage {
 export interface FollowUpDraft {
   readonly text: string;
   readonly images: readonly DraftImage[];
+  /** A fork can arrive ahead of its listing, even if another run has
+   *  since been selected. Only a view at this commit can prune its draft. */
+  readonly created?: CommitOrdinal;
 }
 
 export const EMPTY_DRAFT: FollowUpDraft = Object.freeze({
@@ -370,13 +373,19 @@ function projectSelection(
       : (view.order.at(0) ?? null);
 }
 
-function retainedRuns<T>(
+function retainedRuns<T extends RunSurface | FollowUpDraft>(
   records: ReadonlyMap<RunId, T>,
   view: SessionView,
 ): ReadonlyMap<RunId, T> {
   let retained: Map<RunId, T> | undefined;
-  for (const id of records.keys()) {
+  for (const [id, record] of records) {
     if (HashMap.has(view.runs, id)) continue;
+    if (
+      'created' in record &&
+      record.created !== undefined &&
+      view.cursor < record.created
+    )
+      continue;
     retained ??= new Map(records);
     retained.delete(id);
   }
@@ -496,6 +505,7 @@ export type SurfaceAction =
       readonly kind: 'selectOnArrival';
       readonly runId: RunId;
       readonly cursor: CommitOrdinal;
+      readonly draft?: FollowUpDraft;
     }
   | { readonly kind: 'selectNew' }
   | { readonly kind: 'dismissRequestError' }
@@ -592,6 +602,12 @@ export function applySurfaceAction(
       return {
         ...surface,
         arriving: { runId: action.runId, cursor: action.cursor },
+        drafts: action.draft
+          ? withEntry(surface.drafts, action.runId, {
+              ...action.draft,
+              created: action.cursor,
+            })
+          : surface.drafts,
       };
     case 'selectNew':
       return {

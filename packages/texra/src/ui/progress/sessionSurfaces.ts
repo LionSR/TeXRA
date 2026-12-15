@@ -590,7 +590,11 @@ export function createSessionSurfaces(options: {
 
   function dispatch(entry: Held, action: SurfaceAction): void {
     act(entry, action);
-    if (action.kind === 'select' || action.kind === 'selectNew')
+    if (
+      action.kind === 'select' ||
+      action.kind === 'selectNew' ||
+      action.kind === 'selectOnArrival'
+    )
       options.onSelect?.(entry.key);
   }
 

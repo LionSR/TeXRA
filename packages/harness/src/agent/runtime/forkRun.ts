@@ -30,7 +30,7 @@ import {
   runsScript,
 } from '@shared/schemas';
 import type { RegisterRunOptions } from '@shared/session/runFacts';
-import { Rejected } from '@shared/session/runtimeRequest';
+import { type OutcomeOf, Rejected } from '@shared/session/runtimeRequest';
 import {
   type Approvals,
   type CellError,
@@ -176,14 +176,14 @@ const forkRows = Effect.fn('forkRun.rows')(function* (
 /**
  * Fork run `from` at `at`, the `seq` of a position in its run
  * history, or at the end of its last completed turn when `at` is null (a
- * run in a turn now is forked from before it). Returns the new run's id;
- * the run is written whole and left for its host to resume.
+ * run in a turn now is forked from before it). Returns its id and the commit
+ * that holds the entire fork. The host can then resume it.
  */
 export const forkRun = Effect.fn('forkRun')(function* (
   from: { readonly id: RunId; readonly uid: string },
   at: number | null,
 ): Effect.fn.Return<
-  RunId,
+  OutcomeOf<'run.fork'>,
   Rejected | RegistrationError | CellError,
   ForkServices
 > {
@@ -205,7 +205,7 @@ export const forkRun = Effect.fn('forkRun')(function* (
         : [...rows, descriptionRow(runId, title.description, title.by)],
   });
   const copy = yield* forkRows(from.id, cut, state);
-  yield* cell.append([
+  const { commit } = yield* cell.append([
     ...copy(runId, state.messages),
     // Its one `run.config`: bound as its source was at the cut, or as its
     // registration built it for a source that never bound.
@@ -217,7 +217,7 @@ export const forkRun = Effect.fn('forkRun')(function* (
         }),
     positionRow(runId, state, 'waiting'),
   ]);
-  return runId;
+  return { kind: 'forked', runId, cursor: commit };
 });
 
 /**

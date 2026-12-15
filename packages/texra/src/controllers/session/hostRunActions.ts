@@ -3,6 +3,7 @@
 
 import type {
   LaunchError,
+  OutcomeOf,
   RunHandle,
   RunFailure,
   Session,
@@ -80,11 +81,11 @@ export interface HostRunActions {
   runAgain(runId: RunId): Effect.Effect<AgentConfig, RequestRejection>;
   /** A new task holding the run's conversation up to `at` (its latest
    *  finished point when absent), continued here so it takes a message:
-   *  the fork's id. */
+   *  the fork and its creation commit. */
   fork(
     runId: RunId,
     at: number | undefined,
-  ): Effect.Effect<RunId, RequestRejection, ProcessServices>;
+  ): Effect.Effect<OutcomeOf<'run.fork'>, RequestRejection, ProcessServices>;
 }
 
 export function createHostRunActions(
@@ -110,8 +111,8 @@ export function createHostRunActions(
    * before its run opens has no row to show it, so it is logged and shown
    * here, once, by the notice it carries; a request rejection (a resume the
    * run does not take) is the surface's to word, so it passes through. The
-   * launched run is the window's (`launched`). The failure still fails the
-   * action, which no caller presents again.
+   * fork is shown with its draft even if resuming it fails. A failed
+   * launch still fails the action, which no caller presents again.
    */
   const launch = <E>(
     start: Effect.Effect<RunHandle, E, ProcessServices>,
@@ -127,10 +128,11 @@ export function createHostRunActions(
               Effect.andThen(presentRunFailure(ports.present, error)),
             ),
       ),
-      Effect.tap(ports.launched),
     );
   const runValidated: HostRunActions['runValidated'] = (config, options) =>
-    launch(session.start({ config, ...options, interactive: true }));
+    launch(session.start({ config, ...options, interactive: true })).pipe(
+      Effect.tap(ports.launched),
+    );
   /** A run the launcher can relaunch: one with a saved config. */
   const nativeAgentRun = Effect.fn('HostRunActions.nativeAgentRun')(function* (
     runId: RunId,
@@ -157,6 +159,7 @@ export function createHostRunActions(
     resume: Effect.fn('HostRunActions.resume')(function* (runId) {
       yield* nativeAgentRun(runId, 'resume');
       yield* launch(resumeRun(session, runId)).pipe(
+        Effect.tap(ports.launched),
         Effect.catchTag(['RunFailure', 'LaunchRefused'], () =>
           Effect.fail(new Cancelled()),
         ),
@@ -170,10 +173,10 @@ export function createHostRunActions(
       // next message. A failed continuation leaves the fork its Resume; the
       // fork stands either way. `launch` told every failure but a
       // rejection, which only the log keeps.
-      yield* launch(resumeRun(session, forked)).pipe(
+      yield* launch(resumeRun(session, forked.runId)).pipe(
         Effect.catchIf(
           isRequestRejection,
-          logFailure(CHANNEL, `Fork ${forked} was not continued`),
+          logFailure(CHANNEL, `Fork ${forked.runId} was not continued`),
         ),
         Effect.ignore,
       );

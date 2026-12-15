@@ -576,7 +576,11 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         }
         case 'fork': {
           const { from } = request;
-          const forked = yield* runActions.fork(request.runId, from?.at);
+          const { runId, cursor } = yield* runActions.fork(
+            request.runId,
+            from?.at,
+          );
+          const select = { kind: 'selectOnArrival', runId, cursor } as const;
           if (from !== undefined) {
             const { draft } = from;
             // The composer keeps an image while its text holds the image's
@@ -590,12 +594,10 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
               .map(({ fileName }) => imageChip(fileName))
               .filter((chip) => !draft.includes(chip));
             bridge.surfaceAction({
-              kind: 'draft',
-              runId: forked,
-              patch: { text: [draft, ...chips].join(' '), images },
+              ...select,
+              draft: { text: [draft, ...chips].join(' '), images },
             });
-          }
-          bridge.surfaceAction({ kind: 'select', runId: forked });
+          } else bridge.surfaceAction(select);
           return done;
         }
         case 'record':
