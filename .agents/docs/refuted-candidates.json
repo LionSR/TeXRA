@@ -48,7 +48,7 @@
     {
       "id": "EFF-ADOPT-jitter-helper-stays",
       "candidate": "Replacing the resend's symmetric ±20 % jitter formula with Schedule.jittered",
-      "why": "A different contract: symmetric ±20 % jitter under a cap. Schedule.jittered scales by [0.8, 1.2] and, over the [1, 2) exponential the resend uses, would cut the mean wait before a 429/5xx resend by a third. 2026-12-15: ModelRetryGate was deleted, leaving jitteredExponentialBackoffMs with one caller, so it was inlined into its sole site (resendDelayMs, agent/runtime/resend.ts); the formula and this refusal are unchanged — do not fold the inline math into Schedule.jittered.",
+      "why": "A different shape, not a different range: resendDelayMs returns a scalar Effect<number> the resend loop sleeps on, and it re-caps the jittered value with Math.min(RESEND_MAX_MS, …) so a large delay times the jitter can never exceed the cap. Schedule.jittered is a Schedule transform whose default factor is the same [0.8, 1.2) the inline math uses, but it jitters the schedule's own delay with no second cap, so swapping it in would change the return shape and let the pause exceed RESEND_MAX_MS. 2026-12-15: ModelRetryGate was deleted, leaving the former jitteredExponentialBackoffMs helper with one caller, so it was inlined into resendDelayMs (agent/runtime/resend.ts); the refusal is unchanged — do not replace the inline math with Schedule.jittered.",
       "ruling": ".agents/docs/implemented/simplification/2026-09-20-effect-facility-adoption.md#2-changes",
       "symbols": [
         {

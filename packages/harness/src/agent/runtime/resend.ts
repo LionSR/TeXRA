@@ -12,9 +12,12 @@ const RESEND_BASE_MS = 1000;
 const RESEND_MAX_MS = 5 * 60 * 1000;
 
 /**
- * The symmetric jitter on either side of the exponential delay. Deliberately
- * not `Schedule.jittered`, which scales by [0.8, 1.2]; the resend wants ±20 %
- * under the cap so jitter can never push the pause past {@link RESEND_MAX_MS}.
+ * The symmetric jitter on either side of the exponential delay: the scaling
+ * factor lands in [0.8, 1.2). The math stays inline rather than using
+ * `Schedule.jittered` (whose default factor is the same range): `resendDelayMs`
+ * returns a scalar the loop sleeps on, not a `Schedule`, and it re-caps the
+ * jittered value at {@link RESEND_MAX_MS} below so a large delay plus jitter can
+ * never exceed the cap, which the `Schedule` transform would not.
  */
 const JITTER_FRACTION = 0.2;
 
