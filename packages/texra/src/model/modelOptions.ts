@@ -59,9 +59,7 @@ const FAST_FIRST_RESPONSE_HINT = 'Fast first response — good for quick replies
  * Whether a model's input price qualifies it as a fast first-try pick.
  * Undefined prices (unpriced, local, custom) are not fast.
  */
-export function isFastFirstResponseModel(
-  inputPrice: number | undefined,
-): boolean {
+function isFastFirstResponseModel(inputPrice: number | undefined): boolean {
   return (
     inputPrice !== undefined && inputPrice < FAST_FIRST_RESPONSE_PRICE_CEILING
   );

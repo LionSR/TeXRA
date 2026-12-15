@@ -14,6 +14,7 @@ import { ReasoningEffortSchema } from '@texra-ai/llm';
 
 import {
   APPROVAL_BYPASS_KINDS,
+  SUBSCRIPTION_AUTH_PROVIDERS,
   RunIdSchema,
   StoredMediaSchema,
   PositiveIntSchema,
@@ -176,9 +177,12 @@ export const HostCommandSchema = Schema.Union([
     action: GettingStartedActionSchema,
   }),
   Schema.Struct({
+    kind: Schema.Literal('signInSubscription'),
+    provider: Schema.Literals(SUBSCRIPTION_AUTH_PROVIDERS),
+  }),
+  Schema.Struct({
     kind: Schema.Literal('onboarding'),
     action: Schema.Literals([
-      'signInChatGpt',
       'setApiKey',
       'skip',
       'runSetup',

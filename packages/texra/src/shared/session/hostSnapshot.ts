@@ -183,9 +183,6 @@ export const HostSnapshotSchema = Schema.Struct({
     /** Whether a run can start on one of them: the answer `onboarding`
      *  is derived from. */
     ready: Schema.Boolean,
-    /** Whether signing in to ChatGPT is still a way to add a model: no
-     *  ChatGPT subscription pays for one yet. */
-    chatGptSignIn: Schema.Boolean,
   }),
   /** The folders other agents' history names; null on a host whose window
    *  cannot open another folder. */
@@ -210,7 +207,7 @@ export function emptyHostSnapshot(project: ProjectDisplay): HostSnapshot {
       service: null,
     },
     onboarding: 'done',
-    setup: { models: [], ready: false, chatGptSignIn: true },
+    setup: { models: [], ready: false },
     foundProjects: null,
   };
 }

@@ -138,12 +138,10 @@ model provider without passing through TeXRA servers. Your unpublished proofs,
 manuscripts, and API keys are sent only to your chosen provider endpoint.
 
 **Provider subscriptions** (ChatGPT, Grok, Kimi Code, and the GLM Coding Plan).
-Requests are also sent directly from your machine to the provider: ChatGPT and
-Grok authenticate via OAuth sign-in, and Kimi Code and the GLM Coding Plan use
-plan-specific keys. Connect ChatGPT and Grok under **Settings → Models →
-Subscriptions** (or run `texra auth chatgpt login` / `/login` in the CLI);
-enter Kimi Code and GLM Coding Plan keys under **Settings → Models → API
-keys**.
+Requests go directly from your machine to the provider. Connect ChatGPT
+or Grok under **Settings → Models → Subscriptions** or use `/login` in the
+CLI. In the **Coding plans** section, enter a Kimi Code or GLM key. For
+GLM, enable plan tracking only when your key is covered by the plan.
 
 In all modes, API keys are stored locally in `~/.texra/secrets/` (shared across
 the extension, desktop app, and CLI, with owner-only file permissions; not

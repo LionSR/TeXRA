@@ -79,7 +79,10 @@ import { findLabelInWorkspace } from './workspaceFileOptions';
 import { windowNotices, type AskNotice } from './windowNotices';
 import { answerWorkspaceFile } from './workspaceFileRequest';
 import type { WriteProjectFile } from '@texra/controllers/session/projectFileWrite';
-import type { AgentConfig } from '@texra-ai/worldline/schemas';
+import type {
+  AgentConfig,
+  SubscriptionAuthProvider,
+} from '@texra-ai/worldline/schemas';
 import {
   formatResultCount,
   Cancelled,
@@ -161,7 +164,7 @@ export interface GuiWindowHost {
    *  takes, the two skips write the funnel's flags and Run Setup launches
    *  the window's setup conversation in the body below. */
   readonly onboarding: {
-    readonly signInChatGpt: HostVerb<void>;
+    signInSubscription(provider: SubscriptionAuthProvider): HostVerb<void>;
     readonly openGettingStarted: HostVerb<void>;
   };
   /** The host's code editor, where it has one. Its files are absolute
@@ -651,11 +654,11 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           // page.
           yield* host.openExternal(texraGuideUrl('installation'));
           return done;
+        case 'signInSubscription':
+          yield* host.onboarding.signInSubscription(request.provider);
+          return done;
         case 'onboarding':
           switch (request.action) {
-            case 'signInChatGpt':
-              yield* host.onboarding.signInChatGpt;
-              return done;
             case 'setApiKey':
               yield* host.setApiKey;
               return done;
