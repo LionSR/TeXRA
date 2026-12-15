@@ -269,7 +269,7 @@ Slash commands inside the session:
 
 `texra chat` requires an interactive terminal. For scripts and CI, use `texra run <program | chat>` with `--print` or `--output-format json|ndjson`:
 
-- **`chat`** gives the assistant one instruction (`--instruction`, `--instruction-file`, or both; required) with optional `--input` and `--context` files, and prints its answer.
+- **`chat`** gives the assistant one instruction (`--instruction`, `--instruction-file`, or both; required) with optional `--input` and `--context` files, and prints its answer. With `--agent claude_code`, `--agent codex` or `--agent antigravity`, that installed coding agent answers instead, on its own sign-in and with its own tools ([Agent integrations](./agent-integrations.md)).
 - A **program** runs over `--input` files (required), edits them in place, and prints its reply. Passing a name other than `chat` or a valid program prints the available program names.
 - Either way, nothing waits for an answer: `texra run` approves every command and edit, whatever your approval policy ([Running programs](#running-programs)).
 

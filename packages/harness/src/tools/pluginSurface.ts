@@ -154,8 +154,11 @@ export {
 export { withFileWriteLane } from '@utils/files/fileWriteLane';
 export { SESSION_CLOSE_DEADLINE_MS } from '@agent/runtime/sessionEventsLayer';
 // What `ChildRuns` launches: an external process's child, with the one
-// turn it runs.
+// turn it runs; and an agent a plugin registers to answer a task itself
+// (`Plugin.externalAgents`), whose turns are the same.
 export type {
+  ExternalAgent,
+  ExternalTurn,
   ProcessChildLaunch,
   ProcessReport,
   ProcessTurn,

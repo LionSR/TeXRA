@@ -79,6 +79,7 @@ export function continuationOf(
       program:
         facts.config === null ? null : (programOf(facts.config)?.name ?? null),
       identity: facts.start.identity,
+      takesFollowUps: facts.start.takesFollowUps,
     })
   )
     return { kind: 'finished' };

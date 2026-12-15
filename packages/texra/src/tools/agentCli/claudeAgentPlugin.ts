@@ -22,7 +22,7 @@ import {
   probeSdkBinaryStatus,
   type InstallCommands,
 } from './availabilityProbes';
-import { ClaudeAgentTool } from './claudeAgent';
+import { claudeCodeAgent, ClaudeAgentTool } from './claudeAgent';
 import {
   findClaudeBinaryPath,
   importClaudeAgentSdk,
@@ -46,6 +46,7 @@ export const claudeAgent: TexraPlugin = texraPlugin({
   ...definePlugin<CliBinaries, ClaudeAgentSessions>({
     id: 'claude-code',
     tools: [ClaudeAgentTool],
+    externalAgents: { [ClaudeAgentTool.definition.name]: claudeCodeAgent },
     toggle: 'off',
     sessionLayer: claudeAgentSessionsLayer,
     // The binary found, kept while the plugin is on.

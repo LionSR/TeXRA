@@ -194,7 +194,7 @@ const NEEDS_NOTHING: NonNullable<Plugin['availability']> = {
  * plugin's id is lowercase letters, digits and dashes, and not the id a
  * run's own tools record (`RUN_TOOLS_PLUGIN`); a native one's is
  * its installed plugin's, checked where it is loaded. Over both: a
- * repeated plugin id, tool name or script module name, a script module
+ * repeated plugin id, tool name, external agent name or script module name, a script module
  * named with a colon, a program that is not one of its plugin's script
  * modules, a row kind of another plugin's id or one already contributed,
  * or a plugin another `requires` that is missing.
@@ -206,7 +206,15 @@ const tableOf = (
   const plugins = [...listed, ...natives.map(({ plugin }) => plugin)];
   const entries = new Map<string, Plugin>();
   const byName = new Map<string, ITool<Error, PluginToolServices>>();
+  const agents = new Set<string>();
   for (const plugin of plugins) {
+    for (const name of Object.keys(plugin.externalAgents ?? {})) {
+      if (agents.has(name))
+        return Result.fail(
+          `external agent ${name} of plugin ${plugin.id} is already registered.`,
+        );
+      agents.add(name);
+    }
     // A listed id names its resources directory and its switch: one plain
     // path segment, so it can neither escape nor alias another plugin's.
     if (listed.includes(plugin) && !/^[a-z0-9][a-z0-9-]*$/.test(plugin.id))
