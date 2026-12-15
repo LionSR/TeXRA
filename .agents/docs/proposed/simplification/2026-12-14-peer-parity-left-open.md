@@ -124,6 +124,19 @@ Left by these cuts, each a format change for a later step:
   marker it is; its `script.call` has no stage id, so its calls' cards show
   after the script's card instead of under it.
 
+## Landed after this run: the storage leftovers (2026-12-15)
+
+- **`followup.closed` is gone.** Its one writer was a resume of a run with
+  no agent configuration (`Inbox.closeInput`), and what it closed is
+  already decided from the rows: a message to a stored run is refused when
+  `continuationOf` (`agent/storage/continuation.ts`) finds nothing to
+  continue from, which now includes a run whose rows hold no
+  configuration, and a deleted run's input is closed by its `run.removed`.
+  A resume that finds no configuration refuses and writes nothing. This
+  reopens `ROW-followup-closed-as-run-removed` on its own condition (the
+  send path refuses a run that has no records), so the entry is deleted.
+  An earlier build's `followup.closed` row is skipped on read.
+
 ## Open: next steps of the storage plan
 
 - **`run.report` is not derivable as planned.** The text is not rebuilt from

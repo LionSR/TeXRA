@@ -174,35 +174,6 @@ export class SessionInbox {
     );
   }
 
-  /** Close the run's input (`followup.closed`), unless a message is queued,
-   *  read in the same transaction; a failure is logged. */
-  closeInput(runId: RunId): Effect.Effect<void> {
-    const run = runId;
-    return this.port.log
-      .transact((append) =>
-        Effect.gen({ self: this }, function* () {
-          const input = yield* this.read(runId);
-          if (queued(input)) return false;
-          // A request the run never applied closes with its input.
-          yield* append([
-            ...input.followUps.map(({ followUpId }) =>
-              consumedRow(runId, followUpId, 'dropped'),
-            ),
-            { type: 'followup.closed', aggregateId: run },
-          ]);
-          return true;
-        }),
-      )
-      .pipe(
-        // Only a closed input that committed is told.
-        Effect.tap((closed) => Effect.sync(() => closed && this.forget(runId))),
-        Effect.asVoid,
-        Effect.catch(
-          logFailure(CHANNEL, `Run ${runId}: closing its input failed`),
-        ),
-      );
-  }
-
   /** Drop the run's pending wake note `id`, unread, in one job
    *  ({@link cancelWakeRows}). Answers the note, or null when the run has
    *  none pending under that id. */
@@ -223,7 +194,7 @@ export class SessionInbox {
   }
 
   /** A run that takes no more input (deleted: its `run.removed` row closes
-   *  its input; or closed): the observers hear it, its reader among them. */
+   *  its input): the observers hear it, its reader among them. */
   forget(runId: RunId): void {
     this.notify({ kind: 'run', runId });
   }

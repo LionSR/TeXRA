@@ -285,13 +285,11 @@ const DisplaySessionEventDraftSchema = Schema.Union([
   ...DisplayRowDraftSchema.members,
 ]);
 /** The run's private records, read by the runtime and never by a renderer
- *  (`isDisplayRow`). `followup.closed`: its input is closed until it
- *  activates again. */
+ *  (`isDisplayRow`). */
 const RunRecordEventDraftSchema = Schema.Union([
   /** The envelope a child's end reports to the runs it worked for,
    *  written only when it has one. */
   durable('run.report', { report: Schema.String }),
-  durable('followup.closed', {}),
 ]);
 /**
  * The run history's private rows: the byte-exact conversation and the loop's
@@ -405,7 +403,6 @@ export function edgesOf(draft: SessionRowDraft | SessionRow): AggregateEdges {
     case 'context.state':
     case 'process.output':
     case 'run.report':
-    case 'followup.closed':
     case 'model.message':
     case 'context.edit':
     case 'tool.intent':

@@ -4,16 +4,21 @@
  * that does not land.
  */
 import { layer } from '@effect/vitest';
-import { Context, Effect, Exit, Fiber, Scheduler } from 'effect';
+import { Context, Effect, Exit, Fiber, Scheduler, Schema } from 'effect';
 import { expect } from 'vitest';
 
-import { RunIdSchema, type RunId } from '@texra-ai/worldline/schemas';
+import {
+  AgentConfigSchema,
+  RunIdSchema,
+  type RunId,
+} from '@texra-ai/worldline/schemas';
 import { Inbox } from '@agent/followUp/Inbox';
 import type { FollowUpReader } from '@agent/followUp/FollowUpReader';
 import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { SessionLog } from '@shared/session/runHistory';
+import { seedRunRecord } from '@test/support/runRecordSeeds';
 import { startedRun } from '@test/support/scriptedRunLayers';
 import { holdTestRun } from '@test/support/sessionTestUtils';
 import {
@@ -67,6 +72,15 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
         Effect.gen(function* () {
           const session = yield* isolatedTestSession();
           const runId = yield* startedRun(session);
+          // A run with a configuration to continue under takes a message.
+          yield* seedRunRecord(
+            session,
+            runId,
+            Schema.decodeUnknownSync(AgentConfigSchema)({
+              label: 'chat',
+              model: 'test-model',
+            }),
+          );
 
           const fibers = [];
           for (const text of ['one', 'two', 'three']) {
@@ -183,28 +197,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
           expect(seen.batch('turn')).toBeNull();
           expect(seen.batch('request')).toBeNull();
         }),
-    );
-
-    it.effect('a closed run refuses senders from its rows', () =>
-      Effect.gen(function* () {
-        // The close is the run's `followup.closed` row, not an in-memory
-        // mark: the session reads only the rows.
-        const session = yield* isolatedTestSession();
-        const inbox = Context.get(session, Inbox);
-        const closed = yield* startedRun(session);
-        const open = yield* startedRun(session);
-        yield* inbox.closeInput(closed);
-        yield* Context.get(session, SessionLog).drained;
-
-        expect(yield* inbox.send(closed, user('still closed'))).toEqual({
-          kind: 'refused',
-          reason: 'closed',
-        });
-        expect(yield* queuedTexts(session, closed)).toEqual([]);
-        expect(yield* inbox.send(open, user('never closed'))).toMatchObject({
-          kind: 'queue',
-        });
-      }),
     );
 
     // #9531: the second send of a delivery must not be told `duplicate`

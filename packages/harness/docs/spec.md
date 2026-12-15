@@ -315,10 +315,13 @@ The `model.message` arms:
 ### 3.2 Run records (private to the runtime)
 
 `run.report` holds the run's report text (a child's delivery, written with its
-`run.end`, which also carries how a process run's command exited), and
-`followup.closed` marks its input closed until the run's next `run.activate`
-reopens it (`shared/schemas/sessionEvent.ts#RunRecordEventDraftSchema`,
-`shared/session/runRowReads.ts#recordAfter`, `agent/followUp/Inbox.ts#acceptance`).
+`run.end`, which also carries how a process run's command exited)
+(`shared/schemas/sessionEvent.ts#RunRecordEventDraftSchema`). No row closes a
+run's input: a message is refused by what the run's rows already say, a
+deletion (`run.removed`), a user's stop (`agent/followUp/FollowUpReader.ts#sendVerdict`),
+or a run with nothing to continue from, which has no `run.start` or no
+configuration or does not continue from its rows
+(`agent/storage/continuation.ts#continuationOf`).
 A run's record (`SessionLog.facts`) is stored nowhere: it is the newest row of
 each record kind, which the listing projection already indexes, applied in
 commit order by the one statement of the record's rules

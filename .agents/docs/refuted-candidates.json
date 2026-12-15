@@ -562,20 +562,6 @@
       ]
     },
     {
-      "id": "ROW-followup-closed-as-run-removed",
-      "candidate": "the followup.closed row deleted, a run's closed input read from run.removed alone (C11 d)",
-      "why": "Its one writer on main is openResume's records-gone branch (Inbox.closeInput from resumeRun.ts): a run whose rows hold no run.config, so no run.removed was ever written and none should be (nothing was deleted, and run.removed starts a collection). closeInput now writes it only when no message is queued (a queued control request is dropped with reason 'closed'), so the reason that queued messages would otherwise never be dropped no longer holds. The row still closes the run's input: without it a later send to that run is accepted, owesResume reads the queued message as owed a wake at every inbox notice, and each wake is refused again. Deleting it needs the send path to refuse a run that has no records first, which is a send-path change, not a storage-format one. Re-verified on main at f7469ff.",
-      "ruling": ".agents/docs/evidence/2026-11-05-design-red-flags/C-row-model.md",
-      "reopenWhen": "When the send path refuses a send to a run that has no records.",
-      "symbols": [
-        {
-          "file": "packages/harness/src/agent/followUp/Inbox.ts",
-          "symbol": "closeInput",
-          "signature": "closeInput(runId: RunId): Effect.Effect<void> {…}"
-        }
-      ]
-    },
-    {
       "id": "LLM-xai-token-expiry-one-reading",
       "candidate": "the xAI token response's expires_in decoded plainly, with the one fallback (access JWT exp, else expires_in, else the default) read in buildSession (O9 9e)",
       "why": "The shared SubscriptionOAuthCoordinator types every provider's token response as SubscriptionTokenResponse, whose expires_in is a number (ChatGPT's response always carries it), and buildSession takes that type, so xAI's default cannot move into buildSession without widening the shared type for ChatGPT too. Within the schema the two combinators are not a repetition: Schema.catchDecoding does not see a missing key (a struct reports 'Missing key' before the field's codec runs; re-verified on effect 4.1.4), so withDecodingDefault covers an absent expires_in and catchDecoding a malformed one, over one named constant (XAI_DEFAULT_EXPIRES_IN_SEC). buildSession already prefers the access JWT's exp. Refused by package E's harness-leftovers PR after re-verification on main at 157f775.",
