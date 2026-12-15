@@ -131,10 +131,12 @@ export class ProgressApp extends LitElement {
           )
         : undefined;
     const owner = ancestor ? view.runs.get(ancestor.id) : run;
+    const children = owner ? dispatchedChildren(owner, view) : [];
     const activity =
-      owner && dispatchedChildren(owner, view).length > 0
+      owner && children.length > 0
         ? html`<background-tasks-panel
-            .run=${owner}
+            .runId=${owner.id}
+            .tasks=${children}
             .view=${view}
             .surface=${surface}
             ?side=${desktop}

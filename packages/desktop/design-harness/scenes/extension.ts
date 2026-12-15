@@ -603,7 +603,11 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
   // agents' history names, read once asked for.
   'desktop-welcome': () => desktopWelcome('setup', { status: 'idle' }),
   'desktop-welcome-projects': () =>
-    desktopWelcome('setup', { status: 'read', projects: FOUND_PROJECTS }),
+    desktopWelcome('setup', {
+      status: 'read',
+      projects: FOUND_PROJECTS,
+      unavailable: [],
+    }),
   'desktop-welcome-no-credential': () =>
     desktopWelcome('needs-credential', { status: 'idle' }),
   // A credential that worked stopped working: the banner, not the card.

@@ -192,7 +192,8 @@ export class BackgroundTasksPanel extends TexraElement {
     `,
   ];
 
-  @property({ attribute: false }) run!: RunView;
+  @property({ attribute: false }) runId!: RunView['id'];
+  @property({ attribute: false }) tasks!: readonly RunView[];
   @property({ attribute: false }) view!: SessionView;
   /** The card's open state lives here (`groups`, key `dispatch`). */
   @property({ attribute: false }) surface!: Surface;
@@ -200,12 +201,9 @@ export class BackgroundTasksPanel extends TexraElement {
   /** The clock a running row's elapsed time ticks on. */
   private readonly _ticker = new TickerController(this, 1000);
 
-  override render(): TemplateResult | typeof nothing {
-    const run = this.run;
-    const children = dispatchedChildren(run, this.view);
-    if (children.length === 0) return nothing;
+  override render(): TemplateResult {
     const open =
-      this.surface.runs.get(run.id)?.disclosures.get(DISPATCH_GROUP_KEY) !==
+      this.surface.runs.get(this.runId)?.disclosures.get(DISPATCH_GROUP_KEY) !==
       false;
 
     // A descendant can still be running after its parent finishes.
@@ -223,9 +221,9 @@ export class BackgroundTasksPanel extends TexraElement {
           since = Math.min(since, child.runStartedAt);
         return visit(dispatchedChildren(child, this.view), depth + 1);
       });
-    const rollup = visit(children, 0);
+    const rollup = visit(this.tasks, 0);
     // Approval bubbles through a script's calls to the child to open.
-    const approval = children.some((child) => child.approval !== 'none');
+    const approval = this.tasks.some((child) => child.approval !== 'none');
     const summary = html`${waIcon('diagram-project', { className: 'dispatch-icon' })}
     ${dispatchSummary(rollup, outcomes)}${
       approval
@@ -264,7 +262,7 @@ export class BackgroundTasksPanel extends TexraElement {
   }
 
   private handleToggle(event: Event): void {
-    dispatchDisclosureToggle(this, event, this.run.id, DISPATCH_GROUP_KEY);
+    dispatchDisclosureToggle(this, event, this.runId, DISPATCH_GROUP_KEY);
   }
 
   private renderChildRow(child: RunView, depth: number): TemplateResult {

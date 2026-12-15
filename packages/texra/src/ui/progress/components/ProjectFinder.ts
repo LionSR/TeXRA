@@ -1,5 +1,6 @@
 // Third-party imports
 import '@awesome.me/webawesome/dist/components/checkbox/checkbox.js';
+import { Array as Arr } from 'effect';
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
@@ -112,8 +113,9 @@ export class ProjectFinder extends TexraSignalElement {
     const found = this.read();
     if (!found) return nothing;
     if (found.status === 'read') {
-      const unavailable =
-        found.unavailable?.map((source) => HISTORY_SOURCE_NAMES[source]) ?? [];
+      const unavailable = found.unavailable.map(
+        (source) => HISTORY_SOURCE_NAMES[source],
+      );
       return html`
         ${unavailable.length ? html`<p class="quiet" role="alert">Could not read history from ${unavailable.join(', ')}.</p>` : nothing}
         ${found.projects.length ? this.renderFound(found.projects) : html`<div class="row"><span class="row-text quiet" role="status">No other project folders found.</span>${this.refresh()}</div>`}
@@ -213,12 +215,11 @@ export class ProjectFinder extends TexraSignalElement {
             kind: 'secondary',
             disabled: picked.length === 0,
             onClick: () => {
-              const [first, ...rest] = picked;
-              if (first !== undefined)
+              if (Arr.isReadonlyArrayNonEmpty(picked))
                 this.dispatchEvent(
                   SessionUiEvents.host({
                     kind: 'openFoundProjects',
-                    paths: [first, ...rest],
+                    paths: picked,
                   }),
                 );
             },

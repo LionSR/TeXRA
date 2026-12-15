@@ -357,8 +357,6 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       ),
     );
 
-    const findProjectsLane = yield* Semaphore.make(1);
-
     const hostBanners = Effect.all([loadCredential, loadDependencies], {
       concurrency: 'unbounded',
       discard: true,
@@ -550,14 +548,18 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
           )
         : Effect.succeed(options.projects);
 
-    /** Keep the selection tied to one scan, even if another window asks
-     *  for a refresh while the first scan is running. */
+    // A refresh and an open both replace the same list. Finish one before
+    // the other starts, including when a later folder fails to open.
+    const projectLane = yield* Semaphore.make(1);
     const findProjects = Effect.gen(function* () {
       const projects = yield* opener;
-      yield* write({ foundProjects: { status: 'reading' } });
-      const found = yield* findAgentHistoryProjects(projects.openFolders());
-      yield* write({ foundProjects: { status: 'read', ...found } });
-    }).pipe(findProjectsLane.withPermit);
+      const { foundProjects } = yield* SubscriptionRef.get(inputs);
+      yield* Effect.gen(function* () {
+        yield* write({ foundProjects: { status: 'reading' } });
+        const found = yield* findAgentHistoryProjects(projects.openFolders());
+        yield* write({ foundProjects: { status: 'read', ...found } });
+      }).pipe(Effect.onError(() => write({ foundProjects })));
+    }).pipe(projectLane.withPermit);
 
     /** Open the found folders among `paths`, one after another, each leaving
      *  the list as it opens: a folder that fails to open leaves the ones
@@ -570,39 +572,24 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       const projects = yield* opener;
       const { foundProjects } = yield* SubscriptionRef.get(inputs);
       if (foundProjects?.status !== 'read') return;
-      const listed = foundProjects.projects.flatMap(({ path }) =>
-        paths.includes(path) ? [path] : [],
-      );
-      const opened: string[] = [];
+      let remaining = foundProjects.projects;
+      let first: string | undefined;
       const outcome = yield* Effect.exit(
-        Effect.forEach(
-          listed,
-          (path) =>
-            projects.open(path).pipe(
-              Effect.andThen(Effect.sync(() => opened.push(path))),
-              Effect.andThen(
-                SubscriptionRef.update(inputs, (s): Inputs =>
-                  s.foundProjects?.status === 'read'
-                    ? {
-                        ...s,
-                        foundProjects: {
-                          ...s.foundProjects,
-                          projects: s.foundProjects.projects.filter(
-                            (found) => found.path !== path,
-                          ),
-                        },
-                      }
-                    : s,
-                ),
-              ),
-            ),
-          { discard: true },
-        ),
+        Effect.gen(function* () {
+          for (const { path } of foundProjects.projects) {
+            if (!paths.includes(path)) continue;
+            yield* projects.open(path);
+            first ??= path;
+            remaining = remaining.filter((found) => found.path !== path);
+            yield* write({
+              foundProjects: { ...foundProjects, projects: remaining },
+            });
+          }
+        }),
       );
-      const [first] = opened;
       if (first !== undefined) yield* projects.show(first);
       yield* outcome;
-    });
+    }, projectLane.withPermit);
 
     return {
       /** The snapshot as the inputs change, from the first read on. */

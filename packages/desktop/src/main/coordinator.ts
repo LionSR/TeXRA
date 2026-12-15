@@ -1,6 +1,11 @@
 import { Effect } from 'effect';
 import { formatConversationMessage } from '@texra-ai/worldline/host';
-import { headExcerpt, Rejected } from '@texra-ai/worldline/schemas';
+import {
+  acceptsFollowUp,
+  headExcerpt,
+  Rejected,
+  type RunView,
+} from '@texra-ai/worldline/schemas';
 
 import { entryAgent } from '@texra/agent/entryAgent';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
@@ -38,28 +43,26 @@ export const coordinate = Effect.fn('desktop.coordinate')(function* (
         .filter((p) => !project || p.roots.workspace === project)
         .map((p) => {
           const { runs, order } = p.session.view.current();
-          // Include active descendants even when their parent is outside the
-          // recent list. Requesting a particular project lists its full history.
-          const visible = new Set(order);
-          const active = new Set(
-            [...runs.values()]
-              .filter((run) => ['running', 'waiting'].includes(runSection(run)))
-              .map((run) => run.id),
-          );
+          const topLevel = new Set(order);
+          // Keep active subtasks visible even outside the recent list.
+          const active = (run: RunView) => {
+            const section = runSection(run);
+            return section === 'running' || section === 'waiting';
+          };
           const tasks = [...runs.values()]
-            .filter((run) => visible.has(run.id) || active.has(run.id))
+            .filter((run) => topLevel.has(run.id) || active(run))
             .sort((a, b) => b.lastTimestamp - a.lastTimestamp);
           return {
             project: p.roots.workspace,
             total: tasks.length,
             tasks: tasks
-              .filter((run, i) => project || i < 20 || active.has(run.id))
+              .filter((run, i) => project || i < 20 || active(run))
               .map((run) => ({
                 task: run.id,
                 title: headExcerpt(run.title, 160),
                 status: runStatusLabel(runStatusKey(run)),
                 updated: run.lastTimestamp,
-                acceptsMessages: run.takesFollowUps,
+                acceptsMessages: acceptsFollowUp(run),
               })),
           };
         }),
@@ -106,7 +109,7 @@ export const coordinate = Effect.fn('desktop.coordinate')(function* (
 
   if (!instruction?.trim())
     return yield* new Rejected({ reason: 'Supply an instruction.' });
-  if (action === 'send' && !run?.takesFollowUps)
+  if (run && !acceptsFollowUp(run))
     return yield* new Rejected({
       reason: 'This task does not accept messages.',
     });

@@ -137,7 +137,7 @@ const FoundProjectsSchema = Schema.Union([
   Schema.Struct({
     status: Schema.Literal('read'),
     projects: Schema.Array(FoundProjectSchema),
-    unavailable: Schema.optional(Schema.Array(HistorySourceSchema)),
+    unavailable: Schema.Array(HistorySourceSchema),
   }),
 ]);
 
