@@ -37,13 +37,7 @@ export const planUsageOf = (
         ...(quota.state === 'read' &&
           quota.planName && { planName: quota.planName }),
         at: quota.at,
-        windows: quota.windows.map((window) => ({
-          name: window.name,
-          model: window.model,
-          percentUsed: window.percentUsed,
-          resetAt: window.resetAt,
-          windowMinutes: window.windowMinutes,
-        })),
+        windows: quota.windows,
       };
     case 'failed':
       return { plan, unknown: quota.reason };

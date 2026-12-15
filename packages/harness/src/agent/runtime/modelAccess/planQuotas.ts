@@ -19,6 +19,7 @@ import {
   Duration,
   Effect,
   Layer,
+  Number as Num,
   Option,
   Schema,
   Stream,
@@ -334,7 +335,10 @@ const askCodex = (spawner: ChildProcessSpawner['Service']) =>
           : [
               {
                 name,
-                percentUsed: Math.min(100, Math.max(0, window.usedPercent)),
+                percentUsed: Num.clamp(window.usedPercent, {
+                  minimum: 0,
+                  maximum: 100,
+                }),
                 ...(window.resetsAt != null &&
                   window.resetsAt >= 0 && {
                     resetAt: Math.trunc(window.resetsAt * 1000),
