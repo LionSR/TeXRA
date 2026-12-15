@@ -54,6 +54,8 @@ try {
     ...base,
     define: {
       ...base.define,
+      // Ship one React runtime, independent of the shell that runs texra.
+      'process.env.NODE_ENV': JSON.stringify('production'),
       // What the bundle knows of its own layout and package
       // (src/runtime/platform/cliContext.ts): every outfile sits one
       // directory below its `resources/`, and the manifest facts ride in
@@ -81,12 +83,8 @@ try {
     minify: true,
     sourcemap: false,
     legalComments: 'none',
-    // The React Compiler runs as a Babel pre-pass scoped to .tsx files under
-    // packages/cli/src/chat/tui/ and packages/cli/src/tui/ (the shared Ink UI
-    // kit). Confirmed addition is only `react/compiler-runtime`; see
-    // 2026-05-14-20-implementation.md (Phase 0). Risk R12.
+    // esbuild lowers TSX after React Compiler has optimized components.
     plugins: [reactCompilerPlugin(), ...base.plugins],
-    // JSX needs to be transformed for ink (which uses React's JSX runtime).
     jsx: 'automatic',
     banner: {
       js: `#!/usr/bin/env node\n${esmCjsGlobalsBanner}`,

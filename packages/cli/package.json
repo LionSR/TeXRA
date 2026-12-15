@@ -50,8 +50,6 @@
   },
   "devDependencies": {
     "@babel/core": "^8.1.5",
-    "@babel/preset-react": "^8.1.5",
-    "@babel/preset-typescript": "^8.1.5",
     "@effect/platform-node": "catalog:",
     "@lit-labs/signals": "^0.3.0",
     "@texra-ai/worldline": "workspace:*",
