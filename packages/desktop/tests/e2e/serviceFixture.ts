@@ -1,24 +1,12 @@
 /**
- * The background service as the service-backed specs drive it: a CLI
- * bundle of this tree, one command of it against a scratch home, the status
- * the service reports, and the switches that run a newer build's tasks on
- * the scripted validation model.
+ * The CLI as the specs that share state with it drive it: a bundle of this
+ * tree, and one command of it against a scratch home.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, symlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
-import {
-  runCliBuild,
-  VALIDATION_FAKE_API_KEY,
-} from '../../../cli/scripts/validationAgent.mjs';
-import {
-  VALIDATION_FLAG,
-  VALIDATION_FLAG_CONTENT,
-  VALIDATION_SCENARIOS,
-  VALIDATION_AGENT,
-  VALIDATION_SWITCH,
-} from '../../../cli/src/runtime/models/validationSwitch';
+import { runCliBuild } from '../../../cli/scripts/runCliBuild.mjs';
 import { testLaunchEnv } from '../../../../scripts/isolated-home.mjs';
 
 const EXTENSION_RESOURCES = resolve(
@@ -26,34 +14,10 @@ const EXTENSION_RESOURCES = resolve(
   '../../../extension/resources',
 );
 
-/** The build a newer CLI stamps: its service retires the app's. */
-export const NEXT_BUILD = '999.0.0';
-
-interface ServiceStatus {
-  readonly pid: number;
-  readonly version: string;
-  readonly clients: number;
-  readonly online: boolean;
-}
-
-/** A CLI bundle of this tree, stamped as `build` when one is named; a
- *  newer build carries the scripted validation model. `window` bundles the
- *  validator's editor-less window (scripts/service-host-harness.ts)
- *  instead. The bundle finds its resources beside its bin directory. */
-export function buildCli(
-  outfile: string,
-  { build, window = false }: { build?: string; window?: boolean } = {},
-): void {
-  runCliBuild('build-bundle.mjs', {
-    flags: window ? ['--host-harness'] : [],
-    env: {
-      TEXRA_CLI_BUNDLE_OUTFILE: outfile,
-      ...(build && {
-        TEXRA_BUILD_VERSION: build,
-        TEXRA_CLI_INCLUDE_INTERNAL_VALIDATION_MODEL: '1',
-      }),
-    },
-  });
+/** A CLI bundle of this tree at `outfile`. The bundle finds its resources
+ *  beside its bin directory. */
+export function buildCli(outfile: string): void {
+  runCliBuild('build-bundle.mjs', { TEXRA_CLI_BUNDLE_OUTFILE: outfile });
   const resources = join(dirname(outfile), '..', 'resources');
   if (!existsSync(resources))
     symlinkSync(EXTENSION_RESOURCES, resources, 'junction');
@@ -64,15 +28,9 @@ export function cli(
   binary: string,
   home: string,
   args: readonly string[],
-  env: Record<string, string> = {},
 ): string {
   const result = spawnSync(process.execPath, [binary, ...args], {
-    env: {
-      ...process.env,
-      ...testLaunchEnv(home),
-      CI: '1',
-      ...env,
-    },
+    env: { ...process.env, ...testLaunchEnv(home), CI: '1' },
     encoding: 'utf8',
   });
   if (result.status !== 0)
@@ -80,35 +38,4 @@ export function cli(
       `texra ${args.join(' ')} exited ${result.status}:\n${result.stderr}`,
     );
   return result.stdout;
-}
-
-/** The service of `home`, as `texra service status` reports it. */
-export const serviceStatus = (binary: string, home: string): ServiceStatus =>
-  JSON.parse(
-    cli(binary, home, ['service', 'status', '--output-format', 'json']),
-  ) as ServiceStatus;
-
-/** What runs a newer build's tasks on its scripted model: the switches,
- *  and the flag file the model checks, written into `dir`. A held call's
- *  release file goes beside it. */
-/** The variable that starts `run` in place of the entry agent, beside
- *  {@link scriptedModel}'s: the validation model keys its turn on the
- *  marker in `system`. */
-export const validationRun = (run: {
-  readonly label: string;
-  readonly system: string;
-  readonly tools?: readonly string[];
-}): Record<string, string> => ({
-  [VALIDATION_AGENT]: JSON.stringify({ tools: [], ...run }),
-});
-
-export function scriptedModel(dir: string): Record<string, string> {
-  const flag = join(dir, 'texra-validation.flag');
-  writeFileSync(flag, VALIDATION_FLAG_CONTENT);
-  return {
-    [VALIDATION_SWITCH]: '1',
-    [VALIDATION_FLAG]: flag,
-    [VALIDATION_SCENARIOS.golden]: '1',
-    OPENAI_API_KEY: VALIDATION_FAKE_API_KEY,
-  };
 }

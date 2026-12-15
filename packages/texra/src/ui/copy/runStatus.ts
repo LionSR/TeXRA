@@ -40,11 +40,7 @@ interface StatusWord {
   readonly tone: RunTone;
 }
 
-/**
- * The word and tone of each status key (`runStatusKey`).
- * `packages/cli/scripts/validate-run.mjs` pins the completed and stopped
- * words against the real headless run.
- */
+/** The word and tone of each status key (`runStatusKey`). */
 const RUN_STATUS: Readonly<Record<RunStatusKey, StatusWord>> = Object.freeze({
   starting: Object.freeze({ word: 'Initializing', tone: 'running' }),
   resuming: Object.freeze({ word: 'Resuming', tone: 'running' }),

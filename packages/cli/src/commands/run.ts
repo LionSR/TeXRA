@@ -9,7 +9,7 @@ import {
   type CliInvocation,
 } from '../runtime/platform/cliContext';
 import { selectCliRunModel } from '../runtime/models/launchDefaults';
-import { cliEntryAgent } from '../runtime/cliEntryAgent';
+import { entryAgent } from '@texra/agent/entryAgent';
 import {
   cliPlatform,
   type CliPlatform,
@@ -163,7 +163,7 @@ const runToolUseAgent = Effect.fn('runToolUseAgent')(function* (
       writtenFiles,
     }) {
       const config: AgentConfigPayload = {
-        ...(yield* cliEntryAgent),
+        ...entryAgent(),
         model,
         inputFiles,
         mediaFiles,
