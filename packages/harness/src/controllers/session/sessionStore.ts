@@ -8,7 +8,6 @@
  *  batches, published from what each job wrote; nothing here reads the store
  *  back. "Finished" waits further, for the presenter to run over a commit. */
 import { Deferred, Effect, Option, Stream, SubscriptionRef } from 'effect';
-import { logFailure } from '@logger/effectLog';
 
 import {
   type CommitOrdinal,
@@ -19,6 +18,7 @@ import {
 import {
   Database,
   type DatabaseAggregateClosed,
+  type DatabaseReadFailed,
   type DatabaseWriteFailed,
 } from '@shared/session/database';
 import {
@@ -49,14 +49,16 @@ interface SessionStore {
   readonly detach: SessionEventsShape['detach'];
   /** Remove a run and its dependents, as the publisher's next job. */
   readonly removeRun: SessionEventsShape['removeRun'];
-  /** The committed display rows, each batch released once the view has
-   *  applied it, for the session's one presenter: `finished` waits until it
-   *  has run over a commit, so the presenter never waits on `finished`. */
-  readonly applied: Stream.Stream<DisplayRow>;
-  /** Completes, with what to tell the person, if the presenter's feed of
-   *  committed rows stopped: it could not read from the store a stretch it
-   *  fell behind. The session's owner shows it; nothing else would. */
-  readonly feedStopped: Effect.Effect<string>;
+  /** Run `each` over every committed display row, in commit order, each
+   *  batch once the view has applied it: the session's one presenter, which
+   *  `log.drained` waits for, so `each` never waits on `drained`. It ends
+   *  with the session's publisher, and fails if it could not read from the
+   *  store a stretch it fell too far behind to be handed: rows nobody was
+   *  shown must not pass for shown, so it stops there and `drained` fails
+   *  from then on. */
+  readonly present: <R>(
+    each: (row: DisplayRow) => Effect.Effect<void, never, R>,
+  ) => Effect.Effect<void, DatabaseReadFailed, R>;
 }
 
 /** Wait until `level` reaches `commit`; it dies if `level` ends first
@@ -86,29 +88,10 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
     const events = yield* SessionEvents;
     const database = yield* Database;
     const view = yield* SessionViewService;
-    // From the head as of now, before anything can publish: every batch.
-    // The feed reads the store only for a stretch it fell too far behind to
-    // be handed; a read that fails then ends the feed as a defect (rows
-    // nobody was shown must not pass for shown), logged and told to the
-    // person.
-    const feedStopped = yield* Deferred.make<string>();
-    const presenterFeed = events.batches(events.head()).pipe(
-      Stream.tapError((error) =>
-        logFailure(
-          'sessionStore',
-          'The presenter could not read the committed rows it fell behind; it stops',
-        )(error).pipe(
-          Effect.andThen(
-            Deferred.succeed(
-              feedStopped,
-              `Could not read the rows this session wrote (${error.message}), so a finished run may not be announced and changed files may not refresh until the project is opened again.`,
-            ),
-          ),
-        ),
-      ),
-      Stream.orDie,
-    );
-    const presented = yield* SubscriptionRef.make(events.head());
+    // The presenter starts from the head as of now, before anything can
+    // publish: every batch.
+    const opened = events.head();
+    const presented = yield* SubscriptionRef.make(opened);
     const presenterEnded = yield* Deferred.make<void>();
     const viewApplied = (commit: CommitOrdinal) =>
       reach(
@@ -180,19 +163,16 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       log,
       detach: events.detach,
       removeRun: events.removeRun,
-      // Pulled in order: `presented` moves once a batch's rows were run.
-      applied: presenterFeed.pipe(
-        Stream.mapEffect((batch) =>
-          Effect.as(viewApplied(batch.through), batch),
-        ),
-        Stream.flatMap(({ rows, through }) =>
-          Stream.fromIterable(rows).pipe(
-            Stream.onEnd(SubscriptionRef.set(presented, through)),
+      present: (each) =>
+        events.batches(opened).pipe(
+          Stream.runForEach(({ rows, through }) =>
+            viewApplied(through).pipe(
+              Effect.andThen(Effect.forEach(rows, each, { discard: true })),
+              Effect.andThen(SubscriptionRef.set(presented, through)),
+            ),
           ),
+          Effect.ensuring(Deferred.succeed(presenterEnded, undefined)),
         ),
-        Stream.ensuring(Deferred.succeed(presenterEnded, undefined)),
-      ),
-      feedStopped: Deferred.await(feedStopped),
     };
   },
 );

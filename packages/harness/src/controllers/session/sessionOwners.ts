@@ -17,7 +17,6 @@ import {
   Layer,
   Scope,
   Semaphore,
-  Stream,
 } from 'effect';
 import * as path from 'node:path';
 
@@ -166,13 +165,6 @@ export const sessionOwnersLayer = (
       const interactions = yield* Interactions.make(
         open.answeredFromView !== true,
       );
-      // A feed of the store that stopped is told to the person, once.
-      yield* store.feedStopped.pipe(
-        Effect.flatMap((message) =>
-          interactions.emit('requestShowError', { message }),
-        ),
-        Effect.forkIn(consumers),
-      );
       // What this process knows that the rows cannot say, which the view
       // reads: the requests waiting here (the approvals') and the runs held
       // here (the registry's).
@@ -287,42 +279,62 @@ export const sessionOwnersLayer = (
       // call edited are announced (`workspaceFilesWritten`), so a window
       // hears a background service task's write as it hears its own, and a
       // run's end is presented to the host, each once the view holds the
-      // row. `log.drained` waits for this reader.
-      yield* Stream.runForEach(
-        store.applied,
-        Effect.fnUntraced(function* (event) {
-          if (
-            event.type === 'tool.end' &&
-            event.result?.status === 'executed'
-          ) {
-            // An edit names its file as its call resolved it: relative to
-            // the run's working directory when it has one and to the project
-            // otherwise, absolute outside both.
-            const base =
-              view.run(event.aggregateId)?.workingDirectory ?? roots.workspace;
-            const absolutePaths = (event.result.edits ?? []).flatMap(
-              ({ path: edited }) =>
-                path.isAbsolute(edited)
-                  ? [edited]
-                  : base === undefined
-                    ? []
-                    : [path.join(base, edited)],
+      // row. `log.drained` waits for this reader. If it stops because it
+      // could not read rows it fell behind, the person is told: nothing
+      // else would say that ends are no longer announced.
+      yield* store
+        .present(
+          Effect.fnUntraced(function* (event) {
+            if (
+              event.type === 'tool.end' &&
+              event.result?.status === 'executed'
+            ) {
+              // An edit names its file as its call resolved it: relative to
+              // the run's working directory when it has one and to the project
+              // otherwise, absolute outside both.
+              const base =
+                view.run(event.aggregateId)?.workingDirectory ??
+                roots.workspace;
+              const absolutePaths = (event.result.edits ?? []).flatMap(
+                ({ path: edited }) =>
+                  path.isAbsolute(edited)
+                    ? [edited]
+                    : base === undefined
+                      ? []
+                      : [path.join(base, edited)],
+              );
+              if (absolutePaths.length > 0)
+                yield* emitAppSignal('workspaceFilesWritten', {
+                  absolutePaths,
+                });
+            }
+            if (events.closed()) return;
+            yield* presentTerminalResult(event).pipe(
+              Effect.provide(session),
+              Effect.catchCause((cause) =>
+                logFailure(
+                  CHANNEL,
+                  'Terminal result presentation threw',
+                )(Cause.squash(cause)),
+              ),
             );
-            if (absolutePaths.length > 0)
-              yield* emitAppSignal('workspaceFilesWritten', { absolutePaths });
-          }
-          if (events.closed()) return;
-          yield* presentTerminalResult(event).pipe(
-            Effect.provide(session),
-            Effect.catchCause((cause) =>
-              logFailure(
-                CHANNEL,
-                'Terminal result presentation threw',
-              )(Cause.squash(cause)),
+          }),
+        )
+        .pipe(
+          Effect.catch((error) =>
+            logFailure(
+              CHANNEL,
+              'The presenter could not read the committed rows it fell behind; it stops',
+            )(error).pipe(
+              Effect.andThen(
+                interactions.emit('requestShowError', {
+                  message: `Could not read the rows this session wrote (${error.message}), so a finished run may not be announced and changed files may not refresh until the project is opened again.`,
+                }),
+              ),
             ),
-          );
-        }),
-      ).pipe(Effect.forkIn(consumers));
+          ),
+          Effect.forkIn(consumers),
+        );
       yield* sweepLeftoverRuns.pipe(Effect.provide(session), Effect.forkScoped);
       yield* stopRunsAtCap.pipe(Effect.provide(session), Effect.forkScoped);
       yield* Effect.forkScoped(deletions.pending);
