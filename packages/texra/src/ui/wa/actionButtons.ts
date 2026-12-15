@@ -67,7 +67,8 @@ const SPLIT_MAIN_SKIN: ActionButtonSkin = {
  * A hover hint is a `<wa-tooltip>`, which anchors to its button by `for`, so
  * it needs the button's `id`. An icon-only button's hint is its label unless
  * `tooltip` words it otherwise; a labeled button shows no tooltip unless
- * `tooltip` or `shortcut` asks for one, and may name a native `title`.
+ * `tooltip` or `shortcut` asks for one. Only a button that states its key and
+ * has no `id` falls back to a native `title`.
  */
 type ActionButtonTooltip =
   | { readonly id: string; readonly tooltip?: string }
@@ -134,7 +135,8 @@ type IconActionButtonOptions = ActionButtonCommon & {
   };
 
 type LabeledActionButtonOptions = ActionButtonCommon &
-  ActionButtonTooltip & { readonly title?: string } & (
+  ActionButtonTooltip &
+  (
     | { readonly icon?: IconName; readonly expanded?: undefined }
     | DisclosureGlyph
   ) & {
@@ -153,7 +155,6 @@ type LabeledActionButtonOptions = ActionButtonCommon &
 type ActionButtonBaseOptions = ActionButtonCommon & {
   readonly id?: string;
   readonly tooltip?: string;
-  readonly title?: string;
   readonly icon?: IconName;
   readonly expanded?: boolean;
   readonly label?: string;
@@ -179,7 +180,6 @@ function renderActionButtonParts({
   icon,
   label,
   text,
-  title,
   action,
   className,
   slot,
@@ -229,7 +229,7 @@ function renderActionButtonParts({
   // `aria-label` (below) already names the button, so a native `title` is
   // the hover hint only where no `wa-tooltip` shows one: both would double
   // it.
-  const nativeTitle = hint === undefined ? keyed(title ?? named) : undefined;
+  const nativeTitle = hint === undefined ? keyed(named) : undefined;
   const glyph = (slot?: 'start'): TemplateResult | typeof nothing => {
     if (expanded !== undefined) {
       return waIcon('chevron-right', { className: 'disclosure-chevron', slot });
