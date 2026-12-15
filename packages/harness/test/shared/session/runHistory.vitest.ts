@@ -9,6 +9,7 @@ import { Cause, Context, Effect, Exit, Schema } from 'effect';
 import { expect } from 'vitest';
 
 // Local imports - harness
+import { pendingCallOf } from '@shared/session/inFlight';
 import { RunIdSchema } from '@shared/schemas';
 import {
   RunHistory,
@@ -107,7 +108,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             .pipe(Effect.flip);
           expect(refusalOf(orphanGroup)?.reason).toBe('unprepared-history');
           expect(yield* committed).toBe(written);
-          expect(state.pendingResponse?.records['call-a']?.status).toEqual({
+          expect(
+            pendingCallOf(state.pendingResponse, 'call-a')?.status,
+          ).toEqual({
             kind: 'started',
           });
           // A tool result's file attachment is stored as a reference only
@@ -122,7 +125,10 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               },
             }),
           ]);
-          const settledA = state.pendingResponse?.records['call-a']?.status;
+          const settledA = pendingCallOf(
+            state.pendingResponse,
+            'call-a',
+          )?.status;
           const file =
             settledA?.kind === 'finished' &&
             settledA.result.status === 'executed'

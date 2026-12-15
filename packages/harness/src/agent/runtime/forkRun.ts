@@ -23,6 +23,7 @@ import {
 } from '@agent/storage/runLifecycle';
 import type { SessionRoots } from '@platform/rootedFs';
 import {
+  type AgentConfig,
   type RunId,
   type FactName,
   type ToolFact,
@@ -31,6 +32,7 @@ import {
   runNoun,
   runsScript,
 } from '@shared/schemas';
+import type { RunRows } from '@shared/session/runRowsShape';
 import type { RegisterRunOptions } from '@shared/session/runFacts';
 import { Rejected } from '@shared/session/runtimeRequest';
 import {
@@ -74,33 +76,26 @@ type ForkServices =
   | SessionRoots
   | Approvals;
 
-/** Where a fork of `from` starts: a position of it with nothing in flight, `at` or (null)
- *  the latest, its state there, and its launch facts. */
+/** The latest quiet position or the one named by `at`, and the launch
+ *  configured for the model at that position. */
 const cutOf = Effect.fn('forkRun.cut')(function* (
   from: RunId,
+  config: AgentConfig,
   at: number | null,
-  /** A child's fork: the latest such point committed before this
-   *  commit, a turn's beginning included. */
+  /** A child's fork: the latest such point before this sequence number,
+   *  a turn's beginning included. */
   before?: number,
 ) {
   const log = yield* SessionLog;
   const runHistory = yield* RunHistory;
-  const facts = yield* log.facts(from);
-  const config = yield* readAgentConfig(facts);
-  if (config === null || runsScript(config)) {
+  if (runsScript(config))
     return yield* refused('Only a conversation can be forked.');
-  }
-  const start = facts?.start;
-  if (start == null) {
-    const noun = runNoun((yield* SessionViewAccess).run(from));
-    return yield* refused(`The ${noun} ${from} has no recorded start.`);
-  }
-  // The cut is a position row: a turn boundary of the source, not any seq.
-  const boundaries = (yield* log.rows(from, ['run.position'])).filter((row) =>
-    before === undefined
-      ? row.payload.at === 'waiting'
-      : row.commit < before &&
-        ['waiting', 'turn.begin'].includes(row.payload.at),
+  // The issuer's sequence names a model response, never a position.
+  const positions = yield* log.rows(from, ['run.position'], before);
+  const boundaries = positions.filter(
+    (row) =>
+      row.payload.at === 'waiting' ||
+      (before !== undefined && row.payload.at === 'turn.begin'),
   );
   // By default, take the latest boundary whose state is quiet.
   const candidates =
@@ -127,7 +122,7 @@ const cutOf = Effect.fn('forkRun.cut')(function* (
   // as it was.
   const { outputSchema: _schema, ...launched } = config;
   const record = { ...launched, model: found.state.modelId ?? launched.model };
-  return { ...found, start, title: facts?.title ?? null, record };
+  return { ...found, record };
 });
 
 /**
@@ -193,8 +188,16 @@ export const forkRun = Effect.fn('forkRun')(function* (
   Rejected | RegistrationError | CellError,
   ForkServices
 > {
-  const cutAt = yield* cutOf(from.id, at);
-  const { seq: cut, state, start, title, record } = cutAt;
+  const facts = yield* (yield* SessionLog).facts(from.id);
+  const configAtLaunch = yield* readAgentConfig(facts);
+  if (configAtLaunch === null)
+    return yield* refused('Only a conversation can be forked.');
+  if (!facts?.start) {
+    const noun = runNoun((yield* SessionViewAccess).run(from.id));
+    return yield* refused(`The ${noun} ${from.id} has no recorded start.`);
+  }
+  const { start, title } = facts;
+  const { seq: cut, state, record } = yield* cutOf(from.id, configAtLaunch, at);
   const runId = generateRunId();
   const { rows, config } = yield* registrationRows(runId, record, {
     identity: start.identity,
@@ -234,27 +237,24 @@ export const forkRun = Effect.fn('forkRun')(function* (
  */
 export const forkSeed = Effect.fn('forkSeed')(function* (
   from: RunId,
-  card: string | undefined,
+  child: RunRows['start'],
+  config: AgentConfig,
 ) {
-  let before = Number.POSITIVE_INFINITY;
-  let boundAt: number | undefined;
-  if (card !== undefined) {
-    const conversation = yield* (yield* RunHistory).load(from);
-    const issued = Object.values(conversation?.calls ?? {}).find(
-      ({ logId }) => logId === card,
+  const issued = child && (yield* (yield* SessionLog).launchingCall(child));
+  if (child && !issued)
+    return yield* refused(
+      `The call that launched the script is missing from conversation ${from}.`,
     );
-    if (issued === undefined)
-      return yield* refused(
-        `The call that launched the script is missing from conversation ${from}.`,
-      );
-    before = issued.commit;
-    boundAt = issued.seq;
-  }
-  const { seq, state, record } = yield* cutOf(from, null, before);
+  const { seq, state, record } = yield* cutOf(
+    from,
+    config,
+    null,
+    issued?.seq ?? Number.MAX_SAFE_INTEGER,
+  );
   const copy = yield* forkRows(from, seq, state);
   // A model switch between the start of the turn and the script's call
   // belongs to the child. A switch after the call does not.
-  const bound = yield* readRunBinding(from, boundAt);
+  const bound = yield* readRunBinding(from, issued?.seq);
   const binding = bound.backend === null ? null : { backend: bound.backend };
   const last = state.messages.at(-1);
   const prefix =

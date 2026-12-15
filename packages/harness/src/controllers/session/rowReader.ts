@@ -91,6 +91,15 @@ export const READ_BINDING = `SELECT * FROM (${LAST_OF_TYPE})
   WHERE CASE WHEN json_valid(data) THEN json_type(data, '$.binding') IS NOT NULL ELSE 1 END
   ORDER BY seq DESC LIMIT 1`;
 
+// A background child may finish opening after the parent resumes. Locate
+// the call by its card and, for a script's call, its enclosing card.
+const READ_LAUNCHING_CALL = `SELECT ${EVENT_COLUMNS} FROM event_sequence s
+  CROSS JOIN call_card c ON c.aggregate = s.id AND c.card IN (?, ?)
+  CROSS JOIN event e ON e."commit" = c."commit"
+  WHERE s.uid = ? AND s.logical_id = ? AND s.closed_by IS NULL
+    AND e.aggregate = s.id AND e."commit" < ?
+  ORDER BY e.seq`;
+
 /** The rows one open run's record is read from, in commit order: the newest
  *  row of each record kind bound as a `json_each` array (each plugin fact,
  *  each title's author), as the listing indexes them. None for a run never
@@ -139,11 +148,17 @@ const INLINE_BLOBS = `SELECT digest, value FROM blob WHERE digest IN (
 )`;
 const decodeCommit = Schema.decodeUnknownSync(Schema.Int);
 const decodeRunId = Schema.decodeUnknownSync(RunIdSchema);
+const readStages = Schema.decodeUnknownSync(
+  Schema.Array(Schema.Struct({ slot: Schema.Int, stageId: Schema.String })),
+);
 
 /** A selected row's reader. */
 export interface RowReader {
   /** The full contents this connection can read by address. */
-  readonly bodies: Pick<RunReads, 'config' | 'result' | 'blobs'>;
+  readonly reads: Pick<
+    RunReads,
+    'config' | 'result' | 'blobs' | 'launchingCall'
+  >;
   /** The events of `rows`, each row this build cannot read skipped (one
    *  warning per kind and reason). An absent plugin's fact reads
    *  unavailable. A run whose `run.start` was skipped has no start here, so
@@ -154,6 +169,10 @@ export interface RowReader {
   /** {@link read} for the listing and its projection: a skipped `run.start`
    *  reads bare, so its run still lists. */
   readonly readListed: RowReader['read'];
+  /** Add the launching stage to each child in a new or decoded batch. */
+  readonly withStages: (
+    events: SessionRow[],
+  ) => Effect.Effect<SessionRow[], SqlError>;
 }
 
 /** The reader of a store's rows, over the process's plugin `factKinds`. */
@@ -218,6 +237,27 @@ export function rowReader(
         commits.push(decodeCommit(commit));
     return inflated(INLINE_BLOBS, commits);
   };
+  // The same lookup serves a cold listing and a batch of new children.
+  // Match by parent incarnation and card. A provider can reuse a call id.
+  const withStages = Effect.fnUntraced(function* (events: SessionRow[]) {
+    const calls: [number, string, string][] = [];
+    for (const [index, event] of events.entries())
+      if (event.type === 'run.start' && event.parent?.call)
+        calls.push([index, event.parent.uid, event.parent.call.card]);
+    if (!calls.length) return events;
+    const stages = yield* exec(
+      `SELECT j.value ->> 0 AS slot, c.stage AS stageId FROM json_each(?) j
+       CROSS JOIN event_sequence s ON s.uid = j.value ->> 1
+       CROSS JOIN call_card c ON c.aggregate = s.id AND c.card = j.value ->> 2
+       WHERE c.stage IS NOT NULL`,
+      [JSON.stringify(calls)],
+    );
+    for (const { slot, stageId } of readStages(stages)) {
+      const event = events[slot];
+      if (event.type === 'run.start') events[slot] = { ...event, stageId };
+    }
+    return events;
+  });
   const decode = Effect.fnUntraced(function* (
     rows: readonly SqlRow[],
     listed: boolean,
@@ -238,7 +278,7 @@ export function rowReader(
       const start = listed ? bareStart(readSqlRow(row)) : null;
       if (start !== null) events.push(start);
     }
-    return events;
+    return yield* withStages(events);
   });
   const body = <T>(
     row: Extract<SessionRow, { type: 'run.end' | 'run.config' }>,
@@ -258,11 +298,42 @@ export function rowReader(
       });
     });
   return {
-    bodies: {
+    reads: {
+      launchingCall: Effect.fnUntraced(function* ({ parent, commit, stageId }) {
+        if (!parent?.call) return null;
+        const { card, callId } = parent.call;
+        const rows = yield* exec(READ_LAUNCHING_CALL, [
+          card,
+          stageId ?? null,
+          parent.uid,
+          parent.id,
+          commit,
+        ]);
+        const [response, nested] = yield* decode(rows, false);
+        if (
+          response?.type !== 'model.message' ||
+          response.payload.kind !== 'response' ||
+          (nested && nested.type !== 'script.call')
+        )
+          return null;
+        const issuer = responseCalls(response.payload).find(
+          ({ logId }) => logId === (nested?.stageId ?? card),
+        );
+        if (
+          !issuer ||
+          (nested && nested.payload.scriptCallId !== issuer.callId)
+        )
+          return null;
+        const call = nested?.payload ?? issuer;
+        return call.logId === card && call.callId === callId
+          ? { toolName: call.toolName, seq: response.seq }
+          : null;
+      }, query),
       result: (row) => query(body(row, decodeEnd)),
       config: (row) => query(body(row, decodeConfig)),
       blobs: (digests) => query(blobs(digests)),
     },
+    withStages,
     read: (rows) => decode(rows, false),
     readListed: (rows) => decode(rows, true),
   };

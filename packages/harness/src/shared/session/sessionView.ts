@@ -19,6 +19,7 @@ import { ApprovalGrantsSchema } from '@shared/approvalBypassKind';
 import {
   AgentConfigSchema,
   isPlainAgentIdentity,
+  CardStageIdSchema,
   RunIdSchema,
   CommitOrdinalSchema,
   ContextStateDataSchema,
@@ -143,7 +144,12 @@ const RunViewSchema = Schema.Struct({
    *  was launched from (`parent.call.card`; null for a launch no call
    *  made). Null for a root. */
   launch: Schema.NullOr(
-    Schema.Struct({ id: RunIdSchema, card: Schema.NullOr(Schema.String) }),
+    Schema.Struct({
+      id: RunIdSchema,
+      card: Schema.NullOr(Schema.String),
+      /** The script stage that issued the call, even when its transcript is closed. */
+      stageId: CardStageIdSchema,
+    }),
   ),
   /** The task this one was forked from and the finished point it was cut at
    *  (`run.start.provenance`); null for a run its own launch began. */

@@ -528,7 +528,7 @@ export const databaseLayer = (
           } else rows.push({ ...body, seq, commit, at });
         }
         yield* upkeep.follow(rows);
-        return rows;
+        return yield* reader.withStages(rows);
       });
       // Every projection is caught up here, before the first read: from then
       // on this process is the store's one writer, and each append keeps
@@ -572,7 +572,7 @@ export const databaseLayer = (
               JSON.stringify(kinds),
             ]),
           ) as Effect.Effect<readonly RowOf<K>[], DatabaseReadFailed>,
-        ...reader.bodies,
+        ...reader.reads,
         workspaceFiles: (id) =>
           query(
             Effect.map(

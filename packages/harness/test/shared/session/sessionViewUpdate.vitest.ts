@@ -6,8 +6,9 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { Result, Schema } from 'effect';
+import { HashMap, Result, Schema } from 'effect';
 
+import { pendingCallOf } from '@shared/session/inFlight';
 import { runViewOf } from '@shared/session/sessionView';
 import {
   isInterrupted,
@@ -335,10 +336,14 @@ describe('applyRunRows', () => {
         );
         // On a plain object the assignment would call the inherited setter and
         // the barrier would vanish from the state the resume rule reads.
-        expect(Object.keys(state?.pendingResponse?.records ?? {})).toEqual([
-          '__proto__',
-        ]);
-        expect(state?.pendingResponse?.records['__proto__']?.status).toEqual({
+        expect(
+          state?.pendingResponse && [
+            ...HashMap.keys(state.pendingResponse.records),
+          ],
+        ).toEqual(['__proto__']);
+        expect(
+          pendingCallOf(state?.pendingResponse ?? null, '__proto__')?.status,
+        ).toEqual({
           kind: 'started',
         });
       },

@@ -326,7 +326,11 @@ const withEnvelope = Tuple.map(Schema.fieldsAssign(envelope));
  *  envelope columns, or a model's response on its `model.message` row's
  *  envelope, which no row stores. */
 export const DisplayRowSchema = Schema.Union([
-  RunStartEventSchema.mapFields(Struct.assign(envelope)),
+  /** A child's launching card can belong to a script. Only the script's
+   *  call stores the stage. A display read includes it with the child. */
+  RunStartEventSchema.mapFields(
+    Struct.assign({ ...envelope, stageId: CardStageIdSchema }),
+  ),
   RunRemovedEventSchema.mapFields(Struct.assign(envelope)),
   RunConfigDraftSchema.mapFields(
     Struct.assign({ ...envelope, config: ListedConfigSchema }),

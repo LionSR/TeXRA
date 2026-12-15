@@ -7,7 +7,8 @@
  * cannot replace the first copy or undo its consumption. The usage
  * projection keeps the total for the listing and indexes the individual
  * requests, calls and charges for a trace or a single activation. The
- * results index names only tool calls that edited files or can be reused.
+ * card index locates a child's launching call without its parent's
+ * transcript. The results index names calls that edited files or can be reused.
  *
  * All read decoded events only, never `event.data`.
  */
@@ -33,7 +34,7 @@ import type { RowReader } from './rowReader';
 import type { StoreConnection } from './storeConnection';
 
 /** The projections this build maintains; {@link PROJECTORS} has one each. */
-const PROJECTION_NAMES = ['listing', 'usage', 'results'] as const;
+const PROJECTION_NAMES = ['listing', 'usage', 'results', 'cards'] as const;
 type ProjectionName = (typeof PROJECTION_NAMES)[number];
 
 const PROJECTORS = {
@@ -62,6 +63,11 @@ const PROJECTORS = {
     version: 5,
     inputs: [...PRICED_ROW_TYPES, 'usage'],
     tables: ['run_usage', 'model_activity'],
+  },
+  cards: {
+    version: 1,
+    inputs: ['script.call', 'model.message'],
+    tables: ['call_card'],
   },
   results: {
     version: 1,
@@ -133,6 +139,8 @@ export function projectionUpkeep(
     const listing = names.includes('listing');
     const usage = names.includes('usage');
     const results = names.includes('results');
+    const cards: [number, string, string | null][] = [];
+    const indexCards = names.includes('cards');
     // Read and write each affected total once, even during a rebuild.
     const charges = new Map<
       RunId,
@@ -140,6 +148,22 @@ export function projectionUpkeep(
     >();
     for (const event of events) {
       const { aggregateId, commit, type } = event;
+      if (type === 'script.call') {
+        if (
+          indexCards &&
+          event.stageId !== undefined &&
+          event.payload.logId !== null
+        )
+          cards.push([commit, event.payload.logId, event.stageId]);
+        continue;
+      }
+      if (
+        indexCards &&
+        type === 'model.message' &&
+        event.payload.kind === 'response'
+      )
+        for (const { logId } of event.payload.calls)
+          cards.push([commit, logId, null]);
       if (type === 'tool.result') {
         if (!results || event.payload.result.status !== 'executed') continue;
         const { reuseKey } = event.payload.result;
@@ -228,6 +252,14 @@ export function projectionUpkeep(
         group.items.push(charge);
       } else charges.set(aggregateId, { commit, items: [charge] });
     }
+    if (cards.length)
+      yield* exec(
+        `INSERT INTO call_card (aggregate, card, stage, "commit")
+         SELECT e.aggregate, j.value ->> 1, j.value ->> 2, e."commit" FROM json_each(?) j
+         CROSS JOIN event e ON e."commit" = j.value ->> 0
+         ON CONFLICT(aggregate, card) DO NOTHING`,
+        [JSON.stringify(cards)],
+      );
     for (const [id, { commit, items }] of charges) {
       const aggregate = aggregateColumns(id);
       const [prior] = yield* exec(
