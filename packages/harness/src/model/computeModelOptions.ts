@@ -101,6 +101,18 @@ const UNAVAILABLE_REASON_BUILDERS: {
     `Model "${model}" needs your ${providerDisplayName(source)} API key, which could not be read from secret storage. Check that the store is unlocked and readable, then retry.`,
 };
 
+/** What a model string no registry entry answers to reads as, wherever it
+ *  is turned down: a picker row, a launch, a bind or a mid-run switch. */
+export const unknownModelSentence = (model: string): string =>
+  `Model "${model}" is not recognized.`;
+
+/** What a model no route serves reads as, on its picker row and where its
+ *  run's bind or switch turns it down. `reason` is llm's (`unservedReason`). */
+export const unservedModelSentence = (
+  config: Pick<ModelConfig, 'label'>,
+  reason: string,
+): string => `${config.label} ${reason}. Choose another model.`;
+
 /** A provider's key as read: usable, absent, or a store that could not be
  *  read, which is not an absent key. */
 type KeyStatus = boolean | 'unreadable';
@@ -545,7 +557,7 @@ function optionOf(
     return {
       model,
       availability: 'unknown-model',
-      unavailableReason: `Model "${model}" is not recognized.`,
+      unavailableReason: unknownModelSentence(model),
     };
   }
   const { decision, verdict } = decided;
@@ -560,11 +572,9 @@ function optionOf(
       : route.kind === 'api-key' && verdict.kind === 'provider-key'
         ? (route.plan ?? undefined)
         : undefined;
-  // An unserved model is worded as its run's bind refuses it
-  // (`decideRoute`).
   const unavailableReason =
     'reason' in verdict
-      ? `Model "${model}" ${verdict.reason}. Choose another model.`
+      ? unservedModelSentence(config, verdict.reason)
       : UNAVAILABLE_REASON_BUILDERS[verdict.kind]?.({ model, source });
   const savedEffort = reasoningLevels[config.ref];
   return {

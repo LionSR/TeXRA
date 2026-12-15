@@ -5,7 +5,6 @@
  * from here, so one request is not worded three ways. What an answer sends
  * is `REQUEST_ACTIONS`' (`@texra/shared/session/surfaceDecision`).
  */
-import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
 import {
   REQUEST_ACTIONS,
   type RequestDecline,
@@ -15,6 +14,7 @@ import {
   type AgentProposalRequest,
   type PluginTrustRequest,
   type RequestPayload,
+  modelSelectionLabel,
 } from '@texra-ai/worldline/schemas';
 import { pluginNameWithVersion } from '@ui/copy/plugins';
 import { SCRIPT_REQUEST_COPY } from '@ui/copy/scriptRequest';

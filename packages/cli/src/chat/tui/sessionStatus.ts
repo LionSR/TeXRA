@@ -5,8 +5,8 @@ import {
   runBypasses,
   type TokenUsageStats,
   childRuns,
+  modelSelectionLabel,
 } from '@texra-ai/worldline/schemas';
-import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
 import { OWN_API_KEYS, usageRouteBadge } from '@ui/copy/modelAccess';
 import { formatApprovalPolicy } from '@ui/copy/approvalPolicy';
 import { RUN_GRANT_NOUN, RUN_GRANT_ORDER } from '@ui/copy/delegationApproval';

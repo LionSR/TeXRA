@@ -6,11 +6,12 @@ import { Effect } from 'effect';
 
 import { selectModel, type ReasoningEffort } from '@texra-ai/llm';
 import { loadModelOptions } from '@texra/model/modelOptions';
-import { getModelLabel, joinFacts } from '@texra-ai/worldline/schemas';
 import {
-  effectiveReasoningLevel,
+  getModelLabel,
+  joinFacts,
   REASONING_LEVEL_LABELS,
-} from '@texra/shared/model/modelPicker';
+} from '@texra-ai/worldline/schemas';
+import { effectiveReasoningLevel } from '@texra/shared/model/modelPicker';
 import type { SelectItem } from '@cli/tui/ui/Select';
 import { CANCEL_HINT } from '@cli/tui/ui/KeyHints';
 

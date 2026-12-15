@@ -15,7 +15,6 @@ import {
   CriticismSeveritySchema,
 } from '@texra/latex/criticismParser';
 import type { GenericDiagnostic } from '@texra/tools/diagnosticFormatting';
-import type { FileLocation } from '@texra-ai/worldline/schemas';
 
 /**
  * The host could not read a file's diagnostics. The message says why: the
@@ -64,9 +63,9 @@ export interface EditorCapabilities {
   readonly addCriticism?: (
     entry: ManualCriticismEntry,
   ) => Effect.Effect<boolean, Error>;
-  /** Show a PDF in the host's viewer. */
+  /** Show the PDF at the absolute `path` in the host's viewer. */
   readonly openPdf?: (request: {
-    readonly location: FileLocation;
+    readonly path: string;
     readonly preserveFocus: boolean;
   }) => Effect.Effect<void, PdfOpenFailed>;
 }

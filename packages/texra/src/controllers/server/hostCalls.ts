@@ -12,7 +12,6 @@ import { type Duration, Schema } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
 
 import {
-  FileLocationSchema,
   LaunchNoticeSchema,
   RequestShowErrorPayloadSchema,
 } from '@texra-ai/worldline/schemas';
@@ -59,7 +58,7 @@ export const WindowRpcs = RpcGroup.make(
     error: HostCallFailed,
   }),
   Rpc.make('openPdf', {
-    payload: { location: FileLocationSchema, preserveFocus: Schema.Boolean },
+    payload: { path: Schema.String, preserveFocus: Schema.Boolean },
     error: HostCallFailed,
   }),
   // The runtime's notices and its approval-policy denials, which a window

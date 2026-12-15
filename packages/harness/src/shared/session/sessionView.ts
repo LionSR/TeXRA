@@ -75,6 +75,9 @@ const RunViewSchema = Schema.Struct({
   /** What every surface names the run by: `description`, else `label`. */
   title: Schema.String,
   model: Schema.NullOr(Schema.String),
+  /** `model` as a person reads it (`modelSelectionLabel`): the selection the
+   *  run was given, effort and mode included, not what its route snapped
+   *  the effort to. */
   modelLabel: Schema.NullOr(Schema.String),
   /** Full, untruncated command that spawned a process run. */
   command: Schema.NullOr(Schema.String),

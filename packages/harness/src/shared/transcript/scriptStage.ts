@@ -30,6 +30,7 @@ import {
   type TranscriptView,
   childRuns,
 } from '@shared/session/sessionView';
+import { modelSelectionLabel } from '@shared/model/modelLabel';
 import type { ReadonlyDeep } from '@shared/session/readonlyDeep';
 import { toolCallTexts } from '@shared/toolUse';
 import { formatScriptCallFiles } from '@shared/transcript/scriptCall';
@@ -159,6 +160,11 @@ function askingRun(
   return undefined;
 }
 
+/** The model a call names, as its child's row will read once it starts. */
+const modelOf = (input: Record<string, unknown>): string | undefined => {
+  const model = stringOf(input.model);
+  return model === undefined ? undefined : modelSelectionLabel(model);
+};
 const stringOf = (value: unknown): string | undefined =>
   typeof value === 'string' && value.length > 0 ? value : undefined;
 const namesOf = (value: unknown): string[] =>
@@ -217,7 +223,7 @@ function callView(
       : undefined;
   const facts = [
     agent ? nameOf(input) : undefined,
-    agent ? (child?.modelLabel ?? stringOf(input.model)) : undefined,
+    agent ? (child?.modelLabel ?? modelOf(input)) : undefined,
     agent
       ? formatScriptCallFiles({
           input: namesOf(input.inputFiles),
