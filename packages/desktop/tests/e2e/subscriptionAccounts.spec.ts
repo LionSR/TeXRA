@@ -100,15 +100,16 @@ test("lists every ChatGPT account, switches the one in use, and shows each one's
     'bbbb',
   );
 
-  // Presentation fixture only: a ChatGPT account's windows are learned from
-  // its replies' headers, and no request leaves this test, so the entries
-  // the usage page would carry are set on the section.
-  const section = settings.locator('subscription-section').first();
-  await section.evaluate((element) => {
+  // Both accounts start without usage. Let the host send that snapshot
+  // before showing what the two accounts' model replies would report.
+  await expect(
+    settings.locator('subscription-section').first(),
+  ).toHaveJSProperty('usage', []);
+  await settings.locator('settings-app').evaluate((element) => {
     const now = Date.now();
     const hour = 3_600_000;
-    Object.assign(element, {
-      usage: [
+    const patch = {
+      subscriptionUsage: [
         {
           plan: 'chatgpt-subscription',
           account: 'aaaa',
@@ -148,7 +149,9 @@ test("lists every ChatGPT account, switches the one in use, and shows each one's
           ],
         },
       ],
-    });
+    };
+    const app = element as HTMLElementTagNameMap['settings-app'];
+    app.receive({ command: 'updateHostState', patch });
   });
   const account = (email: string) =>
     chatgpt.locator('subscription-account-row').filter({ hasText: email });
