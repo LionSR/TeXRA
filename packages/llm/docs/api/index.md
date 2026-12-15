@@ -1252,7 +1252,7 @@ The facts a route reads, and nothing else.
 
 ```ts
 interface RouteFacts {
-  /** The provider reasoning mode the request asks for (OpenAI `pro`), if any. */
+  /** The reasoning mode the request asks for, if any. */
   readonly mode?: ReasoningMode;
   /**
    * The plans enabled for this request after any declines. A session

@@ -16,7 +16,7 @@ TeXRA connects directly to models from Anthropic, OpenAI, Google, DeepSeek, Moon
 
 - `@effort` to set the reasoning effort: `@low`, `@medium`, `@high`, `@xhigh`, or `@max` (for example `anthropic/claude-opus-5-5@high`); a few models, such as Muse Spark, also accept `@minimal`
 - `@none` to turn thinking off, on models that allow it (for example `deepseek/deepseek-v4-pro@none`)
-- `+persistent` for GPT-6.3 Astra with an OpenAI API key. Omit `@effort`.
+- `+persistent` for GPT-6.3 Astra with a ChatGPT subscription or an OpenAI API key. Omit `@effort`.
 - `+pro` to run an OpenAI model in pro reasoning mode (for example `openai/gpt-6.1-sol+pro`)
 
 Thinking and non-thinking variants of a model share a single entry. Outside persistent mode, when no `@effort` suffix is given, TeXRA uses the last effort level selected for that model in the model picker, defaulting to **medium**. Effort levels are saved per model, so returning to a model restores its last-used level. If a model does not support the requested level, TeXRA uses the nearest supported level (rounding up on a tie, so `medium` on a model offering only `low`, `high`, and `max` runs at `high`) and records the adjustment in the run log. The CLI's `--model` flag and `texra models show` also accept a bare API ID or label when unambiguous (`claude-opus-5-5`, `Opus 5.5`, or `opus55`), whereas `.texra/config.json` requires the full `provider/id` reference.
@@ -60,7 +60,12 @@ With an OpenAI API key, attach a WAV, MP3, M4A, Ogg or WebM audio (`.weba`) reco
 
 **Persistent reasoning (beta).** In the desktop app or VS Code, choose **GPT-6.3 Astra** in the composer, then reopen the model picker and select **Persistent (24h)**. In the terminal, choose it with `/model` or `/effort persistent`, or start a chat with `texra chat --model=openai/gpt-6.3-astra+persistent`. Selecting a fixed effort such as **High** switches back. Persistent mode leaves the saved effort for the model unchanged.
 
-[Persistent reasoning](https://developers.openai.com/api/docs/guides/persistent-reasoning) uses your **OpenAI API key** even if you have a ChatGPT subscription. It can consume substantially more tokens. The 24-hour limit applies to a single turn and includes time spent waiting for tools. TeXRA keeps the deadline across tool calls and stops on expiry. Local limits and network timeouts still apply.
+Persistent mode follows the selected billing method. It can use substantially more tokens.
+
+- **ChatGPT subscription.** TeXRA sends instructions to keep working and verify the result, together with the current time and a deadline. The model can finish earlier. TeXRA checks the 24-hour limit before each new attempt. Time spent in tools or away from the app counts toward the limit. Resuming the same turn preserves its deadline.
+- **OpenAI API key.** TeXRA uses [OpenAI's native persistent reasoning](https://developers.openai.com/api/docs/guides/persistent-reasoning) with a hosted clock. OpenAI manages the deadline.
+
+In both cases local limits, approval rules and network timeouts still apply.
 
 On the standard GPT-6 models at OpenAI's default API endpoint, TeXRA sends changes of effort as [configuration updates](https://developers.openai.com/api/docs/guides/reasoning#change-reasoning-mid-conversation). This keeps the original request setting and tool list stable when switching into or out of persistent mode on Astra. Pro mode, ChatGPT subscriptions and custom endpoints use the current setting on each request.
 

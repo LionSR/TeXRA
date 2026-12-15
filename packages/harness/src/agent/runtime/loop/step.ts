@@ -53,6 +53,7 @@ import {
   OWN_PROGRAMS_LISTED,
   readOwnPrograms,
 } from '@agent/memory/ownPrograms';
+import { subscriptionDeadline } from '@agent/runtime/modelAccess/ModelAccess';
 import { stepInstructions } from '@agent/prompt/PromptBuilder';
 import { readDelegationTargets } from '@agent/runtime/delegation/delegationAvailability';
 import type { ITool } from '@tools/core/ToolTypes';
@@ -521,12 +522,22 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
   const roots = yield* SessionRoots;
   const delegation = yield* readDelegationTargets(tools, step.installed, roots);
   const offered = tools.definitions.map(({ name }) => name);
+  const deadline = subscriptionDeadline(
+    yield* ScopedRef.get(run.model),
+    state.turnStartedAt,
+  );
   const context = {
     tools: offered,
-    sections: stepInstructions(step.contributing, step.listed, step.memory, {
-      offered,
-      config: roots.config,
-    }),
+    sections: {
+      ...stepInstructions(step.contributing, step.listed, step.memory, {
+        offered,
+        config: roots.config,
+      }),
+      ...(deadline !== undefined && {
+        'persistent mode':
+          'Work through the requested task and verify the result. If one approach fails, try another within the authorized scope. Respect approvals, user time limits and stop requests. Give brief progress updates during long work. Finish as soon as the goal is met or further progress needs the user. The turn deadline is an upper bound. Do not wait or invent extra work to fill it.',
+      }),
+    },
     ...(delegation && { delegation }),
   };
   const base =
@@ -545,6 +556,7 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
     tools,
     base,
     system,
+    deadline,
     // The content the set names is stored before the row that names it.
     rows: changed
       ? [

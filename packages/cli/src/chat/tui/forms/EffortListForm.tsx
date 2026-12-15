@@ -9,6 +9,7 @@ import { loadModelOptions } from '@texra/model/modelOptions';
 import { getModelLabel, joinFacts } from '@texra-ai/worldline/schemas';
 import {
   effectiveReasoningPick,
+  persistentHint,
   REASONING_PICK_LABELS,
   reasoningPicks,
   type ReasoningPick,
@@ -61,7 +62,7 @@ export function EffortListForm(props: EffortListFormProps): React.JSX.Element {
                 const label = REASONING_PICK_LABELS[level];
                 const description =
                   level === 'persistent'
-                    ? 'Uses your OpenAI API key. Token costs can be substantially higher.'
+                    ? persistentHint(option)
                     : joinFacts([
                         level !== label.toLowerCase() && level,
                         level === efforts?.fallback && 'default',

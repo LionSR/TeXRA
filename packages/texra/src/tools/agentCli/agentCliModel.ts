@@ -78,7 +78,7 @@ export function selectAgentCliModel(
   if (selection.request.mode === 'persistent')
     return Effect.fail(
       new ToolError(
-        'Persistent reasoning requires the direct OpenAI Responses API.',
+        `${rule.cli} cannot run in persistent mode. Start this model in TeXRA instead.`,
       ),
     );
   if (!rule.eligible(selection.config))

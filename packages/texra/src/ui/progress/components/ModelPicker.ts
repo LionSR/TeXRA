@@ -23,6 +23,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import {
   effectiveReasoningPick,
+  persistentHint,
   modelChipFacts,
   modelChoiceAt,
   REASONING_PICK_LABELS,
@@ -309,9 +310,7 @@ export class ModelPicker extends TexraElement {
               class="level"
               aria-checked=${pick === sent}
               title=${
-                pick === 'persistent'
-                  ? 'Uses your OpenAI API key for up to 24 hours. Token costs can be substantially higher.'
-                  : nothing
+                pick === 'persistent' ? persistentHint(current.row) : nothing
               }
               @click=${() => this.setLevel(current, pick)}
             >
