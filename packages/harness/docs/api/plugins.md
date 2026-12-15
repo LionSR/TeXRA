@@ -1758,54 +1758,6 @@ class RunHistoryInconsistent extends Schema.TaggedError<RunHistoryInconsistent>(
 )
 ```
 
-## RunHistoryRefused
-
-A rejection the run history itself decided. Database failures are kept OUT of
-this type: reporting a disk error as a refused run is the silent-
-degradation defect in a different costume, so `open` and `load` keep
-them in their error channel beside it.
-
-`reason` says why the run's stored rows cannot be used, the one thing a
-reader asks of a rejection ({@link unusableRows}); a refused write that
-says nothing about the stored rows has none, and its `detail` words it.
-From where each comes:
-- no reason: from `RunCell.append`. Either the session's log refused a
-  closed target as `DatabaseAggregateClosed`, nothing written (never
-  synthesised from any other write failure: a disk error stays a
-  `DatabaseWriteFailed`; a loop that meets it mid-turn stops with it, no
-  retry and no second write), or a durable origin in the batch is not a
-  scheme, host and path alone, checked before anything is published.
-- `unprepared-history`: `PreparedHistorySchema` over the history the batch
-  assembles, at the write boundary of every batch that appends to or
-  rewrites it, and on cold load.
-- `inconsistent`: the rows cannot be applied; `cause` says why. From
-  `load`, and from `RunCell.append` before it publishes: a batch is applied
-  first and refused with nothing committed, because a published row the
-  row handlers reject is a run no later `load` can read.
-- `foreign-protocol`: from a resume's activation, before its rows: a turn
-  the history replays was recorded on another protocol than the run's
-  binding speaks now, so no request could replay it.
-A violated `RunCell.append` precondition is a caller defect
-(`Effect.die`), not a rejection: the loop must not handle it.
-
-```ts
-class RunHistoryRefused extends Schema.TaggedError<RunHistoryRefused>()(
-  'RunHistoryRefused',
-  {
-    reason: Schema.optional(
-      Schema.Literals([
-        'unprepared-history',
-        'inconsistent',
-        'foreign-protocol',
-      ]),
-    ),
-    runId: RunIdSchema,
-    detail: Schema.String,
-    cause: Schema.optional(RunHistoryInconsistent),
-  },
-)
-```
-
 ## RunInbox
 
 One run's input, as a plugin reaches it: what it sends the run (routed,
