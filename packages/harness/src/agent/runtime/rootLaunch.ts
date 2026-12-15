@@ -20,7 +20,6 @@ import {
   type SessionLog,
 } from '@shared/session/runHistory';
 import { humanGrant, inheritedGrants } from './runGrants';
-import { prepareAgentDefinition } from './AgentLaunchContext';
 import {
   type AgentOpeningError,
   executeAgent,
@@ -130,29 +129,22 @@ export const rootRun = Effect.fn('rootRun')(function* (
   // tools resolve in the opening, each refused before any run is registered.
   return yield* runs.start(
     runId,
-    executeAgent(
-      runId,
-      Effect.gen(function* () {
-        const config = launch.helperModel
-          ? {
-              ...launch.config,
-              model:
-                (yield* servableHelperModel(
-                  yield* SessionRoots,
-                  launch.config.model,
-                )) ?? launch.config.model,
-            }
-          : launch.config;
-        const definition = yield* prepareAgentDefinition(config);
-        return {
-          definition,
-          options: {
-            stopAfterCycle: launch.interactive !== true,
-            tools: launch.tools,
-            entry: { kind: 'fresh', registration },
-          },
-        };
-      }),
-    ),
+    Effect.gen(function* () {
+      const config = launch.helperModel
+        ? {
+            ...launch.config,
+            model:
+              (yield* servableHelperModel(
+                yield* SessionRoots,
+                launch.config.model,
+              )) ?? launch.config.model,
+          }
+        : launch.config;
+      return yield* executeAgent(runId, config, {
+        stopAfterCycle: launch.interactive !== true,
+        tools: launch.tools,
+        entry: { kind: 'fresh', registration },
+      });
+    }),
   );
 });

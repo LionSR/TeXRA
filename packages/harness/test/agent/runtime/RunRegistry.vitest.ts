@@ -1,17 +1,15 @@
 // Third-party imports
 import { layer } from '@effect/vitest';
-import { Context, Deferred, Effect, Fiber, Layer, Schema } from 'effect';
+import { Context, Deferred, Effect, Fiber, Layer } from 'effect';
 import { expect } from 'vitest';
 
 // Local imports
-import { AgentConfigSchema, generateRunId } from '@texra-ai/worldline/schemas';
+import { generateRunId } from '@texra-ai/worldline/schemas';
 import {
   openedRun,
   RunRegistry,
   SessionRunRegistry,
-  type RunRegistryInit,
 } from '@agent/runtime/runRegistry';
-import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { registrationRows } from '@agent/storage/runLifecycle';
 import { SessionRoots } from '@platform/rootedFs';
 import { SessionLog } from '@shared/session/runHistory';
@@ -28,41 +26,6 @@ import {
   TestSession,
 } from '@test/support/testKernel';
 
-/** The file's default session: the block's session over the process roots. */
-const CONFIG = Schema.decodeUnknownSync(AgentConfigSchema)({
-  label: 'chat',
-  model: 'deepseek/deepseek-v4-flash',
-  instruction: 'Check the proof.',
-});
-
-/**
- * A registry of its own over the default session, whose runs start on
- * `fork`: its close (`interruptAll`) is the test's, not the session's. Its stops
- * commit on the session; the process services are the caller's.
- */
-function createRegistry(
-  session: Context.Context<SessionServices>,
-  fork: RunRegistryInit['fork'],
-): SessionRunRegistry {
-  return new SessionRunRegistry({
-    log: Context.get(session, SessionLog),
-    runsHere: () => {},
-    inSession: (effect) => testRunInSession(Effect.provide(effect, session)),
-    // A launch's environment reads the session's roots.
-    fork: (runId, effect) =>
-      fork(
-        runId,
-        Effect.provideService(
-          effect,
-          SessionRoots,
-          Context.get(session, SessionRoots),
-        ),
-      ),
-    background: () => {},
-    wake: () => {},
-  });
-}
-
 // The default session lives for the file; each case runs over a fresh host.
 // Live clock: a stop's rows and the registry's forks run on real event-loop
 // turns, as on the process runtime.
@@ -76,10 +39,28 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
       "keeps shutdown draining after the run's terminal until run cleanup releases its lane",
       () =>
         Effect.gen(function* () {
-          const registry = createRegistry(
-            yield* testSessionHandle,
-            yield* testRunFork,
-          );
+          // The test owns this registry's shutdown over the session's store.
+          const session = yield* testSessionHandle;
+          const fork = yield* testRunFork;
+          const registry = new SessionRunRegistry({
+            log: Context.get(session, SessionLog),
+            runsHere: () => {},
+            inSession: (effect) =>
+              testRunInSession(Effect.provide(effect, session)),
+            // A launch's environment reads the session's roots.
+            fork: (runId, effect) =>
+              fork(
+                runId,
+                Effect.provideService(
+                  effect,
+                  SessionRoots,
+                  Context.get(session, SessionRoots),
+                ),
+              ),
+            background: () => {},
+            wake: () => {},
+          });
+
           yield* Effect.addFinalizer(() =>
             Effect.sync(() => registry.dispose()),
           );
@@ -136,18 +117,28 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
             { startImmediately: true },
           );
           const opened = yield* Deferred.make<void>();
+          const opening = Deferred.await(opened).pipe(
+            Effect.as(openedRun(undefined, Effect.never, (exit) => exit)),
+          );
           const parent = yield* Effect.forkChild(
-            runs.start(
-              parentId,
-              Deferred.await(opened).pipe(
-                Effect.as(openedRun(undefined, Effect.never, (exit) => exit)),
-              ),
-            ),
+            runs.start(parentId, opening),
+            {
+              startImmediately: true,
+            },
+          );
+          // The running child is also opening a child. That grandchild
+          // has no rows yet, but a stop must still reach it.
+          const grandchild = yield* Effect.forkChild(
+            runs.start(generateRunId(), opening, childId),
             { startImmediately: true },
           );
           expect(yield* runs.stop(parentId, 'user')).toBe(true);
           yield* Deferred.succeed(opened, undefined);
           yield* Fiber.await(parent);
+          const stopped = yield* Fiber.join(grandchild).pipe(
+            Effect.catchTag('RunStopped', () => Effect.succeed(true)),
+          );
+          expect(stopped).toBe(true);
           yield* runs.awaitDrained(childId).pipe(
             Effect.timeoutOrElse({
               duration: '2 seconds',
@@ -175,7 +166,7 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
           expect(yield* runs.stop(rootRunId, 'user')).toBe(true);
           yield* Fiber.await(root);
           const refusal = yield* Effect.flip(
-            registrationRows(generateRunId(), CONFIG, {
+            registrationRows(generateRunId(), {
               identity: { kind: 'agent', agent: 'chat' },
               takesFollowUps: false,
               parent: { id: rootRunId, call: null },

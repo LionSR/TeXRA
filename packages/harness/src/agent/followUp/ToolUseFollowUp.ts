@@ -9,7 +9,6 @@ import { describeRefusal, type RunId } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import type { LogWriteError } from '@shared/session/sessionLog';
-import { withPerKeyLane } from '@utils/core/perKeyQueue';
 import type { SendVerdict } from './FollowUpReader';
 import { Inbox, type InboxItem } from './Inbox';
 
@@ -177,7 +176,7 @@ export const submitFollowUp = Effect.fn('submitFollowUp')(function* <E = never>(
     // waits for the run's resume.
     const reaches = verdict.kind === 'replay' || live !== undefined;
     return { status: reaches ? 'sent' : 'queued' } as const;
-  }).pipe(withPerKeyLane(inbox.sendLanes, runId));
+  }).pipe(runs.withSend(runId));
   // After the commit: a run a fiber drove a moment ago may have left
   // meanwhile.
   if (sent.status === 'failed') return sent;

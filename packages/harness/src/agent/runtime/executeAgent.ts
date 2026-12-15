@@ -5,7 +5,7 @@
  * answers the commit of that batch to the launcher; the loop with the
  * per-run layer; and the one terminal (`endRun`, `AgentRunLifecycle`). A
  * root launch reaches it through `rootRun` (`session.start`), a resume
- * through `resumeRun`, and a child's launch through `startChildRun`
+ * through `resumeRun`, and a child's launch through `childLaunch`
  * (`delegation/childLaunch.ts`).
  */
 import { Clock, ConfigProvider, Effect, Layer, Record } from 'effect';
@@ -41,16 +41,8 @@ import { ProjectTools } from './loop/step';
 import { modelInvokerLayer } from './ModelInvoker';
 import { agentRunLayer, type RunLaunch } from './run/AgentRun';
 import { LabelsRootRuns, withSessionDescription } from './sessionDescription';
-import {
-  type AgentRunServices,
-  type Launch,
-  LaunchKeys,
-  openedRun,
-} from './runRegistry';
-import {
-  parseWorkingDirectory,
-  type PreparedAgentDefinition,
-} from './AgentLaunchContext';
+import { type Launch, LaunchKeys, openedRun } from './runRegistry';
+import { parseWorkingDirectory, validateLaunch } from './AgentLaunchContext';
 
 const CHANNEL = 'executeAgent';
 
@@ -123,13 +115,6 @@ const withLaunchKeys = <A, E, R>(
     });
   });
 
-/** What a launch hands the agent run before it opens: the definition it
- *  resolved and the options it runs with. */
-export interface AgentLaunch {
-  readonly definition: PreparedAgentDefinition;
-  readonly options: ExecuteAgentOptions;
-}
-
 /**
  * The opening of an agent run, on the run's own fiber: its launch
  * (`RunLaunch`), fresh (its opening registers it; a run that exists is
@@ -145,11 +130,12 @@ export interface AgentLaunch {
  * finalizers release whatever was acquired.
  */
 const openAgent = Effect.fn('executeAgent.open')(function* (
-  { definition, options }: AgentLaunch,
   runId: RunId,
+  config: AgentConfig,
+  options: ExecuteAgentOptions,
 ) {
+  yield* validateLaunch(config);
   const log = yield* SessionLog;
-  const { config } = definition;
   // The run's working directory is decided here, once: absolute or absent,
   // and with it the directory the run works in. Every tool call of the run
   // carries both on its `ToolContext.env` and trusts them rather than
@@ -169,7 +155,7 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
     entry.kind === 'resume'
       ? { start: entry.start, opening: { kind: 'activate' } }
       : yield* Effect.map(
-          registrationRows(runId, config, {
+          registrationRows(runId, {
             ...entry.registration,
             identity: identityOf(config),
             takesFollowUps: entry.registration.parent !== undefined || !oneShot,
@@ -306,33 +292,23 @@ const onTable =
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.provideService(effect, ToolRegistry, table);
 
-/** Why an agent run's opening fails past its launch's own preparation:
- *  its registration, its working directory, its per-run layer (a program
- *  not registered, a model that cannot bind), or its opening batch. What
- *  its launcher is told; a failure of its loop ends the run, not the
- *  launch. */
+/** A launch can fail while checking the configuration, registering,
+ *  acquiring resources or committing the opening. The loop reports any
+ *  later failure on the run's end. */
 export type AgentOpeningError = Effect.Error<ReturnType<typeof openAgent>>;
 
-/**
- * The agent run program, fresh or resumed, as the registry runs it on the
- * run's own fiber (`RunRegistry.start`): `prepare` (the launch's own
- * decision: a root's model and definition, a resume's rejection), then the
- * opening, the loop, and the run's one terminal (`endRun`), which every way
- * the loop exits reaches exactly once. All of it in the launch's keys.
- * Callers read the outcome and output from its committed end. Root
- * launches use `rootRun`, resumes `resumeRun`, a child's launch
- * `startChildRun`. The run reads the plugin table as its launch found it
- * (`ToolRegistry`: the listed plugins and the native ones this process
- * loaded), and each of its steps the table that step read.
- */
-export const executeAgent = <E extends Error>(
+/** A fresh or resumed agent opens on its own fiber. Its configuration
+ *  is checked against the same plugin table it starts with. Each step
+ *  reads its current tools, and every exit reaches `endRun` once. */
+export const executeAgent = (
   runId: RunId,
-  prepare: Effect.Effect<AgentLaunch, E, AgentRunServices>,
-): Launch<CommitOrdinal, E | AgentOpeningError, LoopError> =>
+  config: AgentConfig,
+  options: ExecuteAgentOptions,
+): Launch<CommitOrdinal, AgentOpeningError, LoopError> =>
   Effect.gen(function* () {
     const table = yield* (yield* ProjectTools).table;
-    const opened = yield* Effect.flatMap(prepare, (launch) =>
-      withLaunchKeys(openAgent(launch, runId)),
+    const opened = yield* withLaunchKeys(
+      openAgent(runId, config, options),
     ).pipe(onTable(table));
     return openedRun(
       opened.activation,

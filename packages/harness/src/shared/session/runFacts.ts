@@ -22,6 +22,7 @@ import {
   type RunInput,
   type RunParent,
   type RunProvenance,
+  type RunRecord,
   type SessionRow,
   type SessionRowDraft,
   type ToolResultPayload,
@@ -235,6 +236,24 @@ export const childOf = (
   id: call.run.runId,
   call: { callId: call.callId, card: call.logId, awaited },
 });
+
+/** A launch records its configuration with the backend it bound, if any.
+ *  A model switch on an inactive run names a model but binds no backend. */
+export function configRow(
+  runId: RunId,
+  config: RunRecord,
+  model?: { readonly modelId: string; readonly backend: string | null },
+): Extract<SessionRowDraft, { type: 'run.config' }> {
+  return {
+    type: 'run.config',
+    aggregateId: runId,
+    config:
+      model === undefined || model.modelId === config.model
+        ? config
+        : { ...config, model: model.modelId },
+    ...(model?.backend != null && { binding: { backend: model.backend } }),
+  };
+}
 
 /** The row that titles `runId`: the model's summary, a child's label, or
  *  the user's rename, each cut to the length a run list shows. */

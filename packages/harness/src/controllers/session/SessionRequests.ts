@@ -49,7 +49,7 @@ import {
   SessionViewAccess,
 } from '@shared/session/runHistory';
 import { runActionRefusal } from '@shared/session/runActions';
-import { descriptionRow } from '@shared/session/runFacts';
+import { configRow, descriptionRow } from '@shared/session/runFacts';
 import { HostSkillSources, skillActivationText } from '@skills/runtimeSkills';
 import { ToolRegistry, type ToolTable } from '@tools/toolTable';
 import { toErrorMessage } from '@utils/errors/errorMessage';
@@ -265,7 +265,7 @@ const control = Effect.fn('SessionRequests.control')(function* (
       return yield* unavailable(`This ${noun} runs no model to switch.`);
     const cell = yield* (yield* RunHistory).open(runId);
     yield* cell.append([
-      { type: 'run.config', aggregateId: runId, config: { ...config, model } },
+      configRow(runId, config, { modelId: model, backend: null }),
     ]);
   });
   return yield* runs.withInactiveRun(runId, switched).pipe(

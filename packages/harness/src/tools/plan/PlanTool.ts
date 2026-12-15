@@ -17,6 +17,7 @@ import {
   noLaterTurn,
   type RunToolCall,
 } from '@agent/runtime/RunCall';
+import { RunRegistry } from '@agent/runtime/runRegistry';
 import { goalGrant } from '@agent/runtime/runGrants';
 import { withLogChannel } from '@logger/effectLog';
 import {
@@ -37,7 +38,7 @@ import {
   type ToolResult,
 } from '@shared/schemas';
 import { refusalResult } from '@tools/approval/refusalCopy';
-import { launchBackgroundScript } from '@tools/codemode/backgroundScript';
+import { backgroundScript } from '@tools/codemode/backgroundScript';
 import { defineTool } from '@tools/core/definition';
 import { MAX_TIMEOUT_MS, optionalInput } from '@tools/core/inputSchema';
 import { executed, ToolOutputSchema } from '@tools/core/result';
@@ -55,6 +56,10 @@ const CHANNEL = 'PlanTool';
 const GOAL_TITLE = 'Goal';
 
 const PLAN = 'plan';
+
+class GoalRunning extends Schema.TaggedError<GoalRunning>()('GoalRunning', {
+  runId: RunIdSchema,
+}) {}
 
 /** The run a plan answered with a goal launched, on its result. */
 const LaunchedSchema = Schema.Struct({ runId: RunIdSchema });
@@ -112,30 +117,8 @@ const runPlanAsGoal = Effect.fn('PlanTool.runPlanAsGoal')(function* (
       'A goal runs from a conversation, forks it and reports to its later turns; this run is not one: work on the approved plan in this run instead.',
       'Plan approved: no goal outside a conversation',
     );
-  // A child's parent card identifies the plan even when a provider
-  // reused a call id or the conversation resumed while the child opened.
-  const { runId } = call.run;
-  const log = yield* SessionLog;
-  const view = yield* (yield* SessionViewAccess).latest;
-  // A goal that ended still holds the conversation while work it started
-  // (a round's background agent) runs on.
-  for (const id of runViewOf(view, runId)?.childIds ?? []) {
-    const child = runViewOf(view, id);
-    if (
-      child?.identity.kind !== 'script' ||
-      !hasOpenWork(child) ||
-      child.launch?.card == null
-    )
-      continue;
-    const start = (yield* log.facts(id))?.start;
-    if (start && (yield* log.launchingCall(start))?.toolName === PLAN)
-      return executed(
-        `The plan is approved, but a goal is already running (run ${id}): it was not started again. Work on the plan in this conversation, or stop that goal first and run the plan as a goal again.`,
-        'Plan approved: a goal is already running',
-      );
-  }
   const strategy = yield* Settings.get(call.env.roots, GOAL_STRATEGY_SETTING);
-  const launched = yield* launchBackgroundScript(
+  const script = yield* backgroundScript(
     call,
     {
       code: goalScript(strategy, plan.objective, maxCostUsd),
@@ -145,14 +128,49 @@ const runPlanAsGoal = Effect.fn('PlanTool.runPlanAsGoal')(function* (
     GOAL_TITLE,
     goalGrant(GOAL_AUTO_APPROVALS[armed])(NO_APPROVAL_GRANTS),
   );
+  const parent = call.run.runId;
+  const runs = yield* RunRegistry;
+  // The caller can be interrupted while its child keeps opening. Hold
+  // the permit on the child until its start is visible to the next plan.
+  const launch = Effect.gen(function* () {
+    // A child's parent card identifies the plan even when a provider
+    // reused a call id or the conversation resumed while the child opened.
+    const log = yield* SessionLog;
+    const views = yield* SessionViewAccess;
+    const view = yield* views.latest;
+    // A goal that ended still holds the conversation while work it started
+    // (a round's background agent) runs on.
+    for (const id of runViewOf(view, parent)?.childIds ?? []) {
+      const child = runViewOf(view, id);
+      if (
+        child?.identity.kind !== 'script' ||
+        !hasOpenWork(child) ||
+        child.launch?.card == null
+      )
+        continue;
+      const start = views.record(id)?.start;
+      if (start && (yield* log.launchingCall(start))?.toolName === PLAN)
+        return yield* new GoalRunning({ runId: id });
+    }
+    return yield* script.launch;
+  }).pipe(runs.withChildOpening(parent));
+  const existing = yield* runs.start(script.runId, launch, parent).pipe(
+    Effect.asVoid,
+    Effect.catchTag('GoalRunning', ({ runId }) => Effect.succeed(runId)),
+  );
+  if (existing !== undefined)
+    return executed(
+      `The plan is approved, but a goal is already running (run ${existing}): it was not started again. Work on the plan in this conversation, or stop that goal first and run the plan as a goal again.`,
+      'Plan approved: a goal is already running',
+    );
   return {
-    ...launched,
+    ...script.receipt,
     output:
       `The user approved this plan and runs it as a goal: a background ` +
       `script runs you again in rounds until a round says the stopping ` +
       `condition holds and a separate judge's checks confirm it, or the goal ` +
       `pauses.\n\n` +
-      `${launched.output ?? ''}\n\n` +
+      `${script.receipt.output ?? ''}\n\n` +
       `Leave the objective to the goal's rounds: end this turn, and report ` +
       `the goal's result to the user when it arrives, with each of its ` +
       `claims that is not verified.`,

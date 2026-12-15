@@ -1,8 +1,7 @@
 /**
  * The loops' row constructors: every run history draft a loop appends, built
  * from the applied `RunState` and nothing else. A `run.position` is the one
- * record of where the loop stands; a `run.config` is what the run runs on
- * (its model and binding); an `append` carries what its messages change
+ * record of where the loop stands. An `append` carries what its messages change
  * about the run's input. Every fact a row already carries (the pending
  * response, its intents, the invocation's attempts
  * and failures) is applied from that row and never restated here.
@@ -12,12 +11,10 @@ import { Effect, ScopedRef } from 'effect';
 
 import {
   type PositionAt,
-  type RunBinding,
   type RunId,
   type RunInput,
   SCRIPT_CALL_ID,
   SCRIPT_TOOL_NAME,
-  type RunRecord,
 } from '@shared/schemas';
 import type { ModelMessagePayload } from '@shared/session/historyTurns';
 import type { RunHistoryDraft, RunState } from '@shared/session/runState';
@@ -69,26 +66,6 @@ export function appendRow(
       ...(reason !== undefined && { reason }),
     },
     ...(addressed.blobs.length > 0 && { blobs: addressed.blobs }),
-  };
-}
-
-/**
- * The run's `run.config` on `bound`: the configuration the run was launched
- * (or resumed) with, on the model and binding the loop bound, written when
- * the run first binds or switches models, in the batch that puts the
- * binding in force.
- */
-export function configRow(
-  runId: RunId,
-  config: RunRecord,
-  bound: { readonly modelId: string } & RunBinding,
-): RunHistoryDraft {
-  const { modelId, backend } = bound;
-  return {
-    type: 'run.config',
-    aggregateId: runId,
-    config: { ...config, model: modelId },
-    binding: { backend },
   };
 }
 

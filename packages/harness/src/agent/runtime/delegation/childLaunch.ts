@@ -3,26 +3,16 @@
  *
  * Every native child (a `subagent` call's subagent, a `script` sent to the
  * background, a goal round through `self()`) is `executeAgent` under a
- * parent edge, so it runs one cycle: it ends with its `run.end`, whose transaction delivers
- * its report to the parent's input unless the call awaits it
- * (`RunParent.call.awaited`). The run is forked on the session's registry
- * under its id and opens on its own fiber; the call waits for its opening,
- * so a launch that fails before the run exists fails the call, and the run
- * outlives the call that started it: a background child whose launching
- * call is interrupted while it opens goes on opening. An awaited call reads
- * the child's end, whatever its outcome, once that activation is over
- * (`awaitRunEnd`); interrupting the call, the
- * child opening or running, stops the child (`released`), unless the stop
- * detached it (`RunRegistry.stop`), in which case it runs on as a root and
- * only the wait ends.
+ * parent edge. A background child outlives its caller, even during its
+ * opening. The caller waits only for the first commit and receives a
+ * report when the child ends. An awaiting call reads that end directly.
+ * Interrupting the wait stops the child, even if it is still opening.
  */
 import { Effect } from 'effect';
 
-import { prepareAgentDefinition } from '@agent/runtime/AgentLaunchContext';
 import {
   type AgentOpeningError,
   executeAgent,
-  type ExecuteAgentOptions,
 } from '@agent/runtime/executeAgent';
 import type { RunToolCall } from '@agent/runtime/RunCall';
 import {
@@ -34,7 +24,6 @@ import {
 import { logFailure } from '@logger/effectLog';
 import {
   ToolError,
-  type CommitOrdinal,
   type RunEnd,
   type RunId,
   type SubagentProgressNotify,
@@ -49,36 +38,18 @@ export interface ChildRunEnd {
   readonly result: RunEnd;
 }
 
-/**
- * Start a fresh native child on `config`, checked here (its tools and its
- * model), then on the session's registry, forked under its id, its opening
- * (its registration batch) on its own fiber. Answers the commit of its
- * opening; a launch that fails before the run exists fails this with no
- * run behind it. The registry carries the launching call's `LaunchKeys`
- * onto the child, so it takes the parent's, awaited or not.
- */
-export const startChildRun = Effect.fn('startChildRun')(function* (
+/** A child's own opening checks its config against the tools it will use.
+ *  Its first commit answers the parent whether or not it awaits the end. */
+export const childLaunch = (
   runId: RunId,
   config: AgentConfig,
   registration: Omit<RegisterRunOptions, 'takesFollowUps' | 'identity'>,
-  options: Pick<ExecuteAgentOptions, 'onProgress'> = {},
-): Effect.fn.Return<
-  CommitOrdinal,
-  AgentOpeningError | LaunchRejection,
-  AgentRunServices
-> {
-  const definition = yield* prepareAgentDefinition(config);
-  return yield* (yield* RunRegistry).start(
-    runId,
-    executeAgent(
-      runId,
-      Effect.succeed({
-        definition,
-        options: { ...options, entry: { kind: 'fresh', registration } },
-      }),
-    ),
-  );
-});
+  onProgress?: SubagentProgressNotify,
+) =>
+  executeAgent(runId, config, {
+    entry: { kind: 'fresh', registration },
+    onProgress,
+  });
 
 const CHANNEL = 'childLaunch';
 
@@ -89,43 +60,6 @@ export type ChildWaitError =
   | LaunchRejection
   | DatabaseReadFailed
   | ToolError;
-
-/** A launched child's wait: `start` opens it, then the call waits for
- *  that activation's end (`awaitRunEnd`), whatever its outcome: the call
- *  decides what each one answers. */
-const childRunEnd = Effect.fn('childRunEnd')(function* (
-  runId: RunId,
-  start: Effect.Effect<CommitOrdinal, ChildWaitError, AgentRunServices>,
-): Effect.fn.Return<ChildRunEnd, ChildWaitError, AgentRunServices> {
-  const runs = yield* RunRegistry;
-  // The call let go, the child opening or running: the child's stop says
-  // so, unless a stop of it (its parent's cascade) already did. Nobody
-  // else reads an awaited child's end, so it does not run on unread. A
-  // child that never reached the registry has nothing to release.
-  const release = Effect.suspend(() =>
-    runs.get(runId) === undefined
-      ? Effect.void
-      : runs.stop(runId, 'released').pipe(
-          Effect.catchCause((cause) =>
-            logFailure(
-              CHANNEL,
-              `Subagent ${runId}: its release was not recorded`,
-            )(cause).pipe(
-              Effect.andThen(Effect.sync(() => runs.interrupt(runId))),
-            ),
-          ),
-          Effect.andThen(runs.awaitDrained(runId)),
-        ),
-  );
-  const result = yield* start.pipe(
-    Effect.flatMap((activation) => awaitRunEnd(runId, activation)),
-    Effect.onInterrupt(() => release),
-    Effect.catchTag('RunEndMissing', (missing) =>
-      Effect.fail(new ToolError(missing.message, { cause: missing.cause })),
-    ),
-  );
-  return { runId, result };
-});
 
 /** What a fresh child's `run.start` carries beyond its identity and its
  *  parent edge, as its launching call decided it. */
@@ -147,13 +81,40 @@ export const executeSubagentInBand = (
   notify: SubagentProgressNotify,
 ): Effect.Effect<ChildRunEnd, ChildWaitError, AgentRunServices> =>
   call.run.awaitedCalls.withPermits(1)(
-    childRunEnd(
-      runId,
-      startChildRun(
+    Effect.gen(function* () {
+      const runs = yield* RunRegistry;
+      // The call let go, the child opening or running: the child's stop says
+      // so, unless a stop of it (its parent's cascade) already did. Nobody
+      // else reads an awaited child's end, so it does not run on unread. A
+      // child that never reached the registry has nothing to release.
+      const release = Effect.suspend(() =>
+        runs.get(runId) === undefined
+          ? Effect.void
+          : runs.stop(runId, 'released').pipe(
+              Effect.catchCause((cause) =>
+                logFailure(
+                  CHANNEL,
+                  `Subagent ${runId}: its release was not recorded`,
+                )(cause).pipe(
+                  Effect.andThen(Effect.sync(() => runs.interrupt(runId))),
+                ),
+              ),
+              Effect.andThen(runs.awaitDrained(runId)),
+            ),
+      );
+      const launch = childLaunch(
         runId,
         config,
         { ...registration, parent: childOf(call, true) },
-        { onProgress: notify },
-      ),
-    ),
+        notify,
+      );
+      const result = yield* runs.start(runId, launch, call.run.runId).pipe(
+        Effect.flatMap((activation) => awaitRunEnd(runId, activation)),
+        Effect.onInterrupt(() => release),
+        Effect.catchTag('RunEndMissing', (missing) =>
+          Effect.fail(new ToolError(missing.message, { cause: missing.cause })),
+        ),
+      );
+      return { runId, result };
+    }),
   );

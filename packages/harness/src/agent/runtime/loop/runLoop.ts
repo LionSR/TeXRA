@@ -62,6 +62,7 @@ import {
   type CellError,
   type RunCell,
 } from '@shared/session/runHistory';
+import { configRow } from '@shared/session/runFacts';
 import { isResuming, type RunState } from '@shared/session/runState';
 import { skillActivationText } from '@skills/runtimeSkills';
 import { formatResultCount } from '@utils/text/stringUtils';
@@ -79,7 +80,7 @@ import type { FollowUpBatch } from '@agent/followUp/FollowUpReader';
 import { claimFollowUps } from '../FollowUps';
 import { ModelInvoker } from '../ModelInvoker';
 import { endLeftoverChildren } from '../leftoverChildren';
-import { appendRow, configRow, handedDown, positionRow } from './rows';
+import { appendRow, handedDown, positionRow } from './rows';
 import { dispatchPendingResponse } from './toolUseDispatch'; // oxlint-disable-line import/no-cycle
 import { hooksOf } from './hooks';
 import { activatedSkills, dispatchTools, stepFor } from './step';
