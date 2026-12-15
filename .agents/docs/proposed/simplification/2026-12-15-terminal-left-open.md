@@ -19,7 +19,6 @@ decides:
 - the dispatch card's running count and waiting state as a run row says
   them, with no hand-written badge;
 - a closed disclosure chevron mirroring in RTL;
-- the missing-tool banner listing its uses as the host gives them;
 - one line height for reading text (`--line-height-reading`);
 - the three one-reader scroll caps as literals;
 - a restored PDF tab's URL read with the schema a posted one is.
