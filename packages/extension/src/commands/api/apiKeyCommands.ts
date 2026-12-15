@@ -123,7 +123,13 @@ export const setApiKey = Effect.fn('setApiKey')(function* (
 
   // The same write the settings view's Profile tab makes, so the two
   // surfaces cannot drift apart on messaging.
-  yield* commitProviderKey(vscodeUi, stores, target, apiKey).pipe(
+  yield* commitProviderKey(
+    vscodeUi,
+    stores,
+    target,
+    apiKey,
+    'TeXRA Settings → Models → API keys',
+  ).pipe(
     Effect.catchTag('ProviderKeyActionFailed', (error) =>
       showLoggedErrorMessage(error.message, error.cause),
     ),

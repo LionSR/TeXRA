@@ -50,12 +50,15 @@ export const PLUGINS_PAGE = Object.freeze({
   setUp: (name: string) => `Set up ${name}`,
   toolsItAdds: 'Tools it adds',
   addPrompt:
-    'Add a Claude Code or Codex plugin: github.com/<owner>/<repo>[@ref], a git URL, or a folder',
+    'Add a Claude Code or Codex plugin: github.com/<owner>/<repo>[@ref], a git URL, or a folder; end with --plugin <name> to pick one of a marketplace',
   addPlaceholder: 'github.com/owner/repo',
-  /** What an install reports; `where`: the place to switch it on, for a
-   *  host that is not already showing the list ('/plugins'). */
+  /** What an install reports; `where`: how to switch it on, for a host
+   *  that is not already showing the list ('in /plugins'). A source that
+   *  lists no plugins installs nothing, and says so. */
   added: (names: readonly string[], where?: string) =>
-    `Installed ${names.join(', ')}. Switch ${names.length === 1 ? 'it' : 'them'} on${where === undefined ? '' : ` in ${where}`} to review and trust.`,
+    names.length === 0
+      ? 'Nothing was installed: the source lists no plugins.'
+      : `Installed ${names.join(', ')}. Switch ${names.length === 1 ? 'it' : 'them'} on${where === undefined ? '' : ` ${where}`} to review and trust.`,
   trustQuestion: ({
     plugin,
     version,

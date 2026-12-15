@@ -17,7 +17,6 @@ import { logFailure } from '@texra-ai/worldline/plugins';
 import { Effect } from 'effect';
 
 import {
-  toErrorMessage,
   runActionRefusal,
   type RunAction,
   type RunId,
@@ -25,7 +24,11 @@ import {
   Rejected,
   Unavailable,
 } from '@texra-ai/worldline/schemas';
-import { forkRun, resumeRun } from '@texra/controllers/session/runActionPolicy';
+import {
+  forkRun,
+  readRelaunchSetup,
+  resumeRun,
+} from '@texra/controllers/session/runActionPolicy';
 import type { AgentConfig } from '@texra-ai/worldline/schemas';
 import {
   isRequestRejection,
@@ -132,20 +135,12 @@ export function createHostRunActions(
     action: 'resume' | 'runAgain',
   ) {
     yield* requireAction(runId, action);
-    const setup = yield* session.records(runId).readSetup.pipe(
-      Effect.mapError(
-        (cause) =>
-          new Unavailable({
-            runId,
-            reason: `Its saved setup could not be read: ${toErrorMessage(cause)}`,
-          }),
-      ),
-    );
-    if (!setup?.config) {
-      return yield* new Rejected({
-        reason: 'This task has no saved configuration.',
+    const setup = yield* readRelaunchSetup(session, runId);
+    if (setup === null)
+      return yield* new Unavailable({
+        runId,
+        reason: 'This task is no longer in this project.',
       });
-    }
     return setup.config;
   });
 

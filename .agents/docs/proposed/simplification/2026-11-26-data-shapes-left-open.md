@@ -19,16 +19,9 @@ producers or readers they rewrite waits for them.
 
 ## 1. The extension's `DiffSession` copies the staged paths
 
-`packages/extension/src/frontend/approval/VscodeDiffViewHost.ts`: the one
-producer (`VscodeToolEditApprovalHost.ts`) builds
-`{ original, proposed, label }` from the `ApprovalTempFiles` it also keeps,
-and no method of the host reads `label` back.
-
-Proposed: the VS Code-only methods take the two staged paths, and
-`openDiff` computes its label from the request.
-
-Held back: `toUri` takes a `DiffSource`, whose schema file is in an open
-PR; take it when that lands.
+Done. `DiffSession` was gone before 2026-12-15, and the diff view's methods
+now live in `packages/extension/src/frontend/approval/VscodeToolEditApprovalHost.ts`,
+which takes the two staged paths it holds.
 
 ## 2. `SubagentListProps` optionals its one producer always sets
 

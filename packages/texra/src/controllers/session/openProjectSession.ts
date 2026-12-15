@@ -17,8 +17,9 @@ import {
 import {
   type ConfigStore,
   openNodeWorkspaceRoots,
+  readHomeDirectory,
 } from '@texra-ai/worldline/node';
-import { withLogChannel } from '@texra-ai/worldline/plugins';
+import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
 import { recordFirstCompletedRun } from '@texra/controllers/onboarding/onboardingFunnel';
 import { HostWindows } from '@texra/controllers/server/hostWindows';
 import { attachWindowHost } from '@texra/controllers/server/windowHost';
@@ -74,6 +75,28 @@ export const openGlobalConfig = Effect.fn('openGlobalConfig')(function* (
   yield* tellConfigWarnings(warnings, warn);
   return store;
 });
+
+/**
+ * The directory a window works in: its project's folder; with no folder open
+ * the home directory, not the app's own process directory (`/` when
+ * launched from the dock). Where no home can be determined (some containers
+ * and remote hosts) the process directory stands, and the warning says why.
+ * A window's terminal opens there, and a relative path typed in the window
+ * resolves there.
+ */
+export const windowWorkingDirectory = (
+  workspace: string | undefined,
+): Effect.Effect<string> =>
+  workspace !== undefined
+    ? Effect.succeed(workspace)
+    : Effect.suspend(() => Effect.fromResult(readHomeDirectory())).pipe(
+        Effect.catch((error) =>
+          logFailure(
+            CHANNEL,
+            'No home directory could be determined; the window works in the app directory.',
+          )(error).pipe(Effect.as(process.cwd())),
+        ),
+      );
 
 /**
  * Open the roots of the project at `workspaceRoot` (undefined: a window with
