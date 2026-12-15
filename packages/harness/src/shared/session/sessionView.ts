@@ -305,19 +305,28 @@ export function rollupOf(
   below = (child: RunView) => child.rollup,
 ): RunView['rollup'] {
   const rollup = emptyRollup();
-  for (const child of children) {
-    const under = below(child);
-    rollup.kinds[child.identity.kind] += 1;
-    rollup.kinds.agent += under.kinds.agent;
-    rollup.kinds.process += under.kinds.process;
-    rollup.kinds.script += under.kinds.script;
-    rollup.running += (isLive(child) ? 1 : 0) + under.running;
-    rollup.open += (child.outcome === null ? 1 : 0) + under.open;
-    rollup.waiting +=
-      (isInterrupted(child) || child.approval === 'own' ? 1 : 0) +
-      under.waiting;
-  }
+  for (const child of children) countChild(rollup, child, 1, below(child));
   return rollup;
+}
+
+/** Add a child's contribution, or subtract its previous contribution as
+ *  one changed run updates its parent. */
+export function countChild(
+  rollup: ReturnType<typeof emptyRollup>,
+  child: RunView,
+  delta: 1 | -1,
+  under = child.rollup,
+): void {
+  rollup.kinds[child.identity.kind] += delta;
+  rollup.kinds.agent += delta * under.kinds.agent;
+  rollup.kinds.process += delta * under.kinds.process;
+  rollup.kinds.script += delta * under.kinds.script;
+  rollup.running += delta * ((isLive(child) ? 1 : 0) + under.running);
+  rollup.open += delta * ((child.outcome === null ? 1 : 0) + under.open);
+  rollup.waiting +=
+    delta *
+    ((isInterrupted(child) || child.approval === 'own' ? 1 : 0) +
+      under.waiting);
 }
 
 /** Whether the run waits between turns with nothing of its own asked of

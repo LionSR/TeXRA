@@ -67,7 +67,7 @@ import {
   isWorking,
   runViewOf,
   emptyRollup,
-  rollupOf,
+  countChild,
 } from './sessionView';
 import type { RunRows } from './runRowsShape';
 import type { SessionView, RunView, TranscriptView } from './sessionView';
@@ -111,6 +111,7 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
         if (applyInput(u, each)) changed = true;
       }
       if (!changed) return view;
+      placeRuns(u);
       if (u.activity.size || u.spend.size) updateTotals(u, view);
       if (u.changed.size) {
         // When most of a project disappeared, publish the survivors.
@@ -171,9 +172,30 @@ function applyInput(u: Update, input: SessionViewInput): boolean {
 function updateTotals(u: Update, previous: SessionView): void {
   const { view, activity, spend } = u;
   const rollup = { ...previous.rollup };
-  const count = (run: RunView, delta: number) => {
+  const counts = new Map<RunId, ReturnType<typeof emptyRollup>>();
+  const count = (run: RunView, delta: 1 | -1) => {
     if (isInterrupted(run) || run.approval === 'own') rollup.waiting += delta;
     else if (isLive(run)) rollup.running += delta;
+    // A child's contribution to its parent includes its whole subtree.
+    // Subtract the old contribution before adding the new one. A deleted
+    // parent can already have been replaced under the same id.
+    const id = run.parentId;
+    if (id === null) return;
+    const parent = u.state.runs.get(id);
+    if (
+      !parent ||
+      (delta < 0 && runViewOf(previous, id)?.createdAt !== parent.run.createdAt)
+    )
+      return;
+    let totals = counts.get(id);
+    if (!totals) {
+      const current = parent.run.rollup;
+      totals = { ...current, kinds: { ...current.kinds } };
+      counts.set(id, totals);
+    }
+    countChild(totals, run, delta);
+    if (run.approval !== 'none') parent.childApprovals += delta;
+    activity.add(id);
   };
   const setCap = (id: RunId, reached: boolean) => {
     if (reached === view.atCap.has(id)) return;
@@ -200,29 +222,20 @@ function updateTotals(u: Update, previous: SessionView): void {
   )) {
     const { id, parentId } = run;
     if (!activity.has(id) && !spend.has(id)) continue;
-    const children = run.childIds.map((id) => runWork(u, id).run);
     let next = run;
     if (activity.has(id)) {
       const before = runViewOf(previous, id);
-      next = withActivity(u, run, children);
-      if (before) count(before, -1);
-      count(next, 1);
-      if (
-        parentId !== null &&
-        (!before ||
-          isLive(before) !== isLive(next) ||
-          isInterrupted(before) !== isInterrupted(next) ||
-          (before.outcome === null) !== (next.outcome === null) ||
-          before.approval !== next.approval ||
-          !Equal.equals(before.rollup, next.rollup))
-      )
-        activity.add(parentId);
+      next = withActivity(u, run, counts.get(id) ?? run.rollup);
+      if (next !== before) {
+        if (before) count(before, -1);
+        count(next, 1);
+      }
     }
     if (spend.has(id)) {
-      const treeUsage = children.length
+      const treeUsage = run.childIds.length
         ? sumUsageStats([
             run.usage,
-            ...children.map((child) => child.treeUsage),
+            ...run.childIds.map((id) => runWork(u, id).run.treeUsage),
           ])
         : run.usage;
       if (!Equal.equals(treeUsage, run.treeUsage)) {
@@ -251,6 +264,9 @@ interface RunWork {
   record: RunRows;
   /** Allocated on the first transcript input, released on unsubscribe. */
   transcript: TranscriptIndexes | undefined;
+  /** Number of children whose subtree has a pending approval. This
+   *  survives a request on the parent that hides the child's request. */
+  childApprovals: number;
   /** The current turn's start as the rows record it: the input to
    *  `RunView.runStartedAt`, kept while the run's holder is not yet known. */
   turnStartedAt: number | null;
@@ -295,6 +311,8 @@ interface Update {
   /** The two independent totals that can change in a batch. */
   readonly activity: Set<RunId>;
   readonly spend: Set<RunId>;
+  /** New roots and children, grouped by the list they join. */
+  additions?: Map<RunId | null, RunId[]>;
   /** One stored commit can show several rows together in this batch. */
   transcriptCommit?: number;
   /** The containers this `apply` call created, written in place. Any other
@@ -409,6 +427,7 @@ function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
   u.state.runs.set(id, {
     run,
     record: NO_RUN_ROWS,
+    childApprovals: 0,
     transcript: undefined,
     turnStartedAt: null,
   });
@@ -419,19 +438,26 @@ function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
 // Ordering and topology
 // ---------------------------------------------------------------------------
 
-/** Only new runs and children whose parent just disappeared enter a list.
- *  Copy the list on the batch's first insertion, as for transcript rows. */
-function insertOrdered(
-  u: Update,
-  ids: readonly RunId[],
-  run: RunView,
-): RunId[] {
-  const next = ownCopy(u.owned, ids, (held) => [...held]);
-  const at = next.findIndex(
-    (id) => compareByNewestCreationTime(run, runWork(u, id).run) < 0,
-  );
-  next.splice(at < 0 ? next.length : at, 0, run.id);
-  return next;
+/** New runs arrive in commit order, so one reversed batch precedes the
+ *  existing list. A promoted child or older replay can cross that boundary. */
+function placeRuns(u: Update): void {
+  if (!u.additions?.size) return;
+  const compare = (a: RunId, b: RunId) =>
+    compareByNewestCreationTime(runWork(u, a).run, runWork(u, b).run);
+  for (const [id, added] of u.additions) {
+    const parent = id === null ? undefined : runWork(u, id).run;
+    const listed = added.reverse().concat(parent?.childIds ?? u.view.order);
+    if (
+      added.some((child, i) => {
+        const after = listed[i + 1];
+        return after !== undefined && compare(child, after) > 0;
+      })
+    )
+      listed.sort(compare);
+    if (parent) setRun(u, { ...parent, childIds: listed });
+    else u.view.order = listed;
+  }
+  u.additions.clear();
 }
 
 /** A moved subtree inherits its new parent's chain, root first. */
@@ -484,16 +510,15 @@ function updateRun(u: Update, run: RunView, before: RunView | undefined): void {
 function withActivity(
   u: Update,
   run: RunView,
-  children: readonly RunView[],
+  rollup: RunView['rollup'],
 ): RunView {
+  const work = runWork(u, run.id);
   const waiting = run.holder === 'here' && u.view.local.get(run.id);
   let approval: RunView['approval'] = 'none';
   if (waiting) approval = 'own';
-  else if (children.some((child) => child.approval !== 'none'))
-    approval = 'descendant';
+  else if (work.childApprovals > 0) approval = 'descendant';
   // The result its end lost (a `result-lost` error), whatever its outcome:
   // its record holds no end once an activation started it over.
-  const work = runWork(u, run.id);
   const { end } = work.record;
   const statusNotice =
     end?.error?.kind === 'result-lost' ? end.error.message : null;
@@ -501,7 +526,7 @@ function withActivity(
     approval,
     actions: runActions(run),
     runStartedAt: isWorking(run) && !waiting ? work.turnStartedAt : null,
-    rollup: rollupOf(children),
+    rollup,
     statusNotice,
   };
   // Only immutable derived fields are compared. A transcript can still
@@ -732,19 +757,15 @@ function applyRunEvent(
  *  is not in the view yet, so a trace naming itself as its parent also
  *  lands at the top level and cannot create a cycle. */
 function link(u: Update, run: RunView): void {
-  const { view } = u;
   const parent =
     run.parentId === null || run.parentId === run.id
       ? undefined
       : u.state.runs.get(run.parentId)?.run;
-  if (parent) {
-    setRun(u, {
-      ...parent,
-      childIds: insertOrdered(u, parent.childIds, run),
-    });
-  } else {
-    view.order = insertOrdered(u, view.order, run);
-  }
+  const id = parent?.id ?? null;
+  const additions = (u.additions ??= new Map<RunId | null, RunId[]>());
+  const added = additions.get(id);
+  if (added) added.push(run.id);
+  else additions.set(id, [run.id]);
   refreshAncestors(u, run, parent);
 }
 
@@ -875,6 +896,8 @@ function applyTranscriptRow(u: Update, event: DisplayRow): boolean {
  * The lifecycle entry in `latest` still rejects a replayed start.
  */
 function removeRuns(u: Update, removed: ReadonlySet<RunId>): void {
+  // Removals inspect children, including those just linked by this batch.
+  placeRuns(u);
   const { view, state } = u;
   const parents = new Set<RunId | null>();
   const orphans: RunId[] = [];

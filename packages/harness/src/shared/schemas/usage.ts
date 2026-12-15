@@ -95,8 +95,14 @@ export function sumUsageStats(
   const routes = new Set<BillingRoute | undefined>();
   const plans = new Set<string | undefined>();
   for (const usage of items) {
-    for (const key of USAGE_COUNTER_KEYS) total[key] += usage[key] ?? 0;
-    if (isEmptyUsage(usage)) continue;
+    let used = false;
+    for (const key of USAGE_COUNTER_KEYS) {
+      const value = usage[key] ?? 0;
+      if (value === 0) continue;
+      total[key] += value;
+      used = true;
+    }
+    if (!used) continue;
     routes.add(usage.usageRoute);
     plans.add(usage.usagePlan);
   }
