@@ -36,14 +36,19 @@ export function serviceAnnouncements(log) {
   }));
 }
 
-/** Whether a process with the id `pid` exists (signal 0 sends nothing). */
-export function processExists(pid) {
+/** Send `pid` the signal `name`; false when no such process is left. */
+function signal(pid, name) {
   try {
-    process.kill(pid, 0);
+    process.kill(pid, name);
     return true;
   } catch {
     return false;
   }
+}
+
+/** Whether a process with the id `pid` exists (signal 0 sends nothing). */
+export function processExists(pid) {
+  return signal(pid, 0);
 }
 
 /**
@@ -79,15 +84,6 @@ export function servicePids(dataRoot) {
  * handler can call it.
  */
 export function stopServices(dataRoot, { timeoutMs = 10_000 } = {}) {
-  const signal = (pid, name) => {
-    try {
-      process.kill(pid, name);
-      return true;
-    } catch {
-      // Gone already: nothing left to stop.
-      return false;
-    }
-  };
   const stopping = servicePids(dataRoot).filter((pid) =>
     signal(pid, 'SIGTERM'),
   );
