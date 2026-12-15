@@ -261,12 +261,11 @@ export interface LocalSession extends Session<Run> {
    *  or `resume` handed it out: a host that carries a handle across a
    *  process boundary answers its members from here. */
   readonly run: (runId: RunId, activation: CommitOrdinal) => Run;
-  /** The run `runId` if this process is running it, or every run it is
-   *  running. */
-  readonly held: {
-    (runId: RunId): HeldRun | undefined;
-    (): readonly HeldRun[];
-  };
+  /** The run `runId` if this process is running it. */
+  readonly held: (runId: RunId) => HeldRun | undefined;
+  /** The ids of all runs opening or running in this process, in registration
+   *  order. The snapshot changes only on a launch or exit. */
+  readonly heldIds: () => readonly RunId[];
   /** Show a notice through the attached host; a notice raised while no
    *  host is attached waits for the next one. */
   readonly emit: Notices['emit'];

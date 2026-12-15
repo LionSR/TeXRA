@@ -463,10 +463,8 @@ const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
     );
     if (unknown !== undefined) return yield* runNotFound(unknown);
   }
-  const candidates = ids?.length ? ids : runs.get().map((r) => r.runId);
-  const pendingIds = [...new Set(candidates)].filter(
-    (id) => !waitOver(runs, initial, id),
-  );
+  const candidates = ids?.length ? [...new Set(ids)] : runs.heldIds();
+  const pendingIds = candidates.filter((id) => !waitOver(runs, initial, id));
   if (pendingIds.length === 0) return;
 
   const phase = (view: SessionView, id: RunId) => {

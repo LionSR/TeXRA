@@ -11,7 +11,6 @@ import { Interactions } from '@agent/runtime/HostInteractions';
 import { SessionRequests } from '@agent/runtime/requests';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import type { RouteUnavailable } from '@common/errors/agentErrors';
-import type { LiveRun, RunsShape } from '@agent/runtime/runs';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { continuationOf } from '@agent/storage/continuation';
 import { listRuns } from '@agent/storage/runListing';
@@ -39,25 +38,6 @@ export interface HeldRun {
   readonly modelSwitchDisabledReason: (
     model: string,
   ) => Effect.Effect<string | undefined, RouteUnavailable>;
-}
-
-const heldRun = (run: LiveRun): HeldRun => ({
-  runId: run.runId,
-  drained: Effect.asVoid(run.drained),
-  modelSwitchDisabledReason: (model) =>
-    run.controls?.modelSwitchDisabledReason(model) ?? Effect.undefined,
-});
-
-/** The runs `runs` holds here: one, or all. */
-function heldRuns(runs: RunsShape): LocalSession['held'] {
-  function held(runId: RunId): HeldRun | undefined;
-  function held(): readonly HeldRun[];
-  function held(runId?: RunId): HeldRun | undefined | readonly HeldRun[] {
-    if (runId === undefined) return runs.get().map(heldRun);
-    const run = runs.get(runId);
-    return run && heldRun(run);
-  }
-  return held;
 }
 
 /**
@@ -105,12 +85,14 @@ export function sessionReads(
   | 'records'
   | 'listRuns'
   | 'held'
+  | 'heldIds'
   | 'deleteRuns'
   | 'emit'
   | 'drained'
 > {
   const view = Context.get(session, SessionViewAccess);
   const log = Context.get(session, SessionLog);
+  const runs = Context.get(session, RunRegistry);
   const interactions = Context.get(session, Interactions);
   /** Reads over this session's services. */
   const read = <A, E>(effect: Effect.Effect<A, E, SessionServices>) =>
@@ -157,7 +139,18 @@ export function sessionReads(
       };
     },
     listRuns: (prefix) => read(listRuns(prefix)),
-    held: heldRuns(Context.get(session, RunRegistry)),
+    heldIds: runs.heldIds,
+    held: (runId) => {
+      const run = runs.get(runId);
+      if (!run) return undefined;
+      const { controls, drained } = run;
+      return {
+        runId,
+        drained: Effect.asVoid(drained),
+        modelSwitchDisabledReason: (model) =>
+          controls?.modelSwitchDisabledReason(model) ?? Effect.undefined,
+      };
+    },
     deleteRuns: deleteRuns(session),
     emit: interactions.emit,
     drained: log.drained,
