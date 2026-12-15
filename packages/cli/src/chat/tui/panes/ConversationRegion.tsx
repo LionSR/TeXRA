@@ -56,7 +56,7 @@ interface ConversationRegionProps {
   readonly columns: number;
   readonly inputBarVisible: boolean;
   readonly renderForegroundSurface: (availableRows: number) => ReactNode;
-  readonly renderFooterChrome: () => ReactNode;
+  readonly footer: ReactNode;
   readonly rows: number;
   readonly scrollback: ChatScrollback;
   readonly snapshot: ConversationRegionSnapshot;
@@ -69,7 +69,7 @@ export function ConversationRegion({
   inputBarVisible,
   onFocusSession,
   onKillRun,
-  renderFooterChrome,
+  footer,
   renderForegroundSurface,
   rows,
   scrollback,
@@ -168,7 +168,10 @@ export function ConversationRegion({
       focusChildList(false);
     }
   }, [childListVisible, foregroundOpen, childListFocused]);
-  const foregroundSurface = renderForegroundSurface(foregroundRows);
+  const foregroundSurface = useMemo(
+    () => renderForegroundSurface(foregroundRows),
+    [renderForegroundSurface, foregroundRows],
+  );
 
   return (
     <>
@@ -211,7 +214,7 @@ export function ConversationRegion({
             width={columns}
           />
         ) : null}
-        {renderFooterChrome()}
+        {footer}
         {bottomPanelRows > 0 ? (
           <Box flexDirection="column" overflowY="hidden">
             <SubagentList

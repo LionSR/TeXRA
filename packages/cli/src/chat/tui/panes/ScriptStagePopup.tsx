@@ -7,7 +7,7 @@
 // call's agent, which the script sees as `Skipped`.
 
 // Third-party imports
-import { HashMap } from 'effect';
+import { useMemo } from 'react';
 import {
   runViewOf,
   formatResultCount,
@@ -65,15 +65,6 @@ const GLYPH_MARKER: Partial<Record<IconName, string>> = {
   'circle-dot': HOLLOW_DOT,
   'clock-rotate-left': REUSED,
 };
-
-/** One list entry: a section heading, or a call. */
-type Entry =
-  | { readonly kind: 'heading'; readonly key: string; readonly text: string }
-  | {
-      readonly kind: 'call';
-      readonly key: string;
-      readonly call: ScriptCallView;
-    };
 
 function CallRow({
   call,
@@ -135,45 +126,52 @@ export function ScriptStagePopup({
   const { columns } = useWindowSize();
   const session = useSignal(sessionView());
   const run = runViewOf(session, runId);
-  const stages = run === undefined ? [] : scriptStages(run, session);
-  // The newest script unless the user moved to another.
+  // The newest script unless the user moved to another. Select the stage
+  // before projecting its calls, sections, costs and child previews.
+  const stages = run?.transcript.stages ?? [];
   const stageIndex = Math.max(
     0,
     view.stageId === undefined
       ? stages.length - 1
       : stages.findIndex((stage) => stage.id === view.stageId),
   );
-  const stage = stages[stageIndex];
-
-  const entries: Entry[] = (stage?.sections ?? []).flatMap((section) => [
-    ...(section.title === null
-      ? []
-      : [
-          {
-            kind: 'heading' as const,
-            key: `section:${section.title}`,
-            text: `${STATUS_DIAMOND} ${section.title}`,
-          },
-        ]),
-    ...section.calls.map((call) => ({
-      kind: 'call' as const,
-      key: call.id,
-      call,
-    })),
-  ]);
-  const byKey = new Map(entries.map((entry) => [entry.key, entry] as const));
+  const selected = stages[stageIndex];
+  const { stage, items } = useMemo(() => {
+    const [stage] =
+      run && selected
+        ? scriptStages(
+            {
+              childIds: run.childIds,
+              transcript: {
+                stages: [selected],
+                rows: run.transcript.rows.filter(
+                  (row) => row.stageId === selected.id,
+                ),
+              },
+            },
+            session,
+          )
+        : [];
+    const items: SelectItem<ScriptCallView | null>[] = [];
+    for (const section of stage?.sections ?? []) {
+      if (section.title !== null)
+        items.push({
+          value: null,
+          label: `${STATUS_DIAMOND} ${section.title}`,
+          disabled: true,
+        });
+      for (const call of section.calls)
+        items.push({ value: call, label: call.id });
+    }
+    return { stage, items };
+  }, [run, selected, session]);
   const remembered =
-    view.selectedId === undefined ? undefined : byKey.get(view.selectedId);
-  const selectedKey =
-    remembered?.kind === 'call'
-      ? remembered.key
-      : entries.find((entry) => entry.kind === 'call')?.key;
-  const selected =
-    selectedKey === undefined ? undefined : byKey.get(selectedKey);
-  const call = selected?.kind === 'call' ? selected.call : undefined;
-  const child = runViewOf(session, call?.childRunId);
+    view.selectedId === undefined
+      ? undefined
+      : stage?.calls.find((candidate) => candidate.id === view.selectedId);
+  const call = remembered ?? stage?.calls[0];
   const stoppable = call?.stoppable === true;
-  const target = call?.askingRunId ?? child?.id;
+  const target = call?.askingRunId ?? call?.childRunId;
 
   // Enter focuses the run: the one asking, else an agent's own stream,
   // where the input talks to it.
@@ -216,7 +214,7 @@ export function ScriptStagePopup({
       return;
     }
     if (key.ctrl || key.meta) return;
-    if (entries.length === 0 && key.escape) {
+    if (items.length === 0 && key.escape) {
       onClose();
       return;
     }
@@ -228,30 +226,10 @@ export function ScriptStagePopup({
       onViewChange({ stageId: stages[next]?.id, selectedId: undefined });
       return;
     }
-    if (input === 's' && stoppable && child !== undefined) {
-      onRequest({ kind: 'run.stop', runId: child.id, reason: 'user' });
+    if (input === 's' && stoppable && call?.childRunId !== undefined) {
+      onRequest({ kind: 'run.stop', runId: call.childRunId, reason: 'user' });
     }
   });
-
-  const items: SelectItem<string>[] = entries.map((entry) => ({
-    label: entry.key,
-    value: entry.key,
-    disabled: entry.kind === 'heading',
-  }));
-  const renderItem = (item: SelectItem<string>): React.JSX.Element | null => {
-    const entry = byKey.get(item.value);
-    if (entry === undefined) return null;
-    if (entry.kind === 'heading') {
-      return <SelectGroupHeading text={safeTerminalText(entry.text)} />;
-    }
-    return <CallRow call={entry.call} />;
-  };
-  const activate = (selectedValue: string): void => {
-    const entry = byKey.get(selectedValue);
-    if (entry?.kind !== 'call') return;
-    const open = entry.call.askingRunId ?? entry.call.childRunId;
-    if (open !== undefined && HashMap.has(session.runs, open)) onFocusRun(open);
-  };
 
   return (
     <ReaderPanel
@@ -260,18 +238,27 @@ export function ScriptStagePopup({
       title={title}
     >
       <Box flexDirection="column" width={width}>
-        {entries.length === 0 ? (
+        {items.length === 0 ? (
           <Text dimColor>No calls yet</Text>
         ) : (
           <Select
             hotkeys={false}
-            highlightedValue={selectedKey ?? null}
+            highlightedValue={call ?? null}
             items={items}
             maxVisibleItems={Math.max(1, layout.bodyRows)}
             onCancel={onClose}
-            onHighlightChange={(selectedId) => onViewChange({ selectedId })}
-            onSelect={activate}
-            renderItem={renderItem}
+            onHighlightChange={(next) => onViewChange({ selectedId: next?.id })}
+            onSelect={(next) => {
+              const open = next?.askingRunId ?? next?.childRunId;
+              if (open !== undefined) onFocusRun(open);
+            }}
+            renderItem={({ value, label }) =>
+              value ? (
+                <CallRow call={value} />
+              ) : (
+                <SelectGroupHeading text={safeTerminalText(label)} />
+              )
+            }
             showOverflow
             wrap={false}
           />

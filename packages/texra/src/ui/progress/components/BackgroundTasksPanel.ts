@@ -4,7 +4,15 @@
  */
 
 // Third-party imports
-import { html, css, nothing, type TemplateResult } from 'lit';
+import { HashMap } from 'effect';
+import {
+  html,
+  css,
+  nothing,
+  type PropertyValues,
+  type TemplateResult,
+} from 'lit';
+import { guard } from 'lit/directives/guard.js';
 import { customElement, property } from 'lit/decorators.js';
 import { styleMap } from 'lit/directives/style-map.js';
 import { repeat } from 'lit/directives/repeat.js';
@@ -201,13 +209,15 @@ export class BackgroundTasksPanel extends TexraElement {
   /** The clock a running row's elapsed time ticks on. */
   private readonly _ticker = new TickerController(this, 1000);
 
-  override render(): TemplateResult {
-    const open =
-      this.surface.runs.get(this.runId)?.disclosures.get(DISPATCH_GROUP_KEY) !==
-      false;
+  private readonly rows: { id: RunView['id']; depth: number }[] = [];
+  private summary: TemplateResult | typeof nothing = nothing;
 
+  override willUpdate(changed: PropertyValues<this>): void {
+    // The parent publishes a new set of roots for each listing. Clocks
+    // and live previews need the same rows, in the same order.
+    if (!changed.has('tasks')) return;
+    this.rows.length = 0;
     // A descendant can still be running after its parent finishes.
-    const rows: { child: RunView; depth: number }[] = [];
     const outcomes = { completed: 0, failed: 0, cancelled: 0 };
     let since = Infinity;
     const visit = (
@@ -215,7 +225,7 @@ export class BackgroundTasksPanel extends TexraElement {
       depth: number,
     ): RunView['rollup'] =>
       rollupOf(runs, (child) => {
-        if (open) rows.push({ child, depth });
+        this.rows.push({ id: child.id, depth });
         if (child.outcome !== null) outcomes[child.outcome] += 1;
         if (child.runStartedAt !== null)
           since = Math.min(since, child.runStartedAt);
@@ -224,7 +234,7 @@ export class BackgroundTasksPanel extends TexraElement {
     const rollup = visit(this.tasks, 0);
     // Approval bubbles through a script's calls to the child to open.
     const approval = this.tasks.some((child) => child.approval !== 'none');
-    const summary = html`${waIcon('diagram-project', { className: 'dispatch-icon' })}
+    this.summary = html`${waIcon('diagram-project', { className: 'dispatch-icon' })}
     ${dispatchSummary(rollup, outcomes)}${
       approval
         ? html`<span class="dispatch-waiting tone-${WAITING.tone}"
@@ -238,6 +248,13 @@ export class BackgroundTasksPanel extends TexraElement {
             >since ${TIME_OF_DAY.format(new Date(since))}</span
           >`
     }`;
+  }
+
+  override render(): TemplateResult {
+    const open =
+      this.surface.runs.get(this.runId)?.disclosures.get(DISPATCH_GROUP_KEY) !==
+      false;
+
     return html`
       <wa-details
         class="dispatch"
@@ -245,14 +262,18 @@ export class BackgroundTasksPanel extends TexraElement {
         @wa-show=${this.handleToggle}
         @wa-hide=${this.handleToggle}
       >
-        <span slot="summary" class="dispatch-summary">${summary}</span>
+        <span slot="summary" class="dispatch-summary">${this.summary}</span>
         ${
           open
             ? html`<div class="task-list" role="list">
                 ${repeat(
-                  rows,
-                  ({ child }) => child.id,
-                  ({ child, depth }) => this.renderChildRow(child, depth),
+                  this.rows,
+                  ({ id }) => id,
+                  ({ id, depth }) =>
+                    this.renderChildRow(
+                      HashMap.getUnsafe(this.view.runs, id),
+                      depth,
+                    ),
                 )}
               </div>`
             : nothing
@@ -267,11 +288,11 @@ export class BackgroundTasksPanel extends TexraElement {
 
   private renderChildRow(child: RunView, depth: number): TemplateResult {
     const status = runStatus(child);
-    const latest = truncateSummary(
-      child.output?.response || child.latestLine || '',
-      180,
-    );
-    const detail = latest && latest !== child.title ? latest : status.word;
+    const line = child.output?.response || child.latestLine;
+    const detail = guard([line, child.title, status.word], () => {
+      const latest = truncateSummary(line ?? '', 180);
+      return latest && latest !== child.title ? latest : status.word;
+    });
     return html`
       <button
         type="button"

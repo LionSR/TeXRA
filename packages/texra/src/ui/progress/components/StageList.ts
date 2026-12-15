@@ -20,6 +20,8 @@ import {
   formatCompactDuration,
   pluralize,
   runNoun,
+  runViewOf,
+  sameRunListing,
 } from '@texra-ai/worldline/schemas';
 import {
   isScriptCall,
@@ -113,6 +115,10 @@ class StageList extends LitElement {
 
   private readonly layout: LayoutItem[] = [];
 
+  /** A script reads the listing and its children's previews, independent
+   *  of the reply streaming below it. */
+  private scriptView?: SessionView;
+
   /** The top-level list (undefined) and each disclosure grow independently. */
   @state() private windows = new Map<string | undefined, number>();
 
@@ -126,7 +132,18 @@ class StageList extends LitElement {
   }
 
   override willUpdate(changed: PropertyValues<this>): void {
-    if (this.terminal || !changed.has('run')) return;
+    if (this.terminal) return;
+    const source = this.scriptView;
+    if (!this.run.transcript.stages.length) this.scriptView = undefined;
+    else if (
+      !source ||
+      !sameRunListing(source, this.view) ||
+      this.run.childIds.some(
+        (id) => runViewOf(source, id) !== runViewOf(this.view, id),
+      )
+    )
+      this.scriptView = this.view;
+    if (!changed.has('run')) return;
     const previous = changed.get('run');
     updateTurnLayout(this.layout, previous, this.run);
     if (previous && this.rows.length < previous.transcript.rows.length)
@@ -205,24 +222,8 @@ class StageList extends LitElement {
     scope: string | undefined,
   ): TemplateResult {
     const { visible, reveal } = this.window(items, scope, 'item');
-    // Only the stages in this window need call summaries. An active script
-    // can follow many older ones behind closed work disclosures.
-    const stages = visible.filter((item) => item.kind === 'stage');
-    const scripts =
-      stages.length === 0
-        ? undefined
-        : new Map(
-            scriptStages(
-              {
-                childIds: this.run.childIds,
-                transcript: {
-                  stages: stages.map((item) => item.stage),
-                  rows: stages.flatMap((item) => item.rows),
-                },
-              },
-              this.view,
-            ).map((script) => [script.id, script]),
-          );
+    let scripts: Map<string, ScriptStageView> | undefined;
+    const controls = this.scriptView ? this.surface : this.disclosures;
     return html`${reveal}${repeat(
       visible,
       (item) =>
@@ -232,21 +233,27 @@ class StageList extends LitElement {
             ? `stage:${item.stage.id}`
             : `${item.kind}:${item.id}`,
       (item) => {
-        switch (item.kind) {
-          case 'row':
-            return this.renderLogEntry(item.row);
-          case 'stage':
-            return this.renderStage(item, scripts?.get(item.stage.id));
-          case 'toolRun':
-          case 'work':
-            // A work group can include a script stage with live child
-            // progress and requests. Other groups read only local controls.
-            if (item.kind === 'work' && this.run.transcript.stages.length > 0)
-              return this.renderGroup(item);
-            return guard([item, this.disclosures, this.windows], () =>
-              this.renderGroup(item),
+        if (item.kind === 'row') return this.renderLogEntry(item.row);
+        return guard([item, this.windows, controls, this.scriptView], () => {
+          if (item.kind !== 'stage') return this.renderGroup(item);
+          // Project all visible stages together, and only if a stage changes.
+          if (!scripts) {
+            const stages = visible.filter((entry) => entry.kind === 'stage');
+            scripts = new Map(
+              scriptStages(
+                {
+                  childIds: this.run.childIds,
+                  transcript: {
+                    stages: stages.map((entry) => entry.stage),
+                    rows: stages.flatMap((entry) => entry.rows),
+                  },
+                },
+                this.view,
+              ).map((script) => [script.id, script]),
             );
-        }
+          }
+          return this.renderStage(item, scripts.get(item.stage.id));
+        });
       },
     )}`;
   }

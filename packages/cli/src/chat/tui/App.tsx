@@ -1,7 +1,5 @@
 // Ink root: conversation and optional panels above stable status, approval, and input chrome.
 
-// Node imports
-
 // Third-party imports
 import { Effect, FiberHandle, SubscriptionRef } from 'effect';
 import { useInput, useWindowSize, type Key } from 'ink';
@@ -20,7 +18,6 @@ import {
   type RunId,
   acceptsFollowUp,
 } from '@texra-ai/worldline/schemas';
-import { isScriptCall } from '@texra-ai/worldline/transcript';
 import { isCtrlInput, metaChordInput } from '@cli/tui/inputKeys';
 import { defaultShortcutModifierLabel } from '@cli/runtime/terminal/shortcutLabels';
 import { AGENT_LIST } from '@ui/copy/nestedRuns';
@@ -76,7 +73,7 @@ import {
 import {
   currentView,
   resumableRunId,
-  sessionView,
+  listing,
   runLabelOf,
 } from './state/sessionView';
 import { useSignal } from './state/useSignal';
@@ -115,7 +112,8 @@ interface AppProps {
 export function App(props: AppProps): React.JSX.Element {
   const { chat } = useChatProcess();
   const requests = props.session;
-  const view = useSignal(sessionView());
+  // The root owns shortcuts and selection. The transcript panes follow live text.
+  const view = useSignal(listing);
   const pending = useSignal(currentApproval);
   // The selection and the reader arrive already resolved against the view
   // (their signals own that rule), so render derives from finished values.
@@ -178,8 +176,7 @@ export function App(props: AppProps): React.JSX.Element {
   const sessions = useSignal(sessionListRunIds);
   const scriptPopup = useSignal(scriptPopupViewSignal);
   // The active run's transcript holds a script's calls: Ctrl-O shows them.
-  const scriptAvailable =
-    activeRun?.transcript.rows.some(isScriptCall) ?? false;
+  const scriptAvailable = Boolean(activeRun?.transcript.stages.length);
   // Kill, skip and retry; a rejection (a finished call) reads into the transcript.
   const request = (req: RuntimeCommand): void => {
     chat.fork(
@@ -527,7 +524,7 @@ export function App(props: AppProps): React.JSX.Element {
         columns={columns}
         inputBarVisible={inputBarVisible}
         scrollback={props.scrollback}
-        renderFooterChrome={() => (
+        footer={
           <>
             <InputBar
               controlRef={inputBarRef}
@@ -550,7 +547,7 @@ export function App(props: AppProps): React.JSX.Element {
               scriptAvailable={scriptAvailable}
             />
           </>
-        )}
+        }
         renderForegroundSurface={(availableRows) =>
           foregroundSurface?.render(availableRows)
         }
