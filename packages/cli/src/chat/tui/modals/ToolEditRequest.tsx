@@ -34,7 +34,6 @@ import { REQUEST_ASK } from '@ui/copy/requestCards';
 import { previewUnavailable } from '@ui/copy/toolEditPreview';
 
 const EDIT_DIFF_PADDING = 6;
-const COMPACT_EDIT_APPROVAL_MAX_ROWS = 9;
 /** The blank row above and below a spacious diff. */
 const DIFF_MARGIN_ROWS = 1;
 /** The scroll-hint row under a spacious diff. */
@@ -45,7 +44,6 @@ export function ToolEditRequest(
 ): React.JSX.Element {
   const { data } = props.payload;
   const title = `${REQUEST_ASK.edit} ${data.relativePath}`;
-  const compact = props.availableRows <= COMPACT_EDIT_APPROVAL_MAX_ROWS;
   const { tui } = props.payload;
   return (
     <ConfirmCard
@@ -53,10 +51,9 @@ export function ToolEditRequest(
       title={title}
       kind="toolEdit"
       grant={props.grant}
-      compact={compact}
       onDecide={props.onDecide}
     >
-      {(bodyRows, bodyWidth) =>
+      {(bodyRows, bodyWidth, compact) =>
         tui.kind === 'preview' ? (
           <ToolEditDiff
             availableRows={props.availableRows}

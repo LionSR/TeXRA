@@ -211,6 +211,15 @@ export function confirmCardCompactHintLayout({
   return { stacked, hints: stacked ? stackedHints : inlineHints };
 }
 
+/** The most rows a card is given and still lays out compact: its title and
+ *  key hints on one row, no border, a body with no margins or scroll hints.
+ *  Every request card turns compact at the same height. */
+const COMPACT_CONFIRM_CARD_MAX_ROWS = 9;
+
+export function isCompactConfirmCard(availableRows: number): boolean {
+  return availableRows > 0 && availableRows <= COMPACT_CONFIRM_CARD_MAX_ROWS;
+}
+
 export function confirmCardCompactChromeRows(
   options: ConfirmCardCompactHintLayoutOptions,
 ): number {

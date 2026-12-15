@@ -236,7 +236,7 @@ export function AgentProposal(
       grant={props.grant}
       onDecide={props.onDecide}
     >
-      {(bodyRows, bodyWidth) => (
+      {(bodyRows, bodyWidth, compact) => (
         <>
           <Box marginTop={METADATA_MARGIN_ROWS} flexDirection="column">
             {metadataLines.map((line, index) => (
@@ -245,8 +245,10 @@ export function AgentProposal(
           </Box>
           <ScrollableModalText
             hiddenNoun={script ? 'code row' : AGENT_PROPOSAL_HIDDEN_NOUN}
+            marginWhenSpacious={!compact}
             rows={bodyRows - metadataLinesRows(metadataLines, bodyWidth)}
             scrollHint={script ? 'scroll code' : 'scroll prompt'}
+            showScrollHints={!compact}
             text={proposalText(props.payload)}
             width={bodyWidth}
           />

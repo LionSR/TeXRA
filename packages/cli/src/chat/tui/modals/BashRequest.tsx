@@ -21,7 +21,7 @@ export function BashRequest(
       grant={props.grant}
       onDecide={props.onDecide}
     >
-      {(bodyRows, bodyWidth) => (
+      {(bodyRows, bodyWidth, compact) => (
         <>
           {cwdLine && (
             <Text dimColor wrap="truncate-end">
@@ -31,9 +31,10 @@ export function BashRequest(
           <ScrollableModalText
             firstLinePrefix="$ "
             continuationPrefix="  "
-            marginWhenSpacious={!cwdLine}
+            marginWhenSpacious={!cwdLine && !compact}
             rows={bodyRows - (cwdLine ? 1 : 0)}
             scrollHint="scroll command"
+            showScrollHints={!compact}
             // Ink removes cursor and erase sequences and prints an OSC
             // sequence, which hides the part of the command inside it.
             text={visibleControlText(props.payload.command)}
