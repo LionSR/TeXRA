@@ -105,8 +105,8 @@ function projectProcessOutput(
  * stdout/stderr of a background command, projected from the output rows
  * its run writes (`backgroundBashTurn` in `tools/bash.ts`).
  *
- * This is the only route readable *while the command runs*: `/report` and
- * `/result` are written at completion, and the completion follow-up carries
+ * This is the only route readable *while the command runs*: the summary's
+ * report and `/result` are written at completion, and the completion follow-up carries
  * only a 20-line preview, so without this the middle of a long build log is
  * unreachable even after the run ends. The route serves process runs only
  * (its `kinds`): an agent run's rows are a model transcript, which
@@ -135,7 +135,7 @@ export const showOutput = Effect.fn('ExecutionsTool.showOutput')(function* (
       ? 'finished:'
       : (describeRunNotice(run) ??
         `still running: re-read for more output, or use action='wait' on /executions/${runId} to block until it finishes;`);
-  const footer = `[${lead} this is the retained log; /executions/${runId}/report has the result summary]`;
+  const footer = `[${lead} this is the retained log; /executions/${runId} has the result summary]`;
   const out: string[] = [
     `Output for ${runId} (process, ${formatRunStatus(run)}): ${formatCount(chars)} retained transcript chars; command-output cap ${formatCount(BASH_BACKGROUND_LOG_CAP_CHARS)} chars, ${formatCount(lines.length)} lines.`,
   ];

@@ -12,14 +12,13 @@
 import * as nodePath from 'node:path';
 
 // Third-party imports
-import { Duration, Effect, FileSystem, Schema, Stream } from 'effect';
+import { Duration, Effect, Schema, Stream } from 'effect';
 
 // Local imports
 import { getRunRecords } from '@agent/storage/runOwnership';
 import {
   listRunWorkspaceFiles,
   readRecordedWorkspaceFiles,
-  resolveRunWorkspaceFilePath,
 } from '@agent/storage/runWorkspaceFiles';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
@@ -32,15 +31,11 @@ import {
 } from '@agent/runtime/historyQuery/HistoryQuery';
 import { HISTORY_VIEW_SUMMARY } from '@agent/runtime/historyQuery/views';
 import { HistoryPageSchema } from '@agent/runtime/historyQuery/childSource';
-import { WORKSPACE_STORAGE_LAYOUT } from '@common/storage/storageLayout';
-import { SessionRoots, StorageFs } from '@platform/rootedFs';
 import {
   EXECUTIONS_TOOL_NAME,
   isRunId,
   ToolError,
-  type RunFileEntry,
   type RunId,
-  serializeFilteredConfig,
 } from '@shared/schemas';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { EXECUTIONS_CURRENT_RUN, type ExecutionsPath } from '@shared/toolUse';
@@ -50,22 +45,17 @@ import {
   type SessionView,
 } from '@shared/session/sessionView';
 import { formatConversation } from '@shared/transcript/conversationFormat';
-import { assertNoParentTraversal } from '@tools/pathResolution';
-import { entryExists } from '@utils/files/fsEntryExists';
 import {
   executed,
   ToolOutputSchema,
   type ToolAnswer,
 } from '@tools/core/result';
 import { readCompletedRunConversation } from '@agent/storage/completedRunArchive';
-import { toErrorMessage } from '@utils/errors/errorMessage';
-import { readNormalizedFile } from '@utils/files/fsDurability';
 import { getPathSegments } from '@utils/core/pathCore';
 import {
   formatBytes,
   formatUtcSecond,
   formatWordList,
-  splitContentLines,
 } from '@utils/text/stringUtils';
 
 // Local file imports
@@ -76,10 +66,8 @@ import {
   type RunDisplayCategory,
 } from './executionFormatters';
 import { defineTool } from './core/definition';
-import { formatFileView, type LineRange } from './formatting';
 import { queryHistory } from './executions/queryAction';
 import { showOutput } from './executions/processOutput';
-import { listRunGeneratedFiles } from './executions/runGeneratedFiles';
 import {
   EXECUTIONS_DEFAULT_LIMIT,
   ExecutionsToolInputSchema,
@@ -89,14 +77,6 @@ import { listExecutions } from './executions/executionListing';
 import { sendToRun } from './executions/send';
 import { scriptCallsView } from './executions/scriptCallsView';
 
-/** Format entries as right-aligned "<size>  <path>" lines (`<dir>` for
- *  directories), for `/files` and `/workspace-files` alike. */
-function formatSizedEntryLines(entries: readonly RunFileEntry[]): string[] {
-  return entries.map(
-    ({ isDirectory, size, path }) =>
-      `${(isDirectory ? '<dir>' : formatBytes(size)).padStart(8)}  ${path}`,
-  );
-}
 /** What a script's call resolves to: a query's page, any other action's
  *  output. */
 const ExecutionsReturnsSchema = Schema.Union([
@@ -116,15 +96,13 @@ interface RunTarget {
   readonly view: SessionView;
   /** The `{id}` segment's run, in `view`. */
   readonly run: RunView;
-  /** The `{path}` segment, `/`-joined. */
-  readonly rest: string;
 }
 type RouteHandler<A extends ExecutionsAction, Target> = (
   request: RouteRequest<A> & Target,
 ) => Effect.Effect<
   ToolAnswer<typeof ExecutionsReturnsSchema.Encoded>,
   Error,
-  FileSystem.FileSystem | StorageFs | SessionServices
+  SessionServices
 >;
 type RouteActions<Target> = {
   readonly [A in ExecutionsAction]?: RouteHandler<A, Target>;
@@ -169,7 +147,8 @@ const LIST_ROUTE: ListRoute = {
 const RUN_ROUTES: readonly RunRoute[] = [
   {
     path: '/executions/{id}',
-    summary: 'Execution summary (agent, model, timestamp, status, children)',
+    summary:
+      'Execution summary (agent, model, timestamp, status, children, edited files, result report)',
     kinds: ALL_KINDS,
     actions: {
       view: (target) => showSummary(target),
@@ -195,12 +174,6 @@ const RUN_ROUTES: readonly RunRoute[] = [
     },
   },
   {
-    path: '/executions/{id}/config',
-    summary: 'Agent configuration JSON',
-    kinds: ALL_KINDS,
-    actions: { view: ({ run }) => showConfig(run.id) },
-  },
-  {
     path: '/executions/{id}/conversation',
     summary: 'Full message history',
     kinds: CALLING_KINDS,
@@ -209,17 +182,11 @@ const RUN_ROUTES: readonly RunRoute[] = [
         input.view_range
           ? Effect.fail(
               new ToolError(
-                'Conversation pagination is message-based. Use offset and limit; view_range applies only to file and background-command output.',
+                'Conversation pagination is message-based. Use offset and limit; view_range applies only to background-command output.',
               ),
             )
           : showConversation(run.id, input.offset, input.limit),
     },
-  },
-  {
-    path: '/executions/{id}/report',
-    summary: 'Result report (persists after context compaction)',
-    kinds: ALL_KINDS,
-    actions: { view: ({ run }) => showReport(run.id) },
   },
   {
     path: '/executions/{id}/result',
@@ -231,42 +198,10 @@ const RUN_ROUTES: readonly RunRoute[] = [
   {
     path: '/executions/{id}/output',
     summary:
-      'stdout/stderr of a background command, readable WHILE IT RUNS (report/result only exist once it finishes)',
+      'stdout/stderr of a background command, readable WHILE IT RUNS (its result exists only once it finishes)',
     kinds: ['process'],
     actions: {
       view: ({ input, run }) => showOutput(run, input.view_range ?? undefined),
-    },
-  },
-  {
-    path: '/executions/{id}/files',
-    summary: 'Generated files',
-    kinds: ALL_KINDS,
-    actions: { view: ({ run }) => listFiles(run.id) },
-  },
-  {
-    path: '/executions/{id}/files/{path}',
-    summary: 'Read specific generated file',
-    kinds: ALL_KINDS,
-    actions: {
-      view: ({ input, run, rest }) =>
-        readFile(run.id, rest, input.view_range ?? undefined),
-    },
-  },
-  {
-    path: '/executions/{id}/workspace-files',
-    summary: 'Workspace files edited by tool-use runs',
-    kinds: CALLING_KINDS,
-    actions: {
-      view: ({ run }) => listWorkspaceFiles(run.id),
-    },
-  },
-  {
-    path: '/executions/{id}/workspace-files/{path}',
-    summary: 'Read a workspace file edited by a tool-use run',
-    kinds: CALLING_KINDS,
-    actions: {
-      view: ({ input, run, rest }) =>
-        readWorkspaceFile(run.id, rest, input.view_range ?? undefined),
     },
   },
 ];
@@ -275,7 +210,7 @@ const RUN_ROUTES: readonly RunRoute[] = [
  * The one table of the paths the tool serves: the description and the
  * "Unknown path" error render from `path` and `summary`, a path accepts the
  * actions its row handles, and the "not valid here" error names the rows that
- * do. A `{…}` segment matches any one segment, a trailing `{path}` the rest.
+ * do. A `{…}` segment matches any one segment.
  * A path below a run serves the runs of its `kinds`, and a run's summary
  * lists those one segment below it.
  */
@@ -312,15 +247,14 @@ const EXECUTION_PATH_LIST = EXECUTION_ROUTES.map(
   ({ path, summary }) => `- ${path} - ${summary}`,
 ).join('\n');
 
-const EXECUTION_ROUTE_PATTERNS = EXECUTION_ROUTES.map((route) => {
-  const parts = route.path.split('/').slice(1);
-  return { route, parts, greedy: parts.at(-1) === '{path}' };
-});
+const EXECUTION_ROUTE_PATTERNS = EXECUTION_ROUTES.map((route) => ({
+  route,
+  parts: route.path.split('/').slice(1),
+}));
 
 /**
  * The paths one segment below `run` that serve a run of its category, as a
- * summary lists them and a rejection names them; a `{path}` read is reached
- * through its listing.
+ * summary lists them and a rejection names them.
  */
 function pathsBelow(run: RunView): string[] {
   const category = runDisplayCategory(run);
@@ -342,10 +276,8 @@ const executeExecutionsTool = Effect.fn('ExecutionsTool.call')(function* (
 ) {
   const segments = getPathSegments(input.path);
   const route = EXECUTION_ROUTE_PATTERNS.find(
-    ({ parts, greedy }) =>
-      (greedy
-        ? segments.length >= parts.length
-        : segments.length === parts.length) &&
+    ({ parts }) =>
+      segments.length === parts.length &&
       parts.every((part, i) => part.startsWith('{') || part === segments[i]),
   )?.route;
   if (!route) {
@@ -376,11 +308,7 @@ const executeExecutionsTool = Effect.fn('ExecutionsTool.call')(function* (
       `${route.path.replace('{id}', target.run.id)} does not serve a ${category} run. Paths for this run: ${formatWordList(pathsBelow(target.run), 'and')}.`,
     );
   }
-  return yield* handle({
-    ...request,
-    ...target,
-    rest: segments.slice(3).join('/'),
-  });
+  return yield* handle({ ...request, ...target });
 });
 
 function resolveRunId(
@@ -542,6 +470,20 @@ const showSummary = Effect.fn('ExecutionsTool.showSummary')(function* ({
     }
   }
 
+  // The workspace files its finished calls edited that are still there, by
+  // absolute path, so the model reads one with `read_file`.
+  const [root, recorded] = yield* readRecordedWorkspaceFiles(runId);
+  if (root !== undefined) {
+    const edited = yield* listRunWorkspaceFiles(root, recorded);
+    if (edited.length > 0) {
+      lines.push(
+        '',
+        'Edited files:',
+        ...edited.map(({ path }) => `  ${nodePath.resolve(root, path)}`),
+      );
+    }
+  }
+
   if (report) lines.push('', 'Result:', report);
   lines.push('', `Available paths: ${pathsBelow(run).join(', ')}`);
 
@@ -575,18 +517,6 @@ const handleKill = Effect.fn('ExecutionsTool.handleKill')(function* (
   return yield* new ToolError(`Run ${runId} could not be terminated.`);
 });
 
-const showReport = Effect.fn('ExecutionsTool.showReport')(function* (
-  runId: RunId,
-) {
-  const report = yield* getRunRecords(runId).readReport();
-  if (!report) {
-    return executed(
-      `No report found for run ${runId}. Reports are persisted when subagents or background processes complete.`,
-    );
-  }
-  return executed(report);
-});
-
 /**
  * Machine-readable final result for chaining a completed run into a
  * later stage without parsing the prose report.
@@ -603,111 +533,10 @@ const showResultMeta = Effect.fn('ExecutionsTool.showResultMeta')(function* (
   return executed(JSON.stringify(result, null, 2));
 });
 
-const showConfig = Effect.fn('ExecutionsTool.showConfig')(function* (
-  runId: RunId,
-) {
-  const records = getRunRecords(runId);
-  const record = yield* records.readRunRecord();
-
-  if (!record) {
-    return yield* new ToolError(`Config not found for run: ${runId}.`);
-  }
-
-  return executed(serializeFilteredConfig(record));
-});
-
 const showConversation = Effect.fn('ExecutionsTool.showConversation')(
   function* (runId: RunId, offset: number, limit: number) {
     const conversation = yield* readCompletedRunConversation(runId);
     return executed(formatConversation(conversation, offset, limit));
-  },
-);
-
-const listFiles = Effect.fn('ExecutionsTool.listFiles')(function* (
-  runId: RunId,
-) {
-  const { storage } = yield* SessionRoots;
-  const files = yield* listRunGeneratedFiles(runId, storage);
-  if (files.length === 0) {
-    return executed('No files generated for this run.');
-  }
-
-  const lines = formatSizedEntryLines(files);
-
-  return executed(
-    `Files in /executions/${runId}/files:\n\n${lines.join('\n')}`,
-  );
-});
-
-const readFile = Effect.fn('ExecutionsTool.readFile')(function* (
-  runId: RunId,
-  filePath: string,
-  viewRange?: LineRange,
-) {
-  const displayPath = `/executions/${runId}/files/${filePath}`;
-  yield* assertNoParentTraversal(filePath);
-  const storageFs = yield* StorageFs;
-  const storagePath = nodePath.posix.join(
-    WORKSPACE_STORAGE_LAYOUT.runs,
-    runId,
-    filePath,
-  );
-  if (!(yield* entryExists(storageFs, storagePath))) {
-    return yield* new ToolError(`File not found: ${displayPath}`);
-  }
-
-  return yield* readFileContent(storageFs, storagePath, {
-    directoryErrorPath: displayPath,
-    resultPath: displayPath,
-    viewRange,
-  });
-});
-
-const listWorkspaceFiles = Effect.fn('ExecutionsTool.listWorkspaceFiles')(
-  function* (runId: RunId) {
-    const [root, paths] = yield* readRecordedWorkspaceFiles(runId);
-    const entries = yield* listRunWorkspaceFiles(root, paths);
-
-    if (entries.length === 0) {
-      return executed(`No workspace files recorded for run ${runId}.`);
-    }
-
-    const lines = formatSizedEntryLines(entries);
-
-    return executed(
-      `Workspace files for /executions/${runId}/workspace-files:\n\n` +
-        lines.join('\n'),
-    );
-  },
-);
-
-const readWorkspaceFile = Effect.fn('ExecutionsTool.readWorkspaceFile')(
-  function* (runId: RunId, filePath: string, viewRange?: LineRange) {
-    const [root, paths] = yield* readRecordedWorkspaceFiles(runId);
-    const recordedPaths = new Set(
-      paths.flatMap((candidate) => {
-        const resolvedCandidate = resolveRunWorkspaceFilePath(root, candidate);
-        return resolvedCandidate ? [resolvedCandidate.path] : [];
-      }),
-    );
-    const candidate = resolveRunWorkspaceFilePath(root, filePath);
-    const resolved =
-      candidate && recordedPaths.has(candidate.path) ? candidate : undefined;
-    if (!resolved) {
-      return yield* new ToolError(
-        `Workspace file not found: /executions/${runId}/workspace-files/${filePath}`,
-      );
-    }
-
-    return yield* readFileContent(
-      yield* FileSystem.FileSystem,
-      resolved.absolutePath,
-      {
-        directoryErrorPath: `/executions/${runId}/workspace-files/${filePath}`,
-        resultPath: `/executions/${runId}/workspace-files/${resolved.path}`,
-        viewRange,
-      },
-    );
   },
 );
 
@@ -719,7 +548,7 @@ export const ExecutionsTool = defineTool({
 Paths:
 ${EXECUTION_PATH_LIST}
 
-Set {id} to "${EXECUTIONS_CURRENT_RUN}" for this run. Each run summary lists valid paths. Page lists and conversations with offset/limit (defaults 0/${EXECUTIONS_DEFAULT_LIMIT}), files and command output with view_range: [start, end].
+Set {id} to "${EXECUTIONS_CURRENT_RUN}" for this run. Each run summary lists valid paths. Page lists and conversations with offset/limit (defaults 0/${EXECUTIONS_DEFAULT_LIMIT}), command output with view_range: [start, end]. Read a run's edited files, listed in its summary, with read_file.
 
 Actions:
 - "wait" on ${pathsOf('wait')} waits for a status change. On /executions, pass ids to wait for any listed run.
@@ -733,52 +562,4 @@ Background results arrive as follow-ups. For an independent task, wait for a sta
   schema: ExecutionsToolInputSchema,
   execute: (input: ExecutionsToolInput) =>
     inRunSession((call) => executeExecutionsTool(call, input)),
-});
-
-/**
- * Shared stat → directory-guard → read → format tail for `readFile` and
- * `readWorkspaceFile`, which differ only in which filesystem resolves the
- * path: the session's rooted storage view for a run-storage path, the process
- * filesystem for an already-absolute workspace path (a workspace file may sit
- * in a worktree, outside every root). `directoryErrorPath` and `resultPath`
- * can differ (a workspace-file read reports the raw requested path on error
- * but the canonical resolved path on success).
- */
-const readFileContent = Effect.fn('ExecutionsTool.readFileContent')(function* (
-  fs: FileSystem.FileSystem,
-  fullPath: string,
-  {
-    directoryErrorPath,
-    resultPath,
-    viewRange,
-  }: {
-    directoryErrorPath: string;
-    resultPath: string;
-    viewRange: LineRange | undefined;
-  },
-) {
-  // A recorded file the user since deleted is an outcome the model reads, not
-  // a defect.
-  const unreadable = (cause: unknown) =>
-    new ToolError(
-      `Cannot read ${directoryErrorPath}: ${toErrorMessage(cause)}`,
-    );
-  const stats = yield* fs.stat(fullPath).pipe(Effect.mapError(unreadable));
-  // A symlink to a directory counts, which is what the bitmask probe this
-  // replaced answered for: the standard `stat` follows the link.
-  if (stats.type === 'Directory') {
-    return yield* new ToolError(
-      `Path is a directory: ${directoryErrorPath}. Use without trailing path to list.`,
-    );
-  }
-
-  const content = yield* readNormalizedFile(fs, fullPath).pipe(
-    Effect.mapError(unreadable),
-  );
-  return formatFileView({
-    path: resultPath,
-    lines: splitContentLines(content),
-    range: viewRange,
-    maxLines: Infinity,
-  });
 });

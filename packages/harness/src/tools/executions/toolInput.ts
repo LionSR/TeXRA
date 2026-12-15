@@ -31,7 +31,7 @@ const limitField = (description: string) =>
     description,
   );
 
-/** Virtual path: /executions, /executions/{id}, /executions/{id}/files, /executions/{id}/workspace-files/{path} */
+/** Virtual path: /executions, /executions/{id} or a path below it. */
 const PathFieldSchema = Schema.String.annotate({
   description: 'Path starting with /executions',
 });
@@ -51,7 +51,7 @@ const ViewActionSchema = Schema.Struct({
 
   view_range: optionalInput(
     LineRangeSchema,
-    'Line range [start, end] for paginating file and background-command output. Use offset and limit for conversation pagination.',
+    'Line range [start, end] for paginating background-command output. Use offset and limit for conversation pagination.',
   ),
 
   /** Zero-based offset for list or conversation pagination. */
