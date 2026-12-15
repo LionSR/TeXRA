@@ -212,7 +212,7 @@ const forkCliTask: (context: SlashCommandContext) => SlashCommandEffect =
       appendLocalRequestRejection(forked.failure, runId);
       return;
     }
-    const fork = forked.success;
+    const fork = forked.success.runId;
     // The chat holds one task: the conversation it shows gives way to the
     // fork, as `/clear` gives way to a new task (refused mid-response). The
     // fork is taken up once the source has ended, so the source's end cannot

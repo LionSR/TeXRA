@@ -23,6 +23,7 @@ import { type HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import {
   PersistedSurfaceSchema,
   runExpanded,
+  runDraft,
 } from '@texra/shared/session/surface';
 import {
   createWebviewStorage,
@@ -150,6 +151,8 @@ describe('session Surface ownership', () => {
 
   it('retains the complete draft when the send is rejected and clears only an unchanged accepted draft', async () => {
     view.set(viewOf(buildScenario().events));
+    const session = surfaces.get(KEY);
+    assert(session);
     const image = { fileName: 'figure.png', media: '/pasted/figure.png' };
     surfaces.act(KEY, {
       kind: 'draft',
@@ -177,7 +180,7 @@ describe('session Surface ownership', () => {
         new Rejected({ reason: 'Unavailable' }),
       ),
     );
-    expect(surfaces.get(KEY)?.surface$.get().runs.get(ROOT)?.draft).toEqual({
+    expect(runDraft(session.surface$.get(), ROOT)).toEqual({
       text: 'New text',
       images: [image],
     });
@@ -191,7 +194,7 @@ describe('session Surface ownership', () => {
     });
     acceptEdited(Effect.succeed({ kind: 'done' }));
     await vi.waitFor(() =>
-      expect(surfaces.get(KEY)?.surface$.get().runs.get(ROOT)?.draft).toEqual({
+      expect(runDraft(session.surface$.get(), ROOT)).toEqual({
         text: 'Later text',
         images: [image],
       }),
@@ -201,7 +204,7 @@ describe('session Surface ownership', () => {
     runtimeRequest({ ...request, text: 'Later text' });
     accept(Effect.succeed({ kind: 'done' }));
     await vi.waitFor(() =>
-      expect(surfaces.get(KEY)?.surface$.get().runs.get(ROOT)?.draft).toEqual({
+      expect(runDraft(session.surface$.get(), ROOT)).toEqual({
         text: '',
         images: [],
       }),

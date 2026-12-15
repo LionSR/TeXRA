@@ -23,10 +23,7 @@ import '@awesome.me/webawesome/dist/components/popover/popover.js';
 import WaSplitPanel from '@awesome.me/webawesome/dist/components/split-panel/split-panel.js';
 import { html, nothing, render, type TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
-import {
-  PersistedState,
-  type KeyValueStore,
-} from '@ui/progress/PersistedState';
+import { readState, type KeyValueStore } from '@ui/progress/PersistedState';
 
 import { DESKTOP_THEME_KIND } from '@texra/shared/ipc';
 import { getComposedPathElement } from '@ui/progress/components/composedPath';
@@ -136,21 +133,21 @@ const rendererState: KeyValueStore = {
     }
   },
 };
-const appearance = new PersistedState(
+let themePreference = readState(
   rendererState,
   'desktop.appearance',
   Schema.Struct({
     theme: decodingDefault(DesktopThemePreferenceSchema, 'system'),
   }),
-);
+).theme;
 const darkScheme = window.matchMedia('(prefers-color-scheme: dark)');
 const forcedColors = window.matchMedia('(forced-colors: active)');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 function currentTheme() {
   if (forcedColors.matches) return DESKTOP_THEME_KIND.HIGH_CONTRAST;
-  const preference = appearance.getState().theme;
   const dark =
-    preference === 'dark' || (preference === 'system' && darkScheme.matches);
+    themePreference === 'dark' ||
+    (themePreference === 'system' && darkScheme.matches);
   return dark ? DESKTOP_THEME_KIND.DARK : DESKTOP_THEME_KIND.LIGHT;
 }
 function applyTheme(): void {
@@ -166,7 +163,7 @@ function applyTheme(): void {
   for (const project of projectWorkbenches.values()) project.setTheme(theme);
   postToMain({
     command: DESKTOP_SHELL_COMMANDS.SET_THEME,
-    preference: forced ? 'system' : appearance.getState().theme,
+    preference: forced ? 'system' : themePreference,
     dark,
   });
 }
@@ -192,17 +189,16 @@ forcedColors.addEventListener('change', applyTheme);
 // the window shows come from the main process; the collapsed set is the
 // rail's own and persists. Until the first projects report the launcher is
 // assumed usable so the empty state does not flash before the projects arrive.
-const persistedShell = new PersistedState(
-  rendererState,
-  'shell',
-  Schema.Struct({
-    collapsed: decodingDefault(Schema.Array(Schema.String), []),
-  }),
-);
 let shell: Shell = {
   active: '',
   open: [],
-  collapsed: persistedShell.getState().collapsed,
+  ...readState(
+    rendererState,
+    'shell',
+    Schema.Struct({
+      collapsed: decodingDefault(Schema.Array(Schema.String), []),
+    }),
+  ),
 };
 /** The main process's recent list, as its last projects message sent it;
  *  undefined until the first one. */
@@ -219,7 +215,7 @@ const hasWorkspace = () =>
   recentProjects === undefined || shell.open.includes(shell.active);
 function setShell(next: Shell): void {
   if (!Equal.equals(shell.collapsed, next.collapsed))
-    persistedShell.setState({ collapsed: next.collapsed });
+    rendererState.update('shell', { collapsed: next.collapsed });
   shell = next;
   rerenderShell();
 }
@@ -236,22 +232,6 @@ const projectSessions = createSessionSurfaces({
   },
 });
 sessionWire.onMessage(projectSessions.receive);
-let shellRenderQueued = false;
-projectSessions.onChange(() => {
-  if (applyingProjectList) return;
-  // The next input event needs the current draft, including a pasted
-  // image whose stored path arrived since the last paint.
-  const app = projectWorkbenches.get(shell.active)?.conversationView;
-  const session = projectSessions.get(shell.active);
-  if (app?.surface && app.surface !== session?.surface$.get())
-    app.showSession(session);
-  // Several projects can publish progress between paints.
-  if (shellRenderQueued) return;
-  shellRenderQueued = true;
-  requestAnimationFrame(() => {
-    if (shellRenderQueued) rerenderShell();
-  });
-});
 // A project whose session has not framed its host snapshot yet is not listed:
 // the rail shows what is known.
 const railProjects = (): RailProject[] =>
@@ -320,7 +300,31 @@ function visibleConversation(): string | undefined {
   const project = projectWorkbenches.get(shell.active);
   return project?.workbench.isVisible('agent') ? project.session : undefined;
 }
-projectSessions.followSeen(visibleConversation);
+let nextPaint: (() => void) | undefined;
+projectSessions.follow(visibleConversation, (session, listingChanged) => {
+  if (applyingProjectList) return;
+  const app =
+    session.key === shell.active
+      ? projectWorkbenches.get(session.key)?.conversationView
+      : undefined;
+  // The next input event needs the current draft, including a pasted
+  // image whose stored path arrived since the last paint.
+  if (app?.surface && app.surface !== session.surface$.get()) {
+    app.showSession(session);
+    if (!listingChanged) return;
+  }
+  // A listing change includes the conversation. A fragment alone can
+  // only change the visible conversation of the project it belongs to.
+  const scheduled = nextPaint;
+  if (listingChanged) nextPaint = rerenderShell;
+  else if (app?.surface) nextPaint ??= () => app.showSession(session);
+  if (!nextPaint || scheduled) return;
+  requestAnimationFrame(() => {
+    const paint = nextPaint;
+    nextPaint = undefined;
+    paint?.();
+  });
+});
 const selectProject = projectRail.selectProject;
 
 function currentWorkbench() {
@@ -415,10 +419,11 @@ const noWorkspacePlaceholder: HTMLElement = document.createElement('section');
 
 const settingsDialog = createDesktopSettingsDialog(appRoot, {
   session: () => projectSessions.get(shell.active),
-  getTheme: () => appearance.getState().theme,
+  getTheme: () => themePreference,
   setTheme: (theme) => {
     const previous = currentTheme();
-    appearance.setState({ theme });
+    themePreference = theme;
+    rendererState.update('desktop.appearance', { theme });
     transitionTheme(previous);
   },
 });
@@ -634,7 +639,7 @@ function shellTemplate(projects: readonly RailProject[]): TemplateResult {
 }
 
 function rerenderShell(): void {
-  shellRenderQueued = false;
+  nextPaint = undefined;
   if (applyingProjectList) return;
   const projects = railProjects();
   const project = projectWorkbenches.get(shell.active);

@@ -28,7 +28,7 @@ import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import {
   canSendFollowUp,
   EMPTY_DRAFT,
-  runSurface,
+  runDraft,
   type FollowUpDraft,
   type Surface,
 } from '@texra/shared/session/surface';
@@ -221,7 +221,7 @@ export class SessionComposer extends TexraElement {
   private get draft(): FollowUpDraft {
     const run = this.run;
     if (!run) return EMPTY_DRAFT;
-    return runSurface(this.surface, run.id).draft;
+    return runDraft(this.surface, run.id);
   }
 
   private get text(): string {

@@ -22,6 +22,7 @@ import {
 } from '@shared/approvalBypassKind';
 import {
   ActivatedSkillsSchema,
+  CommitOrdinalSchema,
   AgentConfigSchema,
   RequestDecisionSchema,
   RunIdSchema,
@@ -153,7 +154,11 @@ export const OutcomeSchema = Schema.Union([
     kind: Schema.Literal('followUp'),
     status: Schema.Literals(['sent', 'queued']),
   }),
-  Schema.Struct({ kind: Schema.Literal('forked'), runId: RunIdSchema }),
+  Schema.Struct({
+    kind: Schema.Literal('forked'),
+    runId: RunIdSchema,
+    cursor: CommitOrdinalSchema,
+  }),
   Schema.Struct({
     kind: Schema.Literal('preview'),
     preview: Schema.NullOr(ToolEditContentSchema),

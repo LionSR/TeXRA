@@ -135,6 +135,9 @@ interface DraftImage {
 export interface FollowUpDraft {
   readonly text: string;
   readonly images: readonly DraftImage[];
+  /** A fork can arrive ahead of its listing, even if another run has
+   *  since been selected. Only a view at this commit can prune its draft. */
+  readonly created?: CommitOrdinal;
 }
 
 export const EMPTY_DRAFT: FollowUpDraft = Object.freeze({
@@ -144,7 +147,6 @@ export const EMPTY_DRAFT: FollowUpDraft = Object.freeze({
 
 /** What this surface keeps for one run. */
 export interface RunSurface {
-  readonly draft: FollowUpDraft;
   /** The user's expansion choice in the tree, absent until they make one. */
   readonly expanded: boolean | undefined;
   /** Which disclosures in its view are open (its stages, its dispatch
@@ -158,20 +160,18 @@ export interface RunSurface {
   readonly rejected: SurfaceRejection | undefined;
 }
 
-/** What the surface keeps for `runId`, a fresh empty record when it keeps
- *  nothing (a shared one would share its `disclosures` map). */
-export function runSurface(
-  surface: Pick<Surface, 'runs'>,
-  runId: RunId,
-): RunSurface {
+/** A draft exists only while it has text or attachments. */
+export function runDraft(surface: Surface, runId: RunId): FollowUpDraft {
+  return surface.drafts.get(runId) ?? EMPTY_DRAFT;
+}
+
+/** The inputs of the task list, including deletion and focus state. */
+export function sameTaskList(a: Surface, b: Surface): boolean {
   return (
-    surface.runs.get(runId) ?? {
-      draft: EMPTY_DRAFT,
-      expanded: undefined,
-      disclosures: new Map(),
-      seen: undefined,
-      rejected: undefined,
-    }
+    a.runs === b.runs &&
+    a.deleting === b.deleting &&
+    a.search === b.search &&
+    shownRun(a) === shownRun(b)
   );
 }
 
@@ -219,10 +219,10 @@ export interface Surface {
     readonly runId: RunId;
     readonly cursor: CommitOrdinal;
   } | null;
-  /** Per run: its draft, its expansion, its stages, when it was last
-   *  shown, its last rejection. Text drafts persist; images and rejections
-   *  do not. */
+  /** Expansion, disclosures, last visit and the last request error. */
   readonly runs: ReadonlyMap<RunId, RunSurface>;
+  /** Unsent follow-ups. Only their text is saved. */
+  readonly drafts: ReadonlyMap<RunId, FollowUpDraft>;
   /** Foreground polish operations, keyed by stream id or `launch`. Never persisted. */
   readonly polishing: ReadonlySet<string>;
   /** Streams awaiting a follow-up's acceptance, and `launch` while the
@@ -261,7 +261,7 @@ export type RequestDraft = typeof RequestDraftSchema.Type;
  * The persisted form: interaction state only, per view and session. A
  * missing field takes its default before validation (`withDecodingDefault`);
  * a corrupt field fails the parse loudly rather than becoming a silent
- * default — `PersistedState` warns with the failing key and resets that
+ * default — `readState` warns with the failing key and resets that
  * session's whole record to these defaults.
  */
 export const PersistedSurfaceSchema = Schema.Struct({
@@ -272,9 +272,6 @@ export const PersistedSurfaceSchema = Schema.Struct({
     Schema.Struct({
       /** Text only; image bytes are not persisted. */
       draft: decodingDefault(Schema.String, ''),
-      expanded: Schema.optionalKey(Schema.Boolean),
-      groups: entries(Schema.String, Schema.Boolean),
-      seen: Schema.optionalKey(Schema.Number),
     }),
   ),
   requestDrafts: entries(Schema.String, RequestDraftSchema),
@@ -286,10 +283,23 @@ export const PersistedSurfaceSchema = Schema.Struct({
 });
 type PersistedSurface = typeof PersistedSurfaceSchema.Type;
 
+/** Visit history grows independently of the few drafts being edited. */
+export const RunControlsSchema = Schema.Struct({
+  runs: entries(
+    RunIdSchema,
+    Schema.Struct({
+      expanded: Schema.optional(Schema.Boolean),
+      groups: entries(Schema.String, Schema.Boolean),
+      seen: Schema.optional(Schema.Number),
+    }),
+  ),
+});
+
 export function emptySurface(session: string): Surface {
   return loadSurface(
     session,
     Schema.decodeUnknownSync(PersistedSurfaceSchema)({}),
+    { runs: [] },
   );
 }
 
@@ -297,24 +307,28 @@ export function emptySurface(session: string): Surface {
 export function loadSurface(
   session: string,
   persisted: PersistedSurface,
+  controls: typeof RunControlsSchema.Type,
 ): Surface {
+  const runs = new Map<RunId, RunSurface>();
+  const drafts = new Map<RunId, FollowUpDraft>();
+  for (const [id, run] of controls.runs) {
+    runs.set(id, {
+      expanded: run.expanded,
+      disclosures: new Map(run.groups),
+      seen: run.seen,
+      rejected: undefined,
+    });
+  }
+  for (const [id, run] of persisted.runs) {
+    if (run.draft) drafts.set(id, { ...EMPTY_DRAFT, text: run.draft });
+  }
   return {
     session,
     requestError: null,
     shown: shownOf(persisted.selected),
     arriving: null,
-    runs: new Map(
-      persisted.runs.map(([id, run]) => [
-        id,
-        {
-          draft: { ...EMPTY_DRAFT, text: run.draft },
-          expanded: run.expanded,
-          disclosures: new Map(run.groups),
-          seen: run.seen,
-          rejected: undefined,
-        },
-      ]),
-    ),
+    runs,
+    drafts,
     polishing: new Set(),
     sending: new Set(),
     deleting: new Set(),
@@ -329,18 +343,14 @@ export function loadSurface(
 /** The persisted form of a surface: interaction state only, Maps as entries.
  *  A proposal's form is not restored: it persists as the New-task form. */
 export function persistSurface(surface: Surface): PersistedSurface {
+  const runs: Array<PersistedSurface['runs'][number]> = [];
+  for (const [id, draft] of surface.drafts) {
+    if (draft.text) runs.push([id, { draft: draft.text }]);
+  }
   return {
     selected: shownRun(surface),
     launch: surface.launch,
-    runs: [...surface.runs].map(([id, run]) => [
-      id,
-      {
-        draft: run.draft.text,
-        ...(run.expanded !== undefined && { expanded: run.expanded }),
-        groups: [...run.disclosures],
-        ...(run.seen !== undefined && { seen: run.seen }),
-      },
-    ]),
+    runs,
     requestDrafts: [...surface.requestDrafts],
     drawerOpen: surface.drawerOpen,
     workbench: surface.workbench,
@@ -361,6 +371,25 @@ function projectSelection(
     selected === null || HashMap.has(view.runs, selected)
       ? selected
       : (view.order.at(0) ?? null);
+}
+
+function retainedRuns<T extends RunSurface | FollowUpDraft>(
+  records: ReadonlyMap<RunId, T>,
+  view: SessionView,
+): ReadonlyMap<RunId, T> {
+  let retained: Map<RunId, T> | undefined;
+  for (const [id, record] of records) {
+    if (HashMap.has(view.runs, id)) continue;
+    if (
+      'created' in record &&
+      record.created !== undefined &&
+      view.cursor < record.created
+    )
+      continue;
+    retained ??= new Map(records);
+    retained.delete(id);
+  }
+  return retained ?? records;
 }
 
 /**
@@ -387,14 +416,8 @@ export function pruneSurface(
     // The view has passed the commit that held the run: it was deleted.
     surface = { ...current, arriving: null };
   }
-  // An id is never reused, so a run's entry can never become valid again
-  // once it leaves the view.
-  let retained: Map<RunId, RunSurface> | undefined;
-  for (const id of surface.runs.keys()) {
-    if (HashMap.has(view.runs, id)) continue;
-    retained ??= new Map(surface.runs);
-    retained.delete(id);
-  }
+  const runs = retainedRuns(surface.runs, view);
+  const drafts = retainedRuns(surface.drafts, view);
   const { shown } = surface;
   let next: Shown = shown;
   if (shown._tag === 'Proposal') {
@@ -411,8 +434,9 @@ export function pruneSurface(
     const selected = select(shownRun(surface));
     if (selected !== shownRun(surface)) next = shownOf(selected);
   }
-  if (next === shown && !retained) return surface;
-  return { ...surface, runs: retained ?? surface.runs, shown: next };
+  if (next === shown && runs === surface.runs && drafts === surface.drafts)
+    return surface;
+  return { ...surface, runs, drafts, shown: next };
 }
 
 /**
@@ -481,6 +505,7 @@ export type SurfaceAction =
       readonly kind: 'selectOnArrival';
       readonly runId: RunId;
       readonly cursor: CommitOrdinal;
+      readonly draft?: FollowUpDraft;
     }
   | { readonly kind: 'selectNew' }
   | { readonly kind: 'dismissRequestError' }
@@ -534,10 +559,13 @@ export function updateRun(
   runId: RunId,
   change: (run: RunSurface) => RunSurface,
 ): Surface {
-  return {
-    ...surface,
-    runs: new Map(surface.runs).set(runId, change(runSurface(surface, runId))),
+  const run = surface.runs.get(runId) ?? {
+    expanded: undefined,
+    disclosures: new Map(),
+    seen: undefined,
+    rejected: undefined,
   };
+  return { ...surface, runs: withEntry(surface.runs, runId, change(run)) };
 }
 
 /**
@@ -574,6 +602,12 @@ export function applySurfaceAction(
       return {
         ...surface,
         arriving: { runId: action.runId, cursor: action.cursor },
+        drafts: action.draft
+          ? withEntry(surface.drafts, action.runId, {
+              ...action.draft,
+              created: action.cursor,
+            })
+          : surface.drafts,
       };
     case 'selectNew':
       return {
@@ -597,11 +631,14 @@ export function applySurfaceAction(
       return { ...surface, drawerOpen: action.open };
     case 'search':
       return { ...surface, search: action.value };
-    case 'draft':
-      return updateRun(surface, action.runId, (run) => ({
-        ...run,
-        draft: { ...run.draft, ...action.patch },
-      }));
+    case 'draft': {
+      const draft = { ...runDraft(surface, action.runId), ...action.patch };
+      const empty = draft.text === '' && draft.images.length === 0;
+      return {
+        ...surface,
+        drafts: withEntry(surface.drafts, action.runId, empty ? null : draft),
+      };
+    }
     case 'launch':
       return { ...surface, launch: { ...surface.launch, ...action.patch } };
     case 'requestDraft':

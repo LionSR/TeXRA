@@ -8,6 +8,7 @@ import { Effect } from 'effect';
 
 import {
   type LaunchRefused,
+  type OutcomeOf,
   type RunHandle,
   type RunFailure,
   type Session,
@@ -73,17 +74,18 @@ export const resumeRun = (
   );
 
 /** A new task holding `runId`'s conversation up to `at` (its latest finished
- *  point when absent): the fork's id, or the rejection that says why not. */
+ *  point when absent), identified by its id and creation commit. */
 export const forkRun = (
   session: Session,
   runId: RunId,
   at?: number,
-): Effect.Effect<RunId, RequestRejection> =>
-  session.request({ kind: 'run.fork', runId, at }).pipe(
-    Effect.mapError((error): RequestRejection =>
-      isRequestRejection(error)
-        ? error
-        : new Unavailable({ runId, reason: 'The task could not be forked.' }),
-    ),
-    Effect.map((outcome) => outcome.runId),
-  );
+): Effect.Effect<OutcomeOf<'run.fork'>, RequestRejection> =>
+  session
+    .request({ kind: 'run.fork', runId, at })
+    .pipe(
+      Effect.mapError((error): RequestRejection =>
+        isRequestRejection(error)
+          ? error
+          : new Unavailable({ runId, reason: 'The task could not be forked.' }),
+      ),
+    );

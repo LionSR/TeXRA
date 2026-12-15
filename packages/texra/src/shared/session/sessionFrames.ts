@@ -82,6 +82,15 @@ const HostSurfaceActionSchema = Schema.Union([
     kind: Schema.Literal('selectOnArrival'),
     runId: RunIdSchema,
     cursor: CommitOrdinalSchema,
+    /** A fork and its unsent message arrive in one action. */
+    draft: Schema.optional(
+      Schema.Struct({
+        text: Schema.String,
+        images: Schema.Array(
+          Schema.Struct({ fileName: Schema.String, media: StoredMediaSchema }),
+        ),
+      }),
+    ),
   }),
   /** Show Sessions (`texra.showProgressView`): a surface on the New-task
    *  state opens `runId`, the newest session; one already showing a
@@ -90,18 +99,6 @@ const HostSurfaceActionSchema = Schema.Union([
   /** The run accelerator: the composer's Send for the surface's resolved
    *  selection, a follow-up to the selected stream or a launch. */
   Schema.Struct({ kind: Schema.Literal('submit') }),
-  /** A fork's composer holds the message "Fork from here" cut before,
-   *  with the media it attached as the composer's images. */
-  Schema.Struct({
-    kind: Schema.Literal('draft'),
-    runId: RunIdSchema,
-    patch: Schema.Struct({
-      text: Schema.String,
-      images: Schema.Array(
-        Schema.Struct({ fileName: Schema.String, media: StoredMediaSchema }),
-      ),
-    }),
-  }),
   /** A change to the launcher's form the host makes: the run Run again…
    *  opens it on. */
   Schema.Struct({ kind: Schema.Literal('launch'), patch: LaunchPatchSchema }),

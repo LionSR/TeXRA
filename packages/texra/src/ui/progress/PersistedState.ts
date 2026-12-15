@@ -48,79 +48,24 @@ export function createWebviewStorage(hostBridge: {
   };
 }
 
-/**
- * Renderer UI state persisted under one key of a `KeyValueStore`, validated by a
- * schema. Two renderers use it: the Progress-View surfaces over
- * `createWebviewStorage(hostBridge)`, and the desktop shell's collapsed-group
- * set over localStorage.
- *
- * The schema must decode `{}` into complete state (a decoding default on each
- * required field): the constructor resolves defaults by decoding `{}` and
- * throws otherwise. Never `catchDecoding`, which would swallow invalid stored
- * data before the loud warn-and-reset path can see it.
- *
- * @example
- * const ui = new PersistedState(
- *   createWebviewStorage(hostBridge),
- *   'toggleStates',
- *   Schema.Struct({
- *     expanded: decodingDefault(Schema.Array(Schema.String), []),
- *   }),
- * );
- * ui.setState({ expanded: [...ui.getState().expanded, id] });
- */
-export class PersistedState<T extends Record<string, unknown>> {
-  private state: T;
-
-  private readonly storage: KeyValueStore;
-  private readonly key: string;
-  private readonly schema: Schema.Codec<T, unknown>;
-  constructor(
-    storage: KeyValueStore,
-    key: string,
-    schema: Schema.Codec<T, unknown>,
-  ) {
-    this.storage = storage;
-    this.key = key;
-    this.schema = schema;
-    this.state = this.load();
-  }
-
-  private load(): T {
-    const stored = this.storage.get(this.key);
-    if (stored === undefined) {
-      return Schema.decodeUnknownSync(this.schema)({});
-    }
-    const result = Schema.decodeUnknownResult(this.schema)(stored);
-    if (Result.isSuccess(result)) {
-      return result.success;
-    }
-    // Reset invalid stored data to the schema defaults — a stale or malformed
-    // key must never block renderer startup — and persist the reset so the
-    // next load doesn't keep hitting this path. The schema itself must default
-    // every field: decoding `{}` throws at construction when it doesn't.
-    console.warn(
-      `[PersistedState] Invalid stored data for ${this.key}, resetting.`,
-      {
-        storedType: describeStored(stored),
-        issues: summarizeIssues(result.failure),
-      },
-    );
-    const defaults = Schema.decodeUnknownSync(this.schema)({});
-    this.storage.update(this.key, defaults);
-    return defaults;
-  }
-
-  /** Get current state (shallow copy) */
-  getState(): T {
-    return { ...this.state };
-  }
-
-  /** Replace entire state */
-  setState(state: T): void {
-    this.state = { ...state };
-    this.storage.update(this.key, this.state);
-  }
+/** Load a renderer's saved state once. The caller owns it from then on.
+ *  Each schema decodes an empty object to a complete initial value. */
+export function readState<T extends Record<string, unknown>>(
+  storage: KeyValueStore,
+  key: string,
+  schema: Schema.Codec<T, unknown>,
+): T {
+  const stored = storage.get(key);
+  if (stored === undefined) return Schema.decodeUnknownSync(schema)({});
+  const result = Schema.decodeUnknownResult(schema)(stored);
+  if (Result.isSuccess(result)) return result.success;
+  console.warn(`[PersistedState] Invalid stored data for ${key}, resetting.`, {
+    storedType: describeStored(stored),
+    issues: summarizeIssues(result.failure),
+  });
+  const defaults = Schema.decodeUnknownSync(schema)({});
+  storage.update(key, defaults);
+  return defaults;
 }
 
 /**
