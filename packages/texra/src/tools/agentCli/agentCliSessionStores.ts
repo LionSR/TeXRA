@@ -16,26 +16,6 @@ export type ClaimThread = (
   threadId: string,
 ) => Effect.Effect<Scope.Closeable | undefined>;
 
-/**
- * The codex, claude-code and antigravity plugins' session services (their plugins'
- * `sessionLayer`): each session's claims on the threads that agent CLI has
- * a turn running on, so the claims die with their session instead of
- * living as a process singleton.
- */
-export class CodexThreads extends Context.Service<CodexThreads, ClaimThread>()(
-  '@texra-ai/texra/tools/CodexThreads',
-) {}
-
-export class ClaudeAgentSessions extends Context.Service<
-  ClaudeAgentSessions,
-  ClaimThread
->()('@texra-ai/texra/tools/ClaudeAgentSessions') {}
-
-export class AntigravitySessions extends Context.Service<
-  AntigravitySessions,
-  ClaimThread
->()('@texra-ai/texra/tools/AntigravitySessions') {}
-
 const claimThread = Effect.gen(function* () {
   const hold = yield* PluginHold;
   const busy = new Set<string>();
@@ -58,14 +38,31 @@ const claimThread = Effect.gen(function* () {
     });
 });
 
-export const codexThreadsLayer = Layer.effect(CodexThreads, claimThread);
+/** One plugin's thread claims as a service of its own, and the `layer`
+ *  that serves it. */
+const threadClaims =
+  <Self>() =>
+  <const Id extends string>(id: Id) =>
+    class extends Context.Service<Self, ClaimThread>()(id) {
+      // `this` is this base class, not the subclass that extends it; the layer
+      // still serves the subclass because a service is keyed by its `id`.
+      static readonly layer = Layer.effect(this, claimThread);
+    };
 
-export const claudeAgentSessionsLayer = Layer.effect(
-  ClaudeAgentSessions,
-  claimThread,
-);
+/**
+ * The codex, claude-code and antigravity plugins' session services (their plugins'
+ * `sessionLayer`): each session's claims on the threads that agent CLI has
+ * a turn running on, so the claims die with their session instead of
+ * living as a process singleton.
+ */
+export class CodexThreads extends threadClaims<CodexThreads>()(
+  '@texra-ai/texra/tools/CodexThreads',
+) {}
 
-export const antigravitySessionsLayer = Layer.effect(
-  AntigravitySessions,
-  claimThread,
-);
+export class ClaudeAgentSessions extends threadClaims<ClaudeAgentSessions>()(
+  '@texra-ai/texra/tools/ClaudeAgentSessions',
+) {}
+
+export class AntigravitySessions extends threadClaims<AntigravitySessions>()(
+  '@texra-ai/texra/tools/AntigravitySessions',
+) {}

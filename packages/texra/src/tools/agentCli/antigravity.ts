@@ -448,7 +448,7 @@ function runTurn(
             ...cacheReadSplit(input, cached),
           }
         : null,
-      attributes: [{ name: 'session-id', value: sessionId }],
+      thread: sessionId,
       lines: [
         ...(stopReason === 'end_turn'
           ? []
@@ -552,8 +552,7 @@ export const AntigravityTool = defineTool({
       Boolean(input.session_id),
     ),
   command: {
-    text: (input: AntigravityInput) =>
-      `[${ANTIGRAVITY_AGENT_NAME}] ${input.prompt}`,
+    text: antigravity.commandText,
     cwd: 'unknown',
   },
   execute: antigravity.execute,

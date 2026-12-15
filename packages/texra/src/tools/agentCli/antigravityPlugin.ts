@@ -6,10 +6,7 @@ import { Effect } from 'effect';
 
 // Local imports
 import { definePlugin } from '@texra-ai/worldline/plugins';
-import {
-  AntigravitySessions,
-  antigravitySessionsLayer,
-} from './agentCliSessionStores';
+import { AntigravitySessions } from './agentCliSessionStores';
 import {
   antigravityAgent,
   AntigravityTool,
@@ -28,7 +25,7 @@ export const antigravity: TexraPlugin = texraPlugin({
     tools: [AntigravityTool],
     externalAgents: { [AntigravityTool.definition.name]: antigravityAgent },
     toggle: 'off',
-    sessionLayer: antigravitySessionsLayer,
+    sessionLayer: AntigravitySessions.layer,
     availability: {
       check: () =>
         Effect.map(findAntigravityBinary, (binary) => ({

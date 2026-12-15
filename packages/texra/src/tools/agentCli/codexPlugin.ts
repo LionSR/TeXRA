@@ -6,7 +6,7 @@ import { Effect, Layer } from 'effect';
 
 // Local imports
 import { definePlugin } from '@texra-ai/worldline/plugins';
-import { CodexThreads, codexThreadsLayer } from './agentCliSessionStores';
+import { CodexThreads } from './agentCliSessionStores';
 import {
   installCommandLines,
   preferredInstallCommand,
@@ -38,7 +38,7 @@ export const codex: TexraPlugin = texraPlugin({
     tools: [CodexTool],
     externalAgents: { [CodexTool.definition.name]: codexAgent },
     toggle: 'off',
-    sessionLayer: codexThreadsLayer,
+    sessionLayer: CodexThreads.layer,
     // The binary found and the levels each binary serves, kept while the
     // plugin is on.
     processLayer: Layer.merge(cliBinariesLayer, codexRouteEffortsLayer),

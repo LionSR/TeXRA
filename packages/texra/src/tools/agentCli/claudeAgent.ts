@@ -480,7 +480,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   return {
     response: responseParts.join('\n\n'),
     usage,
-    attributes: sessionId ? [{ name: 'session-id', value: sessionId }] : [],
+    thread: sessionId,
     ...(typeof totalCostUsd === 'number' &&
       totalCostUsd > 0 && {
         lines: [`<cost-usd>${totalCostUsd.toFixed(4)}</cost-usd>`],
@@ -665,7 +665,7 @@ export const ClaudeAgentTool = defineTool({
     'Set fork_session with session_id to branch from that session while leaving the original unchanged. It runs in the working directory of the calling agent and takes no directory argument, so parallel claude_code agents share that directory.',
   schema: ClaudeAgentInputSchema,
   command: {
-    text: (input: ClaudeAgentInput) => `[${CLAUDE_AGENT_NAME}] ${input.prompt}`,
+    text: claudeCode.commandText,
   },
   execute: claudeCode.execute,
 });
