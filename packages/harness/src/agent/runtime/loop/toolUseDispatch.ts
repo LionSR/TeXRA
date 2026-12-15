@@ -73,6 +73,7 @@ import { consumedRow } from '@shared/session/runFacts';
 import { type RunHistoryDraft, type RunState } from '@shared/session/runState';
 import {
   callResultOf,
+  pendingCallOf,
   deliveryEndsTurn,
   endsTurn,
   type ToolCallResult,
@@ -156,7 +157,7 @@ const scriptOf = (fact: Call['fact']): ScriptCallPayload | null =>
 /** The record of `callId` under the dispatch's response, or null. */
 const recordOf = (dispatch: Dispatch, state: RunState, callId: string) =>
   state.pendingResponse?.responseId === dispatch.responseId
-    ? (state.pendingResponse.records[callId] ?? null)
+    ? (pendingCallOf(state.pendingResponse, callId) ?? null)
     : null;
 
 /** The result of `callId` the rows committed, or null. */
@@ -166,11 +167,13 @@ const finishedCall = (dispatch: Dispatch, state: RunState, callId: string) =>
     : null;
 
 /** The calls the `script` call `scriptCallId` issued, as rows record them. */
-const issuedBy = (state: RunState, scriptCallId: string) =>
-  Object.values(state.pendingResponse?.records ?? {}).flatMap(
-    ({ script, status }) =>
-      script?.scriptCallId === scriptCallId ? [{ call: script, status }] : [],
-  );
+const issuedBy = (state: RunState, scriptCallId: string) => {
+  const calls = [];
+  for (const [, { script, status }] of state.pendingResponse?.records ?? [])
+    if (script?.payload.scriptCallId === scriptCallId)
+      calls.push({ call: script.payload, commit: script.commit, status });
+  return calls;
+};
 
 /** How long delivery waits on the provider to take the uploads, an
  *  optimisation for later rounds; the bytes are delivered either way. */
@@ -519,8 +522,11 @@ const endScriptCalls = Effect.fn('toolUse.endScriptCalls')(function* (
 ) {
   const { cell } = dispatch;
   const state = yield* cell.current;
-  for (const { call: fact, status } of issuedBy(state, script.callId)) {
-    if (status.kind === 'finished') continue;
+  // Close in commit order, independent of the order of the map's keys.
+  const unfinished = issuedBy(state, script.callId)
+    .filter(({ status }) => status.kind !== 'finished')
+    .toSorted((a, b) => a.commit - b.commit);
+  for (const { call: fact, status } of unfinished) {
     const call: Call = {
       dispatch,
       fact,

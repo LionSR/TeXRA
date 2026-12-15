@@ -356,7 +356,7 @@ export const toolUseLoopLayer = (
 
 /** The calls of a run state's pending response that have finished. */
 export const finishedCallIds = (state: RunState | null | undefined): string[] =>
-  Object.entries(state?.pendingResponse?.records ?? {}).flatMap(([id, call]) =>
+  [...(state?.pendingResponse?.records ?? [])].flatMap(([id, call]) =>
     call.status.kind === 'finished' ? [id] : [],
   );
 

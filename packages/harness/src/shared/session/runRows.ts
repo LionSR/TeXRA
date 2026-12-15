@@ -13,34 +13,12 @@ export type QueuedFollowUp = Pick<
 >;
 
 /**
- * A record keyed by an id the state carries: call ids come from outside,
- * so the key `__proto__` is reachable. On a plain object it would
- * hit the inherited setter instead of creating an own entry, and an entry
- * absent from `Object.keys` is a barrier no reader ever sees. Null-prototype,
- * therefore, for every id-keyed record in either reader: one rule, no
- * per-key reasoning about which ids a provider can choose.
- */
-export function byId<T>(
-  entries: Iterable<readonly [string, T]>,
-): Record<string, T> {
-  const record: Record<string, T> = {};
-  Reflect.setPrototypeOf(record, null);
-  for (const [key, value] of entries) record[key] = value;
-  return record;
-}
-
-/** A fresh null-prototype copy of an id-keyed record. */
-export const copyById = <T>(
-  record: Readonly<Record<string, T>>,
-): Record<string, T> => byId(Object.entries(record));
-
-/**
  * The containers copied while applying one batch of rows. A batch copies a
  * container the first time a row changes it and changes that copy in place
  * afterwards, so a batch costs one copy per container instead of one per
  * row, and nothing reachable from the state the batch started from is ever
  * written. Rebuilding a long run from nothing is one batch; without this,
- * copying its history, contents and call records once per row is quadratic.
+ * copying its history and contents once per row is quadratic.
  */
 export type BatchCopies = WeakSet<object>;
 

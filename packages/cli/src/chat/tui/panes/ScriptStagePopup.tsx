@@ -50,7 +50,7 @@ import { TALK_TO_AGENT } from '@ui/copy/nestedRuns';
 import type { IconName } from '@ui/wa/iconNames';
 
 // Local imports - TUI state
-import { type ScriptPopupView } from '../state/cliState';
+import { scriptStageIndex, type ScriptPopupView } from '../state/cliState';
 import { sessionView } from '../state/sessionView';
 import { useSignal } from '../state/useSignal';
 import { RowSegment } from './SubagentList';
@@ -126,15 +126,9 @@ export function ScriptStagePopup({
   const { columns } = useWindowSize();
   const session = useSignal(sessionView());
   const run = runViewOf(session, runId);
-  // The newest script unless the user moved to another. Select the stage
-  // before projecting its calls, sections, costs and child previews.
+  // Select the stage before projecting its calls, sections, costs and child previews.
   const stages = run?.transcript.stages ?? [];
-  const stageIndex = Math.max(
-    0,
-    view.stageId === undefined
-      ? stages.length - 1
-      : stages.findIndex((stage) => stage.id === view.stageId),
-  );
+  const stageIndex = scriptStageIndex(stages, view.stageId);
   const selected = stages[stageIndex];
   const { stage, items } = useMemo(() => {
     const [stage] =

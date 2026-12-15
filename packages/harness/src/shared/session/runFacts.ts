@@ -13,7 +13,6 @@ import type { Schema } from 'effect';
 import { type ApprovalGrants } from '@shared/approvalBypassKind';
 import {
   type ContextReplaceSchema,
-  type DispatchFacts,
   type FollowUpContent,
   type FollowUpDisposition,
   type FollowUpMessage,
@@ -23,13 +22,11 @@ import {
   type RunInput,
   type RunParent,
   type RunProvenance,
-  type ScriptCallPayload,
   type SessionRow,
   type SessionRowDraft,
   type ToolResultPayload,
 } from '@shared/schemas';
 
-import { byId } from './runRows';
 import type { RunHistoryDraft, RunInputDraft } from './runState';
 import type { PendingResponse } from './inFlight';
 
@@ -69,11 +66,6 @@ export const turnReasoning = (turn: TurnParts): string =>
     )
     .join('\n');
 
-/** The key of a call among a run's calls: its id within the response that
- *  issued it, as a provider reuses call ids across responses. */
-export const callKey = (responseId: string, callId: string): string =>
-  `${responseId}/${callId}`;
-
 /** What a run answers and produced, as its rows record it. */
 export type RunFacts = {
   /** The latest nonempty text from this turn's response rows. A new turn
@@ -104,17 +96,6 @@ export type RunFacts = {
    *  (cause `edit`) takes it off: highest range first, so none applied
    *  shifts the indices of one still waiting. */
   readonly contextEdits: readonly ContextReplace[];
-  /** Each call a response issued, and each call a script of it issued, by
-   *  {@link callKey}: its tool and card (none for a script's host
-   *  function), and the response that issued it (a script's call: its
-   *  script's) with that row's commit and seq. */
-  readonly calls: Readonly<
-    Record<
-      string,
-      Pick<DispatchFacts | ScriptCallPayload, 'toolName' | 'logId'> &
-        Pick<SessionRow, 'commit' | 'seq'> & { readonly responseId: string }
-    >
-  >;
 };
 
 /** A run's facts before any row. */
@@ -127,7 +108,6 @@ export const NO_FACTS: RunFacts = Object.freeze({
   handedDown: null,
   finalTool: null,
   contextEdits: Object.freeze([]),
-  calls: Object.freeze<RunFacts['calls']>(byId([])),
 });
 
 /** `input` with what a row recorded: each field it names replaces the

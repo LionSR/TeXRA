@@ -179,6 +179,13 @@ const PROJECT_ADDITIVE = [
     "commit" INTEGER PRIMARY KEY REFERENCES event("commit") ON DELETE CASCADE,
     usage    TEXT
   ) STRICT`,
+  `CREATE TABLE IF NOT EXISTS call_card (
+    aggregate INTEGER NOT NULL REFERENCES event_sequence(id) ON DELETE CASCADE,
+    card      TEXT NOT NULL,
+    stage     TEXT,
+    "commit"  INTEGER NOT NULL,
+    PRIMARY KEY (aggregate, card)
+  ) STRICT, WITHOUT ROWID`,
   `CREATE TABLE IF NOT EXISTS tool_effect (
     "commit"  INTEGER PRIMARY KEY REFERENCES event("commit") ON DELETE CASCADE,
     reuse_key TEXT,

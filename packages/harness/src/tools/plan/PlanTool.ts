@@ -25,7 +25,7 @@ import {
   type ApprovalBypassKind,
 } from '@shared/approvalBypassKind';
 import { Settings } from '@shared/config/settings';
-import { SessionViewAccess } from '@shared/session/runHistory';
+import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import {
   GOAL_PLAN_KIND,
   GoalBudgetUsdSchema,
@@ -112,31 +112,28 @@ const runPlanAsGoal = Effect.fn('PlanTool.runPlanAsGoal')(function* (
       'A goal runs from a conversation, forks it and reports to its later turns; this run is not one: work on the approved plan in this run instead.',
       'Plan approved: no goal outside a conversation',
     );
-  // A background launch commits its start before returning. Its parent
-  // card identifies the plan even when a provider reused a call id.
+  // A child's parent card identifies the plan even when a provider
+  // reused a call id or the conversation resumed while the child opened.
   const { runId } = call.run;
-  const { calls } = yield* call.state;
-  const plans = new Set<string>();
-  for (const { toolName, logId } of Object.values(calls))
-    if (toolName === PLAN && logId !== null) plans.add(logId);
+  const log = yield* SessionLog;
   const view = yield* (yield* SessionViewAccess).latest;
   // A goal that ended still holds the conversation while work it started
   // (a round's background agent) runs on.
-  const running = runViewOf(view, runId)?.childIds.find((id) => {
+  for (const id of runViewOf(view, runId)?.childIds ?? []) {
     const child = runViewOf(view, id);
-    const card = child?.launch?.card;
-    return (
-      child !== undefined &&
-      card != null &&
-      plans.has(card) &&
-      hasOpenWork(child)
-    );
-  });
-  if (running !== undefined)
-    return executed(
-      `The plan is approved, but a goal is already running (run ${running}): it was not started again. Work on the plan in this conversation, or stop that goal first and run the plan as a goal again.`,
-      'Plan approved: a goal is already running',
-    );
+    if (
+      child?.identity.kind !== 'script' ||
+      !hasOpenWork(child) ||
+      child.launch?.card == null
+    )
+      continue;
+    const start = (yield* log.facts(id))?.start;
+    if (start && (yield* log.launchingCall(start))?.toolName === PLAN)
+      return executed(
+        `The plan is approved, but a goal is already running (run ${id}): it was not started again. Work on the plan in this conversation, or stop that goal first and run the plan as a goal again.`,
+        'Plan approved: a goal is already running',
+      );
+  }
   const strategy = yield* Settings.get(call.env.roots, GOAL_STRATEGY_SETTING);
   const launched = yield* launchBackgroundScript(
     call,

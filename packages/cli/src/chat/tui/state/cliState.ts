@@ -374,6 +374,20 @@ export interface ScriptPopupView {
   readonly selectedId: string | undefined;
 }
 
+/** The popup and its transcript subscriptions follow the same stage.
+ *  Until the user chooses one, show the newest. */
+export function scriptStageIndex(
+  stages: RunView['transcript']['stages'],
+  id: ScriptPopupView['stageId'],
+): number {
+  return Math.max(
+    0,
+    id === undefined
+      ? stages.length - 1
+      : stages.findIndex((stage) => stage.id === id),
+  );
+}
+
 const INITIAL_SCRIPT_POPUP_VIEW: ScriptPopupView = {
   stageId: undefined,
   selectedId: undefined,

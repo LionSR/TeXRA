@@ -27,7 +27,7 @@ import {
   type RunToolCall,
   type ScriptScope,
 } from '@agent/runtime/RunCall';
-import { getRunRecords } from '@agent/storage/runOwnership';
+import { readAgentConfig } from '@agent/storage/runOwnership';
 import { childModel, childResult } from '@agent/runtime/delegation/AgentTool';
 import {
   ChildResultSchema,
@@ -78,22 +78,42 @@ type SelfInput = typeof SelfInputSchema.Type;
 export const conversationOf = Effect.fn('conversationOf')(function* ({
   run,
 }: Pick<RunToolCall, 'run'>) {
-  if (!runsScript(run.config)) return { id: run.runId, launchedBy: null };
+  if (!runsScript(run.config)) return { id: run.runId, scriptStart: null };
   if (backgroundScriptOf(run.config) === null) return null;
-  const edge = (yield* (yield* SessionLog).facts(run.runId))?.start?.parent;
-  if (edge == null)
+  const start = (yield* (yield* SessionLog).facts(run.runId))?.start;
+  if (!start?.parent)
     return yield* new ToolError(
       `The script ${run.runId} has no record of the conversation it launched from.`,
     );
-  return { id: edge.id, launchedBy: edge.call ?? null };
+  return { id: start.parent.id, scriptStart: start.parent.call ? start : null };
 });
 
-// A script can issue many forks at once. All copy the same conversation
-// at the same point, even when the parent has advanced in the meantime.
-type Fork = ReturnType<typeof forkSeed>;
-const ConversationFork = Context.Service<
-  Deferred.Deferred<Effect.Success<Fork>, Effect.Error<Fork>>
->('@texra-ai/worldline/agent/ConversationFork');
+// Background scripts omit their parent's input files and instructions.
+// Recover them once per script. Read the history only if a child forks.
+const selfSetup = Effect.fn('self.setup')(function* (call: RunToolCall) {
+  const { run } = call;
+  const source = yield* conversationOf(call);
+  let config = run.config;
+  if (source === null) return { config, fork: null };
+  if (source.id !== run.runId) {
+    const parent = yield* (yield* SessionLog).facts(source.id);
+    const original = yield* readAgentConfig(parent);
+    if (!parent?.start || original === null || source.scriptStart === null)
+      return yield* new ToolError(
+        `self() needs the conversation the script ${run.runId} launched from, and the call that launched it.`,
+      );
+    config = original;
+  }
+  const fork = yield* Effect.cached(
+    forkSeed(source.id, source.scriptStart, config),
+  );
+  return { config, fork };
+});
+
+type Setup = ReturnType<typeof selfSetup>;
+const ConversationSetup = Context.Service<
+  Deferred.Deferred<Effect.Success<Setup>, Effect.Error<Setup>>
+>('@texra-ai/worldline/agent/ConversationSetup');
 
 const runSelf = Effect.fn('self.call')(function* (
   call: RunToolCall,
@@ -101,18 +121,13 @@ const runSelf = Effect.fn('self.call')(function* (
   script: ScriptScope,
 ) {
   const { run } = call;
-  const source = yield* conversationOf(call);
-  if (input.fork && source === null)
+  const { config, fork } = yield* script.shared(
+    ConversationSetup,
+    selfSetup(call),
+  );
+  if (input.fork && fork === null)
     return yield* new ToolError(
       "A program's script has no conversation to fork: call self() with `fork: false`.",
-    );
-  const background = source !== null && source.id !== run.runId;
-  const config = background
-    ? yield* getRunRecords(source.id).readConfig()
-    : run.config;
-  if (config === null || (background && source.launchedBy === null))
-    return yield* new ToolError(
-      `self() needs the conversation the script ${run.runId} launched from, and the call that launched it.`,
     );
   const name = config.label;
   const outputSchema = yield* childOutputSchema(input.schema);
@@ -129,15 +144,8 @@ const runSelf = Effect.fn('self.call')(function* (
   const { script: _script, ...launch } = config;
   const launched = yield* Effect.result(
     Effect.gen(function* () {
-      // Share the script's history before starting the child's timer. One
-      // child's timeout must not interrupt preparation for its siblings.
-      const forked =
-        input.fork && source !== null
-          ? yield* script.shared(
-              ConversationFork,
-              forkSeed(source.id, source.launchedBy?.card),
-            )
-          : null;
+      // Prepare shared history outside the individual child's timeout.
+      const forked = input.fork && fork !== null ? yield* fork : null;
       const task = selfTask(input.prompt, forked !== null);
       // The child's first message is its task or its seed, never its
       // parent's launch, so it renders none of the skills that launch

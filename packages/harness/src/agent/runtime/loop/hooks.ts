@@ -9,7 +9,6 @@
  * so after a restart a point whose effect had not committed runs its hooks
  * again.
  */
-import { callKey } from '@shared/session/runFacts';
 import { ancestorIds } from '@agent/runtime/runRelation';
 import * as path from 'node:path';
 
@@ -37,6 +36,11 @@ import type { SessionServices } from '../rootLaunch';
 import type { AgentRunShape } from '../run/AgentRun';
 import type { InputPart } from '@texra-ai/llm';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
+
+/** The key of a call among a run's calls: its id within the response that
+ *  issued it, as a provider reuses call ids across responses. */
+const callKey = (responseId: string, callId: string): string =>
+  `${responseId}/${callId}`;
 
 /** One installed plugin's command hook, as a step took it. */
 interface StepHook {

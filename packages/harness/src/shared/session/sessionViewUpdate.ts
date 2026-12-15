@@ -429,7 +429,11 @@ function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
     launch:
       event.parent === null
         ? null
-        : { id: event.parent.id, card: event.parent.call?.card ?? null },
+        : {
+            id: event.parent.id,
+            card: event.parent.call?.card ?? null,
+            stageId: event.stageId,
+          },
     forkedFrom:
       event.provenance === null
         ? null

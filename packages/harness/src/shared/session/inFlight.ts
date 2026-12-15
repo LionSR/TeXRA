@@ -12,13 +12,13 @@ import type {
   CommitOrdinal,
   DispatchFacts,
   InvocationRef,
-  ScriptCallPayload,
   ToolResultPayload,
 } from '@shared/schemas';
-import { Result } from 'effect';
+import { HashMap, Option, Result } from 'effect';
 
 import type { ModelOrigin, RemoteOperation } from '@texra-ai/llm';
 import type { HistoryMessage } from './historyTurns';
+import type { RowOf } from './runRowsShape';
 import type { RowRejection, RunState } from './runState';
 
 /** A row out of the order the run history writes. */
@@ -67,7 +67,7 @@ export type CallStatus =
  *  the response (`script` null) or one of its `script` calls' guests, whose
  *  `script.call` row it carries. */
 export type PendingCall = {
-  readonly script: ScriptCallPayload | null;
+  readonly script: RowOf<'script.call'> | null;
   readonly status: CallStatus;
 };
 
@@ -80,15 +80,24 @@ export type PendingResponse = {
    *  the delivering append carries one per call. */
   readonly calls: readonly DispatchFacts[];
   /** Every call by id, the response's and its scripts' alike. */
-  readonly records: Readonly<Record<string, PendingCall>>;
+  readonly records: HashMap.HashMap<string, PendingCall>;
 };
+
+/** A provider may supply any string as a call id. */
+export const pendingCallOf = (
+  pending: PendingResponse | null,
+  callId: string,
+): PendingCall | undefined =>
+  pending === null
+    ? undefined
+    : Option.getOrUndefined(HashMap.get(pending.records, callId));
 
 /** The result of `callId` the rows committed, or null. */
 export const callResultOf = (
   pending: PendingResponse,
   callId: string,
 ): Extract<CallStatus, { kind: 'finished' }> | null => {
-  const status = pending.records[callId]?.status;
+  const status = pendingCallOf(pending, callId)?.status;
   return status?.kind === 'finished' ? status : null;
 };
 

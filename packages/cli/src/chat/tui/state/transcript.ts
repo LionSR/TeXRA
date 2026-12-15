@@ -25,6 +25,8 @@ import {
   CLI_LOCAL_RUN_ID,
   focusRun,
   foregroundReader,
+  scriptPopupView,
+  scriptStageIndex,
   selectedRunId,
   rootRunId,
   chatField,
@@ -33,9 +35,12 @@ import {
 import { currentView, listing } from './sessionView';
 import type { RunView, RunId } from '@texra-ai/worldline/schemas';
 
+// Moving the highlight between calls keeps the same child subscriptions.
+const chosenStageId = computed(() => scriptPopupView.get().stageId);
+
 /**
  * Keep the root for scrollback and local notices, the focused stream,
- * and any open reader. A script reader also shows its calls' last lines.
+ * and any open reader. Only the displayed script needs its calls' previews.
  * A pending decision can leave a local notice in the asking run.
  */
 export const paintedRunIds = computed((): readonly RunId[] => {
@@ -51,9 +56,12 @@ export const paintedRunIds = computed((): readonly RunId[] => {
     ids.add(selected);
   if (reader) ids.add(reader.runId);
   if (reader?.kind === 'script') {
-    for (const id of runViewOf(view, reader.runId)?.childIds ?? []) {
-      if (runViewOf(view, id)?.launch?.card != null) ids.add(id);
-    }
+    const parent = runViewOf(view, reader.runId);
+    const stages = parent?.transcript.stages ?? [];
+    const stage = stages[scriptStageIndex(stages, chosenStageId.get())];
+    if (parent && stage)
+      for (const id of parent.childIds)
+        if (runViewOf(view, id)?.launch?.stageId === stage.id) ids.add(id);
   }
   return [...ids];
 });

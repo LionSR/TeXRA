@@ -188,6 +188,12 @@ export type SessionOpenError =
 export interface RunReads {
   /** Set when this open moved a damaged store aside. */
   readonly movedAside: SessionStoreMovedAside | null;
+  /** The tool on a child's launching card and the response that issued
+   *  it. A script call belongs to the response that issued the script. */
+  readonly launchingCall: (start: RowOf<'run.start'>) => Read<{
+    readonly toolName: string;
+    readonly seq: number;
+  } | null>;
   /** Rows that issue or update model and tool calls across all runs,
    *  in commit order, after `from` and through `through`. */
   readonly calls: (

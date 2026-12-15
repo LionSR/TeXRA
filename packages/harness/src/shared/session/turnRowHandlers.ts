@@ -14,19 +14,16 @@
  * `RunCell.append` commits every row these handlers read, and
  * `applyRunRows` alone applies them.
  */
-import { Result } from 'effect';
+import { HashMap, Result } from 'effect';
 
 import { assistantMessageFromResult } from '@texra-ai/llm';
-import {
-  type DispatchFacts,
-  responseCalls,
-  type ScriptCallPayload,
-} from '@shared/schemas';
+import { responseCalls } from '@shared/schemas';
 import { formatResultCount } from '@utils/text/stringUtils';
-import { byId, copyById, ownCopy, type BatchCopies } from './runRows';
-import { callKey, resultFacts, turnText, withInput } from './runFacts';
+import { ownCopy, type BatchCopies } from './runRows';
+import { resultFacts, turnText, withInput } from './runFacts';
 import {
   callResultOf,
+  pendingCallOf,
   deliveryEndsTurn,
   outOfOrder,
   type PendingCall,
@@ -48,7 +45,7 @@ function pendingResponseOf(
   const opened = {
     responseId: p.responseId,
     calls,
-    records: byId(
+    records: HashMap.fromIterable(
       calls.map((call): [string, PendingCall] => [
         call.callId,
         { script: null, status: { kind: 'issued' } },
@@ -89,31 +86,13 @@ const appended = (
 
 /** `state` with `call` as `pending`'s record of `callId`. */
 const withCall = (
-  copies: BatchCopies,
   state: RunState,
   pending: PendingResponse,
   callId: string,
   call: PendingCall,
 ): RunState => {
-  const records = ownCopy(copies, pending.records, copyById);
-  records[callId] = call;
+  const records = HashMap.set(pending.records, callId, call);
   return { ...state, pendingResponse: { ...pending, records } };
-};
-
-/** `state` with the calls `at.responseId` issued (`RunFacts.calls`). */
-const withIssued = (
-  copies: BatchCopies,
-  state: RunState,
-  issued: readonly Pick<
-    DispatchFacts | ScriptCallPayload,
-    'callId' | 'toolName' | 'logId'
-  >[],
-  at: Omit<RunState['calls'][string], 'toolName' | 'logId'>,
-): RunState => {
-  const calls = ownCopy(copies, state.calls, copyById);
-  for (const { callId, toolName, logId } of issued)
-    calls[callKey(at.responseId, callId)] = { ...at, toolName, logId };
-  return { ...state, calls };
 };
 
 /** Why the delivery's tool group does not answer every call of `pending`,
@@ -265,34 +244,28 @@ export const TURN_ROW_HANDLERS: {
     // A new turn's input opens nothing.
     requires: ({ payload: p }) =>
       p.kind === 'append' && p.sourceResponse === null ? 'any' : 'opened',
-    apply: (state, { payload: p, commit, seq }, copies) => {
-      const next = applyMessage(p.kind, state, p, copies);
-      if (p.kind !== 'response') return next;
-      const at = { responseId: p.responseId, commit, seq };
-      return Result.map(next, (s) =>
-        withIssued(copies, s, responseCalls(p), at),
-      );
-    },
+    apply: (state, { payload }, copies) =>
+      applyMessage(payload.kind, state, payload, copies),
   },
   'script.call': {
     requires: 'opened',
-    apply: (state, row, copies) => {
+    apply: (state, row) => {
       const p = row.payload;
       const pending = state.pendingResponse;
-      if (!pending?.calls.some((call) => call.callId === p.scriptCallId))
+      if (
+        pending === null ||
+        pendingCallOf(pending, p.scriptCallId)?.script !== null
+      )
         return outOfOrder(
           `${p.callId} names no pending call ${p.scriptCallId}`,
         );
-      if (Object.hasOwn(pending.records, p.callId))
+      if (HashMap.has(pending.records, p.callId))
         return outOfOrder(`${p.callId} is already recorded`);
-      const called = withCall(copies, state, pending, p.callId, {
-        script: p,
-        status: { kind: 'issued' },
-      });
-      // Issued where its script was (a handed-down one, by no response).
-      const script = state.calls[callKey(pending.responseId, p.scriptCallId)];
       return Result.succeed(
-        script === undefined ? called : withIssued(copies, called, [p], script),
+        withCall(state, pending, p.callId, {
+          script: row,
+          status: { kind: 'issued' },
+        }),
       );
     },
   },
@@ -300,23 +273,23 @@ export const TURN_ROW_HANDLERS: {
     // The call's body begins: from here it may have run. Once: a resume
     // never starts a started call again.
     requires: 'opened',
-    apply: (state, row, copies) => {
+    apply: (state, row) => {
       const p = row.payload;
       const pending = state.pendingResponse;
-      const call = pending?.records[p.callId];
+      const call = pendingCallOf(pending, p.callId);
       const issuer = p.origin.kind === 'script' ? p.origin.scriptCallId : null;
       if (
         pending === null ||
         call === undefined ||
         (p.origin.kind === 'response' &&
           pending.responseId !== p.origin.responseId) ||
-        (call.script?.scriptCallId ?? null) !== issuer
+        (call.script?.payload.scriptCallId ?? null) !== issuer
       )
         return outOfOrder(`intent names ${p.callId}, no call of its origin`);
       if (call.status.kind !== 'issued')
         return outOfOrder(`${p.callId} already ${call.status.kind}`);
       return Result.succeed(
-        withCall(copies, state, pending, p.callId, {
+        withCall(state, pending, p.callId, {
           ...call,
           status: { kind: 'started' },
         }),
@@ -325,12 +298,12 @@ export const TURN_ROW_HANDLERS: {
   },
   'tool.result': {
     requires: 'opened',
-    apply: (state, row, copies) => {
+    apply: (state, row) => {
       const p = row.payload;
       const pending = state.pendingResponse;
       const call =
         pending?.responseId === p.responseId
-          ? pending.records[p.callId]
+          ? pendingCallOf(pending, p.callId)
           : undefined;
       if (pending === null || call === undefined)
         return Result.fail({
@@ -344,7 +317,7 @@ export const TURN_ROW_HANDLERS: {
           detail: `${p.callId} already has a result`,
         });
       return Result.succeed({
-        ...withCall(copies, state, pending, p.callId, {
+        ...withCall(state, pending, p.callId, {
           ...call,
           status: {
             kind: 'finished',

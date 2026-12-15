@@ -294,11 +294,6 @@ export function isScriptCall(row: ReadonlyDeep<TranscriptRow>): row is Extract<
   return row.kind === 'tool' && row.stageId !== undefined;
 }
 
-/** The script calls a launch can name, in issue order. */
-function scriptCards(rows: TranscriptView['rows']) {
-  return new Map(rows.filter(isScriptCall).map((row) => [row.id, row]));
-}
-
 /**
  * The runs `run` launched that are not a script's calls: what its dispatch
  * card lists (a direct `subagent` call that detached, a background script's
@@ -309,10 +304,9 @@ export function dispatchedChildren<Run extends RunView>(
   run: Run,
   view: { readonly runs: HashMap.HashMap<RunId, Run> },
 ): Run[] {
-  if (run.childIds.length === 0) return [];
-  const cards = scriptCards(run.transcript.rows);
+  if (!run.childIds.length) return [];
   return childRuns(view, run).filter(
-    (child) => child.launch?.card == null || !cards.has(child.launch.card),
+    (child) => child.launch?.stageId === undefined,
   );
 }
 
@@ -330,7 +324,9 @@ export function scriptStages(
 ): ScriptStageView[] {
   const { stages } = run.transcript;
   if (stages.length === 0) return [];
-  const cards = scriptCards(run.transcript.rows);
+  const cards = new Map(
+    run.transcript.rows.filter(isScriptCall).map((row) => [row.id, row]),
+  );
   if (!cards.size) return [];
   const byStage = Map.groupBy(cards.values(), (row) => row.stageId);
   // A retry launches another child. The card shows the last matching
