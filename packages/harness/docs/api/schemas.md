@@ -941,7 +941,7 @@ Default budget shown when a plan proposes no amount of its own. Only
 the user's global settings can change this default.
 
 ```ts
-const GOAL_MAX_COST_SETTING: { readonly configTarget: "global"; readonly description: "Maximum spend (USD) across rounds before an autonomous goal pauses. Set to 0 for no cap."; readonly key: "goal.maxCostUsd"; readonly schema: withDecodingDefault<Finite, never>; readonly slot: "config"; readonly title: "Goal spend cap (USD)"; }
+const GOAL_MAX_COST_SETTING: { readonly configTarget: "global"; readonly description: "Budget for a goal that specifies no amount. Set to 0 for no default limit. Spending is checked between rounds."; readonly key: "goal.maxCostUsd"; readonly schema: withDecodingDefault<Finite, never>; readonly slot: "config"; readonly title: "Default goal budget (USD)"; }
 ```
 
 ## GOAL_STRATEGY_SETTING

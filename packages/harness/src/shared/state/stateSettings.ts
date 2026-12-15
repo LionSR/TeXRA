@@ -152,9 +152,9 @@ export const GOAL_MAX_COST_SETTING = {
   slot: 'config',
   schema: decodingDefault(GoalBudgetUsdSchema, 5),
   configTarget: 'global',
-  title: 'Goal spend cap (USD)',
+  title: 'Default goal budget (USD)',
   description:
-    'Maximum spend (USD) across rounds before an autonomous goal pauses. Set to 0 for no cap.',
+    'Budget for a goal that specifies no amount. Set to 0 for no default limit. Spending is checked between rounds.',
 } as const satisfies SettingRow<number>;
 
 /**
