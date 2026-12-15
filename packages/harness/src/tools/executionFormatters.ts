@@ -57,7 +57,7 @@ export function formatRunStatus(run: RunView): string {
 export function describeRunNotice(run: RunView): string | null {
   if (isInterrupted(run))
     return 'the process running it stopped before it finished; resume it to continue';
-  return run.statusNotice?.message ?? null;
+  return run.statusNotice;
 }
 
 /** One /executions line. `marks` is what the line says about the run

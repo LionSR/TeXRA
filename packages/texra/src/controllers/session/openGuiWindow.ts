@@ -77,7 +77,6 @@ import {
   Rejected,
   Unavailable,
 } from '@texra-ai/worldline/schemas';
-import type { ApiKeyProviderId } from '@texra-ai/llm';
 import type { HostDraftRequests } from './hostDraftRequests';
 import {
   setFirstRunDone,
@@ -140,13 +139,10 @@ export interface GuiWindowHost {
   readonly openFiles: OpenFilesDialog;
   /** Settings at a target, or where it was last left without one. */
   openSettings(target: SettingsTarget | undefined): HostVerb<void>;
-  /** Ask for a provider API key, `provider`'s when a retry names one: a
-   *  prompt on one host, the Models tab on the other. The caller re-reads
-   *  the secret store after this returns. It reads only the key store, so
-   *  a notice's button, which runs outside a request, can run it too. */
-  setApiKey(
-    provider?: ApiKeyProviderId,
-  ): Effect.Effect<void, HostCommandFailure, Secrets>;
+  /** Ask for a provider API key: a prompt on one host, the Models tab on
+   *  the other. It reads only the key store, so a notice's button, which
+   *  runs outside a request, can run it too. */
+  readonly setApiKey: Effect.Effect<void, HostCommandFailure, Secrets>;
   /** Open a web address in the browser. A failed open reaches the surface
    *  as a rejection naming the address. */
   readonly openExternal: ExternalOpener['openExternal'];
@@ -283,7 +279,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   // reads is handed over here.
   const notices = windowNotices({
     ask: host.ask,
-    setApiKey: host.setApiKey().pipe(Effect.provideService(Secrets, secrets)),
+    setApiKey: host.setApiKey.pipe(Effect.provideService(Secrets, secrets)),
     // The button was pressed, so a guide that does not open is said in
     // the window.
     openGuide: (page) =>
@@ -616,7 +612,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
               yield* host.onboarding.signInChatGpt;
               return done;
             case 'setApiKey':
-              yield* host.setApiKey();
+              yield* host.setApiKey;
               return done;
             case 'skip':
               yield* setOnboardingDeclined(roots.globalState, true);

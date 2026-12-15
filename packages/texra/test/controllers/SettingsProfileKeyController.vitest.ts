@@ -30,4 +30,26 @@ describe('provider key actions', () => {
       assert.match(String(failure.cause), /looks like a placeholder/);
     }),
   );
+
+  // Regression pin: only the terminal's `/key` said what a coding plan's key
+  // changes; `/config`, the VS Code command and the settings page did not.
+  it.effect("names a coding plan's switch where the host shows it", () =>
+    Effect.gen(function* () {
+      const { dialogs } = createFakeUIHosts();
+      yield* commitProviderKey(
+        dialogs,
+        makeFakeSettingsStores().stores,
+        'kimiCode',
+        'sk-kimi-code-test-key',
+        'the switches page',
+      ).pipe(
+        Effect.provide(Secrets.layer(new FakeSecrets(), HARNESS_APP.client)),
+      );
+
+      assert.match(
+        dialogs.notices.at(-1)?.message ?? '',
+        /^Tip: the Kimi Code models use your subscription automatically\. '.+' in the switches page: /,
+      );
+    }),
+  );
 });

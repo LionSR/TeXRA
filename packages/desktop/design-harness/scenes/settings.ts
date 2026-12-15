@@ -3,7 +3,9 @@
 // holds the approval policy the Tools page used to. The Git page shows the
 // identity fields under their toggle, and the two Models pages one provider
 // with an endpoint and a switch and one group of models under the helper
-// model's row.
+// model's row. The Subscriptions page shows one account in use with its
+// usage and one that needs a sign-in; the LaTeX page shows a missing tool
+// with its install command and the recommended editor settings.
 import { html, type TemplateResult } from 'lit';
 
 import '@ui/settings/SettingsApp';
@@ -13,6 +15,10 @@ import type {
   PluginRow,
 } from '@texra/shared/settingsView/settingsViewMessages';
 import type { ProviderKeyStatus } from '@texra/shared/settingsView/profileViewMessages';
+import {
+  DEFAULT_LATEX_SETTINGS_STATUS,
+  type SettingsHostState,
+} from '@texra/shared/settingsView/settingsViewMessages';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 
 const ROWS: PluginRow[] = [
@@ -139,6 +145,44 @@ const MODELS: ModelSelectionPage = {
   helperModel: 'model-small',
 };
 
+const SUBSCRIPTION_AUTH: SettingsHostState['subscriptionAuth'] = {
+  chatgpt: {
+    accounts: [
+      { key: 'a', email: 'ada@example.com', signedIn: true },
+      { key: 'b', email: 'grace@example.com', signedIn: false },
+    ],
+    active: { key: 'a', email: 'ada@example.com', signedIn: true },
+    preferSubscription: true,
+  },
+  grok: { accounts: [], preferSubscription: true },
+};
+
+const SUBSCRIPTION_USAGE: SettingsHostState['subscriptionUsage'] = [
+  {
+    plan: 'chatgpt-subscription',
+    account: 'a',
+    at: 9_900_000,
+    windows: [
+      { name: '5h', percentUsed: 42, resetAt: 20_000_000, windowMinutes: 300 },
+      { name: 'weekly', percentUsed: 93, resetAt: 400_000_000 },
+    ],
+  },
+];
+
+const LATEX: SettingsHostState['latex'] = {
+  ...DEFAULT_LATEX_SETTINGS_STATUS,
+  platform: 'darwin',
+  platformManagerInstalled: true,
+  installed: { ...DEFAULT_LATEX_SETTINGS_STATUS.installed, compiler: true },
+  editor: {
+    latexWorkshopInstalled: true,
+    recommended: {
+      outDir: true,
+      autoRevealExclude: false,
+    },
+  },
+};
+
 /** The settings view on one page, its data posted as the host would. */
 function settingsAt(tab: SettingsTarget): TemplateResult {
   queueMicrotask(() => {
@@ -150,6 +194,9 @@ function settingsAt(tab: SettingsTarget): TemplateResult {
           plugins: { rows: ROWS, mcpWarnings: [] },
           profile: PROFILE,
           models: MODELS,
+          subscriptionAuth: SUBSCRIPTION_AUTH,
+          subscriptionUsage: SUBSCRIPTION_USAGE,
+          latex: LATEX,
         },
       },
       '*',
@@ -167,6 +214,9 @@ export const settingsScenes: Record<string, () => TemplateResult> = {
   'settings-plugins': () => settingsAt('plugins'),
   'settings-approval': () => settingsAt('general/approval'),
   'settings-git': () => settingsAt('general/git'),
+  'settings-subscriptions': () => settingsAt('models/subscriptions'),
+  'settings-latex': () => settingsAt('latex/dependencies'),
+  'settings-latex-editor': () => settingsAt('latex/vscode'),
   'settings-keys': () => settingsAt('models/keys'),
   'settings-models': () => settingsAt('models/models'),
 };

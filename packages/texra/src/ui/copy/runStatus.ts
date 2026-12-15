@@ -40,11 +40,7 @@ interface StatusWord {
   readonly tone: RunTone;
 }
 
-/**
- * The word and tone of each status key (`runStatusKey`).
- * `packages/cli/scripts/validate-run.mjs` pins the completed and stopped
- * words against the real headless run.
- */
+/** The word and tone of each status key (`runStatusKey`). */
 const RUN_STATUS: Readonly<Record<RunStatusKey, StatusWord>> = Object.freeze({
   starting: Object.freeze({ word: 'Initializing', tone: 'running' }),
   resuming: Object.freeze({ word: 'Resuming', tone: 'running' }),
@@ -231,13 +227,13 @@ export function stageStatus(
 
 /**
  * The banner a run reads as, in every host: its banner, tooltip and copied
- * diagnostics. Null when it has nothing to say. Rows this build cannot read
- * outrank an interrupted run, which outranks a result its end lost.
+ * diagnostics. Null when it has nothing to say. An interrupted run
+ * outranks a result its end lost.
  */
 export function runNoticeText(
   run: Pick<RunView, 'statusNotice' | 'holder' | 'outcome' | 'position'>,
 ): string | null {
   if (isInterrupted(run))
     return 'The process running this task stopped before it finished. Resume it to continue.';
-  return run.statusNotice?.message ?? null;
+  return run.statusNotice;
 }

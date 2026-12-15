@@ -60,7 +60,7 @@ load its native loader.
 
   A quirk outside the request (the DashScope, Gemini and Kimi reasoning rules in `routeControls`, `packages/llm/src/models/reasoningChoice.ts`) is not enforced.
 
-- A subscription plan is a `PLAN_ROUTES` row in `packages/llm/src/errors.ts`. Once it is added, the compiler stops at each place that decides something per plan: when it serves a model and what config it runs with (`PLAN_DECISIONS`, `routeConfig`, `packages/llm/src/models/modelRoute.ts`), how its limit reply reads (`PLAN_LIMITS`, `packages/llm/src/api/verdict.ts`), how its quota is learned (`PLAN_QUOTA_SOURCES`, `packages/llm/src/providers/planUsage.ts`: an endpoint asked with its key, its replies' headers, or nothing, and an endpoint plan's request), its Responses request (`packages/llm/src/api/responsesConfiguration.ts`), its switch (`on` in `packages/harness/src/model/modelSettings.ts`), and the app's plan name and usage badge (`packages/texra/src/ui/copy/modelAccess.ts`); the stored route lists (`DeclinableUsageRouteSchema`, `packages/harness/src/shared/schemas/usage.ts`) are its keys. A `session` plan also needs its account (`SubscriptionAccounts`, `packages/llm/src/oauth/subscriptionAccounts.ts`), its credential (`subscriptionCredential`, `modelAccess/credentials.ts`) and its sign-in id (`SUBSCRIPTION_ROUTES`, `packages/harness/src/shared/model/subscriptionAuth.ts`, checked total over the session plans), which the settings sections and the CLI read. A `key` plan also needs its coding-plan catalog row (`packages/texra/src/shared/model/codingPlans.ts`, keyed by route) and, for a usage meter, its id in the stored usage enum (`packages/texra/src/shared/model/subscriptionUsage.ts`). Not enforced: the model eligibility the plan reads from llm-zoo, the setup probe and the hosts' sign-in commands (ChatGPT only). The step that puts a plan in one row: `.agents/docs/proposed/architecture/2026-11-19-a-subscription-plan-is-one-row.md`.
+- A subscription plan is a `PLAN_ROUTES` row in `packages/llm/src/errors.ts`. Once it is added, the compiler stops at each place that decides something per plan: when it serves a model and what config it runs with (`PLAN_DECISIONS`, `routeConfig`, `packages/llm/src/models/modelRoute.ts`), how its limit reply reads (`PLAN_LIMITS`, `packages/llm/src/api/verdict.ts`), how its quota is learned (`PLAN_QUOTA_SOURCES`, `packages/llm/src/providers/planUsage.ts`: an endpoint asked with its key, its replies' headers, or nothing, and an endpoint plan's request), its Responses request (`packages/llm/src/api/responsesConfiguration.ts`), its switch (`on` in `packages/harness/src/model/modelSettings.ts`), and the app's plan name and usage badge (`packages/texra/src/ui/copy/modelAccess.ts`); the stored route lists (`PlanRouteSchema` and `BillingRouteSchema`, beside the table) are its keys. A `session` plan also needs its account (`SubscriptionAccounts`, `packages/llm/src/oauth/subscriptionAccounts.ts`), its credential (`subscriptionCredential`, `modelAccess/credentials.ts`) and its sign-in id (`SUBSCRIPTION_ROUTES`, `packages/harness/src/shared/model/subscriptionAuth.ts`, checked total over the session plans), which the settings sections and the CLI read. A `key` plan also needs its coding-plan catalog row (`packages/texra/src/shared/model/codingPlans.ts`, keyed by route) and, for a usage meter, its id in the stored usage enum (`packages/texra/src/shared/model/subscriptionUsage.ts`). Not enforced: the model eligibility the plan reads from llm-zoo, the setup probe and the hosts' sign-in commands (ChatGPT only). The step that puts a plan in one row: `.agents/docs/proposed/architecture/2026-11-19-a-subscription-plan-is-one-row.md`.
 
 ## Run loop architecture
 
@@ -82,14 +82,14 @@ A run is one Effect program in `packages/harness/src/agent/runtime/loop/`, with 
 The plugins a run sees are the app's listed plugins (`processLayer`'s
 `plugins`, validated once by `toolTable`) and the native plugins the
 process loaded (`harness.mjs`, `tools/nativePlugins.ts`). Native plugins
-load once per process, as opencode's do, at the first read of the table (a
-step's or a launch's; `toolCatalogLayer`, `tools/liveTools.ts`), from the
-installed plugins enabled and trusted then: each entry is imported from a
-copy of its plugin made at that load (`copyPlugin`,
-`common/plugins/pluginDigest.ts`) in the process's own directory under
-`<global storage>/plugins/.native`, so what runs is the files that were
-trusted whatever is written to the folder afterwards (the directory goes
-with the process; one a killed process left is removed by the next load).
+load once per process from the installed plugins enabled and trusted when
+a launch or step first reads the table (`toolCatalogLayer`, `tools/liveTools.ts`).
+The process owns the load even if every reader stops. It imports each
+entry from its own copy of the plugin under `<global storage>/plugins/.native`
+(`copyPlugin`, `common/plugins/pluginDigest.ts`), so later edits leave
+the loaded code alone. Shutdown stops the loader and releases the layers
+before deleting the copies. The next load removes copies that a killed
+process left behind.
 Its process layer comes up and is held for the life of the process, and the
 ones that came up are judged against the table once (`withNatives`). One
 whose import, value, `provides` check, layer or place in the table fails is

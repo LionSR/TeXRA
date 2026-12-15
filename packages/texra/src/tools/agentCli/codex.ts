@@ -23,7 +23,6 @@ import { Effect, Schema, Stream } from 'effect';
 // Local imports
 import {
   asToolError,
-  ChildRuns,
   defineTool,
   optionalInput,
   ToolContext,
@@ -43,7 +42,6 @@ import {
   type McpToolOutput,
   type TokenUsageStats,
   type ToolCallStatus,
-  type ToolCard,
   type ToolUseLog,
 } from '@texra-ai/worldline/schemas';
 import { buildMcpToolName } from '@texra-ai/worldline/transcript';
@@ -54,6 +52,7 @@ import { AgentCliEffortSchema } from './agentCliModel';
 import { CODEX_DEFAULT_MODEL, CODEX_MODELS, codexRun } from './codexConfig';
 import { CodexThreads } from './agentCliSessionStores';
 import {
+  agentCliCallCard,
   agentCliTool,
   buildAgentWorkspaceOptions,
   StreamedToolCards,
@@ -111,28 +110,6 @@ const CODEX_AGENT_NAME = 'codex';
 const CODEX_FILE_CHANGE_TOOL = 'codex_patch';
 const CODEX_THREAD_TOOL = 'codex_thread';
 const CODEX_TURN_TOOL = 'codex_turn';
-
-/**
- * The card of a `codex` call: its prompt, and a badge when it continues an
- * existing thread.
- */
-function codexCallCard(input: {
-  readonly prompt: string;
-  readonly thread_id?: string | null;
-}): ToolCard {
-  const badges = input.thread_id ? ['follow-up'] : [];
-  return {
-    title: CODEX_AGENT_NAME,
-    sections: [
-      ...(input.prompt
-        ? [{ kind: 'text' as const, label: 'Prompt:', text: input.prompt }]
-        : []),
-      ...(badges.length > 0
-        ? [{ kind: 'badges' as const, label: 'Mode:', badges }]
-        : []),
-    ],
-  };
-}
 
 type CodexFileChange = FileChangeItem['changes'][number];
 type CodexCommandToolLogOptions = Pick<
@@ -567,12 +544,10 @@ const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
  *  thread the turn runs on. */
 const prepareLaunch = Effect.fn('codex.prepareLaunch')(function* (
   input: CodexInput,
+  autoApproved: boolean,
 ) {
   // The workspace when a person approved the launch; everything when the
   // run's work is auto-approved.
-  const autoApproved = yield* (yield* ChildRuns).autoApproved.pipe(
-    Effect.mapError(asToolError),
-  );
   const sandboxMode: SandboxMode = autoApproved
     ? 'danger-full-access'
     : 'workspace-write';
@@ -598,7 +573,8 @@ export const CodexTool = defineTool({
     'Pass thread_id on a later call to continue that thread with a follow-up instruction, one turn per call. ' +
     'New threads share your working directory. Resumed threads keep their stored workspace unless your run specifies a working directory.',
   schema: CodexInputSchema,
-  card: codexCallCard,
+  card: (input) =>
+    agentCliCallCard(CODEX_AGENT_NAME, input.prompt, Boolean(input.thread_id)),
   command: {
     text: (input: CodexInput) => `[${CODEX_AGENT_NAME}] ${input.prompt}`,
     // A resumed thread keeps its stored workspace: name none, not the wrong one.

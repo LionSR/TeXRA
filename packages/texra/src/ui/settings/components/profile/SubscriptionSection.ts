@@ -24,7 +24,7 @@ import WaSwitch from '@awesome.me/webawesome/dist/components/switch/switch.js';
 import type { SubscriptionAuthStatus } from '@texra/shared/model/subscriptionAuthStatus';
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
-import { postToHost } from '@ui/settings/messageDispatcher';
+import { openExternalUrl, postToHost } from '@ui/settings/messageDispatcher';
 import { ACCOUNT_LIST, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { TexraSignalElement } from '@ui/litBase';
@@ -183,11 +183,7 @@ export class SubscriptionSection extends TexraSignalElement {
                     icon: ACTION_ICON.openExternal,
                     text: ACCOUNT_LIST.usagePage(copy.label),
                     kind: 'link',
-                    onClick: () =>
-                      postToHost({
-                        command: SETTINGS_VIEW_COMMANDS.OPEN_EXTERNAL_URL,
-                        url: usagePage,
-                      }),
+                    onClick: () => openExternalUrl(usagePage),
                   })}
                 </div>`
               : nothing

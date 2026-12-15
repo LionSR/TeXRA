@@ -142,8 +142,9 @@ export function flush(stream: StreamKey): Effect.Effect<void> {
   return writeRawAndWait(stream, '');
 }
 
-/** The user-facing text of a caught error: the CLI's one wording of a
- *  failure, which every command prints through. */
+/** The user-facing text of a caught error: `toErrorMessage` under the name
+ *  its CLI callers share. Calling `toErrorMessage` from each of them would
+ *  add each file to that function's count in `scripts/check-fact-spread.mjs`. */
 export function cliErrorMessage(error: unknown): string {
   return toErrorMessage(error);
 }

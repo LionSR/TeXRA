@@ -39,7 +39,6 @@ import type { ChatScrollback } from './panes/staticTranscriptRing';
 import { useMountScope } from './state/useMountScope';
 import { StatusBar } from './panes/StatusBar';
 import { currentApproval, promoteApprovalsForRun } from './state/approvalQueue';
-import type { HostCommand } from '@texra/shared/session/hostRequest';
 import {
   ActiveDraftScope,
   createActiveDraftRegistry,
@@ -108,9 +107,6 @@ interface AppProps {
    *  ^Z→SIGTSTP translation, so the parsed key must be routed explicitly. */
   readonly onSuspend: () => void;
   readonly history: InputHistory;
-  /** Performs the host command an approval decision names instead of a
-   *  `request.decide`: the chat's attached host. */
-  readonly performHost: (command: HostCommand) => void;
 }
 
 export function App(props: AppProps): React.JSX.Element {
@@ -297,14 +293,7 @@ export function App(props: AppProps): React.JSX.Element {
             payload={pending.payload}
             grant={pending.grant}
             onDecide={(decision) =>
-              pending.decide(
-                {
-                  requests,
-                  chat,
-                  performHost: props.performHost,
-                },
-                decision,
-              )
+              pending.decide({ requests, chat }, decision)
             }
           />
         ) : null,

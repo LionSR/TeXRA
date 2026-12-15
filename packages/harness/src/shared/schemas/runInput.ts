@@ -32,14 +32,11 @@ export const MODEL_PROVIDERS = Object.freeze([
 
 /**
  * Who serves a run's conversation: the model's own provider, whose plugin
- * names the protocol, or the internal validation model. A run keeps its
+ * names the protocol. A run keeps its
  * backend: a resume or a model switch rebinds it, whatever the subscription
  * preferences say now.
  */
-export const ModelBackendSchema = Schema.Literals([
-  'validation',
-  ...MODEL_PROVIDERS,
-]);
+export const ModelBackendSchema = Schema.Literals(MODEL_PROVIDERS);
 /** Who serves a run's conversation ({@link ModelBackendSchema}). */
 export type ModelBackend = typeof ModelBackendSchema.Type;
 

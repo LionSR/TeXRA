@@ -19,12 +19,10 @@ import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { postToHost } from '@ui/settings/messageDispatcher';
 import { ACCOUNT_LIST } from '@ui/copy/accountAuth';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
-import { statusGlyph } from '@ui/copy/runStatus';
 import { TexraElement } from '@ui/litBase';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { renderActionMenu } from '@ui/wa/actionMenu';
-import { renderStatusBadge, statusMarkStyles } from '@ui/wa/statusIcons';
-import { waIcon } from '@ui/wa/webAwesomeIcons';
+import { renderStatusBadge } from '@ui/wa/statusIcons';
 
 // Side-effect imports - register WA and settings components
 import '@awesome.me/webawesome/dist/components/avatar/avatar.js';
@@ -36,7 +34,6 @@ type Account = SubscriptionAuthStatus['accounts'][number];
 export class SubscriptionAccountRow extends TexraElement {
   static override styles = [
     TexraElement.styles,
-    statusMarkStyles,
     css`
       :host {
         display: contents;
@@ -106,9 +103,7 @@ export class SubscriptionAccountRow extends TexraElement {
     const name = subscriptionAccountLabel(this.provider, account);
     const commands = SETTINGS_VIEW_COMMANDS;
     const signInNeeded = renderStatusBadge({
-      icon: waIcon(statusGlyph({ tone: 'warning' }), {
-        className: 'status-mark tone-warning',
-      }),
+      tone: 'warning',
       label: ACCOUNT_LIST.signInNeeded,
     });
     return html`<div class="settings-row account-row">

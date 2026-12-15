@@ -20,7 +20,6 @@ import {
   RunActionSchema,
   RunEndSchema,
   RunIdentitySchema,
-  RunNoticeSchema,
   RUN_OUTCOME,
   RunOutcomeSchema,
   RunPositionSchema,
@@ -100,8 +99,10 @@ const RunViewSchema = Schema.Struct({
   holder: Schema.Literals(['here', 'none']),
   /** What `run.end` stored as the run's output; `run.activate` clears it. */
   output: Schema.NullOr(RunEndSchema.fields.output),
-  /** What the run's banner says (`RunNoticeSchema`); null: nothing. */
-  statusNotice: Schema.NullOr(RunNoticeSchema),
+  /** What the run's banner says: its end lost its result, in that
+   *  error's words. Null: nothing. An interrupted run is read from its
+   *  `holder` and `outcome`, not from a notice. */
+  statusNotice: Schema.NullOr(Schema.String),
   /** Immutable: the commit ordinal of this run's `run.start`; the
    *  ordering key. */
   createdAt: CommitOrdinalSchema,

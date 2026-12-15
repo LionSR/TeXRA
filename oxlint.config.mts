@@ -247,13 +247,6 @@ const HARNESS_CONSUMERS = [
   'packages/trace-viewer',
 ];
 
-/**
- * The validators' stand-ins for a session's own internals, which no public
- * entry serves: the editor-less window opens the global store without a
- * process runtime.
- */
-const VALIDATOR_HARNESSES = ['packages/cli/scripts/service-host-harness.ts'];
-
 /** The runtime entries outside the hosts: the files that may run an Effect. */
 const RUNTIME_ENTRIES = [
   'packages/harness/src/platform/processRuntime.ts',
@@ -297,11 +290,7 @@ const IMPORT_ZONES: Zone<ImportBan>[] = [
       ...(regex ? [{ regex, message }] : []),
     ],
   })),
-  {
-    bans: HARNESS_INTERNALS,
-    in: HARNESS_CONSUMERS,
-    except: VALIDATOR_HARNESSES,
-  },
+  { bans: HARNESS_INTERNALS, in: HARNESS_CONSUMERS },
   { bans: BROWSER_BUNDLE, in: BROWSER_BUNDLES },
   { bans: VSCODE_OR_ELECTRON, in: ['packages/cli/src'] },
   { bans: REPO_MODULES, in: ['packages/llm/src'] },

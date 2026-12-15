@@ -217,13 +217,12 @@ async function verifyInstallers() {
 
   async function verifyPlatformArtifacts(platform) {
     const requirement = platformRequirements[platform];
-    const matchedArtifacts = new Map();
-    for (const extension of requirement.extensions) {
-      matchedArtifacts.set(
+    const matchedArtifacts = new Map(
+      requirement.extensions.map((extension) => [
         extension,
         files.filter((filePath) => filePath.endsWith(extension)),
-      );
-    }
+      ]),
+    );
 
     await verifyIcon(requirement);
 

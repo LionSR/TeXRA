@@ -46,8 +46,7 @@
     "copy:docs": "node scripts/copy-docs.mjs",
     "smoke:react-compiler": "node scripts/smoke-react-compiler.mjs",
     "build": "npm run prepare:trace-viewer-assets && npm run bundle && npm run copy:resources && npm run copy:docs",
-    "prepack": "npm run build",
-    "validate:run": "node scripts/validate-run.mjs"
+    "prepack": "npm run build"
   },
   "devDependencies": {
     "@babel/core": "^8.1.5",

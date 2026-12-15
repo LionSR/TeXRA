@@ -25,9 +25,11 @@ import {
   getProviderDisplayName,
   getProviderKeyUrl,
 } from '@texra/model/providerPresentation';
+import { CODING_PLAN_BY_API_PROVIDER } from '@texra/shared/model/codingPlans';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 import type { SettingsHostState } from '@texra/shared/settingsView/settingsViewMessages';
 import { PROVIDER_KEY_COPY } from '@ui/copy/credentials';
+import { planFallbackName } from '@ui/copy/modelAccess';
 
 /**
  * Every provider that takes a key, under the name of the platform its region
@@ -109,11 +111,14 @@ type KeyAction = Effect.Effect<
 >;
 
 /** Ask for `provider`'s key and store it; a dismissed prompt stores nothing.
- *  `stores` are the setting slots the provider's display name is read from. */
+ *  `stores` are the setting slots the provider's display name is read from;
+ *  `where` is the host's place for a coding plan's switch, for a host that
+ *  is not already showing it. */
 export const setProviderKey = (
   dialogs: Dialogs,
   stores: SettingsStores,
   provider: string,
+  where?: string,
 ): KeyAction =>
   named(
     stores,
@@ -128,22 +133,24 @@ export const setProviderKey = (
         placeholder: PROVIDER_KEY_COPY.placeholder,
       });
       if (apiKey == null) return;
-      yield* storeProviderKey(dialogs, stores, provider, apiKey);
+      yield* storeProviderKey(dialogs, stores, provider, apiKey, where);
     }),
   );
 
-/** Store a key the calling surface already holds. */
+/** Store a key the calling surface already holds; `where` as for
+ *  {@link setProviderKey}. */
 export const commitProviderKey = (
   dialogs: Dialogs,
   stores: SettingsStores,
   provider: string,
   apiKey: string,
+  where?: string,
 ): KeyAction =>
   named(
     stores,
     provider,
     'set',
-    storeProviderKey(dialogs, stores, provider, apiKey),
+    storeProviderKey(dialogs, stores, provider, apiKey, where),
   );
 
 /** Remove `provider`'s key once the user confirms. */
@@ -191,13 +198,34 @@ class CredentialRejected extends Schema.TaggedError<CredentialRejected>()(
   { message: Schema.String },
 ) {}
 
-/** Validate, trim and store a provider's key, the same way for every host. */
+/**
+ * What a saved key changes for a coding plan's provider: how its models are
+ * routed now, and the switch that changes that. The switch is named by its
+ * setting row, and what it routes is the row's description, so no model is
+ * named here by hand.
+ */
+function codingPlanKeyTip(
+  provider: string,
+  where: string | undefined,
+): string | undefined {
+  const codingPlan = CODING_PLAN_BY_API_PROVIDER.get(provider);
+  if (!codingPlan) return undefined;
+  const { title, description } = codingPlan.preference;
+  const opener = codingPlan.exclusiveCredential
+    ? `the ${codingPlan.displayName} models use your subscription automatically`
+    : `${planFallbackName(codingPlan.usageRoute)} is the default`;
+  return `Tip: ${opener}. '${title}'${where === undefined ? '' : ` in ${where}`}: ${description}`;
+}
+
+/** Validate, trim and store a provider's key, the same way for every host,
+ *  and say what the key changes for a coding plan. */
 const storeProviderKey = Effect.fn('providerKeyActions.storeProviderKey')(
   function* (
     dialogs: Dialogs,
     stores: SettingsStores,
     provider: string,
     apiKey: string,
+    where: string | undefined,
   ) {
     const displayName = yield* getProviderDisplayName(stores, provider);
     const subject = `${displayName} API key`;
@@ -210,6 +238,8 @@ const storeProviderKey = Effect.fn('providerKeyActions.storeProviderKey')(
       });
     yield* (yield* Secrets).set(yield* secretNameFor(provider), normalized);
     yield* dialogs.notify('info', `${displayName} API key has been set`);
+    const tip = codingPlanKeyTip(provider, where);
+    if (tip !== undefined) yield* dialogs.notify('info', tip);
   },
 );
 

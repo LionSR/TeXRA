@@ -68,6 +68,10 @@ Landed in the PR that adds this note, one commit each:
    `nativeAgentRun` (`packages/texra/src/controllers/session/hostRunActions.ts`)
    in its own words and by `openResume`
    (`packages/harness/src/agent/runtime/resumeRun.ts`).
+   Landed 2026-12-15: the app's refusal is `readRelaunchSetup`
+   (`packages/texra/src/controllers/session/runActionPolicy.ts`), which the
+   windows, `texra resume` and its fork read; the harness's refusal stays
+   at the session boundary.
 5. **A program's run is `task` in the `executions` listing and `agent` in
    the history query's `runs.kind`**
    (`packages/harness/src/agent/runtime/historyQuery/views.ts`). Changing
