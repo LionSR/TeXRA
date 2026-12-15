@@ -13,15 +13,17 @@ const REMOTE_CALLBACK_HINT =
   'Over SSH or in a container, forward the callback port to open it from your local browser.';
 
 /**
- * Progress sink shared by every sign-in. `copyable` marks the instructions
- * (the URL, the device code) apart from status lines, so a sink that shows
- * only its latest message still keeps the instructions on screen.
+ * Progress sink shared by every sign-in. `copy` marks the instructions (the
+ * URL, the device code) apart from status lines, so a sink that shows only
+ * its latest message still keeps the instructions on screen, and is the link
+ * its copy key puts on the clipboard: the sink never reads it back out of
+ * the message.
  * `persistent` marks guidance (a hint, a failed launch) that must outlive the
  * next status line without being styled as text to copy.
  */
 export type CliSignInProgress = (
   message: string,
-  options?: { readonly copyable?: boolean; readonly persistent?: boolean },
+  options?: { readonly copy?: string; readonly persistent?: boolean },
 ) => void;
 
 /**
@@ -44,7 +46,7 @@ export function presentCliSignInUrl(options: {
 }): Effect.Effect<void, HostFailed, ChildProcessSpawner> {
   const { writeProgress, displayName, sessionName, url, openBrowser } = options;
   return Effect.gen(function* () {
-    writeProgress(`${displayName} sign-in URL:\n${url}`, { copyable: true });
+    writeProgress(`${displayName} sign-in URL:\n${url}`, { copy: url });
     if (!openBrowser) {
       writeProgress(REMOTE_CALLBACK_HINT, { persistent: true });
       return;

@@ -120,8 +120,14 @@ export function bindSelection<T>(
           formProgress.set({
             ...current,
             message,
-            ...(options?.copyable
-              ? { copyable: { text: message, archived: false } }
+            ...(options?.copy !== undefined
+              ? {
+                  copyable: {
+                    text: message,
+                    link: options.copy,
+                    archived: false,
+                  },
+                }
               : {}),
           });
         },

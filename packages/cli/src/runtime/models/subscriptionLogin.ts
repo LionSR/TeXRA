@@ -106,16 +106,14 @@ export const signInCliSubscription = Effect.fn(
   const present: SubscriptionSignInPresenter = {
     presentDeviceCode: (prompt) =>
       Effect.sync(() => {
+        const verificationUrl = verificationTarget(prompt);
         const steps = SIGN_IN_PROMPT.deviceCodeSteps(
           label,
-          {
-            ...prompt,
-            verificationUrl: verificationTarget(prompt),
-          },
+          { ...prompt, verificationUrl },
           false,
         );
         writeProgress(`${steps}\nWaiting for approval... (Ctrl-C cancels)`, {
-          copyable: true,
+          copy: verificationUrl,
         });
       }),
     // A device request reaches the browser flow only for a provider without
