@@ -108,8 +108,13 @@ export const resumeRun = (
       const facts = yield* runs.inSession(
         Effect.option(SessionLog.use((log) => log.facts(runId))),
       );
-      const identity = Option.getOrNull(facts)?.start?.identity;
-      const agent = identity?.kind === 'agent' ? identity.tool : undefined;
+      // A process child has the same identity and takes no messages: it
+      // is never resumed.
+      const start = Option.getOrNull(facts)?.start;
+      const agent =
+        start?.identity.kind === 'agent' && start.takesFollowUps
+          ? start.identity.tool
+          : undefined;
       const opening = openResume(runId);
       const opened =
         agent === undefined

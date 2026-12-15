@@ -520,15 +520,15 @@ const antigravity = agentCliTool({
   idField: 'session_id',
   store: AntigravitySessions,
   resumeId: (input: AntigravityInput) => input.session_id ?? undefined,
-  // A task's model is the launch's reference: `google/<the CLI's id>`, or
-  // `google/antigravity` for the model the CLI is set to.
+  // A task's model is the CLI's own id, with or without the launch
+  // reference's `google/`; `google/antigravity` is the model the CLI is
+  // set to. Any other name reaches the CLI, which refuses one it lacks.
   input: ({ prompt, model, thread }) => ({
     prompt,
     model:
-      model.startsWith('google/') &&
-      model !== `google/${ANTIGRAVITY_AGENT_NAME}`
-        ? model.slice('google/'.length)
-        : null,
+      model === `google/${ANTIGRAVITY_AGENT_NAME}`
+        ? null
+        : model.replace(/^google\//, ''),
     session_id: thread,
   }),
   prepare: prepareLaunch,

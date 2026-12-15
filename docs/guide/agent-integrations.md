@@ -129,7 +129,7 @@ texra run chat --agent antigravity --instruction "List the open TODOs in this pr
 `--agent` takes `claude_code`, `codex` or `antigravity`; its plugin must be
 on. The agent works with its own prompt and its own tools, not TeXRA's, and
 bills your sign-in in that CLI. `--model` picks one of the agent's models
-(for Antigravity, `google/<the CLI's model id>`); without it the agent's
+(for Antigravity, the CLI's own model id); without it the agent's
 default runs. A message sent to such a task later continues the agent's own
 session.
 
