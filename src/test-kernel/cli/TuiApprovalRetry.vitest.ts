@@ -24,7 +24,6 @@ import { bindSessionView } from '@cli/chat/tui/state/sessionView';
 import { startChat, rootRunId } from '@cli/chat/tui/state/cliState';
 import { createTuiHostInteractions } from '@cli/chat/tui/state/subscribeApprovals';
 import { untilSignal } from '@test/cli/fixtures/untilSignal';
-import type { HostCommand } from '@texra/shared/session/hostRequest';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { createTuiCliContext } from '@test/cli/fixtures/cliContext';
 import { spyOnStreamWrite } from '@test/cli/fixtures/streamWriteSpy';
@@ -42,7 +41,7 @@ import {
 } from '@test/support/testKernel';
 import {
   APPROVE_SESSION_ACTION,
-  type SurfaceDecision,
+  type RunDecision,
 } from '@texra/shared/session/surfaceDecision';
 
 /** The file's session as the harness holds it: its requests, interactions,
@@ -134,18 +133,13 @@ function openRequest(runId: RunId, payload: RequestPayload) {
   });
 }
 
-/** Answer the request the modal is showing, with the attached host's
- *  `performHost`. */
-const decideCurrent = (
-  performHost: (command: HostCommand) => void,
-  decision: SurfaceDecision,
-) =>
+/** Answer the request the modal is showing. */
+const decideCurrent = (decision: RunDecision) =>
   Effect.gen(function* () {
     currentApproval.get()?.decide(
       {
         requests: yield* TestSession,
         chat: scopeRunner(yield* SessionGraph.runtime, yield* Effect.scope),
-        performHost,
       },
       decision,
     );
@@ -192,7 +186,7 @@ layer(
 )('TUI request decisions', (it) => {
   it.effect('sets the run bash bypass at the approval decision site', () =>
     Effect.gen(function* () {
-      const { performHost } = yield* tui;
+      yield* tui;
       const runId = runIdFor('bash-bypass');
       const pending = yield* Effect.forkChild(
         openRequest(runId, {
@@ -202,7 +196,7 @@ layer(
       );
 
       yield* untilApproval('bash', { runId });
-      yield* decideCurrent(performHost, { action: APPROVE_SESSION_ACTION });
+      yield* decideCurrent({ action: APPROVE_SESSION_ACTION });
       expect(yield* Fiber.join(pending)).toMatchObject({ action: 'approve' });
       // The grant the approval offered is the run's own from now on.
       expect(yield* storedOf(runId, 'approval.policy')).toMatchObject([

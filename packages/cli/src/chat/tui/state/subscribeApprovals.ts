@@ -11,8 +11,6 @@
 import { Effect } from 'effect';
 
 import type { PresentationEventHandlers } from '@texra-ai/worldline/host';
-import { withLogChannel } from '@texra-ai/worldline/plugins';
-import type { HostCommand } from '@texra/shared/session/hostRequest';
 import { followToolEditPreviews } from '@texra/controllers/approval/ToolEditApprovalController';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
 import {
@@ -45,17 +43,15 @@ interface TuiApprovalStores {
   /** Where its decisions land and its pending requests are read: the
    *  chat's session, here or in the service. */
   readonly requests: Pick<Session, 'request'> & {
-    readonly view: Pick<Session['view'], 'changes' | 'current'>;
+    readonly view: Pick<Session['view'], 'changes'>;
   };
   /** The chat's runner: this attachment's work runs in a scope under the
    *  chat's, which ends with `dispose` or with the chat. */
   readonly chat: ScopeRunner;
 }
 
-/** The TUI's presentation host, and the host commands it performs for the
- *  chat's decisions while it is attached. */
+/** The TUI's presentation host. */
 interface TuiHostInteractions extends HostInteractions {
-  readonly performHost: (command: HostCommand) => void;
   /** Close what the host runs for its attachment: the pending-request
    *  follower. */
   readonly dispose: () => void;
@@ -83,16 +79,6 @@ export function createTuiHostInteractions(
    *  attachment that is gone answers for nobody, so `dispose` closes it. */
   const attached = stores.chat.child();
 
-  const performHost = (command: HostCommand): void => {
-    // Every capability belongs to a windowed host's surfaces; no TUI
-    // action names one, so reaching here is a defect.
-    attached.fork(
-      Effect.logWarning(
-        `The TUI does not perform the ${command.kind} host capability.`,
-      ).pipe(withLogChannel('cli.tui')),
-    );
-  };
-
   /**
    * Stage each listed tool edit's card with its preview until the view
    * drops it. The session decided everything its policy decides before the
@@ -108,7 +94,6 @@ export function createTuiHostInteractions(
     ),
   );
   return {
-    performHost,
     // Rendered here, synchronously: there is no program for the session
     // to fork.
     emit: (event, payload) => {
