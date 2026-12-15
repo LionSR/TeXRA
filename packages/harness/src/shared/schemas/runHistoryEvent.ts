@@ -14,7 +14,7 @@
  * assigned, `RunCell.append` needs no intra-batch reference resolution, and this
  * module needs no import from `sessionEvent.ts` (which imports it).
  */
-import { Schema } from 'effect';
+import { Array as Arr, Schema, Struct } from 'effect';
 
 import { Sha256Schema } from './identifiers';
 import { RunInputSchema } from './runInput';
@@ -25,7 +25,6 @@ import {
   StoredOriginSchema,
   StoredTurnSchema,
 } from './storedTurn';
-import { ToolCardSchema } from './toolCard';
 import {
   FinishedAttachmentSchema,
   FinishedToolResultSchema,
@@ -61,7 +60,6 @@ const CallIdSchema = Schema.NonEmptyString;
 const PositionAtSchema = Schema.Literals([
   'turn.ready',
   'turn.begin',
-  'turn.end',
   'waiting',
 ]);
 export type PositionAt = typeof PositionAtSchema.Type;
@@ -69,9 +67,10 @@ export type PositionAt = typeof PositionAtSchema.Type;
 /** Where the loop stands (`at`, not "step": a step is one model call) and
  *  the turn it stands in, at each point no other row marks: the run state
  *  reads it as `RunState.at` (inside a turn, the `response` and the
- *  delivering `append` move it on), and the view as `RunView.position`. How a
- *  `turn.end`'s turn ended is not here: a turn's outcome is a loop fact, and
- *  the run's own end is its `run.end` row. */
+ *  delivering `append` move it on), and the view as `RunView.position`. A
+ *  turn ends at the `waiting` its boundary writes; how it ended is not here:
+ *  a turn's outcome is a loop fact, and the run's own end is its `run.end`
+ *  row. */
 export const RunPositionPayloadSchema = Schema.Struct({
   at: PositionAtSchema,
   turn: NonNegativeIntSchema,
@@ -79,22 +78,25 @@ export const RunPositionPayloadSchema = Schema.Struct({
 
 /* ---------------------------------------------------------- model.message */
 
-/** Per-call dispatch facts, stamped at append time so the run state and the
- *  resume rule stay data-only and need no tool registry. One entry per
- *  local-call part of the response, in content order. */
-const DispatchFactsSchema = Schema.Struct({
-  callId: CallIdSchema,
-  toolName: Schema.NonEmptyString,
+/** What a response row stamps for each of its local calls at append time,
+ *  so the run state and the resume rule stay data-only and need no tool
+ *  registry. One entry per local-call part of the response, in content
+ *  order; the call's id and tool are that part's ({@link responseCalls}). */
+const CallDispatchSchema = Schema.Struct({
   lane: Schema.Literals(['parallel', 'barrier', 'own']),
-  /** The tool's replay declaration when the call was committed: a resume
-   *  re-runs an unfinished call unasked only when this and the tool's
-   *  current declaration both say `safe`. */
-  replay: Schema.Literals(['safe', 'unsafe']),
-  /** The call's card id, minted with the response: the card opens under it
-   *  when the call's body starts, and its result closes that card, a
-   *  resumed call's too. */
+  /** The call's card id, minted with the response: the response opens the
+   *  card under it, and the call's result closes it. */
   logId: Schema.NonEmptyString,
 });
+/** What a response row stamps for one call ({@link CallDispatchSchema}). */
+export type CallDispatch = typeof CallDispatchSchema.Type;
+
+/** One call's dispatch facts: its id and tool with what was stamped for
+ *  it. A `handed-down` row stores them whole, having no turn to name the
+ *  call. */
+const DispatchFactsSchema = CallDispatchSchema.mapFields(
+  Struct.assign({ callId: CallIdSchema, toolName: Schema.NonEmptyString }),
+);
 /** How one tool call of a response is dispatched ({@link DispatchFactsSchema}). */
 export type DispatchFacts = typeof DispatchFactsSchema.Type;
 
@@ -137,7 +139,7 @@ export const ModelMessagePayloadSchema = Schema.Union([
     responseId: ResponseIdSchema,
     invocation: InvocationRefSchema,
     turn: StoredTurnSchema,
-    calls: Schema.Array(DispatchFactsSchema),
+    calls: Schema.Array(CallDispatchSchema),
     /**
      * The run's priced usage for this turn, stamped by the writer at append
      * beside `calls`, exactly as the dispatch facts are. `turn.usage` is the
@@ -188,29 +190,44 @@ export const ModelMessagePayloadSchema = Schema.Union([
           'Every local call of the response has exactly one dispatch fact.',
       };
     }
-    const issues: Schema.FilterIssue[] = [];
-    const ids = new Set(p.calls.map((c) => c.callId));
-    p.calls.forEach((call, index) => {
-      // Order, identity and tool: a fact that names another tool than the
-      // part it stands for is the one the resume rule would dispatch, so the
-      // provider's requested tool is bound here, not only its call id.
-      if (
-        call.callId !== local[index]?.providerCallId ||
-        call.toolName !== local[index]?.name
-      ) {
-        issues.push({
-          path: ['calls', index],
-          issue:
-            'Dispatch facts follow the response call order, identity and tool.',
-        });
-      }
-    });
-    if (ids.size !== p.calls.length) {
-      issues.push({ path: ['calls'], issue: 'Duplicate call id.' });
+    const ids = new Set(local.map((part) => part.providerCallId));
+    if (ids.size !== local.length) {
+      return { path: ['turn', 'content'], issue: 'Duplicate call id.' };
     }
-    return issues;
+    return undefined;
   }),
 );
+
+/** A turn's local-call part, as far as its dispatch facts read it. */
+interface LocalCallPart {
+  readonly kind: 'local-call';
+  readonly providerCallId: string;
+  readonly name: string;
+}
+
+/** The dispatch facts of a response's calls, in content order: each
+ *  local-call part's id and tool with what the row stamped for it, which
+ *  the payload's schema pairs one to one. */
+export const responseCalls = ({
+  turn,
+  calls,
+}: {
+  readonly turn: {
+    readonly content: readonly ({ readonly kind: string } | LocalCallPart)[];
+  };
+  readonly calls: readonly CallDispatch[];
+}): readonly DispatchFacts[] =>
+  Arr.zipWith(
+    turn.content.filter(
+      (part): part is LocalCallPart => part.kind === 'local-call',
+    ),
+    calls,
+    (part, stamped) => ({
+      callId: part.providerCallId,
+      toolName: part.name,
+      ...stamped,
+    }),
+  );
 
 /* ----------------------------------------------------------- context.edit */
 
@@ -281,8 +298,8 @@ export const scriptCallId = (script: string, seq: number): string =>
 /**
  * One call a `script` call's guest issued: its arguments, which no response
  * carries, and the facts its dispatch needs, committed with the call's first
- * `tool.intent`. A resume replays the script against these rows: the call at
- * `seq` must be this `toolName` with this `input`, or the script diverged.
+ * row. It is also the call's card opening: a display read shows the row as
+ * the card's `tool.start`, under the script's stage (`stageId`).
  */
 export const ScriptCallPayloadSchema = Schema.Struct({
   /** The `script` call of the pending response that issued this one. */
@@ -293,8 +310,6 @@ export const ScriptCallPayloadSchema = Schema.Struct({
   callId: CallIdSchema,
   toolName: Schema.NonEmptyString,
   input: Schema.Json,
-  /** As a response's dispatch fact records it. */
-  replay: DispatchFactsSchema.fields.replay,
   /** The card the call opens as its body starts; null for a call of one of
    *  the script's host functions (`searchTools()`, `describeTool()`), which
    *  answers from the catalog and opens none. */
@@ -321,28 +336,13 @@ const ToolIntentOriginSchema = Schema.Union([
 ]);
 
 /** One call's body starts: committed after its PreToolUse hooks, guard and
- *  approval, so before it nothing of the attempt ran and after it the body
- *  may. It is also the call's card opening: a display read shows the row as
- *  a `tool.start` of these fields, so no card row is stored beside it. */
+ *  approval, so before it nothing of the call ran and after it the body
+ *  may. It names the call and nothing else: its tool, input and card are
+ *  the row that issued it (the response, or the `script.call`), which
+ *  opened its card. */
 export const ToolIntentPayloadSchema = Schema.Struct({
   origin: ToolIntentOriginSchema,
   callId: CallIdSchema,
-  /** Increases only after a re-run decision: a person's, or the replay rule
-   *  for a call whose saved and current declarations both say `safe`. An
-   *  earlier approval never authorizes another attempt implicitly. */
-  attempt: PositiveIntSchema,
-  /** The call's card id and tool, as its dispatch fact or `script.call`
-   *  names them: the row shows its card with no other row read. */
-  logId: Schema.NonEmptyString,
-  toolName: Schema.NonEmptyString,
-  /** What the body runs on: the issued input as the call's PreToolUse hooks
-   *  left it. */
-  input: Schema.Json,
-  /** The card the tool states for that input (`ToolDefinition.card`). */
-  card: Schema.optional(ToolCardSchema),
-  /** A script's call: the guest's latest `section()` title when it issued
-   *  the call (`script.call.section`). */
-  section: Schema.optional(Schema.String),
 });
 
 /* ------------------------------------------------------------ tool.result */
@@ -357,11 +357,8 @@ export const ToolIntentPayloadSchema = Schema.Struct({
 export const ToolResultPayloadSchema = Schema.Struct({
   responseId: ResponseIdSchema,
   callId: CallIdSchema,
-  attempt: PositiveIntSchema,
-  /** The card the result closes; null for a call that shows none: a
-   *  script's host function, and a call no body ever started
-   *  that is reported, not run (left untouched in a recovered response,
-   *  after the turn's end, or when its script ended). */
+  /** The card the result closes, the one the row that issued the call
+   *  opened; null for a script's host function, which has none. */
   logId: Schema.NullOr(Schema.NonEmptyString),
   /** The call ended without its body running: reported after the turn's
    *  end, untouched in a recovered response, of unknown outcome, or stopped

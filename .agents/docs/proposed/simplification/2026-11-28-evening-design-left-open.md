@@ -75,7 +75,8 @@ stand as written; nothing below repeats them.
    install and rewritten by every update (`installFromRoot`, `updatePlugins`
    in `installedPlugins.ts`), but skill discovery reads the reread plugin's
    `skills` (`packages/harness/src/skills/skillSources.ts`), and the record's
-   copy is read back only by `rereadPlugin` (`pluginTrust.ts`) as the
+   copy is read back only as `readPlugin`'s fallback on a reread
+   (`pluginTrust.ts`, `installedPlugins.ts`), the
    stand-in for a plugin with no manifest of its own. For every plugin with
    a manifest the field is a second, unread copy of a derived fact.
    Proposal: store only what stands in for a manifest (the marketplace

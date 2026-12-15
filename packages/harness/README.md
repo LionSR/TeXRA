@@ -25,13 +25,13 @@ Worldline is an embeddable agent runtime built on Effect 4 and SQLite. Write mul
 Worldline is the embeddable agent runtime powering [TeXRA](https://texra.ai) across VS Code,
 Electron Desktop, and the terminal.
 
-| Challenge                                        | How Worldline handles it                                                                                                                                                                                   |
-| :----------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Crashes waste spend & duplicate side effects** | Every turn, tool result, approval, and child run commits to SQLite. A crash-conformance suite slices real stores back to every commit point and verifies 9 invariants ([I1–I9](#durable-invariants)).      |
-| **Graph DSLs break on real workflows**           | With `codemode`, agents write plain JavaScript (`Promise.all`, loops, `try`/`catch`) in a QuickJS worker calling `agent()`, `self()`, `program()`, and tools. Calls journal to SQLite and replay on crash. |
-| **Linear history blocks branching**              | Every settled turn records a `forkPoint`. Fork any run (`run.fork`), steer live runs (`followUp.send`), or let agents rewrite their own context (`context`) without losing the transcript.                 |
-| **Agent loops are hard to test cleanly**         | Native Effect 4: scoped lifetimes, typed tagged errors, zero internal `Effect.runPromise`, and one-line `ModelFetch` swapping for zero-key offline tests.                                                  |
-| **UI hosts rebuild state from scratch**          | Immutable copy-on-touch `SessionView`, `RunView`, and `TranscriptView` snapshots with browser-safe `./schemas` and `./transcript` entries.                                                                 |
+| Challenge                                        | How Worldline handles it                                                                                                                                                                             |
+| :----------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Crashes waste spend & duplicate side effects** | Every turn, tool result, approval, and child run commits to SQLite. A run resumed from any commit point is designed to hold 9 invariants ([I1–I9](#durable-invariants)); no suite checks them today. |
+| **Graph DSLs break on real workflows**           | With `codemode`, agents write plain JavaScript (`Promise.all`, loops, `try`/`catch`) in a QuickJS worker calling `agent()`, `self()`, `program()`, and tools. Every call is recorded in SQLite.      |
+| **Linear history blocks branching**              | Every settled turn records a `forkPoint`. Fork any run (`run.fork`), steer live runs (`followUp.send`), or let agents rewrite their own context (`context`) without losing the transcript.           |
+| **Agent loops are hard to test cleanly**         | Native Effect 4: scoped lifetimes, typed tagged errors, zero internal `Effect.runPromise`, and one-line `ModelFetch` swapping for zero-key offline tests.                                            |
+| **UI hosts rebuild state from scratch**          | Immutable copy-on-touch `SessionView`, `RunView`, and `TranscriptView` snapshots with browser-safe `./schemas` and `./transcript` entries.                                                           |
 
 ## Quick start
 
@@ -98,7 +98,8 @@ const resumed = yield * session.resume(runId);
 ```
 
 **Multi-agent workflows in plain JavaScript** (`codemode` QuickJS sandbox,
-journaled and crash-replayed; see [`example/08-crash-and-resume.ts`](./example/08-crash-and-resume.ts)):
+each call recorded; a script a crash cut short settles as outcome unknown, see
+[`example/08-crash-and-resume.ts`](./example/08-crash-and-resume.ts)):
 
 ```js
 const [a, b] = await Promise.all([
@@ -115,7 +116,6 @@ const echo = defineTool({
   name: 'echo',
   description: 'Return supplied text.',
   lane: 'parallel',
-  replay: 'safe',
   schema: Schema.Struct({ text: Schema.String }),
   execute: ({ text }) => Effect.succeed(text),
 });
@@ -153,20 +153,21 @@ Full API reference: [`docs/api/`](./docs/api/index.md) · Protocol spec: [`docs/
 ## Durable invariants
 
 A run's next step comes strictly from committed SQLite rows (live stream chunks
-are never recovery input). The crash-conformance suite slices real stores back
-to every commit point and verifies ([`docs/spec.md`](./docs/spec.md)):
+are never recovery input). Resumed from any commit point, a run is designed to
+hold the following ([`docs/spec.md`](./docs/spec.md)); no suite checks them
+today:
 
-| ID     | Guarantee                                                                                                                   |
-| :----- | :-------------------------------------------------------------------------------------------------------------------------- |
-| **I1** | Recovery reaches the clean run's outcome: committed answers, tool results, owned children, and context edits are preserved. |
-| **I2** | A tool call finishes once; committed results are reused and never re-executed.                                              |
-| **I3** | A model invocation has at most one committed response.                                                                      |
-| **I4** | Approval-gated commands run only after approval; unfinished commands with unknown outcome retry only after human choice.    |
-| **I5** | Cleanly ended owned children answer their awaiting call on recovery; relaunching requires a retry decision.                 |
-| **I6** | Child result delivery commits atomically with the turn that produced it and is consumed once.                               |
-| **I7** | Compaction and fork preserve committed context; forks recover with their registered history.                                |
-| **I8** | A stopped run's halt and terminal outcome commit together; recovery cannot continue an acknowledged stop.                   |
-| **I9** | Disabling a shell approval bypass is acknowledged only after the policy row is durable.                                     |
+| ID     | Guarantee                                                                                                                |
+| :----- | :----------------------------------------------------------------------------------------------------------------------- |
+| **I1** | Recovery reaches the clean run's outcome: committed answers, tool results, children, and context edits are preserved.    |
+| **I2** | A tool call finishes once; committed results are reused and never re-executed.                                           |
+| **I3** | A model invocation has at most one committed response.                                                                   |
+| **I4** | Approval-gated commands run only after approval; unfinished commands with unknown outcome retry only after human choice. |
+| **I5** | A child the crash left unfinished ends with an unknown outcome when its parent resumes; nothing relaunches it.           |
+| **I6** | Child result delivery commits atomically with the turn that produced it and is consumed once.                            |
+| **I7** | Compaction and fork preserve committed context; forks recover with their registered history.                             |
+| **I8** | A stopped run's halt and terminal outcome commit together; recovery cannot continue an acknowledged stop.                |
+| **I9** | Disabling a shell approval bypass is acknowledged only after the policy row is durable.                                  |
 
 ## Storage failures
 
@@ -228,8 +229,9 @@ corrupt stores (`*.corrupt-<ms>`) are removed only on explicit user deletion
   branch) reaches the model as text and never runs.
 - **Approvals:** Default policy is `yolo`; narrow with
   `approval: 'ask'` or `Settings.set`. Under `ask`, attach
-  `session.attach({ approve })` (requests are durable rows; questions never
-  auto-answer).
+  `session.attach({ approve })` (a request waits in the process that runs
+  its call and is never stored, so one left open when the process exits asks
+  again only if its call runs again; questions never auto-answer).
 - **Platform (`nodePlatform`):** Reads `<storageDir>/mcp.json` (stdio MCP,
   revision `2025-11-25` only), loads `<storageDir>/AGENTS.md` then `<workspace>/AGENTS.md`,
   exposes writable Markdown memory folders (`MEMORY.md`, first 16,000 chars),

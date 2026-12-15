@@ -6,9 +6,8 @@
 //
 // The realm advances only inside a step: the first evaluates the script, and
 // each later one delivers one result. A step then drains QuickJS's job
-// queue to quiescence and reports the ops the guest issued meanwhile, so the
-// same results in the same order always issue the same ops in the same
-// order. There are no timers: nothing finishes except a host delivery.
+// queue to quiescence and reports the ops the guest issued meanwhile. There
+// are no timers: nothing finishes except a host delivery.
 
 import { workerData } from 'node:worker_threads';
 
@@ -35,7 +34,6 @@ import {
   RUN_LOG_MAX_LINES,
 } from './limits';
 import BRIDGE from './bridge.js?raw';
-import DETERMINISM from './determinism.js?raw';
 import {
   ResultMessageSchema,
   type StepReportWire,
@@ -227,11 +225,7 @@ const openRealm = Effect.fn('worker.openRealm')(function* (
   });
   const bridge = yield* Effect.acquireRelease(
     Effect.try({
-      try: () => {
-        const handle = evaluate(context, BRIDGE, 'sandbox-bridge.js');
-        evaluate(context, DETERMINISM, 'sandbox-prelude.js').dispose();
-        return handle;
-      },
+      try: () => evaluate(context, BRIDGE, 'sandbox-bridge.js'),
       catch: realmFailure,
     }),
     (handle) => Effect.sync(() => handle.dispose()),

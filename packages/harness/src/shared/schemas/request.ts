@@ -1,13 +1,14 @@
 /**
  * The one request vocabulary for everything a run asks a person: what a
- * request shows (`RequestPayload`, the payload of `request.opened`), who
- * answers it (`AnsweredBy`, beside the payload on that row) and how a
- * surface answers it (`RequestDecision`, the decision of
- * `request.decided`); pending is a request opened and not yet decided. Every
- * kind of request is answered with a case of the decision union, so the
- * frontend action vocabulary and the runtime's reading read one word. The kinds are a
- * closed set the harness declares, each with the answers it takes
- * ({@link REQUEST_ANSWERS}); every request blocks the call that
+ * request shows (`RequestPayload`), who answers it (`AnsweredBy`) and how a
+ * surface answers it (`RequestDecision`). A request lives in the process
+ * whose run asks it, for as long as the call that asked waits
+ * ({@link PendingRequestSchema}, which the session view lists); nothing of
+ * it is stored, and its outcome reaches the model as the call's result.
+ * Every kind of request is answered with a case of the decision union, so
+ * the frontend action vocabulary and the runtime's reading read one word.
+ * The kinds are a closed set the harness declares, each with the answers it
+ * takes ({@link REQUEST_ANSWERS}); every request blocks the call that
  * opened it, and one decision answers it and lets that one waiting call go
  * on.
  *
@@ -32,6 +33,7 @@ import {
   UserQuestionAnswersSchema,
   UserQuestionRequestSchema,
 } from './requestPayloads';
+import { RunIdSchema } from './identifiers';
 import type { RunAction } from './run';
 
 /** What a person changed in a proposal's launch form before approving it:
@@ -96,7 +98,7 @@ export type RefusalDecision = Extract<
 >;
 
 /** What a pending request shows (diff, command, question), never host
- *  handles: the payload of `request.opened`. */
+ *  handles. */
 export const RequestPayloadSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('toolEdit'),
@@ -123,9 +125,9 @@ export const RequestPayloadSchema = Schema.Union([
 /** A pending request's payload, as {@link RequestPayloadSchema} reads it. */
 export type RequestPayload = typeof RequestPayloadSchema.Type;
 /**
- * The one request kind vocabulary, read off the payload union. The
- * `request.opened` fact and every surface that lists pending requests key
- * off it, so a spelling that drifts fails to compile.
+ * The one request kind vocabulary, read off the payload union. Every
+ * surface that lists pending requests keys off it, so a spelling that
+ * drifts fails to compile.
  */
 export type RequestKind = RequestPayload['kind'];
 /** The actions that answer a request, as against the three declines any
@@ -167,11 +169,10 @@ export type DecisionOf<K extends RequestKind> =
 
 /**
  * Who answers a request: a person, or the run grant that answers it
- * unasked, as it opens or, turned on while it waits, in the transaction
- * that records the grant. Decided once as the request opens
- * (`openRequest`), from the operation it asks about and what the call's
- * hooks said, and stored on its `request.opened`: a request a hook asked
- * about and a question are a person's.
+ * unasked, as it opens or, turned on while it waits, once the grant is
+ * recorded. Decided once as the request opens (`openRequest`), from the
+ * operation it asks about and what the call's hooks said: a request a hook
+ * asked about and a question are a person's.
  */
 export const AnsweredBySchema = Schema.Union([
   Schema.Literal('person'),
@@ -179,6 +180,18 @@ export const AnsweredBySchema = Schema.Union([
 ]);
 /** Who answers a request ({@link AnsweredBySchema}). */
 export type AnsweredBy = typeof AnsweredBySchema.Type;
+
+/** A request a run waits on a person for, as the process that runs the
+ *  call lists it: which run asks, the request's id, its payload and who
+ *  answers it. Listed while the call waits, and gone once it is answered,
+ *  its run stops or its process exits: a call that was waiting when its
+ *  process exited asks again only if it runs again. */
+export const PendingRequestSchema = Schema.Struct({
+  runId: RunIdSchema,
+  requestId: Schema.String,
+  payload: RequestPayloadSchema,
+  answeredBy: AnsweredBySchema,
+});
 
 /** The grants that stand for each grant: its own, and the delegated-work
  *  grant, which stands for every one. */
@@ -199,9 +212,8 @@ export const grantAnswering = (
 
 /** The run grant a request offers to turn on ("approve all in this
  *  task"): the one that answers it, none for a person's, and none while
- *  its run takes no grant (one no process holds, which the answer
- *  resumes: a decision that carries a grant is rejected there). The one
- *  reading every surface renders the offer from. */
+ *  its run takes no grant (a decision that carries a grant is rejected
+ *  there). The one reading every surface renders the offer from. */
 export const offeredGrant = (
   request: { readonly answeredBy: AnsweredBy },
   run: { readonly actions: readonly RunAction[] } | null | undefined,

@@ -23,7 +23,6 @@ import {
   listRunWorkspaceFiles,
   readRecordedWorkspaceFiles,
 } from '@agent/storage/runWorkspaceFiles';
-import { SessionRoots } from '@platform/rootedFs';
 import type { RunId } from '@shared/schemas';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { readCompletedRunConversation } from '@agent/storage/completedRunArchive';
@@ -153,12 +152,7 @@ export function sessionReads(
           read(deriveContinuation(runId)),
           (decision) => decision.kind === 'checkpoint',
         ),
-        readConversation: read(
-          readCompletedRunConversation(
-            runId,
-            Context.get(session, SessionRoots),
-          ),
-        ),
+        readConversation: read(readCompletedRunConversation(runId)),
         readTrace: read(assembleTrace(runId)),
       };
     },

@@ -136,8 +136,10 @@ Every `--output-format ndjson` line is one JSON object whose first key is
     appear on `run.end` as `outcome`.
   - **Spend:** Each `usage` event represents one priced model turn, so total
     run spend is the sum of its `usage` events.
-  - **Turns & scripts:** Run turns appear as `run.position` events
-    (`turn.begin`, `turn.end`). Tool calls made inside a script include a
+  - **Turns & scripts:** Run turns appear as `run.position` events: a turn
+    starts at `turn.begin`, and `waiting` marks a run waiting for input (at
+    a turn's end, and also when a fork opens or an idle run resumes). Tool
+    calls made inside a script include a
     `stageId` matching the enclosing `script` card's `logId`, which finishes
     with its own `tool.end` event.
   - **Live children (`event: "run.children"`):** The only synthetic progress
@@ -304,8 +306,8 @@ and adjacent directories: skills from `skills/`, commands from `commands/`,
 agents from `agents/`, MCP servers from `.mcp.json`, plus any paths declared in
 the manifest. A plugin can also include [programs](#programs-in-a-plugin) for
 TeXRA in `programs/` and a native `harness.mjs` entry that adds in-process
-tools, layers, or prompt sections once explicitly trusted at its file digest
-(loaded from a snapshot of the trusted files). In chat, `/plugins add` installs
+tools, layers, or prompt sections once explicitly trusted at its file digest.
+In chat, `/plugins add` installs
 a plugin interactively, and the assistant can also list, install, or toggle
 plugins (always prompting you before trusting, disabling, or removing one)
 through the `plugin_manager` tool.
@@ -333,11 +335,14 @@ Once enabled and trusted, a plugin's components load under its namespace:
 
 - **Names**: Skills, commands, agents and programs become `<plugin>:<name>`, and MCP tools are offered to top-level chat runs as `mcp__plugin_<plugin>_<server>__<tool>`.
 - **Tool inheritance**: The assistant starts a plugin agent by name with the `agent` tool. One that lists `tools` receives exactly those. One that omits `tools` receives the file, shell and web tools and, as a top-level run does, the tools the enabled plugins add, including installed plugins' MCP tools.
-- **Runtime changes**: Each MCP server runs as its own process in the plugin folder, with tool calls approved like shell commands. Enabling, disabling, or modifying a plugin takes effect at the next model request in a running conversation; calls to removed tools are rejected, while earlier history is preserved.
+- **Runtime changes** take effect for skills, programs, and MCP tools at the next model request. TeXRA rejects calls to removed tools and keeps earlier history. Each MCP server runs in its own process in the plugin folder, with tool calls approved like shell commands.
+- **Native modules** load once, when a launch or step first reads the plugin table. TeXRA runs a copy of each enabled, trusted `harness.mjs` and reports any that fail to load. Stopping the run leaves the load in progress. Restart the host process to pick up later changes, including disabling or removing a plugin.
 
-Fetched plugins are stored in `~/.texra/v1/global-storage/plugins/<name>/`, pinned to the resolved commit. `texra plugin update` re-fetches the branch or tag and pins the new commit. Local folders are used in place without copying, so edits take effect immediately and `texra plugin remove` only unregisters them (if removing a fetched plugin fails to delete its folder, run `texra plugin remove` again).
+Fetched plugins are stored in `~/.texra/v1/global-storage/plugins/<name>/`, pinned to the resolved commit. `texra plugin update` re-fetches the branch or tag and pins the new commit. If removal fails to delete a fetched plugin's folder, run `texra plugin remove` again.
 
-A repository with a marketplace file (`.claude-plugin/marketplace.json` or `.agents/plugins/marketplace.json`) and no plugin manifest installs the plugin it lists; if it lists several, pass `--plugin <name>` (repeatable). <!-- guidance-refs-ignore -->
+Local folders stay in place. Edits require renewed trust. For a local plugin, `texra plugin remove` only unregisters it.
+
+A repository with a marketplace file (`.claude-plugin/marketplace.json` or `.agents/plugins/marketplace.json`) and no plugin manifest installs the plugin it lists; if it lists several, pass `--plugin <name>` (repeatable), also after the source in `/plugins add` and in **Settings → Plugins → Add plugin**. <!-- guidance-refs-ignore -->
 
 The CLI, VS Code extension, and desktop app share installed plugins and trust decisions. In the extension and desktop app, manage them under **Settings → Plugins**.
 
@@ -372,7 +377,7 @@ texra run my-programs:todo-list --input paper.tex
 ```
 
 - **Header declarations:** Each file must begin with `export const description = '...';` (single line, at most 300 characters) and `export const uses = ['...'];`, in either order. Both must be quoted literals ending in `;`, with only comments before or between them. TeXRA parses them statically without executing the file; a computed value, template string, or leading statement causes that file to be rejected while the plugin's other programs still load. (`uses` is named this way so it does not shadow the `tools` object inside the sandbox.)
-- **Program body:** The default export is `async (args, launch) => result`, where `launch` provides `instruction`, `inputFiles`, `contextFiles`, and `mediaFiles`, and the return value becomes the program's output. It runs in the same QuickJS sandbox as model-written scripts, without filesystem, network, timer, or `Date.now()` access, and can invoke only the tools listed in `uses` (`tools.<name>(...)`, plus `agent(...)` and `program(...)` when listed). It may also `import` built-in modules and programs from enabled plugins.
+- **Program body:** The default export is `async (args, launch) => result`, where `launch` provides `instruction`, `inputFiles`, `contextFiles`, and `mediaFiles`, and the return value becomes the program's output. It runs in the same QuickJS sandbox as model-written scripts, without filesystem, network, or timer access, and can invoke only the tools listed in `uses` (`tools.<name>(...)`, plus `agent(...)` and `program(...)` when listed). It may also `import` built-in modules and programs from enabled plugins.
 - **Naming:** The filename is the program name (lowercase letters, digits and single hyphens, at most 64 characters). TeXRA does not follow symbolic links inside `programs/`.
 - **Trust and approvals:** `texra plugin enable` lists each program with its description, declared tools, and any rejected files. A program can only invoke the tools in `uses`, and unlike built-in programs, those tools are unavailable while the plugin providing them is disabled. Individual calls that require approval (shell commands, file edits) follow your approval policy, while agents and programs launched by a trusted plugin program are not re-prompted one by one. Editing any file in the plugin withdraws all of its programs until you re-enable and re-trust it.
 - **Discovery:** `texra plugin list` and **Settings → Plugins** list a plugin's programs; `texra run <plugin>:<name>` starts one directly, and the program is exposed to the assistant alongside the built-in programs.

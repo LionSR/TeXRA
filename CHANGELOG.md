@@ -8,6 +8,26 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Breaking Changes
 
+- **An approval prompt left open when TeXRA quits is not kept.** A command,
+  edit, question or plan waiting for your answer is held only while TeXRA
+  runs it, as in Codex and opencode. After a restart the assistant is told
+  the call did not finish, and asks again if it still needs it; an answer
+  given from a window that still shows the old prompt is refused. An
+  "approve all in this task" choice is still kept.
+
+- **After a crash or a restart, work that was cut short is not run again by
+  itself.** When you resume a conversation, a tool call, script or helper
+  agent that was running when TeXRA stopped is shown as interrupted, with an
+  outcome nobody knows, as Codex and opencode show it; the assistant then
+  decides what to run again, and a script it runs again reuses the helper
+  agents that had finished. Scripts no longer forbid `Date.now()` and
+  `Math.random()`. A stopped background script no longer offers **Resume**;
+  ask the assistant to run it again. Opening a project no longer starts a
+  conversation whose wake-up time passed while TeXRA was closed: the note is
+  read when you next continue that conversation. Helper agents and one-shot
+  runs can no longer set a wake-up. Plugin hooks may run again after a
+  restart.
+
 - **A model request that keeps failing ends the turn, with no Retry card.**
   TeXRA still retries a failing request by itself, waiting longer each time;
   once those retries are used up, the turn ends and the error is shown, as
@@ -264,6 +284,14 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Features
 
+- **Google Antigravity joins Codex and Claude Code as a local agent the
+  assistant can hand work to.** Switch on **Google Antigravity CLI** under
+  **Settings → Plugins**: the `antigravity` tool then runs a turn in the
+  Antigravity CLI on your own Google sign-in, shows its commands and file
+  edits live in its own tab, and returns a `session_id` a later call
+  continues. TeXRA speaks the Agent Client Protocol to the CLI and never
+  sees the sign-in.
+
 - **A signed-in subscription pays by default.** A ChatGPT or Grok account
   in use now runs the models its plan serves without a switch to turn it
   on; the section's switch is now **Use an API key instead**, off by
@@ -436,9 +464,12 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   coding plan (Kimi Code, GLM Coding Plan) turns on only once its API key is
   set; TeXRA says which key to add.
 - **History takes several times less disk.** Long tool output, attachments
-  and prompts are stored compressed and once per project.
-  `texra doctor --prune-storage` lists history left by deleted projects and
-  old backup copies, and deletes them when you confirm.
+  and prompts are stored compressed and once per project, and a script's
+  code and the commands it runs are each stored once. `texra doctor
+  --prune-storage` lists history left by deleted projects and old backup
+  copies, and deletes them when you confirm. The tool cards of one reply
+  now appear together as it arrives; in a conversation an earlier preview
+  saved, a script's calls show after its card rather than grouped under it.
 - **Usage logging is anonymous.** When on, it carries a random install ID
   instead of an account, and never prompts, paths or document text. It
   names a program only for a program TeXRA ships, and nothing for a chat. Opt out

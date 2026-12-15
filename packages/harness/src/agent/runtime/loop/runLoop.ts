@@ -7,16 +7,16 @@
  *
  * The write points, in order: the opening batch of a fresh run (its message
  * and input, its `run.config` binding, `turn.ready`); `turn.begin`; per round
- * the invoker's `attempt` / `response` rows; per barrier call
- * its `tool.intent`; per finished call its `tool.result` with its card; the
- * delivering `append` with the complete tool group; a follow-up consumed at a
- * request or a nudge, each an `append`; `turn.end` and `waiting`; the
- * follow-up consumption; and the `run.end` at every exit that ends the
- * run. Every branch reads the run state: a run `waiting` re-enters the wait (a
- * batch consumed at `turn.ready` runs its turn), an unanswered open attempt
- * invokes again under its gate, a pending response dispatches what is
- * unfinished, a committed text response runs its policy, and a run whose turn
- * ended (`turn.end`) launched again waits for its input.
+ * the invoker's `response` row (and, for background work, its `accepted`);
+ * per barrier call its `tool.intent`; per finished call its `tool.result`
+ * with its card; the delivering `append` with the complete tool group; a
+ * follow-up consumed at a request or a nudge, each an `append`; `waiting` at
+ * the turn's end, with the follow-up consumption; and the `run.end` at every
+ * exit that ends the run. Every branch reads the run state: a run `waiting`
+ * re-enters the wait (a batch consumed at `turn.ready` runs its turn), an
+ * accepted background operation is observed again, a pending response
+ * dispatches what is unfinished, and a committed text response runs its
+ * policy.
  *
  * A run opened on a script (`AgentConfig.script`: a background script, a
  * plugin's program) opens on that one call, handed down in its opening batch
@@ -37,6 +37,7 @@ import { buildOpeningSystemPrompt } from '@agent/prompt/PromptBuilder';
 import { getDisplayedInstruction } from '@agent/runtime/sessionDescription';
 import { outcomeFromCause } from '@agent/runtime/causeReading';
 import { logUserMessage } from '@agent/trace/traceLogs';
+import { withLogChannel } from '@logger/effectLog';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import { sourceLocationUnder } from '@common/storage/storageLayout';
 import {
@@ -64,12 +65,7 @@ import {
   type CellError,
   type RunCell,
 } from '@shared/session/runHistory';
-import {
-  decisionRows,
-  isResuming,
-  type RunState,
-} from '@shared/session/runState';
-import { turnText } from '@shared/session/runFacts';
+import { isResuming, type RunState } from '@shared/session/runState';
 import { skillActivationText } from '@skills/runtimeSkills';
 import { sentDefinitions } from '@tools/catalogEntries';
 import { sha256 } from '@utils/core/idHash';
@@ -84,15 +80,15 @@ import {
 import { type MediaReadError, mediaInputParts } from '../run/mediaInput';
 import type { CallFailure } from '../modelAccess/failureInfo';
 import type { InputPart } from '@texra-ai/llm';
+import type { FollowUpBatch } from '@agent/followUp/FollowUpReader';
 import { claimFollowUps, type FollowUps } from '../FollowUps';
 import { ModelInvoker } from '../ModelInvoker';
-import { resumeLeftoverChildren } from '../leftoverChildren'; // oxlint-disable-line import/no-cycle
+import { endLeftoverChildren } from '../leftoverChildren';
 import {
   appendRow,
   configRow,
   consumedRows,
   handedDown,
-  finalizedRows,
   positionRow,
 } from './rows';
 import { dispatchPendingResponse } from './toolUseDispatch'; // oxlint-disable-line import/no-cycle
@@ -120,7 +116,7 @@ const turnResponse = ({ handedDown, answer }: RunState): string => {
 };
 
 /** What a resume's activation rows read of the session. */
-type ActivationServices = SessionLog | Approvals | RunRegistry;
+type ActivationServices = SessionLog | Approvals;
 
 /** Why a run its rows never opened cannot be continued. */
 const NOT_RESUMABLE_MESSAGE =
@@ -209,23 +205,19 @@ export type OpeningError =
 export type LoopError = CellError | StateReadFailed | CallFailure | EndError;
 
 /**
- * The policy a committed text-only response runs: its text is the answer
- * shown as final, the terminal tool gets one forced turn per turn, else the
- * turn ends with this text. Each step is a row (a resume finds it); `done`
- * ends the turn.
+ * The policy a committed text-only response runs: the terminal tool gets
+ * one forced turn per turn, else the turn ends with its text. Each step is a
+ * row (a resume finds it); `done` ends the turn.
  */
 const afterTextResponse = Effect.fn('toolUse.afterTextResponse')(function* (
   cell: RunCell,
   at: RunState,
-  text: string,
 ): Effect.fn.Return<
   { readonly state: RunState; readonly done: boolean },
   CellError,
   AgentRun | RunHistory
 > {
   const { runId, config } = yield* AgentRun;
-  if (text && !at.answerFinalized)
-    at = yield* cell.append(finalizedRows(runId, text, at.lastTurn));
   if (
     config.outputSchema != null &&
     at.finalTool?.turn !== at.turn &&
@@ -268,7 +260,6 @@ export const openToolUse = Effect.fn('toolUse.open')(
         SessionLog,
         Approvals,
       )(yield* Effect.context<ActivationServices>());
-      const runs = yield* RunRegistry;
       const activation = Effect.fn('activation')(function* (
         state: RunState | null,
       ) {
@@ -280,24 +271,18 @@ export const openToolUse = Effect.fn('toolUse.open')(
           yield* ScopedRef.get(run.model),
         );
         if (refused !== null) return yield* refused;
-        const rows = yield* activationRows(runId, run.config).pipe(
+        return yield* activationRows(runId, run.config).pipe(
           Effect.provide(owners),
         );
-        // Each answer a person gave while no process held the run, for a
-        // request still open: after the `run.activate`, so the call that
-        // asked reads it as not yet seen and takes it (`resumedAttempt`).
-        const answered = [...runs.takeAnswers(runId)].flatMap(
-          ([requestId, decision]) =>
-            decisionRows(runId, state.requests, requestId, decision),
-        );
-        return [...rows, ...answered];
       });
       // A resume enters with its activation, with no alongside: its held
       // trace publishes once the activation commits.
       const cell = yield* run.entry.enter(() =>
         runHistory.open(runId, { activation }),
       );
-      logger.debug('Resuming tool-use run from the run history.');
+      yield* Effect.logDebug(`Resuming run ${runId} from its history.`).pipe(
+        withLogChannel('runLoop'),
+      );
       return { cell, activation: cell.opened.commit };
     }
     // A fresh run enters with its opening batch below; a stop lands before
@@ -402,14 +387,9 @@ export const openToolUse = Effect.fn('toolUse.open')(
                 kind: 'text',
                 text: request,
               });
-              const hooked = yield* step.tools.hooks.opening(opening, request);
-              content.push(...hooked.parts);
+              content.push(...(yield* step.tools.hooks.opening(request)));
               return {
-                lead: [
-                  promptRow(content, step.base),
-                  ...step.rows,
-                  ...hooked.rows,
-                ],
+                lead: [promptRow(content, step.base), ...step.rows],
                 handed: [],
               };
             }),
@@ -441,7 +421,6 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   const invoker = yield* ModelInvoker;
   const access = yield* ModelAccess;
   const { runId } = run;
-  const log = yield* SessionLog;
   const isChild = () => run.entry.start.parent !== null;
   // A conversation claims its own input lease, never a parent's (FollowUps).
   const followUps = yield* claimFollowUps(run);
@@ -469,10 +448,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
     lastError = null;
     let state = yield* cell.current;
     // A turn begins at a finished boundary; a resumed one where its rows left.
-    const begins =
-      state.at === 'turn.ready' ||
-      state.at === 'waiting' ||
-      state.at === 'turn.end';
+    const begins = state.at === 'turn.ready' || state.at === 'waiting';
     if (begins) {
       state = yield* cell.append([
         positionRow(runId, { ...state, turn: state.turn + 1 }, 'turn.begin'),
@@ -502,8 +478,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
           ? state.messages.at(-1)
           : undefined;
       if (last?.role === 'assistant') {
-        const text = turnText(last);
-        const processed = yield* afterTextResponse(cell, state, text);
+        const processed = yield* afterTextResponse(cell, state);
         state = processed.state;
         if (processed.done) return completeTurn(state);
         continue;
@@ -572,11 +547,14 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
 
   // ------------------------------------------------------------- the loop
   const loopBody = Effect.fn('loopBody')(function* (cell: RunCell) {
-    // A resumed run first finishes what its children were left as.
-    if (run.entry.opening.kind === 'activate') yield* resumeLeftoverChildren();
+    // A resumed run first ends what a dead process left of its children.
+    if (run.entry.opening.kind === 'activate') yield* endLeftoverChildren();
+    // Whether the turn before was a Stop hook's block, in this activation:
+    // that turn's own Stop hooks run with `stop_hook_active`.
+    let blocked = false;
     for (;;) {
       let state = yield* cell.current;
-      const waiting = state.at === 'waiting' || state.at === 'turn.end';
+      const waiting = state.at === 'waiting';
       const afterError = lastError !== null;
       if (waiting) {
         if (state.handedDown !== null) return completeTurn(state);
@@ -620,31 +598,28 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       if (turn.outcome === RUN_OUTCOME.CANCELLED) {
         return { state, outcome: RUN_OUTCOME.CANCELLED };
       }
-      // The turn boundary, in one batch: Stop hooks, the steps (`waiting`
-      // closes open streams), and a Stop hook's block or input already
-      // queued.
+      // The turn boundary, in one batch: the steps, and a Stop hook's
+      // block or input already queued.
       const reply = turnResponse(turn.state);
-      const { rows: hooks, block } = yield* (yield* hooksOf(run)).stop(
-        turn,
+      const block: FollowUpBatch | null = yield* (yield* hooksOf(run)).stop(
+        turn.outcome,
         reply,
+        blocked,
       );
+      blocked = block !== null;
       const goesOn =
         !run.toolPolicy.stopAfterCycle &&
         turn.outcome === RUN_OUTCOME.COMPLETED;
-      const ending = [
-        positionRow(runId, state, 'turn.end'),
-        ...log.closure(runId),
-        positionRow(runId, state, 'waiting'),
-      ];
+      const ending = [positionRow(runId, state, 'waiting')];
       const next =
         block ?? (goesOn ? (yield* followUps.reader.read).batch('turn') : null);
       const pin =
         next !== null && !isChild() ? yield* stepFor(run, state, true) : null;
       state =
         next === null
-          ? yield* cell.append([...hooks, ...ending])
+          ? yield* cell.append(ending)
           : yield* followUps.consume(cell, next, {
-              rows: [...hooks, ...ending, ...(pin?.rows ?? [])],
+              rows: [...ending, ...(pin?.rows ?? [])],
             });
       if (turn.outcome === RUN_OUTCOME.COMPLETED) {
         run.onProgress?.(

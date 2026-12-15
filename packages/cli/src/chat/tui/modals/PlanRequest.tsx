@@ -14,11 +14,11 @@ import {
 import { ScrollableModalText } from './ScrollableModalText';
 import {
   confirmCardCompactChromeRows,
+  isCompactConfirmCard,
   type ConfirmCardKeyRow,
 } from './ConfirmCardState';
 import type { PlanApprovalRequest } from '@texra-ai/worldline/schemas';
 
-const COMPACT_PLAN_APPROVAL_MAX_ROWS = 9;
 /** The blank row above the spacious card's goal notice. */
 const GOAL_NOTICE_MARGIN_ROWS = 1;
 const PLAN_APPROVAL_HIDDEN_NOUN = 'plan row';
@@ -56,8 +56,7 @@ export function PlanRequest(
 ): React.JSX.Element {
   const { columns } = useWindowSize();
   const { availableRows, onDecide, payload } = props;
-  const compact =
-    availableRows > 0 && availableRows <= COMPACT_PLAN_APPROVAL_MAX_ROWS;
+  const compact = isCompactConfirmCard(availableRows);
   // A compact card pins the notice above the plan, so the goal keys show
   // only while the card, with them among its hints, keeps a row for the
   // notice and one for the plan.
@@ -76,7 +75,6 @@ export function PlanRequest(
     <ConfirmCard
       availableRows={availableRows}
       color={COLOR_INFO}
-      compact={compact}
       title={REQUEST_ASK.plan}
       kind="planApproval"
       extraActions={goalActionVisible ? PLAN_APPROVAL_GOAL_ACTIONS : []}

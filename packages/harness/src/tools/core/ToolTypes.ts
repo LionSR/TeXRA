@@ -23,11 +23,9 @@ import type {
   DecisionOf,
   RunId,
   ToolDefinition,
+  ToolEditContent,
   ToolResult,
 } from '@shared/schemas';
-import type { DatabaseAggregateClosed } from '@shared/session/database';
-import type { DraftBlob } from '@shared/session/historyTurns';
-import type { CellError } from '@shared/session/runHistory';
 
 /**
  * The command a call runs, declared on the tool instead of asked about
@@ -100,16 +98,6 @@ export interface ITool<E = Error, R = never> {
     readonly withScript?: true;
   };
   /**
-   * Whether a call recorded as started, with no result, may run again on
-   * resume without asking: `'safe'` only for a read-only or idempotent tool,
-   * whose second run changes nothing the first did not. Omitted is
-   * `'unsafe'`. Independent of `lane`, which is about concurrency.
-   * The response row saves the declaration with each call, and a resume
-   * re-runs a call only when that saved word and the current one both say
-   * `'safe'`.
-   */
-  readonly replay?: DispatchFacts['replay'];
-  /**
    * Whether a call needs a person's approval, and who asks. `true` (implied
    * by `command`): the run loop, before the body runs. `'inBody'`: the
    * body's own request (an edit's review, a plan, a delegation proposal, a
@@ -158,37 +146,30 @@ export interface ITool<E = Error, R = never> {
 
 /**
  * The requests one tool call raises, opened through its run's loop, each
- * under an id its attempt derives. A request still open when its run
- * stops is cancelled, and the resumed call asks again under a new id. One a
- * person answers while no process holds the run resumes the run, and the
- * call takes that answer when it asks the same thing again.
+ * under an id the call derives (`<responseId>/<callId>:<n>`). A request
+ * waits in the session's memory, is listed only while its call waits, and
+ * leaves with it: nothing answers it once the call stops waiting, and an
+ * answer for it then is rejected.
  */
 export interface CallRequests {
-  /** Open the request and wait for its decision. The returned payload is
-   *  the request as it opened.
-   *  `blobs` are the strings the payload names by address, stored with its
-   *  row. `operation` is what a command (`bash`) asks permission for: the
-   *  shell's (`'bash'`, which the run's command grant answers) or another
-   *  tool's call (`'call'`, which only the delegated-work grant answers).
-   *  An edit, a plan, a proposal or a plugin's trust asks about its own
-   *  kind (`operationOf`); with the call's hooks, the operation decides who
-   *  answers the request, and a request about none is a person's.
-   *  `requestId` is the id a script's calls share for the one request they
-   *  ask together; every other request opens under the attempt's next. */
+  /** Open the request and wait for its decision. It waits in the session's
+   *  memory and writes nothing: its outcome reaches the model as the
+   *  call's result.
+   *  `preview` is what `request.preview` shows of it: a tool edit's
+   *  content. `operation` is what a command (`bash`) asks permission for:
+   *  the shell's (`'bash'`, which the run's command grant answers) or
+   *  another tool's call (`'call'`, which only the delegated-work grant
+   *  answers). An edit, a plan, a proposal or a plugin's trust asks about
+   *  its own kind (`operationOf`); with the call's hooks, the operation
+   *  decides who answers the request, and a request about none is a
+   *  person's. */
   readonly open: <P extends RequestPayload>(
     payload: P,
     opening?: {
-      readonly blobs?: readonly DraftBlob[];
+      readonly preview?: ToolEditContent;
       readonly operation?: 'bash' | 'call';
-      readonly requestId?: string;
     },
-  ) => Effect.Effect<
-    {
-      readonly payload: Extract<RequestPayload, { kind: P['kind'] }>;
-      readonly decision: DecisionOf<P['kind']>;
-    },
-    DatabaseAggregateClosed | CellError
-  >;
+  ) => Effect.Effect<DecisionOf<P['kind']>>;
   /** Show the person something on the session's host (a file opened
    *  beside what they are looking at, a notice), answered by nothing. */
   readonly present: <K extends RuntimePresentationEvent>(

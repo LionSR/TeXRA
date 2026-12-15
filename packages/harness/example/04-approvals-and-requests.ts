@@ -29,7 +29,6 @@ const publishPreprintTool = defineTool({
   name: 'publish_preprint',
   description: 'Stage a preprint archive for submission.',
   lane: 'barrier',
-  replay: 'unsafe',
   requiresApproval: true,
   schema: Schema.Struct({
     target: Schema.String.annotate({ description: 'Archive target name.' }),

@@ -245,9 +245,6 @@ const replace = Effect.fn('context.replace')(function* (
 /** The `context` tool: read and edit the run's own model view. */
 export const ContextTool = defineTool({
   name: 'context',
-  // It reads the run's state and records a request: running it again
-  // answers the same from the same rows.
-  replay: 'safe',
   // A barrier: a call reads the replacements its earlier siblings asked
   // for, so they run one at a time, in order.
   lane: 'barrier',

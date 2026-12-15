@@ -5,11 +5,10 @@
  * rule need no tool registry. Contiguous parallel calls run together; every
  * barrier runs alone.
  */
-import { Cause, Exit, Result, type Schema } from 'effect';
+import { Result } from 'effect';
 import type { ResolvedTools } from '@agent/runtime/agentToolResolution';
-import type { AgentTrace } from '@agent/trace/AgentTrace';
 import { safeParseJson } from '@common/parsing/safeParseJson';
-import type { DispatchFacts } from '@shared/schemas';
+import type { CallDispatch } from '@shared/schemas';
 import type { HistoryMessage } from '@shared/session/historyTurns';
 
 /** One local call of a pending response. */
@@ -37,38 +36,25 @@ export function localCallsOf(
  * object; bytes that are not JSON stay a string the tool's own schema will
  * refuse with a diagnostic the model can act on.
  */
-export function parseCallArguments(
-  call: LocalCall,
-  logger: Pick<AgentTrace, 'debug'>,
-): unknown {
-  if (call.argumentsText.trim() === '') return {};
-  const parsed = safeParseJson(call.argumentsText);
-  if (Result.isFailure(parsed)) {
-    logger.debug(
-      `Tool call ${call.callId}: Failed to parse input as JSON, using raw string`,
-    );
-    return call.argumentsText;
-  }
-  return parsed.success;
+export function parseCallArguments(argumentsText: string): unknown {
+  if (argumentsText.trim() === '') return {};
+  const parsed = safeParseJson(argumentsText);
+  return Result.isFailure(parsed) ? argumentsText : parsed.success;
 }
 
 /**
- * The dispatch fact of one local call, stamped at append time: its tool's
- * lane and replay word (a tool the step does not offer is an unsafe
- * barrier), and its card id, which its card opens under when its body
- * starts and its result closes.
+ * What is stamped at append time for a local call of tool `name`: its
+ * tool's lane (a tool the step does not offer is a barrier), and its card
+ * id, which the response opens its card under and its result
+ * closes.
  */
 export function dispatchFact(
-  call: Pick<LocalCall, 'callId' | 'name'>,
+  name: string,
   /** The request's step's tools; undefined while no step is open. */
   registry: ResolvedTools['registry'] | undefined,
-): DispatchFacts {
-  const tool = registry?.get(call.name);
+): CallDispatch {
   return {
-    callId: call.callId,
-    toolName: call.name,
-    lane: tool?.lane ?? 'barrier',
-    replay: tool?.replay ?? 'unsafe',
+    lane: registry?.get(name)?.lane ?? 'barrier',
     logId: crypto.randomUUID(),
   };
 }
@@ -89,36 +75,3 @@ export const skippedByScriptEnd = (started: boolean): string =>
   started
     ? `The script ended while this call was running, so the call was stopped where it stood. ${SKIPPED_OUTCOME_UNKNOWN}`
     : "The script ended before this call started, so it never ran. Call it again if the script's result does not cover it.";
-
-/**
- * Whether an unfinished call re-runs unasked: the replay word its response
- * row (or `script.call`) saved and its tool's `current` one both say `safe`,
- * and the stored arguments still decode as its tool reads them (`decoded`,
- * `readCallInput`). How often it started before does not count: a resume is
- * a person's act or follows one.
- */
-export const replayable = (
-  fact: Pick<DispatchFacts, 'toolName' | 'replay'>,
-  current: DispatchFacts['replay'] | undefined,
-  decoded: Exit.Exit<unknown, Schema.SchemaError>,
-  logger: Pick<AgentTrace, 'warn'>,
-): boolean => {
-  if (fact.replay !== 'safe' || current !== 'safe') return false;
-  if (Exit.isSuccess(decoded)) return true;
-  const refused = Cause.findError(decoded.cause);
-  if (Result.isSuccess(refused)) {
-    // Arguments the tool's schema no longer accepts: the schema changed
-    // since the call was recorded, which the warning makes visible.
-    logger.warn(
-      `The stored arguments of ${fact.toolName} no longer match its schema; the call is asked about instead of re-run.`,
-      { data: refused.success.message },
-    );
-    return false;
-  }
-  // A schema whose own check threw: the arguments are not known valid.
-  logger.warn(
-    `The stored arguments of ${fact.toolName} could not be checked; the call is asked about instead of re-run.`,
-    { data: Result.getOrUndefined(Cause.findDefect(decoded.cause)) },
-  );
-  return false;
-};

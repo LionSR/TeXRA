@@ -6,7 +6,6 @@
  */
 import { Schema } from 'effect';
 
-import { PinnedHookSchema } from './hookOutcome';
 import { Sha256Schema } from './identifiers';
 
 /* ---------------------------------------------------------- tools.offered */
@@ -60,12 +59,10 @@ export const ToolsOfferedPayloadSchema = Schema.Struct({
    *  name and its tools' names (`PromptSectionsSchema`): what a later step
    *  appends to the history as a system message is the change from it. */
   context: Sha256Schema,
-  /** The installed plugins' hooks the step pinned: a resumed call runs
-   *  these or none. */
-  hooks: Schema.Array(PinnedHookSchema),
   /** The modules a `script` of the step may import, each source's address
    *  by specifier (`builtIn:<name>`), stored as a `context.blob`: a resumed
-   *  script loads these. Empty when the step offers no script. */
+   *  step held to this record offers these. Empty when the step offers no
+   *  script. */
   modules: Schema.Record(Schema.String, Sha256Schema),
 });
 

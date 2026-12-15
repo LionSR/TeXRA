@@ -1,7 +1,7 @@
 /**
  * Faults injected into the real store, never a mocked one: the run engine's
- * suites drive real sessions over a real SQLite file and the validation
- * model, and fail, hold or crash that store where a case needs a race. Each
+ * suites drive real sessions over a real SQLite file, and fail, hold or
+ * crash that store where a case needs a race. Each
  * takes what it runs on from the calling block (`SessionGraph`): the
  * sessions and the store handles are the block's.
  *
@@ -15,58 +15,27 @@
  *   `appendAll` or `job` holds the session's one publisher, as a slow commit
  *   does. Every operation runs the real store's code unless a fault is
  *   armed, and the faults go with the caller's scope.
- * - {@link waitingRunAfterCrash} is a process killed with a run waiting: the
- *   committed store copied to a fresh root, and a fresh session opened
- *   over it.
- * - {@link validationHost} is the host those sessions run on, one per test:
- *   a temp-dir platform whose model is the validation model
- *   (`TEXRA_INTERNAL_VALIDATE_*`): a golden fixture agent plays its script,
- *   any other agent answers with what it was sent.
+ * - {@link crashAt} rebuilds a copy of a store as a process killed after
+ *   one of its commits left it.
  */
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 import {
-  type Cause,
-  Context,
+  type Context,
   Deferred,
   Effect,
-  Layer,
   RcMap,
   Ref,
   Schema,
   type Scope,
 } from 'effect';
-import { vi } from 'vitest';
 
-import { API_KEY_ENV_NAMES, apiKeySecretName } from '@texra-ai/llm';
-import {
-  attachInteractions,
-  Interactions,
-} from '@agent/runtime/HostInteractions';
-import { rootRun, type SessionServices } from '@agent/runtime/rootLaunch';
-import {
-  VALIDATION_FLAG,
-  VALIDATION_FLAG_CONTENT,
-  VALIDATION_SCENARIOS,
-  VALIDATION_SWITCH,
-} from '@cli/runtime/models/validationSwitch';
-import { SessionRoots } from '@platform/rootedFs';
+import type { SessionServices } from '@agent/runtime/rootLaunch';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
-import {
-  AgentConfigSchema,
-  type RunId,
-  type SessionRowDraft,
-} from '@shared/schemas';
+import type { SessionRowDraft } from '@shared/schemas';
 import {
   DatabaseReadFailed,
   DatabaseWriteFailed,
@@ -75,12 +44,9 @@ import {
   type SessionOpenError,
 } from '@shared/session/database';
 
-import { generateRunId } from '@shared/schemas';
 import type { SessionMap } from '@controllers/session/sessionLayer';
-import type { TestApp } from './FakePlatform';
-import { createTempDirPlatform } from './tempDirPlatform';
-import { FakeHost, sessionHandleOf, TestSession } from './testKernel';
-import { Sessions, type HostInteractions } from '@texra-ai/worldline';
+import { type FakeHost, sessionHandleOf, TestSession } from './testKernel';
+import type { Sessions } from '@texra-ai/worldline';
 
 const WRITES = ['appendAll', 'job'] as const;
 const READS = [
@@ -303,30 +269,6 @@ export const readStoreSnapshot = <A>(
   }
 };
 
-/**
- * A process killed now: what the store at `storage` has committed, and the
- * run files beside it, copied to a fresh root. Returns that root, for a
- * fresh session to open.
- */
-export function crashedCopy(storage: string): string {
-  const crashed = join(storage, `crashed-${Date.now()}`);
-  const committed = join(storage, 'committed.db');
-  const commit = readStoreSnapshot(storage, (db) => {
-    const seq = Number(
-      db.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'event'").get()
-        ?.seq ?? 0,
-    );
-    db.exec(`VACUUM INTO '${committed}'`);
-    return seq;
-  });
-  crashAt(committed, crashed, commit);
-  if (existsSync(join(storage, 'executions')))
-    cpSync(join(storage, 'executions'), join(crashed, 'executions'), {
-      recursive: true,
-    });
-  return crashed;
-}
-
 const StoredRowsSchema = Schema.mutable(
   Schema.Array(
     Schema.Struct({
@@ -339,7 +281,7 @@ const StoredRowsSchema = Schema.mutable(
   ),
 );
 /** One stored run row, read straight from the file. */
-export type StoredRow = (typeof StoredRowsSchema.Type)[number];
+type StoredRow = (typeof StoredRowsSchema.Type)[number];
 
 /** Every run row the store at `storage` holds, in commit order. */
 export const storedRows = (storage: string): StoredRow[] =>
@@ -356,89 +298,6 @@ export const storedRows = (storage: string): StoredRow[] =>
       .all();
     return Schema.decodeUnknownSync(StoredRowsSchema)(rows);
   });
-
-/** A suite's timeout for real runs on a contended machine: the kernel's
- *  10 seconds is too tight. */
-export const REAL_RUN_TIMEOUT = 30_000;
-
-const VALIDATION = {
-  [VALIDATION_SWITCH]: '1',
-  [VALIDATION_SCENARIOS.golden]: '1',
-  [VALIDATION_SCENARIOS.echo]: '1',
-};
-
-/** The model the validation host's stored key makes available. */
-export const VALIDATION_MODEL_ID = 'openai/gpt-5.6-sol';
-
-/** An agent's config on the validation host's model. */
-export const validationConfig = (
-  fields: Omit<typeof AgentConfigSchema.Encoded, 'model'>,
-) =>
-  Schema.decodeUnknownSync(AgentConfigSchema)({
-    ...fields,
-    model: VALIDATION_MODEL_ID,
-  });
-
-/**
- * The host a test runs on, as a layer built per test (`buildPerTest: true`)
- * inside a `SessionGraph` block: a temp-dir host whose model is the
- * validation model, running `app` (the harness's unless named), where a
- * run started as a golden agent (`GOLDEN_AGENTS`) plays its script and any
- * other answers with what it was sent. No provider key comes
- * from the shell: its keys are the ones its secrets store. The release puts
- * the environment back and removes the temp dir.
- */
-export const validationHost = (
-  prefix: string,
-  app?: TestApp,
-): Layer.Layer<FakeHost> =>
-  Layer.effect(
-    FakeHost,
-    Effect.gen(function* () {
-      // Removed last, once the sessions on it closed with the test.
-      const tempDirs: string[] = [];
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          for (const dir of tempDirs)
-            rmSync(dir, { recursive: true, force: true });
-        }),
-      );
-      const host = Context.get(
-        yield* Layer.build(
-          FakeHost.layer(() => createTempDirPlatform(prefix, tempDirs, app)),
-        ),
-        FakeHost,
-      );
-      const { storage, workspace } = host.roots;
-      const flag = join(storage, 'validation-flag');
-      yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          for (const [name, value] of Object.entries({
-            ...VALIDATION,
-            [VALIDATION_FLAG]: flag,
-          }))
-            vi.stubEnv(name, value);
-          // Key lookups read the process environment, where a blank key
-          // counts as unset: the host's keys are the ones it stores, never
-          // the shell's.
-          for (const name of API_KEY_ENV_NAMES) vi.stubEnv(name, '');
-        }),
-        () => Effect.sync(() => vi.unstubAllEnvs()),
-      );
-      mkdirSync(storage, { recursive: true });
-      if (workspace === undefined)
-        return yield* Effect.die(
-          'the validation host opens a workspace folder',
-        );
-      mkdirSync(workspace, { recursive: true });
-      writeFileSync(flag, VALIDATION_FLAG_CONTENT);
-      // A golden child's model is chosen among those a key makes available.
-      yield* host.secrets
-        .set(apiKeySecretName('openai'), 'validation-fake-key')
-        .pipe(Effect.orDie);
-      return host;
-    }),
-  );
 
 /**
  * A session over `roots` (the fake host's, unless named) on the calling
@@ -457,196 +316,4 @@ export const persistentTestSession = (
   Effect.flatMap(
     TestSession.open(roots, { persistent: true, answeredFromView: true }),
     sessionHandleOf,
-  );
-
-/** Wait, polling the file, until `ready` holds of the store's rows. */
-export const untilStored = (
-  storage: string,
-  ready: (rows: readonly StoredRow[]) => boolean,
-): Effect.Effect<void, Cause.TimeoutError> =>
-  Effect.gen(function* () {
-    while (!ready(storedRows(storage))) yield* Effect.sleep('20 millis');
-  }).pipe(Effect.timeout('30 seconds'));
-
-const decodeMessage = Schema.decodeUnknownSync(
-  Schema.fromJsonString(
-    Schema.Struct({
-      payload: Schema.Struct({
-        kind: Schema.String,
-        turn: Schema.optional(
-          Schema.Struct({
-            content: Schema.Array(
-              Schema.Struct({
-                kind: Schema.String,
-                content: Schema.optional(
-                  Schema.Array(
-                    Schema.Struct({ text: Schema.optional(Schema.String) }),
-                  ),
-                ),
-              }),
-            ),
-          }),
-        ),
-      }),
-    }),
-  ),
-);
-
-/** A committed model answer's text (a response that calls no tool), or
- *  null for any other row. */
-export const answerOf = (row: StoredRow): string | null => {
-  if (row.type !== 'model.message') return null;
-  const { payload } = decodeMessage(row.data);
-  const content = payload.turn?.content ?? [];
-  if (
-    payload.kind !== 'response' ||
-    content.some((part) => part.kind === 'local-call')
-  )
-    return null;
-  return content
-    .flatMap((part) => part.content ?? [])
-    .map((part) => part.text ?? '')
-    .join('');
-};
-
-/** The texts of `runId`'s committed model answers, in order. */
-export const answersOf = (storage: string, runId: RunId): string[] =>
-  storedRows(storage).flatMap((row) => {
-    const text = row.run === runId ? answerOf(row) : null;
-    return text === null ? [] : [text];
-  });
-
-/** Whether `runId`'s newest position is waiting for input, after
- *  `answers` responses. */
-export const waitingAfter =
-  (runId: RunId, answers: number, storage: string) =>
-  (rows: readonly StoredRow[]): boolean => {
-    const last = rows.findLast(
-      (row) => row.run === runId && row.type === 'run.position',
-    );
-    return (
-      last !== undefined &&
-      last.data.includes('"at":"waiting"') &&
-      answersOf(storage, runId).length >= answers
-    );
-  };
-
-/** The kernel suites' general assistant: a run with the file, shell and
- *  delegation tools, whose instruction the validation model answers with
- *  what it was sent. */
-export const ASSISTANT = Object.freeze({
-  label: 'assistant',
-  system: 'Help with the task you are given, using your tools.',
-  tools: Object.freeze([
-    'plan',
-    'bash',
-    'read_file',
-    'write_file',
-    'edit_file',
-    'glob',
-    'grep',
-    'agent',
-    'program',
-    'script',
-    'executions',
-    'ask_user_question',
-  ]),
-});
-
-/**
- * Launch a root run of {@link ASSISTANT} with `instruction` on
- * `session`, a persistent session, and wait until it
- * answered and waiting for input. The launch lives in the caller's
- * scope.
- */
-export const waitingRoot = (
-  session: Context.Context<SessionServices>,
-  instruction = 'Start here.',
-): Effect.Effect<RunId, Cause.TimeoutError, Scope.Scope> =>
-  Effect.gen(function* () {
-    const { storage } = Context.get(session, SessionRoots);
-    const runId = generateRunId();
-    yield* rootRun({
-      config: validationConfig({
-        ...ASSISTANT,
-        instruction,
-      }),
-      runId,
-      interactive: true,
-    }).pipe(Effect.provide(session), Effect.forkScoped);
-    yield* untilStored(storage, waitingAfter(runId, 1, storage));
-    return runId;
-  });
-
-/** A root run waiting in a store whose process crashed, and the session
- *  opened over that store since. */
-interface CrashedRun {
-  readonly session: Context.Context<SessionServices>;
-  readonly runId: RunId;
-  readonly storage: string;
-}
-
-/**
- * Launch a root run of {@link ASSISTANT} with `instruction`, let it
- * answer and wait for input, then crash: the store's committed
- * state is copied as a killed process leaves it, and a session over the
- * copy opens for the caller's scope (`interactions` attached as its host).
- */
-export const waitingRunAfterCrash = (
-  options: {
-    readonly instruction?: string;
-    readonly interactions?: HostInteractions;
-  } = {},
-): Effect.Effect<
-  CrashedRun,
-  Error,
-  Sessions | SessionMap | FakeHost | Scope.Scope
-> =>
-  Effect.gen(function* () {
-    const { roots } = yield* FakeHost;
-    // The session and the launch live in this scope: closing it is the
-    // kill, and a setup that fails on the way kills it too.
-    const { runId, storage } = yield* Effect.scoped(
-      Effect.gen(function* () {
-        const session = yield* persistentTestSession(roots);
-        const runId = yield* waitingRoot(session, options.instruction);
-        return { runId, storage: crashedCopy(roots.storage) };
-      }),
-    );
-    const session = yield* persistentTestSession({ ...roots, storage });
-    if (options.interactions !== undefined)
-      yield* attachInteractions(
-        Context.get(session, Interactions),
-        options.interactions,
-      );
-    return { session, runId, storage };
-  });
-
-/**
- * Launch a root run that asks to run `command` in bash, then crash while the
- * request waits for its answer: the run's id and the store's committed state
- * copied as a killed process leaves it. The caller sets the approval policy
- * that makes the command ask.
- */
-export const approvalRunAfterCrash = (roots: WorkspaceRoots, command: string) =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const runId = generateRunId();
-      const session = yield* persistentTestSession(roots);
-      yield* rootRun({
-        config: validationConfig({
-          label: 'command_runner',
-          system: `GOLDEN-APPROVAL bash ${command}`,
-          tools: ['bash'],
-          instruction: 'Run the command.',
-        }),
-        runId,
-      }).pipe(Effect.provide(session));
-      yield* untilStored(roots.storage, (rows) =>
-        rows.some((row) => row.run === runId && row.type === 'request.opened'),
-      );
-      const storage = crashedCopy(roots.storage);
-      yield* Sessions.use((sessions) => sessions.close(roots));
-      return { runId, storage };
-    }),
   );

@@ -65,9 +65,9 @@ export interface Composition {
 
 /**
  * A host's answer to each request a run of the session waits on: an
- * approval, a denial with its reason, or for a retry, `retry` or `cancel`.
- * The session records it as the request's `request.decided`, through the
- * same `request.decide` a {@link Session.request} sends. A handler that
+ * approval, or a denial with its reason. The session gives it to the
+ * waiting call through the same `request.decide` a {@link Session.request}
+ * sends. A handler that
  * fails, throws, or answers with a decision the request's kind does not
  * take is a denial, with the cause logged; it may take as long as it needs.
  */

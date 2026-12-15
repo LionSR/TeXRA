@@ -118,7 +118,7 @@ When memory is enabled in the Settings **Memory** tab, agents save persistent Ma
 This scrollable area displays the detailed, timestamped logs for the selected agent run.
 
 - **Structure**: Logs are organized into expandable groups (e.g., `Round 1`). Response cycles are logged within the corresponding group. Select the arrow next to a group name to expand or collapse it.
-- **Log levels**: Each line displays an icon indicating its severity. Debug-level entries and additional detail appear only when `texra.logger.debugMode` is set to `true` in `<project>/.texra/config.json` or `~/.texra/v1/global-storage/config.json`; TeXRA does not read VS Code settings.
+- **Log levels**: Each line displays an icon indicating its severity. Debug-level diagnostics go to the TeXRA output log, not the transcript.
 - **Agent thinking**: Model reasoning appears in shaded **Thinking** blocks, showing intermediate reasoning steps.
 - **Errors**: Errors are highlighted with diagnostic messages where available.
 

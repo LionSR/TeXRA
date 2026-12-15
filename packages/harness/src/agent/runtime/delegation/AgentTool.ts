@@ -6,9 +6,8 @@
  * a registered program. A script's `agent` calls share one approval request
  * showing its source; a direct call proposes itself. A completed awaited
  * call is reused by a later call with the same key in the same run or a
- * background script run of it, and a call cut short finds the child its
- * attempt launched (`agentChild.ts`). When a call waits and what it returns
- * is in the tool's description.
+ * background script run of it (`agentChild.ts`). When a call waits and what
+ * it returns is in the tool's description.
  */
 
 // Third-party imports
@@ -19,7 +18,6 @@ import { programLaunch } from '@agent/runtime/programRun';
 import { unfinishedChildMessage } from '@agent/runtime/childDelivery';
 import { getRunRecords } from '@agent/storage/runOwnership';
 import { inRunSession, noLaterTurn } from '@agent/runtime/RunCall';
-import { decisionOf } from '@agent/runtime/requests';
 import type { RunToolCall, ScriptScope } from '@agent/runtime/RunCall';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import { sourceLocationUnder } from '@common/storage/storageLayout';
@@ -31,9 +29,9 @@ import {
   programGrants,
   RUN_OUTCOME,
   AGENT_TOOL_NAME,
+  generateRunId,
   SKIPPED_RESULT_NAME,
 } from '@shared/schemas';
-import { attemptRequests, callRequestId } from '@shared/session/inFlight';
 import { childOf } from '@shared/session/runFacts';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { deriveToolInputPreview } from '@shared/tools/toolInputPreview';
@@ -46,15 +44,12 @@ import { toErrorMessage } from '@utils/errors/errorMessage';
 
 // Local file imports
 import {
-  agentChildRunId,
   ChildReturnsSchema,
   childOutputSchema,
   countLaunch,
-  earlierChild,
   failedResult,
   fingerprint,
   printSubagentProgress,
-  recoverAgentChild,
   reusable,
   treeCostOf,
   withinTime,
@@ -149,57 +144,34 @@ type ChildFiles = {
 };
 
 /**
- * One request shared by a script's `agent` calls and all its attempts
- * (attempt 0), read from the run's rows: the script's calls wait together
- * on the one that is open (`decisionOf`) and take the answer a person gave
- * it, one given while no process held the run included (the resume's
- * activation commits it); a stop or a resume cancels an open one, and the
- * next request takes the next ordinal through the call's requests.
+ * One request shared by a script's `agent` calls: the first call to ask
+ * opens it showing the script's source and calls, and every other call of
+ * the script takes its answer (`ScriptScope.shared`), for as long as the
+ * script runs here.
  */
 const scriptRequest = Effect.fn('AgentTool.scriptRequest')(function* (
   call: RunToolCall,
   script: ScriptScope,
   proposal: AgentProposalRequest,
 ) {
-  const { runId } = call.run;
-  const shared = {
-    responseId: call.responseId,
-    callId: script.callId,
-    attempt: 0,
-  };
-  const log = yield* SessionLog;
-  const from = log.now();
-  // The run's request rows alone, as a decision reads them.
-  const { requests } = yield* log.runRows(runId, 'requests');
-  const { raised, last } = attemptRequests(requests, shared);
-  if (last !== null) {
-    const { decided } = last.request;
-    if (decided === null) return yield* decisionOf(runId, last.requestId, from);
-    if (decided.decision.action !== 'cancel') return decided.decision;
-  }
   const calls = yield* script.calls;
-  return yield* call.requests
-    .open(
-      {
-        kind: 'proposal',
-        data: {
-          ...proposal,
-          script: {
-            title: script.title,
-            source: script.source,
-            calls: calls.map(({ toolName, input }) => ({
-              toolName,
-              // A tool the preview does not know shows its arguments.
-              preview:
-                deriveToolInputPreview(toolName, input) ||
-                truncateWithEllipsis(JSON.stringify(input) ?? '', 200),
-            })),
-          },
-        },
+  return yield* call.requests.open({
+    kind: 'proposal',
+    data: {
+      ...proposal,
+      script: {
+        title: script.title,
+        source: script.source,
+        calls: calls.map(({ toolName, input }) => ({
+          toolName,
+          // A tool the preview does not know shows its arguments.
+          preview:
+            deriveToolInputPreview(toolName, input) ||
+            truncateWithEllipsis(JSON.stringify(input) ?? '', 200),
+        })),
       },
-      { requestId: callRequestId(shared, raised + 1) },
-    )
-    .pipe(Effect.map(({ decision }) => decision));
+    },
+  });
 });
 
 /** What an ended child becomes for its call: the report its end stored,
@@ -426,29 +398,6 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
 
   const notify = printSubagentProgress(agent.name, call.emit);
 
-  // The child an earlier attempt of this call launched answers it, before
-  // anything about a launch is decided again: it was approved and
-  // configured when it launched.
-  if (!awaited) {
-    const earlier = yield* earlierChild(call);
-    if (earlier !== null)
-      return {
-        ...executed(
-          `Subagent '${agent.name}' was launched by an earlier attempt of this call; its result arrives as a follow-up.\nRun ID: ${earlier}`,
-          `Launched '${agent.name}' (async)`,
-        ),
-        value: { runId: earlier },
-      };
-  } else {
-    const recovered = yield* Effect.result(
-      recoverAgentChild(call, { notify, timeoutMs: launch.timeoutMs }),
-    );
-    if (Result.isFailure(recovered))
-      return failedResult(agent.name, recovered.failure);
-    const ended = recovered.success;
-    if (ended !== null) return yield* childResult(call, agent.name, ended, key);
-  }
-
   const model = yield* childModel(call, launch.model);
   if (typeof model !== 'string') return model;
   const workingDirectory =
@@ -506,7 +455,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
     ...(agent.toolScope !== undefined && { toolScope: agent.toolScope }),
     ...programConfig,
   });
-  const runId = agentChildRunId(call);
+  const runId = generateRunId();
   const registration = { grants, maxCostUsd: launch.maxCostUsd };
   if (!awaited) {
     // Its report arrives later as a follow-up, and a follow-up to it is a
@@ -555,9 +504,6 @@ export const AgentTool: DefinedTool<AgentInput, PluginToolServices> =
   defineTool({
     name: AGENT_TOOL_NAME,
     requiresApproval: 'inBody',
-    // A resumed call finds the child its earlier attempt launched and finishes
-    // from it, or resumes it under its own id: it never launches a second one.
-    replay: 'safe',
     // A script's calls run beside each other, held to the child-run budget.
     lane: 'own',
     scriptGlobal: { positional: 'prompt' },
@@ -565,7 +511,7 @@ export const AgentTool: DefinedTool<AgentInput, PluginToolServices> =
     returns: ChildReturnsSchema,
     description: `Give each child a \`prompt\` and either \`system\` or a listed plugin's \`agentName\`. Include all task constraints in the prompt because the child cannot see your conversation. For a custom agent, set its role in \`system\` and grant \`tools\` as needed (default none). A plugin supplies both fields. Omit them or set them to null.
 
-In a script, \`await agent("Check main.tex", { system: "Review the derivation.", tools: ["read_file"] })\` waits for the result. ${CHILD_TIMING}
+In a script, \`await agent("Check notes.md", { system: "Review the argument.", tools: ["read_file"] })\` waits for the result. ${CHILD_TIMING}
 
 Use \`schema\` for structured output. \`cost\` includes descendants and \`spent\` covers the calling run so far. Waiting calls can reject with \`AgentFailed\`, \`TimedOut\`, \`BudgetExceeded\`, \`Skipped\`, \`DuplicateCall\` or \`ModelUnavailable\`. Completed results are reused for the same prompt, options and file contents. Give identical calls in one script distinct \`id\`s.`,
     schema: AgentInputSchema,

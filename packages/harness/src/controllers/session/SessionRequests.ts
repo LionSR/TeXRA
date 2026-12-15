@@ -6,9 +6,7 @@ import { Context, Effect, FileSystem, Path } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
-import { resumeOwner } from '@agent/runtime/resumeRun';
 import { Inbox } from '@agent/followUp/Inbox';
-import { decideRequest } from '@agent/runtime/requests';
 import { humanGrant } from '@agent/runtime/runGrants';
 import { forkRun } from '@agent/runtime/forkRun';
 import { attachedMedia } from '@agent/runtime/run/mediaInput';
@@ -23,8 +21,6 @@ import {
 } from '@shared/approvalBypassKind';
 import {
   answerMismatch,
-  describeRefusal,
-  readToolEditContent,
   type RunAction,
   type RunId,
   runNoun,
@@ -114,13 +110,12 @@ const policyEdit = (
 
 /**
  * Apply a grant change (a bypass, or a lower limit) once its `approval.policy`
- * row is durable. Turning a bypass on approves what else waits behind it in
- * the grant's own transaction (`approvalsUnder`).
+ * row is durable. Turning a bypass on then approves what else waits behind
+ * it (`SessionApprovals.change`).
  */
 const setPolicy = (
   change: PolicyChange,
-  /** A request of the run the grant leaves to its own decision
-   *  (`SessionApprovals.change`). */
+  /** A request of the run the grant leaves to its own decision. */
   except?: string,
 ): Effect.Effect<void, RequestError, Approvals> =>
   Approvals.use((approvals) =>
@@ -187,90 +182,31 @@ const rename = (
     Effect.as(done),
   );
 
-/** The pending request `requestId` of run `runId` in the view the request
- *  read as of its call. */
-const pendingOf = (
-  asOfCall: Effect.Effect<SessionView>,
-  runId: RunId,
-  requestId: string,
-) =>
-  Effect.map(asOfCall, (view) =>
-    view.requests.find(
-      (row) => row.runId === runId && row.requestId === requestId,
-    ),
-  );
-
 /**
- * Decide a pending request, refused before its grant when the request does
- * not take the answer. One a fiber here waits on is one checked
- * transaction: `decideRequest`, or with a grant `Approvals.decideUnder`,
- * where the grant lands whatever the request's state, so a request the run
- * opens once it reads the decision is approved as it opens. One of a run no
- * fiber here drives is answered by resuming that run: the registry holds
- * the answer, and the run's activation commits it behind its
- * `run.activate`, so the call that asked starts again and reads it. A
- * resume that is refused rejects the decision with the resume's reason, as
- * it does a message.
+ * Answer a request waiting here, refused before its grant when the request
+ * does not take the answer. A decision that comes with a grant records the
+ * grant first, which answers the run's other waiting requests it covers,
+ * then gives this one its own decision. A request lives only while the
+ * call that asked waits in this process: one of a run not running here
+ * has nothing to answer, and its call asks again if the run runs again.
  */
 const decideSurfaceRequest = Effect.fn('SessionRequests.decide')(function* (
   req: Extract<RuntimeCommand, { kind: 'request.decide' }>,
   runs: RunRegistry['Service'],
-  asOfCall: Effect.Effect<SessionView>,
-): Effect.fn.Return<Outcome, RequestError, GlobalValues | SessionServices> {
+): Effect.fn.Return<Outcome, RequestError, Approvals | SessionViewAccess> {
   const { runId, requestId, decision, grant } = req;
-  const pending = yield* pendingOf(asOfCall, runId, requestId);
-  if (pending === undefined) return yield* notPending(runId);
-  const reason = answerMismatch(pending, decision, grant);
+  const approvals = yield* Approvals;
+  const waiting = approvals.waiting(runId, requestId);
+  if (waiting === undefined) return yield* notWaiting(runId, runs);
+  const reason = answerMismatch(waiting.request, decision, grant);
   if (reason) return yield* new Rejected({ reason });
-  const rejected = writeRejection(runId, 'The decision could not be recorded');
-  const change: PolicyChange | null =
-    grant == null
-      ? null
-      : { field: 'bypass', runId, bypass: grant, enabled: true };
-  const decided: Effect.Effect<
-    boolean,
-    DatabaseReadFailed | LogWriteError,
-    SessionLog | Approvals
-  > =
-    change === null
-      ? decideRequest(runId, requestId, decision)
-      : Approvals.use((approvals) =>
-          approvals.decideUnder(runId, requestId, decision, policyEdit(change)),
-        );
-  const write = Effect.mapError(decided, rejected);
-  // The call that asked waits on the request here: the transaction
-  // decides it.
-  if (runs.get(runId) !== undefined) {
-    if (!(yield* write)) return yield* notPending(runId);
-    return done;
-  }
-  // Nobody waits on the request: its run resumes for the answer, itself
-  // or through the parent whose open call owns it. The grant lands now
-  // and answers the run's other open requests it covers, but not this
-  // one, whose decision is the person's and commits after the activation.
-  if (change !== null) yield* setPolicy(change, requestId);
-  runs.holdAnswer(runId, requestId, decision);
-  const resumed = yield* resumeOwner(runId).pipe(
-    Effect.mapError(rejected),
-    Effect.onError(() => Effect.sync(() => runs.dropAnswer(runId, requestId))),
-  );
-  if ('failed' in resumed) {
-    runs.dropAnswer(runId, requestId);
-    return yield* new Unavailable({
-      runId,
-      reason: describeRefusal(resumed.failed),
-    });
-  }
-  // Where a fiber drives the run by now, its opening has committed its
-  // activation, which took the answer for a request still open. Where none
-  // does, its parent resumed and its open call starts the run again: that
-  // activation takes the answer.
-  yield* runs.opened(runId) ?? Effect.void;
-  if (runs.get(runId) === undefined || !runs.dropAnswer(runId, requestId))
-    return done;
-  // A fiber drove the run before this resume, or the request was decided
-  // meanwhile: the transaction decides, as for any held run.
-  if (!(yield* write)) return yield* notPending(runId);
+  if (grant != null)
+    yield* setPolicy(
+      { field: 'bypass', runId, bypass: grant, enabled: true },
+      requestId,
+    );
+  if (!approvals.answer(runId, requestId, decision))
+    return yield* notWaiting(runId, runs);
   return done;
 });
 
@@ -314,7 +250,6 @@ const handle = (
   req: Exclude<RuntimeCommand, { kind: 'run.stop' | `followUp.${string}` }>,
   accepted: AggregateState,
   runs: RunRegistry['Service'],
-  asOfCall: Effect.Effect<SessionView>,
 ): Effect.Effect<Outcome, RequestError, RequestServices | SessionServices> => {
   switch (req.kind) {
     case 'run.delete':
@@ -331,23 +266,12 @@ const handle = (
         Effect.map((runId): Outcome => ({ kind: 'forked', runId })),
       );
     case 'request.decide':
-      return decideSurfaceRequest(req, runs, asOfCall);
+      return decideSurfaceRequest(req, runs);
     case 'request.preview':
-      return Effect.flatMap(
-        Effect.all([pendingOf(asOfCall, req.runId, req.requestId), SessionLog]),
-        ([pending, log]): Effect.Effect<Outcome> =>
-          pending?.payload.kind === 'toolEdit'
-            ? readToolEditContent(log.blobs, pending.payload.data.content).pipe(
-                Effect.map(({ originalContent, ...content }) => ({
-                  kind: 'preview',
-                  preview: {
-                    ...content,
-                    originalContent: originalContent ?? '',
-                  },
-                })),
-              )
-            : Effect.succeed({ kind: 'preview', preview: null }),
-      );
+      return Approvals.useSync((approvals): Outcome => ({
+        kind: 'preview',
+        preview: approvals.waiting(req.runId, req.requestId)?.preview ?? null,
+      }));
     case 'policy.set':
       return Effect.as(setPolicy(req.change), done);
   }
@@ -449,27 +373,19 @@ export function sessionRequests(
     }
     const runId = req.kind === 'policy.set' ? req.change.runId : req.runId;
     const gate = gateOf(req);
-    // The session's view as the log holds it at this call, read at most
-    // once, for the gate and the handler (a pending request): the current
-    // view trails the log, and a window fed by the log can ask (decide a
-    // request it lists, say) before the view has applied the row. The
-    // listing alone holds every open request (each the newest row of its
-    // own key); a gate reads the run's rows too, where a damaged one
-    // strands the run (`runActions`).
-    const asOfCall =
-      listed === undefined
-        ? yield* Effect.cached(
-            (yield* SessionViewAccess).read(gate === undefined ? [] : [runId]),
-          )
-        : Effect.succeed(listed);
     if (gate !== undefined) {
+      // The session's view as the log holds it at this call: the current
+      // view trails the log, and a window fed by the log can ask before
+      // the view has applied the row. The gate reads the run's rows too,
+      // where a damaged one strands the run (`runActions`).
+      const view = listed ?? (yield* (yield* SessionViewAccess).read([runId]));
       // A run the view does not hold is left to `accept`.
-      const run = (yield* asOfCall).runs.get(runId);
+      const run = view.runs.get(runId);
       if (run !== undefined && !run.actions.includes(gate))
         return yield* new Rejected({ reason: runActionRefusal(run, gate) });
     }
     const accepted = yield* accept(deps, runId);
-    return yield* handle(deps, req, accepted, runs, asOfCall).pipe(
+    return yield* handle(deps, req, accepted, runs).pipe(
       Effect.provideContext(
         Context.merge(servicesOf(deps.services), yield* sessionServices),
       ),
@@ -481,6 +397,19 @@ export function sessionRequests(
   return { request: perKind };
 }
 
-/** A decision for a request no longer pending: decided already, or never opened. */
-const notPending = (runId: RunId): Unavailable =>
-  new Unavailable({ runId, reason: 'No pending request under that id.' });
+/** A decision for a request that does not wait here: answered already,
+ *  never asked, or of a run not running here, which has nothing to
+ *  answer. */
+const notWaiting = (runId: RunId, runs: RunRegistry['Service']) =>
+  runs.get(runId) === undefined
+    ? Effect.flatMap(nounOf(runId), (noun) =>
+        Effect.fail(
+          new Unavailable({
+            runId,
+            reason: `The ${noun} is not running, so no request of it waits for an answer; a call that was waiting asks again if it runs again.`,
+          }),
+        ),
+      )
+    : Effect.fail(
+        new Unavailable({ runId, reason: 'No pending request under that id.' }),
+      );

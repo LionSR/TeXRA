@@ -57,8 +57,6 @@ export interface TranscriptRowBase {
   readonly finalSeqNo?: number;
   readonly timestamp: number;
   readonly level: LogLevel;
-  /** True when the row belongs to the verbose tier of its host's chrome. */
-  readonly verbose?: boolean;
   /** The stage the row belongs to (`Stage.id`), from its event's
    *  `stageId`. */
   readonly stageId?: string;
@@ -80,7 +78,7 @@ export interface StreamingTextRow extends TranscriptRowBase {
   /** True while the producer is still appending to `text`. */
   readonly streaming: boolean;
   /** The limit that ended an assistant's answer early, from its
-   *  `response.finalized` row; each reader words it. */
+   *  response; each reader words it. */
   readonly cut?: ResponseCut;
 }
 
@@ -130,7 +128,6 @@ export const ERROR_DETAIL_KEYS = Object.freeze([
   'statusCode',
   'statusText',
   'requestId',
-  'rawMessage',
 ] as const);
 /** One of {@link ERROR_DETAIL_KEYS}. */
 export type ErrorDetailKey = (typeof ERROR_DETAIL_KEYS)[number];
@@ -168,8 +165,6 @@ export interface ToolRow extends TranscriptRowBase {
   readonly log: ToolCallLog;
   /** A script's call's section, as its card's `tool.start` names it. */
   readonly section?: string;
-  /** The call's attempt, from the second on (its card's `tool.start`). */
-  readonly attempt?: number;
   /** The run waited or ended while the call was open: the call never
    *  finished, so nothing records how it ended, and the row reads failed
    *  with {@link CUT_BY_RUN_END_NOTE} as its model's error. A result that

@@ -10,11 +10,7 @@ import { Predicate, Result, Schema, Struct } from 'effect';
 
 // Local imports
 import { safeParseJson } from '@common/parsing/safeParseJson';
-import type {
-  HookEvent,
-  HookOutcomePayload,
-  HookStatus,
-} from '@shared/schemas';
+import type { HookEvent, HookOutcome } from '@shared/schemas';
 import { NonNegativeIntSchema } from '@shared/schemas';
 import { appendHead } from '@utils/text/appendTail';
 import { firstLine } from '@utils/text/stringUtils';
@@ -217,13 +213,12 @@ type HookAsked = Pick<HookInput, 'hook_event_name'> & {
   readonly stop_hook_active?: boolean;
 };
 
-/** What one hook invocation does in v1, before it is recorded (the
- *  recorded fields are `HookOutcomePayloadSchema`'s). */
+/** What one hook invocation does in v1 (the fields its point keeps are
+ *  `HookOutcome`'s). */
 interface HookVerdict extends Pick<
-  HookOutcomePayload,
-  'decision' | 'reason' | 'updatedInput' | 'context' | 'ignored'
+  HookOutcome,
+  'decision' | 'reason' | 'updatedInput' | 'context'
 > {
-  readonly status: HookStatus;
   /** A message the hook shows the user. */
   readonly systemMessage: string | null;
   /** Why the invocation had no effect, or what it asked for in vain: logged
@@ -232,7 +227,11 @@ interface HookVerdict extends Pick<
 }
 
 /** What output that decoded says, before the exit code is read. */
-type HookEffect = Omit<HookVerdict, 'status' | 'warning'>;
+interface HookEffect extends Omit<HookVerdict, 'warning'> {
+  /** What the hook asked for that v1 parses and does not act on: its
+   *  verdict's warning names it. */
+  readonly ignored: readonly string[];
+}
 
 /** `PreToolUse`'s deprecated top-level decisions, as the reference maps them. */
 const DEPRECATED_DECISIONS = { approve: 'allow', block: 'deny' } as const;
@@ -405,25 +404,22 @@ export function interpretHookRun(asked: HookAsked, run: HookRun): HookVerdict {
   const none = {
     ...NO_ANSWER,
     context: null,
-    ignored: [],
     systemMessage: null,
+    warning: null,
   };
   if (run.kind === 'unstartable')
     return {
       ...none,
-      status: 'unstartable',
       warning: `A ${event} hook could not start: ${run.message}`,
     };
   if (run.kind === 'timeout')
     return {
       ...none,
-      status: 'timeout',
       warning: `A ${event} hook timed out and was killed; its output was discarded.`,
     };
   if (run.cut)
     return {
       ...none,
-      status: 'malformed',
       warning: `A ${event} hook had no effect: its output was not read to its end.`,
     };
   const text = run.stdout.trim();
@@ -464,14 +460,12 @@ export function interpretHookRun(asked: HookAsked, run: HookRun): HookVerdict {
       ignoredWarning(event, ignored),
     ].filter(Predicate.isNotNull);
     return {
-      status: 'blocked',
       // On `PreToolUse`, exit 2 denies whatever the output said.
       ...(event === 'PreToolUse'
         ? { decision: 'deny' as const, reason }
         : NO_ANSWER),
       updatedInput: effect?.updatedInput ?? null,
       context: capped(context),
-      ignored,
       systemMessage: effect?.systemMessage ?? null,
       warning: warnings.length === 0 ? null : warnings.join(' '),
     };
@@ -479,25 +473,23 @@ export function interpretHookRun(asked: HookAsked, run: HookRun): HookVerdict {
   if (malformed !== undefined)
     return {
       ...none,
-      status: 'malformed',
       warning: `A ${event} hook had no effect: ${malformed}.`,
     };
-  if (effect !== null)
+  if (effect !== null) {
+    const { ignored, ...said } = effect;
     return {
-      ...effect,
-      context: capped(effect.context),
-      status: 'ok',
-      warning: ignoredWarning(event, effect.ignored),
+      ...said,
+      context: capped(said.context),
+      warning: ignoredWarning(event, ignored),
     };
+  }
   if (run.exitCode !== 0)
     return {
       ...none,
-      status: 'failed',
       warning: `A ${event} hook ${run.exitCode === null ? 'was killed by a signal' : `failed with exit code ${run.exitCode}`}${stderr ? `: ${firstLine(stderr)}` : ''}; it had no effect.`,
     };
   return {
     ...none,
-    status: 'ok',
     context:
       (event === 'SessionStart' || event === 'UserPromptSubmit') && text !== ''
         ? capped(text)

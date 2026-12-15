@@ -29,7 +29,7 @@ export function PluginTrustRequest(
       grant={props.grant}
       onDecide={props.onDecide}
     >
-      {(bodyRows, bodyWidth) => (
+      {(bodyRows, bodyWidth, compact) => (
         <>
           {payload.native && (
             <Text color={TONE_PAINT.warning.color} wrap="truncate-end">
@@ -40,8 +40,10 @@ export function PluginTrustRequest(
             {facts.location}
           </Text>
           <ScrollableModalText
+            marginWhenSpacious={!compact}
             rows={bodyRows - (payload.native ? 2 : 1)}
             scrollHint="scroll review"
+            showScrollHints={!compact}
             text={payload.review.join('\n')}
             width={bodyWidth}
           />

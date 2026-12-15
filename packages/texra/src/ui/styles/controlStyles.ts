@@ -168,6 +168,13 @@ export const buttonStyles: CSSResult = css`
     }
   }
 
+  /* Closed, it points along the line, so it points left in a right-to-left
+     one; open, it points down either way (the rule below comes later at
+     the same specificity). */
+  :dir(rtl) .disclosure-chevron {
+    transform: scaleX(-1);
+  }
+
   [aria-expanded='true'] .disclosure-chevron {
     transform: rotate(90deg);
   }

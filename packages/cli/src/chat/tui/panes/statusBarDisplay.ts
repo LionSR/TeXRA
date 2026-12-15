@@ -1,9 +1,9 @@
 import { absurd, Predicate } from 'effect';
 import stringWidth from 'string-width';
+import type { BillingRoute } from '@texra-ai/llm';
 import {
   runBypasses,
   type ContextStateData,
-  type UsageRoute,
   formatCompactDuration,
   formatCostUsd,
   formatResultCount,
@@ -137,7 +137,7 @@ interface StatusBarChrome {
   /** The active model and its effective reasoning level (matching the desktop
    *  composer chip), omitted when no model is known yet. */
   readonly modelChip?: { readonly label: string; readonly compact: string };
-  readonly modelAccess: UsageRoute | undefined;
+  readonly modelAccess: BillingRoute | undefined;
   /** The prospective subscription route could not be resolved. */
   readonly subscriptionProbeFailed: boolean;
   /** The usage of the plan serving this model, with the windows still
@@ -185,7 +185,7 @@ interface StatusBarDisplay {
 // The bar names how the call is paid for, not which provider; the /login form
 // and /status name the subscription itself.
 function accessModeSegment(
-  access: UsageRoute | undefined,
+  access: BillingRoute | undefined,
 ): StatusBarSegment | undefined {
   return isPlanRoute(access)
     ? {

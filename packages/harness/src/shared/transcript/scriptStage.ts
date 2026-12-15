@@ -8,7 +8,7 @@
  * Nothing here is a fact of its own: a status is the card's, read with its
  * result (`reusedFrom`, a `Skipped` error, a cut by the run's end) and
  * whether a child exists;
- * a row's agent, model, files and attempt are its input's and its card's;
+ * a row's agent, model and files are its input's and its card's;
  * its answer is its card's typed result (`childAnswer`); its duration and
  * cost are its child's rows.
  */
@@ -30,6 +30,7 @@ import {
   type TranscriptView,
   childRuns,
 } from '@shared/session/sessionView';
+import { modelSelectionLabel } from '@shared/model/modelLabel';
 import type { ReadonlyDeep } from '@shared/session/readonlyDeep';
 import { toolCallTexts } from '@shared/toolUse';
 import { formatScriptCallFiles } from '@shared/transcript/scriptCall';
@@ -159,6 +160,11 @@ function askingRun(
   return undefined;
 }
 
+/** The model a call names, as its child's row will read once it starts. */
+const modelOf = (input: Record<string, unknown>): string | undefined => {
+  const model = stringOf(input.model);
+  return model === undefined ? undefined : modelSelectionLabel(model);
+};
 const stringOf = (value: unknown): string | undefined =>
   typeof value === 'string' && value.length > 0 ? value : undefined;
 const namesOf = (value: unknown): string[] =>
@@ -217,8 +223,7 @@ function callView(
       : undefined;
   const facts = [
     agent ? nameOf(input) : undefined,
-    agent ? (child?.modelLabel ?? stringOf(input.model)) : undefined,
-    row.attempt !== undefined && row.attempt > 1 ? 'retried' : undefined,
+    agent ? (child?.modelLabel ?? modelOf(input)) : undefined,
     agent
       ? formatScriptCallFiles({
           input: namesOf(input.inputFiles),

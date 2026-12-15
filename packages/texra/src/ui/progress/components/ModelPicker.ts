@@ -20,13 +20,13 @@ import { modelRefOf, type ReasoningEffort } from '@texra-ai/llm';
 import {
   getModelLabel,
   isModelOptionAvailable,
+  REASONING_LEVEL_LABELS,
 } from '@texra-ai/worldline/schemas';
 import {
   effectiveReasoningLevel,
   modelChipFacts,
   modelChoiceAt,
   PERSISTENT_LABEL,
-  REASONING_LEVEL_LABELS,
   runsPersistent,
   type ReasoningPick,
 } from '@texra/shared/model/modelPicker';

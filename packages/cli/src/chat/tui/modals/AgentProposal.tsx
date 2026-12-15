@@ -2,13 +2,14 @@ import { Box, Text } from 'ink';
 
 import {
   getProposalFileGroups,
+  proposalOptionFlags,
   type AgentProposalRequest,
+  modelSelectionLabel,
 } from '@texra-ai/worldline/schemas';
 import { COLOR_ACCENT } from '@cli/tui/ui/colors';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import { formatAgentProposalFileGroup } from '@cli/runtime/approval/approvalSummaries';
-import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
 import {
   CHILD_AGENT_COPY,
   DELEGATION_APPROVAL_COPY,
@@ -18,7 +19,11 @@ import {
   scriptRequestCallLine,
   scriptRequestFirstAgentLine,
 } from '@ui/copy/scriptRequest';
-import { proposalAsk, WORKING_DIRECTORY_LABEL } from '@ui/copy/requestCards';
+import {
+  PROGRAM_OPTIONS_LABEL,
+  proposalAsk,
+  WORKING_DIRECTORY_LABEL,
+} from '@ui/copy/requestCards';
 
 import { ConfirmCard, type RequestCardProps } from './ConfirmCard';
 import { ScrollableModalText } from './ScrollableModalText';
@@ -144,6 +149,15 @@ function agentProposalMetadataLines({
       segments: [
         { text: `${WORKING_DIRECTORY_LABEL}: `, bold: true },
         { text: payload.workingDirectory },
+      ],
+    });
+  }
+  const flags = proposalOptionFlags(payload);
+  if (flags.length > 0) {
+    lines.push({
+      segments: [
+        { text: `${PROGRAM_OPTIONS_LABEL}: `, bold: true },
+        { text: flags.join(', ') },
       ],
     });
   }

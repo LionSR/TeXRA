@@ -73,13 +73,15 @@ export function nestedRollupLabel(rollup: RunView['rollup']): string {
   ]);
 }
 
-/** Counts include history. The panel shows active work in a separate badge. */
+/** The dispatch card's summary: what a task started, how many still run,
+ *  and how the finished ones ended ("2 agents · 1 running · 1 completed").
+ *  The counts include history. */
 export function dispatchSummary(
-  kinds: NestedKinds,
+  rollup: RunView['rollup'],
   outcomes: Readonly<Record<RunOutcome, number>>,
 ): string {
   return joinFacts([
-    nestedCountsLabel(kinds),
+    nestedRollupLabel(rollup),
     outcomes.completed > 0 && `${outcomes.completed} completed`,
     outcomes.failed > 0 && `${outcomes.failed} failed`,
     outcomes.cancelled > 0 && `${outcomes.cancelled} stopped`,

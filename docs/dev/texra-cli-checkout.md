@@ -79,12 +79,6 @@ resource copying:
 corepack pnpm --filter @texra-ai/cli build
 ```
 
-For a deterministic local run check that does not require provider credentials:
-
-```bash
-corepack pnpm --filter @texra-ai/cli validate:run
-```
-
 ## Remove the Linked Command
 
 For the side-by-side `texra-local` link:

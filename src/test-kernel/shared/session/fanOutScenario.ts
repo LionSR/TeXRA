@@ -11,6 +11,7 @@ import {
   type ApprovalGrants,
   type DisplayRow,
   MESSAGE_TYPES,
+  type PendingRequest,
   type RunId,
   type RunIdentity,
   RunIdSchema,
@@ -41,12 +42,9 @@ export const T = {
   root: BOARD_NOW - min(12),
   child: BOARD_NOW - min(4),
   childProgress: BOARD_NOW - min(3),
-  proposal: BOARD_NOW - min(3) + sec(30),
-  childApproval: BOARD_NOW - min(2) - sec(30),
   grandchild: BOARD_NOW - min(2),
   grandchildDone: BOARD_NOW - min(1),
   process: BOARD_NOW - sec(30),
-  approvalResolved: BOARD_NOW - sec(20),
   childDone: BOARD_NOW - sec(10),
   rootDone: BOARD_NOW - sec(8),
 } as const;
@@ -155,9 +153,55 @@ export const subscribe = (...ids: RunId[]): SessionViewInput => ({
 /** Every run of the scenario, as launched here. */
 export const ALL_RUNS: readonly RunId[] = [ROOT, CHILD, GRANDCHILD, PROCESS];
 
-export function local(runsHere: readonly RunId[]): SessionViewInput {
-  return { _tag: 'local', runsHere };
+/** The local snapshot: the runs held here and the requests they wait on. */
+export function local(
+  runsHere: readonly RunId[],
+  requests: readonly PendingRequest[] = [],
+): SessionViewInput {
+  return { _tag: 'local', runsHere, requests };
 }
+
+/** The child's bash approval, waiting while the scenario is mid-flight. */
+export const CHILD_APPROVAL: PendingRequest = {
+  runId: CHILD,
+  requestId: 'req-1',
+  payload: { kind: 'bash', data: { command: 'ls' } },
+  answeredBy: 'bash',
+};
+
+/** The root script's agent request, waiting with `proposal`. */
+const ROOT_PROPOSAL: PendingRequest = {
+  runId: ROOT,
+  requestId: 'req-plan',
+  payload: {
+    kind: 'proposal',
+    data: {
+      task: true,
+      label: 'review',
+      system: '',
+      tools: [],
+      model: 'claude-sonnet-5-5',
+      instruction: 'Review the draft.',
+      inputFiles: ['draft.tex'],
+      contextFiles: ['refs.bib'],
+      mediaFiles: [],
+      script: {
+        title: 'review',
+        source: [
+          "section('Review')",
+          'const reviews = await Promise.all(',
+          "  ['agent', 'model'].map((part) =>",
+          "    agent(`Review the ${part} section.`, { agentName: 'review', inputFiles: ['draft.tex'] }),",
+          '  ),',
+          ')',
+          'return reviews.map((review) => review.outputs)',
+        ].join('\n'),
+        calls: [],
+      },
+    },
+  },
+  answeredBy: 'superYolo',
+};
 
 /** A session's view before any input. */
 export const emptyView = (): SessionView => makeSessionViewUpdater().current();
@@ -173,8 +217,9 @@ export function viewOf(
 }
 
 /**
- * The fan-out log. With `proposal`, the root also records its script's
- * agent request awaiting approval (`req-plan`) in the pending prefix.
+ * The fan-out log, and the requests waiting at its pending prefix: the
+ * child's bash approval and, with `proposal`, the root script's agent
+ * request (`req-plan`).
  */
 export function buildScenario({ proposal = false } = {}) {
   const log = new Log();
@@ -247,18 +292,6 @@ export function buildScenario({ proposal = false } = {}) {
     type: 'run.position',
     payload: { at: 'turn.begin', turn: 1 },
   });
-  log.emit(CHILD, T.childApproval, {
-    type: 'request.opened',
-    requestId: 'req-1',
-    payload: {
-      kind: 'bash',
-      data: {
-        command: 'ls',
-      },
-    },
-    answeredBy: 'bash',
-  });
-
   // The child's own delegate: the dispatching tool row, then a grandchild
   // that starts and finishes while the child waits, and one empty-round file
   // fact the tab must not show.
@@ -337,48 +370,8 @@ export function buildScenario({ proposal = false } = {}) {
     });
   }
 
-  if (proposal) {
-    log.emit(ROOT, T.proposal, {
-      type: 'request.opened',
-      requestId: 'req-plan',
-      payload: {
-        kind: 'proposal',
-        data: {
-          task: true,
-          label: 'review',
-          system: '',
-          tools: [],
-          model: 'claude-sonnet-5-5',
-          instruction: 'Review the draft.',
-          inputFiles: ['draft.tex'],
-          contextFiles: ['refs.bib'],
-          mediaFiles: [],
-          script: {
-            title: 'review',
-            source: [
-              "section('Review')",
-              'const reviews = await Promise.all(',
-              "  ['agent', 'model'].map((part) =>",
-              "    agent(`Review the ${part} section.`, { agentName: 'review', inputFiles: ['draft.tex'] }),",
-              '  ),',
-              ')',
-              'return reviews.map((review) => review.outputs)',
-            ].join('\n'),
-            calls: [],
-          },
-        },
-      },
-      answeredBy: 'superYolo',
-    });
-  }
-
   const pending = log.events.length;
 
-  log.emit(CHILD, T.approvalResolved, {
-    type: 'request.decided',
-    requestId: 'req-1',
-    decision: { action: 'approve' },
-  });
   log.emit(CHILD, T.childDone, {
     type: 'run.end',
     outcome: 'completed',
@@ -421,6 +414,8 @@ export function buildScenario({ proposal = false } = {}) {
       ...events.slice(0, pending),
       log.drained(pending),
     ],
+    /** What waits on a person at the pending prefix. */
+    requests: proposal ? [CHILD_APPROVAL, ROOT_PROPOSAL] : [CHILD_APPROVAL],
   };
 }
 
@@ -434,23 +429,18 @@ export function buildScenario({ proposal = false } = {}) {
  * the `bash` process run leading the order.
  */
 export function fanOutView(): SessionView {
-  return viewOf([...buildScenario().pending, local(ALL_RUNS)]);
+  const { pending, requests } = buildScenario();
+  return viewOf([...pending, local(ALL_RUNS, requests)]);
 }
 
 /** `fanOutView` with no approval pending: the tree starts collapsed and the
  *  parent shows its rollup. */
 export function withoutApproval(): SessionView {
-  return viewOf([
-    ...buildScenario().pending.filter(
-      (input) =>
-        !(input._tag === 'event' && input.event.type === 'request.opened'),
-    ),
-    local(ALL_RUNS),
-  ]);
+  return viewOf([...buildScenario().pending, local(ALL_RUNS)]);
 }
 
 /** `fanOutView` with `search` run by nothing any more: an in-flight run
- *  no launch here holds reads as interrupted. */
+ *  no launch here holds reads as interrupted, and nothing of it waits. */
 export function withInterruptedChild(): SessionView {
   return viewOf([
     ...buildScenario().pending,
@@ -466,31 +456,29 @@ export function withWaitingGrandchild(): SessionView {
     (input) =>
       !(
         input._tag === 'event' &&
-        ((input.event.aggregateId === GRANDCHILD &&
-          input.event.type === 'run.end' &&
-          input.event.at === T.grandchildDone) ||
-          input.event.type === 'request.opened')
+        input.event.aggregateId === GRANDCHILD &&
+        input.event.type === 'run.end' &&
+        input.event.at === T.grandchildDone
       ),
   );
-  const log = new Log();
-  log.emit(GRANDCHILD, T.grandchildDone, {
-    type: 'request.opened',
-    requestId: 'req-lint',
-    payload: {
-      kind: 'bash',
-      data: {
-        command: 'latexmk -pdf appendixB.tex',
+  return viewOf([
+    ...inputs,
+    local(ALL_RUNS, [
+      {
+        runId: GRANDCHILD,
+        requestId: 'req-lint',
+        payload: {
+          kind: 'bash',
+          data: { command: 'latexmk -pdf appendixB.tex' },
+        },
+        answeredBy: 'bash',
       },
-    },
-    answeredBy: 'bash',
-  });
-  return viewOf([...inputs, ...log.events.map(tail), local(ALL_RUNS)]);
+    ]),
+  ]);
 }
 
 /** `fanOutView` plus its script's agent request pending on the root. */
 export function withProposal(): SessionView {
-  return viewOf([
-    ...buildScenario({ proposal: true }).pending,
-    local(ALL_RUNS),
-  ]);
+  const { pending, requests } = buildScenario({ proposal: true });
+  return viewOf([...pending, local(ALL_RUNS, requests)]);
 }

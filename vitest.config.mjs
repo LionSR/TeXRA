@@ -37,10 +37,6 @@ const kernelTimeoutMs = process.platform === 'win32' ? 20_000 : 10_000;
 //   installs outlives it.
 // - `isolated`: what a shared registry cannot serve, each file in its own
 //   registry and its own worker.
-// - `crash`: the crash conformance replays (`crashConformance*.vitest.ts`),
-//   a run replayed from every commit point, half a second of CPU each: the
-//   `kernel` setup, apart so the edit loops leave them out by name
-//   (`--project '!crash'`).
 //
 // Membership is computed from the suite's source, not declared. A suite is
 // `isolated` when it or a helper it imports needs its own registry
@@ -124,7 +120,7 @@ const reachedHost = new Map();
 // Resolved to file lists rather than left as globs: Vitest applies a
 // project's `exclude` after its `include`, so `isolated` must exclude exactly
 // the files the other two run, not the directories they came from.
-const sharedSuites = { pure: [], kernel: [], crash: [] };
+const sharedSuites = { pure: [], kernel: [] };
 // A suite lives with the package it tests (packages/<name>/test/) or, when it
 // composes several packages, in src/test-kernel/; either way its tier
 // directory is the first one under that test root.
@@ -144,9 +140,7 @@ for (const file of suiteFiles) {
   const ownRegistry = (_, source) =>
     NEEDS_OWN_REGISTRY.some((p) => p.test(source));
   if (reaches(path, ownRegistry, needsOwnRegistry)) continue;
-  if (/\/crashConformance[^/]*\.vitest\.ts$/.test(file))
-    sharedSuites.crash.push(file);
-  else if (
+  if (
     !PURE_DIRS.includes(dir) ||
     reaches(path, (target) => target === HOST, reachedHost)
   )
@@ -220,25 +214,12 @@ export default defineConfig({
       {
         extends: true,
         test: {
-          name: 'crash',
-          isolate: false,
-          include: sharedSuites.crash,
-          setupFiles: HOME_SETUP_FILES,
-        },
-      },
-      {
-        extends: true,
-        test: {
           name: 'isolated',
           isolate: true,
           // Every suite the other two do not run, so one the scan has not
           // seen yet (a file added while a watcher runs) runs isolated.
           include: SUITES,
-          exclude: [
-            ...sharedSuites.pure,
-            ...sharedSuites.kernel,
-            ...sharedSuites.crash,
-          ],
+          exclude: [...sharedSuites.pure, ...sharedSuites.kernel],
           setupFiles: HOME_SETUP_FILES,
         },
       },

@@ -80,9 +80,7 @@ export function nativeToolTestLayer(
   options: Partial<Omit<ToolEnv, 'run' | 'cwd'>> &
     Partial<Pick<ToolContextShape, 'callId' | 'emit'>> & {
       run?: TestCallRun;
-      origin?: Partial<
-        Pick<RunCallShape, 'responseId' | 'attempt' | 'logId' | 'script'>
-      >;
+      origin?: Partial<Pick<RunCallShape, 'responseId' | 'logId' | 'script'>>;
     } = {},
 ) {
   return Layer.unwrap(
@@ -133,7 +131,6 @@ export function nativeToolTestLayer(
       const runCall: RunCallShape = {
         run: toolRun,
         responseId: 'test-response',
-        attempt: 1,
         logId: `log-${callId}`,
         // The run's rows as the store holds them: what a case seeds
         // (`seedEditedFiles`) is what the call reads.
@@ -147,19 +144,13 @@ export function nativeToolTestLayer(
         scriptCalls: null,
         ...origin,
       };
-      // A run's requests are its loop's: `callRequests` over the run's
-      // cell, under the ids this call's first attempt derives.
-      const requests = yield* Effect.map(
-        Context.get(session, RunHistory).open(toolRun.runId).pipe(Effect.orDie),
-        (cell) =>
-          callRequests({
-            run: toolRun,
-            session,
-            commit: cell.append,
-            at: { responseId: runCall.responseId, callId },
-            entered: { attempt: 1, raised: 0, answer: null },
-          }),
-      );
+      // A run's requests are its loop's: `callRequests`, under the ids this
+      // call derives.
+      const requests = callRequests({
+        run: toolRun,
+        session,
+        at: { responseId: runCall.responseId, callId },
+      });
       return Layer.mergeAll(
         // A run's call is dispatched in its session's fiber, which the
         // loop's guard and a built-in (`inRunSession`) read the session's

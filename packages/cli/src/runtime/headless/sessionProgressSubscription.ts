@@ -1,4 +1,4 @@
-import { Effect, Fiber, LogLevel, Stream, SubscriptionRef } from 'effect';
+import { Effect, Fiber, Stream, SubscriptionRef } from 'effect';
 
 import {
   type RunView,
@@ -35,14 +35,9 @@ function writeProgressRecord(event: string, payload: unknown): void {
 
 /**
  * One committed session row as its progress record: `event` is the row's
- * `type`, `payload` the rest of the row. A `debug`-level `log` row is a
- * diagnostic, not progress, and is written only when `includeDebugLogs`.
+ * `type`, `payload` the rest of the row.
  */
-export function writeProgressRow(
-  row: { readonly type: string; readonly level?: unknown },
-  includeDebugLogs: boolean,
-): void {
-  if (!includeDebugLogs && row.type === 'log' && row.level === 'debug') return;
+export function writeProgressRow(row: { readonly type: string }): void {
   const { type, ...payload } = row;
   writeProgressRecord(type, payload);
 }
@@ -85,10 +80,6 @@ export function writeProgressRow(
 export const attachCliSessionProgressProjection = Effect.fn(
   'attachCliSessionProgressProjection',
 )(function* (session: Pick<LocalSession, 'view'>) {
-  // A debug row reaches the wire only under the process's own minimum log
-  // level, which `--verbose` lowers to `Debug`.
-  const includeDebugLogs = yield* LogLevel.isEnabled('Debug');
-
   /** The tail's coordinate: the commit each forward read covered, set once
    *  that read's events have all been written below, so it never runs ahead
    *  of an event this fiber has yet to write. */
@@ -133,7 +124,7 @@ export const attachCliSessionProgressProjection = Effect.fn(
     Stream.runForEach(session.view.events(attachedAt, drainedTo), (event) =>
       Effect.sync(() => {
         if (event.commit > stopAt) return;
-        writeProgressRow(event, includeDebugLogs);
+        writeProgressRow(event);
       }),
     ).pipe(
       Effect.tapError((failure) =>

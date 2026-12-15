@@ -84,7 +84,7 @@ function projectProcessOutput(
       pendingText += event.text;
       continue;
     }
-    if (event.type !== 'log' || event.level === LOG_LEVELS.DEBUG) continue;
+    if (event.type !== 'log') continue;
     if ((event.messageType ?? MESSAGE_TYPES.DEFAULT) !== MESSAGE_TYPES.DEFAULT)
       continue;
     const text = event.message;

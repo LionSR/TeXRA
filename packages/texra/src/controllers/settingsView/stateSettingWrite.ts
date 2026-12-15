@@ -35,6 +35,7 @@ import { Effect, Result, Schema } from 'effect';
 
 import { setCodingPlanPreference } from '@texra/controllers/modelAccess/modelAccessPreference';
 import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
+import { ACCOUNT_OUTCOME } from '@ui/copy/accountAuth';
 
 import { SettingsRequestFailed } from '@texra/controllers/settingsView/settingsHostBindings';
 import type { TexraSettingRow } from '@texra/shared/settings/settingSurfaces';
@@ -125,7 +126,10 @@ export function applyStateSettingUpdate(
                 kind: 'failed',
                 shownAs: 'notice',
                 error: new SettingsRequestFailed({
-                  message: `Add a ${providerDisplayName(plan.apiProvider)} API key before turning on "${entry.title}".`,
+                  message: ACCOUNT_OUTCOME.planNeedsKey(
+                    entry.title,
+                    providerDisplayName(plan.apiProvider),
+                  ),
                 }),
               } as const)
             : ({ kind: 'applied' } as const),

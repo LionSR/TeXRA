@@ -1,19 +1,10 @@
-// Node imports
-import * as path from 'node:path';
-
 // Third-party imports
 import { Effect, FileSystem, Schema } from 'effect';
-import { ToolContext, pathToLocationIn } from '@texra-ai/worldline/plugins';
-import { statIfPresent, isPathWithin } from '@texra-ai/worldline/node';
+import { statIfPresent } from '@texra-ai/worldline/node';
+import { hasExtension } from '@texra-ai/worldline/schemas';
 import {
-  normalizeFilePath,
-  fileLocationDisplayPath,
-  type FileLocation,
-  hasExtension,
-} from '@texra-ai/worldline/schemas';
-import {
+  ToolContext,
   resolveToolPath,
-  runDirUnder,
   describedString,
   nullishWithDefault,
   executed,
@@ -47,7 +38,6 @@ export const OpenPdfTool = defineTool({
   schema: OpenPdfInputSchema,
   execute: Effect.fn('OpenPdfTool.call')(function* (input: OpenPdfInput) {
     const { env } = yield* ToolContext;
-    const { runId } = env.run;
     const openPdf = (yield* EditorHost).at(env.roots.storage).openPdf;
     if (!openPdf) {
       return yield* new ToolError(
@@ -55,37 +45,24 @@ export const OpenPdfTool = defineTool({
       );
     }
 
-    // An absolute path inside this run's own storage directory names a
-    // run-storage file; anything else resolves as a tool path.
-    const runDirectory = runDirUnder(env.roots.storage, runId);
-    const runRelative =
-      path.isAbsolute(input.path) && isPathWithin(runDirectory, input.path)
-        ? normalizeFilePath(path.relative(runDirectory, input.path))
-        : '';
-    const location: FileLocation = runRelative
-      ? {
-          kind: 'runStorage',
-          absolutePath: input.path,
-          relativePath: runRelative,
-          runId,
-        }
-      : pathToLocationIn(
-          env.roots.workspace,
-          (yield* resolveToolPath(env, input.path)).absolute,
-        );
-    const displayPath = fileLocationDisplayPath(location);
+    // Resolved and named as the file tools do: a file in run storage is an
+    // absolute path like any other outside the working directory.
+    const { absolute, display: displayPath } = yield* resolveToolPath(
+      env,
+      input.path,
+    );
 
-    if (!hasExtension(location.absolutePath, '.pdf')) {
+    if (!hasExtension(absolute, '.pdf')) {
       return yield* new ToolError(
         `open_pdf only opens PDF files: ${displayPath}`,
       );
     }
-    // The path is already absolute — the resolution above produced it — so
+    // The path is already absolute (the resolution above produced it), so
     // the read goes through the process filesystem. A missing path, or a path
     // whose parent is not a directory, is "not found"; anything else (a
     // permission denial) is the caller's to see, as the facade's own stat was.
     const fs = yield* FileSystem.FileSystem;
-    const info = yield* statIfPresent(fs, location.absolutePath);
+    const info = yield* statIfPresent(fs, absolute);
     if (info?.type !== 'File') {
       return yield* new ToolError(`PDF file not found: ${displayPath}`);
     }
@@ -93,7 +70,7 @@ export const OpenPdfTool = defineTool({
     // The host viewer's own failure, matched by tag: the agent is told the
     // viewer refused rather than seeing an unknown rejection escape the tool.
     yield* openPdf({
-      location,
+      path: absolute,
       preserveFocus: input.preserve_focus,
     }).pipe(
       Effect.catchTag('PdfOpenFailed', (error) =>

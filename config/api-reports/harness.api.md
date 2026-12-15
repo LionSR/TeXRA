@@ -2,9 +2,9 @@
 
 Generated from `packages/harness/src/index.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 44
+Exports: 46
 
-- `AgentEvent` — `type AgentEvent = TraceRow<(typeof TRACE_ROW_TYPES)[number]> | StreamChunkEvent; ≡ AgentEvent`
+- `AgentEvent` — `type AgentEvent = TraceRow<(typeof TRACE_ROW_TYPES)[number]> | StreamStartEvent | StreamChunkEvent | StreamEndEvent; ≡ AgentEvent`
 - `AgentPlatform` — `interface AgentPlatform { readonly roots: WorkspaceRoots; readonly secrets: CredentialStore; }`
 - `AgentRuntimeEmitOptions` — `interface AgentRuntimeEmitOptions { readonly fallbackMessage?: string; }`
 - `ApprovalHandler` — `type ApprovalHandler = (request: PendingRequest) => Effect.Effect<RequestDecision, Error>; ≡ ApprovalHandler`
@@ -13,7 +13,7 @@ Exports: 44
 - `DatabaseReadFailed` — `class DatabaseReadFailed extends Schema.TaggedError<DatabaseReadFailed>()("DatabaseReadFailed", storeFailure) { constructor: new (props: { readonly _tag?: "DatabaseReadFailed" | undefined; readonly cause: unknown; readonly path: string; }, options?: MakeOptions | undefined) => DatabaseReadFailed; static: ; instance: cause: unknown; message: string; path: string }`
 - `DatabaseWriteFailed` — `class DatabaseWriteFailed extends Schema.TaggedError<DatabaseWriteFailed>()("DatabaseWriteFailed", storeFailure) { constructor: new (props: { readonly _tag?: "DatabaseWriteFailed" | undefined; readonly cause: unknown; readonly path: string; }, options?: MakeOptions | undefined) => DatabaseWriteFailed; static: ; instance: cause: unknown; message: string; path: string }`
 - `HeldRun` — `interface HeldRun { readonly runId: RunId; readonly drained: Effect.Effect<void>; readonly modelSwitchDisabledReason: (model: string) => Effect.Effect<string | undefined, RouteUnavailable>; }`
-- `HISTORY_TABLES` — `const HISTORY_TABLES: Readonly<{ model_calls: readonly ["position", "run_id", "invocation_id", "attempt", "model", "status", "output", "input_tokens", "output_tokens", "cost", "started_at", "ended_at"]; run_tree: readonly ["ancestor_id", "id", "depth"]; runs: readonly ["id", "parent_id", "parent_call_position", "kind", "name", "model", "description", "started_at", "status", "outcome", "cost", "input_tokens", "output_tokens", "calls_unreadable"]; tool_calls: readonly ["position", "run_id", "call_id", "script_call_id", "tool", "input", "attempt", "status", "output", "value", "error", "issued_at", "started_at", "ended_at"]; }>`
+- `HISTORY_TABLES` — `const HISTORY_TABLES: Readonly<{ model_calls: readonly ["position", "run_id", "invocation_id", "attempt", "model", "status", "output", "input_tokens", "output_tokens", "cost", "started_at", "ended_at"]; run_tree: readonly ["ancestor_id", "id", "depth"]; runs: readonly ["id", "parent_id", "parent_call_position", "kind", "name", "model", "description", "started_at", "status", "outcome", "cost", "input_tokens", "output_tokens", "calls_unreadable"]; tool_calls: readonly ["position", "run_id", "call_id", "script_call_id", "tool", "input", "status", "output", "value", "error", "issued_at", "started_at", "ended_at"]; }>`
 - `HostInteractions` — `interface HostInteractions { emit?<K extends RuntimePresentationEvent>(event: K, payload: RuntimePresentationEventPayloads[K]): HostPresentation; readonly approvalPromptsUnavailable?: boolean; }`
 - `HostPresentation` — `type HostPresentation = Effect.Effect<void, Error> | void; ≡ HostPresentation`
 - `HostSkillOptions` — `interface HostSkillOptions { readonly resourcesPath: string; readonly projectDataDirName?: string; readonly additionalPaths?: readonly string[]; }`
@@ -46,5 +46,7 @@ Exports: 44
 - `Sessions` — `class Sessions extends Context.Service<Sessions, { readonly close: (roots: WorkspaceRoots) => Effect<void, never, never>; readonly closeAll: Effect<void, never, never>; readonly list: Effect<readonly LocalSession[], never, never>; readonly open: (roots: WorkspaceRoots, options?: OpenOptions | undefined) => Effect<LocalSession, SessionOpenError, never>; readonly projects: Effect<readonly ProjectView[], DatabaseReadFailed, never>; }>()("@texra-ai/worldline/Sessions") { constructor: new (_: never) => Sessions; static: layer: ({ platform, plugins, client, skills, }: Composition) => Layer<Sessions, PluginsRefused, never>; instance:  }`
 - `StartInput` — `type StartInput = typeof StartRequestSchema.Type & { readonly runTools?: readonly ITool[]; }; ≡ StartInput`
 - `StreamChunkEvent` — `interface StreamChunkEvent { readonly type: 'stream.chunk'; readonly id: string; readonly text: string; }`
+- `StreamEndEvent` — `interface StreamEndEvent { readonly type: 'stream.end'; readonly id: string; }`
+- `StreamStartEvent` — `interface StreamStartEvent { readonly type: 'stream.start'; readonly id: string; readonly kind: StreamKind; }`
 - `ToolsRefused` — `class ToolsRefused extends Schema.TaggedError<ToolsRefused>()("ToolsRefused", { tools: Schema.Array(Schema.String), message: Schema.String, }) { constructor: new (props: { readonly _tag?: "ToolsRefused" | undefined; readonly message: string; readonly tools: readonly string[]; }, options?: MakeOptions | undefined) => ToolsRefused; static: ; instance: message: string; tools: readonly string[] }`
 - `WorkspaceRoots` — `interface WorkspaceRoots { readonly workspace: string | undefined; readonly storageRoot: string; readonly storage: string; readonly globalStorage: string; readonly config: ConfigProvider; readonly workspaceState: StateStore; readonly repoState: StateStore; readonly globalState: StateStore; }`

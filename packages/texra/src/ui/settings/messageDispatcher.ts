@@ -33,6 +33,12 @@ export function postToHost(
   hostBridge.postMessage(message);
 }
 
+/** Ask the host to open `url` outside the app: the settings view opens no
+ *  page itself. */
+export function openExternalUrl(url: string): void {
+  postToHost({ command: SETTINGS_VIEW_COMMANDS.OPEN_EXTERNAL_URL, url });
+}
+
 const decodeOutbound = Schema.decodeUnknownResult(
   SettingsViewOutboundMessageSchema,
 );

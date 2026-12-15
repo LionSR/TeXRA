@@ -39,6 +39,12 @@ The PR that adds this note:
    kit's consumers. `renderStatusBadge` (`wa/statusIcons.ts`) is neutral
    and filled; a toned pill would need a `tone` option there, and moving
    the card's two onto it changes their size and fill.
+   Landed 2026-12-15: the card draws no badge. Its running count is a
+   fact of the summary line (`dispatchSummary` reads `nestedRollupLabel`:
+   "2 agents · 1 running · 1 completed"), and what waits on the person is
+   the run row's mark and word, "Waiting on you", in the status's tone.
+   The two `wa-badge`s, their `::part(base)` sizing and the badge import
+   are gone.
 2. **The dispatch card's outcome counts have their own words.**
    `dispatchSummary` (`copy/nestedRuns.ts`, #15510) writes "completed",
    "failed" and "stopped", where a run's status reads Completed, Error and
@@ -52,6 +58,11 @@ The PR that adds this note:
    `errorRowText` / `modelFailureText` (`copy/modelAccess.ts`). The short
    form is deliberate for the elided row; whether `copy/` should own a
    short form every host reads is the call.
+   Landed 2026-12-15: no host has a short form. Every elided error row
+   in the terminal shows its headline (`errorRowText`) and keeps its
+   details behind the reader with the elision marker (`… 4 lines hidden
+   (Ctrl-T to view full output)`), as the web row keeps them in a closed
+   disclosure; the 5xx branch and its own sentence are gone.
 4. **A LaTeX recommended setting's row is built by hand.**
    `renderSettingCard` (`settings/tabs/LaTeXTab.ts`) writes the
    `.settings-row` skeleton because its text column holds the config key
@@ -65,6 +76,8 @@ The PR that adds this note:
    as a native `title` and has no `id`; the Plugins page's
    (`settings/components/plugins/PluginCard.ts`) shows the bare command
    as a `wa-tooltip`. One wording and one hint kind is a visible call.
+   Taken by open PR #15552 (2026-12-15), which gives the LaTeX page's
+   button an `id` and the bare command as its tooltip.
 
 6. **The disclosure chevron does not mirror in RTL.** `renderDisclosureToggle`
    (`wa/settingsSection.ts`) and `renderLabeledActionButton({ expanded })`
@@ -73,6 +86,10 @@ The PR that adds this note:
    (both rules have the same specificity and the mirror comes later), so
    mirroring it needs a closed-state-only rule; whether it should point
    left when closed is a visible call.
+   Landed 2026-12-15: it points left when closed in RTL, as every icon
+   that points along the line does. `:dir(rtl) .disclosure-chevron`
+   mirrors it, ahead of the open rule, which turns it down in both
+   directions (`styles/controlStyles.ts`).
 
 ## Checked and left
 

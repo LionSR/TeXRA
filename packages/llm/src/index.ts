@@ -69,7 +69,9 @@ export {
   ModelErrorFieldsSchema,
   fillModelError,
   isAuthFailureStatus,
+  BillingRouteSchema,
   PLAN_ROUTES,
+  PlanRouteSchema,
   RemoteOperationSchema,
 } from './errors.js';
 export type {

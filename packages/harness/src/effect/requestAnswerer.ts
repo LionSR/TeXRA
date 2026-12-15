@@ -1,7 +1,7 @@
 /**
  * A host attached to one session of `@texra-ai/worldline`: its presentation
  * surface, and its approval handler at work, which requests it is asked
- * (once each) and what is recorded when it does not answer. A handler that
+ * (once each) and what is given when it does not answer. A handler that
  * fails or throws denies the request, with the cause logged; one that has not
  * answered yet is waited for, with no deadline.
  */
@@ -12,7 +12,6 @@ import {
   Fiber,
   FiberMap,
   Option,
-  Schedule,
   Schema,
   type Scope,
   Stream,
@@ -31,7 +30,6 @@ import { attentionOf } from '@shared/session/sessionView';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { answerMismatch, type RequestDecision } from '@shared/schemas';
 import type { PendingRequest, SessionView } from '@shared/session/sessionView';
-import { cappedBackoff } from '@utils/core/backoffSchedule';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
 import type { ApprovalHandler, SessionHost } from './sessions.js';
@@ -44,15 +42,6 @@ class DecisionMismatch extends Schema.TaggedError<DecisionMismatch>()(
   'DecisionMismatch',
   { message: Schema.String },
 ) {}
-
-/** How a decision the session did not record is recorded again: after
- *  100 ms, doubling and jittered, each wait at most 30 s. With
- *  {@link DECIDE_RETRIES} it ends after about two and a half minutes. */
-const DECIDE_RETRY = cappedBackoff(
-  Schedule.exponential('100 millis').pipe(Schedule.jittered),
-  '30 seconds',
-);
-const DECIDE_RETRIES = 12;
 
 /** The handler's decision on `pending`, or a denial naming why it gave
  *  none it can use: a failure, a throw, or a decision the request's kind
@@ -135,14 +124,10 @@ export const followPendingRequests = Effect.fn('followPendingRequests')(
  * Answer the runs' requests of `session` with the host's `approve`, until
  * interrupted: every request a waiting run waits on here (the attention rule
  * every host reads), once, through the session's one `request.decide`. The
- * handler is asked once for a request. A decision the session does not
- * record is recorded again on {@link DECIDE_RETRY}, for as long as the view
- * lists the request (one decided meanwhile, by a grant or another surface,
- * leaves the view, which ends the retries); when the retries end it is
- * logged, the person is told (the host's error notice), and the request
- * stays open, to be decided by another
- * surface or ended with its run. A handler still deciding a request that
- * left the view is interrupted.
+ * handler is asked once for a request. A decision the session does not take
+ * (one decided meanwhile, by a grant or another surface) is logged: the
+ * request leaves the view with its asker. A handler still deciding a
+ * request that left the view is interrupted.
  */
 const answerRequests = (
   session: Context.Context<SessionServices>,
@@ -161,36 +146,17 @@ const answerRequests = (
               requestId: pending.requestId,
               decision,
             })
-            .pipe(
-              Effect.provide(session),
-              // The session took no decision: decided meanwhile, a run no
-              // fiber here drives, or a write it refused.
-              Effect.tapError((error) =>
-                Effect.logInfo(
-                  `The decision on request ${pending.requestId} was not recorded; recording it again: ${toErrorMessage(error)}`,
-                ).pipe(withLogChannel(CHANNEL)),
-              ),
-              Effect.retry({ schedule: DECIDE_RETRY, times: DECIDE_RETRIES }),
-            ),
+            .pipe(Effect.provide(session)),
         ),
-        // A decision the retries did not record is logged and told to the
-        // person who gave it, once. An interrupt, a withdrawal, passes.
+        // The session took no decision: the request was decided meanwhile.
+        // An interrupt, a withdrawal, passes.
         Effect.catch((error) =>
-          logFailure(
-            CHANNEL,
-            `The decision on request ${pending.requestId} was not recorded after ${DECIDE_RETRIES} retries; the request stays open`,
-          )(error).pipe(
-            Effect.andThen(
-              Context.get(session, Interactions).emit('requestShowError', {
-                message: `Your answer to a request of run ${pending.runId} could not be recorded (${toErrorMessage(error)}). The request is still open, and is not asked again here: stop the run if nothing else can answer it.`,
-              }),
-            ),
-          ),
+          Effect.logInfo(
+            `The decision on request ${pending.requestId} was not taken: ${toErrorMessage(error)}`,
+          ).pipe(withLogChannel(CHANNEL)),
         ),
         // The request is held until the view drops it, so the handler is
-        // never asked twice: a recorded decision while the view catches
-        // up, an unrecorded one until another surface decides it or its
-        // run ends.
+        // never asked twice while the view catches up.
         Effect.andThen(Effect.never),
       ),
   );

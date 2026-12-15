@@ -26,15 +26,9 @@ import { listingTypeOf } from './rowVersions';
 import {
   RunEndRowSchema,
   RunRecordFieldsSchema,
-  ProcessExitSchema,
   RunStopReasonSchema,
 } from './runRecords';
 import { FollowUpDispositionSchema, FollowUpRequestSchema } from './followUp';
-import {
-  AnsweredBySchema,
-  RequestPayloadSchema,
-  RequestDecisionSchema,
-} from './request';
 import { RunIdentitySchema } from './runIdentity';
 import { RunBindingSchema } from './runInput';
 import { TokenUsageStatsSchema, type TokenUsageStats } from './usage';
@@ -47,8 +41,11 @@ import {
   ToolResultPayloadSchema,
 } from './runHistoryEvent';
 import { ContextBlobSchema, ToolsOfferedPayloadSchema } from './offeredTools';
-import { HookOutcomePayloadSchema } from './hookOutcome';
-import { CardStageIdSchema, TraceRowFieldsSchema } from './traceEvent';
+import {
+  CardStageIdSchema,
+  ResponseRowFieldsSchema,
+  TraceRowFieldsSchema,
+} from './traceEvent';
 import {
   NonNegativeIntSchema,
   PositiveFiniteSchema,
@@ -269,22 +266,6 @@ const DisplayRowDraftSchema = Schema.Union([
     followUpId: Schema.NonEmptyString,
     disposition: FollowUpDispositionSchema,
   }),
-  /** A run asking a person: what the UI shows, never host handles, and
-   *  who answers it (`answeredBy`). Pending is opened without decided. */
-  durable('request.opened', {
-    requestId: Schema.NonEmptyString,
-    payload: RequestPayloadSchema,
-    answeredBy: AnsweredBySchema,
-  }),
-  /**
-   * The answer, whatever surface gave it and whatever its provenance. The
-   * decision is the durable recovery fact, never a snapshot alone, and an
-   * automatic close names its cause here.
-   */
-  durable('request.decided', {
-    requestId: Schema.NonEmptyString,
-    decision: RequestDecisionSchema,
-  }),
   durable('approval.policy', { snapshot: ApprovalGrantsSchema }),
   /**
    * The loop's position: `at`, and its coordinates. The one run-history row
@@ -310,35 +291,33 @@ const RunRecordEventDraftSchema = Schema.Union([
   /** The envelope a child's end reports to the runs it worked for,
    *  written only when it has one. */
   durable('run.report', { report: Schema.String }),
-  /** How a process run's command exited, written with its end; a stop
-   *  writes none (the interruption is the fact). */
-  durable('process.exit', ProcessExitSchema.fields),
   durable('followup.closed', {}),
 ]);
 /**
  * The run history's private rows: the byte-exact conversation and the loop's
- * durable state (its hooks' outcomes included), read by `applyRunRows`
- * through `RunHistory`. None reaches a renderer: a display read shows a
- * call's `tool.intent` and `tool.result` as its tool card and a priced row
- * as a `usage` row, never the row itself.
+ * durable state, read by `applyRunRows` through `RunHistory`. None reaches a
+ * renderer: a display read shows the row that issues a call (a `response`,
+ * a `handed-down` call, a `script.call`) as its card's opening, its
+ * `tool.result` as the card's close, and a priced row as a `usage` row,
+ * never the row itself.
  */
 const RunHistoryEventDraftSchema = Schema.Union([
   durable('model.message', { payload: ModelMessagePayloadSchema }),
   durable('context.edit', { payload: ContextEditPayloadSchema }),
-  /** A call's body starts; under a script's stage, its card's (`stageId`). */
-  durable('tool.intent', {
+  /** A call's body starts. */
+  durable('tool.intent', { payload: ToolIntentPayloadSchema }),
+  /** A call a script issued, with its arguments, under the script's stage
+   *  (`stageId`): committed with the call's first row. */
+  durable('script.call', {
     stageId: CardStageIdSchema,
-    payload: ToolIntentPayloadSchema,
+    payload: ScriptCallPayloadSchema,
   }),
-  /** A call a script issued, with its arguments: committed with its intent. */
-  durable('script.call', { payload: ScriptCallPayloadSchema }),
   durable('tool.result', {
     stageId: CardStageIdSchema,
     payload: ToolResultPayloadSchema,
   }),
   durable('tools.offered', { payload: ToolsOfferedPayloadSchema }),
   durable('context.blob', { payload: ContextBlobSchema }),
-  durable('hook.outcome', { payload: HookOutcomePayloadSchema }),
 ]);
 export const SessionRowDraftSchema = Schema.Union([
   ...DisplaySessionEventDraftSchema.members,
@@ -347,8 +326,9 @@ export const SessionRowDraftSchema = Schema.Union([
 ]);
 /** Every member of a draft union with the envelope columns added. */
 const withEnvelope = Tuple.map(Schema.fieldsAssign(envelope));
-/** A displayable row as read from the store: a display case with its
- *  envelope columns. */
+/** A displayable row as a display read shows it: a display case with its
+ *  envelope columns, or a model's response on its `model.message` row's
+ *  envelope, which no row stores. */
 export const DisplayRowSchema = Schema.Union([
   RunStartEventSchema.mapFields(Struct.assign(envelope)),
   RunRemovedEventSchema.mapFields(Struct.assign(envelope)),
@@ -358,6 +338,7 @@ export const DisplayRowSchema = Schema.Union([
     Struct.assign({ ...envelope, unavailable: Schema.optional(Schema.String) }),
   ),
   ...DisplayRowDraftSchema.mapMembers(withEnvelope).members,
+  onRunAggregate(ResponseRowFieldsSchema).mapFields(Struct.assign(envelope)),
 ]);
 /** A displayable row as read (`DisplayRowSchema`). */
 export type DisplayRow = typeof DisplayRowSchema.Type;
@@ -399,7 +380,7 @@ interface AggregateEdges {
   readonly closes: boolean;
 }
 
-export function edgesOf(draft: SessionRowDraft): AggregateEdges {
+export function edgesOf(draft: SessionRowDraft | SessionRow): AggregateEdges {
   switch (draft.type) {
     case 'run.start':
       return {
@@ -415,8 +396,6 @@ export function edgesOf(draft: SessionRowDraft): AggregateEdges {
     case 'run.description':
     case 'followup.queued':
     case 'followup.consumed':
-    case 'request.opened':
-    case 'request.decided':
     case 'approval.policy':
     case 'run.position':
     case 'log':
@@ -424,12 +403,8 @@ export function edgesOf(draft: SessionRowDraft): AggregateEdges {
     case 'tool.end':
     case 'usage':
     case 'context.state':
-    case 'stream.start':
-    case 'stream.end':
-    case 'response.finalized':
     case 'process.output':
     case 'run.report':
-    case 'process.exit':
     case 'followup.closed':
     case 'model.message':
     case 'context.edit':
@@ -438,8 +413,8 @@ export function edgesOf(draft: SessionRowDraft): AggregateEdges {
     case 'tool.result':
     case 'tools.offered':
     case 'context.blob':
-    case 'hook.outcome':
     case 'plugin.fact':
+    case 'response':
       return { parent: null, closes: false };
   }
 }
@@ -451,8 +426,8 @@ export function edgesOf(draft: SessionRowDraft): AggregateEdges {
  * cold read delivers nothing but those newest rows, so every fact the view
  * shows from a listed row must be the newest row of some key:
  *
- * - a request and a queued follow-up are keys of their own, by id
- *   ({@link pendingKeyOf}): one closing never hides another still open;
+ * - a queued follow-up is a key of its own, by id ({@link pendingKeyOf}):
+ *   one closing never hides another still open;
  * - a `run.position` is keyed by where it stands (`at`): the newest wait is
  *   the point a fork cuts at and the newest turn start times the turn, and
  *   neither is the newest position once a later turn runs;
@@ -476,18 +451,14 @@ export function listingKeyOf(event: SessionRow): string | null {
 }
 
 /**
- * The listing key of an open request or a queued follow-up, and whether
- * the row opens it: the store drops the key when its pair closes it.
+ * The listing key of a queued follow-up, and whether the row opens it: the
+ * store drops the key when its pair closes it.
  */
 export function pendingKeyOf(
   event: SessionRow,
 ): { readonly key: string; readonly open: boolean } | null {
-  const open =
-    event.type === 'request.opened' || event.type === 'followup.queued';
+  const open = event.type === 'followup.queued';
   switch (event.type) {
-    case 'request.opened':
-    case 'request.decided':
-      return { key: `request/${event.requestId}`, open };
     case 'followup.queued':
     case 'followup.consumed':
       return { key: `followup/${event.followUpId}`, open };
@@ -533,9 +504,9 @@ export function pricedUsage(event: SessionRow): TokenUsageStats | null {
   return priced ?? null;
 }
 
-/** Every `AgentEvent` case but the chunk: each is stored as a row of its run. */
+/** Every `AgentEvent` case but a stream's: each is stored as a row of its run. */
 // prettier-ignore
-export const TRACE_ROW_TYPES = Object.freeze(['log', 'process.output', 'tool.start', 'tool.end', 'usage', 'context.state', 'stream.start', 'stream.end'] as const satisfies readonly DisplayRow['type'][]);
+export const TRACE_ROW_TYPES = Object.freeze(['log', 'process.output', 'tool.start', 'tool.end', 'usage', 'context.state'] as const satisfies readonly DisplayRow['type'][]);
 
 export const DISPLAY_ROW_TYPES: readonly string[] = Object.freeze(
   DisplaySessionEventDraftSchema.members.map(

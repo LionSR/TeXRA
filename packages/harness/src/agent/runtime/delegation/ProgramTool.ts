@@ -44,8 +44,6 @@ export const ProgramTool: DefinedTool<ProgramInput, PluginToolServices> =
   defineTool({
     name: PROGRAM_TOOL_NAME,
     requiresApproval: 'inBody',
-    // A resumed call finds the child its earlier attempt launched.
-    replay: 'safe',
     lane: 'own',
     scriptGlobal: { positional: 'name' },
     returns: ChildReturnsSchema,

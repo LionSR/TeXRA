@@ -1,31 +1,10 @@
 import { Schema, Struct, type Types } from 'effect';
-import { PLAN_ROUTES } from '@texra-ai/llm';
+import { type BillingRoute, BillingRouteSchema } from '@texra-ai/llm';
 
 import {
   NonNegativeFiniteSchema,
   NonNegativeIntSchema,
 } from './nonNegativeInt';
-
-/**
- * The subscription routes a run can decline: llm's `PLAN_ROUTES`, whose
- * keys are stored spellings. A retry the user answered with their own
- * API key declines the route that ran out of quota, for that run only: the
- * choice is a fact of the run, not of the user's settings, so no preference
- * is rewritten and two concurrent runs cannot cancel each other's fallback.
- */
-export const DeclinableUsageRouteSchema = Schema.Literals(
-  Struct.keys(PLAN_ROUTES),
-);
-
-export type DeclinableUsageRoute = typeof DeclinableUsageRouteSchema.Type;
-
-export const UsageRouteSchema = Schema.Literals([
-  ...DeclinableUsageRouteSchema.literals,
-  'api-key',
-]);
-
-/** The route a request's usage is billed through. */
-export type UsageRoute = typeof UsageRouteSchema.Type;
 
 /**
  * Priced token counts under the names of the package's `TurnUsage`, from
@@ -46,7 +25,7 @@ export const TokenUsageStatsSchema = Schema.Struct({
   reasoningTokens: Schema.optional(NonNegativeIntSchema),
   /** Prompt tokens a provider-run tool added (Google). */
   toolUsePromptTokens: Schema.optional(NonNegativeIntSchema),
-  usageRoute: Schema.optional(UsageRouteSchema),
+  usageRoute: Schema.optional(BillingRouteSchema),
   /** The subscription plan that covered this usage, when the route names one
    *  (today only `chatgpt-subscription`). Recorded per usage row so a resumed
    *  run still reports the plan it actually ran on, not today's. */
@@ -113,7 +92,7 @@ export function sumUsageStats(
   items: Iterable<TokenUsageStats>,
 ): TokenUsageStats {
   const total = emptyUsageStats();
-  const routes = new Set<UsageRoute | undefined>();
+  const routes = new Set<BillingRoute | undefined>();
   const plans = new Set<string | undefined>();
   for (const usage of items) {
     for (const key of USAGE_COUNTER_KEYS) total[key] += usage[key] ?? 0;

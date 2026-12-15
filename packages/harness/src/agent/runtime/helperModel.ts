@@ -98,8 +98,6 @@ export const helperCall = Effect.fn('helperCall')(
       },
       settings: stores,
       attribution,
-      // No run's trace: a wait is said to the Effect logger.
-      debug: (message) => Effect.logDebug(message),
     });
     // The turn's assistant text, from the same leaf the run loop reads.
     return { text: turnText(turn), usage };

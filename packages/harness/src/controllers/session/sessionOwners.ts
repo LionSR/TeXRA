@@ -15,7 +15,6 @@ import {
   FiberMap,
   FiberSet,
   Layer,
-  Option,
   Scope,
   Semaphore,
   Stream,
@@ -24,11 +23,7 @@ import {
 import * as path from 'node:path';
 
 import { Inbox, SessionInbox } from '@agent/followUp/Inbox';
-import {
-  waitForWakeNotes,
-  wakeIfOwed,
-  wakePendingNotes,
-} from '@agent/followUp/ToolUseFollowUp';
+import { wakeIfOwed } from '@agent/followUp/ToolUseFollowUp';
 import { stopRunsAtCap } from '@agent/runtime/spendCap';
 import { lastReportRecipients } from '@agent/storage/runLifecycle';
 import {
@@ -142,12 +137,10 @@ export const sessionOwnersLayer = (
       // The publisher closes after the runs' fibers published their last
       // rows.
       yield* Effect.addFinalizer(() => events.close);
-      // The runs' fibers (one per run, under its id), their wake timers
-      // (at most one per run, under its id) and the session's own,
+      // The runs' fibers (one per run, under its id) and the session's own,
       // interrupted after the services above them are disposed and before
       // the publisher closes.
       const runFibers = yield* FiberMap.make<RunId>();
-      const wakeTimers = yield* FiberMap.make<RunId>();
       const fibers = yield* FiberSet.make();
 
       // The project's side: its tools, its history store, its run history
@@ -184,7 +177,13 @@ export const sessionOwnersLayer = (
         ),
         Effect.forkIn(consumers),
       );
-      const approvals = yield* sessionApprovals.pipe(Effect.provide(project));
+      // What this process knows that the rows cannot say, which the view
+      // reads: the requests waiting here (the approvals') and the runs held
+      // here (the registry's).
+      const local = (yield* LocalRuntimeSource).ref;
+      const approvals = yield* sessionApprovals(local).pipe(
+        Effect.provide(project),
+      );
       const withPolicy = project.pipe(
         Context.add(Inbox, inbox),
         Context.add(Interactions, interactions),
@@ -246,24 +245,20 @@ export const sessionOwnersLayer = (
       const forkRun = yield* FiberMap.runtime(runFibers)<
         Exclude<AgentRunServices, RunRegistry>
       >().pipe(Effect.provide(services));
-      const forkTimer = yield* FiberMap.runtime(wakeTimers)<
-        Exclude<AgentRunServices, RunRegistry>
-      >().pipe(Effect.provide(services));
-      const local = (yield* LocalRuntimeSource).ref;
       const runs: SessionRunRegistry = new SessionRunRegistry({
         log,
         // Set, never updated from a read: each call carries the whole set,
         // and the fork runs it before this fiber goes on.
         runsHere: (runIds) =>
-          void fork(SubscriptionRef.set(local, [...runIds])),
+          void fork(
+            SubscriptionRef.update(local, (snapshot) => ({
+              ...snapshot,
+              runsHere: [...runIds],
+            })),
+          ),
         inSession: (effect) => Effect.provide(effect, services),
         fork: forkRun,
         background: (effect) => void fork(effect),
-        wakeTimer: (id, effect) => void forkTimer(id, effect),
-        endWakeTimer: (id) => {
-          const timer = FiberMap.getUnsafe(wakeTimers, id);
-          if (Option.isSome(timer)) timer.value.interruptUnsafe();
-        },
         wake: (id) =>
           runs.background(
             Effect.gen(function* () {
@@ -273,7 +268,6 @@ export const sessionOwnersLayer = (
               // And every other run its last end reported to.
               const reported = yield* Effect.exit(lastReportRecipients(id));
               yield* wakeIfOwed(id);
-              yield* waitForWakeNotes(id);
               const woken = new Set<RunId>();
               if (Exit.isSuccess(parent)) {
                 if (parent.value !== null) woken.add(parent.value);
@@ -299,8 +293,7 @@ export const sessionOwnersLayer = (
       );
 
       // What reads the session as it runs: the tails' readers (in the
-      // readers' scope), the leftover-run sweep, the wait for each wake
-      // note an earlier process left pending, the deletion pass at open,
+      // readers' scope), the leftover-run sweep, the deletion pass at open,
       // and the dependency probes, held for its life and probed beside the
       // open (the gate withholds nothing until they answer).
       // The one reader of the rows the view has applied: the files a tool
@@ -344,7 +337,6 @@ export const sessionOwnersLayer = (
         }),
       ).pipe(Effect.forkIn(consumers));
       yield* sweepLeftoverRuns.pipe(Effect.provide(session), Effect.forkScoped);
-      yield* wakePendingNotes.pipe(Effect.provide(session), Effect.forkScoped);
       yield* stopRunsAtCap.pipe(Effect.provide(session), Effect.forkScoped);
       yield* Effect.forkScoped(deletions.pending);
       yield* (yield* ToolAvailability).hold(roots);

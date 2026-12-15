@@ -14,14 +14,12 @@ import { ApprovalGrantsSchema } from '@shared/approvalBypassKind';
 import {
   AgentConfigSchema,
   RunIdSchema,
-  AnsweredBySchema,
   CommitOrdinalSchema,
   ContextStateDataSchema,
-  RequestPayloadSchema,
+  PendingRequestSchema,
   RunActionSchema,
   RunEndSchema,
   RunIdentitySchema,
-  RunNoticeSchema,
   RUN_OUTCOME,
   RunOutcomeSchema,
   RunPositionSchema,
@@ -77,6 +75,9 @@ const RunViewSchema = Schema.Struct({
   /** What every surface names the run by: `description`, else `label`. */
   title: Schema.String,
   model: Schema.NullOr(Schema.String),
+  /** `model` as a person reads it (`modelSelectionLabel`): the selection the
+   *  run was given, effort and mode included, not what its route snapped
+   *  the effort to. */
   modelLabel: Schema.NullOr(Schema.String),
   /** Full, untruncated command that spawned a process run. */
   command: Schema.NullOr(Schema.String),
@@ -101,8 +102,10 @@ const RunViewSchema = Schema.Struct({
   holder: Schema.Literals(['here', 'none']),
   /** What `run.end` stored as the run's output; `run.activate` clears it. */
   output: Schema.NullOr(RunEndSchema.fields.output),
-  /** What the run's banner says (`RunNoticeSchema`); null: nothing. */
-  statusNotice: Schema.NullOr(RunNoticeSchema),
+  /** What the run's banner says: its end lost its result, in that
+   *  error's words. Null: nothing. An interrupted run is read from its
+   *  `holder` and `outcome`, not from a notice. */
+  statusNotice: Schema.NullOr(Schema.String),
   /** Immutable: the commit ordinal of this run's `run.start`; the
    *  ordering key. */
   createdAt: CommitOrdinalSchema,
@@ -358,16 +361,6 @@ export function acceptsFollowUp(run: RunView): boolean {
   return run.identity.kind === 'agent' && !run.program && hasSavedSteps(run);
 }
 
-/** A pending request: which run asks, the payload the UI shows and who
- *  answers it. The list is a set keyed by `requestId`: opened without
- *  decided. */
-const PendingRequestSchema = Schema.Struct({
-  runId: RunIdSchema,
-  requestId: Schema.String,
-  payload: RequestPayloadSchema,
-  answeredBy: AnsweredBySchema,
-});
-
 /** One session's view at one moment: its runs and requests. */
 export const SessionViewSchema = Schema.Struct({
   runs: Schema.ReadonlyMap(RunIdSchema, RunViewSchema),
@@ -376,13 +369,6 @@ export const SessionViewSchema = Schema.Struct({
   /** The drained tail position, including rows no longer materialized.
    *  Listing and history rows never advance it. */
   cursor: CommitOrdinalSchema,
-  /**
-   * Transcript verbosity (`logger.debugMode`), sampled by the process
-   * reader and carried with the replay — never stamped onto a row. The whole
-   * view uses the replay's value, so a settings flip takes effect on the
-   * next replay, not mid-batch.
-   */
-  debug: Schema.Boolean,
   /** One entry per subscribed aggregate: the highest seq its transcript has
    *  applied (the subscription's `fromSeq` until a row is applied). Created
    *  when the aggregate enters the subscription set, deleted with its
@@ -395,13 +381,15 @@ export const SessionViewSchema = Schema.Struct({
     running: NonNegativeIntSchema,
     waiting: NonNegativeIntSchema,
   }),
+  /** The requests the runs held here wait on a person for, as the process
+   *  that runs them lists them (the `local` input). */
   requests: Schema.Array(PendingRequestSchema),
 });
 /** One published level of the session's view: an immutable value. */
 export type SessionView = ReadonlyDeep<typeof SessionViewSchema.Type>;
 /** A request a run waits on a person for, as `SessionView` lists it:
  *  which run asks, the request's id, and its payload (`payload.kind` is
- *  what is asked: a command, an edit, a plan, a retry, a question). */
+ *  what is asked: a command, an edit, a plan, a question). */
 export type PendingRequest = SessionView['requests'][number];
 
 /** The run under `id`, which the view holds: an id in `order` or a run's
@@ -487,17 +475,12 @@ export function sessionActivity(view: SessionView): SessionTitleState {
   return Iterable.some(view.runs.values(), isWorking) ? 'running' : 'idle';
 }
 
-/**
- * The empty view an updater starts from: its cursor at zero, and its
- * verbosity flag. A replay's `debug` input replaces it when the verbosity
- * changes.
- */
-export function emptySessionView(debug = false): SessionView {
+/** The empty view an updater starts from: its cursor at zero. */
+export function emptySessionView(): SessionView {
   return {
     runs: new Map(),
     order: [],
     cursor: 0,
-    debug,
     transcriptSeq: new Map(),
     rollup: { running: 0, waiting: 0 },
     requests: [],

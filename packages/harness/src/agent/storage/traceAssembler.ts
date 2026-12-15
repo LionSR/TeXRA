@@ -4,56 +4,18 @@
  *
  * The creation row loses its parent and its follow-up support, because an
  * exported file has no siblings and no writable host (a visible composer
- * would be a dead control against a read-only bridge), and a decided request
- * keeps its action but loses what the user typed or approved (see
- * `decisionAction`).
+ * would be a dead control against a read-only bridge).
  */
-import { Effect, absurd } from 'effect';
+import { Effect } from 'effect';
 import { getRunRecords } from '@agent/storage/runOwnership';
 
 import {
   isDisplayRow,
-  type RequestDecision,
   type RunId,
   type AssembleTraceResult,
 } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionLog } from '@shared/session/runHistory';
-import { isRequestDecision } from '@shared/session/runRowReads';
-
-/**
- * A decision's action, without what the user typed or approved. The session
- * view reads a `request.decided` row for its id alone — it closes the pending
- * request and renders nothing from the decision — while the payload can hold a
- * whole edited document (a tool edit's `content`), question answers, or
- * free-text feedback. An exported trace is a file people share, so it carries
- * the action and drops the content.
- */
-const decisionAction = (decision: RequestDecision): RequestDecision => {
-  switch (decision.action) {
-    case 'approve':
-      return decision.edit?.kind === 'proposal'
-        ? {
-            action: 'approve',
-            edit: { kind: 'proposal', model: decision.edit.model },
-          }
-        : { action: 'approve' };
-    case 'submit':
-      return { action: 'submit', answers: {} };
-    case 'skip':
-      return { action: 'skip' };
-    case 'reject':
-      return { action: 'reject' };
-    // These carry no user text: their fields are the policy's own reason
-    // or cause. A new action is redacted here before it can export.
-    case 'approve_and_goal':
-    case 'deny':
-    case 'cancel':
-      return decision;
-    default:
-      return absurd(decision);
-  }
-};
 
 export const assembleTrace = Effect.fn('assembleTrace')(function* (
   runId: RunId,
@@ -78,8 +40,6 @@ export const assembleTrace = Effect.fn('assembleTrace')(function* (
       events: displayEvents.map((event) => {
         if (event.type === 'run.start')
           return { ...event, parent: null, takesFollowUps: false };
-        if (isRequestDecision(event))
-          return { ...event, decision: decisionAction(event.decision) };
         return event;
       }),
     },

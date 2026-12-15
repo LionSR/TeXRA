@@ -417,7 +417,7 @@
     {
       "id": "RT-tui-approve-handler",
       "candidate": "the terminal chat answers its prompts through an approve handler attached to its session (SessionHost.approve), so the modal is on screen exactly while its fiber runs and decided, reopenRequest and the useOwnApiKey host command go",
-      "why": "Every chat is a client of the background service by default, and a service-backed session refuses an approve handler: serviceSession.ts line 636, attach dies with \"approve handlers are not supported on a service-backed session; the service's windows answer prompts\". Every window, the terminal chat included, answers a prompt with request.decide from its view; that one path is the design. A second path, an approval capability in the host-call protocol plus a rule for which attached window answers, is refused, and so is an approve handler on the chat's own-session fallback alone, which would be a second implementation beside request.decide. The ten-minute APPROVAL_HANDLER_TIMEOUT that would have denied a waiting person was deleted in #14772, so no clock argues for the move either. decided, reopenRequest and the useOwnApiKey host command stay because the terminal chat answers with request.decide: decided hides a request between the key press and its request.decided row, reopenRequest shows it again when the decide is refused, and the host command runs the own-key retry (performHost, which the chat's attached host serves and the modal's DecisionSurface carries; the module slot that held it went with S18), whose controller lands the decision itself once the key is in place. Found as F2 (2026-11-05 design red flags, F-hosts.md) and section 1.1 of the PR 1 compromises; refused by the coordinator of the hosts round.",
+      "why": "Every chat is a client of the background service by default, and a service-backed session refuses an approve handler: serviceSession.ts line 636, attach dies with \"approve handlers are not supported on a service-backed session; the service's windows answer prompts\". Every window, the terminal chat included, answers a prompt with request.decide from its view; that one path is the design. A second path, an approval capability in the host-call protocol plus a rule for which attached window answers, is refused, and so is an approve handler on the chat's own-session fallback alone, which would be a second implementation beside request.decide. The ten-minute APPROVAL_HANDLER_TIMEOUT that would have denied a waiting person was deleted in #14772, so no clock argues for the move either. decided and reopenRequest stay because the terminal chat answers with request.decide: decided hides a request between the key press and the view dropping it, and reopenRequest shows it again when the decide is refused. The useOwnApiKey host command went with the own-key retry (#15534), and performHost, which only it used, with the 2026-12-15 data-structure audit. Found as F2 (2026-11-05 design red flags, F-hosts.md) and section 1.1 of the PR 1 compromises; refused by the coordinator of the hosts round.",
       "ruling": ".agents/docs/evidence/2026-11-05-design-red-flags/F-hosts.md#f2-approvals-the-harnesss-answer-loop-is-reimplemented-twice-in-the-cli-with-a-client-side-decided-flag",
       "symbols": [
         {
@@ -438,7 +438,7 @@
         {
           "file": "packages/cli/src/chat/tui/state/approvalQueue.ts",
           "symbol": "DecisionSurface",
-          "signature": "export interface DecisionSurface { readonly requests: SessionRequests; readonly runtime: ProcessRuntime; readonly performHost: (command: HostCommand) => void; }"
+          "signature": "interface DecisionSurface { readonly requests: SessionRequests; readonly chat: ScopeRunner; }"
         }
       ]
     },
@@ -679,24 +679,6 @@
           "file": "packages/llm/src/api/verdict.ts",
           "symbol": "notRetryable",
           "signature": "function notRetryable(reply: Reply, overflow: boolean): false | undefined {…}"
-        }
-      ]
-    },
-    {
-      "id": "TEST-kernel-default-process-without-validation-model",
-      "candidate": "The test kernel's default process provides no ValidationModel, so harness suites stop loading the CLI's validation bundle layer and each suite that plays a scenario names its model (RT-6, model half, of the 2026-11-15 design red-flag audit)",
-      "why": "The default model is not always off in a kernel worker. validationHost (src/test-kernel/support/storeFaults.ts) stubs VALIDATION_SWITCH and the flag file per test and runs over the block's default process (SessionGraph.hosted or texraHosted), whose validationModelLayer then answers. Those blocks build one process per block and a host per test, so the model cannot move into the host; dropping the default would make every validationHost suite (the seven crash conformance shards, resumeRun, sessionStore, AgentLaunchActivation, RunAgentOwnership, ExecuteCli, ResumeCommand, HeadlessRunCommand, chatSessionController, the run-loop hooks and session programs suites, eighteen files, nine of them harness suites) name the CLI's layer itself, which spreads the @cli import the change meant to remove. What did hold landed instead: SessionGraph.with takes named options with the validation model as its default, so the two harness suites that imported the CLI module only to fill its positional model slot (BashTool, ExecutionsToolOutput) no longer do.",
-      "ruling": ".agents/docs/evidence/2026-11-15-design-red-flags/RT-root-tooling.md#rt-6-the-harnesss-test-kernel-is-built-on-the-clis-validation-bundle-layer-and-texras-setup-tool-port-so-harness-suites-depend-on-two-packages-above-the-harness",
-      "symbols": [
-        {
-          "file": "src/test-kernel/support/testKernel.ts",
-          "symbol": "composedProcess",
-          "signature": "const composedProcess = ({ plugins: extra = [], model = validationModelLayer, platform = nodePlatformServices, }: { readonly plugins?: readonly Plugin[]; readonly model?: Layer.Layer<ValidationModel>; readonly platform?: Layer.Layer< FileSystem.FileSystem | Path.Path | ChildProcessSpawner >; } = {}) => Layer.unwrap(…) as Layer.Layer<KernelProcess, never, FakeHost | CurrentHost>;"
-        },
-        {
-          "file": "src/test-kernel/support/storeFaults.ts",
-          "symbol": "validationHost",
-          "signature": "export const validationHost = ( prefix: string, app?: TestApp, ): Layer.Layer<FakeHost, never, AgentCatalog> => Layer.effect(…);"
         }
       ]
     },

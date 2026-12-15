@@ -17,12 +17,15 @@
 import { Result } from 'effect';
 
 import { assistantMessageFromResult } from '@texra-ai/llm';
-import { type DispatchFacts, type ScriptCallPayload } from '@shared/schemas';
+import {
+  type DispatchFacts,
+  responseCalls,
+  type ScriptCallPayload,
+} from '@shared/schemas';
 import { formatResultCount } from '@utils/text/stringUtils';
 import { byId, copyById, ownCopy, type BatchCopies } from './runRows';
 import { callKey, resultFacts, turnText, withInput } from './runFacts';
 import {
-  attemptOf,
   callResultOf,
   deliveryEndsTurn,
   outOfOrder,
@@ -41,7 +44,7 @@ import type {
 function pendingResponseOf(
   p: Extract<ModelMessagePayload, { kind: 'response' | 'handed-down' }>,
 ): PendingResponse {
-  const calls = p.kind === 'response' ? p.calls : [p.call];
+  const calls = p.kind === 'response' ? responseCalls(p) : [p.call];
   const opened = {
     responseId: p.responseId,
     calls,
@@ -82,21 +85,6 @@ const appended = (
   const messages = ownCopy(copies, state.messages, (m) => [...m]);
   for (const message of added) messages.push(message);
   return messages;
-};
-
-/** Why a row of `attempt` cannot update a call standing at `status`, or
- *  null: a finished call is closed, and a call's attempt never goes back. */
-const closedTo = (
-  callId: string,
-  status: PendingCall['status'],
-  attempt: number,
-): string | null => {
-  if (status.kind === 'finished')
-    return `${callId} already has a result at attempt ${status.attempt}`;
-  const reached = attemptOf(status);
-  return attempt < reached
-    ? `${callId} attempt ${attempt} is below ${reached}`
-    : null;
 };
 
 /** `state` with `call` as `pending`'s record of `callId`. */
@@ -205,7 +193,6 @@ const MESSAGE_HANDLERS: {
       finalTool: state.finalTool?.owed
         ? { ...state.finalTool, owed: false }
         : state.finalTool,
-      answerFinalized: false,
     };
     return Result.succeed(
       p.calls.length === 0
@@ -282,7 +269,9 @@ export const TURN_ROW_HANDLERS: {
       const next = applyMessage(p.kind, state, p, copies);
       if (p.kind !== 'response') return next;
       const at = { responseId: p.responseId, commit, seq };
-      return Result.map(next, (s) => withIssued(copies, s, p.calls, at));
+      return Result.map(next, (s) =>
+        withIssued(copies, s, responseCalls(p), at),
+      );
     },
   },
   'script.call': {
@@ -308,8 +297,8 @@ export const TURN_ROW_HANDLERS: {
     },
   },
   'tool.intent': {
-    // The call's body begins: from here it may have run. Once per
-    // attempt, and an attempt never goes back.
+    // The call's body begins: from here it may have run. Once: a resume
+    // never starts a started call again.
     requires: 'opened',
     apply: (state, row, copies) => {
       const p = row.payload;
@@ -324,16 +313,12 @@ export const TURN_ROW_HANDLERS: {
         (call.script?.scriptCallId ?? null) !== issuer
       )
         return outOfOrder(`intent names ${p.callId}, no call of its origin`);
-      const { status } = call;
-      const rejection =
-        status.kind === 'started' && status.attempt === p.attempt
-          ? `${p.callId} attempt ${p.attempt} already started`
-          : closedTo(p.callId, status, p.attempt);
-      if (rejection !== null) return outOfOrder(rejection);
+      if (call.status.kind !== 'issued')
+        return outOfOrder(`${p.callId} already ${call.status.kind}`);
       return Result.succeed(
         withCall(copies, state, pending, p.callId, {
           ...call,
-          status: { kind: 'started', attempt: p.attempt },
+          status: { kind: 'started' },
         }),
       );
     },
@@ -352,20 +337,18 @@ export const TURN_ROW_HANDLERS: {
           reason: 'orphan-settlement',
           detail: `${p.callId} is no pending call of ${p.responseId}`,
         });
-      // Only the attempt the rows reached, or a later one that finished
-      // before its body started, closes the call; and only once.
-      const rejection = closedTo(p.callId, call.status, p.attempt);
-      if (rejection !== null)
-        return call.status.kind === 'finished'
-          ? Result.fail({ reason: 'orphan-settlement', detail: rejection })
-          : outOfOrder(rejection);
+      // A call has one result.
+      if (call.status.kind === 'finished')
+        return Result.fail({
+          reason: 'orphan-settlement',
+          detail: `${p.callId} already has a result`,
+        });
       return Result.succeed({
         ...withCall(copies, state, pending, p.callId, {
           ...call,
           status: {
             kind: 'finished',
             at: row.commit,
-            attempt: p.attempt,
             ...(p.skipped === true && { skipped: true }),
             result: p.result,
             attachments: p.attachments,

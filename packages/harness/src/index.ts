@@ -89,7 +89,12 @@ export type {
 } from '@agent/runtime/runtimePresentationEvents';
 
 // What a run reports while it runs, and how it ended.
-export type { AgentEvent, StreamChunkEvent } from '@shared/session/agentEvent';
+export type {
+  AgentEvent,
+  StreamChunkEvent,
+  StreamEndEvent,
+  StreamStartEvent,
+} from '@shared/session/agentEvent';
 export { responseText } from '@agent/trace/TraceEmitter';
 export type { RunEnd } from '@shared/schemas';
 

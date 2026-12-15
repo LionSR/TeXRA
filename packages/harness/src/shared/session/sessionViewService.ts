@@ -147,7 +147,6 @@ export class SessionViewService extends Context.Service<
                         view.transcriptSeq.get(entry.id) ?? entry.fromSeq,
                     })),
                     cursor: view.cursor,
-                    debug: view.debug,
                   }),
                 ),
               ),
@@ -257,7 +256,6 @@ export const makeSessionViewAccess = Effect.fn(
       inputs.read({
         aggregates: runIds.map((id) => ({ id, fromSeq: 0 })),
         cursor: 0,
-        debug: false,
       }),
     );
     if (Option.isNone(replay))

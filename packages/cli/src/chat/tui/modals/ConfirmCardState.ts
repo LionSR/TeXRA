@@ -9,7 +9,7 @@ import {
   APPROVE_SESSION_ACTION,
   declineDecision,
   REQUEST_ACTIONS,
-  type SurfaceDecision,
+  type RunDecision,
 } from '@texra/shared/session/surfaceDecision';
 import { runGrantCliAction } from '@ui/copy/delegationApproval';
 import {
@@ -38,7 +38,7 @@ interface ConfirmCardHint extends KeyHint {
 /** One key of a card's keymap: its hint and what pressing it answers.
  *  `'feedback'` opens the rejection note instead of deciding. */
 export interface ConfirmCardKeyRow extends ConfirmCardHint {
-  readonly decision: SurfaceDecision | 'feedback';
+  readonly decision: RunDecision | 'feedback';
 }
 
 export interface ConfirmCardHintOptions<
@@ -112,7 +112,7 @@ export function confirmCardKeyRows<
             key: 'a',
             action: runGrantCliAction(grant).full,
             compact: runGrantCliAction(grant).compact,
-            // A separate key on screen only: `approvalDecisionDelivery` sends it
+            // A separate key on screen only: `runDecisionRequest` sends it
             // as a plain approve that grants the request's own session bypass.
             decision: { action: APPROVE_SESSION_ACTION },
           } as const,
@@ -209,6 +209,15 @@ export function confirmCardCompactHintLayout({
     inlineHints.some((hint) => hint.key === 'Esc') &&
     stackedHints.length > inlineHints.length;
   return { stacked, hints: stacked ? stackedHints : inlineHints };
+}
+
+/** The most rows a card is given and still lays out compact: its title and
+ *  key hints on one row, no border, a body with no margins or scroll hints.
+ *  Every request card turns compact at the same height. */
+const COMPACT_CONFIRM_CARD_MAX_ROWS = 9;
+
+export function isCompactConfirmCard(availableRows: number): boolean {
+  return availableRows > 0 && availableRows <= COMPACT_CONFIRM_CARD_MAX_ROWS;
 }
 
 export function confirmCardCompactChromeRows(

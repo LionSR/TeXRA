@@ -8,7 +8,7 @@ plugin is written with. The built-in plugins are
 
 > **Guide:** Read [Plugins, Tools & Codemode](/api/plugins-and-codemode) for
 > how to author tools and plugins, how step-pinned catalogs work, and how the
-> `script` (Codemode) sandbox replays across crashes.
+> `script` (Codemode) sandbox runs.
 
 ### Key exports by role
 
@@ -23,11 +23,12 @@ plugin is written with. The built-in plugins are
   [`approvedWriteConflict`](#approvedwriteconflict)).
 - **Native plugins**: an installed plugin folder's `harness.mjs` is a
   module whose default export ([`NativeEntryModule`](#nativeentrymodule))
-  the harness calls with this surface and its own `effect` authoring
-  modules ([`NativePluginHost`](#nativepluginhost)) and which returns a
-  [`Plugin`](#plugin); once the person trusts it, it is added, replaced or
-  removed while the process runs, each run seeing the change from its next
-  step.
+  receives this surface and the host's `effect` modules
+  ([`NativePluginHost`](#nativepluginhost)) and returns a [`Plugin`](#plugin).
+  The process loads enabled, trusted modules once, when a launch or step
+  first reads the plugin table. Cancelling that read leaves the load
+  running. Restart the process to apply later changes, even when you
+  disable a module.
 - **Runtime callbacks inside a tool**: the call's run and requests on
   [`ToolContext`](#toolcontext), [`ChildRuns`](#childruns), and
   [`RunInbox`](#runinbox).
@@ -60,7 +61,6 @@ interface AgentTrace {
   emit(event: AgentEvent): void;
 
   // ─── Plain logging (sugar over emit) ────────────────────────────────
-  debug(message: string, options?: LogOptions): void;
   info(message: string, options?: LogOptions): void;
   warn(message: string, options?: LogOptions): void;
   error(message: string, options?: LogOptions): void;
@@ -69,14 +69,15 @@ interface AgentTrace {
 
   // ─── Stream handles ─────────────────────────────────────────────────
   /**
-   * Open a streaming message. Its `stream.start` waits for the first
-   * non-empty chunk (or a finalize that carries text): subscribers read
-   * `stream.start` as "this phase began" (a thinking stream drives a "model
-   * is thinking" indicator), so a stream opened at request setup announces
-   * no phase that never happens. A stream that ends without content emits
-   * nothing at all.
+   * Open a live stream on the transcript row `id`: a model's thinking or its
+   * answer. Nothing of it is stored; what a run keeps of a model's text is
+   * its response row, which fills the same row (`responseStreamId`). Its
+   * `stream.start` waits for the first non-empty chunk: subscribers read
+   * it as "this phase began" (a thinking stream drives a "model is
+   * thinking" indicator), so a stream opened at request setup announces no
+   * phase that never happens.
    */
-  openStream(kind: StreamKind): StreamHandle;
+  openStream(kind: StreamKind, id: string): StreamHandle;
   /**
    * Open a tool call's card with its first log (`tool.start`). A log whose
    * status is already terminal opens and closes the card at once; one without
@@ -316,7 +317,7 @@ const asToolError: (cause: unknown) => ToolError
 
 ## BoundModel
 
-One bound model: llm's `Binding` (or the validation model's) and the facts
+One bound model: llm's `Binding` and the facts
 of the run the binding serves. Everything else a binding needs (its
 credential, its reasoning choice, the toggles it was bound under) stays
 inside model access.
@@ -330,8 +331,8 @@ interface BoundModel extends Binding {
   readonly catalogEntry: ModelConfig;
   /** The backend its `run.config` records. */
   readonly backend: ModelBackend;
-  /** The route decision this binding carries out, or the validation model. */
-  readonly route: ModelRoute | { readonly kind: 'validation' };
+  /** The route decision this binding carries out. */
+  readonly route: ModelRoute;
   /** Automatic retries after a failed attempt, read with the binding. */
   readonly automaticRetries: number;
   /** Bound for a text-only run, with the model's whole output budget; a
@@ -360,38 +361,31 @@ function buildDiffHunks(oldText: string, newText: string): DiffHunks
 ## CallRequests
 
 The requests one tool call raises, opened through its run's loop, each
-under an id its attempt derives. A request still open when its run
-stops is cancelled, and the resumed call asks again under a new id. One a
-person answers while no process holds the run resumes the run, and the
-call takes that answer when it asks the same thing again.
+under an id the call derives (`<responseId>/<callId>:<n>`). A request
+waits in the session's memory, is listed only while its call waits, and
+leaves with it: nothing answers it once the call stops waiting, and an
+answer for it then is rejected.
 
 ```ts
 interface CallRequests {
-  /** Open the request and wait for its decision. The returned payload is
-   *  the request as it opened.
-   *  `blobs` are the strings the payload names by address, stored with its
-   *  row. `operation` is what a command (`bash`) asks permission for: the
-   *  shell's (`'bash'`, which the run's command grant answers) or another
-   *  tool's call (`'call'`, which only the delegated-work grant answers).
-   *  An edit, a plan, a proposal or a plugin's trust asks about its own
-   *  kind (`operationOf`); with the call's hooks, the operation decides who
-   *  answers the request, and a request about none is a person's.
-   *  `requestId` is the id a script's calls share for the one request they
-   *  ask together; every other request opens under the attempt's next. */
+  /** Open the request and wait for its decision. It waits in the session's
+   *  memory and writes nothing: its outcome reaches the model as the
+   *  call's result.
+   *  `preview` is what `request.preview` shows of it: a tool edit's
+   *  content. `operation` is what a command (`bash`) asks permission for:
+   *  the shell's (`'bash'`, which the run's command grant answers) or
+   *  another tool's call (`'call'`, which only the delegated-work grant
+   *  answers). An edit, a plan, a proposal or a plugin's trust asks about
+   *  its own kind (`operationOf`); with the call's hooks, the operation
+   *  decides who answers the request, and a request about none is a
+   *  person's. */
   readonly open: <P extends RequestPayload>(
     payload: P,
     opening?: {
-      readonly blobs?: readonly DraftBlob[];
+      readonly preview?: ToolEditContent;
       readonly operation?: 'bash' | 'call';
-      readonly requestId?: string;
     },
-  ) => Effect.Effect<
-    {
-      readonly payload: Extract<RequestPayload, { kind: P['kind'] }>;
-      readonly decision: DecisionOf<P['kind']>;
-    },
-    DatabaseAggregateClosed | CellError
-  >;
+  ) => Effect.Effect<DecisionOf<P['kind']>>;
   /** Show the person something on the session's host (a file opened
    *  beside what they are looking at, a notice), answered by nothing. */
   readonly present: <K extends RuntimePresentationEvent>(
@@ -705,12 +699,7 @@ type DefineToolOptions<
 > = Required<Pick<ToolDefinition, 'name' | 'description'>> &
   Pick<
     ITool,
-    | 'hostCapability'
-    | 'lane'
-    | 'scriptGlobal'
-    | 'replay'
-    | 'requiresApproval'
-    | 'describe'
+    'hostCapability' | 'lane' | 'scriptGlobal' | 'requiresApproval' | 'describe'
   > & {
     /** Decodes the model's input into `T`. */
     schema: Schema.Codec<T, unknown>;
@@ -983,16 +972,6 @@ interface ITool<E = Error, R = never> {
     readonly withScript?: true;
   };
   /**
-   * Whether a call recorded as started, with no result, may run again on
-   * resume without asking: `'safe'` only for a read-only or idempotent tool,
-   * whose second run changes nothing the first did not. Omitted is
-   * `'unsafe'`. Independent of `lane`, which is about concurrency.
-   * The response row saves the declaration with each call, and a resume
-   * re-runs a call only when that saved word and the current one both say
-   * `'safe'`.
-   */
-  readonly replay?: DispatchFacts['replay'];
-  /**
    * Whether a call needs a person's approval, and who asks. `true` (implied
    * by `command`): the run loop, before the body runs. `'inBody'`: the
    * body's own request (an edit's review, a plan, a delegation proposal, a
@@ -1042,7 +1021,7 @@ interface ITool<E = Error, R = never> {
 
 ## JsonRpcConnection
 
-A JSON-RPC peer over LSP framing (`connectJsonRpcProcess`).
+A JSON-RPC peer (`connectJsonRpcProcess`).
 
 ```ts
 interface JsonRpcConnection {
@@ -1081,10 +1060,20 @@ interface JsonRpcConnectionOptions {
   readonly input: Stream.Stream<Uint8Array, Error>;
   /** The peer's input: bytes we encode. */
   readonly output: Sink.Sink<void, Uint8Array, never, Error>;
+  /** How the peer's protocol separates messages: LSP's `Content-Length`
+   *  header, or a line each. */
+  readonly framing: 'content-length' | 'lines';
   readonly onNotification: (
     method: string,
     params: unknown,
   ) => Effect.Effect<void>;
+  /** The answer to a request the peer sends; none refuses it as a method
+   *  nobody here serves. Read in the order the input arrives, so the next
+   *  message waits for it. */
+  readonly onRequest?: (
+    method: string,
+    params: unknown,
+  ) => Effect.Effect<Option.Option<unknown>>;
 }
 ```
 
@@ -1206,15 +1195,14 @@ interface NativeEntryModule {
 ## NativePlugin
 
 A plugin an installed plugin's native entry returned, under that
-installed plugin's id (`plugin:<name>`), and its revision: a digest of
-the entry's path and the trust digest it was loaded at. A new revision
-stands beside the old one, whose layers stay up while a step that pinned
-them holds them.
+installed plugin's id (`plugin:<name>`), and the trust digest it was
+loaded at: what its tools' rows record, so a call recorded by a process
+that loaded other files is not the same tool.
 
 ```ts
 interface NativePlugin {
   readonly plugin: Plugin;
-  readonly revision: string;
+  readonly digest: string;
 }
 ```
 
@@ -1546,8 +1534,8 @@ interface ProcessReport {
    *  (`message`: an SDK's error result, reported without throwing) ends a
    *  run with no exit of its own failed with it, still delivered. */
   readonly report: ChildRunDelivery;
-  /** How a command exited, recorded as the run's `process.exit` row: a
-   *  code other than 0 ends the run failed, its report still delivered. */
+  /** How a command exited, recorded on the run's `run.end`: a code other
+   *  than 0 ends the run failed, its report still delivered. */
   readonly exit?: ProcessExit;
 }
 ```
@@ -1639,16 +1627,15 @@ function reportDiffTimeout(
 ## requestToolEditApproval
 
 Ask the person for an edit when the session's policy, given what the
-call's hooks said, asks: a `request.opened` on the run
-that names the proposal's content (the original and proposed text with
-their diff) by its address in the session's blob store, stored with the
-row, so every process the request reaches shows the same diff
-(`request.preview`); answered by a surface's `request.decide`, or by the
-edit grant turned on meanwhile. An approve applies the file as the
-person left it: the approval's tool edit, else the proposal.
+call's hooks said, asks: a `toolEdit` request of the run whose preview
+is the proposal's content (the original and proposed text with their
+diff), which every surface reads through `request.preview`; answered by
+a surface's `request.decide`, or by the edit grant turned on meanwhile.
+An approve applies the file as the person left it: the approval's tool
+edit, else the proposal.
 
 ```ts
-const requestToolEditApproval: (request: ToolEditProposal) => Effect<ToolEditApprovalResult, CellError | DatabaseAggregateClosed, ToolContext>
+const requestToolEditApproval: (request: ToolEditProposal) => Effect<ToolEditApprovalResult, never, ToolContext>
 ```
 
 ## resolveToolPath
@@ -1696,7 +1683,7 @@ interface RetryTransientFetchOptions<E> {
    */
   readonly minTimeout: number;
   /** Deadline for each attempt, connection and body read included. */
-  readonly timeoutMs: number;
+  readonly timeout: Duration.Input;
   /**
    * Observes each transient failure — the attempts the schedule may retry,
    * the last exhausted one included. A permanent failure ends the retry
@@ -2034,18 +2021,19 @@ class StorageFs extends Context.Service<StorageFs, RootedFileSystem>()(
 
 ## StreamHandle
 
-Handle returned by `openStream` — append chunks then finalize.
+Handle returned by `openStream`: the stream's text, live only.
 
 ```ts
 interface StreamHandle {
-  readonly id: string;
-  /** Append a chunk of text; emits `stream.chunk`. */
+  /** Append text (`stream.chunk`); the first non-empty text opens the
+   *  stream (`stream.start`). */
   append(text: string): void;
   /**
-   * Close the stream and emit its complete text in `stream.end`. Idempotent.
-   * Returns that text to the caller as well.
+   * End the stream when nothing will fill its row (`stream.end`): its row
+   * closes on the text it streamed. A stream that had no text emits
+   * nothing. Idempotent.
    */
-  finalize(finalText?: string): string;
+  end(): void;
 }
 ```
 
@@ -2151,9 +2139,8 @@ reads it.
 
 ```ts
 interface ToolCatalogShape {
-  /** Borrow a plugin's process services (a native plugin's at the revision
-   *  loaded now) for the caller's scope without starting them; none while
-   *  its layer is down. */
+  /** Borrow a plugin's process services for the caller's scope without
+   *  starting them; none while its layer is down. */
   readonly processServices: (
     plugin: string,
   ) => Effect.Effect<Option.Option<PluginContext>, never, Scope.Scope>;
@@ -2411,7 +2398,7 @@ type ToolProbeServices =
 
 The plugin table: listed plugins alone where nothing is loaded (the
 process's, read outside any run), and inside a run the table its launch
-or its step read, which holds the native plugins loaded then.
+or its step read, which holds the native plugins this process loaded.
 
 ```ts
 class ToolRegistry extends Context.Service<ToolRegistry, ToolTable>()(
@@ -2464,7 +2451,7 @@ interface ToolRun {
 ## ToolTable
 
 The plugin table a run step reads: the app's listed plugins and the
-native plugins loaded at that read, by plugin id; what each contributes
+native plugins this process loaded, by plugin id; what each contributes
 (its tools, prompt section and layers) is read off its value.
 
 ```ts
@@ -2481,11 +2468,7 @@ interface ToolTable {
    *  (`Plugin.factKinds`, `Plugin.retiredFactKinds`): what a store opened
    *  in this process reads. A native plugin owns none. */
   readonly factKinds: FactKinds;
-  /** The revision of the plugin `id`, which its layers are kept under and
-   *  its tools' rows record: `builtin` for a listed plugin, and for a
-   *  native one the revision it was loaded at (`NativePlugin`). */
-  readonly revisionOf: (id: string) => string;
-  /** The native plugins among `entries`, each with its revision, in the
+  /** The native plugins among `entries`, each with its digest, in the
    *  order they were accepted: what tells a native plugin from a listed
    *  one. */
   readonly natives: readonly NativePlugin[];

@@ -20,6 +20,7 @@ import { isSqlError } from 'effect/sql/SqlError';
 import {
   Clock,
   Effect,
+  Exit,
   FileSystem,
   Layer,
   Option,
@@ -56,7 +57,8 @@ import {
   DatabaseAggregateClosed,
   RunChanged,
 } from '@shared/session/database';
-import { ToolRegistry } from '@tools/toolTable';
+import { ToolRegistry, type ToolTable } from '@tools/toolTable';
+import { readCallInput } from '@agent/runtime/loop/toolGuard';
 import { AppNamespace } from '@utils/system/appNamespace';
 import { currentValues } from './currentValues';
 import { LISTED_KINDS, projectionUpkeep, usageRows } from './projections';
@@ -77,7 +79,9 @@ import {
   CARD_ROW_TYPES,
   READ_LISTING,
   READ_RUN_RECORD,
+  responseRow,
   rowReader,
+  type StatedCard,
 } from './rowReader';
 import { isBusy, isDamaged, mapDatabaseFailure } from './storeAside';
 import { storeConnection } from './storeConnection';
@@ -153,16 +157,31 @@ const EventSeqSchema = NonNegativeIntSchema;
 const DISPLAY_PAGE_END = `SELECT "commit" AS through FROM event
   WHERE "commit" > ? ORDER BY "commit" LIMIT 1 OFFSET ${DISPLAY_PAGE_ROWS - 1}`;
 
-/** What a display read shows of one decoded row: a display row itself or a
- *  call row's tool card, then the `usage` row of a priced one; nothing else
- *  of a private row. A committed batch's display rows and every cold read
- *  are this function over their rows. */
-const shown = (row: SessionRow): readonly DisplayRow[] => [
-  ...(isDisplayRow(row) ? [row] : callCard(row)),
-  ...usageRows(row),
-];
+/** What a display read shows of one decoded row: a display row itself, a
+ *  response's text, a call row's tool cards (the stated card of each read
+ *  off the tools `table` holds), then the `usage` row of a priced one;
+ *  nothing else of a private row. A committed batch's display rows and
+ *  every cold read are this function over their rows. */
+const shownOver =
+  (table: ToolTable) =>
+  (row: SessionRow): readonly DisplayRow[] => [
+    ...(isDisplayRow(row)
+      ? [row]
+      : [...responseRow(row), ...callCard(row, statedCardOf(table))]),
+    ...usageRows(row),
+  ];
+/** The card `table`'s tool states for an input its schema reads. */
+const statedCardOf =
+  (table: ToolTable): StatedCard =>
+  (toolName, input) => {
+    const definition = table.get(toolName)?.definition;
+    if (definition?.card === undefined) return undefined;
+    const { decoded } = readCallInput(definition, input);
+    return Exit.isSuccess(decoded) ? definition.card(decoded.value) : undefined;
+  };
 /** The kinds a display read selects, as the JSON list it binds: the display
- *  rows, and the rows {@link shown} shows something of. */
+ *  rows, and the rows {@link shown} shows something of (a response is a
+ *  priced row). */
 const DISPLAY_READ_TYPES = JSON.stringify([
   ...DISPLAY_ROW_TYPES,
   ...CARD_ROW_TYPES,
@@ -255,7 +274,9 @@ export const databaseLayer = (
         row === undefined
           ? 0
           : Schema.decodeUnknownSync(EventSeqSchema)(row.seq);
-      const { factKinds } = yield* ToolRegistry;
+      const table = yield* ToolRegistry;
+      const { factKinds } = table;
+      const shown = shownOver(table);
       const store = storeConnection(sql, path, { shared: false });
       const {
         exec,

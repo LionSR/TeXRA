@@ -160,12 +160,14 @@ function labeledLines(
 }
 
 /** The failure block: the error text when there is one (a call the run's
- *  end cut short reads its note), and a bare marker when a call failed
- *  without saying why. A user-feedback rejection has no error of its own —
- *  its `Feedback:` block is the whole story. */
+ *  end cut short reads its note), and the status word when a call failed
+ *  without saying why, as an interrupted call says its own: the dot's
+ *  colour alone does not survive a copy out of scrollback. A user-feedback
+ *  rejection has no error of its own — its `Feedback:` block is the whole
+ *  story. */
 function toolErrorLines({ model }: ToolRow, elide: boolean): string[] {
   if (model.errorPreview) return elidedLines(model.errorPreview, elide);
-  return toolRowLook(model).tone === 'danger' ? ['(error)'] : [];
+  return toolRowLook(model).tone === 'danger' ? [TOOL_STATUS.failed.word] : [];
 }
 
 // ---------------------------------------------------------------------------

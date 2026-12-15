@@ -16,8 +16,8 @@ import type { StreamingTextRow } from '@shared/transcript/transcriptRow';
 
 import { open, write, type TranscriptUpdate } from './transcriptState';
 
-/** The row each kind of streaming markdown text paints: a stream's, or a
- *  `log` row of the same message type. */
+/** The row each kind of streaming markdown text paints: a model's stream
+ *  and its response's part, or a `log` row of the same message type. */
 export const STREAMING_TEXT_ROW_KIND: Readonly<
   Record<StreamKind, StreamingTextRow['kind']>
 > = Object.freeze({
@@ -52,7 +52,6 @@ export function recordLogRow(
   d: TranscriptUpdate,
   event: Extract<TraceRowFields, { type: 'log' }>,
 ): void {
-  if (event.level === 'debug' && !d.debug) return;
   const messageType = event.messageType ?? MESSAGE_TYPES.DEFAULT;
   const text = event.message;
   const decoded = decodeLogPayload(messageType, event.data);
@@ -78,7 +77,6 @@ export function recordLogRow(
         base,
         rowKind: STREAMING_TEXT_ROW_KIND[payload.messageType],
         text,
-        running: false,
       });
       return;
     case MESSAGE_TYPES.USER_MESSAGE: {

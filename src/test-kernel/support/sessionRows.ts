@@ -86,22 +86,10 @@ export function toolUseTurn(runId: RunId) {
       toolUsePromptTokens: null,
     },
   } as const;
-  /** The dispatch facts: two barrier calls. */
+  /** What the response stamps for its two calls: both barriers. */
   const CALLS = [
-    {
-      callId: 'call-a',
-      toolName: 'bash',
-      lane: 'barrier',
-      replay: 'unsafe',
-      logId: 'card-0',
-    },
-    {
-      callId: 'call-b',
-      toolName: 'bash',
-      lane: 'barrier',
-      replay: 'unsafe',
-      logId: 'card-1',
-    },
+    { lane: 'barrier', logId: 'card-0' },
+    { lane: 'barrier', logId: 'card-1' },
   ] as const;
   /** What the writer stamps beside `calls`: the runtime's priced usage. */
   const TURN_USAGE = {
@@ -140,10 +128,6 @@ export function toolUseTurn(runId: RunId) {
     payload: {
       origin: { kind: 'response', responseId: RESPONSE_ID },
       callId: 'call-a',
-      attempt: 1,
-      logId: 'card-0',
-      toolName: 'bash',
-      input: { command: 'ls' },
     },
   };
   const delivery: HistoryDraft<'model.message'> = {
@@ -173,7 +157,6 @@ export function toolUseTurn(runId: RunId) {
     payload: {
       responseId: RESPONSE_ID,
       callId,
-      attempt: 1,
       logId: null,
       result: { status: 'executed', output: 'ok' },
       attachments: [],

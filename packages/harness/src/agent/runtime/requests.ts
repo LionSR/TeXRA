@@ -1,40 +1,28 @@
 /**
- * A run's questions to a person, as rows of the run. Every asker (a tool
- * call's request, the invoker's retry) opens through the run's cell at the one door
- * ({@link openRequest}): its `request.opened` and, when the session's
- * policy answers it (a `yolo` policy, a grant that covers it,
- * nobody to ask), the `request.decided` beside it in the same batch, so no
- * surface ever lists it pending; otherwise the asker waits on the row
- * stream for the decision a surface lands, the one wait
- * ({@link decisionOf}). Every decision is one checked append
- * ({@link decideRequest}): a surface's answer, a grant change answering
- * the requests it covers, and the invoker's own. A request a stopped or
- * failed run leaves open is cancelled with the run's end, in the end's
- * batch (`endIn`); one a dead process left, with the run's next activation
- * (`cancelRequestRows`). Either way the asker asks again when its run
- * resumes. A person's answer to a request of a run no process holds
- * resumes that run, and the activation commits it instead of the
- * cancellation, so the asker takes it (`RunRegistry.holdAnswer`).
+ * A run's questions to a person. Every asker (a tool call's request, a
+ * script's shared agent request) opens through the one door
+ * ({@link openRequest}): when the session's policy answers the request (a
+ * `yolo` policy, a grant that covers it, nobody to ask) the asker takes
+ * that answer at once; otherwise the request waits in the session's memory
+ * (`SessionApprovals.ask`), listed in the session view, until a surface
+ * answers it or a grant turned on meanwhile covers it. Nothing of a
+ * request is stored, as in Codex and opencode: its outcome reaches the
+ * model as the asking call's result, and a call that was waiting when its
+ * run stopped or its process exited asks again only if it runs again.
  *
  * Who answers a request (`answeredBy`) is decided once, as it opens
  * ({@link answererOf}): its operation's grant ({@link OPERATIONS}), or a
  * person when the call's hooks asked or it asks about no operation. The
  * policy's answer as it opens and a grant turned on while it waits
- * (`approvalsUnder`) both read it, so they agree. A command, an edit, a
- * plugin's trust and a delegation proposal reach the door already decided
- * by {@link operationPermission}, so they present.
+ * (`SessionApprovals.change`) both read it, so they agree. A command, an
+ * edit, a plugin's trust and a delegation proposal reach the door already
+ * decided by {@link operationPermission}, so they present.
  */
 
-import { Context, Effect, Option, Scope, Stream } from 'effect';
+import { Context, Effect, Option, Scope } from 'effect';
 import { withLogChannel } from '@logger/effectLog';
 import { SessionRoots } from '@platform/rootedFs';
-import {
-  Approvals,
-  runStateAppend,
-  SessionLog,
-  SessionViewAccess,
-} from '@shared/session/runHistory';
-import { isRequestDecision } from '@shared/session/runRowReads';
+import { Approvals, SessionViewAccess } from '@shared/session/runHistory';
 
 import { resolveBypass, withUnborn } from '@shared/approvalBypassKind';
 import type { ApprovalPolicy } from '@shared/approvalPolicy';
@@ -42,21 +30,17 @@ import {
   grantAnswering,
   decisionFits,
   type AnsweredBy,
-  type CommitOrdinal,
   type DecisionOf,
   type RequestPayload,
   type RequestDecision,
   type RunId,
+  type ToolEditContent,
 } from '@shared/schemas';
-import type { DatabaseReadFailed } from '@shared/session/database';
-import type { DraftBlob } from '@shared/session/historyTurns';
-import { decisionRows, type RunHistoryDraft } from '@shared/session/runState';
 import type {
   ApprovalOperation,
   HookAnswer,
   SessionApprovals,
 } from '@shared/session/sessionApprovals';
-import type { LogWriteError } from '@shared/session/sessionLog';
 import type { ToolStep } from '@tools/sessionTools';
 
 import { HostCapabilities, type StepToolInputs } from './agentToolResolution';
@@ -255,8 +239,8 @@ export const operationPermission = (
 
 /** The policy's answer for one request, or undefined when a person
  *  answers: a plan, a command, an edit or a proposal is an operation a
- *  grant may answer; a question or a retry is denied under `yolo` rather
- *  than answered on a person's behalf. */
+ *  grant may answer; a question is denied under `yolo` rather than
+ *  answered on a person's behalf. */
 function answerFor(
   owners: PolicyOwners,
   runId: RunId,
@@ -339,7 +323,7 @@ export const hostCapabilitiesOf = (
 const CHANNEL = 'requests';
 
 /** A recorded decision, as its request takes it: a surface's answer is
- *  checked before it is recorded and the runtime's own writers use only
+ *  checked before it is given and the runtime's own writers use only
  *  actions the request takes, so any other is a defect. */
 export const recordedDecision = <P extends Parameters<typeof decisionFits>[0]>(
   request: P,
@@ -349,158 +333,56 @@ export const recordedDecision = <P extends Parameters<typeof decisionFits>[0]>(
     ? Effect.succeed(decision)
     : Effect.die(
         new Error(
-          `A ${request.kind} request was recorded as answered with "${decision.action}", which it does not take.`,
+          `A ${request.kind} request was answered with "${decision.action}", which it does not take.`,
         ),
       );
 
-/**
- * Answer a request a person decides, if it is still open. (A cancelled run,
- * a bypassed approval and a personal-key retry write their own
- * `request.decided` rows.) The check reads the committed rows and the
- * `request.decided` lands in one
- * transaction, so two writers answering at once record exactly one;
- * `false` is that lost race, or an id never opened. It reads the run's
- * request rows alone (the `requests` read, through the type index), so a
- * decision costs the same however long the run's history grows.
- */
-export const decideRequest = (
-  runId: RunId,
-  requestId: string,
-  decision: RequestDecision,
-): Effect.Effect<boolean, DatabaseReadFailed | LogWriteError, SessionLog> =>
-  SessionLog.use((log) =>
-    log.transact((append) =>
-      Effect.gen(function* () {
-        const { requests } = yield* log.runRows(runId, 'requests');
-        const rows = decisionRows(runId, requests, requestId, decision);
-        if (rows.length === 0) return false;
-        yield* runStateAppend(append)(rows);
-        return true;
-      }),
-    ),
-  );
-
-/**
- * The decision on request `requestId` of `runId`: the first
- * `request.decided` the session log commits for it above `from`. The one
- * wait of every asker a person answers: a tool call's request, the
- * invoker's retry, a script's shared agent request. A session that closes
- * first decides nothing: the waiting fiber is interrupted, so the call or
- * turn that asked stays in flight and the next resume asks again. A log
- * that cannot be read fails the wait.
- */
-export const decisionOf = (
-  runId: RunId,
-  requestId: string,
-  from: CommitOrdinal,
-): Effect.Effect<RequestDecision, DatabaseReadFailed, SessionLog> =>
-  SessionLog.use((log) => {
-    const aggregate = runId;
-    return log.tail(from).pipe(
-      Stream.filter(isRequestDecision),
-      Stream.filter(
-        (event) =>
-          event.aggregateId === aggregate && event.requestId === requestId,
-      ),
-      Stream.runHead,
-      Effect.flatMap(
-        Option.match({
-          onNone: () =>
-            Effect.logWarning(
-              `Request ${requestId}: the session closed before it was decided; its asker stops, and the next resume asks again`,
-            ).pipe(withLogChannel(CHANNEL), Effect.andThen(Effect.interrupt)),
-          onSome: (row) => Effect.succeed(row.decision),
-        }),
-      ),
-    );
-  });
-
-/** The cell a request opens through: its run, and the append of the
- *  asker's batch (the run's cell, or a call's commit through it). */
-interface AskerCell<E> {
-  readonly runId: RunId;
-  readonly append: (
-    rows: readonly RunHistoryDraft[],
-  ) => Effect.Effect<{ readonly commit: CommitOrdinal }, E>;
-}
-
-/** How {@link openRequest} opens a request: what it asks about, and what
- *  the asker's batch carries beside it. */
+/** How {@link openRequest} opens a request: what it asks about beside its
+ *  payload. */
 interface RequestOpening {
-  /** The strings the payload names by address (a tool edit's proposal),
-   *  stored with the `request.opened` row; the session log's `blobs` reads
-   *  them back for as long as the row lives. */
-  readonly blobs?: readonly DraftBlob[];
+  /** What `request.preview` shows of it: a tool edit's content. */
+  readonly preview?: ToolEditContent;
   /** What the call's `PreToolUse` hooks said. */
   readonly hook?: HookAnswer;
   /** What the request asks permission for, where its kind does not say:
    *  a command's operation. */
   readonly operation?: ApprovalOperation;
-  /** The asker's own rows, committed after the `request.opened` in its
-   *  batch: the invoker's `failed` row, which the cell requires to follow
-   *  the request it asks. */
-  readonly beside?: readonly RunHistoryDraft[];
-}
-
-/** A request {@link openRequest} opened: the policy's answer, or null when
- *  a person answers it, whose decision is read from `from`
- *  ({@link decisionOf}). */
-interface OpenedRequest<K extends RequestPayload['kind']> {
-  readonly answer: DecisionOf<K> | null;
-  readonly from: CommitOrdinal;
 }
 
 /**
- * Open `payload` on its run through the asker's cell under `requestId`:
- * its `request.opened`, naming who answers it ({@link answererOf}), the
- * asker's rows `beside` it, and the policy's own answer when the policy
- * answers it, in one batch, so no surface lists as pending a request the
- * policy answered. The one door every asker opens through; a person's
- * answer is the one wait ({@link decisionOf}). A request the run's end
- * leaves open is cancelled by the end's transaction (`endIn`).
+ * Ask `payload` on behalf of `runId` under `requestId`, naming who answers
+ * it ({@link answererOf}): the policy's own answer when the policy answers
+ * it, else a person's, waited for while the request is listed in the
+ * session's memory (`SessionApprovals.ask`). The one door every asker opens
+ * through. Nothing is written: the request's outcome reaches the model as
+ * the asking call's result, and a call interrupted while it waits (its run
+ * stopped, its process exited) leaves nothing behind.
  */
-export const openRequest = <P extends RequestPayload, E>(
-  cell: AskerCell<E>,
+export const openRequest = <P extends RequestPayload>(
+  runId: RunId,
   requestId: string,
   payload: P,
   opening: RequestOpening = {},
-): Effect.Effect<OpenedRequest<P['kind']>, E, Approvals | Interactions> =>
+): Effect.Effect<DecisionOf<P['kind']>, never, Approvals | Interactions> =>
   Effect.gen(function* () {
-    const { runId } = cell;
-    const aggregateId = runId;
+    const owners = yield* policyOwners;
     const { hook } = opening;
     const answeredBy = answererOf(
       opening.operation ?? operationOf(payload),
       hook,
     );
-    const decision = answerFor(
-      yield* policyOwners,
-      runId,
-      payload,
-      answeredBy,
-      hook,
-    );
-    const answer =
-      decision === undefined
-        ? null
-        : yield* recordedDecision(payload, decision);
-    const decided: readonly RunHistoryDraft[] =
-      decision === undefined
-        ? []
-        : [{ type: 'request.decided', aggregateId, requestId, decision }];
-    const { commit } = yield* cell.append([
-      {
-        type: 'request.opened',
-        aggregateId,
-        requestId,
-        payload,
-        answeredBy,
-        ...(opening.blobs && { blobs: opening.blobs }),
-      },
-      ...(opening.beside ?? []),
-      ...decided,
-    ]);
-    return { answer, from: commit };
+    const answer = answerFor(owners, runId, payload, answeredBy, hook);
+    if (answer?.action === 'deny')
+      yield* Effect.logWarning(
+        `Request ${requestId} of run ${runId} denied: ${answer.reason}`,
+      ).pipe(withLogChannel(CHANNEL));
+    const decision =
+      answer ??
+      (yield* owners.approvals.ask(
+        { runId, requestId, payload, answeredBy },
+        opening.preview,
+      ));
+    return yield* recordedDecision(payload, decision);
   });
 
 /** The session's requests ({@link SessionRequestsShape}): the one handler

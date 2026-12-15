@@ -93,9 +93,8 @@ export function traceFrame(
     ...new Set(listing.flatMap(referencedAggregates)),
   ];
   return replayInputs({
-    debug: subscribe.debug,
-    // Nothing of an exported trace runs here.
-    runsHere: [],
+    // Nothing of an exported trace runs here, and none of it asks.
+    local: { runsHere: [], requests: [] },
     listing,
     subscriptions: subscribe.aggregates,
     aggregateRows: named ? events : [],

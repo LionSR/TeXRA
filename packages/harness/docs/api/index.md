@@ -55,7 +55,9 @@ Discriminated union of every event the SDK surface emits.
 ```ts
 type AgentEvent =
   | TraceRow<(typeof TRACE_ROW_TYPES)[number]>
-  | StreamChunkEvent;
+  | StreamStartEvent
+  | StreamChunkEvent
+  | StreamEndEvent;
 ```
 
 ## AgentPlatform
@@ -90,9 +92,9 @@ interface AgentRuntimeEmitOptions {
 ## ApprovalHandler
 
 A host's answer to each request a run of the session waits on: an
-approval, a denial with its reason, or for a retry, `retry` or `cancel`.
-The session records it as the request's `request.decided`, through the
-same `request.decide` a {@link Session.request} sends. A handler that
+approval, or a denial with its reason. The session gives it to the
+waiting call through the same `request.decide` a {@link Session.request}
+sends. A handler that
 fails, throws, or answers with a decision the request's kind does not
 take is a denial, with the cause logged; it may take as long as it needs.
 
@@ -181,16 +183,16 @@ new name. `position` is load order, not the database's commit ordinal: a
 rebuilt store renumbers it.
 
 ```ts
-const HISTORY_TABLES: Readonly<{ model_calls: readonly ["position", "run_id", "invocation_id", "attempt", "model", "status", "output", "input_tokens", "output_tokens", "cost", "started_at", "ended_at"]; run_tree: readonly ["ancestor_id", "id", "depth"]; runs: readonly ["id", "parent_id", "parent_call_position", "kind", "name", "model", "description", "started_at", "status", "outcome", "cost", "input_tokens", "output_tokens", "calls_unreadable"]; tool_calls: readonly ["position", "run_id", "call_id", "script_call_id", "tool", "input", "attempt", "status", "output", "value", "error", "issued_at", "started_at", "ended_at"]; }>
+const HISTORY_TABLES: Readonly<{ model_calls: readonly ["position", "run_id", "invocation_id", "attempt", "model", "status", "output", "input_tokens", "output_tokens", "cost", "started_at", "ended_at"]; run_tree: readonly ["ancestor_id", "id", "depth"]; runs: readonly ["id", "parent_id", "parent_call_position", "kind", "name", "model", "description", "started_at", "status", "outcome", "cost", "input_tokens", "output_tokens", "calls_unreadable"]; tool_calls: readonly ["position", "run_id", "call_id", "script_call_id", "tool", "input", "status", "output", "value", "error", "issued_at", "started_at", "ended_at"]; }>
 ```
 
 ## HostInteractions
 
 The host's presentation surface for a session: what a host
 can show or do on the runtime's behalf. It answers nothing. Every request a
-run makes of a person is a `request.opened` row the session view lists and a
-`request.decide` command a surface sends, so
-there is no queue behind this port and no method returns a decision.
+run makes of a person is one the session view lists and a `request.decide`
+command a surface sends, so there is no queue behind this port and no
+method returns a decision.
 
 ```ts
 interface HostInteractions {
@@ -467,10 +469,10 @@ streams: `run.events.pipe(responseText)`.
 A `stream.chunk` names only its stream, and a run streams more than its
 answer: the model's thinking and what a running tool prints are chunks
 too. This keeps the chunks of the streams that opened as a model response
-and drops the rest. A response that arrives whole, with no chunks (a
-background or non-streaming model call), comes out as its `stream.end`'s
-final text. A model call that fails and is retried has already streamed
-its partial answer; the retry's answer follows it.
+and drops the rest. A response read back after it streamed (`Run.events`
+of a run that has answered) arrives as one chunk of its text. A model
+call that fails and is retried has already streamed its partial answer;
+the retry's answer follows it.
 
 ```ts
 const responseText: <E, R>(events: Stream<AgentEvent, E, R>) => Stream<string, E, R>
@@ -819,15 +821,39 @@ type StartInput = typeof StartRequestSchema.Type & {
 
 ## StreamChunkEvent
 
-Chunk appended to an open stream. Transient: `runEventDraft` returns null
-for it and the session graph carries the text instead, so it has no
-session case to derive from.
+Text appended to an open stream, or to a tool card's output.
 
 ```ts
 interface StreamChunkEvent {
   readonly type: 'stream.chunk';
   readonly id: string;
   readonly text: string;
+}
+```
+
+## StreamEndEvent
+
+A stream ended: nothing more is appended to it. Live, a model's stream
+ends so when its attempt failed (a committed response fills the
+stream's row instead); read back, when its response committed.
+
+```ts
+interface StreamEndEvent {
+  readonly type: 'stream.end';
+  readonly id: string;
+}
+```
+
+## StreamStartEvent
+
+A stream opens on its first text: a model's thinking or its answer, live
+only. `runEventDraft` returns null for it, as for the chunk and the end.
+
+```ts
+interface StreamStartEvent {
+  readonly type: 'stream.start';
+  readonly id: string;
+  readonly kind: StreamKind;
 }
 ```
 

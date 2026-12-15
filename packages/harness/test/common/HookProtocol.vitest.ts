@@ -33,7 +33,6 @@ describe('the Claude Code hooks protocol at our edge', () => {
       ran(2, '{"hookSpecificOutput": 3}', 'no rm here\nmore'),
     );
     expect(verdict).toMatchObject({
-      status: 'blocked',
       decision: 'deny',
       reason: 'no rm here\nmore',
     });
@@ -54,7 +53,6 @@ describe('the Claude Code hooks protocol at our edge', () => {
       ),
     );
     expect(allow).toMatchObject({
-      status: 'ok',
       decision: 'allow',
       reason: 'fine',
       context: null,
@@ -73,7 +71,6 @@ describe('the Claude Code hooks protocol at our edge', () => {
       ),
     );
     expect(deny).toMatchObject({
-      status: 'ok',
       decision: 'deny',
       reason: 'Database writes are not allowed',
     });
@@ -105,7 +102,7 @@ describe('the Claude Code hooks protocol at our edge', () => {
         { hook_event_name: 'SessionStart' },
         run,
       );
-      expect(verdict.status).toBe('ok');
+      expect(verdict.warning).toBeNull();
       expect(verdict.context === 'x'.repeat(10_000)).toBe(true);
     }).pipe(Effect.provide(nodePlatformServices)),
   );

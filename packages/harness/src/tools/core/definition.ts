@@ -28,12 +28,7 @@ export type DefineToolOptions<
 > = Required<Pick<ToolDefinition, 'name' | 'description'>> &
   Pick<
     ITool,
-    | 'hostCapability'
-    | 'lane'
-    | 'scriptGlobal'
-    | 'replay'
-    | 'requiresApproval'
-    | 'describe'
+    'hostCapability' | 'lane' | 'scriptGlobal' | 'requiresApproval' | 'describe'
   > & {
     /** Decodes the model's input into `T`. */
     schema: Schema.Codec<T, unknown>;

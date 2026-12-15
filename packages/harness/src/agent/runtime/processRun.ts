@@ -5,7 +5,7 @@
  * under the launching call, forks the turn under the run's id on the
  * session's registry, and ends the run with what the turn reports: its
  * delivery (`run.report`, queued on the parent's input by the end's
- * transaction), the process's exit (`process.exit`), and its failure: an
+ * transaction), the process's exit (on its `run.end`), and its failure: an
  * exit other than 0, or, with no exit of its own, a report that carries a
  * failure (`message`, as a provider's SDK reported it). The process's output goes to the run's trace as it
  * arrives (`AgentTrace.output`); a row of it the store refused fails the
@@ -32,6 +32,7 @@ import type { AgentTrace } from '@agent/trace/AgentTrace';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
 import { classifyAgentError } from './agentErrorClassification';
 import {
+  exitFailure,
   generateRunId,
   runEndErrorMessage,
   RUN_OUTCOME,
@@ -44,7 +45,6 @@ import {
 } from '@shared/schemas';
 import type { RegisterRunOptions } from '@shared/session/runFacts';
 import { type CellError, SessionLog } from '@shared/session/runHistory';
-import type { NonStateDraft } from '@shared/session/sessionEvents';
 
 /** What one process turn reports as it returns. */
 export interface ProcessReport {
@@ -52,8 +52,8 @@ export interface ProcessReport {
    *  (`message`: an SDK's error result, reported without throwing) ends a
    *  run with no exit of its own failed with it, still delivered. */
   readonly report: ChildRunDelivery;
-  /** How a command exited, recorded as the run's `process.exit` row: a
-   *  code other than 0 ends the run failed, its report still delivered. */
+  /** How a command exited, recorded on the run's `run.end`: a code other
+   *  than 0 ends the run failed, its report still delivered. */
   readonly exit?: ProcessExit;
 }
 
@@ -111,17 +111,16 @@ const endProcessChild = Effect.fnUntraced(
       ),
     );
     if (verdict === null) return;
-    const { report, error, leading } = endingOf(
-      runId,
-      turn,
-      exit,
-      verdict.thrown,
-    );
+    const {
+      report,
+      error,
+      exit: processExit,
+    } = endingOf(turn, exit, verdict.thrown);
     yield* commitEnd({
       runId,
       outcome: verdict.outcome,
       error: error ?? verdict.lost,
-      leading,
+      ...(processExit !== undefined && { exit: processExit }),
       // Rows the store refused, on a turn with no failure of its own, are
       // the delivery's failure too: the parent reads what the end says.
       report:
@@ -139,50 +138,37 @@ const endProcessChild = Effect.fnUntraced(
 
 /** A returned turn's failure: its exit's, or the one its report carries. */
 const failureOf = ({ exit, report }: ProcessReport): string | undefined => {
-  if (exit === undefined || exit.code === 0) return report.message;
-  if (exit.timedOut) return 'The command timed out.';
-  if (exit.code === null) return 'The command ended with no exit code.';
-  return `The command failed with exit code ${exit.code}.`;
+  const failure = exit === undefined ? undefined : exitFailure(exit);
+  return failure === undefined
+    ? report.message
+    : `The command failed: ${failure}.`;
 };
 
 /** What the turn's exit puts on the run's end: a returned turn's report,
  *  its failure and its exit; a thrown one's error report; a stopped one's
  *  nothing. */
 const endingOf = (
-  runId: RunId,
   turn: ProcessTurn,
   exit: Exit.Exit<ProcessReport, Error>,
   thrown: Error | undefined,
 ): {
   readonly report: ChildRunDelivery | null;
   readonly error?: RunEnd['error'];
-  readonly leading: readonly NonStateDraft[];
+  readonly exit?: ProcessExit;
 } => {
   if (Exit.isSuccess(exit)) {
-    const { report, exit: processExit } = exit.value;
     const failure = failureOf(exit.value);
     return {
-      report,
+      ...exit.value,
       ...(failure !== undefined && {
         error: { kind: 'unexpected', message: failure },
       }),
-      leading:
-        processExit === undefined
-          ? []
-          : [
-              {
-                type: 'process.exit',
-                aggregateId: runId,
-                ...processExit,
-              },
-            ],
     };
   }
-  if (thrown === undefined) return { report: null, leading: [] };
+  if (thrown === undefined) return { report: null };
   return {
     report: turn.reportError(thrown),
     error: classifyAgentError(thrown),
-    leading: [],
   };
 };
 

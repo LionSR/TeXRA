@@ -10,6 +10,7 @@ import * as path from 'node:path';
 import { Effect, Result } from 'effect';
 
 import { selectModel } from '@texra-ai/llm';
+import { unknownModelSentence } from '@model/computeModelOptions';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import {
   HARNESS_INSTRUCTION_KEY,
@@ -26,7 +27,7 @@ const validateModelExists = Effect.fn('AgentLaunchContext.validateModelExists')(
 
     // One wording, so a surface that shows only text says what the notice
     // says.
-    const message = `Model "${modelName}" is not recognized. Review the documentation for supported models.`;
+    const message = `${unknownModelSentence(modelName)} Review the documentation for supported models.`;
     return yield* new LaunchRefused({
       message,
       notice: {

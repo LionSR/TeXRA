@@ -10,7 +10,7 @@
  * from the rest: bump a kind's version when an older build's row would read
  * wrong, and delete a kind outright. Nothing converts a stored row.
  */
-import type { SessionRowDraft } from './sessionEvent';
+import type { SessionRow, SessionRowDraft } from './sessionEvent';
 
 interface RowKind {
   /** The version this build writes and reads. */
@@ -18,9 +18,9 @@ interface RowKind {
   /**
    * Where the listing keeps the kind's newest row: under the kind's own
    * type, under a key shared with the rows that update the same thing, or
-   * nowhere. A request's pair and a follow-up's pair (`pending`) each
-   * update the one entry the opening row keyed (`pendingKeyOf`), which the
-   * closing row drops; the lifecycle pair (`run.start`, `run.removed`)
+   * nowhere. A follow-up's pair (`pending`) updates the one entry the
+   * opening row keyed (`pendingKeyOf`), which the closing row drops; the
+   * lifecycle pair (`run.start`, `run.removed`)
    * updates one existence, so a deletion marker's commit outranks a
    * replayed `run.start` below it, which makes the marker final under
    * every read.
@@ -59,6 +59,8 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     // v3: nor output files or the launching app's own record.
     'run.config': Object.freeze({ version: 3, listing: 'own' }),
     'run.stop': Object.freeze({ ...V1, listing: 'own' }),
+    // A process run's exit is on its end (`exit`, optional), never a row
+    // of its own: an earlier build's end, which has none, reads right.
     'run.end': Object.freeze({ ...V1, listing: 'own' }),
     'run.removed': Object.freeze({ ...V1, listing: 'lifecycle' }),
     // v2: a priced title's usage has no surface or response time.
@@ -68,35 +70,27 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     'followup.queued': Object.freeze({ version: 2, listing: 'pending' }),
     // v2: a disposition is its kind alone, with no turn or reason.
     'followup.consumed': Object.freeze({ version: 2, listing: 'pending' }),
-    // v2: proposals no longer carry attached memory paths.
-    // v3: a user question stores no nulls and states both of its switches.
-    // v4: a tool edit's line counts are one `lineChanges` record.
-    'request.opened': Object.freeze({ version: 4, listing: 'pending' }),
-    // v2: a retry's credentials are `personal` or absent.
-    'request.decided': Object.freeze({ version: 2, listing: 'pending' }),
     // v2: a run's grants carry no `never` limit.
     'approval.policy': Object.freeze({ version: 2, listing: 'own' }),
     'run.position': Object.freeze({ ...V1, listing: 'own' }),
     // v2: no `fileList` message; a script delivery's files are paths.
     // v3: no `toolUse` message; a tool card is its call's rows.
     // v4: a user message marks a script delivery, not its summary.
+    // No level is `debug`: an earlier build's debug row does not decode.
     log: Object.freeze({ version: 4, listing: 'none' }),
     'tool.start': Object.freeze({ ...V1, listing: 'none' }),
     'tool.end': Object.freeze({ ...V1, listing: 'none' }),
     usage: Object.freeze({ ...V1, listing: 'none' }),
     'context.state': Object.freeze({ ...V1, listing: 'own' }),
-    // v2: a stream is a model's thinking or its answer.
-    'stream.start': Object.freeze({ version: 2, listing: 'none' }),
-    'stream.end': Object.freeze({ ...V1, listing: 'none' }),
-    'response.finalized': Object.freeze({ ...V1, listing: 'none' }),
     // v2: a report is its text, never null.
     'run.report': Object.freeze({ version: 2, listing: 'own' }),
     'process.output': Object.freeze({ ...V1, listing: 'none' }),
-    'process.exit': Object.freeze({ ...V1, listing: 'own' }),
     'followup.closed': Object.freeze({ ...V1, listing: 'own' }),
     // v2: a call's dispatch fact names no duplicate, and no append is a
     // blank-turn continuation.
     // v3: a priced row's usage has no surface or response time.
+    // A response's dispatch facts name no call id or tool, which its call
+    // parts hold: an earlier build's facts, which restate them, read right.
     'model.message': Object.freeze({ version: 3, listing: 'none' }),
     // v2: a union on its cause. v3: a compaction's usage has no surface or
     // response time. v4: a summary or an agent's replacement is marked by
@@ -113,26 +107,27 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     // v7: a submitted output is marked `submitsOutput`, not read off the
     // `submit_output` tool's name.
     'tool.result': Object.freeze({ version: 7, listing: 'none' }),
-    // v2: a pinned hook states its plugin, revision, id and event, not one
-    // string the resume parsed.
+    // v2: a pinned hook stated its plugin, revision, id and event, not one
+    // string the resume parsed (hooks are no longer pinned).
     'tools.offered': Object.freeze({ version: 2, listing: 'none' }),
     // The recorded request a blob holds is part of this kind's shape, its
     // controls as each protocol prepares them: a resumed background turn is
     // rebuilt from it, so a change to it is a version, never only new
     // digests.
     'context.blob': Object.freeze({ ...V1, listing: 'none' }),
-    'hook.outcome': Object.freeze({ ...V1, listing: 'none' }),
   });
 
 /**
  * The listing type the session view keys `latest` by, from the kind's listing
- * class, or null for a kind the listing leaves out. `plugin.fact` holds several
+ * class, or null for a kind the listing leaves out, and for a response a
+ * display read shows, which no row stores. `plugin.fact` holds several
  * kinds on one type, so it is read grouped by kind as well (`listingKeyOf`,
  * `Database`).
  */
 export function listingTypeOf(
-  event: Pick<SessionRowDraft, 'type'>,
+  event: Pick<SessionRowDraft | SessionRow, 'type'>,
 ): string | null {
+  if (event.type === 'response') return null;
   const { listing } = ROW_KINDS[event.type];
   if (listing === 'none') return null;
   return listing === 'own' ? event.type : listing;

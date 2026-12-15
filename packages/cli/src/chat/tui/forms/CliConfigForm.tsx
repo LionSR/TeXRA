@@ -21,6 +21,7 @@ import { isCtrlInput } from '@cli/tui/inputKeys';
 import { BACK_HINT } from '@cli/tui/ui/KeyHints';
 import type { SelectItem } from '@cli/tui/ui/Select';
 import { tuiUi } from '@cli/chat/tui/hosts/tuiUiHost';
+import { CLI_PLAN_SWITCH_PLACE } from '@cli/chat/tui/commands/handlers/modelAccessCommands';
 import {
   commitProviderKey,
   providerKeyRows,
@@ -473,7 +474,13 @@ export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
           // The save and the refresh that follows it are one program.
           onSave={(provider, key) =>
             Effect.gen(function* () {
-              yield* commitProviderKey(tuiUi, roots, provider, key);
+              yield* commitProviderKey(
+                tuiUi,
+                roots,
+                provider,
+                key,
+                CLI_PLAN_SWITCH_PLACE,
+              );
               apiKeys.setData((current) =>
                 current?.map((row) =>
                   row.provider === provider

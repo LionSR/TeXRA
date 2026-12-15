@@ -2,9 +2,7 @@
  * The session's history: the run history, the only reader of
  * run-history-private payloads and the writer of a run's own rows, each
  * through one run's {@link RunCell} (`load` reads, `open` hands out the cell
- * the run's writes go through; a request's decision is appended by the
- * session's requests, `runStateAppend`); the
- * session log it commits through; the view applied from that log; and the
+ * the run's writes go through); the session log it commits through; the view applied from that log; and the
  * history query, the model's SQL over the session's display rows. Beside
  * them, the session's approvals, which every run's gated call reads.
  *
@@ -131,8 +129,7 @@ export function runWriteError(
   return new RunHistoryRefused({ runId, detail });
 }
 
-/** The same append, every row type allowed: used by the run's cell and the
- *  session's requests (`request.opened`/`decided`) alone. */
+/** The same append, every row type allowed: used by the run's cell alone. */
 export const runStateAppend = (
   append: Append,
 ): ((events: readonly SessionRowDraft[]) => ReturnType<Append>) =>
@@ -163,13 +160,10 @@ export type CellError =
  * every step, tool result and delivery, the input it consumes, a
  * compaction's edit, a model switch and its end all commit through
  * {@link RunCell.append}, and nothing sets the state it holds but what that
- * returns. A request's decision (`request.decided`) is the other writer's:
- * the session's requests append it, and the cell's `refresh` takes it in.
- * One exception to the rest: a run whose stored rows cannot be used
+ * returns. One exception: a run whose stored rows cannot be used
  * ({@link unusableRows}) opens no cell, so `endIn`
  * (`agent/storage/runLifecycle.ts`) appends its `run.end` and closing rows
- * straight to the ending transaction, without the cancellations of its open
- * requests a cell would add.
+ * straight to the ending transaction.
  * The loop hands the same cell to the invoker and the
  * dispatch unit, so no run service keeps a copy of the state it commits
  * against.
@@ -196,7 +190,6 @@ export interface RunCell {
    * defect:
    * - a batch on an unopened run carries the `run.position` that opens it,
    *   unless it is empty (a registration alone) or carries the run's end;
-   * - a `request.opened` precedes the `failed` attempt that asks it;
    * - a `context.edit` immediately precedes the `model.message` `response`
    *   row that used it, when both are present;
    * - a `model.message` `append` naming `sourceResponse` requires that
@@ -212,17 +205,6 @@ export interface RunCell {
       | ((state: RunState) => readonly RunHistoryDraft[]),
     alongside?: Alongside,
   ) => Effect.Effect<RunState, CellError>;
-  /**
-   * Re-read the run under the cell's lock: the state with every row another
-   * writer committed (a `request.decided` a surface landed), in commit
-   * order, whatever this cell appended since. Applying one such row to the
-   * cell's state instead cannot work once a sibling call's result has
-   * committed after it.
-   */
-  readonly refresh: Effect.Effect<
-    RunState,
-    RunHistoryRefused | DatabaseReadFailed
-  >;
 }
 
 /** How {@link RunHistory} opens a cell: exactly one of a new run's
@@ -238,8 +220,7 @@ export type RunOpening<E = never> =
     }
   | {
       /**
-       * A resume: commit, in one batch, the cancellation of every request
-       * the previous launch left unbound and the rows this decides from the
+       * A resume: commit, in one batch, the rows this decides from the
        * stored state (its `run.activate`, the grants it ends, a changed
        * configuration).
        */

@@ -5,7 +5,10 @@
 import { type TextChunk } from '@shared/schemas';
 import { finalizeCompactionActivities } from '@shared/runs/compactionActivityProjection';
 
+import { STREAMING_TEXT_ROW_KIND } from './transcriptLogRows';
 import {
+  markFinal,
+  open,
   slotRow,
   takesLiveText,
   upsertCompactionRows,
@@ -30,33 +33,54 @@ const IGNORED: LiveTextOutcome = Object.freeze({ outcome: 'ignored' });
 const HELD: LiveTextOutcome = Object.freeze({ outcome: 'held' });
 
 /**
- * Apply one live chunk: ignored when its `to` is not past the text held,
- * otherwise the held text is truncated at `from` and the chunk appended, so a
- * redelivery in any order is a no-op and a `from: 0` chunk replaces the row.
- * The row is painted anew from its slot and the text held, as its own event
- * paints it. Durable text wins: a row whose finalizing event has been
- * applied takes no chunk.
+ * Apply one live chunk: its text is ignored when its `to` is not past the
+ * text held, otherwise the held text is truncated at `from` and the chunk
+ * appended, so a redelivery in any order is a no-op and a `from: 0` chunk
+ * replaces the row. A model's stream (`kind`) opens its row on its first
+ * chunk, at `at`, unless its run has stopped running, and an `ended` one
+ * closes it on the text held: a response never filled it, so nothing stores
+ * that text. The row is painted anew from its slot and the text held, as
+ * its own event paints it. Durable text wins: a row whose finalizing event
+ * has been applied takes no chunk.
  */
 export function applyLiveText(
   transcript: TranscriptView,
   work: TranscriptWork,
   chunk: TextChunk,
+  at: number,
 ): LiveTextOutcome {
   const { ix } = work;
-  const slot = ix.slots.get(chunk.rowId);
+  const id = chunk.rowId;
+  let slot = ix.slots.get(id);
   if (slot && !takesLiveText(slot)) return IGNORED;
-  const held = ix.live.get(chunk.rowId) ?? '';
-  if (chunk.to <= held.length) return IGNORED;
-  if (chunk.from > held.length) {
+  const held = ix.live.get(id) ?? '';
+  const grows = chunk.to > held.length;
+  if (grows && chunk.from > held.length) {
     throw new Error(
-      `text chunk for ${chunk.runId}/${chunk.rowId} starts at ${chunk.from}, past the ${held.length} characters held`,
+      `text chunk for ${chunk.runId}/${id} starts at ${chunk.from}, past the ${held.length} characters held`,
     );
   }
-  const text = held.slice(0, chunk.from) + chunk.text;
-  ix.live.set(chunk.rowId, text);
-  // A chunk ahead of its row: the row paints when its event is applied,
+  if (slot === undefined && chunk.kind !== undefined) {
+    if (ix.closed) return IGNORED;
+    slot = {
+      kind: 'text',
+      base: open({ ix, at }, id, false),
+      rowKind: STREAMING_TEXT_ROW_KIND[chunk.kind],
+      text: '',
+    };
+    ix.slots.set(id, slot);
+  } else if (!grows && chunk.ended === undefined) return IGNORED;
+  const text = grows ? held.slice(0, chunk.from) + chunk.text : held;
+  ix.live.set(id, text);
+  if (slot?.kind === 'text' && chunk.ended === true) {
+    slot.base = markFinal(ix, slot.base);
+    slot.text = text;
+    ix.live.delete(id);
+  }
+  // A chunk ahead of its card: the card paints when its event is applied,
   // joined with this text. A stream whose text is still blank paints none.
-  const row = slot && slotRow(slot, text, work);
+  const row =
+    slot && slotRow(slot, takesLiveText(slot) ? text : undefined, work);
   if (row === undefined) return HELD;
   const next: TranscriptDraft = { ...transcript };
   upsertRow(work, next, row);

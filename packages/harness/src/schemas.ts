@@ -91,7 +91,6 @@ export type { RunStanding } from '@shared/session/runRowReads';
 export type {
   CompactionActivityData,
   CompactionActivityOutcome,
-  DeclinableUsageRoute,
   DispatchFacts,
   DisplayRow,
   FileLocation,
@@ -130,7 +129,6 @@ export type {
   ToolEditRequest,
   LineChanges,
   ToolUseLog,
-  UsageRoute,
 } from '@shared/schemas';
 // Default a schema field to a plain constant when it decodes from an absent
 // or `undefined` value, without the `Effect.succeed` ceremony.
@@ -169,8 +167,13 @@ export {
 // What a session's store reads answer with: each member of
 // `Session.records(runId)`, and what `Session.deleteRuns` did.
 export { RUN_RECORDS, RunDeletionSchema } from '@shared/session/storeReads';
-// A model's display name.
-export { getModelLabel } from '@shared/model/modelLabel';
+// A model's display name, and a selection's with its effort and mode.
+export {
+  getModelLabel,
+  modelSelectionLabel,
+  REASONING_LEVEL_LABELS,
+  REASONING_MODE_LABELS,
+} from '@shared/model/modelLabel';
 // Error messages.
 export {
   causeChain,
@@ -226,7 +229,6 @@ export {
   OPENAI_FAST_TIER_SETTING,
   CHATGPT_PREFER_SUBSCRIPTION_SETTING,
   PREFER_SUBSCRIPTION_SETTINGS,
-  DEBUG_MODE_SETTING,
   GOAL_STRATEGY_SETTING,
   MAX_IMAGE_DIMENSION_SETTING,
   SAVE_MODEL_IO_SETTING,
@@ -326,6 +328,7 @@ export {
   generateRunId,
   formatHunkLines,
   getProposalFileGroups,
+  proposalOptionFlags,
   GoalResultSchema,
   InstalledPluginSchema,
   shortPluginId,
@@ -346,7 +349,6 @@ export {
   MESSAGE_TYPES,
   MODEL_AVAILABILITY_STATUS,
   ModelAvailabilityKindSchema,
-  DeclinableUsageRouteSchema,
   FileFieldsSchema,
   type Plan,
   type PlanApprovalRequest,

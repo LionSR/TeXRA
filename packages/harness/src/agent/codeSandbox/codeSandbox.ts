@@ -86,15 +86,14 @@ interface ScriptRequest<E, R> {
    */
   readonly globals?: ReadonlyArray<string>;
   /** The modules the script may `import()`, JavaScript module source by
-   *  specifier: data the caller pinned, so a replay loads the same code. */
+   *  specifier: data the caller pinned. */
   readonly modules?: Readonly<Record<string, string>>;
   /**
    * Resolves one issued call. Each runs on its own fiber, and is interrupted
    * if the script ends first (the caller then records it as stopped, once
-   * `run` has returned). Results reach the realm one at a time, in
-   * the order these effects complete: a caller that completes each at its
-   * run history commit makes the realm's delivery order the commit order. A
-   * failure is not the guest's to catch: it ends the script with it.
+   * `run` has returned). Results reach the realm one at a time, in the order
+   * these effects complete. A failure is not the guest's to catch: it ends
+   * the script with it.
    */
   readonly call: (op: ScriptOp) => Effect.Effect<ScriptOpResult, E, R>;
   /**
@@ -106,12 +105,6 @@ interface ScriptRequest<E, R> {
     lines: ReadonlyArray<string>,
     dropped: number,
   ) => Effect.Effect<void>;
-  /**
-   * Runs once each result has reached the realm, before the next is
-   * taken: a caller replaying recorded results in their recorded order
-   * completes the next one only after the one before it was delivered.
-   */
-  readonly onDelivered?: (seq: number) => Effect.Effect<void>;
   /** The wall deadline for the whole script, host waits included. */
   readonly timeout: Duration.Input;
   /** Guest CPU budget; defaults to {@link GUEST_CPU_BUDGET_MS}. */
@@ -325,8 +318,6 @@ const make = Effect.gen(function* () {
         yield* worker
           .send(next)
           .pipe(Effect.mapError((cause) => new SandboxUnavailable({ cause })));
-        if (request.onDelivered !== undefined)
-          yield* request.onDelivered(next.seq);
         report = yield* Queue.take(reports);
       }
     }).pipe(
@@ -350,8 +341,7 @@ const make = Effect.gen(function* () {
  * Runs guest scripts. A script is the body of an async function; it calls
  * the host as `await tools.<name>(args)`, logs with `console.log`, loads
  * the modules it is given with `await import(specifier)`, and `return`s its
- * result. It has no timers, `Date.now()` or `Math.random()`, so
- * the same results in the same order replay it exactly.
+ * result. It has no timers: nothing finishes but a host delivery.
  */
 export class CodeSandbox extends Context.Service<
   CodeSandbox,

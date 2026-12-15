@@ -1,21 +1,20 @@
 /**
  * Native plugins: the `Plugin` an installed plugin's native entry
- * (`harness.mjs`, `@common/plugins/nativeEntry`) returns, loaded while the
- * plugin is enabled and trusted at its digest.
+ * (`harness.mjs`, `@common/plugins/nativeEntry`) returns, loaded once per
+ * process for each installed plugin enabled and trusted at its digest then:
+ * trusting, enabling, disabling or editing one later takes effect at the
+ * next process start.
  *
  * The entry runs on this process's own `effect` and harness: its default
  * export is a function the harness calls with both ({@link NativePluginHost}),
  * so the tags, layers and fibers it builds are the host's own, whether the
  * host is bundled or not; Node never resolves `effect` from the plugin's
- * folder. Each trust digest is imported once per process, from a copy of
- * the plugin made for that digest (`copyPlugin`), so an edited and
- * trusted-again plugin is fresh modules beside the old ones, the entry and
- * every module it imports: Node caches a module by its path, and the path
- * the plugin was installed at would answer the modules of the revision
- * imported first. The code that runs is the files that were trusted,
+ * folder. Each is imported once per process, when the plugin catalog first
+ * loads (`toolCatalogLayer`), from a copy of its plugin made then
+ * (`copyPlugin`): the code that runs is the files that were trusted,
  * whatever is written to the plugin's folder afterwards, so the entry's
- * `import.meta.url` names its copy. This process's copies go when its
- * loader's scope closes.
+ * `import.meta.url` names its copy. This process's copies go when the
+ * catalog's scope closes.
  *
  * The returned value is checked at this boundary: its shape, its id (its
  * installed plugin's name), that it contributes exactly what its header's
@@ -38,7 +37,6 @@ import { pathToFileURL } from 'node:url';
 // Third-party imports
 import {
   Array as Arr,
-  Cache,
   Cause,
   Clock,
   Config,
@@ -53,7 +51,6 @@ import {
   Fiber,
   FileSystem,
   Function as Fn,
-  Hash,
   HashMap,
   HashSet,
   Layer,
@@ -88,7 +85,7 @@ import type { LoadablePlugin } from '@common/plugins/pluginTrust';
 import { withLogChannel } from '@logger/effectLog';
 import { installedPluginId } from '@common/plugins/pluginTrust';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
-import { shortPluginId, type ToolResult } from '@shared/schemas';
+import type { ToolResult } from '@shared/schemas';
 import { findStorageWriteError } from '@shared/session/runHistory';
 import { failedCall, logCrash } from '@tools/core/result';
 import type { ITool } from '@tools/core/ToolTypes';
@@ -96,7 +93,6 @@ import type { Plugin } from '@tools/plugins';
 import * as plugins from '@tools/pluginSurface';
 import { thirdPartyTool } from '@tools/thirdPartyTool';
 import type { NativePlugin } from '@tools/toolTable';
-import { sha256Hex } from '@utils/core/idHash';
 import { ensureError } from '@utils/errors/errorMessage';
 import { removeBestEffort } from '@utils/files/removeBestEffort';
 import { processRunning } from '@utils/system/platformPaths';
@@ -163,17 +159,16 @@ export interface NativeEntryModule {
 
 const HOST: NativePluginHost = Object.freeze({ plugins, effect: EFFECT });
 
-/** The native code of the plugin `id` at `revision` (when it has one) is
- *  not loaded, for `reason`: whether its import, its value, the table's
- *  check or its layers refused it. */
+/** The native code of the plugin `id` is not loaded, for `reason`:
+ *  whether its import, its value, the table's check or its layers refused
+ *  it. */
 export const notLoaded = (
   id: string,
-  revision: string | undefined,
   reason: string,
   cause?: unknown,
 ): PluginError =>
   new PluginError({
-    message: `The native code of ${id}${revision === undefined ? '' : ` at revision ${shortPluginId(revision)}`} is not loaded: ${reason}`,
+    message: `The native code of ${id} is not loaded: ${reason}`,
     ...(cause === undefined ? {} : { cause }),
   });
 
@@ -261,7 +256,7 @@ const hostRun = (
   name: string,
   tool: ITool<Error, PluginToolServices>,
 ): ITool<Error, PluginToolServices> => {
-  const { definition, replay, hostCapability } = tool;
+  const { definition, hostCapability } = tool;
   const what = `${definition.name} of plugin ${name}`;
   const failed = (message: string): ToolResult => ({
     status: 'error',
@@ -272,7 +267,6 @@ const hostRun = (
     (input) => `plugin ${name} ${definition.name} ${JSON.stringify(input)}`,
     {
       definition,
-      ...(replay !== undefined && { replay }),
       ...(hostCapability !== undefined && { hostCapability }),
       call: (input) =>
         Effect.gen(function* () {
@@ -387,22 +381,23 @@ const processCopies = Effect.fnUntraced(function* (dir: string) {
   });
 });
 
-/** Import `entry` of `source` as `revision`, from a copy of its plugin
- *  under `copies`, and call its default export; a failure is logged once,
- *  as the load is kept. */
+/** Import `entry` of `source` from a copy of its plugin made now under
+ *  `copies` (or why no copy could be made), and call its default export;
+ *  a failure is logged. */
 const importEntry = (
   source: LoadablePlugin,
   entry: NativeEntry,
-  revision: string,
-  copies: Effect.Effect<string, PluginError>,
+  copies: Result.Result<string, string>,
 ): Effect.Effect<NativePlugin, PluginError, FileSystem.FileSystem> => {
+  const { name } = source.record;
   const failed = (reason: string, cause?: unknown) =>
-    notLoaded(installedPluginId(source.record.name), revision, reason, cause);
+    notLoaded(installedPluginId(name), reason, cause);
   return Effect.gen(function* () {
-    const copy = yield* Effect.flatMap(copies, (dir) => {
-      const to = path.join(dir, revision);
-      return Effect.as(copyPlugin(path.dirname(entry.file), to), to);
-    }).pipe(Effect.mapError((error) => failed(error.message, error)));
+    if (Result.isFailure(copies)) return yield* failed(copies.failure);
+    const copy = path.join(copies.success, name);
+    yield* copyPlugin(path.dirname(entry.file), copy).pipe(
+      Effect.mapError((error) => failed(error.message, error)),
+    );
     const url = pathToFileURL(path.join(copy, NATIVE_ENTRY_FILE)).href;
     const module: unknown = yield* Effect.tryPromise({
       try: () => import(/* @vite-ignore */ url),
@@ -426,104 +421,51 @@ const importEntry = (
     });
     const loaded = checked(value, source, entry.provides);
     if (Result.isFailure(loaded)) return yield* failed(loaded.failure);
-    return { plugin: loaded.success, revision };
+    return { plugin: loaded.success, digest: source.trust.digest };
   }).pipe(
     Effect.tapError((error) =>
       Effect.logWarning(error.message).pipe(withLogChannel('plugins')),
     ),
-    Effect.uninterruptible,
   );
 };
 
-/** The revision of the native entry `file` trusted at `digest`: a digest
- *  of both, the module's identity, which its layers are kept under. */
-export const nativeRevision = (file: string, digest: string): string =>
-  sha256Hex(`${file}\0${digest}`);
-
-/** One revision of an installed plugin's native entry, the loader's key:
- *  equal to another of the same revision, whichever read found it. */
-class EntryRevision implements Equal.Equal {
-  readonly revision: string;
-  readonly source: LoadablePlugin;
-  readonly entry: NativeEntry;
-
-  constructor(source: LoadablePlugin, entry: NativeEntry) {
-    this.source = source;
-    this.entry = entry;
-    this.revision = nativeRevision(entry.file, source.trust.digest);
-  }
-
-  [Equal.symbol](that: Equal.Equal): boolean {
-    return that instanceof EntryRevision && that.revision === this.revision;
-  }
-
-  [Hash.symbol](): number {
-    return Hash.string(this.revision);
-  }
-}
-
 /**
- * The process's native plugin loader: each installed plugin's entry at
- * each trust digest is imported and checked once (`load`; concurrent loads
- * of one revision share the import), its plugin (or why it did not load)
- * kept for the life of the process, as the module itself is. Whether a
- * revision that loaded is the one in use is the catalog's decision
- * (`toolCatalogLayer`). `imported` answers the plugin a load already gave,
- * and imports nothing: what a reader that must run no plugin's code reads.
- * Each revision is imported from a copy of its plugin in this process's
- * directory under `copies`, made at the first load and removed with the
- * loader's scope.
+ * Import the native entry of each of `sources` that has one, once, and
+ * check what it returns: the plugins that loaded, and why each other did
+ * not. Each is imported from a copy of its plugin made now in this
+ * process's directory under `copies` (none is made when no source has
+ * native code), which goes with the caller's scope.
  */
-export const nativeLoader = Effect.fnUntraced(function* (copies: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const scope = yield* Effect.scope;
-  // Made at the first load: a process that loads no native code makes none.
-  const home = yield* Effect.cached(
-    processCopies(copies).pipe(
-      Scope.provide(scope),
-      Effect.provideService(FileSystem.FileSystem, fs),
-      Effect.mapError(
-        (error) =>
-          new PluginError({
-            message: `no directory could be made for its copy: ${error.message}`,
-          }),
-      ),
-    ),
+export const importNatives = Effect.fnUntraced(function* (
+  sources: readonly LoadablePlugin[],
+  copies: string,
+): Effect.fn.Return<
+  {
+    readonly loaded: readonly NativePlugin[];
+    readonly failed: readonly PluginError[];
+  },
+  never,
+  FileSystem.FileSystem | Scope.Scope
+> {
+  const entries = sources.flatMap((source) =>
+    source.plugin.native === null
+      ? []
+      : [{ source, entry: source.plugin.native }],
   );
-  const cache = yield* Cache.make({
-    capacity: Number.POSITIVE_INFINITY,
-    lookup: ({ source, entry, revision }: EntryRevision) =>
-      importEntry(source, entry, revision, home).pipe(
-        Effect.provideService(FileSystem.FileSystem, fs),
-      ),
-  });
-  const loader: {
-    readonly load: (
-      source: LoadablePlugin,
-    ) => Effect.Effect<NativePlugin, PluginError>;
-    readonly imported: (
-      source: LoadablePlugin,
-    ) => Effect.Effect<Option.Option<NativePlugin>>;
-  } = {
-    load: (source) =>
-      Effect.suspend(() => {
-        const entry = source.plugin.native;
-        return entry === null
-          ? Effect.fail(
-              notLoaded(
-                installedPluginId(source.record.name),
-                undefined,
-                'it has no native entry',
-              ),
-            )
-          : Cache.get(cache, new EntryRevision(source, entry));
-      }),
-    imported: (source) => {
-      const entry = source.plugin.native;
-      return entry === null
-        ? Effect.succeedNone
-        : Cache.getSuccess(cache, new EntryRevision(source, entry));
-    },
+  if (entries.length === 0) return { loaded: [], failed: [] };
+  const home = yield* processCopies(copies).pipe(
+    Effect.mapError(
+      (error) => `no directory could be made for its copy: ${error.message}`,
+    ),
+    Effect.result,
+  );
+  const results = yield* Effect.forEach(
+    entries,
+    ({ source, entry }) => Effect.result(importEntry(source, entry, home)),
+    { concurrency: 'unbounded' },
+  );
+  return {
+    loaded: results.filter(Result.isSuccess).map(({ success }) => success),
+    failed: results.filter(Result.isFailure).map(({ failure }) => failure),
   };
-  return loader;
 });

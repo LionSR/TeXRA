@@ -7,7 +7,6 @@ import {
   Fiber,
   Result,
   Scope,
-  Stream,
 } from 'effect';
 
 import {
@@ -18,7 +17,6 @@ import {
   generateRunId,
   ensureError,
   programOf,
-  toErrorMessage,
 } from '@texra-ai/worldline/schemas';
 import {
   LaunchRefused,
@@ -168,30 +166,10 @@ export const executeCliConfig: (
         presentationHost.emit(event, payload);
       },
     });
-    yield* session.attach(host).pipe(Scope.provide(presentationScope));
     // A denial has no prompt here to show it: the operator reads the reason
-    // its `request.decided` row records as a `[warn]` line, in either output
-    // format, as well as in the tool result the model reads.
-    yield* Stream.runForEach(
-      session.view.events(session.view.head()),
-      (event) =>
-        Effect.sync(() => {
-          if (
-            event.type === 'request.decided' &&
-            event.decision.action === 'deny'
-          )
-            writeTextStderr(`[warn] [cli.approval] ${event.decision.reason}`);
-        }),
-    ).pipe(
-      Effect.catch((failure) =>
-        Effect.sync(() =>
-          writeTextStderr(
-            `[warn] [cli.approval] Denied requests are no longer reported: ${toErrorMessage(failure)}`,
-          ),
-        ),
-      ),
-      Effect.forkIn(presentationScope),
-    );
+    // the session logs as a warning on stderr, in either output format, as
+    // well as in the tool result the model reads.
+    yield* session.attach(host).pipe(Scope.provide(presentationScope));
     if (runContext.outputFormat === 'ndjson') {
       yield* attachCliSessionProgressProjection(session).pipe(
         Scope.provide(presentationScope),

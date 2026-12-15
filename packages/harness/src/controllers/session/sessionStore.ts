@@ -170,12 +170,12 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       events,
       text: chunks.ref,
       run: (update) => {
-        // An update that awaited is still running: a `stream.end` published
-        // next would close on text that misses it.
+        // An update that awaited is still running: the next one may land
+        // before it.
         if (applyNow(update).pollUnsafe() === undefined)
           writeLogLine(
             'sessionStore',
-            'A transient text update did not finish in its call; a stream may close on text that misses it',
+            'A transient text update did not finish in its call; a stream may show its text out of order',
           );
       },
     });
@@ -199,7 +199,6 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       },
       publish: trace.publish,
       lost: trace.lost,
-      closure: trace.closure,
       drained,
       now: events.head,
       history: (id, fromSeq = 1, through) =>

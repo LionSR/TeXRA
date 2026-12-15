@@ -27,7 +27,7 @@ and `tools/` are the single cross-directory exception). Controllers compose
 the session stores and the SDK exposes `Sessions` and `processLayer`.
 
 The lint gate checks runtime import cycles in all packages' source files.
-Eight imports in the existing agent resume loop have line-level exemptions.
+Six imports in the existing agent resume loop have line-level exemptions.
 The rest of those modules are checked, including new imports between them.
 The [governance record](../../docs/architecture/2026-11-29-governance-progress.md)
 tracks the unresolved ownership of resume. Keep the plugin-facing catalog
@@ -60,7 +60,7 @@ load its native loader.
 
   A quirk outside the request (the DashScope, Gemini and Kimi reasoning rules in `routeControls`, `packages/llm/src/models/reasoningChoice.ts`) is not enforced.
 
-- A subscription plan is a `PLAN_ROUTES` row in `packages/llm/src/errors.ts`. Once it is added, the compiler stops at each place that decides something per plan: when it serves a model and what config it runs with (`PLAN_DECISIONS`, `routeConfig`, `packages/llm/src/models/modelRoute.ts`), how its limit reply reads (`PLAN_LIMITS`, `packages/llm/src/api/verdict.ts`), how its quota is learned (`PLAN_QUOTA_SOURCES`, `packages/llm/src/providers/planUsage.ts`: an endpoint asked with its key, its replies' headers, or nothing, and an endpoint plan's request), its Responses request (`packages/llm/src/api/responsesConfiguration.ts`), its switch (`on` in `packages/harness/src/model/modelSettings.ts`), and the app's plan name and usage badge (`packages/texra/src/ui/copy/modelAccess.ts`); the stored route lists (`DeclinableUsageRouteSchema`, `packages/harness/src/shared/schemas/usage.ts`) are its keys. A `session` plan also needs its account (`SubscriptionAccounts`, `packages/llm/src/oauth/subscriptionAccounts.ts`), its credential (`subscriptionCredential`, `modelAccess/credentials.ts`) and its sign-in id (`SUBSCRIPTION_ROUTES`, `packages/harness/src/shared/model/subscriptionAuth.ts`, checked total over the session plans), which the settings sections and the CLI read. A `key` plan also needs its coding-plan catalog row (`packages/texra/src/shared/model/codingPlans.ts`, keyed by route) and, for a usage meter, its id in the stored usage enum (`packages/texra/src/shared/model/subscriptionUsage.ts`). Not enforced: the model eligibility the plan reads from llm-zoo, the setup probe and the hosts' sign-in commands (ChatGPT only). The step that puts a plan in one row: `.agents/docs/proposed/architecture/2026-11-19-a-subscription-plan-is-one-row.md`.
+- A subscription plan is a `PLAN_ROUTES` row in `packages/llm/src/errors.ts`. Once it is added, the compiler stops at each place that decides something per plan: when it serves a model and what config it runs with (`PLAN_DECISIONS`, `routeConfig`, `packages/llm/src/models/modelRoute.ts`), how its limit reply reads (`PLAN_LIMITS`, `packages/llm/src/api/verdict.ts`), how its quota is learned (`PLAN_QUOTA_SOURCES`, `packages/llm/src/providers/planUsage.ts`: an endpoint asked with its key, its replies' headers, or nothing, and an endpoint plan's request), its Responses request (`packages/llm/src/api/responsesConfiguration.ts`), its switch (`on` in `packages/harness/src/model/modelSettings.ts`), and the app's plan name and usage badge (`packages/texra/src/ui/copy/modelAccess.ts`); the stored route lists (`PlanRouteSchema` and `BillingRouteSchema`, beside the table) are its keys. A `session` plan also needs its account (`SubscriptionAccounts`, `packages/llm/src/oauth/subscriptionAccounts.ts`), its credential (`subscriptionCredential`, `modelAccess/credentials.ts`) and its sign-in id (`SUBSCRIPTION_ROUTES`, `packages/harness/src/shared/model/subscriptionAuth.ts`, checked total over the session plans), which the settings sections and the CLI read. A `key` plan also needs its coding-plan catalog row (`packages/texra/src/shared/model/codingPlans.ts`, keyed by route) and, for a usage meter, its id in the stored usage enum (`packages/texra/src/shared/model/subscriptionUsage.ts`). Not enforced: the model eligibility the plan reads from llm-zoo, the setup probe and the hosts' sign-in commands (ChatGPT only). The step that puts a plan in one row: `.agents/docs/proposed/architecture/2026-11-19-a-subscription-plan-is-one-row.md`.
 
 ## Run loop architecture
 
@@ -69,10 +69,11 @@ A run is one Effect program in `packages/harness/src/agent/runtime/loop/`, with 
 - **One program**: `runToolUse` (`loop/runLoop.ts`, `loop/toolUseDispatch.ts`). A plugin's program (`Plugin.programs`) runs it on a generated two-line script that imports the program's module and calls its default export (`script.kind: 'program'`, `runtime/programRun.ts`). A site asks a script run's facts through the predicates in `shared/schemas/runRecords.ts`, never the raw field: `runsScript` (its one response is its script call: no prompt, no skills, one cycle, nothing to fork), `programOf` (a program), `programOrigin` (where its program comes from, listed, installed or own, which decides its tools, whether the runs it starts stand approved, and how the files it hands them resolve) and `backgroundScriptOf` (a background script, whose end is a script delivery). `loop/rows.ts` builds every draft the loop appends; `runtime/run/tools.ts` reads a response's tool calls and stamps their dispatch facts.
 - **State is row data.** The loop holds no copy of the conversation: it continues from the `RunState` (`packages/harness/src/shared/session/runState.ts`) that `RunCell.append` (`shared/session/runHistory.ts`) returns, so live and resume are one function.
 - **Services come from context**: `AgentRun` (`runtime/run/AgentRun.ts`) and `ModelInvoker` (the only caller of the `packages/llm` `Model`), provided once at the `executeAgent` boundary; the session's own services (`SessionServices`: its `RunHistory`, `RunRegistry`, log, view and the rest) from the fiber `RunRegistry.start` forks, whose context the session layer captured. No services bag.
-- **A run's input queue is its own.** A run opens its follow-up reader in its own scope (`claimFollowUps`, `runtime/FollowUps.ts`). A launch hands its run nothing of the launcher's context but its `LaunchKeys`, and a queue taken from the session's context would not be the run's. A note a run writes to itself for a later time (the `wake` tool, `packages/harness/src/tools/WakeTool.ts`) is a row of that queue too, queued when the run asks and readable from its due time (`FollowUpSender` `self`): a run a fiber drives waits for it in its own reader, the session resumes a run no fiber drives when the time comes or, late and once, at its next open (`wakePendingNotes`, `packages/harness/src/agent/followUp/ToolUseFollowUp.ts`), and a stop of the run drops the notes it has pending.
-- **Write points are the contract**: the request context's blobs before a billed request leaves the process, and an accepted background operation's `accepted` row before it is observed; the `response` row before any tool dispatches; `tool.intent` as each call's body starts (after hooks, guard and approval); `tool.result` before the loop continues; a `run.position` for every wait, and the `run.end` for every end. Every fact the loop branches on is a row field the run state reads; no row restates loop state.
+- **A run's input queue is its own.** A run opens its follow-up reader in its own scope (`claimFollowUps`, `runtime/FollowUps.ts`). A launch hands its run nothing of the launcher's context but its `LaunchKeys`, and a queue taken from the session's context would not be the run's. A note a run writes to itself for a later time (the `wake` tool, `packages/harness/src/tools/WakeTool.ts`) is a row of that queue too, queued when the run asks and readable from its due time (`FollowUpSender` `self`): a run a fiber drives waits for it in its own reader, a run no fiber drives reads it, late and once, at its next resume (nothing starts a run for a note by itself, as in Codex and opencode), a run that ends after its cycle cannot set one, and a stop of the run drops the notes it has pending.
+- **Write points are the contract**: the request context's blobs before a billed request leaves the process, and an accepted background operation's `accepted` row before it is observed; the `response` row before any tool dispatches; `tool.intent`, naming the call alone, as each call's body starts (after hooks, guard and approval); `tool.result` before the loop continues; a `run.position` for every wait, and the `run.end` for every end. Every fact the loop branches on is a row field the run state reads; no row restates loop state.
+- **Hooks leave no row.** An installed plugin's hook runs when the loop reaches its point (`loop/hooks.ts`), and what it said is kept in memory for that point: a call's context until the call's delivery, a Stop hook's block for the activation (`stop_hook_active`). After a restart a point whose effect had not committed runs its hooks again, as in Codex and opencode.
 - **Two loops, one per kind of call.** A turn's is `ModelInvoker.invoke`: its attempts and their failures live in memory, as Codex and opencode keep them, and it decides what follows a failure (`retry`, `unchain`, `stop`). Automatic resends wait out the provider's `retryAfterMs`, else a backoff each call counts for itself (`resend.ts`; nothing is shared between calls), within the binding's budget; past it the turn ends failed, the failure logged and carried by the outcome, and nothing of it written. A resume sends the turn anew. An accepted background operation is the one part the rows hold: observed, never resubmitted, until a `retired` row ends it. A call off the rows (a compaction summary, a helper call) is `callModel` (`run/modelCall.ts`): `Effect.retry` with the same backoff while llm says the request can succeed, no row written; a summary's usage rides the `context.edit` that lands it. Provider SDK retries stay disabled.
-- **Requests are a closed set.** The kinds a run asks a person are the harness's own (`RequestPayloadSchema`, `packages/harness/src/shared/schemas/request.ts`), each with the answers it takes in `REQUEST_ANSWERS`; a plugin opens none of its own. Every request blocks the call that opened it, and one `request.decided` answers it and lets that waiting call go on. A resume cancels what a dead process left open, and the call asks again; a person's decision on such a request resumes the run instead, and its activation commits the decision for the call to take (`RunRegistry.holdAnswer`).
+- **Requests are a closed set, held in memory.** The kinds a run asks a person are the harness's own (`RequestPayloadSchema`, `packages/harness/src/shared/schemas/request.ts`), each with the answers it takes in `REQUEST_ANSWERS`; a plugin opens none of its own. Every request blocks the call that opened it, and one decision answers it and lets that waiting call go on. A waiting request lives in the session's approvals (`SessionApprovals.ask`, `packages/harness/src/agent/runtime/runGrants.ts`), listed in the view's local snapshot beside the runs held here, and is never written, as in Codex and opencode: its outcome is the call's `tool.result`, and only a grant stays durable (`approval.policy`). A run that stops or a process that exits takes its requests with it; after a restart the call asks again only if it runs again, and an answer for a request nothing waits on is rejected.
 - **Interruption is the fiber's.** A durable append is uninterruptible; there is no `AbortSignal` threading inside the loop.
 - **Lifecycle**: a run is one fiber from its launch's first step: `RunRegistry.start` forks it under the run's id on the session's context, and the fiber opens the run (its resources in a scope the fiber owns, then its registration or activation batch) and answers the launcher, which only waits for that answer; every exit of the run after its opening reaches the one terminal, `endRun` (`AgentRunLifecycle.ts`), which commits the `run.end` in one transaction (`endRunRows`, `agent/storage/runLifecycle.ts`); an end the store refuses fails the fiber, and the run reads as interrupted at its next open. A stop is a `run.stop` row (`user`, `released` by the call that awaited the run, or `cap` when its spend cap is reached) followed by the fiber's interruption (`RunRegistry.stop`); a stop that cuts a run's opening refuses its launch and ends the rows that opening committed, and a run no fiber drives ends CANCELLED in the batch that records the stop. A process that exits stops nothing: the session's close interrupts every fiber (`RunRegistry.interruptAll`) and the terminal writes no end for a run nobody stopped, so a quit leaves what a crash leaves, a run that reads as interrupted and resumes from its rows. A resume (`resumeRun`) is the same launch over the run's rows. The loop only executes.
 
@@ -80,45 +81,37 @@ A run is one Effect program in `packages/harness/src/agent/runtime/loop/`, with 
 
 The plugins a run sees are the app's listed plugins (`processLayer`'s
 `plugins`, validated once by `toolTable`) and the native plugins the
-installed plugins load now (`harness.mjs`, `tools/nativePlugins.ts`, each
-judged against the table by `withNatives`). The catalog owns the current
-table (`ProcessCatalog.live`, `tools/liveTools.ts`), republished by every
-read of the installed plugins. `ToolRegistry` holds one snapshot: the
-listed table outside any run (a native plugin contributes nothing read
-there: no row kinds, switch, probe or injected tools), the table a run's
-launch read on its fiber (`executeAgent`), and the table a step read for
-that step's calls (`ToolStep.services`). A plugin's layers are `RcMap`
-entries keyed by id and revision (`LayerKey`), so a replaced native plugin's
-new revision comes up beside the old one, which goes down when the last step
-that pinned it ends; a swap interrupts nothing. A native module is imported
-only when a step or a launch reads the table, from a copy of its plugin
-made for that revision (`copyPlugin`, `common/plugins/pluginDigest.ts`) in
-the process's own directory under `<global storage>/plugins/.native`: Node
-caches a module by its path, so a revision imported from the plugin's own
-folder would run the modules the first revision's entry imported, and the
-copy is the files that were trusted whatever is written there afterwards.
-The directory goes with the process (one a killed process left is removed
-by the next loader); a change to the install record
-only takes out what no longer loads, so listing, installing or reviewing a
-plugin runs none of its code. The host decides how a native tool runs, not
-its definition: the loader (`hostRun`, `tools/nativePlugins.ts`) gives
-each the gate and deadline an MCP server's tool has
-(`tools/thirdPartyTool.ts`), so every call asks under the session's
-approval policy through the loop's one guard, and however it ends but by
-interruption it ends that call alone, its error naming the plugin. Which
-revision of a native plugin is in use is decided by the catalog's read
-alone (`toolCatalogLayer`): a step's read brings each native plugin's
-layers up before it publishes the table and before the step offers
-anything of it (`pinStep`, `tools/sessionTools.ts`). A revision that does
-not load (its import, its value, the table's check or its layers) is not
-tried again until its trust digest changes (`refused`; the loader keeps a
-failed import), and the revision of that plugin the table held before it
-stays in use, in memory only, until the plugin is fixed, disabled or
-removed (`previous`); with none, the plugin is withheld. Either way the
-step says why. A call's tool is its
-plugin's revision as its step recorded it (`sameIdentity`), so a resume
-after a replacement or a disable runs no unfinished call of the old
-revision again: it ends with its outcome unknown. Trusting a native
+process loaded (`harness.mjs`, `tools/nativePlugins.ts`). Native plugins
+load once per process from the installed plugins enabled and trusted when
+a launch or step first reads the table (`toolCatalogLayer`, `tools/liveTools.ts`).
+The process owns the load even if every reader stops. It imports each
+entry from its own copy of the plugin under `<global storage>/plugins/.native`
+(`copyPlugin`, `common/plugins/pluginDigest.ts`), so later edits leave
+the loaded code alone. Shutdown stops the loader and releases the layers
+before deleting the copies. The next load removes copies that a killed
+process left behind.
+Its process layer comes up and is held for the life of the process, and the
+ones that came up are judged against the table once (`withNatives`). One
+whose import, value, `provides` check, layer or place in the table fails is
+withheld with its reason, which every step's warnings give; nothing stands
+in for it. Trusting, enabling, disabling or editing a native plugin later
+takes effect at the next process start, and listing, installing or
+reviewing one runs none of its code. A plugin's layers are `RcMap` entries
+keyed by its id (`LayerKey`); a native plugin's session layer comes up in
+each step before the step offers anything of it, and one that does not is
+left out of that step. `ToolRegistry` holds the listed table outside any
+run (a native plugin contributes nothing read there: no row kinds, switch,
+probe or injected tools) and the loaded one inside a run.
+
+The host decides how a native tool runs, not its definition: the loader
+(`hostRun`, `tools/nativePlugins.ts`) gives each the gate and deadline an
+MCP server's tool has (`tools/thirdPartyTool.ts`), so every call asks under
+the session's approval policy through the loop's one guard, and however it
+ends but by interruption it ends that call alone, its error naming the
+plugin. A native tool's recorded revision is the trust digest its process
+loaded it at, part of its identity (`sameIdentity`): a resumed step held to
+its record offers it only while that digest is loaded, and a resume runs no
+started call again: it ends with its outcome unknown. Trusting a native
 module is a person's own answer whatever the policy, and so is enabling
 again one a person trusted and then disabled: `plugin_manager` opens that
 request, a `pluginTrust` request (what the plugin is, where, what it
@@ -131,7 +124,8 @@ can be asked it is denied.
 
 - Facts a run's trace emits extend `AgentEvent` and reach the session log through `runEventDraft` and the log's `publish`. Facts the session authors (lifecycle, status, approvals) extend `SessionRow` (`packages/harness/src/shared/schemas/sessionEvent.ts`) and commit through the log's `transact` (`SessionLogShape`, `packages/harness/src/shared/session/sessionLog.ts`). No `bus.emit` from a VS Code-free zone and no new subscribe surface (`.agents/docs/implemented/architecture/2026-06-10-error-pipeline-and-ownership.md`); `emitAppSignal(...)` stays within its documented scope.
 - **One publisher.** Every write to a session's event table is a job of `SessionEvents` (`transact`, `detach`, `removeRun`), run where it is called as one uninterrupted turn: the driver is synchronous and a job awaits nothing, so commit order is call order and no job waits behind another. A job that awaits (a file read, another fiber, a timer) breaks that; there is no queue to put it in.
-- **A tool card is its call's rows.** A call's `tool.intent` names the card its attempt opens and its `tool.result` the card it closes; a display read shows them as the card's `tool.start` and `tool.end` (`callCard`, `packages/harness/src/controllers/session/rowReader.ts`), live and cold alike. So every card opens as its call's body starts, and the loop stores no card row beside a call row: on a run with a run history the one stored card row is the `tool.start` of a call that ends before its body starts (denied, or its tool not in the run), committed in its result's batch. A stage is a script's calls. A run and a turn are not stages; their rows bound them. A script's stage writes no row: each call's card names the `script` card that issued it (`stageId`), and the transcript projects the stage from that card, open from its first call's card (again when a resume starts a call after its run's end closed it) until the script card closes. A stage still open at its run's end closes when the transcript applies that `run.end`, its one closer there; an open stage of a run nobody drives reads as interrupted. What a tool prints while running is transient text on the card id (`ToolContext.emit` → `stream.chunk`), never a row. No tool-side start card, durable progress row, or second append path.
+- **A tool card is its call's rows.** The row that issues a call opens its card and the call's `tool.result` closes it: a display read shows a `response` (each of its calls), a script run's `handed-down` call and a script's `script.call` as the card's `tool.start`, with the input the call was given and the card its tool states for it (read off the process's tool table), and the result as its `tool.end` (`callCard`, `packages/harness/src/controllers/session/rowReader.ts`), live and cold alike. So a response's cards open with it, a script's call's as it starts (its `script.call` commits with the call's first row), and the loop stores no card row: a call's `tool.intent` names the call alone. A stage is a script's calls. A run and a turn are not stages; their rows bound them. A script's stage writes no row: each call's card names the `script` card that issued it (`stageId`), and the transcript projects the stage from that card, open from its first call's card until the script card closes. A stage still open at its run's end closes when the transcript applies that `run.end`, its one closer there; an open stage of a run nobody drives reads as interrupted. What a tool prints while running is transient text on the card id (`ToolContext.emit` → `stream.chunk`), never a row. No tool-side start card, durable progress row, or second append path.
+- **A model's text is its response row.** Its thinking and answer stream live (`stream.start`, `stream.chunk`, `stream.end`, carried on the session's transient text, never rows) into the transcript rows named by the response's id (`responseStreamId`); a display read shows the committed `model.message` response as a `response` row that fills them (`responseRow`, `packages/harness/src/controllers/session/rowReader.ts`), live and cold alike. An attempt that fails mid-stream stores nothing of what it streamed. A diagnostic is `Effect.logDebug` (the process log), never a row.
 
 ## Storage format
 

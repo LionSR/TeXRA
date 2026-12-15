@@ -31,7 +31,6 @@ import {
 const outlineTool = defineTool({
   name: 'outline_sections',
   description: 'List the section titles of a LaTeX snippet.',
-  replay: 'safe',
   schema: Schema.Struct({ tex: Schema.String }),
   execute: ({ tex }) =>
     Effect.sync(() => {

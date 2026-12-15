@@ -7,10 +7,11 @@ import { ifDefined } from 'lit/directives/if-defined.js';
 
 // Local imports
 import { credentialOriginLabel } from '@ui/copy/credentials';
-import { statusGlyph, type StatusLook } from '@ui/copy/runStatus';
+import { statusGlyph, type RunTone, type StatusLook } from '@ui/copy/runStatus';
 import type { ProviderKeyStatus } from '@texra/shared/settingsView/profileViewMessages';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { waSpinner } from '@ui/wa/spinner';
+import { toneVariant } from '@ui/wa/waVariant';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 /**
@@ -31,7 +32,11 @@ export function statusMark(
 type StatusBadgeAppearance = 'badge' | 'tag';
 
 interface StatusBadgeOptions {
-  /** Pre-rendered leading icon (a `waIcon()` call, a spinner, ...); a label
+  /** The tone of the status the badge states: it draws that tone's mark
+   *  and takes its variant, so no caller names a glyph or a colour. A badge
+   *  that states no status (a count, a source) gives none and is neutral. */
+  readonly tone?: RunTone;
+  /** Pre-rendered leading icon for a badge that states no status; a label
    *  that says it all takes none. */
   readonly icon?: TemplateResult;
   readonly label: string;
@@ -46,18 +51,20 @@ interface StatusBadgeOptions {
  * surfaces cannot drift on markup independently.
  */
 export function renderStatusBadge({
-  icon,
+  tone,
+  icon = tone === undefined ? undefined : statusMark({ tone }),
   label,
   appearance = 'tag',
   className,
 }: StatusBadgeOptions): TemplateResult {
   const content = icon === undefined ? label : html`${icon} ${label}`;
+  const variant = toneVariant(tone ?? 'neutral');
   if (appearance === 'badge') {
     // prettier-ignore
-    return html`<wa-badge variant="neutral" appearance="filled" class=${ifDefined(className)}>${content}</wa-badge>`;
+    return html`<wa-badge variant=${variant} appearance="filled" class=${ifDefined(className)}>${content}</wa-badge>`;
   }
   // prettier-ignore
-  return html`<wa-tag variant="neutral" size="s" class=${ifDefined(className)}>${content}</wa-tag>`;
+  return html`<wa-tag variant=${variant} size="s" class=${ifDefined(className)}>${content}</wa-tag>`;
 }
 
 interface SetStatusIconOptions<Status extends string, Success extends Status> {

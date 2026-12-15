@@ -40,7 +40,7 @@ export const thirdPartyTool = (
   text: (input: unknown) => string,
   tool: Pick<
     ITool<Error, PluginToolServices>,
-    'definition' | 'replay' | 'hostCapability' | 'call'
+    'definition' | 'hostCapability' | 'call'
   >,
 ): ITool<Error, PluginToolServices> => ({
   ...tool,

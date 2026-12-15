@@ -4,9 +4,8 @@
  * read of {@link RUN_ROW_READS} names the kinds it selects and folds those
  * rows, typed as them, into what it answers (`SessionLog.runRows`). A run's record
  * (`RunRows`) is its record rows applied one at a time by {@link recordAfter},
- * the one statement of the record's rules, whoever reads it. Beside them: a
- * row as the decision of a request (`isRequestDecision`), and where a row
- * leaves its run (`standingAfter`, `closesRunWindow`).
+ * the one statement of the record's rules, whoever reads it. Beside them:
+ * where a row leaves its run (`standingAfter`, `closesRunWindow`).
  *
  * Pure: no IO, no clock, no platform, no synthetic id.
  */
@@ -41,22 +40,16 @@ const rowRead = <const K extends SessionRow['type'], A>(
 
 /**
  * The shared rows among a run's committed rows, applied. A read of a kind
- * holds every row of it, so a contradiction or an unknown request means
- * corrupt history and throws, as `applyRunRows` rejects it.
+ * holds every row of it, so a contradiction means corrupt history and
+ * throws, as `applyRunRows` rejects it.
  */
 function sharedRowsFrom(rows: readonly SharedRunRow[]): SharedRunRows {
   let shared = freshSharedRunRows();
   const copies: BatchCopies = new WeakSet();
   for (const row of rows) {
     const verdict = applyRunRow(shared, row, copies);
-    if (verdict.kind === 'contradiction' || verdict.kind === 'unresolved') {
-      throw new Error(
-        `${row.type} on ${row.aggregateId}: ${
-          verdict.kind === 'unresolved'
-            ? `decision names no request ${verdict.requestId}`
-            : verdict.detail
-        }`,
-      );
+    if (verdict.kind === 'contradiction') {
+      throw new Error(`${row.type} on ${row.aggregateId}: ${verdict.detail}`);
     }
     if (verdict.kind === 'applied') shared = { ...shared, ...verdict.rows };
   }
@@ -162,9 +155,6 @@ export const RUN_ROW_READS = Object.freeze({
       return { end, stop, inputClosed, followUps, taken, asked };
     },
   ),
-  requests: rowRead(['request.opened', 'request.decided'], (rows) => ({
-    requests: sharedRowsFrom(rows).requests,
-  })),
   facts: rowRead(['plugin.fact'], (rows) => ({
     facts: Object.fromEntries(rows.map((row) => [factName(row), row])),
   })),
@@ -202,7 +192,6 @@ export const RECORD_ROW_TYPES = Object.freeze([
   'followup.closed',
   'run.removed',
   'run.report',
-  'process.exit',
   'run.config',
   'run.position',
   'plugin.fact',
@@ -217,7 +206,6 @@ export const NO_RUN_ROWS: RunRows = Object.freeze({
   stop: null,
   inputClosed: false,
   report: null,
-  exit: null,
   config: null,
   position: null,
   title: null,
@@ -260,8 +248,6 @@ export function recordAfter(record: RunRows, row: SessionRow): RunRows {
       return { ...record, inputClosed: true };
     case 'run.report':
       return { ...record, report: row.report };
-    case 'process.exit':
-      return { ...record, exit: row };
     case 'run.config':
       return { ...record, config: row.config };
     case 'run.position':
@@ -286,13 +272,6 @@ const isRecordRow = (
 ): row is RowOf<(typeof RECORD_ROW_TYPES)[number]> =>
   RECORD_KINDS.includes(row.type);
 
-/** Whether `row` decides a request: what a waiter on a request reads off
- *  the tail, and what an export redacts. */
-export const isRequestDecision = <R extends Pick<SessionRow, 'type'>>(
-  row: R,
-): row is Extract<R, { type: 'request.decided' }> =>
-  row.type === 'request.decided';
-
 /** Where a run stands: its loop position, and its outcome once it ended
  *  (`RunView` carries both). */
 export interface RunStanding {
@@ -305,8 +284,8 @@ export interface RunStanding {
  * neither: an activation and every loop step but `waiting` put it inside a
  * turn, `waiting` between turns, and `run.end` ends it on its outcome,
  * ready for the next activation. The one statement of the rule: the session
- * view's position and outcome, the transcript boundary, the held chunk text
- * and the publisher's open streams all follow it.
+ * view's position and outcome, the transcript boundary and the held chunk
+ * text all follow it.
  */
 export function standingAfter(row: SessionRow): RunStanding | null {
   switch (row.type) {

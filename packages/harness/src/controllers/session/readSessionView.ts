@@ -87,8 +87,7 @@ export const readSessionView = Effect.fn('readSessionView')(function* (
           Database,
         );
     const replay = yield* readReplay(database, {
-      debug: false,
-      runsHere: [],
+      local: { runsHere: [], requests: [] },
       subscriptions: [],
     });
     const updater = makeSessionViewUpdater();

@@ -43,8 +43,6 @@ interface ModelCall {
   readonly attribution: UsageAttribution;
   /** Automatic retries; the binding's when absent. */
   readonly retries?: number;
-  /** Where a wait before a resend is said: a run's trace, else the logger. */
-  readonly debug: (message: string) => Effect.Effect<void>;
 }
 
 /**
@@ -89,7 +87,7 @@ export const callModel = Effect.fn('ModelInvoker.call')(function* (
         // line is never said for a call that ends.
         Schedule.modifyDelay(({ input, attempt }) =>
           Effect.tap(resendDelayMs(input, attempt), (delayMs) =>
-            call.debug(resendWaitMessage(delayMs)),
+            Effect.logDebug(resendWaitMessage(delayMs)),
           ),
         ),
       ),

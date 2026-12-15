@@ -5,7 +5,7 @@ import DelegatedStreamHero from '../.vitepress/components/DelegatedStreamHero.vu
 
 # Agent integrations
 
-TeXRA's assistant can delegate programming tasks—such as running numerical checks or writing figure scripts—to a local coding agent. Two integrations are supported:
+TeXRA's assistant can delegate programming tasks—such as running numerical checks or writing figure scripts—to a local coding agent. Three integrations are supported:
 
 - **OpenAI Codex**: a sandboxed coding agent on your ChatGPT Plus / Pro plan
   (or an OpenAI API key). The assistant invokes it through the `codex` tool.
@@ -15,6 +15,10 @@ TeXRA's assistant can delegate programming tasks—such as running numerical che
   (or an Anthropic API key). The assistant invokes it through the `claude_code`
   tool. (Claude Max/Team plans also include monthly API credits for TeXRA's own
   Anthropic models; see [Getting API keys](./installation.md#setting-up-api-keys).)
+
+- **Google Antigravity**: Google's coding agent on your own Google sign-in in
+  the Antigravity CLI (`agy`). The assistant invokes it through the
+  `antigravity` tool.
 
 Each integration is configured from its row under **Settings → Plugins**. When
 the assistant invokes the tool, the delegated session streams live in a
@@ -94,6 +98,23 @@ To continue an earlier Claude Code session, the calling agent calls
 new prompt is appended to that session as the next turn. A session with a turn
 still in progress rejects additional calls until that turn completes and
 returns its result.
+
+## Google Antigravity
+
+TeXRA drives the Antigravity CLI through the Agent Client Protocol
+(`agy acp`). Install the CLI from [antigravity.google](https://antigravity.google),
+run `agy` once to sign in with your Google account, and switch on the
+**Google Antigravity CLI** row under **Settings → Plugins**. TeXRA never sees
+the sign-in: the CLI keeps it.
+
+The assistant may name one of the CLI's own model ids (for example
+`gemini-4-neon-high`); without one, the turn runs on the model the CLI is set
+to. When you approve a single launch, Antigravity may edit files and is
+refused anything else it asks permission for, such as a shell command; under
+**Auto-approve** (or an all-agent-work grant) every request is granted.
+
+To continue an earlier session, the calling agent calls `antigravity` again
+with the `session_id` returned in the previous result.
 
 ## Running an integration
 

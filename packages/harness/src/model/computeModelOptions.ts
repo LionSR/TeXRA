@@ -17,6 +17,7 @@ import {
   modelConfig,
   type ModelConfig,
   type ModelRoute,
+  type PlanRoute,
   providerDisplayName,
   type ReasoningEffort,
   type ReasoningRequest,
@@ -37,7 +38,6 @@ import type { SettingsStores } from '@shared/config/settings';
 import {
   MODEL_AVAILABILITY_STATUS,
   type ModelAvailabilityKind,
-  type DeclinableUsageRoute,
 } from '@shared/schemas';
 import type { StateKey } from '@shared/state/stateSettings';
 
@@ -100,6 +100,18 @@ const UNAVAILABLE_REASON_BUILDERS: {
   'key-unreadable': ({ model, source }) =>
     `Model "${model}" needs your ${providerDisplayName(source)} API key, which could not be read from secret storage. Check that the store is unlocked and readable, then retry.`,
 };
+
+/** What a model string no registry entry answers to reads as, wherever it
+ *  is turned down: a picker row, a launch, a bind or a mid-run switch. */
+export const unknownModelSentence = (model: string): string =>
+  `Model "${model}" is not recognized.`;
+
+/** What a model no route serves reads as, on its picker row and where its
+ *  run's bind or switch turns it down. `reason` is llm's (`unservedReason`). */
+export const unservedModelSentence = (
+  config: Pick<ModelConfig, 'label'>,
+  reason: string,
+): string => `${config.label} ${reason}. Choose another model.`;
 
 /** A provider's key as read: usable, absent, or a store that could not be
  *  read, which is not an absent key. */
@@ -515,7 +527,7 @@ export type ModelVerdict =
       /** Why it cannot run now, worded as a run would fail; absent when it can. */
       readonly unavailableReason?: string;
       /** The plan paying for a runnable model, absent for unavailable models and direct keys. */
-      readonly usageRoute?: DeclinableUsageRoute;
+      readonly usageRoute?: PlanRoute;
       /** The registry config as published: what the model is. */
       readonly published: ModelConfig;
       /** The config it runs with on its route. */
@@ -545,7 +557,7 @@ function optionOf(
     return {
       model,
       availability: 'unknown-model',
-      unavailableReason: `Model "${model}" is not recognized.`,
+      unavailableReason: unknownModelSentence(model),
     };
   }
   const { decision, verdict } = decided;
@@ -554,17 +566,15 @@ function optionOf(
   const source =
     route.kind === 'api-key' ? route.provider : resolveModelSource(config);
   // The plan the route pays through, when the verdict says it can run.
-  const usageRoute: DeclinableUsageRoute | undefined =
+  const usageRoute: PlanRoute | undefined =
     route.kind === 'session' && verdict.kind === 'subscription-access'
       ? route.plan
       : route.kind === 'api-key' && verdict.kind === 'provider-key'
         ? (route.plan ?? undefined)
         : undefined;
-  // An unserved model is worded as its run's bind refuses it
-  // (`decideRoute`).
   const unavailableReason =
     'reason' in verdict
-      ? `Model "${model}" ${verdict.reason}. Choose another model.`
+      ? unservedModelSentence(config, verdict.reason)
       : UNAVAILABLE_REASON_BUILDERS[verdict.kind]?.({ model, source });
   const savedEffort = reasoningLevels[config.ref];
   return {

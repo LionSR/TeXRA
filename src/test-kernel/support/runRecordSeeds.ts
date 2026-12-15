@@ -63,7 +63,6 @@ export const seedEditedFiles = (
             callId,
             toolName: 'write_file',
             lane: 'barrier',
-            replay: 'unsafe',
             logId: callId,
           },
           argumentsText: '{}',
@@ -75,7 +74,6 @@ export const seedEditedFiles = (
         payload: {
           responseId,
           callId,
-          attempt: 1,
           logId: null,
           result: {
             status: 'executed',

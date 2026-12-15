@@ -19,6 +19,17 @@ import type { RunTone } from '@ui/copy/runStatus';
 
 const STALE_AFTER_MS = 2 * 60_000;
 
+/** The words of a plan's usage meters, in the status bar and in Settings. */
+export const PLAN_USAGE = Object.freeze({
+  title: 'Plan usage',
+  refresh: 'Check usage again',
+  unavailable: 'unavailable',
+  /** A plan's card, where no account row above it names the plan. */
+  of: (plan: string): string => `${plan} usage`,
+  /** What one window's bar measures, for assistive technology. */
+  windowOf: (plan: string, window: string): string => `${plan} ${window} usage`,
+});
+
 /** The plan as its provider names its tier, else as TeXRA names the plan. */
 export const planUsageName = (usage: PlanUsage): string =>
   ('planName' in usage ? usage.planName : undefined) ??
@@ -51,19 +62,16 @@ function spanLabel(minutes: number): string {
   return `${minutes}-minute`;
 }
 
-/** A window as a compact, stable label: its span where llm knows it (the
- *  reply's, or that of a name llm mints), else the provider's own name for
- *  it. No span is read from a name here. A model prefix stays. */
+/** A window as a compact, stable label: the model it limits, if one, then
+ *  its span where llm knows it (the reply's, or that of a name llm mints),
+ *  else the provider's own name for it. No span is read from a name here. */
 export function subscriptionUsageWindowLabel(
   window: SubscriptionUsageWindow,
 ): string {
-  const separator = window.name.lastIndexOf(':');
-  const prefix =
-    separator >= 0 ? `${window.name.slice(0, separator + 1)} ` : '';
+  const prefix = window.model === undefined ? '' : `${window.model}: `;
   if (window.windowMinutes !== undefined && window.windowMinutes > 0)
     return `${prefix}${spanLabel(window.windowMinutes)}`;
-  const name = window.name.slice(separator + 1).toLowerCase();
-  return `${prefix}${name.replaceAll('_', ' ')}`;
+  return `${prefix}${window.name.toLowerCase().replaceAll('_', ' ')}`;
 }
 
 /** The tone a usage window paints with, by how much is used: an error once it

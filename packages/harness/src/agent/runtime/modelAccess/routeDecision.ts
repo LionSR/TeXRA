@@ -5,13 +5,11 @@
  * billing. Also whether a model switch can take the run's route, and the one
  * move onto the user's own credential a failed attempt offers.
  */
-import { Context, Effect, Option, Schema } from 'effect';
+import { Effect, Schema } from 'effect';
 
 import {
   decideModelRoute,
-  type Model,
   type ModelConfig,
-  type ModelOrigin,
   type ModelRoute,
   PLAN_ROUTES,
   type ReasoningMode,
@@ -19,6 +17,7 @@ import {
 } from '@texra-ai/llm';
 
 import { RouteUnavailable } from '@common/errors/agentErrors';
+import { unservedModelSentence } from '@model/computeModelOptions';
 import { type ModelSettings } from '@model/modelSettings';
 import { decideReasoning, servingBackend } from '@model/reasoningLevel';
 import { ModelBackendSchema, type ModelBackend } from '@shared/schemas';
@@ -26,34 +25,12 @@ import { ModelBackendSchema, type ModelBackend } from '@shared/schemas';
 /** Whether a stored backend name is one this build serves. */
 const isModelBackend = Schema.is(ModelBackendSchema);
 
-/** The canned model a package-validation build provides beneath the process
- *  layer, and whether a new run takes it. Absent, none does, and a run
- *  recorded on the validation route fails to bind. */
-export class ValidationModel extends Context.Service<
-  ValidationModel,
-  {
-    readonly enabled: Effect.Effect<boolean>;
-    readonly bind: (config: ModelConfig) => {
-      readonly model: Model;
-      readonly origin: ModelOrigin;
-    };
-  }
->()('@texra-ai/worldline/ValidationModel') {}
-
-/**
- * What one route decision found: the validation model on its own backend,
- * or llm's route (the unserved one fails in the decision) and the backend it
- * serves the model from.
- */
-export type RouteDecision =
-  | {
-      readonly route: { readonly kind: 'validation' };
-      readonly backend: 'validation';
-    }
-  | {
-      readonly route: Exclude<ModelRoute, { kind: 'unserved' }>;
-      readonly backend: Exclude<ModelBackend, 'validation'>;
-    };
+/** What one route decision found: llm's route (the unserved one fails in
+ *  the decision) and the backend it serves the model from. */
+export interface RouteDecision {
+  readonly route: Exclude<ModelRoute, { kind: 'unserved' }>;
+  readonly backend: ModelBackend;
+}
 
 /** What the decision is asked for besides the model. */
 interface RouteAsk {
@@ -68,9 +45,8 @@ interface RouteAsk {
 const unavailable = (message: string) => new RouteUnavailable({ message });
 
 /**
- * Decide the route `config` binds under: the validation model when the build
- * provides it and turns it on (a resumed run: when its backend is that model),
- * else llm's decision. A resumed conversation's backend constrains the
+ * Decide the route `config` binds under: llm's decision. A resumed
+ * conversation's backend constrains the
  * facts: a subscription serves it only from its own provider. The routes
  * nothing can bind fail as the user's instruction.
  */
@@ -86,14 +62,6 @@ export const decideRoute = Effect.fn('decideRoute')(function* (
       `This conversation ran on ${backend}, which this build no longer supports. Start a new chat.`,
     );
   }
-  const canned = yield* Effect.serviceOption(ValidationModel);
-  const validation =
-    backend === undefined
-      ? Option.isSome(canned) && (yield* canned.value.enabled)
-      : backend === 'validation';
-  if (validation) {
-    return { route: { kind: 'validation' }, backend: 'validation' };
-  }
   const decided = decideModelRoute(config, {
     ...host,
     plans:
@@ -107,9 +75,7 @@ export const decideRoute = Effect.fn('decideRoute')(function* (
     mode,
   });
   if (decided.kind === 'unserved') {
-    return yield* unavailable(
-      `${config.label} ${decided.reason}. Choose another model.`,
-    );
+    return yield* unavailable(unservedModelSentence(config, decided.reason));
   }
   const served = servingBackend(config);
   if (served === undefined) {

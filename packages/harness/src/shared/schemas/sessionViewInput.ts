@@ -6,12 +6,14 @@
  */
 import { Schema } from 'effect';
 
-import { RunIdSchema, type RunId } from './identifiers';
+import { RunIdSchema } from './identifiers';
+import { PendingRequestSchema } from './request';
 import {
   CommitOrdinalSchema,
   DisplayRowSchema,
   type DisplayRow,
 } from './sessionEvent';
+import { StreamKindSchema } from './log';
 import { NonNegativeIntSchema, PositiveIntSchema } from './nonNegativeInt';
 
 /**
@@ -29,7 +31,9 @@ const EventInputSchema = Schema.TaggedStruct('event', {
  * The view ignores a chunk whose `to` is not past the text it holds,
  * otherwise truncates at `from` and appends, so a redelivery in any order is
  * a no-op, a `from: 0` chunk replaces the row, and two adjacent chunks merge
- * into one exactly. Never durable, never a seq.
+ * into one exactly. A model's stream names its `kind`, which opens its row,
+ * and `ended` once it ended with nothing to fill that row, which closes it
+ * on the text it holds. Never durable, never a seq.
  */
 const TextChunkSchema = Schema.TaggedStruct('chunk', {
   runId: RunIdSchema,
@@ -37,19 +41,10 @@ const TextChunkSchema = Schema.TaggedStruct('chunk', {
   from: NonNegativeIntSchema,
   to: PositiveIntSchema,
   text: Schema.String,
+  kind: Schema.optional(StreamKindSchema),
+  ended: Schema.optional(Schema.Literal(true)),
 });
 export type TextChunk = typeof TextChunkSchema.Type;
-
-/**
- * Why a run's banner speaks, as a key and the data its words need; the
- * app's `@ui/copy/runStatus` words it: its end lost its result. An
- * interrupted run is read from its `holder` and `outcome`, not from a
- * notice.
- */
-export const RunNoticeSchema = Schema.Struct({
-  kind: Schema.Literal('lost'),
-  message: Schema.String,
-});
 
 /**
  * The aggregates whose transcripts the view holds, each with the seq its
@@ -69,7 +64,6 @@ export type TranscriptSubscription =
 /** Where a view resumes reading. Each transcript has its own sequence
  *  position, independent of the session's commit cursor. */
 export const SessionSubscriptionSchema = Schema.Struct({
-  debug: Schema.Boolean,
   cursor: CommitOrdinalSchema,
   aggregates: Schema.Array(TranscriptSubscriptionSchema),
 });
@@ -87,16 +81,26 @@ const ExistenceReconciliationSchema = Schema.Struct({
 export type ExistenceReconciliation =
   (typeof ExistenceReconciliationSchema)['Type'];
 
+/**
+ * What the process that runs a session knows that the rows cannot say: the
+ * runs a launch there holds, written by the session's run registry (a run
+ * that has not ended and is not among them is interrupted), and the
+ * requests their calls wait on a person for, written by the session's
+ * approvals. Neither is stored.
+ */
+const LocalInputSchema = Schema.TaggedStruct('local', {
+  runsHere: Schema.Array(RunIdSchema),
+  requests: Schema.Array(PendingRequestSchema),
+});
+/** The local snapshot ({@link LocalInputSchema}) without its tag. */
+export type LocalSnapshot = Omit<typeof LocalInputSchema.Type, '_tag'>;
+
 /** One input of the session view, as the reader orders them: what a frame
  *  carries across a wire. */
 export const SessionViewInputSchema = Schema.Union([
   EventInputSchema,
   TextChunkSchema,
-  Schema.TaggedStruct('debug', { enabled: Schema.Boolean }),
-  /** What this process knows that the rows cannot say: the runs a launch
-   *  here holds, written by the session's run registry. A run that has not
-   *  ended and is not among them is interrupted. */
-  Schema.TaggedStruct('local', { runsHere: Schema.Array(RunIdSchema) }),
+  LocalInputSchema,
   Schema.TaggedStruct('subscriptions', {
     set: Schema.Array(TranscriptSubscriptionSchema),
   }),
@@ -114,16 +118,15 @@ export const SessionViewInputSchema = Schema.Union([
 export type SessionViewInput = typeof SessionViewInputSchema.Type;
 
 /**
- * A cold read as the view's inputs, in the reader's order: the debug
- * policy; the local snapshot, before the rows it describes (a run applied
+ * A cold read as the view's inputs, in the reader's order: the local
+ * snapshot, before the rows it describes (a run applied
  * before it reads as held by nothing, and the transcript rows an unheld run
  * finishes stay finished once it is known held); the listing; the
  * subscription set; the subscribed aggregates' rows; and the marker. The live
  * reader and an exported trace both answer a subscribe with it.
  */
 export function replayInputs(read: {
-  readonly debug: boolean;
-  readonly runsHere: readonly RunId[];
+  readonly local: Omit<Extract<SessionViewInput, { _tag: 'local' }>, '_tag'>;
   readonly listing: readonly DisplayRow[];
   readonly subscriptions: readonly TranscriptSubscription[];
   readonly aggregateRows: readonly DisplayRow[];
@@ -133,8 +136,7 @@ export function replayInputs(read: {
   >['existence'];
 }): SessionViewInput[] {
   return [
-    { _tag: 'debug', enabled: read.debug },
-    { _tag: 'local', runsHere: read.runsHere },
+    { _tag: 'local', ...read.local },
     ...read.listing.map((event) => ({
       _tag: 'event' as const,
       read: 'listing' as const,

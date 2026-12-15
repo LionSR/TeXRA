@@ -3,29 +3,9 @@
  * them: the row state the run state copies, the row state and pending
  * input the session view keeps; and the record the store projects.
  */
-import type {
-  AnsweredBy,
-  RequestPayload,
-  PositionAt,
-  RequestDecision,
-  SessionRow,
-  FactName,
-} from '@shared/schemas';
+import type { PositionAt, SessionRow, FactName } from '@shared/schemas';
 import type { ApprovalGrants } from '@shared/approvalBypassKind';
 import type { QueuedFollowUp } from './runRows';
-
-type RequestState = {
-  readonly payload: RequestPayload;
-  /** Who answers it, as it opened. */
-  readonly answeredBy: AnsweredBy;
-  /** The `request.decided` row's decision and its `seq`, null while the
-   *  request is open: the run's rows order a decision against its
-   *  activation by that `seq`. */
-  readonly decided: {
-    readonly decision: RequestDecision;
-    readonly at: number;
-  } | null;
-};
 
 /**
  * What these rows say about one run's state: everything but its pending
@@ -36,12 +16,10 @@ export type RunRowState = {
   /** Where the loop stands: its newest `run.position`'s, null until the
    *  first opens the run (its opening batch's `turn.ready`, or a fork's
    *  `waiting`). A stop writes none, so a resume continues from the one it
-   *  names. Between turns is `waiting` or `turn.end`; `turn.ready` is input
+   *  names. Between turns is `waiting`; `turn.ready` is input
    *  taken while waiting, for a turn that has not begun. */
   readonly at: PositionAt | null;
   readonly turn: number;
-  /** By request id, in the order the rows opened them. */
-  readonly requests: Readonly<Record<string, RequestState>>;
 };
 
 /** The row of kind `T`. */
@@ -66,7 +44,7 @@ type PendingFollowUps = {
 /**
  * What the shared rows (`runRows.ts`) say about one run: its row state and
  * the follow-ups it has not taken. The session view keeps one per run and
- * builds its request and follow-up lists from it. The loop reads its
+ * builds its follow-up list from it. The loop reads its
  * pending follow-ups from the rows (`Inbox.read`), so `RunState` carries
  * only the row state.
  */
@@ -98,10 +76,8 @@ export type RunRows = {
   /** Its input is closed: the latest of `run.activate`, `followup.closed`
    *  and `run.removed` is not an activation. */
   readonly inputClosed: boolean;
-  /** Its latest `run.report`, `process.exit`, `run.config` and
-   *  `run.position`. */
+  /** Its latest `run.report`, `run.config` and `run.position`. */
   readonly report: string | null;
-  readonly exit: RowOf<'process.exit'> | null;
   readonly config: RowOf<'run.config'>['config'] | null;
   readonly position: RowOf<'run.position'> | null;
   /** Its title: the latest user `run.description`, else the latest one. */
@@ -123,7 +99,5 @@ export type RunRowVerdict =
   /** The row changes nothing: an id already recorded, or a row that needs
    *  a run this reader holds no rows for. */
   | { readonly kind: 'unchanged' }
-  /** A decision naming a request this reader does not hold. */
-  | { readonly kind: 'unresolved'; readonly requestId: string }
   /** The rows contradict each other under any reader. */
   | { readonly kind: 'contradiction'; readonly detail: string };

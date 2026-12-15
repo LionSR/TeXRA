@@ -92,8 +92,7 @@ export const windowHandlers = (host: WindowHost) =>
       asked('readDiagnostics', host.readDiagnostics?.(path)),
     addCriticism: ({ entry }) =>
       asked('addCriticism', host.addCriticism?.(entry)),
-    openPdf: ({ location, preserveFocus }) =>
-      asked('openPdf', host.openPdf?.({ location, preserveFocus })),
+    openPdf: (request) => asked('openPdf', host.openPdf?.(request)),
     notices: ({ notice }) =>
       told(
         'notices',

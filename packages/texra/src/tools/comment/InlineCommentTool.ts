@@ -32,7 +32,7 @@ interface InlineCommentView {
 /** A comment thread anchored to a file range, as seen by the agent. */
 export interface InlineCommentThreadView {
   threadId: string;
-  /** Path as reported by the host (typically the resolved absolute path). */
+  /** The file's absolute path, as the host reports it. */
   path: string;
   /** 1-based start line. */
   line: number;
@@ -226,7 +226,7 @@ const addThread = Effect.fn('InlineCommentTool.addThread')(function* (
       body,
     }),
   ).pipe(Effect.catchDefect(addCommentFailure));
-  const summary = `Opened comment thread ${threadId} at ${resolved.absolute}:${line}`;
+  const summary = `Opened comment thread ${threadId} at ${resolved.display}:${line}`;
   return executed(
     `${summary}\nThe user can reply or resolve it in the editor; read replies with the "list" command.`,
     summary,
@@ -260,21 +260,30 @@ const listThreads = Effect.fn('InlineCommentTool.list')(function* (
   input: ListCommentInput,
 ) {
   const call = yield* ToolContext;
-  const absolutePath =
+  const filter =
     input.path == null
       ? undefined
-      : (yield* resolveToolPath(call.env, input.path)).absolute;
-  const threads = (yield* requireProvider).list({ absolutePath });
+      : yield* resolveToolPath(call.env, input.path);
+  const threads = (yield* requireProvider).list({
+    absolutePath: filter?.absolute,
+  });
   if (threads.length === 0) {
     return executed(
-      input.path
-        ? `No comment threads in ${input.path}.`
+      filter
+        ? `No comment threads in ${filter.display}.`
         : 'No comment threads are open.',
       'No comment threads',
     );
   }
+  // The host reports absolute paths; the model reads each as the file tools
+  // name it.
+  const shown = yield* Effect.forEach(threads, (thread) =>
+    Effect.map(resolveToolPath(call.env, thread.path), ({ display }) =>
+      formatThread({ ...thread, path: display }),
+    ),
+  );
   const summary = formatResultCount(threads.length, 'comment thread');
-  return executed(threads.map(formatThread).join('\n\n'), summary);
+  return executed(shown.join('\n\n'), summary);
 });
 
 function inlineComment(

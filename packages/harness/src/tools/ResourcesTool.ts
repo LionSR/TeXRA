@@ -3,9 +3,8 @@
  * knows them. The time, the models that can run now with how each is
  * billed and its listed prices, what is known of each subscription plan's
  * quota and when it was learned, and what the run has spent with any cap
- * it or a run above it was started with. It reads and changes nothing else; its
- * result is journaled with the call, so a script that replays reads the
- * same answer.
+ * it or a run above it was started with. It reads and changes nothing
+ * else.
  */
 // Third-party imports
 import { Clock, Effect, Result, Schema, Struct } from 'effect';
@@ -136,6 +135,7 @@ const modelsNow = Effect.fn('resources.models')(function* (call: RunToolCall) {
 
 const windowOf = (window: PlanUsageWindow) => ({
   name: window.name,
+  ...(window.model !== undefined && { model: window.model }),
   remainingPercent: 100 - window.percentUsed,
   ...(window.resetAt !== undefined && {
     resetsAt: formatLocalTime(window.resetAt),
@@ -150,7 +150,7 @@ const windowsText = (windows: readonly ReturnType<typeof windowOf>[]) =>
   windows
     .map(
       (w) =>
-        `${w.name} ${w.remainingPercent}% left${'resetsAt' in w ? `, resets ${w.resetsAt}` : ''}`,
+        `${'model' in w ? `${w.model} ` : ''}${w.name} ${w.remainingPercent}% left${'resetsAt' in w ? `, resets ${w.resetsAt}` : ''}`,
     )
     .join('; ');
 
@@ -319,7 +319,6 @@ const runResources = Effect.fn('resources.call')(function* (call: RunToolCall) {
 /** The `resources` tool. */
 export const ResourcesTool = defineTool({
   name: 'resources',
-  replay: 'safe',
   lane: 'parallel',
   returns: ResourcesReturnsSchema,
   description: `Read the resources you have now. Takes no arguments and changes nothing.

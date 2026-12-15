@@ -30,7 +30,7 @@ import {
 } from '@texra-ai/worldline/plugins';
 import { TEXRA_CLIENT } from '@texra/shared/constants/texraClient';
 
-const LOOGLE_TIMEOUT_MS = 10_000; // 10 s
+const LOOGLE_TIMEOUT = Duration.seconds(10);
 const LOOGLE_CHANNEL = 'lean_loogle';
 /** Retry transient Loogle failures (timeouts, 5xx, dropped connections). */
 const LOOGLE_RETRIES = 2;
@@ -159,7 +159,7 @@ const fetchLoogle = Effect.fn('LoogleTool.fetchLoogle')((query: string) =>
     {
       retries: LOOGLE_RETRIES,
       minTimeout: 1000,
-      timeoutMs: LOOGLE_TIMEOUT_MS,
+      timeout: LOOGLE_TIMEOUT,
       onFailedAttempt: (error, retriesLeft) =>
         Effect.logDebug(
           `Loogle query "${query}" failed (${retriesLeft} retries left): ${error.message}`,
@@ -222,7 +222,7 @@ const searchOne = Effect.fn('LoogleTool.searchOne')((
       Effect.succeed(
         outcome(
           Cause.isTimeoutError(error)
-            ? `Loogle API request timed out after ${Duration.format(Duration.millis(LOOGLE_TIMEOUT_MS))}. ` +
+            ? `Loogle API request timed out after ${Duration.format(LOOGLE_TIMEOUT)}. ` +
                 `The Loogle server may be overloaded. Retry the request. ` +
                 `If it persists, try a simpler type signature or search by name instead.`
             : `Error: ${error.message}`,
@@ -273,7 +273,6 @@ const searchLoogle = Effect.fn('LoogleTool.execute')(function* ({
  */
 export const LeanLoogleTool = defineTool({
   name: 'lean_loogle',
-  replay: 'safe',
   lane: 'parallel',
   description: `Search for Lean 4 / Mathlib theorems and definitions by type signature or name.
 

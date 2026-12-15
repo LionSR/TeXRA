@@ -24,7 +24,6 @@ import {
   executeAgent,
   type ExecuteAgentOptions,
 } from '@agent/runtime/executeAgent';
-import { openResume } from '@agent/runtime/resumeRun';
 import type { RunToolCall } from '@agent/runtime/RunCall';
 import {
   awaitRunEnd,
@@ -73,7 +72,6 @@ export const startChildRun = Effect.fn('startChildRun')(function* (
     runId,
     executeAgent(
       runId,
-      registration.parent?.id ?? null,
       Effect.succeed({
         definition,
         options: { ...options, entry: { kind: 'fresh', registration } },
@@ -83,69 +81,19 @@ export const startChildRun = Effect.fn('startChildRun')(function* (
   return opened.activation;
 });
 
-/**
- * Resume the child `runId` of `parentId` that its open call owns, through
- * the one resume path (`openResume`, which lets the owner through where it
- * sends any other caller to the owner): the run continues from its rows
- * under its stored configuration, one cycle, on the session's registry.
- * Refused when its rows cannot continue.
- */
 const CHANNEL = 'childLaunch';
 
-const resumeOwnedChild = Effect.fn('resumeOwnedChild')(function* (
-  runId: RunId,
-  parentId: RunId,
-  onProgress: ExecuteAgentOptions['onProgress'],
-): Effect.fn.Return<
-  CommitOrdinal,
-  AgentOpeningError | LaunchRejection | ToolError,
-  AgentRunServices
-> {
-  const opened = yield* (yield* RunRegistry).start(
-    runId,
-    executeAgent(
-      runId,
-      parentId,
-      openResume(runId, { onProgress }, parentId).pipe(
-        Effect.catchTag('ResumeNotOpened', ({ answer }) =>
-          Effect.fail(
-            new ToolError(
-              'failed' in answer
-                ? `Subagent ${runId} cannot be resumed here (${answer.failed.kind}).`
-                : `Subagent ${runId} belongs to an open call of ${answer.ownedBy}.`,
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-  return opened.activation;
-});
-
-/**
- * Await the child `runId` this call owns: `start` opens it (a launch or a
- * resume), then the call waits for that activation's end
- * (`awaitRunEnd`), whatever its outcome: the call decides what each one
- * answers. The call holds one of its run's awaited-call permits
- * throughout (`AgentRun.awaitedCalls`): at most the child-run budget of a
- * run's awaited children run at once.
- */
-const awaitChildRun = (
-  call: RunToolCall,
-  runId: RunId,
-  start: Effect.Effect<CommitOrdinal, ChildWaitError, AgentRunServices>,
-): Effect.Effect<ChildRunEnd, ChildWaitError, AgentRunServices> =>
-  call.run.awaitedCalls.withPermits(1)(childRunEnd(runId, start));
-
-/** What awaiting a child fails with: its launch or resume, or its end not
- *  read or not recorded, as the call's error. */
+/** What awaiting a child fails with: its launch, or its end not read or
+ *  not recorded, as the call's error. */
 export type ChildWaitError =
   | AgentOpeningError
   | LaunchRejection
   | DatabaseReadFailed
   | ToolError;
 
-/** {@link awaitChildRun}'s wait, under its permit. */
+/** A launched child's wait: `start` opens it, then the call waits for
+ *  that activation's end (`awaitRunEnd`), whatever its outcome: the call
+ *  decides what each one answers. */
 const childRunEnd = Effect.fn('childRunEnd')(function* (
   runId: RunId,
   start: Effect.Effect<CommitOrdinal, ChildWaitError, AgentRunServices>,
@@ -187,11 +135,11 @@ type ChildRegistration = Pick<
   'grants' | 'maxCostUsd' | 'seed'
 >;
 
-/** Launch one child of `call` under the run id the call derived and read
- *  its end back; recovering an earlier attempt belongs to the caller that
- *  owns the call identity (`recoverAgentChild`). The child takes the keys
- *  the calling run's launch brought, and `notify` gets its progress for
- *  the call's card. */
+/** Launch one child of `call` under `runId` and read its end back. The
+ *  child takes the keys the calling run's launch brought, and `notify` gets
+ *  its progress for the call's card. The call holds one of its run's
+ *  awaited-call permits throughout (`AgentRun.awaitedCalls`): at most the
+ *  child-run budget of a run's awaited children run at once. */
 export const executeSubagentInBand = (
   call: RunToolCall,
   runId: RunId,
@@ -199,22 +147,14 @@ export const executeSubagentInBand = (
   registration: ChildRegistration,
   notify: SubagentProgressNotify,
 ): Effect.Effect<ChildRunEnd, ChildWaitError, AgentRunServices> =>
-  awaitChildRun(
-    call,
-    runId,
-    startChildRun(
+  call.run.awaitedCalls.withPermits(1)(
+    childRunEnd(
       runId,
-      config,
-      { ...registration, parent: childOf(call, true) },
-      { onProgress: notify },
+      startChildRun(
+        runId,
+        config,
+        { ...registration, parent: childOf(call, true) },
+        { onProgress: notify },
+      ),
     ),
   );
-
-/** Resume the persisted child `runId` of `call` under the id it already
- *  has and await it as {@link executeSubagentInBand} awaits a launch. */
-export const resumeSubagentInBand = (
-  call: RunToolCall,
-  runId: RunId,
-  notify: SubagentProgressNotify,
-): Effect.Effect<ChildRunEnd, ChildWaitError, AgentRunServices> =>
-  awaitChildRun(call, runId, resumeOwnedChild(runId, call.run.runId, notify));

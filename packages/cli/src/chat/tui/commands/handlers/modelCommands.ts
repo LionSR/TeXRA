@@ -5,14 +5,16 @@ import {
   type ProcessServices,
   setReasoningLevel,
 } from '@texra-ai/worldline/host';
-import { getModelLabel } from '@texra-ai/worldline/schemas';
+import {
+  getModelLabel,
+  REASONING_LEVEL_LABELS,
+} from '@texra-ai/worldline/schemas';
 import { resolveKnownCliModelId } from '@cli/runtime/platform/cliConfig';
 import { CliUsageError } from '@cli/runtime/platform/cliContext';
 import { loadModelOptions } from '@texra/model/modelOptions';
 import {
   modelChoiceAt,
   PERSISTENT_LABEL,
-  REASONING_LEVEL_LABELS,
   type ReasoningPick,
 } from '@texra/shared/model/modelPicker';
 import {

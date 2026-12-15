@@ -65,6 +65,7 @@ export const latexTabStyles: CSSResult = css`
 
   .dependency-install-actions {
     display: flex;
+    align-items: center;
     gap: var(--wa-space-2xs);
     margin-top: var(--wa-space-2xs);
   }

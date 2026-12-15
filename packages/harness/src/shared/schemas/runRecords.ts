@@ -239,7 +239,7 @@ export function emptyRunEndOutput(): RunEndOutput {
 }
 
 /**
- * How a process run's command exited (the `process.exit` row, and a
+ * How a process run's command exited (on its `run.end` row, and in a
  * background command's delivery to its parent): its code, null when it had
  * none (it timed out, could not start, or died by a signal), and whether the
  * run's own timeout ended it. A run a stop interrupted has none: the
@@ -253,6 +253,15 @@ export const ProcessExitSchema = Schema.Struct({
  *  whether it timed out. */
 export type ProcessExit = typeof ProcessExitSchema.Type;
 
+/** Why an exit is a failure, as a short phrase (`timed out`, `no exit
+ *  code`, `exit 2`); none for a clean exit. A timeout or a lost status has
+ *  no code, so the phrase names which. */
+export const exitFailure = (exit: ProcessExit): string | undefined => {
+  if (exit.timedOut) return 'timed out';
+  if (exit.code === null) return 'no exit code';
+  return exit.code === 0 ? undefined : `exit ${exit.code}`;
+};
+
 /** How a command's `end` is recorded: only an exit has a code. */
 export const processExit = (end: ExecEnd): ProcessExit => ({
   code: end._tag === 'Exited' ? end.code : null,
@@ -265,9 +274,8 @@ export const processExit = (end: ExecEnd): ProcessExit => ({
  * `usage` once a row of the activation recorded spend, failed rounds
  * included; `exit` on a
  * process run whose command exited. Cost is `usage.cost` and nothing else.
- * Derived on read (`readRunEnd`): the usage is the sum of what the
- * activation's rows record (`pricedUsage`), the exit the run's
- * `process.exit` row, the output as {@link RunEndOutputSchema} says.
+ * Read from the `run.end` row (`readRunEnd`) with the usage derived: the
+ * sum of what the activation's rows record (`pricedUsage`).
  */
 export const RunEndSchema = Schema.Struct({
   outcome: RunOutcomeSchema,
@@ -282,12 +290,10 @@ export type RunEnd = typeof RunEndSchema.Type;
 
 /**
  * The terminal fact, written once per lifecycle as the `run.end` row: the
- * outcome, the classified error and the stored output. Every run's usage is
- * its priced response rows', and a process run's exit its own row.
+ * outcome, the classified error, a process run's exit and the stored
+ * output. Every run's usage is its priced response rows'.
  */
-export const RunEndRowSchema = RunEndSchema.mapFields(
-  Struct.omit(['usage', 'exit']),
-);
+export const RunEndRowSchema = RunEndSchema.mapFields(Struct.omit(['usage']));
 
 /** A file or directory a run wrote (in its storage directory) or edited (in
  *  the workspace), as it stands now; `path` is relative to that root,

@@ -92,15 +92,13 @@ export const RuntimeCommandSchema = Schema.Union([
     apiKeys: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   }),
   /**
-   * The one answer to a `request.opened`, naming the request it answers: the
-   * decision lands as that run's `request.decided` row, which is what the
-   * waiting run, the recovery bindings, and every surface read. A decision
-   * for a request its run is not blocked on is delivered as a follow-up. A
-   * decision for a request that blocks a run no process holds resumes the
-   * run, and is rejected with the resume's reason if the resume is refused.
-   * `grant` approves
-   * for the session: the run's bypass of that kind turns on with the
-   * decision, recorded as its `approval.policy` row, never in the decision.
+   * The one answer to a pending request, naming the request it answers:
+   * the decision goes to the call that waits on it in the process that runs
+   * the call, and reaches the model as that call's result; nothing of it is
+   * stored. A request of a run not running there has nothing to answer and
+   * is rejected. `grant` approves for the session: the run's bypass of that
+   * kind turns on with the decision, recorded as its `approval.policy` row,
+   * never in the decision.
    */
   Schema.Struct({
     kind: Schema.Literal('request.decide'),
@@ -109,8 +107,8 @@ export const RuntimeCommandSchema = Schema.Union([
     decision: RequestDecisionSchema,
     grant: Schema.optional(Schema.Literals(APPROVAL_BYPASS_KINDS)),
   }),
-  /** A pending tool edit's content, stored with its request: answered
-   *  `preview`, null once the request is no longer pending. */
+  /** A pending tool edit's content, held with its request while it waits:
+   *  answered `preview`, null once the request is no longer pending. */
   Schema.Struct({
     kind: Schema.Literal('request.preview'),
     ...runScoped,

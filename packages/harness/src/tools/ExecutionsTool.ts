@@ -63,7 +63,6 @@ import { readNormalizedFile } from '@utils/files/fsDurability';
 import { getPathSegments } from '@utils/core/pathCore';
 import {
   formatBytes,
-  formatCount,
   formatUtcSecond,
   formatWordList,
   splitContentLines,
@@ -93,10 +92,10 @@ import { scriptCallsView } from './executions/scriptCallsView';
 /** Format entries as right-aligned "<size>  <path>" lines (`<dir>` for
  *  directories), for `/files` and `/workspace-files` alike. */
 function formatSizedEntryLines(entries: readonly RunFileEntry[]): string[] {
-  return entries.map(({ isDirectory, size, path }) => {
-    const bytes = `${formatCount(size)} bytes`;
-    return `${(isDirectory ? '<dir>' : bytes).padStart(8)}  ${path}`;
-  });
+  return entries.map(
+    ({ isDirectory, size, path }) =>
+      `${(isDirectory ? '<dir>' : formatBytes(size)).padStart(8)}  ${path}`,
+  );
 }
 /** What a script's call resolves to: a query's page, any other action's
  *  output. */
@@ -625,10 +624,7 @@ const showConfig = Effect.fn('ExecutionsTool.showConfig')(function* (
 
 const showConversation = Effect.fn('ExecutionsTool.showConversation')(
   function* (runId: RunId, offset: number, limit: number) {
-    const conversation = yield* readCompletedRunConversation(
-      runId,
-      yield* SessionRoots,
-    );
+    const conversation = yield* readCompletedRunConversation(runId);
     return executed(formatConversation(conversation, offset, limit));
   },
 );

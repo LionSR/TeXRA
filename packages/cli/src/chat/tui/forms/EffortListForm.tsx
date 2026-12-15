@@ -6,11 +6,14 @@ import { Effect } from 'effect';
 
 import { selectModel } from '@texra-ai/llm';
 import { loadModelOptions } from '@texra/model/modelOptions';
-import { getModelLabel, joinFacts } from '@texra-ai/worldline/schemas';
+import {
+  getModelLabel,
+  joinFacts,
+  REASONING_LEVEL_LABELS,
+} from '@texra-ai/worldline/schemas';
 import {
   effectiveReasoningLevel,
   PERSISTENT_LABEL,
-  REASONING_LEVEL_LABELS,
   runsPersistent,
   type ReasoningPick,
 } from '@texra/shared/model/modelPicker';

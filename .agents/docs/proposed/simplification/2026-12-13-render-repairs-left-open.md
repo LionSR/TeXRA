@@ -41,6 +41,10 @@ composer open, and landed here on top of it once it merged (2026-12-13).
    only its tone. Whether the row model (`toolRowModel.ts` in
    `packages/harness/src/shared/transcript/`) states a marker for both, or
    the terminal drops it, is a wording call.
+   Landed 2026-12-15: the terminal says the status word,
+   `TOOL_STATUS.failed.word` ("Failed"), where it wrote `(error)`, as an
+   interrupted call's row says `Interrupted`; the web row keeps its error
+   icon, which names the state without the colour.
 2. **A PDF tab's URL is checked when it arrives but not when it is
    restored.** `DesktopShowPdfMessageSchema` refuses anything but a `file:`
    URL of a PDF (`packages/desktop/src/shared/desktopPdfMessages.ts`); the
@@ -50,12 +54,20 @@ composer open, and landed here on top of it once it merged (2026-12-13).
    schema in the tab would reset a project's whole layout over one bad tab,
    which is the reset's rule today for any bad field; whether one tab should
    cost the layout is the call.
+   Landed 2026-12-15: it does, by the reset's rule for any bad field. The
+   stored tab's `target` is `PdfUrlSchema`, the schema a
+   `desktop:showPdf` message is read with, so a restored frame loads only
+   what a posted one may; the pane's `?? ''` stays for a URL whose
+   percent-escapes do not decode.
 3. **The missing-tool banner removes duplicate uses itself.**
    `DependencyBanner.ts` (`packages/texra/src/ui/progress/components/`)
    builds `[...new Set(tools.map((tool) => tool.usedFor))]` over the host's
-   `missingTools`. Whether two missing tools can name the same use, and so
-   whether the list's owner should merge them, needs the host snapshot's
-   writer read with it.
+   `missingTools`. Checked 2026-12-15: two entries can share a use.
+   `DEPENDENCY_USE` gives Ghostscript and the image tools the same "turn PDF
+   figures into images", and `missingDependencyTools` reports a missing
+   Ghostscript apart from the gm/magick choice, so the Set is what keeps
+   the sentence from repeating. Moving the merge to the writer (one entry
+   per use) is the remaining option.
 4. **Index-suffixed button ids in keyed lists.** `FileSelectGroup.ts`,
    `LaunchAttachments.ts` and `ContextManagement.ts` key their rows by path
    or label through `repeat` and still suffix each button's tooltip id with

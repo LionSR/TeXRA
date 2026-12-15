@@ -265,9 +265,9 @@ type OpenedAgent = Effect.Success<ReturnType<typeof openAgent>>;
  * root takes none. The permit is taken inside the run, whose every exit
  * reaches the terminal: a stop that lands while the run waits for one
  * still ends it. The host's stop is this fiber's interruption
- * (`RunRegistry.stop`), which reaches the loop's provider work directly;
- * the requests this run left open are cancelled in its end's transaction
- * (`cancelRequestRows`).
+ * (`RunRegistry.stop`), which reaches the loop's provider work directly
+ * and the calls waiting on a person, whose requests leave the view with
+ * them.
  */
 const runAgent = Effect.fn('executeAgent.run')(function* ({
   launch,
@@ -317,15 +317,11 @@ export type AgentOpeningError = Effect.Error<ReturnType<typeof openAgent>>;
  * Callers read the outcome and output from its committed end. Root
  * launches use `rootRun`, resumes `resumeRun`, a child's launch
  * `startChildRun`. The run reads the plugin table as its launch found it
- * (`ToolRegistry`: the listed plugins and the native ones loaded then),
- * and each of its steps the table that step read. A launch `parent`'s call
- * makes (a child's, or a child's resume by its open call) takes the table
- * its parent's step read and published; any other reads the installed
- * plugins, as no step of this run or another read them for it.
+ * (`ToolRegistry`: the listed plugins and the native ones this process
+ * loaded), and each of its steps the table that step read.
  */
 export const executeAgent = <E extends Error>(
   runId: RunId,
-  parent: RunId | null,
   prepare: Effect.Effect<AgentLaunch, E, AgentRunServices>,
 ): Launch<
   OpenedAgent & { readonly table: ToolTable },
@@ -335,7 +331,7 @@ export const executeAgent = <E extends Error>(
 > => ({
   open: Effect.gen(function* () {
     const tools = yield* ProjectTools;
-    const table = yield* parent === null ? tools.table : tools.published;
+    const table = yield* tools.table;
     const opened = yield* Effect.flatMap(prepare, (launch) =>
       withLaunchKeys(openAgent(launch, runId)),
     ).pipe(onTable(table));

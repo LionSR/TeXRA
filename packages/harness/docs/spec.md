@@ -45,7 +45,7 @@ its kind is its `type` column.
   no `run.removed` has closed it
   (`controllers/session/databaseLayer.ts#A run must begin with exactly one run.start`,
   `#closeDependents`).
-- **Turn**: One loop cycle, delimited by `turn.begin` and `turn.end`; usually
+- **Turn**: One loop cycle, from `turn.begin` to the `waiting` it ends at; usually
   one input answered by the model, but a script's handed-down call or a failed
   or cancelled invocation ends a turn with no answer
   (`agent/runtime/loop/runLoop.ts#runTurn`, `#loopBody`).
@@ -69,11 +69,12 @@ its kind is its `type` column.
   which its opening `model.message` `handed-down` carries
   (`shared/schemas/runHistoryEvent.ts#DispatchFactsSchema`,
   `#ScriptCallPayloadSchema`).
-- **Request**: A decision that may wait on a person: a `request.opened` row,
-  naming who answers it (`answeredBy`), closed by one `request.decided` row;
-  an approval policy that answers at once commits both in one batch
-  (`shared/schemas/sessionEvent.ts#'request.opened'`,
-  `agent/runtime/requests.ts#openRequest`).
+- **Request**: A decision that may wait on a person, naming who answers it
+  (`answeredBy`): held in the memory of the process whose run asks it for as
+  long as the asking call waits, and listed in the session view. Nothing of
+  it is stored; its outcome reaches the model as the call's result
+  (`agent/runtime/requests.ts#openRequest`,
+  `agent/runtime/runGrants.ts#sessionApprovals`).
 - **Fold**: `applyRunRows`, the pure function from a run's rows to the
   `RunState` the loop continues from
   (`shared/session/runState.ts#applyRunRows`).
@@ -201,11 +202,10 @@ Above the publisher, the session's own door (`SessionLog.transact`) SHALL return
 only after the session's view has applied every commit the job made
 (`controllers/session/sessionStore.ts#viewApplied`).
 A trace row emitted on its own reaches the publisher through
-`SessionLog.publish` (`shared/session/sessionLog.ts#SessionLogShape`); a turn's
-closing rows commit inside the run's own batches instead
-(`agent/runtime/loop/runLoop.ts#log.closure`), and a call's card is no row of
-its own: a display read shows the call's `tool.intent` and `tool.result` as it
-(`controllers/session/rowReader.ts#callCard`). `SessionLog.drained` returns
+`SessionLog.publish` (`shared/session/sessionLog.ts#SessionLogShape`). A call's
+card is no row of its own: a display read shows the row that issued the call
+and its `tool.result` as it (`controllers/session/rowReader.ts#callCard`), and a
+model's text is its `response` (`controllers/session/rowReader.ts#responseRow`). `SessionLog.drained` returns
 once the terminal-result presenter has run over the view's rows past every
 commit made so far
 (`controllers/session/sessionStore.ts#drained`).
@@ -253,8 +253,9 @@ priced usage on `response` and `context.edit` rows, and on a
 model's `run.description`, into each run's spend
 (`controllers/session/projections.ts#pricedUsage`), and by
 the display reader, which selects the rows it shows something of and shows
-each in the private row's place: a `tool.intent` or a `tool.result` as its
-call's card row, a `tool.start` or a `tool.end`
+each in the private row's place: a row that issues calls (a `response`, a
+`handed-down` call, a `script.call`) as each call's card opening, a
+`tool.start`, and a `tool.result` as its card's close, a `tool.end`
 (`controllers/session/rowReader.ts#callCard`), and a priced row as its `usage`
 row (`controllers/session/projections.ts#usageRows`). One function says what a
 row shows, for a committed batch and a cold read alike, and it reads decoded
@@ -277,25 +278,27 @@ The private rows themselves are never sent to a renderer
   (`agent/runtime/run/compaction.ts#agentEditsAtBoundary`). Each agent edit
   takes its request off the state, highest range first, so a resume applies
   each exactly once.
-- `tool.intent` (folded: yes): The point after which a call's body may have run,
-  at an attempt number; it commits just before the body starts, so it does not
-  prove the body ran. It names the card the attempt opens: its id, its tool,
-  the input the body runs on and the card the tool states
+- `tool.intent` (folded: yes): The point after which a call's body may have run;
+  it commits just before the body starts, so it does not prove the body ran,
+  and once per call. It names the call (its origin and id) and nothing else
   (`shared/schemas/runHistoryEvent.ts#ToolIntentPayloadSchema`,
   `agent/runtime/loop/toolUseDispatch.ts#bodyStarts`).
 - `script.call` (folded: yes): A call a `script` guest issued, with its
-  arguments (`shared/schemas/runHistoryEvent.ts#ScriptCallPayloadSchema`).
+  arguments, under the script's stage (`stageId`), committed with the call's
+  first row (`shared/schemas/runHistoryEvent.ts#ScriptCallPayloadSchema`).
 - `tool.result` (folded: yes): A call's one settlement and its disposition,
   naming the card it closes, or none
   (`shared/schemas/runHistoryEvent.ts#ToolResultPayloadSchema`).
-- `tools.offered` (folded: yes): The step's offered tools, system text and
-  hooks, when they changed
+- `tools.offered` (folded: yes): The step's offered tools, skills, system
+  text and script modules, when they changed
   (`shared/schemas/offeredTools.ts#ToolsOfferedPayloadSchema`).
 - `context.blob` (folded: yes): Model-facing content stored by sha256 address
   (`shared/schemas/offeredTools.ts#ContextBlobSchema`).
-- `hook.outcome` (folded: yes): A hook point's recorded outcome; a recorded
-  point never runs again (`shared/schemas/hookOutcome.ts#HookOutcomePayloadSchema`,
-  `agent/runtime/loop/hooks.ts#hooksAt`).
+
+No row records a hook: a hook runs when its point is reached, and what it
+said is kept in memory for that point, so after a restart a point whose
+effect had not committed runs its hooks again
+(`agent/runtime/loop/hooks.ts#hooksAt`).
 
 The `model.message` arms:
 
@@ -312,7 +315,7 @@ The `model.message` arms:
 ### 3.2 Run records (private to the runtime)
 
 `run.report` holds the run's report text (a child's delivery, written with its
-`run.end`), `process.exit` how a process run's command exited, and
+`run.end`, which also carries how a process run's command exited), and
 `followup.closed` marks its input closed until the run's next `run.activate`
 reopens it (`shared/schemas/sessionEvent.ts#RunRecordEventDraftSchema`,
 `shared/session/runRowReads.ts#recordAfter`, `agent/followUp/Inbox.ts#acceptance`).
@@ -358,8 +361,6 @@ also read by `applyRunRows`.
 - `followup.consumed` (folded: no): A queued follow-up was taken: delivered as a
   turn's message, answered by a tool, or retired as a control or with the run's
   end.
-- `request.opened` (folded: yes): A run asks a person.
-- `request.decided` (folded: yes): The answer.
 - `approval.policy` (folded: no): A change of the run's approval policy.
 - `run.position` (folded: yes): Where the loop stands.
 
@@ -368,22 +369,26 @@ The transcript tier is display rows too
 `log`, `tool.start` (a call's card opens; a script's call names
 the `script` card that issued it as its `stageId`, the script's stage),
 `tool.end` (it closes, with the call's output and the files it edited),
-`usage` (one priced turn; a run with a run history stores none),
-`context.state`, `stream.start`, `stream.end`, and
-`response.finalized` (the final text of one provider response; a loop turn that
-asks for its final tool may record another,
-`agent/runtime/loop/runLoop.ts#afterTextResponse`). `response.finalized` is read
-by the fold, which marks that response's answer final
-(`shared/session/runState.ts#answerFinalized`).
+`usage` (one priced turn; a run with a run history stores none), and
+`context.state`. A display read also shows each `model.message` response
+with reasoning or text as a `response` row, which no row stores
+(`controllers/session/rowReader.ts#responseRow`): its reasoning and its text
+fill the transcript rows their streams wrote live, and it names the limit
+that ended the response early.
 
-A run with a run history stores no `tool.end`, and a `tool.start` only for a
-call that ends before its body starts: a display read shows a call's
-`tool.intent` as its `tool.start` and its `tool.result` as its `tool.end`
-(section 4, W3 and W4). A run without one (an agent-CLI child) stores both
+A run with a run history stores neither: a display read shows the row that
+issues a call as its `tool.start`, with the card the call's tool states for
+its input read off the process's tool table
+(`controllers/session/databaseLayer.ts#statedCardOf`), and its `tool.result`
+as its `tool.end` (section 4, W3 and W4). A run without one (an agent-CLI child) stores both
 (`agent/trace/TraceEmitter.ts#openToolCard`).
 
-Streamed text (`stream.chunk`) is transient. It is not an arm of the vocabulary
-and never a row (`agent/runtime/loop/toolUseDispatch.ts#'stream.chunk'`).
+A stream (`stream.start`, `stream.chunk`, `stream.end`) is transient: a
+model's thinking or answer as it arrives, or a running tool's output. It is
+not an arm of the stored vocabulary and never a row
+(`agent/trace/TraceEmitter.ts#runEventDraft`); what a run keeps of a model's
+text is its response. An attempt that fails mid-stream leaves nothing of what
+it streamed.
 
 ## 4. Write points
 
@@ -399,23 +404,20 @@ write points are normative:
   dispatches (`agent/runtime/ModelInvoker.ts#'ModelInvoker.consume'`;
   `agent/runtime/loop/runLoop.ts#dispatchPendingResponse`).
 - **W3**, `tool.intent`: commits after PreToolUse hooks and the guard, before
-  the body runs, once per attempt
+  the body runs, once per call
   (`agent/runtime/loop/toolUseDispatch.ts#bodyStarts`;
   `agent/runtime/loop/toolGuard.ts#guardedToolCall`).
 - **W4**, `tool.result`: commits before the delivery that lets the loop
   continue (`agent/runtime/loop/toolUseDispatch.ts#resultRow`,
   `#'toolUse.deliver'`).
 - **W5**, `run.position`: commits at every loop-boundary wait and every halt; a
-  request's wait keeps the position in force and writes `request.opened` instead
+  request's wait keeps the position in force and writes nothing
   (`agent/runtime/loop/runLoop.ts#positionRow`;
   `agent/storage/runLifecycle.ts#endIn`).
 - **W6**, `model.message` `retired`: commits when an accepted operation will
   not be observed again
   (`agent/runtime/ModelInvoker.ts#'ModelInvoker.invoke'`,
   `agent/runtime/run/backgroundTurn.ts#observeBackground`).
-- **W7**, `request.opened` / `request.decided`: the opening commits before any
-  wait; a decision commits once (`agent/runtime/requests.ts#openRequest`,
-  `#decideRequest`).
 
 **W1.** The invoker MUST commit the blobs of an attempt's request context
 that the rows do not hold yet before it streams or submits the request, so
@@ -437,9 +439,10 @@ a loop turn may hold none, or several as the loop calls the model again after
 tool results) MUST commit once, as one `response` row with a fresh `responseId`,
 which puts the loop at `response.ready` without a position of its own
 (`shared/session/turnRowHandlers.ts#'response.ready'`). It carries one
-dispatch fact per local call (`agent/runtime/run/tools.ts#dispatchFact`)
+dispatch fact per local call (`agent/runtime/run/tools.ts#dispatchFact`):
+its lane and card id, the call's id and tool being its part's
 (`agent/runtime/ModelInvoker.ts#'ModelInvoker.consume'`,
-`shared/schemas/runHistoryEvent.ts#DispatchFactsSchema`). The loop MUST dispatch
+`shared/schemas/runHistoryEvent.ts#responseCalls`). The loop MUST dispatch
 only the pending response its fold holds
 (`agent/runtime/loop/runLoop.ts#dispatchPendingResponse`). W2 does not cover a
 compaction summary, whose answer its caller lands as a `context.edit`, or a
@@ -449,40 +452,36 @@ helper call, which records no row (W1).
 guard, and before its body (`agent/runtime/loop/toolUseDispatch.ts#bodyStarts`,
 `agent/runtime/loop/toolGuard.ts#guardedToolCall`). The guard asks for a
 command's approval (`agent/runtime/loop/toolGuard.ts#commandApproval`). The
-intent names the card the attempt opens, and a display read shows the row as
-that card's `tool.start`, so every call's card opens as its body starts and no
-card row commits beside the intent
+intent names the call (its origin and id) and nothing else: the call's tool,
+input and card are the row that issued it, a `response` or a `script.call`,
+which a display read shows as the card's `tool.start`
 (`shared/schemas/runHistoryEvent.ts#ToolIntentPayloadSchema`,
-`controllers/session/rowReader.ts#callCard`). An attempt whose intent is
-already committed MUST NOT commit another
-(`agent/runtime/loop/toolUseDispatch.ts#bodyStarted`).
+`controllers/session/rowReader.ts#callCard`). A call whose intent is
+already committed MUST NOT commit another, and the fold refuses one
+(`shared/session/turnRowHandlers.ts#already`).
 
 **W4.** A call's `tool.result` names the card it closes, and a display read
 shows the row as that card's `tool.end`, with the call's output and the files
 it edited (`shared/schemas/runHistoryEvent.ts#ToolResultPayloadSchema`,
-`controllers/session/rowReader.ts#callCard`). A call that ends before its body
-starts (its guard or a hook denied it, or its tool is not in the run) has no
-intent to open its card: its `tool.start` MUST commit in its result's batch,
-before the result (`agent/runtime/loop/toolUseDispatch.ts#opening`). A body
-interrupted or cut by a crash commits no result; a resume settles it (section
-9, "`tool.intent`, no result"). A result no body returned names a card only
-when an attempt of the call opened one: a call a recovered response never
-started, a script's host function and a call after the turn ended name
-none, and one that settles a started call as outcome unknown closes the
-card its intent opened (`agent/runtime/loop/toolUseDispatch.ts#skipCall`,
-`#commitResult`). The delivering `append` MUST
+`controllers/session/rowReader.ts#callCard`). A body interrupted or cut by a
+crash commits no result; a resume settles it (section 9, "`tool.intent`, no
+result"). Every result names its call's card but a script's host
+function's, which has none: a call that ends before its body starts (its
+guard or a hook denied it, or its tool is not in the run), one a recovered
+response never started, one after the turn ended and a started call settled
+as outcome unknown each close the card their issuing row opened
+(`agent/runtime/loop/toolUseDispatch.ts#skipCall`, `#resultRow`). The
+delivering `append` MUST
 commit only once every call of the response has settled, as one tool group bound
 to the response (`agent/runtime/loop/toolUseDispatch.ts#'toolUse.deliver'`). A
 delivery its settlements do not match is a defect
 (`agent/runtime/makeRunHistory.ts#'mismatched-delivery'`).
 
-**W5.** The positions are `turn.ready`, `turn.begin`, `turn.end` and `waiting`
-(`shared/schemas/runHistoryEvent.ts#PositionAtSchema`). A `turn.end` position
-MUST carry an outcome, and every other position MUST NOT carry one
-(`shared/schemas/runHistoryEvent.ts#RunPositionPayloadSchema`). A run's end
-is its `run.end` alone, committed in one transaction with the requests it
-leaves open cancelled and its unread input dropped
-(`agent/storage/runLifecycle.ts#endIn`); a stop commits a `run.stop` row
+**W5.** The positions are `turn.ready`, `turn.begin` and `waiting`
+(`shared/schemas/runHistoryEvent.ts#PositionAtSchema`); none carries an
+outcome (`shared/schemas/runHistoryEvent.ts#RunPositionPayloadSchema`). A run's end
+is its `run.end` alone, committed in one transaction with its unread input
+dropped (`agent/storage/runLifecycle.ts#endIn`); a stop commits a `run.stop` row
 naming its reason first (`user`, `released` by the call that awaited
 it, or `cap`), and for a run no fiber here drives, the `run.end`
 in the same batch (`agent/storage/runLifecycle.ts#stopRun`). A process that
@@ -490,9 +489,7 @@ exits stops nothing: a session's close interrupts its runs' fibers and MUST
 NOT write a stop or an end for a run nobody stopped, so the run is left as
 its rows stand and reads as interrupted, resumable, at the next open, as
 after a crash (`agent/runtime/runRegistry.ts#interruptAll`,
-`agent/runtime/AgentRunLifecycle.ts#endVerdict`). A run whose
-history does not load ends with its `run.end` and its requests uncancelled,
-with a warning (`agent/storage/runLifecycle.ts#endIn`). Every child is a
+`agent/runtime/AgentRunLifecycle.ts#endVerdict`). Every child is a
 run that ends: a native child runs one cycle and ends with its report; a
 process child (a background command, an agent CLI's turn) is one turn of
 its process, ended with its exit (`agent/runtime/processRun.ts`). A child's
@@ -549,8 +546,8 @@ a turn from the two rows no position restates: a `response` puts it at
 `response.ready`, and the `append` delivering that response's results at
 `results.ready` (`shared/session/runState.ts#LoopAt`,
 `shared/session/turnRowHandlers.ts#'results.ready'`). Between turns it stands
-at `turn.ready`, `waiting` or `turn.end`, and a run is waiting for input at
-`waiting` or `turn.end` (`agent/runtime/loop/runLoop.ts#waiting`).
+at `turn.ready` or `waiting`, and a run is waiting for input at `waiting`
+(`agent/runtime/loop/runLoop.ts#waiting`).
 
 There is no halted position: a `run.end` is the halt, and a resume continues
 from where the loop stood (`shared/session/runState.ts#RunState`).
@@ -568,10 +565,9 @@ committed rows, at the commits the store assigned, and that state is the one the
 loop continues from (`agent/runtime/makeRunHistory.ts#applyStored`). The
 read-append-fold region is uninterruptible and serialized per cell
 (`agent/runtime/makeRunHistory.ts#'RunHistory.open'`); rows another writer commits
-to the run (a decision, a run's end through a cell of its own) are ordered by
-the publisher, and a cell folds them on `refresh`
-(`agent/runtime/makeRunHistory.ts#refresh`,
-`agent/storage/runLifecycle.ts#endIn`).
+to the run (a stop, a run's end, appended in the ending transaction with no
+cell) are ordered by the publisher, and nothing continues from them until
+the next open folds them (`agent/storage/runLifecycle.ts#endIn`).
 
 A batch that carries a `context.edit` with a `response` MUST place the edit
 immediately before the response, and an edit MUST be the first message-bearing
@@ -687,9 +683,8 @@ not ended and is not among them is interrupted
 
 A resume is one launch of the run on the session's registry
 (`agent/runtime/resumeRun.ts#resumeRun`, `agent/runtime/runRegistry.ts#start`),
-on the run's own fiber: its opening reads the run's records, its queued input,
-whether an open call of its parent owns it, and whether its rows can be
-continued, then commits the run's activation
+on the run's own fiber: its opening reads the run's records, its queued input
+and whether its rows can be continued, then commits the run's activation
 (`agent/runtime/resumeRun.ts#openResume`). A run whose records are gone, or
 deleted or whose input closed while those reads ran, is refused, as the
 opening's failure, and the fiber ends with nothing opened
@@ -700,23 +695,19 @@ its row, interrupts the fiber and refuses the resume
 (`agent/runtime/runRegistry.ts#RunStopped`); rows of the run with no end,
 the previous process's or the activation that was committing as the stop
 landed, end cancelled with the stop's reason
-(`agent/runtime/runRegistry.ts#endUnopened`). A child an open call of its parent
-owns resumes through that parent (`agent/runtime/resumeRun.ts#owningCall`),
-which one function follows for every resume that asks for the run
-(`agent/runtime/resumeRun.ts#resumeOwner`: a wake's, a person's answer's and
-the package's, whose handle is the parent's).
+(`agent/runtime/runRegistry.ts#endUnopened`). A child resumes as itself,
+whoever asks. A resumed run first ends each run below it (a child, or a
+child's child) that a dead process left with no end and no fiber here
+drives, deepest first, failed, with a notice that its outcome is unknown,
+which its end delivers
+(`agent/runtime/leftoverChildren.ts#endLeftoverChildren`): no child is
+resumed or reattached by its parent.
 
-The activation is one transaction: it folds the stored rows and commits a
-`request.decided` `cancel` for every request the previous process left open,
-then the activation rows
-(`agent/runtime/makeRunHistory.ts#activate`). What was in flight counts as not
-done: the call or turn that asked asks again under a new id. The one request
-the activation does not cancel is one a person answered while no process held
-the run: the decide door resumes the run for that answer, and the activation
-commits its `request.decided` after its `run.activate`
-(`agent/runtime/loop/runLoop.ts#takeAnswers`), so the call that asked starts
-again and takes the decision from the row when it asks the same thing
-(`agent/runtime/loop/toolGuard.ts#callRequests`).
+The activation is one transaction: it folds the stored rows and commits the
+activation rows (`agent/runtime/makeRunHistory.ts#activate`). A request the
+previous process left waiting went with it: nothing of it is stored, so
+there is nothing to cancel, and the call that asked asks again only if it
+runs again (section 8.3).
 
 ### 7.3 Refusals
 
@@ -742,102 +733,87 @@ takes besides the three refusals (`shared/schemas/request.ts#REQUEST_ANSWERS`):
 | `toolEdit`     | approval of a file edit                 | `approve`                     |
 | `bash`         | approval of a command                   | `approve`                     |
 | `pluginTrust`  | trust of a plugin, or enabling it again | `approve`                     |
-| `retry`        | whether to retry a failed model attempt | `retry`                       |
 | `proposal`     | approval of a proposed agent run        | `approve`                     |
 | `planApproval` | approval of a plan                      | `approve`, `approve_and_goal` |
 | `userQuestion` | answers to questions                    | `submit`, `skip`              |
 
-Every request blocks its caller (the tool call that opened it, or for
-`retry` the model invocation), and one decision answers it and lets that
-one waiting call go on.
+Every request blocks the tool call that opened it, and one decision answers
+it and lets that one waiting call go on.
 
 ### 8.2 Decisions
 
 A decision is one of `approve`, `approve_and_goal`, `submit`, `skip`,
-`retry`, `reject`, `deny` and `cancel`
+`reject`, `deny` and `cancel`
 (`shared/schemas/request.ts#RequestDecisionSchema`).
 
 ### 8.3 Protocol
 
-- A request's id is its row's, named beside the payload where it opens
-  (`agent/runtime/requests.ts#openRequest`); the payload holds only what is
-  asked. A tool call's
-  request id is derived from the response, call, attempt and ordinal, so a
-  call's requests are found from its rows
-  (`shared/session/inFlight.ts#callRequestId`). A request cancelled by a stop
-  or a resume is not joined: a resumed call asks again under the next ordinal.
-- The opening and any decision the approval policy gives at once MUST commit in
-  one batch, through the asker's cell, so no surface lists it pending
-  (`agent/runtime/requests.ts#openRequest`); a grant turned on answers every
-  open request it covers in the grant's own transaction
-  (`agent/runtime/runGrants.ts#approvalsUnder`).
-- Who answers a request is decided once, as it opens, and stored as its
-  `answeredBy`: a person when a `PreToolUse` hook asked or the request asks
-  about no operation (a question or a retry), else the grant
-  its operation takes, a person alone for trusting a plugin that carries
-  native code (`agent/runtime/requests.ts#answererOf`, `#OPERATIONS`).
-  The policy's answer at open and a grant turned on while it waits both read
-  it, so a grant answers a waiting request exactly when it would have approved
-  it at open.
-- A decision MUST commit only if its request is open and undecided; the first
-  decision wins, and a later one writes nothing
-  (`agent/runtime/requests.ts#decideRequest`).
-- Every asker waits on the committed `request.decided` row, read from the
-  tail (`agent/runtime/requests.ts#decisionOf`). If the session closes first,
-  the wait decides nothing: the asking fiber is interrupted with no row
-  written, the request stays open, and the next resume asks again
-  (`agent/runtime/requests.ts#the session closed before it was decided`).
-- An interrupted asker writes nothing: the request a stopped or failed run
-  leaves open is cancelled with the run's end, in the end's batch, so no
-  surface keeps offering it (`agent/storage/runLifecycle.ts#'The run ended.'`);
-  one a dead process left is the next resume's to cancel. Both cancel the
-  same requests, every open one
-  (`shared/session/runState.ts#cancelRequestRows`).
-- A request is a row, so it outlives its process. A resume cancels every open
-  one (section 7.2), and the call that asked asks again
-  (`shared/session/inFlight.ts#resumedAttempt`). A decision for a request
-  while no process holds its run MUST resume the run, itself or through the
-  parent whose open call owns it, and commit with that run's activation; a
-  resume that is refused rejects the decision with the resume's reason
-  (`controllers/session/SessionRequests.ts#decideSurfaceRequest`).
+- A request's id is the asking call's, `<responseId>/<callId>:<n>` for its
+  n-th request, named beside its payload where it opens
+  (`agent/runtime/loop/toolGuard.ts#callRequests`); the payload holds only
+  what is asked.
+- A request lives in the memory of the process whose run asks it, for as
+  long as its asker waits (`agent/runtime/runGrants.ts#sessionApprovals`),
+  as in Codex and opencode. It is listed in the session view's local
+  snapshot beside the runs held there, which crosses to every window
+  attached to the service
+  (`controllers/session/sessionInputsLayer.ts#LocalRuntimeSource`), and
+  nothing of it is written: its outcome reaches the model as the asking
+  call's result. A grant ("approve all in this task") stays durable as the
+  run's `approval.policy` row.
+- The approval policy answers a request as it opens when it can, and then
+  nothing is listed (`agent/runtime/requests.ts#openRequest`). A grant turned
+  on answers every waiting request it covers once its `approval.policy` row
+  is durable, and a request listed after its asker read the policy is checked
+  against the grants as it is listed
+  (`agent/runtime/runGrants.ts#sessionApprovals`).
+- Who answers a request is decided once, as it opens, as its `answeredBy`: a
+  person when a `PreToolUse` hook asked or the request asks about no
+  operation (a question), else the grant its operation takes, a person alone
+  for trusting a plugin that carries native code
+  (`agent/runtime/requests.ts#answererOf`, `#OPERATIONS`). The policy's
+  answer at open and a grant turned on while it waits both read it, so a
+  grant answers a waiting request exactly when it would have approved it at
+  open.
+- The first decision a waiting request is given wins. A later one, or one for
+  a request that does not wait here (answered already, never asked, or of a
+  run this process does not run), is rejected with the reason
+  (`controllers/session/SessionRequests.ts#decideSurfaceRequest`,
+  `#notWaiting`).
+- An interrupted asker (its run stopped, its session closed, its process
+  gone) leaves nothing behind: its request leaves the view with it. After a
+  restart a call that was waiting asks again only if it runs again: one that
+  waited before its body started (a command's approval) is reported to the
+  model as not started, and the model calls it again; one that waited inside
+  its body (an edit's review, a question, a plan) settles as outcome unknown
+  (section 9).
 
 ## 9. Crash guarantees
 
-The crash-point suite is the source of truth for this section
-(`src/test-kernel/support/crashConformance.ts#crashConformanceSuite`). It runs
-under the harness's built-ins alone
-(`packages/harness/test/controllers/session/crashConformanceResume.1.vitest.ts#crashConformanceSuite`
-and its siblings, each a shard of a scenario's crash points).
+The guarantees, numbered as in the package README. They follow from the
+write points and the resume rules of sections 2 to 8. No suite checks them
+today: the crash-point suite replayed a run on a canned model that the
+build carried for it, and went with that model.
 
-Its method: drive a clean run over a real store, record the event commit each
-event-writing transaction ended at (the points are deduplicated by commit),
-and for each such commit N copy the store, cut it to commits 1..N, reopen it
-in a fresh session and resume the root run
-(`src/test-kernel/support/crashConformance.ts#cleanPass`, `#resumeFrom`).
-
-The guarantees, numbered as in the package README. The suite's header lists
-each as a failure mode under its number, and `violations` checks it at every
-commit point (`src/test-kernel/support/crashConformance.ts#violations`) of
-`#'resumes from every commit point to the clean outcome, running nothing twice'`,
-unless the item names another test:
-
-- **I1**: Under the suite's deterministic model, recovery reaches the clean
-  run's outcome: its answers, view edits, call results, owned children and fork.
+- **I1**: Where the model answers a resent turn as it did before, recovery
+  reaches the clean run's outcome: its answers, view edits, call results,
+  children and fork.
+  Where the cut fell inside a call's body, that call settles as outcome
+  unknown and what follows is the model's choice, so those fields are not
+  compared.
 - **I2**: A call settled before the crash is not executed again, and no call
   settles twice.
 - **I3**: One model invocation has at most one committed response.
-- **I4**: A command subject to approval runs only after its approval; an
-  unfinished call that is not replay-safe and that recovery classifies as
-  outcome-unknown runs again only after a person's retry (a call that was
-  waiting on a request nobody answered runs again and asks again, section 9).
-- **I5**: An owned child that ended cleanly answers its call; it is not launched
-  again without a person's retry; no child is left without a terminal row. Also
-  asserted by
-  `src/test-kernel/support/crashConformance.ts#'reads every child result settled before the crash, exactly once'`.
+- **I4**: A command subject to approval runs only after its approval, given
+  in the process that runs it; no call whose body started and did not finish
+  runs again by itself: it settles as outcome unknown, and only a new call
+  the model or a person makes runs it, which asks again (section 8.3).
+- **I5**: A child a crash left with no end is ended, with an unknown outcome,
+  when its parent resumes; nothing launches it again for its call; no child is
+  left without a terminal row.
 - **I6**: A child's result is delivered to each run it works for at most
   once; a result a recipient cannot take stays in the child's run report
-  with a warning (`agent/storage/runLifecycle.ts#replyDelivery`). Asserted by
-  `src/test-kernel/support/crashConformance.ts#'reads every child result settled before the crash, exactly once'`.
+  with a warning (`agent/storage/runLifecycle.ts#replyDelivery`).
 - **I7**: A fork keeps the history it was registered with; compaction keeps
   the context it committed.
 - **I8**: A run's halt commits with its end; a run a person stopped never
@@ -846,15 +822,12 @@ unless the item names another test:
 - **I9**: Turning off a run's shell bypass is acknowledged only after its row is
   durable.
 
-I1 is equality with a clean run because the suite's validation model is
-deterministic. Against a live model, a resent attempt (section 6) may answer
-differently; what recovery preserves is every committed row; it reaches a
-terminal outcome once the provider answers or a person decides each request the
-run opens. The suite also
-asserts that a request a crash left pending is cancelled when the run is next
-activated; that a crash between the answer and the body honours the answer; and
-that a crash inside one publisher job leaves neither half on disk (`src/test-kernel/support/crashConformance.ts#violations`,
-`#'a crash between two appends of one job leaves neither'`).
+Against a live model, a resent attempt (section 6) may answer differently;
+what recovery preserves is every committed row; it reaches a terminal outcome
+once the provider answers or a person decides each request the run opens. A
+command a crash left waiting for its approval runs only once approved again
+after the crash, and a crash inside one publisher job leaves neither half on
+disk.
 
 What survives at each commit point follows from sections 2 to 8:
 
@@ -866,24 +839,19 @@ What survives at each commit point follows from sections 2 to 8:
   after `retired`, the turn is sent anew.
 - `response`: The response is reused; no new invocation is made for it
   (`agent/runtime/loop/runLoop.ts#runTurn`).
-- **a call's requests, no intent**: The call runs and asks again; the request
-  it left open was cancelled (`shared/session/inFlight.ts#resumedAttempt`).
-- `tool.intent`, no result: If the last request the call opened was answered
-  by nobody (open, or cancelled by a stop or a resume), the call was waiting
-  on it: it runs again from its start and asks again
-  (`shared/session/inFlight.ts#resumedAttempt`). One answered after the run's
-  latest activation was answered while no process held the run: the call runs
-  again from its start and takes that decision. Otherwise it is re-run only if
-  both the stored and the current tool declare `replay: 'safe'` and the stored
-  arguments validate, however often it started before; else settled as outcome
-  unknown (`agent/runtime/loop/toolUseDispatch.ts#skipCall`,
-  `agent/runtime/run/tools.ts#replayable`).
+- **a response's call, no intent**: The call is reported to the model as not
+  started, whatever it was waiting on (a command's approval leaves nothing
+  stored), and the model calls it again if it still needs it
+  (`agent/runtime/loop/toolUseDispatch.ts#finishCall`).
+- `tool.intent`, no result: The body may have run, even one that was waiting
+  on a request: it settles as outcome unknown, whatever its tool, as Codex
+  (aborted) and opencode (errored) settle it; a `script` call ends the calls
+  it left without a result with it
+  (`agent/runtime/loop/toolUseDispatch.ts#skipCall`, `#endScriptCalls`).
 - `tool.result`: The settlement is reused; the call is not run again
   (`agent/runtime/loop/toolUseDispatch.ts#finishCall`).
 - **delivery `append`**: The loop continues to the next step from
   `results.ready` (`shared/session/turnRowHandlers.ts#'results.ready'`).
-- `request.opened`: The request stays pending under the same id, or is cancelled
-  if unbound (section 7.2).
 - `run.end`: The lifecycle is over. A program's run stays finished, and a
   resume answers `finished`
   (`agent/storage/continuation.ts#deriveContinuation`); a loop-driven
@@ -892,12 +860,10 @@ What survives at each commit point follows from sections 2 to 8:
   rows left the loop (`shared/session/runState.ts#LoopAt`).
 
 These are guarantees about committed state. An external effect that finished
-before its result committed stays uncertain; I4 governs it, and the suite cannot
-place a cut between an effect and its result. A process killed after its
+before its result committed stays uncertain; I4 governs it. A process killed after its
 command's effect and before its result reports the command as outcome unknown
 and never reruns it automatically; the model may still issue a new command,
-which runs under I4. No suite checks that case today: the real-kill test went
-with the pre-release sample store, and returns when the format is frozen.
+which runs under I4.
 
 ## 10. Conformance
 
@@ -912,25 +878,17 @@ its title.
   `#'reopens at the committed ordinal and never reuses one'`,
   `#'stores a large string once, compressed, and reads it exact'`
 - **2.3 publisher**:
-  `src/test-kernel/controllers/session/sessionEvents.vitest.ts#'shows complete history before the live updates'`;
-  `src/test-kernel/support/crashConformance.ts#'a crash between two appends of one job leaves neither'`
+  `src/test-kernel/controllers/session/sessionEvents.vitest.ts#'shows complete history before the live updates'`
 - **2.4 versions**:
   `src/test-kernel/controllers/session/sessionEvents.vitest.ts#'skips a row that does not decode, and the run still reads and lists from the rest'`;
   `packages/harness/test/controllers/session/rowCodec.vitest.ts#"reads a fact at its kind's version and skips any other"`
-- **4 write points**:
-  `src/test-kernel/support/crashConformance.ts#'resumes from every commit point to the clean outcome, running nothing twice'`
 - **5 fold**:
   `packages/harness/test/shared/session/runHistory.vitest.ts#'holds the batch contract: a mismatched delivery dies, a loose-keyed attachment is accepted'`
 - **6 retry**:
   `packages/harness/test/agent/runtime/RetryState.vitest.ts#'stops automatic attempts at the configured limit'`
 - **7 one process per store**:
   `src/test-kernel/controllers/session/sessionEvents.vitest.ts#'closes a run tree with its dependents and collects it'`,
-  `#'refuses a store another OS process holds'`;
-  `src/test-kernel/agent/runtime/resumeRun.vitest.ts#"a store read that fails under a resume fails it with the store's error, activates nothing and keeps the queued input"`
-- **8 requests**:
-  `src/test-kernel/support/crashConformance.ts#'resumes from every commit point to the clean outcome, running nothing twice'`
-- **9 crash guarantees**:
-  `packages/harness/test/controllers/session/crashConformance*.vitest.ts`
+  `#'refuses a store another OS process holds'`
 
 ## 11. Non-goals
 
@@ -969,8 +927,8 @@ its title.
    `command` or `requiresApproval: true`, or when a `PreToolUse` hook asks; a tool
    whose body opens its own request, such as a file edit's review
    (`tools/approval/toolEditApproval.ts#requestToolEditApproval`), asks after
-   its intent committed (`agent/runtime/loop/toolGuard.ts#guardedToolCall`).
-   Resume handles that case (`shared/session/inFlight.ts#resumedAttempt`), but
-   the stated order is not universal.
+   its intent committed (`agent/runtime/loop/toolGuard.ts#guardedToolCall`),
+   so after a restart such a call settles as outcome unknown (section 9): the
+   stated order is not universal.
 2. The durable-harness note says "The tests are the contract." This document
    restates the tests and the code; where it and they disagree, they win.

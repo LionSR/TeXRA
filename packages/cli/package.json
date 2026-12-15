@@ -46,8 +46,7 @@
     "copy:docs": "node scripts/copy-docs.mjs",
     "smoke:react-compiler": "node scripts/smoke-react-compiler.mjs",
     "build": "npm run prepare:trace-viewer-assets && npm run bundle && npm run copy:resources && npm run copy:docs",
-    "prepack": "npm run build",
-    "validate:run": "node scripts/validate-run.mjs"
+    "prepack": "npm run build"
   },
   "devDependencies": {
     "@babel/core": "^8.1.5",
@@ -66,7 +65,7 @@
     "effect": "catalog:",
     "esbuild": "^0.28.2",
     "ink": "^8.0.0",
-    "lru-cache": "^11.5.4",
+    "lru-cache": "^11.6.0",
     "markdown-it": "^15.0.3",
     "node-pty": "^1.0.0",
     "react": "^19.3.1",

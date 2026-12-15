@@ -79,9 +79,10 @@ export interface ToolEntry {
   /** The contributing plugin's id. */
   readonly plugin: string;
   /** The plugin's revision, which rows record: `builtin` for a built-in
-   *  plugin (each tool's digest covers its schema); for a loaded one a
-   *  digest of its spec and of its env values' keyed digest, stable across
-   *  restarts, changed by an edit, and unreadable back to a value. */
+   *  plugin (each tool's digest covers its schema); for a native one the
+   *  trust digest the process loaded it at; for an MCP server a digest of
+   *  its spec and of its env values' keyed digest, stable across restarts,
+   *  changed by an edit, and unreadable back to a value. */
   readonly revision: string;
   /** The tool's identity: sha256 over its name and input schema, every
    *  description left out. A call runs only while its tool still has it. */

@@ -52,9 +52,12 @@ texra plugin install github.com/<owner>/<repo>
 texra plugin enable <name>
 ```
 
-Installed plugins remain disabled until you review and trust their contents (a
-native `harness.mjs` extension loads from a snapshot of the trusted files, and
-any modification requires re-trusting). In the terminal chat, you can also use
+Installed plugins remain disabled until you review and trust their contents.
+Edits require a new review. When TeXRA first reads the plugin table, it loads
+a copy of each enabled, trusted native module. **Restart TeXRA** to replace
+or stop a loaded module, even after disabling or removing its plugin.
+
+In the terminal chat, you can also use
 `/plugins add`; in the VS Code extension and desktop app, manage installed
 plugins under **Settings → Plugins**. See
 [Plugins in the CLI guide](./texra-cli.md#plugins).

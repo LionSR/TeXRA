@@ -2,21 +2,18 @@
  * The child run an awaited `agent`, `program` or `self()` call answers
  * from, and what its card and its result read of it.
  *
- * A call's child is named by the call and its intent attempt
- * (`agentChildRunId`), so a resumed call finds what an earlier attempt
- * launched. The child's own aggregate says what became of it: `run.start` is
- * the launch, and its `run.end` is its durable answer. A child a process
- * that exited left without an end is resumed under its own id, not launched again;
- * any other ended child's end is the call's answer, which the model reads
- * and decides on.
+ * The child's own aggregate says what became of it: `run.start` is the
+ * launch, and its `run.end` is its durable answer, which the model reads
+ * and decides on. A call a process that exited cut short is not finished
+ * from its child: it settles as outcome unknown, and the child is ended
+ * with the same notice when its parent resumes (`leftoverChildren.ts`).
  *
  * A script's awaited call may also be answered by a completed call before
  * it with the same prompt, options and file bytes (`reusable`).
  *
  * The call that waits for a child holds the wait to the time limit the call
- * named (`withinTime`), on a launch and a resume alike. A spend cap is not
- * the call's: it is recorded on the child run at its start and held by the
- * session (`spendCap.ts`).
+ * named (`withinTime`). A spend cap is not the call's: it is recorded on the
+ * child run at its start and held by the session (`spendCap.ts`).
  */
 
 // Node imports
@@ -29,26 +26,20 @@ import {
   Effect,
   FileSystem,
   Iterable,
-  Option,
   Schema,
   Stream,
 } from 'effect';
-import type { AgentRunServices } from '@agent/runtime/runRegistry';
 
 // Local imports
-import { getRunRecords, callChildRunId } from '@agent/storage/runOwnership';
 import type { RunToolCall, ScriptScope } from '@agent/runtime/RunCall';
 import {
   RUN_OUTCOME,
   RunEndSchema,
-  type RunEnd,
   type RunId,
-  type SubagentProgressNotify,
   ToolError,
   type ToolResult,
   type ToolResultPayload,
 } from '@shared/schemas';
-import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { type SessionView } from '@shared/session/sessionView';
 import { errorResult, type ToolAnswer } from '@tools/core/result';
@@ -56,11 +47,7 @@ import { normalizeStructuredOutputSchema } from '@tools/structuredOutput';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
 // Local file imports
-import {
-  resumeSubagentInBand,
-  type ChildRunEnd,
-  type ChildWaitError,
-} from './childLaunch';
+import type { ChildRunEnd } from './childLaunch';
 
 /** What a script's awaited call resolves to once its child completed: the
  *  output the child's end stored, its run, what it and the runs it started
@@ -118,8 +105,7 @@ const AgentLaunches = Context.Service<Deferred.Deferred<{ count: number }>>(
 /**
  * Counts the child `script` is about to launch, or returns the error result
  * once it has launched `AGENT_CALL_LIMIT`. Called just before a launch: a
- * reused, recovered or rejected call launches none, and a resume's replayed
- * calls never reach it.
+ * reused or rejected call launches none.
  */
 export const countLaunch = (
   script: ScriptScope,
@@ -140,62 +126,6 @@ export const countLaunch = (
       return null;
     },
   );
-
-/** The child run one attempt of a call runs under, `call`'s own by
- *  default ({@link callChildRunId}). */
-export const agentChildRunId = (
-  call: RunToolCall,
-  attempt = call.attempt,
-): RunId =>
-  callChildRunId({
-    parentId: call.run.runId,
-    responseId: call.responseId,
-    callId: call.callId,
-    attempt,
-  });
-
-/** The child the latest earlier attempt of this call launched, if any. */
-export const earlierChild = Effect.fn('agent.earlierChild')(function* (
-  call: RunToolCall,
-): Effect.fn.Return<RunId | null, DatabaseReadFailed, SessionLog> {
-  const priorChildren = Iterable.take(
-    Iterable.makeBy((index) => agentChildRunId(call, call.attempt - index - 1)),
-    call.attempt - 1,
-  );
-  const found = yield* Effect.findFirst(priorChildren, (runId) =>
-    getRunRecords(runId).exists(),
-  );
-  return Option.getOrNull(found);
-});
-
-/** What an existing child's rows say this call does with it. */
-type ChildStanding =
-  /** It ended after its work began: its end is the call's answer. */
-  | { readonly kind: 'answered'; readonly result: RunEnd }
-  /** Left with no end by a process that exited: it continues under its
-   *  own id. */
-  | { readonly kind: 'resume' }
-  /** It ended before any turn: nothing it did can be repeated. */
-  | { readonly kind: 'fresh' };
-
-const standingOf = Effect.fn('agent.childStanding')(function* (
-  runId: RunId,
-): Effect.fn.Return<ChildStanding, DatabaseReadFailed, AgentRunServices> {
-  const facts = yield* (yield* SessionLog).facts(runId);
-  const end = yield* getRunRecords(runId).readRunEnd();
-  // No end: its process exited, and it continues where it stopped. A
-  // stop ends the call.
-  if (end === null) return { kind: 'resume' };
-  // Failed before its first turn began: nothing it did can be repeated.
-  if (
-    end.outcome === RUN_OUTCOME.FAILED &&
-    (facts?.position === null || facts?.position.payload.at === 'turn.ready')
-  )
-    return { kind: 'fresh' };
-  // Anything else ended: its end answers the call as it stands, a failure
-  // included, and the model reads that answer and decides what follows.
-  return { kind: 'answered', result: end };
-});
 
 /** The call's `timeoutMs` passed: interrupting the wait stopped the child. */
 class AgentTimedOut extends Schema.TaggedError<AgentTimedOut>()(
@@ -236,45 +166,6 @@ export function failedResult(
     summary: `'${agentName}' failed`,
   });
 }
-
-/**
- * Finish a call from the child an earlier attempt of it left, before
- * anything about a launch is decided again: the child was approved and
- * configured when it launched. An ended child is read back, and one cut
- * short is resumed under its id. Null when no child answers the call: this
- * attempt launches its own.
- */
-export const recoverAgentChild = Effect.fn('agent.recoverChild')(function* (
-  call: RunToolCall,
-  recovery: {
-    /** Progress lines for the parent's trace. */
-    readonly notify: SubagentProgressNotify;
-    /** How long the wait for a child resumed now lasts; an answered
-     *  child's read is not timed. */
-    readonly timeoutMs: number | null | undefined;
-  },
-): Effect.fn.Return<
-  ChildRunEnd | null,
-  ChildWaitError | AgentTimedOut,
-  AgentRunServices
-> {
-  const earlier = yield* earlierChild(call);
-  if (earlier === null) return null;
-  const standing = yield* standingOf(earlier);
-  switch (standing.kind) {
-    case 'answered':
-      return { runId: earlier, result: standing.result };
-    case 'fresh':
-      return null;
-    case 'resume': {
-      const { result } = yield* withinTime(
-        recovery.timeoutMs,
-        resumeSubagentInBand(call, earlier, recovery.notify),
-      );
-      return { runId: earlier, result };
-    }
-  }
-});
 
 /** The bytes behind a script call's files, hashed for its reuse key. */
 export const fingerprint = Effect.fn('agent.fingerprint')(function* (
@@ -339,9 +230,9 @@ const spentBy = (call: RunToolCall) =>
     (view) => treeCostOf(view, call.run.runId),
   );
 
-/** The key of the reuse keys a script's calls claimed, each with the call
- *  that claimed it (`ScriptScope.shared`). */
-const AgentKeys = Context.Service<Deferred.Deferred<Map<string, string>>>(
+/** The key of the reuse keys a script's calls claimed
+ *  (`ScriptScope.shared`). */
+const AgentKeys = Context.Service<Deferred.Deferred<Set<string>>>(
   '@texra-ai/worldline/agent/AgentKeys',
 );
 
@@ -356,40 +247,25 @@ export const reusable = Effect.fn('agent.reusable')(function* (
   script: ScriptScope,
   key: string,
 ) {
-  const siblings = yield* script.shared(
+  const claimed = yield* script.shared(
     AgentKeys,
-    Effect.sync(() => new Map<string, string>()),
-  );
-  const { callId } = call;
-  const duplicate = errorResult(
-    'Another agent call of this script has the same prompt, options and files. Give each a distinct `id` to run both.',
-    { name: 'DuplicateCall' },
+    Effect.sync(() => new Set<string>()),
   );
   // Claimed before the read yields, so two calls at once cannot both pass.
-  const claimed = siblings.get(key);
-  if (claimed !== undefined && claimed !== callId) return duplicate;
-  siblings.set(key, callId);
+  if (claimed.has(key))
+    return errorResult(
+      'Another agent call of this script has the same prompt, options and files. Give each a distinct `id` to run both.',
+      { name: 'DuplicateCall' },
+    );
+  claimed.add(key);
   const log = yield* SessionLog;
   const results = yield* Effect.forEach(yield* reuseScope(call), (runId) =>
     log.runRows(runId, 'results'),
   );
-  // The calling response, its calls each with the `script.call` row of the
-  // script that issued it.
-  const { pendingResponse } = yield* call.state;
   let origin: ToolResultPayload | undefined;
-  for (const row of Iterable.flatMap(results, (run) => run.results)) {
-    if (row.result.status !== 'executed' || row.result.reuseKey !== key)
-      continue;
-    // A sibling a resume handed back from its row never ran here to claim.
-    if (
-      row.responseId === pendingResponse?.responseId &&
-      row.callId !== callId &&
-      pendingResponse.records[row.callId]?.script?.scriptCallId ===
-        script.callId
-    )
-      return duplicate;
-    origin = row;
-  }
+  for (const row of Iterable.flatMap(results, (run) => run.results))
+    if (row.result.status === 'executed' && row.result.reuseKey === key)
+      origin = row;
   if (origin?.result.status !== 'executed') return null;
   const { result } = origin;
   const from = result.reusedFrom ?? origin.callId;

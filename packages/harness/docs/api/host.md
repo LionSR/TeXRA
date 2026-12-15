@@ -356,7 +356,7 @@ type ModelVerdict =
       /** Why it cannot run now, worded as a run would fail; absent when it can. */
       readonly unavailableReason?: string;
       /** The plan paying for a runnable model, absent for unavailable models and direct keys. */
-      readonly usageRoute?: DeclinableUsageRoute;
+      readonly usageRoute?: PlanRoute;
       /** The registry config as published: what the model is. */
       readonly published: ModelConfig;
       /** The config it runs with on its route. */
@@ -944,9 +944,10 @@ A run's trace read back from its session's view inputs, for every reader
 of `Run.events`: the rows of the reader's activation, then each as it
 commits with the text streamed between them, until its `run.end` (or,
 with none stored, every row committed when the run was over);
-then `result`'s failure. A stream that ended before the reader came
-arrives as one chunk of its final text, so a reader's chunks always add
-up to each stream's final text.
+then `result`'s failure. A model's streams are read off the live text and
+the response that fills them: one that ended before the reader came
+arrives as one chunk of its response's text, so a reader's chunks always
+add up to each response's text.
 
 ```ts
 function replayTrace<E>(
@@ -1350,26 +1351,7 @@ and list cost, and who it served. What a sender adds to it and ships is
 the sender's own.
 
 ```ts
-const UsageRecordSchema: Struct<{ readonly agentName: optional<NonEmptyString>; readonly cachedInputTokens: optional<Int>; readonly inputTokens: Int; readonly listCost: Finite; readonly model: NonEmptyString; readonly outputTokens: Int; readonly provider: Literals<readonly ["google-interactions", "openai-responses", "anthropic-messages"]>; readonly reasoningTokens: optional<Int>; readonly responseTimeMs: optional<Int>; readonly runId: optional<brand<String, "RunId">>; readonly usageRoute: optional<Literals<readonly [...("chatgpt-subscription" | "glm-coding-plan-subscription" | "kimi-code-subscription" | "xai-subscription")[], "api-key"]>>; }>
-```
-
-## ValidationModel
-
-The canned model a package-validation build provides beneath the process
-layer, and whether a new run takes it. Absent, none does, and a run
-recorded on the validation route fails to bind.
-
-```ts
-class ValidationModel extends Context.Service<
-  ValidationModel,
-  {
-    readonly enabled: Effect.Effect<boolean>;
-    readonly bind: (config: ModelConfig) => {
-      readonly model: Model;
-      readonly origin: ModelOrigin;
-    };
-  }
->()('@texra-ai/worldline/ValidationModel')
+const UsageRecordSchema: Struct<{ readonly agentName: optional<NonEmptyString>; readonly cachedInputTokens: optional<Int>; readonly inputTokens: Int; readonly listCost: Finite; readonly model: NonEmptyString; readonly outputTokens: Int; readonly provider: Literals<readonly ["google-interactions", "openai-responses", "anthropic-messages"]>; readonly reasoningTokens: optional<Int>; readonly responseTimeMs: optional<Int>; readonly runId: optional<brand<String, "RunId">>; readonly usageRoute: optional<Literals<readonly [...(PlanRoute)[], "api-key"]>>; }>
 ```
 
 ## withProcessServices

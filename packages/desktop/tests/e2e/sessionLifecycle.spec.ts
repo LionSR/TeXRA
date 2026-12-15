@@ -122,9 +122,10 @@ async function writeCanonicalRunFixtures(
             },
           },
           {
-            type: 'response.finalized',
+            type: 'log',
             aggregateId: id,
-            text: `Saved history for ${runFixture.agent}.`,
+            level: 'info',
+            message: `Saved history for ${runFixture.agent}.`,
           },
           {
             type: 'run.position',

@@ -4,7 +4,7 @@
  *
  * > **Guide:** Read [Plugins, Tools & Codemode](/api/plugins-and-codemode) for
  * > what each built-in registers and how the `script` (Codemode) sandbox
- * > replays across crashes.
+ * > runs.
  *
  * ### Key exports by role
  *

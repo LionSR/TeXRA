@@ -2,9 +2,14 @@ import {
   readModelOptions,
   SubscriptionPreference,
 } from '@texra-ai/worldline/host';
+import { PLAN_ROUTES } from '@texra-ai/llm';
 import { Array as Arr, Effect } from 'effect';
 
-import { isModelOptionAvailable } from '@texra-ai/worldline/schemas';
+import {
+  isModelOptionAvailable,
+  SUBSCRIPTION_AUTH_PROVIDERS,
+  SUBSCRIPTION_ROUTES,
+} from '@texra-ai/worldline/schemas';
 import { SETUP_MODEL_BY_PROVIDER } from '@texra/model/setupModelDefaults';
 import {
   type SettingsStores,
@@ -24,20 +29,32 @@ export const readSetupModels = Effect.fn('readSetupModels')(function* (
     stores,
     entries.map(([, model]) => model),
   );
-  const openai = options.find(
-    ({ model }) => model === SETUP_MODEL_BY_PROVIDER.openai,
+  // An account can omit the usual probe model and still serve other models:
+  // a provider whose subscription is switched on is judged by the first
+  // model that subscription serves.
+  const switchedOn = new Map<string, string>(
+    SUBSCRIPTION_AUTH_PROVIDERS.filter((signIn) =>
+      SubscriptionPreference.get(signIn, stores),
+    ).map((signIn) => {
+      const route = SUBSCRIPTION_ROUTES[signIn];
+      return [PLAN_ROUTES[route].provider, route];
+    }),
   );
-  // An account can omit the usual probe model and still serve other models.
-  const planModel =
-    openai?.availability === 'unserved' &&
-    SubscriptionPreference.get('chatgpt', stores)
-      ? (yield* readModelOptions(stores)).find(
-          ({ usageRoute }) => usageRoute === 'chatgpt-subscription',
-        )
-      : undefined;
-  return Arr.zipWith(entries, options, ([provider], option) => ({
+  const probed = Arr.zipWith(entries, options, ([provider], option) => ({
     provider,
-    option: provider === 'openai' ? (planModel ?? option) : option,
+    option,
+    route:
+      option.availability === 'unserved' ? switchedOn.get(provider) : undefined,
+  }));
+  const planOptions = probed.some(({ route }) => route !== undefined)
+    ? yield* readModelOptions(stores)
+    : [];
+  return probed.map(({ provider, option, route }) => ({
+    provider,
+    option:
+      (route === undefined
+        ? undefined
+        : planOptions.find(({ usageRoute }) => usageRoute === route)) ?? option,
   }));
 });
 

@@ -92,20 +92,6 @@ export const holdTestRun = (
   });
 
 /**
- * The follow-ups a run's rows still queue, as every view lists them: the
- * session's publications drained, then one cold read of the session view.
- */
-export const queuedFollowUps = (
-  session: Context.Context<SessionServices>,
-  runId: RunId,
-) =>
-  Effect.gen(function* () {
-    yield* Context.get(session, SessionLog).drained;
-    const view = yield* Context.get(session, SessionViewAccess).read([runId]);
-    return view.runs.get(runId)?.queuedFollowUps ?? [];
-  });
-
-/**
  * A standalone run trace whose transcript events are recorded as one plain
  * agent run's rows, read the way a stored run is (`buildRunTranscript`), for
  * tests that exercise the transcript reducer without a session.
@@ -130,13 +116,9 @@ export function createTestRunTrace(runId: RunId) {
         at: index + 1,
         // cast: the trace's transcript events are session event payloads.
       })) as SessionRow[],
-      false,
     );
   return {
     trace,
-    /** The run history's final-answer row (`response.finalized`), recorded
-     *  in its place beside the trace. */
-    finalize: (text: string) => record({ type: 'response.finalized', text }),
     /** A lifecycle row (`run.end`, `run.activate`) in its place beside the
      *  trace's rows. */
     lifecycle: record,

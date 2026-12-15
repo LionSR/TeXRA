@@ -10,7 +10,6 @@
  */
 
 import {
-  type ApprovalBypassKind,
   type RequestPayload,
   type RequestDecision,
   type PendingRequest,
@@ -36,13 +35,18 @@ type ToolEditPreviewAction = Exclude<
   'approve'
 >;
 
+/** A decision the run answers: a durable {@link RequestDecision} or the
+ *  run-grant approval. All a surface with no staged preview emits. */
+export type RunDecision =
+  | RequestDecision
+  | { readonly action: typeof APPROVE_SESSION_ACTION };
+
 /**
- * What a surface emits for one request: a durable {@link RequestDecision},
- * the run-grant approval, or a tool-edit preview verb.
+ * What a surface emits for one request: a {@link RunDecision} or a
+ * tool-edit preview verb.
  */
 export type SurfaceDecision =
-  | RequestDecision
-  | { readonly action: typeof APPROVE_SESSION_ACTION }
+  | RunDecision
   | { readonly action: ToolEditPreviewAction };
 
 /** How a prompt declines: with a note the agent reads (`reject`), or by
@@ -99,56 +103,55 @@ export function declineDecision(
 }
 
 /**
- * The wire case a decision names: a request to the run's runtime, or a
- * capability only the host can perform. A tool edit's verbs act on the
- * preview the host staged, so that kind is the only one that names a host
- * case.
+ * The `request.decide` one decision sends for `request`: a session-wide
+ * approval is the approval with the `grant` that answers the request;
+ * everything else is the decision itself.
  */
-type ApprovalDelivery =
-  | { readonly runtime: RuntimeCommand }
-  | { readonly host: HostCommand };
+export function runDecisionRequest(
+  request: PendingRequest,
+  decision: RunDecision,
+): RuntimeCommand {
+  const { runId, requestId } = request;
+  if (decision.action !== APPROVE_SESSION_ACTION)
+    return { kind: 'request.decide', runId, requestId, decision };
+  // The grant that answers the request, or none: a person answers it.
+  const grant = request.answeredBy;
+  if (grant === 'person') {
+    throw new Error(
+      `A ${request.payload.kind} request has no session bypass to enable.`,
+    );
+  }
+  return {
+    kind: 'request.decide',
+    runId,
+    requestId,
+    decision: { action: 'approve' },
+    grant,
+  };
+}
 
 /**
- * The case one decision names on `request`: a session-wide approval is the
- * approval with the `grant` that answers the request; a tool-edit preview
- * verb is a host capability that leaves the request pending. Everything else
- * is a plain `request.decide`.
+ * The wire case a decision names: a request to the run's runtime
+ * ({@link runDecisionRequest}), or a capability only the host can perform.
+ * A tool edit's preview verbs act on the preview the host staged and leave
+ * the request pending, so they are the only ones that name a host case.
  */
 export function approvalDecisionDelivery(
   request: PendingRequest,
   decision: SurfaceDecision,
-): ApprovalDelivery {
-  const { runId, requestId, payload: permission } = request;
-  const decide = (
-    d: RequestDecision,
-    grant?: ApprovalBypassKind,
-  ): ApprovalDelivery => ({
-    runtime: { kind: 'request.decide', runId, requestId, decision: d, grant },
-  });
+): { readonly runtime: RuntimeCommand } | { readonly host: HostCommand } {
   switch (decision.action) {
-    case APPROVE_SESSION_ACTION: {
-      // The grant that answers the request, or none: a person answers it.
-      const bypass = request.answeredBy;
-      if (bypass === 'person') {
-        throw new Error(
-          `A ${permission.kind} request has no session bypass to enable.`,
-        );
-      }
-      return decide({ action: 'approve' }, bypass);
-    }
     case 'openDiff':
     case 'showLatexdiff':
     case 'previewProposed':
-      return { host: { kind: 'toolEdit', requestId, action: decision.action } };
-    case 'approve':
-    case 'approve_and_goal':
-    case 'submit':
-    case 'skip':
-    case 'reject':
-    case 'deny':
-    case 'cancel':
-      return decide(decision);
+      return {
+        host: {
+          kind: 'toolEdit',
+          requestId: request.requestId,
+          action: decision.action,
+        },
+      };
     default:
-      return decision satisfies never;
+      return { runtime: runDecisionRequest(request, decision) };
   }
 }

@@ -78,6 +78,9 @@ The PR that adds this note lands six findings, one commit each:
    and the terminal's model picker names a coding plan on a row
    (`packages/cli/src/runtime/models/modelAccess.ts`) where
    `modelAvailabilityLabel` says "API key set".
+   Landed 2026-12-14 for the picker row: `modelAvailabilityLabel` names
+   the plan for any `usageRoute`, and the picker reads it. The `/login`
+   wording stands.
 7. **Each agent CLI's listed models and accepted models are two
    declarations** (`packages/texra/src/shared/agentCliSettings.ts` against
    the rules in `packages/texra/src/tools/agentCli/`); the shared file holds

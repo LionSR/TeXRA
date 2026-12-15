@@ -3,9 +3,9 @@
  * `await tools.<name>(args)`. The program runs in the code sandbox
  * (`@agent/codeSandbox/codeSandbox`); every call it issues goes through the
  * run loop's per-call program, reached through the door on the call's
- * `RunCall` (`scriptCalls`), which commits its rows and, on a resume, hands
- * back what they already finished. This tool names no other tool and writes
- * no row.
+ * `RunCall` (`scriptCalls`), which commits its rows. A script a process
+ * that exited cut short settles as outcome unknown: it does not run again.
+ * This tool names no other tool and writes no row.
  */
 import { Effect, Predicate, Result, Schema } from 'effect';
 
@@ -280,7 +280,6 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
           tailOmitted += dropped + overflow;
           if (lines.length > 0) emit(`${lines.join('\n')}\n`);
         }),
-      onDelivered: scriptCalls.delivered,
     })
     .pipe(
       Effect.map((value) => ({ _tag: 'Returned' as const, value })),
@@ -322,14 +321,11 @@ const SURFACE = [
   '`await describeTool(name)` returns full `tools.<name>(args)` help or module/program source. For globals, pass the named positional field first and the rest as options.',
   '`await self(prompt, { fork, schema, model, timeoutMs, maxCostUsd, label })` runs a child with your instructions, tools and history through the triggering message. Include later findings in `prompt`. Read `response` or `structured`. Set `fork: false` for a fresh start (required in programs).',
   `\`section(title)\` labels subsequent calls. \`console.log\` streams to the card. The result includes the last ${RUN_LOG_MAX_LINES} lines.`,
-  'Use `await import(specifier)` for listed modules. No static imports, timers, `Date.now()` or `Math.random()`. Replay reuses loaded modules and completed calls.',
+  'Use `await import(specifier)` for listed modules. No static imports or timers.',
 ].join('\n');
 
 export const ScriptTool = defineTool({
   name: SCRIPT_TOOL_NAME,
-  // A resume runs the script again from the top against its recorded calls:
-  // each finished call is handed back from its row, never run twice.
-  replay: 'safe',
   description: SURFACE,
   describe: (declared, modules, programs, offered) => {
     // The declared tools whose calls run alongside others: the rest wait
@@ -341,7 +337,7 @@ export const ScriptTool = defineTool({
       SURFACE,
       ...(offered.includes(AGENT_TOOL_NAME)
         ? [
-            '`await agent("Check main.tex", { system: "Review the derivation.", tools: ["read_file"] })` starts with no chat history. Custom agents default to no tools. For a plugin agent, pass `agentName` without `system` or `tools`.',
+            '`await agent("Check notes.md", { system: "Review the argument.", tools: ["read_file"] })` starts with no chat history. Custom agents default to no tools. For a plugin agent, pass `agentName` without `system` or `tools`.',
           ]
         : []),
       ...(offered.includes(AGENT_TOOL_NAME) ||

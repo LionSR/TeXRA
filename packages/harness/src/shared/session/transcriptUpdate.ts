@@ -8,8 +8,11 @@
  * The caller supplies each event's clock and id, and the reducer owns no
  * clock, timer, IO, or durable write. Each event type writes the value the
  * event means: a plugin's stage its entry in `stages`, a tool card its row
- * from one decode (and the stage of a script card the cards under it name), a stream its text row, a `log` row its decoded payload
- * (`transcriptLogRows.ts`). The working state lives in `transcriptState.ts`.
+ * from one decode (and the stage of a script card the cards under it name),
+ * a model's response its text rows, a `log` row its decoded payload
+ * (`transcriptLogRows.ts`). The working state lives in `transcriptState.ts`;
+ * the live text a stream writes before its response, in
+ * `transcriptReads.ts`.
  */
 import { Predicate } from 'effect';
 import {
@@ -17,11 +20,13 @@ import {
   RUN_OUTCOME,
   TOOL_CALL_STATUS,
   isTranscriptEvent,
+  responseParts,
+  responseStreamId,
   type SessionRow,
   type Stage,
   type ToolCallStatus,
   type ToolUseLog,
-  type TraceRowFields,
+  type TranscriptEvent,
 } from '@shared/schemas';
 import {
   applyCompactionActivityEvent,
@@ -105,12 +110,12 @@ function closeCardStage(
 }
 
 // A card closes on its own result, or is cut when its run waits or ends. A second
-// start reopens an open card (a re-run attempt) or a cut one (a resume
-// running the call again) and is a no-op on one its own result closed;
+// start restates an open card or reopens a cut one, and is a no-op on one
+// its own result closed;
 // progress after the close and a close without an open are dropped. Under
 // the one publisher those rows cannot arrive out of order, so nothing here
 // compensates for a race; the shape is the card's definition.
-function record(d: TranscriptUpdate, event: TraceRowFields): void {
+function record(d: TranscriptUpdate, event: TranscriptEvent): void {
   const { ix } = d;
   switch (event.type) {
     case 'log':
@@ -122,7 +127,6 @@ function record(d: TranscriptUpdate, event: TraceRowFields): void {
 
     case 'tool.start': {
       if (ix.closed) return;
-      ix.pendingModelResponseId = undefined;
       // event.logId is the canonical id: SDK consumers correlate
       // tool.start/end by it, and the row shares it.
       const log = {
@@ -131,13 +135,10 @@ function record(d: TranscriptUpdate, event: TraceRowFields): void {
         ...(event.card ? { card: event.card } : {}),
         status: TOOL_CALL_STATUS.IN_PROGRESS,
       } satisfies ToolUseLog;
-      const call = {
-        ...(event.section !== undefined ? { section: event.section } : {}),
-        ...(event.attempt !== undefined ? { attempt: event.attempt } : {}),
-      };
-      // A card starting under a stage (a new call, or a resumed call's
-      // retry under the same card) opens it, or reopens it after the run's
-      // end closed it.
+      const call =
+        event.section !== undefined ? { section: event.section } : {};
+      // A card starting under a stage opens it, or reopens it after the
+      // run's end closed it.
       if (event.stageId !== undefined) openCardStage(d, event.stageId);
       const slot = ix.slots.get(event.logId);
       if (slot) {
@@ -200,75 +201,50 @@ function record(d: TranscriptUpdate, event: TraceRowFields): void {
     case 'usage':
       return;
 
-    case 'stream.start': {
-      if (ix.closed) return;
-      if (event.kind === MESSAGE_TYPES.MODEL_RESPONSE) {
-        ix.pendingModelResponseId = event.id;
-      }
-      write(d, {
-        kind: 'text',
-        base: open(d, event.id, false),
-        rowKind: STREAMING_TEXT_ROW_KIND[event.kind],
-        text: '',
-        running: true,
-      });
-      return;
-    }
-
-    case 'stream.end': {
-      const slot = ix.slots.get(event.id);
-      if (ix.closed || slot?.kind !== 'text' || !slot.running) return;
-      closeText(d, slot, event.finalText);
-      return;
-    }
-
-    case 'response.finalized': {
-      if (ix.closed || !event.text) return;
-      // Upsert by id, not by text: if this turn's own MODEL_RESPONSE stream
-      // already wrote a row, replace its text with the final one and close
-      // the stream, so no later stream.end or run boundary can replace that
-      // text; otherwise the response never streamed (e.g. a non-streaming
-      // provider call), so append it.
-      const correlatorId = ix.pendingModelResponseId;
-      ix.pendingModelResponseId = undefined;
-      if (correlatorId) {
-        const slot = ix.slots.get(correlatorId);
+    case 'response':
+      // Each part fills the row its stream opened live, now printable on
+      // the response's text and at its time, or opens one when nothing
+      // streamed; a part the response lacks closes its stream's row on the
+      // text it streamed.
+      for (const [kind, text] of responseParts(event)) {
+        const id = responseStreamId(event.responseId, kind);
+        const cut =
+          kind === MESSAGE_TYPES.MODEL_RESPONSE ? event.cut : undefined;
+        const slot = ix.slots.get(id);
         if (slot?.kind === 'text') {
-          if (event.cut !== undefined) slot.cut = event.cut;
-          closeText(d, slot, event.text);
-        }
-        return;
+          slot.base = { ...slot.base, timestamp: d.at };
+          if (cut !== undefined) slot.cut = cut;
+          closeText(d, slot, text);
+        } else if (text !== undefined)
+          write(d, {
+            kind: 'text',
+            base: open(d, id, true),
+            rowKind: STREAMING_TEXT_ROW_KIND[kind],
+            text,
+            ...(cut === undefined ? {} : { cut }),
+          });
       }
-      write(d, {
-        kind: 'text',
-        base: open(d, d.stampId, true),
-        rowKind: 'assistant',
-        text: event.text,
-        running: false,
-        ...(event.cut === undefined ? {} : { cut: event.cut }),
-      });
       return;
-    }
     default:
       event satisfies never;
   }
 }
 
-/** Close a text row, now printable, with its final text when one is given. */
+/** Close a text row, now printable, on `text`, or with none on the text it
+ *  streamed live, which nothing stores. */
 function closeText(
   d: TranscriptUpdate,
   slot: Extract<RowState, { kind: 'text' }>,
-  finalText: string | undefined,
+  text: string | undefined,
 ): void {
   slot.base = markFinal(d.ix, slot.base);
-  if (finalText !== undefined) slot.text = finalText;
-  slot.running = false;
+  slot.text = text ?? d.ix.live.get(slot.base.id) ?? slot.text;
   write(d, slot);
 }
 
 /** Where a lifecycle row leaves its run ({@link standingAfter}) moves the
- *  transcript boundary: a waiting or ended run closes every open stream,
- *  fails every open card as cut by the run's end (`ToolRow.cutByRunEnd`)
+ *  transcript boundary: a waiting or ended run closes every open stream on
+ *  the text it streamed (no response filled it), fails every open card as cut by the run's end (`ToolRow.cutByRunEnd`)
  *  and finishes every open compaction as interrupted; an ended one also
  *  closes every open stage on its outcome, as the drain that ends a
  *  run no driver holds does. */
@@ -282,7 +258,6 @@ function applyStandingToTranscript(
     return;
   }
   ix.closed = true;
-  ix.pendingModelResponseId = undefined;
   // Normally every row has already finished. On interruption, close the
   // rest in first-appearance order, even when a retry reopened an old id.
   for (const slot of ix.slots.values()) {
@@ -331,21 +306,14 @@ export function applyTranscriptEvent(
   };
   if (event.type === 'run.position' && event.payload.at === 'waiting')
     d.ix.lastWait = event.seq;
-  // A turn starts fresh, and so does an activation (a resume may pick up a
-  // turn mid-way): whatever MODEL_RESPONSE stream came before is no longer
-  // this turn's for `response.finalized` to close.
-  if (
-    event.type === 'run.activate' ||
-    (event.type === 'run.position' && event.payload.at === 'turn.begin')
-  )
-    d.ix.pendingModelResponseId = undefined;
   const standing = standingAfter(event);
   if (standing !== null) applyStandingToTranscript(d, standing);
   else if (isTranscriptEvent(event)) {
     record(d, event);
-    // A transcript event writes at most one slot; its position is the row's
-    // first appearance (a tool's first-seen one), so a tool that started
-    // before a compaction and ended after it never interrupts it.
+    // A transcript event's position is the first slot it writes (a
+    // response writes two): the row's first appearance (a tool's first-seen
+    // one), so a tool that started before a compaction and ended after it
+    // never interrupts it.
     const position = d.written[0]?.base.seqNo;
     if (position !== undefined) {
       const changed = applyCompactionActivityEvent(
@@ -366,19 +334,17 @@ export function applyTranscriptEvent(
 
 /**
  * One aggregate's transcript, built cold from its committed rows by the same
- * reducer the session view runs: where no view holds the run (export, a
- * waiting run's closure, host exit). Empty when the run has no rows.
- * `finalRows` stays 0: only the session view advances that prefix, so a
- * cold read uses `rows` and `openWork`, never `finalRows`.
+ * reducer the session view runs: where no view holds the run (export, the
+ * conversation reads). Empty when the run has no rows. `finalRows` stays 0:
+ * only the session view advances that prefix, so a cold read uses `rows`,
+ * never `finalRows`.
  */
 export function buildRunTranscript(
   events: readonly SessionRow[],
-  debug: boolean,
 ): TranscriptView {
   const work: TranscriptWork = {
     ix: emptyTranscriptIndexes(),
     owned: new WeakSet(),
-    debug,
     interrupted: false,
   };
   let transcript = emptyTranscript();

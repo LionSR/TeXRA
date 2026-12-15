@@ -54,7 +54,10 @@ describe('session view update', () => {
   const scenario = buildScenario();
 
   it('reads a pending approval as waiting only with a held owner', () => {
-    const withOwner = viewOf([...scenario.pending, alive]);
+    const withOwner = viewOf([
+      ...scenario.pending,
+      local(ALL_RUNS, scenario.requests),
+    ]);
     expect(runView(withOwner, CHILD).holder).toBe('here');
     expect(runView(withOwner, CHILD).approval).toBe('own');
     expect(runView(withOwner, ROOT).approval).toBe('descendant');
@@ -70,9 +73,9 @@ describe('session view update', () => {
     ).toStrictEqual({ agent: 2, process: 1, script: 0 });
 
     // The same log with nobody holding the owner: every in-flight run is
-    // interrupted, never waiting. The phase stays running and the request
-    // stays listed, so a resume can re-ask, and the interrupted path is
-    // forced open too.
+    // interrupted, never waiting. The phase stays running, nothing waits
+    // on a person (no process lists a request), and the interrupted path
+    // is forced open too.
     const interrupted = viewOf([...scenario.pending, nobody]);
     const child = runView(interrupted, CHILD);
     expect(isInterrupted(child)).toBe(true);
@@ -80,7 +83,7 @@ describe('session view update', () => {
     expect(child.position).toBe('running');
     expect(isInterrupted(runView(interrupted, ROOT))).toBe(true);
     expect(needsUser(runView(interrupted, ROOT), interrupted.runs)).toBe(true);
-    expect(interrupted.requests).toHaveLength(1);
+    expect(interrupted.requests).toHaveLength(0);
     // A run with only its run.start (its process died before the first
     // activation) is non-terminal and ownerless: interrupted, and resumable.
     expect(runView(interrupted, PROCESS).position).toBe('ready');
@@ -276,7 +279,7 @@ const TURN_ROWS: readonly RunHistoryRow[] = [
   {
     type: 'run.position',
     payload: {
-      at: 'turn.end',
+      at: 'waiting',
       turn: 1,
     },
   },
@@ -318,7 +321,7 @@ describe('applyRunRows', () => {
                   },
                 ],
               },
-              calls: [{ ...toolTurn.calls[0], callId: '__proto__' }],
+              calls: [toolTurn.calls[0]],
               usage: null,
             }),
             {
@@ -334,7 +337,6 @@ describe('applyRunRows', () => {
         ]);
         expect(state?.pendingResponse?.records['__proto__']?.status).toEqual({
           kind: 'started',
-          attempt: 1,
         });
       },
     ],
@@ -355,23 +357,9 @@ describe('applyRunRows', () => {
 
   it.each([
     [
-      // A call's attempt never goes back: attempt 2's body started, so
-      // attempt 1 settling now would retire attempt 2's uncertainty silently.
-      'out-of-order',
-      () =>
-        through(
-          4,
-          {
-            ...toolTurn.intent,
-            payload: { ...toolTurn.intent.payload, attempt: 2 },
-          },
-          toolTurn.result('call-a'),
-        ),
-    ],
-    [
       // A call settles once.
       'orphan-settlement',
-      () => through(5, toolTurn.result('call-a', { attempt: 2 })),
+      () => through(5, toolTurn.result('call-a')),
     ],
   ])('refuses loudly: %s', (reason, run) => {
     expect(reasonOf(run())).toBe(reason);
@@ -393,7 +381,6 @@ describe('applyRunRows', () => {
             callId: 'call-a/0',
             toolName: 'submit_output',
             input: {},
-            replay: 'unsafe',
             logId: 'log-s0',
             stageId: 'stage-s',
             section: null,
@@ -444,13 +431,9 @@ describe('applyRunRows', () => {
         calls,
         usage: null,
       });
-    // A dispatch fact stands for one local call: its order, its id, and the
-    // tool the provider asked for. Recovery dispatches what the fact names.
+    // A dispatch fact stands for one local call, in order: its id and tool
+    // are the call's own, so a response stamps one fact per call.
     expect(rowAccepted(response(toolTurn.calls))).toBe(true);
-    expect(
-      rowAccepted(
-        response([{ ...toolTurn.calls[0], toolName: 'rm' }, toolTurn.calls[1]]),
-      ),
-    ).toBe(false);
+    expect(rowAccepted(response([toolTurn.calls[0]]))).toBe(false);
   });
 });

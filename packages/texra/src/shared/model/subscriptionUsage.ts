@@ -1,12 +1,14 @@
 import { Schema } from 'effect';
+import { PlanRouteSchema } from '@texra-ai/llm';
 import {
-  DeclinableUsageRouteSchema,
   NonNegativeIntSchema,
   PlanQuotaFailureSchema,
 } from '@texra-ai/worldline/schemas';
 
 const SubscriptionUsageWindowSchema = Schema.Struct({
   name: Schema.NonEmptyString,
+  /** The model the window limits; absent for a window of the whole plan. */
+  model: Schema.optional(Schema.NonEmptyString),
   percentUsed: Schema.Number.check(
     Schema.isBetween({ minimum: 0, maximum: 100 }),
   ),
@@ -26,7 +28,7 @@ const PlanUsageUnknownSchema = Schema.Literals([
 export type PlanUsageUnknown = typeof PlanUsageUnknownSchema.Type;
 
 const KnownPlanUsageSchema = Schema.Struct({
-  plan: DeclinableUsageRouteSchema,
+  plan: PlanRouteSchema,
   /** The plan's tier as its provider names it, when it says: plans of one
    *  route differ in their windows and limits, so the name is the
    *  provider's and no window is assumed. */
@@ -50,7 +52,7 @@ export type KnownPlanUsage = typeof KnownPlanUsageSchema.Type;
 export const PlanUsageSchema = Schema.Union([
   KnownPlanUsageSchema,
   Schema.Struct({
-    plan: DeclinableUsageRouteSchema,
+    plan: PlanRouteSchema,
     unknown: PlanUsageUnknownSchema,
   }),
 ]);
