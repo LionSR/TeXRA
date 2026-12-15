@@ -182,7 +182,7 @@ interface AgentCliProvider<I, S, R> {
   /** What one of its threads is called ("Codex thread"). */
   readonly threadLabel: string;
   /** The input field a later call continues a thread with. */
-  readonly idField: string;
+  readonly idField: keyof I & string;
   /** The plugin's thread claims, served by the step that pinned it. */
   readonly store: Context.Key<S, ClaimThread>;
   /** The thread the call continues, if any. */
@@ -303,8 +303,14 @@ export function agentCliTool<I extends { readonly prompt: string }, S, R>(
   ) => Effect.Effect<ToolResult, ToolError, R | S | PluginToolServices>;
   /** The same agent as a task's own (`Plugin.externalAgents`). */
   readonly agent: ExternalAgent<R | S>;
+  /** The command a call's approval shows: its prompt after the tool's name. */
+  readonly commandText: (input: I) => string;
 } {
-  return { execute: agentCliExecute(provider), agent: agentCliAgent(provider) };
+  return {
+    execute: agentCliExecute(provider),
+    agent: agentCliAgent(provider),
+    commandText: (input) => `[${provider.name}] ${input.prompt}`,
+  };
 }
 
 function agentCliExecute<I extends { readonly prompt: string }, S, R>(

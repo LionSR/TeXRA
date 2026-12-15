@@ -552,8 +552,7 @@ export const AntigravityTool = defineTool({
       Boolean(input.session_id),
     ),
   command: {
-    text: (input: AntigravityInput) =>
-      `[${ANTIGRAVITY_AGENT_NAME}] ${input.prompt}`,
+    text: antigravity.commandText,
     cwd: 'unknown',
   },
   execute: antigravity.execute,

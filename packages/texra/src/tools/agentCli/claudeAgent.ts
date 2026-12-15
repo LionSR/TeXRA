@@ -665,7 +665,7 @@ export const ClaudeAgentTool = defineTool({
     'Set fork_session with session_id to branch from that session while leaving the original unchanged. It runs in the working directory of the calling agent and takes no directory argument, so parallel claude_code agents share that directory.',
   schema: ClaudeAgentInputSchema,
   command: {
-    text: (input: ClaudeAgentInput) => `[${CLAUDE_AGENT_NAME}] ${input.prompt}`,
+    text: claudeCode.commandText,
   },
   execute: claudeCode.execute,
 });

@@ -584,7 +584,7 @@ export const CodexTool = defineTool({
   card: (input) =>
     agentCliCallCard(CODEX_AGENT_NAME, input.prompt, Boolean(input.thread_id)),
   command: {
-    text: (input: CodexInput) => `[${CODEX_AGENT_NAME}] ${input.prompt}`,
+    text: codex.commandText,
     // A resumed thread keeps its stored workspace: name none, not the wrong one.
     cwd: 'unknown',
   },
