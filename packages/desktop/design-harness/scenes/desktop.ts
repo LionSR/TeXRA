@@ -18,6 +18,7 @@ import {
 import type { WorkbenchTab } from '@desktop/shared/desktopShellState.js';
 import type { Shell } from '@desktop/renderer/shell';
 import {
+  runViewOf,
   attentionOf,
   MESSAGE_TYPES,
   type RunId,
@@ -312,7 +313,7 @@ function sceneDesktopProjects(): TemplateResult {
     project(CT, runningOnlyView()),
     project(TN, fanOutView()),
   ];
-  const run = lp.view.runs.get(CHILD);
+  const run = runViewOf(lp.view, CHILD);
   const pdf = {
     id: 'workbench:pdf:file:///paper/main.pdf',
     kind: 'pdf',
@@ -349,7 +350,7 @@ function sceneDesktopProjects(): TemplateResult {
 function sceneDesktopOneProject(): TemplateResult {
   const lp = project(LP, withConversation(), CHILD);
   const projects = [lp];
-  const run = lp.view.runs.get(CHILD);
+  const run = runViewOf(lp.view, CHILD);
   return desktopFrame(
     '288px minmax(0,1fr)',
     rail(projects, shellOf('LP', ['LP'])),
@@ -386,7 +387,7 @@ function sceneDesktopNarrow(): TemplateResult {
     project(CT, runningOnlyView()),
     project(TN, fanOutView()),
   ];
-  const run = lp.view.runs.get(CHILD);
+  const run = runViewOf(lp.view, CHILD);
   return html`<div
     class="h-desktop"
     id="frame"

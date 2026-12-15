@@ -13,7 +13,7 @@ import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import type { Surface } from '@texra/shared/session/surface';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { runNoticeText, runStatus } from '@ui/copy/runStatus';
-import { runNoun } from '@texra-ai/worldline/schemas';
+import { runViewOf, runNoun } from '@texra-ai/worldline/schemas';
 import { TASK_ACTIONS } from '@ui/copy/nestedRuns';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
@@ -155,7 +155,7 @@ export abstract class BaseRunContent extends LitElement {
     if (source === null) return nothing;
     return html`<p class="forked-from-line">
       ${waIcon(ACTION_ICON.fork)}
-      ${TASK_ACTIONS.forkedFromRun(this.view.runs.get(source.id))} (step
+      ${TASK_ACTIONS.forkedFromRun(runViewOf(this.view, source.id))} (step
       ${source.at}).
     </p>`;
   }

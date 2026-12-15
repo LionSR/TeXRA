@@ -16,6 +16,7 @@ import {
 import stringWidth from 'string-width';
 
 import {
+  runViewOf,
   DETAIL_SEPARATOR,
   type SessionView,
   type RunView,
@@ -158,7 +159,7 @@ class RunProgressRenderer {
   }
 
   private root(): RunView | undefined {
-    return this.runId ? this.view?.runs.get(this.runId) : undefined;
+    return runViewOf(this.view, this.runId);
   }
 
   private get rootRunTerminal(): boolean {
@@ -172,7 +173,7 @@ class RunProgressRenderer {
     if (!root) return;
     const wasTerminal =
       (previous && this.runId
-        ? previous.runs.get(this.runId)?.outcome
+        ? runViewOf(previous, this.runId)?.outcome
         : null) != null;
     const standingChanged =
       (root.position !== 'ready' || root.outcome !== null) &&

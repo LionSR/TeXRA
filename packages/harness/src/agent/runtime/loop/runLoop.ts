@@ -67,8 +67,6 @@ import {
 } from '@shared/session/runHistory';
 import { isResuming, type RunState } from '@shared/session/runState';
 import { skillActivationText } from '@skills/runtimeSkills';
-import { sentDefinitions } from '@tools/catalogEntries';
-import { sha256 } from '@utils/core/idHash';
 import { formatResultCount } from '@utils/text/stringUtils';
 
 import { AgentRun } from '../run/AgentRun';
@@ -281,7 +279,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
     const promptRow = (content: InputPart[], system?: string) =>
       appendRow(runId, [{ role: 'user', content }], {
         input: {
-          ...(system !== undefined && { system: sha256(system) }),
+          ...(system !== undefined && { system }),
           ...(activated.length > 0 && { activated: [...activated] }),
         },
       });
@@ -356,7 +354,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
               });
               content.push(...(yield* step.tools.hooks.opening(request)));
               return {
-                lead: [promptRow(content, step.base), ...step.rows],
+                lead: [promptRow(content, step.baseDigest), ...step.rows],
                 handed: [],
               };
             }),
@@ -469,7 +467,6 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       // The step this request opens, its offered set recorded when changed.
       let step = yield* stepFor(run, state, false);
       if (step.rows.length > 0) state = yield* cell.append(step.rows);
-      let tools = sentDefinitions(step.tools);
       // One round: the replacements the agent asked for, then the
       // compaction the history may need or a `/compact` asks for, the
       // invocation. An accepted operation's history is fixed.
@@ -480,7 +477,6 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         if (state.offeredContext === null) {
           step = yield* stepFor(run, state, false);
           state = yield* cell.append(step.rows);
-          tools = sentDefinitions(step.tools);
         }
       }
       // Append time after tool results and after any compaction. The prefix
@@ -504,7 +500,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
           ? { name: STRUCTURED_OUTPUT_TOOL_NAME }
           : undefined;
       const outcome = yield* invoker.invoke(cell, {
-        tools,
+        tools: step.tools.sent,
         toolChoice,
         system: step.system,
       });

@@ -9,6 +9,7 @@ import {
   Cause,
   Duration,
   Effect,
+  Equal,
   Exit,
   Result,
   Scope,
@@ -19,6 +20,7 @@ import { render, type Instance as InkInstance } from 'ink';
 
 import { appSignalStream } from '@texra-ai/worldline/host';
 import {
+  runViewOf,
   APPROVAL_POLICY_SETTING,
   type RuntimeCommand,
   type RunId,
@@ -81,12 +83,7 @@ import {
   sessionMeta as sessionMetaSignal,
   setTransientNotice,
 } from './state/cliState';
-import {
-  bindSessionView,
-  currentView,
-  sessionView,
-  runViewOf,
-} from './state/sessionView';
+import { bindSessionView, currentView, sessionView } from './state/sessionView';
 import { discoverTerminalCapabilities } from './state/terminalCapabilities';
 import {
   appendLocalNotice,
@@ -353,12 +350,11 @@ export async function runChat(
   // The terminal renders the bound view. Keep its painted runs in that
   // view for the chat's scope, replacing the set in place on focus changes.
   const transcripts = chat.sync(runSession.view.subscribe([]));
-  let subscribedRuns = '';
+  let subscribedRuns: readonly RunId[] = [];
   const syncTranscriptSubscriptions = (): void => {
     const ids = paintedRunIds.get();
-    const key = ids.join('\0');
-    if (key === subscribedRuns) return;
-    subscribedRuns = key;
+    if (Equal.equals(ids, subscribedRuns)) return;
+    subscribedRuns = ids;
     chat.fork(transcripts.set(ids.map((id) => ({ id, fromSeq: 0 }))));
   };
   onChatClose(

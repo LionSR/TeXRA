@@ -1,3 +1,4 @@
+import { runViewOf } from '@shared/session/sessionView';
 import { layer } from '@effect/vitest';
 import { Effect, Context, Schema } from 'effect';
 import { expect } from 'vitest';
@@ -49,9 +50,10 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               { concurrency: 'unbounded' },
             );
             expect(
-              (yield* Context.get(session, SessionViewAccess).read([
+              runViewOf(
+                yield* Context.get(session, SessionViewAccess).read([id]),
                 id,
-              ])).runs.get(id),
+              ),
             ).toMatchObject({
               description: 'A described session',
               outcome: 'completed',

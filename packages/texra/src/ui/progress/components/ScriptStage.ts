@@ -12,7 +12,7 @@
  */
 
 // Third-party imports
-import { joinFacts } from '@texra-ai/worldline/schemas';
+import { runViewOf, joinFacts } from '@texra-ai/worldline/schemas';
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
@@ -223,7 +223,7 @@ class ScriptStage extends LitElement {
   private renderCall(call: ScriptCallView): TemplateResult {
     if (call.childRunId === undefined)
       return html`<div role="listitem"><slot name=${call.id}></slot></div>`;
-    const child = this.view.runs.get(call.childRunId);
+    const child = runViewOf(this.view, call.childRunId);
     // A row opens the run that is asking, else its child: for an agent,
     // its conversation, where the composer talks to it.
     const target = call.askingRunId ?? child?.id;

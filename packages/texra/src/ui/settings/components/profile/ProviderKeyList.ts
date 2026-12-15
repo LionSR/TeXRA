@@ -1,7 +1,7 @@
 /** Provider API key statuses with set/remove/get-URL actions and per-provider settings. */
 
 import { html, nothing, type TemplateResult } from 'lit';
-import { customElement, state } from 'lit/decorators.js';
+import { customElement, property, state } from 'lit/decorators.js';
 // Local imports - shared styles
 import { providerEndpointSetting } from '@texra-ai/worldline/schemas';
 import WaInput from '@awesome.me/webawesome/dist/components/input/input.js';
@@ -52,6 +52,8 @@ export class ProviderKeyList extends TexraSignalElement {
     providerKeyListStyles,
   ];
 
+  @property() section: 'keys' | 'subscriptions' = 'keys';
+
   @state() private expandedProvider: string | null = null;
 
   private toggleExpanded(provider: string): void {
@@ -61,6 +63,17 @@ export class ProviderKeyList extends TexraSignalElement {
 
   private renderActions(entry: ProviderKeyStatus): TemplateResult {
     const { displayName, provider, keyUrl } = entry;
+    const setKey = {
+      id: `provider-key-set-${provider}`,
+      icon: ACTION_ICON.apiKey,
+      label: PROVIDER_KEY_COPY.set(displayName),
+      tooltip: INSTRUCTION_ACTION_BUTTON_LABELS[INSTRUCTION_ACTION.SET_API_KEY],
+      onClick: () =>
+        postToHost({
+          command: SETTINGS_VIEW_COMMANDS.SET_PROVIDER_KEY,
+          provider,
+        }),
+    } as const;
     const removeButton =
       entry.status === 'secret'
         ? renderIconActionButton({
@@ -78,18 +91,15 @@ export class ProviderKeyList extends TexraSignalElement {
 
     return html`
       <div class="provider-actions action-button-group">
-        ${renderIconActionButton({
-          id: `provider-key-set-${provider}`,
-          icon: ACTION_ICON.apiKey,
-          label: PROVIDER_KEY_COPY.set(displayName),
-          tooltip:
-            INSTRUCTION_ACTION_BUTTON_LABELS[INSTRUCTION_ACTION.SET_API_KEY],
-          onClick: () =>
-            postToHost({
-              command: SETTINGS_VIEW_COMMANDS.SET_PROVIDER_KEY,
-              provider,
-            }),
-        })}
+        ${
+          this.section === 'subscriptions'
+            ? renderLabeledActionButton({
+                ...setKey,
+                text: entry.status === 'none' ? 'Add key' : 'Set key',
+                kind: 'secondary',
+              })
+            : renderIconActionButton(setKey)
+        }
         ${renderIconActionButton({
           id: `provider-key-get-${provider}`,
           icon: ACTION_ICON.openExternal,
@@ -134,21 +144,9 @@ export class ProviderKeyList extends TexraSignalElement {
     return html`
       <div class="settings-disclosure-content">
         ${endpointInput}
-        ${entry.providerSettings.map((s) => this.renderProviderSetting(s))}
-        ${this.renderPlanUsage(entry.provider)}
+        ${entry.providerSettings.map((setting) => this.renderProviderSetting(setting))}
       </div>
     `;
-  }
-
-  /** The plan's usage meter, on the provider row whose key the plan uses. */
-  private renderPlanUsage(provider: string): TemplateResult | typeof nothing {
-    const plan = CODING_PLAN_BY_API_PROVIDER.get(provider);
-    if (!plan) return nothing;
-    return html`<subscription-usage-row
-      .snapshot=${hostState
-        .get()
-        .subscriptionUsage?.find((usage) => usage.plan === plan.usageRoute)}
-    ></subscription-usage-row>`;
   }
 
   private renderProviderSetting(setting: ProviderSetting): TemplateResult {
@@ -177,21 +175,32 @@ export class ProviderKeyList extends TexraSignalElement {
     });
   }
 
-  private renderRow(entry: ProviderKeyStatus): TemplateResult {
-    const isExpanded = this.expandedProvider === entry.provider;
+  private renderRow(entry: ProviderKeyStatus): TemplateResult | typeof nothing {
+    const plan = CODING_PLAN_BY_API_PROVIDER.get(entry.provider);
+    if ((plan !== undefined) !== (this.section === 'subscriptions'))
+      return nothing;
+    const isExpanded =
+      plan !== undefined || this.expandedProvider === entry.provider;
     const planCredits = planCreditsHint(entry.provider);
 
     return html`
-      <section class="settings-disclosure" role="listitem">
+      <section
+        class=${plan ? 'coding-plan' : 'settings-disclosure'}
+        role="listitem"
+      >
         <div class="settings-disclosure-summary">
-          ${renderDisclosureToggle({
-            expanded: isExpanded,
-            onToggle: () => this.toggleExpanded(entry.provider),
-            label: `${entry.displayName} settings`,
-            content: html`<span class="provider-name"
-              ><bdi dir="auto">${entry.displayName}</bdi></span
-            >`,
-          })}
+          ${
+            plan
+              ? html`<span class="provider-name">${plan.displayName}</span>`
+              : renderDisclosureToggle({
+                  expanded: isExpanded,
+                  onToggle: () => this.toggleExpanded(entry.provider),
+                  label: `${entry.displayName} settings`,
+                  content: html`<span class="provider-name"
+                    ><bdi dir="auto">${entry.displayName}</bdi></span
+                  >`,
+                })
+          }
           <span class="settings-disclosure-status">
             ${renderKeyStatusIcon(entry.status)}
           </span>
@@ -205,21 +214,28 @@ export class ProviderKeyList extends TexraSignalElement {
             : nothing
         }
         ${isExpanded ? this.renderDetails(entry) : nothing}
+        ${
+          plan
+            ? html`<subscription-usage-row
+                .snapshot=${hostState.get().subscriptionUsage?.find((usage) => usage.plan === plan.usageRoute)}
+              ></subscription-usage-row>`
+            : nothing
+        }
       </section>
     `;
   }
 
   override render(): TemplateResult {
-    const description =
-      "Add a key from each provider's developer console. For ChatGPT or Grok plans, sign in under Subscriptions.";
-    // Absent until the profile page arrives.
+    const plans = this.section === 'subscriptions';
+    const title = plans ? 'Coding plans' : 'API keys';
     const statuses = hostState.get().profile;
-
     return html`
       <div class="provider-keys-section">
         ${renderSettingsSectionHeading({
-          title: 'API keys',
-          description,
+          title,
+          description: plans
+            ? 'Use a Kimi Code key for Kimi. GLM uses the same key for the Coding Plan and pay-as-you-go requests.'
+            : 'Add a key from the provider’s developer console. Manage Kimi Code and GLM keys under Subscriptions.',
           icon: ACTION_ICON.apiKey,
         })}
         ${
@@ -228,7 +244,7 @@ export class ProviderKeyList extends TexraSignalElement {
             : html`<div
                 class="settings-disclosure-list"
                 role="list"
-                aria-label="Provider API keys"
+                aria-label=${title}
               >
                 ${statuses.map((entry) => this.renderRow(entry))}
               </div>`

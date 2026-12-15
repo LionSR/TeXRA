@@ -12,7 +12,7 @@
  * its answer is its card's typed result (`childAnswer`); its duration and
  * cost are its child's rows.
  */
-import { Array as Arr, Predicate } from 'effect';
+import { type HashMap, Array as Arr, Predicate } from 'effect';
 import {
   AGENT_TOOL_NAME,
   PROGRAM_TOOL_NAME,
@@ -310,7 +310,7 @@ function scriptCards(rows: TranscriptView['rows']) {
  */
 export function dispatchedChildren<Run extends RunView>(
   run: Run,
-  view: { readonly runs: ReadonlyMap<RunId, Run> },
+  view: { readonly runs: HashMap.HashMap<RunId, Run> },
 ): Run[] {
   if (run.childIds.length === 0) return [];
   const cards = scriptCards(run.transcript.rows);

@@ -17,13 +17,10 @@ import type {
   ModelSelectionGroup,
   ModelSelectionItem,
 } from '@texra/shared/settingsView/settingsViewMessages';
-import {
-  isExpensiveModel,
-  isFastFirstResponseModel,
-  modelOptionsFrom,
-} from '@texra/model/modelOptions';
+import { isExpensiveModel, modelOptionsFrom } from '@texra/model/modelOptions';
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
 
+import { modelReleaseDate } from '@texra/model/modelReleaseDate';
 import { SettingsRequestFailed } from './settingsHostBindings';
 
 /**
@@ -89,9 +86,8 @@ export const buildModelSelectionPage = Effect.fn('buildModelSelectionPage')(
       readonly provider: string;
       readonly deprecated: boolean;
       readonly item: ModelSelectionItem;
+      readonly released: string;
     }[] = [];
-    /** The current fast-first-response models (price-based), by name. */
-    const leading = new Set<string>();
     for (const [index, decided] of options.entries()) {
       const option = rows[index];
       const row = catalog[index];
@@ -113,17 +109,17 @@ export const buildModelSelectionPage = Effect.fn('buildModelSelectionPage')(
         usageRoute: option.usageRoute,
       };
 
-      if (!deprecated && isFastFirstResponseModel(config.inputPrice))
-        leading.add(name);
-      unsorted.push({ provider: row.provider, deprecated, item });
+      unsorted.push({
+        provider: row.provider,
+        deprecated,
+        item,
+        released: modelReleaseDate(config),
+      });
     }
 
-    // Name order, except that a current fast-first-response model leads its
-    // provider's list; the Models tab groups by provider in this order.
-    const placed = unsorted.toSorted(
-      ({ item: a }, { item: b }) =>
-        Number(leading.has(b.name)) - Number(leading.has(a.name)) ||
-        a.name.localeCompare(b.name),
+    // Preserve catalog order for simultaneous releases. Undated models follow.
+    const placed = unsorted.toSorted((a, b) =>
+      b.released.localeCompare(a.released),
     );
     const helperModel = yield* getHelperModelName(stores);
     // TeXRA's catalog names a default, so none is a broken catalog, said

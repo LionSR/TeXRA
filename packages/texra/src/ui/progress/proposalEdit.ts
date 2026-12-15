@@ -4,6 +4,7 @@
  * answers (an approval carrying the form's changes).
  */
 import {
+  runViewOf,
   type RequestDecision,
   type RunId,
   type RunView,
@@ -41,7 +42,7 @@ export function editedProposal(
     runId: editing.runId,
     requestId: editing.requestId,
     data: request.payload.data,
-    run: view.runs.get(editing.runId),
+    run: runViewOf(view, editing.runId),
   };
 }
 

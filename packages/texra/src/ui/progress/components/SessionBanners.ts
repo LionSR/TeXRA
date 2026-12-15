@@ -18,10 +18,7 @@ import {
   INSTRUCTION_ACTION,
   INSTRUCTION_ACTION_BUTTON_LABELS,
 } from '@ui/copy/instructionActions';
-import {
-  CREDENTIAL_LOST_NOTICE,
-  ONBOARDING_CHOICE_CHATGPT,
-} from '@ui/copy/onboarding';
+import { CREDENTIAL_LOST_NOTICE } from '@ui/copy/onboarding';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { bannerStyles } from '@ui/styles';
@@ -54,9 +51,7 @@ export class SessionBanners extends TexraElement {
 
   /** Shown only once a credential that worked stops working (the host raises
    *  it after a first task has finished). Until then the welcome page is
-   *  the one prompt, so the banner never repeats it on a first install. Its
-   *  first action is the page's first way to connect, so reconnecting
-   *  offers both ways, not only one. */
+   *  the one prompt, so the banner never repeats it on a first install. */
   private apiKeyBanner(): TemplateResult {
     return renderWarningBanner({
       id: 'apiKeyBanner',
@@ -65,11 +60,14 @@ export class SessionBanners extends TexraElement {
         <span>${CREDENTIAL_LOST_NOTICE}</span>
         <div class="actions">
           ${renderLabeledActionButton({
-            id: 'apiKeyBannerChatGptButton',
+            id: 'apiKeyBannerSubscriptions',
             icon: ACTION_ICON.signIn,
-            text: ONBOARDING_CHOICE_CHATGPT.label,
+            text: 'Subscriptions',
             onClick: () =>
-              this.send({ kind: 'onboarding', action: 'signInChatGpt' }),
+              this.send({
+                kind: 'openSettings',
+                target: 'models/subscriptions',
+              }),
           })}
           ${renderLabeledActionButton({
             id: 'apiKeyBannerButton',

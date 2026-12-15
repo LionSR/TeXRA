@@ -448,7 +448,7 @@ export const HELPER_MODEL_SETTING = {
 export const KIMI_CODE_PREFER_SETTING = {
   key: 'kimiCode.prefer',
   slot: 'globalState',
-  schema: booleanWithDefault(false),
+  schema: booleanWithDefault(true),
   title: 'Kimi Code subscription',
   description:
     'Route dual-backend Kimi models (K3) through Kimi Code when a Kimi Code API key is set.',

@@ -56,7 +56,6 @@ import {
 import { SessionRoots } from '@platform/rootedFs';
 import {
   FinishedToolResultSchema,
-  RUN_TOOLS_PLUGIN,
   ToolResultSchema,
   toJsonValue,
   type DispatchFacts,
@@ -126,8 +125,6 @@ interface Dispatch {
   /** The response was pending when the cell opened and has a model to
    *  report to: a call nothing of which ran is reported, not run. */
   readonly recovered: boolean;
-  /** Each offered tool's plugin, by tool name. */
-  readonly pluginOf: ReadonlyMap<string, string>;
   /** The session's services, picked where the loop dispatched the
    *  response: what its calls' requests and child doors run over. */
   readonly session: Context.Context<SessionServices>;
@@ -344,15 +341,13 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
   // and the body read of it.
   const registered = step.registry.get(fact.toolName);
   const issued: CallInput = registered
-    ? readCallInput(registered.definition, input)
+    ? readCallInput(registered.tool.definition, input)
     : { raw: input, decoded: Exit.succeed(input) };
   // A tool the step offers but did not send (a script's own function, or any
   // tool beside `script`) is reached from inside a script alone: a
   // response's call to it has no body.
-  const unsent =
-    script === null &&
-    step.offered.some((t) => t.name === fact.toolName && !t.sent);
-  const tool = unsent ? undefined : registered;
+  const unsent = script === null && registered?.offer.sent === false;
+  const tool = unsent ? undefined : registered?.tool;
   // What the tool prints once its body starts is transient text on its
   // card, capped, never a row, refused once the call returned.
   let accepting = false;
@@ -455,7 +450,7 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
         );
       if (failed.kind === 'refused') return yield* failed.rejection;
       if (failed.kind === 'defect') {
-        const plugin = dispatch.pluginOf.get(fact.toolName);
+        const plugin = registered?.offer.plugin;
         yield* logCrash(
           `${fact.toolName}${plugin === undefined ? '' : ` of plugin ${plugin}`}`,
           failed.defect,
@@ -471,7 +466,7 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
   // The result decoded once, at the tool boundary: one the schema refuses,
   // or a fact its tool may not state (a tool no loaded plugin offers states
   // none), becomes an error result the model can read.
-  const pluginId = dispatch.pluginOf.get(fact.toolName);
+  const pluginId = registered?.offer.plugin;
   const plugin =
     pluginId === undefined
       ? undefined
@@ -627,7 +622,7 @@ const scriptDoor = Effect.fn('toolUse.scriptDoor')(function* (
   ) {
     const callId = scriptCallId(script.callId, op.seq);
     const input = toJsonValue(op.input);
-    const tool = step.registry.get(op.name);
+    const tool = step.registry.get(op.name)?.tool;
     const fact = {
       scriptCallId: script.callId,
       seq: op.seq,
@@ -669,16 +664,15 @@ const scriptDoor = Effect.fn('toolUse.scriptDoor')(function* (
     return { result: finished.result, attachments: finished.attachments };
   });
   return {
-    catalog: step.definitions
-      .filter(({ name }) => name !== script.toolName)
-      .map((definition) => {
-        const global = step.registry.get(definition.name)?.scriptGlobal;
-        return {
-          definition,
-          plugin: dispatch.pluginOf.get(definition.name) ?? RUN_TOOLS_PLUGIN,
-          ...(global !== undefined && { positional: global.positional }),
-        };
-      }),
+    catalog: [...step.registry.values()]
+      .filter(({ offer }) => offer.name !== script.toolName)
+      .map(({ definition, offer, tool }) => ({
+        definition,
+        plugin: offer.plugin,
+        ...(tool.scriptGlobal !== undefined && {
+          positional: tool.scriptGlobal.positional,
+        }),
+      })),
     modules: step.modules,
     // On its own fiber of the door's map; an await the sandbox stops stops it.
     call: (op: ScriptOp, answer?: () => ToolResultPayload['result']) =>
@@ -830,7 +824,6 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
     recovered:
       cell.opened.pendingResponse?.responseId === responseId &&
       pending.assistant.origin !== null,
-    pluginOf: new Map(step.offered.map((t) => [t.name, t.plugin])),
     session: yield* sessionServices,
   };
   const inputOf = new Map(

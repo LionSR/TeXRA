@@ -7,6 +7,7 @@
  * view inputs it carries.
  */
 import {
+  runViewOf,
   RUN_RECORDS,
   type RunId,
   Rejected,
@@ -604,7 +605,7 @@ export function watchTask(
     Stream.concat(Stream.fail(stopped('the service closed the watch.'))),
     sessionViews,
     Stream.mapEffect((view) => {
-      const run = view.runs.get(runId);
+      const run = runViewOf(view, runId);
       return run === undefined
         ? Effect.fail(
             new ServiceUnavailable({

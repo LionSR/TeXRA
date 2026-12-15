@@ -43,7 +43,7 @@ its kind is its `type` column.
   skipped (`controllers/session/rowCodec.ts#skipReason`).
 - **Run**: One `run` aggregate. It exists while its `run.start` row exists and
   no `run.removed` has closed it
-  (`controllers/session/databaseLayer.ts#A run must begin with exactly one run.start`,
+  (`controllers/session/databaseLayer.ts#START_SEQUENCE`,
   `#closeDependents`).
 - **Turn**: One loop cycle, from `turn.begin` to the `waiting` it ends at; usually
   one input answered by the model, but a script's handed-down call or a failed
@@ -133,7 +133,7 @@ row carries an envelope that the store stamps and no caller supplies:
 
 The first row of a `run` aggregate MUST be its `run.start`, and seq 1 MUST NOT
 hold any other row
-(`controllers/session/databaseLayer.ts#A run must begin with exactly one run.start`).
+(`controllers/session/databaseLayer.ts#START_SEQUENCE`, `#NEXT_SEQ`).
 A child's `run.start` MUST name an open parent; the store stamps the parent's
 incarnation `uid` in the child's creation transaction
 (`controllers/session/databaseLayer.ts#Child creation requires an open parent`). A
@@ -235,7 +235,7 @@ commit made so far
 
 Each row kind carries its own version
 (`shared/schemas/rowVersions.ts#ROW_KINDS`). A row MUST be written at its kind's
-current version (`controllers/session/rowCodec.ts#prepareEventDraft`) and is
+current version (`controllers/session/rowCodec.ts#encodeDraft`) and is
 read at that version only. A plugin's fact kind versions its own `value` the
 same way (`tools/plugins.ts#FactKind`, `controllers/session/rowCodec.ts#decodeRow`).
 Nothing converts a stored row: a kind's version is bumped when an older
@@ -715,11 +715,13 @@ publisher.
 
 ### 7.1 Aggregates
 
-The first append to an aggregate creates it
-(`controllers/session/databaseLayer.ts#NEXT_SEQ`). A later append MUST be refused
-with `DatabaseAggregateClosed`, and nothing written, once the aggregate is
-closed (`controllers/session/databaseLayer.ts#NEXT_SEQ`, `#refuseWriter`). Which
-runs this process drives is the session's run registry's one fact, published
+The first row of an aggregate MUST be `run.start`. It creates
+the aggregate at sequence 1. Later appends increment the sequence only
+while the aggregate is open. An append to a closed aggregate MUST fail
+with `DatabaseAggregateClosed` and write nothing
+(`controllers/session/databaseLayer.ts#START_SEQUENCE`, `#NEXT_SEQ`,
+`#appendRows`). The session’s run registry records which
+runs this process drives. The session publishes these
 to the view as `runsHere` (`agent/runtime/runRegistry.ts#runsHere`,
 `shared/schemas/sessionViewInput.ts#SessionViewInputSchema`). A run is
 interrupted when it has no holder, has no end and is not waiting

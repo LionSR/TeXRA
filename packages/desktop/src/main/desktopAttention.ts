@@ -15,7 +15,7 @@ import {
   SubscriptionRef,
 } from 'effect';
 
-import { attentionOf } from '@texra-ai/worldline/schemas';
+import { runViewOf, attentionOf } from '@texra-ai/worldline/schemas';
 import { runAttentionLine, runStatus } from '@ui/copy/runStatus';
 
 import type {
@@ -147,7 +147,7 @@ export const followDesktopAttention = Effect.fnUntraced(function* (
           const notices: { readonly runId: RunId; readonly line: string }[] =
             [];
           for (const { runId } of arrived) {
-            const run = view.runs.get(runId);
+            const run = runViewOf(view, runId);
             if (run === undefined || notices.some((n) => n.runId === runId))
               continue;
             notices.push({

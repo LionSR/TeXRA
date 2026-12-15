@@ -23,6 +23,7 @@ import {
   Option,
   Schema,
   Stream,
+  Struct,
 } from 'effect';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
@@ -42,6 +43,7 @@ import {
   type ProviderRegion,
   replyPlanUsage,
   type ReplyPlanRoute,
+  type SubscriptionSessionStatus,
   SubscriptionAccounts,
   type ClientIdentity,
 } from '@texra-ai/llm/node';
@@ -119,17 +121,27 @@ export interface PlanQuotasShape {
   /** What is known of `route`'s quota now, asked of its endpoint with the
    *  key and settings `stores` hold when the cached answer has expired. A
    *  failure is the answer's `failed` state, logged here, never the
-   *  read's. A plan whose replies state its quota is asked nothing: its
-   *  quota is the last word of the replies billed to `account`, the plan's
-   *  active account when omitted. An endpoint plan's key has no accounts. */
+   *  read's. For a ChatGPT subscription use the active account's last
+   *  reply, then the local Codex CLI if it identifies the same account. */
   readonly read: (
     route: PlanRoute,
     stores: SettingsStores,
-    account?: string,
   ) => Effect.Effect<
     PlanQuota,
     never,
     HttpClient.HttpClient | Secrets | SubscriptionAccounts
+  >;
+  /** Known usage for each saved account, from one account list per
+   *  plan that reports usage in replies. */
+  readonly accounts: Effect.Effect<
+    readonly {
+      readonly plan: ReplyPlanRoute;
+      readonly account: string;
+      readonly at: number;
+      readonly windows: readonly PlanUsageWindow[];
+    }[],
+    never,
+    SubscriptionAccounts
   >;
   /** Drop `route`'s cached and in-flight answers (every plan's when
    *  omitted), so the next read asks: after its key or account changed, or
@@ -185,19 +197,47 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
             requireServicesAt: 'lookup',
           },
         );
-        const observedFor = (
+        const replies = Effect.fnUntraced(function* (
           plan: ReplyPlanRoute,
-          account: string | undefined,
-        ): PlanQuota => {
-          const seen =
-            account === undefined
-              ? undefined
-              : observed.get(observedKey(plan, account));
-          return seen === undefined
-            ? { state: 'unobserved' }
-            : { state: 'observed', ...seen };
-        };
-        const read: PlanQuotasShape['read'] = (route, stores, account) => {
+          select: (
+            status: SubscriptionSessionStatus,
+          ) => SubscriptionSessionStatus['accounts'],
+        ) {
+          const status = yield* readSubscriptionStatus(
+            yield* SubscriptionAccounts,
+            plan,
+          );
+          if (!status) return [];
+          const accounts = select(status);
+          const needsReading = accounts.some(
+            ({ signedIn, key }) =>
+              signedIn && !observed.has(observedKey(plan, key)),
+          );
+          const asked = needsReading
+            ? yield* Cache.get(codex, 'codex')
+            : undefined;
+          // Token sharing may omit the workspace id. An email then identifies
+          // an account only if it is unique across the full list, including
+          // inactive accounts. An explicit workspace id always takes priority.
+          const byEmail = asked?.email
+            ? status.accounts.filter(
+                ({ email }) => email?.trim().toLowerCase() === asked.email,
+              )
+            : [];
+          return accounts.flatMap(({ key, signedIn, accountId }) => {
+            const seen = observed.get(observedKey(plan, key));
+            if (seen) return [{ plan, account: key, ...seen }];
+            if (!asked || !signedIn) return [];
+            const matches =
+              accountId !== undefined
+                ? accountId === asked.accountId
+                : byEmail.length === 1 && byEmail[0].key === key;
+            return matches
+              ? [{ plan, account: key, at: asked.at, windows: asked.windows }]
+              : [];
+          });
+        });
+        const read: PlanQuotasShape['read'] = (route, stores) => {
           if (isEndpointPlan(route))
             return planRegion(route, stores).pipe(
               Effect.matchCauseEffect({
@@ -207,44 +247,21 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
               }),
             );
           if (!isReplyPlan(route)) return Effect.succeed({ state: 'unread' });
-          // A reply's word needs no read of the account list.
-          const told =
-            account === undefined ? undefined : observedFor(route, account);
-          if (told?.state === 'observed') return Effect.succeed(told);
-          return Effect.gen(function* () {
-            const status = yield* readSubscriptionStatus(
-              yield* SubscriptionAccounts,
-              route,
-            );
-            const key = account ?? status?.active?.key;
-            const known = observedFor(route, key);
-            if (known.state !== 'unobserved') return known;
-            // No reply yet: the Codex CLI's word, when it is this account's.
-            // It is not kept with the replies', so a refresh asks again.
-            const stored = status?.accounts.find((item) => item.key === key);
-            if (!stored?.signedIn) return known;
-            const asked = yield* Cache.get(codex, 'codex');
-            if (!asked) return known;
-            // Token sharing may omit the workspace id. An email then
-            // identifies a single saved account only if no other entry uses it.
-            const matches =
-              stored.accountId !== undefined
-                ? stored.accountId === asked.accountId
-                : !!asked.email &&
-                  stored.email?.trim().toLowerCase() === asked.email &&
-                  !status?.accounts.some(
-                    (other) =>
-                      other.key !== key &&
-                      other.email?.trim().toLowerCase() === asked.email,
-                  );
-            return matches
-              ? { state: 'observed', at: asked.at, windows: asked.windows }
-              : known;
-          });
+          return Effect.map(
+            replies(route, ({ active }) => (active ? [active] : [])),
+            ([usage]): PlanQuota =>
+              usage
+                ? { state: 'observed', at: usage.at, windows: usage.windows }
+                : { state: 'unobserved' },
+          );
         };
         const invalidateCodex = Cache.invalidateAll(codex);
         return PlanQuotas.of({
           read,
+          accounts: Effect.forEach(
+            Struct.keys(PLAN_QUOTA_SOURCES).filter(isReplyPlan),
+            (plan) => replies(plan, ({ accounts }) => accounts),
+          ).pipe(Effect.map((plans) => plans.flat())),
           invalidate: Effect.fn('PlanQuotas.invalidate')(function* (route) {
             if (route === undefined || isReplyPlan(route))
               yield* invalidateCodex;
@@ -303,7 +320,9 @@ const decodeCodexReply = Schema.decodeUnknownOption(
         result: Schema.optional(
           Schema.Struct({
             account: Schema.NullOr(
-              Schema.Struct({ email: Schema.optional(Schema.String) }),
+              Schema.Struct({
+                email: Schema.optional(Schema.NullOr(Schema.String)),
+              }),
             ),
           }),
         ),

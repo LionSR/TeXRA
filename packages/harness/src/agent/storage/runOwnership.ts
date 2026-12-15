@@ -3,6 +3,7 @@
 
 import { Effect, Result } from 'effect';
 
+import { runViewOf } from '@shared/session/sessionView';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import type { RunRows } from '@shared/session/runRowsShape';
@@ -61,7 +62,7 @@ const runEndOf = Effect.fn('runEndOf')(function* (
   const children =
     held.config && programOf(held.config) !== null
       ? yield* Effect.filterMapEffect(
-          (yield* (yield* SessionViewAccess).latest).runs.get(runId)
+          runViewOf(yield* (yield* SessionViewAccess).latest, runId)
             ?.childIds ?? [],
           Effect.fnUntraced(function* (child) {
             const facts = yield* log.facts(child);

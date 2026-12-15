@@ -21,7 +21,7 @@
 import { Effect, Layer, Option, Stream } from 'effect';
 import { Sessions, type LocalSession } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
-import type { RunId } from '@texra-ai/worldline/schemas';
+import { runViewOf, type RunId } from '@texra-ai/worldline/schemas';
 
 import { EXAMPLE_CLIENT, makeExampleWorkspace } from './_support.ts';
 
@@ -69,7 +69,7 @@ const waitsAtTurn = (session: LocalSession, runId: RunId, turn: number) =>
         session.view.changes,
       ),
       (view) => {
-        const run = view.runs.get(runId);
+        const run = runViewOf(view, runId);
         return run?.position === 'waiting' && (run.turn ?? 0) >= turn;
       },
     ),
@@ -98,7 +98,7 @@ await inSession((session) =>
       runId,
       model: QUEUED,
     });
-    const stored = session.view.current().runs.get(runId)?.model;
+    const stored = runViewOf(session.view.current(), runId)?.model;
     if (queued.kind !== 'done' || stored !== QUEUED)
       throw new Error(
         `run.model before the resume: ${JSON.stringify({ queued, stored })}`,
@@ -115,7 +115,7 @@ await inSession((session) =>
     const compacted = yield* session
       .request({ kind: 'run.compact', runId })
       .pipe(Effect.result, Effect.timeout('5 seconds'));
-    const live = session.view.current().runs.get(runId);
+    const live = runViewOf(session.view.current(), runId);
     if (session.held(runId) === undefined || live?.outcome != null)
       throw new Error(
         `the controls were answered by the run's end: ${JSON.stringify(live?.outcome)}`,
@@ -135,7 +135,7 @@ await inSession((session) =>
     const models = requests.map((request) => request.model);
     // The turn a `/compact` is: the summary stands in for the earlier turns.
     const compact = JSON.stringify(requests[2]);
-    const viewed = session.view.current().runs.get(runId)?.model;
+    const viewed = runViewOf(session.view.current(), runId)?.model;
     if (
       models.join() !==
         'claude-sonnet-5-5,claude-opus-5-5,claude-opus-5-5,claude-opus-5-5' ||

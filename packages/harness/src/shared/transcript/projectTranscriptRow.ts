@@ -215,13 +215,12 @@ function messageSender(
   if (from === undefined || from.kind === 'user') return undefined;
   if (from.kind === 'self') return { kind: 'self' };
   if (from.kind === 'notification') return from;
-  const run = runLabels?.get(from.runId);
-  const label = run?.label.trim();
+  const label = runLabels?.(from.runId)?.trim();
   return {
     kind: 'run',
     runId: from.runId,
     ...(label && label !== from.runId ? { label } : {}),
-    inSession: run !== undefined,
+    inSession: label !== undefined,
   };
 }
 

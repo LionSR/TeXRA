@@ -6,7 +6,7 @@
  * (`sessionPrograms.ts`), so a reader that leaves, or a handle nobody reads,
  * changes nothing about the run.
  */
-import { Context, Effect, Equivalence, Stream } from 'effect';
+import { HashMap, Context, Effect, Equivalence, Stream } from 'effect';
 
 import { awaitRunEnd } from '@agent/runtime/runRegistry';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
@@ -17,7 +17,7 @@ import {
   type SessionViewInput,
 } from '@shared/schemas';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
-import { descendantRuns } from '@shared/session/sessionView';
+import { runViewOf, descendantRuns } from '@shared/session/sessionView';
 import type { SessionView } from '@shared/session/sessionView';
 import type { SubscribeTranscripts } from '@shared/session/sessionViewAccess';
 
@@ -52,11 +52,12 @@ export function activationView(
   return Stream.unwrap(
     Effect.gen(function* () {
       // The run itself even before the view holds it.
-      const idsOf = (level: SessionView) => [
-        ...new Set([runId, ...descendantRuns(level, runId)]),
-      ];
+      const idsOf = (level: SessionView) => {
+        const tree = descendantRuns(level, runId);
+        return tree.size ? [...tree.keys()] : [runId];
+      };
       const setOf = (ids: readonly RunId[]) =>
-        ids.map((id) => ({ id: id, fromSeq: 0 }));
+        ids.map((id) => ({ id, fromSeq: 0 }));
       const subscribed = idsOf(source.current());
       const held = yield* source.subscribe(setOf(subscribed));
       const sameIds = Equivalence.Array(Equivalence.String);
@@ -69,13 +70,13 @@ export function activationView(
         Stream.dropWhile(
           (level) =>
             level.cursor < activation ||
-            !level.runs.has(runId) ||
+            !HashMap.has(level.runs, runId) ||
             !level.transcriptSeq.has(runId),
         ),
         // The first level holding this activation's durable outcome, or
         // showing the run removed, is the last element.
         Stream.takeUntil((level) => {
-          const run = level.runs.get(runId);
+          const run = runViewOf(level, runId);
           return run === undefined || run.outcome != null;
         }),
         Stream.mapAccumEffect(

@@ -10,12 +10,12 @@
  */
 
 // Third-party imports
-import { Effect, Predicate } from 'effect';
+import { HashMap, Effect, Predicate } from 'effect';
 
 // Local imports
 import { compareByNewestCreationTime } from '@shared/runs/runOrdering';
 import type { RunId } from '@shared/schemas';
-import { type RunView } from '@shared/session/sessionView';
+import { runViewOf, type RunView } from '@shared/session/sessionView';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { executed } from '@tools/core/result';
 
@@ -47,13 +47,15 @@ export const listExecutions = Effect.fn('listExecutions')(function* (
   limit: number,
 ) {
   const view = yield* (yield* SessionViewAccess).latest;
-  const entries = [...view.runs.values()].toSorted(compareByNewestCreationTime);
+  const entries = [...HashMap.values(view.runs)].toSorted(
+    compareByNewestCreationTime,
+  );
 
   if (entries.length === 0) {
     return executed('No run history found.');
   }
 
-  const asking = view.runs.get(caller);
+  const asking = runViewOf(view, caller);
   const relationTo = (run: RunView): string | undefined => {
     if (run.id === caller) return '(you)';
     const noun = asking === undefined ? undefined : relationNoun(run, asking);

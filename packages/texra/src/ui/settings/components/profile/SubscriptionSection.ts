@@ -16,7 +16,6 @@ import { customElement, property } from 'lit/decorators.js';
 
 // Local imports - shared styles
 import {
-  CHATGPT_CODEX_CONTEXT_WINDOW_SETTING,
   SUBSCRIPTION_ROUTES,
   type SubscriptionAuthProvider,
 } from '@texra-ai/worldline/schemas';
@@ -35,16 +34,9 @@ import {
 } from '@ui/wa/settingsSection';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
-// Local imports - settings view components
-import {
-  postStateSetting,
-  renderStateSettingNumberRow,
-} from '../shared/stateSettingRows';
-
 // Side-effect imports - register WA and settings components
 import '@awesome.me/webawesome/dist/components/button/button.js';
 import './SubscriptionAccountRow';
-import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
 /** Everything one provider contributes to the shared section. */
@@ -56,8 +48,6 @@ interface SubscriptionSectionProvider {
   /** Where the provider shows a signed-in account's usage, for a
    *  subscription whose replies may not say it. */
   readonly usagePage?: string;
-  /** Optional advanced input-budget control for this subscription route. */
-  readonly contextWindowSetting?: typeof CHATGPT_CODEX_CONTEXT_WINDOW_SETTING;
 }
 
 @customElement('subscription-section')
@@ -117,11 +107,20 @@ export class SubscriptionSection extends TexraSignalElement {
     const copy = SUBSCRIPTION_AUTH_COPY[provider.providerId];
     const sectionId = `${provider.providerId}-subscription`;
     const headingId = `${sectionId}-heading`;
-    const contextWindowSetting = provider.contextWindowSetting;
     const usagePage = provider.usagePage;
     const preferSubscription = this.auth?.preferSubscription ?? true;
-    const accounts = this.auth?.accounts ?? [];
     const active = this.auth?.active?.key;
+    const accounts = (this.auth?.accounts ?? []).toSorted(
+      (a, b) => Number(b.key === active) - Number(a.key === active),
+    );
+    const usageByAccount = new Map<string, PlanUsage>();
+    for (const usage of this.usage ?? [])
+      if (
+        usage.plan === SUBSCRIPTION_ROUTES[provider.providerId] &&
+        'account' in usage &&
+        usage.account !== undefined
+      )
+        usageByAccount.set(usage.account, usage);
     const addAccount = renderLabeledActionButton({
       icon: ACTION_ICON.add,
       text: ACCOUNT_LIST.add,
@@ -165,13 +164,7 @@ export class SubscriptionSection extends TexraSignalElement {
                         .provider=${provider.providerId}
                         .account=${account}
                         ?inUse=${account.signedIn && account.key === active}
-                        .usage=${this.usage?.find(
-                          (usage) =>
-                            usage.plan ===
-                              SUBSCRIPTION_ROUTES[provider.providerId] &&
-                            'account' in usage &&
-                            usage.account === account.key,
-                        )}
+                        .usage=${usageByAccount.get(account.key)}
                       ></subscription-account-row>`,
                   )
             }
@@ -198,20 +191,6 @@ export class SubscriptionSection extends TexraSignalElement {
                 </div>`
               : nothing
           }
-          ${
-            // The long explanation lives in the docs (models.md) and the
-            // catalog row; the card keeps one line.
-            contextWindowSetting
-              ? html`<wa-details class="panel-collapsible" summary="Advanced">
-                  ${renderStateSettingNumberRow(contextWindowSetting, {
-                    placeholder: 'Model default',
-                    // An empty field is each model's own window.
-                    onEmpty: () =>
-                      postStateSetting(contextWindowSetting.key, null),
-                  })}
-                </wa-details>`
-              : nothing
-          }
         </div>
       </section>
     `;
@@ -227,7 +206,6 @@ export const SUBSCRIPTION_SECTIONS = Object.freeze({
    * `chatgptCodex.preferSubscription` is enabled) instead of an API key.
    */
   chatgpt: Object.freeze({
-    contextWindowSetting: CHATGPT_CODEX_CONTEXT_WINDOW_SETTING,
     providerId: 'chatgpt',
     // OpenAI's own word on where a person reads their plan's usage.
     usagePage: 'https://chatgpt.com/settings/usage',

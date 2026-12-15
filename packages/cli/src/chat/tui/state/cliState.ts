@@ -3,14 +3,14 @@
  * focus, overlays, exit hints) lives here as signals.
  */
 import { computed, signal, type Signal } from '@lit-labs/signals';
-import { Schema } from 'effect';
+import { HashMap, Schema } from 'effect';
 import {
   RunIdSchema,
   type RunId,
-  descendantRuns,
+  runViewOf,
   FACT_SEPARATOR,
   childRuns,
-  topRuns,
+  heldRuns,
 } from '@texra-ai/worldline/schemas';
 import { compareByNewestCreationTime } from '@texra-ai/worldline/transcript';
 import type { ChatLaunch } from '@texra/shared/session/surface';
@@ -21,12 +21,11 @@ import {
   pruneSurface,
   runExpanded,
   shownRun,
-  type SelectionRule,
   type Surface,
   type SurfaceAction,
 } from '@texra/shared/session/surface';
 import { runListSections } from '@ui/copy/runStatus';
-import { sessionView } from './sessionView';
+import { inConversation, listing } from './sessionView';
 import type { RootLaunch } from './sessionRunState';
 import type { LocalNotice } from './transcript';
 import type { FormSlot } from './formSlot';
@@ -160,24 +159,24 @@ export function actOnSurface(action: SurfaceAction): void {
   surfaceChoice.set(applySurfaceAction(surfaceChoice.get(), action));
 }
 
-/** The chat's selection rule, its tree scope: this conversation and the runs
- *  this terminal owns. The pre-run placeholder stays; anything else outside
- *  the scope, or nothing, lands on the root. */
-function chatSelection(): SelectionRule {
-  const included = sessionRunIds.get();
-  const root = rootRunId.get();
-  const fallback = root !== undefined && included.has(root) ? root : null;
-  return (selected) =>
-    selected === CLI_LOCAL_RUN_ID ||
-    (selected !== null && included.has(selected))
-      ? selected
-      : fallback;
+/** This conversation and any runs the terminal still holds. A request
+ * or selection needs just its run's ancestry, even in a large tree. */
+export function inChat(run: RunView | undefined): boolean {
+  return (
+    run !== undefined &&
+    (run.holder === 'here' || inConversation(run, rootRunId.get()))
+  );
 }
 
-/** The record the TUI renders, pruned once; no reader resolves it again. */
+/** The pre-run placeholder stays. A selection that left this conversation
+ * lands on its root if the root is already present. */
 const surface: Signal.Computed<Surface> = computed(() => {
-  const view = sessionView().get();
-  return pruneSurface(surfaceChoice.get(), view, chatSelection());
+  const view = listing.get();
+  return pruneSurface(surfaceChoice.get(), view, (selected) =>
+    selected === CLI_LOCAL_RUN_ID || inChat(runViewOf(view, selected))
+      ? selected
+      : (runViewOf(view, rootRunId.get())?.id ?? null),
+  );
 });
 
 /** The Surface's selection in the TUI's `undefined`-for-none spelling. */
@@ -211,31 +210,31 @@ export type SessionListRow =
 
 /** The visible tree, including section headings, shared by the list and its shortcuts. */
 export const sessionListRows = computed<readonly SessionListRow[]>(() => {
-  const view = sessionView().get();
-  const included = sessionRunIds.get();
+  const view = listing.get();
+  const root = runViewOf(view, rootRunId.get());
   const shown = surface.get();
   const rows: SessionListRow[] = [];
-  // Top-level runs come in the session view's order. A child this terminal owns
-  // under a parent outside the scope (detached from an earlier turn) is a
-  // root here but not in `view.order`: only these sort, after the session view's.
-  const tops = topRuns(view);
-  const detached = [...view.runs.values()].filter(
-    (run) =>
-      run.parentId !== null &&
-      included.has(run.id) &&
-      !included.has(run.parentId),
-  );
-  detached.sort(compareByNewestCreationTime);
+  // The terminal's roots, followed by any children it still holds under
+  // parents outside this conversation. Each group is newest first.
+  const roots: RunView[] = [];
+  const detached: RunView[] = [];
+  const start = (run: RunView) => {
+    if (run.parentId === null) roots.push(run);
+    else if (!inChat(runViewOf(view, run.parentId))) detached.push(run);
+  };
+  if (root && root.holder !== 'here') start(root);
+  for (const held of heldRuns(view)) start(held);
+  roots.sort(compareByNewestCreationTime);
+  roots.push(...detached.sort(compareByNewestCreationTime));
   const append = (run: RunView, depth: number): void => {
-    const open = runExpanded(shown, view, run);
+    const open = runExpanded(shown, run);
     rows.push({ kind: 'run', run, depth, expanded: open });
     if (open) {
       for (const child of childRuns(view, run)) {
-        if (included.has(child.id)) append(child, depth + 1);
+        if (inChat(child)) append(child, depth + 1);
       }
     }
   };
-  const roots = [...tops, ...detached].filter((run) => included.has(run.id));
   for (const { label, runs } of runListSections(roots)) {
     rows.push({ kind: 'group', label });
     for (const run of runs) append(run, 0);
@@ -312,21 +311,6 @@ export function focusChildList(focused: boolean): void {
 /** The top-level run the current session rooted at. */
 export const rootRunId = chatField('rootRunId');
 
-/** The root run and every run under it. */
-export const rootRunIds = computed(() =>
-  descendantRuns(sessionView().get(), rootRunId.get()),
-);
-
-/** The current conversation and all runs this terminal still owns,
- *  including children detached from an earlier turn. */
-export const sessionRunIds = computed((): ReadonlySet<RunId> => {
-  const included = new Set(rootRunIds.get());
-  for (const run of sessionView().get().runs.values()) {
-    if (run.holder === 'here') included.add(run.id);
-  }
-  return included;
-});
-
 // ---------------------------------------------------------------------------
 // Foreground surfaces
 // ---------------------------------------------------------------------------
@@ -372,7 +356,7 @@ export const foregroundReader: Signal.Computed<
   ForegroundReaderTarget | undefined
 > = computed(() => {
   const reader = FOREGROUND_READER.get();
-  return reader !== undefined && sessionView().get().runs.has(reader.runId)
+  return reader !== undefined && HashMap.has(listing.get().runs, reader.runId)
     ? reader
     : undefined;
 });

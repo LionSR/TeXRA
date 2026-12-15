@@ -21,7 +21,7 @@ import {
   executed,
   defineTool,
 } from '@texra-ai/worldline/plugins';
-import type { PendingRequest } from '@texra-ai/worldline/schemas';
+import { runViewOf, type PendingRequest } from '@texra-ai/worldline/schemas';
 
 import { EXAMPLE_CLIENT, makeExampleWorkspace } from './_support.ts';
 
@@ -96,10 +96,13 @@ const program = Effect.gen(function* () {
   const firstWait = yield* Stream.runHead(
     Stream.filter(
       run.view,
-      (view) => view.runs.get(run.runId)?.position === 'waiting',
+      (view) => runViewOf(view, run.runId)?.position === 'waiting',
     ),
   );
-  const waitedAt = Option.getOrThrow(firstWait).runs.get(run.runId)?.forkPoint;
+  const waitedAt = runViewOf(
+    Option.getOrThrow(firstWait),
+    run.runId,
+  )?.forkPoint;
   console.log('[04] cycle 1 status=waiting');
 
   // Send a follow-up: the live run reads it at once.
@@ -115,10 +118,10 @@ const program = Effect.gen(function* () {
   const secondWait = yield* Stream.runHead(
     Stream.filter(
       run.view,
-      (view) => view.runs.get(run.runId)?.forkPoint !== waitedAt,
+      (view) => runViewOf(view, run.runId)?.forkPoint !== waitedAt,
     ),
   );
-  const answered = Option.getOrThrow(secondWait).runs.get(run.runId);
+  const answered = runViewOf(Option.getOrThrow(secondWait), run.runId);
   console.log(`[04] followUp answered by turn ${answered?.turn}`);
 
   // Stop the interactive run cleanly; `run.stop` awaits settlement
@@ -127,7 +130,7 @@ const program = Effect.gen(function* () {
     runId: run.runId,
     reason: 'user',
   });
-  const finalStatus = session.view.current().runs.get(run.runId)?.outcome;
+  const finalStatus = runViewOf(session.view.current(), run.runId)?.outcome;
   // A stopped run has ended: its result is its `cancelled` end.
   const { outcome } = yield* run.result;
   if (outcome !== 'cancelled') {

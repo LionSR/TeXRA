@@ -12,14 +12,8 @@ import {
 } from '@texra-ai/worldline/schemas';
 import WaInput from '@awesome.me/webawesome/dist/components/input/input.js';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
-import {
-  renderSettingsRow,
-  renderSettingsSectionHeading,
-} from '@ui/wa/settingsSection';
+import { renderSettingsRow } from '@ui/wa/settingsSection';
 import { TexraSignalElement } from '@ui/litBase';
-
-// Web Awesome icon bundle (side-effect import)
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
 // Local imports - catalog-driven settings rows
 import {
@@ -79,12 +73,6 @@ export class GitTab extends TexraSignalElement {
     return html`
       <div class="git-container tab-content-container">
         <div class="settings-section">
-          ${renderSettingsSectionHeading({
-            title: 'Agent commit attribution',
-            description:
-              'Keep agent-authored commits distinguishable from your personal Git identity.',
-            icon: 'circle-dot',
-          })}
           ${renderStateSettingToggleRow(GIT_MARK_COMMITS_SETTING, {
             disabled:
               settingsSnapshotRevisions.get()['git-author'] === undefined,

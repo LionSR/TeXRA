@@ -25,7 +25,7 @@
  * snapshot (`hostSnapshotSource.ts`) holds its inputs and follows them.
  */
 
-import { Effect, Option, Schema, type Scope, Stream } from 'effect';
+import { HashMap, Effect, Option, Schema, type Scope, Stream } from 'effect';
 import {
   decodingDefault,
   RUN_OUTCOME,
@@ -77,7 +77,7 @@ export function setFirstRunDone(
  * first turn. Requiring a final outcome would keep showing Welcome until
  * the chat ends. An approval request is still part of the current turn. */
 function hasCompletedRun(view: SessionView): boolean {
-  for (const run of view.runs.values()) {
+  for (const run of HashMap.values(view.runs)) {
     if (run.identity.kind !== 'agent') continue;
     const status = runStatusKey(run);
     if (status === 'waiting' || status === RUN_OUTCOME.COMPLETED) return true;

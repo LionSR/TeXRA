@@ -14,7 +14,7 @@
  * `resume` hand the run to its registry and give back a view of the
  * activation they opened (`runHandle.ts`).
  */
-import { Context, Effect, Schema, type Scope } from 'effect';
+import { HashMap, Context, Effect, Schema, type Scope } from 'effect';
 
 // Each runtime value comes from the module that defines it.
 import type { ProjectView } from '@controllers/session/readSessionView';
@@ -145,7 +145,10 @@ const start = Effect.fn('start')(function* (
   // still opens, its activation refuses (`RunLive`).
   if (
     input.runId !== undefined &&
-    (Context.get(session, SessionViewAccess).current().runs.has(runId) ||
+    (HashMap.has(
+      Context.get(session, SessionViewAccess).current().runs,
+      runId,
+    ) ||
       Context.get(session, RunRegistry).get(runId) !== undefined)
   )
     return yield* new LaunchRefused({

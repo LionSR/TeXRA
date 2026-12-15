@@ -4,10 +4,11 @@
 // detaches; the task keeps running in the service.
 
 import { Box, Text, useInput, useWindowSize } from 'ink';
-import { Effect } from 'effect';
+import { HashMap, Effect } from 'effect';
 import { useEffect, useRef, useState } from 'react';
 
 import {
+  runViewOf,
   acceptsFollowUp,
   offeredGrant,
   type RunId,
@@ -120,7 +121,7 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
   const [level, setLevel] = useState<AttachedTaskLevel>({
     run: undefined,
     observed: false,
-    runs: new Map(),
+    runs: HashMap.empty(),
     requests: [],
   });
   /** Why the attachment ended, once it has. */
@@ -335,7 +336,7 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
           // feedback never carry into the next one.
           key={pending.requestId}
           payload={presentable}
-          grant={offeredGrant(pending, level.runs.get(pending.runId))}
+          grant={offeredGrant(pending, runViewOf(level, pending.runId))}
           availableRows={REQUEST_CARD_ROWS}
           onDecide={decide}
         />

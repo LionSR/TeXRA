@@ -8,6 +8,13 @@ export const providerKeyListStyles: CSSResult = css`
     white-space: nowrap;
   }
 
+  .coding-plan .provider-name {
+    flex: 1;
+  }
+  .coding-plan {
+    padding-block: var(--wa-space-s);
+    border-block-start: 1px solid var(--color-border);
+  }
   .provider-actions {
     white-space: nowrap;
   }
