@@ -4,16 +4,21 @@
  * that does not land.
  */
 import { layer } from '@effect/vitest';
-import { Context, Effect, Exit, Fiber, Scheduler } from 'effect';
+import { Context, Effect, Exit, Fiber, Scheduler, Schema } from 'effect';
 import { expect } from 'vitest';
 
-import { RunIdSchema, type RunId } from '@texra-ai/worldline/schemas';
+import {
+  AgentConfigSchema,
+  RunIdSchema,
+  type RunId,
+} from '@texra-ai/worldline/schemas';
 import { Inbox } from '@agent/followUp/Inbox';
 import type { FollowUpReader } from '@agent/followUp/FollowUpReader';
 import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { SessionLog } from '@shared/session/runHistory';
+import { seedRunRecord } from '@test/support/runRecordSeeds';
 import { startedRun } from '@test/support/scriptedRunLayers';
 import { holdTestRun } from '@test/support/sessionTestUtils';
 import {
@@ -67,6 +72,15 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
         Effect.gen(function* () {
           const session = yield* isolatedTestSession();
           const runId = yield* startedRun(session);
+          // A run with a configuration to continue under takes a message.
+          yield* seedRunRecord(
+            session,
+            runId,
+            Schema.decodeUnknownSync(AgentConfigSchema)({
+              label: 'chat',
+              model: 'test-model',
+            }),
+          );
 
           const fibers = [];
           for (const text of ['one', 'two', 'three']) {
@@ -157,54 +171,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
             'between generations',
           ]);
         }),
-    );
-
-    it.effect(
-      'answers a /compact queued before a message first, the message the turn after',
-      () =>
-        Effect.gen(function* () {
-          const session = yield* isolatedTestSession();
-          const inbox = Context.get(session, Inbox);
-          const id = yield* startedRun(session);
-          // Both are queued before the run looks: the order they were
-          // committed in decides, not how soon the run looks again.
-          yield* inbox.send(id, {
-            control: { kind: 'compact' },
-            from: { kind: 'user' },
-          });
-          yield* inbox.send(id, user('after the compaction'));
-          yield* inbox.owesResume(id);
-
-          const input = yield* inbox.reader(id);
-          const seen = yield* input.read;
-          expect(yield* input.next('idle', seen)).toMatchObject({
-            kind: 'synthetic',
-          });
-          expect(seen.batch('turn')).toBeNull();
-          expect(seen.batch('request')).toBeNull();
-        }),
-    );
-
-    it.effect('a closed run refuses senders from its rows', () =>
-      Effect.gen(function* () {
-        // The close is the run's `followup.closed` row, not an in-memory
-        // mark: the session reads only the rows.
-        const session = yield* isolatedTestSession();
-        const inbox = Context.get(session, Inbox);
-        const closed = yield* startedRun(session);
-        const open = yield* startedRun(session);
-        yield* inbox.closeInput(closed);
-        yield* Context.get(session, SessionLog).drained;
-
-        expect(yield* inbox.send(closed, user('still closed'))).toEqual({
-          kind: 'refused',
-          reason: 'closed',
-        });
-        expect(yield* queuedTexts(session, closed)).toEqual([]);
-        expect(yield* inbox.send(open, user('never closed'))).toMatchObject({
-          kind: 'queue',
-        });
-      }),
     );
 
     // #9531: the second send of a delivery must not be told `duplicate`

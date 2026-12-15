@@ -73,8 +73,7 @@ export type RunRows = {
   /** The stop asked of this lifecycle (`run.stop`), null until one is:
    *  why the run stopped, or is stopping. */
   readonly stop: RowOf<'run.stop'> | null;
-  /** Its input is closed: the latest of `run.activate`, `followup.closed`
-   *  and `run.removed` is not an activation. */
+  /** Its input is closed: it was deleted (`run.removed`). */
   readonly inputClosed: boolean;
   /** Its latest `run.report`, `run.config` and `run.position`. */
   readonly report: string | null;

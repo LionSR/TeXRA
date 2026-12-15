@@ -1,9 +1,10 @@
 import { layer } from '@effect/vitest';
-import { Effect, Context, Layer } from 'effect';
+import { Effect, Layer, Schema } from 'effect';
 import { expect } from 'vitest';
 
+import { AgentConfigSchema } from '@texra-ai/worldline/schemas';
 import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
-import { Inbox } from '@agent/followUp/Inbox';
+import { seedRunRecord } from '@test/support/runRecordSeeds';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import {
   isolatedTestSession,
@@ -22,8 +23,13 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
       Effect.gen(function* () {
         const processSession = yield* isolatedTestSession();
         const parentRun = yield* publishTestRunStart(processSession);
-        yield* Effect.addFinalizer(() =>
-          Context.get(processSession, Inbox).closeInput(parentRun),
+        yield* seedRunRecord(
+          processSession,
+          parentRun,
+          Schema.decodeUnknownSync(AgentConfigSchema)({
+            label: 'chat',
+            model: 'test-model',
+          }),
         );
 
         // A host-path caller (outside any run ALS, like the desktop IPC handler)

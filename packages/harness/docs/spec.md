@@ -315,10 +315,13 @@ The `model.message` arms:
 ### 3.2 Run records (private to the runtime)
 
 `run.report` holds the run's report text (a child's delivery, written with its
-`run.end`, which also carries how a process run's command exited), and
-`followup.closed` marks its input closed until the run's next `run.activate`
-reopens it (`shared/schemas/sessionEvent.ts#RunRecordEventDraftSchema`,
-`shared/session/runRowReads.ts#recordAfter`, `agent/followUp/Inbox.ts#acceptance`).
+`run.end`, which also carries how a process run's command exited)
+(`shared/schemas/sessionEvent.ts#RunRecordEventDraftSchema`). No row closes a
+run's input: a message is refused by what the run's rows already say, a
+deletion (`run.removed`), a user's stop (`agent/followUp/FollowUpReader.ts#sendVerdict`),
+or a run with nothing to continue from, which has no `run.start` or no
+configuration or does not continue from its rows
+(`agent/storage/continuation.ts#continuationOf`).
 A run's record (`SessionLog.facts`) is stored nowhere: it is the newest row of
 each record kind, which the listing projection already indexes, applied in
 commit order by the one statement of the record's rules
@@ -359,8 +362,11 @@ also read by `applyRunRows`.
   text, or a child's delivery with its facts typed, rendered as its envelope
   where it becomes the run's message.
 - `followup.consumed` (folded: no): A queued follow-up was taken: delivered as a
-  turn's message, answered by a tool, or retired as a control or with the run's
-  end.
+  turn's message, answered by a tool, or dropped unread (a wake note cancelled
+  or ended by a stop). A person's `/compact` and model switch are no rows: the
+  loop that runs the run holds them in memory until it takes them
+  (`agent/followUp/FollowUpReader.ts#FollowUpReader`), and a switch of a run
+  nobody runs is its `run.config`.
 - `approval.policy` (folded: no): A change of the run's approval policy.
 - `run.position` (folded: yes): Where the loop stands.
 

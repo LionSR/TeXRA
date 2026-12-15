@@ -4,13 +4,15 @@
  */
 import { Context, Effect, FileSystem, Path } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
+import { selectModel } from '@texra-ai/llm';
 
 import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
-import { Inbox } from '@agent/followUp/Inbox';
 import { humanGrant } from '@agent/runtime/runGrants';
 import { forkRun } from '@agent/runtime/forkRun';
+import { continuationOf } from '@agent/storage/continuation';
+import { agentConfigOf } from '@agent/storage/runOwnership';
 import { attachedMedia } from '@agent/runtime/run/mediaInput';
-import { RunRegistry } from '@agent/runtime/runRegistry';
+import { RunLive, RunRegistry } from '@agent/runtime/runRegistry';
 import type { SessionRequestsShape } from '@agent/runtime/SessionHandle';
 import { sessionServices } from '@agent/runtime/ToolServices';
 import { GlobalValues } from '@platform/processRuntime';
@@ -42,6 +44,7 @@ import type { SessionEventsShape } from '@shared/session/sessionEvents';
 import type { SessionView } from '@shared/session/sessionView';
 import {
   Approvals,
+  RunHistory,
   SessionLog,
   SessionViewAccess,
 } from '@shared/session/runHistory';
@@ -210,39 +213,72 @@ const decideSurfaceRequest = Effect.fn('SessionRequests.decide')(function* (
   return done;
 });
 
-/** Queued on the run's input, answered once the input holds it. A
- *  `/compact` needs the run's live loop. A model switch is queued for any
- *  run: its loop applies or refuses it at its next model boundary, here or
- *  at its next resume; a run held here refuses a model it cannot take at
- *  once. */
-const viaInput = Effect.fn('SessionRequests.viaInput')(function* (
+/**
+ * A `/compact` or a model switch. A run whose loop runs here holds it in
+ * memory until the loop takes it, as Codex does: a `/compact` at its next
+ * request, waking a loop that waits for input; a switch, which it refuses
+ * at once for a model it cannot take, at its next model call or at once
+ * while it waits. A process that exits first drops it. A run nobody runs
+ * here has no loop to compact, and its model is its newest `run.config`,
+ * which a switch writes and its next resume binds.
+ */
+const control = Effect.fn('SessionRequests.control')(function* (
   req: Extract<RuntimeCommand, { kind: `run.${'compact' | 'model'}` }>,
   runs: RunRegistry['Service'],
-): Effect.fn.Return<Outcome, RequestError, Inbox | SessionViewAccess> {
+): Effect.fn.Return<
+  Outcome,
+  RequestError,
+  RunHistory | SessionLog | SessionViewAccess
+> {
   const { runId } = req;
+  const noun = yield* nounOf(runId);
   const unavailable = (reason: string) => new Unavailable({ runId, reason });
   const failed = Effect.mapError((error: Error) => unavailable(error.message));
   const controls = runs.get(runId)?.controls;
-  if (req.kind === 'run.compact' && controls === undefined)
-    return yield* unavailable(
-      `This ${yield* nounOf(runId)} has no conversation to compact.`,
-    );
-  if (req.kind === 'run.model' && controls !== undefined) {
+  if (req.kind === 'run.compact') {
+    if (controls === undefined)
+      return yield* unavailable(`This ${noun} has no conversation to compact.`);
+    controls.compact();
+    return done;
+  }
+  const { model } = req;
+  if (controls !== undefined) {
     const refused = yield* controls
-      .modelSwitchDisabledReason(req.model)
+      .modelSwitchDisabledReason(model)
       .pipe(failed);
     if (refused !== undefined) return yield* unavailable(refused);
+    controls.switchModel(model);
+    return done;
   }
-  const control =
-    req.kind === 'run.compact'
-      ? { kind: 'compact' as const }
-      : { kind: 'model' as const, model: req.model };
-  const sent = yield* (yield* Inbox)
-    .send(runId, { control, from: { kind: 'user' } })
-    .pipe(failed);
-  return sent.kind === 'refused'
-    ? yield* unavailable('This conversation takes no more input.')
-    : done;
+  if (selectModel(model) === undefined)
+    return yield* unavailable(`Model ${model} is not registered`);
+  // Its `run.config` as a run of its own writes it, through the run's cell,
+  // while no launch here can open the run. A process has no model to switch,
+  // and a run that does not continue (`continuationOf`: an ended program, a
+  // run with no configuration) none that a resume would bind.
+  const switched = Effect.gen(function* () {
+    const facts = yield* (yield* SessionLog).facts(runId);
+    const config = agentConfigOf(facts);
+    if (config === null || continuationOf(facts).kind !== 'checkpoint')
+      return yield* unavailable(`This ${noun} runs no model to switch.`);
+    if (config.model === model) return;
+    const cell = yield* (yield* RunHistory).open(runId);
+    yield* cell.append([
+      { type: 'run.config', aggregateId: runId, config: { ...config, model } },
+    ]);
+  });
+  return yield* runs.withInactiveRun(runId, switched).pipe(
+    Effect.mapError((error) =>
+      error instanceof Unavailable
+        ? error
+        : unavailable(
+            error instanceof RunLive
+              ? `This ${noun} is starting or has work running under it; switch its model once it waits.`
+              : `The model switch could not be saved: ${error.message}`,
+          ),
+    ),
+    Effect.as(done),
+  );
 });
 
 const handle = (
@@ -256,7 +292,7 @@ const handle = (
       return deleteAcceptedRun(deps.log, req.runId, accepted, runs);
     case 'run.compact':
     case 'run.model':
-      return viaInput(req, runs);
+      return control(req, runs);
     case 'run.rename':
       return rename(req);
     case 'run.fork':
