@@ -21,7 +21,7 @@
 import { absurd, Schema, Struct, Tuple } from 'effect';
 
 import { ApprovalGrantsSchema } from '@shared/approvalBypassKind';
-import { RunIdSchema, type RunId } from './identifiers';
+import { RunIdSchema } from './identifiers';
 import { listingTypeOf } from './rowVersions';
 import {
   RunEndRowSchema,
@@ -355,56 +355,6 @@ export type SessionRow = typeof SessionRowSchema.Type;
  * envelope fields before storage.
  */
 export type SessionRowDraft = typeof SessionRowDraftSchema.Type;
-
-/**
- * The aggregate-graph edges one draft declares, applied by the store in the
- * transaction that appends it: the parent a `run.start` stamps and the
- * closure a deletion marker makes.
- * Every kind has a case, so a new kind does not compile until its edges are
- * decided here.
- */
-interface AggregateEdges {
-  readonly parent: RunId | null;
-  readonly closes: boolean;
-}
-
-export function edgesOf(draft: SessionRowDraft | SessionRow): AggregateEdges {
-  switch (draft.type) {
-    case 'run.start':
-      return {
-        parent: draft.parent && draft.parent.id,
-        closes: false,
-      };
-    case 'run.removed':
-      return { parent: null, closes: true };
-    case 'run.activate':
-    case 'run.config':
-    case 'run.stop':
-    case 'run.end':
-    case 'run.description':
-    case 'followup.queued':
-    case 'followup.consumed':
-    case 'approval.policy':
-    case 'run.position':
-    case 'log':
-    case 'tool.start':
-    case 'tool.end':
-    case 'usage':
-    case 'context.state':
-    case 'process.output':
-    case 'run.report':
-    case 'model.message':
-    case 'context.edit':
-    case 'tool.intent':
-    case 'script.call':
-    case 'tool.result':
-    case 'tools.offered':
-    case 'context.blob':
-    case 'plugin.fact':
-    case 'response':
-      return { parent: null, closes: false };
-  }
-}
 
 /**
  * The key one row is listed under. The store and session view keep the

@@ -68,7 +68,6 @@ import {
 import { isResuming, type RunState } from '@shared/session/runState';
 import { skillActivationText } from '@skills/runtimeSkills';
 import { sentDefinitions } from '@tools/catalogEntries';
-import { sha256 } from '@utils/core/idHash';
 import { formatResultCount } from '@utils/text/stringUtils';
 
 import { AgentRun } from '../run/AgentRun';
@@ -281,7 +280,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
     const promptRow = (content: InputPart[], system?: string) =>
       appendRow(runId, [{ role: 'user', content }], {
         input: {
-          ...(system !== undefined && { system: sha256(system) }),
+          ...(system !== undefined && { system }),
           ...(activated.length > 0 && { activated: [...activated] }),
         },
       });
@@ -356,7 +355,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
               });
               content.push(...(yield* step.tools.hooks.opening(request)));
               return {
-                lead: [promptRow(content, step.base), ...step.rows],
+                lead: [promptRow(content, step.baseDigest), ...step.rows],
                 handed: [],
               };
             }),

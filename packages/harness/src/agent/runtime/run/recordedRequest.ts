@@ -38,7 +38,7 @@ import type { DatabaseReadFailed, StoredBlobs } from '@shared/session/database';
 import type { SentRequest } from '@shared/session/inFlight';
 import { RunHistory } from '@shared/session/runHistory';
 import type { RunHistoryDraft, RunState } from '@shared/session/runState';
-import { sha256 } from '@utils/core/idHash';
+import { sha256, sha256Hex } from '@utils/core/idHash';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { envFlag } from '@utils/system/envFlags';
 import { addressedMessages, providerMessages } from '../providerMessages';
@@ -79,42 +79,28 @@ const DeclarationSchema = Schema.Struct({
   parameters: JsonObjectSchema,
 });
 
-/** The `context.blob` rows for the values `state` does not hold yet, each
- *  once, keyed by the sha256 of its canonical JSON. */
-export function blobRows(
-  runId: RunId,
-  state: RunState,
-  values: readonly unknown[],
-): RunHistoryDraft[] {
+/** One batch of context references. A step already knows the addresses
+ *  of the declarations it offers. New content is serialized once to
+ *  produce both its address and its row. */
+export function contextBlobs(runId: RunId, state: RunState) {
+  const rows: RunHistoryDraft[] = [];
   const included = new Set<string>();
-  return values.flatMap((value) => {
-    const digest = sha256(value);
-    if (Object.hasOwn(state.contents, digest) || included.has(digest))
-      return [];
-    included.add(digest);
-    return [
-      {
+  const include = (digest: string, value: () => Schema.Json) => {
+    if (!Object.hasOwn(state.contents, digest) && !included.has(digest)) {
+      included.add(digest);
+      rows.push({
         type: 'context.blob',
         aggregateId: runId,
-        payload: { digest, value: JSON.parse(stableStringify(value) ?? '') },
-      },
-    ];
-  });
-}
-
-/** The recorded context of a request that sends `resolved`, and the
- *  run's label, system text and tools it names. */
-function recorded(run: Pick<AgentRunShape, 'config'>, resolved: ResolvedTurn) {
-  const { label, system, tools } = run.config;
-  const agent = { label, system, tools };
-  const request = {
-    mode: resolved.mode,
-    system: resolved.system === undefined ? null : sha256(resolved.system),
-    tools: resolved.tools.map((tool) => sha256(tool)),
-    controls: resolved.controls,
-    agent: sha256(agent),
+        payload: { digest, value: value() },
+      });
+    }
+    return digest;
   };
-  return { agent, request };
+  const record = (value: unknown) => {
+    const text = stableStringify(value) ?? '';
+    return include(sha256Hex(text), () => JSON.parse(text));
+  };
+  return { rows, include, record };
 }
 
 /**
@@ -125,27 +111,23 @@ function recorded(run: Pick<AgentRunShape, 'config'>, resolved: ResolvedTurn) {
  */
 export function requestContext(
   run: Pick<AgentRunShape, 'runId' | 'config'>,
+  state: RunState,
   origin: ModelOrigin,
   resolved: ResolvedTurn,
   chained: boolean,
-): {
-  readonly sent: SentRequest;
-  readonly rows: (state: RunState) => RunHistoryDraft[];
-} {
-  const { agent, request } = recorded(run, resolved);
-  const blobs = [
-    ...(resolved.system === undefined ? [] : [resolved.system]),
-    ...resolved.tools,
-    agent,
-    request,
-  ];
+): { readonly sent: SentRequest; readonly rows: readonly RunHistoryDraft[] } {
+  const { rows, record } = contextBlobs(run.runId, state);
+  const { label, system, tools } = run.config;
+  const request = record({
+    mode: resolved.mode,
+    system: resolved.system === undefined ? null : record(resolved.system),
+    tools: resolved.tools.map(record),
+    controls: resolved.controls,
+    agent: record({ label, system, tools }),
+  });
   return {
-    sent: {
-      request: sha256(request),
-      origin,
-      ...(!chained && { unchained: true as const }),
-    },
-    rows: (state) => blobRows(run.runId, state, blobs),
+    sent: { request, origin, ...(!chained && { unchained: true as const }) },
+    rows,
   };
 }
 

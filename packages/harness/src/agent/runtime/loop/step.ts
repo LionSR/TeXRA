@@ -72,7 +72,7 @@ import {
   SCRIPT_TOOL_NAME,
   ToolsOfferedPayloadSchema,
 } from '@shared/schemas';
-import type { RunHistoryDraft, RunState } from '@shared/session/runState';
+import type { RunState } from '@shared/session/runState';
 import { mcpServerOfToolName } from '@shared/tools/toolDisplayName';
 import {
   loadRuntimeSkillCatalog,
@@ -90,7 +90,7 @@ import {
   type ResolvedTools,
 } from '../agentToolResolution';
 import { hostCapabilitiesOf, liveToolGates } from '../requests';
-import { blobRows, systemTextAt, stored } from '../run/recordedRequest';
+import { contextBlobs, systemTextAt, stored } from '../run/recordedRequest';
 import { appendRow } from './rows';
 import { stepHooks, type StepHooks } from './hooks';
 import type { AgentRunShape } from '../run/AgentRun';
@@ -541,50 +541,43 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
     ...(delegation && { delegation }),
   };
   const base =
-    state.input.system !== undefined
-      ? stored(state, state.input.system, Schema.String)
-      : opening === undefined
-        ? undefined
-        : yield* opening(offered);
+    state.offeredContext !== null
+      ? undefined
+      : state.input.system !== undefined
+        ? stored(state, state.input.system, Schema.String)
+        : opening === undefined
+          ? undefined
+          : yield* opening(offered);
   const { contextDigest, system, update } = systemTextAt(state, base, context);
-  const modules = Record.map(tools.modules, sha256);
+  const { rows, include, record } = contextBlobs(run.runId, state);
+  const modules = Record.map(tools.modules, record);
   const changed =
     step.changed ||
     state.offeredContext !== contextDigest ||
     !equalModules(modules, state.offeredWith.modules);
-  return {
-    tools,
-    base,
-    system,
-    deadline,
-    // The content the set names is stored before the row that names it.
-    rows: changed
-      ? [
-          // The base text is what the opening's `append` input names.
-          ...blobRows(run.runId, state, [
-            ...(base === undefined ? [] : [base]),
-            ...(system === undefined ? [] : [system]),
-            context,
-            ...tools.definitions.map(toolDeclaration),
-            ...Object.values(tools.modules),
-          ]),
-          {
-            type: 'tools.offered',
-            aggregateId: run.runId,
-            payload: {
-              tools: tools.offered,
-              skills,
-              system: system === undefined ? null : sha256(system),
-              context: contextDigest,
-              modules,
-            },
-          } satisfies RunHistoryDraft,
-          ...(update === ''
-            ? []
-            : [appendRow(run.runId, [{ role: 'system', text: update }])]),
-        ]
-      : [],
-  };
+  const baseDigest =
+    state.input.system ?? (base === undefined ? undefined : record(base));
+  if (changed) {
+    include(contextDigest, () => context);
+    for (const [index, tool] of tools.offered.entries())
+      include(tool.shown, () => toolDeclaration(tools.definitions[index]));
+    const systemDigest =
+      state.offeredSystem ?? (system === undefined ? null : record(system));
+    rows.push({
+      type: 'tools.offered',
+      aggregateId: run.runId,
+      payload: {
+        tools: tools.offered,
+        skills,
+        system: systemDigest,
+        context: contextDigest,
+        modules,
+      },
+    });
+    if (update !== '')
+      rows.push(appendRow(run.runId, [{ role: 'system', text: update }]));
+  }
+  return { tools, baseDigest, system, deadline, rows };
 });
 
 /** What `run`'s current step offers: the tools a background script it

@@ -31,7 +31,6 @@ import {
 import { SessionWorkspace } from './sessionWorkspace';
 import {
   DISPLAY_ROW_TYPES,
-  edgesOf,
   isDisplayRow,
   PRICED_ROW_TYPES,
   TRACE_ROW_TYPES,
@@ -42,7 +41,6 @@ import {
   type DisplayRow,
   type RunParent,
   type SessionRow,
-  type SessionRowDraft,
   NonNegativeIntSchema,
 } from '@shared/schemas';
 import {
@@ -76,7 +74,6 @@ import {
   aggregateList,
   encodeDraft,
   prepareEventDraft,
-  type EncodedRow,
   type SqlRow,
 } from './rowCodec';
 import {
@@ -114,24 +111,25 @@ export const storeFile = Effect.fn('storeFile')(function* (
 });
 /** A row or draft that contradicts the store's own protocol: a defect. */
 const invariant = (message: string) => Effect.die(new Error(message));
-/** First append creates the aggregate and mints its uid; a closed one
- *  takes no more rows. */
-const NEXT_SEQ = `
-INSERT INTO event_sequence (kind, logical_id, uid, seq)
-VALUES (?, ?, ?, 1)
-ON CONFLICT(kind, logical_id) DO UPDATE SET seq = event_sequence.seq + 1
-WHERE event_sequence.closed_by IS NULL
-RETURNING id, seq
-`;
+/** Only a start can create a sequence. Only an existing open sequence
+ *  can advance. The run's uid is generated once. */
+const START_SEQUENCE = `INSERT INTO event_sequence (kind, logical_id, uid, seq)
+  VALUES (?, ?, ?, 1) ON CONFLICT(kind, logical_id) DO NOTHING RETURNING id, seq`;
+const NEXT_SEQ = `UPDATE event_sequence SET seq = seq + 1
+  WHERE kind = ? AND logical_id = ? AND closed_by IS NULL RETURNING id, seq`;
+const OPEN_PARENT = `SELECT id, uid FROM event_sequence
+  WHERE kind = ? AND logical_id = ? AND closed_by IS NULL AND start_commit IS NOT NULL`;
+const readUid = Schema.decodeUnknownSync(AggregateStateSchema.fields.uid);
 /** Insert one row and read back the ordinal SQLite assigned it. */
 const INSERT_EVENT = `
 INSERT INTO event (aggregate, seq, type, version, at, data)
 VALUES (?, ?, ?, ?, ?, ?)
 RETURNING "commit" AS "commit"
 `;
-/** A blob is stored once per store, whichever run wrote it first. */
-const INSERT_BLOB = `INSERT INTO blob (digest, value) VALUES (?, ?)
-  ON CONFLICT(digest) DO NOTHING`;
+/** A fork often links a whole history of existing strings. Only a
+ *  missing digest needs compression and insertion. */
+const MISSING_BLOBS = `SELECT j.value ->> 0 AS digest FROM json_each(?) j
+  WHERE NOT EXISTS (SELECT 1 FROM blob b WHERE b.digest = j.value ->> 0)`;
 /** Link a row to its blobs, bound as one `json_each(?)` array of
  *  `[digest, inline]` pairs. */
 const INSERT_REFS = `INSERT INTO event_blob ("commit", digest, inline)
@@ -399,8 +397,6 @@ export const databaseLayer = (
               ]),
               (rows) => rows.flatMap(shown),
             );
-      const reparent = `UPDATE event_sequence SET parent_id = ${AGGREGATE}
-        WHERE id = ? AND closed_by IS NULL`;
       // A closed aggregate's sequence row, collected with its dependents
       // and rows by the foreign keys' cascade, and the blobs no other row
       // links by the schema's `event_blob_collect`.
@@ -414,131 +410,96 @@ export const databaseLayer = (
             Schema.decodeUnknownSync(AggregateStateSchema)(row),
           ),
         );
-      /** A row whose aggregate is closed rejects this writer; one whose
-       *  aggregate was never created is the caller's defect. */
-      const refuseWriter = Effect.fn('refuseWriter')(function* (
-        id: RunId,
-        absent: string,
-      ) {
-        const held = (yield* readState([id]))[0];
-        if (held === undefined) return yield* invariant(`${absent}: ${id}`);
-        return yield* new DatabaseAggregateClosed({ aggregateId: id });
-      });
       const upkeep = projectionUpkeep(store, reader.readListed);
       const appendRows = Effect.fn('appendRows')(function* (
         prepared: readonly ReturnType<typeof prepareEventDraft>[],
         at: number,
       ) {
-        const committed = yield* Effect.forEach(prepared, ({ draft, row }) =>
-          appendRow(draft, row, at),
-        );
-        yield* upkeep.follow(committed);
-        return committed;
-      });
-      const appendRow = Effect.fn('appendRow')(function* (
-        draft: SessionRowDraft,
-        row: EncodedRow,
-        at: number,
-      ) {
-        const edges = edgesOf(draft);
-        const columns = aggregateColumns(draft.aggregateId);
-        const next = yield* execOne(NEXT_SEQ, [
-          ...columns,
-          crypto.randomUUID(),
-        ]);
-        const seq = next?.seq;
-        const aggregate = next?.id;
-        if (typeof seq !== 'number' || typeof aggregate !== 'number') {
-          return yield* refuseWriter(
-            draft.aggregateId,
-            'Sequence refused for an absent aggregate',
-          );
-        }
-        // The seq-1 rule: a run aggregate begins with exactly
-        // one `run.start`, and nothing else ever lands at seq 1.
-        if ((seq === 1) !== (draft.type === 'run.start')) {
-          return yield* invariant(
-            `A run must begin with exactly one run.start: ${draft.aggregateId}`,
-          );
-        }
-        // Stamp the declared parent's incarnation in this transaction: a
-        // reused logical id must not redirect the child to a later one.
-        let parent: RunParent | null = null;
-        if (edges.parent !== null) {
-          const parentState = (yield* readState([edges.parent]))[0];
-          if (
-            !parentState ||
-            parentState.closed ||
-            parentState.startCommit === null
-          ) {
+        const rows: SessionRow[] = [];
+        for (const { draft, blobs } of prepared) {
+          const columns = aggregateColumns(draft.aggregateId);
+          const next = yield* draft.type === 'run.start'
+            ? execOne(START_SEQUENCE, [...columns, crypto.randomUUID()])
+            : execOne(NEXT_SEQ, columns);
+          const seq = next?.seq;
+          const aggregate = next?.id;
+          if (typeof seq !== 'number' || typeof aggregate !== 'number') {
+            if ((yield* readState([draft.aggregateId]))[0]?.closed)
+              return yield* new DatabaseAggregateClosed({
+                aggregateId: draft.aggregateId,
+              });
             return yield* invariant(
-              `Child creation requires an open parent: ${edges.parent}`,
+              `A run must begin with exactly one run.start: ${draft.aggregateId}`,
             );
           }
-          parent = {
-            id: edges.parent,
-            uid: parentState.uid,
-            call:
-              draft.type === 'run.start' ? (draft.parent?.call ?? null) : null,
-          };
-        }
-        // A deletion marker names only run directories this lifecycle owns,
-        // derived under the closure's permit and transaction, not a caller.
-        const committedDraft = yield* Effect.gen(function* () {
-          if (draft.type === 'run.removed') {
-            const owned = yield* exec(deletionRuns, columns);
-            return { ...draft, runIds: owned.map((r) => runIdOf(r.runId)) };
+          // The recorded uid and the deletion edge must name the same
+          // parent, even if a later run reuses its logical id.
+          let parent: RunParent | null = null;
+          let parentAggregate: number | null = null;
+          if (draft.type === 'run.start' && draft.parent !== null) {
+            const owner = yield* execOne(
+              OPEN_PARENT,
+              aggregateColumns(draft.parent.id),
+            );
+            if (typeof owner?.id !== 'number')
+              return yield* invariant(
+                `Child creation requires an open parent: ${draft.parent.id}`,
+              );
+            parentAggregate = owner.id;
+            parent = { ...draft.parent, uid: readUid(owner.uid) };
           }
-          if (draft.type === 'run.start') return { ...draft, parent };
-          return draft;
-        });
-        const encoded =
-          committedDraft === draft ? row : encodeDraft(committedDraft);
-        const commit = (yield* execOne(INSERT_EVENT, [
-          aggregate,
-          seq,
-          encoded.type,
-          encoded.version,
-          at,
-          encoded.data,
-        ]))?.commit;
-        if (typeof commit !== 'number')
-          return yield* invariant(
-            `No commit assigned for aggregate ${draft.aggregateId}`,
-          );
-        for (const { digest, value } of encoded.blobs)
-          yield* exec(INSERT_BLOB, [digest, value]);
-        // References are linked, not written: the foreign key refuses a
-        // blob that is gone.
-        const links = [
-          ...encoded.blobs.map(({ digest, inline }) => [
-            digest,
-            inline ? 1 : 0,
-          ]),
-          ...encoded.references.map((digest) => [digest, 0]),
-        ];
-        if (links.length > 0)
-          yield* exec(INSERT_REFS, [commit, JSON.stringify(links)]);
-        if (seq === 1) {
-          yield* exec(
-            'UPDATE event_sequence SET start_commit = ? WHERE id = ?',
-            [commit, aggregate],
-          );
+          const body =
+            draft.type === 'run.start'
+              ? { ...draft, parent }
+              : draft.type === 'run.removed'
+                ? {
+                    ...draft,
+                    runIds: (yield* exec(deletionRuns, columns)).map((r) =>
+                      runIdOf(r.runId),
+                    ),
+                  }
+                : draft;
+          const encoded = encodeDraft(body, blobs);
+          const commit = (yield* execOne(INSERT_EVENT, [
+            aggregate,
+            seq,
+            encoded.type,
+            encoded.version,
+            at,
+            encoded.data,
+          ]))?.commit;
+          if (typeof commit !== 'number')
+            return yield* invariant(
+              `No commit assigned for aggregate ${draft.aggregateId}`,
+            );
+          if (encoded.links.size > 0) {
+            const links = JSON.stringify([...encoded.links]);
+            if (encoded.blobs.size > 0) {
+              for (const { digest } of yield* exec(MISSING_BLOBS, [links])) {
+                const compress = encoded.blobs.get(String(digest));
+                if (compress)
+                  yield* exec(
+                    'INSERT INTO blob (digest, value) VALUES (?, ?)',
+                    [digest, compress()],
+                  );
+              }
+            }
+            // The foreign key refuses a reference whose bytes are missing.
+            yield* exec(INSERT_REFS, [commit, links]);
+          }
+          if (draft.type === 'run.start')
+            yield* exec(
+              'UPDATE event_sequence SET start_commit = ?, parent_id = ? WHERE id = ?',
+              [commit, parentAggregate, aggregate],
+            );
+          if (draft.type === 'run.removed') {
+            yield* exec(detachClosed, columns);
+            yield* exec(closeDependents, [...columns, commit]);
+          }
+          rows.push({ ...body, seq, commit, at });
         }
-        // A child run hangs under its parent run, so the parent's deletion
-        // closes and collects it.
-        if (edges.parent !== null)
-          yield* exec(reparent, [...aggregateColumns(edges.parent), aggregate]);
-        if (edges.closes) {
-          yield* exec(detachClosed, columns);
-          yield* exec(closeDependents, [...columns, commit]);
-        }
-        return {
-          ...committedDraft,
-          seq,
-          commit,
-          at,
-        };
+        yield* upkeep.follow(rows);
+        return rows;
       });
       // Every projection is caught up here, before the first read: from then
       // on this process is the store's one writer, and each append keeps
@@ -879,7 +840,7 @@ export const databaseLayer = (
           ),
         appendAll: Effect.fn('Database.appendAll')(function* (input) {
           if (input.length === 0) return [];
-          // Encode before BEGIN IMMEDIATE; the batch shares one clock. Drafts
+          // Validate before BEGIN IMMEDIATE. The batch shares one clock. Drafts
           // are typed and plugin facts were checked at their call
           // (`checkOwnFacts`), so a draft that fails here is a defect.
           const prepared = input.map(prepareEventDraft);

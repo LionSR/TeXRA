@@ -44,7 +44,7 @@ import { factRows } from '@tools/plugins';
 import { ToolRegistry } from '@tools/toolTable';
 
 import { configRow, positionRow } from './loop/rows';
-import { addressedMessages } from './providerMessages';
+import { mediaDigests } from './providerMessages';
 
 /** Whether nothing is in flight: no invocation or response (a request
  *  waits only inside a response's call). A turn's beginning is quiet (its
@@ -156,7 +156,7 @@ const forkRows = Effect.fn('forkRun.rows')(function* (
     system === undefined ? [] : [{ digest: system, value: contents[system] }];
   // A fork can add text to the source messages. It cannot change their
   // media, so find their addresses just once, even for many children.
-  const { blobs } = addressedMessages(messages);
+  const blobs = mediaDigests(messages).map((digest) => ({ digest }));
   return (runId: RunId, history: RunState['messages']): RunHistoryDraft[] => [
     {
       type: 'context.edit',
