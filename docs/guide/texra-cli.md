@@ -112,6 +112,14 @@ headlessly, pass the instruction to `texra run chat`:
 texra run chat --instruction "Polish paper.tex for clarity; keep the math. Compile it with latexmk." --print
 ```
 
+`texra run` asks nobody: every shell command, file edit, tool call, plan and
+helper agent it needs is approved, as under **Auto-approve**, even when your
+approval policy is **Ask**. It takes no `--approval-policy`, and
+`TEXRA_APPROVAL_POLICY` does not apply to it. A question the assistant asks
+you is declined, and it carries on without an answer; trusting a plugin's
+native code is refused. To review each command and edit, use `texra chat`
+under **Ask**.
+
 Final run result objects report the terminal state in `outcome` and identify
 the run with `runId`. A `texra run` result also records the plugins it ran
 with: `plugins` lists the installed plugins that loaded when it started or
@@ -263,6 +271,7 @@ Slash commands inside the session:
 
 - **`chat`** gives the assistant one instruction (`--instruction`, `--instruction-file`, or both; required) with optional `--input` and `--context` files, and prints its answer.
 - A **program** runs over `--input` files (required), edits them in place, and prints its reply. Passing a name other than `chat` or a valid program prints the available program names.
+- Either way, nothing waits for an answer: `texra run` approves every command and edit, whatever your approval policy ([Running programs](#running-programs)).
 
 ## Helper agents
 
@@ -458,7 +467,7 @@ How `texra resume` handles each kind of run:
 - **Interactive chats:** Reopens in the interactive chat UI ready for your next message. Without a TTY, it exits with a usage error directing non-interactive callers to `texra run`.
 - **One-shot `texra run chat` tasks:** If stopped mid-turn, resumes in chat to finish that turn. Once ended, `texra resume` exits with code 2 and suggests `texra history show <id>` or `texra resume <id> --fork`.
 - **Program runs:** Resumes headlessly under the original execution ID and applies `--print`, `--output-format`, and `--no-input`.
-- **Approval policy:** A resumed run keeps its original approval policy (passing `--approval-policy` prints a notice that it does not apply to the resumed turn, though new messages in chat use it).
+- **Approval policy:** A resumed run keeps its original approval policy (passing `--approval-policy` prints a notice that it does not apply to the resumed turn, though new messages in chat use it). A program started by `texra run` resumes under the Auto-approve it was started with.
 - **In-chat commands:** Inside `texra chat`, `/resume` lists recent tasks by title, `/resume <id>` continues one, `/resume all` continues every interrupted task, and `/rename <title>` renames the focused task. A missing or malformed ID exits with code 2.
 
 Fork a conversation as you continue it:
@@ -571,6 +580,8 @@ The corresponding environment variables are `TEXRA_MODEL`,
 `TEXRA_OUTPUT_FORMAT`, and `TEXRA_APPROVAL_POLICY`. An approval policy
 specified for a command (`--approval-policy` or `TEXRA_APPROVAL_POLICY`)
 applies only to that command's tasks and does not replace the stored setting.
+`texra chat`, `texra resume` and `texra tasks start` take it; `texra run`
+approves everything and ignores it.
 Run `texra doctor` to see which project config file was loaded and whether any
 keys were ignored.
 
