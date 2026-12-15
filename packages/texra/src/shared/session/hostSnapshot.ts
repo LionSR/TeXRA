@@ -145,10 +145,8 @@ export const HostSnapshotSchema = Schema.Struct({
     Schema.Struct({ name: Schema.String, label: Schema.String }),
   ),
   workspaceRoots: Schema.Array(WorkspaceRootOptionDataSchema),
-  /** The one recorder per process and where its take is going. */
-  recording: Schema.NullOr(
-    Schema.Struct({ session: Schema.String, target: Schema.String }),
-  ),
+  /** The run or launch composer receiving dictation in this project. */
+  recordingTarget: Schema.NullOr(Schema.String),
   /** The New-task state's notices, each shown while it is set. */
   banners: Schema.Struct({
     /** A credential that worked (a task has finished) stopped working;
@@ -195,7 +193,7 @@ export function emptyHostSnapshot(project: ProjectDisplay): HostSnapshot {
     tools: { icons: {}, terminalOutput: [] },
     agents: [],
     workspaceRoots: [],
-    recording: null,
+    recordingTarget: null,
     banners: {
       apiKey: false,
       dependency: null,

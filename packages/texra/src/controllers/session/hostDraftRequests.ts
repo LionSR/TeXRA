@@ -47,71 +47,46 @@ type DraftRequest = Extract<
   HostCommand,
   { kind: 'record' | 'polish' | 'savePastedImage' }
 >;
-type Recording = NonNullable<HostSnapshot['recording']>;
-
-/** Who started the take running now, and the latch its Stop opens. */
-interface Take {
-  readonly roots: WorkspaceRoots;
-  readonly port: string;
-  readonly stopped: Latch.Latch;
-}
 
 interface ActiveTake {
-  readonly take: Take;
-  readonly fiber: Fiber.Fiber<HostOutcome, Rejected>;
-  readonly recording: Recording | null;
+  readonly stopped: Latch.Latch;
+  readonly session: string;
+  readonly target: HostSnapshot['recordingTarget'];
 }
 
-/** One instance per host process, shared by its session request handlers.
- *  The take runs in one fiber of the process's scope; `recording` is what
- *  every open project shows of it. */
+/** One recorder per process. The attachment that made the request owns
+ * its take, from microphone startup through transcription. */
 export class HostDraftRequests {
-  /** The recorder in the caller's scope: closing it interrupts a take
-   *  still running and waits for sox to exit. */
-  static readonly make = Effect.gen(function* () {
-    return new HostDraftRequests(
-      yield* SubscriptionRef.make<ActiveTake | undefined>(undefined),
-      yield* Effect.scope,
-    );
-  });
+  static readonly make = Effect.map(
+    SubscriptionRef.make<ActiveTake | undefined>(undefined),
+    (active) => new HostDraftRequests(active),
+  );
 
-  /** The take recording now and where it is going; null once it stopped. */
-  readonly recording: Stream.Stream<Recording | null>;
-  private readonly scope: Scope.Scope;
   private readonly active: SubscriptionRef.SubscriptionRef<
     ActiveTake | undefined
   >;
   private constructor(
     active: SubscriptionRef.SubscriptionRef<ActiveTake | undefined>,
-    scope: Scope.Scope,
   ) {
     this.active = active;
-    this.recording = SubscriptionRef.changes(active).pipe(
-      Stream.map((state) => state?.recording ?? null),
+  }
+
+  /** Only windows on the recording's project see its start and stop. */
+  recordingFor(
+    session: string,
+  ): Stream.Stream<HostSnapshot['recordingTarget']> {
+    return SubscriptionRef.changes(this.active).pipe(
+      Stream.map((state) => (state?.session === session ? state.target : null)),
       Stream.changes,
     );
-    this.scope = scope;
   }
 
-  /** Bind one session's requests for the caller's scope; closing it
-   *  discards the session's take. */
-  attach(roots: WorkspaceRoots) {
-    return Effect.acquireRelease(Effect.void, () => this.cancel(roots)).pipe(
-      Effect.as({
-        handle: (request: DraftRequest, port: string) =>
-          this.handle(roots, request, port),
-        closePort: (port: string) => this.cancel(roots, port),
-      }),
-    );
-  }
-
-  /** Answer one draft request of the session at `roots`, on `port`. The host
-   *  that took the request runs this where it stands. */
+  /** The originating attachment may close before the host starts a queued request. */
   readonly handle = Effect.fn('HostDraftRequests.handle')(function* (
     this: HostDraftRequests,
     roots: WorkspaceRoots,
     request: DraftRequest,
-    port: string,
+    owner: Scope.Scope,
   ): Effect.fn.Return<
     HostOutcome,
     Rejected | Cancelled | PastedImageSaveFailed,
@@ -138,84 +113,66 @@ export class HostDraftRequests {
             request.fileName,
           ),
         };
-      case 'record':
-        if (request.action.kind === 'start') {
-          return yield* this.start(roots, port, request.action.target);
+      case 'record': {
+        if (request.action.kind === 'stop') {
+          // A queued stop from a closed view or a different project
+          // must not reach the recording that replaced its own.
+          yield* SubscriptionRef.updateSomeEffect(this.active, (state) => {
+            if (owner.state._tag === 'Closed')
+              return Effect.fail(new Cancelled());
+            if (state?.target == null || state.session !== roots.storage)
+              return Effect.succeed(Option.none());
+            return Effect.as(
+              state.stopped.open,
+              Option.some({ ...state, target: null }),
+            );
+          }).pipe(Effect.uninterruptible);
+          return { kind: 'done' };
         }
-        yield* this.stop;
-        return { kind: 'done' };
+        const fiber = yield* Effect.forkIn(
+          this.start(roots, request.action.target, owner),
+          owner,
+          { startImmediately: true },
+        );
+        const exit = yield* Fiber.await(fiber);
+        if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause))
+          return yield* new Cancelled();
+        return yield* exit;
+      }
     }
   });
-
-  /** Closing the originating session discards its take without
-   *  transcription: the take is interrupted, which stops sox through its
-   *  scope, or the upload when Stop came first. */
-  cancel(roots: WorkspaceRoots, port?: string): Effect.Effect<void> {
-    // Read under the same lock as Start, then interrupt that specific fiber
-    // outside the lock so its finalizer can release the take.
-    return SubscriptionRef.modifySome(this.active, (state) => [
-      state?.take.roots === roots &&
-      (port === undefined || state.take.port === port)
-        ? state.fiber
-        : undefined,
-      Option.none(),
-    ]).pipe(
-      Effect.flatMap((fiber) =>
-        fiber === undefined ? Effect.void : Fiber.interrupt(fiber),
-      ),
-    );
-  }
 
   private readonly start = Effect.fn('HostDraftRequests.start')(function* (
     this: HostDraftRequests,
     roots: WorkspaceRoots,
-    port: string,
     target: string,
+    owner: Scope.Scope,
   ) {
-    const stopped = yield* Latch.make(false);
-    const take: Take = { roots, port, stopped };
-    const fiber = yield* SubscriptionRef.modifyEffect(this.active, (active) =>
-      Effect.gen({ self: this }, function* () {
-        if (active !== undefined) {
-          return yield* new Rejected({
-            reason: 'A recording is already in progress.',
-          });
-        }
-        // Publish the take and its process-owned fiber together. A request
-        // can exit while the process still needs to wait for sox.
-        const fiber = yield* Effect.forkIn(
-          this.runTake(take).pipe(
-            Effect.ensuring(
-              SubscriptionRef.updateSome(this.active, (current) =>
-                current?.take === take ? Option.some(undefined) : Option.none(),
-              ),
-            ),
-          ),
-          this.scope,
-          { startImmediately: true },
-        );
-        // A closed process scope returns an already interrupted fiber.
-        if (fiber.pollUnsafe() !== undefined)
-          return [fiber, undefined] as const;
-        return [
-          fiber,
-          { take, fiber, recording: { session: roots.storage, target } },
-        ] as const;
-      }),
-    ).pipe(Effect.uninterruptible);
-    // An interrupted take is a cancelled one.
-    const exit = yield* Fiber.await(fiber);
-    return yield* Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)
-      ? Effect.fail(new Cancelled())
-      : exit;
+    const stopped = yield* Latch.make();
+    return yield* Effect.acquireUseRelease(
+      SubscriptionRef.modifyEffect(this.active, (active) =>
+        Effect.gen(function* () {
+          if (owner.state._tag === 'Closed') return yield* new Cancelled();
+          if (active)
+            return yield* new Rejected({
+              reason: 'A recording is already in progress.',
+            });
+          return [
+            undefined,
+            { stopped, session: roots.storage, target },
+          ] as const;
+        }),
+      ),
+      () => this.runTake(roots, stopped),
+      () => SubscriptionRef.set(this.active, undefined),
+    );
   });
 
-  /** The take from microphone startup to its answer. Completion belongs to
-   *  Start, even when another project or view stops the recorder. */
-  private readonly runTake = Effect.fn('HostDraftRequests.take')(function* ({
-    roots,
-    stopped,
-  }: Take): Effect.fn.Return<
+  /** Another view of this project can stop the take. Start receives its text. */
+  private readonly runTake = Effect.fn('HostDraftRequests.take')(function* (
+    roots: WorkspaceRoots,
+    stopped: Latch.Latch,
+  ): Effect.fn.Return<
     HostOutcome,
     Rejected,
     Secrets | FileSystem.FileSystem | ChildProcessSpawner
@@ -262,16 +219,4 @@ export class HostDraftRequests {
     yield* sweepStaleFiles(yield* FileSystem.FileSystem, recordingsDir(roots));
     return { kind: 'text', text };
   }, withLogChannel(CHANNEL));
-
-  /** Stop acknowledges its own request; the take transcribes. */
-  private readonly stop = Effect.suspend(() =>
-    SubscriptionRef.modifySome(this.active, (state) =>
-      state === undefined || state.recording === null
-        ? [undefined, Option.none()]
-        : [state.take.stopped, Option.some({ ...state, recording: null })],
-    ).pipe(
-      Effect.flatMap((stopped) => stopped?.open ?? Effect.void),
-      Effect.uninterruptible,
-    ),
-  );
 }
