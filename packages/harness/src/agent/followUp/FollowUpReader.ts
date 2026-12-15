@@ -276,7 +276,8 @@ export class FollowUpReader {
           return { kind: 'synthetic', text: COMPACTION_REQUEST } as const;
         const readable = input.batch(at);
         if (readable !== null) return readable;
-        // Nothing waits: a request asked from here on opens it again.
+        // No request waits: one asked from here on opens the latch again
+        // and ends the wait.
         Latch.closeUnsafe(this.asked);
         const arrived = yield* Effect.raceAllFirst([
           this.log.tail(input.from).pipe(
