@@ -432,19 +432,6 @@ Use the China region endpoint instead of the international one. Display name swi
 const DASHSCOPE_REGION_SETTING: { readonly description: "Use the China region endpoint instead of the international one. Display name switches to \"Bailian\"."; readonly key: "dashscope.useChina"; readonly provider: "dashscope"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "globalState"; readonly title: "Qwen China region (Bailian)"; }
 ```
 
-## DatabaseAggregateClosed
-
-A batch member targets an aggregate that is closed (deleted) or was
-never created; nothing was written. The store's protocol, not the disk,
-so it is never wrapped in `DatabaseWriteFailed`.
-
-```ts
-class DatabaseAggregateClosed extends Schema.TaggedError<DatabaseAggregateClosed>()(
-  'DatabaseAggregateClosed',
-  { aggregateId: RunIdSchema },
-)
-```
-
 ## DeclinableUsageRoute
 
 ```ts
