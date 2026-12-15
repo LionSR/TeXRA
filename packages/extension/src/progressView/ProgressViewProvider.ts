@@ -19,7 +19,6 @@ import {
   attentionOf,
   formatResultCount,
   type AgentConfig,
-  type FileLocation,
   type RunId,
   modelSelectionLabel,
 } from '@texra-ai/worldline/schemas';
@@ -175,21 +174,11 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
       const editor: EditorCapabilities = {
         readDiagnostics: getLinterMessages,
         addCriticism: (payload) => Effect.sync(() => addCriticism(payload)),
-        openPdf: ({
-          location,
-          preserveFocus,
-        }: {
-          readonly location: FileLocation;
-          readonly preserveFocus: boolean;
-        }) =>
-          executeVscodeCommand(
-            'vscode.open',
-            vscode.Uri.file(location.absolutePath),
-            {
-              viewColumn: vscode.ViewColumn.Beside,
-              preserveFocus,
-            } satisfies vscode.TextDocumentShowOptions,
-          ).pipe(
+        openPdf: ({ path: pdfPath, preserveFocus }) =>
+          executeVscodeCommand('vscode.open', vscode.Uri.file(pdfPath), {
+            viewColumn: vscode.ViewColumn.Beside,
+            preserveFocus,
+          } satisfies vscode.TextDocumentShowOptions).pipe(
             Effect.mapError(
               (cause) =>
                 new PdfOpenFailed({
