@@ -100,17 +100,3 @@ export function scrollbackEnd(
   const last = rows.findLastIndex(isRenderableTranscriptEntry);
   return last >= from && last < end && rows[last].kind === 'user' ? last : end;
 }
-
-/** The new rows for append-only scrollback and the position to resume at. */
-export function printableFinalRows(
-  rows: readonly TranscriptRow[],
-  from: number,
-  finalRows: number,
-  working: boolean,
-): { readonly rows: readonly TranscriptRow[]; readonly through: number } {
-  const through = scrollbackEnd(rows, from, finalRows, working);
-  return {
-    rows: rows.slice(from, through).filter(isRenderableTranscriptEntry),
-    through,
-  };
-}

@@ -3,11 +3,12 @@
 // widgets.
 
 // Third-party imports
+import { Result } from 'effect';
 import { memo } from 'react';
 import { Box, Text } from 'ink';
+import stringWidth from 'string-width';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
-import { fillRows } from '@cli/runtime/terminal/terminalText';
 
 // Local imports - CLI TUI rendering
 import { RESPONSE_CUT_NOTE } from '@ui/copy/responseCut';
@@ -37,7 +38,10 @@ function PlainEntryRows({
   const received = entry.kind === 'user' && entry.sender !== undefined;
   const shouldFill = fillWidth === true || own;
   const lines = shouldFill
-    ? fillRows(layout.lines.join('\n'), layout.columns).split('\n')
+    ? layout.lines.map(
+        (line) =>
+          line + ' '.repeat(Math.max(0, layout.columns - stringWidth(line))),
+      )
     : layout.lines;
   const paddingX = layout.inset / 2;
   const boxProps = {
@@ -119,22 +123,21 @@ export const TranscriptEntry = memo(function TranscriptEntry({
   }
 });
 
-export const LiveTranscriptEntry = memo(function LiveTranscriptEntry({
+export function LiveTranscriptEntry({
   entry,
+  layout: measured,
   maxRows,
-  width,
 }: {
   readonly entry: TranscriptRow;
+  readonly layout: Result.Result<TranscriptEntryLayout, unknown>;
   readonly maxRows?: number;
-  readonly width: number;
 }): React.JSX.Element {
+  const layout = Result.getOrThrow(measured);
   if (entry.kind === 'tool') {
-    return <ToolUseRow maxRows={maxRows} toolRow={entry} width={width} />;
+    return (
+      <ToolUseRow maxRows={maxRows} toolRow={entry} width={layout.columns} />
+    );
   }
-
-  // Paint every live row from the same layout the viewport measures. A
-  // separate kind switch in the pane can reserve space for rows it omits.
-  const layout = transcriptEntryLayout(entry, { mode: 'live', width });
   return (
     <PlainEntryRows
       entry={entry}
@@ -146,4 +149,4 @@ export const LiveTranscriptEntry = memo(function LiveTranscriptEntry({
       }
     />
   );
-});
+}

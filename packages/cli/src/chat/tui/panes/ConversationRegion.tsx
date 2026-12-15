@@ -5,7 +5,7 @@
 // Third-party imports
 import { Number as Num } from 'effect';
 import { Box } from 'ink';
-import { useLayoutEffect, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, type ReactNode } from 'react';
 
 // Local imports - shared constants and schemas
 import { runViewOf, planOf, type RunId } from '@texra-ai/worldline/schemas';
@@ -16,7 +16,6 @@ import {
   allocateConversationPanelRows,
   allocateMiddleRows,
   PINNED_CHROME_ROWS,
-  staticScrollbackTarget,
   staticTranscriptRowBudget,
 } from '../appLayout';
 import { ConversationPane } from './ConversationPane';
@@ -39,6 +38,7 @@ import {
   focusChildList,
 } from '../state/cliState';
 import { sessionView } from '../state/sessionView';
+import { conversationRows, notices } from '../state/transcript';
 import { useSignal } from '../state/useSignal';
 import type { ForegroundSurfaceKind } from '../appInteractionPolicy';
 
@@ -84,15 +84,17 @@ export function ConversationRegion({
   const view = useSignal(sessionView());
   const childListFocused = useSignal(childListFocusedSignal);
   const activeRun = runViewOf(view, activeRunId);
-  // Which scrollback the transcript paints: the root's history, or a focused
-  // child's own history while that child owns the scrollback.
-  const scopedRunId = activeRun?.parentId != null ? activeRunId : undefined;
-  const scopedTranscript = scopedRunId !== undefined;
-  const scrollbackTarget = staticScrollbackTarget({
-    activeRunId,
-    rootRunId,
-    scopedRunId,
-  });
+  // Ink appends to the root's scrollback before the root id is known.
+  // Keep its key stable when the id arrives. A focused child owns its own.
+  const scopedTranscript = activeRun?.parentId != null;
+  const historyId = scopedTranscript ? activeRunId : (rootRunId ?? activeRunId);
+  const historyRun =
+    historyId === activeRunId ? activeRun : runViewOf(view, historyId);
+  const allNotices = useSignal(notices);
+  const history = useMemo(
+    () => conversationRows(historyRun, allNotices, historyId),
+    [historyRun, allNotices, historyId],
+  );
 
   const activePlan = activeRun ? planOf(activeRun) : null;
   const queuedFollowUps = activeRun?.queuedFollowUps ?? [];
@@ -139,7 +141,7 @@ export function ConversationRegion({
   const planContentRows =
     activePlan !== null && !foregroundOpen && !childListFocused ? 1 : 0;
   const {
-    conversationRows,
+    conversationRows: liveRows,
     sessionPanelRows: subagentRows,
     planRows,
   } = allocateConversationPanelRows({
@@ -149,6 +151,14 @@ export function ConversationRegion({
     planContentRows,
     transcriptRows,
   });
+  const separateLive = liveRows > 0 && activeRunId !== historyId;
+  const liveTranscript = useMemo(
+    () =>
+      separateLive
+        ? conversationRows(activeRun, allNotices, activeRunId)
+        : undefined,
+    [separateLive, activeRun, allNotices, activeRunId],
+  );
   const bottomPanelRows = subagentRows + planRows;
   const childListVisible = subagentRows > 0;
   // The list's rows are a layout fact: a focused list the layout leaves no
@@ -164,17 +174,20 @@ export function ConversationRegion({
     <>
       <StaticConversationTranscript
         maxRows={staticTranscriptRows}
-        ownerKey={scrollbackTarget.ownerKey}
+        ownerKey={scopedTranscript ? `run:${activeRunId}` : 'root'}
         scrollback={scrollback}
-        scrollbackRunId={scrollbackTarget.runId}
+        scrollbackRunId={historyId}
+        transcript={history}
+        view={view}
         width={transcriptWidth}
       />
       <Box flexDirection="column">
         <Box flexDirection="column" overflowY="hidden">
-          {conversationRows > 0 ? (
+          {liveRows > 0 ? (
             <ConversationPane
               width={transcriptWidth}
-              maxRows={conversationRows}
+              maxRows={liveRows}
+              transcript={liveTranscript ?? history}
             />
           ) : null}
           {foregroundSurface ? (

@@ -14,6 +14,7 @@ import { Array as Arr, Cause, Effect } from 'effect';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { transcriptText } from '@texra-ai/worldline/transcript';
 import {
+  isWorking,
   runViewOf,
   toErrorMessage,
   type RequestError,
@@ -172,6 +173,13 @@ export function clearLocalTranscript(): void {
   focusRun(null, { when: 'local' });
 }
 
+/** The conversation shared by the finalized and live panes. */
+export interface ConversationRows {
+  readonly rows: readonly TranscriptRow[];
+  readonly finalRows: number;
+  readonly working: boolean;
+}
+
 /**
  * A run's rows as the conversation paints them: its transcript with this
  * TUI's notices for it inserted after the last row whose seq is at or below
@@ -185,12 +193,13 @@ export function conversationRows(
   run: RunView | undefined,
   all: readonly LocalNotice[],
   runId: RunId | undefined,
-): { readonly rows: readonly TranscriptRow[]; readonly finalRows: number } {
+): ConversationRows {
+  const working = run !== undefined && isWorking(run);
   const rows = run?.transcript.rows ?? [];
   const finalRows = run?.transcript.finalRows ?? 0;
   const runNotices =
     runId === undefined ? [] : all.filter((notice) => notice.runId === runId);
-  if (runNotices.length === 0) return { rows, finalRows };
+  if (runNotices.length === 0) return { rows, finalRows, working };
   const finalSeq = finalRows === 0 ? 0 : rowSeq(rows[finalRows - 1]);
   const out: TranscriptRow[] = [];
   let next = 0;
@@ -209,6 +218,7 @@ export function conversationRows(
   for (; next < rows.length; next += 1) out.push(rows[next]);
   return {
     rows: out,
+    working,
     finalRows:
       finalRows +
       Arr.countBy(runNotices, (notice) => notice.row.seqNo <= finalSeq),

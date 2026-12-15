@@ -14,7 +14,8 @@ import { ScrollHints } from './ScrollableModalText';
 import {
   DiffView,
   initialDiffScrollOffset,
-  wrappedDiffDisplayLines,
+  diffDisplayLines,
+  wrapDiffDisplayLines,
 } from '../render/DiffView';
 import {
   COMPACT_SCROLLABLE_CONTENT_ROWS,
@@ -116,17 +117,18 @@ function ToolEditDiff({
   const compactDiffLayout =
     compact || maxDiffLines <= COMPACT_SCROLLABLE_CONTENT_ROWS;
 
-  const diffLineCount = useMemo(
-    () => wrappedDiffDisplayLines(hunks, diffWidth).length,
-    [diffWidth, hunks],
+  const diff = useMemo(() => diffDisplayLines(hunks), [hunks]);
+  const lines = useMemo(
+    () => wrapDiffDisplayLines(diff, diffWidth),
+    [diff, diffWidth],
   );
   const maxScrollOffset = compactAwareMaxScrollOffset({
     maxDisplayLines: maxDiffLines,
-    totalLines: diffLineCount,
+    totalLines: lines.length,
   });
   const initialScrollOffset = useMemo(
-    () => initialDiffScrollOffset(hunks, diffWidth, maxDiffLines),
-    [diffWidth, hunks, maxDiffLines],
+    () => initialDiffScrollOffset(lines, maxDiffLines),
+    [lines, maxDiffLines],
   );
   // A note that squeezed the diff into its compact layout moved the scroll
   // window, so closing that note restores the initial offset.
@@ -159,7 +161,7 @@ function ToolEditDiff({
         flexDirection="column"
       >
         <DiffView
-          hunks={hunks}
+          lines={lines}
           maxDisplayLines={maxDiffLines}
           scrollOffset={scrollOffset}
           width={diffWidth}
