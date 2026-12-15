@@ -40,6 +40,7 @@ import { NO_RUNNABLE_MODEL_COPY } from './models/modelAccess';
 import { writeCliResult } from './platform/output';
 import { cliErrorMessage, writeTextStderr } from './platform/logSinks';
 import { createCliStyle } from './terminal/style';
+import { SUBSCRIPTION_LOGIN_HINT } from './models/subscriptionLogin';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { readCliNodeRange, type CliContext } from './platform/cliContext';
 import type { CliStyle } from './terminal/style';
@@ -155,7 +156,7 @@ function checkModels(deps: ReadyDoctorInput): Effect.Effect<DoctorVerdict> {
       return {
         status: 'fail',
         message: NO_RUNNABLE_MODEL_COPY,
-        hint: 'Run `texra models list --all` to inspect access, sign in with `texra auth chatgpt login`, or add a provider API key with `texra setup`.',
+        hint: `Run \`texra models list --all\` to inspect access, sign in with ${SUBSCRIPTION_LOGIN_HINT}, or add a provider API key with \`texra setup\`.`,
       };
     }),
     Effect.catch((error) =>

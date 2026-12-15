@@ -7,7 +7,10 @@
 import { Effect } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
-import { ensureError } from '@texra-ai/worldline/schemas';
+import {
+  ensureError,
+  SUBSCRIPTION_AUTH_PROVIDERS,
+} from '@texra-ai/worldline/schemas';
 import {
   subscriptionProvider,
   verificationTarget,
@@ -21,6 +24,21 @@ import { presentCliSignInUrl, type CliSignInProgress } from './signInUrl';
 import { interactiveTerminalFailure } from '../terminal/terminalRequirements';
 import { cliEnvValue, type CliContext } from '../platform/cliContext';
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
+
+/** The command that signs in to each subscription, with what it does: the
+ *  help examples and every hint that names a sign-in read these, so a new
+ *  subscription shows in all of them. */
+export const SUBSCRIPTION_LOGIN_COMMANDS = SUBSCRIPTION_AUTH_PROVIDERS.map(
+  (provider) => ({
+    command: `texra auth ${provider} login`,
+    description: `sign in with a ${SUBSCRIPTION_AUTH_COPY[provider].subscriptionLabel}`,
+  }),
+);
+
+/** "`texra auth chatgpt login` or `texra auth grok login`". */
+export const SUBSCRIPTION_LOGIN_HINT = SUBSCRIPTION_LOGIN_COMMANDS.map(
+  ({ command }) => `\`${command}\``,
+).join(' or ');
 
 /** The line a sign-in starts with, for the transport it runs on. */
 export function loginStartMessage(
