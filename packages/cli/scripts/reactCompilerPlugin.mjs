@@ -1,70 +1,36 @@
-// React Compiler Babel pre-pass for esbuild.
-//
-// Scope: `packages/cli/src/chat/tui/**/*.tsx` and `packages/cli/src/tui/**/*.tsx`
-// only, per 2026-05-14-20-implementation.md (Phase 0).
-// The latter is the shared Ink UI kit (Select, BorderedPanel, KeyHints,
-// LoadingIndicator, …) reused by chat and by other CLI entry points
-// (onboarding, config, init wizard, login picker) — it must
-// stay in scope alongside chat/tui or those components silently lose
-// compiler memoization on relocation. Limiting the pre-pass to these two
-// directories keeps risk R12 (toolchain bloat) bounded — the rest of the CLI
-// is built by esbuild alone.
-//
-// Behavior: when esbuild loads a matching .tsx file, run @babel/core with
-// babel-plugin-react-compiler + preset-typescript + preset-react (automatic
-// runtime). Hand the transformed JS back to esbuild.
-
+// React Compiler handles the chat and the shared Ink kit. Leave TSX intact
+// for esbuild. Compiling JSX here too would let the build shell's Babel
+// environment choose a JSX runtime independently of the bundled React.
 import { readFile } from 'node:fs/promises';
-import { normalize } from 'node:path';
-
-const TUI_PATH_SEGMENTS = [normalize('src/chat/tui/'), normalize('src/tui/')];
-
-let babelPromise;
-async function getBabel() {
-  babelPromise ??= import('@babel/core');
-  return babelPromise;
-}
-
-function isTuiTsx(filePath) {
-  return (
-    TUI_PATH_SEGMENTS.some((segment) => filePath.includes(segment)) &&
-    filePath.endsWith('.tsx')
-  );
-}
 
 export function reactCompilerPlugin() {
   return {
     name: 'react-compiler',
-    setup(buildApi) {
-      buildApi.onLoad({ filter: /\.tsx$/ }, async (args) => {
-        const normalized = normalize(args.path);
-        if (!isTuiTsx(normalized)) return undefined;
-
-        const source = await readFile(args.path, 'utf8');
-        const babel = await getBabel();
-        const result = await babel.transformAsync(source, {
-          filename: args.path,
+    setup(build) {
+      const filter = /[\\/]src[\\/](chat[\\/])?tui[\\/].*\.tsx$/;
+      build.onLoad({ filter }, async ({ path }) => {
+        const { transformAsync } = await import('@babel/core');
+        const result = await transformAsync(await readFile(path, 'utf8'), {
+          cwd: import.meta.dirname,
+          filename: path,
           babelrc: false,
           configFile: false,
-          sourceMaps: 'inline',
-          presets: [
-            // Only `.tsx` files reach this point, so the preset's
-            // extension-based JSX detection applies.
-            ['@babel/preset-typescript', { onlyRemoveTypeImports: true }],
-            ['@babel/preset-react', { runtime: 'automatic' }],
+          parserOpts: { plugins: ['typescript', 'jsx'] },
+          plugins: [
+            [
+              'babel-plugin-react-compiler',
+              {
+                target: '19',
+                // A CLI bundle never hot-reloads, even in a development shell.
+                environment: { enableResetCacheOnSourceFileChanges: false },
+              },
+            ],
           ],
-          plugins: [['babel-plugin-react-compiler', { target: '19' }]],
         });
-
         if (!result?.code) {
-          throw new Error(
-            `react-compiler plugin: empty output for ${args.path}`,
-          );
+          throw new Error(`react-compiler plugin: empty output for ${path}`);
         }
-        return {
-          contents: result.code,
-          loader: 'js',
-        };
+        return { contents: result.code, loader: 'tsx' };
       });
     },
   };
