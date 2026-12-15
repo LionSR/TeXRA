@@ -51,6 +51,8 @@ Open projects appear in the **Projects** section of the left sidebar with a stat
 
 On macOS and Linux, the desktop app runs tasks through the shared background TeXRA service (starting it automatically if needed). Tasks continue running if you close the app and can be monitored from `texra chat` (`/tasks`) or a VS Code window open to the same project. If the service cannot start, the app falls back to running tasks locally.
 
+The window or terminal that starts or resumes a conversation controls it and its subtasks. Other clients can follow the transcript live. To continue elsewhere, quit the controlling client. The task keeps running and becomes available in the other client automatically. Other conversations in the project remain independent.
+
 ## Logs
 
 TeXRA writes desktop logs to `texra-desktop.log`. Open **View → Show Logs** (or run **Show Logs** from **Commands**) to inspect them in-app, or **Help → Open Logs Folder** to reveal the log directory.

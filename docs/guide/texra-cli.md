@@ -265,7 +265,7 @@ Slash commands inside the session:
 - `/resume`: restore a stored execution (`/resume all` continues every interrupted task).
 - `/rename <title>`: rename the focused task.
 - `/help`: list every slash command, including `/models`, `/key`, `/status`, `/plan`, `/plugins`, `/compact`, `/fork`, `/clear`, and `/exit`.
-- `/tasks`: list tasks running in the [background service](#background-service) across every project. Picking one attaches to it live: Enter sends a follow-up, approval requests appear inline, and Esc detaches while the task keeps running.
+- `/tasks`: list tasks running in the [background service](#background-service) across every project. Pick a task to follow it live. While another window or terminal controls the task, the transcript is view only. Once that client exits, Enter sends a follow-up and approval requests appear inline. Esc detaches while the task keeps running.
 
 `texra chat` requires an interactive terminal. For scripts and CI, use `texra run [program]` with `--print` or `--output-format json|ndjson`:
 
@@ -501,7 +501,9 @@ texra tasks send <id> "<text>"                     # send a follow-up or resume
 texra tasks stop <id>                              # stop a running task
 ```
 
-You can shorten any `<id>` to a unique prefix. Multiple terminals can attach to the same task; `attach` is read-only, so answer pending approvals in `texra chat` via `/tasks`. Per-command approval settings (`--approval-policy`, `TEXRA_APPROVAL_POLICY`) apply only to that task and set `ask` or `yolo` for it. With `--no-input`, the task follows the same approval policy without prompting.
+You can shorten any `<id>` to a unique prefix. A connected client that starts or resumes a task controls its conversation and subtasks until it exits or the task ends. Other clients can watch. They cannot send messages, change models, answer approvals or stop that task. A one-shot command such as `texra tasks start` releases control when the command exits.
+
+Multiple terminals can attach to the same task; `attach` is read-only, so answer pending approvals in `texra chat` via `/tasks`. Per-command approval settings (`--approval-policy`, `TEXRA_APPROVAL_POLICY`) apply only to that task and set `ask` or `yolo` for it. With `--no-input`, the task follows the same approval policy without prompting.
 
 Manage the service directly:
 

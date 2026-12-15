@@ -9,9 +9,10 @@
  * for a session, and a pane with Effect work of its own runs it on the
  * runtime this hands out.
  */
-import { signal, type Signal } from '@lit-labs/signals';
+import { computed, signal, type Signal } from '@lit-labs/signals';
 import { Effect, Result } from 'effect';
 
+import { clientView } from '@texra/shared/session/webviewSessionLayer';
 import type { BridgeError } from '@texra/shared/session/bridgeErrors';
 
 import type { HostCommand } from '@texra/shared/session/hostRequest';
@@ -62,7 +63,7 @@ type Answer<A> = Result.Result<A, BridgeError>;
 /** One open session as the root holds it: its three records as signals. */
 export interface SessionSurface {
   readonly key: string;
-  readonly view$: Signal.State<SessionView>;
+  readonly view$: Signal.Computed<SessionView>;
   readonly surface$: Signal.State<Surface>;
   readonly host$: Signal.State<HostSnapshot | null>;
 }
@@ -154,7 +155,9 @@ export function createSessionSurfaces(options: {
     const beforeReplay = session.view$.get();
     const entry: Held = {
       key,
-      view$: session.view$,
+      view$: computed(() =>
+        clientView(session.view$.get(), session.host$.get()?.observed ?? []),
+      ),
       surface$,
       host$: session.host$,
       persisted,

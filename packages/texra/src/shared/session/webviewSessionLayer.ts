@@ -6,6 +6,7 @@
  * calls it again for every transcript set, from where it stands, and
  * interrupts the read it replaces.
  */
+import type { RunId, SessionView } from '@texra-ai/worldline/schemas';
 import { Context, Effect, Layer, type Scope } from 'effect';
 
 // The browser entry, not the harness root: this runs in the webview, which
@@ -28,3 +29,30 @@ export const remoteSessionView = (
       Layer.provide(Layer.succeed(SessionInputs)({ read })),
     ),
   ).pipe(Effect.map((context) => Context.get(context, RemoteSessionView)));
+
+/** Keep the live transcript, but leave commands and approval prompts with
+ * the window or terminal that controls the conversation. */
+export function clientView(
+  view: SessionView,
+  observed: readonly RunId[],
+): SessionView {
+  if (!observed.length) return view;
+  const runs = new Map(view.runs);
+  for (const id of observed) {
+    const run = runs.get(id);
+    if (!run) continue;
+    // These act on the local copy or its files without directing the task.
+    const actions = run.actions.filter(
+      (action) =>
+        action === 'openRunStorage' || action === 'export' || action === 'copy',
+    );
+    runs.set(id, { ...run, actions, takesFollowUps: false });
+  }
+  return {
+    ...view,
+    runs,
+    requests: view.requests.filter(
+      (request) => !observed.includes(request.runId),
+    ),
+  };
+}

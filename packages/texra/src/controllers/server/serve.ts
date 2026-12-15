@@ -41,13 +41,14 @@ import {
   RcMap,
   Schema,
   Scope,
+  Semaphore,
   Stream,
   SubscriptionRef,
 } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { RpcSerialization, RpcServer } from 'effect/rpc';
 
-import { type LocalSession, Sessions } from '@texra-ai/worldline';
+import { Sessions } from '@texra-ai/worldline';
 import {
   canonicalizeWorkspaceRoot,
   IS_WINDOWS,
@@ -79,7 +80,9 @@ import {
 } from './discovery';
 import {
   type ServiceControl,
+  type TaskOwner,
   type ServiceLoad,
+  type ServiceProject,
   type ServiceProjects,
   serviceHandlers,
   runningTasks,
@@ -191,7 +194,7 @@ const openProjects = Effect.fn('server.openProjects')(function* (
   const lookup = Effect.fn('server.openProjects.lookup')(function* (
     root: string,
   ): Effect.fn.Return<
-    LocalSession,
+    ServiceProject,
     Error,
     | Scope.Scope
     | AppState
@@ -255,12 +258,13 @@ const openProjects = Effect.fn('server.openProjects')(function* (
         Stream.runDrain,
       ),
     );
-    return session;
+    return { session, commands: yield* Semaphore.make(1) };
   });
-  const projects: RcMap.RcMap<string, LocalSession, Error> = yield* RcMap.make({
-    lookup,
-    idleTimeToLive: idleAfter,
-  });
+  const projects: RcMap.RcMap<string, ServiceProject, Error> =
+    yield* RcMap.make({
+      lookup,
+      idleTimeToLive: idleAfter,
+    });
   return {
     // A lookup that failed (a store another process still holds) is not
     // kept for the idle time: the next open tries again.
@@ -373,7 +377,8 @@ export const serve = Effect.fn('server.serve')(function* (
   const control: ServiceControl = {
     socket,
     startedAt,
-    clients: Effect.map(protocol.clientIds, (ids) => ids.size),
+    clients: protocol.clientIds,
+    owners: yield* SubscriptionRef.make<readonly TaskOwner[]>([]),
     draining: Effect.map(
       SubscriptionRef.get(state),
       (now) => now.leaving !== null,
@@ -396,7 +401,12 @@ export const serve = Effect.fn('server.serve')(function* (
     stop: (drain) => (drain ? leave('drain') : end('stopped')),
   };
   yield* Effect.forkScoped(
-    RpcServer.make(TexraRpcs).pipe(
+    RpcServer.make(TexraRpcs, {
+      onDisconnect: (id) =>
+        SubscriptionRef.update(control.owners, (owners) =>
+          owners.filter((owner) => owner.client !== id),
+        ),
+    }).pipe(
       Effect.provide(serviceHandlers(projects, control)),
       Effect.provideService(RpcServer.Protocol, protocol),
     ),

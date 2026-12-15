@@ -11,6 +11,7 @@ import { PlanRouteSchema } from '@texra-ai/llm';
 import {
   getBasename,
   ModelAvailabilityKindSchema,
+  RunIdSchema,
 } from '@texra-ai/worldline/schemas';
 import { PlanUsageSchema } from '@texra/shared/model/subscriptionUsage';
 import { ModelOptionDataSchema } from '@texra/shared/pickerOptions';
@@ -119,6 +120,8 @@ export const HostSnapshotSchema = Schema.Struct({
   /** The quota of each subscription plan a listed model bills, for the
    *  status bar's meters; a plan nothing states the quota of is left out. */
   planUsage: Schema.Array(PlanUsageSchema),
+  /** Runs that another client controls, including their children. */
+  observed: Schema.Array(RunIdSchema),
   /** How a tool call is painted, from what the process's plugins declare
    *  (`TexraPlugin`): its icon by normalized tool name, and the tools whose
    *  output reads as a terminal session. */
@@ -183,6 +186,7 @@ export function emptyHostSnapshot(project: ProjectDisplay): HostSnapshot {
     project,
     modelOptions: [],
     planUsage: [],
+    observed: [],
     tools: { icons: {}, terminalOutput: [] },
     agents: [],
     workspaceRoots: [],
