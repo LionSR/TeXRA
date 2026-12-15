@@ -174,12 +174,13 @@ export function storedDraft(
 
 const messagesSchema = Schema.Array(StoredMessageSchema);
 const prepared = Schema.makeFilter(checkPreparedHistory);
-/** Each message passed its own schema at the row boundary. Only adjacent
- *  messages can violate the prepared-history rules when assembled. */
+/** Check adjacent calls and results in the assembled history. */
 export function unpreparedHistory(
   history: readonly HistoryMessage[],
 ): string | null {
   if (history.length === 0) return 'A request requires at least one message.';
+  // Run only the filter. Its AST locates errors in the array without
+  // decoding every message a second time after the row boundary.
   const issue = prepared.run(history, messagesSchema.ast, {});
   return issue === undefined ? null : new Schema.SchemaError(issue).message;
 }

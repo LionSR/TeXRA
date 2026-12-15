@@ -43,7 +43,7 @@ its kind is its `type` column.
   skipped (`controllers/session/rowCodec.ts#skipReason`).
 - **Run**: One `run` aggregate. It exists while its `run.start` row exists and
   no `run.removed` has closed it
-  (`controllers/session/databaseLayer.ts#A run must begin with exactly one run.start`,
+  (`controllers/session/databaseLayer.ts#START_SEQUENCE`,
   `#closeDependents`).
 - **Turn**: One loop cycle, from `turn.begin` to the `waiting` it ends at; usually
   one input answered by the model, but a script's handed-down call or a failed
@@ -133,7 +133,7 @@ row carries an envelope that the store stamps and no caller supplies:
 
 The first row of a `run` aggregate MUST be its `run.start`, and seq 1 MUST NOT
 hold any other row
-(`controllers/session/databaseLayer.ts#A run must begin with exactly one run.start`).
+(`controllers/session/databaseLayer.ts#START_SEQUENCE`, `#NEXT_SEQ`).
 A child's `run.start` MUST name an open parent; the store stamps the parent's
 incarnation `uid` in the child's creation transaction
 (`controllers/session/databaseLayer.ts#Child creation requires an open parent`). A

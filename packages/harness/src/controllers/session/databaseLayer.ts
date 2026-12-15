@@ -429,7 +429,9 @@ export const databaseLayer = (
                 aggregateId: draft.aggregateId,
               });
             return yield* invariant(
-              `A run must begin with exactly one run.start: ${draft.aggregateId}`,
+              draft.type === 'run.start'
+                ? `Run ${draft.aggregateId} already has a start.`
+                : `Cannot append ${draft.type} before run.start on ${draft.aggregateId}.`,
             );
           }
           // The recorded uid and the deletion edge must name the same
