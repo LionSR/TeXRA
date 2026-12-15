@@ -20,12 +20,12 @@ import { modelRefOf, type ReasoningEffort } from '@texra-ai/llm';
 import {
   getModelLabel,
   isModelOptionAvailable,
+  REASONING_LEVEL_LABELS,
 } from '@texra-ai/worldline/schemas';
 import {
   effectiveReasoningLevel,
   modelChipFacts,
   modelChoiceWithEffort,
-  REASONING_LEVEL_LABELS,
 } from '@texra/shared/model/modelPicker';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
 import { ACTION_ICON } from '@ui/copy/actionIcons';

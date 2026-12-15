@@ -169,8 +169,13 @@ export {
 // What a session's store reads answer with: each member of
 // `Session.records(runId)`, and what `Session.deleteRuns` did.
 export { RUN_RECORDS, RunDeletionSchema } from '@shared/session/storeReads';
-// A model's display name.
-export { getModelLabel } from '@shared/model/modelLabel';
+// A model's display name, and a selection's with its effort and mode.
+export {
+  getModelLabel,
+  modelSelectionLabel,
+  REASONING_LEVEL_LABELS,
+  REASONING_MODE_LABELS,
+} from '@shared/model/modelLabel';
 // Error messages.
 export {
   causeChain,

@@ -14,8 +14,8 @@ import {
   formatClippedList,
   formatHunkLines,
   truncateWithEllipsis,
+  modelSelectionLabel,
 } from '@texra-ai/worldline/schemas';
-import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
 import { normalizeLineEndings } from '@texra/shared/utils/lineEndings';
 import { hiddenRowsText } from '@cli/tui/overflowText';
 import { CHILD_AGENT_COPY } from '@ui/copy/delegationApproval';

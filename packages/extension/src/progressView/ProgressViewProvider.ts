@@ -21,6 +21,7 @@ import {
   type AgentConfig,
   type FileLocation,
   type RunId,
+  modelSelectionLabel,
 } from '@texra-ai/worldline/schemas';
 import { vscodeToolEditApprovalHost } from '@frontend/approval/VscodeToolEditApprovalHost';
 import { openBuilt, type ShowBuilt } from '@frontend/latex/openBuild';
@@ -41,7 +42,6 @@ import {
 import type { HostFailed } from '@texra/hosts/uiHosts';
 import { getFilterExtensions } from '@texra/common/files/fileTypeUtils';
 import { commandCatalogById } from '@texra/shared/commands/catalog';
-import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
 import {
   PdfOpenFailed,
   type EditorCapabilities,

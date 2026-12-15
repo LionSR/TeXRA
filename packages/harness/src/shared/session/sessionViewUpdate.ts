@@ -37,7 +37,7 @@ import {
   type TranscriptSubscription,
   factName,
 } from '@shared/schemas';
-import { getModelLabel } from '@shared/model/modelLabel';
+import { modelSelectionLabel } from '@shared/model/modelLabel';
 import { roundedUtilizationPercent } from '@shared/runs/contextUtilization';
 import { compareByNewestCreationTime } from '@shared/runs/runOrdering';
 import { followUpDisplay } from '@shared/subagentFollowup';
@@ -626,7 +626,7 @@ function applyRunEvent(
       return {
         ...run,
         model,
-        modelLabel: model === null ? null : getModelLabel(model),
+        modelLabel: model === null ? null : modelSelectionLabel(model),
         command: run.identity.kind === 'process' ? config.instruction : null,
         inputFiles: 'inputFiles' in config ? config.inputFiles : [],
         workingDirectory: workingDirectory || null,

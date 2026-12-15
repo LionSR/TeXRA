@@ -39,8 +39,12 @@ import {
 import { TranscriptEntry } from './TranscriptEntry';
 import { transcriptColumns } from './transcriptEntryLayout';
 import type { SessionView, RunId } from '@texra-ai/worldline/schemas';
-import { isWorking, joinFacts, runNoun } from '@texra-ai/worldline/schemas';
-import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
+import {
+  isWorking,
+  joinFacts,
+  runNoun,
+  modelSelectionLabel,
+} from '@texra-ai/worldline/schemas';
 import { readHomeDirectory } from '@texra-ai/worldline/node';
 
 function shortenCwd(cwd: string): string {
