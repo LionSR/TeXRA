@@ -151,7 +151,7 @@ export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
   }
   // The summary line, applied from its rows: the tally of its calls, what
   // the runs under it spent, how long this launch or resume has run (never
-  // an idle gap), the files its agent calls wrote, and the cause when it
+  // an idle gap), the files its subagent calls wrote, and the cause when it
   // failed.
   const summary = (
     ended: ScriptDeliverySummary['outcome'],

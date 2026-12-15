@@ -58,7 +58,7 @@ export const AgentConfigSchema = FileFieldsSchema.mapFields(
     script: Schema.optional(
       Schema.Union([
         /** The parent's model wrote it and sent it to the background; the run
-         *  is that script, and its `agent` calls propose themselves. */
+         *  is that script, and its `subagent` calls propose themselves. */
         Schema.Struct({
           kind: Schema.Literal('background'),
           code: Schema.NonEmptyString,
@@ -72,7 +72,7 @@ export const AgentConfigSchema = FileFieldsSchema.mapFields(
          *  (`Plugin.programs`): the run's script imports that module and
          *  calls its default export with `args` and the run's instruction
          *  and files. The registration lists
-         *  its tools, and its `agent` calls were approved with its launch. */
+         *  its tools, and its `subagent` calls were approved with its launch. */
         Schema.Struct({
           kind: Schema.Literal('program'),
           name: Schema.NonEmptyString,

@@ -191,7 +191,7 @@ const ROOT_PROPOSAL: PendingRequest = {
           "section('Review')",
           'const reviews = await Promise.all(',
           "  ['agent', 'model'].map((part) =>",
-          "    agent(`Review the ${part} section.`, { agentName: 'review', inputFiles: ['draft.tex'] }),",
+          "    subagent(`Review the ${part} section.`, { agentName: 'review', inputFiles: ['draft.tex'] }),",
           '  ),',
           ')',
           'return reviews.map((review) => review.outputs)',
@@ -251,13 +251,13 @@ export function buildScenario({ proposal = false } = {}) {
     toolName: 'script',
     input: { code: '', title: 'review' },
   });
-  // The script's one `agent` call: its card opens under the script's stage
+  // The script's one `subagent` call: its card opens under the script's stage
   // and launches the child.
   log.emit(ROOT, T.root + 2, {
     type: 'tool.start',
     logId: 'call-1',
     stageId: SCRIPT_STAGE,
-    toolName: 'agent',
+    toolName: 'subagent',
     input: { agentName: 'custom:search', prompt: 'search', label: 'inspect' },
     section: 'Map',
   });
@@ -296,7 +296,7 @@ export function buildScenario({ proposal = false } = {}) {
   // that starts and finishes while the child waits, and one empty-round file
   // fact the tab must not show.
   const dispatchData = {
-    toolName: 'agent',
+    toolName: 'subagent',
     input: { agentName: 'lint', prompt: 'lint appendix B' },
   };
   log.emit(CHILD, T.grandchild - 1, {

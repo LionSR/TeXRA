@@ -14,7 +14,7 @@ lists in `Sessions.layer({ platform, plugins, client })` beside its own.
 - **Every built-in**: [`harnessBuiltins`](#harnessbuiltins), each with no
   app options.
 - **One by one**: [`codemode`](#codemode), [`fileOps`](#fileops), [`goal`](#goal), [`memoryWorkflow`](#memoryworkflow),
-  [`multiAgent`](#multiagent) (the `agent`, `program` and `task` tools), and
+  [`multiAgent`](#multiagent) (the `subagent`, `program` and `task` tools), and
   [`web`](#web).
 
 A plugin or tool of your own is written with
@@ -80,7 +80,7 @@ const memoryWorkflow: Plugin
 
 ## multiAgent
 
-Runs a run starts: the `agent` tool's children, `program` for a
+Runs a run starts: the `subagent` tool's children, `program` for a
 registered program, and `task` for a new top-level run.
 
 ```ts

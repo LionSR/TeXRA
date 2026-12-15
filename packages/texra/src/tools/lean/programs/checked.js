@@ -29,7 +29,7 @@ export const checked = async (
         describes +
         ' as inputFiles.',
     );
-  const reply = await agent(
+  const reply = await subagent(
     [
       instruction.trim()
         ? '<instruction>\n' + instruction.trim() + '\n</instruction>'

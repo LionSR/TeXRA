@@ -7,7 +7,7 @@ description: Turn work you did (a proof, a derivation, a computation, or progres
 
 Solving and writing are different jobs. While you work, work however you like. This skill is for afterwards: the reader was not there, and a person can only trust what they can follow.
 
-You cannot judge that yourself. You know what every symbol means and which steps were hard, so your own text always reads as clear to you. A reader who saw none of the work can judge it, and `agent` gives you one: a child sees none of your conversation.
+You cannot judge that yourself. You know what every symbol means and which steps were hard, so your own text always reads as clear to you. A reader who saw none of the work can judge it, and `subagent` gives you one: a child sees none of your conversation.
 
 ## Explain it to a fresh agent first
 

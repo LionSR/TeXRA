@@ -36,7 +36,7 @@ const ENTRY_TOOLS: readonly string[] = Object.freeze([
   'lean_project',
   'lean_inspect',
   'lean_loogle',
-  'agent',
+  'subagent',
   'program',
   'task',
   'script',

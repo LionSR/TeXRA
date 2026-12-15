@@ -1,7 +1,7 @@
 /**
  * The script stage as every host shows it: the calls a `script` call issued,
  * read from their cards (the tool rows under the script's `script` stage)
- * and, for an `agent` call, from the child run its card launched
+ * and, for a `subagent` call, from the child run its card launched
  * (`RunView.launch.card`). One model for the progress view, the terminal
  * popup and a headless run; a host only decides how a row looks.
  *
@@ -48,7 +48,7 @@ import type { ToolRow as AppliedToolRow, TranscriptRow } from './transcriptRow';
 const nameOf = (input: Readonly<Record<string, unknown>>): string | undefined =>
   stringOf(input.agentName ?? input.name);
 
-/** The calls that run a child, by the child they start: `agent()` and
+/** The calls that run a child, by the child they start: `subagent()` and
  *  `self()` (this agent again) an agent, `program()` a program. */
 const CHILD_TOOLS: Readonly<Record<string, 'agent' | 'program'>> = {
   [AGENT_TOOL_NAME]: 'agent',
@@ -58,7 +58,7 @@ const CHILD_TOOLS: Readonly<Record<string, 'agent' | 'program'>> = {
 
 /** What child run a call by this tool name starts, or undefined for a call
  *  that starts none. Only the harness's own names count: a namespaced
- *  lookalike (`claude:agent`, an MCP tool) is another tool. */
+ *  lookalike (`claude:subagent`, an MCP tool) is another tool. */
 export const childRunOf = (
   toolName: string,
 ): 'agent' | 'program' | undefined => {
@@ -83,7 +83,7 @@ export interface ScriptCallView {
   /** The card's id (`logId`). */
   readonly id: string;
   readonly toolName: string;
-  /** An `agent` call's label or agent; any other call's tool and preview. */
+  /** A `subagent` call's label or agent; any other call's tool and preview. */
   readonly label: string;
   readonly status: ScriptCallStatus;
   readonly section: string | null;
@@ -98,9 +98,9 @@ export interface ScriptCallView {
         readonly kind: 'request';
         readonly payload: ReadonlyDeep<RequestPayload>;
       };
-  /** The child run an `agent` call launched: the row opens it, and a host
+  /** The child run a `subagent` call launched: the row opens it, and a host
    *  shows the call as a summary of that run. A call with none (any other
-   *  tool's, or an `agent` call that launched nothing: rejected before its
+   *  tool's, or a `subagent` call that launched nothing: rejected before its
    *  launch, reused, still queued) has only its own card to show. */
   readonly childRunId?: RunId;
   /** The run under the call waiting on the user: Review opens it. */
@@ -195,7 +195,7 @@ function statusOf(
     case 'interrupted':
       return 'interrupted';
     case TOOL_CALL_STATUS.IN_PROGRESS:
-      // An `agent` call waits for its turn under the child-run budget (or
+      // A `subagent` call waits for its turn under the child-run budget (or
       // for its script's request) until its child starts.
       return agent && child === undefined ? 'queued' : 'running';
   }
@@ -304,7 +304,7 @@ function scriptCards(rows: TranscriptView['rows']) {
 
 /**
  * The runs `run` launched that are not a script's calls: what its dispatch
- * card lists (a direct `agent` call that detached, a background script's
+ * card lists (a direct `subagent` call that detached, a background script's
  * run). A child whose card (`launch.card`) sits under a script stage, awaited
  * or sent to the background, has its one home in that stage's rows.
  */

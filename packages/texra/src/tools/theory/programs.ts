@@ -23,12 +23,12 @@ export const THEORY_PROGRAMS = Object.freeze({
   annotate: Object.freeze({
     description:
       'Review the LaTeX files in `inputFiles` by inserting `\\criticize{comment}{severity}{confidence}` annotations in place, using the review perspective in the instruction if given. Reports main findings and flags any file modified outside annotations.',
-    tools: Object.freeze(['agent', 'read_file']),
+    tools: Object.freeze(['subagent', 'read_file']),
   }),
   transcribe: Object.freeze({
     description:
       'Transcribe `mediaFiles` (handwriting, scans, or audio) into a new LaTeX file in the project. Defaults to `transcript.tex` unless the instruction specifies another filename.',
-    tools: Object.freeze(['agent']),
+    tools: Object.freeze(['subagent']),
   }),
 } satisfies Record<string, Program>);
 

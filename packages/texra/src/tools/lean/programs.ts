@@ -42,21 +42,21 @@ export const LEAN_PROGRAMS = Object.freeze({
   prove: Object.freeze({
     description:
       'Complete proofs in the `.lean` files from `inputFiles`, narrowed by the instruction if given. Reports whether Lean finds any error, `sorry`, or newly declared `axiom`.',
-    tools: Object.freeze(['agent', 'lean_file', 'lean_diagnostics']),
+    tools: Object.freeze(['subagent', 'lean_file', 'lean_diagnostics']),
   }),
   'lean-simplify': Object.freeze({
     description:
       'Refactor the `.lean` files in `inputFiles` toward Mathlib quality (names, style, generality, simpler proofs, and library lemmas instead of hand-written ones) without changing what they state. Reports whether Lean finds any error, `sorry`, or newly declared `axiom`.',
-    tools: Object.freeze(['agent', 'lean_file', 'lean_diagnostics']),
+    tools: Object.freeze(['subagent', 'lean_file', 'lean_diagnostics']),
   }),
   'lean-search': Object.freeze({
     description:
       'Search Mathlib and the project for existing lemmas, APIs, or formalizations matching the instruction. Returns names, types, imports, and what is missing. Leaves files unchanged unless asked.',
-    tools: Object.freeze(['agent']),
+    tools: Object.freeze(['subagent']),
   }),
   blueprint: Object.freeze({
     description:
       'Write or update a LeanBlueprint document using its `.tex` files in `inputFiles`, then report whether `leanblueprint web` and `leanblueprint checkdecls` pass. Requires the leanblueprint CLI.',
-    tools: Object.freeze(['agent', 'bash']),
+    tools: Object.freeze(['subagent', 'bash']),
   }),
 } satisfies Record<string, Program>);

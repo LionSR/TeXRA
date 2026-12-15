@@ -124,7 +124,7 @@ export const CHILD_FIELDS = Object.freeze({
 export const CHILD_TIMING =
   'One-shot runs ignore `background` and always wait. Otherwise, direct calls run in the background. In scripts, set `background: true` to get `{ runId }` immediately. Background results arrive as follow-ups. Use `timeoutMs` only when waiting.';
 
-/** The fields an `agent` or `program` launch takes beside its own: those of
+/** The fields a `subagent` or `program` launch takes beside its own: those of
  *  every child, the call's reuse id, and whether a script waits. */
 export const CALL_FIELDS = Object.freeze({
   working_directory: workingDirectoryField,

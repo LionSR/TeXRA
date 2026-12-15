@@ -2,7 +2,7 @@
  * The agents installed plugins contribute: Claude Code subagent files
  * (`agents/<name>.md`, YAML frontmatter with `name`, `description` and
  * `tools`, the body its system prompt), named `<plugin>:<name>`: what the
- * `agent` tool starts by name. The harness defines no agent format of its
+ * `subagent` tool starts by name. The harness defines no agent format of its
  * own; each file is read here, at the boundary, and nowhere else.
  */
 // Node imports

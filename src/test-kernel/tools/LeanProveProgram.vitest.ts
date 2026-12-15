@@ -66,7 +66,7 @@ layer(Layer.merge(SessionGraph.hosted, CodeSandbox.layer), {
         source: `const { default: prove } = await import('builtIn:prove');
 return await prove({}, { instruction: '', inputFiles: ['Basic.lean'], contextFiles: [], mediaFiles: [] });`,
         tools: ['lean_file', 'lean_diagnostics'],
-        globals: ['agent'],
+        globals: ['subagent'],
         modules: Object.fromEntries(
           Object.entries(LEAN_MODULES).map(([name, module]) => [
             `builtIn:${name}`,
@@ -78,7 +78,7 @@ return await prove({}, { instruction: '', inputFiles: ['Basic.lean'], contextFil
           Effect.gen(function* () {
             if (op.name === 'lean_diagnostics')
               return { _tag: 'Value', value: yield* diagnostics(op.input) };
-            if (op.name === 'agent()') {
+            if (op.name === 'subagent()') {
               children += 1;
               source = CHEATED;
               return { _tag: 'Value', value: { response: 'Proved.' } };

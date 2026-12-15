@@ -142,7 +142,7 @@ stored end, `outcome: 'failed'` and its classified `error`.
 
 A run reaches other runs in three ways, all through its tools:
 
-- **Helper agents** (`agent`, from the `multiAgent` built-in): the model
+- **Helper agents** (`subagent`, from the `multiAgent` built-in): the model
   writes the child's `system`, `tools` and `label` in the call, or names an
   agent an installed Claude Code or Codex plugin provides (`agentName:
   '<plugin>:<name>'`), which is read once, at the call, into the child's

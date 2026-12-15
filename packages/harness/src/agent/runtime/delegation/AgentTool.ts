@@ -1,9 +1,9 @@
 /**
- * The `agent` tool: run a child of the calling run on a prompt, with the
+ * The `subagent` tool: run a child of the calling run on a prompt, with the
  * system text and tools the call gives it (or an installed plugin's agent,
  * by name). `launchChildAgent` is the launch it shares
  * with the `program` tool (`./ProgramTool`), which opens the same child on
- * a registered program. A script's `agent` calls share one approval request
+ * a registered program. A script's `subagent` calls share one approval request
  * showing its source; a direct call proposes itself. A completed awaited
  * call is reused by a later call with the same key in the same run or a
  * background script run of it (`agentChild.ts`). When a call waits and what
@@ -74,7 +74,7 @@ import {
   delegatedChildGrants,
 } from './proposalFlow';
 
-/** The fields that name what an `agent` call runs. */
+/** The fields that name what a `subagent` call runs. */
 const LAUNCH_FIELDS = {
   prompt: Schema.NonEmptyString.annotate({
     description:
@@ -121,7 +121,7 @@ type AgentInput = typeof AgentInputSchema.Type;
 /**
  * One child launch as the shared core runs it: the fields of its call
  * (`CALL_FIELDS`), its prompt and what the child is. A chat
- * (`program: null`) is an `agent` call's input; a program's child is a run
+ * (`program: null`) is a `subagent` call's input; a program's child is a run
  * named for the registered program `name`, works over `files` and is
  * called with `args`, which its proposal shows as its options.
  */
@@ -144,7 +144,7 @@ type ChildFiles = {
 };
 
 /**
- * One request shared by a script's `agent` calls: the first call to ask
+ * One request shared by a script's `subagent` calls: the first call to ask
  * opens it showing the script's source and calls, and every other call of
  * the script takes its answer (`ScriptScope.shared`), for as long as the
  * script runs here.
@@ -511,7 +511,7 @@ export const AgentTool: DefinedTool<AgentInput, PluginToolServices> =
     returns: ChildReturnsSchema,
     description: `Give each child a \`prompt\` and either \`system\` or a listed plugin's \`agentName\`. Include all task constraints in the prompt because the child cannot see your conversation. For a custom agent, set its role in \`system\` and grant \`tools\` as needed (default none). A plugin supplies both fields. Omit them or set them to null.
 
-In a script, \`await agent("Check notes.md", { system: "Review the argument.", tools: ["read_file"] })\` waits for the result. ${CHILD_TIMING}
+In a script, \`await subagent("Check notes.md", { system: "Review the argument.", tools: ["read_file"] })\` waits for the result. ${CHILD_TIMING}
 
 Use \`schema\` for structured output. \`cost\` includes descendants and \`spent\` covers the calling run so far. Waiting calls can reject with \`AgentFailed\`, \`TimedOut\`, \`BudgetExceeded\`, \`Skipped\`, \`DuplicateCall\` or \`ModelUnavailable\`. Completed results are reused for the same prompt, options and file contents. Give identical calls in one script distinct \`id\`s.`,
     schema: AgentInputSchema,

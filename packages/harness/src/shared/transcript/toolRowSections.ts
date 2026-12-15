@@ -69,7 +69,7 @@ function toStringArray(value: unknown): string[] | undefined {
 }
 
 /**
- * What a call's child answered (`agent`, `self`): the `response` of the run
+ * What a call's child answered (`subagent`, `self`): the `response` of the run
  * output its result's typed `value` carries, so no surface reads it from
  * the delivery envelope its parent's model got. Undefined for a call that
  * ran no child to its end (one sent to the background, a failure).

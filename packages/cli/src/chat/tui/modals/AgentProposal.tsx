@@ -91,7 +91,7 @@ function agentProposalMetadataLines({
   readonly fileGroups: ReturnType<typeof getProposalFileGroups>;
   readonly payload: AgentProposalRequest;
 }): MetadataLine[] {
-  // A script's request for its `agent` calls: what approving allows, the
+  // A script's request for its `subagent` calls: what approving allows, the
   // first agent, and the calls it issued first; its code is the scrolling
   // text below, under its line count.
   // A chat child: its name and tools, and the first sentence of its system

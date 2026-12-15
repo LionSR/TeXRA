@@ -8,6 +8,11 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Breaking Changes
 
+- **The `agent` tool is now `subagent`.** A script calls
+  `await subagent("...", { system: "..." })`, and a plugin agent or program
+  that lists its tools names `subagent`. The name `agent` is no longer a
+  tool; `task`, which starts an independent task, is unchanged.
+
 - **`texra run chat` is now `texra run`.** `texra run --instruction "..."`
   has the assistant answer once and exit; `texra run <program> --input ...`
   still runs a program. The word `chat` is no longer a target, and typing it

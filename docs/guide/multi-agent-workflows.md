@@ -46,7 +46,7 @@ section('Fix');
 const drafts = ['drafts/a.tex', 'drafts/b.tex'];
 const fixed = await Promise.allSettled(
   drafts.map((file) =>
-    agent(`Fix the spelling errors in ${file}. Change nothing else.`, {
+    subagent(`Fix the spelling errors in ${file}. Change nothing else.`, {
       system: 'You copy-edit LaTeX files in place with your file tools.',
       tools: ['read_file', 'edit_file'],
       label: `Fix: ${file}`,
@@ -68,7 +68,7 @@ corrected files together with the `annotate` program. `Promise.allSettled`
 keeps the fixes that succeeded, so a failed fix is left out of the review
 instead of stopping the script. A finished call resolves to its result:
 the reply (`response`), the files it edited (`files`), a value it submitted
-(`structured`), and what it spent. Besides `agent(...)` and `program(...)`,
+(`structured`), and what it spent. Besides `subagent(...)` and `program(...)`,
 a script can call `self(...)` (the assistant again, for example with a
 second model as an independent check) and any other tool the assistant
 has. TeXRA records every call, so when the assistant runs an interrupted
@@ -136,7 +136,7 @@ is shown as interrupted, with an unknown outcome, and so are the calls it left
 running and the helper agents it was waiting for. The assistant reads that and
 decides what to run again.
 
-A finished helper agent is reused by a later identical `agent` or `program`
+A finished helper agent is reused by a later identical `subagent` or `program`
 call in a script of the same run, matched on its prompt, options, and the contents of its
 files. If a script fails or is interrupted partway through and the assistant
 submits a script again, the helper agents that had completed return their

@@ -163,7 +163,7 @@ export interface AgentRunShape extends RunLaunch {
    * The calls this run awaits children in, at most the child-run budget of
    * them at once (`childRunConcurrencyBudget`). An awaited child rides its
    * parent's slot in the session's budget (`ChildRunBudget`), so this is
-   * the one bound on a script's parallel `agent()` and `self()` calls. One
+   * the one bound on a script's parallel `subagent()` and `self()` calls. One
    * semaphore per run: a child's own awaited calls never wait on its
    * parent's, so nested delegation cannot deadlock.
    */

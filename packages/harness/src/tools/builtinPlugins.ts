@@ -113,7 +113,7 @@ export const goal: Plugin = definePlugin({
   toggle: 'on',
 });
 
-/** Runs a run starts: the `agent` tool's children, `program` for a
+/** Runs a run starts: the `subagent` tool's children, `program` for a
  *  registered program, and `task` for a new top-level run. */
 export const multiAgent: Plugin = definePlugin({
   id: 'multi-agent',

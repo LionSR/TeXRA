@@ -2,7 +2,7 @@
  * The `task` tool: start a new top-level run of the calling run's session
  * on a prompt, in the caller's working directory or the one the call names,
  * configured as the calling run is unless the call gives it another system
- * text. Unlike an `agent` call's child it
+ * text. Unlike a `subagent` call's child it
  * has no parent edge: it is a root like one a person starts, so it takes
  * messages from the person, a stop of the calling run leaves it running,
  * and its spend is its own. Nothing ties it to the run that started it:
@@ -98,7 +98,7 @@ const taskCall = Effect.fn('TaskTool.taskCall')(function* (
   const root = runs.get(runs.get(run.runId)?.ancestors[0]?.id ?? run.runId);
   if (root?.takesFollowUps === false)
     return errorResult(
-      'This conversation ends when its first run answers, and a task started in it would be cut off then. Use `agent`, whose call waits for its child here.',
+      'This conversation ends when its first run answers, and a task started in it would be cut off then. Use `subagent`, whose call waits for its child here.',
     );
 
   const unusable = yield* rejectUnusableWorkingDirectory(
@@ -155,7 +155,7 @@ export const TaskTool: DefinedTool<TaskInput, PluginToolServices> = defineTool({
   lane: 'own',
   scriptGlobal: { positional: 'prompt' },
   returns: TaskReturnsSchema,
-  description: `Start an independent task and return only its \`{ runId }\`. Replies stay in that task. Use \`agent\` when you need the result, or \`executions\` to inspect, wait for or message a task.
+  description: `Start an independent task and return only its \`{ runId }\`. Replies stay in that task. Use \`subagent\` when you need the result, or \`executions\` to inspect, wait for or message a task.
 
 The task inherits your tools and defaults to your working directory and system text, with no conversation history. It handles its own approvals and costs and continues if you stop. Start it from a conversation, outside one-shot runs, programs and background scripts.`,
   schema: TaskInputSchema,

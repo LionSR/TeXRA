@@ -67,7 +67,7 @@ export const ToolsOfferedPayloadSchema = Schema.Struct({
 });
 
 /**
- * What the run's `agent` tool can launch: the installed plugins' agents and
+ * What the run's `subagent` tool can launch: the installed plugins' agents and
  * the models available for delegation (null when they could not be read).
  */
 const DelegationTargetsSchema = Schema.Struct({

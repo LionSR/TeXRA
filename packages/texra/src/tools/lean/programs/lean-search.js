@@ -52,7 +52,7 @@ export default async (
         ]
       : []),
   ].join('\n\n');
-  const reply = await agent(prompt, {
+  const reply = await subagent(prompt, {
     system,
     tools,
     mediaFiles,

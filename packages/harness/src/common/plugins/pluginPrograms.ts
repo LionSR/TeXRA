@@ -10,7 +10,7 @@
 // and comments before and between them:
 //
 //   export const description = 'One line: what it does.';
-//   export const uses = ['read_file', 'agent'];
+//   export const uses = ['read_file', 'subagent'];
 //
 // `uses` names the tools its run is offered. It is not called `tools`: a
 // module's own `tools` binding would hide the sandbox's `tools` global, and
@@ -80,7 +80,7 @@ interface HeaderList {
 const USES: HeaderList = {
   name: 'uses',
   holds: 'the tools it is offered',
-  example: "['read_file', 'agent']",
+  example: "['read_file', 'subagent']",
 };
 
 /**

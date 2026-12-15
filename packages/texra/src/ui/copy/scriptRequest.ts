@@ -11,12 +11,12 @@ import {
  *  text is in the folded code. */
 const FIRST_AGENT_PREVIEW_CHARS = 80;
 
-/** The script a request for a script's `agent` calls shows: its title, its
+/** The script a request for a script's `subagent` calls shows: its title, its
  *  source, and the calls it had issued when it asked. */
 type ScriptRequestScript = NonNullable<AgentProposalRequest['script']>;
 
 /**
- * Copy for the request a script's first `agent` call opens, shared by
+ * Copy for the request a script's first `subagent` call opens, shared by
  * every host. It leads with what approving allows and the first agent; the
  * code is evidence, folded under "Show code", never the first thing shown.
  */

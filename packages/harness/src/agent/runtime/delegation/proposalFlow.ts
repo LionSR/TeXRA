@@ -77,7 +77,7 @@ interface DelegationProposalDecision {
   readonly childApproval: DelegatedChildApproval;
 }
 
-/** The key of the request the `agent` calls of one script share
+/** The key of the request the `subagent` calls of one script share
  *  (`ScriptScope.shared`): the `ask` {@link decideDelegation} takes. */
 export const AgentRequest = Context.Service<Deferred.Deferred<RequestDecision>>(
   '@texra-ai/worldline/agent/AgentRequest',
@@ -92,7 +92,7 @@ const GRANTED_CHILD = {
 /** The decision on a delegation: approved unless the policy blocks it or a
  *  hook asked a person, under the run's bypass grant where one holds.
  *  `ask` presents a hook's question in place of this call's own proposal
- *  request: the calls of one script share one request (`agent`). */
+ *  request: the calls of one script share one request (`subagent`). */
 const requestDelegationProposal = Effect.fn('requestDelegationProposal')(
   function* (
     proposal: AgentProposalRequest,

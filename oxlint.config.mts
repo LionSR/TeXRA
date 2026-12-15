@@ -373,7 +373,7 @@ export default defineConfig({
       files: REALM.flatMap(globs),
       globals: {
         tools: 'readonly',
-        agent: 'readonly',
+        subagent: 'readonly',
         self: 'readonly',
         program: 'readonly',
         searchTools: 'readonly',

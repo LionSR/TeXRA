@@ -175,7 +175,7 @@ export const STRUCTURED_OUTPUT_TOOL_NAME = 'submit_output';
 
 /** The tool that starts a child of the calling run, on the system text
  *  and tools the call gives it or on an installed plugin's agent. */
-export const AGENT_TOOL_NAME = 'agent' as const;
+export const AGENT_TOOL_NAME = 'subagent' as const;
 
 /** The tool that starts a registered program (`Plugin.programs`) as a child
  *  of the calling run. */

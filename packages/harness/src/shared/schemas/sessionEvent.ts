@@ -126,7 +126,7 @@ const onRunAggregate = Struct.lambda<OnRunAggregate>((schema) =>
 const RunParentSchema = Schema.Struct({
   id: RunIdSchema,
   uid: Schema.String.check(Schema.isUUID()),
-  /** The parent's tool call that launched this run (an `agent` call's
+  /** The parent's tool call that launched this run (a `subagent` call's
    *  child, a background `script` run), which owns it until it detaches,
    *  with its tool card (`logId`: a provider may reuse a call id, never a
    *  card); null for a child no call launched. `awaited`: the call reads
