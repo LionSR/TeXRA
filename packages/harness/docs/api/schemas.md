@@ -2180,11 +2180,11 @@ type ScriptDeliverySummary = typeof ScriptDeliverySummarySchema.Type;
 
 ## serializeFilteredConfig
 
-Serialize a run record to pretty JSON for `/executions/{id}/config` and
-`texra history show`, leaving out the agent-config fields that do not
-apply to the run: a program's run hides its program's source, and any
-other agent record (a conversation or a background script) hides a task's
-file fields. A task's record serializes unchanged.
+Serialize a run record to pretty JSON for `texra history show`, leaving
+out the agent-config fields that do not apply to the run: a program's run
+hides its program's source, and any other agent record (a conversation or
+a background script) hides a task's file fields. A task's record
+serializes unchanged.
 
 ```ts
 function serializeFilteredConfig(record: RunRecord): string
