@@ -19,7 +19,8 @@ import {
   Effect,
   Schema,
   type Scope,
-  ScopedRef,
+  RcRef,
+  Duration,
   Semaphore,
   Stream,
 } from 'effect';
@@ -28,7 +29,6 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { withLogChannel } from '@logger/effectLog';
 import {
   readsSkipped,
-  type CommitOrdinal,
   type DispatchFacts,
   type InvocationRef,
   type TokenUsageStats,
@@ -38,7 +38,6 @@ import {
 } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
-import { type SessionView } from '@shared/session/sessionView';
 
 import {
   failedStep,
@@ -50,7 +49,6 @@ import {
   request,
   type HistoryCell,
   type HistoryPage,
-  type Store,
 } from './childSource';
 import {
   cutJson,
@@ -69,12 +67,6 @@ export const HISTORY_QUERY_ROW_CAP = 200;
 export const HISTORY_QUERY_PAGE_LIMIT_BYTES = 4 * 1024 * 1024;
 /** Capped writes per append keep requests bounded for any history length. */
 const APPEND_OPS = 500;
-
-/** The session a store reads: its run history rows, current commit and view. */
-interface HistorySession {
-  readonly log: SessionLog['Service'];
-  readonly view: SessionViewAccess['Service'];
-}
 
 type ModelMessage = Extract<SessionRow, { type: 'model.message' }>;
 
@@ -258,102 +250,77 @@ export class HistoryQuery extends Context.Service<
       HistoryQueryRefused | HistoryQueryFailed | DatabaseReadFailed
     >;
   }
->()('@texra-ai/worldline/session/HistoryQuery') {}
-
-/** The session's {@link HistoryQuery}, over its log and view. */
-export class HistoryQueryStore implements Context.Service.Shape<
-  typeof HistoryQuery
-> {
-  /** Built in the session's scope: the store's process closes with it. */
+>()('@texra-ai/worldline/session/HistoryQuery') {
+  /** The query process starts with the first read and closes with the session. */
   static readonly make: Effect.Effect<
-    HistoryQueryStore,
+    HistoryQuery['Service'],
     never,
     Scope.Scope | ChildProcessSpawner | SessionLog | SessionViewAccess
   > = Effect.gen(function* () {
-    return new HistoryQueryStore(
-      { log: yield* SessionLog, view: yield* SessionViewAccess },
-      yield* ScopedRef.make<Store | undefined>(() => undefined),
-      yield* ChildProcessSpawner,
-    );
-  });
+    const log = yield* SessionLog;
+    const views = yield* SessionViewAccess;
+    const spawner = yield* ChildProcessSpawner;
+    const active = yield* RcRef.make({
+      acquire: spawnQueryStore(spawner),
+      idleTimeToLive: Duration.infinity,
+    });
+    const lane = yield* Semaphore.make(1);
 
-  private readonly lane = Semaphore.makeUnsafe(1);
+    const discard = (why: string) =>
+      Effect.logWarning(
+        `History query store discarded because ${why}. The next query rebuilds it.`,
+      ).pipe(withLogChannel(CHANNEL), Effect.andThen(RcRef.invalidate(active)));
 
-  private readonly session: HistorySession;
-  private readonly store: ScopedRef.ScopedRef<Store | undefined>;
-  private readonly spawner: ChildProcessSpawner['Service'];
-  private constructor(
-    session: HistorySession,
-    store: ScopedRef.ScopedRef<Store | undefined>,
-    spawner: ChildProcessSpawner['Service'],
-  ) {
-    this.session = session;
-    this.store = store;
-    this.spawner = spawner;
-  }
-
-  /** Run one read over the session's history as of this call. */
-  query(
-    sql: string,
-    params: readonly HistoryCell[],
-  ): Effect.Effect<
-    HistoryPage,
-    HistoryQueryRefused | HistoryQueryFailed | DatabaseReadFailed
-  > {
-    const rejection = statementRejection(sql);
-    if (rejection !== null) {
-      return Effect.fail(
-        new HistoryQueryRefused({ reason: 'not-a-read', message: rejection }),
-      );
-    }
-    return this.lane.withPermit(
-      this.run(sql, params).pipe(
-        Effect.onInterrupt(() => this.discard('its caller was interrupted')),
-        // A failed feed may have appended part of its rows: the next query
-        // rebuilds the store rather than append them twice.
-        Effect.tapError((error) =>
-          error._tag === 'HistoryQueryRefused'
-            ? Effect.void
-            : this.discard(error.message),
-        ),
-      ),
-    );
-  }
-
-  private readonly run = Effect.fn('HistoryQueryStore.run')(
-    { self: this },
-    function* (sql: string, params: readonly HistoryCell[]) {
-      const { log, view } = this.session;
-      const now = log.now();
-      // One watermark for every table: the first view that applied every
-      // row committed by this call, and call facts through its cursor.
-      const { cursor: target, runs } = yield* view.changes.pipe(
-        Stream.filter(({ cursor }) => cursor >= now),
-        Stream.runHead,
-        Effect.flatMap(Effect.fromOption),
-        failedWith('The session view stopped before this query could read it.'),
-      );
+    const run = Effect.fn('HistoryQuery.run')(function* (
+      sql: string,
+      params: readonly HistoryCell[],
+    ) {
+      // Every table describes the same commit, including calls issued by
+      // a run whose title and status have not changed.
+      const view = yield* views.latest;
       // A cleared database restarts its commits below what the store holds.
-      let store = yield* ScopedRef.get(this.store);
-      if (store === undefined || target < store.cursor) {
-        if (store !== undefined)
-          yield* this.discard('the session database was cleared');
-        yield* ScopedRef.set(
-          this.store,
-          Effect.interruptible(spawnQueryStore(this.spawner)),
+      const current = yield* RcRef.get(active);
+      const store =
+        current.view && view.cursor < current.view.cursor
+          ? yield* discard('the session database was cleared').pipe(
+              Effect.andThen(RcRef.get(active)),
+            )
+          : current;
+      // Run status can change without a commit when a holder comes or
+      // goes. Streaming text and transcript selections have no SQL column.
+      if (
+        view.cursor !== store.view?.cursor ||
+        view.local !== store.view.local
+      ) {
+        const previousPosition = store.calls.last;
+        // One session cursor covers every run, including calls of a running
+        // session whose listing did not change. Removed runs leave no calls.
+        const from = store.view?.cursor ?? 0;
+        const calls =
+          from === view.cursor ? Stream.empty : log.calls(from, view.cursor);
+        yield* calls.pipe(
+          Stream.filter((row) => HashMap.has(view.runs, row.aggregateId)),
+          Stream.map((row) => callWrites(store.calls, row)),
+          Stream.flattenIterable,
+          Stream.concat(
+            Stream.fromIterable(
+              runWrites(
+                view,
+                store,
+                previousPosition,
+                store.view && log.since(from),
+              ),
+            ),
+          ),
+          Stream.rechunk(APPEND_OPS),
+          Stream.runForEachArray((ops) =>
+            request(store, { kind: 'append', ops }).pipe(
+              Effect.flatMap(failedStep('rows')),
+            ),
+          ),
         );
-        store = yield* ScopedRef.get(this.store);
-        if (store === undefined)
-          return yield* Effect.die(
-            new Error('The history query store did not retain its process.'),
-          );
-      }
-      // View snapshots are immutable: the same `runs` at the same cursor is
-      // already in the store.
-      if (target > store.cursor || runs !== store.runs) {
-        yield* this.feed(store, runs, target);
-        store.cursor = target;
-        store.runs = runs;
+        const { runs, cursor, local } = view;
+        store.view = { runs, cursor, local };
       }
       const reply = yield* request(store, {
         kind: 'query',
@@ -365,7 +332,7 @@ export class HistoryQueryStore implements Context.Service.Shape<
         Effect.timeoutOrElse({
           duration: QUERY_DEADLINE,
           orElse: () =>
-            this.discard('a query ran past its deadline').pipe(
+            discard('a query ran past its deadline').pipe(
               Effect.andThen(
                 new HistoryQueryRefused({
                   reason: 'timeout',
@@ -379,41 +346,33 @@ export class HistoryQueryStore implements Context.Service.Shape<
       return yield* Schema.decodeUnknownEffect(HistoryPageSchema)(
         reply.value,
       ).pipe(failedWith('The history query process sent an unreadable page.'));
-    },
-  );
-
-  /** Send call facts through `target`, then changes to the runs they name.
-   *  Batch across runs: one request and transaction per batch. */
-  private feed(store: Store, runs: SessionView['runs'], target: CommitOrdinal) {
-    const { log } = this.session;
-    const previousPosition = store.calls.last;
-    // One session cursor covers every run, including calls of a running
-    // session whose listing did not change. Removed runs leave no calls.
-    return log.calls(store.cursor, target).pipe(
-      Stream.filter((row) => HashMap.has(runs, row.aggregateId)),
-      Stream.map((row) => callWrites(store.calls, row)),
-      Stream.flattenIterable,
-      Stream.concat(
-        Stream.fromIterable(runWrites(runs, store, previousPosition)),
-      ),
-      Stream.rechunk(APPEND_OPS),
-      Stream.runForEachArray((ops) =>
-        request(store, { kind: 'append', ops }).pipe(
-          Effect.flatMap(failedStep('rows')),
-        ),
-      ),
-    );
-  }
-
-  private discard(why: string): Effect.Effect<void> {
-    return Effect.flatMap(ScopedRef.get(this.store), (store) => {
-      if (store === undefined) return Effect.void;
-      return Effect.logWarning(
-        `History query store closed: ${why}; the next query rebuilds it.`,
-      ).pipe(
-        withLogChannel(CHANNEL),
-        Effect.andThen(ScopedRef.set(this.store, Effect.undefined)),
-      );
     });
-  }
+
+    return {
+      query(sql, params) {
+        const rejection = statementRejection(sql);
+        if (rejection !== null) {
+          return Effect.fail(
+            new HistoryQueryRefused({
+              reason: 'not-a-read',
+              message: rejection,
+            }),
+          );
+        }
+        return lane.withPermit(
+          run(sql, params).pipe(
+            Effect.onInterrupt(() => discard('its caller was interrupted')),
+            // A failed feed may have appended part of its rows: the next query
+            // rebuilds the store rather than append them twice.
+            Effect.tapError((error) =>
+              error._tag === 'HistoryQueryRefused'
+                ? Effect.void
+                : discard(error.message),
+            ),
+            Effect.scoped,
+          ),
+        );
+      },
+    };
+  });
 }

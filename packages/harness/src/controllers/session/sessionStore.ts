@@ -123,6 +123,7 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
               }),
         ),
       changed: events.changed,
+      since: events.since,
       tail: events.all,
     };
     return {

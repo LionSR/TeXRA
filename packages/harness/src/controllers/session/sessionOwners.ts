@@ -32,10 +32,7 @@ import {
   Interactions,
   presentTerminalResult,
 } from '@agent/runtime/HostInteractions';
-import {
-  HistoryQuery,
-  HistoryQueryStore,
-} from '@agent/runtime/historyQuery/HistoryQuery';
+import { HistoryQuery } from '@agent/runtime/historyQuery/HistoryQuery';
 import { sessionApprovals } from '@agent/runtime/runGrants';
 import { SessionRequests } from '@agent/runtime/requests';
 import { ProjectTools } from '@agent/runtime/loop/step';
@@ -134,7 +131,7 @@ export const sessionOwnersLayer = (
       // over the log, and its roots with the rooted filesystems over them.
       const tools = yield* (yield* ToolCatalogOwner).session;
       const log = store.log;
-      const history = yield* HistoryQueryStore.make.pipe(
+      const history = yield* HistoryQuery.make.pipe(
         Effect.provideService(SessionLog, log),
       );
       const project = Context.make(SessionLog, log).pipe(

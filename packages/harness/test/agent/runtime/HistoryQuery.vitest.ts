@@ -1,14 +1,11 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { layer } from '@effect/vitest';
-import { Effect, Fiber, Stream, Context } from 'effect';
+import { Effect, Fiber, Context } from 'effect';
 import { TestClock } from 'effect/testing';
 import { expect } from 'vitest';
 
-import {
-  HistoryQuery,
-  HistoryQueryStore,
-} from '@agent/runtime/historyQuery/HistoryQuery';
+import { HistoryQuery } from '@agent/runtime/historyQuery/HistoryQuery';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { nodeSpawnerLayer } from '@test/support/childProcessTestLayer';
@@ -114,19 +111,13 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
       withSession((session) =>
         Effect.gen(function* () {
           yield* Context.get(session, SessionLog).drained;
-          const before = Context.get(session, SessionViewAccess).current();
+          const view = Context.get(session, SessionViewAccess);
+          const before = view.current();
           yield* publishTestRunStart(session);
-          // A view whose current snapshot predates the run, and whose next
-          // one has applied it.
-          const lagging = {
-            ...Context.get(session, SessionViewAccess),
-            current: () => before,
-            changes: Stream.make(
-              before,
-              Context.get(session, SessionViewAccess).current(),
-            ),
-          };
-          const history = yield* HistoryQueryStore.make.pipe(
+          // A synchronous snapshot can lag a commit. Keep the real
+          // session's wait for the latest committed view.
+          const lagging = { ...view, current: () => before };
+          const history = yield* HistoryQuery.make.pipe(
             Effect.provideService(SessionLog, Context.get(session, SessionLog)),
             Effect.provideService(SessionViewAccess, lagging),
           );
