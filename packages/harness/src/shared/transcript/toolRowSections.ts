@@ -519,10 +519,10 @@ const SECTION_BUILDERS: readonly {
   readonly build: (ctx: SectionContext) => ToolSection[];
   /**
    * Set when this builder's file link is what makes the generic output block
-   * redundant. `rowOutput` (`toolRowModel.ts`) reads it rather than
-   * re-deriving the tool kind, because these matchers also require a file
-   * path: a `read` call whose input carries no path builds no link, and its
-   * output must still be shown.
+   * redundant. `dispatchSections` reads it to tag the row's output
+   * `read-link`/`write-link` rather than re-deriving the tool kind, because
+   * these matchers also require a file path: a `read` call whose input
+   * carries no path builds no link, and its output must still be shown.
    */
   readonly fileLinkKind?: 'read' | 'write';
 }[] = [
@@ -580,6 +580,14 @@ export function dispatchSections(ctx: SectionContext): {
     // renderer instead of leaving the row bare.
     const sections = build(ctx);
     if (sections.length === 0) break;
+    // Whether the built sections already hold the call's output, so the row
+    // need not repeat it. The tool-kind checks here are deliberate, not a
+    // redundant re-run of the match above: `isEditLikeToolName` and
+    // `isMcpToolName` overlap, so a delegated agent's MCP editor tool
+    // (`mcp:<server>/edit`, or any name carrying `str_replace`/`text_editor`)
+    // matches the edit builder first yet is still an MCP call whose sections
+    // stand for its output. Reading this off the matched builder's row would
+    // tag such a call `replaced-by-diff` instead of `rendered-by-sections`.
     const holdsOutput =
       isMcpToolName(ctx.toolName) ||
       (toolDisplayKind(ctx.toolName) === 'script' &&
