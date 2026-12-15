@@ -819,7 +819,7 @@ function applyEvent(
   if (event.type === 'run.activate') work.turnStartedAt = null;
   if (standing !== null) {
     if (standing.position === 'waiting' || standing.outcome !== null)
-      u.view.lastFinish = { id: runId, commit: event.commit };
+      u.view.lastFinish = event.commit;
     own = { ...own, position: standing.position, outcome: standing.outcome };
     work.turnStartedAt =
       standing.position === 'running' ? (work.turnStartedAt ?? event.at) : null;

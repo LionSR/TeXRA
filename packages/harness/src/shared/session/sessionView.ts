@@ -405,11 +405,8 @@ export const SessionViewSchema = Schema.Struct({
   local: Schema.ReadonlyMap(RunIdSchema, Schema.Boolean),
   /** Runs at their spend cap with work left in their tree. */
   atCap: Schema.ReadonlySet(RunIdSchema),
-  /** The last wait or end applied to this view. A transcript update leaves
-   *  this record untouched, even as the view advances through a long turn. */
-  lastFinish: Schema.NullOr(
-    Schema.Struct({ id: RunIdSchema, commit: CommitOrdinalSchema }),
-  ),
+  /** Commit of the last wait or end applied to this view. */
+  lastFinish: CommitOrdinalSchema,
   /** Top-level ids, `runOrdering` rule. */
   order: Schema.Array(RunIdSchema),
   /** The drained tail position, including rows no longer materialized.
@@ -504,8 +501,8 @@ function pendingRequests<View extends SessionView>(
  * The one attention rule every host reads (the extension's badge and reveal,
  * the desktop's dock badge, notifications, and rail, the terminal's bell): a
  * pending request wants the user, and a run when its turn finishes, waiting
- * for the next message or at its outcome. A run that ends after waiting was
- * already announced, and a stop somebody asked for is not news.
+ * for the next message or at its outcome. Announce each wait once, even
+ * if the run then ends. A stop somebody asked for is not news.
  */
 export function attentionOf<View extends SessionView>(
   view: View,
@@ -520,16 +517,21 @@ export function attentionOf<View extends SessionView>(
     finished:
       view.lastFinish === previous.lastFinish
         ? []
-        : Arr.filter(HashMap.values(view.runs), ({ id, outcome, position }) => {
-            const before = runViewOf(previous, id);
-            return (
-              before?.position !== 'waiting' &&
-              (position === 'waiting' ||
-                (outcome !== null &&
-                  outcome !== before?.outcome &&
-                  outcome !== RUN_OUTCOME.CANCELLED))
-            );
-          }).sort((a, b) => a.createdAt - b.createdAt),
+        : Arr.filter(
+            HashMap.values(view.runs),
+            ({ id, outcome, position, forkPoint }) => {
+              const before = runViewOf(previous, id);
+              return (
+                // A single batch can cover another whole turn between two waits.
+                (before?.position !== 'waiting' ||
+                  before.forkPoint !== forkPoint) &&
+                (position === 'waiting' ||
+                  (outcome !== null &&
+                    outcome !== before?.outcome &&
+                    outcome !== RUN_OUTCOME.CANCELLED))
+              );
+            },
+          ).sort((a, b) => a.createdAt - b.createdAt),
   };
 }
 
@@ -552,7 +554,7 @@ export function emptySessionView(): SessionView {
     runs: HashMap.empty(),
     local: new Map(),
     atCap: new Set(),
-    lastFinish: null,
+    lastFinish: 0,
     order: [],
     cursor: 0,
     transcriptSeq: new Map(),
