@@ -41,6 +41,10 @@ composer open, and landed here on top of it once it merged (2026-12-13).
    only its tone. Whether the row model (`toolRowModel.ts` in
    `packages/harness/src/shared/transcript/`) states a marker for both, or
    the terminal drops it, is a wording call.
+   Landed 2026-12-15: the terminal says the status word,
+   `TOOL_STATUS.failed.word` ("Failed"), where it wrote `(error)`, as an
+   interrupted call's row says `Interrupted`; the web row keeps its error
+   icon, which names the state without the colour.
 2. **A PDF tab's URL is checked when it arrives but not when it is
    restored.** `DesktopShowPdfMessageSchema` refuses anything but a `file:`
    URL of a PDF (`packages/desktop/src/shared/desktopPdfMessages.ts`); the
