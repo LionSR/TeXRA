@@ -12,7 +12,6 @@ import {
   Exit,
   Context,
   Effect,
-  FiberMap,
   FiberSet,
   Layer,
   Scope,
@@ -121,10 +120,7 @@ export const sessionOwnersLayer = (
       // The publisher closes after the runs' fibers published their last
       // rows.
       yield* Effect.addFinalizer(() => events.close);
-      // The runs' fibers (one per run, under its id) and the session's own,
-      // interrupted after the services above them are disposed and before
-      // the publisher closes.
-      const runFibers = yield* FiberMap.make<RunId>();
+      // Runs and their wake-ups end before the publisher closes.
       const fibers = yield* FiberSet.make();
 
       // The project's side: its tools, its history store, its run history
@@ -207,15 +203,11 @@ export const sessionOwnersLayer = (
       const fork = yield* FiberSet.runtime(fibers)<
         Exclude<AgentRunServices, RunRegistry>
       >().pipe(Effect.provide(services));
-      const forkRun = yield* FiberMap.runtime(runFibers)<
-        Exclude<AgentRunServices, RunRegistry>
-      >().pipe(Effect.provide(services));
       const runs: SessionRunRegistry = new SessionRunRegistry({
         log,
         runsHere: (runIds) => events.setLocal({ runsHere: runIds }),
         inSession: (effect) => Effect.provide(effect, services),
-        fork: forkRun,
-        background: (effect) => void fork(effect),
+        fork,
         wake: (id) =>
           runs.background(
             Effect.gen(function* () {

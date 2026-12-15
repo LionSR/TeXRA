@@ -1,40 +1,12 @@
-import { Deferred, Effect, FiberSet, type Scope } from 'effect';
+import { Deferred, Effect } from 'effect';
 
 // Local imports
 import {
   openedRun,
   type RunRegistry,
-  type RunRegistryInit,
   type AgentRunServices,
 } from '@agent/runtime/runRegistry';
-import type { RunServices } from '@agent/runtime/ToolServices';
 import type { RunId } from '@shared/schemas';
-
-/** A registry's launch door over the calling fiber's process services,
- *  standing in for the session context the session layer forks runs from:
- *  the runs it starts end with the calling scope, as a session's end with
- *  the session. */
-export const testRunFork: Effect.Effect<
-  RunRegistryInit['fork'],
-  never,
-  RunServices | Scope.Scope
-> = Effect.map(
-  FiberSet.makeRuntime<RunServices>(),
-  // A test registry stands for no session, so what it starts reads none of
-  // a session's services but the roots its caller provides.
-  (fork): RunRegistryInit['fork'] =>
-    (_runId, effect) =>
-      // cast: nothing the runtime starts asks for another session service.
-      fork(effect as Effect.Effect<never, never, RunServices>),
-);
-
-/** A test registry's launches open on the calling fiber, which stands for
- *  the session ({@link testRunFork}). */
-export const testRunInSession: RunRegistryInit['inSession'] = <A, E>(
-  effect: Effect.Effect<A, E, unknown>,
-) =>
-  // cast: nothing a test registry opens asks for a session service.
-  effect as Effect.Effect<A, E>;
 
 /** A run started at `runs`' door with nothing to open, and awaited: the
  *  caller's interruption stops it. Its parent, when it has one, is the

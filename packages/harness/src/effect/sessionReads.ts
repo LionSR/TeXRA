@@ -143,12 +143,11 @@ export function sessionReads(
     held: (runId) => {
       const run = runs.get(runId);
       if (!run) return undefined;
-      const { controls, drained } = run;
       return {
         runId,
-        drained: Effect.asVoid(drained),
+        drained: Effect.asVoid(run.drained),
         modelSwitchDisabledReason: (model) =>
-          controls?.modelSwitchDisabledReason(model) ?? Effect.undefined,
+          run.controls?.modelSwitchDisabledReason(model) ?? Effect.undefined,
       };
     },
     deleteRuns: deleteRuns(session),

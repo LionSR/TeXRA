@@ -1,6 +1,6 @@
 /**
  * The session's runs: the fibers this process drives, one per run, forked
- * into the session's fiber map, and what a stop does with them.
+ * into the session's fiber set, and what a stop does with them.
  *
  * The registry holds one entry per run id it knows (`RunEntry`): the run's
  * state here, which each method reads and changes and nothing else does.
@@ -90,7 +90,7 @@ type CapturedServices = Exclude<AgentRunServices, RunRegistry>;
 
 /** What the session hands its runs. They read a run's parent from the
  *  session's log and keep no copy of their own. */
-export interface RunRegistryInit {
+interface RunRegistryInit {
   /** The session's log: each run's parent edge. */
   readonly log: SessionLog['Service'];
   /** Tell the session's view which runs are driven here (`runsHere`),
@@ -102,18 +102,11 @@ export interface RunRegistryInit {
   readonly inSession: <A, E>(
     effect: Effect.Effect<A, E, CapturedServices>,
   ) => Effect.Effect<A, E>;
-  /** Fork a run's program, its opening included, under its id in the
-   *  session's fiber map, on the same context. The scope that made the map
-   *  interrupts every run still in it when the session closes. */
+  /** Fork on the session's context and for its lifetime. */
   readonly fork: <A, E>(
-    runId: RunId,
     effect: Effect.Effect<A, E, CapturedServices>,
+    options?: Effect.RunOptions,
   ) => Fiber.Fiber<A, E>;
-  /** Run `effect` on the session's own fibers, which its close interrupts:
-   *  work nobody waits for (a wake). */
-  readonly background: (
-    effect: Effect.Effect<void, never, CapturedServices>,
-  ) => void;
   /** No fiber here drives the run any more: wake it, and the parent its
    *  last batch delivered to, for the input each holds (`wakeIfOwed`). */
   readonly wake: (runId: RunId) => void;
@@ -123,16 +116,19 @@ type AnyFiber = Fiber.Fiber<unknown, unknown>;
 
 /** The fiber driving the run here, from the launch's first step (its
  *  opening included) until it exits. */
-interface Live extends LiveRun {
+interface Live<O = unknown> extends LiveRun {
+  readonly runId: RunId;
   readonly kind: 'live';
   readonly fiber: AnyFiber;
   /** Resolves once the run's opening answered its launcher, whichever way:
    *  a resume of a run still opening joins it through this. */
   readonly opened: Effect.Effect<void>;
+  /** A failed opening still holds its id while its resources close. A
+   *  stop arriving then must record the end itself. */
+  openingFailure?: Cause.Cause<O>;
   /** Before the first commit the database has no parent edge to follow. */
   readonly openingParent: RunId | undefined;
-  /** Its running loop's controls, while one runs
-   *  ({@link SessionRunRegistry.attachControls}). */
+  /** Available with the activation, until its loop exits. */
   controls: RunControls | undefined;
   /** Its stop: the reason asked, read again if the stop cut the run's
    *  opening, and whether its rows are in. With rows still committing, the
@@ -166,7 +162,6 @@ interface Busy {
  *  until that launch or the session's close. */
 interface Pending {
   readonly kind: 'pending';
-  readonly reason: RunStopReason;
 }
 
 /** One run id's state here. An id with no entry is a run nothing here
@@ -179,7 +174,7 @@ type RunEntry = Pending | Live | Ending | Busy;
 type StopClaim =
   | { readonly kind: 'done'; readonly took: boolean }
   | { readonly kind: 'again'; readonly after: Effect.Effect<void> }
-  | { readonly kind: 'live'; readonly live: Live }
+  | { readonly kind: 'live'; readonly live: Live; readonly end: boolean }
   | { readonly kind: 'ending'; readonly ending: Ending };
 
 /** How a stop went: a fiber here took it, none did, or none did and the
@@ -191,8 +186,9 @@ type StopResult = 'took' | 'none' | 'no-rows';
 export type Launch<A, O, E> = Effect.Effect<
   {
     readonly answer: A;
+    readonly controls?: RunControls;
     readonly run: (
-      restore: typeof Effect.interruptible,
+      detach: () => void,
     ) => Effect.Effect<unknown, E, AgentRunServices>;
   },
   O,
@@ -205,10 +201,15 @@ export const openedRun = <A, B, E, F>(
   answer: A,
   run: Effect.Effect<B, E, AgentRunServices>,
   end: (exit: Exit.Exit<B, E>) => Effect.Effect<unknown, F, AgentRunServices>,
+  controls?: RunControls,
 ) => ({
   answer,
-  run: (restore: typeof Effect.interruptible) =>
-    Effect.flatMap(Effect.exit(restore(run)), end),
+  controls,
+  run: (detach: () => void) =>
+    Effect.flatMap(Effect.exit(Effect.interruptible(run)), (exit) => {
+      detach();
+      return end(exit);
+    }),
 });
 
 /** Why a launch is refused before or as its run opens. */
@@ -267,7 +268,7 @@ export class SessionRunRegistry implements RunsShape {
   /** Run `effect` on the session's own fibers, on its context: nobody
    *  waits for it, and the session's close interrupts it. */
   background(effect: Effect.Effect<void, never, AgentRunServices>): void {
-    this.init.background(this.provided(effect));
+    this.init.fork(this.provided(effect));
   }
 
   /** `effect` with this registry as its session's runs. */
@@ -414,10 +415,7 @@ export class SessionRunRegistry implements RunsShape {
   /** Tell the view the runs held here, as a run enters (before its
    *  opening commits, so the view shows it held by the time its rows
    *  apply) and as it leaves. */
-  private publishHeld(): void {
-    const held: RunId[] = [];
-    for (const [id, entry] of this.entries)
-      if (entry.kind === 'live') held.push(id);
+  private publishHeld(held: RunId[]): void {
     this.held = Object.freeze(held);
     this.init.runsHere(this.held);
   }
@@ -454,133 +452,77 @@ export class SessionRunRegistry implements RunsShape {
     launch: Launch<A, O, E>,
     parent?: RunId,
   ): Effect.Effect<A, O | LaunchRejection> {
-    return Effect.flatMap(Effect.service(LaunchKeys), (keys) =>
-      Effect.suspend(() => {
-        const entered = this.enter(runId, launch, keys, parent);
-        switch (entered.kind) {
-          case 'refused':
-            return Effect.fail(entered.error);
-          case 'again':
+    return Effect.flatMap(
+      LaunchKeys,
+      (keys): Effect.Effect<A, O | LaunchRejection> => {
+        const refused = this.closedRejection();
+        if (refused) return Effect.fail(refused);
+        const entry = this.entries.get(runId);
+        switch (entry?.kind) {
+          case 'live':
+          case 'ending':
+            return Effect.fail(new RunLive({ runId }));
+          case 'busy':
             return Effect.andThen(
-              entered.after,
+              Deferred.await(entry.done),
               this.start(runId, launch, parent),
             );
-          case 'live':
-            return Deferred.await(entered.answer).pipe(
-              // The answer wakes the launcher inside the run's own step;
-              // the launcher yields once so the run goes on to its first
-              // wait, its loop's controls attached, before the launch
-              // returns: a host asking them at once finds them.
-              Effect.tap(() => Effect.uninterruptible(Effect.yieldNow)),
-            );
+          case 'pending':
+            this.entries.delete(runId);
+            return Effect.fail(new RunStopped({ runId }));
         }
-      }),
-    );
-  }
+        const owner =
+          parent === undefined ? undefined : this.entries.get(parent);
+        if (owner?.kind === 'live' && owner.stop !== null)
+          return Effect.fail(new RunStopped({ runId }));
 
-  /** A launch's one step: the launch is refused, asks again once the
-   *  operation holding the run ends, or its run is forked and held here. */
-  private enter<A, O, E>(
-    runId: RunId,
-    launch: Launch<A, O, E>,
-    keys: Readonly<Record<string, string>>,
-    parent: RunId | undefined,
-  ):
-    | {
-        readonly kind: 'live';
-        readonly answer: Deferred.Deferred<A, O | LaunchRejection>;
-      }
-    | { readonly kind: 'refused'; readonly error: LaunchRejection }
-    | { readonly kind: 'again'; readonly after: Effect.Effect<void> } {
-    const refused = this.closedRejection();
-    if (refused) return { kind: 'refused', error: refused };
-    const entry = this.entries.get(runId);
-    switch (entry?.kind) {
-      case 'live':
-      case 'ending':
-        return { kind: 'refused', error: new RunLive({ runId }) };
-      case 'busy':
-        return { kind: 'again', after: Deferred.await(entry.done) };
-      case 'pending':
-        // The stop its caller asked before it got here: it never runs.
-        this.entries.delete(runId);
-        return { kind: 'refused', error: new RunStopped({ runId }) };
-    }
-    const owner = parent !== undefined ? this.entries.get(parent) : undefined;
-    if (owner?.kind === 'live' && owner.stop !== null)
-      return { kind: 'refused', error: new RunStopped({ runId }) };
-    const answer = Deferred.makeUnsafe<A, O | LaunchRejection>();
-    // The opening's failure, as the program saw it: told to the launcher
-    // once the run has left ({@link leave}).
-    let unopened: Cause.Cause<O> | undefined;
-    // The fiber takes the run here as its first step, which the fork runs
-    // before it returns: no other launch, stop or read finds the id free
-    // in between, and the program finds its run held.
-    let held: Live | undefined;
-    const program = Effect.withFiber((fiber) => {
-      held = this.hold(runId, fiber, answer, parent);
-      return this.program(runId, launch, answer, (cause) => {
-        unopened = cause;
-      });
-    });
-    const fiber = this.init.fork(
-      runId,
-      this.provided(program).pipe(Effect.provideService(LaunchKeys, keys)),
-    );
-    // A fork that only schedules its fiber would leave the id free until
-    // that step runs; this registry is wrong on such a runtime, so it says
-    // so rather than accept a second launch.
-    if (held === undefined) {
-      fiber.interruptUnsafe();
-      throw new Error(`Run ${runId}: its fiber did not start as it forked`);
-    }
-    const live = held;
-    // Called at once if the fiber already exited.
-    fiber.addObserver((exit) =>
-      this.leave(runId, live, answer, () =>
-        this.notOpened(runId, unopened, exit),
-      ),
-    );
-    return { kind: 'live', answer };
-  }
-
-  /** The run's fiber holds it here, from its first step until it exits
-   *  ({@link leave}). */
-  private hold<A, O>(
-    runId: RunId,
-    fiber: AnyFiber,
-    answer: Deferred.Deferred<A, O | LaunchRejection>,
-    parent: RunId | undefined,
-  ): Live {
-    const live: Live = {
-      kind: 'live',
-      fiber,
-      opened: Effect.asVoid(Effect.exit(Deferred.await(answer))),
-      drained: Effect.map(Fiber.await(fiber), (exit) =>
-        Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)
-          ? ensureError(exit.cause)
-          : undefined,
-      ),
-      get openingParent() {
-        return Deferred.isDoneUnsafe(answer) ? undefined : parent;
+        // A fork can run immediately or be scheduled. The opening sees its
+        // own entry either way. Even an interrupt before it starts reaches
+        // the observer, which releases the id and answers the launcher.
+        const registered = Deferred.makeUnsafe<Live<O>>();
+        const answer = Deferred.makeUnsafe<A, O | LaunchRejection>();
+        const program = Effect.flatMap(Deferred.await(registered), (live) =>
+          this.program(live, launch, answer),
+        );
+        const fiber = this.init.fork(
+          this.provided(program).pipe(Effect.provideService(LaunchKeys, keys)),
+          // Even a stop before the first step must reach endUnopened.
+          { uninterruptible: true },
+        );
+        const live: Live<O> = {
+          kind: 'live',
+          runId,
+          fiber,
+          opened: Effect.asVoid(Effect.exit(Deferred.await(answer))),
+          drained: Effect.map(Fiber.await(fiber), (exit) =>
+            Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)
+              ? ensureError(exit.cause)
+              : undefined,
+          ),
+          get openingParent() {
+            return Deferred.isDoneUnsafe(answer) ? undefined : parent;
+          },
+          controls: undefined,
+          stop: null,
+        };
+        this.entries.set(runId, live);
+        this.publishHeld([...this.held, runId]);
+        fiber.addObserver((exit) => this.leave(live, answer, exit));
+        Deferred.doneUnsafe(registered, Effect.succeed(live));
+        return Deferred.await(answer);
       },
-      controls: undefined,
-      stop: null,
-    };
-    this.entries.set(runId, live);
-    this.publishHeld();
-    return live;
+    );
   }
 
   /** The run's fiber exited: the run leaves here, a run that opened is
    *  woken for the input it may be owed, and a launch whose run did not
    *  open is told why (`notOpened`). */
   private leave<A, O>(
-    runId: RunId,
-    live: Live,
+    live: Live<O>,
     answer: Deferred.Deferred<A, O | LaunchRejection>,
-    notOpened: () => Cause.Cause<O | LaunchRejection>,
+    exit: Exit.Exit<unknown, unknown>,
   ): void {
+    const { runId } = live;
     const opened = Deferred.isDoneUnsafe(answer);
     if (this.entries.get(runId) === live) {
       // A stop still committing holds a launch off until its rows are in.
@@ -590,12 +532,18 @@ export class SessionRunRegistry implements RunsShape {
           done: Deferred.makeUnsafe<void>(),
         });
       else this.entries.delete(runId);
-      this.publishHeld();
+      const remaining = [...this.held];
+      remaining.splice(remaining.indexOf(runId), 1);
+      this.publishHeld(remaining);
       if (opened) this.init.wake(runId);
     }
     // Once the run has left: a launcher told the run did not open finds
     // the id free.
-    if (!opened) Deferred.doneUnsafe(answer, Exit.failCause(notOpened()));
+    if (!opened)
+      Deferred.doneUnsafe(
+        answer,
+        Exit.failCause(this.notOpened(runId, live.openingFailure, exit)),
+      );
   }
 
   /** Why a run's fiber exited before its opening answered, as its launch
@@ -629,33 +577,36 @@ export class SessionRunRegistry implements RunsShape {
    * then the answer to its launcher and the run, interruptible, whose
    * every exit reaches the run's end. A stop interrupts either: one that
    * cuts the opening, or meets one that failed, ends the run on the rows
-   * the opening committed ({@link endUnopened}). An opening that failed is
-   * handed to `unopened` for the launcher, and is the fiber's exit too.
+   * the opening committed ({@link endUnopened}). The launcher's failure
+   * is reported after the opening's resources close.
    */
   private program<A, O, E>(
-    runId: RunId,
+    live: Live<O>,
     launch: Launch<A, O, E>,
     answer: Deferred.Deferred<A, O | LaunchRejection>,
-    unopened: (cause: Cause.Cause<O>) => void,
   ): Effect.Effect<unknown, O | E, AgentRunServices> {
-    return Effect.uninterruptibleMask((restore) =>
-      Effect.flatMap(
-        Effect.exit(restore(launch)),
-        (opened): Effect.Effect<unknown, O | E, AgentRunServices> => {
-          if (Exit.isFailure(opened)) {
-            unopened(opened.cause);
-            return Effect.andThen(
-              this.endUnopened(runId),
-              Effect.failCause(opened.cause),
-            );
-          }
-          const { value } = opened;
+    return Effect.flatMap(
+      Effect.exit(Effect.interruptible(launch)),
+      (opened): Effect.Effect<unknown, O | E, AgentRunServices> => {
+        if (Exit.isFailure(opened)) {
+          // A stop already claimed leaves the end here. Every later one
+          // sees this failure in claimStop and commits the end itself.
+          live.openingFailure = opened.cause;
           return Effect.andThen(
-            Deferred.succeed(answer, value.answer),
-            value.run(restore),
+            this.endUnopened(live),
+            Effect.failCause(opened.cause),
           );
-        },
-      ),
+        }
+        // A caller can issue a command as soon as the answer wakes it.
+        const { value } = opened;
+        live.controls = value.controls;
+        return Effect.andThen(
+          Deferred.succeed(answer, value.answer),
+          value.run(() => {
+            live.controls = undefined;
+          }),
+        );
+      },
     ).pipe(Effect.scoped, (run) =>
       // The environment a launch reads is its session's workspace's.
       Effect.flatMap(SessionRoots, ({ workspace }) =>
@@ -673,41 +624,17 @@ export class SessionRunRegistry implements RunsShape {
    * One the store refused is said: the run reads as interrupted at its
    * next open.
    */
-  private endUnopened(runId: RunId): Effect.Effect<void> {
-    return Effect.suspend(() => {
-      const entry = this.entries.get(runId);
-      const stop = entry?.kind === 'live' ? entry.stop : null;
-      if (stop === null) return Effect.void;
-      return this.inSession(stopRun(runId, stop.reason, true)).pipe(
-        Effect.catchCause(
-          logFailure(
-            CHANNEL,
-            `Run ${runId}: the stop that cut its opening was not recorded`,
-          ),
+  private endUnopened({ runId, stop }: Live): Effect.Effect<void> {
+    if (stop === null || this.session === 'disposed') return Effect.void;
+    return this.inSession(stopRun(runId, stop.reason, true)).pipe(
+      Effect.catchCause(
+        logFailure(
+          CHANNEL,
+          `Run ${runId}: the stop that cut its opening was not recorded`,
         ),
-        Effect.asVoid,
-      );
-    });
-  }
-
-  /** Attach a running loop's controls to its run for the caller's scope
-   *  (`LiveRun.controls`); a later loop's attachment is left in place. */
-  attachControls(
-    runId: RunId,
-    controls: RunControls,
-  ): Effect.Effect<void, never, Scope.Scope> {
-    return Effect.acquireRelease(
-      Effect.sync(() => {
-        const entry = this.entries.get(runId);
-        if (entry?.kind === 'live') entry.controls = controls;
-        return entry;
-      }),
-      (entry) =>
-        Effect.sync(() => {
-          if (entry?.kind === 'live' && entry.controls === controls)
-            entry.controls = undefined;
-        }),
-    ).pipe(Effect.asVoid);
+      ),
+      Effect.asVoid,
+    );
   }
 
   // ------------------------------------------------------------------ stop
@@ -781,7 +708,7 @@ export class SessionRunRegistry implements RunsShape {
           // runs read as interrupted at their next open, and the failure
           // goes to the caller.
           case 'live':
-            return this.inSession(stopRun(runId, reason, false)).pipe(
+            return this.inSession(stopRun(runId, reason, claim.end)).pipe(
               Effect.andThen(under),
               Effect.onError(() =>
                 cascade ? this.interruptUnder(runId) : Effect.void,
@@ -819,7 +746,7 @@ export class SessionRunRegistry implements RunsShape {
               runId,
               claim.ending,
               Exit.isSuccess(exit) && exit.value === 'no-rows'
-                ? { kind: 'pending', reason }
+                ? { kind: 'pending' }
                 : undefined,
             );
         }),
@@ -838,7 +765,11 @@ export class SessionRunRegistry implements RunsShape {
       case 'live':
         if (entry.stop !== null) return { kind: 'done', took: true };
         entry.stop = { reason, committed: false };
-        return { kind: 'live', live: entry };
+        return {
+          kind: 'live',
+          live: entry,
+          end: entry.openingFailure !== undefined,
+        };
       case 'ending':
       case 'pending':
         return { kind: 'done', took: false };
@@ -912,13 +843,13 @@ export class SessionRunRegistry implements RunsShape {
 
   // ----------------------------------------------------------------- close
 
-  /** Drop every run at session disposal: the session's fiber map ends
+  /** Drop every run at session disposal: the session's fiber set ends
    *  their fibers with its scope, and a fiber exiting then wakes nothing. */
   dispose(): void {
     this.session = 'disposed';
     for (const [runId, entry] of this.entries)
       if (entry.kind === 'live') this.entries.delete(runId);
-    this.publishHeld();
+    this.publishHeld([]);
   }
 }
 

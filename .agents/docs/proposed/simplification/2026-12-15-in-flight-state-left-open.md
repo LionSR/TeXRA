@@ -99,20 +99,12 @@ One commit each on `claude/friendly-cerf-fbuny0`.
 
 ## Open
 
-1. **The run registry's two ordering assumptions**
-   (`packages/harness/src/agent/runtime/runRegistry.ts`). Read in full: it
-   is one explicit state per run id (`pending`, `live`, `ending`, `busy`)
-   deciding launch against stop against file operation, each transition
-   documented, and no simpler shape was found that keeps "a second launch is
-   refused, a file operation is waited for". Two things remain.
-   `start` yields once after the opening answers "so the run goes on to its
-   first wait, its loop's controls attached": nothing guarantees one yield
-   is enough, and the full suite passes without it, so no test says what
-   depends on it. Fixing it means the run saying when its controls exist
-   (the launch answers then), or a control request that waits for them.
-   `enter` throws if the forked fiber did not run its first step inside the
-   fork; that one is loud, not a hope. A `pending` stop of an id no launch
-   ever brings stays until the session closes.
+1. **Resolved. The run registry no longer depends on when a fiber starts.**
+   The registry claims the id and gives the opening its entry through a
+   deferred value. The opening installs the loop's controls before answering
+   the launcher. An early stop can finish a run even when the opening fails
+   or has yet to start. A stop for an id that never arrives still lasts until
+   the session closes.
 2. **Edges read by comparing two view levels.** A host that wants "this
    happened" (a root resumed by the session, a turn finished, a child
    joined) keeps the level before and compares. That is the same shape as a
