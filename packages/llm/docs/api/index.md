@@ -174,10 +174,18 @@ type BackgroundSubmission = typeof BackgroundSubmissionSchema.Type;
 
 ## BillingRoute
 
+The route a binding bills through ({@link BillingRouteSchema}).
+
+```ts
+type BillingRoute = typeof BillingRouteSchema.Type;
+```
+
+## BillingRouteSchema
+
 The route a binding bills through: a plan, or the caller's API key.
 
 ```ts
-type BillingRoute = PlanRoute | 'api-key';
+const BillingRouteSchema: Literals<readonly [...(PlanRoute)[], "api-key"]>
 ```
 
 ## CHATGPT_SUBSCRIPTION_MAX_CONTEXT_WINDOW
@@ -782,7 +790,7 @@ type ModelErrorFields = typeof ModelErrorFieldsSchema.Type & {
 A model failure's fields as data: what {@link ModelError} carries.
 
 ```ts
-const ModelErrorFieldsSchema: Struct<{ readonly kind: Literals<readonly ["invalid-request", "authentication", "context-overflow", "continuation-gone", "transport", "provider-rejection"]>; readonly message: String; readonly operation: optional<Struct<{ readonly origin: Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literals<readonly ["openai-responses", "google-interactions"]>; readonly requestedModel: NonEmptyString; }>; readonly providerResponseId: NonEmptyString; }>>; readonly quota: optional<Struct<{ readonly plan: NullOr<Literals<("chatgpt-subscription" | "glm-coding-plan-subscription" | "kimi-code-subscription" | "xai-subscription")[]>>; readonly resetsInMs: optional<Int>; }>>; readonly requestId: optional<String>; readonly retryAfterMs: optional<Int>; readonly retryable: Boolean; readonly status: optional<Int>; readonly usage: optional<Struct<{ readonly cacheWriteTokens: NullOr<Int>; readonly cachedInputTokens: NullOr<Int>; readonly inputTokens: NullOr<Int>; readonly outputTokens: NullOr<Int>; readonly providerUsage: optional<Union<readonly [Struct<{ readonly costInUsdTicks: NullOr<Int>; readonly kind: Literal<"xai">; }>, Struct<{ readonly cacheCreation1hTokens: NullOr<Int>; readonly cacheCreation5mTokens: NullOr<Int>; readonly kind: Literal<"anthropic">; readonly uncachedInputTokens: NullOr<Int>; }>, Struct<{ readonly cacheWrite12hTokens: Int; readonly cacheWrite30mTokens: Int; readonly kind: Literal<"openai">; }>]>>; readonly reasoningTokens: NullOr<Int>; readonly toolUsePromptTokens: NullOr<Int>; readonly totalTokens: NullOr<Int>; }>>; }>
+const ModelErrorFieldsSchema: Struct<{ readonly kind: Literals<readonly ["invalid-request", "authentication", "context-overflow", "continuation-gone", "transport", "provider-rejection"]>; readonly message: String; readonly operation: optional<Struct<{ readonly origin: Struct<{ readonly codecVersion: Int; readonly deployment: Struct<{ readonly credentialScope: NonEmptyString; readonly endpoint: String; }>; readonly protocol: Literals<readonly ["openai-responses", "google-interactions"]>; readonly requestedModel: NonEmptyString; }>; readonly providerResponseId: NonEmptyString; }>>; readonly quota: optional<Struct<{ readonly plan: NullOr<Literals<(PlanRoute)[]>>; readonly resetsInMs: optional<Int>; }>>; readonly requestId: optional<String>; readonly retryAfterMs: optional<Int>; readonly retryable: Boolean; readonly status: optional<Int>; readonly usage: optional<Struct<{ readonly cacheWriteTokens: NullOr<Int>; readonly cachedInputTokens: NullOr<Int>; readonly inputTokens: NullOr<Int>; readonly outputTokens: NullOr<Int>; readonly providerUsage: optional<Union<readonly [Struct<{ readonly costInUsdTicks: NullOr<Int>; readonly kind: Literal<"xai">; }>, Struct<{ readonly cacheCreation1hTokens: NullOr<Int>; readonly cacheCreation5mTokens: NullOr<Int>; readonly kind: Literal<"anthropic">; readonly uncachedInputTokens: NullOr<Int>; }>, Struct<{ readonly cacheWrite12hTokens: Int; readonly cacheWrite30mTokens: Int; readonly kind: Literal<"openai">; }>]>>; readonly reasoningTokens: NullOr<Int>; readonly toolUsePromptTokens: NullOr<Int>; readonly totalTokens: NullOr<Int>; }>>; }>
 ```
 
 ## ModelOrigin
@@ -953,6 +961,14 @@ A subscription plan, named by the route that bills through it.
 
 ```ts
 type PlanRoute = keyof typeof PLAN_ROUTES;
+```
+
+## PlanRouteSchema
+
+A plan, as its stored spelling: a key of {@link PLAN_ROUTES}.
+
+```ts
+const PlanRouteSchema: Literals<(PlanRoute)[]>
 ```
 
 ## PreparedHistoryEntry
