@@ -53,14 +53,14 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               // ... | jq`). Mirrors the documented repro: a usage error
               // under --output-format json.
               const result = yield* Effect.promise(() =>
-                runCli(['run', '--output-format', 'json']),
+                runCli(['run', '--no-such-flag', '--output-format', 'json']),
               );
               expect(result.exitCode).toBe(2);
               expect(written.stdout).toBe('');
               // The help of the command named, then the error, both on stderr.
-              expect(written.stderr).toContain('texra run [flags] <target>');
+              expect(written.stderr).toContain('texra run [flags] [<program>]');
               expect(written.stderr).toMatch(
-                /ERROR\n {2}Missing required argument: target\n$/,
+                /ERROR\n {2}Unrecognized flag: --no-such-flag in command texra run\n$/,
               );
             }),
         );

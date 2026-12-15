@@ -125,8 +125,8 @@ Code extension, pick the agent from the agent menu under the new-task box
 the terminal:
 
 ```bash
-texra run chat --agent claude_code --instruction "Tighten the abstract in main.tex"
-texra run chat --agent antigravity --instruction "List the open TODOs in this project"
+texra run --agent claude_code --instruction "Tighten the abstract in main.tex"
+texra run --agent antigravity --instruction "List the open TODOs in this project"
 ```
 
 `--agent` takes `claude_code`, `codex` or `antigravity`; its plugin must be

@@ -8,6 +8,11 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Breaking Changes
 
+- **`texra run chat` is now `texra run`.** `texra run --instruction "..."`
+  has the assistant answer once and exit; `texra run <program> --input ...`
+  still runs a program. The word `chat` is no longer a target, and typing it
+  is answered with the list of programs.
+
 - **The bundled `arxiv` and `github` skills are gone.** The assistant still
   finds papers on the web and in your Zotero library, and can still run
   `gh` in its shell when you ask; it just no longer carries step-by-step
@@ -302,7 +307,7 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 ### Features
 
 - **A task can run on Claude Code, Codex or Antigravity directly, with no
-  API key.** `texra run chat --agent claude_code --instruction "..."` (or
+  API key.** `texra run --agent claude_code --instruction "..."` (or
   `codex`, `antigravity`) hands the task to that installed agent on your own
   sign-in in its CLI, with its own prompt and tools. A message sent to the
   task afterwards continues the agent's own session. The agent's plugin must
