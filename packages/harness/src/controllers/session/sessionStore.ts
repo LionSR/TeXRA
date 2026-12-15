@@ -20,12 +20,7 @@ import {
 import { logFailure } from '@logger/effectLog';
 import { writeLogLine } from '@logger/logSink';
 
-import {
-  type CommitOrdinal,
-  type DisplayRow,
-  type RunId,
-  type SessionRow,
-} from '@shared/schemas';
+import { type DisplayRow, type SessionRow } from '@shared/schemas';
 import {
   Database,
   type DatabaseAggregateClosed,
@@ -37,11 +32,7 @@ import {
   type SessionEventsShape,
   type NonStateDraft,
 } from '@shared/session/sessionEvents';
-import {
-  RUN_ROW_READS,
-  type RunRowRead,
-  type RunRowsRead,
-} from '@shared/session/runRowReads';
+import { RUN_ROW_READS, type RunRowsRead } from '@shared/session/runRowReads';
 import { RUN_STATE_ROW_TYPES } from '@shared/session/runState';
 import type { SessionLogShape } from '@shared/session/sessionLog';
 
@@ -55,9 +46,6 @@ import { TextChunkSource } from './sessionInputsLayer';
  *  its transactions. */
 interface SessionStore {
   readonly log: SessionLogShape;
-  /** The publisher's detached door: for a producer with no fiber to wait on
-   *  (the inbox's own sends, an interrupted request's cancellation). */
-  readonly detach: SessionEventsShape['detach'];
   /** Remove a run and its dependents, as the publisher's next job. */
   readonly removeRun: SessionEventsShape['removeRun'];
   /** The committed display rows, each batch released once the view has
@@ -70,21 +58,6 @@ interface SessionStore {
    *  The session's owner shows it; nothing else would. */
   readonly feedStopped: Effect.Effect<string>;
 }
-
-/** Wait until `level` reaches `commit`; it dies if `level` ends first
- *  (`stopped` names what stopped), so it never hangs. */
-const reach = (
-  level: Stream.Stream<CommitOrdinal>,
-  commit: CommitOrdinal,
-  stopped: string,
-): Effect.Effect<void> =>
-  level.pipe(
-    Stream.filter((at) => at >= commit),
-    Stream.runHead,
-    Effect.flatMap((at) =>
-      Option.isSome(at) ? Effect.void : Effect.die(new Error(stopped)),
-    ),
-  );
 
 /** Build the session's {@link SessionStore} in its scope, over the root's
  *  graph. */
@@ -136,12 +109,6 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
     );
     const presented = yield* SubscriptionRef.make(events.head());
     const presenterEnded = yield* Deferred.make<void>();
-    const viewApplied = (commit: CommitOrdinal) =>
-      reach(
-        Stream.map(view.changes, ({ cursor }) => cursor),
-        commit,
-        'Session view stopped before applying a commit',
-      );
     /** One transaction on the publisher, returned once the view applied its
      *  own last commit, never another job's: one that appended nothing
      *  returns at once. */
@@ -151,19 +118,26 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       Effect.flatMap(events.transact(job), ({ value, through }) =>
         through === null
           ? Effect.succeed(value)
-          : Effect.as(viewApplied(through), value),
+          : Effect.as(view.applied(through), value),
       );
     /** The presenter ran past every job committed so far; its end fails
      *  only this. */
-    const drained = Effect.suspend(() =>
-      reach(
-        SubscriptionRef.changes(presented).pipe(
-          Stream.interruptWhen(Deferred.await(presenterEnded)),
+    const drained = Effect.suspend(() => {
+      const commit = events.head();
+      if (SubscriptionRef.getUnsafe(presented) >= commit) return Effect.void;
+      return SubscriptionRef.changes(presented).pipe(
+        Stream.interruptWhen(Deferred.await(presenterEnded)),
+        Stream.filter((at) => at >= commit),
+        Stream.runHead,
+        Effect.flatMap((at) =>
+          Option.isSome(at)
+            ? Effect.void
+            : Effect.die(
+                new Error('Session presenter stopped before applying a commit'),
+              ),
         ),
-        events.head(),
-        'Session presenter stopped before settling',
-      ),
-    );
+      );
+    });
     const applyNow = yield* FiberSet.makeRuntime<never, void, never>();
     const trace = makeRunTrace({
       storage,
@@ -201,36 +175,42 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       lost: trace.lost,
       drained,
       now: events.head,
-      history: (id, fromSeq = 1, through) =>
-        database.readAggregate(id, fromSeq, RUN_STATE_ROW_TYPES, through),
-      runRows: <R extends RunRowRead>(id: RunId, read: R, through?: number) => {
+      calls: database.readCalls,
+      history: (id, through) =>
+        database.readAggregate(id, RUN_STATE_ROW_TYPES, through),
+      runRows: (id, read, through) => {
         const { kinds, fold } = RUN_ROW_READS[read];
         // cast: the store selects only the rows of the read's kinds, which
         // its fold takes; TypeScript cannot tie a generic key to its own
         // entry's parameter.
         return Effect.map(
-          database.readAggregate(id, 1, kinds, through),
-          fold as (rows: readonly SessionRow[]) => RunRowsRead<R>,
+          database.readAggregate(id, kinds, through),
+          fold as (rows: readonly SessionRow[]) => RunRowsRead<typeof read>,
         );
       },
       blobs: database.readBlobs,
-      facts: (runId) => database.readRunRecord(runId),
-      // A removed run's rows end with its deletion marker: none to show.
-      display: (runId) =>
-        Effect.map(database.readDisplayAggregate(runId), (rows) =>
-          rows.at(-1)?.type === 'run.removed' ? [] : rows,
-        ),
+      inbox: database.readInbox,
+      delivery: database.readDelivery,
+      asking: database.readAsking,
+      spend: database.readSpend,
+      workspaceFiles: database.readWorkspaceFiles,
+      reusable: database.readReusable,
+      facts: database.readRunRecord,
+      descendants: database.readDescendants,
+      lifecycle: database.readLifecycle,
+      display: database.readDisplayAggregate,
+      transcripts: database.readTranscripts,
+      runChanges: events.runChanges,
       tail: events.all,
       movedAside: database.movedAside,
     };
     return {
       log,
-      detach: events.detach,
       removeRun: events.removeRun,
       // Pulled in order: `presented` moves once a batch's rows were run.
       applied: presenterFeed.pipe(
         Stream.mapEffect((batch) =>
-          Effect.as(viewApplied(batch.through), batch),
+          Effect.as(view.applied(batch.through), batch),
         ),
         Stream.flatMap(({ rows, through }) =>
           Stream.fromIterable(rows).pipe(

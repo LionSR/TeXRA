@@ -8,11 +8,7 @@
  */
 
 // Local imports
-import {
-  runIdentityName,
-  type CommitOrdinal,
-  type RunId,
-} from '@shared/schemas';
+import { runIdentityName, type CommitOrdinal } from '@shared/schemas';
 import { runStatusWord, type SessionView } from '@shared/session/sessionView';
 import { headExcerpt } from '@utils/text/appendTail';
 
@@ -275,8 +271,6 @@ export interface CallPositions {
 export interface HistoryProjection {
   cursor: CommitOrdinal;
   runs?: SessionView['runs'];
-  /** The last sequence read for each run, or why its history cannot decode. */
-  readonly fed: Map<RunId, number | string>;
   readonly calls: CallPositions;
 }
 
@@ -287,23 +281,20 @@ export function* runWrites(
   store: HistoryProjection,
   previousPosition: number,
 ): Generator<HistoryWrite> {
-  for (const id of store.fed.keys()) {
+  for (const id of store.runs?.keys() ?? []) {
     if (runs.has(id)) continue;
-    store.fed.delete(id);
     yield { statement: 'removeRun', params: { run_id: id } };
   }
   for (const run of runs.values()) {
-    const fed = store.fed.get(run.id);
     const parentPosition =
       run.parentId === null || run.launch?.card == null
         ? null
         : (store.calls.byCard.get(run.launch.card) ?? null);
     // Even an unchanged view may now name a call issued since the previous
-    // query, or have a newly unreadable history.
+    // query.
     if (
       store.runs?.get(run.id) === run &&
-      (parentPosition ?? 0) <= previousPosition &&
-      typeof fed !== 'string'
+      (parentPosition ?? 0) <= previousPosition
     )
       continue;
     // Every cell is cut as the store holds it: a run's texts may be long.
@@ -321,7 +312,9 @@ export function* runWrites(
       cost: run.usage.cost,
       input_tokens: run.usage.inputTokens,
       output_tokens: run.usage.outputTokens,
-      calls_unreadable: typeof fed === 'string' ? cutText(fed) : null,
+      // The SQL column is public. The store skips individual unreadable
+      // rows with a warning and never rejects a whole run on this read.
+      calls_unreadable: null,
     };
     yield { statement: 'run', params };
   }
@@ -330,7 +323,7 @@ export function* runWrites(
 }
 
 /** What the tool description tells the model it can query. */
-export const HISTORY_VIEW_SUMMARY = `- runs(${HISTORY_TABLES.runs.join(', ')}) - one row per run of this session. status is 'created', 'running', 'waiting', 'interrupted' (not ended, and no live process holds it) or 'ended'; outcome ('completed', 'failed', 'cancelled') is set only when ended. parent_id is NULL for a top-level or detached run; parent_call_position (NULL when parent_id is) is the position of the parent's tool call that launched it (join tool_calls ON tool_calls.position = runs.parent_call_position for its input and result). cost/tokens are the run's own model calls so far. calls_unreadable is NULL, or why this run's calls are missing from tool_calls and model_calls (its stored history does not read in this build).
+export const HISTORY_VIEW_SUMMARY = `- runs(${HISTORY_TABLES.runs.join(', ')}) - one row per run of this session. status is 'created', 'running', 'waiting', 'interrupted' (not ended, and no live process holds it) or 'ended'; outcome ('completed', 'failed', 'cancelled') is set only when ended. parent_id is NULL for a top-level or detached run; parent_call_position (NULL when parent_id is) is the position of the parent's tool call that launched it (join tool_calls ON tool_calls.position = runs.parent_call_position for its input and result). cost/tokens are the run's own model calls so far.
 - run_tree(${HISTORY_TABLES.run_tree.join(', ')}) - every ancestor of every run; depth 1 is the direct parent.
 - tool_calls(${HISTORY_TABLES.tool_calls.join(', ')}) - one row per tool call a model turn or a script issued; script_call_id is the issuing script call (NULL for a model's call). input and value are JSON text (value: the structured result a script reads). status is 'pending' (its body has not started), 'running', 'unknown' (its body started and its run stopped with no result recorded: it may or may not have taken effect), or how it ended: 'executed', 'failed', 'skipped'. output is an executed call's text, error a failed one's, or why a skipped one did not run.
 - model_calls(${HISTORY_TABLES.model_calls.join(', ')}) - one row per model request that answered, and per background request accepted; attempt counts retries of one invocation (a failed attempt is not recorded). status is 'running' (accepted background work), 'unknown' (its run stopped with no answer recorded), 'completed' or 'cancelled'. started_at is when a background request was accepted; a foreground request records only its answer, so its started_at equals ended_at. output is a completed request's reply text. A compaction's summary call is not listed; its cost is on the run's history as the edit that landed it.

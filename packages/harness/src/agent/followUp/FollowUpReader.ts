@@ -11,43 +11,30 @@
  * A reader hands a step of the loop one reading of the input
  * ({@link InputReading}); with nothing to read it waits on the session log for
  * the next message queued for its run, for the time a note the run wrote to
- * itself is due, for a request, or for the inbox to end it.
+ * itself is due, or for a request. Stopping a run interrupts its reader
+ * with the rest of the loop.
  */
 import { Clock, Effect, Latch, Option, Stream } from 'effect';
 
 import { COMPACTION_REQUEST } from '@agent/runtime/run/compaction';
 import type { CommitOrdinal, RunId } from '@shared/schemas';
 import type { QueuedFollowUp } from '@shared/session/runRows';
-import type { RunRowsRead } from '@shared/session/runRowReads';
+import type { DeliveryState, InboxState } from '@shared/session/runRowsShape';
 import type { SessionLogShape } from '@shared/session/sessionLog';
-import { nextWakeDue, wakeNoteOf } from './followUpMessages';
+import { wakeNoteOf } from './followUpMessages';
+import type { InboxItem } from './Inbox';
 
-/** Where in its loop a run reads its input: before a model request inside
- *  a turn, at the turn's end, or while it waits for input. */
-type InputPoint = 'request' | 'turn' | 'idle';
-
-/** When a run's own note for a later time becomes readable; undefined for
- *  every other row, which holds no time. */
-const dueOf = (row: QueuedFollowUp): number | undefined => wakeNoteOf(row)?.due;
-
-/**
- * The pending messages a run reads at `at` when the clock says `now`, in
- * commit order. A row held until the turn ends is not read before a request
- * inside the turn, and a run's own note for a later time is not read before
- * it is due.
- */
-function readableMessages(
-  rows: readonly QueuedFollowUp[],
-  at: InputPoint,
-  now: number,
-): QueuedFollowUp[] {
-  return rows.filter((f) => {
-    const due = dueOf(f);
-    return (
-      (due === undefined || due <= now) &&
-      (f.holdUntil === undefined || at !== 'request')
-    );
+/** Messages due by `now`, in commit order, and the next time a waiting
+ *  reader must check again even if nothing else is sent. */
+function readableMessages(rows: readonly QueuedFollowUp[], now: number) {
+  let nextDue: number | undefined;
+  const ready = rows.filter((row) => {
+    const due = wakeNoteOf(row)?.due;
+    if (due === undefined || due <= now) return true;
+    if (nextDue === undefined || due < nextDue) nextDue = due;
+    return false;
   });
+  return { ready, nextDue };
 }
 
 /**
@@ -63,7 +50,7 @@ function readableMessages(
  * as a run's message does, once it is readable.
  */
 const wakes = (
-  { end, stop }: RunRowsRead<'input'>,
+  { end, stop }: Pick<InboxState, 'end' | 'stop'>,
   from: QueuedFollowUp['content']['from'],
   commit: number,
 ): boolean => {
@@ -78,10 +65,10 @@ const wakes = (
  * `run.activate`, `run.end`), over the messages readable at idle when the
  * clock says `now` ({@link wakes}). A closed input obliges none.
  */
-export function needsWake(input: RunRowsRead<'input'>, now: number): boolean {
+export function needsWake(input: InboxState, now: number): boolean {
   return (
     !input.inputClosed &&
-    readableMessages(input.followUps, 'idle', now).some(({ commit, content }) =>
+    readableMessages(input.followUps, now).ready.some(({ commit, content }) =>
       wakes(input, content.from, commit),
     )
   );
@@ -100,21 +87,19 @@ export type SendVerdict =
   | { readonly kind: 'replay'; readonly queued: boolean }
   | { readonly kind: 'refused'; readonly reason: 'closed' | 'stopped' };
 
-/** The verdict on sending `row` to the run whose input rows are `input`:
+/** The verdict on sending `item` to the run whose input rows are `input`:
  *  the one rule every send, a plugin's and a child's report included, is
  *  decided by, in the job that commits it. */
 export function sendVerdict(
-  input: RunRowsRead<'input'>,
-  row: Pick<QueuedFollowUp, 'followUpId' | 'content'>,
+  input: DeliveryState,
+  item: InboxItem,
 ): SendVerdict {
   if (input.inputClosed) return { kind: 'refused', reason: 'closed' };
-  const queued = input.followUps.some((f) => f.followUpId === row.followUpId);
-  if (queued || input.taken.has(row.followUpId))
-    return { kind: 'replay', queued };
-  const { from } = row.content;
+  if (input.previous) return { kind: 'replay', queued: input.previous.queued };
+  const { from } = item;
   if (
     from.kind === 'run' &&
-    !('delivery' in row.content) &&
+    !('delivery' in item) &&
     !wakes(input, from, Infinity)
   )
     return { kind: 'refused', reason: 'stopped' };
@@ -139,14 +124,13 @@ export type FollowUpBatch =
  * input once.
  */
 interface InputReading {
-  /** The messages readable at `at`, when there are any and no `/compact`
-   *  waits, which goes first; nothing is taken. */
+  /** A request within a turn leaves held messages for the turn's end.
+   *  A pending `/compact` takes precedence over all messages. */
   readonly batch: (
-    at: InputPoint,
+    at: 'request' | 'turn',
   ) => Extract<FollowUpBatch, { kind: 'followUps' }> | null;
-  /** Whether a wait at `at` would return at once: a message readable
-   *  there, or a `/compact`. */
-  readonly pending: (at: InputPoint) => boolean;
+  /** A message or a `/compact` is ready between turns. */
+  readonly pending: boolean;
   /** Where the log stood before the read: a later row is above it. */
   readonly from: CommitOrdinal;
   /** When the run's earliest note not yet due becomes readable, in epoch
@@ -162,18 +146,19 @@ const inputOf = (
   now: number,
   compacting: boolean,
 ): InputReading => {
-  // A pending `/compact` is answered first: no message is read until it
-  // is, and the compaction at the request boundary takes it.
-  const batch: InputReading['batch'] = (at) => {
-    const followUps = readableMessages(rows, at, now);
-    if (followUps.length === 0 || compacting) return null;
-    return { kind: 'followUps', followUps };
-  };
+  const { ready, nextDue } = readableMessages(rows, now);
   return {
-    batch,
-    pending: (at) => compacting || batch(at) !== null,
+    batch: (at) => {
+      if (compacting || ready.length === 0) return null;
+      const followUps =
+        at === 'turn'
+          ? ready
+          : ready.filter((row) => row.holdUntil === undefined);
+      return followUps.length > 0 ? { kind: 'followUps', followUps } : null;
+    },
+    pending: compacting || ready.length > 0,
     from,
-    nextDue: nextWakeDue(rows, now),
+    nextDue,
   };
 };
 
@@ -189,7 +174,7 @@ const sleepUntil = (due: number): Effect.Effect<void> =>
   });
 
 /** What a reader reads of the session's log. */
-type ReaderLog = Pick<SessionLogShape, 'runRows' | 'tail' | 'now'>;
+type ReaderLog = Pick<SessionLogShape, 'inbox' | 'runChanges' | 'now'>;
 
 /**
  * One run's reader over its pending rows: a row an earlier process left
@@ -199,7 +184,6 @@ type ReaderLog = Pick<SessionLogShape, 'runRows' | 'tail' | 'now'>;
 export class FollowUpReader {
   private readonly runId: RunId;
   private readonly log: ReaderLog;
-  private readonly closed = Latch.makeUnsafe(false);
   /** The model the loop's next model call switches to, the latest asked. */
   private model: string | undefined;
   /** A `/compact` waits for the loop's next request. */
@@ -210,12 +194,6 @@ export class FollowUpReader {
   constructor(runId: RunId, log: ReaderLog) {
     this.runId = runId;
     this.log = log;
-  }
-
-  /** The run takes no more input (it was deleted, or its session closes):
-   *  a wait ends, now or when it starts. */
-  end(): void {
-    Latch.openUnsafe(this.closed);
   }
 
   /** Ask the loop to switch to `model` at its next model call; one waiting
@@ -250,7 +228,7 @@ export class FollowUpReader {
   readonly read: Effect.Effect<InputReading> = Effect.suspend(() => {
     const from = this.log.now();
     return Effect.all([
-      this.log.runRows(this.runId, 'input'),
+      this.log.inbox(this.runId),
       Clock.currentTimeMillis,
     ]).pipe(
       Effect.map(([{ followUps }, now]) =>
@@ -260,37 +238,28 @@ export class FollowUpReader {
     );
   });
 
-  /** Block for the next batch readable at `at`, starting from what `seen`
+  /** Wait between turns for the next batch, starting from what `seen`
    *  found, or for a model switch asked meanwhile (`model`, which the loop
-   *  takes and goes on waiting); null once the run takes no more input
-   *  ({@link end}). */
+   *  takes and goes on waiting). The session log closing ends the wait. */
   readonly next = (
-    at: InputPoint,
     seen: InputReading,
   ): Effect.Effect<FollowUpBatch | { readonly kind: 'model' } | null> =>
     Effect.gen({ self: this }, function* () {
       for (let input = seen; ; input = yield* this.read) {
-        if (Latch.isOpen(this.closed)) return null;
         if (this.model !== undefined) return { kind: 'model' } as const;
         if (this.compacting)
           return { kind: 'synthetic', text: COMPACTION_REQUEST } as const;
-        const readable = input.batch(at);
+        const readable = input.batch('turn');
         if (readable !== null) return readable;
         // No request waits: one asked from here on opens the latch again
         // and ends the wait.
         Latch.closeUnsafe(this.asked);
         const arrived = yield* Effect.raceAllFirst([
-          this.log.tail(input.from).pipe(
-            Stream.filter(
-              (event) =>
-                event.type === 'followup.queued' &&
-                event.aggregateId === this.runId,
-            ),
+          this.log.runChanges(this.runId, 'input').pipe(
+            Stream.filter((head) => head > input.from),
             Stream.runHead,
             Effect.map(Option.isSome),
-            Effect.orDie,
           ),
-          Effect.as(this.closed.await, false),
           Effect.as(this.asked.await, true),
           // A note the run wrote to itself becomes readable with no row
           // committed: the wait ends when its time comes, measured from

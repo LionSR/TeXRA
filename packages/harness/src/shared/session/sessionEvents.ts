@@ -145,6 +145,13 @@ export class SessionEvents extends Context.Service<
     /** The last commit this publisher published; the store's commit when
      *  it opened, before any. Where a reader that starts now begins. */
     readonly head: () => CommitOrdinal;
+    /** The head on subscribe, then whenever this run receives input or
+     *  crosses a lifecycle boundary, respectively. A waiter rechecks the
+     *  store at that level. Changes can be combined without losing a row. */
+    readonly runChanges: (
+      runId: RunId,
+      kind: 'input' | 'lifecycle',
+    ) => Stream.Stream<CommitOrdinal>;
     /** Subscribe, for the caller's scope, to the jobs committed from here
      *  on, one batch per job in commit order, published from what the job
      *  wrote (nothing is read back); it ends (a final `Take`) when the

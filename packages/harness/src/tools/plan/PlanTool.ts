@@ -8,8 +8,7 @@
  */
 
 // Third-party imports
-import { callKey } from '@shared/session/runFacts';
-import { Array as Arr, Effect, Option, Schema } from 'effect';
+import { Effect, Schema } from 'effect';
 
 // Local imports
 import {
@@ -18,7 +17,6 @@ import {
   type RunToolCall,
 } from '@agent/runtime/RunCall';
 import { goalGrant } from '@agent/runtime/runGrants';
-import { RunRegistry } from '@agent/runtime/runRegistry';
 import { withLogChannel } from '@logger/effectLog';
 import {
   APPROVAL_BYPASS_KINDS,
@@ -26,11 +24,7 @@ import {
   type ApprovalBypassKind,
 } from '@shared/approvalBypassKind';
 import { Settings } from '@shared/config/settings';
-import {
-  RunHistory,
-  SessionLog,
-  SessionViewAccess,
-} from '@shared/session/runHistory';
+import { SessionViewAccess } from '@shared/session/runHistory';
 import {
   GOAL_PLAN_KIND,
   RunIdSchema,
@@ -113,16 +107,14 @@ const runPlanAsGoal = Effect.fn('PlanTool.runPlanAsGoal')(function* (
       'A goal runs from a conversation, forks it and reports to its later turns; this run is not one: work on the approved plan in this run instead.',
       'Plan approved: no goal outside a conversation',
     );
-  // One goal at a time: two would race each other's edits and caps. The
-  // goals this conversation launched are its `plan` results' runs; one is
-  // running while its run has not ended, or, unborn while it waits for the
-  // child-run budget, while this process holds it.
+  // A background launch commits its start before returning. Its parent
+  // card identifies the plan even when a provider reused a call id.
   const { runId } = call.run;
-  // A plan call, by the response its result names (`RunFacts.calls`).
-  const issued = (yield* (yield* RunHistory).load(runId))?.calls ?? {};
-  const { results } = yield* (yield* SessionLog).runRows(runId, 'results');
-  const { runs } = (yield* SessionViewAccess).current();
-  const live = yield* RunRegistry;
+  const { calls } = yield* call.state;
+  const plans = new Set<string>();
+  for (const { toolName, logId } of Object.values(calls))
+    if (toolName === PLAN && logId !== null) plans.add(logId);
+  const { runs } = yield* (yield* SessionViewAccess).latest;
   // A goal that ended still holds the conversation while work it started
   // (a round's background agent) runs on.
   const stillRunning = (id: RunId): boolean => {
@@ -132,22 +124,13 @@ const runPlanAsGoal = Effect.fn('PlanTool.runPlanAsGoal')(function* (
       (run.outcome === null || run.childIds.some(stillRunning))
     );
   };
-  const running = Arr.findFirst(results, ({ responseId, callId, result }) => {
-    if (
-      result.status !== 'executed' ||
-      issued[callKey(responseId, callId)]?.toolName !== PLAN
-    )
-      return Option.none();
-    return Schema.decodeUnknownOption(LaunchedSchema)(result.value).pipe(
-      Option.map(({ runId }) => runId),
-      Option.filter((goal) =>
-        runs.has(goal) ? stillRunning(goal) : live.get(goal) !== undefined,
-      ),
-    );
+  const running = runs.get(runId)?.childIds.find((id) => {
+    const card = runs.get(id)?.launch?.card;
+    return card != null && plans.has(card) && stillRunning(id);
   });
-  if (Option.isSome(running))
+  if (running !== undefined)
     return executed(
-      `The plan is approved, but a goal is already running (run ${running.value}): it was not started again. Work on the plan in this conversation, or stop that goal first and run the plan as a goal again.`,
+      `The plan is approved, but a goal is already running (run ${running}): it was not started again. Work on the plan in this conversation, or stop that goal first and run the plan as a goal again.`,
       'Plan approved: a goal is already running',
     );
   const maxCostUsd = yield* Settings.get(call.env.roots, GOAL_MAX_COST_SETTING);

@@ -191,16 +191,27 @@ last commit the reader saw shows the gap, and the reader reads the commits
 between from the store. So a tail reads from the store only the rows it starts
 behind the publisher's last published commit and any stretch it fell too far
 behind to be handed, and otherwise follows the batches
-(`agent/runtime/sessionEventsLayer.ts#batches`); the session's view takes its
-rows the same way (`controllers/session/sessionInputsLayer.ts#dropped`).
+(`agent/runtime/sessionEventsLayer.ts#batches`). After a gap the session view
+also checks the full listing. A run deleted in the gap may already have
+been collected, leaving no row to signal its removal
+(`controllers/session/sessionInputsLayer.ts#dropped`).
 Every projection is caught up when the store opens, and each append keeps it
 current in its own transaction, so a read never checks it
 (`controllers/session/databaseLayer.ts#upkeep.catchUp`,
 `controllers/session/projections.ts#follow`).
+The usage projection indexes requests, calls and charges by commit in
+`model_activity`. A trace skips messages added only to the model's context.
+An activation's result reads just its charges in sequence order and the
+charge for its title, if any. Resuming the run still reads the full history
+(`controllers/session/databaseLayer.ts#MODEL_ACTIVITY`, `#readSpend`).
+The results projection indexes only calls with a reuse key or edited files.
+A script looks up prior answers by key within its launch group. Listing
+edited files reads their paths without fetching tool output
+(`controllers/session/databaseLayer.ts#readReusable`, `#readWorkspaceFiles`).
 
 Above the publisher, the session's own door (`SessionLog.transact`) SHALL return
 only after the session's view has applied every commit the job made
-(`controllers/session/sessionStore.ts#viewApplied`).
+(`controllers/session/sessionStore.ts#view.applied`).
 A trace row emitted on its own reaches the publisher through
 `SessionLog.publish` (`shared/session/sessionLog.ts#SessionLogShape`). A call's
 card is no row of its own: a display read shows the row that issued the call
@@ -326,12 +337,27 @@ A run's record (`SessionLog.facts`) is stored nowhere: it is the newest row of
 each record kind, which the listing projection already indexes, applied in
 commit order by the one statement of the record's rules
 (`controllers/session/rowReader.ts#READ_RUN_RECORD`,
-`shared/session/runRowReads.ts#recordAfter`). The input read and the session
-view apply that same function to the rows they hold
-(`shared/session/runRowReads.ts#RUN_ROW_READS`,
+`shared/session/runRowReads.ts#recordAfter`). The inbox and the session view
+apply that same function to the rows they hold
+(`controllers/session/databaseLayer.ts#readInbox`,
 `shared/session/sessionViewUpdate.ts#applyRunEvent`). A record row this build
 cannot read is skipped like any other (section 2.4), and the record reads from
 the rest.
+
+The listing keeps one entry per delivery id in `follow_up`. A reader asks
+only for pending entries. A sender checks its own id, if it has one, without
+reading any message bodies (`controllers/session/databaseLayer.ts#readDelivery`).
+A consumed entry prevents a retry from queuing the message again. For work
+requested by another run, the consumption commit determines which end reports
+back, even if the message arrived before the previous end
+(`controllers/session/rowReader.ts#READ_INBOX`,
+`controllers/session/databaseLayer.ts#readAsking`).
+
+A loop waiting for input wakes when a message is queued for that run.
+A caller waiting for the result observes activations and ends of the same
+run. Both subscribe before reading the current commit, so a write between
+the initial read and the wait is visible
+(`agent/runtime/sessionEventsLayer.ts#runChanges`).
 
 ### 3.3 Display rows (session-authored and run-authored)
 

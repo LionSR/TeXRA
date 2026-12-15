@@ -25,7 +25,6 @@ import {
   type Deferred,
   Effect,
   FileSystem,
-  Iterable,
   Schema,
   Stream,
 } from 'effect';
@@ -38,7 +37,6 @@ import {
   type RunId,
   ToolError,
   type ToolResult,
-  type ToolResultPayload,
 } from '@shared/schemas';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { type SessionView } from '@shared/session/sessionView';
@@ -195,24 +193,6 @@ export const fingerprint = Effect.fn('agent.fingerprint')(function* (
   return hash.digest('hex');
 });
 
-/**
- * The runs whose completed calls a call may reuse: the run that issued
- * the `script` call, and the background script runs it launched. A call of
- * a background script's run reaches its parent and its siblings this way.
- * Both follow each script's launch parent.
- */
-const reuseScope = Effect.fn('agent.reuseScope')(function* (call: RunToolCall) {
-  const { runId } = call.run;
-  const view = yield* (yield* SessionViewAccess).read([]);
-  const self = view.runs.get(runId);
-  const root =
-    self?.identity.kind === 'script' ? (self.launch?.id ?? runId) : runId;
-  const scripts = [...view.runs.values()].filter(
-    (run) => run.identity.kind === 'script' && run.launch?.id === root,
-  );
-  return [root, ...scripts.map((run) => run.id)];
-});
-
 /** What `runId` and every run under it have spent. The view lists every
  *  run with a row, so a run missing from it is a broken invariant, never a
  *  spend of $0 that would let a script's cost cap pass. */
@@ -222,13 +202,6 @@ export function treeCostOf(view: SessionView, runId: RunId): number {
     throw new Error(`Run ${runId} is missing from its session's view.`);
   return run.treeUsage.cost;
 }
-
-/** What the calling run and every run under it have spent so far. */
-const spentBy = (call: RunToolCall) =>
-  Effect.map(
-    SessionViewAccess.use((access) => access.read([])),
-    (view) => treeCostOf(view, call.run.runId),
-  );
 
 /** The key of the reuse keys a script's calls claimed
  *  (`ScriptScope.shared`). */
@@ -258,14 +231,21 @@ export const reusable = Effect.fn('agent.reusable')(function* (
       { name: 'DuplicateCall' },
     );
   claimed.add(key);
-  const log = yield* SessionLog;
-  const results = yield* Effect.forEach(yield* reuseScope(call), (runId) =>
-    log.runRows(runId, 'results'),
-  );
-  let origin: ToolResultPayload | undefined;
-  for (const row of Iterable.flatMap(results, (run) => run.results))
-    if (row.result.status === 'executed' && row.result.reuseKey === key)
-      origin = row;
+  // A script can reuse calls of its launcher or another script it
+  // launched. If the launcher is gone, its children are top-level.
+  const access = yield* SessionViewAccess;
+  const { runs, order } = yield* access.latest;
+  const { runId } = call.run;
+  const self = runs.get(runId);
+  const root =
+    self?.identity.kind === 'script' ? (self.launch?.id ?? runId) : runId;
+  const scope = [root];
+  for (const id of runs.get(root)?.childIds ?? order) {
+    const run = runs.get(id);
+    if (run?.identity.kind === 'script' && run.launch?.id === root)
+      scope.push(id);
+  }
+  const origin = yield* (yield* SessionLog).reusable(scope, key);
   if (origin?.result.status !== 'executed') return null;
   const { result } = origin;
   const from = result.reusedFrom ?? origin.callId;
@@ -278,7 +258,10 @@ export const reusable = Effect.fn('agent.reusable')(function* (
     ...(typeof value === 'object' &&
       value !== null &&
       !Array.isArray(value) && {
-        value: { ...value, spent: yield* spentBy(call) },
+        value: {
+          ...value,
+          spent: treeCostOf(yield* access.latest, runId),
+        },
       }),
   } satisfies ToolResult;
   // cast: a reused result is a child call's own, its value written to

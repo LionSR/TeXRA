@@ -8,8 +8,8 @@ import type { SessionSubscription, SessionViewInput } from '@shared/schemas';
 export class SessionInputs extends Context.Service<
   SessionInputs,
   {
-    /** A complete replay batch followed by ordered event, text, and local
-     *  batches. A reader never observes a partially collected replay. */
+    /** A complete initial read, then ordered event, text and local batches.
+     *  A view at the current commit already has the listing. */
     readonly read: (
       subscription: SessionSubscription,
     ) => Stream.Stream<readonly SessionViewInput[]>;

@@ -77,7 +77,7 @@ Committed rows feed two separate reducers:
 | **Run state reducer**    | Internal `RunState`                            | **Execution and recovery.** Drives the agent loop's messages, offered tools, and in-flight call state.                                                            | **Strict**: a malformed or incompatible row rejects the write batch or refuses resume on the run.                                                                                            |
 | **Session view reducer** | [`SessionView`](./harness/schemas#sessionview) | **Display projection.** Populates `SessionView.runs`, `requests`, `policy`, the running/waiting/interrupted `rollup`, and subscribed `RunView.transcript` slices. | **Tolerant**: a row this build cannot read is skipped before the view sees it, so every run reads from its readable rows; a run whose end lost its result carries a `statusNotice` (`lost`). |
 
-Runtime execution never reads `SessionView`. Every emitted `SessionView` is deeply read-only (`ReadonlyDeep`) and shares unchanged subtrees structurally across emissions.
+A run continues from `RunState`. Queries such as the executions listing use the shared `SessionView` once it has applied the commits through the start of the query. Every emitted `SessionView` is deeply read-only (`ReadonlyDeep`) and shares unchanged subtrees structurally across emissions.
 
 Run state is represented by three fields on `RunView`, computed by the reducer: `position` (`ready` before first activation and after completion, `running` during a turn, `waiting` between turns), `outcome` (the terminal status from `run.end`, or `null`), and `holder` (`here` while an active launch in this process owns the run). A run with no outcome and no active holder is interrupted (`isInterrupted`); a run owned by this process during an active turn is working (`isWorking`, with `runStartedAt` set only while the turn is running rather than waiting for user input). Hosts derive display labels, styling, and list grouping from these fields.
 
@@ -96,16 +96,18 @@ Run state is represented by three fields on `RunView`, computed by the reducer: 
 
 Use `session.view.subscribe` to keep transcripts in the current view. The returned handle replaces its set with `handle.set(subscriptions)`. Releasing its scope leaves other readers’ subscriptions intact.
 
-To forward inputs to another view, stream `session.view.watch({ aggregates, cursor, debug })`. Each [subscription](./harness/transcript#sessionsubscription) has a session commit cursor and a [starting sequence per transcript](./harness/transcript#transcriptsubscription). The host’s own set stays unchanged.
+To forward inputs to another view, stream `session.view.watch({ aggregates, cursor })`. Each [subscription](./harness/transcript#sessionsubscription) has a session commit cursor and a [starting sequence per transcript](./harness/transcript#transcriptsubscription). The host’s own set stays unchanged.
+
+Start a new view with `cursor: 0` to receive the full listing. When changing the selection on an existing view, pass its last applied cursor. If the view is up to date, the host sends only the local state, the subscription set and the requested transcript rows. A reader that has fallen behind receives a fresh listing so it can also discover runs deleted while it was away.
 
 For a fixed subscription, pipe the stream through [`sessionViews`](./harness/transcript#sessionviews) to get a view after each complete read. For a renderer that changes its selection, provide [`SessionInputs`](./harness/transcript#sessioninputs) to [`RemoteSessionView`](./harness/transcript#remotesessionview).
 
 Each read is an ordered batch of [view inputs](./harness/transcript#sessionviewinputschema).
 
-- `debug` sets transcript verbosity. `local` lists the runs the host process holds.
-- `event` carries a [display row](./harness/schemas#displayrow). Replay starts with listing rows in commit order, then `subscriptions` and the selected transcripts in subscription and sequence order.
+- `local` lists the runs the host process holds and the requests awaiting a decision.
+- `event` carries a [display row](./harness/schemas#displayrow). A full replay starts with listing rows in commit order, then `subscriptions` and the selected transcripts in subscription and sequence order.
 - `chunk` carries streaming text for active assistant, thinking and tool rows.
-- `replay.complete` closes the initial read. Each subsequent batch ends with `drained`, which advances the cursor. Both markers reconcile missing runs.
+- `replay.complete` closes a full replay. Other batches end with `drained`, which records the commit the reader has reached.
 
 ## `TranscriptRow` variants and `ToolRowModel`
 

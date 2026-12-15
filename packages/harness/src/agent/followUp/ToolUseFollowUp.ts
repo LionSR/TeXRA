@@ -112,6 +112,9 @@ export const wakeIfOwed = Effect.fn('wakeIfOwed')(function* (
   apiKeys: Readonly<Record<string, string>> = {},
 ): Effect.fn.Return<void, never, Inbox | RunRegistry> {
   const runs = yield* RunRegistry;
+  // A live run checks its input again as it leaves. A new one can also
+  // start during the read, so check the holder again before waking.
+  if (runs.get(runId) !== undefined) return;
   const owed = yield* (yield* Inbox).owesResume(runId);
   if (owed !== true || runs.get(runId) !== undefined) return;
   // The wake's own keys, never the fiber's: the sender may be another

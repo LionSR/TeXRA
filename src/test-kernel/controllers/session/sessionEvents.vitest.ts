@@ -157,7 +157,7 @@ const rowsOf = (
   db: Database['Service'],
   ...ids: readonly SessionRow['aggregateId'][]
 ) =>
-  Effect.forEach(ids, (id) => db.readAggregate(id, 0, ROW_TYPES)).pipe(
+  Effect.forEach(ids, (id) => db.readAggregate(id, ROW_TYPES)).pipe(
     Effect.map((rows) => rows.flat().toSorted((x, y) => x.commit - y.commit)),
   );
 
@@ -584,7 +584,7 @@ describe('the session event table and its one publisher', () => {
         // So does the run's history: every row but the one skipped.
         yield* corrupt(3, '{}');
         const commits = yield* Effect.flatMap(Database, (db) =>
-          db.readAggregate(runStartRow.aggregateId, 0, ROW_TYPES),
+          db.readAggregate(runStartRow.aggregateId, ROW_TYPES),
         ).pipe(
           Effect.map((rows) => rows.map((row) => row.commit)),
           Effect.provide(substrate(storage)),
@@ -828,7 +828,7 @@ describe('the session event table and its one publisher', () => {
         yield* Effect.gen(function* () {
           const fresh = yield* Database;
           // A row whose blob no longer reads is skipped; the rest read.
-          const rows = yield* fresh.readAggregate(OLDER, 0, ROW_TYPES);
+          const rows = yield* fresh.readAggregate(OLDER, ROW_TYPES);
           expect(rows.some((row) => row.type === 'tool.start')).toBe(false);
           yield* remove(OLDER);
           expect(yield* count('blob')).toBe(0);
@@ -859,7 +859,7 @@ describe('the session event table and its one publisher', () => {
         type: 'run.removed',
         runIds: [RUN, CHILD],
       });
-      expect((yield* first.readAggregate(root, 0, ROW_TYPES)).at(-1)).toEqual(
+      expect((yield* first.readAggregate(root, ROW_TYPES)).at(-1)).toEqual(
         committed.at(-1),
       );
       expect(committed.map((row) => [row.seq, row.commit])).toEqual([
@@ -891,7 +891,7 @@ describe('the session event table and its one publisher', () => {
           first.deletions.collect(removal, () => Effect.fail(cleanupError)),
         ),
       ).toBe(cleanupError);
-      expect((yield* first.readAggregate(root, 0, ROW_TYPES)).at(-1)).toEqual(
+      expect((yield* first.readAggregate(root, ROW_TYPES)).at(-1)).toEqual(
         removal,
       );
       const unrelated = runStart(NEWER);
@@ -918,9 +918,7 @@ describe('the session event table and its one publisher', () => {
       expect(
         (yield* Effect.flip(first.runRemoval(root, initialCommit)))._tag,
       ).toBe('RunChanged');
-      expect(yield* first.readAggregate(root, 0, ROW_TYPES)).toEqual(
-        replacement,
-      );
+      expect(yield* first.readAggregate(root, ROW_TYPES)).toEqual(replacement);
       expect((yield* first.aggregateState([root]))[0]?.closed).toBe(false);
       // The production worker removes the recorded generated directory,
       // never a sibling or a linked file outside that directory.

@@ -37,9 +37,7 @@ import { logFailure } from '@logger/effectLog';
 import { SessionRoots } from '@platform/rootedFs';
 import { workspaceEnvironmentLayer } from '@platform/defaults/nodeServices';
 import type { CommitOrdinal, RunId, RunStopReason } from '@shared/schemas';
-import { boundsLifecycle } from '@shared/session/runFacts';
 import { SessionLog } from '@shared/session/runHistory';
-import { ancestorIds, storedParent } from './runRelation';
 import { ensureError } from '@utils/errors/errorMessage';
 
 import type { LiveRun, RunControls, RunsShape } from './runs';
@@ -280,24 +278,6 @@ export class SessionRunRegistry implements RunsShape {
     };
   }
 
-  /** The runs held here that `matches`, read from the store. The reads
-   *  yield, so a launch can arrive during them: the answer is read again
-   *  until it is of the runs held as it is given. */
-  private heldWhere(
-    matches: (runId: RunId) => Effect.Effect<boolean>,
-  ): Effect.Effect<readonly RunId[]> {
-    return Effect.suspend(() => {
-      const held = this.heldIds();
-      return Effect.map(Effect.filter(held, matches), (matching) => ({
-        matching,
-        stable: this.heldSince(held),
-      }));
-    }).pipe(
-      Effect.repeat({ until: ({ stable }) => stable }),
-      Effect.map(({ matching }) => matching),
-    );
-  }
-
   /** Whether the runs held here are still exactly `held`. */
   private heldSince(held: readonly RunId[]): boolean {
     const now = this.heldIds();
@@ -306,27 +286,20 @@ export class SessionRunRegistry implements RunsShape {
     return now.every((id) => previous.has(id));
   }
 
-  /** The run's attached parent, as the store holds it at this call (the
-   *  view trails the log, and would not know a child launched a moment
-   *  ago, which a stop must still reach). */
-  attachedParent(runId: RunId): Effect.Effect<RunId | null> {
-    return storedParent(this.init.log, runId);
-  }
-
-  /** The runs held here under `runId`, at any depth, by the stored parent
-   *  edges: an ended run between them hides none. What a stop covers, and
-   *  what keeps a run's input open and its rows in place. */
+  /** The live descendants of `runId`, through any ended runs. If a
+   *  launch or exit races the read, check the new set. */
   private heldUnder(runId: RunId): Effect.Effect<readonly RunId[]> {
-    return this.heldWhere((id) =>
-      Effect.map(ancestorIds(this.init.log, id), (line) =>
-        line.includes(runId),
-      ),
-    );
+    return Effect.suspend(() => {
+      const held = this.heldIds();
+      if (held.every((id) => id === runId)) return Effect.succeed([]);
+      return this.init.log.descendants(runId, held).pipe(
+        Effect.orDie,
+        Effect.flatMap((below) =>
+          this.heldSince(held) ? Effect.succeed(below) : this.heldUnder(runId),
+        ),
+      );
+    });
   }
-
-  /** Whether a run held here is under `runId`: its work goes on. */
-  hasLiveDescendants = (runId: RunId): Effect.Effect<boolean> =>
-    Effect.map(this.heldUnder(runId), (held) => held.length > 0);
 
   /**
    * `operation` on `runId` while no launch here drives it or any run under
@@ -342,11 +315,13 @@ export class SessionRunRegistry implements RunsShape {
   ): Effect.Effect<A, E | RunLive, R> {
     return Effect.suspend(() => {
       const held = this.heldIds();
-      return Effect.flatMap(this.hasLiveDescendants(runId), (descendants) =>
+      return Effect.flatMap(this.heldUnder(runId), (descendants) =>
         // The check and the hold are one step, released on every exit: a
         // launch that arrived while the edges were read is seen in it.
         Effect.acquireUseRelease(
-          Effect.sync(() => this.holdInactive(runId, held, descendants)),
+          Effect.sync(() =>
+            this.holdInactive(runId, held, descendants.length > 0),
+          ),
           (hold): Effect.Effect<A, E | RunLive, R> => {
             switch (hold.kind) {
               case 'held':
@@ -951,15 +926,20 @@ export const awaitRunEnd = Effect.fn('awaitRunEnd')(function* (
 ) {
   const log = yield* SessionLog;
   const runs = yield* RunRegistry;
-  // What the run's fiber failed on, when it is what ended the wait.
-  const unsaved = yield* Effect.raceFirst(
-    log.tail(activation).pipe(
-      Stream.filter((row) => boundsLifecycle(row, runId)),
-      Stream.runHead,
-      Effect.as(undefined),
-    ),
-    Effect.suspend(() => runs.get(runId)?.drained ?? Effect.undefined),
-  );
+  // A later activation may already be live under this id. Check the
+  // requested activation on subscribe and when this run crosses a boundary.
+  const live = runs.get(runId);
+  const unsaved = live
+    ? yield* Effect.raceFirst(
+        log.runChanges(runId, 'lifecycle').pipe(
+          Stream.mapEffect(() => log.lifecycle(runId, activation)),
+          Stream.filter(({ next }) => next !== null),
+          Stream.runHead,
+          Effect.as(undefined),
+        ),
+        live.drained,
+      )
+    : undefined;
   yield* log.drained;
   const end = yield* getRunRecords(runId).readRunEnd(activation);
   if (end !== null) return end;

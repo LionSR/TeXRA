@@ -25,14 +25,12 @@ import {
   Clock,
   Effect,
   type FileSystem,
-  type Scope,
   ScopedRef,
 } from 'effect';
 
-import { wakeNoteText, wakeNotes } from '@agent/followUp/followUpMessages';
-import { Inbox } from '@agent/followUp/Inbox';
-import type {
-  FollowUpBatch,
+import { wakeNoteOf, wakeNoteText } from '@agent/followUp/followUpMessages';
+import {
+  type FollowUpBatch,
   FollowUpReader,
 } from '@agent/followUp/FollowUpReader';
 import { logUserMessage } from '@agent/trace/traceLogs';
@@ -82,42 +80,13 @@ interface ConsumeOptions {
   readonly position?: boolean;
 }
 
-export interface FollowUps {
-  /** The run's reader: what is pending, read from its rows, and the
-   *  requests a person asks of its loop, held in memory. */
-  readonly reader: Pick<
-    FollowUpReader,
-    'read' | 'next' | 'switchModel' | 'compact' | 'takeModel' | 'takeCompact'
-  >;
-  /** The run's loop ended. A `terminal` run takes no more input (which the
-   *  inbox's observers hear); otherwise it stays recoverable. */
-  readonly release: (terminal: boolean) => void;
-  /**
-   * Commit a batch through the run's cell: its `followup.consumed` rows, its
-   * user message, and the position it opens, in one batch, answering the
-   * state it folds to. On failure nothing is consumed and the run's rows
-   * still queue the batch.
-   */
-  readonly consume: (
-    cell: RunCell,
-    batch: FollowUpBatch,
-    options?: ConsumeOptions,
-  ) => Effect.Effect<
-    RunState,
-    CellError | StateReadFailed,
-    FileSystem.FileSystem | ChildProcessSpawner | SessionServices
-  >;
-}
-
 /** `run`'s own reader, for the enclosing scope, and the one way its
  *  batches leave the queue. */
 export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
   run: AgentRunShape,
-): Effect.fn.Return<FollowUps, never, Scope.Scope | Inbox | SessionLog> {
+) {
   const { runId, logger } = run;
-  const inbox = yield* Inbox;
   const log = yield* SessionLog;
-  const reader = yield* inbox.reader(runId);
 
   /** The canonical user message of one batch: every item's text as its
    *  own part, media parts after it; `kinds[i]` is item i's badges. A
@@ -145,15 +114,14 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
           : (content.media ?? []).map(({ digest }) => digest),
       ),
     );
-    // A note the run wrote to itself is framed here as a delivery is.
-    const notes = new Map(wakeNotes(followUps).map((note) => [note.id, note]));
-    for (const { followUpId, content } of followUps) {
+    for (const row of followUps) {
+      const { content } = row;
       if ('delivery' in content) {
         parts.push({ kind: 'text', text: formatDelivery(content.delivery) });
         kinds.push([]);
         continue;
       }
-      const note = notes.get(followUpId);
+      const note = wakeNoteOf(row);
       parts.push({
         kind: 'text',
         text: note === undefined ? content.text : wakeNoteText(note, now),
@@ -279,12 +247,6 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
     return committed;
   });
 
-  return {
-    reader,
-    // A child takes no more input once its loop ends: its parent resumes it.
-    release: (terminal) => {
-      if (terminal || run.entry.start.parent !== null) inbox.ended(runId);
-    },
-    consume,
-  };
+  // The reader lives exactly as long as this loop. No other run waits on it.
+  return { reader: new FollowUpReader(runId, log), consume };
 });

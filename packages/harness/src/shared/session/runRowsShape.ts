@@ -1,26 +1,7 @@
-/**
- * What a run's rows say about it, as `runRows.ts` and `runRowReads.ts` fold
- * them: the row state the run state copies, the row state and pending
- * input the session view keeps; and the record the store projects.
- */
-import type { PositionAt, SessionRow, FactName } from '@shared/schemas';
+/** The records and pending messages the store reads from the listing. */
+import type { SessionRow, FactName } from '@shared/schemas';
 import type { ApprovalGrants } from '@shared/approvalBypassKind';
 import type { QueuedFollowUp } from './runRows';
-
-/**
- * What these rows say about one run's state: everything but its pending
- * input. `RunState` has every field of it, so the run state copies the
- * fields `applyRunRow` returns onto itself.
- */
-export type RunRowState = {
-  /** Where the loop stands: its newest `run.position`'s, null until the
-   *  first opens the run (its opening batch's `turn.ready`, or a fork's
-   *  `waiting`). A stop writes none, so a resume continues from the one it
-   *  names. Between turns is `waiting`; `turn.ready` is input
-   *  taken while waiting, for a turn that has not begun. */
-  readonly at: PositionAt | null;
-  readonly turn: number;
-};
 
 /** The row of kind `T`. */
 export type RowOf<T extends SessionRow['type']> = Extract<
@@ -28,27 +9,18 @@ export type RowOf<T extends SessionRow['type']> = Extract<
   { type: T }
 >;
 
-/** The follow-ups these rows say a run has not taken. */
-type PendingFollowUps = {
-  /** Queued without consumed, in commit order. */
+type InputStatus = Pick<RunRows, 'end' | 'stop' | 'inputClosed'>;
+
+/** Pending input and the latest lifecycle rows that govern when it wakes the run. */
+export type InboxState = InputStatus & {
   readonly followUps: readonly QueuedFollowUp[];
-  /**
-   * The id of every follow-up a row consumed. With `followUps` it is every
-   * id a row named, the unique key: a delivery its producer replays after a
-   * restart is a second row under an id already queued or taken, and it is
-   * queued once, never twice.
-   */
-  readonly taken: ReadonlySet<string>;
 };
 
-/**
- * What the shared rows (`runRows.ts`) say about one run: its row state and
- * the follow-ups it has not taken. The session view keeps one per run and
- * builds its follow-up list from it. The loop reads its
- * pending follow-ups from the rows (`Inbox.read`), so `RunState` carries
- * only the row state.
- */
-export type SharedRunRows = RunRowState & PendingFollowUps;
+/** A sender needs only its own delivery and the run's stop and end. */
+export type DeliveryState = InputStatus & {
+  /** Absent on the first send. */
+  readonly previous: { readonly queued: boolean } | undefined;
+};
 
 /** The part of a run's record needed to decide whether it can continue.
  *  Every one of these rows also appears in the listing. */
@@ -91,12 +63,3 @@ export type RunRows = {
    *  read through its plugin's own reader. */
   readonly facts: Readonly<Record<FactName, RowOf<'plugin.fact'>>>;
 };
-
-/** What `applyRunRow` makes of one row. */
-export type RunRowVerdict =
-  | { readonly kind: 'applied'; readonly rows: Partial<SharedRunRows> }
-  /** The row changes nothing: an id already recorded, or a row that needs
-   *  a run this reader holds no rows for. */
-  | { readonly kind: 'unchanged' }
-  /** The rows contradict each other under any reader. */
-  | { readonly kind: 'contradiction'; readonly detail: string };

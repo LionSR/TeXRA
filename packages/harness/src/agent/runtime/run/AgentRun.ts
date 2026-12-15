@@ -40,7 +40,7 @@ import {
 } from '@shared/schemas';
 import type { Registration } from '@agent/storage/runLifecycle';
 import type { RegisterRunOptions } from '@shared/session/runFacts';
-import { type CellError, RunHistory } from '@shared/session/runHistory';
+import { type CellError, SessionLog } from '@shared/session/runHistory';
 import type { StateReadFailed } from '@shared/config/settings';
 import type { CallFailure } from '../modelAccess/failureInfo';
 import type { Alongside } from '@shared/session/sessionEvents';
@@ -194,7 +194,7 @@ export const agentRunLayer = (
 ): Layer.Layer<
   AgentRun | ModelAccess,
   CellError | LaunchRefused | StateReadFailed | CallFailure,
-  | RunHistory
+  | SessionLog
   | ProjectTools
   | ToolRegistry
   | SessionRoots
@@ -210,7 +210,6 @@ export const agentRunLayer = (
     AgentRun,
     Effect.gen(function* () {
       const { runId, logger, config } = launch;
-      const runHistory = yield* RunHistory;
       const roots = yield* SessionRoots;
       const layerScope = yield* Effect.scope;
       // One parallel child holds what the run holds for its life; at close
@@ -233,10 +232,6 @@ export const agentRunLayer = (
       // stay out, and its turns get the model's whole output budget.
       const textOnly = script === null && config.tools.length === 0;
       const root = launch.entry.start.parent === null;
-      // A resumed run rebinds what its rows fold to (its model is its
-      // newest config's); a fresh run binds the launch model under today's
-      // default route.
-      const loaded = yield* runHistory.load(runId);
       // A run is offered what its own definition and launch declare, under
       // the session's gates; its launcher's tools do not bound it. A script
       // run offers its script and the tools its call names; any other run
@@ -266,12 +261,14 @@ export const agentRunLayer = (
         injectInstalled: injects && (root || config.toolScope === 'topLevel'),
         held,
       };
-      // A fork binds as its source was bound at the cut (its seed's binding).
+      // Only a resume has a stored binding. The activation transaction
+      // reads and validates the conversation once the model is bound.
       const { opening } = launch.entry;
-      const fromSeed =
-        opening.kind === 'register' ? (opening.seed?.binding ?? null) : null;
-      const persisted = loaded?.backend != null ? loaded : fromSeed;
-      const backend = persisted?.backend ?? undefined;
+      const backend =
+        opening.kind === 'register'
+          ? opening.seed?.binding?.backend
+          : ((yield* (yield* SessionLog).runRows(runId, 'binding')).backend ??
+            undefined);
       const modelId = config.model;
       // The ref masks its acquisition; a stop must still cut a bind in
       // progress.

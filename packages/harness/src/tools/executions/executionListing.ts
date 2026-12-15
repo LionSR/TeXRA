@@ -46,18 +46,13 @@ export const listExecutions = Effect.fn('listExecutions')(function* (
   offset: number,
   limit: number,
 ) {
-  const access = yield* SessionViewAccess;
-  // One cold read of the log's listing tier: every run's identity, model,
-  // description, parentage and status, already decided. Nothing per row.
-  const view = yield* access.read([]);
+  const view = yield* (yield* SessionViewAccess).latest;
   const entries = [...view.runs.values()].toSorted(compareByNewestCreationTime);
 
   if (entries.length === 0) {
     return executed('No run history found.');
   }
 
-  // Unread input is the live view's: the listing tier carries no follow-ups.
-  const live = access.current().runs;
   const asking = view.runs.get(caller);
   const relationTo = (run: RunView): string | undefined => {
     if (run.id === caller) return '(you)';
@@ -65,7 +60,7 @@ export const listExecutions = Effect.fn('listExecutions')(function* (
     return noun === undefined ? undefined : `(your ${noun})`;
   };
   const marks = (run: RunView): string => {
-    const unread = live.get(run.id)?.queuedFollowUps.length ?? 0;
+    const unread = run.queuedFollowUps.length;
     return [relationTo(run), unread > 0 ? `unread=${unread}` : undefined]
       .filter(Predicate.isNotUndefined)
       .join('  ');

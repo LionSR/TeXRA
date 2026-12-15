@@ -1,6 +1,5 @@
 /**
- * The reads of a run's rows, for every reader but the run state and the
- * session view (those apply their shared rows through `runRows.ts`): each
+ * Reads of a run's history and of its latest records. Each
  * read of {@link RUN_ROW_READS} names the kinds it selects and folds those
  * rows, typed as them, into what it answers (`SessionLog.runRows`). A run's record
  * (`RunRows`) is its record rows applied one at a time by {@link recordAfter},
@@ -18,14 +17,7 @@ import {
   type SessionRow,
   factName,
 } from '@shared/schemas';
-import {
-  applyRunRow,
-  type BatchCopies,
-  freshSharedRunRows,
-  isSharedRunRow,
-  type SharedRunRow,
-} from './runRows';
-import type { RowOf, RunRows, SharedRunRows } from './runRowsShape';
+import type { RowOf, RunRows } from './runRowsShape';
 
 /** One read: the kinds it selects and what it makes of those rows. */
 interface RowRead<K extends SessionRow['type'], A> {
@@ -38,71 +30,18 @@ const rowRead = <const K extends SessionRow['type'], A>(
   fold: (rows: readonly RowOf<K>[]) => A,
 ): RowRead<K, A> => Object.freeze({ kinds: Object.freeze(kinds), fold });
 
-/**
- * The shared rows among a run's committed rows, applied. A read of a kind
- * holds every row of it, so a contradiction means corrupt history and
- * throws, as `applyRunRows` rejects it.
- */
-function sharedRowsFrom(rows: readonly SharedRunRow[]): SharedRunRows {
-  let shared = freshSharedRunRows();
-  const copies: BatchCopies = new WeakSet();
-  for (const row of rows) {
-    const verdict = applyRunRow(shared, row, copies);
-    if (verdict.kind === 'contradiction') {
-      throw new Error(`${row.type} on ${row.aggregateId}: ${verdict.detail}`);
-    }
-    if (verdict.kind === 'applied') shared = { ...shared, ...verdict.rows };
-  }
-  return shared;
-}
-
-/** The runs a run has taken work from, at one point of its rows. */
-interface Asking {
-  /** The runs whose messages it took as work since its last end. */
+/** Senders whose messages the run took as work, grouped by the end
+ *  responsible for reporting back to them. */
+export interface AskedBy {
+  /** Since the most recent end. */
   readonly since: readonly RunId[];
-  /** Whether it has ended before. */
-  readonly ended: boolean;
-}
-
-/** {@link Asking} now, and as it stood when the run last ended (null
- *  before its first end): who that end's report was for. */
-interface AskedBy extends Asking {
-  readonly atEnd: Asking | null;
-}
-
-/**
- * Which runs gave a run work: the senders of the messages it took as a
- * turn's message, or as a prompt its report answered. A run's report at
- * its end and a host's notice ask nothing of it, and a person reads the
- * run itself, so none of them is counted.
- */
-function askedBy(
-  rows: readonly RowOf<'followup.queued' | 'followup.consumed' | 'run.end'>[],
-): AskedBy {
-  const senders = new Map<string, RunId>();
-  let since: RunId[] = [];
-  let ended = false;
-  let atEnd: Asking | null = null;
-  for (const row of rows) {
-    if (row.type === 'run.end') {
-      atEnd = { since, ended };
-      ended = true;
-      since = [];
-    } else if (row.type === 'followup.queued') {
-      const { content } = row;
-      if (!('delivery' in content) && content.from.kind === 'run')
-        senders.set(row.followUpId, content.from.runId);
-    } else if (row.disposition === 'turn' || row.disposition === 'answered') {
-      const sender = senders.get(row.followUpId);
-      if (sender !== undefined && !since.includes(sender)) since.push(sender);
-    }
-  }
-  return { since, ended, atEnd };
+  /** At the most recent end, or null before the first end. */
+  readonly atEnd: readonly RunId[] | null;
 }
 
 /**
  * The runs a run's end reports to, from who it worked for as that end
- * commits (`asking`) and its launch (`parent`): the runs whose messages it
+ * commits (`since`) and its launch (`parent`): the runs whose messages it
  * took as work since its last end, and, until its first end, the run that
  * launched it. Until that first end a launcher whose call awaits the run
  * reads the report from the call, so it is sent none. A run nobody asked
@@ -112,55 +51,35 @@ function askedBy(
  * other with reports forever.
  */
 export function reportRecipients(
-  asking: Asking,
+  { since, atEnd }: AskedBy,
   parent: RowOf<'run.start'>['parent'],
 ): readonly RunId[] {
-  if (parent === null) return asking.since;
-  const awaited = !asking.ended && parent.call?.awaited === true;
-  const asked = asking.since.filter((id) => !awaited || id !== parent.id);
-  if (awaited) return asked;
-  if (asking.ended) return asked.length > 0 ? asked : [parent.id];
-  return [...new Set([parent.id, ...asked])];
+  if (parent === null) return since;
+  if (atEnd !== null) return since.length > 0 ? since : [parent.id];
+  if (parent.call?.awaited === true)
+    return since.filter((id) => id !== parent.id);
+  return [...new Set([parent.id, ...since])];
 }
 
-/**
- * The reads of a run's rows, by what each answers: its input (`Inbox.read`)
- * with the lifecycle that bounds it and the runs it works for, its requests,
- * its plugin facts, its calls' results, a script's calls with their results,
- * and its positions. A store reads one through its type index and folds it
- * (`SessionLog.runRows`), so no reader names a row kind.
- */
+/** Reads of history by row kind. */
 export const RUN_ROW_READS = Object.freeze({
-  input: rowRead(
-    [
-      'followup.queued',
-      'followup.consumed',
-      'run.activate',
-      'run.stop',
-      'run.end',
-      'run.removed',
-    ],
-    (rows) => {
-      const { followUps, taken } = sharedRowsFrom(rows.filter(isSharedRunRow));
-      const { end, stop, inputClosed } = rows.reduce(recordAfter, NO_RUN_ROWS);
-      const asked = askedBy(
-        rows.filter(
-          (row) =>
-            row.type === 'followup.queued' ||
-            row.type === 'followup.consumed' ||
-            row.type === 'run.end',
-        ),
-      );
-      return { end, stop, inputClosed, followUps, taken, asked };
-    },
-  ),
   facts: rowRead(['plugin.fact'], (rows) => ({
     facts: Object.fromEntries(rows.map((row) => [factName(row), row])),
   })),
-  results: rowRead(['tool.result'], (rows) => ({
-    results: rows.map((row) => row.payload),
+  skills: rowRead(
+    ['tools.offered'],
+    (rows) => rows.at(-1)?.payload.skills ?? [],
+  ),
+  // Updating the configuration need not change the binding. Keep the
+  // latest explicit backend even when a later row only changes the model.
+  binding: rowRead(['run.config'], (rows) => ({
+    modelId:
+      rows.findLast((row) => row.config.model != null)?.config.model ?? null,
+    backend:
+      rows.findLast((row) => row.binding !== undefined)?.binding?.backend ??
+      null,
   })),
-  script: rowRead(['script.call', 'tool.result'], (rows) => {
+  toolResults: rowRead(['script.call', 'tool.result'], (rows) => {
     const [scriptCalls, results] = Arr.partition(rows, (row) =>
       row.type === 'script.call'
         ? Result.succeed(row.payload)

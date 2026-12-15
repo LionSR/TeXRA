@@ -319,7 +319,7 @@ export function replayTrace<E>(
     reading.seq = row.seq;
     kinds.add(row.type);
     // Its end, the next activation, or the run's removal ends the read.
-    reading.ended ||= row.type === 'run.removed' || boundsLifecycle(row, runId);
+    reading.ended ||= row.type === 'run.removed' || boundsLifecycle(row);
     if (row.type === 'response') return responseOf(reading, row);
     if (!STORED_TRACE.has(row.type)) return [];
     // A closed card's output text is done with, as the session drops it.

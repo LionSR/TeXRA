@@ -178,10 +178,7 @@ const RUN_ROUTES: readonly RunRoute[] = [
         const runId = target.run.id;
         // The child's report still queued on the caller: this result
         // answers it, and its result consumes it with it.
-        const { followUps } = yield* (yield* SessionLog).runRows(
-          caller,
-          'input',
-        );
+        const { followUps } = yield* (yield* SessionLog).inbox(caller);
         const answered = followUps.flatMap(({ followUpId, content }) =>
           'delivery' in content &&
           content.from.kind === 'run' &&
@@ -404,16 +401,14 @@ const runNotFound = (runId: RunId) =>
   );
 
 /**
- * The run `runId` names, with the view as the log holds it at this call (the
- * live one trails it) and the run's history: nothing here reads its
- * transcript, but its status says when a row of its history is damaged,
- * which a read of those rows finds and the listing alone may not have met.
+ * The run and its status as of this call. No path needs its transcript
+ * to resolve a target.
  * A run the view does not hold is rejected, as not found unless it was
  * launched here and has not opened yet (it is born with its opening, so it
  * has no rows, but it is no unknown run).
  */
 const readRun = Effect.fn('ExecutionsTool.readRun')(function* (runId: RunId) {
-  const view = yield* (yield* SessionViewAccess).read([runId]);
+  const view = yield* (yield* SessionViewAccess).latest;
   const run = view.runs.get(runId);
   if (run) return { view, run };
   if ((yield* RunRegistry).get(runId) !== undefined) {
@@ -458,17 +453,16 @@ const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
 ) {
   const runs = yield* RunRegistry;
   const views = yield* SessionViewAccess;
+  const initial = yield* views.latest;
   if (ids?.length) {
     // An id no run answers to, in the log or launched here, would read as
     // over and end the wait at once.
-    const { runs: known } = yield* views.read([]);
     const unknown = ids.find(
-      (id) => !known.has(id) && runs.get(id) === undefined,
+      (id) => !initial.runs.has(id) && runs.get(id) === undefined,
     );
     if (unknown !== undefined) return yield* runNotFound(unknown);
   }
   const candidates = ids?.length ? ids : runs.get().map((r) => r.runId);
-  const initial = views.current();
   const pendingIds = [...new Set(candidates)].filter(
     (id) => !waitOver(runs, initial, id),
   );

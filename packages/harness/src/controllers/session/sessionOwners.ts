@@ -25,7 +25,7 @@ import * as path from 'node:path';
 import { Inbox, SessionInbox } from '@agent/followUp/Inbox';
 import { wakeIfOwed } from '@agent/followUp/ToolUseFollowUp';
 import { stopRunsAtCap } from '@agent/runtime/spendCap';
-import { lastReportRecipients } from '@agent/storage/runLifecycle';
+import { storedParent } from '@agent/runtime/runRelation';
 import {
   ChildRunBudget,
   resolveChildRunConcurrencyBudget,
@@ -103,7 +103,7 @@ export const stopSessionRuns = (
  * The services of one root over its graph, one scoped program. The entry's
  * scope is the session's one lifetime (`closeSession` and disposal close
  * it): what is acquired later is released earlier, so the runs are
- * disposed before the inbox and the host, the session's publisher closes
+ * disposed before the host, the session's publisher closes
  * after the runs' fibers published their last rows, and the readers of its
  * tails, acquired first, live until the end.
  */
@@ -160,12 +160,6 @@ export const sessionOwnersLayer = (
         Context.merge(yield* Layer.build(sessionFsLayer(roots))),
       );
 
-      // The follow-up inbox, over the log and the publisher's detached door,
-      // disposed after the runs.
-      const inbox = yield* Effect.acquireRelease(
-        Effect.sync(() => new SessionInbox({ log, detach: store.detach })),
-        (inbox) => Effect.sync(() => inbox.dispose()),
-      );
       // The session's presentation host, disposed after the runs.
       const interactions = yield* Interactions.make(
         open.answeredFromView !== true,
@@ -185,29 +179,25 @@ export const sessionOwnersLayer = (
         Effect.provide(project),
       );
       const withPolicy = project.pipe(
-        Context.add(Inbox, inbox),
+        Context.add(Inbox, new SessionInbox(log)),
         Context.add(Interactions, interactions),
         Context.add(Approvals, approvals),
       );
-      // The requests, over the store's removal door: a committed removal's
-      // local half (the inbox forgets its runs) and its collection follow
-      // from the rows it returns.
       const database = yield* Database;
       const requests = sessionRequests({
         log: {
           aggregateState: database.aggregateState,
           removeRun: (id, expectedStartCommit) =>
             Effect.tap(store.removeRun(id, expectedStartCommit), (rows) =>
-              // One step once the removal has committed: an interruption
-              // between rows must not leave a removed run in the inbox.
+              // Hand every committed removal to the collector before an
+              // interruption can cut this request short.
               Effect.uninterruptible(
                 Effect.forEach(
                   rows,
-                  (row) => {
-                    if (row.type !== 'run.removed') return Effect.void;
-                    for (const runId of row.runIds) inbox.forget(runId);
-                    return deletions.removed(row);
-                  },
+                  (row) =>
+                    row.type === 'run.removed'
+                      ? deletions.removed(row)
+                      : Effect.void,
                   { discard: true },
                 ),
               ),
@@ -262,11 +252,10 @@ export const sessionOwnersLayer = (
         wake: (id) =>
           runs.background(
             Effect.gen(function* () {
-              // The parent its last batch delivered to, as the store holds
-              // the edge: it outlives the run's fiber.
-              const parent = yield* Effect.exit(runs.attachedParent(id));
-              // And every other run its last end reported to.
-              const reported = yield* Effect.exit(lastReportRecipients(id));
+              // The parent is checked even when it awaited the call. All
+              // other recipients asked the run for work at its last end.
+              const parent = yield* Effect.exit(storedParent(log, id));
+              const reported = yield* Effect.exit(log.asking(id));
               yield* wakeIfOwed(id);
               const woken = new Set<RunId>();
               if (Exit.isSuccess(parent)) {
@@ -277,7 +266,8 @@ export const sessionOwnersLayer = (
                   `Run ${id}: its parent edge could not be read, so no parent is woken for its last delivery`,
                 )(Cause.squash(parent.cause));
               if (Exit.isSuccess(reported))
-                for (const recipient of reported.value) woken.add(recipient);
+                for (const recipient of reported.value.atEnd ?? [])
+                  woken.add(recipient);
               else
                 yield* logFailure(
                   CHANNEL,

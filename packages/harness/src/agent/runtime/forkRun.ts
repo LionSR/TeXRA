@@ -219,11 +219,10 @@ export const forkRun = Effect.fn('forkRun')(function* (
   // one commit, through the fork's cell: a fork exists with its history or
   // not at all.
   const cell = yield* (yield* RunHistory).open(runId, {
-    registration: Effect.succeed(
+    registration:
       title === null
         ? rows
         : [...rows, descriptionRow(runId, title.description, title.by)],
-    ),
   });
   yield* cell.append([
     ...viewRows(runId, state, state.messages),

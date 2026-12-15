@@ -6,7 +6,7 @@
  * from those rows (`FollowUpReader`). The inbox keeps no record of who
  * reads: the run its session's registry holds reads its own rows.
  */
-import { Clock, Context, Effect, Result, type Scope } from 'effect';
+import { Clock, Context, Effect } from 'effect';
 
 import { logFailure } from '@logger/effectLog';
 import {
@@ -20,34 +20,15 @@ import type { DraftBlob } from '@shared/session/historyTurns';
 import type { RunInputDraft } from '@shared/session/runState';
 import { consumedRow } from '@shared/session/runFacts';
 import type { QueuedFollowUp } from '@shared/session/runRows';
-import type { RunRowsRead } from '@shared/session/runRowReads';
-import type { SessionEventsShape } from '@shared/session/sessionEvents';
 import type {
   LogWriteError,
   SessionLogShape,
 } from '@shared/session/sessionLog';
 import type { PerKeyLane } from '@utils/core/perKeyQueue';
-import { ensureError } from '@utils/errors/errorMessage';
-import {
-  FollowUpReader,
-  needsWake,
-  sendVerdict,
-  type SendVerdict,
-} from './FollowUpReader';
+import { needsWake, sendVerdict, type SendVerdict } from './FollowUpReader';
 import { queuedRow, wakeNotes, type WakeNote } from './followUpMessages';
 
 const CHANNEL = 'Inbox';
-
-/** The session doors the inbox works through (the session layer wires them). */
-interface InboxPort {
-  /** The session's log: a send is one transaction. */
-  readonly log: Pick<
-    SessionLogShape,
-    'transact' | 'runRows' | 'drained' | 'tail' | 'now'
-  >;
-  /** Enqueue a job on the session's publisher and return. */
-  readonly detach: SessionEventsShape['detach'];
-}
 
 /** One message a producer sends: a text, with what surfaces show instead
  *  (`displayText`) and a user's media (e.g. pasted images) with its blobs
@@ -82,21 +63,17 @@ interface SendOptions {
  *  that decided it. */
 type Acceptance = { rows: readonly RunInputDraft[]; sent: SendVerdict };
 
-/** What observers hear: a run takes no more input, or the inbox closed. */
-type InboxClosed =
-  | { readonly kind: 'run'; readonly runId: RunId }
-  | { readonly kind: 'session' };
-
 /** The session's follow-up inbox; see the module comment. */
 export class SessionInbox {
   /** Each run's sends, accepted one at a time in call order. */
   readonly sendLanes = new Map<RunId, PerKeyLane>();
-  private readonly observers = new Set<(closed: InboxClosed) => void>();
+  private readonly log: SessionLogShape;
+  /** Pending messages and the lifecycle that governs them. */
+  readonly read: SessionLogShape['inbox'];
 
-  private readonly port: InboxPort;
-
-  constructor(port: InboxPort) {
-    this.port = port;
+  constructor(log: SessionLogShape) {
+    this.log = log;
+    this.read = log.inbox;
   }
 
   /** Append one message to the run's input in one job, as its rows decide
@@ -108,44 +85,11 @@ export class SessionInbox {
     item: InboxItem,
     options: SendOptions = {},
   ): Effect.Effect<SendVerdict, LogWriteError | DatabaseReadFailed> {
-    return this.port.log.transact((append) =>
+    return this.log.transact((append) =>
       Effect.gen({ self: this }, function* () {
         const { rows, sent } = yield* this.acceptance(runId, item, options);
         if (rows.length > 0) yield* append(rows);
         return sent;
-      }),
-    );
-  }
-
-  /** The run's reader over the session's log, for the caller's scope:
-   *  ended when the run takes no more input ({@link forget},
-   *  {@link dispose}). */
-  reader(runId: RunId): Effect.Effect<FollowUpReader, never, Scope.Scope> {
-    return Effect.map(
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          const reader = new FollowUpReader(runId, this.port.log);
-          const observer = (closed: InboxClosed) => {
-            if (closed.kind === 'session' || closed.runId === runId)
-              reader.end();
-          };
-          this.observers.add(observer);
-          return { reader, observer };
-        }),
-        ({ observer }) => Effect.sync(() => this.observers.delete(observer)),
-      ),
-      ({ reader }) => reader,
-    );
-  }
-
-  /** A run whose loop ended and takes no more input here: the observers
-   *  hear it, on the publisher after the sends already accepted, and only
-   *  if none left a message queued. */
-  ended(runId: RunId): void {
-    this.port.detach(
-      Effect.fnUntraced({ self: this }, function* () {
-        if ((yield* this.read(runId)).followUps.length > 0) return;
-        this.notify({ kind: 'run', runId });
       }),
     );
   }
@@ -156,7 +100,7 @@ export class SessionInbox {
    *  read. */
   owesResume(runId: RunId): Effect.Effect<boolean | undefined> {
     return Effect.gen({ self: this }, function* () {
-      yield* this.port.log.drained;
+      yield* this.log.drained;
       return needsWake(yield* this.read(runId), yield* Clock.currentTimeMillis);
     }).pipe(
       Effect.catch((error) =>
@@ -178,7 +122,7 @@ export class SessionInbox {
     runId: RunId,
     id: string,
   ): Effect.Effect<WakeNote | null, LogWriteError | DatabaseReadFailed> {
-    return this.port.log.transact((append) =>
+    return this.log.transact((append) =>
       Effect.gen({ self: this }, function* () {
         const note = wakeNotes((yield* this.read(runId)).followUps).find(
           (pending) => pending.id === id,
@@ -190,18 +134,6 @@ export class SessionInbox {
     );
   }
 
-  /** A run that takes no more input (deleted: its `run.removed` row closes
-   *  its input): the observers hear it, its reader among them. */
-  forget(runId: RunId): void {
-    this.notify({ kind: 'run', runId });
-  }
-
-  /** The session closes: the observers hear it once. */
-  dispose(): void {
-    this.notify({ kind: 'session' });
-    this.observers.clear();
-  }
-
   /** One send decided in the caller's job: the verdict of the run's input
    *  rows on it, and the row the job appends with its own when the verdict
    *  queues it (see {@link send}). */
@@ -210,32 +142,15 @@ export class SessionInbox {
     item: InboxItem,
     options: SendOptions,
   ): Effect.Effect<Acceptance, DatabaseReadFailed> {
-    return Effect.map(this.read(runId), (input) => {
-      const row = queuedRow(item, options.hold, options.skills);
-      const sent = sendVerdict(input, row);
+    return Effect.map(this.log.delivery(runId, item.deliveryId), (input) => {
+      const sent = sendVerdict(input, item);
       if (sent.kind !== 'queue') return { rows: [], sent };
-      const queued = { type: 'followup.queued', ...row } as const;
-      return { rows: [{ ...queued, aggregateId: runId }], sent };
+      const row = queuedRow(item, options.hold, options.skills);
+      return {
+        rows: [{ type: 'followup.queued', aggregateId: runId, ...row }],
+        sent,
+      };
     });
-  }
-
-  /** The run's input, lifecycle and parent as its committed rows say them. */
-  readonly read = (
-    runId: RunId,
-  ): Effect.Effect<RunRowsRead<'input'>, DatabaseReadFailed> =>
-    Effect.suspend(() => this.port.log.runRows(runId, 'input'));
-
-  private notify(closed: InboxClosed): void {
-    for (const observer of this.observers) {
-      const ran = Result.try({
-        try: () => observer(closed),
-        catch: ensureError,
-      });
-      if (Result.isFailure(ran))
-        this.port.detach(() =>
-          logFailure(CHANNEL, 'An inbox observer threw')(ran.failure),
-        );
-    }
   }
 }
 
@@ -246,8 +161,7 @@ export const cancelWakeRows = (runId: RunId, notes: readonly WakeNote[]) =>
   notes.map(({ id }) => consumedRow(runId, id, 'dropped'));
 
 /** The session's follow-up inbox ({@link SessionInbox}): every run's input,
- *  which every message to a run is accepted through. Built by the session
- *  layer and disposed with the session. */
+ *  which every message to a run is accepted through. Built once per session. */
 export class Inbox extends Context.Service<Inbox, SessionInbox>()(
   '@texra-ai/worldline/session/Inbox',
 ) {}

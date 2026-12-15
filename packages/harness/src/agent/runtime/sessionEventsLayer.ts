@@ -19,7 +19,9 @@ import {
   SubscriptionRef,
   type Take,
 } from 'effect';
+import * as Reactivity from 'effect/reactivity/Reactivity';
 
+import { boundsLifecycle } from '@shared/session/runFacts';
 import { withLogChannel } from '@logger/effectLog';
 import { writeLogLine } from '@logger/logSink';
 import {
@@ -85,6 +87,13 @@ export const sessionEventsLayer = Layer.effect(
       yield* PubSub.sliding<Take.Take<CommittedBatch>>(KEPT_BATCHES);
     let head = yield* log.currentCommit;
     let closed = false;
+    // A waiting run needs a reason to check its own rows. Giving every
+    // waiter the full display stream costs one delivery per run per job.
+    const changes = yield* Reactivity.make;
+    const close = Effect.sync(() => {
+      closed = true;
+      changes.invalidateUnsafe(['close']);
+    });
     /** What a committed job wrote, published in commit order:
      *  `head` moves first, so a reader that subscribes between the two
      *  steps reads the batch from the store and drops its copy. */
@@ -94,6 +103,14 @@ export const sessionEventsLayer = Layer.effect(
         if (last === undefined) return Effect.void;
         const from = head;
         head = last.commit;
+        const keys: string[] = [];
+        for (const row of rows) {
+          if (row.type === 'followup.queued')
+            keys.push(`input/${row.aggregateId}`);
+          else if (boundsLifecycle(row))
+            keys.push(`lifecycle/${row.aggregateId}`);
+        }
+        if (keys.length > 0) changes.invalidateUnsafe(keys);
         return PubSub.publish(committed, [
           { rows: log.displayRows(rows), from, through: last.commit },
         ]);
@@ -141,10 +158,7 @@ export const sessionEventsLayer = Layer.effect(
       }).pipe(Effect.provideService(Scheduler.PreventSchedulerYield, true));
     // The tails end with the session events.
     yield* Effect.addFinalizer(() =>
-      Effect.suspend(() => {
-        closed = true;
-        return PubSub.end(committed, Exit.void);
-      }),
+      Effect.andThen(close, PubSub.end(committed, Exit.void)),
     );
     // How the synchronous door runs a job: the fiber starts in the call and,
     // awaiting nothing, has finished when the call returns.
@@ -243,11 +257,18 @@ export const sessionEventsLayer = Layer.effect(
       transact,
       detach,
       removeRun,
-      close: Effect.sync(() => {
-        closed = true;
-      }),
+      close,
       closed: () => closed,
       head: () => head,
+      // Reactivity subscribes before the first read, so a commit racing
+      // the subscription is visible on the first or the next level.
+      runChanges: (runId, kind) =>
+        changes
+          .stream(
+            [`${kind}/${runId}`, 'close'],
+            Effect.sync(() => head),
+          )
+          .pipe(Stream.takeWhile(() => !closed)),
       subscribe: PubSub.subscribe(committed),
       batches,
       all: (fromCommit, drained) =>

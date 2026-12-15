@@ -13,7 +13,7 @@ import {
   type RunId,
 } from '@texra-ai/worldline/schemas';
 import { Inbox } from '@agent/followUp/Inbox';
-import type { FollowUpReader } from '@agent/followUp/FollowUpReader';
+import { FollowUpReader } from '@agent/followUp/FollowUpReader';
 import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
@@ -48,7 +48,7 @@ const queuedTexts = (session: Context.Context<SessionServices>, runId: RunId) =>
 const taken = (input: FollowUpReader) =>
   Effect.gen(function* () {
     const seen = yield* input.read;
-    const batch = seen.pending('idle') ? yield* input.next('idle', seen) : null;
+    const batch = seen.pending ? yield* input.next(seen) : null;
     return batch?.kind !== 'followUps'
       ? []
       : batch.followUps.flatMap(({ content }) =>
@@ -165,7 +165,10 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
           yield* inbox.send(id, user('between generations'));
           yield* inbox.owesResume(id);
 
-          const input = yield* inbox.reader(id);
+          const input = new FollowUpReader(
+            id,
+            Context.get(session, SessionLog),
+          );
           expect(yield* taken(input)).toEqual([
             'during the first generation',
             'between generations',

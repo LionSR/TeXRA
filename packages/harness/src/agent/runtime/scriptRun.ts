@@ -55,7 +55,7 @@ const statusOf = (result: ToolResultPayload | undefined): ScriptCallOutcome => {
 /**
  * The run's script call's result and the calls its script issued, in
  * issue order, from the run's script calls and its calls' results (the
- * `script` read). The script's own host functions (`searchTools()`,
+ * `toolResults` read). The script's own host functions (`searchTools()`,
  * `describeTool()`) answer from the catalog and open no card (their
  * `script.call` names none), so they are not among the calls.
  */
@@ -64,7 +64,7 @@ export const scriptRunCalls = Effect.fn('scriptRun.calls')(function* (
 ) {
   const { scriptCalls, results } = yield* (yield* SessionLog).runRows(
     runId,
-    'script',
+    'toolResults',
   );
   const latest = new Map(results.map((payload) => [payload.callId, payload]));
   const script = latest.get(SCRIPT_CALL_ID) ?? null;
@@ -129,7 +129,7 @@ export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
 > {
   if (outcome === RUN_OUTCOME.CANCELLED && stopReason !== 'user') return null;
   const { script, calls } = yield* scriptRunCalls(runId);
-  const view = yield* (yield* SessionViewAccess).read([]);
+  const view = yield* (yield* SessionViewAccess).latest;
   const now = yield* Clock.currentTimeMillis;
   // A call with no result is counted cancelled.
   const tally = { ok: 0, failed: 0, cancelled: 0, skipped: 0 };
