@@ -18,6 +18,7 @@ import {
 import { ApprovalGrantsSchema } from '@shared/approvalBypassKind';
 import {
   AgentConfigSchema,
+  isPlainAgentIdentity,
   RunIdSchema,
   CommitOrdinalSchema,
   ContextStateDataSchema,
@@ -252,6 +253,30 @@ export const RunSetupSchema = Schema.Struct({
 /** The saved setup of an existing run. */
 export type RunSetup = typeof RunSetupSchema.Type;
 
+const RunStatusKeySchema = Schema.Union([
+  RunPositionSchema,
+  RunOutcomeSchema,
+  Schema.Literals(['starting', 'resuming', 'interrupted', 'waitingOnUser']),
+]);
+
+/** A run's outcome, loop position or more specific status while in progress. */
+export type RunStatusKey = typeof RunStatusKeySchema.Type;
+
+/** A top-level run in the task list across projects. */
+export const ProjectRunSchema = Schema.Struct({
+  /** The project folder. */
+  workspace: Schema.String,
+  runId: RunViewSchema.fields.id,
+  /** The title shown in the session. */
+  label: RunViewSchema.fields.title,
+  statusKey: RunStatusKeySchema,
+  launchedAt: RunViewSchema.fields.launchedAt,
+  /** This process holds the run, including while it waits for a message. */
+  live: Schema.Boolean,
+});
+/** The project and status of one top-level run. */
+export type ProjectRun = typeof ProjectRunSchema.Type;
+
 /** The title, status and launch details history lists take from a run. */
 export const LISTED_RUN_FIELDS = Object.freeze([
   'id',
@@ -342,6 +367,34 @@ export const isInterrupted = (
   run: Pick<RunView, 'holder' | 'outcome' | 'position'>,
 ): boolean =>
   run.holder === 'none' && run.outcome === null && run.position !== 'waiting';
+
+/**
+ * The one reading of a run's status: an interrupted run outranks one
+ * waiting on the user, which outranks its outcome and then its position.
+ */
+export function runStatusKey(
+  run: Pick<
+    RunView,
+    | 'holder'
+    | 'position'
+    | 'outcome'
+    | 'approval'
+    | 'turn'
+    | 'identity'
+    | 'forkPoint'
+  >,
+): RunStatusKey {
+  if (isInterrupted(run)) return 'interrupted';
+  if (run.approval === 'own') return 'waitingOnUser';
+  if (run.outcome !== null) return run.outcome;
+  if (
+    run.position === 'running' &&
+    run.turn === null &&
+    isPlainAgentIdentity(run.identity)
+  )
+    return hasSavedSteps(run) ? 'resuming' : 'starting';
+  return run.position;
+}
 
 /**
  * A run's status in one word, as a model reads it wherever it is told of a

@@ -24,7 +24,11 @@ import {
   ProjectDatabases,
 } from '@shared/session/database';
 import { SessionViewAccess } from '@shared/session/runHistory';
-import { requireRun, type RunView } from '@shared/session/sessionView';
+import {
+  requireRun,
+  runStatusKey,
+  type ProjectRun,
+} from '@shared/session/sessionView';
 import { makeSessionViewUpdater } from '@shared/session/sessionViewUpdate';
 import { meansAbsent, pathExists } from '@utils/files/fsEntryExists';
 
@@ -57,23 +61,6 @@ const absent = (
       )(cause).pipe(Effect.as(false)),
     ),
   );
-};
-
-/** A top-level run, its project folder and its current status. */
-export type ProjectRun = Pick<
-  RunView,
-  | 'id'
-  | 'identity'
-  | 'title'
-  | 'launchedAt'
-  | 'position'
-  | 'outcome'
-  | 'holder'
-  | 'approval'
-  | 'turn'
-  | 'forkPoint'
-> & {
-  readonly workspace: string;
 };
 
 /** Read without creating stores. A damaged or inaccessible project is
@@ -136,19 +123,15 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
     for (const id of view.order) {
       if (active && !id.startsWith(prefix)) continue;
       const run = requireRun(view, id);
-      if (run.holder === 'here') remaining -= 1;
+      const live = run.holder === 'here';
+      if (live) remaining -= 1;
       runs.push({
         workspace,
-        id: run.id,
-        identity: run.identity,
-        title: run.title,
+        runId: id,
+        label: run.title,
+        statusKey: runStatusKey(run),
         launchedAt: run.launchedAt,
-        position: run.position,
-        outcome: run.outcome,
-        holder: run.holder,
-        approval: run.approval,
-        turn: run.turn,
-        forkPoint: run.forkPoint,
+        live,
       });
     }
   }
@@ -156,8 +139,9 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
   // across stores. Cold projects have no live runs, so none can contribute
   // more than the requested limit to the final result.
   runs.sort((a, b) => b.launchedAt - a.launchedAt);
+  if (runs.length <= limit) return runs;
   return runs.filter((run) => {
-    if (run.holder === 'here') return true;
+    if (run.live) return true;
     if (remaining <= 0) return false;
     remaining -= 1;
     return true;

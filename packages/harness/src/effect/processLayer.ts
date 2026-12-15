@@ -19,7 +19,7 @@ import type { RunServices } from '@agent/runtime/ToolServices';
 import type { OpenOptions } from '@agent/runtime/SessionHandle';
 import { LabelsRootRuns } from '@agent/runtime/sessionDescription';
 import { globalAppStateLayer } from '@controllers/session/appStateStore';
-import { projectRuns, type ProjectRun } from '@controllers/session/projectRuns';
+import { projectRuns } from '@controllers/session/projectRuns';
 import {
   builtSessions,
   closeAllSessions,
@@ -43,6 +43,7 @@ import {
   ProjectDatabases,
   type SessionOpenError,
 } from '@shared/session/database';
+import type { ProjectRun } from '@shared/session/sessionView';
 import { HostSkillSources } from '@skills/runtimeSkills';
 import type { HostSkillOptions } from '@skills/skillSources';
 import { seedDisabledToolDefaults } from '@tools/toolAvailability';

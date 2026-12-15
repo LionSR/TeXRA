@@ -29,6 +29,7 @@ import { HashMap, Effect, Option, Schema, type Scope, Stream } from 'effect';
 import {
   decodingDefault,
   RUN_OUTCOME,
+  runStatusKey,
   type SessionView,
   type StateKey,
 } from '@texra-ai/worldline/schemas';
@@ -39,7 +40,6 @@ import {
   type StateStore,
   type StateWriteFailed,
 } from '@texra-ai/worldline/plugins';
-import { runStatusKey } from '@texra/shared/session/runStatusKey';
 import type { OnboardingFunnelState } from '@texra/shared/session/hostSnapshot';
 import type { Session } from '@texra-ai/worldline';
 

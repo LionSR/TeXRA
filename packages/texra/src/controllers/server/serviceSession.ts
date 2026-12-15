@@ -33,6 +33,7 @@ import {
   LaunchRefused,
   RunFailure,
   ToolsRefused,
+  type ProjectRun,
   type RunHandle,
   type RunEnd,
   type RunRecords,
@@ -64,7 +65,7 @@ import {
   type ServiceLink,
 } from './client';
 import { readsOf } from '@texra/controllers/session/SessionFramer';
-import { type TaskSummary, type TaskFailed } from './protocol';
+import type { TaskFailed } from './protocol';
 import {
   openSessionView,
   sessionViews,
@@ -517,7 +518,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
  */
 export function watchTask(
   client: ServiceClient,
-  task: Pick<TaskSummary, 'workspace' | 'runId'>,
+  task: Pick<ProjectRun, 'workspace' | 'runId'>,
   onInput: (input: SessionViewInput) => void = () => {},
 ): Stream.Stream<
   { readonly view: SessionView; readonly run: RunView },

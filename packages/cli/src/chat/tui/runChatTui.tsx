@@ -28,7 +28,7 @@ import {
   attentionOf,
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
-import { isWorking } from '@texra-ai/worldline/schemas';
+import { isWorking, runStatusKey } from '@texra-ai/worldline/schemas';
 import {
   SESSION_CLOSE_DEADLINE_MS,
   Settings,
@@ -69,7 +69,7 @@ import { expandText } from './input/draftAttachments';
 import { SlashContextProvider } from './commands/slashRegistry';
 import { loadInputHistory } from './history/inputHistory';
 import { notify } from './notifications/terminalNotifier';
-import { runAttentionLine, runStatus } from '@ui/copy/runStatus';
+import { runAttentionLine } from '@ui/copy/runStatus';
 import { announceForegroundApprovals } from './state/subscribeApprovals';
 import { chatScrollback } from './panes/staticTranscriptRing';
 import { EMPTY_DRAFT } from './input/draftAttachments';
@@ -574,7 +574,7 @@ export async function runChat(
         (run) => run.id === rootRunId.get(),
       );
       if (root !== undefined)
-        notify(runAttentionLine(root, runStatus(root).key));
+        notify(runAttentionLine(root, runStatusKey(root)));
     }),
   );
 

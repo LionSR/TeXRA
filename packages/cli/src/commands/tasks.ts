@@ -15,7 +15,7 @@ import {
   type RequestError,
   collapseWhitespace,
 } from '@texra-ai/worldline/schemas';
-import type { TaskSummary } from '@texra/controllers/server/protocol';
+import type { ProjectRun } from '@texra-ai/worldline';
 import {
   linkedClient,
   requestOnService,
@@ -99,7 +99,7 @@ function requestTask<R extends RuntimeCommand>(
   }).pipe(Effect.scoped);
 }
 
-function taskLine(task: TaskSummary): string {
+function taskLine(task: ProjectRun): string {
   const live = task.live ? '*' : ' ';
   // A title is a model's or a person's text: one line of it, no control
   // characters, as `texra history` prints a run's title.

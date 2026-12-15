@@ -453,24 +453,10 @@ class PluginsRefused extends Schema.TaggedError<PluginsRefused>()(
 
 ## ProjectRun
 
-A top-level run, its project folder and its current status.
+The project and status of one top-level run.
 
 ```ts
-type ProjectRun = Pick<
-  RunView,
-  | 'id'
-  | 'identity'
-  | 'title'
-  | 'launchedAt'
-  | 'position'
-  | 'outcome'
-  | 'holder'
-  | 'approval'
-  | 'turn'
-  | 'forkPoint'
-> & {
-  readonly workspace: string;
-};
+type ProjectRun = typeof ProjectRunSchema.Type;
 ```
 
 ## ProjectRunQuery

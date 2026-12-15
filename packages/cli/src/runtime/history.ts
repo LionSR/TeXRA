@@ -4,6 +4,8 @@ import { Effect } from 'effect';
 
 import {
   runViewOf,
+  runStatusKey,
+  type RunStatusKey,
   collapseWhitespace,
   formatBytes,
   isRunId,
@@ -19,10 +21,6 @@ import type { RunEnd, Session } from '@texra-ai/worldline';
 import { listRunGeneratedFiles } from '@texra-ai/worldline/host';
 import { runStatusLabel } from '@ui/copy/runStatus';
 import { readRelaunchSetup } from '@texra/controllers/session/runActionPolicy';
-import {
-  runStatusKey,
-  type RunStatusKey,
-} from '@texra/shared/session/runStatusKey';
 
 import { CliUsageError } from './platform/cliContext';
 import { taskCommand, type TaskInvocation } from './resumeCommand';

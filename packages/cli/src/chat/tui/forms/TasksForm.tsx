@@ -27,7 +27,7 @@ import {
   readToolEditPreview,
   type ToolEditPreviewRead,
 } from '@texra/controllers/approval/ToolEditApprovalController';
-import type { TaskSummary } from '@texra/controllers/server/protocol';
+import type { ProjectRun } from '@texra-ai/worldline';
 import { EMPTY_TASK_LIST } from '@ui/copy/nestedRuns';
 import { runStatus, runStatusLabel } from '@ui/copy/runStatus';
 
@@ -62,7 +62,7 @@ const COMPOSER_ROWS = 2;
 const REQUEST_CARD_ROWS = 10;
 
 export function TasksForm(props: TasksFormProps): React.JSX.Element {
-  const [task, setTask] = useState<TaskSummary>();
+  const [task, setTask] = useState<ProjectRun>();
   if (task)
     return (
       <AttachedTask
@@ -73,7 +73,7 @@ export function TasksForm(props: TasksFormProps): React.JSX.Element {
       />
     );
   return (
-    <AsyncListForm<readonly TaskSummary[], RunId>
+    <AsyncListForm<readonly ProjectRun[], RunId>
       title="/tasks"
       loadingLabel="Reaching the TeXRA service…"
       load={() =>
@@ -105,7 +105,7 @@ export function TasksForm(props: TasksFormProps): React.JSX.Element {
 }
 
 interface AttachedTaskProps {
-  readonly task: TaskSummary;
+  readonly task: ProjectRun;
   readonly connect: ConnectService;
   readonly availableRows: number;
   readonly onClose: () => void;

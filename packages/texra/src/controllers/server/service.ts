@@ -34,7 +34,6 @@ import {
   Rejected,
 } from '@texra-ai/worldline/schemas';
 import { appSignalStream } from '@texra-ai/worldline/host';
-import { runStatusKey } from '@texra/shared/session/runStatusKey';
 import { frameSubscription } from '@texra/controllers/session/SessionFramer';
 import { writeFileIfUnchanged } from '@texra/controllers/session/projectFileWrite';
 
@@ -288,19 +287,7 @@ export const serviceHandlers = (
             .projectRuns(
               prefix === undefined ? { limit: TASK_LIST_LIMIT } : { prefix },
             )
-            .pipe(
-              Effect.map((runs) =>
-                runs.map((run) => ({
-                  workspace: run.workspace,
-                  runId: run.id,
-                  label: run.title,
-                  statusKey: runStatusKey(run),
-                  launchedAt: run.launchedAt,
-                  live: run.holder === 'here',
-                })),
-              ),
-              Effect.orDie,
-            ),
+            .pipe(Effect.orDie),
         'task.observed': ({ workspace }, { client }) =>
           Stream.unwrap(
             Effect.map(open(workspace), ({ session: held }) =>

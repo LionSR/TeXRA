@@ -49,7 +49,9 @@ export {
 // the session is, where each run stands, what `acceptsFollowUp` reads.
 export {
   acceptsFollowUp,
-  hasSavedSteps,
+  runStatusKey,
+  type RunStatusKey,
+  ProjectRunSchema,
   isInterrupted,
   isLive,
   isWorking,
@@ -371,8 +373,6 @@ export {
   runNoun,
   NESTED_NOUNS,
   RunIdSchema,
-  RunOutcomeSchema,
-  RunPositionSchema,
   type ProcessExit,
   type RunFileEntry,
   type SkillDisplayIssue,

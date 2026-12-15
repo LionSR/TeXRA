@@ -48,6 +48,7 @@ import {
 import {
   PROJECT_STORE_FORMAT,
   AgentRunListingEntrySchema,
+  ProjectRunSchema,
   RUN_RECORDS,
   RunDeletionSchema,
   RunEndSchema,
@@ -61,7 +62,6 @@ import {
   PositiveIntSchema,
 } from '@texra-ai/worldline/schemas';
 import { RpcServerMessageSchema } from '@texra/shared/rpcOverMessages';
-import { RunStatusKeySchema } from '@texra/shared/session/runStatusKey';
 import {
   CommitOrdinalSchema,
   SessionSubscriptionSchema,
@@ -120,22 +120,6 @@ export const TEXRA_SERVICE: ValueFamily<ServiceRecord> = Object.freeze({
   name: 'texra-service',
   schema: ServiceRecordSchema,
 });
-
-/** One top-level task in `tasks.list`. */
-const TaskSummarySchema = Schema.Struct({
-  /** The project folder the task works in: what the other procedures take. */
-  workspace: Schema.String,
-  runId: RunIdSchema,
-  /** What every surface names the task by (`RunView.title`): its
-   *  description, else its agent's label. */
-  label: Schema.String,
-  statusKey: RunStatusKeySchema,
-  /** Launch time, ms since the epoch: the list's order. */
-  launchedAt: PositiveIntSchema,
-  /** This service runs it now, so it answers approvals and streams text. */
-  live: Schema.Boolean,
-});
-export type TaskSummary = typeof TaskSummarySchema.Type;
 
 /** The run a `task.start` or `task.resume` reached, and the commit of the
  *  activation it reached (`Run.activation`): a window's handle is for that
@@ -219,7 +203,7 @@ export const TexraRpcs = RpcGroup.make(
   Rpc.make('tasks.list', {
     /** A task argument asks for every matching id, regardless of age. */
     payload: { prefix: Schema.optional(Schema.String) },
-    success: Schema.Array(TaskSummarySchema),
+    success: Schema.Array(ProjectRunSchema),
   }),
   /** Conversations another connected client controls in this project. */
   Rpc.make('task.observed', {

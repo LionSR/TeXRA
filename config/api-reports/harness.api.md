@@ -27,7 +27,7 @@ Exports: 48
 - `Outcome` — `type Outcome = typeof OutcomeSchema.Type; ≡ { readonly kind: "done"; } | { readonly kind: "followUp"; readonly status: "queued" | "sent"; } | { readonly kind: "forked"; readonly runId: RunId; } | { readonly kind: "preview"; readonly preview: null | ToolEditContent; }`
 - `OutcomeOf` — `type OutcomeOf<K extends RuntimeCommand['kind']> = Extract<Outcome, { kind: K extends keyof typeof OUTCOME_KIND ? (typeof OUTCOME_KIND)[K] : 'done'; }>; ≡ OutcomeOf<K>`
 - `PluginsRefused` — `class PluginsRefused extends Schema.TaggedError<PluginsRefused>()("PluginsRefused", { message: Schema.String, }) { constructor: new (props: { readonly _tag?: "PluginsRefused" | undefined; readonly message: string; }, options?: MakeOptions | undefined) => PluginsRefused; static: ; instance: message: string }`
-- `ProjectRun` — `type ProjectRun = Pick<RunView, 'id' | 'identity' | 'title' | 'launchedAt' | 'position' | 'outcome' | 'holder' | 'approval' | 'turn' | 'forkPoint'> & { readonly workspace: string; }; ≡ ProjectRun`
+- `ProjectRun` — `type ProjectRun = typeof ProjectRunSchema.Type; ≡ { readonly label: string; readonly launchedAt: number; readonly live: boolean; readonly runId: RunId; readonly statusKey: RunStatusKey; readonly workspace: string; }`
 - `ProjectRunQuery` — `interface ProjectRunQuery { readonly prefix?: string; readonly limit?: number; }`
 - `responseText` — `const responseText: <E, R>(events: Stream<AgentEvent, E, R>) => Stream<string, E, R>`
 - `ResumeInput` — `type ResumeInput = Pick<StartInput, 'runTools' | 'interactive' | 'apiKeys'>; ≡ ResumeInput`
