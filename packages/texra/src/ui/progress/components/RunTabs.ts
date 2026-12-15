@@ -1,6 +1,12 @@
 // Third-party imports
-import { HashMap } from 'effect';
-import { css, html, nothing, type TemplateResult } from 'lit';
+import { HashMap, Iterable } from 'effect';
+import {
+  css,
+  html,
+  nothing,
+  type PropertyValues,
+  type TemplateResult,
+} from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
@@ -17,7 +23,8 @@ import {
   runListingProperty,
   taskListProperty,
 } from '@ui/progress/sessionProperties';
-import { SessionUiEvents } from '@ui/progress/uiEvents';
+import { TickerController } from '@ui/litControllers/TickerController';
+import { ageOf } from '@ui/copy/format';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { EMPTY_TASK_LIST } from '@ui/copy/nestedRuns';
 import {
@@ -39,7 +46,6 @@ import { renderEmptyState } from '@ui/wa/emptyState';
 import { matchesQuery } from '@ui/wa/listInteraction';
 import { layoutStyles } from '../styles/logStyles';
 import { runTabsContainerStyles } from './RunTabsContainer.styles';
-import { getComposedPathElement } from './composedPath';
 import { RunTab } from './RunTab';
 import {
   runViewOf,
@@ -47,7 +53,6 @@ import {
   type SessionView,
   type RunView,
   type RunId,
-  childRuns,
   topRuns,
 } from '@texra-ai/worldline/schemas';
 
@@ -82,8 +87,7 @@ export class RunTabs extends TexraElement {
 
   @property(runListingProperty) view!: SessionView;
   @property(taskListProperty) surface!: Surface;
-  /** Only top-level rows, no tree: the Active-now strip and the desktop
-   *  rail. */
+  /** Only top-level rows, no tree, for the Active-now strip. */
   @property({ type: Boolean }) topLevelOnly = false;
   /** Streams that need the user or are still running; `recent` is left
    *  out. */
@@ -93,81 +97,82 @@ export class RunTabs extends TexraElement {
   /** The desktop project list offers Delete and keeps finished scripts in Activity. */
   @property({ type: Boolean }) projectRail = false;
 
-  /** The row to focus once the deleted row, which held focus, is gone. */
-  private focusAfterDelete: { runId: RunId; next: RunTab | undefined } | null =
-    null;
+  private readonly ticker = new TickerController(this, 30_000);
 
-  /** Focus moves on once the deleted row leaves the view; a delete that
-   *  ended with the row still there (the surface shows its rejection)
-   *  keeps focus where it is. */
-  protected override updated(): void {
-    const pending = this.focusAfterDelete;
-    if (pending === null) return;
-    if (HashMap.has(this.view.runs, pending.runId)) {
-      const ended =
-        !this.surface.deleting.has(pending.runId) &&
-        this.surface.runs.get(pending.runId)?.rejected !== undefined;
-      if (ended) this.focusAfterDelete = null;
-      return;
-    }
-    this.focusAfterDelete = null;
-    if (pending.next?.isConnected) pending.next.focus();
+  private deletedRow?: number;
+
+  protected override willUpdate(changed: PropertyValues<this>): void {
+    if (!changed.has('view')) return;
+    // A task can start between ticks. Its tooltip must not put it in the future.
+    this.ticker.refresh();
+    // Only a row that actually disappears, and still holds focus at that
+    // moment, should hand it on. The menu may be in the browser's top layer.
+    const focused = this.shadowRoot?.activeElement;
+    if (
+      focused instanceof RunTab &&
+      !HashMap.has(this.view.runs, focused.run.id)
+    )
+      this.deletedRow = [
+        ...this.renderRoot.querySelectorAll('run-tab'),
+      ].indexOf(focused);
   }
 
-  /** The surfaces send nothing while this run's delete is in flight. */
-  private deleteRun(tab: RunTab, runId: RunId): void {
-    if (this.surface.deleting.has(runId)) return;
-    if (tab.matches(':focus-within')) {
-      const rows = [...this.renderRoot.querySelectorAll<RunTab>('run-tab')];
-      const at = rows.indexOf(tab);
-      this.focusAfterDelete = { runId, next: rows[at + 1] ?? rows[at - 1] };
-    }
-    this.dispatchEvent(SessionUiEvents.runtime({ kind: 'run.delete', runId }));
+  protected override updated(): void {
+    if (this.deletedRow === undefined) return;
+    const rows = this.renderRoot.querySelectorAll<RunTab>('run-tab');
+    const next = rows[this.deletedRow] ?? rows[rows.length - 1];
+    this.deletedRow = undefined;
+    next?.focus();
   }
 
   /** A run is listed when it or any run under it matches the filter. */
   private matchesSearch(run: RunView, query: string): boolean {
     return (
       matchesQuery(`${run.label} ${run.title}`, query) ||
-      childRuns(this.view, run).some((child) =>
-        this.matchesSearch(child, query),
+      run.childIds.some((id) =>
+        this.matchesSearch(HashMap.getUnsafe(this.view.runs, id), query),
       )
     );
   }
 
   // Finished scripts live in Activity. A child they started may still
   // need attention, so keep its row under the nearest visible task.
-  private listedChildren(run: RunView): RunView[] {
-    return childRuns(this.view, run).flatMap((child) => {
-      if (child.identity.kind === 'process') return [];
+  private *listedChildren(run: RunView): Generator<RunView, void> {
+    if (this.topLevelOnly) return;
+    for (const id of run.childIds) {
+      const child = HashMap.getUnsafe(this.view.runs, id);
+      if (child.identity.kind === 'process') continue;
       if (
         this.projectRail &&
         child.identity.kind === 'script' &&
         child.outcome !== null
       )
-        return this.listedChildren(child);
-      return [child];
-    });
+        yield* this.listedChildren(child);
+      else yield child;
+    }
   }
 
   private renderNode(run: RunView, selected: RunId | null): TemplateResult {
-    const children = this.topLevelOnly ? [] : this.listedChildren(run);
-    const expandable = children.length > 0;
-    const expanded = expandable && runExpanded(this.surface, run);
+    // A collapsed branch needs only the first visible child for its
+    // chevron. If expanded, let Lit consume the rest in order.
+    const children = this.listedChildren(run);
+    const first = children.next();
+    const expanded = !first.done && runExpanded(this.surface, run);
     return html`
       <run-tab
+        .age=${ageOf(run.lastTimestamp, this.ticker.now)}
         .run=${run}
         ?active=${run.id === selected}
         ?unseen=${isRunUnseen(this.surface, run)}
-        ?expandable=${expandable}
+        ?expandable=${!first.done}
         ?expanded=${expanded}
-        ?removable=${this.projectRail && run.actions.includes('delete')}
+        ?projectRail=${this.projectRail}
       ></run-tab>
       ${
         expanded
           ? html`<div class="child-runs">
               ${repeat(
-                children,
+                Iterable.prepend(children, first.value),
                 (child) => child.id,
                 (child) => this.renderNode(child, selected),
               )}
@@ -177,40 +182,34 @@ export class RunTabs extends TexraElement {
     `;
   }
 
-  /** Each top-level run and its tree in one box, marked when it holds the
-   *  run on screen, so a list can draw that task as one card. */
-  private renderRows(
-    runs: readonly RunView[],
-    selected: RunId | null,
-  ): TemplateResult {
-    // Only the selected row's ancestors can hold it. A collapsed branch
-    // still counts, but a branch excluded from this list does not.
-    let shown = runViewOf(this.view, selected);
-    if (!this.topLevelOnly && shown) {
-      for (const { id } of shown.ancestors.toReversed()) {
-        if (!shown || shown.identity.kind === 'process') break;
-        shown = runViewOf(this.view, id);
-      }
-    }
-    return html`${repeat(
-      runs,
-      (run) => run.id,
-      (run) =>
-        html`<div
-          class=${classMap({
-            'run-node': true,
-            'holds-shown': run.id === shown?.id,
-          })}
-        >
-          ${this.renderNode(run, selected)}
-        </div>`,
-    )}`;
-  }
-
   override render(): TemplateResult {
     const view = this.view;
     const surface = this.surface;
     const selected = shownRun(surface);
+    // Only the selected row's ancestors can hold it. A collapsed branch
+    // still counts, but a branch excluded from this list does not.
+    let shown = runViewOf(view, selected);
+    if (!this.topLevelOnly && shown) {
+      for (const { id } of shown.ancestors.toReversed()) {
+        if (!shown || shown.identity.kind === 'process') break;
+        shown = runViewOf(view, id);
+      }
+    }
+    const renderRows = (runs: readonly RunView[]) =>
+      html`${repeat(
+        runs,
+        (run) => run.id,
+        (run) =>
+          html`<div
+            class=${classMap({
+              'run-node': true,
+              'holds-shown': run.id === shown?.id,
+            })}
+          >
+            ${this.renderNode(run, selected)}
+          </div>`,
+      )}`;
+
     const query = surface.search;
     const top = topRuns(view).filter(
       (run) =>
@@ -224,7 +223,7 @@ export class RunTabs extends TexraElement {
       const attention: RunView[] = [];
       const rest: RunView[] = [];
       for (const run of top) (needsUser(run) ? attention : rest).push(run);
-      body = this.renderRows([...attention, ...rest], selected);
+      body = renderRows([...attention, ...rest]);
     } else {
       body = html`${runListSections(top).map(
         ({ section, label, runs }) =>
@@ -232,22 +231,14 @@ export class RunTabs extends TexraElement {
               <span>${label}</span>
               <span class="group-count">${runs.length}</span>
             </div>
-            ${this.renderRows(runs, selected)}`,
+            ${renderRows(runs)}`,
       )}`;
     }
 
     return html`
       <div class="tabs">
         <div class="tabs-content">
-          <div
-            @run-row-delete=${(event: Event) => {
-              const tab = getComposedPathElement(event, 'run-tab', RunTab);
-              if (tab && this.projectRail && tab.run.actions.includes('delete'))
-                this.deleteRun(tab, tab.run.id);
-            }}
-          >
-            ${body}
-          </div>
+          <div>${body}</div>
           ${when(view.order.length === 0, () =>
             renderEmptyState({
               icon: ACTION_ICON.tasks,

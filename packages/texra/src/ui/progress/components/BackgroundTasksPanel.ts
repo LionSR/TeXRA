@@ -30,6 +30,7 @@ import {
 import { dispatchedChildren } from '@texra-ai/worldline/transcript';
 import { shownRun, type Surface } from '@texra/shared/session/surface';
 import { taskListProperty } from '@ui/progress/sessionProperties';
+import { ageOf } from '@ui/copy/format';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { TickerController } from '@ui/litControllers/TickerController';
 import { runStatus, runStatusLabel, runStatusLook } from '@ui/copy/runStatus';
@@ -341,7 +342,11 @@ function renderClock(child: RunView, nowMs: number): TemplateResult {
       >${formatCompactDuration(nowMs - child.runStartedAt)}</span
     >`;
   }
-  return relativeTimestamp(child.lastTimestamp, nowMs, 'task-elapsed');
+  return relativeTimestamp(
+    child.lastTimestamp,
+    ageOf(child.lastTimestamp, nowMs),
+    'task-elapsed',
+  );
 }
 
 declare global {
