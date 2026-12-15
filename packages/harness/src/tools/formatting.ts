@@ -62,20 +62,16 @@ interface FileViewOptions {
    * is clamped to it, and the summary says so.
    */
   range?: LineRange | null;
-  /** Max visible lines before truncation. Defaults to READ_FILE_MAX_LINES (2000). */
-  maxLines?: number;
 }
 
 /**
- * Shared pipeline for displaying file content with line numbers, truncation,
- * and a standardised "Read …" summary: read_file's, and the executions
- * tool's file reads.
+ * read_file's view of file content: line numbers, truncation past
+ * {@link READ_FILE_MAX_LINES} lines, and a standardised "Read …" summary.
  */
 export function formatFileView({
   path: filePath,
   lines,
   range,
-  maxLines = READ_FILE_MAX_LINES,
 }: FileViewOptions) {
   const totalLines = lines.length;
   const rangeProvided = range != null;
@@ -84,8 +80,8 @@ export function formatFileView({
   // Lines in the requested range, clamped to the file bounds and floored at
   // zero so an empty (start > end) range never reports negative lines.
   const rangeSize = Math.max(endLine - startLine + 1, 0);
-  const truncated = rangeSize > maxLines;
-  const visibleEndLine = Math.min(endLine, startLine + maxLines - 1);
+  const truncated = rangeSize > READ_FILE_MAX_LINES;
+  const visibleEndLine = Math.min(endLine, startLine + READ_FILE_MAX_LINES - 1);
   const visibleLines = lines.slice(startLine - 1, Math.max(visibleEndLine, 0));
   const visibleCount = visibleLines.length;
 
@@ -102,7 +98,7 @@ export function formatFileView({
   }
   if (truncated) {
     segments.push(
-      `...(truncated, ${formatResultCount(rangeSize - maxLines, 'more line')})`,
+      `...(truncated, ${formatResultCount(rangeSize - READ_FILE_MAX_LINES, 'more line')})`,
     );
   }
 

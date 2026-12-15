@@ -7,11 +7,7 @@ import { asToolError, ToolError } from '@shared/schemas';
 import { normalizeFilePath } from '@utils/core/pathBasics';
 import { pathToLocationIn } from '@common/storage/fileLocation';
 import { canonicalizePath } from '@utils/files/canonicalPath';
-import {
-  getPathSegments,
-  isPathWithin,
-  toPosixPath,
-} from '@utils/core/pathCore';
+import { isPathWithin, toPosixPath } from '@utils/core/pathCore';
 
 /** A tool path resolved against the call's root: its root-relative and
  *  absolute spellings, the path filesystem calls take, and the POSIX form
@@ -37,14 +33,6 @@ export interface ToolPathCall {
   readonly roots: { readonly workspace: string | undefined };
   readonly cwd: string | undefined;
 }
-
-/** Fail when a raw tool path contains a parent-directory segment. */
-export const assertNoParentTraversal = (
-  targetPath: string,
-): Effect.Effect<void, ToolError> =>
-  getPathSegments(targetPath).includes('..')
-    ? Effect.fail(new ToolError(`path must not contain '..': ${targetPath}`))
-    : Effect.void;
 
 /**
  * Resolve a tool path, relative or absolute, against the call's working

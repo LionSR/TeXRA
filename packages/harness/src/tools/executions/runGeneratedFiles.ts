@@ -1,9 +1,8 @@
 /**
  * The generated files under a run's storage directory.
  *
- * One walk, two renderings: the agent-facing `/executions/{id}/files` listing
- * in `ExecutionsTool` and the CLI's history detail view share it, so a run
- * lists the same files in the same order whoever asks.
+ * The CLI's history detail view lists them (`texra history show`, through
+ * the `/host` entry).
  *
  * A run's records live in the event table, so everything left in the
  * directory is the run's own output.

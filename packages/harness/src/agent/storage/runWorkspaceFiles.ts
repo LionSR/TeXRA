@@ -27,7 +27,7 @@ export const readRecordedWorkspaceFiles = Effect.fn(
   return [root, paths] as const;
 });
 
-export function resolveRunWorkspaceFilePath(
+function resolveRunWorkspaceFilePath(
   root: string | undefined,
   filePath: string,
 ): { readonly absolutePath: string; readonly path: string } | undefined {

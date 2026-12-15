@@ -72,8 +72,8 @@ interface CliHistoryDetails {
   readonly report: string | null;
   /** The files the run generated in its own folder. */
   readonly files: readonly RunFileEntry[];
-  /** The workspace files its calls edited, by the path the `executions`
-   *  tool reads them under. */
+  /** The workspace files its calls edited, relative to the run's
+   *  working directory. */
   readonly workspaceFiles: readonly RunFileEntry[];
   /** The model the run is on; `config.model` is its launch model. */
   readonly currentModel?: string;
