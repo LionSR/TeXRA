@@ -356,7 +356,7 @@ type ModelVerdict =
       /** Why it cannot run now, worded as a run would fail; absent when it can. */
       readonly unavailableReason?: string;
       /** The plan paying for a runnable model, absent for unavailable models and direct keys. */
-      readonly usageRoute?: DeclinableUsageRoute;
+      readonly usageRoute?: PlanRoute;
       /** The registry config as published: what the model is. */
       readonly published: ModelConfig;
       /** The config it runs with on its route. */
@@ -1339,7 +1339,7 @@ and list cost, and who it served. What a sender adds to it and ships is
 the sender's own.
 
 ```ts
-const UsageRecordSchema: Struct<{ readonly agentName: optional<NonEmptyString>; readonly cachedInputTokens: optional<Int>; readonly inputTokens: Int; readonly listCost: Finite; readonly model: NonEmptyString; readonly outputTokens: Int; readonly provider: Literals<readonly ["google-interactions", "openai-responses", "anthropic-messages"]>; readonly reasoningTokens: optional<Int>; readonly responseTimeMs: optional<Int>; readonly runId: optional<brand<String, "RunId">>; readonly usageRoute: optional<Literals<readonly [...("chatgpt-subscription" | "glm-coding-plan-subscription" | "kimi-code-subscription" | "xai-subscription")[], "api-key"]>>; }>
+const UsageRecordSchema: Struct<{ readonly agentName: optional<NonEmptyString>; readonly cachedInputTokens: optional<Int>; readonly inputTokens: Int; readonly listCost: Finite; readonly model: NonEmptyString; readonly outputTokens: Int; readonly provider: Literals<readonly ["google-interactions", "openai-responses", "anthropic-messages"]>; readonly reasoningTokens: optional<Int>; readonly responseTimeMs: optional<Int>; readonly runId: optional<brand<String, "RunId">>; readonly usageRoute: optional<Literals<readonly [...(PlanRoute)[], "api-key"]>>; }>
 ```
 
 ## ValidationModel

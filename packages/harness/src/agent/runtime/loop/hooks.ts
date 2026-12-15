@@ -109,12 +109,10 @@ const hooksAt = Effect.fn('Hooks.at')(function* (
         projectDir: workspace,
         pluginData: pluginDataDir(globalStorage, step.name),
       });
-      const {
-        status: _status,
-        warning,
-        systemMessage,
-        ...said
-      } = interpretHookRun(asked, ended);
+      const { warning, systemMessage, ...said } = interpretHookRun(
+        asked,
+        ended,
+      );
       if (warning !== null) run.logger.warn(`${warning} (plugin ${step.name})`);
       if (systemMessage !== null)
         run.logger.info(`${event} hook of ${step.name}: ${systemMessage}`);

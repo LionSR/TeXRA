@@ -8,7 +8,6 @@ import {
   type HostFailed,
   type ExternalOpener,
 } from '@texra/hosts/uiHosts';
-import { texraGuideUrl } from '@ui/copy/guide';
 
 /**
  * VS Code's browser hand-off behind the host-neutral {@link ExternalOpener}.
@@ -47,9 +46,3 @@ export const vscodeOpener: ExternalOpener = Object.freeze({
     );
   },
 });
-
-/** A page of the TeXRA guide on texra.ai, in the default browser: what
- *  every docs button in this host opens. */
-export function openGuidePage(page: string): Effect.Effect<void, HostFailed> {
-  return vscodeOpener.openExternal(texraGuideUrl(page));
-}

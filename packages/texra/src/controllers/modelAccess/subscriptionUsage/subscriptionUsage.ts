@@ -6,14 +6,13 @@
  * to write.
  */
 import { Effect, Predicate } from 'effect';
-import type { KeyPlanRoute } from '@texra-ai/llm';
+import type { KeyPlanRoute, PlanRoute } from '@texra-ai/llm';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 import { PlanQuotas, type PlanQuota } from '@texra-ai/worldline/host';
 import type { Secrets, SettingsStores } from '@texra-ai/worldline/plugins';
 import {
   SUBSCRIPTION_AUTH_PROVIDERS,
   SUBSCRIPTION_ROUTES,
-  type DeclinableUsageRoute,
   type SubscriptionAuthProvider,
 } from '@texra-ai/worldline/schemas';
 import type { HttpClient } from 'effect/http';
@@ -25,7 +24,7 @@ import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
  *  and none for a plan with no credential to ask with, whose key row says
  *  so on every surface. */
 export const planUsageOf = (
-  plan: DeclinableUsageRoute,
+  plan: PlanRoute,
   quota: PlanQuota,
 ): PlanUsage | undefined => {
   switch (quota.state) {

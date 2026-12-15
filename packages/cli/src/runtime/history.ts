@@ -17,6 +17,7 @@ import {
 import type { RunEnd, Session } from '@texra-ai/worldline';
 import { listRunGeneratedFiles } from '@texra-ai/worldline/host';
 import { runStatusLabel } from '@ui/copy/runStatus';
+import { readRelaunchSetup } from '@texra/controllers/session/runActionPolicy';
 import {
   runStatusKey,
   type RunStatusKey,
@@ -294,25 +295,30 @@ export function taskNotFoundText(
 }
 
 /**
- * The saved setup a resume of `id` continues under. A run the project's
- * store does not list is not found, as `texra history show` says; one it
- * lists without a setup is there and cannot be resumed, and is said so.
+ * The saved setup a resume of `id` continues under (`readRelaunchSetup`).
+ * A run the project's store does not list is not found, as `texra history
+ * show` says; one it cannot relaunch is a usage refusal that says how to
+ * inspect it.
  */
 export const readResumeSetup = Effect.fn('cli.readResumeSetup')(function* (
   session: Session,
   id: RunId,
   invocation: TaskInvocation,
 ) {
-  const setup = yield* session.records(id).readSetup;
-  if (!setup)
+  const setup = yield* readRelaunchSetup(session, id).pipe(
+    Effect.catchTag('Rejected', (rejection) =>
+      Effect.fail(
+        new CliUsageError({
+          message: `${rejection.reason} Run \`${taskCommand(invocation, `history show ${id}`)}\` to inspect it.`,
+        }),
+      ),
+    ),
+  );
+  if (setup === null)
     return yield* new CliUsageError({
       message: taskNotFoundText(id, invocation),
     });
-  if (!setup.config)
-    return yield* new CliUsageError({
-      message: `Task ${id} has no saved configuration to resume under. Run \`${taskCommand(invocation, `history show ${id}`)}\` to inspect it.`,
-    });
-  return { ...setup, config: setup.config };
+  return setup;
 });
 
 /** What a run that continues can take: a finished conversation another
