@@ -10,7 +10,6 @@ Every [`Session`](./harness/#session) publishes a live view. A reader calls `ses
 import { Effect } from 'effect';
 import {
   acceptsFollowUp,
-  attentionOf,
   generateRunId,
   runViewOf,
   sessionActivity,
@@ -60,7 +59,7 @@ const inspectRun = Effect.gen(function* () {
   if (!runView) return;
   console.log(
     sessionActivity(view),
-    attentionOf(view).requests.length,
+    view.requests.length,
     acceptsFollowUp(runView),
   );
   for (const row of runView.transcript.rows) {
@@ -89,7 +88,8 @@ The view carries a run's outcome. For a completed child, `resultPreview` can als
 ### Pure view queries (`@texra-ai/worldline/schemas`)
 
 - **[`sessionActivity(view)`](./harness/schemas#sessionactivity)**: returns `'approval' | 'running' | 'idle'` for window titles and status indicators.
-- **[`attentionOf(view, previous?)`](./harness/schemas#attentionof)**: returns the pending [`PendingRequest`](./harness/schemas#pendingrequest)s (`requests`) and, since `previous`, newly arrived requests (`arrived`) and runs whose turn finished, waiting for the next message or at their outcome (`finished`).
+- **`view.requests`** lists the pending [`PendingRequest`](./harness/schemas#pendingrequest)s this client can answer. Each names a run in the current view.
+- **[`attentionOf(view, previous)`](./harness/schemas#attentionof)** returns newly answerable requests (`arrived`) and runs whose turn finished (`finished`). Pass `undefined` for the first observation to announce nothing.
 - **[`acceptsFollowUp(runView)`](./harness/schemas#acceptsfollowup)**: returns whether a composer should allow `followUp.send` on `runView`: true for a run this process holds that is running or waiting, and for a stopped agent run (not a program) with saved steps, which a resume continues from its history; false for a run launched taking no follow-ups or one this build cannot read.
 - [`runViewOf(view, id)`](./harness/schemas#runviewof) looks up a run in the immutable Effect `HashMap` shared by successive views. Use `topRuns(view)` and `childRuns(view, run)` for display order.
 - [`descendantRuns(view, rootRunId)`](./harness/schemas#descendantruns) returns a map of the selected run and its descendants in breadth-first order. [`heldRuns(view)`](./harness/schemas#heldruns) visits only the runs held here.

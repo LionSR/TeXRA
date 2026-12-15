@@ -238,31 +238,26 @@ type AssembleTraceResult = typeof AssembleTraceResultSchema.Type;
 
 ## Attention
 
-What wants this window: the requests it can answer (the badge), and since
-`previous` (none without it) the new ones and the runs whose turn
-finished.
+Changes since an earlier view that may call for a notification.
 
 ```ts
-interface Attention<Request> {
-  readonly requests: readonly Request[];
-  readonly arrived: readonly Request[];
+interface Attention {
+  readonly arrived: readonly PendingRequest[];
   readonly finished: readonly RunView[];
 }
 ```
 
 ## attentionOf
 
-The one attention rule every host reads (the extension's badge and reveal,
-the desktop's dock badge, notifications, and rail, the terminal's bell): a
-pending request wants the user, and a run when its turn finishes, waiting
-for the next message or at its outcome. Announce each wait once, even
-if the run then ends. A stop somebody asked for is not news.
+Newly answerable requests and runs whose turn finished since `previous`.
+Announce each wait once, even if the run then ends. A stop somebody
+asked for is not news. The first observation announces nothing.
 
 ```ts
-function attentionOf<View extends SessionView>(
-  view: View,
-  previous?: SessionView,
-): Attention<View['requests'][number]>
+function attentionOf(
+  view: SessionView,
+  previous: SessionView | undefined,
+): Attention
 ```
 
 ## BashRequest
@@ -663,6 +658,19 @@ A call's result as its `tool.result` row stores it.
 
 ```ts
 type FinishedToolResult = typeof FinishedToolResultSchema.Type;
+```
+
+## finishedTurns
+
+Runs at a wait or end whose status may have changed. A first observation
+or one that skipped finishes checks all runs. Adjacent observations read
+only the latest batch, even across intervening live text and activations.
+
+```ts
+function* finishedTurns(
+  view: SessionView,
+  previous?: SessionView['turnChanges'],
+): Generator<RunView>
 ```
 
 ## FollowUpContent

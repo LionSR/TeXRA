@@ -25,10 +25,11 @@
  * snapshot (`hostSnapshotSource.ts`) holds its inputs and follows them.
  */
 
-import { HashMap, Effect, Option, Schema, type Scope, Stream } from 'effect';
+import { Effect, Option, Schema, type Scope, Stream } from 'effect';
 import {
   decodingDefault,
   RUN_OUTCOME,
+  finishedTurns,
   runStatusKey,
   type SessionView,
   type StateKey,
@@ -73,21 +74,8 @@ export function setFirstRunDone(
   return Settings.setState(state, FIRST_RUN_DONE_KEY, true);
 }
 
-/** An interactive conversation waits for a follow-up after delivering its
- * first turn. Requiring a final outcome would keep showing Welcome until
- * the chat ends. An approval request is still part of the current turn. */
-function hasCompletedRun(view: SessionView): boolean {
-  for (const run of HashMap.values(view.runs)) {
-    if (run.identity.kind !== 'agent') continue;
-    const status = runStatusKey(run);
-    if (status === 'waiting' || status === RUN_OUTCOME.COMPLETED) return true;
-  }
-  return false;
-}
-
 /**
- * Set the first-run flag once `session` holds a completed turn
- * ({@link hasCompletedRun}), for the caller's scope. Each process that opens
+ * Record the first completed agent turn. Each process that opens
  * a session calls this beside the open. Closing the scope checks the view one
  * last time, so a process that exits as its run ends (a headless
  * `texra run`) still records it. Best-effort: the flag feeds the funnel, so a
@@ -96,20 +84,46 @@ function hasCompletedRun(view: SessionView): boolean {
 export const recordFirstCompletedRun = Effect.fn('recordFirstCompletedRun')(
   function* (session: Session): Effect.fn.Return<void, never, Scope.Scope> {
     const state = session.roots.globalState;
-    const record = Settings.state(state, FIRST_RUN_DONE_KEY).pipe(
-      Effect.flatMap((done) => (done ? Effect.void : setFirstRunDone(state))),
-      Effect.catch(
-        logFailure('onboarding', 'Failed to record the first completed turn'),
-      ),
+    const done = Settings.state(state, FIRST_RUN_DONE_KEY);
+    const failed = logFailure(
+      'onboarding',
+      'Failed to record the first completed turn',
     );
+    // Keep only the marker of an unsuccessful check. A failed or
+    // interrupted write still gets another chance at close.
+    let checked: SessionView['turnChanges'] | undefined;
+    const hasCompletedRun = (view: SessionView) => {
+      for (const run of finishedTurns(view, checked)) {
+        if (run.identity.kind !== 'agent') continue;
+        const status = runStatusKey(run);
+        if (status === 'waiting' || status === RUN_OUTCOME.COMPLETED)
+          return true;
+      }
+      checked = view.turnChanges;
+      return false;
+    };
+    let recorded = false;
+    const record = Effect.gen(function* () {
+      if (!(yield* done)) yield* setFirstRunDone(state);
+      recorded = true;
+    }).pipe(Effect.catch(failed));
     yield* Effect.addFinalizer(() =>
-      hasCompletedRun(session.view.current()) ? record : Effect.void,
+      !recorded && hasCompletedRun(session.view.current())
+        ? record
+        : Effect.void,
     );
-    yield* session.view.changes.pipe(
-      Stream.filter(hasCompletedRun),
-      Stream.runHead,
-      Effect.flatMap((first) => (Option.isSome(first) ? record : Effect.void)),
-      Effect.forkScoped,
+    yield* Effect.forkScoped(
+      Effect.gen(function* () {
+        recorded = yield* done.pipe(
+          Effect.catch((error) => Effect.as(failed(error), false)),
+        );
+        if (recorded) return;
+        const first = yield* session.view.changes.pipe(
+          Stream.filter(hasCompletedRun),
+          Stream.runHead,
+        );
+        if (Option.isSome(first)) yield* record;
+      }),
     );
   },
 );

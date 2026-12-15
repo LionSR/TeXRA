@@ -1,8 +1,8 @@
 // The TUI's request surface.
 //
 // Which requests are pending, and in what order, is a session view fact:
-// `view.requests` holds every request a run waits on in the process that
-// runs it. This module owns only what the session view cannot: the
+// `view.requests` holds the requests this client can answer. This module
+// owns only what the session view cannot: the
 // presentation a host stages beside the fact (a tool edit's before and after
 // text), the "decided here, not yet applied there" gap, and the
 // jump-to-waiting lead.
@@ -14,7 +14,6 @@ import { Cause, Effect, absurd } from 'effect';
 
 import {
   runViewOf,
-  attentionOf,
   offeredGrant,
   type ApprovalBypassKind,
   type PendingRequest,
@@ -27,7 +26,7 @@ import {
 } from '@texra/shared/session/surfaceDecision';
 import type { ToolEditPreviewRead } from '@texra/controllers/approval/ToolEditApprovalController';
 
-import { chatField, fieldOf, inChat } from './cliState';
+import { chatField, chatRequests, fieldOf } from './cliState';
 import { listing } from './sessionView';
 import {
   appendLocalErrorTranscript,
@@ -88,7 +87,7 @@ export const pendingApprovalKindsByRun = computed(
   () =>
     new Map(
       Array.from(
-        Map.groupBy(attentionRequests.get(), (request) => request.runId),
+        Map.groupBy(chatRequests.get(), (request) => request.runId),
         ([runId, requests]) => [
           runId,
           requests.map((request) => request.payload.kind),
@@ -119,24 +118,18 @@ const approvals = chatField('approvals');
 const decided = fieldOf(approvals, 'decided');
 const promoted = fieldOf(approvals, 'promoted');
 
-/** Whether the promoted stream's requests lead `request`'s. */
-function leads(request: { readonly runId: RunId }): boolean {
-  return request.runId === promoted.get();
-}
-
-/**
- * Every request awaiting the user, from the session view: the outstanding requests
- * in commit order, from the runs this chat owns. The promoted stream's requests lead; nothing is decided
- * or re-notified by a promotion. The status bar, the title, and the modal
- * all read this one list.
- */
+/** The promoted run leads the modal and status bar. Each group keeps
+ *  the order in which the requests arrived. */
 export const attentionRequests = computed((): readonly PendingRequest[] => {
-  const view = listing.get();
-  // An answer can resume a run that no process holds.
-  const requests = attentionOf(view).requests.filter((request) =>
-    inChat(runViewOf(view, request.runId)),
-  );
-  return [...requests.filter(leads), ...requests.filter((r) => !leads(r))];
+  const requests = chatRequests.get();
+  const id = promoted.get();
+  if (id === undefined) return requests;
+  const first: PendingRequest[] = [];
+  const rest: PendingRequest[] = [];
+  for (const request of requests) {
+    (request.runId === id ? first : rest).push(request);
+  }
+  return first.concat(rest);
 });
 
 /** The payload a card renders: the fact's, and a tool edit's with the

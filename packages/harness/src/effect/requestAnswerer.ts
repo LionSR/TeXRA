@@ -26,7 +26,6 @@ import {
 import { SessionRequests } from '@agent/runtime/requests';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { logFailure, withLogChannel } from '@logger/effectLog';
-import { attentionOf } from '@shared/session/sessionView';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { answerMismatch, type RequestDecision } from '@shared/schemas';
 import type { PendingRequest, SessionView } from '@shared/session/sessionView';
@@ -76,47 +75,59 @@ const decisionOf = (
   );
 
 /**
- * Run `program` once for each request `select` picks from the session's
- * view, for as long as the view lists it. A program holds its request (a
- * decision, a preview, a staged card) by ending with `Effect.never`, and
- * releases it in a finalizer, which runs once the view drops the request,
- * however it was decided. One that returns runs again on the next view that
- * still lists its request, an event that may not come: a program that must
- * try again does so on its own schedule.
+ * Run once when a request becomes answerable. Return `undefined` for a
+ * request the host does not handle. The request keeps its own scope until
+ * it leaves the view, even after its program returns.
  */
 export const followPendingRequests = Effect.fn('followPendingRequests')(
-  function* <P extends PendingRequest, R>(
+  function* <R>(
     view: { readonly changes: Stream.Stream<SessionView> },
-    select: (view: SessionView) => readonly P[],
-    program: (request: P) => Effect.Effect<void, never, R>,
+    program: (
+      request: PendingRequest,
+    ) => Effect.Effect<void, never, R> | undefined,
   ): Effect.fn.Return<void, never, R | Scope.Scope> {
-    // Keyed by run and request, as the session view keys a pending request.
-    const keyOf = (request: PendingRequest): string =>
-      `${request.runId}\0${request.requestId}`;
     const fibers = yield* FiberMap.make<string>();
-    yield* Stream.runForEach(view.changes, (level) => {
-      const listed = new Set(level.requests.map(keyOf));
-      const withdrawn = [...fibers].flatMap(([key, fiber]) =>
-        listed.has(key) ? [] : [fiber],
-      );
-      // Signal every withdrawn program before joining any of its finalizers.
-      const cancel =
-        withdrawn.length === 0
-          ? Effect.void
-          : Effect.forkChild(Fiber.interruptAll(withdrawn));
-      return cancel.pipe(
-        Effect.andThen(
-          Effect.forEach(
-            select(level),
-            (request) =>
-              FiberMap.run(fibers, keyOf(request), program(request), {
-                onlyIfMissing: true,
-              }),
-            { discard: true },
-          ),
-        ),
-      );
-    });
+    const levels = view.changes.pipe(
+      Stream.map((level) => level.requests),
+      Stream.changesWith((a, b) => a === b),
+      Stream.map((requests) => {
+        const byId = new Map<string, PendingRequest>();
+        for (const request of requests)
+          byId.set(`${request.runId}\0${request.requestId}`, request);
+        return byId;
+      }),
+      Stream.zipWithPrevious,
+    );
+    yield* Stream.runForEach(
+      levels,
+      Effect.fnUntraced(function* ([previous, current]) {
+        if (Option.isSome(previous))
+          for (const key of previous.value.keys()) {
+            if (current.has(key)) continue;
+            const held = FiberMap.getUnsafe(fibers, key);
+            if (Option.isSome(held)) held.value.interruptUnsafe();
+          }
+        for (const [key, request] of current) {
+          if (Option.isSome(previous) && previous.value.has(key)) continue;
+          const handle = program(request);
+          if (!handle) continue;
+          // Only a returning request waits for its old preview to close.
+          // A second withdrawal must not let the next preview overtake it.
+          const closing = FiberMap.getUnsafe(fibers, key);
+          const active = Effect.scoped(Effect.andThen(handle, Effect.never));
+          yield* FiberMap.run(
+            fibers,
+            key,
+            Option.isSome(closing)
+              ? Effect.andThen(
+                  Effect.uninterruptible(Fiber.await(closing.value)),
+                  active,
+                )
+              : active,
+          );
+        }
+      }),
+    );
   },
 );
 
@@ -133,32 +144,26 @@ const answerRequests = (
   session: Context.Context<SessionServices>,
   host: AnsweringHost,
 ): Effect.Effect<void, never, Scope.Scope> =>
-  followPendingRequests(
-    Context.get(session, SessionViewAccess),
-    (view) => attentionOf(view).requests,
-    (pending) =>
-      decisionOf(host, pending).pipe(
-        Effect.flatMap((decision) =>
-          Context.get(session, SessionRequests)
-            .request({
-              kind: 'request.decide',
-              runId: pending.runId,
-              requestId: pending.requestId,
-              decision,
-            })
-            .pipe(Effect.provide(session)),
-        ),
-        // The session took no decision: the request was decided meanwhile.
-        // An interrupt, a withdrawal, passes.
-        Effect.catch((error) =>
-          Effect.logInfo(
-            `The decision on request ${pending.requestId} was not taken: ${toErrorMessage(error)}`,
-          ).pipe(withLogChannel(CHANNEL)),
-        ),
-        // The request is held until the view drops it, so the handler is
-        // never asked twice while the view catches up.
-        Effect.andThen(Effect.never),
+  followPendingRequests(Context.get(session, SessionViewAccess), (pending) =>
+    decisionOf(host, pending).pipe(
+      Effect.flatMap((decision) =>
+        Context.get(session, SessionRequests)
+          .request({
+            kind: 'request.decide',
+            runId: pending.runId,
+            requestId: pending.requestId,
+            decision,
+          })
+          .pipe(Effect.provide(session)),
       ),
+      // The session took no decision: the request was decided meanwhile.
+      // An interrupt, a withdrawal, passes.
+      Effect.catch((error) =>
+        Effect.logInfo(
+          `The decision on request ${pending.requestId} was not taken: ${toErrorMessage(error)}`,
+        ).pipe(withLogChannel(CHANNEL)),
+      ),
+    ),
   );
 
 /**

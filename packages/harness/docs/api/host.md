@@ -128,16 +128,12 @@ interface ExternalToolCheckResult {
 
 ## followPendingRequests
 
-Run `program` once for each request `select` picks from the session's
-view, for as long as the view lists it. A program holds its request (a
-decision, a preview, a staged card) by ending with `Effect.never`, and
-releases it in a finalizer, which runs once the view drops the request,
-however it was decided. One that returns runs again on the next view that
-still lists its request, an event that may not come: a program that must
-try again does so on its own schedule.
+Run once when a request becomes answerable. Return `undefined` for a
+request the host does not handle. The request keeps its own scope until
+it leaves the view, even after its program returns.
 
 ```ts
-const followPendingRequests: <P extends PendingRequest, R>(view: { readonly changes: Stream<SessionView, never, never>; }, select: (view: SessionView) => readonly P[], program: (request: P) => Effect<void, never, R>) => Effect<void, never, R | Scope>
+const followPendingRequests: <R>(view: { readonly changes: Stream<SessionView, never, never>; }, program: (request: PendingRequest) => Effect<void, never, R> | undefined) => Effect<void, never, R | Scope>
 ```
 
 ## formatConversationMessage
