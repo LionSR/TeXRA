@@ -168,6 +168,8 @@ export function ConversationRegion({
       focusChildList(false);
     }
   }, [childListVisible, foregroundOpen, childListFocused]);
+  // Text fragments update this pane through sessionView(). The parent
+  // follows the listing, so its render function stays put between commits.
   const foregroundSurface = useMemo(
     () => renderForegroundSurface(foregroundRows),
     [renderForegroundSurface, foregroundRows],

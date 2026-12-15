@@ -214,7 +214,8 @@ export class BackgroundTasksPanel extends TexraElement {
 
   override willUpdate(changed: PropertyValues<this>): void {
     // The parent publishes a new set of roots for each listing. Clocks
-    // and live previews need the same rows, in the same order.
+    // and live previews keep the same ids. Removing even one descendant
+    // changes the listing, so every retained id is still in view.runs.
     if (!changed.has('tasks')) return;
     this.rows.length = 0;
     // A descendant can still be running after its parent finishes.

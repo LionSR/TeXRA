@@ -223,7 +223,6 @@ class StageList extends LitElement {
   ): TemplateResult {
     const { visible, reveal } = this.window(items, scope, 'item');
     let scripts: Map<string, ScriptStageView> | undefined;
-    const controls = this.scriptView ? this.surface : this.disclosures;
     return html`${reveal}${repeat(
       visible,
       (item) =>
@@ -234,26 +233,32 @@ class StageList extends LitElement {
             : `${item.kind}:${item.id}`,
       (item) => {
         if (item.kind === 'row') return this.renderLogEntry(item.row);
-        return guard([item, this.windows, controls, this.scriptView], () => {
-          if (item.kind !== 'stage') return this.renderGroup(item);
-          // Project all visible stages together, and only if a stage changes.
-          if (!scripts) {
-            const stages = visible.filter((entry) => entry.kind === 'stage');
-            scripts = new Map(
-              scriptStages(
-                {
-                  childIds: this.run.childIds,
-                  transcript: {
-                    stages: stages.map((entry) => entry.stage),
-                    rows: stages.flatMap((entry) => entry.rows),
+        const script =
+          item.kind === 'stage' || (item.kind === 'work' && item.hasStages);
+        const controls = script ? this.surface.runs : this.disclosures;
+        return guard(
+          [item, this.windows, controls, script && this.scriptView],
+          () => {
+            if (item.kind !== 'stage') return this.renderGroup(item);
+            // Project all visible stages together, and only if a stage changes.
+            if (!scripts) {
+              const stages = visible.filter((entry) => entry.kind === 'stage');
+              scripts = new Map(
+                scriptStages(
+                  {
+                    childIds: this.run.childIds,
+                    transcript: {
+                      stages: stages.map((entry) => entry.stage),
+                      rows: stages.flatMap((entry) => entry.rows),
+                    },
                   },
-                },
-                this.view,
-              ).map((script) => [script.id, script]),
-            );
-          }
-          return this.renderStage(item, scripts.get(item.stage.id));
-        });
+                  this.view,
+                ).map((script) => [script.id, script]),
+              );
+            }
+            return this.renderStage(item, scripts.get(item.stage.id));
+          },
+        );
       },
     )}`;
   }
