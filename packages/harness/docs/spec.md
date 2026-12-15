@@ -902,7 +902,7 @@ What survives at each commit point follows from sections 2 to 8:
   `results.ready` (`shared/session/turnRowHandlers.ts#'results.ready'`).
 - `run.end`: The lifecycle is over. A program's run stays finished, and a
   resume answers `finished`
-  (`agent/storage/continuation.ts#deriveContinuation`); a loop-driven
+  (`agent/storage/continuation.ts#continuationOf`); a loop-driven
   conversation continues on a resume in a new lifecycle
   (`shared/session/runActions.ts#continuesFromRows`), from where its
   rows left the loop (`shared/session/runState.ts#LoopAt`).

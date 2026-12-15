@@ -36,9 +36,6 @@ export const RUN_RECORDS = Object.freeze({
   readWorkspaceFiles: Schema.Array(RunFileEntrySchema),
   /** The skills its latest step listed. */
   readSkills: Schema.Array(Schema.String),
-  /** Its rows hold a point it continues from, ownership aside; rows that
-   *  cannot be read (logged) hold none. */
-  readContinues: Schema.Boolean,
   /** Its conversation as every conversation view renders it. */
   readConversation: Schema.Array(ExportNodeSchema),
   /** Its exported trace: its display rows and its record

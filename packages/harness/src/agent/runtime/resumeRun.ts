@@ -10,7 +10,7 @@ import { Effect, Schema } from 'effect';
 
 import { Inbox } from '@agent/followUp/Inbox';
 import { continuationOf } from '@agent/storage/continuation';
-import { agentConfigOf, getRunRecords } from '@agent/storage/runOwnership';
+import { getRunRecords } from '@agent/storage/runOwnership';
 import { logFailure } from '@logger/effectLog';
 import {
   type CommitOrdinal,
@@ -172,15 +172,8 @@ const openResume = Effect.fn('resumeRun.open')(function* (
   const facts = yield* (yield* SessionLog).facts(runId);
   if (facts?.inputClosed) return yield* refuse(REFUSED);
   const continuation = continuationOf(facts);
-  if (continuation.kind !== 'checkpoint')
-    return yield* refuse({ failed: continuation });
-  const config = agentConfigOf(facts);
-  const stored = facts?.start;
-  // Never taken: `continuationOf` answers `finished` for a run with no
-  // `run.start` or configuration, and a run that continues from its rows
-  // is an agent's. It narrows the types alone.
-  if (config === null || stored == null)
-    return yield* refuse({ failed: { kind: 'finished' } });
+  if (continuation.failed) return yield* refuse(continuation);
+  const { config, start: stored } = continuation;
   // An external agent continues its previous thread with the queued messages.
   if (
     stored.identity.kind === 'agent' &&

@@ -160,9 +160,8 @@ export const submitFollowUp = Effect.fn('submitFollowUp')(function* <E = never>(
       );
     const live = runs.get(runId);
     if (live === undefined) {
-      const decision = continuationOf(facts);
-      if (decision.kind !== 'checkpoint')
-        return failed(describeRefusal(decision));
+      const { failed: reason } = continuationOf(facts);
+      if (reason) return failed(describeRefusal(reason));
     } else if (facts?.stop !== null && facts?.end === null) {
       // The verdict and wake for a stopping run must see its end.
       yield* live.drained;
