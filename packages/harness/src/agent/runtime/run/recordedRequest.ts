@@ -104,30 +104,38 @@ export function contextBlobs(runId: RunId, state: RunState) {
 }
 
 /**
- * The context of a request that sends `resolved`, the turn the bound model
- * prepared, `chained` on the run's continuation or not (the resend after a
- * lost chain): what it sends by address, which an `accepted` row records,
- * and the blobs a `state` does not hold yet, written before it goes out.
+ * A launch's label, system text and declared tools stay fixed. Each step
+ * records its system text and declarations by address. Each attempt still
+ * records its resolved controls and whether it used the continuation.
  */
-export function requestContext(
-  run: Pick<AgentRunShape, 'runId' | 'config'>,
-  state: RunState,
-  origin: ModelOrigin,
-  resolved: ResolvedTurn,
-  chained: boolean,
-): { readonly sent: SentRequest; readonly rows: readonly RunHistoryDraft[] } {
-  const { rows, record } = contextBlobs(run.runId, state);
+export function requestContext(run: Pick<AgentRunShape, 'runId' | 'config'>) {
   const { label, system, tools } = run.config;
-  const request = record({
-    mode: resolved.mode,
-    system: resolved.system === undefined ? null : record(resolved.system),
-    tools: resolved.tools.map(record),
-    controls: resolved.controls,
-    agent: record({ label, system, tools }),
-  });
-  return {
-    sent: { request, origin, ...(!chained && { unchained: true as const }) },
-    rows,
+  const agent = { label, system, tools: [...tools] };
+  const agentDigest = sha256(agent);
+  return (
+    state: RunState,
+    origin: ModelOrigin,
+    resolved: ResolvedTurn,
+    chained: boolean,
+  ): {
+    readonly sent: SentRequest;
+    readonly rows: readonly RunHistoryDraft[];
+  } => {
+    const { rows, include, record } = contextBlobs(run.runId, state);
+    const offered = state.offeredTools?.filter((tool) => tool.sent) ?? [];
+    const request = record({
+      mode: resolved.mode,
+      system: state.offeredSystem,
+      tools: offered.map(({ shown }, index) =>
+        include(shown, () => resolved.tools[index]),
+      ),
+      controls: resolved.controls,
+      agent: include(agentDigest, () => agent),
+    });
+    return {
+      sent: { request, origin, ...(!chained && { unchained: true as const }) },
+      rows,
+    };
   };
 }
 

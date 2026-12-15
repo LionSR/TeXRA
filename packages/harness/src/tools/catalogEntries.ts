@@ -18,7 +18,7 @@ type ToolDefinitions = NonNullable<TurnRequest['tools']>;
 
 /** A JSON value frozen through every level. */
 const deepFrozen = <T>(value: T): T => {
-  if (Predicate.isObject(value) && !Object.isFrozen(value)) {
+  if (Predicate.isObjectOrArray(value) && !Object.isFrozen(value)) {
     for (const child of Object.values(value)) deepFrozen(child);
     Object.freeze(value);
   }
@@ -93,11 +93,9 @@ export const toolEntry = (
     const declaration = deepFrozen({
       name: definition.name,
       description: definition.description ?? '',
-      // A raw schema can share nested values with the plugin.
-      parameters:
-        definition.schema === undefined
-          ? structuredClone(parameters)
-          : parameters,
+      // Both raw schemas and Effect annotations can share values with
+      // the plugin. Freeze only the catalog's own copy.
+      parameters: structuredClone(parameters),
     });
     declared = {
       declaration,
