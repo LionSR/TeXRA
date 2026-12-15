@@ -21,7 +21,7 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 
-import { Effect, Layer, Option, Schema, Stream } from 'effect';
+import { HashMap, Effect, Layer, Option, Schema, Stream } from 'effect';
 import { Sessions } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
 import {
@@ -180,7 +180,7 @@ const resumeProgram = Effect.gen(function* () {
     persistent: true,
   });
   const childrenOf = (view: ReturnType<typeof session.view.current>) =>
-    [...view.runs.values()].filter((run) => run.parentId === runId);
+    [...HashMap.values(view.runs)].filter((run) => run.parentId === runId);
   const finished = yield* Stream.runHead(
     Stream.filter(
       Stream.concat(
@@ -198,7 +198,7 @@ const resumeProgram = Effect.gen(function* () {
 
   const resumed = yield* session.resume(runId);
   const end = yield* resumed.result;
-  const children = [...session.view.current().runs.values()].filter(
+  const children = [...HashMap.values(session.view.current().runs)].filter(
     (run) => run.parentId === runId,
   );
   const conversation = yield* session.records(runId).readConversation;

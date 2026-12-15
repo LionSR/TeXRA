@@ -64,6 +64,7 @@ import './QueuedFollowUps';
 import { launcherChipMenus, type ChipMenu } from './composerChipMenus';
 import { chipTriggerStyles } from './ModelPicker';
 import {
+  runViewOf,
   acceptsFollowUp,
   isPlainAgentIdentity,
   type SessionView,
@@ -489,7 +490,7 @@ export class SessionComposer extends TexraElement {
    *  and a parent that takes none (a background script run has no chat)
    *  leaves nothing to choose. */
   private renderRouting(run: RunView): TemplateResult | typeof nothing {
-    const parent = run.parentId ? this.view?.runs.get(run.parentId) : undefined;
+    const parent = runViewOf(this.view, run.parentId);
     if (parent === undefined || !acceptsFollowUp(parent)) return nothing;
     return html`<div class="routing">
       ${waIcon('code-branch')}

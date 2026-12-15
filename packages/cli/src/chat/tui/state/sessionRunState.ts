@@ -2,6 +2,7 @@ import { computed } from '@lit-labs/signals';
 import { Deferred, Effect } from 'effect';
 
 import {
+  runViewOf,
   isInterrupted,
   type RunId,
   type RunView,
@@ -10,7 +11,7 @@ import { CliExitCode } from '@cli/runtime/platform/exitCodes';
 import { runOutcomeExitCode } from '@cli/runtime/headless/terminalStatus';
 
 import { chatField, rootRunId, sessionViewFailure } from './cliState';
-import { runViewOf, sessionView } from './sessionView';
+import { sessionView } from './sessionView';
 
 /**
  * The chat's latest root launch, a fresh run or a resume, while it says

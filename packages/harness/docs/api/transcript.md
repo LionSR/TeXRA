@@ -171,7 +171,7 @@ or sent to the background, has its one home in that stage's rows.
 ```ts
 function dispatchedChildren<Run extends RunView>(
   run: Run,
-  view: { readonly runs: ReadonlyMap<RunId, Run> },
+  view: { readonly runs: HashMap.HashMap<RunId, Run> },
 ): Run[]
 ```
 

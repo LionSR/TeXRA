@@ -15,7 +15,7 @@
 import { Effect, Layer, Option, type Scope, Stream } from 'effect';
 import { Sessions, type LocalSession } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
-import type { RunId } from '@texra-ai/worldline/schemas';
+import { runViewOf, type RunId } from '@texra-ai/worldline/schemas';
 
 import { EXAMPLE_CLIENT, makeExampleWorkspace } from './_support.ts';
 
@@ -74,7 +74,7 @@ const waitsAtTurn = (session: LocalSession, runId: RunId, turn: number) =>
         session.view.changes,
       ),
       (view) => {
-        const run = view.runs.get(runId);
+        const run = runViewOf(view, runId);
         return run?.position === 'waiting' && (run.turn ?? 0) >= turn;
       },
     ),
@@ -129,7 +129,7 @@ await inSession((session) =>
             Stream.succeed(session.view.current()),
             session.view.changes,
           ),
-          (view) => view.runs.get(runId)?.transcript.rows ?? [],
+          (view) => runViewOf(view, runId)?.transcript.rows ?? [],
         ),
         (shown) => shown.some((row) => row.kind === 'compactionActivity'),
       ),

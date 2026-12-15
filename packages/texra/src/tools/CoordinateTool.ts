@@ -1,8 +1,9 @@
 // Third-party imports
-import { Effect } from 'effect';
+import { Effect, HashMap } from 'effect';
 import { formatConversationMessage } from '@texra-ai/worldline/host';
 import {
   acceptsFollowUp,
+  runViewOf,
   headExcerpt,
   Rejected,
   type RunView,
@@ -65,7 +66,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* (
   confirm: Dialogs['confirm'],
   { runId, input }: typeof CoordinateRequestSchema.Type,
 ) {
-  const caller = source.view.current().runs.get(runId);
+  const caller = runViewOf(source.view.current(), runId);
   // The launch record keeps a child's origin after its parent leaves the view.
   if (
     caller?.holder !== 'here' ||
@@ -89,16 +90,18 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* (
   });
   if (input.action === 'list') {
     return open.map(({ project, session }) => {
-      const { runs, order } = session.view.current();
-      const topLevel = new Set(order);
+      const { runs } = session.view.current();
       // Keep active subtasks visible even outside the recent list.
       const active = (run: RunView) => {
         const section = runSection(run);
         return section === 'running' || section === 'waiting';
       };
-      const tasks = [...runs.values()]
-        .filter((run) => topLevel.has(run.id) || active(run))
-        .sort((a, b) => b.lastTimestamp - a.lastTimestamp);
+      const tasks = [...HashMap.values(runs)]
+        .filter((run) => run.ancestors.length === 0 || active(run))
+        .sort(
+          (a, b) =>
+            b.lastTimestamp - a.lastTimestamp || a.createdAt - b.createdAt,
+        );
       return {
         project,
         total: tasks.length,
@@ -122,7 +125,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* (
     });
   const run =
     input.action !== 'start'
-      ? session.view.current().runs.get(input.task)
+      ? runViewOf(session.view.current(), input.task)
       : undefined;
   if (input.action === 'result') {
     if (!run)
@@ -177,7 +180,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* (
     };
   if (
     !sessions().includes(session) ||
-    source.view.current().runs.get(runId)?.holder !== 'here'
+    runViewOf(source.view.current(), runId)?.holder !== 'here'
   )
     return yield* new Rejected({
       reason: 'The project or Coordinator closed before confirmation.',

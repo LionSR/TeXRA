@@ -29,6 +29,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { it } from '@effect/vitest';
 import { build } from 'esbuild';
 import {
+  HashMap,
   Cause,
   Clock,
   Deferred,
@@ -48,6 +49,7 @@ import {
 import { afterAll, assert, beforeAll, describe, expect, vi } from 'vitest';
 
 import {
+  runViewOf,
   type RunId,
   RunIdSchema,
   type SessionRow,
@@ -231,7 +233,7 @@ describe('session events and view', () => {
       const states = yield* Effect.forkScoped(
         SubscriptionRef.changes(view.ref).pipe(
           Stream.filterMap((level) => {
-            const run = level.runs.get(RUN);
+            const run = runViewOf(level, RUN);
             return run === undefined
               ? Result.failVoid
               : Result.succeed({
@@ -245,7 +247,7 @@ describe('session events and view', () => {
       );
       // The marker is out before the tail rows below are published, so
       // they reach the view as the tail and not as part of its cold read.
-      yield* viewReaches(view.ref, (v) => v.runs.has(RUN));
+      yield* viewReaches(view.ref, (v) => HashMap.has(v.runs, RUN));
       yield* events.transact((append) => runStateAppend(append)([begun]));
       const shown = yield* Fiber.join(states);
       expect(shown[0]).toMatchObject({ status: 'waiting' });
@@ -260,8 +262,8 @@ describe('session events and view', () => {
   it.effect('keeps the fork point of a run read cold in a later turn', () =>
     Effect.gen(function* () {
       const view = yield* SessionViewService;
-      yield* viewReaches(view.ref, (v) => v.runs.has(RUN));
-      const run = (yield* SubscriptionRef.get(view.ref)).runs.get(RUN);
+      yield* viewReaches(view.ref, (v) => HashMap.has(v.runs, RUN));
+      const run = runViewOf(yield* SubscriptionRef.get(view.ref), RUN);
       expect(run).toMatchObject({ position: 'running', forkPoint: 2 });
     }).pipe(
       Effect.provide(
@@ -297,9 +299,9 @@ describe('session events and view', () => {
       });
       expect(rows.at(-1)).not.toHaveProperty('usage.provider');
       const view = yield* SessionViewService;
-      yield* viewReaches(view.ref, (v) => v.runs.has(RUN));
+      yield* viewReaches(view.ref, (v) => HashMap.has(v.runs, RUN));
       expect(
-        (yield* SubscriptionRef.get(view.ref)).runs.get(RUN)?.usage.cost,
+        runViewOf(yield* SubscriptionRef.get(view.ref), RUN)?.usage.cost,
       ).toBe(0.5);
     }).pipe(
       Effect.provide(
@@ -381,7 +383,7 @@ describe('session events and view', () => {
         const events = yield* SessionEvents;
         const view = yield* SessionViewService;
         // The view is following before the jobs, so it falls behind too.
-        yield* viewReaches(view.ref, (v) => v.runs.has(RUN));
+        yield* viewReaches(view.ref, (v) => HashMap.has(v.runs, RUN));
         const position = (turn: number) => (append: Append) =>
           runStateAppend(append)([
             {
@@ -617,9 +619,9 @@ describe('the session event table and its one publisher', () => {
           const view = yield* SessionViewService;
           yield* viewReaches(
             view.ref,
-            (v) => v.runs.has(OLDER) && v.runs.has(RUN),
+            (v) => HashMap.has(v.runs, OLDER) && HashMap.has(v.runs, RUN),
           );
-          const run = (yield* SubscriptionRef.get(view.ref)).runs.get(RUN);
+          const run = runViewOf(yield* SubscriptionRef.get(view.ref), RUN);
           expect(run?.statusNotice).toBeNull();
           expect(run?.actions).toContain('rename');
         }).pipe(
@@ -637,7 +639,7 @@ describe('the session event table and its one publisher', () => {
         ).toBeNull();
         yield* Effect.gen(function* () {
           const view = yield* SessionViewService;
-          yield* viewReaches(view.ref, (v) => v.runs.has(RUN));
+          yield* viewReaches(view.ref, (v) => HashMap.has(v.runs, RUN));
         }).pipe(
           Effect.provide(graph([], substrate(storage).pipe(Layer.orDie))),
           Effect.scoped,

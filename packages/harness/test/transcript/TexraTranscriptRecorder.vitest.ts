@@ -1,3 +1,4 @@
+import { HashMap } from 'effect';
 import { describe, expect, it } from 'vitest';
 
 import { MESSAGE_TYPES, type RunId } from '@texra-ai/worldline/schemas';
@@ -107,7 +108,7 @@ describe('createTestRunTrace script stage call the dispatcher skipped', () => {
       transcript: transcript(),
       childIds: [],
     } as unknown as RunView;
-    const stages = scriptStages(run, { runs: new Map(), requests: [] });
+    const stages = scriptStages(run, { runs: HashMap.empty(), requests: [] });
     expect(stages.flatMap((stage) => stage.calls)).toMatchObject([
       { id: 'call-1', status: 'skipped' },
     ]);

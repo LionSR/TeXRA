@@ -1,7 +1,7 @@
 import { Box } from 'ink';
 
 import { selectedRunId as selectedRunIdSignal } from '../state/cliState';
-import { sessionView, runViewOf } from '../state/sessionView';
+import { sessionView } from '../state/sessionView';
 import {
   conversationRows,
   notices as noticesSignal,
@@ -10,7 +10,7 @@ import { useSignal } from '../state/useSignal';
 import { EntryErrorBoundary } from './EntryErrorBoundary';
 import { LiveTranscriptEntry } from './TranscriptEntry';
 import { selectTranscriptEntriesForViewport } from './transcriptViewport';
-import { isWorking } from '@texra-ai/worldline/schemas';
+import { runViewOf, isWorking } from '@texra-ai/worldline/schemas';
 
 interface ConversationPaneProps {
   readonly width: number;

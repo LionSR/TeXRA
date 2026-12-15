@@ -18,7 +18,10 @@ import { type ApprovalPolicy } from '@shared/approvalPolicy';
 import { generateRunId } from '@shared/schemas';
 import { FakeHost } from '@test/support/testKernel';
 import { runStart } from '@test/support/sessionRows';
-import { APPROVAL_POLICY_SETTING } from '@texra-ai/worldline/schemas';
+import {
+  runViewOf,
+  APPROVAL_POLICY_SETTING,
+} from '@texra-ai/worldline/schemas';
 
 /**
  * Commit rows on the session's log, in the caller's fiber, and return once
@@ -85,7 +88,7 @@ export const holdTestRun = (
         ),
     );
     yield* Context.get(session, SessionViewAccess).changes.pipe(
-      Stream.takeUntil((view) => view.runs.get(runId)?.holder === 'here'),
+      Stream.takeUntil((view) => runViewOf(view, runId)?.holder === 'here'),
       Stream.runDrain,
     );
   });

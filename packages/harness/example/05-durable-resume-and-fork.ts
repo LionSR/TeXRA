@@ -13,6 +13,7 @@
  *    read ends without waiting for the resumed one.
  */
 import { Effect, Layer, Option, Stream } from 'effect';
+import { runViewOf } from '@texra-ai/worldline/schemas';
 import { responseText, Sessions } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
 
@@ -40,7 +41,7 @@ const program = Effect.gen(function* () {
   yield* Stream.runHead(
     Stream.filter(
       run1.view,
-      (view) => view.runs.get(run1.runId)?.position === 'waiting',
+      (view) => runViewOf(view, run1.runId)?.position === 'waiting',
     ),
   );
 
@@ -68,7 +69,7 @@ const program = Effect.gen(function* () {
   // ended once the fork waits again: its `forkPoint`, the seq of its newest
   // wait, moves on.
   yield* session.drained;
-  const forkedAt = session.view.current().runs.get(forkedRunId)?.forkPoint;
+  const forkedAt = runViewOf(session.view.current(), forkedRunId)?.forkPoint;
   const sendOutcome = yield* session.request({
     kind: 'followUp.send',
     runId: forkedRunId,
@@ -77,7 +78,7 @@ const program = Effect.gen(function* () {
   console.log('[05] fork followUp:', sendOutcome.status);
   yield* Stream.runHead(
     Stream.filter(session.view.changes, (view) => {
-      const fork = view.runs.get(forkedRunId);
+      const fork = runViewOf(view, forkedRunId);
       return fork?.position === 'waiting' && fork.forkPoint !== forkedAt;
     }),
   );
@@ -93,7 +94,7 @@ const program = Effect.gen(function* () {
   yield* Stream.runHead(
     Stream.filter(
       resumed.view,
-      (view) => view.runs.get(run1.runId)?.position === 'waiting',
+      (view) => runViewOf(view, run1.runId)?.position === 'waiting',
     ),
   );
   // The first handle still reads its own activation, and its read ends

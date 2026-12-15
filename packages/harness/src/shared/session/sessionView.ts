@@ -1,14 +1,19 @@
 /**
- * The one session state every renderer reads (`sessionViewUpdate.ts`), never
- * persisted, never parsed: a field lands here first and every host reads it.
- *
- * `SessionView` holds `Map`s because it never crosses a bridge; only events,
- * chunks, and `local` do, and those are arrays and records.
+ * The session state every renderer reads (`sessionViewUpdate.ts`). Successive
+ * views share unchanged branches of the run index. Display order comes from
+ * `order` and each run's `childIds`.
  *
  * Interaction state (selection, drafts, recording, expansion, focus, scroll)
  * is never here.
  */
-import { Array as Arr, Iterable, Schema, Struct } from 'effect';
+import {
+  Array as Arr,
+  HashMap,
+  Iterable,
+  Option,
+  Schema,
+  Struct,
+} from 'effect';
 
 import { ApprovalGrantsSchema } from '@shared/approvalBypassKind';
 import {
@@ -157,9 +162,12 @@ const RunViewSchema = Schema.Struct({
   childIds: Schema.Array(RunIdSchema),
   /** Descendants: `kinds` counts them by the kind of each one's run, the
    *  kind `runNoun` names it by, so a count can say "2 agents, 1 command";
-   *  `running` counts the held ones still inside a turn or not started. */
+   *  `open` counts those without an outcome, including idle conversations.
+   *  `running` counts live runs and `waiting` those needing the user. */
   rollup: Schema.Struct({
     running: NonNegativeIntSchema,
+    open: NonNegativeIntSchema,
+    waiting: NonNegativeIntSchema,
     kinds: Schema.Struct({
       agent: NonNegativeIntSchema,
       process: NonNegativeIntSchema,
@@ -279,6 +287,8 @@ export type AgentRunListingEntry = typeof AgentRunListingEntrySchema.Type;
 /** The `rollup` of a run that started nothing, built fresh per run. */
 export const emptyRollup = () => ({
   running: 0,
+  open: 0,
+  waiting: 0,
   kinds: { agent: 0, process: 0, script: 0 },
 });
 
@@ -302,6 +312,10 @@ export function rollupOf(
     rollup.kinds.process += under.kinds.process;
     rollup.kinds.script += under.kinds.script;
     rollup.running += (isLive(child) ? 1 : 0) + under.running;
+    rollup.open += (child.outcome === null ? 1 : 0) + under.open;
+    rollup.waiting +=
+      (isInterrupted(child) || child.approval === 'own' ? 1 : 0) +
+      under.waiting;
   }
   return rollup;
 }
@@ -352,13 +366,12 @@ export const isWorking = (run: Pick<RunView, 'holder' | 'position'>): boolean =>
  * Whether the run or a run under it needs the user: a request of its own
  * waits here, it is interrupted, or a descendant needs the user.
  */
-export function needsUser(
-  run: RunView,
-  runs: ReadonlyMap<RunId, RunView>,
-): boolean {
-  if (run.approval !== 'none' || isInterrupted(run)) return true;
-  return run.childIds.some((id) => needsUser(requireRun({ runs }, id), runs));
-}
+export const needsUser = (run: RunView): boolean =>
+  run.approval === 'own' || isInterrupted(run) || run.rollup.waiting > 0;
+
+/** An ended run can still have open work under it. */
+export const hasOpenWork = (run: RunView): boolean =>
+  run.outcome === null || run.rollup.open > 0;
 
 /** Whether the run has saved steps to continue from: a turn under way
  *  (`turn`) or a finished one (`forkPoint`). A run whose first activation
@@ -386,7 +399,14 @@ export function acceptsFollowUp(run: RunView): boolean {
 
 /** One session's view at one moment: its runs and requests. */
 export const SessionViewSchema = Schema.Struct({
-  runs: Schema.ReadonlyMap(RunIdSchema, RunViewSchema),
+  runs: Schema.HashMap(RunIdSchema, RunViewSchema),
+  /** The process's latest list of holders, keyed by run. True while it
+   *  asks for a decision. A holder can precede its start or outlive its end. */
+  local: Schema.ReadonlyMap(RunIdSchema, Schema.Boolean),
+  /** Runs at their spend cap with work left in their tree. */
+  atCap: Schema.ReadonlySet(RunIdSchema),
+  /** Commit of the last wait or end applied to this view. */
+  lastFinish: CommitOrdinalSchema,
   /** Top-level ids, `runOrdering` rule. */
   order: Schema.Array(RunIdSchema),
   /** The drained tail position, including rows no longer materialized.
@@ -415,15 +435,35 @@ export type SessionView = ReadonlyDeep<typeof SessionViewSchema.Type>;
  *  what is asked: a command, an edit, a plan, a question). */
 export type PendingRequest = SessionView['requests'][number];
 
+/** Look up a run in this view. A selection can be absent or name a run
+ *  removed since the user made it. */
+export function runViewOf<Run extends RunView = RunView>(
+  view: { readonly runs: HashMap.HashMap<RunId, Run> } | null | undefined,
+  id: RunId | null | undefined,
+): Run | undefined {
+  return !view || id == null
+    ? undefined
+    : Option.getOrUndefined(HashMap.get(view.runs, id));
+}
+
 /** The run under `id`, which the view holds: an id in `order` or a run's
  *  `childIds` names a run of `runs`, so a miss is a broken view and throws. */
 export function requireRun<Run extends RunView = RunView>(
-  view: { readonly runs: ReadonlyMap<RunId, Run> },
+  view: { readonly runs: HashMap.HashMap<RunId, Run> },
   id: RunId,
 ): Run {
-  const run = view.runs.get(id);
+  const run = runViewOf(view, id);
   if (run === undefined) throw new Error(`The session view holds no run ${id}`);
   return run;
+}
+
+/** The runs held by this process whose starts are visible and whose ends
+ *  have yet to arrive. */
+export function* heldRuns(view: SessionView): Generator<RunView> {
+  for (const id of view.local.keys()) {
+    const run = runViewOf(view, id);
+    if (run?.holder === 'here') yield run;
+  }
 }
 
 /** The view's top-level runs, in its order. */
@@ -433,7 +473,7 @@ export const topRuns = (
 
 /** The runs `run` launched and the view holds under it, in launch order. */
 export const childRuns = <Run extends RunView = RunView>(
-  view: { readonly runs: ReadonlyMap<RunId, Run> },
+  view: { readonly runs: HashMap.HashMap<RunId, Run> },
   run: Pick<RunView, 'childIds'>,
 ): readonly Run[] => run.childIds.map((id) => requireRun(view, id));
 
@@ -452,15 +492,17 @@ export interface Attention<Request> {
 function pendingRequests<View extends SessionView>(
   view: View,
 ): View['requests'][number][] {
-  return view.requests.filter((request) => view.runs.has(request.runId));
+  return view.requests.filter((request) =>
+    HashMap.has(view.runs, request.runId),
+  );
 }
 
 /**
  * The one attention rule every host reads (the extension's badge and reveal,
  * the desktop's dock badge, notifications, and rail, the terminal's bell): a
  * pending request wants the user, and a run when its turn finishes, waiting
- * for the next message or at its outcome. A run that ends after waiting was
- * already announced, and a stop somebody asked for is not news.
+ * for the next message or at its outcome. Announce each wait once, even
+ * if the run then ends. A stop somebody asked for is not news.
  */
 export function attentionOf<View extends SessionView>(
   view: View,
@@ -472,16 +514,24 @@ export function attentionOf<View extends SessionView>(
   return {
     requests,
     arrived: requests.filter((request) => !known.has(request.requestId)),
-    finished: Arr.filter(view.runs.values(), ({ id, outcome, position }) => {
-      const before = previous.runs.get(id);
-      return (
-        before?.position !== 'waiting' &&
-        (position === 'waiting' ||
-          (outcome !== null &&
-            outcome !== before?.outcome &&
-            outcome !== RUN_OUTCOME.CANCELLED))
-      );
-    }),
+    finished:
+      view.lastFinish === previous.lastFinish
+        ? []
+        : Arr.filter(
+            HashMap.values(view.runs),
+            ({ id, outcome, position, forkPoint }) => {
+              const before = runViewOf(previous, id);
+              return (
+                // A single batch can cover another whole turn between two waits.
+                (before?.position !== 'waiting' ||
+                  before.forkPoint !== forkPoint) &&
+                (position === 'waiting' ||
+                  (outcome !== null &&
+                    outcome !== before?.outcome &&
+                    outcome !== RUN_OUTCOME.CANCELLED))
+              );
+            },
+          ).sort((a, b) => a.createdAt - b.createdAt),
   };
 }
 
@@ -493,15 +543,18 @@ export type SessionTitleState = 'idle' | 'running' | 'approval';
  * now; a conversation waiting on its user is idle.
  */
 export function sessionActivity(view: SessionView): SessionTitleState {
-  if (view.requests.some(({ runId }) => view.runs.has(runId)))
+  if (view.requests.some(({ runId }) => HashMap.has(view.runs, runId)))
     return 'approval';
-  return Iterable.some(view.runs.values(), isWorking) ? 'running' : 'idle';
+  return Iterable.some(heldRuns(view), isWorking) ? 'running' : 'idle';
 }
 
 /** The empty view an updater starts from: its cursor at zero. */
 export function emptySessionView(): SessionView {
   return {
-    runs: new Map(),
+    runs: HashMap.empty(),
+    local: new Map(),
+    atCap: new Set(),
+    lastFinish: 0,
     order: [],
     cursor: 0,
     transcriptSeq: new Map(),
@@ -511,26 +564,19 @@ export function emptySessionView(): SessionView {
 }
 
 /**
- * `rootRunId` and every run under it, parents first: the topology `childIds`
- * (root to leaf) and `ancestors` (leaf to root) already state on every row,
- * so a host walks the view's own facts instead of re-deriving them.
+ * The run and its descendants in breadth-first order, indexed by id.
+ * An absent root has no descendants in this view.
  */
 export function descendantRuns(
   view: Pick<SessionView, 'runs'>,
   rootRunId: RunId | undefined,
-): readonly RunId[] {
-  if (rootRunId === undefined) return [];
-  const out: RunId[] = [];
-  // An index cursor, not `Array.shift()`, keeps a large fan-out's walk linear.
-  const pending = [rootRunId];
-  const seen = new Set<RunId>();
-  for (let cursor = 0; cursor < pending.length; cursor++) {
-    const id = pending[cursor];
-    const run = view.runs.get(id);
-    if (!run || seen.has(id)) continue;
-    seen.add(id);
-    out.push(id);
-    pending.push(...run.childIds);
-  }
-  return out;
+): ReadonlyMap<RunId, RunView> {
+  const tree = new Map<RunId, RunView>();
+  const root = runViewOf(view, rootRunId);
+  if (!root) return tree;
+  tree.set(root.id, root);
+  // A Map iterator visits entries added during the walk, parents first.
+  for (const run of tree.values())
+    for (const id of run.childIds) tree.set(id, requireRun(view, id));
+  return tree;
 }

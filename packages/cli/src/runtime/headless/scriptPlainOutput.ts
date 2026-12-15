@@ -82,14 +82,13 @@ export const attachScriptPlainOutput = Effect.fn('attachScriptPlainOutput')(
           // The view also holds every earlier run loaded from the
           // transcript summary; only the launched run's own subtree is this
           // run's output, once the view holds that run.
-          const rootedIds = new Set(descendantRuns(view, options.runId));
-          // The runs a script can run in: the launched run itself and the
-          // background script runs under it.
-          const scriptRuns = [...view.runs.values()].filter(
-            (run) =>
-              rootedIds.has(run.id) &&
-              (run.identity.kind === 'script' || run.id === options.runId),
-          );
+          const tree = descendantRuns(view, options.runId);
+          const scriptRuns = [...tree.values()]
+            .filter(
+              (run) =>
+                run.identity.kind === 'script' || run.id === options.runId,
+            )
+            .sort((a, b) => a.createdAt - b.createdAt);
           const key = scriptRuns.map((run) => run.id).join('\0');
           if (key !== subscribed) {
             subscribed = key;

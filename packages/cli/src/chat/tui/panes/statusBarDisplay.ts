@@ -52,7 +52,7 @@ import {
 } from '@ui/copy/nestedRuns';
 import { RUN_GRANT_COPY, RUN_GRANT_ORDER } from '@ui/copy/delegationApproval';
 
-import { taskCostStatus } from '../sessionStatus';
+import { taskOf } from '../sessionStatus';
 import { type TransientNotice } from '../state/cliState';
 import type {
   RequestKind,
@@ -239,13 +239,13 @@ function contextGaugeSegment(
   };
 }
 
-// The task's total (`taskCostStatus`). A subscription that billed nothing
+// The task's total. A subscription that billed nothing
 // already reads as `subscription`, so a zero total earns no segment.
 function taskCostSegment(
   run: RunView | undefined,
   view: Pick<SessionView, 'runs'>,
 ): StatusBarSegment | undefined {
-  const cost = taskCostStatus(view, run)?.total.cost ?? 0;
+  const cost = taskOf(view, run)?.treeUsage.cost ?? 0;
   if (cost <= 0) return undefined;
   return {
     text: formatCostUsd(cost),
@@ -529,6 +529,7 @@ export function buildStatusBarDisplay(
   // how many of them are live: the view's rollup, the count every surface
   // reads.
   const started = run?.rollup.kinds;
+  const counts = started && nestedCountsLabel(started);
   const running = run?.rollup.running ?? 0;
   const bypasses = run === undefined ? undefined : runBypasses(view, run.id);
   const left = (
@@ -617,9 +618,9 @@ export function buildStatusBarDisplay(
             slot: 'queuedFollowUp',
           }
         : undefined,
-      started !== undefined && nestedCountsLabel(started) !== ''
+      started && counts
         ? {
-            text: nestedCountsLabel(started),
+            text: counts,
             compactText: nestedCountsCompact(started),
             dim: true,
             slot: 'activeSubagent',

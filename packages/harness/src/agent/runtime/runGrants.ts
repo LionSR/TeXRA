@@ -23,7 +23,6 @@ import {
   type ApprovalGrants,
   type ApprovalGrantSource,
   type ApprovalPolicyLimit,
-  grantSource,
 } from '@shared/approvalBypassKind';
 import type { ApprovalPolicy } from '@shared/approvalPolicy';
 import {
@@ -33,10 +32,10 @@ import {
   type ToolEditContent,
 } from '@shared/schemas';
 import type { SessionApprovals } from '@shared/session/sessionApprovals';
-import type { PendingRequest } from '@shared/session/sessionView';
+import { runViewOf, type PendingRequest } from '@shared/session/sessionView';
 import { Settings } from '@shared/config/settings';
-import { ancestryRows } from './runRelation';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
+import type { RunRows } from '@shared/session/runRowsShape';
 import { APPROVAL_POLICY_SETTING } from '@shared/state/stateSettings';
 
 /**
@@ -48,14 +47,12 @@ import { APPROVAL_POLICY_SETTING } from '@shared/state/stateSettings';
  * activation's either.
  */
 function afterActivation(
-  source: ApprovalGrantSource,
-  runId: RunId,
-  recorded: ApprovalGrants,
+  line: readonly ApprovalGrants[],
 ): ApprovalGrants | null {
+  const recorded = line[0] ?? NO_APPROVAL_GRANTS;
   const pinned = APPROVAL_BYPASS_KINDS.filter(
     (kind) =>
-      !recorded.goal.includes(kind) &&
-      resolveBypass(source, runId, kind) === 'goal',
+      !recorded.goal.includes(kind) && resolveBypass(line, kind) === 'goal',
   );
   if (recorded.goal.length === 0 && pinned.length === 0) return null;
   const own = { ...recorded.own };
@@ -85,22 +82,11 @@ const policyRow = (runId: RunId, snapshot: ApprovalGrants) => ({
  *  launch limit on its ancestry; without a run, the project's. */
 export function runPolicy(
   project: ApprovalPolicy,
-  source: ApprovalGrantSource,
-  runId: RunId | undefined,
+  line: Iterable<ApprovalGrants>,
 ): ApprovalPolicy {
-  const limit = runId === undefined ? undefined : policyLimit(source, runId);
-  return limit ?? project;
-}
-
-/** The launch limit on a run's ancestry while its edges stand, or
- *  undefined when no launch narrowed it. */
-function policyLimit(
-  source: ApprovalGrantSource,
-  runId: RunId,
-): ApprovalPolicyLimit | undefined {
-  for (const grants of ancestry(source, runId))
-    if (grants?.limit !== undefined) return grants.limit;
-  return undefined;
+  for (const grants of line)
+    if (grants.limit !== undefined) return grants.limit;
+  return project;
 }
 
 /** A request waiting on a person here: what the view lists, what its
@@ -129,13 +115,15 @@ export const sessionApprovals = (
     const log = yield* SessionLog;
     const roots = yield* SessionRoots;
     const bypass: SessionApprovals['bypass'] = (runId, kind) =>
-      resolveBypass(view(), runId, kind);
+      resolveBypass(ancestry(view(), runId), kind);
     /** Whether a grant the run holds now answers `request`. */
-    const granted = (request: PendingRequest): boolean =>
-      grantAnswering(
-        (kind) => bypass(request.runId, kind) !== null,
+    const granted = (request: PendingRequest): boolean => {
+      const line = [...ancestry(view(), request.runId)];
+      return grantAnswering(
+        (kind) => resolveBypass(line, kind) !== null,
         request.answeredBy,
       );
+    };
     // In the order they were asked; each one leaves as its asker stops
     // waiting.
     const waiting = new Map<string, Waiting>();
@@ -156,22 +144,27 @@ export const sessionApprovals = (
       policy: (runId) =>
         runPolicy(
           Settings.getConfig(roots.config, APPROVAL_POLICY_SETTING),
-          view(),
-          runId,
+          ancestry(view(), runId),
         ),
       activationRows: Effect.fn('activationRows')(function* (runId) {
-        const source = grantSource(yield* ancestryRows(log, runId));
-        const next = afterActivation(
-          source,
-          runId,
-          source.runs.get(runId)?.grants ?? NO_APPROVAL_GRANTS,
-        );
+        // The activation is still in its transaction. Follow the stored
+        // parent edges once and retain only the grants this decision uses.
+        const seen = new Set<RunId>();
+        const line: ApprovalGrants[] = [];
+        for (let id: RunId | null = runId; id !== null && !seen.has(id);) {
+          const facts: RunRows | null = yield* log.facts(id);
+          if (!facts) break;
+          seen.add(id);
+          line.push(facts.grants ?? NO_APPROVAL_GRANTS);
+          id = facts.start?.parent?.id ?? null;
+        }
+        const next = afterActivation(line);
         return next === null ? [] : [policyRow(runId, next)];
       }),
       change: (runId, edit, except) => {
         // The view has applied every change by the time it returns, so a
         // change the view already shows writes nothing.
-        const shown = view().runs.get(runId)?.grants;
+        const shown = runViewOf(view(), runId)?.grants;
         if (shown !== undefined && sameGrants(shown, edit(shown)))
           return Effect.void;
         return log
@@ -250,15 +243,14 @@ export function inheritedGrants(
   runId: RunId,
 ): ApprovalGrants {
   const own: Partial<Record<ApprovalBypassKind, 'on' | 'off'>> = {};
-  for (const kind of APPROVAL_BYPASS_KINDS) {
-    for (const grants of ancestry(source, runId)) {
-      const value = grants?.own[kind];
-      if (value === undefined || value === 'parent') continue;
-      own[kind] = value;
-      break;
+  let limit: ApprovalPolicyLimit | undefined;
+  for (const grants of ancestry(source, runId)) {
+    limit ??= grants.limit;
+    for (const kind of APPROVAL_BYPASS_KINDS) {
+      const value = grants.own[kind];
+      if (value !== undefined && value !== 'parent') own[kind] ??= value;
     }
   }
-  const limit = policyLimit(source, runId);
   return { own, goal: [], ...(limit !== undefined && { limit }) };
 }
 

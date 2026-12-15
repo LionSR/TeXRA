@@ -1,11 +1,11 @@
 // Third-party imports
+import { HashMap } from 'effect';
 import { describe, expect, it } from 'vitest';
 
 import {
   type ApprovalGrants,
   type RunId,
-  type RunView,
-  type SessionView,
+  type ApprovalGrantSource,
 } from '@texra-ai/worldline/schemas';
 import {
   goalGrant,
@@ -14,35 +14,28 @@ import {
 } from '@agent/runtime/runGrants';
 
 // Local imports
-import { NO_APPROVAL_GRANTS, resolveBypass } from '@shared/approvalBypassKind';
+import {
+  ancestry,
+  NO_APPROVAL_GRANTS,
+  resolveBypass,
+} from '@shared/approvalBypassKind';
 
 /** A fixture run id: these suites name runs (`child`, `parent`) rather than
  *  minting hex ids, and the grants under test only compare them. */
 // cast: a readable name stands in for a run id the code only compares.
 const runId = (name: string): RunId => name as RunId;
 
-/** A session's grants as its rows fold them: parent edges, each run's
- *  standing and its latest grants. Every run is live unless `interrupted`. */
 function rows(
-  runs: Record<
-    string,
-    { parent?: string; grants?: ApprovalGrants; interrupted?: true }
-  >,
-): Pick<SessionView, 'runs'> {
+  runs: Record<string, { parent?: string; grants?: ApprovalGrants }>,
+): ApprovalGrantSource {
   return {
-    runs: new Map(
+    runs: HashMap.fromIterable(
       Object.entries(runs).map(([id, run]) => [
         runId(id),
-        // The bypass reads parentId, grants, holder and outcome, the only
-        // fields set here.
-        // cast: a partial RunView with the fields the bypass reads.
         {
           parentId: run.parent === undefined ? null : runId(run.parent),
-          grants: run.grants,
-          holder: run.interrupted ? 'none' : 'here',
-          position: 'running',
-          outcome: null,
-        } as RunView,
+          grants: run.grants ?? NO_APPROVAL_GRANTS,
+        },
       ]),
     ),
   };
@@ -57,7 +50,7 @@ describe('child subagent stream approval inheritance', () => {
       parent: { grants: goal },
       child: { parent: 'parent' },
     });
-    expect(resolveBypass(view, runId('child'), 'bash')).toBe('goal');
+    expect(resolveBypass(ancestry(view, runId('child')), 'bash')).toBe('goal');
     expect(inheritedGrants(view, runId('child'))).toEqual(NO_APPROVAL_GRANTS);
   });
 
@@ -69,12 +62,16 @@ describe('child subagent stream approval inheritance', () => {
       parent: { grants: goalGrant(['bash'])(NO_APPROVAL_GRANTS) },
       child: { parent: 'parent', grants: resumed },
     });
-    expect(resolveBypass(underGoal, runId('child'), 'bash')).toBeNull();
+    expect(
+      resolveBypass(ancestry(underGoal, runId('child')), 'bash'),
+    ).toBeNull();
     const humanOn = rows({
       parent: { grants: commands },
       child: { parent: 'parent', grants: resumed },
     });
-    expect(resolveBypass(humanOn, runId('child'), 'bash')).toBe('human');
+    expect(resolveBypass(ancestry(humanOn, runId('child')), 'bash')).toBe(
+      'human',
+    );
     expect(inheritedGrants(humanOn, runId('child')).own).toEqual({
       bash: 'on',
     });

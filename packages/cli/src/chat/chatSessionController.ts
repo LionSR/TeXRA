@@ -24,6 +24,8 @@ import {
   type ProcessServices,
 } from '@texra-ai/worldline/host';
 import {
+  runViewOf,
+  heldRuns,
   type RuntimeCommand,
   type RunView,
   type SessionView,
@@ -63,7 +65,7 @@ import {
   oneShotResumeNotice,
   type ResumeInvocation,
 } from '../runtime/resumeCommand';
-import { currentView, runViewOf, sessionView } from './tui/state/sessionView';
+import { currentView, sessionView } from './tui/state/sessionView';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
 import {
   createTuiHostInteractions,
@@ -599,9 +601,9 @@ export function createChatSessionController(
   ]): Effect.Effect<void> =>
     Effect.sync(() => {
       const before = Option.getOrUndefined(previous);
-      for (const run of view.runs.values()) {
-        if (run.holder !== 'here' || run.parentId !== null) continue;
-        const was = before?.runs.get(run.id);
+      for (const run of heldRuns(view)) {
+        if (run.parentId !== null) continue;
+        const was = runViewOf(before, run.id);
         if (was?.holder === 'here' || session.launched !== undefined) continue;
         const root = rootRunId.get();
         if (

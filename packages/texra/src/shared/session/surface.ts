@@ -11,8 +11,9 @@
  * where a `Map` serializes to `{}`, so the persisted form beside it is a
  * schema whose maps are entry arrays, rebuilt into `Map`s at load.
  */
-import { Schema, Struct } from 'effect';
+import { HashMap, Schema, Struct } from 'effect';
 import {
+  runViewOf,
   AgentConfigSchema,
   type AgentConfig,
   decodingDefault,
@@ -178,10 +179,9 @@ export function runSurface(
  *  or a descendant needs attention. */
 export function runExpanded(
   surface: Pick<Surface, 'runs'>,
-  view: Pick<SessionView, 'runs'>,
   run: RunView,
 ): boolean {
-  return surface.runs.get(run.id)?.expanded ?? needsUser(run, view.runs);
+  return surface.runs.get(run.id)?.expanded ?? needsUser(run);
 }
 
 /**
@@ -348,6 +348,22 @@ export function persistSurface(surface: Surface): PersistedSurface {
 }
 
 /**
+ * Whether the two views have the same listing. Live text replaces a run
+ * and its transcript without changing its row in a task list. Commits,
+ * replay, local control and a transcript entering or leaving the view can
+ * all change what a list shows.
+ */
+export function sameRunListing(a: SessionView, b: SessionView): boolean {
+  return (
+    a.cursor === b.cursor &&
+    a.order === b.order &&
+    a.local === b.local &&
+    a.requests === b.requests &&
+    a.transcriptSeq === b.transcriptSeq
+  );
+}
+
+/**
  * Where a selection lands against the view, applied by `pruneSurface`. The
  * default browses the whole project: a run that left the view moves to the
  * first top-level run, else `null`; an explicit `null` (New task) stays.
@@ -358,7 +374,7 @@ function projectSelection(
   view: Pick<SessionView, 'runs' | 'order'>,
 ): SelectionRule {
   return (selected) =>
-    selected === null || view.runs.has(selected)
+    selected === null || HashMap.has(view.runs, selected)
       ? selected
       : (view.order.at(0) ?? null);
 }
@@ -378,7 +394,7 @@ export function pruneSurface(
 ): Surface {
   let surface = current;
   const { arriving } = current;
-  if (arriving !== null && view.runs.has(arriving.runId)) {
+  if (arriving !== null && HashMap.has(view.runs, arriving.runId)) {
     surface = applySurfaceAction(current, {
       kind: 'select',
       runId: arriving.runId,
@@ -391,7 +407,7 @@ export function pruneSurface(
   // once it leaves the view.
   let retained: Map<RunId, RunSurface> | undefined;
   for (const id of surface.runs.keys()) {
-    if (view.runs.has(id)) continue;
+    if (HashMap.has(view.runs, id)) continue;
     retained ??= new Map(surface.runs);
     retained.delete(id);
   }
@@ -627,7 +643,7 @@ export function applySurfaceAction(
       return { ...surface, workbench: action.layout };
     case 'seen': {
       const shown = shownRun(surface);
-      const run = shown === null ? undefined : action.view.runs.get(shown);
+      const run = runViewOf(action.view, shown);
       if (!run || run.parentId !== null) return surface;
       // Remember the first visit so a later offscreen finish counts. Live
       // progress between visits has no badge and needs no persisted write.

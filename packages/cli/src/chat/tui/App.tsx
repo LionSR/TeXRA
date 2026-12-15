@@ -15,7 +15,11 @@ import {
 } from 'react';
 
 // Local imports - shared runtime
-import { type RunId, acceptsFollowUp } from '@texra-ai/worldline/schemas';
+import {
+  runViewOf,
+  type RunId,
+  acceptsFollowUp,
+} from '@texra-ai/worldline/schemas';
 import { isScriptCall } from '@texra-ai/worldline/transcript';
 import { isCtrlInput, metaChordInput } from '@cli/tui/inputKeys';
 import { defaultShortcutModifierLabel } from '@cli/runtime/terminal/shortcutLabels';
@@ -74,7 +78,6 @@ import {
   resumableRunId,
   sessionView,
   runLabelOf,
-  runViewOf,
 } from './state/sessionView';
 import { useSignal } from './state/useSignal';
 import type { Session } from '@texra-ai/worldline';
@@ -188,7 +191,7 @@ export function App(props: AppProps): React.JSX.Element {
   const focusSession = (runId: RunId): void => {
     highlightChildListRun(runId);
     focusChildList(false);
-    if (resumableRunId(view.runs.get(runId))) {
+    if (resumableRunId(runViewOf(view, runId))) {
       props.onSubmit({ ...EMPTY_DRAFT, text: `/resume ${runId}` });
     } else {
       focusRunAndPromoteApprovals(runId);

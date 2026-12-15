@@ -8,7 +8,7 @@ import { Box } from 'ink';
 import { useLayoutEffect, type ReactNode } from 'react';
 
 // Local imports - shared constants and schemas
-import { planOf, type RunId } from '@texra-ai/worldline/schemas';
+import { runViewOf, planOf, type RunId } from '@texra-ai/worldline/schemas';
 import { clampModalWidth } from '@cli/tui/ui/theme';
 
 // Local imports - conversation panes and layout
@@ -38,7 +38,7 @@ import {
   childListFocused as childListFocusedSignal,
   focusChildList,
 } from '../state/cliState';
-import { sessionView, runViewOf } from '../state/sessionView';
+import { sessionView } from '../state/sessionView';
 import { useSignal } from '../state/useSignal';
 import type { ForegroundSurfaceKind } from '../appInteractionPolicy';
 

@@ -8,6 +8,7 @@
  */
 
 // Third-party imports
+import { hasOpenWork, runViewOf } from '@shared/session/sessionView';
 import { Effect, Schema } from 'effect';
 
 // Local imports
@@ -32,7 +33,6 @@ import {
   RunIdSchema,
   runsScript,
   type Plan,
-  type RunId,
   type ToolFact,
   type ToolResult,
 } from '@shared/schemas';
@@ -119,19 +119,18 @@ const runPlanAsGoal = Effect.fn('PlanTool.runPlanAsGoal')(function* (
   const plans = new Set<string>();
   for (const { toolName, logId } of Object.values(calls))
     if (toolName === PLAN && logId !== null) plans.add(logId);
-  const { runs } = yield* (yield* SessionViewAccess).latest;
+  const view = yield* (yield* SessionViewAccess).latest;
   // A goal that ended still holds the conversation while work it started
   // (a round's background agent) runs on.
-  const stillRunning = (id: RunId): boolean => {
-    const run = runs.get(id);
+  const running = runViewOf(view, runId)?.childIds.find((id) => {
+    const child = runViewOf(view, id);
+    const card = child?.launch?.card;
     return (
-      run !== undefined &&
-      (run.outcome === null || run.childIds.some(stillRunning))
+      child !== undefined &&
+      card != null &&
+      plans.has(card) &&
+      hasOpenWork(child)
     );
-  };
-  const running = runs.get(runId)?.childIds.find((id) => {
-    const card = runs.get(id)?.launch?.card;
-    return card != null && plans.has(card) && stillRunning(id);
   });
   if (running !== undefined)
     return executed(

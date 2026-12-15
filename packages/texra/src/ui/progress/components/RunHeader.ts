@@ -10,7 +10,8 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
 
-import { runBypasses } from '@texra-ai/worldline/schemas';
+import { sameRunListing } from '@texra/shared/session/surface';
+import { runViewOf, runBypasses, topRuns } from '@texra-ai/worldline/schemas';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { CopyButtonController } from '@ui/litControllers/CopyButtonController';
@@ -34,6 +35,7 @@ import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js';
 import '@awesome.me/webawesome/dist/components/badge/badge.js';
 import '@awesome.me/webawesome/dist/components/textarea/textarea.js';
 
+import { windowAction } from '../windowAction';
 import { RUN_MENU_ACTIONS, type RunMenuTarget } from '../constants';
 import { renderRunGrantChips, runGrantStyles } from './runGrantChips';
 import { renameRunField } from './runRename';
@@ -183,12 +185,20 @@ export class RunHeader extends TexraElement {
     runGrantStyles,
   ];
 
-  @property({ attribute: false }) run!: RunView;
-  /** For the per-run policy snapshot behind the grant chips. */
-  @property({ attribute: false }) view!: SessionView;
-  /** The shell's window items (pop out or back), after the run's
-   *  actions in its menu. */
-  @property({ attribute: false }) menuItems: readonly ActionMenuItem[] = [];
+  // The listing changes the selected run's status, title and actions.
+  // A text fragment changes none of them.
+  @property({
+    attribute: false,
+    hasChanged: (next: RunView, previous?: RunView) => next.id !== previous?.id,
+  })
+  run!: RunView;
+  @property({
+    attribute: false,
+    hasChanged: (next: SessionView, previous?: SessionView) =>
+      !previous || !sameRunListing(next, previous),
+  })
+  view!: SessionView;
+  @property() placement: 'sidebar' | 'editor' | 'embedded' = 'embedded';
 
   /** The title is a field while the user renames the run. */
   @state() private renaming = false;
@@ -229,7 +239,7 @@ export class RunHeader extends TexraElement {
   private renderForkedFrom(run: RunView): TemplateResult | typeof nothing {
     const source = run.forkedFrom;
     if (source === null) return nothing;
-    const from = this.view.runs.get(source.id);
+    const from = runViewOf(this.view, source.id);
     const label = TASK_ACTIONS.forkedFromRun(from);
     return html`<button
       type="button"
@@ -318,9 +328,11 @@ export class RunHeader extends TexraElement {
       run.actions.includes(action.action),
     );
     const { copied } = this.copyDiagnostics;
-    const forks = [...this.view.runs.values()].filter(
-      (candidate) => candidate.forkedFrom?.id === run.id,
-    );
+    // Every fork starts a root, even a fork of a child. The menu
+    // lists them in creation order, independent of the run index.
+    const forks = topRuns(this.view)
+      .filter((candidate) => candidate.forkedFrom?.id === run.id)
+      .reverse();
     const items: ActionMenuItem[] = [
       ...(run.actions.includes('rename')
         ? [
@@ -354,7 +366,9 @@ export class RunHeader extends TexraElement {
         label: action.label,
         activate: () => action.activate(run, this.menuTarget),
       })),
-      ...this.menuItems,
+      ...(this.placement === 'embedded'
+        ? []
+        : [windowAction(this.placement, this)]),
       ...(run.actions.includes('delete')
         ? [
             {

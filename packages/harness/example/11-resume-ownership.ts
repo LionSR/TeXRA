@@ -25,7 +25,11 @@
 import { Effect, Exit, Fiber, Layer, Option, Stream } from 'effect';
 import { Sessions, type LocalSession } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
-import type { RunId } from '@texra-ai/worldline/schemas';
+import {
+  runViewOf,
+  type RunId,
+  type RunView,
+} from '@texra-ai/worldline/schemas';
 
 import { EXAMPLE_CLIENT, makeExampleWorkspace } from './_support.ts';
 
@@ -62,16 +66,12 @@ const check = (holds: boolean, what: string, seen: unknown): void => {
   if (!holds) throw new Error(`${what}: ${JSON.stringify(seen)}`);
 };
 
-type ViewedRun = NonNullable<
-  ReturnType<ReturnType<LocalSession['view']['current']>['runs']['get']>
->;
-
 /** The run as the first view that shows it `ready` does: a session's view
  *  fills in as it reads its store. */
 const shown = (
   session: LocalSession,
   runId: RunId,
-  ready: (run: ViewedRun) => boolean = () => true,
+  ready: (run: RunView) => boolean = () => true,
 ) =>
   Stream.runHead(
     Stream.filter(
@@ -80,12 +80,12 @@ const shown = (
         session.view.changes,
       ),
       (view) => {
-        const run = view.runs.get(runId);
+        const run = runViewOf(view, runId);
         return run !== undefined && ready(run);
       },
     ),
   ).pipe(
-    Effect.map((view) => Option.getOrThrow(view).runs.get(runId)),
+    Effect.map((view) => runViewOf(Option.getOrThrow(view), runId)),
     Effect.timeout('10 seconds'),
   );
 
@@ -156,7 +156,7 @@ await inSession((session) =>
     const reader = yield* Effect.forkChild(first.result);
     yield* Effect.yieldNow;
     yield* Fiber.interrupt(reader);
-    const after = session.view.current().runs.get(runId);
+    const after = runViewOf(session.view.current(), runId);
     check(
       session.held(runId) !== undefined && after?.outcome == null,
       'a reader that left ended the run',

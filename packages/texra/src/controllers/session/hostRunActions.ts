@@ -17,6 +17,7 @@ import { logFailure } from '@texra-ai/worldline/plugins';
 import { Effect } from 'effect';
 
 import {
+  runViewOf,
   runActionRefusal,
   type RunAction,
   type RunId,
@@ -99,7 +100,7 @@ export function createHostRunActions(
     action: RunAction,
   ): Effect.Effect<void, Rejected> =>
     Effect.suspend(() => {
-      const run = session.view.current().runs.get(runId);
+      const run = runViewOf(session.view.current(), runId);
       return run === undefined || run.actions.includes(action)
         ? Effect.void
         : Effect.fail(new Rejected({ reason: runActionRefusal(run, action) }));

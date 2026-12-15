@@ -13,6 +13,7 @@
  * process, and the next query rebuilds the store from the start.
  */
 import {
+  HashMap,
   Array as Arr,
   Context,
   Effect,
@@ -389,7 +390,7 @@ export class HistoryQueryStore implements Context.Service.Shape<
     // One session cursor covers every run, including calls of a running
     // session whose listing did not change. Removed runs leave no calls.
     return log.calls(store.cursor, target).pipe(
-      Stream.filter((row) => runs.has(row.aggregateId)),
+      Stream.filter((row) => HashMap.has(runs, row.aggregateId)),
       Stream.map((row) => callWrites(store.calls, row)),
       Stream.flattenIterable,
       Stream.concat(

@@ -12,7 +12,7 @@
 import * as nodePath from 'node:path';
 
 // Third-party imports
-import { Duration, Effect, FileSystem, Schema, Stream } from 'effect';
+import { HashMap, Duration, Effect, FileSystem, Schema, Stream } from 'effect';
 
 // Local imports
 import { getRunRecords } from '@agent/storage/runOwnership';
@@ -45,6 +45,7 @@ import {
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { EXECUTIONS_CURRENT_RUN, type ExecutionsPath } from '@shared/toolUse';
 import {
+  runViewOf,
   childRuns,
   type RunView,
   type SessionView,
@@ -409,7 +410,7 @@ const runNotFound = (runId: RunId) =>
  */
 const readRun = Effect.fn('ExecutionsTool.readRun')(function* (runId: RunId) {
   const view = yield* (yield* SessionViewAccess).latest;
-  const run = view.runs.get(runId);
+  const run = runViewOf(view, runId);
   if (run) return { view, run };
   if ((yield* RunRegistry).get(runId) !== undefined) {
     return yield* new ToolError(
@@ -428,7 +429,7 @@ const waitOver = (
   runId: RunId,
 ): boolean => {
   if (runs.get(runId) === undefined) return true;
-  const run = view.runs.get(runId);
+  const run = runViewOf(view, runId);
   return run !== undefined && run.outcome !== null;
 };
 
@@ -458,7 +459,7 @@ const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
     // An id no run answers to, in the log or launched here, would read as
     // over and end the wait at once.
     const unknown = ids.find(
-      (id) => !initial.runs.has(id) && runs.get(id) === undefined,
+      (id) => !HashMap.has(initial.runs, id) && runs.get(id) === undefined,
     );
     if (unknown !== undefined) return yield* runNotFound(unknown);
   }
@@ -469,11 +470,11 @@ const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
   if (pendingIds.length === 0) return;
 
   const phase = (view: SessionView, id: RunId) => {
-    const run = view.runs.get(id);
+    const run = runViewOf(view, id);
     return run?.outcome ?? run?.position;
   };
   const followUps = (view: SessionView) =>
-    view.runs.get(caller)?.queuedFollowUps ?? [];
+    runViewOf(view, caller)?.queuedFollowUps ?? [];
   const started = pendingIds.map((id) => phase(initial, id));
   const held = new Set(followUps(initial).map(({ followUpId }) => followUpId));
   // The stream starts with the current view, so a wait that is already

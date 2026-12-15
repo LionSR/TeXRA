@@ -94,9 +94,10 @@ interface RunListSection<R> {
 export function runListSections<R extends RunStatusFacts>(
   runs: readonly R[],
 ): readonly RunListSection<R>[] {
+  const bySection = Map.groupBy(runs, runSection);
   return RUN_SECTION_ORDER.flatMap((section) => {
-    const members = runs.filter((run) => runSection(run) === section);
-    return members.length === 0
+    const members = bySection.get(section);
+    return members === undefined
       ? []
       : [{ section, label: RUN_SECTIONS[section].word, runs: members }];
   });

@@ -13,7 +13,11 @@ import { Effect } from 'effect';
 // Local imports
 import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
 import { ToolError, type RunId } from '@shared/schemas';
-import type { RunView, SessionView } from '@shared/session/sessionView';
+import {
+  runViewOf,
+  type RunView,
+  type SessionView,
+} from '@shared/session/sessionView';
 import { escapeAttr, escapeText } from '@shared/utils/xmlEscape';
 import { executed } from '@tools/core/result';
 import { previewLabel } from '@utils/text/stringUtils';
@@ -34,7 +38,7 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
   if (target === caller) {
     return yield* new ToolError('A run cannot send a message to itself.');
   }
-  const sender = view.runs.get(caller)?.label ?? caller;
+  const sender = runViewOf(view, caller)?.label ?? caller;
   const text = [
     `<run-message from="${escapeAttr(caller)}" agent="${escapeAttr(sender)}">`,
     escapeText(message),

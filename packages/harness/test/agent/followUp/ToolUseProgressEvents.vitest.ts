@@ -1,4 +1,5 @@
 // Third-party imports
+import { runViewOf } from '@shared/session/sessionView';
 import { layer } from '@effect/vitest';
 import { Effect, Context, Schema, Stream } from 'effect';
 import { assert, describe, expect } from 'vitest';
@@ -490,7 +491,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const streaming = view.changes.pipe(
             Stream.takeUntil(
               (current) =>
-                texts(current.runs.get(runId)?.transcript.rows).filter(
+                texts(runViewOf(current, runId)?.transcript.rows).filter(
                   ({ open }) => open,
                 ).length === 2,
             ),
@@ -525,7 +526,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             { text: 'The answer.', open: false },
           ]);
           const cold = yield* view.read([runId]);
-          expect(texts(cold.runs.get(runId)?.transcript.rows)).toStrictEqual(
+          expect(texts(runViewOf(cold, runId)?.transcript.rows)).toStrictEqual(
             live,
           );
         }),
