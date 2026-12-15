@@ -1,16 +1,10 @@
-// Session header plus finalized transcript entries. The header is the first
-// static row for the active scrollback owner; finalized entries append after it
-// in ordinary terminal scrollback through Ink `<Static>`. On a width change,
-// the width-qualified Static identity remounts these same items so patched Ink
-// can replace its accumulated static output with the new geometry. What the
-// retained tail contains, what it costs and when it moves to a new origin
-// lives in `staticTranscriptRing.ts`; the chat holds it in one
-// `SubscriptionRef`.
+// Ink appends finalized items to terminal scrollback. A different key
+// replaces the previous output in the commit that prints the new items.
 
 import path from 'node:path';
 
-import { useLayoutEffect, useMemo, useRef } from 'react';
-import { Result, SubscriptionRef } from 'effect';
+import { useMemo, useState } from 'react';
+import { Result } from 'effect';
 import { Box, Static, Text } from 'ink';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 
@@ -23,13 +17,11 @@ import {
 import { runLabelOf } from '../state/sessionView';
 import type { ConversationRows } from '../state/transcript';
 import { useSignal } from '../state/useSignal';
-import { useMountScope } from '../state/useMountScope';
-import { useSubscriptionRef } from '../state/useSubscriptionRef';
 import { EntryErrorBoundary } from './EntryErrorBoundary';
 import {
   advanceScrollback,
   type ChatProcessFacts,
-  type ChatScrollback,
+  EMPTY_SCROLLBACK,
   type StaticTranscriptItem,
 } from './staticTranscriptRing';
 import { TranscriptEntry } from './TranscriptEntry';
@@ -188,16 +180,14 @@ function StaticTranscriptItemContent({
 
 export function StaticConversationTranscript({
   maxRows,
-  ownerKey,
-  scrollback,
+  processFacts,
   scrollbackRunId,
   transcript,
   view,
   width,
 }: {
   readonly maxRows?: number;
-  readonly ownerKey: string;
-  readonly scrollback: ChatScrollback;
+  readonly processFacts: ChatProcessFacts;
   readonly scrollbackRunId: RunId | undefined;
   readonly transcript: ConversationRows;
   readonly view: SessionView;
@@ -205,31 +195,17 @@ export function StaticConversationTranscript({
 }): React.JSX.Element {
   const normalizedWidth = transcriptColumns(width);
   const sessionMeta = useSignal(sessionMetaSignal);
-  // Advance before committing the render, so a tick never commits stale rows
-  // first; the advanced record is stored once the render commits.
-  const mount = useMountScope();
-  const current = useSubscriptionRef(mount, scrollback.ref);
+  const [current, setCurrent] = useState(EMPTY_SCROLLBACK);
   const next = advanceScrollback(current, {
     maxRows,
-    ownerKey,
-    processFacts: scrollback.processFacts,
+    processFacts,
     source: transcript,
     identityLine: headerIdentityLine(view, scrollbackRunId, sessionMeta),
     width: normalizedWidth,
   });
-  // The origin the terminal shows. A new one is repainted in the same commit
-  // that remounts `<Static>`, while the remounted items are still in Ink's
-  // tree.
-  const paintedOrigin = useRef(next.origin);
-  useLayoutEffect(() => {
-    if (next !== current) {
-      mount.sync(SubscriptionRef.set(scrollback.ref, next));
-    }
-    if (paintedOrigin.current !== next.origin) {
-      paintedOrigin.current = next.origin;
-      scrollback.repaint();
-    }
-  }, [current, mount, next, scrollback]);
+  // Ink must see only the new rows. Adjust state before React commits the
+  // children, so an effect can never print an intermediate frame.
+  if (next !== current) setCurrent(next);
   const staticItems = useMemo(() => [...next.items], [next.items]);
   return (
     <Static
