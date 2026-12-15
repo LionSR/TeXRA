@@ -105,17 +105,12 @@ One commit each on `claude/friendly-cerf-fbuny0`.
    the launcher. An early stop can finish a run even when the opening fails
    or has yet to start. A stop for an id that never arrives still lasts until
    the session closes.
-2. **Edges read by comparing two view levels.** A host that wants "this
-   happened" (a root resumed by the session, a turn finished, a child
-   joined) keeps the level before and compares. That is the same shape as a
-   reader's cursor and is sound while one function owns each rule
-   (`attentionOf`). Two are still a host's own:
-   `observeResumedRoots` (`packages/cli/src/chat/chatSessionController.ts`)
-   and the headless child list
-   (`packages/cli/src/runtime/headless/sessionProgressSubscription.ts`),
-   whose `run.children` record is defined over a fact no row states. From
-   reading only: with no live root, `observeResumedRoots` appears to adopt a
-   program run that `/resume all` started as the chat's root. Not checked.
+2. **A background task could replace the terminal conversation.** A program
+   resumed beside an empty chat became its root. The terminal now uses the
+   result of the user's own launch, resume or message, and no longer compares
+   every pair of session views to infer which run it should follow. The
+   headless child list still compares views because a local child can leave
+   without writing a row.
 3. **CLI approvals keep `decided` per surface**
    (`packages/cli/src/chat/tui/state/approvalQueue.ts`,
    `packages/cli/src/chat/tui/forms/TasksForm.tsx`). A decision leaves on a

@@ -10,10 +10,9 @@ import {
   Exit,
   Fiber,
   FiberSet,
-  Option,
   Scope,
+  Result,
   Semaphore,
-  Stream,
   SubscriptionRef,
 } from 'effect';
 
@@ -25,10 +24,8 @@ import {
 } from '@texra-ai/worldline/host';
 import {
   runViewOf,
-  heldRuns,
   type RuntimeCommand,
   type RunView,
-  type SessionView,
   type AgentConfig,
   type AgentConfigPayload,
   generateRunId,
@@ -229,8 +226,6 @@ export function createChatSessionController(
     modelConnection,
   } = init;
   const requests: SessionRequests = runSession;
-  // The view the chat's runs appear in: the service's, or this session's.
-  const viewChanges: Stream.Stream<SessionView> = runSession.view.changes;
   /** Issue one request to the session's runtime and read its Effect result
    *  as the response: the rejection text, or undefined on success. */
   const request = (req: RuntimeCommand): Effect.Effect<string | undefined> =>
@@ -557,74 +552,6 @@ export function createChatSessionController(
       ),
     );
 
-  /** Adopt a resumed run's configuration. A failure is the
-   *  chat's own line (the TUI's log sink is silent): the run goes on, but the
-   *  chat's model and settings may not be the run's. */
-  const adoptRunRecord = (runId: RunId) =>
-    Effect.gen(function* () {
-      const config = (yield* init.runSession.records(runId).readSetup)?.config;
-      if (!config)
-        return yield* new Rejected({
-          reason: 'it has no stored configuration',
-        });
-      adoptRunConfig(config, 'history');
-    }).pipe(
-      Effect.catch((error) =>
-        Effect.sync(() =>
-          appendLocalErrorTranscript(
-            `Resumed run ${runId}: its configuration could not be adopted: ${toErrorMessage(error)}`,
-          ),
-        ),
-      ),
-    );
-
-  /**
-   * A top-level run the session resumed (a follow-up wake, the stopped
-   * conversation's continuation among them) is this chat's root the way its
-   * own launch is: the chat focuses it and adopts its configuration. The
-   * resume itself is the session's; the chat only reacts.
-   */
-  const adoptRoot = (runId: RunId): void => {
-    if (!session.takeUpRoot(runId)) return;
-    focusRun(runId);
-    untilShutdown.fork(adoptRunRecord(runId));
-  };
-  // A run counts from the level where it is live here and was not on the
-  // level before, so neither a child detached while running (live already)
-  // nor a stale terminal row is taken up. While no launch is on its way, the
-  // chat takes one up when its root is not live here, or when it is the
-  // root itself continuing after an end (not the first activation of the
-  // chat's own launch).
-  const observeResumedRoots = ([previous, view]: readonly [
-    Option.Option<SessionView>,
-    SessionView,
-  ]): Effect.Effect<void> =>
-    Effect.sync(() => {
-      const before = Option.getOrUndefined(previous);
-      for (const run of heldRuns(view)) {
-        if (run.parentId !== null) continue;
-        const was = runViewOf(before, run.id);
-        if (was?.holder === 'here' || session.launched !== undefined) continue;
-        const root = rootRunId.get();
-        if (
-          run.id === root
-            ? was !== undefined && was.outcome !== null
-            : runViewOf(view, root)?.holder !== 'here'
-        )
-          adoptRoot(run.id);
-      }
-    });
-  // A chat of the service adopts only the runs it launches or resumes: the
-  // service's view also holds other terminals' conversations.
-  if (!session.runsElsewhere) {
-    chat.fork(
-      Stream.runForEach(
-        Stream.zipWithPrevious(viewChanges),
-        observeResumedRoots,
-      ),
-    );
-  }
-
   // -----------------------------------------------------------------------
   // stop
   // -----------------------------------------------------------------------
@@ -737,15 +664,27 @@ export function createChatSessionController(
             ),
           );
         if (outcome.kind !== 'sent') return outcome;
-        // The session continues the conversation for this message. A chat
-        // of the service sees no resumes of its own, so it takes the root
-        // up here; this session's chat takes it up as the view shows it.
+        // Only this chat's message can continue its root. The session
+        // also resumes other tasks beside it, including programs.
         if (
-          session.runsElsewhere &&
           continuing &&
-          (!wasHeld || outcome.value.status === 'queued')
-        )
-          adoptRoot(target);
+          (!wasHeld || outcome.value.status === 'queued') &&
+          session.continueRoot(target)
+        ) {
+          focusRun(target);
+          const setup = yield* Effect.result(
+            runSession.records(target).readSetup,
+          );
+          // A new conversation can start while the configuration is read.
+          if (rootRunId.get() === target && !session.launched) {
+            if (Result.isSuccess(setup) && setup.success?.config)
+              adoptRunConfig(setup.success.config, 'history');
+            else
+              appendLocalErrorTranscript(
+                `Resumed run ${target}: its configuration could not be adopted: ${Result.isFailure(setup) ? toErrorMessage(setup.failure) : 'it has no stored configuration'}`,
+              );
+          }
+        }
         return SENT;
       }),
     );
