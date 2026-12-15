@@ -10,23 +10,16 @@ import {
 import { app, BrowserWindow, session } from 'electron';
 
 import { Sessions } from '@texra-ai/worldline';
-import { GlobalValues } from '@texra-ai/worldline/plugins';
 import { withProcessServices } from '@texra-ai/worldline/host';
-import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { telemetryNoticeIfDue } from '@texra/telemetry/telemetryNotice';
 import { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
 import { reachBundledService } from '@texra/controllers/server/client';
-import {
-  DesktopProjectRecords,
-  openDesktopProjectRecords,
-} from './desktopProjectRecords.js';
 import {
   electronAttentionPort,
   followDesktopAttention,
 } from './desktopAttention.js';
 import {
   openDesktopProjectRegistry,
-  readRememberedDesktopProjects,
   type DesktopProjectRegistry,
 } from './desktopProjects.js';
 import { openDesktopWindow } from './desktopWindow.js';
@@ -229,44 +222,15 @@ export const startDesktop = (mainDir: string): void => {
             Effect.forkScoped,
           );
           const platformInit = yield* initialize;
-          const projectRecords = openDesktopProjectRecords(yield* GlobalValues);
-          // Reopen every folder left open last time and show the one shown
-          // last. A folder that is gone or no longer opens is reported once the
-          // window exists; the others open regardless. Read before the
-          // registry opens, so the recent list it starts from is pruned too.
-          const remembered = yield* readRememberedDesktopProjects().pipe(
-            Effect.provideService(DesktopProjectRecords, projectRecords),
-          );
-          const service = yield* Fiber.join(reaching);
-          const registry = yield* openDesktopProjectRegistry({
-            service,
-            dataRoot,
-            processRoots: platformInit.processRoots,
-            processScope,
-            globalConfigStore: platformInit.globalConfigStore,
-          }).pipe(Effect.provideService(DesktopProjectRecords, projectRecords));
+          const { registry, unopenedProjects } =
+            yield* openDesktopProjectRegistry({
+              service: Fiber.join(reaching),
+              dataRoot,
+              processRoots: platformInit.processRoots,
+              processScope,
+              globalConfigStore: platformInit.globalConfigStore,
+            });
           projects = registry;
-          const unopenedProjects = [
-            ...remembered.missing.map(
-              (root) => `${root} — folder not found (removed from list)`,
-            ),
-            ...remembered.unreadable.map(
-              ({ root, reason }) => `${root} — could not read: ${reason}`,
-            ),
-          ];
-          yield* Effect.forEach(
-            remembered.roots,
-            (root) =>
-              registry.open(root).pipe(
-                Effect.catch((error) =>
-                  Effect.sync(() => {
-                    unopenedProjects.push(`${root}: ${toErrorMessage(error)}`);
-                  }),
-                ),
-              ),
-            { discard: true },
-          );
-          yield* registry.activate(registry.list().at(-1)?.roots.workspace);
 
           yield* Deferred.succeed(opened, registry);
           yield* Fiber.join(opening);

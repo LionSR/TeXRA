@@ -130,14 +130,11 @@ One commit each on `claude/friendly-cerf-fbuny0`.
    forked fiber and a service chat has a round trip, so a second key press
    needs it; `.agents/docs/refuted-candidates.json` records the same. Left.
 
-4. **The desktop's project bindings match by storage root**
-   (`packages/desktop/src/main/desktopProjectBindings.ts`). `sync` has one
-   writer and awaits each release, so it stays. From reading only, not
-   reproduced: it matches a binding by `key` and reads the list as it is
-   when it runs, so a close and reopen of one folder that both land during
-   one `sync` would keep the binding to the disposed session. The renderer
-   names a project by the same key, so the fix is handling each registry
-   state in order end to end.
+4. **Resolved. Desktop projects closing and reopening under the same key.**
+   When another project took time to open, the renderer could miss the
+   close and keep sending messages to the old session. The registry now
+   delivers each change to the window and releases its bindings before
+   another project can reuse the key.
 5. **Replacing an attached session port waits and rechecks**
    (`packages/texra/src/controllers/session/SessionBridge.ts`): a map by
    placement with manual delete, a `released` latch and a retry loop, because

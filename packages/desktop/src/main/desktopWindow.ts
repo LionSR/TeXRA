@@ -84,7 +84,11 @@ import {
 } from './desktopWindows.js';
 import { isFatalDesktopShutdownRequested } from './fatalStartupError.js';
 import { installDesktopHostBridge } from './hostBridge.js';
-import type { ProcessRuntime, ProcessServices } from '@texra-ai/worldline/host';
+import {
+  withProcessServices,
+  type ProcessRuntime,
+  type ProcessServices,
+} from '@texra-ai/worldline/host';
 import type { DesktopProjectRegistry } from './desktopProjects.js';
 
 interface DesktopWindowOptions {
@@ -222,7 +226,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
   const projects = yield* options.projects;
   // Closed while the projects opened: nothing is left to wire.
   if (window.isDestroyed()) return { window, reveal: () => {} };
-  window.setTitle(getDesktopWindowTitle(projects.active()));
+  window.setTitle(getDesktopWindowTitle(projects.state.active));
   // Lightweight update check: at most once/day, notifies at most once per
   // release via a native dialog linking to the GitHub release page. Not a full
   // updater: no download, no install, no feed files. Disable with
@@ -258,9 +262,9 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     settings: () => surface.settings(),
     runSetup: Effect.gen(function* () {
       yield* navigation.openCoordinator;
-      // Bind the new session before asking its launcher to select the chat.
-      yield* followProjects;
-      const coordinator = projects.list().find((p) => p.display.coordinator);
+      const coordinator = projects.state.open.find(
+        (p) => p.display.coordinator,
+      );
       const binding = coordinator && bindings.get(coordinator.key);
       if (!binding)
         return yield* new Rejected({
@@ -272,7 +276,6 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
   const surface: ProjectSurface = yield* openProjectSurface({
     host,
     runtime,
-    projects,
     bindings,
     promptController,
   });
@@ -290,11 +293,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
   const recentFolders = (roots: readonly string[]) =>
     roots.filter((root) => root !== projects.coordinatorRoot);
   const postProjects = () => {
-    const {
-      projects: open,
-      activeKey,
-      recent,
-    } = SubscriptionRef.getUnsafe(projects.state);
+    const { open, active, recent } = projects.state;
     const keys: string[] = [];
     for (const { key, display } of open) {
       if (display.coordinator) keys.unshift(key);
@@ -303,54 +302,31 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     host.post({
       command: DESKTOP_PROJECT_COMMANDS.PROJECTS,
       open: keys,
-      activeKey,
+      activeKey: active.key,
       recent: recentFolders(recent),
     });
   };
-  // The application menu lists the recent projects: built for the list as it
-  // is now, and again each time it changes.
-  yield* Effect.forkScoped(
-    SubscriptionRef.changes(projects.state).pipe(
-      Stream.map((state) => state.recent),
-      Stream.changes,
-      Stream.runForEach((recent) =>
-        Effect.sync(() =>
-          Menu.setApplicationMenu(
-            Menu.buildFromTemplate(
-              buildDesktopMenuTemplate(shellCommands.run, {
-                roots: recentFolders(recent),
-                open: (root) => spawn(host.reported(navigation.open(root))),
-                clear: () => spawn(host.reported(projects.clearRecent())),
-              }),
-            ),
-          ),
-        ),
+  const setMenu = (recent: readonly string[]) =>
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate(
+        buildDesktopMenuTemplate(shellCommands.run, {
+          roots: recentFolders(recent),
+          open: (root) => spawn(host.reported(navigation.open(root))),
+          clear: () => spawn(host.reported(projects.clearRecent())),
+        }),
       ),
-    ),
-  );
+    );
 
-  // The registry's changes and a navigation's reset both rebind the window's
-  // projects and surface, and never overlap.
-  const reconcileLane = yield* Semaphore.make(1);
-  /** Follow the registry: bind a project that opened, release one that
-   *  closed, and move the window's project-bound surfaces (settings, title)
-   *  to the project it now shows. */
-  const followProjects = reconcileLane.withPermits(1)(
-    Effect.gen(function* () {
-      yield* bindings.sync;
-      yield* surface.attach();
-      if (pageAskedForProjects) postProjects();
-    }),
-  );
   /** A document reload destroys its request correlations (an open prompt
    *  answers undefined) and recording ownership: new ports, same sessions. */
-  const resetForNewDocument = reconcileLane.withPermits(1)(
+  const resetForNewDocument = projects.withSelection(
     Effect.gen(function* () {
       pageAskedForProjects = false;
       yield* promptController.reset;
       yield* bindings.releaseAll;
-      yield* bindings.sync;
-      yield* surface.reattach();
+      yield* bindings.bind(projects.fallback);
+      for (const project of projects.state.open) yield* bindings.bind(project);
+      yield* surface.attach(projects.state.active);
     }),
   );
 
@@ -403,10 +379,14 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
       // The project list the renderer asks for once it boots, and its select
       // and close requests.
       [DESKTOP_PROJECT_COMMANDS.REQUEST_PROJECTS]: () =>
-        Effect.sync(() => {
-          pageAskedForProjects = true;
-          postProjects();
-        }),
+        routing(
+          projects.withSelection(
+            Effect.sync(() => {
+              pageAskedForProjects = true;
+              postProjects();
+            }),
+          ),
+        ),
       [DESKTOP_PROJECT_COMMANDS.OPEN_COORDINATOR]: () =>
         navigation.openCoordinator,
       [DESKTOP_PROJECT_COMMANDS.SELECT_PROJECT]: parsedRoute(
@@ -422,9 +402,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
       [DESKTOP_PROJECT_COMMANDS.OPEN_RECENT]: parsedRoute(
         DesktopOpenRecentProjectMessageSchema,
         (message) =>
-          SubscriptionRef.getUnsafe(projects.state).recent.includes(
-            message.root,
-          )
+          projects.state.recent.includes(message.root)
             ? navigation.open(message.root)
             : dropped(
                 `${message.command}: ${message.root} is not a recent project`,
@@ -450,7 +428,8 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
       ),
     },
     createDesktopLogIpc(host.post, {
-      readLog: () => readDesktopLogSnapshot(projects.active().roots.workspace),
+      readLog: () =>
+        readDesktopLogSnapshot(projects.state.active.roots.workspace),
       following: logFollowing,
       showSaveDialog: (dialogOptions) =>
         dialog.showSaveDialog(window, dialogOptions),
@@ -464,17 +443,24 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
       commandRoutes.set(command, route);
     }
   }
-  yield* reconcileLane.withPermits(1)(
-    Effect.andThen(bindings.sync, surface.attach()),
-  );
-  // Subscribed last: the first change it sees may bind a project, which
-  // needs every window surface above. Its first element is the state just
-  // attached, so it changes nothing.
-  yield* Effect.forkScoped(
-    Stream.runForEach(SubscriptionRef.changes(projects.state), () =>
-      host.reported(followProjects),
-    ),
-  );
+  yield* projects.observe({
+    bind: (project) => withProcessServices(runtime, bindings.bind(project)),
+    release: bindings.release,
+    show: (current, previous) =>
+      withProcessServices(
+        runtime,
+        Effect.gen(function* () {
+          if (window.isDestroyed()) return;
+          if (current.recent !== previous?.recent) setMenu(current.recent);
+          if (current.active !== previous?.active) {
+            if (previous && window.isFocused())
+              bindings.get(current.active.key)?.focus();
+            yield* surface.attach(current.active);
+          }
+          if (pageAskedForProjects) postProjects();
+        }),
+      ),
+  });
 
   const held = heldUntilWired;
   heldUntilWired = undefined;

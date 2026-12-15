@@ -1,5 +1,5 @@
 /** The desktop profile's ordered project selection, independent of project sessions. */
-import { Context, Effect, Result, Schema } from 'effect';
+import { Effect, Result, Schema } from 'effect';
 
 import type { CurrentValues, ValueFamily } from '@texra-ai/worldline/plugins';
 
@@ -15,7 +15,12 @@ const ProjectListsSchema = Schema.Struct({
 });
 type ProjectLists = typeof ProjectListsSchema.Type;
 
-const EMPTY: ProjectLists = { remembered: [], recent: [] };
+const sameLists = Schema.toEquivalence(ProjectListsSchema);
+
+const showLast = (roots: readonly string[], active: string | undefined) =>
+  active === undefined || roots.at(-1) === active
+    ? roots
+    : [...roots.filter((entry) => entry !== active), active];
 
 /**
  * The desktop's remembered and recently closed projects, one value so one
@@ -43,28 +48,30 @@ const DESKTOP_PROJECTS: ValueFamily<ProjectLists> = Object.freeze({
  * e2e seed can bundle it without the harness runtime.
  */
 export const openDesktopProjectRecords = (values: CurrentValues) => {
-  const lists = Effect.map(
-    values.get(DESKTOP_PROJECTS, PROFILE),
-    (stored) => stored ?? EMPTY,
-  );
-  const read = Effect.map(lists, ({ remembered }) => remembered);
-  const readRecent = Effect.map(lists, ({ recent }) => recent);
-  // Both lists are one value, so a close that changes both is one write.
-  // Each write answers the lists it stored.
   const update = (change: (lists: ProjectLists) => ProjectLists) =>
     values.modify(DESKTOP_PROJECTS, [PROFILE], ({ profile }) => {
-      const next = change(profile ?? EMPTY);
-      const stored = {
-        remembered: [...next.remembered],
-        recent: [...next.recent],
-      };
-      return Result.succeed([stored, { profile: stored }] as const);
+      const next = change(profile ?? { remembered: [], recent: [] });
+      return Result.succeed([next, { profile: next }] as const);
     });
   const withoutRecent = (recent: readonly string[], root: string) =>
     recent.filter((entry) => entry !== root);
   return {
-    read,
-    readRecent,
+    read: Effect.map(
+      values.get(DESKTOP_PROJECTS, PROFILE),
+      (stored) => stored ?? { remembered: [], recent: [] },
+    ),
+    // A restore only writes if checking the folders changed the selection.
+    // A different process may have selected other folders during those checks.
+    restore: (
+      before: ProjectLists,
+      kept: ProjectLists,
+      active: string | undefined,
+    ) => {
+      const next = { ...kept, remembered: showLast(kept.remembered, active) };
+      return sameLists(before, next)
+        ? Effect.succeed(next)
+        : update((current) => (sameLists(current, before) ? next : current));
+    },
     remember: (root: string) =>
       update(({ remembered, recent }) => ({
         remembered: remembered.includes(root)
@@ -74,38 +81,29 @@ export const openDesktopProjectRecords = (values: CurrentValues) => {
       })),
     activate: (root: string) =>
       update(({ remembered, recent }) => ({
-        remembered: [...remembered.filter((entry) => entry !== root), root],
+        remembered: showLast(remembered, root),
         recent,
       })),
-    forget: (root: string, activeRoot?: string) =>
+    // A closed active project hands its place to the last shown project
+    // still open. Choose it from the profile read under the write lock.
+    forget: (root: string, alternatives: readonly string[]) =>
       update(({ remembered, recent }) => {
-        const remaining = remembered.filter((entry) => entry !== root);
+        const open = new Set(alternatives);
+        const active = alternatives.length
+          ? (remembered.findLast((candidate) => open.has(candidate)) ??
+            alternatives.at(-1))
+          : undefined;
         return {
-          remembered:
-            activeRoot === undefined
-              ? remaining
-              : [
-                  ...remaining.filter((entry) => entry !== activeRoot),
-                  activeRoot,
-                ],
+          remembered: showLast(
+            remembered.filter((entry) => entry !== root),
+            active,
+          ),
           recent: [root, ...withoutRecent(recent, root)].slice(
             0,
             RECENT_PROJECT_LIMIT,
           ),
         };
       }),
-    replace: (roots: readonly string[]) =>
-      update(({ recent }) => ({ remembered: roots, recent })),
-    replaceRecent: (roots: readonly string[]) =>
-      update(({ remembered }) => ({ remembered, recent: roots })),
+    clearRecent: update(({ remembered }) => ({ remembered, recent: [] })),
   };
 };
-
-type DesktopProjectRecordsShape = ReturnType<typeof openDesktopProjectRecords>;
-
-/** The remembered and recent project lists, served to the registry and the
- *  launch read by the startup program that opened them. */
-export class DesktopProjectRecords extends Context.Service<
-  DesktopProjectRecords,
-  DesktopProjectRecordsShape
->()('@texra/desktop/DesktopProjectRecords') {}

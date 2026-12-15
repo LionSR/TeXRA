@@ -24,11 +24,11 @@ export function createProjectNavigation(options: {
 }) {
   const { host, spawn, projects, bindings } = options;
   const projectByKey = (key: string) =>
-    projects.list().find((project) => project.key === key);
+    projects.state.open.find((project) => project.key === key);
   /** Open a folder as a project and show it. */
   const open = Effect.fn('desktop.openProjectAt')(function* (path: string) {
     const project = yield* projects.open(path);
-    if (project !== projects.active())
+    if (project !== projects.state.active)
       yield* projects.activate(project.roots.workspace);
   });
 
@@ -45,15 +45,13 @@ export function createProjectNavigation(options: {
     select: (key: string) =>
       Effect.suspend(() => {
         const project = projectByKey(key);
-        if (!project || project === projects.active()) return Effect.void;
+        if (!project || project === projects.state.active) return Effect.void;
         return projects.activate(project.roots.workspace);
       }),
     /** Show a run of a project, whichever project the window is showing. */
     reveal(key: string, runId: RunId) {
       const project =
-        key === projects.fallback().key
-          ? projects.fallback()
-          : projectByKey(key);
+        key === projects.fallback.key ? projects.fallback : projectByKey(key);
       if (!project) return;
       spawn(
         host.reported(
@@ -84,7 +82,7 @@ export function createProjectNavigation(options: {
     openFolder: Effect.fn('desktop.openWorkspaceFolder')(function* () {
       const selectedPath = yield* host.pickFolder(
         desktopCommandEntry(DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER).title,
-        projects.active().roots.workspace ?? app.getPath('home'),
+        projects.state.active.roots.workspace ?? app.getPath('home'),
       );
       if (!selectedPath) return;
       yield* open(selectedPath);

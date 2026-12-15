@@ -90,7 +90,9 @@ export const createDesktopHostRequests = (
         Effect.mapError((cause) => hostFailure('projects.runSetup', cause)),
       ),
       openFolders: () =>
-        options.projects.list().flatMap(({ roots }) => roots.workspace ?? []),
+        options.projects.state.open.flatMap(
+          ({ roots }) => roots.workspace ?? [],
+        ),
       open: (root) =>
         options.projects.open(root).pipe(
           Effect.asVoid,
@@ -109,7 +111,7 @@ export const createDesktopHostRequests = (
           coordinate: (request) =>
             coordinateProjects(
               project.session,
-              () => options.projects.list().map(({ session }) => session),
+              () => options.projects.state.open.map(({ session }) => session),
               dialogs.confirm,
               request,
             ),

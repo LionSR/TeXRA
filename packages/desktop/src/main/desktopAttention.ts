@@ -5,21 +5,14 @@
 // its run.
 
 import { app, Notification, type BrowserWindow } from 'electron';
-import {
-  Effect,
-  FiberMap,
-  Option,
-  Number as Num,
-  Queue,
-  Stream,
-  SubscriptionRef,
-} from 'effect';
+import { Effect, FiberMap, Option, Queue, Stream } from 'effect';
 
 import {
   runViewOf,
   attentionOf,
   runStatusKey,
 } from '@texra-ai/worldline/schemas';
+import { logFailure } from '@texra-ai/worldline/plugins';
 import { runAttentionLine } from '@ui/copy/runStatus';
 
 import type {
@@ -112,42 +105,38 @@ export const followDesktopAttention = Effect.fnUntraced(function* (
   projects: DesktopProjectRegistry,
   port: DesktopAttentionPort,
 ) {
-  const shown = () => SubscriptionRef.getUnsafe(projects.state).activeKey;
-  // The projects with a view to follow. The registry replaces its list on
-  // open and close.
-  const openProjects = SubscriptionRef.changes(projects.state).pipe(
-    Stream.changesWith((a, b) => a.projects === b.projects),
-    Stream.map((state) => [projects.fallback(), ...state.projects]),
-  );
-  // The badge is the requests the open projects' views hold now.
-  const badge = openProjects.pipe(
-    Stream.switchMap((open) =>
-      Stream.zipLatestAll(
-        ...open.map((project) =>
-          project.session.view.changes.pipe(
-            Stream.map((view) => view.requests.length),
-            Stream.changes,
-          ),
-        ),
-      ),
-    ),
-    Stream.map((counts) => Num.sumAll(counts)),
-    Stream.changes,
-    Stream.runForEach((count) => Effect.sync(() => port.setBadgeCount(count))),
-  );
+  // Each follower contributes its own request count for its lifetime.
+  // Read the initial total once all the reopened projects have joined.
+  let pending = 0;
+  let badge: number | undefined;
+  const updateBadge = () => {
+    if (badge !== pending) port.setBadgeCount(pending);
+    badge = pending;
+  };
   /** One notification per view that brings news the user cannot see,
    *  replacing the project's last: its lines are every run that view asks
    *  about, its click the first. */
-  const announce = (project: DesktopProject) =>
-    project.session.view.changes.pipe(
+  const announce = Effect.fnUntraced(function* (project: DesktopProject) {
+    let count = project.session.view.current().requests.length;
+    pending += count;
+    yield* project.session.view.changes.pipe(
       Stream.zipWithPrevious,
       Stream.runForEach(([previous, view]) =>
         Effect.sync(() => {
-          const seen = shown() === project.key && port.windowFocused();
-          const { arrived, finished } = attentionOf(
-            view,
-            seen ? undefined : Option.getOrUndefined(previous),
-          );
+          if (count !== view.requests.length) {
+            pending += view.requests.length - count;
+            count = view.requests.length;
+            updateBadge();
+          }
+          const before = Option.getOrUndefined(previous);
+          if (!before) return;
+          if (
+            before.requests === view.requests &&
+            before.turnChanges === view.turnChanges
+          )
+            return;
+          if (projects.state.active === project && port.windowFocused()) return;
+          const { arrived, finished } = attentionOf(view, before);
           const notices: { readonly runId: RunId; readonly line: string }[] =
             [];
           for (const { runId } of arrived) {
@@ -178,33 +167,42 @@ export const followDesktopAttention = Effect.fnUntraced(function* (
           }
         }),
       ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          pending -= count;
+        }),
+      ),
     );
-  // One announcer per open project, from its opening to its close: a closed
-  // project's session can still publish while it drains, to nobody.
+  });
   const announcers = yield* FiberMap.make<DesktopProject, void, never>();
-  const follow = Stream.runForEach(openProjects, (open) =>
-    Effect.gen(function* () {
-      for (const [project] of Array.from(announcers)) {
-        if (open.includes(project)) continue;
-        yield* FiberMap.remove(announcers, project);
-        port.dismiss(project.key);
-      }
-      for (const project of open)
-        yield* FiberMap.run(announcers, project, announce(project), {
-          onlyIfMissing: true,
-        });
-    }),
+  const dismissShown = Effect.sync(() =>
+    port.dismiss(projects.state.active.key),
   );
-  const dismissShown = Effect.sync(() => port.dismiss(shown()));
+  // An OS badge or notification failure must not stop opening a project.
+  const report = Effect.catchDefect(
+    logFailure(
+      'desktop',
+      'The dock badge or notification could not be updated',
+    ),
+  );
+  yield* projects.observe({
+    bind: (project) =>
+      FiberMap.run(announcers, project, announce(project)).pipe(Effect.asVoid),
+    release: (project) =>
+      FiberMap.remove(announcers, project).pipe(
+        Effect.andThen(Effect.sync(() => port.dismiss(project.key))),
+        report,
+      ),
+    show: (current, previous) =>
+      Effect.sync(() => {
+        updateBadge();
+        if (current.active !== previous?.active && port.windowFocused())
+          port.dismiss(current.active.key);
+      }).pipe(report),
+  });
   yield* Effect.all(
     [
-      badge,
-      follow,
       FiberMap.join(announcers),
-      // Selecting a project, or coming back to the window, is looking at it.
-      Stream.runForEach(SubscriptionRef.changes(projects.state), () =>
-        port.windowFocused() ? dismissShown : Effect.void,
-      ),
       Stream.runForEach(port.focused, () => dismissShown),
     ],
     { concurrency: 'unbounded', discard: true },
