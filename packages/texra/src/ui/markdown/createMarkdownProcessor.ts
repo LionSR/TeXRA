@@ -1,6 +1,6 @@
 // Cached markdown processor: protects LaTeX references from markdown parsing,
-// applies a small pre-pass for OpenAI-style headings, renders through the
-// supplied `MarkdownIt`, and memoises the output keyed by content hash.
+// renders through the supplied `MarkdownIt`, and memoises the output keyed
+// by the source text.
 //
 // Each host (webview HTML, CLI ANSI) builds its own processor so caches stay
 // isolated — the cached values are not interchangeable between renderers.
@@ -144,16 +144,13 @@ export function createMarkdownProcessor(
       ? protectByPatterns(mathProtected, [LATEX_MACRO], 'LATEX-MACRO')
       : { content: mathProtected, restore: (value: string) => value };
     const protectedContent = macroProtection.content;
-    // OpenAI reasoning summaries sometimes omit the line break before a bold
-    // heading mid-sentence (".**Heading**" → no break). Force one.
-    const formatted = protectedContent.replaceAll(/\.(\*\*[A-Z])/g, '.\n$1');
 
     // Each protection carries its own restore — identity when that shield is
     // off — so `protectLatexMath` is not re-read here.
     const restoreProtectedLatex = (value: string): string =>
       restoreReferences(mathProtection.restore(macroProtection.restore(value)));
 
-    const rendered = config.renderer.render(formatted, {
+    const rendered = config.renderer.render(protectedContent, {
       restoreProtectedLatex,
       restoreLatexReferenceSources,
     });

@@ -1,75 +1,43 @@
 /**
- * A root launch's hold on its run, over a real store on the validation
- * model: the launch is the run's one launch here for the run's life.
+ * A root launch whose opening the store refuses, over a real store.
  *
  * Failure modes:
- * - a second launch of a running run starts it twice;
- * - a run is born without the identity of the agent it runs;
  * - a launch whose opening is refused leaves a run.
  */
 import { layer } from '@effect/vitest';
-import { Effect, Fiber, Context } from 'effect';
+import { Effect, Schema } from 'effect';
 import { describe, expect } from 'vitest';
 
-import { generateRunId, type RunId } from '@texra-ai/worldline/schemas';
-import { rootRun, type SessionServices } from '@agent/runtime/rootLaunch';
-import { RunRegistry } from '@agent/runtime/runRegistry';
+import { apiKeySecretName } from '@texra-ai/llm';
+import { AgentConfigSchema, generateRunId } from '@texra-ai/worldline/schemas';
+import { rootRun } from '@agent/runtime/rootLaunch';
 import {
-  ASSISTANT,
   persistentTestSession,
-  REAL_RUN_TIMEOUT,
   sessionStoreFaults,
   storedRows,
-  untilStored,
-  validationConfig,
-  validationHost,
-  waitingAfter,
 } from '@test/support/storeFaults';
 import { FakeHost } from '@test/support/testKernel';
 import { TEXRA_APP, texraHosted } from '@test/support/texraApp';
 
-const CONFIG = validationConfig({
-  ...ASSISTANT,
+const CONFIG = Schema.decodeUnknownSync(AgentConfigSchema)({
+  label: 'assistant',
+  system: 'Help with the task you are given, using your tools.',
+  tools: ['read_file'],
+  model: 'openai/gpt-5.6-sol',
   instruction: 'One answer.',
 });
 
-/** A root launch of `config` as `runId` on the session. */
-const launch = (session: Context.Context<SessionServices>, runId: RunId) =>
-  rootRun({ config: CONFIG, runId, interactive: true }).pipe(
-    Effect.provide(session),
-  );
-
-describe('root launch run ownership', { timeout: REAL_RUN_TIMEOUT }, () => {
+describe('root launch run ownership', () => {
   layer(texraHosted, { excludeTestServices: true })((it) => {
-    it.layer(validationHost('texra-ownership-', TEXRA_APP), {
-      buildPerTest: true,
-    })((it) => {
-      it.effect(
-        'refuses a second launch while the first is still running',
-        () =>
-          Effect.gen(function* () {
-            const { roots } = yield* FakeHost;
-            const session = yield* persistentTestSession();
-            const runId = generateRunId();
-            const first = yield* Effect.forkChild(launch(session, runId));
-            yield* untilStored(
-              roots.storage,
-              waitingAfter(runId, 1, roots.storage),
-            );
-
-            expect(yield* Effect.flip(launch(session, runId))).toMatchObject({
-              message: `Run is already running: ${runId}`,
-            });
-            yield* Context.get(session, RunRegistry).stop(runId, 'user');
-            yield* Fiber.await(first);
-            expect(
-              storedRows(roots.storage).filter(
-                (row) => row.run === runId && row.type === 'run.activate',
-              ),
-            ).toHaveLength(1);
-          }),
-      );
-
+    // The host holds a key for the run's provider, so the launch reaches
+    // its opening; the opening is refused, and no model is called.
+    it.layer(
+      FakeHost.layer({
+        app: TEXRA_APP,
+        secrets: { [apiKeySecretName('openai')]: 'sk-key' },
+      }),
+      { buildPerTest: true },
+    )((it) => {
       it.effect(
         'a launch whose opening is refused fails as itself and leaves no run',
         () =>
@@ -80,7 +48,11 @@ describe('root launch run ownership', { timeout: REAL_RUN_TIMEOUT }, () => {
             const faults = yield* sessionStoreFaults(roots.storage);
             yield* faults.failNext('appendAll', 'run.start');
 
-            const error = yield* Effect.flip(launch(session, runId));
+            const error = yield* Effect.flip(
+              rootRun({ config: CONFIG, runId, interactive: true }).pipe(
+                Effect.provide(session),
+              ),
+            );
             expect(error.message).toContain('injected appendAll fault');
             expect(
               storedRows(roots.storage).filter((row) => row.run === runId),

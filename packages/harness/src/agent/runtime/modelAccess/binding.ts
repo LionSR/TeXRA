@@ -1,6 +1,6 @@
 /**
  * A request's route, decided over one settings read and made into a
- * `BoundModel`: the canned validation model, or
+ * `BoundModel`:
  * a wire model `@texra-ai/llm` binds
  * with the route's one credential and the vendor knobs the settings hold.
  * Also the facts the run reads beside the `Model`: the config it runs and
@@ -8,7 +8,7 @@
  * delivered.
  */
 
-import { Effect, Option, type Scope } from 'effect';
+import { Effect, type Scope } from 'effect';
 import {
   type ModelConfig,
   type ReasoningRequest,
@@ -29,11 +29,7 @@ import type { Secrets } from '@platform/secrets';
 import { routeCredential } from './credentials';
 import { PlanQuotas } from './planQuotas';
 import type { CallFailure } from './failureInfo';
-import {
-  decideRoute,
-  ValidationModel,
-  type RouteDecision,
-} from './routeDecision';
+import { decideRoute, type RouteDecision } from './routeDecision';
 import type { BindRequest, BoundModel } from './ModelAccess';
 import type { HttpClient } from 'effect/http';
 
@@ -117,34 +113,6 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
     settings,
     decision,
   };
-  if (decision.backend === 'validation') {
-    const canned = yield* Effect.serviceOption(ValidationModel);
-    if (Option.isNone(canned)) {
-      return yield* new RouteUnavailable({
-        message: `Model ${request.modelId} runs on the validation model, which this build does not carry.`,
-      });
-    }
-    yield* reasoningOf(plan);
-    return {
-      ...commonOf(plan),
-      ...canned.value.bind(requested),
-      // The canned model reads text only.
-      config: {
-        ...requested,
-        capabilities: {
-          ...requested.capabilities,
-          supportsVision: false,
-          supportsNativePdf: false,
-          supportsNativeAudio: false,
-        },
-      },
-      billing: 'api-key',
-      maxOutputTokens: requested.maxOutputTokens,
-      serviceTier: null,
-      forcedToolChoice: true,
-      route: { kind: 'validation' },
-    };
-  }
   const { route } = decision;
   if (route.kind === 'no-api-key') {
     return yield* new RouteUnavailable({

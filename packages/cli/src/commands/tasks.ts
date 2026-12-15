@@ -25,7 +25,7 @@ import { EMPTY_TASK_LIST } from '@ui/copy/nestedRuns';
 import { requestErrorText } from '@ui/copy/requestErrors';
 import { runStatusLabel } from '@ui/copy/runStatus';
 
-import { cliEntryAgent } from '../runtime/cliEntryAgent';
+import { entryAgent } from '@texra/agent/entryAgent';
 import { ambiguousTaskId, taskIdsNamed } from '../runtime/history';
 import { CliUsageError, launchApproval } from '../runtime/platform/cliContext';
 import { CliExitCode } from '../runtime/platform/exitCodes';
@@ -195,7 +195,7 @@ const startCommand = cliCommand('start', {
       services.roots,
     );
     const payload: AgentConfigPayload = {
-      ...(yield* cliEntryAgent),
+      ...entryAgent(),
       model,
       inputFiles: [],
       contextFiles: [],
