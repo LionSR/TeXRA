@@ -7,11 +7,7 @@
 // Reads/writes go through the host-aware `Settings` accessor so the same
 // catalog drives the extension settings view and this panel without drift.
 
-import {
-  Secrets,
-  Settings,
-  type AppSignals,
-} from '@texra-ai/worldline/plugins';
+import { Settings } from '@texra-ai/worldline/plugins';
 import { joinFacts } from '@texra-ai/worldline/schemas';
 import { Effect, Result, Schema, SchemaAST } from 'effect';
 import { useInput } from 'ink';
@@ -182,8 +178,8 @@ function buildEnumItems(entry: TexraSettingRow): Array<SelectItem<string>> {
 interface SettingsBrowserProps {
   readonly readValue: (entry: TexraSettingRow) => unknown;
   /** Write a setting, or reset it to its default with `null` (delete the
-   *  key). This form owns the one run, so a rejected write rolls its
-   *  optimistic value back on the same runner the surface holds. */
+   *  key), and read the stored values again before ending: this form shows
+   *  the value it wrote until the run ends, then `readValue`'s. */
   readonly apply: (
     entry: TexraSettingRow,
     value: StateSettingValue,
@@ -218,30 +214,39 @@ type ConfigFormMode =
 function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
   const { chat } = useChatProcess();
   const [mode, setMode] = useState<ConfigFormMode>({ kind: 'categories' });
-  // Optimistic overrides: a write is async, so without these a rapid second
-  // toggle would recompute from a stale `readValue`. The override is set
-  // synchronously (so the next keypress sees it), reconciles with the store
-  // once the write lands, and rolls back if the write is rejected.
-  const [overrides, setOverrides] = useState<Record<string, unknown>>({});
+  // What each setting shows while a write of it is on its way: a write is
+  // async, so without this a rapid second toggle would recompute from a
+  // `readValue` the first has not reached yet. Set synchronously (so the
+  // next keypress sees it) and dropped when its own write ends, whichever
+  // way, so the row reads the store again; a newer write's value stays.
+  const [overrides, setOverrides] = useState<
+    Record<string, { readonly value: unknown }>
+  >({});
 
-  const effective = (entry: TexraSettingRow): unknown =>
-    Object.hasOwn(overrides, entry.key)
-      ? overrides[entry.key]
-      : props.readValue(entry);
+  const effective = (entry: TexraSettingRow): unknown => {
+    const shown = overrides[entry.key];
+    return shown === undefined ? props.readValue(entry) : shown.value;
+  };
 
-  // Optimistically show `optimisticValue`, run `action`, and roll the override
-  // back to the prior value if it fails; the failure reaches the surface's
-  // error hook.
+  // Show `optimisticValue`, run `action`, and read the store again once it
+  // ends; a failure reaches the surface's error hook.
   const runWrite = (
     entry: TexraSettingRow,
     optimisticValue: unknown,
     action: () => Effect.Effect<void, Error, ProcessServices>,
   ): void => {
-    const previous = effective(entry);
-    setOverrides((current) => ({ ...current, [entry.key]: optimisticValue }));
+    const shown = { value: optimisticValue };
+    setOverrides((current) => ({ ...current, [entry.key]: shown }));
+    const ended = () =>
+      setOverrides((current) => {
+        if (current[entry.key] !== shown) return current;
+        const { [entry.key]: _ended, ...rest } = current;
+        return rest;
+      });
     runFormWrite(chat, action, {
+      onSuccess: ended,
       onError: (cause) => {
-        setOverrides((current) => ({ ...current, [entry.key]: previous }));
+        ended();
         props.onError?.(cause);
       },
     });
@@ -445,12 +450,14 @@ export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
   const applyUpdate = Effect.fn('applyUpdate')(function* (
     entry: TexraSettingRow,
     value: StateSettingValue,
-  ): Effect.fn.Return<void, SettingsRequestFailed, AppSignals | Secrets> {
+  ): Effect.fn.Return<void, SettingsRequestFailed, ProcessServices> {
     const result = yield* applyStateSettingUpdate(entry, value, roots);
-    // The browser rolls its optimistic value back on a failure and reports
-    // it, so a refused write must fail rather than read as applied.
+    // The browser reports a failure, so a refused write must fail rather
+    // than read as applied.
     if (result.kind === 'failed') return yield* result.error;
-    settings.reload();
+    // Read before the write's run ends: the browser shows the stored values
+    // again from that moment.
+    yield* settings.refresh();
   });
 
   const transient = renderAsyncListFormTransient({

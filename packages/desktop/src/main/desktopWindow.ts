@@ -84,10 +84,7 @@ import {
 import { isFatalDesktopShutdownRequested } from './fatalStartupError.js';
 import { installDesktopHostBridge } from './hostBridge.js';
 import type { ProcessRuntime, ProcessServices } from '@texra-ai/worldline/host';
-import type {
-  DesktopProjectRegistry,
-  DesktopProjectsState,
-} from './desktopProjects.js';
+import type { DesktopProjectRegistry } from './desktopProjects.js';
 
 interface DesktopWindowOptions {
   /** The open projects, once they are: the launch's window loads its page
@@ -289,20 +286,27 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
       recent,
     });
   };
-  let menuRecent: readonly string[] | undefined;
-  const installMenu = (recent: readonly string[]) => {
-    if (recent === menuRecent) return;
-    menuRecent = recent;
-    Menu.setApplicationMenu(
-      Menu.buildFromTemplate(
-        buildDesktopMenuTemplate(shellCommands.run, {
-          roots: recent,
-          open: (root) => spawn(host.reported(navigation.open(root))),
-          clear: () => spawn(host.reported(projects.clearRecent())),
-        }),
+  // The application menu lists the recent projects: built for the list as it
+  // is now, and again each time it changes.
+  yield* Effect.forkScoped(
+    SubscriptionRef.changes(projects.state).pipe(
+      Stream.map((state) => state.recent),
+      Stream.changes,
+      Stream.runForEach((recent) =>
+        Effect.sync(() =>
+          Menu.setApplicationMenu(
+            Menu.buildFromTemplate(
+              buildDesktopMenuTemplate(shellCommands.run, {
+                roots: recent,
+                open: (root) => spawn(host.reported(navigation.open(root))),
+                clear: () => spawn(host.reported(projects.clearRecent())),
+              }),
+            ),
+          ),
+        ),
       ),
-    );
-  };
+    ),
+  );
 
   // The registry's changes and a navigation's reset both rebind the window's
   // projects and surface, and never overlap.
@@ -310,15 +314,13 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
   /** Follow the registry: bind a project that opened, release one that
    *  closed, and move the window's project-bound surfaces (settings, title)
    *  to the project it now shows. */
-  const followProjects = (state: DesktopProjectsState) =>
-    reconcileLane.withPermits(1)(
-      Effect.gen(function* () {
-        yield* bindings.sync;
-        installMenu(state.recent);
-        yield* surface.attach();
-        if (pageAskedForProjects) postProjects();
-      }),
-    );
+  const followProjects = reconcileLane.withPermits(1)(
+    Effect.gen(function* () {
+      yield* bindings.sync;
+      yield* surface.attach();
+      if (pageAskedForProjects) postProjects();
+    }),
+  );
   /** A document reload destroys its request correlations (an open prompt
    *  answers undefined) and recording ownership: new ports, same sessions. */
   const resetForNewDocument = reconcileLane.withPermits(1)(
@@ -446,11 +448,10 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
   // needs every window surface above. Its first element is the state just
   // attached, so it changes nothing.
   yield* Effect.forkScoped(
-    Stream.runForEach(SubscriptionRef.changes(projects.state), (state) =>
-      host.reported(followProjects(state)),
+    Stream.runForEach(SubscriptionRef.changes(projects.state), () =>
+      host.reported(followProjects),
     ),
   );
-  installMenu(SubscriptionRef.getUnsafe(projects.state).recent);
 
   const held = heldUntilWired;
   heldUntilWired = undefined;

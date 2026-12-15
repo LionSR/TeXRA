@@ -12,7 +12,7 @@
  * session view's local snapshot. One value per session, served as its
  * `Approvals`.
  */
-import { Array as Arr, Deferred, Effect, Exit, SubscriptionRef } from 'effect';
+import { Array as Arr, Deferred, Effect, Exit } from 'effect';
 import { SessionRoots } from '@platform/rootedFs';
 import {
   ancestry,
@@ -28,7 +28,6 @@ import {
 import type { ApprovalPolicy } from '@shared/approvalPolicy';
 import {
   grantAnswering,
-  type LocalSnapshot,
   type RequestDecision,
   type RunId,
   type ToolEditContent,
@@ -116,10 +115,10 @@ const waitingKey = (runId: RunId, requestId: string): string =>
   `${runId}\0${requestId}`;
 
 /** The session's approvals over its view, its record door and its
- *  config, publishing the requests waiting here to `local`, the session
- *  view's local snapshot. */
+ *  config. `listed` is told the requests waiting here, whole, each time one
+ *  starts or stops waiting: what the session's view lists. */
 export const sessionApprovals = (
-  local: SubscriptionRef.SubscriptionRef<LocalSnapshot>,
+  listed: (requests: readonly PendingRequest[]) => void,
 ): Effect.Effect<
   SessionApprovals,
   never,
@@ -140,16 +139,17 @@ export const sessionApprovals = (
     // In the order they were asked; each one leaves as its asker stops
     // waiting.
     const waiting = new Map<string, Waiting>();
-    const publish = SubscriptionRef.update(local, (snapshot) => ({
-      ...snapshot,
-      requests: [...waiting.values()].map(({ request }) => request),
-    }));
+    const list = () =>
+      listed([...waiting.values()].map(({ request }) => request));
+    // An answered request stops waiting in the same step, before its asker
+    // wakes: nothing lists or answers it twice.
     const answer: SessionApprovals['answer'] = (runId, requestId, decision) => {
-      const held = waiting.get(waitingKey(runId, requestId));
-      return (
-        held !== undefined &&
-        Deferred.doneUnsafe(held.answer, Exit.succeed(decision))
-      );
+      const key = waitingKey(runId, requestId);
+      const held = waiting.get(key);
+      if (held === undefined) return false;
+      waiting.delete(key);
+      list();
+      return Deferred.doneUnsafe(held.answer, Exit.succeed(decision));
     };
     return {
       bypass,
@@ -216,25 +216,25 @@ export const sessionApprovals = (
               answer: Deferred.makeUnsafe<RequestDecision>(),
             };
             waiting.set(key, held);
+            list();
             return held;
-          }).pipe(
-            Effect.tap((held) => (held === null ? Effect.void : publish)),
-          ),
+          }),
           (held) =>
             held === null
               ? Effect.succeed<RequestDecision>({ action: 'approve' })
               : Deferred.await(held.answer),
           (held) =>
-            Effect.suspend(() => {
-              if (held === null) return Effect.void;
-              if (waiting.get(key) === held) waiting.delete(key);
-              return publish;
+            Effect.sync(() => {
+              // An asker that stops unanswered leaves here.
+              if (held === null || waiting.get(key) !== held) return;
+              waiting.delete(key);
+              list();
             }),
         );
       },
       waiting: (runId, requestId) => {
         const held = waiting.get(waitingKey(runId, requestId));
-        return held === undefined || Deferred.isDoneUnsafe(held.answer)
+        return held === undefined
           ? undefined
           : { request: held.request, preview: held.preview };
       },

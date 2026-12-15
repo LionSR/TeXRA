@@ -48,8 +48,9 @@ export interface SessionLogShape {
     job: (append: Append) => Effect.Effect<A, E>,
   ): Effect.Effect<A, E | LogWriteError>;
   /** Publish one trace event (display rows only: no {@link AgentEvent} is
-   *  part of the run's state) as its row, a stream's as transient text; its
-   *  order is this call, a rejection the run's own ({@link lost}). */
+   *  part of the run's state) as its row, a stream's as the publisher's
+   *  live text; its order is this call, a rejection the run's own
+   *  ({@link lost}). */
   publish(runId: RunId, event: AgentEvent): void;
   /** The first row of `runId` the store refused, taken, as its `run.end`
    *  error. */

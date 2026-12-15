@@ -20,6 +20,7 @@ import {
   formatResultCount,
   type AgentConfig,
   type RunId,
+  type SessionView,
   modelSelectionLabel,
 } from '@texra-ai/worldline/schemas';
 import { vscodeToolEditApprovalHost } from '@frontend/approval/VscodeToolEditApprovalHost';
@@ -79,6 +80,22 @@ function launchNotice(config: AgentConfig): string {
       : `is processing ${path.basename(input)}`;
   return `"${config.label}" ${work} on ${modelSelectionLabel(config.model)}.`;
 }
+
+/** How many requests this window can answer in `view`. */
+const waitingCount = (view: SessionView): number =>
+  attentionOf(view).requests.length;
+
+/** The sidebar's badge for that count; none at zero. */
+const badgeOf = (count: number): vscode.ViewBadge | undefined =>
+  count === 0
+    ? undefined
+    : {
+        value: count,
+        tooltip: sectionCountLabel(
+          'waiting',
+          formatResultCount(count, 'request'),
+        ),
+      };
 
 /** Focus the sidebar view. */
 const showInSidebar: Effect.Effect<void, HostFailed> = executeVscodeCommand(
@@ -302,9 +319,6 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
   /** Where this window's runs run: the service's session, or this one. */
   private readonly runSession: Session;
 
-  /** The sidebar's badge: the requests this window can answer. */
-  private badge: vscode.ViewBadge | undefined;
-
   private readonly runtime: ProcessRuntime;
   private readonly fork: ScopedFork<ProcessServices>;
   private constructor(parts: ViewParts) {
@@ -330,7 +344,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
       enableCommandUris: true,
       localResourceRoots: this.contentProvider.localResourceRoots,
     };
-    webviewView.badge = this.badge;
+    webviewView.badge = badgeOf(waitingCount(this.runSession.view.current()));
     return this.runtime.runPromise(this.attach('sidebar', webviewView, token));
   }
 
@@ -513,36 +527,29 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
    *  screen without taking focus. The card stays the one place to
    *  answer; nothing here decides a request. */
   private followAttention(): Effect.Effect<void> {
-    // Unseeded: the first view is what was already pending when the window
-    // subscribed, which the badge shows and nothing reveals.
-    return Stream.runForEach(
-      Stream.zipWithPrevious(this.runSession.view.changes),
-      ([previous, view]) => {
-        const { requests, arrived } = attentionOf(
-          view,
-          Option.getOrUndefined(previous),
-        );
-        this.setBadge(requests.length);
-        const [first] = arrived;
-        return first ? this.bringForward(first.runId) : Effect.void;
-      },
+    const views = this.runSession.view.changes;
+    return Effect.all(
+      [
+        Stream.runForEach(
+          views.pipe(Stream.map(waitingCount), Stream.changes),
+          (count) =>
+            Effect.sync(() => {
+              const sidebar = this.surfaces.sidebar?.view;
+              if (sidebar) sidebar.badge = badgeOf(count);
+            }),
+        ),
+        // Unseeded: the first view is what was already pending when the
+        // window subscribed, which nothing reveals.
+        Stream.runForEach(Stream.zipWithPrevious(views), ([previous, view]) => {
+          const [first] = attentionOf(
+            view,
+            Option.getOrUndefined(previous),
+          ).arrived;
+          return first ? this.bringForward(first.runId) : Effect.void;
+        }),
+      ],
+      { concurrency: 'unbounded', discard: true },
     );
-  }
-
-  private setBadge(count: number): void {
-    if (count === (this.badge?.value ?? 0)) return;
-    this.badge =
-      count === 0
-        ? undefined
-        : {
-            value: count,
-            tooltip: sectionCountLabel(
-              'waiting',
-              formatResultCount(count, 'request'),
-            ),
-          };
-    const sidebar = this.surfaces.sidebar?.view;
-    if (sidebar) sidebar.badge = this.badge;
   }
 
   /** Bring a waiting request's run on screen without taking focus. A

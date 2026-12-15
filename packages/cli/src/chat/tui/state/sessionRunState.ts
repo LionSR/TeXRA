@@ -13,26 +13,30 @@ import { chatField, rootRunId, sessionViewFailure } from './cliState';
 import { runViewOf, sessionView } from './sessionView';
 
 /**
- * The chat's latest root launch: a fresh run or a resume, from the moment it
- * is asked for until the session holds its run. Once the session holds it,
- * `rootRunId` names the run and the session view says how it stands; a
- * launch that ended without a run keeps the code the chat then exits with.
+ * The chat's latest root launch, a fresh run or a resume, while it says
+ * something the session view does not: it is on its way to the session, or
+ * it ended without a run. Once the session holds its run there is none:
+ * `rootRunId` names the run and the session view says how it stands.
  * Held in a signal, not in `TuiSession` fields, so renders read it
  * reactively instead of calling impure session closures that memoized
  * renders would cache stale.
  */
-export interface RootLaunch {
-  /** Done once the session holds the launch's run, with its id, or the
-   *  launch ended without one, with null: a stop asked meanwhile waits for
-   *  it, then lands on the root the chat holds, and a message typed
-   *  meanwhile goes to that run. */
-  readonly launched: Deferred.Deferred<RunId | null>;
-  /** For a launch that ended without a run: the code the chat exits with
-   *  unless a later root replaces it (a refused resume is a usage error, a
-   *  failed launch an agent error, a resume with nothing to resume a usage
-   *  error, a program run's resume a success). */
-  readonly exitCode: CliExitCode | undefined;
-}
+export type RootLaunch =
+  | {
+      /** On its way. Done once the session holds the launch's run, with
+       *  its id, or the launch ended without one, with null: a stop asked
+       *  meanwhile waits for it, then lands on the root the chat holds, and
+       *  a message typed meanwhile goes to that run. */
+      readonly launched: Deferred.Deferred<RunId | null>;
+    }
+  | {
+      /** Ended without a run, or its root's result could not be read: the
+       *  code the chat exits with unless a later root replaces it (a
+       *  refused resume is a usage error, a failed launch an agent error,
+       *  a resume with nothing to resume a usage error, a program run's
+       *  resume a success). */
+      readonly exitCode: CliExitCode;
+    };
 
 /** How a root launch ended: the session holds its run, or it has none and
  *  the chat exits with `exitCode`. */
@@ -46,11 +50,11 @@ export type ChatExit =
 
 const rootLaunch = chatField('rootLaunch');
 
-/** The launch still on its way to the session, if one is. */
-const launchInFlight = (): RootLaunch | undefined => {
+/** What the launch on its way to the session ends, if one is. */
+const launchInFlight = (): Deferred.Deferred<RunId | null> | undefined => {
   const launch = rootLaunch.get();
-  return launch !== undefined && !Deferred.isDoneUnsafe(launch.launched)
-    ? launch
+  return launch !== undefined && 'launched' in launch
+    ? launch.launched
     : undefined;
 };
 
@@ -108,8 +112,8 @@ export class TuiSession {
    *  end (its result arrives only once the view shows that end). */
   get exitCode(): CliExitCode {
     if (sessionViewFailure.get() !== undefined) return CliExitCode.AgentError;
-    const launched = rootLaunch.get()?.exitCode;
-    if (launched !== undefined) return launched;
+    const launch = rootLaunch.get();
+    if (launch !== undefined && 'exitCode' in launch) return launch.exitCode;
     if (rootRunId.get() === undefined) return CliExitCode.Success;
     const root = rootRun();
     if (root === undefined || isInterrupted(root))
@@ -122,7 +126,7 @@ export class TuiSession {
 
   /** The launch on its way to the session: what a stop waits for. */
   get launched(): Deferred.Deferred<RunId | null> | undefined {
-    return launchInFlight()?.launched;
+    return launchInFlight();
   }
 
   /** No launch is on its way and the session holds no root of the chat:
@@ -141,7 +145,7 @@ export class TuiSession {
   claimLaunch(): Deferred.Deferred<RunId | null> | undefined {
     if (!this.canStartRootRun()) return undefined;
     const launched = Deferred.makeUnsafe<RunId | null>();
-    rootLaunch.set({ launched, exitCode: undefined });
+    rootLaunch.set({ launched });
     return launched;
   }
 
@@ -149,18 +153,12 @@ export class TuiSession {
    *  which becomes the chat's root, or it has none. Only its first end
    *  counts, and only while it is still the chat's latest launch. */
   endLaunch(launched: Deferred.Deferred<RunId | null>, end: LaunchEnd): void {
-    if (Deferred.isDoneUnsafe(launched)) return;
-    if (rootLaunch.get()?.launched === launched) {
+    if (launchInFlight() === launched) {
       if ('runId' in end) rootRunId.set(end.runId);
-      // A new record, so renders that read whether the launch is on its
-      // way see that it is not.
-      rootLaunch.set({
-        launched,
-        exitCode: 'exitCode' in end ? end.exitCode : undefined,
-      });
+      rootLaunch.set('runId' in end ? undefined : end);
     }
     // Last: the fibers waiting on the launch resume inside this call, and
-    // they read the root it names.
+    // they read the root it names. A launch already ended keeps its answer.
     Deferred.doneUnsafe(
       launched,
       Effect.succeed('runId' in end ? end.runId : null),
@@ -173,9 +171,7 @@ export class TuiSession {
    *  launch on its way is that later root, so it is left to end. */
   rootFailed(runId: RunId): void {
     if (rootRunId.get() !== runId || launchInFlight() !== undefined) return;
-    const launched = Deferred.makeUnsafe<RunId | null>();
-    Deferred.doneUnsafe(launched, Effect.succeed(runId));
-    rootLaunch.set({ launched, exitCode: CliExitCode.AgentError });
+    rootLaunch.set({ exitCode: CliExitCode.AgentError });
   }
 
   /** A root the session resumed on its own becomes the chat's, unless a

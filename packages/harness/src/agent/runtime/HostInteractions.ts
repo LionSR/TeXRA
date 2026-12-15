@@ -5,6 +5,7 @@ import {
   Predicate,
   Queue,
   type Scope,
+  Semaphore,
   SubscriptionRef,
 } from 'effect';
 import { LaunchRefused } from '@common/errors/agentErrors';
@@ -185,6 +186,10 @@ interface SessionInteractions extends Notices {
     Option.Option<HostInteractions>
   >;
   readonly notices: Queue.Queue<PresentationProgram>;
+  /** One at a time: a notice shown or queued, and a host attaching with
+   *  its replay. So a notice raised while a host attaches is shown after
+   *  the older ones that host is being handed, not among them. */
+  readonly turn: Semaphore.Semaphore;
   readonly approvalPromptsUnavailable: boolean;
 }
 
@@ -211,11 +216,13 @@ export class Interactions extends Context.Service<
         Effect.andThen(Queue.shutdown(notices)),
       ),
     );
+    const turn = yield* Semaphore.make(1);
     const attachedNow = () =>
       Option.getOrUndefined(SubscriptionRef.getUnsafe(host));
     return {
       host,
       notices,
+      turn,
       get approvalPromptsUnavailable() {
         const attached = attachedNow();
         return attached === undefined
@@ -237,7 +244,7 @@ export class Interactions extends Context.Service<
                   'notices are waiting for an interaction host to attach.',
               ).pipe(withLogChannel(CHANNEL))
             : Effect.void;
-        }),
+        }).pipe(turn.withPermits(1)),
     };
   });
 }
@@ -278,7 +285,7 @@ export const attachInteractions = (
           ),
         { discard: true },
       );
-    }),
+    }).pipe(interactions.turn.withPermits(1)),
     () =>
       SubscriptionRef.update(interactions.host, (current) =>
         Option.isSome(current) && current.value === attached

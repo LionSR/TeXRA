@@ -71,11 +71,7 @@ import {
   TranscriptSubscriptions,
 } from '@shared/session/sessionViewService';
 import { sessionOwnersLayer, stopSessionRuns } from './sessionOwners';
-import {
-  LocalRuntimeSource,
-  sessionInputsLayer,
-  TextChunkSource,
-} from './sessionInputsLayer';
+import { sessionInputsLayer } from './sessionInputsLayer';
 import { SessionWorkspace } from './sessionWorkspace';
 
 const CHANNEL = 'sessionLayer';
@@ -124,13 +120,7 @@ const sessionGraphLayer = (key: SessionKey) => {
   return SessionViewService.layer.pipe(
     Layer.provideMerge(sessionInputsLayer),
     Layer.provideMerge(sessionEventsLayer.pipe(Layer.provideMerge(database))),
-    Layer.provideMerge(
-      Layer.mergeAll(
-        LocalRuntimeSource.layer,
-        TextChunkSource.layer,
-        TranscriptSubscriptions.layer,
-      ),
-    ),
+    Layer.provideMerge(TranscriptSubscriptions.layer),
     Layer.provideMerge(Layer.succeed(SessionWorkspace)(key.open.roots)),
   );
 };
