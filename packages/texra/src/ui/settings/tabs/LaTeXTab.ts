@@ -250,7 +250,7 @@ export class LaTeXTab extends TexraSignalElement {
           installCmd
             ? html`
                 <div class="dependency-install-actions">
-                  ${this.renderInstallActions(installCmd, `Run: ${installCmd}`)}
+                  ${this.renderInstallActions(installCmd, `latex-install-${key}`)}
                 </div>
               `
             : nothing
@@ -302,8 +302,9 @@ export class LaTeXTab extends TexraSignalElement {
     return nothing;
   }
 
-  /** Copy an install command, or run it in a terminal. */
-  private renderInstallActions(command: string, title: string): TemplateResult {
+  /** Copy an install command, or run it in a terminal. The run button's
+   *  hint is the command it runs, as a plugin's install button's is. */
+  private renderInstallActions(command: string, id: string): TemplateResult {
     return html`
       <copy-button
         .text=${command}
@@ -313,7 +314,8 @@ export class LaTeXTab extends TexraSignalElement {
         icon: ACTION_ICON.runInTerminal,
         text: PLUGINS_PAGE.installInTerminal,
         kind: 'secondary',
-        title,
+        id,
+        tooltip: command,
         onClick: () => this.handleRunInTerminal(command),
       })}
     `;
@@ -336,7 +338,7 @@ export class LaTeXTab extends TexraSignalElement {
         <code class="install-command-text" dir="ltr">${installCommand}</code>
         ${this.renderInstallActions(
           installCommand,
-          `Run ${pmName} installer in a terminal`,
+          `latex-install-${pmName.toLowerCase()}`,
         )}
       `,
     });
@@ -391,14 +393,16 @@ export class LaTeXTab extends TexraSignalElement {
                   icon: ACTION_ICON.reset,
                   text: 'Reset',
                   kind: 'secondary',
-                  title: 'Reset this setting to default',
+                  id: `latex-setting-reset-${field}`,
+                  tooltip: 'Reset this setting to default',
                   onClick: () => this.handleApply(field, true),
                 })
               : renderLabeledActionButton({
                   icon: 'check',
                   text: 'Apply',
                   kind: 'secondary',
-                  title: 'Apply this setting',
+                  id: `latex-setting-apply-${field}`,
+                  tooltip: 'Apply this setting',
                   onClick: () => this.handleApply(field),
                 })
           }
@@ -446,7 +450,8 @@ export class LaTeXTab extends TexraSignalElement {
                 icon: 'check-double',
                 text: 'Apply all',
                 kind: 'secondary',
-                title: 'Apply all recommended settings',
+                id: 'latex-settings-apply-all',
+                tooltip: 'Apply all recommended settings',
                 onClick: () => this.handleApply(),
               }),
         })}

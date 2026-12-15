@@ -27,7 +27,7 @@ import {
 import { formatLineRange } from '@ui/copy/format';
 import { highlightLanguageForPath } from '@ui/highlighting/languageForPath';
 import { TOOL_STATUS } from '@ui/copy/runStatus';
-import { renderStatusBadge, statusMark } from '@ui/wa/statusIcons';
+import { renderStatusBadge } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 import type {
@@ -201,7 +201,7 @@ function renderToolSection(
       return buildToolUseSection(
         section.label,
         renderStatusBadge({
-          icon: statusMark(status),
+          tone: status.tone,
           label: status.word,
           appearance: 'badge',
         }),

@@ -20,6 +20,7 @@ import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { makerIcon } from '@ui/copy/makerIcons';
 import {
+  PLAN_USAGE,
   currentUsageWindows,
   formatSubscriptionUsageReset,
   formatSubscriptionUsageUpdated,
@@ -172,7 +173,7 @@ export class PlanUsageMeters extends TexraElement {
               const reset = formatSubscriptionUsageReset(window.resetAt, now);
               return html`<div class="window ${toneClass}">
                 <span>${subscriptionUsageWindowLabel(window)}</span>
-                ${renderMeterBar(window.percentUsed, tone, subscriptionUsageWindowLabel(window))}
+                ${renderMeterBar(window.percentUsed, tone, PLAN_USAGE.windowOf(planUsageName(usage), subscriptionUsageWindowLabel(window)))}
                 <span class="window-used"
                   >${subscriptionQuotaUsed(window)}</span
                 >
@@ -196,7 +197,7 @@ export class PlanUsageMeters extends TexraElement {
         id="plan-usage"
         type="button"
         class="chips focus-ring-inset"
-        aria-label="Subscription usage"
+        aria-label=${PLAN_USAGE.title}
       >
         ${usage.map((plan) => this.renderChip(plan))}
       </button>
@@ -209,11 +210,11 @@ export class PlanUsageMeters extends TexraElement {
       >
         <div class="popover-panel">
           <div class="popover-panel-head">
-            <span class="title">Subscription usage</span>
+            <span class="title">${PLAN_USAGE.title}</span>
             ${renderIconActionButton({
               id: 'plan-usage-refresh',
               icon: ACTION_ICON.refresh,
-              label: 'Check usage again',
+              label: PLAN_USAGE.refresh,
               onClick: () => this.refresh(true),
             })}
           </div>

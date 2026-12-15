@@ -60,7 +60,6 @@ interface DisclosureToggleOptions {
   /** What the toggle shows after its chevron. */
   readonly content: TemplateResult;
   readonly label?: string;
-  readonly title?: string;
 }
 
 /** The toggle row of a settings disclosure (`.settings-disclosure`): a plain
@@ -75,7 +74,6 @@ export function renderDisclosureToggle(
       size="s"
       aria-expanded=${String(options.expanded)}
       aria-label=${options.label ?? nothing}
-      title=${options.title ?? nothing}
       @click=${options.onToggle}
     >
       ${waIcon('chevron-right', { className: 'disclosure-chevron' })}

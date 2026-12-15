@@ -188,7 +188,6 @@ export class ProviderKeyList extends TexraSignalElement {
             expanded: isExpanded,
             onToggle: () => this.toggleExpanded(entry.provider),
             label: `${entry.displayName} settings`,
-            title: isExpanded ? 'Collapse settings' : 'Expand settings',
             content: html`<span class="provider-name"
               ><bdi dir="auto">${entry.displayName}</bdi></span
             >`,
