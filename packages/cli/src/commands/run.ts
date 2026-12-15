@@ -29,10 +29,7 @@ import { formatToolUseAgentRunInstruction } from './_helpers/runInstructions';
 import { toolUseResultText } from '../runtime/headless/terminalStatus';
 import { withExpandedRunInputs } from '../runtime/headless/runInputs';
 import type { Sessions } from '@texra-ai/worldline';
-import {
-  programLaunch,
-  type ProcessServices,
-} from '@texra-ai/worldline/host';
+import { programLaunch, type ProcessServices } from '@texra-ai/worldline/host';
 import type { AgentConfigPayload } from '@texra-ai/worldline/schemas';
 
 /** The `texra run` target that is no program: one answer from the entry
@@ -81,9 +78,7 @@ export const runHeadlessAgent = Effect.fn('runHeadlessAgent')(function* (
   // terminal adds only its own other target.
   const program = yield* programLaunch(init.target, {}, services.roots).pipe(
     Effect.catchTag('LaunchRefused', ({ message }) =>
-      failUsage(
-        `${message} Use \`${CHAT_TARGET}\` for a single-turn answer.`,
-      ),
+      failUsage(`${message} Use \`${CHAT_TARGET}\` for a single-turn answer.`),
     ),
   );
 
