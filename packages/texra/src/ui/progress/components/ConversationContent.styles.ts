@@ -1,14 +1,65 @@
-/** Shared layout for the three active conversation content surfaces. */
+/** One reading column for the transcript, approvals and composer. */
 
 // Third-party imports
 import { css, type CSSResult } from 'lit';
+import { preservedTextDeclarations } from '@ui/styles/controlStyles';
 import { fillColumnDeclarations } from '@ui/styles/commonViewStyles';
 import { readingColumnStyles } from '@ui/styles/surfaceStyles';
 
 export const conversationContentStyles: CSSResult = css`
   :host {
+    /* One reading measure across the request dock, transcript and footer.
+       The log scroller stays full-width; its contents use the same gutter. */
+    --conversation-width: 760px;
+    --conversation-gutter: var(--wa-space-m);
+    container-type: inline-size;
     ${fillColumnDeclarations}
+    flex-basis: 0%;
     background: var(--wa-color-surface-default);
+    color: var(--wa-color-text-normal);
+  }
+
+  @container (max-width: 520px) {
+    :host {
+      --conversation-gutter: var(--wa-space-s);
+    }
+  }
+
+  .process-command {
+    padding-top: var(--wa-space-xs);
+  }
+
+  /* The command as the session's first line: "$ <command>" on the
+     same surface and in the same type as the output under it, with no
+     frame of its own. */
+  .command-strip {
+    display: flex;
+    align-items: baseline;
+    gap: var(--wa-space-xs);
+    padding: 0 0 var(--wa-space-2xs);
+    margin: 0;
+    color: var(--wa-color-terminal-foreground);
+    font-family: var(--wa-font-family-mono);
+    font-size: var(--wa-editor-font-size);
+    max-height: min(32vh, 320px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    ${preservedTextDeclarations}
+  }
+
+  .command-strip > * {
+    min-width: 0;
+  }
+
+  .prompt {
+    color: var(--wa-color-terminal-ansi-green);
+    font-weight: var(--font-weight-semibold);
+    user-select: none;
+    flex: 0 0 auto;
+  }
+
+  .command {
+    flex: 1 1 auto;
   }
 
   .conversation-content {

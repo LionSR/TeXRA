@@ -29,10 +29,12 @@ import {
   canSendFollowUp,
   EMPTY_DRAFT,
   runDraft,
+  shownRun,
   type FollowUpDraft,
   type Surface,
 } from '@texra/shared/session/surface';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
+import { runListingProperty } from '@ui/progress/sessionProperties';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import {
   clipboardImageFiles,
@@ -204,15 +206,17 @@ export class SessionComposer extends TexraElement {
     `,
   ];
 
-  @property({ attribute: false }) view: SessionView | null = null;
+  @property(runListingProperty) view!: SessionView;
   @property({ attribute: false }) surface!: Surface;
-  /** The run a follow-up goes to; null is the expanded launch state. */
-  @property({ attribute: false }) run: RunView | null = null;
   @property({ attribute: false }) host: HostSnapshot | null = null;
 
   @state() private announcement = '';
 
   @query('textarea') private textArea?: HTMLTextAreaElement;
+
+  private get run(): RunView | null {
+    return runViewOf(this.view, shownRun(this.surface)) ?? null;
+  }
 
   private get compact(): boolean {
     return this.run !== null;
@@ -507,7 +511,8 @@ export class SessionComposer extends TexraElement {
 
   override render(): TemplateResult | typeof nothing {
     const run = this.run;
-    const compact = this.compact;
+    const compact = run !== null;
+    const recording = this.recording;
     const queued = run?.queuedFollowUps ?? [];
     const text = this.text;
     const hasText = text.trim() !== '';
@@ -560,15 +565,15 @@ export class SessionComposer extends TexraElement {
               icon: 'wand-magic-sparkles',
               label: 'Polish',
               tooltip: 'Polish with AI',
-              busy: this.surface.polishing.has(this.run?.id ?? 'launch'),
+              busy: this.surface.polishing.has(run?.id ?? 'launch'),
               disabled: !hasText,
               onClick: this.polish,
             })}
             ${renderIconActionButton({
               id: 'composer-record',
-              icon: this.recording ? ACTION_ICON.stop : 'microphone',
-              label: this.recording ? 'Stop recording' : 'Dictate',
-              className: this.recording ? 'recording' : '',
+              icon: recording ? ACTION_ICON.stop : 'microphone',
+              label: recording ? 'Stop recording' : 'Dictate',
+              className: recording ? 'recording' : '',
               onClick: this.toggleRecording,
             })}
             ${

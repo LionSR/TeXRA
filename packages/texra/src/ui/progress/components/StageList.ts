@@ -102,7 +102,7 @@ class StageList extends LitElement {
 
   @property({ attribute: false }) run!: RunView;
   @property({ attribute: false }) view!: SessionView;
-  @property({ attribute: false }) surface!: Surface;
+  @property({ attribute: false }) controls!: Surface['runs'];
   @property({ attribute: false }) tools!: HostSnapshot['tools'];
 
   private get rows() {
@@ -235,7 +235,7 @@ class StageList extends LitElement {
         if (item.kind === 'row') return this.renderLogEntry(item.row);
         const script =
           item.kind === 'stage' || (item.kind === 'work' && item.hasStages);
-        const controls = script ? this.surface.runs : this.disclosures;
+        const controls = script ? this.controls : this.disclosures;
         return guard(
           [item, this.windows, controls, script && this.scriptView],
           () => {
@@ -305,7 +305,7 @@ class StageList extends LitElement {
   /** `RunSurface.disclosures` for this stream: true is expanded, false
    *  collapsed. Toggles go out as surface actions. */
   private get disclosures(): ReadonlyMap<string, boolean> | undefined {
-    return this.surface.runs.get(this.run.id)?.disclosures;
+    return this.controls.get(this.run.id)?.disclosures;
   }
 
   /** Whether a stage is expanded; a stage with no entry is. */
@@ -386,7 +386,7 @@ class StageList extends LitElement {
         .summary=${scriptStageSummary(script)}
         .sections=${sections}
         .view=${this.view}
-        .surface=${this.surface}
+        .controls=${this.controls}
         >${repeat(
           visible,
           (row) => row.id,

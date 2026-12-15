@@ -10,13 +10,9 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
 
-import {
-  sameRunListing,
-  runViewOf,
-  runBypasses,
-  topRuns,
-} from '@texra-ai/worldline/schemas';
+import { runViewOf, runBypasses, topRuns } from '@texra-ai/worldline/schemas';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
+import { runListingProperty } from '@ui/progress/sessionProperties';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { CopyButtonController } from '@ui/litControllers/CopyButtonController';
 import { runNoticeText, runStatus } from '@ui/copy/runStatus';
@@ -196,12 +192,7 @@ export class RunHeader extends TexraElement {
     hasChanged: (next: RunView, previous?: RunView) => next.id !== previous?.id,
   })
   run!: RunView;
-  @property({
-    attribute: false,
-    hasChanged: (next: SessionView, previous?: SessionView) =>
-      !previous || !sameRunListing(next, previous),
-  })
-  view!: SessionView;
+  @property(runListingProperty) view!: SessionView;
   @property() placement: 'sidebar' | 'editor' | 'embedded' = 'embedded';
 
   /** The title is a field while the user renames the run. */

@@ -19,6 +19,10 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import type { Surface } from '@texra/shared/session/surface';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
+import {
+  runListingProperty,
+  taskListProperty,
+} from '@ui/progress/sessionProperties';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { overlaySurfaceStyles } from '@ui/styles/overlaySurfaceStyles';
 import { TexraElement } from '@ui/litBase';
@@ -64,8 +68,8 @@ export class SessionDrawer extends TexraElement {
     `,
   ];
 
-  @property({ attribute: false }) view!: SessionView;
-  @property({ attribute: false }) surface!: Surface;
+  @property(runListingProperty) view!: SessionView;
+  @property(taskListProperty) surface!: Surface;
   @property({ attribute: false }) host!: HostSnapshot;
   /** The desktop renders no drawer. */
   @property() placement: 'sidebar' | 'editor' = 'sidebar';

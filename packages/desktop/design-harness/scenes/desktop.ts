@@ -189,7 +189,6 @@ const iconBtn = (name: Parameters<typeof waIcon>[0], label: string) =>
  *  shell's pieces for the selected run. */
 const conversationPane = (
   active: RailProject,
-  run: RunView | undefined,
   body: TemplateResult | typeof nothing,
 ) =>
   html`<main class="shell-conversation" aria-label="Task conversation">
@@ -204,8 +203,7 @@ const conversationPane = (
         <div class="h-conv-col">${body}</div>
         <div class="h-dock">
           <session-composer
-            compact
-            .run=${run ?? null}
+            .view=${active.view}
             .surface=${active.surface}
           ></session-composer>
         </div>
@@ -220,7 +218,7 @@ const transcriptBody = (project: RailProject, run: RunView) =>
     <stage-list
       .run=${run}
       .view=${project.view}
-      .surface=${project.surface}
+      .controls=${project.surface.runs}
       .tools=${{ icons: {}, terminalOutput: [] }}
     ></stage-list>`;
 
@@ -332,7 +330,7 @@ function sceneDesktopProjects(): TemplateResult {
   return desktopFrame(
     '288px minmax(0,1fr) 440px',
     rail(projects, shellOf('LP', ['LP', 'CT', 'TN'])),
-    conversationPane(lp, run, run ? transcriptBody(lp, run) : nothing),
+    conversationPane(lp, run ? transcriptBody(lp, run) : nothing),
     workbench(lp.display.key, tabs, pdf.id, pdfPane.elementFor(pdf)),
     html`<div style="grid-column:1/-1">
       ${shellStatusBarTemplate({
@@ -352,7 +350,7 @@ function sceneDesktopOneProject(): TemplateResult {
   return desktopFrame(
     '288px minmax(0,1fr)',
     rail(projects, shellOf('LP', ['LP'])),
-    conversationPane(lp, run, run ? transcriptBody(lp, run) : nothing),
+    conversationPane(lp, run ? transcriptBody(lp, run) : nothing),
   );
 }
 
@@ -370,7 +368,6 @@ function sceneDesktopEmptyProject(): TemplateResult {
     rail(projects, shellOf('CO', ['CO', 'CT', 'TN'])),
     conversationPane(
       co,
-      undefined,
       html`<new-task-hero .projectName=${co.display.name}></new-task-hero>`,
     ),
   );
@@ -392,7 +389,7 @@ function sceneDesktopNarrow(): TemplateResult {
     style="grid-template-columns:288px minmax(0,1fr);width:900px"
   >
     ${rail(projects, shellOf('LP', ['LP', 'CT', 'TN']))}
-    ${conversationPane(lp, run, run ? transcriptBody(lp, run) : nothing)}
+    ${conversationPane(lp, run ? transcriptBody(lp, run) : nothing)}
   </div>`;
 }
 
