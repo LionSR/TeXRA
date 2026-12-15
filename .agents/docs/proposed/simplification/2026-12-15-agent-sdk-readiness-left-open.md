@@ -1,10 +1,12 @@
-# Agent SDK readiness: the 2026-12-15 run (fifteenth), four exports/helpers whose last consumer is gone
+# Agent SDK readiness: the 2026-12-15 run (fifteenth), three exports/helpers whose last consumer is gone
 
 Date: 2026-12-15
 Status: proposed (one theme landed with this note — "an export whose consumer
-is gone, made file-local or inlined", four instances across the agent core,
-the model handler and the public surface; the structural SDK surface is again
-a verified negative beyond these; the owner-gated open item is unchanged)
+is gone, made file-local or inlined", three instances across the agent core,
+the model handler and the public surface; a fourth candidate
+(`DatabaseAggregateClosed`) was checked and kept, because the public
+durable-protocol guide documents it; the structural SDK surface is again a
+verified negative beyond these; the owner-gated open item is unchanged)
 
 Origin: the scheduled review of the harness for Agent SDK readiness — the agent
 core (`agent/runtime` with its `loop/`, `run/`, `modelAccess/`, `delegation/`
@@ -31,8 +33,10 @@ single, nameable design problem with more than one instance — **an export (or
 a once-shared helper) whose last consumer is gone** — the repo's "Exports are
 contracts: default to file-local; a new export needs a consumer" rule. The
 last two days' retry/model-call consolidations (the `ModelRetryGate` deletion;
-#15537's export trim) left four such residues, in the three areas this review
-covers. Fixing every instance is this note's theme.
+#15537's export trim) left three such residues, in the three areas this review
+covers. Fixing every instance is this note's theme. A fourth candidate,
+`DatabaseAggregateClosed`, looked the same but is kept (see below): the public
+durable-protocol guide documents it.
 
 ## Landed with this note (one commit each)
 
@@ -54,26 +58,24 @@ covers. Fixing every instance is this note's theme.
    candidate `EFF-ADOPT-jitter-helper-stays` (do not fold the ±20 % formula into
    `Schedule.jittered`) still holds; its entry is rewritten to point at the
    inline formula's new home, as the audit rules require.
-3. **`CellError` is not on the plugin surface.**
-   (`packages/harness/src/tools/pluginSurface.ts`.) Re-exported from `./plugins`,
-   zero consumers in any package and named by no exported signature (its users —
-   `RunCell.append`'s channel, `EndError`, `LoopError`, `InvokeError` — are all
-   harness-internal). Dropped from the re-export; `RunHistoryRefused` beside it
-   stays (a test imports it). Still exported from its own module for internal
-   use.
-4. **`DatabaseAggregateClosed` is not on the schemas surface.**
-   (`packages/harness/src/schemas.ts`.) Re-exported from `./schemas`, zero type
-   importers; the one repo reference is a `.toBe('DatabaseAggregateClosed')`
-   string assertion that imports no type. No public store signature surfaces it
-   (`SessionOpenError` is `DatabaseOpenFailed | DatabaseReadFailed |
-   DatabaseWriteFailed | SessionOptionsConflict`). Dropped from the re-export
-   and from the comment above it; its two siblings stay.
+3. **`CellError` and `RunHistoryRefused` leave the plugin surface.**
+   (`packages/harness/src/tools/pluginSurface.ts`.) Both were re-exported from
+   `./plugins`, each with zero consumers in any package and named by no exported
+   plugin signature (their users — `RunCell.append`'s channel, `EndError`,
+   `LoopError`, `InvokeError`, and the run-history refusal builders — are all
+   harness-internal; the one external `RunHistoryRefused` reference is a test
+   that imports the defining module, not the `./plugins` surface). Dropped from
+   the re-export; both stay exported from their own modules for internal use.
+   (`RunHistoryRefused` was first kept on a wrong justification; a review of this
+   PR noted its test import is of the module, not the surface, so it falls under
+   the same rule as `CellError`.)
 
-**No "Needs your eye" line.** Every change is behavior-preserving: three drop a
-dead `export` keyword or re-export name, one inlines a single-caller pure
-formula with identical math. `npm run typecheck` (declaration emit, the TS4023
-check) passes, and `npm run docgen` regenerated the two api-reports
-(`harness.plugins` −1, `harness.schemas` −1) with only those two names removed.
+**No "Needs your eye" line.** Every change is behavior-preserving: two drop
+dead re-export names, one drops a dead `export` keyword, one inlines a
+single-caller pure formula with identical math. `npm run typecheck`
+(declaration emit, the TS4023 check) passes, and `npm run docgen` regenerated
+the `harness.plugins` api-report (−2, `CellError` and `RunHistoryRefused`) with
+no other surface drift.
 
 ## Declined this run (a sixteenth run should not re-chase these)
 
@@ -91,6 +93,14 @@ Each fresh read raised candidates that do not survive:
 - **The three-way `readCause` re-raise switches** (`ModelInvoker.ts` ×2,
   `loop/toolUseDispatch.ts`): union-narrowing dispatch whose arms differ
   materially per site; `readCause` already owns the classification. Not a dup.
+- **`DatabaseAggregateClosed` on `./schemas`** — looks like a dead re-export
+  (no public store signature names it; the one repo type reference is a
+  `.toBe('DatabaseAggregateClosed')` string assertion). This run first dropped
+  it, but a review showed the public durable-protocol guide
+  (`docs/api/durable-protocol.md`, failure mode **S5**) and the README link to
+  its schema reference, so the export backs a documented public concept. Kept,
+  and the drop reverted — deleting the public doc to justify an export trim
+  would be the wrong direction, and belongs to an owner if ever taken.
 - **~130 other "unimported" entry exports** (`RunServices`, `PlatformServices`,
   `StorageInventory`, `FactKinds`, `DefineToolOptions`, `ToolCatalogShape`,
   `NativeEntryModule`, most schema/transcript types): each is named by another
@@ -135,13 +145,14 @@ beside the run loop is the shape the design doc rules out ("no flow engine").
 
 - Read `main` at `a066842`. Consumer counts for each landed change confirmed by
   repo-wide `rg` (`RecordedRequestSchema`, `jitteredExponentialBackoffMs`,
-  `CellError`, `DatabaseAggregateClosed`); `ModelRetryGate` is absent from the
-  tree.
+  `CellError`, `RunHistoryRefused`); `ModelRetryGate` is absent from the tree.
+  `DatabaseAggregateClosed` was checked, found documented in the public
+  durable-protocol guide, and left exported.
 - `npm run typecheck` (root + all packages, declaration emit) passes — the two
-  un-exported types are reachable from no public signature. `npm run docgen`
-  regenerated the api-reports and `docs/api` with only the two intended
-  removals. `npm run gate` (lint, invariants, docs, typecheck, format, effect
-  diagnostics) and `npm run test:changed` (162 files, 411 tests) pass; results
-  in the PR body.
+  un-exported plugin types are reachable from no public signature.
+  `npm run docgen` regenerated the `harness.plugins` api-report and `docs/api`
+  with only the two intended removals. `npm run gate` (lint, invariants, docs,
+  typecheck, format, effect diagnostics) and `npm run test:changed` pass;
+  results in the PR body.
 - Not run: the full `npm test` crash replays, a live model, the desktop and VS
   Code e2e.
