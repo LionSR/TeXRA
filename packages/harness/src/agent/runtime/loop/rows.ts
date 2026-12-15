@@ -75,8 +75,8 @@ export function appendRow(
 /**
  * The run's `run.config` on `bound`: the configuration the run was launched
  * (or resumed) with, on the model and binding the loop bound, written when
- * the run first binds, at a model switch and at a retry's rebind, in the
- * batch that puts the binding in force.
+ * the run first binds or switches models, in the batch that puts the
+ * binding in force.
  */
 export function configRow(
   runId: RunId,

@@ -43,9 +43,7 @@ export const seedEditedFiles = (
   paths: readonly string[],
 ) =>
   Effect.gen(function* () {
-    const cell = yield* Context.get(session, RunHistory).open(runId, {
-      activation: () => Effect.succeed([]),
-    });
+    const cell = yield* Context.get(session, RunHistory).open(runId);
     const responseId = randomUUID();
     const callId = 'edit';
     yield* cell.append([

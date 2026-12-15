@@ -16,7 +16,7 @@
  */
 import { Effect, Option, Result } from 'effect';
 
-import { agentConfigOf } from '@agent/storage/runOwnership';
+import { readAgentConfig, readRunBinding } from '@agent/storage/runOwnership';
 import {
   type RegistrationError,
   registrationRows,
@@ -84,7 +84,7 @@ const cutOf = Effect.fn('forkRun.cut')(function* (
   const log = yield* SessionLog;
   const runHistory = yield* RunHistory;
   const facts = yield* log.facts(from);
-  const config = agentConfigOf(facts);
+  const config = yield* readAgentConfig(facts);
   if (config === null || runsScript(config)) {
     return yield* refused('Only a conversation can be forked.');
   }
@@ -248,7 +248,7 @@ export const forkSeed = Effect.fn('forkSeed')(function* (
   const copy = yield* forkRows(from, seq, state);
   // A model switch between the start of the turn and the script's call
   // belongs to the child. A switch after the call does not.
-  const bound = yield* (yield* SessionLog).runRows(from, 'binding', boundAt);
+  const bound = yield* readRunBinding(from, boundAt);
   const binding = bound.backend === null ? null : { backend: bound.backend };
   const last = state.messages.at(-1);
   const prefix =

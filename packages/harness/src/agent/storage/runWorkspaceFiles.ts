@@ -8,7 +8,7 @@ import { relativeWithin } from '@utils/core/pathCore';
 import { nodeFileServices } from '@utils/files/fsDurability';
 import { meansAbsent } from '@utils/files/fsEntryExists';
 
-import { getRunRecords } from './runOwnership';
+import { SessionLog } from '@shared/session/runHistory';
 
 /** What a run's workspace files are read from: the directory they resolve
  *  under, the working directory its record names (an agent's config or a
@@ -17,13 +17,14 @@ import { getRunRecords } from './runOwnership';
 export const readRecordedWorkspaceFiles = Effect.fn(
   'storage.readRecordedWorkspaceFiles',
 )(function* (runId: RunId) {
-  const records = getRunRecords(runId);
-  const [record, paths] = yield* Effect.all(
-    [records.readRunRecord(), records.readWorkspaceFiles()],
+  const log = yield* SessionLog;
+  const [facts, paths] = yield* Effect.all(
+    [log.facts(runId), log.workspaceFiles(runId)],
     { concurrency: 2 },
   );
   const root =
-    record?.workingDirectory?.trim() || (yield* SessionRoots).workspace;
+    facts?.launch?.config.workingDirectory?.trim() ||
+    (yield* SessionRoots).workspace;
   return [root, paths] as const;
 });
 

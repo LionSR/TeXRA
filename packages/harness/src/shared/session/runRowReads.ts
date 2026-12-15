@@ -66,15 +66,6 @@ export const RUN_ROW_READS = Object.freeze({
   facts: rowRead(['plugin.fact'], (rows) => ({
     facts: Object.fromEntries(rows.map((row) => [factName(row), row])),
   })),
-  // Updating the configuration need not change the binding. Keep the
-  // latest explicit backend even when a later row only changes the model.
-  binding: rowRead(['run.config'], (rows) => ({
-    modelId:
-      rows.findLast((row) => row.config.model != null)?.config.model ?? null,
-    backend:
-      rows.findLast((row) => row.binding !== undefined)?.binding?.backend ??
-      null,
-  })),
   toolResults: rowRead(['script.call', 'tool.result'], (rows) => {
     const [scriptCalls, results] = Arr.partition(rows, (row) =>
       row.type === 'script.call'
@@ -121,7 +112,7 @@ export const NO_RUN_ROWS: RunRows = Object.freeze({
   end: null,
   stop: null,
   inputClosed: false,
-  config: null,
+  launch: null,
   position: null,
   title: null,
   label: null,
@@ -155,7 +146,7 @@ export function recordAfter(record: RunRows, row: SessionRow): RunRows {
     case 'run.removed':
       return { ...record, inputClosed: true };
     case 'run.config':
-      return { ...record, config: row.config };
+      return { ...record, launch: row };
     case 'run.position':
       return { ...record, position: row };
     case 'plugin.fact':

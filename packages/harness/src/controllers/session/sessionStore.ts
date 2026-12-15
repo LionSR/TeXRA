@@ -129,6 +129,8 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       inbox: database.readInbox,
       delivery: database.readDelivery,
       asking: database.readAsking,
+      config: database.readConfig,
+      result: database.readResult,
       spend: database.readSpend,
       last: database.readLast,
       workspaceFiles: database.readWorkspaceFiles,

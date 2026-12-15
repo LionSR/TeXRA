@@ -40,7 +40,8 @@ import {
 } from '@shared/schemas';
 import type { Registration } from '@agent/storage/runLifecycle';
 import type { RegisterRunOptions } from '@shared/session/runFacts';
-import { type CellError, SessionLog } from '@shared/session/runHistory';
+import type { CellError, SessionLog } from '@shared/session/runHistory';
+import { readRunBinding } from '@agent/storage/runOwnership';
 import type { StateReadFailed } from '@shared/config/settings';
 import type { CallFailure } from '../modelAccess/failureInfo';
 import type { Alongside } from '@shared/session/sessionEvents';
@@ -144,10 +145,9 @@ export interface AgentRunShape extends RunLaunch {
    * ping fiber and uploads), in a scope of its own under the run's. A
    * `ScopedRef.set` binds the next one into a fresh scope and closes the
    * retired binding's at once; a bind that fails or is interrupted leaves
-   * the binding as it was. Its writers are a switch at the loop's model
-   * boundary and a rebind after a failure. The run's model is a row fact,
-   * its newest `run.config`, read from the run state; the binding says only
-   * what was bound for it, and is read for what the bound model can do.
+   * the binding as it was. Only a model switch replaces it. The model comes
+   * from the run state's newest `run.config`. The binding tells the loop
+   * what that model can do.
    */
   readonly model: ScopedRef.ScopedRef<BoundModel>;
   /**
@@ -267,8 +267,7 @@ export const agentRunLayer = (
       const backend =
         opening.kind === 'register'
           ? opening.seed?.binding?.backend
-          : ((yield* (yield* SessionLog).runRows(runId, 'binding')).backend ??
-            undefined);
+          : ((yield* readRunBinding(runId)).backend ?? undefined);
       const modelId = config.model;
       // The ref masks its acquisition; a stop must still cut a bind in
       // progress.

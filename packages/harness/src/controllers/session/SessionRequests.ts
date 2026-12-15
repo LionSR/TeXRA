@@ -10,6 +10,7 @@ import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
 import { humanGrant } from '@agent/runtime/runGrants';
 import { forkRun } from '@agent/runtime/forkRun';
 import { continuationOf } from '@agent/storage/continuation';
+import { readAgentConfig } from '@agent/storage/runOwnership';
 import { attachedMedia } from '@agent/runtime/run/mediaInput';
 import { RunLive, RunRegistry } from '@agent/runtime/runRegistry';
 import type { SessionRequestsShape } from '@agent/runtime/SessionHandle';
@@ -258,10 +259,10 @@ const control = Effect.fn('SessionRequests.control')(function* (
   const switched = Effect.gen(function* () {
     const facts = yield* (yield* SessionLog).facts(runId);
     const continuation = continuationOf(facts);
-    if (continuation.failed)
+    if (!continuation.failed && continuation.config.model === model) return;
+    const config = continuation.failed ? null : yield* readAgentConfig(facts);
+    if (!config)
       return yield* unavailable(`This ${noun} runs no model to switch.`);
-    const { config } = continuation;
-    if (config.model === model) return;
     const cell = yield* (yield* RunHistory).open(runId);
     yield* cell.append([
       { type: 'run.config', aggregateId: runId, config: { ...config, model } },

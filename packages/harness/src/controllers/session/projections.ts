@@ -11,10 +11,9 @@
  *
  * All read decoded events only, never `event.data`.
  */
-import { Effect, Schema } from 'effect';
+import { Effect, Schema, Struct } from 'effect';
 import { withLogChannel } from '@logger/effectLog';
 import {
-  DisplayRowSchema,
   listingKeyOf,
   listingTypeOf,
   PRICED_ROW_TYPES,
@@ -22,36 +21,16 @@ import {
   SessionRowDraftSchema,
   sumUsageStats,
   TokenUsageStatsSchema,
-  type DisplayRow,
   type RunId,
   type SessionRow,
   type TokenUsageStats,
   NonNegativeIntSchema,
 } from '@shared/schemas';
 import { editedPaths } from '@shared/session/runFacts';
-import { EVENT_COLUMNS, EVENT_JOINS, aggregateColumns } from './rowCodec';
+import { EVENT_POSITION, EVENT_JOINS, aggregateColumns } from './rowCodec';
 import { AGGREGATE } from './rowReader';
 import type { RowReader } from './rowReader';
 import type { StoreConnection } from './storeConnection';
-
-/** The `usage` display row a priced row shows, on that row's envelope, or
- *  none. The priced row is the source of the spend. */
-export function usageRows(event: SessionRow): readonly DisplayRow[] {
-  const usage = pricedUsage(event);
-  if (usage === null) return [];
-  const { aggregateId, seq, commit, at } = event;
-  return [
-    decodeUsageRow({
-      type: 'usage',
-      usage,
-      aggregateId,
-      seq,
-      commit,
-      at,
-    }),
-  ];
-}
-const decodeUsageRow = Schema.decodeUnknownSync(DisplayRowSchema);
 
 /** The projections this build maintains; {@link PROJECTORS} has one each. */
 const PROJECTION_NAMES = ['listing', 'usage', 'results'] as const;
@@ -67,17 +46,18 @@ const PROJECTORS = {
     // `process.exit` row is listed no more.
     // v7: index pending messages and report recipients by delivery id.
     // v8: private reports need only the event index, like tool offers.
-    version: 8,
+    // v9: compact display bodies for launches and ends, including child replies.
+    version: 9,
     inputs: SessionRowDraftSchema.members
       .map((schema) => schema.fields.type.literal)
       .filter((type) => listingTypeOf({ type }) !== null),
-    tables: ['listing_entry', 'follow_up'],
+    tables: ['listing_entry', 'follow_up', 'run_display'],
   },
   usage: {
     // v2: the rows carry `TurnUsage`'s count names and no `elapsedTime`.
     // v3: a model label's `run.description` is priced too.
     // v4: no `usage` row is stored: a display read takes it off its priced
-    // row (`usageRows`).
+    // row (`pricedUsage`).
     // v5: index model activity and its charges by commit.
     version: 5,
     inputs: [...PRICED_ROW_TYPES, 'usage'],
@@ -207,6 +187,19 @@ export function projectionUpkeep(
         continue;
       }
       if (listing && type !== 'usage') {
+        if (type === 'run.config' || type === 'run.end') {
+          const body = Struct.omit(event, [
+            'type',
+            'aggregateId',
+            'seq',
+            'commit',
+            'at',
+          ]);
+          yield* exec(
+            'INSERT INTO run_display ("commit", data) VALUES (?, ?)',
+            [commit, JSON.stringify(body)],
+          );
+        }
         const key = listingKeyOf(event);
         if (key !== null)
           yield* exec(
@@ -273,7 +266,8 @@ export function projectionUpkeep(
           through >= top
             ? []
             : yield* exec(
-                `SELECT ${EVENT_COLUMNS} FROM event e NOT INDEXED ${EVENT_JOINS}
+                `SELECT ${EVENT_POSITION}, e.type, e.version, e.data, s.parent_id AS parent
+                   FROM event e NOT INDEXED ${EVENT_JOINS}
                    WHERE e.type IN (SELECT value FROM json_each(?))
                      AND e."commit" > ? AND e."commit" <= ?
                    ORDER BY e."commit" LIMIT 1000`,

@@ -25,11 +25,20 @@
  */
 import { constants, zstdCompressSync } from 'node:zlib';
 import stableStringify from 'safe-stable-stringify';
-import { Predicate, Result, Schema } from 'effect';
+import { Predicate, Result, Schema, Struct } from 'effect';
+import { truncateSummary } from '@utils/text/stringUtils';
 import {
   ROW_KINDS,
+  isAgentRunRecord,
+  programOf,
+  RunRecordFieldsSchema,
+  LISTED_AGENT_FIELDS,
+  type ListedConfigSchema,
+  type RunRecord,
+  RunEndRowSchema,
   SessionRowDraftSchema,
   SessionRowSchema,
+  Sha256Schema,
   unavailableFactReason,
   type RunId,
   type SessionRow,
@@ -62,14 +71,36 @@ const renameRefShaped = (value: object, rename: (key: string) => string) =>
       )
     : value;
 
-/** The column tuple every event read selects over {@link EVENT_FROM}. */
-export const EVENT_COLUMNS = `e."commit" AS "commit", s.kind AS kind,
-  s.logical_id AS logicalId, e.seq AS seq, e.type AS type,
-  e.version AS version, e.at AS at, e.data AS data`;
+/** The event's position and time, shared with each projection it produces. */
+export const EVENT_POSITION = `e."commit" AS "commit", s.kind AS kind,
+  s.logical_id AS logicalId, e.seq AS seq, e.at AS at`;
+/** These two rows have a compact display body at the same commit. The
+ * original body stays in the event for setup, execution and result reads. */
+const EVENT_DATA = `CASE WHEN e.type IN ('run.config','run.end')
+  THEN (SELECT data FROM run_display WHERE "commit" = e."commit")
+  ELSE e.data END`;
+export const EVENT_COLUMNS = `${EVENT_POSITION}, e.type, e.version, ${EVENT_DATA} AS data`;
+
+/** The display reads only a compaction's charge. Like a listing total,
+ * the charge has no row version and needs none of its source's blobs.
+ * An incompatible source row still goes through the version check. */
+const PROJECTED_EDIT = `e.type = 'context.edit' AND e.version = ${ROW_KINDS['context.edit'].version}`;
+export const DISPLAY_COLUMNS = `${EVENT_POSITION},
+  iif(${PROJECTED_EDIT}, 'usage', e.type) AS type,
+  iif(${PROJECTED_EDIT}, NULL, e.version) AS version,
+  iif(${PROJECTED_EDIT}, (SELECT usage FROM model_activity WHERE "commit" = e."commit"), ${EVENT_DATA}) AS data`;
 /** An event `e`'s aggregate key, joined on. */
 export const EVENT_JOINS = `JOIN event_sequence s ON s.id = e.aggregate`;
 /** An event with its aggregate's key. */
 export const EVENT_FROM = `event e ${EVENT_JOINS}`;
+
+/** Read one launch or result at its exact commit. Closing the run or
+ *  replacing it under the same id hides that record. */
+export const READ_BODY = `SELECT e."commit", e.data FROM ${EVENT_FROM}
+  WHERE e."commit" = ? AND e.seq = ? AND e.type = ?
+    AND e.version = CASE e.type WHEN 'run.config' THEN ${ROW_KINDS['run.config'].version}
+      WHEN 'run.end' THEN ${ROW_KINDS['run.end'].version} END
+    AND s.kind = 'run' AND s.logical_id = ? AND s.closed_by IS NULL`;
 
 /** A run's aggregate as its two columns. */
 export const aggregateColumns = (
@@ -89,8 +120,7 @@ function skipReason(row: typeof RowSchema.Type): string | null {
   // Every aggregate this build writes is a run's.
   if (row.kind !== 'run') return `it belongs to a ${row.kind} aggregate`;
   if (!hasKind(row.type)) return 'this build has no such row kind';
-  // The listing's spend, read off `run_usage`, has no version: this
-  // build's projection wrote it.
+  // A charge or total read from this build's projection has no version.
   const { version } = ROW_KINDS[row.type];
   const at = row.version ?? version;
   return at === version
@@ -158,7 +188,7 @@ export function causeOf(error: unknown): string {
 }
 
 /** A selected row's columns, as `EVENT_COLUMNS` names them. */
-export const RowSchema = Schema.Struct({
+const RowSchema = Schema.Struct({
   commit: Schema.Int,
   kind: Schema.String,
   logicalId: Schema.String,
@@ -166,8 +196,9 @@ export const RowSchema = Schema.Struct({
   type: Schema.String,
   version: Schema.NullOr(PositiveIntSchema),
   at: Schema.Int,
-  data: Schema.String,
+  data: Schema.NullOr(Schema.String),
 });
+export const readSqlRow = Schema.decodeUnknownSync(RowSchema);
 /** A batch's blobs the reader fetched, by digest: each one's string,
  *  inflated and verified, or why it does not read. */
 export type Blobs = ReadonlyMap<string, Result.Result<string, string>>;
@@ -181,6 +212,9 @@ export const blobText = (
   blobs.get(digest) ?? Result.fail(`Blob ${digest} is missing`);
 
 const jsonObject = Schema.decodeUnknownSync(Schema.JsonObject);
+const readText = Schema.decodeUnknownSync(Schema.String);
+const readDigest = Schema.decodeUnknownSync(Sha256Schema);
+const readEvent = Schema.decodeUnknownResult(SessionRowSchema);
 
 /** `data`, its references inflated from `blobs` (one that does not read
  *  throws why) and its escaped keys restored. */
@@ -189,10 +223,49 @@ function parseData(data: string, blobs: Blobs): unknown {
   return JSON.parse(data, (_key, value: unknown) => {
     if (!Predicate.isObject(value)) return value;
     if (!('$b' in value)) return renameRefShaped(value, (key) => key.slice(1));
-    const text = blobText(blobs, String(value.$b));
+    const text = blobText(blobs, readDigest(value.$b));
     if (Result.isFailure(text)) throw new Error(text.failure);
     return text.success;
   });
+}
+
+const readConfig = Schema.decodeUnknownSync(RunRecordFieldsSchema);
+/** One launch summary for both a live write and a listing rebuild.
+ * A delegated task's display text can redact its instruction. */
+export function listedConfig(
+  config: RunRecord,
+  child: boolean,
+): typeof ListedConfigSchema.Type {
+  if (!isAgentRunRecord(config)) return config;
+  return {
+    ...Struct.pick(config, LISTED_AGENT_FIELDS),
+    assignment:
+      child && !config.script
+        ? truncateSummary(config.displayInstruction ?? config.instruction, 80)
+        : '',
+    program: programOf(config)?.name ?? null,
+  };
+}
+
+/** A child can end without a transcript. Activity still shows its answer. */
+export function listedEnd<T extends typeof RunEndRowSchema.Type>(
+  { output, ...status }: T,
+  child: boolean,
+) {
+  return child && output.response
+    ? { ...status, preview: truncateSummary(output.response, 180) }
+    : status;
+}
+
+/** The complete validated launch at the listed commit. */
+export function decodeConfig(data: unknown, blobs: Blobs) {
+  return readConfig(jsonObject(parseData(readText(data), blobs)).config);
+}
+
+const readEnd = Schema.decodeUnknownSync(RunEndRowSchema);
+/** Decode and validate the complete terminal result at its own commit. */
+export function decodeEnd(data: unknown, blobs: Blobs) {
+  return readEnd(jsonObject(parseData(readText(data), blobs)));
 }
 
 /** A row this build does not read, and why. */
@@ -208,25 +281,37 @@ export function decodeRow(
   factKinds: FactKinds,
   blobs: Blobs,
 ): Result.Result<SessionRow, SkippedRow> {
-  const row = Schema.decodeUnknownSync(RowSchema)(input);
+  const row = readSqlRow(input);
   const skip = (reason: string, type = row.type) =>
     Result.fail({ type, reason });
   const refused = skipReason(row);
   if (refused !== null) return skip(refused);
-  let data: Record<string, Schema.Json>;
+  if (row.data === null) return skip('its display projection is absent');
+  let data: object;
   try {
-    data = jsonObject(parseData(row.data, blobs));
+    const stored = jsonObject(parseData(row.data, blobs));
+    data = stored;
+    // Only a projection rebuild reads the original launch or end here.
+    if ('parent' in input) {
+      const child = input.parent !== null;
+      if (row.type === 'run.config')
+        data = {
+          ...stored,
+          config: listedConfig(readConfig(stored.config), child),
+        };
+      if (row.type === 'run.end') data = listedEnd(readEnd(stored), child);
+    }
     if (row.type === 'context.blob') {
-      const field = jsonObject(data.payload);
+      const field = jsonObject(stored.payload);
       // The value is stored canonical, so its text hashes to its address.
-      const text = Schema.decodeUnknownSync(Schema.String)(field.value);
+      const text = readText(field.value);
       if (sha256Hex(text) !== field.digest) throw new Error('digest mismatch');
       data = { ...data, payload: { ...field, value: JSON.parse(text) } };
     }
   } catch (error) {
     return skip(causeOf(error));
   }
-  const parsed = Schema.decodeUnknownResult(SessionRowSchema)({
+  const parsed = readEvent({
     ...data,
     aggregateId: row.logicalId,
     seq: row.seq,

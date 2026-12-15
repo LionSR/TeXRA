@@ -7,9 +7,8 @@
  * graph (`boundTestSessionView`); `seedView` writes the signal directly,
  * which is what an applied change would do.
  */
-import { Effect, Layer, Schema, SubscriptionRef } from 'effect';
+import { Effect, Layer, SubscriptionRef } from 'effect';
 import {
-  AgentConfigSchema,
   type PendingRequest,
   type RunId,
   type SessionView,
@@ -76,11 +75,13 @@ export function viewWith(
     log.emit(run.id, 1, { type: 'run.activate' });
     log.emit(run.id, 1, {
       type: 'run.config',
-      config: Schema.decodeUnknownSync(AgentConfigSchema)({
+      config: {
         label: 'agent',
         model: 'test-model',
-        instruction: 'go',
-      }),
+        assignment: '',
+        program: null,
+        inputFiles: [],
+      },
     });
     log.emit(run.id, 1, {
       type: 'run.position',

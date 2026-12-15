@@ -2,7 +2,6 @@ import { HashMap } from 'effect';
 import { describe, expect, it } from 'vitest';
 
 import { MESSAGE_TYPES, type RunId } from '@texra-ai/worldline/schemas';
-import { emptyRunEndOutput } from '@shared/schemas';
 import { createTestRunTrace } from '@test/support/sessionTestUtils';
 import { scriptStages } from '@texra-ai/worldline/transcript';
 import type { RunView } from '@texra-ai/worldline/schemas';
@@ -57,7 +56,6 @@ describe('createTestRunTrace script stage across a stop and resume', () => {
     lifecycle({
       type: 'run.end',
       outcome: 'cancelled',
-      output: emptyRunEndOutput(),
     });
     lifecycle({ type: 'run.activate' });
     // The resumed call keeps its card: it starts the same `logId` again.

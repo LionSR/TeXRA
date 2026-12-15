@@ -87,6 +87,10 @@ export interface SessionLogShape extends Pick<SessionEventsShape, 'changed'> {
   readonly workspaceFiles: Database['Service']['readWorkspaceFiles'];
   /** The result of a previous call with this key, if any. */
   readonly reusable: Database['Service']['readReusable'];
+  /** The complete config at this commit. */
+  readonly config: Database['Service']['readConfig'];
+  /** The output and status of this end, if the run still exists. */
+  readonly result: Database['Service']['readResult'];
   /** The charges of one activation's responses and summaries. */
   readonly spend: Database['Service']['readSpend'];
   /** The runs that asked for work, now and at the last end. */
@@ -95,7 +99,7 @@ export interface SessionLogShape extends Pick<SessionEventsShape, 'changed'> {
   readonly inbox: Database['Service']['readInbox'];
   /** The input status for one send, without the pending messages. */
   readonly delivery: Database['Service']['readDelivery'];
-  /** The latest readable report or tool offer of an open run. */
+  /** The latest readable report, tool offer, configuration or binding. */
   readonly last: Database['Service']['readLast'];
   /** A run's record, from the newest row of each record kind;
    *  null while the store holds no open run under the id. */

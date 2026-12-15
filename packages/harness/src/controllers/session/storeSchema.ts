@@ -152,6 +152,10 @@ const PROJECT_ADDITIVE = [
     "commit"  INTEGER NOT NULL,
     PRIMARY KEY (aggregate, key)
   ) STRICT, WITHOUT ROWID`,
+  `CREATE TABLE IF NOT EXISTS run_display (
+    "commit" INTEGER PRIMARY KEY REFERENCES event("commit") ON DELETE CASCADE,
+    data     TEXT NOT NULL
+  ) STRICT`,
   // Keep the delivery id after consumption. Only pending deliveries
   // belong to the listing, and only work from a run can earn a report.
   `CREATE TABLE IF NOT EXISTS follow_up (

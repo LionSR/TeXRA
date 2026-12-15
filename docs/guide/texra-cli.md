@@ -128,20 +128,22 @@ resumed, enabled and trusted (`name`, `source`, and for a fetched plugin its
 model requests when a plugin is enabled or disabled; each change is recorded
 in the run history.
 
-### NDJSON contract, version 3
+### NDJSON contract, version 4
 
 Every `--output-format ndjson` line is one JSON object whose first key is
 `kind`, followed by the record's own fields, a `ts` timestamp, and
-`contract: 3` (the 1.0 contract version):
+`contract: 4` (the 1.0 contract version):
 
-- `kind: "progress"` wraps a session event verbatim, with `event` set to the
+- `kind: "progress"` wraps a display event, with `event` set to the
   event's `type` (`run.start`, `run.activate`, `run.end`, `usage`,
   `tool.start`, `run.description`, `run.removed`, etc.) and `payload`
   containing the remaining fields:
   - **Identity & outcomes:** Run events identify their run via
     `payload.aggregateId` (plugin-owned events use a `plugin:` key instead).
     Parent edges appear on `run.start` as `payload.parent`; terminal outcomes
-    appear on `run.end` as `outcome`.
+    appear on `run.end` as `outcome`. Read the output from the result record.
+    The progress event can include a short `preview` of a child’s reply.
+    The full response, files and structured result stay in the result record.
   - **Spend:** Each `usage` event represents one priced model turn, so total
     run spend is the sum of its `usage` events.
   - **Turns & scripts:** Run turns appear as `run.position` events: a turn
@@ -441,7 +443,7 @@ The name is the task's label (a program's name or the chat label), and the
 title is the one `/resume`, `texra tasks list` and the windows show: the one
 you gave the task, else the generated one, else the name.
 
-The NDJSON form is stable for scripts under the version 3 contract above.
+The NDJSON form is stable for scripts under the version 4 contract above.
 Each line has kind `history-entry` and contains the same task entry object used
 by JSON output, with the terminal `outcome` set to `completed`, `cancelled`, or
 `failed` (`null` when none was recorded), the `title` the text row shows, and a `continues` boolean indicating

@@ -132,9 +132,11 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* (
       return yield* new Rejected({
         reason: 'Choose a task in the selected project.',
       });
-    let reply = run.output?.response;
+    const records = session.records(run.id);
+    const end = run.outcome === null ? null : yield* records.readRunEnd;
+    let reply = end?.output.response;
     if (!reply) {
-      const conversation = yield* session.records(run.id).readConversation;
+      const conversation = yield* records.readConversation;
       for (let i = conversation.length - 1; i >= 0; i--) {
         const { role, content } = formatConversationMessage(conversation[i], {
           markToolCalls: false,
@@ -152,7 +154,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* (
       status: runStatusLabel(runStatusKey(run)),
       reply: excerpt,
       truncated: !!reply && excerpt !== reply,
-      files: run.output?.files ?? [],
+      files: end?.output.files ?? [],
     };
   }
 

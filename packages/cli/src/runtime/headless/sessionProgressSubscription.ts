@@ -49,8 +49,8 @@ export function writeProgressRow(row: { readonly type: string }): void {
  * Headless CLI progress output. Every display row the session commits goes
  * out as one `kind: "progress"` record whose `event` is the row's `type` and
  * whose `payload` is the rest of the row, field names untouched: the CLI
- * contract is a versioned projection of `SessionRow`, not a second
- * vocabulary (`contract: 3`, stamped by the NDJSON sink).
+ * contract is a versioned projection of `DisplayRow`, not a second
+ * vocabulary (`CLI_NDJSON_CONTRACT`, stamped by the NDJSON sink).
  *
  * It reads `view.events(view.head())` directly: every event
  * above the store's head in commit order, never the view, so a

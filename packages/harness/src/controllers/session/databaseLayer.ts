@@ -33,6 +33,7 @@ import {
   DISPLAY_ROW_TYPES,
   isDisplayRow,
   PRICED_ROW_TYPES,
+  pricedUsage,
   TRACE_ROW_TYPES,
   type TranscriptSubscription,
   RunIdSchema,
@@ -64,9 +65,9 @@ import {
   decodeStoredUsage,
   LISTED_KINDS,
   projectionUpkeep,
-  usageRows,
 } from './projections';
 import {
+  DISPLAY_COLUMNS,
   EVENT_COLUMNS,
   EVENT_FROM,
   EVENT_JOINS,
@@ -74,6 +75,8 @@ import {
   aggregateList,
   encodeDraft,
   prepareEventDraft,
+  listedConfig,
+  listedEnd,
   type SqlRow,
 } from './rowCodec';
 import {
@@ -85,6 +88,7 @@ import {
   READ_INPUT_STATUS,
   READ_LISTING,
   READ_LAST,
+  READ_BINDING,
   READ_RUN_RECORD,
   responseRow,
   rowReader,
@@ -117,7 +121,7 @@ const invariant = (message: string) => Effect.die(new Error(message));
 const START_SEQUENCE = `INSERT INTO event_sequence (kind, logical_id, uid, seq)
   VALUES (?, ?, ?, 1) ON CONFLICT(kind, logical_id) DO NOTHING RETURNING id, seq`;
 const NEXT_SEQ = `UPDATE event_sequence SET seq = seq + 1
-  WHERE kind = ? AND logical_id = ? AND closed_by IS NULL RETURNING id, seq`;
+  WHERE kind = ? AND logical_id = ? AND closed_by IS NULL RETURNING id, seq, parent_id AS parent`;
 const OPEN_PARENT = `SELECT id, uid FROM event_sequence
   WHERE kind = ? AND logical_id = ? AND closed_by IS NULL AND start_commit IS NOT NULL`;
 const readUid = Schema.decodeUnknownSync(AggregateStateSchema.fields.uid);
@@ -174,25 +178,28 @@ const DISPLAY_PAGE_END = `SELECT "commit" AS through FROM event
  *  off the tools `table` holds), then the `usage` row of a priced one;
  *  nothing else of a private row. A committed batch's display rows and
  *  every cold read are this function over their rows. */
-const shownOver =
-  (table: ToolTable) =>
-  (row: SessionRow): readonly DisplayRow[] => [
-    ...(isDisplayRow(row)
-      ? [row]
-      : [...responseRow(row), ...callCard(row, statedCardOf(table))]),
-    ...usageRows(row),
-  ];
-/** The card `table`'s tool states for an input its schema reads. */
-const statedCardOf =
-  (table: ToolTable): StatedCard =>
-  (toolName, input) => {
+function shownOver(table: ToolTable) {
+  // A card states the input as its tool's schema read it.
+  const statedCard: StatedCard = (toolName, input) => {
     const definition = table.get(toolName)?.definition;
     if (definition?.card === undefined) return undefined;
     const { decoded } = readCallInput(definition, input);
     return Exit.isSuccess(decoded) ? definition.card(decoded.value) : undefined;
   };
+  return (row: SessionRow): readonly DisplayRow[] => {
+    const display = isDisplayRow(row)
+      ? [row]
+      : [...responseRow(row), ...callCard(row, statedCard)];
+    const usage = pricedUsage(row);
+    if (usage !== null) {
+      const { aggregateId, seq, commit, at } = row;
+      display.push({ type: 'usage', usage, aggregateId, seq, commit, at });
+    }
+    return display;
+  };
+}
 /** The kinds a display read selects, as the JSON list it binds: the display
- *  rows, and the rows {@link shown} shows something of (a response is a
+ *  rows, and the rows {@link shownOver} shows something of (a response is a
  *  priced row). */
 const DISPLAY_READ_TYPES = JSON.stringify([
   ...DISPLAY_ROW_TYPES,
@@ -220,7 +227,7 @@ const MODEL_ACTIVITY = `(e.type NOT IN ('model.message', 'context.edit')
   OR e."commit" IN (SELECT "commit" FROM model_activity))`;
 /** Walk the commit index once. Sorting the matching rows of each type
  *  before applying LIMIT would sort the unread suffix on every page. */
-const RANGE = `SELECT ${EVENT_COLUMNS} FROM event e NOT INDEXED ${EVENT_JOINS}
+const RANGE = `SELECT ${DISPLAY_COLUMNS} FROM event e NOT INDEXED ${EVENT_JOINS}
   WHERE e."commit" > ? AND e."commit" <= ? AND ${MODEL_ACTIVITY}`;
 const BY_TYPE = `${RANGE} AND e.type IN (SELECT value FROM json_each(?))
   ORDER BY e."commit"`;
@@ -373,7 +380,7 @@ export const databaseLayer = (
       // The third column of each named aggregate is its first wanted seq.
       // Start at the subscription list so even a short suffix uses the
       // aggregate's sequence index. One decode also fetches the blobs once.
-      const displayAggregates = `SELECT ${EVENT_COLUMNS} FROM ${NAMED_AGGREGATES}
+      const displayAggregates = `SELECT ${DISPLAY_COLUMNS} FROM ${NAMED_AGGREGATES}
         CROSS JOIN event e ON e.aggregate = s.id AND e.seq >= l.value ->> 2
         WHERE s.closed_by IS NULL AND e."commit" <= ? AND ${MODEL_ACTIVITY}
           AND e.type IN (SELECT value FROM json_each(?))
@@ -499,7 +506,23 @@ export const databaseLayer = (
             yield* exec(detachClosed, columns);
             yield* exec(closeDependents, [...columns, commit]);
           }
-          rows.push({ ...body, seq, commit, at });
+          const child = next?.parent != null;
+          if (body.type === 'run.config') {
+            rows.push({
+              ...body,
+              config: listedConfig(body.config, child),
+              seq,
+              commit,
+              at,
+            });
+          } else if (body.type === 'run.end') {
+            rows.push({
+              ...listedEnd(body, child),
+              seq,
+              commit,
+              at,
+            });
+          } else rows.push({ ...body, seq, commit, at });
         }
         yield* upkeep.follow(rows);
         return rows;
@@ -663,6 +686,8 @@ export const databaseLayer = (
               }
             }),
           ),
+        readConfig: (row) => query(reader.config(row)),
+        readResult: (end) => query(reader.result(end)),
         readSpend: (id, fromSeq, through) =>
           query(
             Effect.map(
@@ -739,21 +764,23 @@ export const databaseLayer = (
               };
             }),
           ),
-        readLast: (id, type) =>
+        readLast: (id, type, through = Number.MAX_SAFE_INTEGER) =>
           query(
             Effect.gen(function* () {
-              let before = Number.MAX_SAFE_INTEGER;
+              const statement = type === 'binding' ? READ_BINDING : READ_LAST;
+              const kind = type === 'binding' ? 'run.config' : type;
+              let at = through;
               for (;;) {
-                const rows = yield* exec(READ_LAST, [
+                const rows = yield* exec(statement, [
                   ...aggregateColumns(id),
-                  type,
-                  before,
+                  kind,
+                  at,
                 ]);
                 const [last] = rows;
                 if (!last) return null;
                 const [event] = yield* reader.read(rows);
                 if (event) return event;
-                before = Schema.decodeUnknownSync(EventSeqSchema)(last.seq);
+                at = Schema.decodeUnknownSync(EventSeqSchema)(last.seq) - 1;
               }
             }),
           ),

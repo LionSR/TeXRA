@@ -17,6 +17,8 @@ import { Context, type Effect, type RcMap, Schema, type Stream } from 'effect';
 import { RunIdSchema, PositiveIntSchema } from '@shared/schemas';
 import type {
   RunId,
+  RunEnd,
+  RunRecord,
   CommitOrdinal,
   DisplayRow,
   SessionRow,
@@ -255,6 +257,14 @@ export class Database extends Context.Service<
       ids: readonly RunId[],
       key: string,
     ) => Effect.Effect<ToolResultPayload | undefined, DatabaseReadFailed>;
+    /** The complete config for the listed launch, absent after deletion. */
+    readonly readConfig: (
+      row: Extract<SessionRow, { type: 'run.config' }>,
+    ) => Effect.Effect<RunRecord | null, DatabaseReadFailed>;
+    /** The complete result of the given end, absent after deletion. */
+    readonly readResult: (
+      end: Extract<SessionRow, { type: 'run.end' }>,
+    ) => Effect.Effect<RunEnd | null, DatabaseReadFailed>;
     /** Charges for responses and summaries in this inclusive sequence range.
      *  The run's record holds its model-generated title and its charge. */
     readonly readSpend: (
@@ -277,10 +287,12 @@ export class Database extends Context.Service<
       id: RunId,
       deliveryId: string | undefined,
     ) => Effect.Effect<DeliveryState, DatabaseReadFailed>;
-    /** The latest readable private row of this kind on an open run. */
+    /** Latest readable row through a fork's cut, or through the current
+     *  head. A binding is a run.config with an explicit backend. */
     readonly readLast: (
       id: RunId,
-      type: 'run.report' | 'tools.offered',
+      type: 'run.report' | 'tools.offered' | 'run.config' | 'binding',
+      through?: number,
     ) => Effect.Effect<SessionRow | null, DatabaseReadFailed>;
     /** One open run's record (`recordAfter` over the newest row of each
      *  record kind, which the listing indexes), null for a run never

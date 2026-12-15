@@ -10,7 +10,7 @@ import { Effect, Schema } from 'effect';
 
 import { Inbox } from '@agent/followUp/Inbox';
 import { continuationOf } from '@agent/storage/continuation';
-import { getRunRecords } from '@agent/storage/runOwnership';
+import { getRunRecords, readAgentConfig } from '@agent/storage/runOwnership';
 import { logFailure } from '@logger/effectLog';
 import {
   type CommitOrdinal,
@@ -173,7 +173,9 @@ const openResume = Effect.fn('resumeRun.open')(function* (
   if (facts?.inputClosed) return yield* refuse(REFUSED);
   const continuation = continuationOf(facts);
   if (continuation.failed) return yield* refuse(continuation);
-  const { config, start: stored } = continuation;
+  const config = yield* readAgentConfig(facts);
+  if (!config) return yield* refuse(REFUSED);
+  const { start: stored } = continuation;
   // An external agent continues its previous thread with the queued messages.
   if (
     stored.identity.kind === 'agent' &&

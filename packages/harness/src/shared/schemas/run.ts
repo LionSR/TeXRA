@@ -6,8 +6,7 @@ import { Schema } from 'effect';
  * production writers use these values for terminal run, stage-end, and run
  * state.
  *
- * `cancelled` is a sibling of `failed`, never applied into it — a user stop is
- * not an error. This is the triad `ResultEvent.outcome` carries.
+ * A stop requested by a user gives `cancelled`, a distinct outcome.
  */
 export const RUN_OUTCOME = {
   COMPLETED: 'completed',

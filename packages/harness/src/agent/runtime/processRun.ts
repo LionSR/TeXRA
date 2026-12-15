@@ -20,7 +20,7 @@
  * messages: one sent to it resumes it, and the resumed lifecycle's turn is
  * what was queued, on the thread its last report names.
  */
-import { Context, Effect, Exit } from 'effect';
+import { Effect, Exit } from 'effect';
 
 import type { PlatformServices } from '@platform/processRuntime';
 import { commitEnd, endVerdict } from '@agent/runtime/AgentRunLifecycle';
@@ -32,7 +32,6 @@ import {
   type LaunchRejection,
 } from '@agent/runtime/runRegistry';
 import {
-  activationRows,
   type EndError,
   registerRun,
   type RegistrationError,
@@ -64,7 +63,6 @@ import {
 import { consumedRow, type RegisterRunOptions } from '@shared/session/runFacts';
 import type { LogWriteError } from '@shared/session/sessionLog';
 import {
-  Approvals,
   type CellError,
   RunHistory,
   SessionLog,
@@ -350,15 +348,8 @@ export const externalAgentRun = (
       });
       prompt = config.instruction;
     } else {
-      // The activation's rows are read in its publisher job, outside this
-      // fiber.
-      const owners = Context.pick(
-        SessionLog,
-        Approvals,
-      )(yield* Effect.context<SessionLog | Approvals>());
       const cell = yield* (yield* RunHistory).open(runId, {
-        activation: () =>
-          activationRows(runId, config).pipe(Effect.provide(owners)),
+        activation: () => Effect.void,
       });
       activation = cell.opened.commit;
       // The messages leave the queue before the turn that answers them

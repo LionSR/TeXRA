@@ -107,9 +107,7 @@ const openRun = Effect.fn('openRun')(function* (
   yield* publishTestRows(session, [
     { type: 'run.activate', aggregateId: runId },
   ]);
-  const cell = yield* Context.get(session, RunHistory).open(runId, {
-    activation: () => Effect.succeed([]),
-  });
+  const cell = yield* Context.get(session, RunHistory).open(runId);
   yield* cell.append([
     appendRow(runId, opening),
     positionRow(runId, freshRunState(0), 'turn.ready'),

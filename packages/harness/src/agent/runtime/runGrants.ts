@@ -46,9 +46,21 @@ import { APPROVAL_POLICY_SETTING } from '@shared/state/stateSettings';
  * values for it, live, and no longer that goal, which is not this
  * activation's either.
  */
-function afterActivation(
-  line: readonly ApprovalGrants[],
-): ApprovalGrants | null {
+export const activationPolicy = Effect.fn('activationPolicy')(function* (
+  log: Pick<SessionLog['Service'], 'facts'>,
+  runId: RunId,
+) {
+  // The activation is still in its transaction. Follow the stored
+  // parent edges once and retain only the grants this decision uses.
+  const seen = new Set<RunId>();
+  const line: ApprovalGrants[] = [];
+  for (let id: RunId | null = runId; id !== null && !seen.has(id);) {
+    const facts: RunRows | null = yield* log.facts(id);
+    if (!facts) break;
+    seen.add(id);
+    line.push(facts.grants ?? NO_APPROVAL_GRANTS);
+    id = facts.start?.parent?.id ?? null;
+  }
   const recorded = line[0] ?? NO_APPROVAL_GRANTS;
   const pinned = APPROVAL_BYPASS_KINDS.filter(
     (kind) =>
@@ -57,8 +69,8 @@ function afterActivation(
   if (recorded.goal.length === 0 && pinned.length === 0) return null;
   const own = { ...recorded.own };
   for (const kind of pinned) own[kind] = 'parent';
-  return { ...recorded, own, goal: [] };
-}
+  return policyRow(runId, { ...recorded, own, goal: [] });
+});
 
 /** Whether two grants decide every kind alike: the same own value, the
  *  same goal grant and the same limit, whatever order their keys were
@@ -146,21 +158,6 @@ export const sessionApprovals = (
           Settings.getConfig(roots.config, APPROVAL_POLICY_SETTING),
           ancestry(view(), runId),
         ),
-      activationRows: Effect.fn('activationRows')(function* (runId) {
-        // The activation is still in its transaction. Follow the stored
-        // parent edges once and retain only the grants this decision uses.
-        const seen = new Set<RunId>();
-        const line: ApprovalGrants[] = [];
-        for (let id: RunId | null = runId; id !== null && !seen.has(id);) {
-          const facts: RunRows | null = yield* log.facts(id);
-          if (!facts) break;
-          seen.add(id);
-          line.push(facts.grants ?? NO_APPROVAL_GRANTS);
-          id = facts.start?.parent?.id ?? null;
-        }
-        const next = afterActivation(line);
-        return next === null ? [] : [policyRow(runId, next)];
-      }),
       change: (runId, edit, except) => {
         // The view has applied every change by the time it returns, so a
         // change the view already shows writes nothing.

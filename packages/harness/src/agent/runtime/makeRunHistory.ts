@@ -37,6 +37,7 @@ import {
   storedDraft,
   unpreparedHistory,
 } from './providerMessages';
+import { activationPolicy } from './runGrants';
 import { endpointViolation, type ModelOrigin } from '@texra-ai/llm';
 
 const isResponse = (row: RunHistoryDraft): boolean =>
@@ -267,39 +268,13 @@ const commit = Effect.fn('RunCell.commit')(function* (
  * the transaction that activates it.
  */
 export function makeRunHistory(
-  sessionLog: Pick<SessionLogShape, 'transact' | 'history'>,
+  sessionLog: Pick<SessionLogShape, 'transact' | 'history' | 'facts'>,
 ): RunHistory['Service'] {
   const load = Effect.fn('RunHistory.load')((run: RunId, through?: number) =>
     Effect.flatMap(sessionLog.history(run, through), (rows) =>
       loaded(run, applyStored(null, rows)),
     ),
   );
-
-  /** A resume's one transaction, over one read: the activation's rows. */
-  const activate = <E>(
-    run: RunId,
-    activation: (
-      state: RunState | null,
-    ) => Effect.Effect<readonly SessionRowDraft[], E>,
-  ) =>
-    sessionLog
-      .transact((append) =>
-        Effect.gen(function* () {
-          const before = yield* load(run);
-          const rows = yield* activation(before);
-          const written =
-            rows.length === 0 ? [] : yield* runStateAppend(append)(rows);
-          const history = written.filter(isRunStateRow);
-          // A change of activation or configuration leaves the messages
-          // just checked by load() intact.
-          return yield* loaded(
-            run,
-            applyStored(before, history),
-            history.some(isMessageBearing),
-          );
-        }),
-      )
-      .pipe(notOwner(run));
 
   const open = Effect.fn('RunHistory.open')(function* <E>(
     run: RunId,
@@ -310,9 +285,29 @@ export function makeRunHistory(
     let registration: readonly SessionRowDraft[] | undefined;
     let state: RunState | null;
     if (opening === undefined) state = yield* load(run);
-    else if ('activation' in opening)
-      state = yield* activate(run, opening.activation);
-    else {
+    else if ('activation' in opening) {
+      // A resume keeps the stored configuration. An activation and the
+      // grants it ends cannot change the messages already checked by load.
+      state = yield* sessionLog
+        .transact((append) =>
+          Effect.gen(function* () {
+            const before = yield* load(run);
+            yield* opening.activation(before);
+            const policy = yield* activationPolicy(sessionLog, run);
+            const rows: SessionRowDraft[] = [
+              { type: 'run.activate', aggregateId: run },
+            ];
+            if (policy) rows.push(policy);
+            const written = yield* runStateAppend(append)(rows);
+            return yield* loaded(
+              run,
+              applyStored(before, written.filter(isRunStateRow)),
+              false,
+            );
+          }),
+        )
+        .pipe(notOwner(run));
+    } else {
       registration = opening.registration;
       state = null;
     }

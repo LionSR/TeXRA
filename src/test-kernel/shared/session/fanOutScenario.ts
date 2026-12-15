@@ -7,7 +7,6 @@
 
 import { Schema } from 'effect';
 import {
-  AgentConfigSchema,
   type ApprovalGrants,
   type DisplayRow,
   MESSAGE_TYPES,
@@ -18,7 +17,7 @@ import {
   type SessionView,
 } from '@texra-ai/worldline/schemas';
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
-import { emptyRunEndOutput, type RunParent } from '@shared/schemas';
+import type { RunParent } from '@shared/schemas';
 import {
   makeSessionViewUpdater,
   type SessionViewUpdater,
@@ -221,12 +220,14 @@ export function buildScenario({ proposal = false } = {}) {
   });
   log.emit(ROOT, T.root, {
     type: 'run.config',
-    config: Schema.decodeUnknownSync(AgentConfigSchema)({
+    config: {
       model: 'claude-sonnet-5-5',
-      instruction: 'review the draft',
+      assignment: '',
       label: 'review',
       workingDirectory: '/paper',
-    }),
+      program: null,
+      inputFiles: [],
+    },
   });
   log.emit(ROOT, T.root + 1, {
     type: 'tool.start',
@@ -260,11 +261,13 @@ export function buildScenario({ proposal = false } = {}) {
   });
   log.emit(CHILD, T.child, {
     type: 'run.config',
-    config: Schema.decodeUnknownSync(AgentConfigSchema)({
+    config: {
       label: 'search',
       model: 'claude-sonnet-5-5',
-      instruction: 'search',
-    }),
+      assignment: 'search',
+      program: null,
+      inputFiles: [],
+    },
   });
   log.emit(CHILD, T.child, {
     type: 'run.activate',
@@ -307,7 +310,6 @@ export function buildScenario({ proposal = false } = {}) {
   log.emit(GRANDCHILD, T.grandchildDone, {
     type: 'run.end',
     outcome: 'completed',
-    output: emptyRunEndOutput(),
   });
   // The tool's result lands the way the recorder finishes it: the outcome
   // merged over the stored row, so the row keeps its id, seqNo, and
@@ -331,11 +333,7 @@ export function buildScenario({ proposal = false } = {}) {
   });
   log.emit(PROCESS, T.process, {
     type: 'run.config',
-    config: Schema.decodeUnknownSync(AgentConfigSchema)({
-      label: 'bash',
-      model: 'unused',
-      instruction: 'npm test',
-    }),
+    config: { name: 'bash', instruction: 'npm test' },
   });
   // Its output arrives as raw stdout chunks, one plain log entry each; the
   // process conversation paints them back as one terminal text.
@@ -358,7 +356,6 @@ export function buildScenario({ proposal = false } = {}) {
   log.emit(CHILD, T.childDone, {
     type: 'run.end',
     outcome: 'completed',
-    output: emptyRunEndOutput(),
   });
   log.emit(ROOT, T.childDone + 1, {
     type: 'tool.end',
@@ -379,7 +376,6 @@ export function buildScenario({ proposal = false } = {}) {
   log.emit(ROOT, T.rootDone, {
     type: 'run.end',
     outcome: 'completed',
-    output: emptyRunEndOutput(),
   });
 
   const events = log.events.map(tail);

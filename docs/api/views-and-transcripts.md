@@ -82,6 +82,10 @@ A run continues from `RunState`. Queries such as the executions listing use the 
 
 Run state is represented by three fields on `RunView`, computed by the reducer: `position` (`ready` before first activation and after completion, `running` during a turn, `waiting` between turns), `outcome` (the terminal status from `run.end`, or `null`), and `holder` (`here` while an active launch in this process owns the run). A run with no outcome and no active holder is interrupted (`isInterrupted`); a run owned by this process during an active turn is working (`isWorking`, with `runStartedAt` set only while the turn is running rather than waiting for user input). Hosts derive display labels, styling, and list grouping from these fields.
 
+For the complete agent configuration, including its system text and tools, use `session.records(runId).readSetup`. A view carries only the launch details needed to display the run.
+
+The view carries a run's outcome. For a completed child, `resultPreview` can also hold the first 180 characters of its reply, with whitespace collapsed. Resuming the child clears the preview. To read the complete response, files and structured value, use `session.records(runId).readRunEnd`. It returns `null` while the current activation is open and after the run is deleted.
+
 ### Pure view queries (`@texra-ai/worldline/schemas`)
 
 - **[`sessionActivity(view)`](./harness/schemas#sessionactivity)**: returns `'approval' | 'running' | 'idle'` for window titles and status indicators.

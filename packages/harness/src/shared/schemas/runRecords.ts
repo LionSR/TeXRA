@@ -32,6 +32,29 @@ export const RunRecordFieldsSchema = Schema.Union([
  */
 export type RunRecord = typeof RunRecordFieldsSchema.Type;
 
+/** What a run listing needs from a launch. A process command is already
+ *  its complete record. An agent's tools, script and private instructions
+ *  stay in the stored configuration. */
+export const LISTED_AGENT_FIELDS = Object.freeze([
+  'label',
+  'model',
+  'workingDirectory',
+  'inputFiles',
+] as const);
+const ListedAgentConfigSchema = AgentConfigSchema.mapFields(
+  Struct.pick(LISTED_AGENT_FIELDS),
+).mapFields(
+  Struct.assign({
+    assignment: Schema.String,
+    program: Schema.NullOr(Schema.NonEmptyString),
+  }),
+);
+export type ListedAgentConfig = typeof ListedAgentConfigSchema.Type;
+export const ListedConfigSchema = Schema.Union([
+  NonAgentRunRecordSchema,
+  ListedAgentConfigSchema,
+]);
+
 /** The key only an agent config carries (the strict non-agent case
  *  cannot). Typed so a rename on either case fails to compile instead of
  *  silently matching none. */
