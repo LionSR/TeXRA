@@ -5,6 +5,7 @@
 // every session when there is no service, is opened here. Opening a second folder no longer relaunches
 // the process; the window switches which project it shows.
 
+import { join } from 'node:path';
 import {
   Array as Arr,
   Effect,
@@ -95,6 +96,8 @@ interface DesktopProjectRegistryOptions {
 }
 
 export interface DesktopProjectRegistry {
+  /** The dedicated working folder for tasks started without choosing a project. */
+  readonly coordinatorRoot: string;
   /**
    * Open a folder as a project, remember it for the next launch, or return
    * the one already open. Its stores read through the process runtime's
@@ -225,6 +228,9 @@ export const openDesktopProjectRegistry: (
   // A project's warnings outlive its open and end with the process.
   const notice = noticeIn(options.processScope);
   const warn = (message: string) => notice('warning', message);
+  const coordinatorRoot = canonicalizeWorkspaceRoot(
+    join(options.dataRoot, 'Personal'),
+  );
   /** One session over `roots`, released by closing `scope`. */
   const openProject = (
     roots: WorkspaceRoots,
@@ -234,7 +240,15 @@ export const openDesktopProjectRegistry: (
     openProjectSession(roots, service, warn).pipe(
       Effect.map((opened): DesktopProject => ({
         key: roots.storage,
-        display: projectDisplayOf(roots.storage, roots.workspace),
+        display:
+          roots.workspace === coordinatorRoot
+            ? {
+                key: roots.storage,
+                name: 'Coordinator',
+                root: coordinatorRoot,
+                coordinator: true,
+              }
+            : projectDisplayOf(roots.storage, roots.workspace),
         roots,
         dispose: () => Scope.close(scope, Exit.void),
         ...opened,
@@ -281,6 +295,7 @@ export const openDesktopProjectRegistry: (
   }, selectionLane.withPermit);
   return {
     state,
+    coordinatorRoot,
     open(rootInput) {
       const root = canonicalizeWorkspaceRoot(rootInput);
       return Effect.gen(function* () {

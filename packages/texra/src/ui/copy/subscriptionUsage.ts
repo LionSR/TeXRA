@@ -128,7 +128,7 @@ export function formatSubscriptionUsageUpdated(
 export function subscriptionUsageUnavailable(reason: PlanUsageUnknown): string {
   switch (reason) {
     case 'unobserved':
-      return 'Usage shows after the next reply on this plan.';
+      return 'No usage reported for this account. TeXRA also checks Codex when signed in to the same account.';
     case 'invalid_credentials':
       return 'The provider rejected the configured credentials.';
     case 'malformed_response':

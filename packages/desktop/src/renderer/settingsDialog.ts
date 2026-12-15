@@ -1,4 +1,6 @@
 import '@awesome.me/webawesome/dist/components/dialog/dialog.js';
+import '@ui/progress/components/ProjectFinder';
+import type { SessionSurface } from '@ui/progress/sessionSurfaces';
 import type { SettingsApp } from '@ui/settings/SettingsApp';
 import { render } from 'lit';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
@@ -27,6 +29,7 @@ interface DesktopSettingsDialog {
 export function createDesktopSettingsDialog(
   appRoot: HTMLElement,
   hooks: {
+    session(): SessionSurface | undefined;
     getTheme(): DesktopThemePreference;
     setTheme(theme: DesktopThemePreference): void;
   },
@@ -54,6 +57,17 @@ export function createDesktopSettingsDialog(
       appearance,
     );
     view.append(appearance);
+    const session = hooks.session();
+    if (session) {
+      const finder = document.createElement('project-finder');
+      finder.slot = 'projects';
+      finder.dataset.session = session.key;
+      finder.read = () => session.host$.get()?.foundProjects;
+      finder.addEventListener('host-request', (event) => {
+        if (event.detail.kind === 'openFoundProjects') dialog.open = false;
+      });
+      view.append(finder);
+    }
     content.replaceChildren(view);
     return view;
   };

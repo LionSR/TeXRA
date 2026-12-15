@@ -67,6 +67,7 @@ export type ProjectAction = 'new-task' | 'close';
 
 interface ShellSidebarCallbacks {
   onNewTask(): void;
+  onCoordinator(): void;
   onOpenCommands(): void;
   onOpenFolder(): void;
   onOpenRecent(root: string): void;
@@ -142,7 +143,20 @@ function projectSection(
   model: ShellSidebarModel,
   callbacks: ShellSidebarCallbacks,
 ): TemplateResult {
-  const { key, name } = project.display;
+  const { key, name, root } = project.display;
+  // Initials distinguish folders even when several share a suffix like "Lean".
+  const words =
+    name.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').match(/[\p{L}\p{N}]+/gu) ?? [];
+  const first = Array.from(words[0] ?? name);
+  const initials = (
+    words.length > 1
+      ? [first[0], Array.from(words[1] ?? '')[0]]
+      : first.slice(0, 2)
+  )
+    .join('')
+    .toUpperCase();
+  let hue = 0;
+  for (const letter of name) hue = (31 * hue + letter.charCodeAt(0)) % 360;
   const active = key === model.shell.active;
   // Tooltip anchors: the key is a path, so it is encoded into the DOM id.
   const idBase = `shell-project-${encodeURIComponent(key)}`;
@@ -182,13 +196,18 @@ function projectSection(
         collapsed ? `Show ${name}'s tasks` : `Hide ${name}'s tasks`,
         collapsed && project.pending.length > 0,
         (label) =>
-          renderIconActionButton({
-            id: `${idBase}-toggle`,
-            expanded: !collapsed,
-            label,
-            className: 'shell-project-toggle',
-            onClick: () => callbacks.onToggleProject(key),
-          }),
+          html`<span
+              class="shell-project-mark"
+              aria-hidden="true"
+              style=${`--project-hue:${hue}`}
+              >${initials}</span
+            >${renderIconActionButton({
+              id: `${idBase}-toggle`,
+              expanded: !collapsed,
+              label,
+              className: 'shell-project-toggle',
+              onClick: () => callbacks.onToggleProject(key),
+            })}`,
       )}
       ${
         model.renamingProjectKey === key
@@ -206,7 +225,7 @@ function projectSection(
               className: 'shell-project-row is-row is-row-content',
               // prettier-ignore
               text: html`<span class="shell-project-name truncate">${name}</span>`,
-              tooltip: key,
+              tooltip: root,
               current: active,
               onClick: () => callbacks.onSelectProject(key),
             })
@@ -232,7 +251,7 @@ function projectSection(
             <run-tabs
               .view=${project.view}
               .surface=${project.surface}
-              removable
+              projectRail
             ></run-tabs>
           </div>`
         : nothing
@@ -244,6 +263,11 @@ export function shellSidebarTemplate(
   model: ShellSidebarModel,
   callbacks: ShellSidebarCallbacks,
 ): TemplateResult {
+  const { projects } = model;
+  const waiting = projects.reduce(
+    (sum, project) => sum + project.pending.length,
+    0,
+  );
   return html`
     <aside class="shell-sidebar" aria-label="Projects and tasks">
       <nav class="shell-sidebar-primary" aria-label="Quick actions">
@@ -256,14 +280,18 @@ export function shellSidebarTemplate(
           className: 'shell-sidebar-search is-row',
           onClick: callbacks.onOpenCommands,
         })}
-        ${renderLabeledActionButton({
-          id: 'shellNewTask',
-          icon: desktopCommandIcon('texra.showMainView'),
-          text: desktopCommandEntry('texra.showMainView').title,
-          kind: 'ghost',
-          className: 'shell-sidebar-action is-row',
-          onClick: callbacks.onNewTask,
-        })}
+        ${
+          projects.length
+            ? renderLabeledActionButton({
+                id: 'shellNewTask',
+                icon: desktopCommandIcon('texra.showMainView'),
+                text: desktopCommandEntry('texra.showMainView').title,
+                kind: 'ghost',
+                className: 'shell-sidebar-action is-row',
+                onClick: callbacks.onNewTask,
+              })
+            : nothing
+        }
       </nav>
       <div class="shell-sidebar-scroll">
         <section
@@ -272,6 +300,7 @@ export function shellSidebarTemplate(
         >
           <div class="shell-sidebar-section-heading">
             <span class="overline">Projects</span>
+            ${waiting ? html`<span class="shell-waiting">${waiting} waiting</span>` : nothing}
             ${renderIconActionButton({
               id: 'shellProjectAdd',
               icon: ACTION_ICON.add,
@@ -281,7 +310,20 @@ export function shellSidebarTemplate(
             })}
           </div>
           ${
-            model.projects.length === 0
+            projects.some(({ display }) => display.coordinator)
+              ? nothing
+              : sidebarAction({
+                  icon: 'comments',
+                  label: 'Coordinator',
+                  hint: {
+                    id: 'shellCoordinator',
+                    tooltip: 'Open the Coordinator project',
+                  },
+                  onClick: callbacks.onCoordinator,
+                })
+          }
+          ${
+            projects.length === 0
               ? html`${sidebarAction({
                   icon: desktopCommandIcon(
                     DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
@@ -300,7 +342,7 @@ export function shellSidebarTemplate(
                     onClick: () => callbacks.onOpenRecent(root),
                   }),
                 )}`
-              : model.projects.map((project) =>
+              : projects.map((project) =>
                   projectSection(project, model, callbacks),
                 )
           }

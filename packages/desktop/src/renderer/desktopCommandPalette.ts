@@ -15,6 +15,7 @@ import { matchesQuery } from '@ui/wa/listInteraction';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { formatDesktopAccelerator } from '../shared/accelerators';
 import type { OsPlatform } from '@texra/shared/osPlatform';
+import type { ProjectDisplay } from '@texra/shared/session/hostSnapshot';
 import {
   DESKTOP_LOCAL_COMMANDS,
   desktopCommandIcon,
@@ -53,20 +54,13 @@ const NO_LIST: CommandPaletteList = {
   noMatchLabel: 'No matching commands',
 };
 
-/** A project the palette can switch to. */
-interface PaletteProject {
-  /** The project's folder, which is also its key. */
-  readonly key: string;
-  readonly name: string;
-}
-
 interface CommandPaletteController {
   element: HTMLElement;
   open(): void;
   /** Lists `projects` in place of the commands; choosing one runs `select`.
    *  Opens the palette when it is closed. */
   showProjects(
-    projects: readonly PaletteProject[],
+    projects: readonly ProjectDisplay[],
     select: (key: string) => void,
   ): void;
 }

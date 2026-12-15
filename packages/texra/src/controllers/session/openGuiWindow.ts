@@ -13,11 +13,20 @@
  */
 import * as path from 'node:path';
 
-import { Effect, Exit, FileSystem, Layer, Scope, Stream } from 'effect';
+import {
+  Effect,
+  Exit,
+  FileSystem,
+  Layer,
+  Scope,
+  Semaphore,
+  Stream,
+} from 'effect';
 
 import type { Session, WorkspaceRoots } from '@texra-ai/worldline';
 import {
   presenterOn,
+  presentRunFailure,
   sessionFsLayer,
   workspaceEnvironmentLayer,
   type ProcessServices,
@@ -82,7 +91,8 @@ import {
   setFirstRunDone,
   setOnboardingDeclined,
 } from '@texra/controllers/onboarding/onboardingFunnel';
-import { openWindowSetup } from '@texra/controllers/onboarding/setupLaunch';
+import { entryAgent, SETUP_AGENT_NAME } from '@texra/agent/entryAgent';
+import { resolveSetupLaunchModel } from '@texra/model/setupCredentialAccess';
 import {
   hostFailed,
   hostFailure,
@@ -175,7 +185,10 @@ export interface GuiWindowHost {
   /** The window's other projects, where it holds several: open a folder as
    *  one, and show one it has open. The welcome page offers the folders
    *  other agents' history names only on a host with them. */
-  readonly projects?: ProjectOpener;
+  readonly projects?: ProjectOpener & {
+    /** Open the shared setup conversation in the window's Coordinator project. */
+    readonly runSetup: HostVerb<void>;
+  };
   /** What the window's editor does for its project's runs, here or in the
    *  service. Announcing the files a service task wrote is the same on
    *  every host, so the window's opening adds it. */
@@ -202,6 +215,7 @@ export interface GuiWindowHost {
 
 interface GuiWindowPorts {
   readonly runs: GuiSession;
+  readonly project?: HostSnapshot['project'];
   readonly roots: WorkspaceRoots;
   /** The folders this host has open, which only it can answer. */
   readonly workspaceRoots: () => HostSnapshot['workspaceRoots'];
@@ -255,6 +269,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
     filesChanged: ports.filesChanged,
     roots,
     projects: host.projects,
+    project: ports.project,
     // A host with no getting-started page has setup surfaces of its own.
     setupNotices: host.gettingStarted !== undefined,
     where: runs.where,
@@ -347,29 +362,58 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         ),
       ),
     );
-  const runSetup = yield* openWindowSetup({
-    session,
-    roots,
-    start: runValidated,
-    present,
-    notify: host.notify,
-    showRun: (runId) =>
-      host.runs
-        .showRunView()
-        .pipe(
-          Effect.andThen(
-            Effect.sync(() => bridge.surfaceAction({ kind: 'select', runId })),
-          ),
+  // Every entry point uses the same launcher. Do not start a second install
+  // while the first is resolving credentials or already running.
+  const setupLane = yield* Semaphore.make(1);
+  const runSetup = Effect.gen(function* () {
+    const live = [...session.view.current().runs.values()].find(
+      (run) =>
+        run.holder === 'here' &&
+        run.identity.kind === 'agent' &&
+        run.identity.agent === SETUP_AGENT_NAME,
+    );
+    if (live) {
+      yield* host.runs.showRunView();
+      bridge.surfaceAction({ kind: 'select', runId: live.id });
+      return;
+    }
+    const model = yield* resolveSetupLaunchModel(roots);
+    if (model === null) {
+      yield* setOnboardingDeclined(roots.globalState, false);
+      yield* host.runs.showRunView();
+      bridge.surfaceAction({ kind: 'selectNew' });
+      return;
+    }
+    const run = yield* runValidated({
+      ...entryAgent(SETUP_AGENT_NAME),
+      model,
+      inputFiles: [],
+      contextFiles: [],
+      mediaFiles: [],
+      instruction:
+        'Help me set up TeXRA. Probe the environment and check model access. Ask before installing missing dependencies or changing settings. Verify each change, then help me start a first task in my chosen project.',
+    }).pipe(
+      // runValidated has already presented a rejected launch.
+      Effect.catch(() => Effect.undefined),
+    );
+    if (run)
+      yield* Effect.forkIn(
+        run.result.pipe(
+          Effect.ignore({ log: 'Warn', message: 'Reading the setup result' }),
         ),
-    // A previous "Skip for now" is cleared so the card shows again; after a
-    // finished task the credential-lost banner stands in its place.
-    showConnectModel: setOnboardingDeclined(roots.globalState, false).pipe(
-      Effect.andThen(host.runs.showRunView()),
-      Effect.andThen(
-        Effect.sync(() => bridge.surfaceAction({ kind: 'selectNew' })),
-      ),
+        windowScope,
+      );
+  }).pipe(
+    setupLane.withPermitsIfAvailable(1),
+    Effect.asVoid,
+    // Use this project's credentials even when another project requested setup.
+    Effect.provide(env),
+    Effect.catch((error) =>
+      error instanceof Cancelled
+        ? Effect.void
+        : presentRunFailure(present, error, 'Failed to start setup: '),
     ),
-  });
+  );
   /**
    * One program per request: it runs on the fiber the window's dispatch
    * already owns and finishes nothing, so its failure reaches the bridge's
@@ -619,7 +663,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
               yield* setOnboardingDeclined(roots.globalState, true);
               return done;
             case 'runSetup':
-              yield* runSetup;
+              yield* host.projects?.runSetup ?? runSetup;
               return done;
             case 'skipSetup':
               yield* setFirstRunDone(roots.globalState);

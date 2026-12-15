@@ -65,6 +65,10 @@ export const progressAppStyles = css`
 
   /* Workspace controls live in the host's own title bar. This header
      belongs to the task and aligns with the host's file-tab strip. */
+  :host([placement='embedded']) run-conversation {
+    --conversation-width: 960px;
+  }
+
   :host([placement='embedded']) .shell-header {
     border-bottom: 0;
   }
@@ -134,7 +138,36 @@ export const progressAppStyles = css`
     flex: 1 1 auto;
   }
 
+  .activity {
+    flex: 0 0 clamp(280px, 30%, 380px);
+    min-width: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--wa-space-s);
+    border-inline-start: var(--border-thin) solid var(--color-border);
+    background: var(--wa-color-surface-default);
+  }
+
+  .activity h2 {
+    margin: var(--wa-space-xs) var(--wa-space-xs) var(--wa-space-s);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  @container (max-width: 740px) {
+    .activity {
+      position: absolute;
+      inset-block: 0;
+      inset-inline-end: 0;
+      width: min(340px, 100%);
+      box-sizing: border-box;
+      z-index: var(--layer-pinned);
+      box-shadow: var(--wa-shadow-m);
+    }
+  }
+
   .shell-body {
+    position: relative;
     display: flex;
     flex: 1;
     min-height: 0;

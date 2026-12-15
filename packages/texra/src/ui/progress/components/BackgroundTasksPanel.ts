@@ -14,9 +14,13 @@ import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
 // Local imports
-import { rollupOf, formatCompactDuration } from '@texra-ai/worldline/schemas';
+import {
+  rollupOf,
+  formatCompactDuration,
+  truncateSummary,
+} from '@texra-ai/worldline/schemas';
 import { dispatchedChildren } from '@texra-ai/worldline/transcript';
-import type { Surface } from '@texra/shared/session/surface';
+import { shownRun, type Surface } from '@texra/shared/session/surface';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { TickerController } from '@ui/litControllers/TickerController';
 import { runStatus, runStatusLabel, runStatusLook } from '@ui/copy/runStatus';
@@ -143,6 +147,44 @@ export class BackgroundTasksPanel extends TexraElement {
         color: var(--tone-color);
       }
 
+      :host([side]) wa-details.dispatch::part(base) {
+        border: 0;
+      }
+
+      :host([side]) wa-details.dispatch::part(header) {
+        padding-inline: var(--wa-space-xs);
+      }
+
+      :host([side]) .task-row {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        padding-block: var(--wa-space-xs);
+        column-gap: var(--wa-space-xs);
+        row-gap: var(--wa-space-3xs);
+      }
+
+      :host([side]) .task-row[aria-current='true'] {
+        background: var(--wa-color-brand-fill-quiet);
+      }
+
+      :host([side]) .task-name {
+        max-width: none;
+      }
+
+      :host([side]) .task-latest {
+        grid-column: 2 / -1;
+        grid-row: 2;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+
+      :host([side]) .task-chevron {
+        display: none;
+      }
+
       .task-chevron {
         flex-shrink: 0;
         ${captionDeclarations}
@@ -150,7 +192,8 @@ export class BackgroundTasksPanel extends TexraElement {
     `,
   ];
 
-  @property({ attribute: false }) run!: RunView;
+  @property({ attribute: false }) runId!: RunView['id'];
+  @property({ attribute: false }) tasks!: readonly RunView[];
   @property({ attribute: false }) view!: SessionView;
   /** The card's open state lives here (`groups`, key `dispatch`). */
   @property({ attribute: false }) surface!: Surface;
@@ -158,12 +201,9 @@ export class BackgroundTasksPanel extends TexraElement {
   /** The clock a running row's elapsed time ticks on. */
   private readonly _ticker = new TickerController(this, 1000);
 
-  override render(): TemplateResult | typeof nothing {
-    const run = this.run;
-    const children = dispatchedChildren(run, this.view);
-    if (children.length === 0) return nothing;
+  override render(): TemplateResult {
     const open =
-      this.surface.runs.get(run.id)?.disclosures.get(DISPATCH_GROUP_KEY) !==
+      this.surface.runs.get(this.runId)?.disclosures.get(DISPATCH_GROUP_KEY) !==
       false;
 
     // A descendant can still be running after its parent finishes.
@@ -181,9 +221,9 @@ export class BackgroundTasksPanel extends TexraElement {
           since = Math.min(since, child.runStartedAt);
         return visit(dispatchedChildren(child, this.view), depth + 1);
       });
-    const rollup = visit(children, 0);
+    const rollup = visit(this.tasks, 0);
     // Approval bubbles through a script's calls to the child to open.
-    const approval = children.some((child) => child.approval !== 'none');
+    const approval = this.tasks.some((child) => child.approval !== 'none');
     const summary = html`${waIcon('diagram-project', { className: 'dispatch-icon' })}
     ${dispatchSummary(rollup, outcomes)}${
       approval
@@ -222,27 +262,33 @@ export class BackgroundTasksPanel extends TexraElement {
   }
 
   private handleToggle(event: Event): void {
-    dispatchDisclosureToggle(this, event, this.run.id, DISPATCH_GROUP_KEY);
+    dispatchDisclosureToggle(this, event, this.runId, DISPATCH_GROUP_KEY);
   }
 
   private renderChildRow(child: RunView, depth: number): TemplateResult {
     const status = runStatus(child);
-    const latest = child.latestLine ?? child.description;
+    const latest = truncateSummary(
+      child.output?.response || child.latestLine || '',
+      180,
+    );
+    const detail = latest && latest !== child.title ? latest : status.word;
     return html`
       <button
         type="button"
         role="listitem"
         class="task-row focus-ring-inset tone-${status.tone}"
         style=${styleMap({ '--tree-depth': String(depth) })}
-        aria-label=${`Open ${child.label}: ${status.word}`}
+        aria-label=${`Open ${child.title}: ${status.word}`}
+        aria-current=${String(shownRun(this.surface) === child.id)}
+        title=${child.title}
         @click=${() =>
           this.dispatchEvent(
             SessionUiEvents.surface({ kind: 'select', runId: child.id }),
           )}
       >
         ${statusMark(status, 'task-icon')}
-        <span class="task-name">${child.label}</span>
-        ${latest && latest !== child.label ? html`<span class="task-latest">${latest}</span>` : nothing}
+        <span class="task-name">${child.title}</span>
+        <span class="task-latest">${detail}</span>
         ${renderClock(child, this._ticker.now)}
         ${waIcon('chevron-right', { className: 'task-chevron mirror-in-rtl' })}
       </button>

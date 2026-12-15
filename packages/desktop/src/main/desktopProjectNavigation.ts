@@ -4,7 +4,7 @@
 // releases its resources.
 
 import { app } from 'electron';
-import { Effect } from 'effect';
+import { Effect, FileSystem } from 'effect';
 
 import type { RunId } from '@texra-ai/worldline/schemas';
 import {
@@ -34,6 +34,14 @@ export function createProjectNavigation(options: {
 
   return {
     open,
+    openCoordinator: Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      yield* fs.makeDirectory(projects.coordinatorRoot, {
+        recursive: true,
+        mode: 0o700,
+      });
+      yield* open(projects.coordinatorRoot);
+    }),
     select: (key: string) =>
       Effect.suspend(() => {
         const project = projectByKey(key);

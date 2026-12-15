@@ -10,6 +10,7 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 // Local imports - shared schemas, styles, and constants
 import {
   formatCount,
+  formatCostUsd,
   isEmptyUsage,
   type ContextStateData,
   type TokenUsageStats,
@@ -18,7 +19,7 @@ import {
 import { contextGaugeTone, contextUsageText } from '@ui/copy/contextGauge';
 import type { IconName } from '@ui/wa/iconNames';
 import { designTokens } from '@ui/styles';
-import { usageCost, usageCostLabel } from '@ui/copy/modelAccess';
+import { usageCostLabel, usageRouteBadge } from '@ui/copy/modelAccess';
 import {
   OWN_USAGE_LABEL,
   agentsSpent,
@@ -77,7 +78,7 @@ export class UsagePanel extends LitElement {
         flex-wrap: wrap;
         row-gap: var(--wa-space-3xs);
         justify-content: space-between;
-        align-items: center;
+        align-items: baseline;
         font-size: var(--font-size-sm);
         color: var(--color-text-secondary);
       }
@@ -88,7 +89,7 @@ export class UsagePanel extends LitElement {
          text measured 4.32:1 (Dark+) and 3.34:1 (Light Modern) against AA's
          4.5:1, and the icons missed the 3:1 non-text minimum in all four
          default themes. The token carries the de-emphasis on its own. */
-      :is(.run-summary, .context-state) {
+      .context-state {
         display: inline-flex;
         align-items: center;
         gap: var(--wa-space-3xs);
@@ -120,10 +121,6 @@ export class UsagePanel extends LitElement {
         white-space: nowrap;
       }
 
-      .run-summary__route--covered {
-        color: var(--color-text-secondary);
-      }
-
       /* Context gauge bar */
       .context-gauge {
         display: inline-flex;
@@ -137,8 +134,37 @@ export class UsagePanel extends LitElement {
       }
 
       .run-summary {
+        display: contents;
+      }
+
+      .run-summary::details-content {
+        flex-basis: 100%;
         min-width: 0;
+      }
+
+      .run-summary summary {
+        display: flex;
+        align-items: center;
+        gap: var(--wa-space-2xs);
+        width: fit-content;
         margin-inline-start: auto;
+        padding: var(--wa-space-3xs) var(--wa-space-2xs);
+        border-radius: var(--border-radius);
+        cursor: pointer;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .run-summary summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .run-summary summary:hover {
+        background: var(--surface-hover);
+        color: var(--wa-color-text-normal);
+      }
+
+      .run-summary[open] summary wa-icon {
+        transform: rotate(180deg);
       }
 
       /* Token counts and cost tick on every stream event inside a
@@ -150,6 +176,7 @@ export class UsagePanel extends LitElement {
       }
 
       .run-summary__value {
+        padding-block: var(--wa-space-2xs);
         display: flex;
         align-items: center;
         flex-wrap: wrap;
@@ -190,40 +217,44 @@ export class UsagePanel extends LitElement {
       return nothing;
     }
 
+    const { cost, usageRoute, usagePlan } = this.usage;
+    const route = usageRouteBadge(usageRoute, usagePlan);
+    const details = visibleTokenStats(this.usage).map(renderTokenStat);
+    if (route) {
+      details.push(
+        html`<span id="usage-route-badge" class="run-summary__route"
+          >${route.compactLabel}</span
+        >`,
+      );
+    }
+    const ownShare = this.ownShareLabel();
     return html`
       <div class="usage-summary-footer">
         <span class="context-state"> ${this.renderContext()} </span>
-        <span
-          class="run-summary focus-ring-inset"
-          role="group"
-          aria-label=${this.buildUsageLabel()}
-          tabindex="0"
-        >
-          ${this.renderUsage()}
-        </span>
+        ${
+          this.hasUsage
+            ? html`
+                <details class="run-summary">
+                  <summary
+                    id="usage-cost"
+                    class="focus-ring-inset"
+                    aria-label=${`Usage details, ${usageCostLabel(this.usage)}`}
+                  >
+                    ${formatCostUsd(cost)} ${waIcon('chevron-down')}
+                  </summary>
+                  <span
+                    class="run-summary__value"
+                    role="group"
+                    aria-label=${this.buildUsageLabel()}
+                  >
+                    ${join(details, factDot)}
+                  </span>
+                </details>
+                ${ownShare ? html`<wa-tooltip for="usage-cost" placement="top-end">${ownShare}</wa-tooltip>` : nothing}
+              `
+            : nothing
+        }
       </div>
-    `;
-  }
-
-  private renderUsage(): TemplateResult {
-    const ownShare = this.ownShareLabel();
-    const costRoute =
-      ownShare === undefined
-        ? this.renderCostRoute(this.usage)
-        : renderTooltipAnchor({
-            id: 'usage-cost',
-            className: 'token-stat',
-            content: this.renderCostRoute(this.usage),
-            tooltip: ownShare,
-            placement: 'top-end',
-          });
-    return html`
-      <span class="run-summary__value">
-        ${join(
-          [...visibleTokenStats(this.usage).map(renderTokenStat), costRoute],
-          factDot,
-        )}
-      </span>
     `;
   }
 
@@ -233,32 +264,6 @@ export class UsagePanel extends LitElement {
     const total = this.usage;
     if (!agentsSpent(own, total)) return undefined;
     return `${OWN_USAGE_LABEL}: ${formatCompactTokenCount(own.inputTokens)} input, ${formatCompactTokenCount(own.outputTokens)} output tokens, ${usageCostLabel(own)}. The total includes its agents.`;
-  }
-
-  /**
-   * The visible footer cost, as {@link usageCost} decides it: the plain
-   * amount, the covering plan alone (`ChatGPT Pro`), or the amount beside
-   * the route's compact badge.
-   */
-  private renderCostRoute(usage: TokenUsageStats): TemplateResult {
-    const shown = usageCost(usage);
-    switch (shown.kind) {
-      case 'amount':
-        return html`${shown.amount}`;
-      case 'covered':
-        return html`<span
-          id="usage-route-badge"
-          class="run-summary__route run-summary__route--covered"
-          >${shown.badge.compactLabel}</span
-        >`;
-      case 'billed':
-        return html`${shown.amount} ${factDot()}
-          <span id="usage-route-badge" class="run-summary__route">
-            ${shown.badge.compactLabel}
-          </span>`;
-      default:
-        return shown satisfies never;
-    }
   }
 
   private renderContext(): TemplateResult | typeof nothing {

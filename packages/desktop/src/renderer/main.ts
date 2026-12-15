@@ -356,9 +356,13 @@ function showFilesView(): void {
   currentWorkbench().workbench.showKind('files');
 }
 
+function openCoordinator(): void {
+  postToMain({ command: DESKTOP_PROJECT_COMMANDS.OPEN_COORDINATOR });
+}
+
 const noWorkspacePlaceholder: HTMLElement = document.createElement('section');
 {
-  // No project open: nothing can run yet, so say what TeXRA is and open one.
+  // Coordinator creates its working folder on demand.
   noWorkspacePlaceholder.className = 'desktop-empty-workspace';
   render(
     html`
@@ -366,7 +370,7 @@ const noWorkspacePlaceholder: HTMLElement = document.createElement('section');
         <div class="shell-empty-icon icon-surface is-size-l">
           ${waIcon(desktopCommandIcon(DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER))}
         </div>
-        <h1 class="page-title">Open a project to start</h1>
+        <h1 class="page-title">What would you like to do?</h1>
         <p>${TEXRA_TAGLINE}</p>
         <ul class="desktop-empty-workspace-capabilities">
           <li>
@@ -379,7 +383,16 @@ const noWorkspacePlaceholder: HTMLElement = document.createElement('section');
           </li>
           <li>Bring your own model keys or subscriptions.</li>
         </ul>
+        <p>
+          Chat with Coordinator here, or open a project to work with its files.
+        </p>
         <div class="desktop-empty-workspace-actions">
+          ${renderLabeledActionButton({
+            icon: 'comments',
+            text: 'Open Coordinator',
+            kind: 'primary',
+            onClick: openCoordinator,
+          })}
           ${renderLabeledActionButton({
             icon: desktopCommandIcon(
               DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
@@ -387,7 +400,7 @@ const noWorkspacePlaceholder: HTMLElement = document.createElement('section');
             text: desktopCommandEntry(
               DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
             ).title,
-            kind: 'primary',
+            kind: 'secondary',
             onClick: () =>
               postToMain({
                 command: DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
@@ -401,6 +414,7 @@ const noWorkspacePlaceholder: HTMLElement = document.createElement('section');
 }
 
 const settingsDialog = createDesktopSettingsDialog(appRoot, {
+  session: () => projectSessions.get(shell.active),
   getTheme: () => appearance.getState().theme,
   setTheme: (theme) => {
     const previous = currentTheme();
@@ -566,6 +580,7 @@ function shellTemplate(projects: readonly RailProject[]): TemplateResult {
                   },
                   {
                     onNewTask: returnToLauncher,
+                    onCoordinator: openCoordinator,
                     onOpenCommands: () => palette.open(),
                     onOpenFolder: () =>
                       postToMain({
@@ -720,6 +735,7 @@ document.body.append(palette.element);
 
 // Clear the active run so the conversation shell shows its empty state.
 function returnToLauncher(): void {
+  if (!hasWorkspace()) return openCoordinator();
   projectSessions.act(shell.active, { kind: 'selectNew' });
 }
 

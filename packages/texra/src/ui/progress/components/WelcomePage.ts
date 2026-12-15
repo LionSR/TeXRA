@@ -1,22 +1,14 @@
 // Third-party imports
-import '@awesome.me/webawesome/dist/components/checkbox/checkbox.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import { html, css, nothing, unsafeCSS, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { live } from 'lit/directives/live.js';
-import { repeat } from 'lit/directives/repeat.js';
 import { unsafeSVG } from 'lit/directives/unsafe-svg.js';
 
 // Local imports
-import {
-  formatResultCount,
-  isModelOptionAvailable,
-  joinFacts,
-} from '@texra-ai/worldline/schemas';
+import { isModelOptionAvailable } from '@texra-ai/worldline/schemas';
 import { commandCatalogById } from '@texra/shared/commands/catalog';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import type {
-  FoundProject,
   HostSnapshot,
   SetupModel,
 } from '@texra/shared/session/hostSnapshot';
@@ -24,8 +16,6 @@ import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import { modelAvailabilityLabel, OWN_API_KEYS } from '@ui/copy/modelAccess';
 import {
-  HISTORY_SOURCE_NAMES,
-  HISTORY_SOURCES,
   ONBOARDING_CHOICE_API_KEY,
   ONBOARDING_CHOICE_CHATGPT,
   ONBOARDING_CHOICE_SKIP_LABEL,
@@ -43,7 +33,6 @@ import {
   captionDeclarations,
   pageTitleDeclarations,
 } from '@ui/styles/commonViewStyles';
-import { truncateDeclarations } from '@ui/styles/controlStyles';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import type { IconName } from '@ui/wa/iconNames';
 import { statusMarkStyles } from '@ui/wa/statusIcons';
@@ -130,65 +119,6 @@ export class WelcomePage extends TexraElement {
         ${captionDeclarations}
       }
 
-      .project-tools {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--wa-space-s);
-        padding-inline-start: var(--row-text-inset);
-      }
-
-      .projects {
-        max-height: 20rem;
-        margin: 0;
-        padding: 0;
-        overflow-y: auto;
-        list-style: none;
-      }
-
-      .project {
-        display: flex;
-        align-items: center;
-        gap: var(--wa-space-s);
-        min-height: var(--row-height);
-      }
-
-      .project wa-checkbox {
-        flex: 1;
-        min-width: 0;
-      }
-
-      .project wa-checkbox::part(label) {
-        display: flex;
-        align-items: baseline;
-        gap: var(--wa-space-s);
-        min-width: 0;
-      }
-
-      .project-name {
-        flex: 0 1 auto;
-        max-width: 70%;
-        font-weight: var(--font-weight-medium);
-        ${truncateDeclarations}
-      }
-
-      .project-path {
-        flex: 1 1 0;
-        min-width: 0;
-        font-family: var(--wa-font-family-code);
-        ${captionDeclarations}
-        ${truncateDeclarations}
-        /* A long path keeps its end, the folder's own name. */
-        direction: rtl;
-        text-align: start;
-      }
-
-      .project-facts {
-        flex: none;
-        ${captionDeclarations}
-        font-variant-numeric: tabular-nums;
-      }
-
       .footer {
         display: flex;
         align-items: center;
@@ -213,12 +143,6 @@ export class WelcomePage extends TexraElement {
   /** Whether the ways to connect a model show. Unset until toggled: they
    *  then show exactly while no provider is ready. */
   @state() private addingModels: boolean | undefined;
-
-  /** The found folders checked, by path. Unset until the user changes it:
-   *  the suggested ones are then checked, or all when none is. */
-  @state() private picked: ReadonlySet<string> | undefined;
-
-  @state() private reviewing = false;
 
   private send(command: HostCommand): void {
     this.dispatchEvent(SessionUiEvents.host(command));
@@ -328,19 +252,6 @@ export class WelcomePage extends TexraElement {
         });
   }
 
-  /** The checked folders among `projects`. */
-  private pickedAmong(projects: readonly FoundProject[]): readonly string[] {
-    const paths = projects.map(({ path }) => path);
-    if (this.picked !== undefined) {
-      const { picked } = this;
-      return paths.filter((path) => picked.has(path));
-    }
-    const suggested = projects
-      .filter((project) => project.suggested)
-      .map(({ path }) => path);
-    return suggested.length > 0 ? suggested : paths;
-  }
-
   /** The band of ways to get a project in: the folders other agents'
    *  history names, on a host whose window opens several, and a starter
    *  for a folder with no LaTeX files, on a host that makes one. */
@@ -351,7 +262,21 @@ export class WelcomePage extends TexraElement {
       id: 'welcome-projects',
       name: 'Projects',
       rows: html`${
-        foundProjects === null ? nothing : this.renderHistory(foundProjects)
+        foundProjects === null
+          ? nothing
+          : renderRow({
+              lead: waIcon(ACTION_ICON.search),
+              name: 'Find my projects',
+              detail:
+                'Choose folders from your local agent history in Settings.',
+              end: renderLabeledActionButton({
+                id: 'welcomeProjectSettings',
+                text: 'Open project settings',
+                kind: 'secondary',
+                onClick: () =>
+                  this.send({ kind: 'openSettings', target: 'projects' }),
+              }),
+            })
       }
       ${
         banners.gettingStarted
@@ -361,160 +286,6 @@ export class WelcomePage extends TexraElement {
           : nothing
       }`,
     });
-  }
-
-  private renderHistory(
-    found: NonNullable<HostSnapshot['foundProjects']>,
-  ): TemplateResult {
-    const sources = HISTORY_SOURCES;
-    if (found.status === 'read') {
-      return found.projects.length === 0
-        ? html`<p class="row quiet" role="status">
-            No other folders in your ${sources} history.
-          </p>`
-        : this.renderFound(found.projects);
-    }
-    if (found.status === 'reading') {
-      return html`<p class="row quiet" role="status">
-        Looking for projects in your ${sources} history…
-      </p>`;
-    }
-    return renderRow({
-      lead: waIcon(ACTION_ICON.search),
-      name: 'Bring in your projects',
-      detail: `TeXRA can read your ${sources} session history to find the folders you worked in.`,
-      end: renderLabeledActionButton({
-        id: 'welcomeFindProjectsButton',
-        text: 'Find my projects',
-        kind: 'secondary',
-        onClick: () => this.onboarding('findProjects'),
-      }),
-    });
-  }
-
-  private renderFound(projects: readonly FoundProject[]): TemplateResult {
-    const picked = this.pickedAmong(projects);
-    const pick = (paths: Iterable<string>) => {
-      this.picked = new Set(paths);
-    };
-    return html`<div class="row">
-        <wa-checkbox
-          id="welcomeProjectsCheckbox"
-          .checked=${live(picked.length > 0)}
-          .indeterminate=${live(
-            picked.length > 0 && picked.length < projects.length,
-          )}
-          @change=${(event: Event) => {
-            // cast: the listener is on the `wa-checkbox` this template
-            // renders.
-            if ((event.target as HTMLInputElement).checked) {
-              this.picked = undefined;
-            } else {
-              pick([]);
-            }
-          }}
-        >
-          <span class="row-name"
-            >Open
-            ${
-              picked.length > 0
-                ? formatResultCount(picked.length, 'project')
-                : 'projects'
-            }</span
-          >
-          <span class="row-detail">From your ${HISTORY_SOURCES} history</span>
-        </wa-checkbox>
-        <span class="row-text"></span>
-        <span class="row-end">
-          ${renderLabeledActionButton({
-            id: 'welcomeReviewProjectsButton',
-            text: this.reviewing ? 'Hide' : `Review all ${projects.length}`,
-            expanded: this.reviewing,
-            kind: 'ghost',
-            className: 'is-compact',
-            onClick: () => {
-              this.reviewing = !this.reviewing;
-            },
-          })}
-          ${renderLabeledActionButton({
-            id: 'welcomeOpenProjectsButton',
-            icon: 'folder-open',
-            text: 'Open',
-            label:
-              picked.length > 0
-                ? `Open ${formatResultCount(picked.length, 'project')}`
-                : 'Open projects',
-            kind: 'secondary',
-            disabled: picked.length === 0,
-            onClick: () => {
-              const [first, ...rest] = picked;
-              if (first !== undefined)
-                this.send({
-                  kind: 'openFoundProjects',
-                  paths: [first, ...rest],
-                });
-            },
-          })}
-        </span>
-      </div>
-      ${
-        this.reviewing
-          ? html`<div class="project-tools quiet">
-                <span role="status"
-                  >${picked.length} of ${projects.length} selected</span
-                >
-                <span>
-                  ${renderLabeledActionButton({
-                    text: 'Select all',
-                    kind: 'ghost',
-                    className: 'is-compact',
-                    disabled: picked.length === projects.length,
-                    onClick: () => pick(projects.map(({ path }) => path)),
-                  })}
-                  ${renderLabeledActionButton({
-                    text: 'Select none',
-                    kind: 'ghost',
-                    className: 'is-compact',
-                    disabled: picked.length === 0,
-                    onClick: () => pick([]),
-                  })}
-                </span>
-              </div>
-              <ul class="projects">
-                ${repeat(
-                  projects,
-                  ({ path }) => path,
-                  (project) =>
-                    html`<li class="project">
-                      <wa-checkbox
-                        .checked=${live(picked.includes(project.path))}
-                        @change=${(event: Event) =>
-                          // cast: the listener is on this `wa-checkbox`.
-                          pick(
-                            (event.target as HTMLInputElement).checked
-                              ? [...picked, project.path]
-                              : picked.filter((path) => path !== project.path),
-                          )}
-                      >
-                        <span class="project-name">${project.name}</span>
-                        <span class="project-path" title=${project.path}
-                          ><bdi>${project.path}</bdi></span
-                        >
-                      </wa-checkbox>
-                      <span class="project-facts"
-                        >${joinFacts([
-                          project.sources
-                            .map((source) => HISTORY_SOURCE_NAMES[source])
-                            .join(', '),
-                          formatResultCount(project.sessions, 'session'),
-                          project.lastActive,
-                        ])}</span
-                      >
-                    </li>`,
-                )}
-              </ul>`
-          : nothing
-      }`;
   }
 
   private renderFooter(): TemplateResult {
@@ -552,8 +323,14 @@ export class WelcomePage extends TexraElement {
         ${renderLabeledActionButton({
           id: 'onboardingRunSetupButton',
           icon: 'rocket',
-          text: commandCatalogById['texra.runSetupAssistant'].title,
-          tooltip: ONBOARDING_SETUP_HANDOFF,
+          text:
+            this.host.foundProjects === null
+              ? commandCatalogById['texra.runSetupAssistant'].title
+              : 'Set up with Coordinator',
+          tooltip:
+            this.host.foundProjects === null
+              ? ONBOARDING_SETUP_HANDOFF
+              : 'Check model access and dependencies, then choose a first task.',
           kind: 'primary',
           onClick: () => this.onboarding('runSetup'),
         })}

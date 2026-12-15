@@ -74,7 +74,6 @@ import {
 import { findAgentHistoryProjects } from '@texra/controllers/onboarding/agentHistoryProjects';
 import { linkOutage, type ServiceLink } from '@texra/controllers/server/client';
 import type { HostVerb } from '@texra/controllers/session/hostCallFailure';
-import { HISTORY_SOURCES } from '@ui/copy/onboarding';
 
 const CHANNEL = 'Host Snapshot';
 
@@ -122,6 +121,7 @@ export type RunsWhere =
 /** The window's other projects, where it holds several: open a folder as
  *  one, and show one it has open. */
 export interface ProjectOpener {
+  openFolders(): readonly string[];
   open(root: string): HostVerb<void>;
   show(root: string): HostVerb<void>;
 }
@@ -154,6 +154,7 @@ interface HostSnapshotSourceOptions {
   /** The host's verbs over the window's other projects, where it has them:
    *  the welcome page then offers the folders other agents' history names. */
   projects?: ProjectOpener;
+  project?: HostSnapshot['project'];
   /** Where the window's runs run, for the banner that says so when the user
    *  should be told. */
   where: RunsWhere;
@@ -199,7 +200,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     const { roots, where } = options;
     const root = roots.workspace;
     const appState = yield* AppState;
-    const project = projectDisplayOf(roots.storage, root);
+    const project = options.project ?? projectDisplayOf(roots.storage, root);
     // How a tool call is painted, from what the process's plugins declare.
     // cast: the table holds TeXRA's list as listed, each entry a `TexraPlugin`.
     const plugins = [
@@ -360,8 +361,6 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
         write({ flags }),
       ),
     );
-
-    const findProjectsLane = yield* Semaphore.make(1);
 
     const hostBanners = Effect.all([loadCredential, loadDependencies], {
       concurrency: 'unbounded',
@@ -559,36 +558,27 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
           )
         : Effect.succeed(options.projects);
 
-    /** Read Claude Code's and Codex's session history for the folders worked
-     *  in, on the user's ask, where the host can open what is found. A read
-     *  that fails leaves the offer as it was. One read at a time: a second
-     *  ask waits for the first, so the offer a failed read puts back is never
-     *  another read's `reading`. */
+    // A refresh and an open both replace the same list. Finish one before
+    // the other starts, including when a later folder fails to open.
+    const projectLane = yield* Semaphore.make(1);
     const findProjects = Effect.gen(function* () {
-      yield* opener;
+      const projects = yield* opener;
+      const { foundProjects } = yield* SubscriptionRef.get(inputs);
       yield* Effect.gen(function* () {
-        const before = (yield* SubscriptionRef.get(inputs)).foundProjects;
         yield* write({ foundProjects: { status: 'reading' } });
-        const projects = yield* findAgentHistoryProjects().pipe(
-          Effect.onError(() => write({ foundProjects: before })),
+        const found = yield* findAgentHistoryProjects(
+          projects.openFolders(),
+        ).pipe(
+          Effect.mapError(
+            (cause) =>
+              new Rejected({
+                reason: `Could not search local project history. TeXRA could not locate your home folder (${cause.message}).`,
+              }),
+          ),
         );
-        yield* write({
-          foundProjects: {
-            status: 'read',
-            // The window's own folder is already open.
-            projects: projects.filter(({ path }) => path !== root),
-          },
-        });
-      }).pipe(
-        findProjectsLane.withPermit,
-        Effect.mapError(
-          (cause) =>
-            new Rejected({
-              reason: `Your ${HISTORY_SOURCES} history could not be read: ${cause.message}`,
-            }),
-        ),
-      );
-    });
+        yield* write({ foundProjects: { status: 'read', ...found } });
+      }).pipe(Effect.onError(() => write({ foundProjects })));
+    }).pipe(projectLane.withPermit);
 
     /** Open the found folders among `paths`, one after another, each leaving
      *  the list as it opens: a folder that fails to open leaves the ones
@@ -601,39 +591,24 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       const projects = yield* opener;
       const { foundProjects } = yield* SubscriptionRef.get(inputs);
       if (foundProjects?.status !== 'read') return;
-      const listed = foundProjects.projects.flatMap(({ path }) =>
-        paths.includes(path) ? [path] : [],
-      );
-      const opened: string[] = [];
+      let remaining = foundProjects.projects;
+      let first: string | undefined;
       const outcome = yield* Effect.exit(
-        Effect.forEach(
-          listed,
-          (path) =>
-            projects.open(path).pipe(
-              Effect.andThen(Effect.sync(() => opened.push(path))),
-              Effect.andThen(
-                SubscriptionRef.update(inputs, (s): Inputs =>
-                  s.foundProjects?.status === 'read'
-                    ? {
-                        ...s,
-                        foundProjects: {
-                          status: 'read',
-                          projects: s.foundProjects.projects.filter(
-                            (found) => found.path !== path,
-                          ),
-                        },
-                      }
-                    : s,
-                ),
-              ),
-            ),
-          { discard: true },
-        ),
+        Effect.gen(function* () {
+          for (const { path } of foundProjects.projects) {
+            if (!paths.includes(path)) continue;
+            yield* projects.open(path);
+            first ??= path;
+            remaining = remaining.filter((found) => found.path !== path);
+            yield* write({
+              foundProjects: { ...foundProjects, projects: remaining },
+            });
+          }
+        }),
       );
-      const [first] = opened;
       if (first !== undefined) yield* projects.show(first);
       yield* outcome;
-    });
+    }, projectLane.withPermit);
 
     return {
       /** The snapshot as the inputs change, from the first read on. */

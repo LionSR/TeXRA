@@ -149,6 +149,7 @@ const shellOf = (
 const noop = () => {};
 const sidebarCallbacks = {
   onNewTask: noop,
+  onCoordinator: noop,
   onOpenCommands: noop,
   onOpenFolder: noop,
   onOpenRecent: noop,

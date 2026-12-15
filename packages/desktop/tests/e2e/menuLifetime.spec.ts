@@ -105,7 +105,8 @@ test('a closed project is offered in the empty rail and reopens from it', async 
   await page.getByRole('menuitem', { name: 'Close project' }).click();
   const reopen = rail.getByRole('button', { name, exact: true });
   await expect(reopen).toBeVisible();
-  await expect(reopen).toHaveAttribute('title', `Reopen ${root}`);
+  const hint = rail.locator('wa-tooltip[for^="shell-recent-"]');
+  await expect(hint).toHaveText(`Reopen ${root}`);
   // The rail offers what File > Open Recent holds.
   const menuRecent = await app.evaluate(({ Menu }) =>
     Menu.getApplicationMenu()
@@ -124,5 +125,5 @@ test('a closed project is offered in the empty rail and reopens from it', async 
   ).toBeVisible();
   // An open project is not offered again (the rail offers recent ones only
   // while no project is open).
-  await expect(rail.locator('[title^="Reopen "]')).toHaveCount(0);
+  await expect(hint).toHaveCount(0);
 });

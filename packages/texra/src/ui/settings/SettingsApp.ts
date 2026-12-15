@@ -132,12 +132,14 @@ export class SettingsApp extends TexraSignalElement {
 
   /**
    * The pages and sections this host shows: the recommended editor settings
-   * where the host has an editor, and Appearance only in the desktop shell.
+   * where the host has an editor, and Projects and Appearance only in the desktop shell.
    */
   private navEntries(): readonly SettingsNavEntry[] {
     const desktop = this.isDesktopHost;
     const editor = hostState.get().latex?.editor != null;
-    return SETTINGS_NAV_ENTRIES.map((entry) => ({
+    return SETTINGS_NAV_ENTRIES.filter(
+      ({ panel }) => desktop || panel !== 'projects',
+    ).map((entry) => ({
       ...entry,
       sections: entry.sections.filter(
         ({ section }) =>
@@ -238,6 +240,8 @@ export class SettingsApp extends TexraSignalElement {
     desktopHost: boolean,
   ): TemplateResult {
     switch (activePanel) {
+      case 'projects':
+        return html`<slot name="projects"></slot>`;
       case 'models':
         return html`
           <models-tab .section=${section}>

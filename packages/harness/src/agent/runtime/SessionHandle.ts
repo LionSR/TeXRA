@@ -5,9 +5,8 @@
  * and held by the process's session map (`SessionMap`, which `Sessions`
  * reads); its layer serves each owner it built as its own service, which a
  * run-scoped caller reads from context, never through a module singleton.
- * It has no readiness gate: a restored session is usable the moment it
- * exists, and the view's `readOnly` and `group` rules decide how a run with
- * no loop here reads.
+ * A restored session can serve requests as soon as it opens, even when
+ * none of its runs is executing in this process.
  */
 
 import type { WorkspaceRoots } from '@platform/workspaceRoots';

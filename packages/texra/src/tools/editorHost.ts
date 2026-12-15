@@ -9,6 +9,7 @@
  * for the capability and its code.
  */
 import { Context, type Effect, Schema } from 'effect';
+import { RunIdSchema } from '@texra-ai/worldline/schemas';
 
 import {
   CriticismConfidenceSchema,
@@ -53,8 +54,62 @@ export const ManualCriticismEntrySchema = Schema.Struct({
 });
 export type ManualCriticismEntry = typeof ManualCriticismEntrySchema.Type;
 
+const destination = { project: Schema.NonEmptyString, task: RunIdSchema };
+export const CoordinateRequestSchema = Schema.Struct({
+  runId: RunIdSchema,
+  input: Schema.Union([
+    Schema.Struct({
+      action: Schema.Literal('list'),
+      project: Schema.optional(Schema.NullOr(Schema.NonEmptyString)),
+    }),
+    Schema.Struct({ action: Schema.Literal('result'), ...destination }),
+    Schema.Struct({
+      action: Schema.Literal('start'),
+      project: Schema.NonEmptyString,
+      instruction: Schema.NonEmptyString,
+    }),
+    Schema.Struct({
+      action: Schema.Literal('send'),
+      ...destination,
+      instruction: Schema.NonEmptyString,
+    }),
+  ]),
+});
+
+/** The same values cross the window connection and reach a script. */
+export const CoordinateResultSchema = Schema.Union([
+  Schema.Array(
+    Schema.Struct({
+      project: Schema.String,
+      total: Schema.Int,
+      tasks: Schema.Array(
+        Schema.Struct({
+          task: RunIdSchema,
+          title: Schema.String,
+          status: Schema.String,
+          updated: Schema.Finite,
+          acceptsMessages: Schema.Boolean,
+        }),
+      ),
+    }),
+  ),
+  Schema.Struct({
+    ...destination,
+    status: Schema.String,
+    reply: Schema.NullOr(Schema.String),
+    truncated: Schema.Boolean,
+    files: Schema.Array(Schema.String),
+  }),
+  Schema.Struct({ ...destination, status: Schema.String }),
+  Schema.Struct({ status: Schema.Literal('declined'), message: Schema.String }),
+]);
+
 /** What a host's editor offers one session; a member left out is not offered. */
 export interface EditorCapabilities {
+  /** Inspect or direct work in other projects of this window. */
+  readonly coordinate?: (
+    request: typeof CoordinateRequestSchema.Type,
+  ) => Effect.Effect<typeof CoordinateResultSchema.Type, Error>;
   /** A file's diagnostics from the editor's own tooling (`path` absolute). */
   readonly readDiagnostics?: (
     path: string,

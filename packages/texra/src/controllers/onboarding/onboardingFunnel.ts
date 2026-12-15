@@ -19,7 +19,7 @@
  * below through its `AppState` store. The terminal has no funnel: its chat
  * opens on the "Connect a model" panel when no credential is usable and
  * otherwise on the assistant. Every process that opens a session still
- * records the first completed run ({@link recordFirstCompletedRun}).
+ * records the first completed turn ({@link recordFirstCompletedRun}).
  *
  * The derivation is {@link deriveOnboardingFunnelState}; each window's host
  * snapshot (`hostSnapshotSource.ts`) holds its inputs and follows them.
@@ -39,7 +39,7 @@ import {
   type StateStore,
   type StateWriteFailed,
 } from '@texra-ai/worldline/plugins';
-import { SETUP_AGENT_NAME } from '@texra/agent/entryAgent';
+import { runStatusKey } from '@texra/shared/session/runStatusKey';
 import type { OnboardingFunnelState } from '@texra/shared/session/hostSnapshot';
 import type { Session } from '@texra-ai/worldline';
 
@@ -73,23 +73,20 @@ export function setFirstRunDone(
   return Settings.setState(state, FIRST_RUN_DONE_KEY, true);
 }
 
-/** Whether `view` holds a completed agent run other than the setup
- *  agent's own. Subagent runs count, so the demo the setup conversation
- *  delegates ends State 1. */
+/** An interactive conversation waits for a follow-up after delivering its
+ * first turn. Requiring a final outcome would keep showing Welcome until
+ * the chat ends. An approval request is still part of the current turn. */
 function hasCompletedRun(view: SessionView): boolean {
   for (const run of view.runs.values()) {
-    if (
-      run.outcome === RUN_OUTCOME.COMPLETED &&
-      run.identity.kind === 'agent' &&
-      run.identity.agent !== SETUP_AGENT_NAME
-    )
-      return true;
+    if (run.identity.kind !== 'agent') continue;
+    const status = runStatusKey(run);
+    if (status === 'waiting' || status === RUN_OUTCOME.COMPLETED) return true;
   }
   return false;
 }
 
 /**
- * Set the first-run flag once `session` holds a completed run
+ * Set the first-run flag once `session` holds a completed turn
  * ({@link hasCompletedRun}), for the caller's scope. Each process that opens
  * a session calls this beside the open. Closing the scope checks the view one
  * last time, so a process that exits as its run ends (a headless
@@ -102,7 +99,7 @@ export const recordFirstCompletedRun = Effect.fn('recordFirstCompletedRun')(
     const record = Settings.state(state, FIRST_RUN_DONE_KEY).pipe(
       Effect.flatMap((done) => (done ? Effect.void : setFirstRunDone(state))),
       Effect.catch(
-        logFailure('onboarding', 'Failed to record the first completed run'),
+        logFailure('onboarding', 'Failed to record the first completed turn'),
       ),
     );
     yield* Effect.addFinalizer(() =>
@@ -136,7 +133,7 @@ interface OnboardingFunnelInputs {
   hasCredential: boolean;
   /** The user saw the welcome page in State 0 and chose "Skip for now". */
   declined: boolean;
-  /** A run has completed (or the setup agent handed off). */
+  /** An agent finished a turn or the user skipped setup. */
   firstRunDone: boolean;
 }
 

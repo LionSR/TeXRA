@@ -25,13 +25,15 @@ On macOS, open the `.dmg`, drag **TeXRA** into **Applications**, and launch it. 
 ## First run
 
 <FlowSteps :steps="[
-  { n: 1, icon: 'folder-open', title: 'Open a project', desc: 'Open your LaTeX or research project folder (File → Open Project Folder).', chips: [{ text: 'project folder', variant: 'info', icon: 'folder-tree' }] },
+  { n: 1, icon: 'folder-open', title: 'Choose where to work', desc: 'Chat with Coordinator or open a project folder.', chips: [{ text: 'project folder', variant: 'info', icon: 'folder-tree' }] },
   { n: 2, icon: 'key', title: 'Connect a model', desc: 'Sign in with ChatGPT/Grok or add API keys under Settings → Models (or a project .env).', chips: [{ text: 'Models', variant: 'accent' }, { text: '.env', variant: 'info', icon: 'file-code' }] },
   { n: 3, icon: 'gear', title: 'Review settings', desc: 'Check Agents, Plugins, Memory, LaTeX, and General (Approval & Git) in Settings.', chips: [{ text: 'Settings', variant: 'accent' }] },
   { n: 4, icon: 'play', title: 'Start a task', desc: 'Ask TeXRA to tighten a section or check a proof and review the diff.', chips: [{ text: 'Tasks', variant: 'success', icon: 'list-check' }] }
 ]" />
 
-On a fresh install, the app opens to the **Welcome to TeXRA** page, which lists already-configured model providers, options to connect additional providers, and **Run Setup Assistant**. Under **Projects**, **Find my projects** reads the working directories of your previous Claude Code and Codex sessions (without reading session contents) and lists those folders; select the folders you want and choose **Open** to add them to the sidebar.
+On a fresh install, the app opens to the **Welcome to TeXRA** page, which lists already-configured model providers, options to connect additional providers, and **Set up with Coordinator**. Coordinator checks model access and missing dependencies, asks before making changes, and helps you choose a first task. You can also ask for setup help in any Coordinator chat.
+
+Choose **Open project settings** on the welcome page or go to **Settings → Projects**. Select **Find my projects** to search. TeXRA looks for local working folders in Claude Code, Codex, Antigravity, Kimi Code, Grok, and OpenCode session records. It groups matches by folder and skips projects already open. Review the paths, select the folders you want, and choose **Open**. This adds the projects to the sidebar without importing conversations. Use **Search again** to refresh the list.
 
 ### Shared with VS Code and CLI
 
@@ -45,7 +47,15 @@ Opening the same project folder in the desktop app, VS Code extension, or CLI au
 
 The desktop app lets you arrange **Agent**, **Files**, **Editor**, **PDF**, **Review**, **Terminal**, and **Logs** in split panes whose layout persists across restarts and project switches.
 
-Open projects appear in the **Projects** section of the left sidebar with a status dot; the active project's tasks appear in **Task history** below. Press `Cmd/Ctrl+K` to open **Commands** (or **Switch Project** for open projects), and use **File → Open Recent** to reopen closed projects.
+Choose **Coordinator** at the top of **Projects** to start without picking a folder. TeXRA opens `~/.texra/Personal` as a project and keeps it first in the list. Use **New Task** to try another model. Conversations have separate histories and share the project's files and any notes saved in [project memory](./memory.md).
+
+Ask Coordinator which tasks need your attention or what each open project has found. TeXRA offers the `coordinate` tool to top-level chats in this project. It can list tasks and read the latest replies. The sidebar counts pending requests even while you work elsewhere. Coordinator can also start a task using its current model or send instructions to an existing task. Review the destination and instructions before confirming. The receiving project applies its own permissions. Only open TeXRA projects are available.
+
+The sidebar shows each project with its initials. Hover over the initials or focus them with the keyboard to reveal the arrow that shows or hides its tasks. Press `Cmd/Ctrl+K` to open **Commands** (or **Switch Project** for open projects), and use **File → Open Recent** to reopen closed projects.
+
+When a task starts other agents or background scripts, choose **Activity** in its header to open the right sidebar. It shows what is running, what needs approval and which steps finished or failed. Select a row to inspect the result. Finished scripts leave the project list on the left and remain available in **Activity**.
+
+The cost next to the context gauge includes subtasks. Select it to see token counts and the billing route.
 
 ### Background service
 

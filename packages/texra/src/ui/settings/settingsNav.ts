@@ -38,6 +38,14 @@ const SETTINGS_TAB_METADATA: {
     readonly sections: Readonly<Record<SettingsSectionName<P>, string>>;
   };
 } = {
+  projects: {
+    group: 'Preferences',
+    icon: 'folder-open',
+    label: 'Projects',
+    description:
+      'Open existing folders in TeXRA. Your conversations stay in their original apps.',
+    sections: {},
+  },
   models: {
     group: 'AI',
     icon: 'server',

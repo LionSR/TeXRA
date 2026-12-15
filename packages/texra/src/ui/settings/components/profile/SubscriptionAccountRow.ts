@@ -36,7 +36,7 @@ export class SubscriptionAccountRow extends TexraElement {
     TexraElement.styles,
     css`
       :host {
-        display: contents;
+        display: block;
       }
 
       .account-row {
@@ -44,10 +44,25 @@ export class SubscriptionAccountRow extends TexraElement {
       }
 
       wa-avatar {
-        --size: 2rem;
+        --size: 1.65rem;
         flex: 0 0 auto;
       }
 
+      .account-row wa-avatar::part(base) {
+        background: var(--color-bg-secondary);
+        color: var(--color-text-secondary);
+      }
+      .current wa-avatar::part(base) {
+        background: color-mix(
+          in srgb,
+          var(--wa-color-brand-fill-loud) 12%,
+          transparent
+        );
+        color: var(--wa-color-brand-on-quiet);
+      }
+      .settings-row-label bdi {
+        overflow-wrap: anywhere;
+      }
       .settings-row-label {
         flex: 1 1 auto;
         flex-wrap: wrap;
@@ -79,7 +94,7 @@ export class SubscriptionAccountRow extends TexraElement {
 
   /** The one action the row offers: use a signed-in account that is not in
    *  use, or sign in to a signed-out one again. */
-  private renderPrimary(name: string): TemplateResult | typeof nothing {
+  private renderPrimary(name: string): TemplateResult {
     const commands = SETTINGS_VIEW_COMMANDS;
     if (!this.account.signedIn)
       return renderLabeledActionButton({
@@ -89,7 +104,6 @@ export class SubscriptionAccountRow extends TexraElement {
         kind: 'secondary',
         onClick: () => this.post(commands.SIGN_IN_SUBSCRIPTION),
       });
-    if (this.inUse) return nothing;
     return renderLabeledActionButton({
       text: ACCOUNT_LIST.use,
       label: ACCOUNT_LIST.useLabel(name),
@@ -106,18 +120,19 @@ export class SubscriptionAccountRow extends TexraElement {
       tone: 'warning',
       label: ACCOUNT_LIST.signInNeeded,
     });
-    return html`<div class="settings-row account-row">
+    return html`<div
+        class="settings-row account-row ${this.inUse ? 'current' : ''}"
+      >
         <wa-avatar
           initials=${name.slice(0, 1).toUpperCase()}
           label=${name}
         ></wa-avatar>
         <span class="settings-row-label">
           <bdi dir="auto">${name}</bdi>
-          ${this.inUse ? renderStatusBadge({ label: ACCOUNT_LIST.inUse }) : nothing}
           ${account.signedIn ? nothing : signInNeeded}
         </span>
         <div class="settings-row-control">
-          ${this.renderPrimary(name)}
+          ${this.inUse ? renderStatusBadge({ tone: 'success', label: ACCOUNT_LIST.inUse }) : this.renderPrimary(name)}
           ${renderActionMenu({
             trigger: {
               id: `account-menu-${this.provider}-${account.key}`,

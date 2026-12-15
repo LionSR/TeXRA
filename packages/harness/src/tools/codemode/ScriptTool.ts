@@ -52,7 +52,7 @@ const ScriptInputSchema = Schema.Struct({
   }),
   title: optionalInput(
     Schema.String,
-    'A short title for the script, shown on its card.',
+    'A short title describing the purpose of the script. Always give background scripts distinct titles so the user can follow them.',
   ),
   run_in_background: optionalInput(
     Schema.Boolean,

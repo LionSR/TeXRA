@@ -9,8 +9,10 @@
 // page found.
 
 import { Effect } from 'effect';
+import type { ProcessServices } from '@texra-ai/worldline/host';
 import { Rejected } from '@texra-ai/worldline/schemas';
 
+import { coordinateProjects } from '@texra/tools/CoordinateTool';
 import { hostFailure } from '@texra/controllers/session/hostCallFailure';
 import type { GuiWindowHost } from '@texra/controllers/session/openGuiWindow';
 
@@ -26,6 +28,7 @@ import type {
 import type { DesktopWindowHost } from './desktopWindowHost.js';
 
 interface DesktopHostRequestsOptions {
+  readonly runSetup: Effect.Effect<void, Error, ProcessServices>;
   window: DesktopWindowHost;
   project: DesktopProject;
   projects: DesktopProjectRegistry;
@@ -82,6 +85,11 @@ export const createDesktopHostRequests = (
     // A folder that opens joins the rail. Showing one asks the registry for
     // it by the same path, which answers the project already open.
     projects: {
+      runSetup: options.runSetup.pipe(
+        Effect.mapError((cause) => hostFailure('projects.runSetup', cause)),
+      ),
+      openFolders: () =>
+        options.projects.list().flatMap(({ roots }) => roots.workspace ?? []),
       open: (root) =>
         options.projects.open(root).pipe(
           Effect.asVoid,
@@ -95,7 +103,17 @@ export const createDesktopHostRequests = (
           Effect.mapError((cause) => hostFailure('projects.show', cause)),
         ),
     },
-    window: {},
+    window: project.display.coordinator
+      ? {
+          coordinate: (request) =>
+            coordinateProjects(
+              project.session,
+              () => options.projects.list().map(({ session }) => session),
+              dialogs.confirm,
+              request,
+            ),
+        }
+      : {},
     runs: {
       // The progress surface is always on screen in the desktop window.
       revealProgress: () => Effect.void,

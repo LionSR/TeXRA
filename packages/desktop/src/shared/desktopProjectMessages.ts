@@ -12,6 +12,7 @@ export const DESKTOP_PROJECT_COMMANDS = Object.freeze({
   STARTUP: 'desktop:projects:startup',
   /** The renderer's first ask after it boots: which projects are open. */
   REQUEST_PROJECTS: 'desktop:projects:request',
+  OPEN_COORDINATOR: 'desktop:projects:openCoordinator',
   SELECT_PROJECT: 'desktop:projects:select',
   CLOSE_PROJECT: 'desktop:projects:close',
   /** Reopen a folder from the recent list the last projects message sent. */
@@ -35,7 +36,7 @@ export const DesktopProjectsMessageSchema = Schema.Struct({
   /** The open projects' session keys, in rail order. What a rail row,
    *  switcher entry, or project chip prints for one is the `project` display
    *  record of its host snapshot, which rides the session's frames
-   *  and is not repeated here; its folder stays with the main process. */
+   *  and is not repeated here. */
   open: Schema.Array(Schema.String),
   /** Key of the session this window shows: an open project's, or the
    *  no-workspace session's, which is never listed in `open`. */

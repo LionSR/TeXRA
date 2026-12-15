@@ -16,6 +16,7 @@ import {
 } from 'effect';
 import { app, dialog, Menu } from 'electron';
 
+import { Rejected } from '@texra-ai/worldline/schemas';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import type { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
 import {
@@ -255,6 +256,18 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     draftRequests: options.draftRequests,
     // `surface` is declared below and read only when a card asks.
     settings: () => surface.settings(),
+    runSetup: Effect.gen(function* () {
+      yield* navigation.openCoordinator;
+      // Bind the new session before asking its launcher to select the chat.
+      yield* followProjects;
+      const coordinator = projects.list().find((p) => p.display.coordinator);
+      const binding = coordinator && bindings.get(coordinator.key);
+      if (!binding)
+        return yield* new Rejected({
+          reason: 'Coordinator closed before setup started.',
+        });
+      yield* binding.runSetup;
+    }),
   });
   const surface: ProjectSurface = yield* openProjectSurface({
     host,
@@ -273,17 +286,25 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
   // The page gets the list when it asks and on every change after that. A
   // change before it has asked is in the answer.
   let pageAskedForProjects = false;
+  // The pinned project already has an entry when closed.
+  const recentFolders = (roots: readonly string[]) =>
+    roots.filter((root) => root !== projects.coordinatorRoot);
   const postProjects = () => {
     const {
       projects: open,
       activeKey,
       recent,
     } = SubscriptionRef.getUnsafe(projects.state);
+    const keys: string[] = [];
+    for (const { key, display } of open) {
+      if (display.coordinator) keys.unshift(key);
+      else keys.push(key);
+    }
     host.post({
       command: DESKTOP_PROJECT_COMMANDS.PROJECTS,
-      open: open.map(({ key }) => key),
+      open: keys,
       activeKey,
-      recent,
+      recent: recentFolders(recent),
     });
   };
   // The application menu lists the recent projects: built for the list as it
@@ -297,7 +318,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
           Menu.setApplicationMenu(
             Menu.buildFromTemplate(
               buildDesktopMenuTemplate(shellCommands.run, {
-                roots: recent,
+                roots: recentFolders(recent),
                 open: (root) => spawn(host.reported(navigation.open(root))),
                 clear: () => spawn(host.reported(projects.clearRecent())),
               }),
@@ -386,6 +407,8 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
           pageAskedForProjects = true;
           postProjects();
         }),
+      [DESKTOP_PROJECT_COMMANDS.OPEN_COORDINATOR]: () =>
+        navigation.openCoordinator,
       [DESKTOP_PROJECT_COMMANDS.SELECT_PROJECT]: parsedRoute(
         DesktopSelectProjectMessageSchema,
         (message) => navigation.select(message.key),

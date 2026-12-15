@@ -96,13 +96,17 @@ export const ONBOARDING_OPEN_WALKTHROUGH = Object.freeze({
   icon: ACTION_ICON.guide,
 } as const satisfies { readonly label: string; readonly icon: IconName });
 
-/** The agents whose session history the welcome page reads for folders, as
+/** The agents whose local history TeXRA checks for folders, as
  *  a person knows them. */
 export const HISTORY_SOURCE_NAMES = Object.freeze({
   'claude-code': 'Claude Code',
   codex: 'Codex',
+  antigravity: 'Antigravity',
+  'kimi-code': 'Kimi Code',
+  grok: 'Grok',
+  opencode: 'OpenCode',
 } as const satisfies Record<HistorySource, string>);
 
-/** Those agents in a sentence: "your Claude Code and Codex history". */
-export const HISTORY_SOURCES =
-  Object.values(HISTORY_SOURCE_NAMES).join(' and ');
+export const HISTORY_SOURCES = new Intl.ListFormat('en').format(
+  Object.values(HISTORY_SOURCE_NAMES),
+);

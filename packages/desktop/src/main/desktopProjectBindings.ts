@@ -33,6 +33,7 @@ import type {
 import type { DesktopWindowHost } from './desktopWindowHost.js';
 
 interface ProjectBinding {
+  readonly runSetup: Effect.Effect<void, never, ProcessServices>;
   readonly bridge: SessionBridge;
   /** This window's port on the project's bridge. */
   readonly port: AttachedPort;
@@ -55,6 +56,7 @@ export interface ProjectBindings {
 }
 
 interface ProjectBindingsOptions {
+  readonly runSetup: Effect.Effect<void, Error, ProcessServices>;
   readonly host: DesktopWindowHost;
   readonly projects: DesktopProjectRegistry;
   /** Recording has one process owner, shared by every project and window. */
@@ -140,6 +142,7 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
       const gui = yield* openGuiWindow({
         runs: project,
         roots: project.roots,
+        project: project.display,
         // The window is its project: no other folder, and no watcher of its
         // files beside TeXRA's own writes.
         workspaceRoots: () => [],
@@ -158,6 +161,7 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
           project,
           projects,
           settings: options.settings,
+          runSetup: options.runSetup,
         }),
       });
       const { bridge, snapshot } = gui;
@@ -183,7 +187,7 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         (attached) => attached.close,
       ).pipe(Effect.orDie);
       yield* Effect.addFinalizer(() => release);
-      return { bridge, port, terminals };
+      return { bridge, port, terminals, runSetup: gui.runSetup };
     });
 
     const bind = Effect.fn('bind')(function* (project: DesktopProject) {
