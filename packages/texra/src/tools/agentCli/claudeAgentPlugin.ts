@@ -12,10 +12,7 @@ import {
   withLogChannel,
 } from '@texra-ai/worldline/plugins';
 import { envVar } from '@texra-ai/worldline/node';
-import {
-  ClaudeAgentSessions,
-  claudeAgentSessionsLayer,
-} from './agentCliSessionStores';
+import { ClaudeAgentSessions } from './agentCliSessionStores';
 import {
   installCommandLines,
   preferredInstallCommand,
@@ -48,7 +45,7 @@ export const claudeAgent: TexraPlugin = texraPlugin({
     tools: [ClaudeAgentTool],
     externalAgents: { [ClaudeAgentTool.definition.name]: claudeCodeAgent },
     toggle: 'off',
-    sessionLayer: claudeAgentSessionsLayer,
+    sessionLayer: ClaudeAgentSessions.layer,
     // The binary found, kept while the plugin is on.
     processLayer: cliBinariesLayer,
     availability: {
