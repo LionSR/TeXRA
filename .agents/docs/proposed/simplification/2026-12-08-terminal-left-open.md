@@ -47,6 +47,9 @@ The PR that adds this note:
    `packages/texra/src/ui/copy/toolEditPreview.ts`). The card's title
    already names the path, so moving to the label repeats it; the line is a
    presentation call.
+   Landed 2026-12-15: the line drops `source: <tool>` and reads
+   `formatLineChanges` (with the hunk count beside a shown diff), as the
+   web card's meta shows the line changes alone.
 
 The decisions in `2026-12-02-one-interaction-left-open.md` (one frame tone
 for every request card, which predicate folds a turn, the headless "Script
