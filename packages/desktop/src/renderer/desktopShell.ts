@@ -39,7 +39,6 @@ import type { Shell } from './shell';
 export interface RailProject {
   readonly display: ProjectDisplay;
   readonly view: SessionView;
-  readonly pending: SessionView['requests'];
   readonly surface: Surface;
 }
 
@@ -194,7 +193,7 @@ function projectSection(
     >
       ${revealButton(
         collapsed ? `Show ${name}'s tasks` : `Hide ${name}'s tasks`,
-        collapsed && project.pending.length > 0,
+        collapsed && project.view.requests.length > 0,
         (label) =>
           html`<span
               class="shell-project-mark"
@@ -265,7 +264,7 @@ export function shellSidebarTemplate(
 ): TemplateResult {
   const { projects } = model;
   const waiting = projects.reduce(
-    (sum, project) => sum + project.pending.length,
+    (sum, project) => sum + project.view.requests.length,
     0,
   );
   return html`

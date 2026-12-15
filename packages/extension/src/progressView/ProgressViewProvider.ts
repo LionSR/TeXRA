@@ -82,8 +82,7 @@ function launchNotice(config: AgentConfig): string {
 }
 
 /** How many requests this window can answer in `view`. */
-const waitingCount = (view: SessionView): number =>
-  attentionOf(view).requests.length;
+const waitingCount = (view: SessionView): number => view.requests.length;
 
 /** The sidebar's badge for that count; none at zero. */
 const badgeOf = (count: number): vscode.ViewBadge | undefined =>

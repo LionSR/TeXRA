@@ -4,7 +4,6 @@
 // than fetched, since the app must render identically offline.
 import { Equal, Schema } from 'effect';
 import {
-  attentionOf,
   decodingDefault,
   formatResultCount,
   toErrorMessage,
@@ -243,13 +242,11 @@ const railProjects = (): RailProject[] =>
     const display = projectName
       ? { ...canonicalDisplay, name: projectName }
       : canonicalDisplay;
-    const view = session.view$.get();
     return [
       {
         display,
-        view,
+        view: session.view$.get(),
         surface: session.surface$.get(),
-        pending: attentionOf(view).requests,
       },
     ];
   });
@@ -454,7 +451,8 @@ function shellWorkspaceToolbarTemplate(
   const sidebarCollapsed = shellState().sidebarCollapsed;
   const sidebarToggle = revealButton(
     sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar',
-    sidebarCollapsed && projects.some((project) => project.pending.length > 0),
+    sidebarCollapsed &&
+      projects.some((project) => project.view.requests.length > 0),
     (label) =>
       renderIconActionButton({
         id: 'shellSidebarToggle',

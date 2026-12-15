@@ -112,6 +112,12 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
       if (!changed) return view;
       placeRuns(u);
       if (u.activity.size || u.spend.size) updateTotals(u, view);
+      if (u.finished)
+        u.view.turnChanges = {
+          previous: view.turnChanges?.current ?? null,
+          // A full replay needs no second copy of the session's ids.
+          current: u.activity.size < state.runs.size ? u.activity : new Set(),
+        };
       if (u.changed.size) {
         // When most of a project disappeared, publish the survivors.
         const rebuild = state.runs.size < u.changed.size;
@@ -140,12 +146,20 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
           },
         );
       }
-      // The local input precedes the listing. Resolve who may answer
-      // after the batch establishes each requesting run's parent.
-      if (state.controlledElsewhere.size && u.view.local !== view.local)
-        u.view.requests = u.view.requests.filter(
-          ({ runId }) => !state.runs.get(runId)?.run.controlledElsewhere,
-        );
+      // Requests can arrive before their runs. Publish the ones this client
+      // can answer once the batch has established each run's conversation.
+      if (
+        (state.localRequests.length || view.requests.length) &&
+        (u.view.local !== view.local ||
+          u.additions !== undefined ||
+          state.runs.size !== HashMap.size(view.runs))
+      ) {
+        const requests = state.localRequests.filter(({ runId }) => {
+          const run = state.runs.get(runId)?.run;
+          return run && !run.controlledElsewhere;
+        });
+        if (!Equal.equals(requests, view.requests)) u.view.requests = requests;
+      }
       view = u.view;
       return view;
     },
@@ -293,6 +307,8 @@ interface RunWork {
 
 /** What one session's updates keep beside its view, never on it. */
 interface SessionState {
+  /** All requests in the local input, including those awaiting a run. */
+  localRequests: SessionView['requests'];
   /** The conversation roots another client controls. */
   controlledElsewhere: ReadonlySet<RunId>;
   /** The aggregates the listing named since the last `replay.complete`. */
@@ -311,6 +327,7 @@ function emptySessionState(): SessionState {
   const runs = new Map<RunId, RunWork>();
   const byName: ReadonlyMap<string, RunWork> = runs;
   return {
+    localRequests: [],
     controlledElsewhere: new Set(),
     listed: new Set(),
     runs,
@@ -332,6 +349,7 @@ interface Update {
   readonly changed: Set<RunId>;
   /** The two independent totals that can change in a batch. */
   readonly activity: Set<RunId>;
+  finished?: boolean;
   readonly spend: Set<RunId>;
   /** New roots and children, grouped by the list they join. */
   additions?: Map<RunId | null, RunId[]>;
@@ -518,6 +536,7 @@ function updateRun(u: Update, run: RunView, before: RunView | undefined): void {
     run.outcome === null && u.view.local.has(run.id) ? 'here' : 'none';
   const next: RunView = run.holder === holder ? run : { ...run, holder };
   u.activity.add(run.id);
+  if (run.position === 'waiting' || run.outcome !== null) u.finished = true;
   if (next === before) return;
   if (!before) return link(u, next);
   if (turnIsOver(before) === turnIsOver(next) || !runWork(u, run.id).transcript)
@@ -868,8 +887,6 @@ function applyEvent(
   // out of one it clears.
   if (event.type === 'run.activate') work.turnStartedAt = null;
   if (standing !== null) {
-    if (standing.position === 'waiting' || standing.outcome !== null)
-      u.view.lastFinish = event.commit;
     own = { ...own, position: standing.position, outcome: standing.outcome };
     work.turnStartedAt =
       standing.position === 'running' ? (work.turnStartedAt ?? event.at) : null;
@@ -974,7 +991,7 @@ function applyLocal(
   for (const id of runsHere) held.set(id, false);
   for (const { runId } of requests) if (held.has(runId)) held.set(runId, true);
   u.view.local = held;
-  if (!Equal.equals(u.view.requests, requests)) u.view.requests = requests;
+  u.state.localRequests = requests;
   for (const id of previous.keys()) {
     if (held.has(id)) continue;
     const run = u.state.runs.get(id)?.run;

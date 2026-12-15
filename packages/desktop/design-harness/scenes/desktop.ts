@@ -19,7 +19,6 @@ import type { WorkbenchTab } from '@desktop/shared/desktopShellState.js';
 import type { Shell } from '@desktop/renderer/shell';
 import {
   runViewOf,
-  attentionOf,
   MESSAGE_TYPES,
   type RunId,
   type RunView,
@@ -132,7 +131,6 @@ function project(
     display: displayRecord,
     view,
     surface,
-    pending: attentionOf(view).requests,
   };
 }
 

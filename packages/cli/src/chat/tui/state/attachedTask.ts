@@ -8,7 +8,6 @@ import { Effect, type Scope, Stream } from 'effect';
 import {
   type RuntimeCommand,
   Rejected,
-  attentionOf,
   runViewOf,
   type RunView,
   type SessionView,
@@ -75,7 +74,7 @@ export function followAttachedTask(
         onLevel({
           run,
           runs: view.runs,
-          requests: attentionOf(view).requests.filter(({ runId }) => {
+          requests: view.requests.filter(({ runId }) => {
             const asking = runViewOf(view, runId);
             return asking && inConversation(asking, task.runId);
           }),

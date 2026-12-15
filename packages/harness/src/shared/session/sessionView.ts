@@ -6,14 +6,7 @@
  * Interaction state (selection, drafts, recording, expansion, focus, scroll)
  * is never here.
  */
-import {
-  Array as Arr,
-  HashMap,
-  Iterable,
-  Option,
-  Schema,
-  Struct,
-} from 'effect';
+import { HashMap, Iterable, Option, Schema, Struct } from 'effect';
 
 import { ApprovalGrantsSchema } from '@shared/approvalBypassKind';
 import {
@@ -474,8 +467,14 @@ const SessionViewSchema = Schema.Struct({
   local: Schema.ReadonlyMap(RunIdSchema, Schema.Boolean),
   /** Runs at their spend cap with work left in their tree. */
   atCap: Schema.ReadonlySet(RunIdSchema),
-  /** Commit of the last wait or end applied to this view. */
-  lastFinish: CommitOrdinalSchema,
+  /** The two latest batches with a wait, an end or a change of approval
+   *  at a wait. An empty set denotes a batch covering the whole session. */
+  turnChanges: Schema.NullOr(
+    Schema.Struct({
+      previous: Schema.NullOr(Schema.ReadonlySet(RunIdSchema)),
+      current: Schema.ReadonlySet(RunIdSchema),
+    }),
+  ),
   /** Top-level ids, `runOrdering` rule. */
   order: Schema.Array(RunIdSchema),
   /** The drained tail position, including rows no longer materialized.
@@ -493,8 +492,8 @@ const SessionViewSchema = Schema.Struct({
     running: NonNegativeIntSchema,
     waiting: NonNegativeIntSchema,
   }),
-  /** The requests the runs held here wait on a person for, as the process
-   *  that runs them lists them (the `local` input). */
+  /** Requests this client can answer, in the order the process lists them.
+   *  Each names a run in this view that no other client controls. */
   requests: Schema.Array(PendingRequestSchema),
 });
 /** One published level of the session's view: an immutable value. */
@@ -559,61 +558,63 @@ export const childRuns = <Run extends RunView = RunView>(
   run: Pick<RunView, 'childIds'>,
 ): readonly Run[] => run.childIds.map((id) => requireRun(view, id));
 
-/** What wants this window: the requests it can answer (the badge), and since
- *  `previous` (none without it) the new ones and the runs whose turn
- *  finished. */
-export interface Attention<Request> {
-  readonly requests: readonly Request[];
-  readonly arrived: readonly Request[];
+/**
+ * Runs at a wait or end whose status may have changed. A first observation
+ * or one that skipped finishes checks all runs. Adjacent observations read
+ * only the latest batch, even across intervening live text and activations.
+ */
+export function* finishedTurns(
+  view: SessionView,
+  previous?: SessionView['turnChanges'],
+): Generator<RunView> {
+  const { turnChanges } = view;
+  if (!turnChanges || turnChanges === previous) return;
+  const runs =
+    turnChanges.current.size && previous?.current === turnChanges.previous
+      ? Iterable.map(turnChanges.current, (id) => runViewOf(view, id))
+      : HashMap.values(view.runs);
+  for (const run of runs)
+    if (run && (run.position === 'waiting' || run.outcome !== null)) yield run;
+}
+
+/** Changes since an earlier view that may call for a notification. */
+export interface Attention {
+  readonly arrived: readonly PendingRequest[];
   readonly finished: readonly RunView[];
 }
 
-/** The pending requests of the runs the view holds: each one a person can
- *  answer here, whether or not a process holds its run (an answer to a run
- *  nobody holds resumes it). */
-function pendingRequests<View extends SessionView>(
-  view: View,
-): View['requests'][number][] {
-  return view.requests.filter((request) =>
-    HashMap.has(view.runs, request.runId),
-  );
-}
-
 /**
- * The one attention rule every host reads (the extension's badge and reveal,
- * the desktop's dock badge, notifications, and rail, the terminal's bell): a
- * pending request wants the user, and a run when its turn finishes, waiting
- * for the next message or at its outcome. Announce each wait once, even
- * if the run then ends. A stop somebody asked for is not news.
+ * Newly answerable requests and runs whose turn finished since `previous`.
+ * Announce each wait once, even if the run then ends. A stop somebody
+ * asked for is not news. The first observation announces nothing.
  */
-export function attentionOf<View extends SessionView>(
-  view: View,
-  previous?: SessionView,
-): Attention<View['requests'][number]> {
-  const requests = pendingRequests(view);
-  if (previous === undefined) return { requests, arrived: [], finished: [] };
-  const known = new Set(pendingRequests(previous).map((r) => r.requestId));
+export function attentionOf(
+  view: SessionView,
+  previous: SessionView | undefined,
+): Attention {
+  if (previous === undefined) return { arrived: [], finished: [] };
+  let arrived: readonly PendingRequest[] = [];
+  if (view.requests !== previous.requests && view.requests.length) {
+    const known = new Set(previous.requests.map((r) => r.requestId));
+    arrived = view.requests.filter((request) => !known.has(request.requestId));
+  }
+  const finished: RunView[] = [];
+  for (const run of finishedTurns(view, previous.turnChanges)) {
+    const before = runViewOf(previous, run.id);
+    // A single batch can cover another whole turn between two waits.
+    if (before?.position === 'waiting' && before.forkPoint === run.forkPoint)
+      continue;
+    if (
+      run.position === 'waiting' ||
+      (run.outcome !== null &&
+        run.outcome !== before?.outcome &&
+        run.outcome !== RUN_OUTCOME.CANCELLED)
+    )
+      finished.push(run);
+  }
   return {
-    requests,
-    arrived: requests.filter((request) => !known.has(request.requestId)),
-    finished:
-      view.lastFinish === previous.lastFinish
-        ? []
-        : Arr.filter(
-            HashMap.values(view.runs),
-            ({ id, outcome, position, forkPoint }) => {
-              const before = runViewOf(previous, id);
-              return (
-                // A single batch can cover another whole turn between two waits.
-                (before?.position !== 'waiting' ||
-                  before.forkPoint !== forkPoint) &&
-                (position === 'waiting' ||
-                  (outcome !== null &&
-                    outcome !== before?.outcome &&
-                    outcome !== RUN_OUTCOME.CANCELLED))
-              );
-            },
-          ).sort((a, b) => a.createdAt - b.createdAt),
+    arrived,
+    finished: finished.sort((a, b) => a.createdAt - b.createdAt),
   };
 }
 
@@ -625,8 +626,7 @@ export type SessionTitleState = 'idle' | 'running' | 'approval';
  * now; a conversation waiting on its user is idle.
  */
 export function sessionActivity(view: SessionView): SessionTitleState {
-  if (view.requests.some(({ runId }) => HashMap.has(view.runs, runId)))
-    return 'approval';
+  if (view.requests.length) return 'approval';
   return Iterable.some(heldRuns(view), isWorking) ? 'running' : 'idle';
 }
 
@@ -652,7 +652,7 @@ export function emptySessionView(): SessionView {
     runs: HashMap.empty(),
     local: new Map(),
     atCap: new Set(),
-    lastFinish: 0,
+    turnChanges: null,
     order: [],
     cursor: 0,
     transcriptSeq: new Map(),

@@ -73,7 +73,7 @@ export function createProjectRail(deps: {
       for (const project of projects) {
         const selected =
           project.display.key === visible ? shownRun(project.surface) : null;
-        for (const { runId, requestId } of project.pending) {
+        for (const { runId, requestId } of project.view.requests) {
           if (runId === selected) continue;
           offScreen.add(requestId);
           if (!sidebarRevealedForRequestIds.has(requestId)) isNewRequest = true;

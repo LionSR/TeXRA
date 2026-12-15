@@ -1,6 +1,6 @@
 // What the desktop tells the user about projects they are not looking at: the
 // dock badge counts the requests this window can answer across the open
-// projects (`attentionOf`), and a new one, or a top-level run whose turn finishes,
+// projects, and a new one, or a top-level run whose turn finishes,
 // where the user cannot see it raises one OS notification that leads back to
 // its run.
 
@@ -125,7 +125,7 @@ export const followDesktopAttention = Effect.fnUntraced(function* (
       Stream.zipLatestAll(
         ...open.map((project) =>
           project.session.view.changes.pipe(
-            Stream.map((view) => attentionOf(view).requests.length),
+            Stream.map((view) => view.requests.length),
             Stream.changes,
           ),
         ),

@@ -56,6 +56,7 @@ export {
   isLive,
   isWorking,
   attentionOf,
+  finishedTurns,
   descendantRuns,
   needsUser,
   childRuns,

@@ -136,16 +136,12 @@ export const followToolEditPreviews = <R>(
   ) => Effect.Effect<void, never, R>,
 ): Effect.Effect<void, never, Exclude<R, Scope.Scope>> =>
   Effect.scoped(
-    followPendingRequests(
-      session.view,
-      (view) => view.requests.filter(isToolEdit),
-      (pending) =>
-        Effect.scoped(
-          readToolEditPreview(session, pending.runId, pending.requestId).pipe(
+    followPendingRequests(session.view, (pending) =>
+      isToolEdit(pending)
+        ? readToolEditPreview(session, pending.runId, pending.requestId).pipe(
             Effect.flatMap((read) => show(pending, read)),
-            Effect.andThen(Effect.never),
-          ),
-        ),
+          )
+        : undefined,
     ),
   );
 

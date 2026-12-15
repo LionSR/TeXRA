@@ -7,7 +7,7 @@
  *    `paper.tex` (the model is sent `script` alone), and answers from its
  *    contents.
  * 3. Reads `SessionView` with `@texra-ai/worldline/schemas` helpers
- *    (`sessionActivity`, `attentionOf`, `acceptsFollowUp`) and formats every
+ *    (`sessionActivity`, `acceptsFollowUp`) and formats every
  *    `TranscriptRow` with `@texra-ai/worldline/transcript` (`rowHeadline`,
  *    `elideText`).
  */
@@ -20,7 +20,6 @@ import { harnessBuiltins } from '@texra-ai/worldline/builtins';
 import {
   runViewOf,
   acceptsFollowUp,
-  attentionOf,
   generateRunId,
   sessionActivity,
 } from '@texra-ai/worldline/schemas';
@@ -81,7 +80,7 @@ const program = Effect.gen(function* () {
   if (!runView) throw new Error('Missing RunView after settlement.');
 
   console.log(
-    `[06] activity=${sessionActivity(view)} attention=${attentionOf(view).requests.length} acceptsFollowUp=${acceptsFollowUp(runView)}`,
+    `[06] activity=${sessionActivity(view)} attention=${view.requests.length} acceptsFollowUp=${acceptsFollowUp(runView)}`,
   );
 
   for (const row of runView.transcript.rows) {

@@ -30,7 +30,7 @@ import {
   selectedRunId,
   rootRunId,
   chatField,
-  inChat,
+  chatRequests,
 } from './cliState';
 import { currentView, listing } from './sessionView';
 import type { RunView, RunId } from '@texra-ai/worldline/schemas';
@@ -46,8 +46,7 @@ const chosenStageId = computed(() => scriptPopupView.get().stageId);
 export const paintedRunIds = computed((): readonly RunId[] => {
   const view = listing.get();
   const ids = new Set<RunId>();
-  for (const { runId } of view.requests)
-    if (inChat(runViewOf(view, runId))) ids.add(runId);
+  for (const { runId } of chatRequests.get()) ids.add(runId);
   const root = rootRunId.get();
   const selected = selectedRunId.get();
   const reader = foregroundReader.get();

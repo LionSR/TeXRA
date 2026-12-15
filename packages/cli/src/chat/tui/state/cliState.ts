@@ -8,6 +8,7 @@ import {
   RunIdSchema,
   type RunId,
   runViewOf,
+  type PendingRequest,
   FACT_SEPARATOR,
   childRuns,
   heldRuns,
@@ -167,6 +168,12 @@ export function inChat(run: RunView | undefined): boolean {
     (run.holder === 'here' || inConversation(run, rootRunId.get()))
   );
 }
+
+/** Decisions in this conversation or on another run the terminal holds. */
+export const chatRequests = computed((): readonly PendingRequest[] => {
+  const view = listing.get();
+  return view.requests.filter(({ runId }) => inChat(runViewOf(view, runId)));
+});
 
 /** The pre-run placeholder stays. A selection that left this conversation
  * lands on its root if the root is already present. */
