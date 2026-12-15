@@ -491,7 +491,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     const snapshotOf = (s: Inputs): HostSnapshot => ({
       project,
       tools,
-      agents: project.coordinator ? [] : agents,
+      agents,
       modelOptions: s.modelOptions,
       planUsage: s.planUsage,
       workspaceRoots: s.workspaceRoots,

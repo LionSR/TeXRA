@@ -47,7 +47,7 @@ Opening the same project folder in the desktop app, VS Code extension, or CLI au
 
 The desktop app lets you arrange **Agent**, **Files**, **Editor**, **PDF**, **Review**, **Terminal**, and **Logs** in split panes whose layout persists across restarts and project switches.
 
-Choose **Coordinator** above Projects to return to one ongoing chat, even if no folder is open. Its files live in `~/.texra/Personal`. Choose **New Task** inside a project for a separate conversation.
+Choose **Coordinator** at the top of **Projects** to start without picking a folder. TeXRA opens `~/.texra/Personal` as a project and keeps it first in the list. Use **New Task** to try another model. Conversations have separate histories and share the project's files and any notes saved in [project memory](./memory.md).
 
 Ask Coordinator which tasks need your attention or what each open project has found. It can read task status and the latest replies on request. The sidebar counts pending requests even while you work elsewhere. Coordinator can also start a task using its current model or send instructions to an existing task. Review the destination and instructions before confirming. The receiving project applies its own permissions. Only open TeXRA projects are available.
 

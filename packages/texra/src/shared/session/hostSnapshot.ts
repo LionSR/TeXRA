@@ -10,7 +10,6 @@ import { Schema } from 'effect';
 import { PlanRouteSchema } from '@texra-ai/llm';
 import {
   getBasename,
-  type SessionView,
   ModelAvailabilityKindSchema,
 } from '@texra-ai/worldline/schemas';
 import { PlanUsageSchema } from '@texra/shared/model/subscriptionUsage';
@@ -33,21 +32,6 @@ const MissingToolSchema = Schema.Struct({
   usedFor: Schema.String,
 });
 export type MissingTool = typeof MissingToolSchema.Type;
-
-export const COORDINATOR_NAME = 'Coordinator';
-
-/** The ongoing chat, excluding setup, children and independent conversations. */
-export function coordinatorChat(view: SessionView) {
-  return view.order.find((id) => {
-    const run = view.runs.get(id);
-    return (
-      run?.label === COORDINATOR_NAME &&
-      !run.launch &&
-      !run.forkedFrom &&
-      run.takesFollowUps
-    );
-  });
-}
 
 /** How a project is named in a rail row, a chip, and the hero title. */
 const ProjectDisplaySchema = Schema.Struct({

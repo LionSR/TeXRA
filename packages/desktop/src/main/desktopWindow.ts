@@ -273,17 +273,25 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
   // The page gets the list when it asks and on every change after that. A
   // change before it has asked is in the answer.
   let pageAskedForProjects = false;
+  // The pinned project already has an entry when closed.
+  const recentFolders = (roots: readonly string[]) =>
+    roots.filter((root) => root !== projects.coordinatorRoot);
   const postProjects = () => {
     const {
       projects: open,
       activeKey,
       recent,
     } = SubscriptionRef.getUnsafe(projects.state);
+    const keys: string[] = [];
+    for (const { key, display } of open) {
+      if (display.coordinator) keys.unshift(key);
+      else keys.push(key);
+    }
     host.post({
       command: DESKTOP_PROJECT_COMMANDS.PROJECTS,
-      open: open.map(({ key }) => key),
+      open: keys,
       activeKey,
-      recent,
+      recent: recentFolders(recent),
     });
   };
   // The application menu lists the recent projects: built for the list as it
@@ -297,7 +305,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
           Menu.setApplicationMenu(
             Menu.buildFromTemplate(
               buildDesktopMenuTemplate(shellCommands.run, {
-                roots: recent,
+                roots: recentFolders(recent),
                 open: (root) => spawn(host.reported(navigation.open(root))),
                 clear: () => spawn(host.reported(projects.clearRecent())),
               }),

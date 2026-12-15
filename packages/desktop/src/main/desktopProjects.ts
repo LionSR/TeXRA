@@ -31,7 +31,6 @@ import {
   type PerKeyLane,
 } from '@texra-ai/worldline/plugins';
 import {
-  COORDINATOR_NAME,
   projectDisplayOf,
   type ProjectDisplay,
 } from '@texra/shared/session/hostSnapshot';
@@ -245,7 +244,7 @@ export const openDesktopProjectRegistry: (
           roots.workspace === coordinatorRoot
             ? {
                 key: roots.storage,
-                name: COORDINATOR_NAME,
+                name: 'Coordinator',
                 root: coordinatorRoot,
                 coordinator: true,
               }

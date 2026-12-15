@@ -262,9 +262,7 @@ export class ProgressApp extends LitElement {
                     >${start.map((b) => b.button)}${end.map((b) => b.button)}</run-header
                   >${start.map((b) => b.tooltip)}${end.map((b) => b.tooltip)}`
               : html`${start.map((b) => [b.button, b.tooltip])}
-                  <span class="shell-title header-main-title"
-                    >${host.project.coordinator ? 'Coordinator' : 'New task'}</span
-                  >
+                  <span class="shell-title header-main-title">New task</span>
                   <span class="spacer"></span>
                   ${end.map((b) => [b.button, b.tooltip])}
                   ${this.renderOverflow()}`
@@ -319,11 +317,6 @@ export class ProgressApp extends LitElement {
    *  has no LaTeX files, else the prompt. Until the onboarding funnel is
    *  done the welcome page replaces the whole state (see below). */
   private renderHero(host: HostSnapshot): TemplateResult {
-    if (host.project.coordinator) {
-      return html`<section class="hero" aria-labelledby="coordinator-title">
-        <h1 id="coordinator-title">What needs your attention?</h1>
-      </section>`;
-    }
     if (host.banners.gettingStarted) {
       return html`<new-task-hero
           .projectName=${host.project.name}

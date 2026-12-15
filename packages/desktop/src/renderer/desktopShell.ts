@@ -263,10 +263,8 @@ export function shellSidebarTemplate(
   model: ShellSidebarModel,
   callbacks: ShellSidebarCallbacks,
 ): TemplateResult {
-  const projects = model.projects.filter(({ display }) => !display.coordinator);
-  const coordinator = model.projects.find(({ display }) => display.coordinator);
-  const active = coordinator?.display.key === model.shell.active;
-  const waiting = model.projects.reduce(
+  const { projects } = model;
+  const waiting = projects.reduce(
     (sum, project) => sum + project.pending.length,
     0,
   );
@@ -283,7 +281,7 @@ export function shellSidebarTemplate(
           onClick: callbacks.onOpenCommands,
         })}
         ${
-          projects.length && !active
+          projects.length
             ? renderLabeledActionButton({
                 id: 'shellNewTask',
                 icon: desktopCommandIcon('texra.showMainView'),
@@ -294,19 +292,6 @@ export function shellSidebarTemplate(
               })
             : nothing
         }
-        ${renderLabeledActionButton({
-          id: 'shellCoordinator',
-          icon: 'comments',
-          text: waiting
-            ? html`Coordinator
-                <span class="shell-waiting">${waiting} waiting</span>`
-            : 'Coordinator',
-          current: active,
-          tooltip: 'Continue your chat across open projects',
-          kind: 'ghost',
-          className: 'shell-sidebar-action is-row',
-          onClick: callbacks.onCoordinator,
-        })}
       </nav>
       <div class="shell-sidebar-scroll">
         <section
@@ -315,6 +300,7 @@ export function shellSidebarTemplate(
         >
           <div class="shell-sidebar-section-heading">
             <span class="overline">Projects</span>
+            ${waiting ? html`<span class="shell-waiting">${waiting} waiting</span>` : nothing}
             ${renderIconActionButton({
               id: 'shellProjectAdd',
               icon: ACTION_ICON.add,
@@ -323,6 +309,19 @@ export function shellSidebarTemplate(
               onClick: callbacks.onOpenFolder,
             })}
           </div>
+          ${
+            projects.some(({ display }) => display.coordinator)
+              ? nothing
+              : sidebarAction({
+                  icon: 'comments',
+                  label: 'Coordinator',
+                  hint: {
+                    id: 'shellCoordinator',
+                    tooltip: 'Open the Coordinator project',
+                  },
+                  onClick: callbacks.onCoordinator,
+                })
+          }
           ${
             projects.length === 0
               ? html`${sidebarAction({

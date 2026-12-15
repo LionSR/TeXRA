@@ -260,10 +260,9 @@ const railProjects = (): RailProject[] =>
     const canonicalDisplay = session?.host$.get()?.project;
     if (!session || !canonicalDisplay) return [];
     const projectName = projectWorkbenches.get(key)?.getState().projectName;
-    const display =
-      projectName && !canonicalDisplay.coordinator
-        ? { ...canonicalDisplay, name: projectName }
-        : canonicalDisplay;
+    const display = projectName
+      ? { ...canonicalDisplay, name: projectName }
+      : canonicalDisplay;
     const view = session.view$.get();
     return [
       {
@@ -736,11 +735,7 @@ document.body.append(palette.element);
 
 // Clear the active run so the conversation shell shows its empty state.
 function returnToLauncher(): void {
-  if (
-    !hasWorkspace() ||
-    projectSessions.get(shell.active)?.host$.get()?.project.coordinator
-  )
-    return openCoordinator();
+  if (!hasWorkspace()) return openCoordinator();
   projectSessions.act(shell.active, { kind: 'selectNew' });
 }
 

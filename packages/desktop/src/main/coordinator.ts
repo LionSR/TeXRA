@@ -7,9 +7,8 @@ import {
   type RunView,
 } from '@texra-ai/worldline/schemas';
 
-import { entryAgent } from '@texra/agent/entryAgent';
+import { entryAgent, SETUP_AGENT_NAME } from '@texra/agent/entryAgent';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
-import { coordinatorChat } from '@texra/shared/session/hostSnapshot';
 import { runStatusKey, runSection } from '@texra/shared/session/runStatusKey';
 import type { CoordinateRequestSchema } from '@texra/tools/editorHost';
 import { runStatusLabel } from '@ui/copy/runStatus';
@@ -28,14 +27,21 @@ export const coordinate = Effect.fn('desktop.coordinate')(function* (
   { runId, input }: typeof CoordinateRequestSchema.Type,
 ) {
   const view = source.session.view.current();
-  if (!source.display.coordinator || runId !== coordinatorChat(view))
+  const caller = view.runs.get(runId);
+  if (
+    !source.display.coordinator ||
+    !view.order.includes(runId) ||
+    caller?.identity.kind !== 'agent' ||
+    caller.identity.agent === SETUP_AGENT_NAME
+  )
     return yield* new Rejected({
-      reason: 'Only the Coordinator chat can direct other projects.',
+      reason:
+        'Only top-level chats in the Coordinator project can direct other projects.',
     });
 
   const open = projects
     .list()
-    .filter((p) => !p.display.coordinator && p.roots.workspace !== undefined);
+    .filter((p) => p !== source && p.roots.workspace !== undefined);
   const { action, project, task, instruction } = input;
   if (action === 'list') {
     return JSON.stringify(
@@ -119,7 +125,7 @@ export const coordinate = Effect.fn('desktop.coordinate')(function* (
       : `Start a task in ${target.display.name}?`,
     detail: [
       target.roots.workspace,
-      run ? `Task ${run.id}` : view.runs.get(runId)?.model,
+      run ? `Task ${run.id}` : caller.model,
       instruction,
     ].join('\n\n'),
     action: run ? 'Send message' : 'Start task',
@@ -136,7 +142,7 @@ export const coordinate = Effect.fn('desktop.coordinate')(function* (
   if (!run) {
     const config = yield* decodeLaunchConfig({
       ...entryAgent(),
-      model: view.runs.get(runId)?.model,
+      model: caller.model,
       instruction,
       workingDirectory: target.roots.workspace,
       inputFiles: [],

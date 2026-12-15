@@ -174,7 +174,7 @@ test("lists every ChatGPT account, switches the one in use, and shows each one's
   });
 });
 
-test('open Coordinator outside the project list and keep its draft', async ({
+test('pin Coordinator above other projects and keep its draft', async ({
   launch,
   profile,
 }) => {
@@ -184,20 +184,24 @@ test('open Coordinator outside the project list and keep its draft', async ({
   await expect(page.locator('.shell-workspace-project')).toHaveText(
     'Coordinator',
   );
-  await expect(page.locator('#shellNewTask')).toHaveCount(0);
+  const rows = page.locator('.shell-project-row');
+  await expect(rows.first()).toHaveText('Coordinator');
+  await expect(page.locator('#shellNewTask')).toBeVisible();
   await expect(
-    page.locator('session-composer:visible #composer-agent'),
-  ).toHaveCount(0);
+    page.locator('session-composer:visible model-picker'),
+  ).toBeVisible();
   const draft = page
     .locator('session-composer:visible textarea:visible')
     .first();
   await draft.fill('Which tasks need my attention?');
-  await page.locator('.shell-project-row').first().click();
-  await expect(page.locator('#shellNewTask')).toBeVisible();
+  await rows.nth(1).click();
+  await expect(page.locator('.shell-workspace-project')).not.toHaveText(
+    'Coordinator',
+  );
   const file = join(profile.dataRoot, 'Personal', 'note.txt');
   writeFileSync(file, 'A personal note.');
-  await page.locator('#shellCoordinator').click();
-  await expect(page.locator('.shell-project-item')).toHaveCount(1);
+  await rows.first().click();
+  await expect(rows).toHaveCount(2);
   await expect(page.locator('.shell-workspace-project')).toHaveText(
     'Coordinator',
   );
