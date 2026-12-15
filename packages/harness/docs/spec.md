@@ -790,26 +790,14 @@ A decision is one of `approve`, `approve_and_goal`, `submit`, `skip`,
 
 ## 9. Crash guarantees
 
-The crash-point suite is the source of truth for this section
-(`src/test-kernel/support/crashConformance.ts#crashConformanceSuite`). It runs
-under the harness's built-ins alone
-(`packages/harness/test/controllers/session/crashConformanceResume.1.vitest.ts#crashConformanceSuite`
-and its siblings, each a shard of a scenario's crash points).
+The guarantees, numbered as in the package README. They follow from the
+write points and the resume rules of sections 2 to 8. No suite checks them
+today: the crash-point suite replayed a run on a canned model that the
+build carried for it, and went with that model.
 
-Its method: drive a clean run over a real store, record the event commit each
-event-writing transaction ended at (the points are deduplicated by commit),
-and for each such commit N copy the store, cut it to commits 1..N, reopen it
-in a fresh session and resume the root run
-(`src/test-kernel/support/crashConformance.ts#cleanPass`, `#resumeFrom`).
-
-The guarantees, numbered as in the package README. The suite's header lists
-each as a failure mode under its number, and `violations` checks it at every
-commit point (`src/test-kernel/support/crashConformance.ts#violations`) of
-`#'resumes from every commit point to the clean outcome, running nothing twice'`,
-unless the item names another test:
-
-- **I1**: Under the suite's deterministic model, recovery reaches the clean
-  run's outcome: its answers, view edits, call results, children and fork.
+- **I1**: Where the model answers a resent turn as it did before, recovery
+  reaches the clean run's outcome: its answers, view edits, call results,
+  children and fork.
   Where the cut fell inside a call's body, that call settles as outcome
   unknown and what follows is the model's choice, so those fields are not
   compared.
@@ -822,12 +810,10 @@ unless the item names another test:
   the model or a person makes runs it, which asks again (section 8.3).
 - **I5**: A child a crash left with no end is ended, with an unknown outcome,
   when its parent resumes; nothing launches it again for its call; no child is
-  left without a terminal row. Also asserted by
-  `src/test-kernel/support/crashConformance.ts#'reads every child result settled before the crash, exactly once'`.
+  left without a terminal row.
 - **I6**: A child's result is delivered to each run it works for at most
   once; a result a recipient cannot take stays in the child's run report
-  with a warning (`agent/storage/runLifecycle.ts#replyDelivery`). Asserted by
-  `src/test-kernel/support/crashConformance.ts#'reads every child result settled before the crash, exactly once'`.
+  with a warning (`agent/storage/runLifecycle.ts#replyDelivery`).
 - **I7**: A fork keeps the history it was registered with; compaction keeps
   the context it committed.
 - **I8**: A run's halt commits with its end; a run a person stopped never
@@ -836,15 +822,12 @@ unless the item names another test:
 - **I9**: Turning off a run's shell bypass is acknowledged only after its row is
   durable.
 
-I1 is equality with a clean run because the suite's validation model is
-deterministic. Against a live model, a resent attempt (section 6) may answer
-differently; what recovery preserves is every committed row; it reaches a
-terminal outcome once the provider answers or a person decides each request the
-run opens. The suite also
-asserts that a command a crash left waiting for its approval runs only once
-approved again after the crash, and that a crash inside one publisher job
-leaves neither half on disk (`src/test-kernel/support/crashConformance.ts#violations`,
-`#'a crash between two appends of one job leaves neither'`).
+Against a live model, a resent attempt (section 6) may answer differently;
+what recovery preserves is every committed row; it reaches a terminal outcome
+once the provider answers or a person decides each request the run opens. A
+command a crash left waiting for its approval runs only once approved again
+after the crash, and a crash inside one publisher job leaves neither half on
+disk.
 
 What survives at each commit point follows from sections 2 to 8:
 
@@ -877,12 +860,10 @@ What survives at each commit point follows from sections 2 to 8:
   rows left the loop (`shared/session/runState.ts#LoopAt`).
 
 These are guarantees about committed state. An external effect that finished
-before its result committed stays uncertain; I4 governs it, and the suite cannot
-place a cut between an effect and its result. A process killed after its
+before its result committed stays uncertain; I4 governs it. A process killed after its
 command's effect and before its result reports the command as outcome unknown
 and never reruns it automatically; the model may still issue a new command,
-which runs under I4. No suite checks that case today: the real-kill test went
-with the pre-release sample store, and returns when the format is frozen.
+which runs under I4.
 
 ## 10. Conformance
 
@@ -897,25 +878,17 @@ its title.
   `#'reopens at the committed ordinal and never reuses one'`,
   `#'stores a large string once, compressed, and reads it exact'`
 - **2.3 publisher**:
-  `src/test-kernel/controllers/session/sessionEvents.vitest.ts#'shows complete history before the live updates'`;
-  `src/test-kernel/support/crashConformance.ts#'a crash between two appends of one job leaves neither'`
+  `src/test-kernel/controllers/session/sessionEvents.vitest.ts#'shows complete history before the live updates'`
 - **2.4 versions**:
   `src/test-kernel/controllers/session/sessionEvents.vitest.ts#'skips a row that does not decode, and the run still reads and lists from the rest'`;
   `packages/harness/test/controllers/session/rowCodec.vitest.ts#"reads a fact at its kind's version and skips any other"`
-- **4 write points**:
-  `src/test-kernel/support/crashConformance.ts#'resumes from every commit point to the clean outcome, running nothing twice'`
 - **5 fold**:
   `packages/harness/test/shared/session/runHistory.vitest.ts#'holds the batch contract: a mismatched delivery dies, a loose-keyed attachment is accepted'`
 - **6 retry**:
   `packages/harness/test/agent/runtime/RetryState.vitest.ts#'stops automatic attempts at the configured limit'`
 - **7 one process per store**:
   `src/test-kernel/controllers/session/sessionEvents.vitest.ts#'closes a run tree with its dependents and collects it'`,
-  `#'refuses a store another OS process holds'`;
-  `src/test-kernel/agent/runtime/resumeRun.vitest.ts#"a store read that fails under a resume fails it with the store's error, activates nothing and keeps the queued input"`
-- **8 requests**:
-  `src/test-kernel/support/crashConformance.ts#'resumes from every commit point to the clean outcome, running nothing twice'`
-- **9 crash guarantees**:
-  `packages/harness/test/controllers/session/crashConformance*.vitest.ts`
+  `#'refuses a store another OS process holds'`
 
 ## 11. Non-goals
 

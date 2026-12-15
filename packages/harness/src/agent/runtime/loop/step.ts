@@ -88,7 +88,6 @@ import {
   resolveStepTools,
   type ResolvedTools,
 } from '../agentToolResolution';
-import { keepsDirectToolCalls } from '../modelAccess/ModelAccess';
 import { hostCapabilitiesOf, liveToolGates } from '../requests';
 import { blobRows, systemTextAt, stored } from '../run/recordedRequest';
 import { appendRow } from './rows';
@@ -253,7 +252,6 @@ const openStep = Effect.fn('Step.open')(function* (
       ...run.toolInputs,
       ...gates,
       hostCapabilities: yield* hostCapabilitiesOf(pinned, scope),
-      directToolCalls: keepsDirectToolCalls(yield* ScopedRef.get(run.model)),
       // A program a plugin ships is offered the tools that ask for
       // approval, where no prompt can show too: its delegations stand
       // approved by its launch, and any other call is still decided by the

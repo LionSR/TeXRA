@@ -55,6 +55,7 @@ import {
 import type { PlanQuotaFailure } from '@shared/model/planQuota';
 import { providerRegionSetting } from '@shared/state/providerSettings';
 import { toErrorMessage } from '@utils/errors/errorMessage';
+import { CommandDirs, whichOnExtendedPath } from '@utils/system/platformPaths';
 
 const CHANNEL = 'PlanQuotas';
 
@@ -155,10 +156,13 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
       Effect.gen(function* () {
         const clock = yield* Clock.Clock;
         const spawner = yield* ChildProcessSpawner;
+        const dirs = yield* CommandDirs;
         // Codex is told the app the accounts sign in as.
         const codex = yield* Cache.makeWith(
           () =>
-            SubscriptionAccounts.use(({ client }) => askCodex(spawner, client)),
+            SubscriptionAccounts.use(({ client }) =>
+              askCodex(spawner, dirs(), client),
+            ),
           {
             capacity: 1,
             timeToLive: () => CODEX_TTL,
@@ -309,14 +313,22 @@ const codexRequests = (client: ClientIdentity) =>
  * request with its own sign-in; nothing of the app's but its name is sent. Undefined when
  * there is no `codex` to run, it is signed out, or it does not answer in
  * time: the plan then stays unobserved until a reply arrives.
+ *
+ * The binary is looked up on the search path with the app's directories
+ * (`appDirs`), where the other commands are: a desktop app started from the
+ * dock has a search path without the folders a CLI is installed to. Only a
+ * real executable can be spawned, so on Windows an npm shim is no find.
  */
 const askCodex = (
   spawner: ChildProcessSpawner['Service'],
+  appDirs: readonly string[],
   client: ClientIdentity,
 ) =>
   Effect.gen(function* () {
+    const binary = whichOnExtendedPath('codex', appDirs, { pathExt: '.EXE' });
+    if (binary === null) return undefined;
     const handle = yield* spawner.spawn(
-      ChildProcess.make('codex', ['app-server'], {
+      ChildProcess.make(binary, ['app-server'], {
         stdin: 'pipe',
         stdout: 'pipe',
         stderr: 'ignore',
