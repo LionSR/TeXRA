@@ -37,6 +37,7 @@ export interface WorkItem {
   readonly id: string;
   /** Group these calls only when the reader opens the work. */
   readonly entries: readonly Entry[];
+  readonly hasStages: boolean;
   readonly durationMs: number;
 }
 
@@ -203,10 +204,14 @@ export function updateTurnLayout(
     ) {
       const edits: Entry[] = [];
       const behind: Entry[] = [];
+      let hasStages = false;
       for (let i = start; i < end; i++) {
         const entry = timeline[i];
         if (entry.kind === 'row' && isEdit(entry.row)) edits.push(entry);
-        else behind.push(entry);
+        else {
+          hasStages ||= entry.kind === 'stage';
+          behind.push(entry);
+        }
       }
       if (behind.length > 0) {
         const finishedAt =
@@ -217,6 +222,7 @@ export function updateTurnLayout(
           kind: 'work',
           id: message.row.id,
           entries: behind,
+          hasStages,
           durationMs: Math.max(0, finishedAt - message.row.timestamp),
         });
       }
