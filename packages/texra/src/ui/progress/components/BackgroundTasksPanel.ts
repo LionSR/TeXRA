@@ -10,7 +10,6 @@ import { styleMap } from 'lit/directives/style-map.js';
 import { repeat } from 'lit/directives/repeat.js';
 
 // Side-effect imports - register WA components used by this template
-import '@awesome.me/webawesome/dist/components/badge/badge.js';
 import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
@@ -20,13 +19,7 @@ import { dispatchedChildren } from '@texra-ai/worldline/transcript';
 import type { Surface } from '@texra/shared/session/surface';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { TickerController } from '@ui/litControllers/TickerController';
-import {
-  runStatus,
-  runStatusLabel,
-  runStatusLook,
-  sectionCountLabel,
-  statusGlyph,
-} from '@ui/copy/runStatus';
+import { runStatus, runStatusLabel, runStatusLook } from '@ui/copy/runStatus';
 import { TexraElement } from '@ui/litBase';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
@@ -35,7 +28,6 @@ import {
   truncateDeclarations,
 } from '@ui/styles/controlStyles';
 import { statusMark } from '@ui/wa/statusIcons';
-import { toneVariant } from '@ui/wa/waVariant';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { dispatchSummary } from '@ui/copy/nestedRuns';
 import { relativeTimestamp, TIME_OF_DAY } from '../formatters/timestampUtils';
@@ -45,7 +37,6 @@ import type { SessionView, RunView } from '@texra-ai/worldline/schemas';
 /** The card's key in `RunSurface.disclosures` for its run. */
 const DISPATCH_GROUP_KEY = 'dispatch';
 
-const RUNNING = runStatusLook('running');
 const WAITING = runStatusLook('waitingOnUser');
 
 @customElement('background-tasks-panel')
@@ -77,13 +68,16 @@ export class BackgroundTasksPanel extends TexraElement {
         font-size: var(--font-size-sm);
         font-weight: var(--font-weight-medium);
       }
-      .dispatch-summary wa-icon {
+      .dispatch-icon {
         color: var(--wa-color-brand-on-quiet);
       }
-      .dispatch-summary wa-badge::part(base) {
-        font-size: var(--font-size-xs);
-        line-height: var(--line-height-tight);
-        padding: var(--wa-space-3xs) var(--wa-space-2xs);
+      /* What waits on the person, as a run row says it: the mark and the
+         word in the status's tone. */
+      .dispatch-waiting {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--wa-space-3xs);
+        color: var(--tone-color);
       }
       .dispatch-since {
         font-weight: var(--font-weight-normal);
@@ -190,21 +184,11 @@ export class BackgroundTasksPanel extends TexraElement {
     const rollup = visit(children, 0);
     // Approval bubbles through a script's calls to the child to open.
     const approval = children.some((child) => child.approval !== 'none');
-    const summary = html`${waIcon('diagram-project')}
-    ${dispatchSummary(rollup.kinds, outcomes)}${
-      rollup.running > 0
-        ? html`<wa-badge variant=${toneVariant(RUNNING.tone)} pill
-            >${sectionCountLabel('running', String(rollup.running))}</wa-badge
-          >`
-        : nothing
-    }${
+    const summary = html`${waIcon('diagram-project', { className: 'dispatch-icon' })}
+    ${dispatchSummary(rollup, outcomes)}${
       approval
-        ? html`<wa-badge
-            variant=${toneVariant(WAITING.tone)}
-            pill
-            role="img"
-            aria-label=${runStatusLabel('waitingOnUser')}
-            >${waIcon(statusGlyph(WAITING))}</wa-badge
+        ? html`<span class="dispatch-waiting tone-${WAITING.tone}"
+            >${statusMark(WAITING)}${runStatusLabel('waitingOnUser')}</span
           >`
         : nothing
     }${
