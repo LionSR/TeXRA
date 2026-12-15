@@ -19,7 +19,7 @@ interface ExportFilenameInput {
  */
 export function generateExportFilename(
   input: ExportFilenameInput,
-  extension: 'md' | 'tex' | 'html',
+  extension: 'md' | 'html',
 ): string {
   // The local day, as the export's own header states the time: the UTC day
   // names an evening export west of Greenwich for the day after.

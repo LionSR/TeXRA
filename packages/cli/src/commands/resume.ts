@@ -1,6 +1,7 @@
 import { runResumeCommand } from './resumeRun';
 
 import {
+  APPROVAL_POLICY_CONFIG,
   boolFlag,
   cliCommand,
   SKILL_SOURCES_CONFIG,
@@ -14,6 +15,8 @@ export const resumeCommand = cliCommand('resume', {
   description: 'Continue a stored task where it stopped',
   config: {
     ...SKILL_SOURCES_CONFIG,
+    // A resumed chat's new messages take it; a resumed run keeps its own.
+    ...APPROVAL_POLICY_CONFIG,
     id: taskIdArgument('texra history list'),
     fork: boolFlag(
       'fork',

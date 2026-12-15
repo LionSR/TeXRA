@@ -208,9 +208,10 @@ Inside the repository, a host's presentation adapter is a `HostInteractions`
 notices, PDFs, the edit preview a durable payload cannot carry. No method on
 it returns a decision; its `approvalPromptsUnavailable` field is how an
 internal host that attaches no handler says whether its surface can prompt.
-The headless CLI answers from its mode and a terminal prompt
-(`createHeadlessCliHostInteractions`,
-`packages/cli/src/runtime/headless/approvalAdapter.ts`).
+The headless CLI prompts nobody: it starts each run with `approval:
+'autoApprove'` and attaches a host that cannot prompt, so what the grants
+do not cover (a question, trusting a plugin's native code) is denied
+(`packages/cli/src/runtime/headless/executeCli.ts`).
 
 ## 4. The composition behind `Sessions.layer`
 

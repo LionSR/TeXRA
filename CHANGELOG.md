@@ -45,9 +45,16 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 - **`--no-input` no longer blocks commands and edits.** It still makes a
   command run without prompting, as `--print` does, but it used to block
-  commands and edits as well. The policy now comes from
-  `--approval-policy`, `TEXRA_APPROVAL_POLICY` or your settings, as for any
-  other command.
+  commands and edits as well.
+
+- **`texra run` approves everything and never prompts.** Every command,
+  edit, tool call, plan and helper agent a headless run needs is approved,
+  as under Auto-approve, even when your approval policy is Ask: it no
+  longer asks on the terminal or blocks them. `texra run` no longer takes
+  `--approval-policy` and ignores `TEXRA_APPROVAL_POLICY`, which still set
+  the policy for `texra chat`, `texra resume` and `texra tasks start`. A
+  question the assistant asks is declined, and trusting a plugin's native
+  code is refused.
 
 - **Agents no longer ask before running commands or editing files.** The
   approval policy now defaults to Auto-approve. Set it to **Ask** in
@@ -61,6 +68,10 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   on your API key. They now stop with "Not signed in with ChatGPT. Run
   sign-in first." Sign in again, or turn the subscription off to use your
   key. Models the subscription does not serve are unaffected.
+
+- **A conversation no longer exports as PDF.** **Export conversation…**
+  offers HTML (a shareable webpage) and Markdown; the LaTeX/PDF format and
+  its compile step are gone.
 
 - **Memory is two folders of Markdown files, with no memory tool.** An
   agent reads and writes its notes with its ordinary file tools, and is

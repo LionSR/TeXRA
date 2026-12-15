@@ -2,14 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import {
-  Context,
-  Effect,
-  FileSystem,
-  Schema,
-  Semaphore,
-  type LogLevel,
-} from 'effect';
+import { Context, Effect, FileSystem, Schema, type LogLevel } from 'effect';
 
 import { DatabaseOpenFailed } from '@texra-ai/worldline';
 import { Settings, type ConfigProvider } from '@texra-ai/worldline/plugins';
@@ -50,13 +43,15 @@ export interface CliContext {
   readonly cwd: string;
   readonly mode: CliMode;
   readonly outputFormat: CliOutputFormat;
-  /** The policy this invocation's launches decide privileged actions
-   *  under: the one it asked for, else the project's. What the CLI's headless guards
-   *  and resume hints read. */
+  /** The policy this invocation's chat launches decide privileged actions
+   *  under: the one it asked for, else the project's. What the chat's status
+   *  and resume hints read; a headless `texra run` approves every request
+   *  whatever it says. */
   readonly approvalPolicy: ApprovalPolicy;
-  /** The policy this invocation asked for itself (`--approval-policy`,
-   *  `TEXRA_APPROVAL_POLICY`), absent when it follows the config: what a
-   *  service launch sends to narrow its own task. */
+  /** The policy this invocation asked for itself (`--approval-policy` on
+   *  the commands that take it, `TEXRA_APPROVAL_POLICY`), absent when it
+   *  follows the config: what a chat or service launch sends to narrow its
+   *  own task. */
   readonly requestedApprovalPolicy?: ApprovalPolicy;
   /**
    * The diagnostics emission threshold this process's runtime builds with,
@@ -97,27 +92,17 @@ export const isQuiet = (context: Pick<CliContext, 'minimumLogLevel'>) =>
 
 /**
  * The invocation a command's program runs for: its context, decided once
- * from argv, and the one prompt lane over this process's stdin.
- * `cliCommand` provides it, so the helpers that print a result or ask
- * the operator read it here instead of taking the context as a parameter.
+ * from argv. `cliCommand` provides it, so the helpers that print a result
+ * read it here instead of taking the context as a parameter.
  */
 export class CliInvocation extends Context.Service<
   CliInvocation,
-  {
-    readonly context: CliContext;
-    /** Run a prompt alone on stdin, so two prompts never read it at once. */
-    readonly onPromptLane: <A, E, R>(
-      self: Effect.Effect<A, E, R>,
-    ) => Effect.Effect<A, E, R>;
-  }
+  { readonly context: CliContext }
 >()('@texra-ai/cli/CliInvocation') {}
 
 /** Run `self` as one invocation of `context`. */
 export const provideCliInvocation = (context: CliContext) =>
-  Effect.provideService(CliInvocation, {
-    context,
-    onPromptLane: Semaphore.makeUnsafe(1).withPermit,
-  });
+  Effect.provideService(CliInvocation, { context });
 
 export class CliUsageError extends Schema.TaggedError<CliUsageError>()(
   'CliUsageError',
@@ -304,6 +289,8 @@ export interface CliGlobalArgs {
   readonly verbose?: boolean;
   readonly cwd?: string;
   readonly outputFormat?: CliOutputFormat;
+  /** `--approval-policy`, which only the commands that start a chat or a
+   *  service task take. */
   readonly approvalPolicy?: ApprovalPolicy;
   /** `--no-color`: force-disable ANSI color on every stream. */
   readonly noColor?: boolean;

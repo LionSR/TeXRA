@@ -33,7 +33,6 @@ import { SESSION_CLOSE_DEADLINE_MS } from '@texra-ai/worldline/plugins';
 import type { CliRunResult } from '@cli/schemas/cliOutput';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
 
-import { createHeadlessCliHostInteractions } from './approvalAdapter';
 import { formatInterruptedResumeHint } from './interruptedResumeHint';
 import { attachScriptPlainOutput } from './scriptPlainOutput';
 import { attachCliSessionProgressProjection } from './sessionProgressSubscription';
@@ -46,7 +45,6 @@ import { readCliPluginPins, runOutcomeExitCode } from './terminalStatus';
 import {
   CliUsageError,
   isQuiet,
-  launchApproval,
   type CliContext,
   type CliInvocation,
 } from '../platform/cliContext';
@@ -80,14 +78,14 @@ interface CliConfigExecuteResult {
 }
 
 /** How a headless run enters its session: `texra resume`'s resume of the
- *  persisted run (a rejection is the caller's usage exit), or a fresh start
- *  with the approval it rides (`launchApproval`). Either is one cycle
- *  long: neither is `interactive`. */
+ *  persisted run, under the approval it was launched with (a rejection is
+ *  the caller's usage exit), or a fresh start under Auto-approve, whatever
+ *  the project's policy: nobody is there to answer a prompt. Either is one
+ *  cycle long: neither is `interactive`. */
 function launchOn(
   session: Session,
   launchConfig: AgentConfig,
   runId: RunId,
-  runContext: CliContext,
   options: CliExecuteOptions,
 ): Effect.Effect<Run, Error> {
   if (options.runId !== undefined)
@@ -101,7 +99,7 @@ function launchOn(
   return session.start({
     config: launchConfig,
     runId,
-    approval: launchApproval(runContext.requestedApprovalPolicy),
+    approval: 'autoApprove',
   });
 }
 
@@ -145,8 +143,6 @@ export const executeCliConfig: (
     const runId = options.runId ?? generateRunId();
     const session = yield* options.services.session;
     const plugins = yield* readCliPluginPins(session.roots);
-    // The run follows the project's setting, read at each decision, with
-    // what this invocation asked for riding its launch (`launchApproval`).
     // Everything the run attaches to the session for its output: closed once,
     // after the last result read, so the last line is on the wire before the
     // result record. The caller's scope also closes it on partial startup.
@@ -160,16 +156,19 @@ export const executeCliConfig: (
     yield* presentationHost
       .attachRunProgressRenderer(session, runId)
       .pipe(Scope.provide(presentationScope));
-    const host = yield* createHeadlessCliHostInteractions(session, {
-      prompting: () => presentationHost.holdForPrompt(),
-      emit: (event, payload) => {
-        presentationHost.emit(event, payload);
-      },
-    });
-    // A denial has no prompt here to show it: the operator reads the reason
-    // the session logs as a warning on stderr, in either output format, as
-    // well as in the tool result the model reads.
-    yield* session.attach(host).pipe(Scope.provide(presentationScope));
+    // The host shows the run's notices and answers no request: what the
+    // run's Auto-approve grants do not cover (a question, trusting a
+    // plugin's native code) is denied as it opens, and the operator reads
+    // the reason the session logs as a warning on stderr, in either output
+    // format, as well as in the tool result the model reads.
+    yield* session
+      .attach({
+        emit: (event, payload) => {
+          presentationHost.emit(event, payload);
+        },
+        approvalPromptsUnavailable: true,
+      })
+      .pipe(Scope.provide(presentationScope));
     if (runContext.outputFormat === 'ndjson') {
       yield* attachCliSessionProgressProjection(session).pipe(
         Scope.provide(presentationScope),
@@ -179,7 +178,7 @@ export const executeCliConfig: (
       yield* attachScriptPlainOutput(session, {
         runId,
         writeLine: (line) => {
-          presentationHost.prepareInteractivePrompt();
+          presentationHost.preserveStatusLine();
           writeTextStderr(line);
         },
       }).pipe(Scope.provide(presentationScope));
@@ -202,7 +201,7 @@ export const executeCliConfig: (
      *  left as its rows stand. */
     const launched = yield* Effect.forkChild(
       Effect.suspend(() =>
-        launchOn(session, launchConfig, runId, runContext, options),
+        launchOn(session, launchConfig, runId, options),
       ).pipe(
         Effect.flatMap((run) =>
           // The run's whole result, built once: what the command emits.

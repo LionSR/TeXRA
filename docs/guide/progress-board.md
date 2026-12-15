@@ -70,7 +70,7 @@ The header summarizes and controls the selected task:
     - **Rename…**: Change the task title.
     - **Fork**: Branch the conversation into a new task (when the task can be forked), plus a link to each fork already made from it.
     - **Open task folder**: Reveal the run folder in run storage (`executions/<run-id>/`) to inspect generated files, compile logs, mirrored dependencies, and intermediate artifacts.
-    - **Export conversation…**: Save the transcript as Markdown, HTML, or PDF.
+    - **Export conversation…**: Save the transcript as Markdown or HTML.
     - **Copy diagnostics**: Copy the task's title, agent, model, status and task ID as plain text for bug reports or follow-up tasks.
     - **Delete task**: Remove the task once stopped.
   - **Chat tasks**:
