@@ -149,8 +149,7 @@ export {
   type LogEntry,
   type LogSink,
 } from '@logger/logSink';
-// The config provider over a host's stores (workspace, local, global), and
-// whether it ignores a project file's value for a row.
+// The three configuration stores and the value a project may supply.
 export {
   JsonConfigProvider,
   projectValue,
