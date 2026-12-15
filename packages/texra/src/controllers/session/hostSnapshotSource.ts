@@ -56,7 +56,7 @@ import type { HostCommand } from '@texra/shared/session/hostRequest';
 import type { TexraPlugin } from '@texra/tools/registry';
 import { planUsageOf } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
 import { getFileListConfig } from '@texra/common/files/fileListingRules';
-import { listWorkspaceFiles } from '@texra/common/files/workspaceFileListing';
+import { workspaceFiles } from '@texra/common/files/workspaceFileListing';
 import { getProviderDisplayName } from '@texra/model/providerPresentation';
 import {
   readSetupModels,
@@ -137,8 +137,7 @@ interface HostSnapshotSourceOptions {
   roots: WorkspaceRoots;
   /** The launcher's root picker; empty where a session has exactly one. */
   workspaceRoots(): HostSnapshot['workspaceRoots'];
-  /** Emits when the host's folders change; each change reads them and the
-   *  project's files again. */
+  /** Emits when the host's other folders change. The project root stays fixed. */
   workspaceRootsChanged: Stream.Stream<unknown>;
   /** Emits when the project's files change on disk outside TeXRA. TeXRA's
    *  own writes (`workspaceFilesWritten`) are followed by the source itself. */
@@ -146,7 +145,7 @@ interface HostSnapshotSourceOptions {
   /** Whether this host shows the setup notices: the lost-credential banner,
    *  the tools this machine lacks, and the offer to start a project (a
    *  sample, an Overleaf clone, an arXiv download) while the folder has no
-   *  LaTeX files. A host with its own setup surfaces shows none of them. */
+   *  input files. A host with its own setup surfaces shows none of them. */
   setupNotices: boolean;
   /** The host's verbs over the window's other projects, where it has them:
    *  the welcome page then offers the folders other agents' history names. */
@@ -425,14 +424,14 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     const loadFiles = starterRoot
       ? yield* producer(
           'the project files',
-          Effect.flatMap(
-            listWorkspaceFiles({
-              root: starterRoot,
-              configs: [getFileListConfig('input')],
-              links: 'follow',
-            }),
-            ([inputs]) => write({ hasInputFiles: inputs.files.length > 0 }),
-          ),
+          Effect.gen(function* () {
+            const { dismissed } = yield* SubscriptionRef.get(inputs);
+            if (dismissed.has('gettingStarted')) return;
+            const first = yield* Stream.runHead(
+              workspaceFiles(starterRoot, getFileListConfig('input'), 'follow'),
+            );
+            yield* write({ hasInputFiles: Option.isSome(first) });
+          }),
         )
       : Effect.void;
     if (starterRoot)
@@ -466,9 +465,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     );
     yield* Effect.forkScoped(
       Stream.runForEach(options.workspaceRootsChanged, () =>
-        Effect.suspend(() =>
-          write({ workspaceRoots: options.workspaceRoots() }),
-        ).pipe(Effect.andThen(loadFiles)),
+        write({ workspaceRoots: options.workspaceRoots() }),
       ),
     );
     // While a service window's link holds no service, the banner says why

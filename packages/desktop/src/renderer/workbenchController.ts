@@ -97,7 +97,6 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
   let layoutFrame: number | undefined;
   let layoutPending = false;
   let openingGroup: DockviewGroupPanel | undefined;
-  let lastRequestedTab: string | undefined;
   const panels = new Map<
     string,
     {
@@ -127,9 +126,11 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
     persistFrame = requestAnimationFrame(() => {
       persistFrame = undefined;
       if (!dock || disposed) return;
-      const activeTabId = dock.activePanel?.id;
-      lastRequestedTab = activeTabId;
-      updateShell({ ...getState(), activeTabId, dockLayout: dock.toJSON() });
+      updateShell({
+        ...getState(),
+        activeTabId: dock.activePanel?.id,
+        dockLayout: dock.toJSON(),
+      });
     });
   }
 
@@ -202,10 +203,9 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
       if (panel) dock?.removePanel(panel);
       release(tab);
       const next = closeWorkbenchTab(getState(), id);
-      lastRequestedTab = dock?.activePanel?.id;
       updateShell({
         ...next,
-        activeTabId: lastRequestedTab,
+        activeTabId: dock?.activePanel?.id,
         dockLayout: dock?.toJSON() ?? null,
       });
     } finally {
@@ -471,11 +471,10 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
         if (panel.title !== tab.title) panel.api.setTitle(tab.title);
       }
       const requested = getState().activeTabId;
-      if (requested !== lastRequestedTab) {
-        dock.getPanel(requested ?? '')?.api.setActive();
+      if (requested !== undefined && requested !== dock.activePanel?.id) {
+        dock.getPanel(requested)?.api.setActive();
         changed = true;
       }
-      lastRequestedTab = requested;
     } finally {
       reconciling = false;
     }

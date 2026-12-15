@@ -2,8 +2,12 @@ import { Effect, Option, RegExp as EffectRegExp, Result } from 'effect';
 
 import { readNormalizedFile } from '@texra-ai/worldline/node';
 import { WorkspaceFs } from '@texra-ai/worldline/plugins';
+import { FILE_HANDLING_RULES } from '@texra/common/files/fileHandlingRules';
 import { getFileListConfig } from '@texra/common/files/fileListingRules';
-import { listWorkspaceFiles } from '@texra/common/files/workspaceFileListing';
+import {
+  sortedPaths,
+  workspaceFiles,
+} from '@texra/common/files/workspaceFileListing';
 import { isInLatexComment } from '@texra/latex/latexParsingUtils';
 
 /**
@@ -29,10 +33,16 @@ export const findLabelInWorkspace = Effect.fn(
   ) => Effect.Effect<unknown, OpenError, OpenServices>,
 ) {
   if (!workspaceRoot) return false;
-  const [inputs, contexts] = yield* listWorkspaceFiles({
-    root: workspaceRoot,
-    configs: [getFileListConfig('input'), getFileListConfig('context')],
-    links: 'follow',
+  // Every input is also a context file. Keep input matches first, then
+  // search the remaining context files, with each group in path order.
+  const paths = yield* sortedPaths(
+    workspaceFiles(workspaceRoot, getFileListConfig('context'), 'follow'),
+  );
+  const { inputs = [], others = [] } = Object.groupBy(paths, (path) => {
+    const lower = path.toLowerCase();
+    return FILE_HANDLING_RULES.included.input.some((ext) => lower.endsWith(ext))
+      ? 'inputs'
+      : 'others';
   });
   const workspaceFs = yield* WorkspaceFs;
   const pattern = new RegExp(
@@ -45,7 +55,7 @@ export const findLabelInWorkspace = Effect.fn(
       .pipe(Effect.flatMap((absolutePath) => open(absolutePath, line)));
   let unopened: Option.Option<Effect.Error<ReturnType<typeof openAt>>> =
     Option.none();
-  for (const file of new Set([...inputs.files, ...contexts.files])) {
+  for (const file of [...inputs, ...others]) {
     const content = yield* Effect.result(readNormalizedFile(workspaceFs, file));
     if (Result.isFailure(content)) {
       yield* Effect.logWarning(`Skipping ${file} in the label search`).pipe(

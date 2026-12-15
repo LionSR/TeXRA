@@ -2,7 +2,7 @@
  * The Surface: every interaction
  * fact a renderer owns for one view instance and one open session. It is
  * the second of the two records a component reads (`SessionView` is the
- * first) and the only place selection, drafts, expansion, focus, and layout
+ * first) and the only place selection, drafts, expansion and focus
  * live. Components never hold their own copy; they read the
  * record and dispatch a `SurfaceAction`, and the root applies it through
  * `applySurfaceAction`.
@@ -185,13 +185,6 @@ export function runExpanded(
 }
 
 /**
- * The desktop workbench layout rides in the surface as the desktop's own
- * record: `packages/desktop` declares its shape and the shared record only
- * carries it through persistence. Null on hosts without a workbench.
- */
-type WorkbenchLayout = Readonly<Record<string, unknown>>;
-
-/**
  * A failed request a surface paints. Cancellation is the user's own
  * doing, so it stays quiet and never reaches a surface field.
  */
@@ -236,7 +229,8 @@ export interface Surface {
   readonly drawerOpen: boolean;
   /** The drawer's filter. Never persisted. */
   readonly search: string;
-  readonly workbench: WorkbenchLayout | null;
+  /** The user's name for this project. Empty uses the folder name. */
+  readonly projectName: string;
 }
 
 function entries<K extends Schema.Top, V extends Schema.Top>(key: K, value: V) {
@@ -276,8 +270,12 @@ export const PersistedSurfaceSchema = Schema.Struct({
   ),
   requestDrafts: entries(Schema.String, RequestDraftSchema),
   drawerOpen: decodingDefault(Schema.Boolean, false),
+  // Keep the project name at its saved key when the desktop layout changes.
+  // A damaged display name must not destroy the user's unsent drafts.
   workbench: decodingDefault(
-    Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
+    Schema.NullOr(
+      Schema.Struct({ projectName: Schema.optional(Schema.Unknown) }),
+    ),
     null,
   ),
 });
@@ -322,6 +320,11 @@ export function loadSurface(
   for (const [id, run] of persisted.runs) {
     if (run.draft) drafts.set(id, { ...EMPTY_DRAFT, text: run.draft });
   }
+  const name = persisted.workbench?.projectName;
+  if (name !== undefined && typeof name !== 'string')
+    console.warn(
+      `[surface] Invalid project name for ${session}, using its folder name.`,
+    );
   return {
     session,
     requestError: null,
@@ -336,7 +339,7 @@ export function loadSurface(
     requestDrafts: new Map(persisted.requestDrafts),
     drawerOpen: persisted.drawerOpen,
     search: '',
-    workbench: persisted.workbench,
+    projectName: typeof name === 'string' ? name : '',
   };
 }
 
@@ -353,7 +356,9 @@ export function persistSurface(surface: Surface): PersistedSurface {
     runs,
     requestDrafts: [...surface.requestDrafts],
     drawerOpen: surface.drawerOpen,
-    workbench: surface.workbench,
+    workbench: surface.projectName
+      ? { projectName: surface.projectName }
+      : null,
   };
 }
 
@@ -543,7 +548,7 @@ export type SurfaceAction =
       readonly key: string;
       readonly expanded: boolean;
     }
-  | { readonly kind: 'workbench'; readonly layout: WorkbenchLayout | null }
+  | { readonly kind: 'renameProject'; readonly name: string }
   | { readonly kind: 'seen'; readonly view: SessionView };
 
 function withEntry<K, V>(map: ReadonlyMap<K, V>, key: K, value: V | null) {
@@ -660,8 +665,8 @@ export function applySurfaceAction(
         ...run,
         disclosures: withEntry(run.disclosures, action.key, action.expanded),
       }));
-    case 'workbench':
-      return { ...surface, workbench: action.layout };
+    case 'renameProject':
+      return { ...surface, projectName: action.name };
     case 'seen': {
       const shown = shownRun(surface);
       const run = runViewOf(action.view, shown);

@@ -18,6 +18,8 @@ const MANAGED_DIRECTORIES = Object.freeze([
   'versions',
 ]);
 
+const INPUT_EXTENSIONS = Object.freeze(['.txt', '.tex', '.md']);
+
 /** Built-in file discovery rules. These are product behavior, not settings. */
 export const FILE_HANDLING_RULES = Object.freeze({
   /** Extensions listed per document file type (`DocumentFileType`). */
@@ -44,11 +46,9 @@ export const FILE_HANDLING_RULES = Object.freeze({
       '.ogg',
       '.flac',
     ]),
-    input: Object.freeze(['.txt', '.tex', '.md']),
+    input: INPUT_EXTENSIONS,
     context: Object.freeze([
-      '.txt',
-      '.tex',
-      '.md',
+      ...INPUT_EXTENSIONS,
       '.bib',
       '.bbl',
       '.cls',

@@ -38,7 +38,6 @@ import {
   type LogRow,
   type MessageSender,
   type StatItem,
-  type StreamingTextRow,
   type ToolRow,
   type TranscriptRow,
   type TranscriptRowBase,
@@ -54,7 +53,7 @@ const BLANK_LEAD = /^(?:\u200B|\u200C|\u200D|\uFEFF|[ \t]*\r?\n)+/;
 /** A model or log text as a row shows it: without the zero-width
  *  characters and blank lines it leads with, or none when nothing in it
  *  paints. */
-function shownText(text: string): TranscriptText | undefined {
+export function shownText(text: string): TranscriptText | undefined {
   const shown = text.slice(BLANK_LEAD.exec(text)?.[0].length ?? 0);
   return paintsNothing(shown) ? undefined : transcriptText(shown);
 }
@@ -68,25 +67,6 @@ function plainLogRow(
   return shown === undefined
     ? undefined
     : { ...base, kind: 'log', text: shown };
-}
-
-/** Model text or thinking; no row while the text paints nothing. */
-export function streamingTextRow(
-  base: TranscriptRowBase,
-  kind: StreamingTextRow['kind'],
-  text: string,
-  streaming: boolean,
-  cut?: StreamingTextRow['cut'],
-): StreamingTextRow | undefined {
-  const shown = shownText(text);
-  if (shown === undefined) return undefined;
-  return {
-    ...base,
-    kind,
-    text: shown,
-    streaming,
-    ...(cut === undefined ? {} : { cut }),
-  };
 }
 
 // ---------------------------------------------------------------------------

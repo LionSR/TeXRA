@@ -49,27 +49,6 @@ export function prepareFileFilters(config: FileFilterConfig): FileFilterConfig {
   };
 }
 
-function containsHiddenSegment(relativePath: string): boolean {
-  return normalizeFilePath(relativePath)
-    .split('/')
-    .some((segment) => segment.startsWith('.') && segment.length > 1);
-}
-
-function containsExcludedDirectory(
-  relativePath: string,
-  excludeDirs: readonly string[],
-): boolean {
-  const normalizedPath = normalizeFilePath(relativePath).toLowerCase();
-  const pathSegments = normalizedPath.split('/');
-
-  return excludeDirs.some((dir) => {
-    if (dir.includes('/')) {
-      return `/${normalizedPath}/`.includes(`/${dir}/`);
-    }
-    return pathSegments.includes(dir);
-  });
-}
-
 const WORD_CHARACTER = /[\p{L}\p{N}]/u;
 
 /**
@@ -100,32 +79,36 @@ export function passesFileFilters(
   relativePath: string,
   filters: FileFilterConfig,
 ): boolean {
-  if (!relativePath || containsHiddenSegment(relativePath)) return false;
-  if (containsExcludedDirectory(relativePath, filters.excludeDirs))
-    return false;
-
+  if (!relativePath) return false;
   const lowerPath = relativePath.toLowerCase();
-  const fileNameLower = getBasename(lowerPath);
-  if (filters.excludeFiles.includes(fileNameLower)) return false;
   if (
     filters.include.length > 0 &&
     !filters.include.some((ext) => lowerPath.endsWith(ext))
-  ) {
+  )
     return false;
-  }
   if (filters.excludeExtensions.some((ext) => lowerPath.endsWith(ext)))
     return false;
-  if (filters.excludeKeywords.some((kw) => nameHasWord(fileNameLower, kw))) {
-    return false;
-  }
-  return true;
+  if (!shouldVisitDirectory(lowerPath, filters)) return false;
+  const name = getBasename(lowerPath);
+  return (
+    !filters.excludeFiles.includes(name) &&
+    !filters.excludeKeywords.some((kw) => nameHasWord(name, kw))
+  );
 }
 
+/** Files and directories both omit hidden paths and excluded subtrees. */
 export function shouldVisitDirectory(
   relativePath: string,
-  filters: FileFilterConfig,
+  filters: Pick<FileFilterConfig, 'excludeDirs'>,
 ): boolean {
-  if (!relativePath) return true;
-  if (containsHiddenSegment(relativePath)) return false;
-  return !containsExcludedDirectory(relativePath, filters.excludeDirs);
+  const lower = normalizeFilePath(relativePath).toLowerCase();
+  const segments = lower.split('/');
+  return (
+    !segments.some((part) => part.startsWith('.') && part.length > 1) &&
+    !filters.excludeDirs.some((dir) =>
+      dir.includes('/')
+        ? `/${lower}/`.includes(`/${dir}/`)
+        : segments.includes(dir),
+    )
+  );
 }
