@@ -314,7 +314,7 @@ const pluginEnableCommand = cliCommand('enable', {
               'plugin enable',
               result,
               outcome === 'enabled'
-                ? `Enabled ${input.name}. Active tasks load it on the next turn.`
+                ? `Enabled ${input.name}.`
                 : PLUGINS_PAGE.declined(input.name),
             ),
           ).pipe(
@@ -392,12 +392,12 @@ const EXAMPLES: readonly (readonly [string, string])[] = [
   ],
   [
     'texra plugin enable paper-protocol',
-    'review what it declares, trust it, and load it',
+    'review what it declares, trust it, and enable it',
   ],
   ['texra plugin update', 'refetch every installed plugin'],
   [
     'texra plugin disable paper-protocol',
-    'unload a plugin without removing it',
+    'disable a plugin without removing it',
   ],
 ];
 

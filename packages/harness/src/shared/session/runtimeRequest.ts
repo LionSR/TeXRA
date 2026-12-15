@@ -43,6 +43,8 @@ export const RuntimeCommandSchema = Schema.Union([
     reason: RunStopReasonSchema,
   }),
   Schema.Struct({ kind: Schema.Literal('run.delete'), ...runScoped }),
+  /** Compact a held run's history at its next request; a run waiting for
+   *  input wakes for it. Held in its loop's memory, as a switch is. */
   Schema.Struct({ kind: Schema.Literal('run.compact'), ...runScoped }),
   /** The user's title for the run: a `run.description` row by the user,
    *  which a later model title does not replace. */
@@ -61,9 +63,11 @@ export const RuntimeCommandSchema = Schema.Union([
     ...runScoped,
     at: Schema.optional(PositiveIntSchema),
   }),
-  /** Switch a run to `model` from its next model boundary: queued on its
-   *  input, where its loop applies or refuses it, here or at its next
-   *  resume. A run held here refuses a model it cannot take at once. */
+  /** Switch a run to `model`. A run held here refuses a model it cannot
+   *  take at once, and its loop holds the switch in memory until its next
+   *  model call, or applies it at once while it waits for input; a process
+   *  that exits first drops it. A run nobody runs here has its `run.config`
+   *  written, which its next resume binds. */
   Schema.Struct({
     kind: Schema.Literal('run.model'),
     ...runScoped,

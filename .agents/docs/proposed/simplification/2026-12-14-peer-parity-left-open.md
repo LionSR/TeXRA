@@ -124,6 +124,32 @@ Left by these cuts, each a format change for a later step:
   marker it is; its `script.call` has no stage id, so its calls' cards show
   after the script's card instead of under it.
 
+## Landed after this run: the storage leftovers (2026-12-15)
+
+- **`followup.closed` is gone.** Its one writer was a resume of a run with
+  no agent configuration (`Inbox.closeInput`), and what it closed is
+  already decided from the rows: a message to a stored run is refused when
+  `continuationOf` (`agent/storage/continuation.ts`) finds nothing to
+  continue from, which now includes a run whose rows hold no
+  configuration, and a deleted run's input is closed by its `run.removed`.
+  A resume that finds no configuration refuses and writes nothing. This
+  reopens `ROW-followup-closed-as-run-removed` on its own condition (the
+  send path refuses a run that has no records), so the entry is deleted.
+  An earlier build's `followup.closed` row is skipped on read.
+- **`/compact` and `/model` are held in memory.** A request of a run whose
+  loop runs here is held by the run's reader (`FollowUpReader.switchModel`,
+  `compact`) until the loop takes it, as Codex holds an override: a switch
+  at the next model call, or at once while the loop waits for input, and a
+  `/compact` at the next request, waking a waiting loop. What persists is
+  each one's effect, the `run.config` and the `context.edit`. A process that
+  exits first drops the request. A switch of a run nobody runs here writes
+  its `run.config` through the run's cell, under the registry's inactive
+  hold, and the next resume binds it. The `control` follow-up content, the
+  `applied` disposition, the consumed rows a switch, a `/compact` and a
+  run's end wrote for requests, `RunView.queuedModel` and the commit-order
+  rule between a `/compact` and a message are gone. An earlier build's
+  control rows are skipped on read.
+
 ## Open: next steps of the storage plan
 
 - **`run.report` is not derivable as planned.** The text is not rebuilt from
@@ -143,8 +169,43 @@ Left by these cuts, each a format change for a later step:
 - **`handed-down`'s `argumentsText`** restates `AgentConfig.script` (its
   code, title and timeout). The run state applies history rows only, so
   deriving it means the fold reads the run's record.
-- **A `tool.result`'s `logId`** restates its call's card id, which a display
-  of the result row alone cannot read from the row that issued the call.
+- **The `run.removed` marker and its collector** (a decision for the
+  owner). opencode deletes a session's records directly; here a deletion
+  commits `run.removed`, which closes the run and its open descendants
+  (`event_sequence.closed_by`), and a collector removes their run
+  directories and then the closed aggregates (`deletionCleanup.ts`, the
+  store's `deletions`). Under one process per store, one transaction that
+  deletes the run's aggregate and its descendants' (the foreign keys
+  cascade to their rows, links, blobs and projections) covers the rows and
+  a crash mid-delete. What the marker does that such a transaction does not:
+  - A writer after the deletion (a send, a rename, a stop, a plugin fact)
+    is refused as `DatabaseAggregateClosed` by `closed_by`. With the
+    aggregate gone, `NEXT_SEQ` would create it anew at seq 1, which the
+    seq-1 rule turns into a defect, so the append must refuse an absent
+    aggregate for every row but `run.start` (a create statement and a bump
+    statement in place of the one upsert).
+  - The committed marker is the row that removes the run from every view:
+    the session's (`sessionViewUpdate.ts#removeRun`), each reader's
+    existence check (`sessionInputsLayer.ts`), the background service's
+    windows and the history query, which follow the view. A delete commits
+    no row, so the publisher's batch needs a list of removed runs beside
+    its rows, and a paged cold read (`readDisplay`) that keeps markers
+    across its pages today needs an existence check at its end instead.
+  - The run directories under `runs/<id>` are files: removed after the
+    commit, a crash between leaves them with nothing to collect them (the
+    marker's pending pass retries today); removed before it, a failed
+    delete leaves a listed run without its files. opencode accepts the
+    first.
+  - Dropping the `closed_by` column bumps the project store's stamp, and
+    every existing project store, the owner's included, then fails to open
+    until moved away; keeping it leaves a dead column.
+    Measured on main at 16b939b: the collector and its queue, the pending
+    pass, the closing and collecting statements, the marker's run list and
+    the paged read's marker retention are about 150 lines, of which about 60
+    come back as the absent-aggregate refusal, the batch's removed list with
+    its readers, the cold read's check and the delete itself. It is a net
+    deletion only with the stamp bump or a dead column, and with orphaned
+    directories after a crash accepted; both are the owner's call.
 
 ## Checked and refused in this run
 
@@ -166,7 +227,7 @@ Left by these cuts, each a format change for a later step:
   shows a card from its call row alone (`callCard`), live and cold. Reversed
   for the intent in the rest of step 4: the row that issues a call shows its
   card's opening by itself, so the intent needs none of them; the result
-  keeps `logId` (see "Open").
+  keeps `logId` (see "Checked and kept in the storage leftovers").
 - **`context.state`** holds the context window the bound model had, which no
   row records, and is listed for the cold gauge.
 - **A user message's `log` row** carries the attachment kinds its media
@@ -185,3 +246,17 @@ Left by these cuts, each a format change for a later step:
   The row stays.
 - **`run.removed.runIds`** is read where the marker is published
   (`sessionOwners.ts`), which runs no query.
+
+## Checked and kept in the storage leftovers (2026-12-15)
+
+- **A `tool.result`'s `logId`** names the card the result closes. The card
+  id is minted with the response (`dispatchFact`, `run/tools.ts`) or with a
+  script's call (`toolUseDispatch.ts`), because a provider may reuse a call
+  id, so the result row alone can find the card only by reading the row
+  that issued the call. The one way around that read is to derive every
+  card id from `responseId` and `callId`: a rule that every opener and
+  closer applies, that changes the card ids SDK consumers correlate on, a
+  script stage's `stageId` and a child's `parent.call.card`, and that
+  cannot say a host function's call has no card, which the null `logId`
+  says today. That trades one stored id (about 45 bytes per call) for a
+  second, computed representation of a card's identity. The field stays.

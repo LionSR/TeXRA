@@ -236,22 +236,20 @@ const openResume = Effect.fn('resumeRun.open')(function* (runId: RunId) {
   if (Result.isFailure(read))
     return yield* Effect.flatMap(refusalFor(read.failure, runId), refuse);
   const facts = read.success;
-  const config = agentConfigOf(facts);
-  if (config === null) {
-    // A run whose records are gone: with nothing queued its input ends.
-    yield* inbox.closeInput(runId);
-    return yield* refuse(REFUSED);
-  }
-  // Deleted, or its input closed, while that read ran.
+  // Deleted while that read ran.
   if ((yield* inbox.read(runId)).inputClosed) return yield* refuse(REFUSED);
-  // Nothing to continue from: a run with no `run.start` has nothing.
+  // Nothing to continue from: no `run.start`, no configuration, or a run
+  // that does not continue from its rows (a process).
   const continuation = continuationOf(facts);
   if (continuation.kind !== 'checkpoint')
     return yield* refuse({ failed: continuation });
+  const config = agentConfigOf(facts);
   const stored = facts?.start;
   // Never taken: `continuationOf` answers `finished` for a run with no
-  // `run.start`, so a checkpoint has one. It narrows the type alone.
-  if (stored == null) return yield* refuse({ failed: { kind: 'finished' } });
+  // `run.start` or configuration, and a run that continues from its rows
+  // is an agent's. It narrows the types alone.
+  if (config === null || stored == null)
+    return yield* refuse({ failed: { kind: 'finished' } });
   // Its parent, less one the store no longer lists: the run's edge for
   // this activation, taken from its rows, never from its caller.
   const edge = stored.parent?.id;

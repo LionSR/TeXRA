@@ -47,8 +47,6 @@ import {
   applyRunRow,
   freshSharedRunRows,
   isSharedRunRow,
-  isMessage,
-  queuedModelOf,
   ownCopy,
   type SharedRunRow,
 } from './runRows';
@@ -683,7 +681,6 @@ function applyRowFacts(u: Update, run: RunView, event: SharedRunRow): RunView {
       : {
           ...run,
           queuedFollowUps: queuedMessages(after),
-          queuedModel: queuedModelOf(after.followUps),
         };
   // A position moves the turn, and a wait is a point a fork may cut at;
   // where it leaves the run is `applyEvent`'s.
@@ -693,9 +690,9 @@ function applyRowFacts(u: Update, run: RunView, event: SharedRunRow): RunView {
     : { ...queued, turn: after.turn };
 }
 
-/** The run's untaken messages (not its own controls), as the view shows them. */
+/** The run's untaken messages, as the view shows them. */
 const queuedMessages = (rows: SharedRunRows): RunView['queuedFollowUps'] =>
-  rows.followUps.filter(isMessage).map((f) => ({
+  rows.followUps.map((f) => ({
     followUpId: f.followUpId,
     text: followUpDisplay(f.content),
   }));

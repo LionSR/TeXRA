@@ -12,12 +12,20 @@ import type { Effect } from 'effect';
 /**
  * What a host can ask of a running tool-use loop: the members something
  * reads, and nothing else. The loop attaches them to its run while it can
- * act on them; a stop is the run fiber's interruption, not a control.
+ * act on them; a stop is the run fiber's interruption, not a control. A
+ * switch or a `/compact` is held in the loop's memory until the loop takes
+ * it, as Codex holds them: a process that exits first drops it.
  */
 export interface RunControls {
   modelSwitchDisabledReason(
     model: string,
   ): Effect.Effect<string | undefined, RouteUnavailable>;
+  /** Switch to `model` at the next model call, or at once while the loop
+   *  waits for input; the latest switch asked wins. */
+  switchModel(model: string): void;
+  /** Compact the history at the next request; a loop waiting for input
+   *  wakes for it. */
+  compact(): void;
 }
 
 /** What this process holds for one run: the fiber that drives it here,

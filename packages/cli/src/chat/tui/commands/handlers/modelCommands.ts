@@ -33,7 +33,7 @@ export function currentChatModel(
   if (session.canStartRootRun()) return sessionMeta.get().model;
   const runId = rootRunId.get();
   const run = runViewOf(currentView(), runId);
-  return run?.queuedModel ?? run?.model ?? sessionMeta.get().model;
+  return run?.model ?? sessionMeta.get().model;
 }
 
 /** Parse a typed effort token or display label (`xhigh`, `extra high`, `extra-high`). */
@@ -76,7 +76,7 @@ const MODEL_SWITCH_MESSAGES: ModelChangeMessages = {
     'Model switching requires an active chat. Start a new one with `texra chat --model=<name>`.',
   beforeStart: (model) => `Model set to ${model}.`,
   queued: (model) =>
-    `Model switch to ${model} queued; it applies when this conversation resumes.`,
+    `Model set to ${model}; it applies when this conversation resumes.`,
   switched: (model) => `Model switched to ${model}. Future turns will use it.`,
 };
 
@@ -124,8 +124,8 @@ const commitChatModelChange = Effect.fn('commitChatModelChange')(function* (
     );
   if (!switched) return;
   if (options.afterAccepted) yield* options.afterAccepted();
-  // A run no session holds takes the switch at its next resume, which may
-  // still refuse it; its `run.config` then names the model it runs on.
+  // A run no session holds runs on the switched model from its next resume,
+  // whose bind may still refuse it.
   if (runViewOf(currentView(), runId)?.holder !== 'here') {
     appendLocalNotice(options.messages.queued(nextModel));
     return;
@@ -203,7 +203,7 @@ export const applyCliEffortSelection = Effect.fn('applyCliEffortSelection')(
         beforeStart: () =>
           `Reasoning effort set to ${levelLabel} for ${label}.`,
         queued: () =>
-          `Reasoning effort ${levelLabel} queued for ${label}; it applies when this conversation resumes.`,
+          `Reasoning effort set to ${levelLabel} for ${label}; it applies when this conversation resumes.`,
         switched: () =>
           `Reasoning effort set to ${levelLabel} for ${label}. Future turns will use it.`,
       },

@@ -84,13 +84,7 @@ import type { FollowUpBatch } from '@agent/followUp/FollowUpReader';
 import { claimFollowUps, type FollowUps } from '../FollowUps';
 import { ModelInvoker } from '../ModelInvoker';
 import { endLeftoverChildren } from '../leftoverChildren';
-import {
-  appendRow,
-  configRow,
-  consumedRows,
-  handedDown,
-  positionRow,
-} from './rows';
+import { appendRow, configRow, handedDown, positionRow } from './rows';
 import { dispatchPendingResponse } from './toolUseDispatch'; // oxlint-disable-line import/no-cycle
 import { hooksOf } from './hooks';
 import { activatedSkills, dispatchTools, stepFor } from './step';
@@ -458,14 +452,17 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       // The step's one reading of the run's input: a row queued after it is
       // the next step's.
       const input = yield* followUps.reader.read;
-      state = yield* applyPendingModelSwitch(cell, input.controls);
+      state = yield* applyPendingModelSwitch(
+        cell,
+        followUps.reader.takeModel(),
+      );
       if (state.pendingResponse !== null) {
         // Input queued meanwhile is delivered at the request that follows.
         state = yield* dispatchPendingResponse(
           cell,
           yield* dispatchTools(run, state),
         );
-        // Ended here, before the next step applies a queued model switch.
+        // Ended here, before the next step applies a model switch asked.
         if (state.at === 'results.final') return completeTurn(state);
         continue;
       }
@@ -502,25 +499,17 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       if (step.rows.length > 0) state = yield* cell.append(step.rows);
       let tools = sentDefinitions(step.tools);
       // One round: the replacements the agent asked for, then the
-      // compaction the history may need, the `/compact`s it answers, the
+      // compaction the history may need or a `/compact` asks for, the
       // invocation. An accepted operation's history is fixed.
       if (state.accepted === null) {
         state = yield* agentEditsAtBoundary(cell, bound.config.contextWindow);
-        // A `/compact`: the edit answering it applies it, else it is a no-op.
-        const compacts = consumedRows(runId, 'compact');
-        const requests = compacts(input.controls, 'applied');
-        const before = state.commit;
-        state = yield* compactAtBoundary(cell, requests);
+        state = yield* compactAtBoundary(cell, followUps.reader.takeCompact());
         // An edit dropped the context updates: a new step renders them.
         if (state.offeredContext === null) {
           step = yield* stepFor(run, state, false);
           state = yield* cell.append(step.rows);
           tools = sentDefinitions(step.tools);
         }
-        // No edit landed (a history too short to summarize, a summary that
-        // failed): the `/compact`s it would have answered are no-ops.
-        if (requests.length > 0 && state.commit === before)
-          state = yield* cell.append(compacts(input.controls, 'dropped'));
       }
       const toolChoice =
         state.finalTool?.owed === true &&
@@ -591,6 +580,11 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
             outcome: afterError ? RUN_OUTCOME.FAILED : RUN_OUTCOME.CANCELLED,
           };
         }
+        // A switch asked of a waiting run is applied now, and it waits on.
+        if (batch.kind === 'model') {
+          yield* applyPendingModelSwitch(cell, followUps.reader.takeModel());
+          continue;
+        }
         yield* followUps.consume(cell, batch);
       }
       const turn: RunExit = yield* runTurn(cell);
@@ -654,15 +648,18 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   });
 
   // The host port: why `model` cannot replace the run's, decided as the
-  // next bind will, over the routes the run's cell holds. The controls
-  // detach as the run's scope closes, after the bracket below finishes the
-  // cell; `cell.append` protects each commit from interruption.
+  // next bind will, over the routes the run's cell holds, and the requests
+  // the run's reader holds until the loop takes them. The controls detach
+  // as the run's scope closes, after the bracket below finishes the cell;
+  // `cell.append` protects each commit from interruption.
   yield* (yield* RunRegistry).attachControls(runId, {
     modelSwitchDisabledReason: (model) =>
       Effect.map(
         access.switchRejection(model, ScopedRef.getUnsafe(run.model)),
         (refused) => refused ?? undefined,
       ),
+    switchModel: (model) => followUps.reader.switchModel(model),
+    compact: () => followUps.reader.compact(),
   });
   return yield* loopBody(cell).pipe(
     Effect.onExit(finishRun(cell, followUps)),

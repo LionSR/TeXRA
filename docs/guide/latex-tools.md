@@ -100,5 +100,5 @@ For formatter paths, TikZ templates, and compile settings, see the [configuratio
 
 - [TikZ figures](./tikz-figures.md): advanced TikZ workflows
 - [LaTeX Diff](./latex-diff.md): version comparison in detail
-- [Research tools](./research-tools.md): arXiv, Zotero, and web search
+- [Research tools](./research-tools.md): Zotero and web search
 - [Agent integrations](./agent-integrations.md): configuring the Codex and Claude Code integrations

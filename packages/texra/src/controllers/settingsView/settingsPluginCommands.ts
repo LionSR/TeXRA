@@ -5,8 +5,9 @@
  * and `texra plugin install` run too), enable (showing what the
  * plugin declares in a host dialog and recording the trust the user gives),
  * disable, update and remove; and opening the user's `mcp.json`, which the
- * page lists read-only. Each change repaints the page; a run picks the
- * change up at its next step, which reads the install record itself.
+ * page lists read-only. Each change repaints the page. A run reads the
+ * install record at its next step. Native modules already loaded stay
+ * in use until their process exits.
  */
 // Third-party imports
 import { Effect, FileSystem, Result } from 'effect';
@@ -157,8 +158,6 @@ export function settingsPluginCommands(ports: {
                 PLUGINS_PAGE.actionFailed(message.action),
                 'name' in message ? act(message) : install,
               )
-              // A run reads the install record at its next step on its own;
-              // only the page repaints.
               .pipe(Effect.andThen(present.changed('plugins'))),
     },
   };
