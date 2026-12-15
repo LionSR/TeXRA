@@ -8,8 +8,10 @@ harness and llm, the app, and the four hosts, each aimed at the code the
 last three days changed: the own-key retry, the stored approval requests,
 the `hook.outcome` row and the unreadable-row refusals went, and several
 accounts per subscription arrived. They returned twenty-six candidates, of
-which eleven landed and the rest are below, each checked against its
-producers and readers.
+which nine landed, two more are in the same morning's consolidation PR
+(#15551: the usage windows copied field by field, and the account copy no
+row reads), and the rest are below, each checked against its producers and
+readers.
 
 ## 1. A tool call's `attempt` is always 1
 
