@@ -24,7 +24,6 @@ import {
 import {
   isScriptCall,
   scriptStages,
-  transcriptTimeline,
   type ScriptStageView,
   type TimelineEntry,
   type TranscriptRow,
@@ -59,7 +58,7 @@ import { TIME_OF_DAY } from '../formatters/timestampUtils';
 import { dispatchDisclosureToggle } from './disclosureToggle';
 import {
   groupToolRuns,
-  turnLayout,
+  updateTurnLayout,
   type LayoutItem,
   type ToolRunItem,
   type WorkItem,
@@ -77,18 +76,6 @@ const TIMELINE_ITEM_WINDOW = 120;
 /** The same for the rows of one stage or work group. */
 const STAGE_ROW_WINDOW = 400;
 const WINDOW_TRIM_STEP = 40;
-
-/**
- * How many of `count` items stay unrendered above a window of `size`: the
- * excess, in whole steps. Removing the oldest item each time one arrives
- * makes the browser restyle every item after it, tens of milliseconds per
- * arrival on a long conversation, so a window lets up to a step more
- * through and drops them together.
- */
-function hiddenAbove(count: number, size: number): number {
-  const excess = Math.max(0, count - size);
-  return excess - (excess % WINDOW_TRIM_STEP);
-}
 
 const stageListStyles = css`
   /* Phase labels may come from workflow plans, so let long or untranslated
@@ -124,73 +111,75 @@ class StageList extends LitElement {
     return this.run.identity.kind === 'process';
   }
 
-  /** The transcript laid out for render (`transcriptTimeline`, grouped by
-   *  `turnLayout`), rebuilt when the transcript or the run changes. */
-  private layout: LayoutItem[] = [];
+  private readonly layout: LayoutItem[] = [];
 
-  /** Number of recent top-level timeline entries rendered, before the
-   *  step {@link hiddenAbove} lets through. */
-  @state() private timelineItemWindow = TIMELINE_ITEM_WINDOW;
+  /** The top-level list (undefined) and each disclosure grow independently. */
+  @state() private windows = new Map<string | undefined, number>();
 
-  /** Number of recent rows rendered for each stage. Reassigned
-   *  (never mutated in place) so the reactive update cycle picks up changes. */
-  @state() private stageRowWindows = new Map<string, number>();
+  override shouldUpdate(changed: PropertyValues<this>): boolean {
+    // Only script stages read other runs from the session view.
+    return (
+      changed.size !== 1 ||
+      !changed.has('view') ||
+      this.run.transcript.stages.length > 0
+    );
+  }
 
   override willUpdate(changed: PropertyValues<this>): void {
     if (this.terminal || !changed.has('run')) return;
     const previous = changed.get('run');
-    const { transcript, position } = this.run;
-    // The last turn stays open while a run is working. Sibling updates
-    // and changes to other run metadata leave this layout alone.
-    if (previous?.transcript !== transcript || previous.position !== position)
-      this.layout = turnLayout(
-        transcriptTimeline(transcript),
-        position === 'running',
-      );
-    if (previous && this.rows.length < previous.transcript.rows.length) {
-      this.timelineItemWindow = TIMELINE_ITEM_WINDOW;
-      this.stageRowWindows = new Map();
-    }
+    updateTurnLayout(this.layout, previous, this.run);
+    if (previous && this.rows.length < previous.transcript.rows.length)
+      this.windows = new Map();
   }
 
-  private renderRevealButton(options: {
-    hiddenCount: number;
-    scope: string;
-    kind: 'timeline' | 'rows';
-    label: string;
-  }): TemplateResult | typeof nothing {
-    if (options.hiddenCount <= 0) return nothing;
-    const step =
-      options.kind === 'timeline' ? TIMELINE_ITEM_WINDOW : STAGE_ROW_WINDOW;
-    const revealCount = Math.min(options.hiddenCount, step);
-    const suffix = pluralize(revealCount, options.label);
-    return html`
-      <div class="log-reveal-row">
-        ${renderLabeledActionButton({
-          icon: 'chevron-up',
-          text: `Show ${revealCount} older ${suffix}`,
-          kind: 'secondary',
-          onClick: (event) =>
-            this.revealOlder(event, options.kind, options.scope),
-        })}
-      </div>
-    `;
+  /** Show the recent entries first. Slotted script calls have an exact
+   *  limit. Lists in transcript order drop their oldest rows in batches. */
+  private window<T>(
+    entries: readonly T[],
+    scope: string | undefined,
+    label: 'item' | 'message' | 'call',
+  ): {
+    readonly visible: readonly T[];
+    readonly reveal: TemplateResult | typeof nothing;
+  } {
+    const step = scope === undefined ? TIMELINE_ITEM_WINDOW : STAGE_ROW_WINDOW;
+    const size = this.windows.get(scope) ?? step;
+    // Removing the oldest item on every arrival restyles every later item.
+    const excess = Math.max(0, entries.length - size);
+    const hidden =
+      label === 'call' ? excess : excess - (excess % WINDOW_TRIM_STEP);
+    if (hidden === 0) return { visible: entries, reveal: nothing };
+    const count = Math.min(hidden, step);
+    return {
+      visible: entries.slice(hidden),
+      reveal: html`
+        <div class="log-reveal-row">
+          ${renderLabeledActionButton({
+            icon: 'chevron-up',
+            text: `Show ${count} older ${pluralize(count, label)}`,
+            kind: 'secondary',
+            onClick: (event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              this.windows = new Map(this.windows).set(
+                scope,
+                (this.windows.get(scope) ?? step) + step,
+              );
+            },
+          })}
+        </div>
+      `,
+    };
   }
 
   private renderRowEntries(
     rows: readonly TranscriptRow[],
     scope: string,
   ): TemplateResult {
-    const hiddenCount = hiddenAbove(rows.length, this.rowWindow(scope));
-    const visibleRows = hiddenCount > 0 ? rows.slice(hiddenCount) : rows;
-
-    return html`${this.renderRevealButton({
-      hiddenCount,
-      scope,
-      kind: 'rows',
-      label: 'message',
-    })}${repeat(
-      visibleRows,
+    const { visible, reveal } = this.window(rows, scope, 'message');
+    return html`${reveal}${repeat(
+      visible,
       (row) => row.id,
       (row) => this.renderLogEntry(row),
     )}`;
@@ -209,42 +198,16 @@ class StageList extends LitElement {
     return guard([row], () => formatLogEntry(row, this.tools));
   }
 
-  private revealOlder(
-    event: Event,
-    kind: 'timeline' | 'rows',
-    scope: string,
-  ): void {
-    event.preventDefault();
-    event.stopPropagation();
-    if (kind === 'timeline') {
-      this.timelineItemWindow += TIMELINE_ITEM_WINDOW;
-    } else {
-      this.stageRowWindows = new Map(this.stageRowWindows).set(
-        scope,
-        this.rowWindow(scope) + STAGE_ROW_WINDOW,
-      );
-    }
-  }
-
-  /** How many of `scope`'s newest rows show. */
-  private rowWindow(scope: string): number {
-    return this.stageRowWindows.get(scope) ?? STAGE_ROW_WINDOW;
-  }
-
-  private visibleLayoutItems(): LayoutItem[] {
-    const hiddenCount = hiddenAbove(
-      this.layout.length,
-      this.timelineItemWindow,
-    );
-    return hiddenCount > 0 ? this.layout.slice(hiddenCount) : this.layout;
-  }
-
   /** One item of the layout; the key names its kind, since a script's
    *  stage has its `script` card's id and a group has its first row's. */
-  private renderItems(items: readonly LayoutItem[]): TemplateResult {
+  private renderItems(
+    items: readonly LayoutItem[],
+    scope: string | undefined,
+  ): TemplateResult {
+    const { visible, reveal } = this.window(items, scope, 'item');
     // Only the stages in this window need call summaries. An active script
     // can follow many older ones behind closed work disclosures.
-    const stages = items.filter((item) => item.kind === 'stage');
+    const stages = visible.filter((item) => item.kind === 'stage');
     const scripts =
       stages.length === 0
         ? undefined
@@ -260,8 +223,8 @@ class StageList extends LitElement {
               this.view,
             ).map((script) => [script.id, script]),
           );
-    return html`${repeat(
-      items,
+    return html`${reveal}${repeat(
+      visible,
       (item) =>
         item.kind === 'row'
           ? `row:${item.row.id}`
@@ -275,80 +238,56 @@ class StageList extends LitElement {
           case 'stage':
             return this.renderStage(item, scripts?.get(item.stage.id));
           case 'toolRun':
-            return this.renderToolRun(item);
           case 'work':
-            return this.renderWork(item);
+            // A work group can include a script stage with live child
+            // progress and requests. Other groups read only local controls.
+            if (item.kind === 'work' && this.run.transcript.stages.length > 0)
+              return this.renderGroup(item);
+            return guard([item, this.disclosures, this.windows], () =>
+              this.renderGroup(item),
+            );
         }
       },
     )}`;
   }
 
-  /** A group the conversation folds: closed until the person opens it,
-   *  and a closed one contributes no DOM for its content. */
-  private renderFold(
-    key: string,
-    className: string,
-    summary: TemplateResult,
-    body: () => TemplateResult,
-  ): TemplateResult {
+  /** A closed group contributes only its summary to the DOM. */
+  private renderGroup(group: ToolRunItem | WorkItem): TemplateResult {
+    const work = group.kind === 'work';
+    const key = work ? `work:${group.id}` : `tools:${group.id}`;
     const open = this.disclosures?.get(key) === true;
     const onToggle = (event: Event) =>
       dispatchDisclosureToggle(this, event, this.run.id, key);
+    const summary = work
+      ? html`<span class="label">${workedFor(group.durationMs)}</span>`
+      : html`${waIcon('list-check', { className: 'icon' })}
+          <span class="label">${toolRunSentence(group.counts)}</span>
+          ${
+            group.failed > 0
+              ? html`<span
+                  class="tool-run-failed tone-${TOOL_STATUS.failed.tone}"
+                  >${toolRunFailed(group.failed)}</span
+                >`
+              : nothing
+          }`;
+    let body: TemplateResult | typeof nothing = nothing;
+    if (open)
+      body = work
+        ? this.renderItems(groupToolRuns(group.entries), key)
+        : this.renderRowEntries(group.rows, key);
     return html`
       <wa-details
         appearance="plain"
         icon-placement="end"
-        class="banner-details activity-row ${className}"
+        class="banner-details activity-row ${work ? 'work-fold' : 'tool-run'}"
         ?open=${open}
         @wa-show=${onToggle}
         @wa-hide=${onToggle}
       >
         <div slot="summary" class="details-summary">${summary}</div>
-        ${open ? body() : nothing}
+        ${body}
       </wa-details>
     `;
-  }
-
-  /** Consecutive calls as one sentence, opening to their own lines. */
-  private renderToolRun(run: ToolRunItem): TemplateResult {
-    return this.renderFold(
-      `tools:${run.id}`,
-      'tool-run',
-      html`${waIcon('list-check', { className: 'icon' })}
-        <span class="label">${toolRunSentence(run.counts)}</span>
-        ${
-          run.failed > 0
-            ? html`<span class="tool-run-failed tone-${TOOL_STATUS.failed.tone}"
-                >${toolRunFailed(run.failed)}</span
-              >`
-            : nothing
-        }`,
-      // Bounded like a stage's rows: the recent ones first, the rest
-      // behind the reveal control.
-      () => this.renderRowEntries(run.rows, `tools:${run.id}`),
-    );
-  }
-
-  /** A finished turn's work, behind the line that says how long it took. */
-  private renderWork(work: WorkItem): TemplateResult {
-    return this.renderFold(
-      `work:${work.id}`,
-      'work-fold',
-      html`<span class="label">${workedFor(work.durationMs)}</span>`,
-      () => {
-        // Bounded like a stage's rows: a long turn opens on its recent
-        // items, the rest behind the reveal control.
-        const scope = `work:${work.id}`;
-        const items = groupToolRuns(work.entries);
-        const hiddenCount = hiddenAbove(items.length, this.rowWindow(scope));
-        return html`${this.renderRevealButton({
-          hiddenCount,
-          scope,
-          kind: 'rows',
-          label: 'item',
-        })}${this.renderItems(items.slice(hiddenCount))}`;
-      },
-    );
   }
 
   /** `RunSurface.disclosures` for this stream: true is expanded, false
@@ -420,10 +359,9 @@ class StageList extends LitElement {
     const cardRows = node.rows.filter(
       (row) => isScriptCall(row) && !children.has(row.id),
     );
-    const hiddenCount = Math.max(0, cardRows.length - this.rowWindow(scope));
-    const visible = cardRows.slice(hiddenCount);
+    const { visible, reveal } = this.window(cardRows, scope, 'call');
     let sections = script.sections;
-    if (hiddenCount) {
+    if (visible.length < cardRows.length) {
       const slots = new Set(visible.map((row) => row.id));
       sections = sections.flatMap(({ title, calls }) => {
         const shown = calls.filter(
@@ -432,12 +370,7 @@ class StageList extends LitElement {
         return shown.length ? [{ title, calls: shown }] : [];
       });
     }
-    return html`${this.renderRevealButton({
-        hiddenCount,
-        scope,
-        kind: 'rows',
-        label: 'call',
-      })}<script-stage
+    return html`${reveal}<script-stage
         .summary=${scriptStageSummary(script)}
         .sections=${sections}
         .view=${this.view}
@@ -568,21 +501,7 @@ class StageList extends LitElement {
       return this.renderTerminalOutput();
     }
 
-    // The conversation's items in transcript order. Large runs render a
-    // recent window first; older items remain in memory and can be revealed
-    // from the top control.
-    const visible = this.visibleLayoutItems();
-    const hiddenCount = this.layout.length - visible.length;
-
-    return html`
-      ${this.renderRevealButton({
-        hiddenCount,
-        scope: 'timeline',
-        kind: 'timeline',
-        label: 'item',
-      })}
-      ${this.renderItems(visible)}
-    `;
+    return this.renderItems(this.layout, undefined);
   }
 }
 
