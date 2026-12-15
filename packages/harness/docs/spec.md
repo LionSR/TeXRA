@@ -700,7 +700,7 @@ refused at once with `STORE_HELD_MESSAGE`, never waited for
 (`controllers/session/databaseLayer.ts#STORE_HELD_MESSAGE`,
 `#'PRAGMA locking_mode = EXCLUSIVE'`). The
 holder is the store's one writer and one reader; a cold listing of a held
-project fails the same way (`controllers/session/readSessionView.ts`). The
+project fails the same way (`controllers/session/projectRuns.ts`). The
 global store is shared across processes and holds values alone, served by
 its own layer with no event machinery
 (`controllers/session/globalDatabaseLayer.ts#globalDatabaseLayer`); a change

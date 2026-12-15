@@ -49,7 +49,8 @@ const replayRetry = Schedule.exponential('50 millis').pipe(
   Schedule.upTo({ times: 5 }),
   Schedule.tap(({ input }) => logReplayRetry(input)),
 );
-const requiredRead = <A>(
+/** Retry transient database errors before reporting a failed read. */
+export const requiredRead = <A>(
   read: Effect.Effect<A, DatabaseReadFailed>,
 ): Effect.Effect<A> =>
   read.pipe(
@@ -63,8 +64,8 @@ const requiredRead = <A>(
     Effect.orDie,
   );
 
-/** The session's view and a cold read of a project start with the same replay. */
-export const readReplay = Effect.fnUntraced(function* (
+/** Load the listing and the requested transcripts from one snapshot. */
+const readReplay = Effect.fnUntraced(function* (
   log: Context.Service.Shape<typeof Database>,
   read: {
     readonly local: LocalSnapshot;

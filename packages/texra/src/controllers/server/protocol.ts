@@ -13,7 +13,7 @@
  *   with its own.
  * - `service.stop`: stop now (`drain: false`), or stop taking new work and
  *   exit once the running tasks end (`drain: true`, the upgrade path).
- * - `tasks.list`: every task in every project this storage root holds.
+ * - `tasks.list`: recent tasks across projects, or tasks matching an id prefix.
  * - `task.observed`: the runs this client can only watch.
  * - `task.watch`: a project's listing and transcripts in groups of inputs.
  * - `task.request`: one `RuntimeCommand` (send, approve, stop, fork, a
@@ -217,8 +217,8 @@ export const TexraRpcs = RpcGroup.make(
   }),
   Rpc.make('service.stop', { payload: { drain: Schema.Boolean } }),
   Rpc.make('tasks.list', {
-    /** `all`: every task, for resolving an id; otherwise the newest. */
-    payload: { all: Schema.Boolean },
+    /** A task argument asks for every matching id, regardless of age. */
+    payload: { prefix: Schema.optional(Schema.String) },
     success: Schema.Array(TaskSummarySchema),
   }),
   /** Conversations another connected client controls in this project. */

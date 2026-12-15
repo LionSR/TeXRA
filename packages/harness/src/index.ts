@@ -48,7 +48,8 @@
 
 // Building the process and opening sessions.
 export { Sessions } from './effect/processLayer.js';
-export type { ProjectView } from './controllers/session/readSessionView.js';
+export type { ProjectRun } from './controllers/session/projectRuns.js';
+export type { ProjectRunQuery } from './shared/session/database.js';
 export type { AgentPlatform } from '@platform/agentPlatform';
 export type { Composition } from './effect/sessions.js';
 export type { OpenOptions } from '@agent/runtime/SessionHandle';

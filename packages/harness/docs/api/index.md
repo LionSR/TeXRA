@@ -451,17 +451,38 @@ class PluginsRefused extends Schema.TaggedError<PluginsRefused>()(
 )
 ```
 
-## ProjectView
+## ProjectRun
 
-One project under a storage root, as `Sessions.projects` lists it.
+A top-level run, its project folder and its current status.
 
 ```ts
-interface ProjectView {
-  /** The project's folder. */
+type ProjectRun = Pick<
+  RunView,
+  | 'id'
+  | 'identity'
+  | 'title'
+  | 'launchedAt'
+  | 'position'
+  | 'outcome'
+  | 'holder'
+  | 'approval'
+  | 'turn'
+  | 'forkPoint'
+> & {
   readonly workspace: string;
-  /** Its storage directory. */
-  readonly storage: string;
-  readonly view: SessionView;
+};
+```
+
+## ProjectRunQuery
+
+Select top-level runs by the beginning of their id, newest first.
+
+```ts
+interface ProjectRunQuery {
+  /** A case-sensitive literal prefix. Omit for all ids. */
+  readonly prefix?: string;
+  /** Keep this many entries, including every live match even if there are more. */
+  readonly limit?: number;
 }
 ```
 
@@ -791,16 +812,12 @@ class Sessions extends Context.Service<
     /** The sessions open now. One still opening is left out: the read
      *  never waits on a store being opened. */
     readonly list: Effect.Effect<readonly LocalSession[]>;
-    /**
-     * Every project under the process's storage root, from the record a
-     * host writes as it opens one: a session this process holds answers
-     * from its live view, any other is read cold from its store. A store
-     * that cannot be read is logged and left out.
-     */
-    readonly projects: Effect.Effect<
-      readonly ProjectView[],
-      DatabaseReadFailed
-    >;
+    /** Top-level runs across projects, newest first. An open session
+     *  answers from its live view. A store that cannot be read is logged
+     *  and left out. A limit always includes every live match. */
+    readonly projectRuns: (
+      query?: ProjectRunQuery,
+    ) => Effect.Effect<readonly ProjectRun[], DatabaseReadFailed>;
   }
 >()('@texra-ai/worldline/Sessions')
 ```

@@ -78,9 +78,7 @@ export function TasksForm(props: TasksFormProps): React.JSX.Element {
       loadingLabel="Reaching the TeXRA service…"
       load={() =>
         Effect.scoped(
-          Effect.flatMap(props.connect(), (client) =>
-            client['tasks.list']({ all: false }),
-          ),
+          Effect.flatMap(props.connect(), (client) => client['tasks.list']({})),
         )
       }
       list={(tasks) => ({

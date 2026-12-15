@@ -34,6 +34,7 @@ import {
   Rejected,
 } from '@texra-ai/worldline/schemas';
 import { appSignalStream } from '@texra-ai/worldline/host';
+import { runStatusKey } from '@texra/shared/session/runStatusKey';
 import { frameSubscription } from '@texra/controllers/session/SessionFramer';
 import { writeFileIfUnchanged } from '@texra/controllers/session/projectFileWrite';
 
@@ -47,8 +48,10 @@ import {
 } from './protocol';
 
 import { HostWindows } from './hostWindows';
-import { listTasks } from './taskList';
 import { Internal } from '@texra/shared/session/bridgeErrors';
+
+/** The newest tasks shown together, with live tasks always included. */
+const TASK_LIST_LIMIT = 200;
 
 /** What the service's projects carry: how many are open, and how many have
  *  a run at work (not one waiting for its next message). */
@@ -280,9 +283,24 @@ export const serviceHandlers = (
           } satisfies ServiceInfo;
         }),
         'service.stop': ({ drain }) => control.stop(drain),
-        'tasks.list': Effect.fn('tasks.list')(function* ({ all }) {
-          return yield* listTasks(all);
-        }, Effect.orDie),
+        'tasks.list': ({ prefix }) =>
+          sessions
+            .projectRuns(
+              prefix === undefined ? { limit: TASK_LIST_LIMIT } : { prefix },
+            )
+            .pipe(
+              Effect.map((runs) =>
+                runs.map((run) => ({
+                  workspace: run.workspace,
+                  runId: run.id,
+                  label: run.title,
+                  statusKey: runStatusKey(run),
+                  launchedAt: run.launchedAt,
+                  live: run.holder === 'here',
+                })),
+              ),
+              Effect.orDie,
+            ),
         'task.observed': ({ workspace }, { client }) =>
           Stream.unwrap(
             Effect.map(open(workspace), ({ session: held }) =>

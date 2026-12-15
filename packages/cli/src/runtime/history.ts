@@ -125,26 +125,22 @@ export function listResumableCliHistoryEntries<
   return listed;
 }
 
-/** The ids `given` names among `ids`: the one equal to it, else every one
- *  that starts with it. Empty text names none. */
-export function taskIdsNamed<T extends string>(
-  ids: readonly T[],
+/** An exact id wins even if other tasks share its prefix. */
+export function taskFromMatches<T>(
+  matches: readonly T[],
   given: string,
-): readonly T[] {
-  if (given === '') return [];
-  const matches: T[] = [];
-  for (const id of ids) {
-    if (id === given) return [id];
-    if (id.startsWith(given)) matches.push(id);
-  }
-  return matches;
+  id: (task: T) => RunId,
+): Effect.Effect<T | undefined, CliUsageError> {
+  if (matches.length < 2) return Effect.succeed(matches[0]);
+  const exact = matches.find((entry) => id(entry) === given);
+  return exact === undefined
+    ? Effect.fail(
+        new CliUsageError({
+          message: `${matches.length} tasks start with ${given}; give more of the ID.`,
+        }),
+      )
+    : Effect.succeed(exact);
 }
-
-/** The usage error for a prefix several tasks share. */
-export const ambiguousTaskId = (count: number, given: string): CliUsageError =>
-  new CliUsageError({
-    message: `${count} tasks start with ${given}; give more of the ID.`,
-  });
 
 /**
  * The task a command's argument or a chat command names in this project:
@@ -172,18 +168,14 @@ export const resolveTaskId = Effect.fn('cli.resolveTaskId')(function* (
   }
   // The runs `texra history list` shows: a prefix never names a child run,
   // which is reached by its full id.
-  const listed = yield* session.listRuns;
-  const [named, ...others] = taskIdsNamed(
-    listed.map((entry) => entry.id),
-    given,
-  );
-  if (named === undefined) {
-    if (id !== undefined) return id;
-    return yield* new CliUsageError({ message: `Invalid task id: ${given}` });
-  }
-  if (others.length > 0)
-    return yield* ambiguousTaskId(others.length + 1, given);
-  return named;
+  const matches =
+    given === ''
+      ? []
+      : (yield* session.listRuns).filter((entry) => entry.id.startsWith(given));
+  const task = yield* taskFromMatches(matches, given, (entry) => entry.id);
+  if (task) return task.id;
+  if (id !== undefined) return id;
+  return yield* new CliUsageError({ message: `Invalid task id: ${given}` });
 });
 
 /** The history readers take the project's session
