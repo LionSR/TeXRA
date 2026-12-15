@@ -114,9 +114,7 @@ export class SubscriptionUsageRow extends TexraElement {
   override render(): TemplateResult | typeof nothing {
     const snapshot = this.snapshot;
     if (!snapshot) return nothing;
-    // A plan with no credential has no usage to show; its key row says so.
     if ('unknown' in snapshot) {
-      if (snapshot.unknown === 'missing_credentials') return nothing;
       return html`
         <div class="settings-row subscription-usage-row">
           <div class="settings-row-text">
