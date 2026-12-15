@@ -51,7 +51,7 @@ export class PlanView extends TexraElement {
   ];
 
   @property({ attribute: false }) runId!: RunId;
-  @property({ attribute: false }) surface!: Surface;
+  @property({ attribute: false }) controls!: Surface['runs'];
   @property({ attribute: false }) plan: Plan | null = null;
 
   private readonly handleToggle = (event: Event): void => {
@@ -63,7 +63,7 @@ export class PlanView extends TexraElement {
       return nothing;
     }
     const open =
-      this.surface.runs.get(this.runId)?.disclosures.get(GROUP_KEY) === true;
+      this.controls.get(this.runId)?.disclosures.get(GROUP_KEY) === true;
 
     // The body is kept to one line so the pre-wrap document gets no
     // template whitespace.

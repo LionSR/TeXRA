@@ -171,7 +171,7 @@ class ScriptStage extends LitElement {
   @property({ attribute: false }) summary!: string;
   @property({ attribute: false }) sections!: readonly ScriptSectionView[];
   @property({ attribute: false }) view!: SessionView;
-  @property({ attribute: false }) surface!: Surface;
+  @property({ attribute: false }) controls!: Surface['runs'];
 
   private select(runId: RunId): void {
     this.dispatchEvent(SessionUiEvents.surface({ kind: 'select', runId }));
@@ -230,9 +230,7 @@ class ScriptStage extends LitElement {
     const talk = call.talkable;
     const last = scriptCallSummary(call) ?? '';
     const rejected =
-      child === undefined
-        ? undefined
-        : this.surface.runs.get(child.id)?.rejected;
+      child === undefined ? undefined : this.controls.get(child.id)?.rejected;
     const look = scriptCallLook(call);
     return html`<div
       class=${classMap({

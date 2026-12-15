@@ -9,11 +9,14 @@ import { when } from 'lit/directives/when.js';
 // Local imports
 import {
   runExpanded,
-  sameTaskList,
   shownRun,
   isRunUnseen,
   type Surface,
 } from '@texra/shared/session/surface';
+import {
+  runListingProperty,
+  taskListProperty,
+} from '@ui/progress/sessionProperties';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { EMPTY_TASK_LIST } from '@ui/copy/nestedRuns';
@@ -39,7 +42,6 @@ import { runTabsContainerStyles } from './RunTabsContainer.styles';
 import { getComposedPathElement } from './composedPath';
 import { RunTab } from './RunTab';
 import {
-  sameRunListing,
   runViewOf,
   needsUser,
   type SessionView,
@@ -78,18 +80,8 @@ export class RunTabs extends TexraElement {
     `,
   ];
 
-  @property({
-    attribute: false,
-    hasChanged: (next: SessionView, previous?: SessionView) =>
-      !previous || !sameRunListing(next, previous),
-  })
-  view!: SessionView;
-  @property({
-    attribute: false,
-    hasChanged: (next: Surface, previous?: Surface) =>
-      !previous || !sameTaskList(next, previous),
-  })
-  surface!: Surface;
+  @property(runListingProperty) view!: SessionView;
+  @property(taskListProperty) surface!: Surface;
   /** Only top-level rows, no tree: the Active-now strip and the desktop
    *  rail. */
   @property({ type: Boolean }) topLevelOnly = false;

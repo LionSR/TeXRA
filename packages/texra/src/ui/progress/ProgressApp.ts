@@ -467,7 +467,6 @@ export class ProgressApp extends LitElement {
             class="launch-composer"
             .view=${view}
             .surface=${surface}
-            .run=${null}
             .host=${host}
           ></session-composer
         ></launch-attachments>

@@ -29,6 +29,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { dispatchedChildren } from '@texra-ai/worldline/transcript';
 import { shownRun, type Surface } from '@texra/shared/session/surface';
+import { taskListProperty } from '@ui/progress/sessionProperties';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { TickerController } from '@ui/litControllers/TickerController';
 import { runStatus, runStatusLabel, runStatusLook } from '@ui/copy/runStatus';
@@ -204,7 +205,7 @@ export class BackgroundTasksPanel extends TexraElement {
   @property({ attribute: false }) tasks!: readonly RunView[];
   @property({ attribute: false }) view!: SessionView;
   /** The card's open state lives here (`groups`, key `dispatch`). */
-  @property({ attribute: false }) surface!: Surface;
+  @property(taskListProperty) surface!: Surface;
 
   /** The clock a running row's elapsed time ticks on. */
   private readonly _ticker = new TickerController(this, 1000);
@@ -255,6 +256,7 @@ export class BackgroundTasksPanel extends TexraElement {
     const open =
       this.surface.runs.get(this.runId)?.disclosures.get(DISPATCH_GROUP_KEY) !==
       false;
+    const selected = shownRun(this.surface);
 
     return html`
       <wa-details
@@ -270,11 +272,14 @@ export class BackgroundTasksPanel extends TexraElement {
                 ${repeat(
                   this.rows,
                   ({ id }) => id,
-                  ({ id, depth }) =>
-                    this.renderChildRow(
-                      HashMap.getUnsafe(this.view.runs, id),
-                      depth,
-                    ),
+                  ({ id, depth }) => {
+                    const child = HashMap.getUnsafe(this.view.runs, id);
+                    const current = selected === id;
+                    const now = this._ticker.now;
+                    return guard([child, depth, current, now], () =>
+                      this.renderChildRow(child, depth, current, now),
+                    );
+                  },
                 )}
               </div>`
             : nothing
@@ -287,16 +292,16 @@ export class BackgroundTasksPanel extends TexraElement {
     dispatchDisclosureToggle(this, event, this.runId, DISPATCH_GROUP_KEY);
   }
 
-  private renderChildRow(child: RunView, depth: number): TemplateResult {
+  private renderChildRow(
+    child: RunView,
+    depth: number,
+    current: boolean,
+    now: number,
+  ): TemplateResult {
     const status = runStatus(child);
-    const detail = guard(
-      [child.resultPreview, child.latestLine, child.title, status.word],
-      () => {
-        const latest =
-          child.resultPreview ?? truncateSummary(child.latestLine ?? '', 180);
-        return latest && latest !== child.title ? latest : status.word;
-      },
-    );
+    const latest =
+      child.resultPreview ?? truncateSummary(child.latestLine ?? '', 180);
+    const detail = latest && latest !== child.title ? latest : status.word;
     return html`
       <button
         type="button"
@@ -304,7 +309,7 @@ export class BackgroundTasksPanel extends TexraElement {
         class="task-row focus-ring-inset tone-${status.tone}"
         style=${styleMap({ '--tree-depth': String(depth) })}
         aria-label=${`Open ${child.title}: ${status.word}`}
-        aria-current=${String(shownRun(this.surface) === child.id)}
+        aria-current=${String(current)}
         title=${child.title}
         @click=${() =>
           this.dispatchEvent(
@@ -314,7 +319,7 @@ export class BackgroundTasksPanel extends TexraElement {
         ${statusMark(status, 'task-icon')}
         <span class="task-name">${child.title}</span>
         <span class="task-latest">${detail}</span>
-        ${renderClock(child, this._ticker.now)}
+        ${renderClock(child, now)}
         ${waIcon('chevron-right', { className: 'task-chevron mirror-in-rtl' })}
       </button>
     `;
