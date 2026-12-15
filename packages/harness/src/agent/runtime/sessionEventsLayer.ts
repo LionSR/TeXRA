@@ -189,7 +189,7 @@ export const sessionEventsLayer = Layer.effect(
       Effect.void,
       (wait) =>
         wait === null
-          ? Effect.succeed(undefined)
+          ? Effect.undefined
           : Effect.map(
               wait,
               () => [undefined, closed ? null : nextChange.await] as const,
