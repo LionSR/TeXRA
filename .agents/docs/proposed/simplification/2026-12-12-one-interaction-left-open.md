@@ -55,6 +55,10 @@ The PR that adds this note:
    `formatRelativeTime` names seconds, so the row can read "now" for up to
    half a minute; the tooltip already did. A faster tick for every row, or
    no seconds in the row, is a presentation call.
+   Decided 2026-12-15, no change: the row already says "now" under a
+   minute (`relativeTimestamp` names no seconds), so the 30-second tick
+   only lets a minute count lag by half a minute, which a relative clock
+   may; a faster tick for every row costs more than it says.
 
 ## Checked and left
 

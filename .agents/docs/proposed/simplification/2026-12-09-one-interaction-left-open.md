@@ -69,6 +69,8 @@ The PR that adds this note:
    is parsed back by `CHIP_RE` and kept in the input history, so its
    spelling is a stored format; singular for one line needs the reader and
    the history it recalls to move together.
+   Already done (seen 2026-12-15): the chip reads `+1 line` and `CHIP_RE`
+   takes `lines?` (`input/draftAttachments.ts`).
 
 ## Checked and declined
 
