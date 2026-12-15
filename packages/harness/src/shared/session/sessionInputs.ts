@@ -9,7 +9,7 @@ export class SessionInputs extends Context.Service<
   SessionInputs,
   {
     /** A complete initial read, then ordered event, text and local batches.
-     *  A view at the current commit already has the listing. */
+     *  A view resuming from a recent commit keeps its listing. */
     readonly read: (
       subscription: SessionSubscription,
     ) => Stream.Stream<readonly SessionViewInput[]>;

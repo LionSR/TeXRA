@@ -35,7 +35,6 @@ import {
   isDisplayRow,
   PRICED_ROW_TYPES,
   TRACE_ROW_TYPES,
-  referencedAggregates,
   type TranscriptSubscription,
   RunIdSchema,
   RunWorkspaceFilesSchema,
@@ -87,6 +86,7 @@ import {
   READ_INBOX,
   READ_INPUT_STATUS,
   READ_LISTING,
+  READ_LAST,
   READ_RUN_RECORD,
   responseRow,
   rowReader,
@@ -200,7 +200,7 @@ const DISPLAY_READ_TYPES = JSON.stringify([
   ...CARD_ROW_TYPES,
   ...PRICED_ROW_TYPES,
 ]);
-/** A reader that already has the listing needs the transcript and its
+/** Alongside the listing a view needs only the transcript and its
  *  boundaries. In particular it need not fetch past deliveries, settings
  *  or plugin facts. A full history still includes every display kind. */
 const TRANSCRIPT_READ_TYPES = JSON.stringify([
@@ -414,21 +414,6 @@ export const databaseLayer = (
             Schema.decodeUnknownSync(AggregateStateSchema)(row),
           ),
         );
-      // A deletion marker closes its aggregate before collection.
-      const readExistence = Effect.fnUntraced(function* (
-        checkedAggregateIds: readonly RunId[],
-      ) {
-        const state =
-          checkedAggregateIds.length === 0
-            ? []
-            : yield* readState(checkedAggregateIds);
-        return {
-          checkedAggregateIds,
-          present: state
-            .filter((row) => !row.closed)
-            .map(({ aggregateId }) => aggregateId),
-        };
-      });
       /** A row whose aggregate is closed rejects this writer; one whose
        *  aggregate was never created is the caller's defect. */
       const refuseWriter = Effect.fn('refuseWriter')(function* (
@@ -626,16 +611,12 @@ export const databaseLayer = (
               const listing = (yield* exec(READ_LISTING, []).pipe(
                 Effect.flatMap(reader.readListed),
               )).filter(isDisplayRow);
-              const checked = new Set(subscriptions.map(({ id }) => id));
-              for (const event of listing)
-                for (const id of referencedAggregates(event)) checked.add(id);
               return {
                 listing,
                 aggregateRows: yield* readByRun(
                   subscriptions,
-                  DISPLAY_READ_TYPES,
+                  TRANSCRIPT_READ_TYPES,
                 ),
-                existence: yield* readExistence([...checked]),
               };
             }),
           ),
@@ -754,6 +735,24 @@ export const databaseLayer = (
                 ...inputStatus(rows),
                 previous: prior && { queued: prior.consumed === null },
               };
+            }),
+          ),
+        readLast: (id, type) =>
+          query(
+            Effect.gen(function* () {
+              let before = Number.MAX_SAFE_INTEGER;
+              for (;;) {
+                const rows = yield* exec(READ_LAST, [
+                  ...aggregateColumns(id),
+                  type,
+                  before,
+                ]);
+                const [last] = rows;
+                if (!last) return null;
+                const [event] = yield* reader.read(rows);
+                if (event) return event;
+                before = Schema.decodeUnknownSync(EventSeqSchema)(last.seq);
+              }
             }),
           ),
         readRunRecord: (id) =>

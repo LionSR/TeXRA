@@ -2,10 +2,12 @@
 import { Effect } from 'effect';
 
 import { withLogChannel } from '@logger/effectLog';
-import { isAgentRunRecord } from '@shared/schemas';
+import { isAgentRunRecord, type RunId } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import {
   LISTED_RUN_FIELDS,
+  requireRun,
+  runFields,
   type AgentRunListingEntry,
 } from '@shared/session/sessionView';
 import { continuationOf } from './continuation';
@@ -13,27 +15,25 @@ import { continuationOf } from './continuation';
 /** The runs a person started, newest first. The view has already read
  *  each run's configuration, lifecycle and plugin facts. */
 export const listRuns = Effect.fn('listRuns')(function* () {
-  const listing = yield* (yield* SessionViewAccess).listing;
+  const view = yield* SessionViewAccess;
+  yield* view.latest;
+  // Read each run and its record together before logging can yield.
+  const current = view.current();
   const entries: AgentRunListingEntry[] = [];
-  for (const { run, facts } of listing) {
-    const { id, identity } = run;
+  const corrupt: RunId[] = [];
+  for (const id of current.order) {
+    const run = requireRun(current, id);
+    const { identity } = run;
     if (identity.kind !== 'agent') continue;
+    const facts = view.record(id);
     const config = facts?.config;
-    // Registration commits the configuration alongside the start.
     if (!facts || !config || !isAgentRunRecord(config)) {
-      yield* Effect.logWarning(
-        `Skipping corrupt run ${id}: agent run without an AgentConfig`,
-      ).pipe(withLogChannel('RunListing'));
+      corrupt.push(id);
       continue;
     }
     const continuation = continuationOf(facts);
-    // cast: fromEntries preserves each listed key's value. Struct.pick
-    // visits every property, including the transcript and live state.
-    const summary = Object.fromEntries(
-      LISTED_RUN_FIELDS.map((key) => [key, run[key]]),
-    ) as Pick<typeof run, (typeof LISTED_RUN_FIELDS)[number]>;
     entries.push({
-      ...summary,
+      ...runFields(run, LISTED_RUN_FIELDS),
       identity,
       agentLabel: config.label,
       model: config.model,
@@ -45,5 +45,9 @@ export const listRuns = Effect.fn('listRuns')(function* () {
             : { kind: 'blocked', cause: continuation.cause },
     });
   }
+  for (const id of corrupt)
+    yield* Effect.logWarning(
+      `Skipping corrupt run ${id}: agent run without an AgentConfig`,
+    ).pipe(withLogChannel('RunListing'));
   return entries;
 });

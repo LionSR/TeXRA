@@ -24,6 +24,7 @@ import {
   readRecordedWorkspaceFiles,
 } from '@agent/storage/runWorkspaceFiles';
 import type { RunId } from '@shared/schemas';
+import { RUN_SETUP_FIELDS, runFields } from '@shared/session/sessionView';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { readCompletedRunConversation } from '@agent/storage/completedRunArchive';
 import { assembleTrace } from '@agent/storage/traceAssembler';
@@ -73,9 +74,12 @@ const deleteRuns =
     Effect.gen(function* () {
       // Gate the whole deletion on the same snapshot.
       const listed = yield* Context.get(session, SessionViewAccess).latest;
-      const named = [...listed.runs.keys()].filter(
-        (runId) => target === 'all' || runId === target,
-      );
+      const named =
+        target === 'all'
+          ? [...listed.runs.keys()]
+          : listed.runs.has(target)
+            ? [target]
+            : [];
       const requests = Context.get(session, SessionRequests);
       const [deleted, rejected] = yield* Effect.partition(named, (runId) =>
         requests.request({ kind: 'run.delete', runId }, listed).pipe(
@@ -128,18 +132,16 @@ export function sessionReads(
     records: (runId) => {
       const stored = getRunRecords(runId);
       return {
-        readSetup: Effect.map(log.facts(runId), (facts) =>
-          facts?.start == null
-            ? null
-            : {
-                config: agentConfigOf(facts),
-                launchedAt: facts.start.at,
-                takesFollowUps: facts.start.takesFollowUps,
-                description: facts.title?.description ?? null,
-                outcome: facts.end?.outcome ?? null,
-                continues: continuationOf(facts).kind === 'checkpoint',
-              },
-        ),
+        readSetup: Effect.map(view.latest, () => {
+          const run = view.run(runId);
+          const facts = view.record(runId);
+          if (!run || !facts?.start) return null;
+          return {
+            ...runFields(run, RUN_SETUP_FIELDS),
+            config: agentConfigOf(facts),
+            continues: continuationOf(facts).kind === 'checkpoint',
+          };
+        }),
         readReport: read(stored.readReport()),
         readRunEnd: read(stored.readRunEnd()),
         readWorkspaceFiles: readRecordedWorkspaceFiles(runId).pipe(

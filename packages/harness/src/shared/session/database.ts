@@ -21,7 +21,6 @@ import type {
   DisplayRow,
   SessionRow,
   SessionRowDraft,
-  ExistenceReconciliation,
   TranscriptSubscription,
   TokenUsageStats,
   ToolResultPayload,
@@ -228,7 +227,6 @@ export class Database extends Context.Service<
       {
         readonly listing: readonly DisplayRow[];
         readonly aggregateRows: readonly DisplayRow[];
-        readonly existence: ExistenceReconciliation;
       },
       DatabaseReadFailed
     >;
@@ -267,6 +265,11 @@ export class Database extends Context.Service<
       id: RunId,
       deliveryId: string | undefined,
     ) => Effect.Effect<DeliveryState, DatabaseReadFailed>;
+    /** The latest readable private row of this kind on an open run. */
+    readonly readLast: (
+      id: RunId,
+      type: 'run.report' | 'tools.offered',
+    ) => Effect.Effect<SessionRow | null, DatabaseReadFailed>;
     /** One open run's record (`recordAfter` over the newest row of each
      *  record kind, which the listing indexes), null for a run never
      *  started or removed. An unreadable row is skipped. */

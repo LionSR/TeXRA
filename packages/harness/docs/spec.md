@@ -197,12 +197,14 @@ position says where its kept rows start
 (`agent/runtime/sessionEventsLayer.ts#since`), and the reader reads the commits
 between from the store. A reader takes the rows, the live text and the local
 facts in one step, so they agree.
-So a tail reads from the store only the commits the publisher no longer
-keeps: the stretch it starts behind, and any it fell too far behind for
-(`agent/runtime/sessionEventsLayer.ts#batches`). After a gap the view also
-checks the full listing. A run deleted in the gap may already have been
-collected, leaving no row to signal its removal
-(`controllers/session/sessionInputsLayer.ts#dropped`).
+A view switching transcripts at a retained commit first reads the selected
+transcripts through that commit. It then applies all later changes from the
+publisher, in order. A new view starts with the listing. After a gap the view
+needs both a fresh listing and the missed changes. A deleted run may already
+have been collected, and a message consumed during the gap no longer appears
+in the listing
+(`controllers/session/sessionInputsLayer.ts#readReplay`, `#readInputBatch`,
+`agent/runtime/sessionEventsLayer.ts#batches`).
 Every projection is caught up when the store opens, and each append keeps it
 current in its own transaction, so a read never checks it
 (`controllers/session/databaseLayer.ts#upkeep.catchUp`,
@@ -341,16 +343,20 @@ deletion (`run.removed`), a user's stop (`agent/followUp/FollowUpReader.ts#sendV
 or a run with nothing to continue from, which has no `run.start` or no
 configuration or does not continue from its rows
 (`agent/storage/continuation.ts#continuationOf`).
-A run's record (`SessionLog.facts`) is stored nowhere: it is the newest row of
-each record kind, which the listing projection already indexes, applied in
-commit order by the one statement of the record's rules
-(`controllers/session/rowReader.ts#READ_RUN_RECORD`,
-`shared/session/runRowReads.ts#recordAfter`). The inbox and the session view
-apply that same function to the rows they hold
-(`controllers/session/databaseLayer.ts#readInbox`,
-`shared/session/sessionViewUpdate.ts#applyRunEvent`). A record row this build
-cannot read is skipped like any other (section 2.4), and the record reads from
-the rest.
+A run's record (`SessionLog.facts`) consists of the newest rows of its record
+kinds, applied in commit order (`shared/session/runRowReads.ts#recordAfter`).
+After publication the session view already holds this record. Inside a
+transaction the reader uses the listing index to see its own writes
+(`controllers/session/sessionStore.ts#facts`,
+`controllers/session/rowReader.ts#READ_RUN_RECORD`). A damaged start can
+identify a run in history but cannot authorize a resume. A missing or
+unreadable record row otherwise leaves the run readable from the remaining
+rows (section 2.4).
+
+Private reports and tool offers stay out of the listing. A reader looking
+for the latest report or the current skills starts at the end of the run's
+index for that row type and stops at the first readable row
+(`controllers/session/rowReader.ts#READ_LAST`).
 
 The listing keeps one entry per delivery id in `follow_up`. A reader asks
 only for pending entries. A sender checks its own id, if it has one, without
@@ -714,10 +720,12 @@ The first append to an aggregate creates it
 with `DatabaseAggregateClosed`, and nothing written, once the aggregate is
 closed (`controllers/session/databaseLayer.ts#NEXT_SEQ`, `#refuseWriter`). Which
 runs this process drives is the session's run registry's one fact, published
-to the fold as `runsHere` (`agent/runtime/runRegistry.ts#runsHere`,
-`shared/schemas/sessionViewInput.ts#SessionViewInputSchema`): a run that has
-not ended and is not among them is interrupted
-(`shared/session/sessionViewUpdate.ts#withAggregates`).
+to the view as `runsHere` (`agent/runtime/runRegistry.ts#runsHere`,
+`shared/schemas/sessionViewInput.ts#SessionViewInputSchema`). A run is
+interrupted when it has no holder, has no end and is not waiting
+between turns (`shared/session/sessionView.ts#isInterrupted`). The view
+updates activity and spending independently, from children to parents
+(`shared/session/sessionViewUpdate.ts#updateTotals`).
 
 ### 7.2 Resume
 

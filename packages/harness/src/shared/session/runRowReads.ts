@@ -66,10 +66,6 @@ export const RUN_ROW_READS = Object.freeze({
   facts: rowRead(['plugin.fact'], (rows) => ({
     facts: Object.fromEntries(rows.map((row) => [factName(row), row])),
   })),
-  skills: rowRead(
-    ['tools.offered'],
-    (rows) => rows.at(-1)?.payload.skills ?? [],
-  ),
   // Updating the configuration need not change the binding. Keep the
   // latest explicit backend even when a later row only changes the model.
   binding: rowRead(['run.config'], (rows) => ({
@@ -108,12 +104,15 @@ export const RECORD_ROW_TYPES = Object.freeze([
   'run.stop',
   'run.end',
   'run.removed',
-  'run.report',
   'run.config',
   'run.position',
   'plugin.fact',
   'run.description',
 ] as const satisfies readonly SessionRow['type'][]);
+
+/** A damaged start can put a run in the history list, but cannot supply
+ *  its parent, grants or budget. This mark stays in the owning process. */
+export const BARE_START = Symbol('unreadable run.start');
 
 /** The record of a run no row has said anything about. */
 export const NO_RUN_ROWS: RunRows = Object.freeze({
@@ -122,7 +121,6 @@ export const NO_RUN_ROWS: RunRows = Object.freeze({
   end: null,
   stop: null,
   inputClosed: false,
-  report: null,
   config: null,
   position: null,
   title: null,
@@ -143,6 +141,7 @@ export function recordAfter(record: RunRows, row: SessionRow): RunRows {
   if (!isRecordRow(row)) return record;
   switch (row.type) {
     case 'run.start':
+      if (BARE_START in row) return record;
       return { ...record, start: row, grants: row.grants };
     case 'approval.policy':
       return { ...record, grants: row.snapshot };
@@ -155,8 +154,6 @@ export function recordAfter(record: RunRows, row: SessionRow): RunRows {
       return { ...record, end: row };
     case 'run.removed':
       return { ...record, inputClosed: true };
-    case 'run.report':
-      return { ...record, report: row.report };
     case 'run.config':
       return { ...record, config: row.config };
     case 'run.position':

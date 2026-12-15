@@ -4,7 +4,7 @@ import { withLogChannel } from '@logger/effectLog';
 import { programOf, type ResumeRefusal, type RunId } from '@shared/schemas';
 import { continuesFromRows } from '@shared/session/runActions';
 import { unusableRows, SessionLog } from '@shared/session/runHistory';
-import type { ListedRunRecord } from '@shared/session/runRowsShape';
+import type { RunRows } from '@shared/session/runRowsShape';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
 const CHANNEL = 'Continuation';
@@ -66,7 +66,7 @@ export const deriveContinuation = Effect.fn('deriveContinuation')(function* (
  * decisions, ask this rather than reading them again.
  */
 export function continuationOf(
-  facts: ListedRunRecord | null,
+  facts: RunRows | null,
 ): Extract<
   ContinuationDecision,
   { readonly kind: 'checkpoint' | 'finished' | 'pluginUnavailable' }

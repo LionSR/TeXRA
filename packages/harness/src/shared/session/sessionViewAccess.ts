@@ -8,7 +8,7 @@ import type { RunId, TranscriptSubscription } from '@shared/schemas';
 import type { Context, Effect, Scope, Stream } from 'effect';
 import type { SessionInputs } from './sessionInputs';
 import type { RunView, SessionView } from './sessionView';
-import type { ListedRunRecord } from './runRowsShape';
+import type { SessionViewUpdater } from './sessionViewUpdate';
 
 /**
  * The session's view: the one state every renderer reads, the transport
@@ -30,13 +30,8 @@ export interface SessionViewAccessShape {
   /** A snapshot from storage with exactly the named transcripts, independent
    *  of the live subscriptions and any text still streaming. */
   read(runIds: readonly RunId[]): Effect.Effect<SessionView>;
-  /** The top-level runs and their records at the same instant. */
-  readonly listing: Effect.Effect<
-    readonly {
-      readonly run: RunView;
-      readonly facts: ListedRunRecord | undefined;
-    }[]
-  >;
+  /** The committed record behind a run of the current view. */
+  readonly record: SessionViewUpdater['record'];
   /** Ordered inputs for one subscription, with committed events before
    *  the live text that follows them. */
   readonly inputs: Context.Service.Shape<typeof SessionInputs>['read'];

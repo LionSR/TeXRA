@@ -71,17 +71,6 @@ export const SessionSubscriptionSchema = Schema.Struct({
 export type SessionSubscription = typeof SessionSubscriptionSchema.Type;
 
 /**
- * Existence for exactly the scope a finite read checked: a checked
- * aggregate absent from `present` no longer exists.
- */
-const ExistenceReconciliationSchema = Schema.Struct({
-  checkedAggregateIds: Schema.Array(RunIdSchema),
-  present: Schema.Array(RunIdSchema),
-});
-export type ExistenceReconciliation =
-  (typeof ExistenceReconciliationSchema)['Type'];
-
-/**
  * What the process that runs a session knows that the rows cannot say: the
  * runs a launch there holds, written by the session's run registry (a run
  * that has not ended and is not among them is interrupted), and the
@@ -104,15 +93,10 @@ export const SessionViewInputSchema = Schema.Union([
   Schema.TaggedStruct('subscriptions', {
     set: Schema.Array(TranscriptSubscriptionSchema),
   }),
-  /** Cold reads have completed; reconcile existence without adopting a later cursor. */
-  Schema.TaggedStruct('replay.complete', {
-    existence: ExistenceReconciliationSchema,
-  }),
-  /** A finite tail read has completed, including rows no longer materialized. */
-  Schema.TaggedStruct('drained', {
-    cursor: CommitOrdinalSchema,
-    existence: ExistenceReconciliationSchema,
-  }),
+  /** The listing names every open run. Discard any others held by the view. */
+  Schema.TaggedStruct('replay.complete', {}),
+  /** The finite tail read has completed, including any removals. */
+  Schema.TaggedStruct('drained', { cursor: CommitOrdinalSchema }),
 ]);
 /** One input of the session view ({@link SessionViewInputSchema}). */
 export type SessionViewInput = typeof SessionViewInputSchema.Type;
@@ -130,10 +114,6 @@ export function replayInputs(read: {
   readonly listing: readonly DisplayRow[];
   readonly subscriptions: readonly TranscriptSubscription[];
   readonly aggregateRows: readonly DisplayRow[];
-  readonly existence: Extract<
-    SessionViewInput,
-    { _tag: 'replay.complete' }
-  >['existence'];
 }): SessionViewInput[] {
   return [
     { _tag: 'local', ...read.local },
@@ -148,6 +128,6 @@ export function replayInputs(read: {
       read: 'aggregate' as const,
       event,
     })),
-    { _tag: 'replay.complete', existence: read.existence },
+    { _tag: 'replay.complete' },
   ];
 }

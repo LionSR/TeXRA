@@ -43,7 +43,6 @@ it.effect('reads every event of a shared sequence once', () =>
       event('aggregate', { ...envelope(1), type: 'run.activate' }),
       {
         _tag: 'replay.complete',
-        existence: { checkedAggregateIds: [], present: [] },
       },
     ];
     // One committed batch as the store's display rows order it: the title,

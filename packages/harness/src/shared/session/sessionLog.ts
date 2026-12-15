@@ -95,6 +95,8 @@ export interface SessionLogShape extends Pick<SessionEventsShape, 'changed'> {
   readonly inbox: Database['Service']['readInbox'];
   /** The input status for one send, without the pending messages. */
   readonly delivery: Database['Service']['readDelivery'];
+  /** The latest readable report or tool offer of an open run. */
+  readonly last: Database['Service']['readLast'];
   /** A run's record, from the newest row of each record kind;
    *  null while the store holds no open run under the id. */
   facts(runId: RunId): Effect.Effect<RunRows | null, DatabaseReadFailed>;

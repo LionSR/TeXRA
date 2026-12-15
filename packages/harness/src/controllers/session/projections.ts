@@ -66,7 +66,8 @@ const PROJECTORS = {
     // v6: a process run's exit is on its `run.end`, so an earlier build's
     // `process.exit` row is listed no more.
     // v7: index pending messages and report recipients by delivery id.
-    version: 7,
+    // v8: private reports need only the event index, like tool offers.
+    version: 8,
     inputs: SessionRowDraftSchema.members
       .map((schema) => schema.fields.type.literal)
       .filter((type) => listingTypeOf({ type }) !== null),
@@ -89,8 +90,7 @@ const PROJECTORS = {
   },
 } as const;
 
-/** The listing's input kinds and the `usage` kind: what a view reads of
- *  every aggregate, beside its subscribed aggregates' rows. */
+/** The listing and usage every view reads, regardless of subscription. */
 export const LISTED_KINDS: ReadonlySet<string> = new Set([
   ...PROJECTORS.listing.inputs,
   'usage',

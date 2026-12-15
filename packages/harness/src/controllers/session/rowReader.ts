@@ -22,6 +22,7 @@ import {
   type ToolCard,
 } from '@shared/schemas';
 import { parseCallArguments } from '@agent/runtime/run/tools';
+import { BARE_START } from '@shared/session/runRowReads';
 import type { StoredBlobs } from '@shared/session/database';
 import { turnReasoning, turnText } from '@shared/session/runFacts';
 import type { FactKinds } from '@tools/plugins';
@@ -56,12 +57,12 @@ const PENDING = `follow_up f INDEXED BY follow_up_pending
 const LISTED = `listing_entry l
   CROSS JOIN event e ON e."commit" = l."commit" ${EVENT_JOINS}`;
 
-/** The cold listing: the latest listing row per aggregate and type and the
+/** The cold listing: the latest listing row per open run and type and the
  *  runs' priced usage, in commit order. */
 export const READ_LISTING = `SELECT * FROM (
-  SELECT ${EVENT_COLUMNS} FROM ${LISTED}
+  SELECT ${EVENT_COLUMNS} FROM ${LISTED} WHERE s.closed_by IS NULL
   UNION ALL
-  SELECT ${EVENT_COLUMNS} FROM ${PENDING}
+  SELECT ${EVENT_COLUMNS} FROM ${PENDING} WHERE s.closed_by IS NULL
   UNION ALL
   SELECT u."commit" AS "commit", s.kind AS kind, s.logical_id AS logicalId,
     e.seq AS seq, 'usage' AS type, NULL AS version, e.at AS at,
@@ -69,7 +70,18 @@ export const READ_LISTING = `SELECT * FROM (
   FROM run_usage u
     JOIN event e ON e."commit" = u."commit"
     JOIN event_sequence s ON s.id = u.aggregate
+  WHERE s.closed_by IS NULL
 ) ORDER BY "commit"`;
+
+const OPEN_RUN = `(SELECT id FROM event_sequence
+  WHERE kind = ? AND logical_id = ? AND closed_by IS NULL
+    AND start_commit IS NOT NULL)`;
+
+/** Seek backwards on (aggregate, type, seq). Only an unreadable row
+ *  requires a second seek. */
+export const READ_LAST = `SELECT ${EVENT_COLUMNS} FROM event e ${EVENT_JOINS}
+  WHERE e.aggregate = ${OPEN_RUN} AND e.type = ? AND e.seq < ?
+  ORDER BY e.seq DESC LIMIT 1`;
 
 /** The rows one open run's record is read from, in commit order: the newest
  *  row of each record kind bound as a `json_each` array (each plugin fact,
@@ -77,9 +89,7 @@ export const READ_LISTING = `SELECT * FROM (
  *  started or closed by its deletion marker. */
 export const READ_RUN_RECORD = `SELECT ${EVENT_COLUMNS}
   FROM ${LISTED}
-  WHERE l.aggregate = (SELECT id FROM event_sequence
-      WHERE kind = ? AND logical_id = ? AND closed_by IS NULL
-        AND start_commit IS NOT NULL)
+  WHERE l.aggregate = ${OPEN_RUN}
     AND e.type IN (SELECT value FROM json_each(?))
   ORDER BY e."commit"`;
 /** The latest lifecycle rows that govern input. */
@@ -239,10 +249,13 @@ export function rowReader(
 /** A `run.start` this build cannot read as a bare one, so its run still
  *  lists. Never read as a run's record: its identity, parent, grants and
  *  budget are unknown. */
-function bareStart(row: typeof RowSchema.Type): SessionRow | null {
+function bareStart(
+  row: typeof RowSchema.Type,
+): (SessionRow & { [BARE_START]: true }) | null {
   if (row.type !== 'run.start' || row.kind !== 'run') return null;
   return {
     type: 'run.start',
+    [BARE_START]: true,
     maxCostUsd: null,
     aggregateId: decodeRunId(row.logicalId),
     seq: row.seq,

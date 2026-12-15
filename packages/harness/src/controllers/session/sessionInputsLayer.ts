@@ -15,7 +15,6 @@ import { logFailure, withLogChannel } from '@logger/effectLog';
 import {
   replayInputs,
   type LocalSnapshot,
-  type DisplayRow,
   type SessionViewInput,
   type TranscriptSubscription,
 } from '@shared/schemas';
@@ -75,44 +74,21 @@ export const sessionInputsLayer = Layer.effect(
         Stream.unwrap(
           Effect.gen(function* () {
             const head = events.head();
-            const anchor = fromCommit === 0 ? head : fromCommit;
             const initially = events.local();
-            // A reader already at the head has the whole listing. Bound its
-            // transcript read there too, so no child's rows can arrive
-            // before a parent that the publisher has yet to hand it.
-            const caughtUp = fromCommit !== 0 && fromCommit === head;
-            const replay: SessionViewInput[] = caughtUp
-              ? [
-                  { _tag: 'local', ...initially },
-                  { _tag: 'subscriptions', set: [...aggregates] },
-                  ...(yield* requiredRead(
-                    log.readTranscripts(aggregates, head),
-                  )).map((event): SessionViewInput => ({
-                    _tag: 'event',
-                    read: 'aggregate',
-                    event,
-                  })),
-                  {
-                    _tag: 'drained',
-                    cursor: head,
-                    existence: { checkedAggregateIds: [], present: [] },
-                  },
-                ]
-              : yield* readReplay(log, {
+            const cold = fromCommit === 0 || fromCommit > head;
+            const replay = cold
+              ? yield* readReplay(log, {
                   local: initially,
                   subscriptions: aggregates,
-                });
+                })
+              : undefined;
             const subscribed = new Set(aggregates.map(({ id }) => id));
-            /** What this view reads of a committed row: a listing kind of
-             *  any aggregate, any row of a subscribed one. */
-            const wanted = (row: DisplayRow) =>
-              LISTED_KINDS.has(row.type) || subscribed.has(row.aggregateId);
             // The signal replays on subscribe, so the first step reads the
             // session as of now.
             const tail = events.changed({ transcripts: subscribed }).pipe(
               Stream.mapAccumEffect(
                 () => ({
-                  cursor: anchor,
+                  cursor: cold ? head : fromCommit,
                   first: true,
                   text: emptyLiveText(),
                   local: initially,
@@ -121,90 +97,62 @@ export const sessionInputsLayer = Layer.effect(
                   // The rows, text and local state are one synchronous read.
                   const nextText = events.liveText();
                   const here = events.local();
-                  const from = previous.first
-                    ? Math.max(anchor, head)
-                    : previous.cursor;
+                  const from = previous.cursor;
                   const recent = events.since(from);
                   const cursor = recent.through;
-                  const dropped = recent.from > from;
-                  if (dropped)
-                    yield* Effect.logWarning(
-                      `A session view fell too far behind the publisher to be handed every batch; reading commits ${(previous.first ? anchor : from) + 1} to ${cursor} from the store.`,
-                    ).pipe(withLogChannel('sessionInputs'));
-                  const readFrom = previous.first ? anchor : from;
-                  const readThrough = dropped ? cursor : from;
-                  // A missed deletion may already have been collected.
-                  // Reconcile against a complete listing on that rare path
-                  // instead of tracking every run ever shown to each reader.
-                  const recovery = dropped
-                    ? [
-                        yield* readReplay(log, {
-                          local: here,
-                          subscriptions: aggregates,
-                        }),
-                      ]
-                    : [];
-                  // Even after a replay, deliver changes absent from the
-                  // listing (for example a follow-up that has been taken).
-                  const stored =
-                    readFrom < readThrough
-                      ? yield* requiredRead(
-                          log.readInputBatch(
-                            [...subscribed],
-                            readFrom,
-                            readThrough,
-                          ),
-                        )
-                      : [];
-                  const rows = [
-                    ...stored.filter(wanted),
-                    ...recent.rows.filter(
-                      (row) => row.commit > readThrough && wanted(row),
-                    ),
-                  ];
-                  // A removal closes its run and the runs under it, which
-                  // the marker names.
-                  const closed = rows.flatMap((row) =>
-                    row.type === 'run.removed'
-                      ? row.runIds.map((id) => id)
-                      : [],
-                  );
-                  const existence = {
-                    checkedAggregateIds: closed,
-                    present: [],
-                  };
-                  // The snapshot goes before the rows, as in the replay.
-                  const changed: SessionViewInput[] = isDeepStrictEqual(
-                    previous.local,
-                    here,
-                  )
-                    ? []
-                    : [{ _tag: 'local', ...here }];
+                  const batches: SessionViewInput[][] = [];
+                  const batch: SessionViewInput[] = [];
+                  let rows = recent.rows;
+                  if (recent.from > from) {
+                    // A missed deletion may already have been collected.
+                    // Reconcile existence, then deliver changes absent from
+                    // the listing, such as a message taken while offline.
+                    if (!previous.first || cold)
+                      yield* Effect.logWarning(
+                        `A session view fell too far behind the publisher to be handed every batch; reading commits ${from + 1} to ${cursor} from the store.`,
+                      ).pipe(withLogChannel('sessionInputs'));
+                    batches.push(
+                      yield* readReplay(log, {
+                        local: here,
+                        subscriptions: aggregates,
+                      }),
+                    );
+                    rows = yield* requiredRead(
+                      log.readInputBatch([...subscribed], from, cursor),
+                    );
+                  } else if (previous.first && !cold) {
+                    // The reader has the listing through its own cursor.
+                    // Read the transcripts only that far. Newer rows below
+                    // then arrive once, with parents before their children.
+                    batch.push(
+                      { _tag: 'local', ...here },
+                      { _tag: 'subscriptions', set: [...aggregates] },
+                    );
+                    for (const event of yield* requiredRead(
+                      log.readTranscripts(aggregates, from),
+                    ))
+                      batch.push({ _tag: 'event', read: 'aggregate', event });
+                  } else if (!isDeepStrictEqual(previous.local, here)) {
+                    batch.push({ _tag: 'local', ...here });
+                  }
+                  for (const event of rows) {
+                    if (
+                      LISTED_KINDS.has(event.type) ||
+                      subscribed.has(event.aggregateId)
+                    )
+                      batch.push({ _tag: 'event', read: 'all', event });
+                  }
                   const inputs: SessionViewInput[] = textChunksSince(
                     previous.text,
                     nextText,
                     subscribed,
                   );
-                  if (
-                    changed.length > 0 ||
-                    inputs.length > 0 ||
-                    rows.length > 0 ||
-                    cursor !== previous.cursor ||
-                    // Only a full listing still needs to publish its cursor.
-                    (previous.first && !caughtUp)
-                  ) {
+                  for (const chunk of inputs) batch.push(chunk);
+                  if (previous.first || batch.length > 0 || cursor !== from) {
                     // The marker closes the read on the service socket.
-                    inputs.push({ _tag: 'drained', cursor, existence });
+                    batch.push({ _tag: 'drained', cursor });
+                    batches.push(batch);
                   }
-                  const batch: SessionViewInput[] = [
-                    ...changed,
-                    ...rows.map((event): SessionViewInput => ({
-                      _tag: 'event',
-                      read: 'all',
-                      event,
-                    })),
-                    ...inputs,
-                  ];
                   return [
                     {
                       cursor,
@@ -212,12 +160,14 @@ export const sessionInputsLayer = Layer.effect(
                       text: nextText,
                       local: here,
                     },
-                    batch.length === 0 ? [] : [...recovery, batch],
+                    batches,
                   ] as const;
                 }),
               ),
             );
-            return Stream.concat(Stream.make(replay), tail);
+            return replay === undefined
+              ? tail
+              : Stream.concat(Stream.make(replay), tail);
           }),
         ),
     };

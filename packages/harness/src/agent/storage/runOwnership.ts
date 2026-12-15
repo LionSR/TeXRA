@@ -1,5 +1,5 @@
 /** A run's records (its latest `run.config` and `run.report`) and its
- *  terminal result: database reads of committed rows. */
+ *  terminal result from committed rows. */
 
 import { Effect, Result } from 'effect';
 
@@ -109,13 +109,23 @@ export function getRunRecords(runId: RunId) {
     readRunRecord: readRecord,
     readConfig: (): RecordRead<AgentConfig | null> => read(agentConfigOf),
     readReport: (): RecordRead<string | null> =>
-      read((held) => held?.report ?? null),
+      SessionLog.use((log) =>
+        Effect.gen(function* () {
+          if (!(yield* log.facts(runId))) return null;
+          const row = yield* log.last(runId, 'run.report');
+          return row?.type === 'run.report' ? row.report : null;
+        }),
+      ),
     /** The workspace files the run's finished calls edited. */
     readWorkspaceFiles: (): RecordRead<readonly string[]> =>
       SessionLog.use((log) => log.workspaceFiles(runId)),
     /** The skills the run's latest `tools.offered` row listed. */
     readSkills: (): RecordRead<readonly string[]> =>
-      SessionLog.use((log) => log.runRows(runId, 'skills')),
+      SessionLog.use((log) =>
+        Effect.map(log.last(runId, 'tools.offered'), (row) =>
+          row?.type === 'tools.offered' ? row.payload.skills : [],
+        ),
+      ),
     /** The run's terminal result ({@link runEndOf}), or null while the
      *  lifecycle it is in has not ended; `after` an activation's commit, the
      *  end of that activation, whatever later ones wrote. */

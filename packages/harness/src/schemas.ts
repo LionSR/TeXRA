@@ -360,7 +360,6 @@ export {
   type ProposalEdit,
   type ProposalFileFields,
   type FactName,
-  referencedAggregates,
   replayInputs,
   type RequestDecision,
   RequestShowErrorPayloadSchema,

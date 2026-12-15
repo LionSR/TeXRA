@@ -25,6 +25,7 @@ import {
   resolveTaskId,
   type CliHistoryConversation,
 } from '../runtime/history';
+import { historyConversation } from '../runtime/history/conversationFormat';
 import { cliPlatform } from '../runtime/platform/initPlatform';
 import {
   cliErrorMessage,
@@ -70,18 +71,28 @@ const runHistoryShow = Effect.fn('runHistoryShow')(function* (
   scope: CliHistoryConversation['scope'],
 ) {
   const stores = yield* cliPlatform;
+  const session = yield* stores.runSession;
   const details = yield* readCliHistoryDetails(
-    yield* stores.runSession,
+    session,
     stores.roots.storage,
     id,
-    scope,
   );
   if (!details) {
     return yield* failUsage(taskNotFoundText(id, context));
   }
 
+  // A report takes the place of the preview in text. Structured output
+  // always includes the conversation, and --full always needs it.
+  const conversation =
+    scope === 'preview' && context.outputFormat === 'text' && details.report
+      ? null
+      : historyConversation(yield* session.records(id).readConversation, scope);
   yield* emitCliResult(
-    cliResult('history-detail', details, formatCliHistoryDetailsText(details)),
+    cliResult(
+      'history-detail',
+      { ...details, conversation },
+      formatCliHistoryDetailsText(details, conversation),
+    ),
   );
 });
 

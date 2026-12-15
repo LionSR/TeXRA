@@ -39,7 +39,7 @@ import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionEvents } from '@shared/session/sessionEvents';
 import { SessionInputs } from '@shared/session/sessionInputs';
 import { makeSessionViewUpdater } from '@shared/session/sessionViewUpdate';
-import { topRuns, type SessionView } from '@shared/session/sessionView';
+import type { SessionView } from '@shared/session/sessionView';
 import type {
   SessionViewAccessShape,
   SubscribeTranscripts,
@@ -118,7 +118,7 @@ export class SessionViewService extends Context.Service<
     readonly ref: SubscriptionRef.SubscriptionRef<SessionView>;
     /** Wait only while publication trails the requested commit. */
     readonly applied: (commit: CommitOrdinal) => Effect.Effect<SessionView>;
-    readonly listing: () => Effect.Success<SessionViewAccessShape['listing']>;
+    readonly record: SessionViewAccessShape['record'];
     /**
      * From the first complete replay: the current view on subscribe, then every
      * later one, ending as the update fiber does. A reader waiting on a view
@@ -204,13 +204,7 @@ export class SessionViewService extends Context.Service<
               ),
             );
           }),
-        // Capture the records synchronously. A reader can yield while listing
-        // a run, by which time the updater may have applied another batch.
-        listing: () =>
-          topRuns(updater.current()).map((run) => ({
-            run,
-            facts: updater.record(run.id),
-          })),
+        record: updater.record,
       };
     }),
   );
@@ -281,7 +275,7 @@ export const makeSessionViewAccess = Effect.fn(
   | SessionEvents
 > {
   const { closed, head } = yield* SessionEvents;
-  const { ref, changes, applied, listing } = yield* SessionViewService;
+  const { ref, changes, applied, record } = yield* SessionViewService;
   const latest = Effect.suspend(() => applied(head()));
   const inputs = yield* SessionInputs;
   const subscriptions = yield* TranscriptSubscriptions;
@@ -304,7 +298,7 @@ export const makeSessionViewAccess = Effect.fn(
     run: (runId) => SubscriptionRef.getUnsafe(ref).runs.get(runId),
     latest,
     read: snapshot,
-    listing: Effect.map(latest, listing),
+    record,
     inputs: inputs.read,
     // A session whose doors shut takes no new set; a release after the
     // close only updates the table nothing reads any more.
