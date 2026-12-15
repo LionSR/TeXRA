@@ -58,7 +58,8 @@ Reproduce every failure that runs on Linux before you change anything:
   job used;
 - packed example: `pnpm --filter @texra-ai/worldline run example:packed`;
 - extension package: `pnpm --filter texra build:fast` then
-  `node scripts/verify-vsix-contents.mjs`.
+  `node scripts/verify-vsix-contents.mjs`;
+- effect diagnostics: `pnpm run gate:effect`.
 
 A failure on Windows or macOS only (the Windows shards, the desktop and VS
 Code host suites) cannot be reproduced in your container. Work from the log
@@ -80,7 +81,8 @@ branch is the first execution of the fix.
   cleanup, no new tests beyond at most one regression test for a product bug
   that no existing test caught.
 - Do not edit anything under `.github/`.
-- Run the reproduced suites again until they pass, then `npm run gate`.
+- Run the reproduced suites again until they pass, then `npm run gate`, and
+  `npm run gate:effect` when the night's failure was the Effect diagnostics.
 
 ## 4. Hand it over
 

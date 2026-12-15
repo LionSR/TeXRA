@@ -210,6 +210,25 @@ jobs:
       - name: Install the packed tarballs and run the example
         run: pnpm --filter @texra-ai/worldline run example:packed
 
+  # The Effect language service over every source project: the editor
+  # plugin's diagnostics, which `tsc` does not report. It takes most of a
+  # pull request's CI time, so it runs here once a night instead, and on
+  # demand with `npm run gate:effect`.
+  effect-diagnostics:
+    name: effect diagnostics (linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
+
+      - name: Check Effect diagnostics
+        run: pnpm run gate:effect
+
   result:
     name: nightly
     runs-on: ubuntu-latest
@@ -219,6 +238,7 @@ jobs:
       - vscode-host-e2e
       - desktop-e2e
       - packed-example
+      - effect-diagnostics
     if: always()
     outputs:
       problems: ${{ steps.require.outputs.problems }}
