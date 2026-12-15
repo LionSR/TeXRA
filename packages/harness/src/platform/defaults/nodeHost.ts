@@ -62,6 +62,9 @@ export const openNodeWorkspaceRoots: (
   const { workspaceRoot, storageRoot } = init;
   const stateStores = yield* StateStores;
   const storage = resolveWorkspaceStoragePath(storageRoot, workspaceRoot);
+  // Only the commit author settings need Git. Resolve the repository on
+  // their first use, once for all readers of these roots.
+  const repo = yield* Effect.cached(stateStores.repo(storage, workspaceRoot));
   return {
     workspace: workspaceRoot,
     storageRoot,
@@ -74,7 +77,13 @@ export const openNodeWorkspaceRoots: (
     workspaceState:
       init.workspaceState ??
       (yield* stateStores.project(storage, workspaceRoot)),
-    repoState: yield* stateStores.repo(storage, workspaceRoot),
+    repoState: {
+      get: (key) => Effect.flatMap(repo, (store) => store.get(key)),
+      update: (key, value) =>
+        Effect.flatMap(repo, (store) => store.update(key, value)),
+      modify: (keys, change) =>
+        Effect.flatMap(repo, (store) => store.modify(keys, change)),
+    },
     globalState: yield* AppState,
   };
 });
