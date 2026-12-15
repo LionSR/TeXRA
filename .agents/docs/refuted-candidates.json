@@ -47,14 +47,14 @@
     },
     {
       "id": "EFF-ADOPT-jitter-helper-stays",
-      "candidate": "Folding jitteredExponentialBackoffMs into the shared [1, 2) backoff Schedule",
-      "why": "A different contract: symmetric ±20 % jitter with a cap, used by ModelRetryGate and GitHub polling. Schedule.jittered over the [1, 2) contract would cut the mean wait by a third.",
+      "candidate": "Replacing the resend's symmetric ±20 % jitter formula with Schedule.jittered",
+      "why": "A different contract: symmetric ±20 % jitter under a cap. Schedule.jittered scales by [0.8, 1.2] and, over the [1, 2) exponential the resend uses, would cut the mean wait before a 429/5xx resend by a third. 2026-12-15: ModelRetryGate was deleted, leaving jitteredExponentialBackoffMs with one caller, so it was inlined into its sole site (resendDelayMs, agent/runtime/resend.ts); the formula and this refusal are unchanged — do not fold the inline math into Schedule.jittered.",
       "ruling": ".agents/docs/implemented/simplification/2026-09-20-effect-facility-adoption.md#2-changes",
       "symbols": [
         {
-          "file": "packages/harness/src/utils/core/backoffSchedule.ts",
-          "symbol": "jitteredExponentialBackoffMs",
-          "signature": "export function jitteredExponentialBackoffMs( baseMs: number, failures: number, maxMs: number, unitRandom: number, ): number {…}"
+          "file": "packages/harness/src/agent/runtime/resend.ts",
+          "symbol": "resendDelayMs",
+          "signature": "export const resendDelayMs: (error: unknown, failures: number) => Effect.Effect<number>"
         }
       ]
     },
