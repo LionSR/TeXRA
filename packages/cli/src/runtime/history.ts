@@ -3,8 +3,8 @@ import * as path from 'node:path';
 import { Effect } from 'effect';
 
 import {
-  runViewOf,
   runStatusKey,
+  runViewOf,
   type RunStatusKey,
   collapseWhitespace,
   formatBytes,
@@ -17,7 +17,7 @@ import {
   serializeFilteredConfig,
   type AgentRunListingEntry,
 } from '@texra-ai/worldline/schemas';
-import type { RunEnd, Session } from '@texra-ai/worldline';
+import type { RunEnd, Session, SessionHistory } from '@texra-ai/worldline';
 import { listRunGeneratedFiles } from '@texra-ai/worldline/host';
 import { runStatusLabel } from '@ui/copy/runStatus';
 import { readRelaunchSetup } from '@texra/controllers/session/runActionPolicy';
@@ -149,13 +149,13 @@ export function taskFromMatches<T>(
  * not a task id.
  */
 export const resolveTaskId = Effect.fn('cli.resolveTaskId')(function* (
-  session: Session,
+  session: SessionHistory | Session,
   given: string,
 ) {
-  // The current view already indexes tasks by id. An exact match
-  // needs neither a second setup read nor a search through other runs.
+  // An attached chat already has the project index. A history command
+  // has no subscription and asks the service for just the matches.
   const id = isRunId(given) ? given : undefined;
-  if (id !== undefined) {
+  if (id !== undefined && 'view' in session) {
     const run = runViewOf(session.view.current(), id);
     if (
       run?.parentId === null &&
@@ -164,24 +164,20 @@ export const resolveTaskId = Effect.fn('cli.resolveTaskId')(function* (
     )
       return id;
   }
-  // The runs `texra history list` shows: a prefix never names a child run,
-  // which is reached by its full id.
-  const matches =
-    given === ''
-      ? []
-      : (yield* session.listRuns).filter((entry) => entry.id.startsWith(given));
+  // Prefixes name listed tasks. A child remains reachable by its full id.
+  const matches = given === '' ? [] : yield* session.listRuns(given);
   const task = yield* taskFromMatches(matches, given, (entry) => entry.id);
   if (task) return task.id;
   if (id !== undefined) return id;
   return yield* new CliUsageError({ message: `Invalid task id: ${given}` });
 });
 
-/** The history readers take the project's session
- *  (`CliPlatformServices.runSession`): this process's own, or the
+/** The history readers take the project's records
+ *  (`CliPlatformServices.history`): this process's own, or the
  *  service's, whichever holds the runs. */
 export const listCliHistoryEntries = Effect.fn('cli.listCliHistoryEntries')(
-  function* (session: Session) {
-    return (yield* session.listRuns).map((entry): CliHistoryEntry => {
+  function* (session: SessionHistory) {
+    return (yield* session.listRuns()).map((entry): CliHistoryEntry => {
       const firstInputFile = entry.inputFiles.at(0);
       return {
         id: entry.id,
@@ -201,7 +197,7 @@ export const listCliHistoryEntries = Effect.fn('cli.listCliHistoryEntries')(
 );
 
 export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
-  function* (session: Session, storage: string, id: RunId) {
+  function* (session: SessionHistory, storage: string, id: RunId) {
     const records = session.records(id);
     const setup = yield* records.readSetup;
     if (!setup) return null;

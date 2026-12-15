@@ -16,7 +16,7 @@ import { Effect, FileSystem, Schema, type PlatformError } from 'effect';
 
 // Local imports
 import { meansAbsent } from '@texra-ai/worldline/node';
-import type { Session } from '@texra-ai/worldline';
+import type { SessionHistory } from '@texra-ai/worldline';
 import {
   TraceMissingSchema,
   type AssembleTraceResult,
@@ -74,7 +74,7 @@ export function injectStandaloneTrace(
  * after them.
  */
 export const traceHtml = Effect.fn('traceHtml')(function* (
-  session: Session,
+  session: SessionHistory,
   runId: RunId,
   resourcesPath: string,
 ): Effect.fn.Return<

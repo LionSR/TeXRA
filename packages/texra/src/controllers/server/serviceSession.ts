@@ -37,6 +37,7 @@ import {
   type RunEnd,
   type RunRecords,
   type Session,
+  type SessionHistory,
   type WorkspaceRoots,
 } from '@texra-ai/worldline';
 import {
@@ -264,6 +265,37 @@ const runFailure = (message: string) => new RunFailure({ message });
 const taskFailed = (prefix: string) => (error: TaskFailed) =>
   Effect.fail(runFailure(`${prefix}${error.message}`));
 
+/** The service already observes the project. A command reading its
+ *  records needs neither a second listing nor a live watch. */
+export function serviceHistory(
+  link: ServiceLink,
+  workspace: string,
+): SessionHistory {
+  /** One of `Session`'s store reads, answered by the service's session. */
+  const read = <A>(
+    call: (
+      client: ServiceClient,
+    ) => Effect.Effect<A, TaskFailed | RpcClientError.RpcClientError>,
+  ) => callService(link, failedCall, call);
+  return {
+    // cast: each entry is its member's procedure, whose answer `RUN_RECORDS`
+    // types as that member's.
+    records: (runId) =>
+      Object.fromEntries(
+        Struct.keys(RUN_RECORDS).map((member) => [
+          member,
+          read<unknown>((client) =>
+            client[`records.${member}`]({ workspace, runId }),
+          ),
+        ]),
+      ) as unknown as RunRecords,
+    listRuns: (prefix = '') =>
+      read((client) => client['session.listRuns']({ workspace, prefix })),
+    deleteRuns: (target) =>
+      read((client) => client['session.deleteRuns']({ workspace, target })),
+  };
+}
+
 /**
  * The session of `workspace` in the service, over this window's `roots`.
  * The view it builds lives for the caller's scope.
@@ -411,29 +443,10 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
           tools: tools.map((tool) => tool.definition.name),
           message: "The TeXRA service cannot run a window's own tools.",
         });
-  /** One of `Session`'s store reads, answered by the service's session. */
-  const read = <A>(
-    call: (
-      client: ServiceClient,
-    ) => Effect.Effect<A, TaskFailed | RpcClientError.RpcClientError>,
-  ) => callService(link, failedCall, call);
   return {
+    ...serviceHistory(link, workspace),
     roots,
     view: { ...view, watch: inputs },
-    // cast: each entry is its member's procedure, whose answer `RUN_RECORDS`
-    // types as that member's.
-    records: (runId) =>
-      Object.fromEntries(
-        Struct.keys(RUN_RECORDS).map((member) => [
-          member,
-          read<unknown>((client) =>
-            client[`records.${member}`]({ workspace, runId }),
-          ),
-        ]),
-      ) as unknown as RunRecords,
-    listRuns: read((client) => client['session.listRuns']({ workspace })),
-    deleteRuns: (target) =>
-      read((client) => client['session.deleteRuns']({ workspace, target })),
     request,
     start: ({ runTools, ...start }) => {
       if (!('config' in start))

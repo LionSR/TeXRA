@@ -49,7 +49,7 @@ const runHistoryList = Effect.fn('runHistoryList')(function* (
   limit: Option.Option<number>,
 ) {
   const stores = yield* cliPlatform;
-  const entries = yield* listCliHistoryEntries(yield* stores.runSession);
+  const entries = yield* listCliHistoryEntries(yield* stores.history);
   const visibleEntries = Option.isSome(limit)
     ? entries.slice(0, limit.value)
     : entries;
@@ -71,7 +71,7 @@ const runHistoryShow = Effect.fn('runHistoryShow')(function* (
   scope: CliHistoryConversation['scope'],
 ) {
   const stores = yield* cliPlatform;
-  const session = yield* stores.runSession;
+  const session = yield* stores.history;
   const details = yield* readCliHistoryDetails(
     session,
     stores.roots.storage,
@@ -118,7 +118,7 @@ const runHistoryExport = Effect.fn('runHistoryExport')(function* (
   format: 'html' | 'md',
 ) {
   const stores = yield* cliPlatform;
-  const session = yield* stores.runSession;
+  const session = yield* stores.history;
   // Both formats read the run the same way, so one status reads one way.
   const unavailable = ({ status }: TraceUnavailable) =>
     failUsage(
@@ -169,7 +169,7 @@ const runHistoryDelete = Effect.fn('runHistoryDelete')(function* (
   // A deletion that fails reports its error and exits Usage, the way
   // every other refusal on this command does; a defect reaches the crash
   // handler.
-  const session = yield* stores.runSession;
+  const session = yield* stores.history;
   const deletion = yield* Effect.result(session.deleteRuns(options.target));
   if (Result.isFailure(deletion)) {
     writeErrorStderr(deletion.failure);
@@ -244,7 +244,7 @@ const TASK_ID_ARG = taskIdArgument('texra history list');
 /** The task `given` names in this project's store. */
 const taskGiven = Effect.fn('taskGiven')(function* (given: string) {
   const stores = yield* cliPlatform;
-  return yield* resolveTaskId(yield* stores.runSession, given);
+  return yield* resolveTaskId(yield* stores.history, given);
 });
 
 // `texra history` on its own is `texra history list`: the group takes the

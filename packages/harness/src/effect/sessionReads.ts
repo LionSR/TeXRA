@@ -156,7 +156,7 @@ export function sessionReads(
         readTrace: read(assembleTrace(runId)),
       };
     },
-    listRuns: read(listRuns()),
+    listRuns: (prefix) => read(listRuns(prefix)),
     held: heldRuns(Context.get(session, RunRegistry)),
     deleteRuns: deleteRuns(session),
     emit: interactions.emit,

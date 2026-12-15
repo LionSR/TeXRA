@@ -66,6 +66,7 @@ export type {
   Run,
   RunHandle,
   Session,
+  SessionHistory,
   SessionHost,
   StartInput,
 } from './effect/sessions.js';
