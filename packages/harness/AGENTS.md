@@ -82,14 +82,14 @@ A run is one Effect program in `packages/harness/src/agent/runtime/loop/`, with 
 The plugins a run sees are the app's listed plugins (`processLayer`'s
 `plugins`, validated once by `toolTable`) and the native plugins the
 process loaded (`harness.mjs`, `tools/nativePlugins.ts`). Native plugins
-load once per process, as opencode's do, at the first read of the table (a
-step's or a launch's; `toolCatalogLayer`, `tools/liveTools.ts`), from the
-installed plugins enabled and trusted then: each entry is imported from a
-copy of its plugin made at that load (`copyPlugin`,
-`common/plugins/pluginDigest.ts`) in the process's own directory under
-`<global storage>/plugins/.native`, so what runs is the files that were
-trusted whatever is written to the folder afterwards (the directory goes
-with the process; one a killed process left is removed by the next load).
+load once per process from the installed plugins enabled and trusted when
+a launch or step first reads the table (`toolCatalogLayer`, `tools/liveTools.ts`).
+The process owns the load even if every reader stops. It imports each
+entry from its own copy of the plugin under `<global storage>/plugins/.native`
+(`copyPlugin`, `common/plugins/pluginDigest.ts`), so later edits leave
+the loaded code alone. Shutdown stops the loader and releases the layers
+before deleting the copies. The next load removes copies that a killed
+process left behind.
 Its process layer comes up and is held for the life of the process, and the
 ones that came up are judged against the table once (`withNatives`). One
 whose import, value, `provides` check, layer or place in the table fails is

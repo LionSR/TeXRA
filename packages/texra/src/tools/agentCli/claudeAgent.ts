@@ -37,7 +37,6 @@ import {
 } from '@texra-ai/llm';
 import {
   asToolError,
-  ChildRuns,
   defineTool,
   optionalInput,
   ToolContext,
@@ -573,13 +572,11 @@ function extractToolErrorMessage(content: unknown): string | undefined {
  *  turn runs with. */
 const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
   input: ClaudeAgentInput,
+  autoApproved: boolean,
 ) {
   const { roots, cwd } = (yield* ToolContext).env;
   // File edits auto-accepted when a person approved the launch; every
   // permission bypassed when the run's work is auto-approved.
-  const autoApproved = yield* (yield* ChildRuns).autoApproved.pipe(
-    Effect.mapError(asToolError),
-  );
   const permissionMode: ClaudePermissionMode = autoApproved
     ? 'bypassPermissions'
     : 'acceptEdits';

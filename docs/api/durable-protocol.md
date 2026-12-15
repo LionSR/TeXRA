@@ -135,7 +135,7 @@ after each one (section 9):
 
 ## Crash-conformance invariants (`I1`–`I9`)
 
-`src/test-kernel/support/crashConformance.ts` runs a multi-step agent workflow against SQLite, truncates the store at every commit `1..N`, reopens the session, resumes the run, and asserts nine invariants:
+For a store cut at any commit `1..N`, reopened and resumed, the design holds nine invariants (no suite checks them today):
 
 | ID     | Invariant                                                                                                                                                                                                                                                                     |
 | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

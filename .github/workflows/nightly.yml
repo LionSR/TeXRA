@@ -210,36 +210,6 @@ jobs:
       - name: Install the packed tarballs and run the example
         run: pnpm --filter @texra-ai/worldline run example:packed
 
-  runtime-validation:
-    name: runtime validation (linux)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Setup workspace
-        uses: ./.github/actions/setup-workspace
-        with:
-          node-version: '22.22.2'
-
-      - name: Validate CLI real-runtime run path
-        run: |
-          set +e
-          start_time="$(date +%s)"
-          pnpm --filter @texra-ai/cli validate:run
-          status="$?"
-          end_time="$(date +%s)"
-          duration="$((end_time - start_time))"
-          {
-            echo '### CLI real-runtime validation'
-            echo
-            echo "- Command: \`pnpm --filter @texra-ai/cli validate:run\`"
-            echo "- Duration: ${duration}s"
-          } >> "$GITHUB_STEP_SUMMARY"
-          exit "$status"
-
   result:
     name: nightly
     runs-on: ubuntu-latest
@@ -249,7 +219,6 @@ jobs:
       - vscode-host-e2e
       - desktop-e2e
       - packed-example
-      - runtime-validation
     if: always()
     outputs:
       problems: ${{ steps.require.outputs.problems }}

@@ -4,34 +4,31 @@ import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 
 import { layer } from '@effect/vitest';
-import { Context, Effect } from 'effect';
+import { Context, Effect, Schema } from 'effect';
 import { expect } from 'vitest';
 
 import { Sessions } from '@texra-ai/worldline';
-import { generateRunId } from '@texra-ai/worldline/schemas';
+import { AgentConfigSchema, generateRunId } from '@texra-ai/worldline/schemas';
 import { listRuns } from '@agent/storage/runListing';
 import { SessionLog } from '@shared/session/runHistory';
 import { runStart } from '@test/support/sessionRows';
 import { seedRows } from '@test/support/sessionTestUtils';
-import {
-  persistentTestSession,
-  validationConfig,
-  validationHost,
-} from '@test/support/storeFaults';
+import { persistentTestSession } from '@test/support/storeFaults';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
 
 layer(SessionGraph.hosted, { excludeTestServices: true })(
   'run listing',
   (it) => {
-    it.layer(validationHost('texra-listing-'), { buildPerTest: true })((it) => {
+    it.layer(FakeHost.layer({}), { buildPerTest: true })((it) => {
       it.effect('lists a run with a row it cannot read as continuing', () =>
         Effect.gen(function* () {
           const { roots } = yield* FakeHost;
           const session = yield* persistentTestSession(roots);
           const broken = generateRunId();
           const healthy = generateRunId();
-          const config = validationConfig({
+          const config = Schema.decodeUnknownSync(AgentConfigSchema)({
             label: 'assistant',
+            model: 'openai/gpt-6.1-sol',
             instruction: 'Check the notes.',
             workingDirectory: roots.storage,
           });

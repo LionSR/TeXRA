@@ -23,11 +23,12 @@ plugin is written with. The built-in plugins are
   [`approvedWriteConflict`](#approvedwriteconflict)).
 - **Native plugins**: an installed plugin folder's `harness.mjs` is a
   module whose default export ([`NativeEntryModule`](#nativeentrymodule))
-  the harness calls with this surface and its own `effect` authoring
-  modules ([`NativePluginHost`](#nativepluginhost)) and which returns a
-  [`Plugin`](#plugin); once the person trusts it, it is added, replaced or
-  removed while the process runs, each run seeing the change from its next
-  step.
+  receives this surface and the host's `effect` modules
+  ([`NativePluginHost`](#nativepluginhost)) and returns a [`Plugin`](#plugin).
+  The process loads enabled, trusted modules once, when a launch or step
+  first reads the plugin table. Cancelling that read leaves the load
+  running. Restart the process to apply later changes, even when you
+  disable a module.
 - **Runtime callbacks inside a tool**: the call's run and requests on
   [`ToolContext`](#toolcontext), [`ChildRuns`](#childruns), and
   [`RunInbox`](#runinbox).
@@ -316,7 +317,7 @@ const asToolError: (cause: unknown) => ToolError
 
 ## BoundModel
 
-One bound model: llm's `Binding` (or the validation model's) and the facts
+One bound model: llm's `Binding` and the facts
 of the run the binding serves. Everything else a binding needs (its
 credential, its reasoning choice, the toggles it was bound under) stays
 inside model access.
@@ -330,8 +331,8 @@ interface BoundModel extends Binding {
   readonly catalogEntry: ModelConfig;
   /** The backend its `run.config` records. */
   readonly backend: ModelBackend;
-  /** The route decision this binding carries out, or the validation model. */
-  readonly route: ModelRoute | { readonly kind: 'validation' };
+  /** The route decision this binding carries out. */
+  readonly route: ModelRoute;
   /** Automatic retries after a failed attempt, read with the binding. */
   readonly automaticRetries: number;
   /** Bound for a text-only run, with the model's whole output budget; a
@@ -1682,7 +1683,7 @@ interface RetryTransientFetchOptions<E> {
    */
   readonly minTimeout: number;
   /** Deadline for each attempt, connection and body read included. */
-  readonly timeoutMs: number;
+  readonly timeout: Duration.Input;
   /**
    * Observes each transient failure — the attempts the schedule may retry,
    * the last exhausted one included. A permanent failure ends the retry

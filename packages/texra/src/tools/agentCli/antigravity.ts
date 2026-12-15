@@ -29,7 +29,6 @@ import {
 } from '@texra-ai/worldline/node';
 import {
   asToolError,
-  ChildRuns,
   connectJsonRpcProcess,
   defineTool,
   optionalInput,
@@ -43,13 +42,13 @@ import {
   MESSAGE_TYPES,
   previewLabel,
   type ToolCallStatus,
-  type ToolCard,
   type ToolUseLog,
 } from '@texra-ai/worldline/schemas';
 
 // Local file imports
 import { AntigravitySessions } from './agentCliSessionStores';
 import {
+  agentCliCallCard,
   agentCliTool,
   buildAgentWorkspaceOptions,
   StreamedToolCards,
@@ -88,23 +87,6 @@ const EDITS_MODE = 'accept-edits';
 
 /** The ACP version this tool speaks. */
 const ACP_VERSION = 1;
-
-function antigravityCallCard(input: {
-  readonly prompt: string;
-  readonly session_id?: string | null;
-}): ToolCard {
-  return {
-    title: ANTIGRAVITY_AGENT_NAME,
-    sections: [
-      ...(input.prompt
-        ? [{ kind: 'text' as const, label: 'Prompt:', text: input.prompt }]
-        : []),
-      ...(input.session_id
-        ? [{ kind: 'badges' as const, label: 'Mode:', badges: ['follow-up'] }]
-        : []),
-    ],
-  };
-}
 
 // ============================================================================
 // Protocol
@@ -493,6 +475,7 @@ export const findAntigravityBinary = Effect.map(
 
 const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
   input: AntigravityInput,
+  autoApproved: boolean,
 ) {
   const binary = yield* findAntigravityBinary;
   if (binary === undefined) {
@@ -507,9 +490,6 @@ const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
       'antigravity needs a working directory, and this run has none.',
     );
   }
-  const autoApproved = yield* (yield* ChildRuns).autoApproved.pipe(
-    Effect.mapError(asToolError),
-  );
   const model = input.model ?? undefined;
   const launch: AntigravityLaunch = {
     binary,
@@ -541,7 +521,12 @@ export const AntigravityTool = defineTool({
     'Requires follow-up support. The launch returns a run ID. The follow-up includes the result and session_id. ' +
     'Pass session_id on a later call to continue that session with a follow-up instruction, one turn per call.',
   schema: AntigravityInputSchema,
-  card: antigravityCallCard,
+  card: (input) =>
+    agentCliCallCard(
+      ANTIGRAVITY_AGENT_NAME,
+      input.prompt,
+      Boolean(input.session_id),
+    ),
   command: {
     text: (input: AntigravityInput) =>
       `[${ANTIGRAVITY_AGENT_NAME}] ${input.prompt}`,

@@ -100,27 +100,18 @@ type _EveryBackendProviderIsStored = AssertNever<
   Exclude<BackendProviderId, ModelBackend>
 >;
 
-/** Whether a provider id names a stored backend other than the validation model. */
+/** Whether a provider id names a stored backend. */
 const isProviderBackend = Schema.is(Schema.Literals(MODEL_PROVIDERS));
 
 /**
- * The backend a fresh run serves `config` from off the validation model: the
- * model's own provider, whatever credential its route bills.
+ * The backend a fresh run serves `config` from: the model's own provider,
+ * whatever credential its route bills.
  */
 export function servingBackend(
   config: Pick<ModelConfig, 'provider'>,
-): Exclude<ModelBackend, 'validation'> | undefined {
+): ModelBackend | undefined {
   return isProviderBackend(config.provider) ? config.provider : undefined;
 }
-
-/**
- * A run's route: llm's decision, or the canned validation model, which
- * carries every control the model has and so names no llm route.
- */
-export type RunRoute = ModelRoute | { readonly kind: 'validation' };
-
-const llmRoute = (route: RunRoute) =>
-  route.kind === 'validation' ? undefined : route;
 
 /**
  * The run's reasoning decision: the model string's own request, else the
@@ -133,11 +124,11 @@ export function decideReasoning(
   config: ModelConfig,
   request: ReasoningRequest,
   userEffort: ReasoningEffort | undefined,
-  route: RunRoute,
+  route: ModelRoute,
 ): Result.Result<ReasoningChoice, ReasoningChoiceError> {
   return chooseReasoning(config, request, {
     userEffort,
-    route: llmRoute(route),
+    route,
   });
 }
 
@@ -174,12 +165,12 @@ export function routeReasoningOf(input: {
   readonly config: ModelConfig;
   readonly request: ReasoningRequest;
   readonly saved: ReasoningEffort | undefined;
-  readonly route: RunRoute;
+  readonly route: ModelRoute;
 }): RouteReasoning | undefined {
   const { config, request, saved, route } = input;
   const { acceptedEfforts: efforts, wireEffort } = reasoningOnRoute(
     config,
-    llmRoute(route),
+    route,
   );
   // One decision as what it sends: the wire's own effort for it.
   const sentOf = (

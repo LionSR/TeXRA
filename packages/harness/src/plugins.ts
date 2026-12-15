@@ -20,11 +20,12 @@
  *   [`approvedWriteConflict`](#approvedwriteconflict)).
  * - **Native plugins**: an installed plugin folder's `harness.mjs` is a
  *   module whose default export ([`NativeEntryModule`](#nativeentrymodule))
- *   the harness calls with this surface and its own `effect` authoring
- *   modules ([`NativePluginHost`](#nativepluginhost)) and which returns a
- *   [`Plugin`](#plugin); once the person trusts it, it is added, replaced or
- *   removed while the process runs, each run seeing the change from its next
- *   step.
+ *   receives this surface and the host's `effect` modules
+ *   ([`NativePluginHost`](#nativepluginhost)) and returns a [`Plugin`](#plugin).
+ *   The process loads enabled, trusted modules once, when a launch or step
+ *   first reads the plugin table. Cancelling that read leaves the load
+ *   running. Restart the process to apply later changes, even when you
+ *   disable a module.
  * - **Runtime callbacks inside a tool**: the call's run and requests on
  *   [`ToolContext`](#toolcontext), [`ChildRuns`](#childruns), and
  *   [`RunInbox`](#runinbox).
