@@ -36,17 +36,17 @@ export function mountProgressWebview(app: ProgressApp): () => void {
 
   const stopListening = sessions.listen(app, () => sessionKey);
 
-  const assign = (): void => app.showSession(session);
-  const unsubscribe = sessions.onChange(assign);
-  const stopFollowingSeen = sessions.followSeen(() => sessionKey);
-  assign();
+  const stopFollowing = sessions.follow(
+    () => sessionKey,
+    (changed) => app.showSession(changed),
+  );
+  app.showSession(session);
 
   const dispose = (): void => {
     window.removeEventListener('pagehide', dispose);
     window.removeEventListener('message', receive);
     stopListening();
-    stopFollowingSeen();
-    unsubscribe();
+    stopFollowing();
     sessions.dispose();
   };
   window.addEventListener('pagehide', dispose, { once: true });

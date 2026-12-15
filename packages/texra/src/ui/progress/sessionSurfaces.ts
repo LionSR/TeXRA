@@ -9,7 +9,7 @@
  * for a session, and a pane with Effect work of its own runs it on the
  * runtime this hands out.
  */
-import { computed, signal, type Signal } from '@lit-labs/signals';
+import { signal, type Signal } from '@lit-labs/signals';
 import { Effect, HashMap, Result } from 'effect';
 
 import type { BridgeError } from '@texra/shared/session/bridgeErrors';
@@ -29,17 +29,15 @@ import {
   PersistedSurfaceSchema,
   pruneSurface,
   reconcileLaunch,
-  runSurface,
+  runDraft,
+  sameTaskList,
   shownRun,
   updateRun,
   type FollowUpDraft,
   type Surface,
   type SurfaceAction,
 } from '@texra/shared/session/surface';
-import {
-  PersistedState,
-  type KeyValueStore,
-} from '@ui/progress/PersistedState';
+import { readState, type KeyValueStore } from '@ui/progress/PersistedState';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
 import { LAUNCH_FILE_LISTS } from '@ui/copy/fileSelectConfigs';
 
@@ -91,13 +89,13 @@ export interface SessionSurfaces {
     root: HTMLElement,
     sessionOf: (event: Event) => string | undefined,
   ): () => void;
-  /** Fires after any session's view, surface, or host changed. */
-  onChange(listener: () => void): () => void;
-  /** Record the visible session's run as seen after every change
-   *  and when the window regains focus, but only while the window has
-   *  focus: a run finishing behind another app is news when the user comes
-   *  back. Returns the unsubscribe. */
-  followSeen(shown: () => string | undefined): () => void;
+  /** Follow each open session and mark the visible run as seen while
+   *  the window has focus. A transcript fragment affects only its own
+   *  conversation, never the project list. Returns the unsubscribe. */
+  follow(
+    shown: () => string | undefined,
+    onChange: (session: SessionSurface, listingChanged: boolean) => void,
+  ): () => void;
   dispose(): void;
 }
 
@@ -120,33 +118,45 @@ export function createSessionSurfaces(options: {
 }): SessionSurfaces {
   const transport = installWebviewTransport(options.post);
   interface Held extends SessionSurface {
-    readonly persisted: PersistedState<typeof PersistedSurfaceSchema.Type>;
     followSelection(): void;
     unsubscribe(): void;
   }
   const held = new Map<string, Held>();
-  const listeners = new Set<() => void>();
-  const notify = () => {
-    for (const listener of [...listeners]) listener();
-  };
+  let notify: ((entry?: Held, listingChanged?: boolean) => void) | undefined;
 
   function setSurface(entry: Held, next: Surface): void {
-    if (next === entry.surface$.get()) return;
+    const previous = entry.surface$.get();
+    if (next === previous) return;
     entry.surface$.set(next);
-    entry.persisted.setState(persistSurface(next));
+    if (
+      next.runs !== previous.runs ||
+      next.drafts !== previous.drafts ||
+      next.launch !== previous.launch ||
+      shownRun(next) !== shownRun(previous) ||
+      next.requestDrafts !== previous.requestDrafts ||
+      next.drawerOpen !== previous.drawerOpen ||
+      next.workbench !== previous.workbench
+    )
+      options.storage.update(`surface:${entry.key}`, persistSurface(next));
   }
 
   function act(entry: Held, action: SurfaceAction): void {
+    // An input event or a delayed reply cannot restore a deleted draft.
+    if (
+      action.kind === 'draft' &&
+      !HashMap.has(entry.view$.get().runs, action.runId)
+    )
+      return;
     setSurface(entry, applySurfaceAction(entry.surface$.get(), action));
   }
 
   function open(key: string, active: string): void {
-    const persisted = new PersistedState(
+    const persisted = readState(
       options.storage,
       `surface:${key}`,
       PersistedSurfaceSchema,
     );
-    const surface$ = signal<Surface>(loadSurface(key, persisted.getState()));
+    const surface$ = signal(loadSurface(key, persisted));
     // Every project needs its listing for approvals. A restored selection
     // needs history only on first visit. Keep following it across switches.
     let subscribed = key === active ? shownRun(surface$.get()) : undefined;
@@ -159,7 +169,6 @@ export function createSessionSurfaces(options: {
       view$: session.view$,
       surface$,
       host$: session.host$,
-      persisted,
       followSelection() {
         const selected = shownRun(surface$.get());
         if (selected !== (subscribed ?? null))
@@ -171,23 +180,44 @@ export function createSessionSurfaces(options: {
     // The per-run maps drop what the view no longer holds, the
     // launcher's selections follow the host's catalogs, and the transcript
     // subscription follows the selection.
-    const listing = computed(() => session.view$.get(), {
-      equals: sameRunListing,
-    });
-    const reconciled = computed(() => {
-      const view = listing.get();
-      const host = session.host$.get();
-      const current = surface$.get();
-      const next =
-        view === beforeReplay ? current : pruneSurface(current, view);
-      return host ? reconcileLaunch(next, host) : next;
-    });
+    let listing = beforeReplay;
+    let host = session.host$.get();
+    let surface = surface$.get();
     entry.unsubscribe = subscribeToSignalChanges(
       [session.view$, surface$, session.host$],
       () => {
-        setSurface(entry, reconciled.get());
-        if (subscribed !== undefined) entry.followSelection();
-        notify();
+        const view = session.view$.get();
+        const snapshot = session.host$.get();
+        const current = surface$.get();
+        const changed = !sameRunListing(listing, view);
+        let next = current;
+        if (
+          view !== beforeReplay &&
+          (changed ||
+            surface.shown !== current.shown ||
+            surface.arriving !== current.arriving ||
+            surface.runs !== current.runs)
+        )
+          next = pruneSurface(next, view);
+        if (
+          snapshot &&
+          (snapshot !== host ||
+            next.launch !== surface.launch ||
+            next.shown !== surface.shown)
+        )
+          next = reconcileLaunch(next, snapshot);
+        setSurface(entry, next);
+        if (subscribed !== undefined && next !== surface)
+          entry.followSelection();
+        const refresh =
+          changed ||
+          host !== snapshot ||
+          surface.workbench !== next.workbench ||
+          !sameTaskList(surface, next);
+        listing = view;
+        host = snapshot;
+        surface = next;
+        notify?.(entry, refresh);
       },
     );
     held.set(key, entry);
@@ -200,17 +230,16 @@ export function createSessionSurfaces(options: {
     const surface = entry.surface$.get();
     return origin === null
       ? surface.launch.instruction
-      : runSurface(surface, origin).draft.text;
+      : runDraft(surface, origin).text;
   }
 
   function setDraftText(entry: Held, origin: RunId | null, text: string): void {
-    if (origin !== null) {
-      // A completed operation cannot recreate a deleted conversation.
-      if (!HashMap.has(entry.view$.get().runs, origin)) return;
-      act(entry, { kind: 'draft', runId: origin, patch: { text } });
-      return;
-    }
-    act(entry, { kind: 'launch', patch: { instruction: text } });
+    act(
+      entry,
+      origin === null
+        ? { kind: 'launch', patch: { instruction: text } }
+        : { kind: 'draft', runId: origin, patch: { text } },
+    );
   }
 
   /** The error a rejected request shows; null for success and for a
@@ -262,7 +291,7 @@ export function createSessionSurfaces(options: {
           });
           return;
         }
-        const draft = entry.surface$.get().runs.get(origin)?.draft;
+        const draft = entry.surface$.get().drafts.get(origin);
         if (!draft) return;
         act(entry, {
           kind: 'draft',
@@ -398,7 +427,7 @@ export function createSessionSurfaces(options: {
     // no restoration, and a later edit remains independent of this send.
     const submitted =
       request.kind === 'followUp.send'
-        ? entry.surface$.get().runs.get(request.runId)?.draft
+        ? entry.surface$.get().drafts.get(request.runId)
         : undefined;
     // Read before the answer: the view may retire the request, and the
     // form's hold on it, before the response arrives.
@@ -477,7 +506,7 @@ export function createSessionSurfaces(options: {
     if (request.kind !== 'followUp.send' || Result.isFailure(result)) return;
     if (
       submitted !== undefined &&
-      entry.surface$.get().runs.get(request.runId)?.draft === submitted
+      entry.surface$.get().drafts.get(request.runId) === submitted
     ) {
       act(entry, {
         kind: 'draft',
@@ -495,7 +524,7 @@ export function createSessionSurfaces(options: {
     const runId = shownRun(surface);
     if (runId !== null) {
       const run = runViewOf(view, runId);
-      const { draft } = runSurface(surface, runId);
+      const draft = runDraft(surface, runId);
       // The same decision the composer's Send takes, from the same view
       // fields: a run that ended or that another process owns takes no
       // follow-up, however the send was reached.
@@ -580,7 +609,7 @@ export function createSessionSurfaces(options: {
         if (!entry) open(key, active);
         else if (key === active) entry.followSelection();
       }
-      notify();
+      notify?.();
       return keys;
     },
     get: (key) => held.get(key),
@@ -622,13 +651,7 @@ export function createSessionSurfaces(options: {
         root.removeEventListener('composer-submit', onSubmit);
       };
     },
-    onChange(listener) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    followSeen(shown) {
+    follow(shown, onChange) {
       const markSeen = () => {
         const key = shown();
         const entry = key === undefined ? undefined : held.get(key);
@@ -636,10 +659,13 @@ export function createSessionSurfaces(options: {
           act(entry, { kind: 'seen', view: entry.view$.get() });
         }
       };
-      listeners.add(markSeen);
+      notify = (entry, listingChanged = true) => {
+        if (listingChanged) markSeen();
+        if (entry) onChange(entry, listingChanged);
+      };
       window.addEventListener('focus', markSeen);
       return () => {
-        listeners.delete(markSeen);
+        notify = undefined;
         window.removeEventListener('focus', markSeen);
       };
     },

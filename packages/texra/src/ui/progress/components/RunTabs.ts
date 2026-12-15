@@ -9,6 +9,7 @@ import { when } from 'lit/directives/when.js';
 // Local imports
 import {
   runExpanded,
+  sameTaskList,
   shownRun,
   isRunUnseen,
   type Surface,
@@ -83,7 +84,12 @@ export class RunTabs extends TexraElement {
       !previous || !sameRunListing(next, previous),
   })
   view!: SessionView;
-  @property({ attribute: false }) surface!: Surface;
+  @property({
+    attribute: false,
+    hasChanged: (next: Surface, previous?: Surface) =>
+      !previous || !sameTaskList(next, previous),
+  })
+  surface!: Surface;
   /** Only top-level rows, no tree: the Active-now strip and the desktop
    *  rail. */
   @property({ type: Boolean }) topLevelOnly = false;
