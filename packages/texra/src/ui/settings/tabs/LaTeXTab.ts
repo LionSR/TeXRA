@@ -250,7 +250,7 @@ export class LaTeXTab extends TexraSignalElement {
           installCmd
             ? html`
                 <div class="dependency-install-actions">
-                  ${this.renderInstallActions(installCmd, `Run: ${installCmd}`)}
+                  ${this.renderInstallActions(installCmd, `latex-${key}-install-btn`)}
                 </div>
               `
             : nothing
@@ -302,8 +302,9 @@ export class LaTeXTab extends TexraSignalElement {
     return nothing;
   }
 
-  /** Copy an install command, or run it in a terminal. */
-  private renderInstallActions(command: string, title: string): TemplateResult {
+  /** Copy an install command, or run it in a terminal; the run button's
+   *  hint is the command, as a plugin's install button's is. */
+  private renderInstallActions(command: string, id: string): TemplateResult {
     return html`
       <copy-button
         .text=${command}
@@ -312,8 +313,9 @@ export class LaTeXTab extends TexraSignalElement {
       ${renderLabeledActionButton({
         icon: ACTION_ICON.runInTerminal,
         text: PLUGINS_PAGE.installInTerminal,
+        id,
+        tooltip: command,
         kind: 'secondary',
-        title,
         onClick: () => this.handleRunInTerminal(command),
       })}
     `;
@@ -336,7 +338,7 @@ export class LaTeXTab extends TexraSignalElement {
         <code class="install-command-text" dir="ltr">${installCommand}</code>
         ${this.renderInstallActions(
           installCommand,
-          `Run ${pmName} installer in a terminal`,
+          `latex-${pmName.toLowerCase()}-install-btn`,
         )}
       `,
     });

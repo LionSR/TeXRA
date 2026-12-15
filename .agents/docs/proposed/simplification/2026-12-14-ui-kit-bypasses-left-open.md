@@ -76,6 +76,10 @@ The PR that adds this note:
    as a native `title` and has no `id`; the Plugins page's
    (`settings/components/plugins/PluginCard.ts`) shows the bare command
    as a `wa-tooltip`. One wording and one hint kind is a visible call.
+   Landed 2026-12-15: the Plugins page's form. The LaTeX page's button
+   (on a dependency card and on the package-manager banner) takes an
+   `id` and shows the bare command as its `wa-tooltip`; "Run: <command>"
+   and "Run <manager> installer in a terminal" are gone.
 
 6. **The disclosure chevron does not mirror in RTL.** `renderDisclosureToggle`
    (`wa/settingsSection.ts`) and `renderLabeledActionButton({ expanded })`
