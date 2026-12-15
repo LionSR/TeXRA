@@ -17,7 +17,6 @@ import { setTransientNotice } from '../state/cliState';
 import { appendLocalNotice } from '../state/transcript';
 import {
   applyCliModelAccessSelection,
-  applyCliProviderApiKey,
   showCliAccountStatus,
 } from './handlers/modelAccessCommands';
 import {
@@ -114,15 +113,7 @@ export function modelAccessContribution(): {
       <ProviderApiKeyForm
         availableRows={props.availableRows}
         status={apiKeys}
-        onSave={(provider, apiKey) =>
-          applyCliProviderApiKey(context.stores, provider, apiKey)
-        }
-        onDone={(_provider, modelNotice) => {
-          // The shared key action posts the "key has been set" notice on
-          // every host; only the coding-plan tip is this surface's to write.
-          if (modelNotice) appendLocalNotice(modelNotice);
-          props.onDone();
-        }}
+        onDone={() => props.onDone()}
         onCancel={() => props.onDone()}
       />
     );
