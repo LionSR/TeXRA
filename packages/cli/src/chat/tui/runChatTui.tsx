@@ -9,7 +9,6 @@ import {
   Cause,
   Duration,
   Effect,
-  Equal,
   Exit,
   Result,
   Scope,
@@ -349,18 +348,12 @@ export async function runChat(
   onChatClose(announceForegroundApprovals());
   // The terminal renders the bound view. Keep its painted runs in that
   // view for the chat's scope, replacing the set in place on focus changes.
-  const transcripts = chat.sync(runSession.view.subscribe([]));
-  let subscribedRuns: readonly RunId[] = [];
-  const syncTranscriptSubscriptions = (): void => {
-    const ids = paintedRunIds.get();
-    if (Equal.equals(ids, subscribedRuns)) return;
-    subscribedRuns = ids;
-    chat.fork(transcripts.set(ids.map((id) => ({ id, fromSeq: 0 }))));
-  };
+  const transcripts = chat.sync(runSession.view.subscribe(paintedRunIds.get()));
   onChatClose(
-    subscribeToSignalChanges([paintedRunIds], syncTranscriptSubscriptions),
+    subscribeToSignalChanges([paintedRunIds], () => {
+      chat.fork(transcripts.set(paintedRunIds.get()));
+    }),
   );
-  syncTranscriptSubscriptions();
 
   const getModelSwitchDisabledReason = (
     candidateModel: string,

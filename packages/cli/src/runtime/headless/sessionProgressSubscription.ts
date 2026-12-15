@@ -1,12 +1,15 @@
-import { Effect, Fiber, Stream, SubscriptionRef } from 'effect';
+import { Effect, Equal, Fiber, Stream, SubscriptionRef } from 'effect';
 
 import {
   type RunView,
   runIdentityName,
   type RunId,
   type SessionView,
-  childRuns,
+  heldRuns,
+  runViewOf,
+  sameRunListing,
 } from '@texra-ai/worldline/schemas';
+import { compareByNewestCreationTime } from '@texra-ai/worldline/transcript';
 import { writeNdjsonStdout } from '../platform/logSinks';
 import type { LocalSession } from '@texra-ai/worldline';
 
@@ -55,10 +58,8 @@ export function writeProgressRow(row: { readonly type: string }): void {
  * same-type updates never collapse.
  *
  * The one record that is not an event is `run.children`, a parent's live
- * child list. It is derived from the session view — the parent's `childIds` and
- * each child's own `RunView` — on every level the session view publishes, and
- * written only when that derivation changes, so it carries no channel of its
- * own. It is ordered against the lines by the session view's own cursor: a view that
+ * child list. Only locally held children contribute. A change to this
+ * list follows the row it describes. A view that
  * has advanced past the tail's last written row waits for the tail, so a
  * child list never precedes a row it already reports. Like the tail, it is scoped
  * to the attach boundary: the child lists the session view holds at attach seed the
@@ -88,29 +89,23 @@ export const attachCliSessionProgressProjection = Effect.fn(
   const attachedAt = SubscriptionRef.getUnsafe(drainedTo);
   /** The ordinal detach cut at; nothing above it is written. */
   let stopAt = Infinity;
-  /** The child list last derived per parent, so an unchanged one writes no line.
-   *  A session view level at or below `attachedAt` only seeds it: a resumed session's
-   *  earlier parents, finished or not, are history the tail does not replay
-   *  either, so only a child list a post-attach row changes is written. */
-  const writtenChildren = new Map<RunId, string>();
-  /** The child lists of `view`, once the tail has written every line up to
-   *  its cursor (`to`), so a child list never precedes the row it reports. */
+  // Keep only parents with live children. The last departure produces
+  // one empty list. A child created before it is held produces none.
+  const written = new Map<RunId, ReturnType<typeof childRow>[]>();
   const emitChildren = (view: SessionView, to: number): void => {
     if (view.cursor > to) return;
-    for (const [parentId, run] of view.runs) {
-      // A parent whose child list emptied still owes its closing line; one that
-      // never had a child owes nothing.
-      if (run.childIds.length === 0 && !writtenChildren.has(parentId)) continue;
-      // A live child only: the child list reports who is still going, and a
-      // child that ended carries its outcome on its own `run.end` line.
-      const children = childRuns(view, run)
-        .filter((child) => child.holder === 'here')
-        .map(childRow);
-      const wire = JSON.stringify(children);
-      if (writtenChildren.get(parentId) === wire) continue;
-      writtenChildren.set(parentId, wire);
-      if (view.cursor > attachedAt)
-        writeProgressRecord('run.children', { runId: parentId, children });
+    const groups = Map.groupBy(heldRuns(view), (child) => child.parentId);
+    for (const id of written.keys()) {
+      if (!groups.has(id)) groups.set(id, []);
+    }
+    for (const [runId, runs] of groups) {
+      if (runId === null) continue;
+      const children = runs.sort(compareByNewestCreationTime).map(childRow);
+      if (Equal.equals(written.get(runId), children)) continue;
+      if (children.length) written.set(runId, children);
+      else written.delete(runId);
+      if (view.cursor > attachedAt && runViewOf(view, runId))
+        writeProgressRecord('run.children', { runId, children });
     }
   };
   // Seed from the session view as it stands at attach, before any fiber can see a
@@ -139,7 +134,7 @@ export const attachCliSessionProgressProjection = Effect.fn(
   yield* fork(
     Stream.runForEach(
       Stream.zipLatest(
-        session.view.changes,
+        session.view.changes.pipe(Stream.changesWith(sameRunListing)),
         SubscriptionRef.changes(drainedTo),
       ),
       ([view, to]) => Effect.sync(() => emitChildren(view, to)),

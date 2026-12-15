@@ -54,7 +54,6 @@ import { emitAppSignal } from '@platform/appSignals';
 import { SessionRoots, sessionFsLayer } from '@platform/rootedFs';
 import type { RunId } from '@shared/schemas';
 import { Database, type DatabaseReadFailed } from '@shared/session/database';
-import type { SessionInputs } from '@shared/session/sessionInputs';
 import {
   Approvals,
   RunHistory,
@@ -69,11 +68,6 @@ import { ToolRegistry } from '@tools/toolTable';
 import { deletionCollector } from './deletionCleanup';
 import { sessionRequests } from './SessionRequests';
 import { makeSessionStore } from './sessionStore';
-import {
-  makeSessionViewAccess,
-  type SessionViewService,
-  type TranscriptSubscriptions,
-} from '@shared/session/sessionViewService';
 import { sweepLeftoverRuns } from './sweepLeftoverRuns';
 
 const CHANNEL = 'sessionOwners';
@@ -112,9 +106,7 @@ export const sessionOwnersLayer = (
   | Database
   | SessionEvents
   | SessionWorkspace
-  | SessionInputs
-  | SessionViewService
-  | TranscriptSubscriptions
+  | SessionViewAccess
   | ToolCatalogOwner
   | RunServices
 > =>
@@ -128,7 +120,7 @@ export const sessionOwnersLayer = (
       const events = yield* SessionEvents;
       const store = yield* makeSessionStore();
       const deletions = yield* deletionCollector();
-      const view = yield* makeSessionViewAccess();
+      const view = yield* SessionViewAccess;
       // The publisher closes after the runs' fibers published their last
       // rows.
       yield* Effect.addFinalizer(() => events.close);
@@ -144,7 +136,6 @@ export const sessionOwnersLayer = (
       const log = store.log;
       const history = yield* HistoryQueryStore.make.pipe(
         Effect.provideService(SessionLog, log),
-        Effect.provideService(SessionViewAccess, view),
       );
       const project = Context.make(SessionLog, log).pipe(
         Context.add(SessionViewAccess, view),

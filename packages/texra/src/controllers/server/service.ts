@@ -25,6 +25,7 @@ import type { RpcGroup } from 'effect/rpc';
 
 import { type LocalSession, type Run, Sessions } from '@texra-ai/worldline';
 import {
+  sameRunListing,
   runViewOf,
   RUN_RECORDS,
   type RunId,
@@ -287,7 +288,7 @@ export const serviceHandlers = (
             Effect.map(open(workspace), ({ session: held }) =>
               Stream.zipLatestWith(
                 SubscriptionRef.changes(control.owners),
-                held.view.changes,
+                held.view.changes.pipe(Stream.changesWith(sameRunListing)),
                 (owners, view) =>
                   elsewhere(held, client.id, owners).flatMap((root) => [
                     ...descendantRuns(view, root).keys(),
@@ -315,8 +316,6 @@ export const serviceHandlers = (
               ({ ...end, at: held.view.head() }),
             ),
           ),
-        'session.view': ({ workspace, runIds }) =>
-          session(workspace, (held) => held.view.read(runIds)),
         'session.listRuns': ({ workspace }) =>
           session(workspace, (held) => held.listRuns),
         'session.deleteRuns': ({ workspace, target }) =>

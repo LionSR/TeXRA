@@ -8,7 +8,7 @@ import { Effect } from 'effect';
 
 import {
   type LaunchRefused,
-  type Run,
+  type RunHandle,
   type RunFailure,
   type Session,
 } from '@texra-ai/worldline';
@@ -62,7 +62,7 @@ export const readRelaunchSetup = Effect.fn('readRelaunchSetup')(function* (
 export const resumeRun = (
   session: Session,
   runId: RunId,
-): Effect.Effect<Run, RequestRejection | LaunchRefused | RunFailure> =>
+): Effect.Effect<RunHandle, RequestRejection | LaunchRefused | RunFailure> =>
   session.resume(runId, { interactive: true }).pipe(
     Effect.catchTags({
       ResumeRefused: (rejection) =>

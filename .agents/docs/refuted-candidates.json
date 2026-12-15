@@ -117,24 +117,6 @@
       ]
     },
     {
-      "id": "SESSION-one-view-service",
-      "candidate": "merge SessionViewService (the view updater's ref and changes) into SessionViewAccess, so a session has one view service",
-      "why": "Two layers, not two copies. SessionViewService is the view updater: the session's own view and the cross-process RemoteSessionView (which has no store) are both built on it (packages/harness/src/shared/session/sessionViewService.ts). SessionViewAccess is the session's view as runs and readers take it: the view, a read rebuilt from the log, the transport inputs and the transcript subscriptions, the subscriptions gated by the store's doors-shut flag (`closed`). The store reads the updater because it is built before the access: a transaction returns once the updater's changes show its commit applied. One service would need the doors-shut flag owned below the store as a new tag (one tag deleted, one added, no element removed) and would hand RemoteSessionView a store dependency it does not use. Measured on main e0ba9992b0 after #14546; since then ownerLiveness is gone and the access no longer carries marks or local runtime state, which leaves the store as the one reader built before it.",
-      "ruling": "https://github.com/LionSR/TeXRA/pull/14559",
-      "symbols": [
-        {
-          "file": "packages/harness/src/shared/session/sessionViewService.ts",
-          "symbol": "SessionViewService",
-          "signature": "export class SessionViewService extends Context.Service< SessionViewService, { readonly ref: SubscriptionRef.SubscriptionRef<SessionView>; readonly changes: Stream.Stream<SessionView>; } >()('@texra-ai/harness/session/SessionView') { static readonly layer = Layer.effect( SessionViewService, Effect.gen(function* () {…}), ); }"
-        },
-        {
-          "file": "packages/harness/src/shared/session/sessionViewService.ts",
-          "symbol": "makeSessionViewAccess",
-          "signature": "export const makeSessionViewAccess = Effect.fn( 'SessionView.makeSessionViewAccess', )(function* ( storage: string, closed: () => boolean, ): Effect.fn.Return< SessionViewAccessShape, DatabaseReadFailed, Scope.Scope | SessionViewService | SessionInputs | TranscriptSubscriptions > {…});"
-        }
-      ]
-    },
-    {
       "id": "RT-child-environment-one-owner",
       "candidate": "one owner for the environment a child process starts from, with the machine git helper on the project's .env",
       "why": "The three builders are three policies, not one spelled three times. Every name in API_KEY_ENV_NAMES already matches the MCP server's credential regex, so no credential the harness reads reaches an MCP server; shell commands keep their credential-shaped names by the owner's decision; and the machine git helper reads process.env on purpose, since it runs at plugin install and Overleaf clone outside any approval, where a project's .env GIT_SSH_COMMAND would run an arbitrary command.",

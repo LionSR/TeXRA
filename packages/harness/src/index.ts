@@ -33,7 +33,7 @@
  * - [`@texra-ai/worldline/schemas`](./schemas): browser-safe Effect Schemas, view
  *   types (`SessionView`, `RunView`, `TranscriptView`), and pure view queries.
  * - [`@texra-ai/worldline/transcript`](./transcript): browser-safe transcript row
- *   projections and `RemoteSessionView` for UI renderers.
+ *   projections and `openSessionView` for UI renderers.
  * - [`@texra-ai/worldline/builtins`](./builtins): the built-in plugins
  *   (`harnessBuiltins`, or one by one).
  * - [`@texra-ai/worldline/plugins`](./plugins): what a tool or plugin is
@@ -63,6 +63,7 @@ export type {
   LocalSession,
   ResumeInput,
   Run,
+  RunHandle,
   Session,
   SessionHost,
   StartInput,

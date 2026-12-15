@@ -17,7 +17,6 @@ import {
 import {
   Cause,
   Effect,
-  Exit,
   Fiber,
   Option,
   Predicate,
@@ -34,7 +33,7 @@ import {
   LaunchRefused,
   RunFailure,
   ToolsRefused,
-  type Run,
+  type RunHandle,
   type RunEnd,
   type RunRecords,
   type Session,
@@ -48,11 +47,7 @@ import {
   logFailure,
   withLogChannel,
 } from '@texra-ai/worldline/plugins';
-import { activationView, replayTrace } from '@texra-ai/worldline/host';
-import {
-  clientView,
-  remoteSessionView,
-} from '@texra/shared/session/webviewSessionLayer';
+import { clientView } from '@texra/shared/session/clientView';
 import {
   writeFileIfUnchanged,
   type WriteProjectFile,
@@ -71,6 +66,7 @@ import {
 import { readsOf } from '@texra/controllers/session/SessionFramer';
 import { type TaskSummary, type TaskFailed } from './protocol';
 import {
+  openSessionView,
   sessionViews,
   type CommitOrdinal,
   type SessionViewInput,
@@ -337,22 +333,21 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
             if (last?._tag === 'drained') cursor = last.cursor;
             if (!positions.size) return;
             for (const input of batch) {
-              if (input._tag === 'subscriptions')
-                for (const { id, fromSeq } of input.set)
-                  positions.set(id, fromSeq);
               if (input._tag !== 'event' || input.read === 'listing') continue;
               const { aggregateId, seq } = input.event;
               const held = positions.get(aggregateId);
-              if (held !== undefined && seq > held)
-                positions.set(aggregateId, seq);
+              // The read includes fromSeq. The next one starts after
+              // every row this subscriber has already received.
+              if (held !== undefined && seq >= held)
+                positions.set(aggregateId, seq + 1);
             }
           }),
         ),
       );
     });
-  const view = yield* remoteSessionView(inputs);
+  const view = yield* openSessionView(inputs);
   const observed = yield* SubscriptionRef.make<readonly RunId[]>([]);
-  yield* link.connections.pipe(
+  const observing = yield* link.connections.pipe(
     Stream.switchMap(({ client, lost }) =>
       client['task.observed']({ workspace }).pipe(
         Stream.interruptWhen(lost),
@@ -365,6 +360,9 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
     ),
     Stream.runForEach((ids) => SubscriptionRef.set(observed, ids)),
     Effect.forkScoped,
+  );
+  const control = SubscriptionRef.changes(observed).pipe(
+    Stream.interruptWhen(Fiber.await(observing)),
   );
   const scope = yield* Effect.scope;
   /** The service's answer to how the activation of a task it runs ended
@@ -394,91 +392,35 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
             ),
       ),
     );
-  /** The run's stored end from the service's answer, whatever its outcome,
-   *  held until this window's view shows it too: the answer and the view's
-   *  `task.watch` stream arrive apart, so an end that went by the answer
-   *  alone could find the window still showing the run live, or a resumed
-   *  run with the outcome its previous activation left. Held until this
-   *  window's view is at or past `at`, the log's commit when the service
-   *  answered, where it holds the run's end, or its removal. The view-aware
-   *  stream ends the wait with the view, never blocks on it. */
+  /** The reply may precede the watch. Wait until the view has seen this
+   *  activation's end, even if a later activation has already started. */
   const endOf = ({
     at,
     ...end
   }: Effect.Success<ReturnType<typeof answered>>): Effect.Effect<RunEnd> =>
-    Effect.as(
-      Stream.runDrain(
-        view.changes.pipe(Stream.takeUntil((level) => level.cursor >= at)),
-      ),
-      end,
-    );
+    view.current().cursor >= at
+      ? Effect.succeed(end)
+      : view.changes.pipe(
+          Stream.takeUntil(({ cursor }) => cursor >= at),
+          Stream.runDrain,
+          Effect.as(end),
+        );
   const request: Session['request'] = (runtimeRequest) =>
     callService(
       link,
       (reason) => new Rejected({ reason }),
       (client) => requestOnService(client, workspace, runtimeRequest),
     );
-  /** The run the service started, as this window holds it: the `Run` of
-   *  the activation the service named, over this window's view and the
-   *  service's rows. Its end is the service's answer (asked once, at once),
-   *  held until this window's view shows it too; its view this window's,
-   *  sliced to the activation as a run here slices it; and its trace read
-   *  back from the service's rows of the activation through the watch. */
+  /** The service names one activation. A later resume has its own result. */
   const runOf = Effect.fn('runOf')(function* ({
     runId,
     activation,
-  }: {
-    readonly runId: RunId;
-    readonly activation: CommitOrdinal;
-  }): Effect.fn.Return<Run> {
+  }: Pick<RunHandle, 'runId' | 'activation'>): Effect.fn.Return<RunHandle> {
     const answer = Fiber.join(
       yield* Effect.forkIn(answered(runId, activation), scope),
     );
     const result = yield* Effect.cached(Effect.flatMap(answer, endOf));
-    // The service's commit when it answered, past every row the run
-    // wrote, failed or not. With no answer (no service will give one,
-    // and no row is coming through the watch), none: the replay ends at
-    // once with the result's failure.
-    let answeredAt: CommitOrdinal = -1;
-    return {
-      runId,
-      activation,
-      result,
-      // The view ends as a run's here does, on the level that shows the
-      // activation's outcome or the run gone; and once the result has
-      // failed (the service died under the task, the link refused), when no
-      // such level is coming through the watch.
-      view: activationView(view, runId, activation).pipe(
-        Stream.haltWhen(
-          Effect.flatMap(Effect.exit(result), (exit) =>
-            Exit.isFailure(exit) ? Effect.void : Effect.never,
-          ),
-        ),
-      ),
-      // The service's rows, through the watch; the service's log is the
-      // store, final once it answered.
-      events: replayTrace(
-        {
-          inputs: Stream.suspend(() =>
-            inputs({
-              aggregates: [{ id: runId, fromSeq: 0 }],
-              cursor: view.current().cursor,
-            }),
-          ),
-          log: {
-            drained: Effect.exit(answer).pipe(
-              Effect.map((exit) => {
-                if (Exit.isSuccess(exit)) answeredAt = exit.value.at;
-              }),
-            ),
-            now: () => answeredAt,
-          },
-        },
-        runId,
-        activation,
-        result,
-      ),
-    };
+    return { runId, activation, result };
   });
   /** A start or resume naming a window's own tools is refused: the service
    *  runs its own, so a run continued with them would wait on a tool no
@@ -500,19 +442,13 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
   ) => callService(link, failedCall, call);
   return {
     roots,
-    observed: SubscriptionRef.changes(observed),
+    observed: control,
     view: {
       ...view,
       current: () =>
         clientView(view.current(), SubscriptionRef.getUnsafe(observed)),
-      changes: Stream.zipLatestWith(
-        view.changes,
-        SubscriptionRef.changes(observed),
-        clientView,
-      ),
+      changes: Stream.zipLatestWith(view.changes, control, clientView),
       watch: inputs,
-      read: (runIds) =>
-        read((client) => client['session.view']({ workspace, runIds })),
     },
     // cast: each entry is its member's procedure, whose answer `RUN_RECORDS`
     // types as that member's.
@@ -599,8 +535,12 @@ export function watchTask(
       aggregates: [{ id: runId, fromSeq: 0 }],
     },
   }).pipe(
-    Stream.tap((input) => Effect.sync(() => onInput(input))),
     readsOf,
+    Stream.tap((batch) =>
+      Effect.sync(() => {
+        for (const input of batch) onInput(input);
+      }),
+    ),
     Stream.mapError((error) => stopped(error.message)),
     Stream.concat(Stream.fail(stopped('the service closed the watch.'))),
     sessionViews,

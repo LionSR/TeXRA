@@ -10,7 +10,7 @@
 import { computed, signal, type Signal } from '@lit-labs/signals';
 import { Cause, Stream } from 'effect';
 import type { RunId } from '@texra-ai/worldline/schemas';
-import { sameRunListing } from '@texra/shared/session/surface';
+import { sameRunListing } from '@texra-ai/worldline/schemas';
 import { toSignal, type StreamSignal } from '@texra/shared/signals';
 import type {
   RunView,

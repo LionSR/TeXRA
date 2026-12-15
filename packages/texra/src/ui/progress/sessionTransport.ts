@@ -27,6 +27,7 @@ import {
   type RuntimeCommand,
 } from '@texra-ai/worldline/schemas';
 import {
+  openSessionView,
   viewDiagnosticsLayer,
   withForkFailureReporting,
   type TranscriptInterest,
@@ -43,7 +44,6 @@ import {
 } from '@texra/shared/session/sessionFrames';
 import type { SurfaceAction } from '@texra/shared/session/surface';
 import { toSignal, type StreamSignal } from '@texra/shared/signals';
-import { remoteSessionView } from '@texra/shared/session/webviewSessionLayer';
 import { callOverMessages } from '@texra/shared/rpcOverMessages';
 import type { SessionView } from '@texra-ai/worldline/schemas';
 import { Invalid, type BridgeError } from '@texra/shared/session/bridgeErrors';
@@ -239,11 +239,11 @@ export function installWebviewTransport(
             Scope.provide(scope),
           );
           // The view lives under this scope, and holds the shell's set.
-          const view = yield* remoteSessionView(framesOf(key, client)).pipe(
+          const view = yield* openSessionView(framesOf(key, client)).pipe(
             Scope.provide(scope),
           );
           const shell = yield* view
-            .subscribe(transcriptAggregates(selected))
+            .subscribe(selected === null ? [] : [selected])
             .pipe(Effect.provideService(Scope.Scope, scope));
           yield* Effect.forkIn(
             client['session.actions']().pipe(
@@ -276,7 +276,7 @@ export function installWebviewTransport(
     subscribe(key, selected) {
       const open = sessions.get(key);
       if (!open) throw new Error(`Session ${key} is not open`);
-      runtime.runFork(open.shell.set(transcriptAggregates(selected)));
+      runtime.runFork(open.shell.set(selected === null ? [] : [selected]));
     },
     runtimeRequest: ({ session, request }) =>
       call(session, (client) => client['session.request']({ request })),
@@ -309,10 +309,4 @@ export function installWebviewTransport(
       void runtime.dispose();
     },
   };
-}
-
-function transcriptAggregates(
-  id: RunId | null,
-): SessionSubscription['aggregates'] {
-  return id === null ? [] : [{ id, fromSeq: 0 }];
 }

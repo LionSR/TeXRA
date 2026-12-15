@@ -1,147 +1,54 @@
 // Third-party imports
 import { it } from '@effect/vitest';
-import {
-  HashMap,
-  Cause,
-  Context,
-  Deferred,
-  Effect,
-  Exit,
-  Schema,
-  Stream,
-  SubscriptionRef,
-} from 'effect';
+import { Cause, Context, Deferred, Effect, Exit, Stream } from 'effect';
 import { describe, expect } from 'vitest';
 
 // Local imports - package API under test
-import { RunIdSchema } from '@texra-ai/worldline/schemas';
-import { SessionRequests } from '@agent/runtime/requests';
 import { RunRegistry } from '@agent/runtime/runRegistry';
-import {
-  emptySessionView,
-  type SessionView as RuntimeSessionView,
-} from '@shared/session/sessionView';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
+import { observeSession } from '@shared/session/sessionViews';
 import { runView } from '../../src/effect/runHandle';
-import type { TranscriptSubscription } from '@texra-ai/worldline/transcript';
 
-/** A session view run entry as the package's fold keys it. */
-interface FakeRunView {
-  readonly id: string;
-  readonly ancestors: readonly { readonly id: string }[];
-  readonly childIds: readonly string[];
-  readonly outcome: 'completed' | null;
-}
-type FakeSessionView = Omit<RuntimeSessionView, 'runs'> & {
-  readonly runs: HashMap.HashMap<string, FakeRunView>;
-};
-
-const RUN_ID = Schema.decodeUnknownSync(RunIdSchema)('ae0001');
-
-/**
- * The runtime session the package opens, as the process's session map
- * serves it: its run opens at commit 0, but its final view never folds, its
- * view's level stream ends as the fold does (`foldDeath`), and its log
- * settles only past the fold, so it dies with it.
- */
-class FakeSession {
-  readonly viewRef = Effect.runSync(
-    SubscriptionRef.make<FakeSessionView>({
-      ...emptySessionView(),
-      runs: HashMap.empty(),
-    }),
-  );
-  readonly runs = { get: () => undefined };
-  readonly interactions = {
-    approvalPromptsUnavailable: false,
-    emit: () => Effect.void,
-    use: () => Effect.succeed(() => undefined),
-  };
-  readonly requests = { request: () => Effect.succeed({ kind: 'done' }) };
-  readonly log = {
-    movedAside: null,
-    tail: () => Stream.empty,
-    drained: Effect.suspend(() => Deferred.await(this.foldDeath)).pipe(
-      Effect.orDie,
-    ),
-  };
-  readonly view = {
-    current: () => SubscriptionRef.getUnsafe(this.viewRef),
-    changes: Stream.merge(
-      SubscriptionRef.changes(this.viewRef),
-      Stream.fromEffect(Effect.suspend(() => Deferred.await(this.foldDeath))),
-    ),
-    // A subscription's replay lands as a level holding its transcripts.
-    subscribe: (set: readonly TranscriptSubscription[]) => {
-      const land = (next: readonly TranscriptSubscription[]) =>
-        SubscriptionRef.update(this.viewRef, (current) => ({
-          ...current,
-          transcriptSeq: new Map(next.map(({ id }) => [id, 0])),
-        }));
-      return Effect.as(land(set), { set: land });
-    },
-    inputs: () => Stream.empty,
-  };
-
-  readonly roots: { readonly storage: string };
-  readonly foldDeath: Deferred.Deferred<never, Error>;
-
-  constructor(
-    roots: { readonly storage: string },
-    foldDeath: Deferred.Deferred<never, Error>,
-  ) {
-    this.roots = roots;
-    this.foldDeath = foldDeath;
-  }
-
-  /** The run's opening as a root launch commits it: the commit it answers. */
-  open(): Effect.Effect<number> {
-    return SubscriptionRef.update(this.viewRef, (current) => ({
-      ...current,
-      runs: HashMap.set(current.runs, RUN_ID, {
-        id: RUN_ID,
-        ancestors: [],
-        childIds: [],
-        outcome: null,
-      }),
-    })).pipe(Effect.as(0));
-  }
-}
-
-/** The package's handle on `fake`'s run, from the activation its opening
- *  commits, as `session.start` gives it. */
-const startedRun = (fake: FakeSession) =>
-  Effect.map(fake.open(), (activation) =>
-    runView(contextOf(fake), RUN_ID, activation),
-  );
-
-/** `fake` as the session's owners a run's view reads. */
-const contextOf = (fake: FakeSession) =>
-  // cast: the fake carries only what a run's view reads of each owner.
-  Context.make(SessionLog, fake.log as never).pipe(
-    // cast: the fake view serves only the current view, changes and inputs a run reads.
-    Context.add(SessionViewAccess, fake.view as never),
-    // cast: the fake registry serves only the `get` a run's view reads.
-    Context.add(RunRegistry, fake.runs as never),
-    // cast: the fake answers only the `request` a run's view sends.
-    Context.add(SessionRequests, fake.requests as never),
-  ) as never;
+// Local imports - session fixtures
+import { Log, ROOT, tail } from '@test/shared/session/fanOutScenario';
+import { runStart } from '@test/support/sessionRows';
 
 describe('agent package sessions', () => {
   it.live(
-    'fails the run instead of hanging when the session fold dies before the final view',
+    'fails both readers when the session view stops before the final commit',
     () =>
-      // The run completes, but its final view never folds: the fold dies
-      // first, and both the run's view and its result fail with that death
-      // rather than wait on a level that never comes.
       Effect.gen(function* () {
-        const foldDeath = yield* Deferred.make<never, Error>();
-        const run = yield* startedRun(
-          new FakeSession({ storage: '/storage' }, foldDeath),
+        const failed = yield* Deferred.make<never, Error>();
+        const log = new Log();
+        const start = log.emit(ROOT, 1, { ...runStart(ROOT), parent: null });
+        const activation = log.emit(ROOT, 2, { type: 'run.activate' });
+        const { reader, applied } = yield* observeSession(
+          ({ aggregates }) =>
+            Stream.concat(
+              Stream.make([
+                { _tag: 'subscriptions', set: aggregates },
+                tail(start),
+                tail(activation),
+                { _tag: 'drained', cursor: activation.commit },
+              ] as const),
+              Stream.fromEffect(Effect.orDie(Deferred.await(failed))),
+            ),
+          () => false,
         );
+        // Fail after activation while the result waits for the next commit.
+        // cast: a failed drain prevents any subsequent log reads.
+        const session = Context.make(SessionLog, {
+          drained: Effect.asVoid(applied(activation.commit + 1)),
+        } as never).pipe(
+          // cast: the run reads only the live view before the failure.
+          Context.add(SessionViewAccess, reader as never),
+          // cast: the activation has left the registry.
+          Context.add(RunRegistry, { get: () => undefined } as never),
+        );
+        const run = runView(session, ROOT, activation.commit);
         const pull = yield* Stream.toPull(run.view);
         yield* pull;
-        yield* Deferred.fail(foldDeath, new Error('fold died'));
+        yield* Deferred.fail(failed, new Error('view failed'));
 
         const exits: Exit.Exit<unknown, unknown>[] = [
           yield* Effect.exit(pull),
@@ -150,7 +57,7 @@ describe('agent package sessions', () => {
         for (const exit of exits) {
           expect(
             Exit.isFailure(exit) && Cause.squash(exit.cause),
-          ).toMatchObject({ message: 'fold died' });
+          ).toMatchObject({ message: 'view failed' });
         }
       }),
   );

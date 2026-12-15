@@ -3,7 +3,7 @@
  * commits, what it holds that no row says (the text its runs stream between
  * those commits, and what this process knows of its runs), and the
  * exhaustive event readers, including the NDJSON projection. Renderers read
- * SessionInputs, which reads that state and the rows in one step.
+ * the session view, which reads that state and the rows in one step.
  */
 import {
   Context,

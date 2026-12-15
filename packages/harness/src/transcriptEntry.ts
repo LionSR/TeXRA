@@ -4,13 +4,13 @@
  * renderer, and static trace viewer).
  *
  * > **Guide:** Read [Views, Transcripts & Renderers](/api/views-and-transcripts)
- * > for how `SessionView`, `RemoteSessionView`, and `TranscriptRow` fit
+ * > for how `SessionView`, `openSessionView`, and `TranscriptRow` fit
  * > together, with end-to-end rendering examples.
  *
  * ### Key exports by role
  *
- * - **Cross-process view synchronization**: [`RemoteSessionView`](#remotesessionview)
- *   and [`SessionInputs`](#sessioninputs) keep a renderer's `SessionView` in
+ * - **Cross-process view synchronization**: [`openSessionView`](#opensessionview)
+ *   keeps a renderer's `SessionView` in
  *   sync across an IPC or message transport using ordered event batches
  *   ([`CommitOrdinalSchema`](#commitordinalschema)), the other inputs a
  *   transport serves ([`SessionViewInputSchema`](#sessionviewinputschema)), and
@@ -43,14 +43,13 @@
 // A session's view across a process boundary: built from the inputs the
 // caller's transport serves.
 export {
-  RemoteSessionView,
+  openSessionView,
   sessionViews,
-} from '@shared/session/sessionViewService';
-export type {
-  SubscribeTranscripts,
-  TranscriptInterest,
-} from '@shared/session/sessionViewAccess';
-export { SessionInputs } from '@shared/session/sessionInputs';
+  type LiveSessionView,
+  type WatchSession,
+  type SubscribeTranscripts,
+  type TranscriptInterest,
+} from '@shared/session/sessionViews';
 export {
   CommitOrdinalSchema,
   SessionSubscriptionSchema,

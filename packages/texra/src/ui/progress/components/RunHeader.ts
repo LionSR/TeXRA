@@ -10,8 +10,12 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
 
-import { sameRunListing } from '@texra/shared/session/surface';
-import { runViewOf, runBypasses, topRuns } from '@texra-ai/worldline/schemas';
+import {
+  sameRunListing,
+  runViewOf,
+  runBypasses,
+  topRuns,
+} from '@texra-ai/worldline/schemas';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { CopyButtonController } from '@ui/litControllers/CopyButtonController';

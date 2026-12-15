@@ -7,13 +7,13 @@ synchronization for UI renderers (CLI TUI, VS Code webviews, desktop
 renderer, and static trace viewer).
 
 > **Guide:** Read [Views, Transcripts & Renderers](/api/views-and-transcripts)
-> for how `SessionView`, `RemoteSessionView`, and `TranscriptRow` fit
+> for how `SessionView`, `openSessionView`, and `TranscriptRow` fit
 > together, with end-to-end rendering examples.
 
 ### Key exports by role
 
-- **Cross-process view synchronization**: [`RemoteSessionView`](#remotesessionview)
-  and [`SessionInputs`](#sessioninputs) keep a renderer's `SessionView` in
+- **Cross-process view synchronization**: [`openSessionView`](#opensessionview)
+  keeps a renderer's `SessionView` in
   sync across an IPC or message transport using ordered event batches
   ([`CommitOrdinalSchema`](#commitordinalschema)), the other inputs a
   transport serves ([`SessionViewInputSchema`](#sessionviewinputschema)), and
@@ -255,6 +255,21 @@ function isScriptCall(row: ReadonlyDeep<TranscriptRow>): row is Extract<
 }
 ```
 
+## LiveSessionView
+
+One session's live view. Readers share the union of their transcript sets.
+
+```ts
+interface LiveSessionView {
+  /** The latest snapshot published here. */
+  readonly current: () => SessionView;
+  /** The first complete snapshot, then every change until the session closes. */
+  readonly changes: Stream.Stream<SessionView>;
+  /** Subscribe for the caller's scope. The handle replaces just this caller's set. */
+  readonly subscribe: SubscribeTranscripts;
+}
+```
+
 ## LogRow
 
 A plain log line: a `default` row, or a row with no message type.
@@ -297,6 +312,16 @@ registry name it wraps.
 function normalizeToolName(toolName: string): string
 ```
 
+## openSessionView
+
+Open a live view over a transport for the caller's scope. Changing the
+selected transcripts restarts the watch from the last complete batch.
+Each call owns an independent view, even on the same connection.
+
+```ts
+const openSessionView: (watch: WatchSession) => Effect<LiveSessionView, never, Scope>
+```
+
 ## paintsNothing
 
 Whether a text paints nothing: it holds only whitespace and zero-width
@@ -325,31 +350,6 @@ interface ProgressStatusRow extends TranscriptRowBase {
   readonly kind: 'progressStatus';
   readonly summary: TranscriptText;
 }
-```
-
-## RemoteSessionView
-
-A session's view built where its store is not: a webview, a renderer, a
-client of another process. The caller serves `SessionInputs` from its
-transport, in the order the store's reader produced them; the layer runs
-the same updater over them a session runs over its store, and `subscribe`
-names the aggregates each of the caller's ports wants transcripts for (an
-empty set removes the port).
-
-```ts
-class RemoteSessionView extends Context.Service<
-  RemoteSessionView,
-  {
-    /** The current view. */
-    readonly current: () => SessionView;
-    /** The current view, then every later one; as
-     *  `SessionViewService.changes`, it ends, or dies, with the updates. */
-    readonly changes: Stream.Stream<SessionView>;
-    /** Subscribe `set`'s transcripts for the caller's scope; the handle
-     *  replaces the set. */
-    readonly subscribe: SubscribeTranscripts;
-  }
->()('@texra-ai/worldline/session/RemoteSessionView')
 ```
 
 ## rowHeadline
@@ -473,24 +473,6 @@ interface ScriptStageView {
 }
 ```
 
-## SessionInputs
-
-The session view's inputs, in reader order, for the runs a reader
-subscribes to.
-
-```ts
-class SessionInputs extends Context.Service<
-  SessionInputs,
-  {
-    /** A complete initial read, then ordered event, text and local batches.
-     *  A view resuming from a recent commit keeps its listing. */
-    readonly read: (
-      subscription: SessionSubscription,
-    ) => Stream.Stream<readonly SessionViewInput[]>;
-  }
->()('@texra-ai/worldline/session/SessionInputs')
-```
-
 ## SessionSubscription
 
 The request a session, a service or a renderer makes for view inputs.
@@ -565,12 +547,12 @@ interface StreamingTextRow extends TranscriptRowBase {
 
 ## SubscribeTranscripts
 
-Subscribe `set`'s transcripts for the caller's scope; the handle replaces
-the set in place. The view's set is the union over every subscriber.
+Select runs for the caller's scope. All readers of the same run share
+one complete transcript and one position in its history.
 
 ```ts
 type SubscribeTranscripts = (
-  set: readonly TranscriptSubscription[],
+  ids: readonly RunId[],
 ) => Effect.Effect<TranscriptInterest, never, Scope.Scope>;
 ```
 
@@ -865,9 +847,7 @@ One subscriber's transcript set, held for the scope that subscribed it.
 ```ts
 interface TranscriptInterest {
   /** Replace the set. */
-  readonly set: (
-    next: readonly TranscriptSubscription[],
-  ) => Effect.Effect<void>;
+  readonly set: (next: readonly RunId[]) => Effect.Effect<void>;
 }
 ```
 
@@ -1010,6 +990,16 @@ errors they are.
 
 ```ts
 const viewDiagnosticsLayer: Layer.Layer<never>
+```
+
+## WatchSession
+
+An initial replay followed by complete batches in commit order.
+
+```ts
+type WatchSession = (
+  subscription: SessionSubscription,
+) => Stream.Stream<readonly SessionViewInput[]>;
 ```
 
 ## WebSearchRow

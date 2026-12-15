@@ -2,10 +2,8 @@
 
 Generated from `packages/harness/src/host.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 84
+Exports: 81
 
-- `activationView` — `function activationView: (source: ActivationViewSource, runId: RunId, activation: number) => Stream<SessionView, never, never>`
-- `ActivationViewSource` — `interface ActivationViewSource { readonly current: () => SessionView; readonly changes: Stream.Stream<SessionView>; readonly subscribe: SubscribeTranscripts; }`
 - `appSignalStream` — `function appSignalStream: <K extends AppSignal>(signal: K) => Stream<AppSignalPayloads[K], never, AppSignals>`
 - `AvailabilityResults` — `type AvailabilityResults = ReadonlyMap<string | undefined, readonly ExternalToolCheckResult[]>; ≡ AvailabilityResults`
 - `CallFailure` — `type CallFailure = ModelError | RouteUnavailable; ≡ CallFailure`
@@ -59,7 +57,6 @@ Exports: 84
 - `readStorageInventory` — `const readStorageInventory: (storageRoot: string) => Effect<StorageInventory, DatabaseReadFailed | PlatformError, AppNamespace | FileSystem | GlobalValues>`
 - `redactDiagnostics` — `function redactDiagnostics: (text: string, paths: { readonly home: string | undefined; readonly workspace: string | undefined; }) => string`
 - `redactSecrets` — `function redactSecrets: (text: string) => string`
-- `replayTrace` — `function replayTrace: <E>(session: { readonly inputs: Stream<readonly (SessionViewInput)[], never, never>; readonly log: { readonly drained: Effect<void, never, never>; readonly now: () => number; }; }, runId: RunId, activation: number, result: Effect<unknown, E, never>) => Stream<AgentEvent, E, never>`
 - `RouteReasoning` — `interface RouteReasoning { readonly efforts: readonly ReasoningEffort[]; readonly sent: SentReasoning; readonly fallback: SentReasoning; }`
 - `RunModelCandidate` — `interface RunModelCandidate { readonly model?: string | null; readonly reason: RunModelDecisionReason; }`
 - `RunModelDecision` — `type RunModelDecision = Data.TaggedEnum<{ Chosen: { readonly model: string; readonly reason: RunModelDecisionReason; }; Fallback: { readonly model: string; readonly reason: RunModelDecisionReason; readonly from: string; readonly notice: string; }; Unavailable: { readonly model: string; readonly reason: RunModelDecisionReason; }; }>; ≡ { readonly _tag: "Chosen"; readonly model: string; readonly reason: RunModelDecisionReason; } | { readonly _tag: "Fallback"; readonly from: string; readonly model: string; readonly notice: string; readonly reason: RunModelDecisionReason; } | { readonly _tag: "Unavailable"; readonly model: string; readonly reason: RunModelDecisionReason; }`

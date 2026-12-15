@@ -3,7 +3,7 @@
 
 import type {
   LaunchError,
-  Run,
+  RunHandle,
   RunFailure,
   Session,
   StartInput,
@@ -57,7 +57,7 @@ interface HostRunActionPorts {
   readonly session: Session;
   /** The window's follow-up for a run it started, once started: show the
    *  run once its surfaces hold it. */
-  launched(run: Run): Effect.Effect<void>;
+  launched(run: RunHandle): Effect.Effect<void>;
 }
 
 /** What a host's request handlers do once {@link createHostRunActions} has
@@ -74,7 +74,7 @@ export interface HostRunActions {
   runValidated(
     config: AgentConfig,
     options?: RunValidatedOptions,
-  ): Effect.Effect<Run, LaunchError | RunFailure, ProcessServices>;
+  ): Effect.Effect<RunHandle, LaunchError | RunFailure, ProcessServices>;
   resume(runId: RunId): Effect.Effect<void, RequestRejection, ProcessServices>;
   /** The saved setup Run again… opens the launch form on. */
   runAgain(runId: RunId): Effect.Effect<AgentConfig, RequestRejection>;
@@ -114,8 +114,8 @@ export function createHostRunActions(
    * action, which no caller presents again.
    */
   const launch = <E>(
-    start: Effect.Effect<Run, E, ProcessServices>,
-  ): Effect.Effect<Run, E, ProcessServices> =>
+    start: Effect.Effect<RunHandle, E, ProcessServices>,
+  ): Effect.Effect<RunHandle, E, ProcessServices> =>
     start.pipe(
       Effect.tapError((error) =>
         isRequestRejection(error)

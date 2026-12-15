@@ -22,7 +22,7 @@ import {
   LaunchRefused,
   RunFailure,
   ToolsRefused,
-  type Run,
+  type RunHandle,
   type Session,
 } from '@texra-ai/worldline';
 import {
@@ -90,7 +90,7 @@ function launchOn(
   launchConfig: AgentConfig,
   runId: RunId,
   options: CliExecuteOptions,
-): Effect.Effect<Run, Error> {
+): Effect.Effect<RunHandle, Error> {
   if (options.runId !== undefined)
     return session
       .resume(options.runId)

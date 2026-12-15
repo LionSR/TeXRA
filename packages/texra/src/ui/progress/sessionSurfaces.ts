@@ -12,7 +12,7 @@
 import { computed, signal, type Signal } from '@lit-labs/signals';
 import { Effect, HashMap, Result } from 'effect';
 
-import { clientView } from '@texra/shared/session/webviewSessionLayer';
+import { clientView } from '@texra/shared/session/clientView';
 import type { BridgeError } from '@texra/shared/session/bridgeErrors';
 
 import type { HostCommand } from '@texra/shared/session/hostRequest';
@@ -29,7 +29,6 @@ import {
   persistSurface,
   PersistedSurfaceSchema,
   pruneSurface,
-  sameRunListing,
   reconcileLaunch,
   runSurface,
   shownRun,
@@ -51,6 +50,7 @@ import {
   type WebviewTransport,
 } from './sessionTransport';
 import {
+  sameRunListing,
   runViewOf,
   type OutcomeSchema,
   type SessionView,

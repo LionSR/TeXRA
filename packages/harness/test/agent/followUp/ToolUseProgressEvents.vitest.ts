@@ -466,7 +466,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const runId = yield* startedRun(session);
           const log = Context.get(session, SessionLog);
           const view = Context.get(session, SessionViewAccess);
-          yield* view.subscribe([{ id: runId, fromSeq: 0 }]);
+          yield* view.subscribe([runId]);
           const answer = textTurn('The answer.');
           const { model } = scriptedModel([
             {
