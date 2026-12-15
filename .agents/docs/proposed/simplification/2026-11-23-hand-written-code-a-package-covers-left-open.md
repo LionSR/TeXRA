@@ -1475,8 +1475,9 @@ things were taken:
 
 ### Open after 2026-12-15
 
-Items 2, 5, 12, 15 (both), 19, 21, 23, 24, 25 and 30 are unchanged. Item 29
-is closed.
+Items 2, 5, 12, 15 (both), 19, 21, 24, 25 and 30 are unchanged. Item 29
+is closed. Item 23 is closed: the LaTeX chat export, its template and its
+compile step were deleted; the transcript exports Markdown and HTML.
 
 31. **`askCodex` writes its own JSON-RPC lines** (`CODEX_REQUESTS`, the
     `id: 2` literal its answer is matched on, about 40 lines), while

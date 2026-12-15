@@ -56,6 +56,10 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
   sign-in first." Sign in again, or turn the subscription off to use your
   key. Models the subscription does not serve are unaffected.
 
+- **A conversation no longer exports as PDF.** **Export conversation…**
+  offers HTML (a shareable webpage) and Markdown; the LaTeX/PDF format and
+  its compile step are gone.
+
 - **Memory is two folders of Markdown files, with no memory tool.** An
   agent reads and writes its notes with its ordinary file tools, and is
   shown each folder's index, `MEMORY.md`, at every request, so nothing has

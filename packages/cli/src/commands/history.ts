@@ -6,7 +6,7 @@ import {
   type RunId,
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
-import { formatChatAsMarkdown } from '@texra/controllers/export/chatExport/markdownSpec';
+import { formatChatAsMarkdown } from '@texra/controllers/export/chatExport/markdown';
 import { loadChatExportInput } from '@texra/controllers/export/loadChatExportInput';
 import {
   traceHtml,
