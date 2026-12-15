@@ -40,6 +40,9 @@ The PR that adds this note:
    model's answer (`progress/styles/logEntryStyles.ts`) `1.6`, both at
    `--font-size-reading`; `litStyles.ts` has no reading step. One token
    would move one of the two.
+   Landed 2026-12-15: `--line-height-reading: 1.6` (`litStyles.ts`) is
+   the reading step, read by both; a person's message moves from 1.55 to
+   the answer's 1.6.
 
 ## Checked and declined
 

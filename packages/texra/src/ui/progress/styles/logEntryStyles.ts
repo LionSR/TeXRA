@@ -196,7 +196,7 @@ export const logEntryStyles = css`
   .banner-content--model {
     color: var(--wa-color-text-normal);
     font-size: var(--font-size-reading);
-    line-height: 1.6;
+    line-height: var(--line-height-reading);
   }
 
   .banner-content--thinking {

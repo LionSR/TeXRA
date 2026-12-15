@@ -61,6 +61,9 @@ export const designTokens: CSSResult = css`
     --line-height-tight: 1;
     --line-height-heading: 1.25;
     --line-height-normal: 1.5;
+    /* Text read at --font-size-reading: a person's message and a model's
+       answer. */
+    --line-height-reading: 1.6;
 
     /* Both hosts supply the radius scale; do not introduce local fallbacks. */
     --border-radius: var(--wa-border-radius-s);
