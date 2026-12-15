@@ -26,7 +26,6 @@
 
 import {
   Clock,
-  Context,
   Effect,
   Exit,
   type Schema,
@@ -44,7 +43,7 @@ import {
   type BoundModel,
   ModelAccess,
 } from '@agent/runtime/modelAccess/ModelAccess';
-import { activationRows, type EndError } from '@agent/storage/runLifecycle';
+import type { EndError } from '@agent/storage/runLifecycle';
 import type { AgentsMdUnread } from '@agent/prompt/agentsMd';
 import type { StateReadFailed } from '@shared/config/settings';
 import { SessionRoots } from '@platform/rootedFs';
@@ -58,10 +57,8 @@ import {
   type ModelFailure,
 } from '@shared/schemas';
 import {
-  Approvals,
   RunHistory,
   RunHistoryRefused,
-  SessionLog,
   type CellError,
   type RunCell,
 } from '@shared/session/runHistory';
@@ -106,9 +103,6 @@ const turnResponse = ({ handedDown, answer }: RunState): string => {
   if (handedDown?.status === 'error') return handedDown.error;
   return typeof handedDown?.value === 'string' ? handedDown.value : answer;
 };
-
-/** What a resume's activation rows read of the session. */
-type ActivationServices = SessionLog | Approvals;
 
 /** Why a run its rows never opened cannot be continued. */
 const NOT_RESUMABLE_MESSAGE =
@@ -219,12 +213,6 @@ export const openToolUse = Effect.fn('toolUse.open')(
     const runHistory = yield* RunHistory;
     const { opening: entered } = run.entry;
     if (entered.kind === 'activate') {
-      // The activation's rows are read in its publisher job, outside this
-      // fiber.
-      const owners = Context.pick(
-        SessionLog,
-        Approvals,
-      )(yield* Effect.context<ActivationServices>());
       const activation = Effect.fn('activation')(function* (
         state: RunState | null,
       ) {
@@ -236,9 +224,6 @@ export const openToolUse = Effect.fn('toolUse.open')(
           yield* ScopedRef.get(run.model),
         );
         if (refused !== null) return yield* refused;
-        return yield* activationRows(runId, run.config).pipe(
-          Effect.provide(owners),
-        );
       });
       // A resume enters with its activation, with no alongside: its held
       // trace publishes once the activation commits.

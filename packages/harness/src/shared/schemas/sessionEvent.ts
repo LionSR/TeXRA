@@ -26,6 +26,7 @@ import { listingTypeOf } from './rowVersions';
 import {
   RunEndRowSchema,
   RunRecordFieldsSchema,
+  ListedConfigSchema,
   RunStopReasonSchema,
 } from './runRecords';
 import { FollowUpDispositionSchema, FollowUpRequestSchema } from './followUp';
@@ -206,6 +207,14 @@ const RunRemovedDraftSchema = RunRemovedEventSchema.mapFields(
   Struct.omit(['runIds']),
 );
 
+/** The result stays in the stored row. A display needs the outcome,
+ *  error and process exit, even if nobody requests the output. */
+const RunEndDraftSchema = durable('run.end', RunEndRowSchema.fields);
+const RunConfigDraftSchema = durable('run.config', {
+  config: RunRecordFieldsSchema,
+  binding: Schema.optional(RunBindingSchema),
+});
+
 /** A row of a plugin's own kind (`Plugin.factKinds`) about its run: core
  *  folds `value` latest per (plugin, kind) into `RunView.facts` and never
  *  reads it; the plugin decodes it. */
@@ -222,11 +231,6 @@ const DisplayRowDraftSchema = Schema.Union([
   /** Every activation of a run, the first launch and each resume;
    *  `run.start` is the creation fact and happens once. */
   durable('run.activate', {}),
-  /** What the run runs with: the newest row's model and `binding` hold. */
-  durable('run.config', {
-    config: RunRecordFieldsSchema,
-    binding: Schema.optional(RunBindingSchema),
-  }),
   /**
    * A stop asked of the run, and why: a person's, or the call that
    * awaited it letting go. Committed before the run's fiber is interrupted, so the end
@@ -234,14 +238,6 @@ const DisplayRowDraftSchema = Schema.Union([
    * the same batch. The one row every reader of "why it stopped" reads.
    */
   durable('run.stop', { reason: RunStopReasonSchema }),
-  /**
-   * The terminal fact: outcome, the classified error behind a failure, and
-   * a tool-use run's reply (usage and output files have their own rows).
-   * Written once per lifecycle, by the storage finalizer, after the run's
-   * last transcript row; the view reads the run's outcome from it and from
-   * nothing else.
-   */
-  durable('run.end', RunEndRowSchema.fields),
   /** A run's title, and who gave it: the model's summary, or the user's
    *  rename, which a later model title does not replace. `usage` is the
    *  priced helper request that wrote a model's summary, part of the run's
@@ -281,6 +277,8 @@ const DisplayRowDraftSchema = Schema.Union([
 const DisplaySessionEventDraftSchema = Schema.Union([
   RunStartDraftSchema,
   RunRemovedDraftSchema,
+  RunEndDraftSchema,
+  RunConfigDraftSchema,
   PluginFactDraftSchema,
   ...DisplayRowDraftSchema.members,
 ]);
@@ -330,6 +328,12 @@ const withEnvelope = Tuple.map(Schema.fieldsAssign(envelope));
 export const DisplayRowSchema = Schema.Union([
   RunStartEventSchema.mapFields(Struct.assign(envelope)),
   RunRemovedEventSchema.mapFields(Struct.assign(envelope)),
+  RunConfigDraftSchema.mapFields(
+    Struct.assign({ ...envelope, config: ListedConfigSchema }),
+  ),
+  RunEndDraftSchema.mapFields(Struct.omit(['output'])).mapFields(
+    Struct.assign({ ...envelope, preview: Schema.optional(Schema.String) }),
+  ),
   /** As read: `unavailable` says why this process leaves `value` as
    *  written, uninterpreted (`unavailableFactReason`); never stored. */
   PluginFactDraftSchema.mapFields(

@@ -1,29 +1,25 @@
-import {
-  programOf,
-  type AgentConfig,
-  type ResumeRefusal,
-} from '@shared/schemas';
+import { type ListedAgentConfig, type ResumeRefusal } from '@shared/schemas';
 import { continuesFromRows } from '@shared/session/runActions';
 import type { RunRows } from '@shared/session/runRowsShape';
-import { agentConfigOf } from './runOwnership';
 
 /** A conversation can resume even after failure or cancellation. A finished
  * program runs again instead. A missing plugin must be loaded before its
  * facts can be used. The configuration remains readable in either case. */
 export function continuationOf(facts: RunRows | null):
   | {
-      readonly config: AgentConfig;
+      readonly config: ListedAgentConfig;
       readonly start: NonNullable<RunRows['start']>;
       readonly failed: undefined;
     }
   | {
-      readonly config: AgentConfig | null;
+      readonly config: ListedAgentConfig | null;
       readonly failed: Extract<
         ResumeRefusal,
         { kind: 'finished' | 'pluginUnavailable' }
       >;
     } {
-  const config = agentConfigOf(facts);
+  const record = facts?.launch?.config;
+  const config = record && 'label' in record ? record : null;
   const start = facts?.start;
   if (
     !facts ||
@@ -31,7 +27,7 @@ export function continuationOf(facts: RunRows | null):
     !config ||
     !continuesFromRows({
       ended: facts.end !== null,
-      program: programOf(config)?.name ?? null,
+      program: config.program,
       identity: start.identity,
       takesFollowUps: start.takesFollowUps,
     })

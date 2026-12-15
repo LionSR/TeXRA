@@ -36,16 +36,14 @@ export const seedRunRecord = (
 
 /** The run's history as a run that edited `paths` leaves it: one
  *  handed-down call whose executed result records the edits, the facts
- *  `readWorkspaceFiles` reads back. */
+ *  `SessionLog.workspaceFiles` reads back. */
 export const seedEditedFiles = (
   session: Context.Context<SessionServices>,
   runId: RunId,
   paths: readonly string[],
 ) =>
   Effect.gen(function* () {
-    const cell = yield* Context.get(session, RunHistory).open(runId, {
-      activation: () => Effect.succeed([]),
-    });
+    const cell = yield* Context.get(session, RunHistory).open(runId);
     const responseId = randomUUID();
     const callId = 'edit';
     yield* cell.append([

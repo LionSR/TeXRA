@@ -42,7 +42,7 @@ import {
   type RunCell,
   SessionLog,
 } from '@shared/session/runHistory';
-import { freshRunState } from '@shared/session/runState';
+import { freshRunState, RUN_STATE_ROW_TYPES } from '@shared/session/runState';
 import { publishTestRows, seedRows } from '@test/support/sessionTestUtils';
 import {
   agentRunTestLayer,
@@ -107,9 +107,7 @@ const openRun = Effect.fn('openRun')(function* (
   yield* publishTestRows(session, [
     { type: 'run.activate', aggregateId: runId },
   ]);
-  const cell = yield* Context.get(session, RunHistory).open(runId, {
-    activation: () => Effect.succeed([]),
-  });
+  const cell = yield* Context.get(session, RunHistory).open(runId);
   yield* cell.append([
     appendRow(runId, opening),
     positionRow(runId, freshRunState(0), 'turn.ready'),
@@ -164,8 +162,9 @@ const modelMessages = (
   session: Context.Context<SessionServices>,
   runId: RunId,
 ) =>
-  Effect.map(Context.get(session, SessionLog).history(runId), (rows) =>
-    rows.flatMap((row) => (row.type === 'model.message' ? [row.payload] : [])),
+  Effect.map(
+    Context.get(session, SessionLog).rows(runId, ['model.message']),
+    (rows) => rows.map((row) => row.payload),
   );
 
 // Live clock for the session graph and the sessions it opens, as on the
@@ -238,8 +237,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               'turn.begin',
             ),
           ]);
-          const start = (yield* Context.get(session, SessionLog).history(
+          const start = (yield* Context.get(session, SessionLog).rows(
             runId,
+            RUN_STATE_ROW_TYPES,
           )).at(-1);
           if (start?.type !== 'run.position')
             throw new Error('Missing turn start');

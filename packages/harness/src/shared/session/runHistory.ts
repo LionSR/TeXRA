@@ -214,14 +214,8 @@ export type RunOpening<E = never> =
       readonly registration: readonly SessionRowDraft[];
     }
   | {
-      /**
-       * A resume: commit, in one batch, the rows this decides from the
-       * stored state (its `run.activate`, the grants it ends, a changed
-       * configuration).
-       */
-      readonly activation: (
-        state: RunState | null,
-      ) => Effect.Effect<readonly SessionRowDraft[], E>;
+      /** Check the stored state before committing the activation. */
+      readonly activation: (state: RunState | null) => Effect.Effect<void, E>;
     };
 
 /** The run history over one session's log. */

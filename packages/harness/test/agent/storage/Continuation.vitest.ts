@@ -32,9 +32,7 @@ const processSession = Effect.flatMap(TestSession.open(), sessionHandleOf);
  *  the position that opens it. */
 const open = (session: Session, runId: RunId) =>
   Effect.gen(function* () {
-    const cell = yield* Context.get(session, RunHistory).open(runId, {
-      activation: () => Effect.succeed([]),
-    });
+    const cell = yield* Context.get(session, RunHistory).open(runId);
     yield* cell.append([positionRow(runId, { turn: 0 }, 'turn.ready')]);
   });
 

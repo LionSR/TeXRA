@@ -41,7 +41,7 @@ export type RunRows = {
   /** Its input is closed: it was deleted (`run.removed`). */
   readonly inputClosed: boolean;
   /** Its latest `run.config` and `run.position`. */
-  readonly config: RowOf<'run.config'>['config'] | null;
+  readonly launch: RowOf<'run.config'> | null;
   readonly position: RowOf<'run.position'> | null;
   /** Its title: the latest user `run.description`, else the latest one. */
   readonly title: RowOf<'run.description'> | null;

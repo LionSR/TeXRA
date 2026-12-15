@@ -209,15 +209,20 @@ Every projection is caught up when the store opens, and each append keeps it
 current in its own transaction, so a read never checks it
 (`controllers/session/databaseLayer.ts#upkeep.catchUp`,
 `controllers/session/projections.ts#follow`).
+For each launch and terminal result, the listing stores the display fields
+under the event's commit in `run_display`. A new write and a rebuild use
+the same two functions (`controllers/session/rowCodec.ts#listedConfig`,
+`#listedEnd`). A reader that needs the full record looks up the original
+event by its run, commit, sequence and kind.
 The usage projection indexes requests, calls and charges by commit in
 `model_activity`. A trace skips messages added only to the model's context.
 An activation's result reads just its charges in sequence order and the
 charge for its title, if any. Resuming the run still reads the full history
-(`controllers/session/databaseLayer.ts#MODEL_ACTIVITY`, `#readSpend`).
+(`controllers/session/databaseLayer.ts#MODEL_ACTIVITY`, `#spend`).
 The results projection indexes only calls with a reuse key or edited files.
 A script looks up prior answers by key within its launch group. Listing
 edited files reads their paths without fetching tool output
-(`controllers/session/databaseLayer.ts#readReusable`, `#readWorkspaceFiles`).
+(`controllers/session/databaseLayer.ts#reusable`, `#workspaceFiles`).
 
 Above the publisher, the session's own door (`SessionLog.transact`) SHALL return
 only after the session's view has applied every commit the job made
@@ -269,21 +274,18 @@ selects only those kinds, and a row of any other kind is refused
 
 ### 3.1 Run history rows (private to the runtime)
 
-Read through the run history, by the store's usage projection, which sums the
-priced usage on `response` and `context.edit` rows, and on a
-model's `run.description`, into each run's spend
-(`controllers/session/projections.ts#pricedUsage`), and by
-the display reader, which selects the rows it shows something of and shows
-each in the private row's place: a row that issues calls (a `response`, a
-`handed-down` call, a `script.call`) as each call's card opening, a
-`tool.start`, and a `tool.result` as its card's close, a `tool.end`
-(`controllers/session/rowReader.ts#callCard`), and a priced row as its `usage`
-row (`controllers/session/projections.ts#usageRows`). One function says what a
-row shows, for a committed batch and a cold read alike, and it reads decoded
-rows only: no statement reads inside a stored row
-(`controllers/session/databaseLayer.ts#shown`, `#DISPLAY_READ_TYPES`). Each
-display row is shown from one stored row, so a display read
-may end a page at any row (`controllers/session/databaseLayer.ts#DISPLAY_PAGE_END`).
+The run history reads the original rows. The usage projection sums the
+charges on each response, compaction and model-generated title
+(`shared/schemas/sessionEvent.ts#pricedUsage`). A compaction contributes
+only its charge to a display, so reopening a transcript reads that charge
+from `model_activity` without loading the summary or the retained messages.
+
+The display reader emits a `tool.start` for each call in a `response`,
+`handed-down` or `script.call` row. It emits a `tool.end` for the corresponding
+`tool.result` (`controllers/session/rowReader.ts#callCard`) and a `usage` row
+for each charge (`controllers/session/databaseLayer.ts#shownOver`). Each
+display row has the sequence and commit of its single source row, so a
+page can end after any stored row (`controllers/session/databaseLayer.ts#DISPLAY_PAGE_END`).
 The private rows themselves are never sent to a renderer
 (`shared/schemas/sessionEvent.ts#isDisplayRow`).
 
@@ -360,12 +362,12 @@ index for that row type and stops at the first readable row
 
 The listing keeps one entry per delivery id in `follow_up`. A reader asks
 only for pending entries. A sender checks its own id, if it has one, without
-reading any message bodies (`controllers/session/databaseLayer.ts#readDelivery`).
+reading any message bodies (`controllers/session/databaseLayer.ts#delivery`).
 A consumed entry prevents a retry from queuing the message again. For work
 requested by another run, the consumption commit determines which end reports
 back, even if the message arrived before the previous end
 (`controllers/session/rowReader.ts#READ_INBOX`,
-`controllers/session/databaseLayer.ts#readAsking`).
+`controllers/session/databaseLayer.ts#asking`).
 
 A loop waiting for input wakes when a message is queued for that run.
 A caller waiting for the result observes activations and ends of the same
@@ -383,18 +385,21 @@ also read by `applyRunRows`.
 - `run.start` (folded: no): The run's existence: identity, parent edge,
   provenance, launch approval policy.
 - `run.activate` (folded: yes): One activation: the first launch or a resume.
-- `run.config` (folded: yes): What the run runs on: configuration, model,
-  binding. A chat run's configuration holds its own system text, declared
-  tools and display label, so a resume consults no agent
-  directory (there is none).
+- `run.config` records a launch and its model binding. A listing shows
+  the label, model, input files, working directory, program name and a
+  delegated task's short assignment. For a process it shows the command.
+  A resume, fork or model switch reads the complete configuration at that
+  commit, including the agent's own system text, tools and instruction.
 - `run.stop` (folded: yes): A stop asked of the run, and why: `user`,
   `released` by the call that awaited it, or `cap`, the spend cap the run or a
   run above it was started with, reached
   (`shared/schemas/runRecords.ts#RunStopReasonSchema`,
   `agent/runtime/spendCap.ts#'cap'`).
-- `run.end` (folded: yes): The terminal fact: outcome, classified error,
-  output. The run state checks a stop and an end against an existing run and
-  changes nothing: nothing continues from either until the next open.
+- `run.end` records the outcome, any classified error and process exit,
+  and the full output. The display and listing retain only a short
+  preview of a child's reply alongside its status.
+  `readRunEnd` reads and validates the complete result at that commit,
+  including when a later activation of the same run has already ended.
 - `run.removed` (folded: no): The deletion marker: last row of its aggregate, final.
 - `run.description` (folded: no): A title, by `model` or `user`.
 - `plugin.fact` (folded: no): A plugin's own kind about its run; core never reads `value`.
@@ -425,7 +430,7 @@ that ended the response early.
 A run with a run history stores neither: a display read shows the row that
 issues a call as its `tool.start`, with the card the call's tool states for
 its input read off the process's tool table
-(`controllers/session/databaseLayer.ts#statedCardOf`), and its `tool.result`
+(`controllers/session/databaseLayer.ts#shownOver`), and its `tool.result`
 as its `tool.end` (section 4, W3 and W4). A run without one (an agent-CLI child) stores both
 (`agent/trace/TraceEmitter.ts#openToolCard`).
 

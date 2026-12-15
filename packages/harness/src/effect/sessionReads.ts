@@ -15,7 +15,7 @@ import type { LiveRun, RunsShape } from '@agent/runtime/runs';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { continuationOf } from '@agent/storage/continuation';
 import { listRuns } from '@agent/storage/runListing';
-import { getRunRecords } from '@agent/storage/runOwnership';
+import { getRunRecords, readAgentConfig } from '@agent/storage/runOwnership';
 import {
   listRunWorkspaceFiles,
   readRecordedWorkspaceFiles,
@@ -129,17 +129,22 @@ export function sessionReads(
     records: (runId) => {
       const stored = getRunRecords(runId);
       return {
-        readSetup: Effect.map(view.latest, () => {
-          const run = view.run(runId);
-          const facts = view.record(runId);
-          if (!run || !facts?.start) return null;
-          const { config, failed } = continuationOf(facts);
-          return {
-            ...runFields(run, RUN_SETUP_FIELDS),
-            config,
-            continues: failed === undefined,
-          };
-        }),
+        readSetup: read(
+          Effect.gen(function* () {
+            yield* view.latest;
+            const run = view.run(runId);
+            const facts = view.record(runId);
+            if (!run || !facts?.start) return null;
+            const launch = continuationOf(facts);
+            const config = yield* readAgentConfig(facts);
+            if (launch.config && !config) return null;
+            return {
+              ...runFields(run, RUN_SETUP_FIELDS),
+              config,
+              continues: launch.failed === undefined,
+            };
+          }),
+        ),
         readReport: read(stored.readReport()),
         readRunEnd: read(stored.readRunEnd()),
         readWorkspaceFiles: readRecordedWorkspaceFiles(runId).pipe(

@@ -16,7 +16,10 @@ import {
   type RunCell,
   SessionLog,
 } from '@shared/session/runHistory';
-import type { RunHistoryDraft } from '@shared/session/runState';
+import {
+  RUN_STATE_ROW_TYPES,
+  type RunHistoryDraft,
+} from '@shared/session/runState';
 
 // Local imports - test support
 import { runStart, toolUseTurn } from '@test/support/sessionRows';
@@ -55,7 +58,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const log = Context.get(session, SessionLog);
           /** The run's committed rows, as a cold read finds them. */
           const committed = Effect.map(
-            log.history(AGGREGATE),
+            log.rows(AGGREGATE, RUN_STATE_ROW_TYPES),
             (rows) => rows.length,
           );
           yield* publishTestRows(session, [runStart(RUN)]);

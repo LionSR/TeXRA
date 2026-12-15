@@ -119,7 +119,7 @@ const committedResults = (
   Effect.gen(function* () {
     const log = Context.get(session, SessionLog);
     yield* log.drained;
-    return (yield* log.runRows(runId, 'toolResults')).results;
+    return (yield* log.rows(runId, ['tool.result'])).map((row) => row.payload);
   });
 
 layer(SessionGraph.hosted, { excludeTestServices: true })(

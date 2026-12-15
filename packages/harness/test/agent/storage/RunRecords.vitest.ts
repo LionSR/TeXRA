@@ -122,7 +122,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 records.exists(),
                 records.readRunRecord(),
                 records.readReport(),
-                records.readWorkspaceFiles(),
+                Context.get(session, SessionLog).workspaceFiles(runId),
                 records.readRunEnd(),
               ]),
             ).toEqual([false, null, null, [], null]);

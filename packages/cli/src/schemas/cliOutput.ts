@@ -22,14 +22,11 @@ import {
 
 /**
  * The CLI output contract version, stamped on every NDJSON line as
- * `contract` (`version` is the `texra version` record's own field). Version 3
- * is 1.0's: `kind: "progress"` records carry a session row verbatim (`event`
- * is the row's `type`, `payload` the rest of it) and results carry `runId`.
- * Version 3 has no stage rows: for a run or a turn read `run.activate`,
- * `run.position` and `run.end`; a script's calls are the cards whose
- * `stageId` is its card.
+ * `contract` (`version` is the `texra version` record's own field).
+ * Progress carries display rows. A run's output belongs to the result
+ * record alone. An end reports the outcome and any failure or process exit.
  */
-export const CLI_NDJSON_CONTRACT = 3;
+export const CLI_NDJSON_CONTRACT = 4;
 
 /**
  * An installed plugin as a run result names it: where it came from and, for

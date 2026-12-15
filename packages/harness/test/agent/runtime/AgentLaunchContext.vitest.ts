@@ -9,7 +9,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { goalGrant, humanGrant } from '@agent/runtime/runGrants';
 
-import { activationRows, registerRun } from '@agent/storage/runLifecycle';
+import { registerRun } from '@agent/storage/runLifecycle';
 import {
   SessionLog,
   RunHistory,
@@ -66,10 +66,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
 
             // A resume's activation, as its run's cell commits it.
             yield* Context.get(session, RunHistory).open(EXECUTION_ID, {
-              activation: () =>
-                activationRows(EXECUTION_ID, config).pipe(
-                  Effect.provide(session),
-                ),
+              activation: () => Effect.void,
             });
 
             // The human's grant stands; the goal's ends with the activation.

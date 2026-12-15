@@ -29,16 +29,16 @@
  * answers them in order; the program stops the conversation once it has
  * read the goal's result.
  */
-import { HashMap, Effect, Layer, Schema, Stream } from 'effect';
+import { Effect, Layer, Option, Schema, Stream } from 'effect';
 import { Sessions, type LocalSession } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
 import { definePlugin, defineTool } from '@texra-ai/worldline/plugins';
 import {
+  childRuns,
   runViewOf,
   GOAL_MAX_COST_SETTING,
   GOAL_STRATEGY_SETTING,
   GoalResultSchema,
-  type SessionView,
   type PendingRequest,
 } from '@texra-ai/worldline/schemas';
 
@@ -222,29 +222,24 @@ const runGoal = (session: LocalSession, opening: string) =>
       // would be approved unasked, as a plan and never as a goal.
       approval: 'ask',
     });
-    const ended = (current: SessionView) =>
-      [...HashMap.values(current.runs)].find(
-        (run) => run.launch?.id === conversation.runId && run.outcome !== null,
-      );
-    // Ended, and its result delivered to the conversation as a follow-up.
-    yield* Stream.runHead(
-      Stream.filter(
-        conversation.view,
-        (current) =>
-          ended(current) !== undefined &&
-          (runViewOf(current, conversation.runId)?.queuedFollowUps.length ??
-            0) > 0,
-      ),
+    // Read the child from the snapshot that contains its delivered result.
+    const goal = yield* conversation.view.pipe(
+      Stream.map((view) => {
+        const parent = runViewOf(view, conversation.runId);
+        if (!parent?.queuedFollowUps.length) return undefined;
+        return childRuns(view, parent).find((run) => run.outcome !== null);
+      }),
+      Stream.filter((run) => run !== undefined),
+      Stream.runHead,
+      Effect.map(Option.getOrThrowWith(() => new Error('no goal run'))),
     );
-    const goal = ended(session.view.current());
-    if (goal === undefined) throw new Error('no goal run');
     yield* session.request({
       kind: 'run.stop',
       runId: conversation.runId,
       reason: 'user',
     });
     const result = yield* Schema.decodeUnknownEffect(GoalResultSchema)(
-      goal.output?.structured,
+      (yield* session.records(goal.id).readRunEnd)?.output.structured,
     );
     return {
       result,

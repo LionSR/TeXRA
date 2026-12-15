@@ -22,7 +22,6 @@
 
 import { Equal, HashMap, Struct, type Types } from 'effect';
 import {
-  programOf,
   listingKeyOf,
   isTranscriptEvent,
   runIdentityName,
@@ -36,7 +35,6 @@ import {
   type TranscriptSubscription,
   factName,
 } from '@shared/schemas';
-import { truncateSummary } from '@utils/text/stringUtils';
 import { modelSelectionLabel } from '@shared/model/modelLabel';
 import { roundedUtilizationPercent } from '@shared/runs/contextUtilization';
 import { compareByNewestCreationTime } from '@shared/runs/runOrdering';
@@ -417,7 +415,6 @@ function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
     outcome: null,
     holder: 'none',
     controlledElsewhere: false,
-    output: null,
     statusNotice: null,
     createdAt: event.commit,
     launchedAt: event.at,
@@ -447,6 +444,7 @@ function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
     treeUsage: emptyUsageStats(),
     maxCostUsd: event.maxCostUsd,
     latestLine: null,
+    resultPreview: null,
     ...emptyRunTranscript(),
   };
   u.state.runs.set(id, {
@@ -553,6 +551,7 @@ function withActivity(
     runStartedAt: isWorking(run) && !waiting ? work.turnStartedAt : null,
     rollup,
     statusNotice,
+    resultPreview: end?.preview ?? null,
   };
   // Only immutable derived fields are compared. A transcript can still
   // be written in place during this batch.
@@ -685,6 +684,7 @@ function applyRunEvent(
     case 'approval.policy':
     case 'run.removed':
     case 'run.stop':
+    case 'run.end':
       // `applyEvent` creates and removes the run; the rest change the
       // transcript or session-level fields, and a stop's interruption
       // reaches the view as the end it leads to.
@@ -692,9 +692,8 @@ function applyRunEvent(
     case 'run.activate':
       // Every activation (the launch, a resume, a follow-up) sets the run
       // running (`applyEvent` puts it there), which clears its outcome; the
-      // tool-call count is the run's and carries over, its last output does
-      // not. Its turn's clock starts here (`applyEvent`).
-      return { ...run, turn: null, output: null };
+      // tool-call count carries over. Its turn starts here (`applyEvent`).
+      return { ...run, turn: null };
     case 'run.position':
       return {
         ...run,
@@ -726,9 +725,8 @@ function applyRunEvent(
       const assignment =
         run.parentId !== null &&
         run.identity.kind === 'agent' &&
-        'label' in config &&
-        !config.script
-          ? truncateSummary(config.displayInstruction ?? config.instruction, 80)
+        'assignment' in config
+          ? config.assignment
           : '';
       // Trimmed, as its launch reads it (`parseWorkingDirectory`).
       const workingDirectory = config.workingDirectory?.trim();
@@ -739,10 +737,13 @@ function applyRunEvent(
         title: run.description || assignment || run.label,
         model,
         modelLabel: model === null ? null : modelSelectionLabel(model),
-        command: run.identity.kind === 'process' ? config.instruction : null,
+        command:
+          run.identity.kind === 'process' && 'instruction' in config
+            ? config.instruction
+            : null,
         inputFiles: 'inputFiles' in config ? config.inputFiles : [],
         workingDirectory: workingDirectory || null,
-        program: programOf(config)?.name ?? null,
+        program: 'program' in config ? config.program : null,
       };
     }
     case 'context.state':
@@ -772,9 +773,6 @@ function applyRunEvent(
             description: event.description,
             title: event.description || run.label,
           };
-    case 'run.end':
-      // The run ended (`applyEvent` puts it at its outcome) with its output.
-      return { ...run, output: event.output };
   }
 }
 

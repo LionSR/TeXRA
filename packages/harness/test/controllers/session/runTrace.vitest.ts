@@ -14,7 +14,6 @@ import { replayTrace } from '@controllers/session/runTrace';
 import { makeSessionViewUpdater } from '@shared/session/sessionViewUpdate';
 import { runStart } from '@test/support/sessionRows';
 import {
-  emptyRunEndOutput,
   RunIdSchema,
   type DisplayRow,
   type SessionViewInput,
@@ -64,7 +63,6 @@ it.effect('reads every event of a shared sequence once', () =>
         ...envelope(4),
         type: 'run.end',
         outcome: 'completed',
-        output: emptyRunEndOutput(),
       }),
     ];
     const events = yield* Stream.runCollect(

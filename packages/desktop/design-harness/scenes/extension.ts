@@ -9,7 +9,6 @@ import { ReasoningEffort as E } from '@texra-ai/llm';
 
 import {
   runViewOf,
-  AgentConfigSchema,
   MESSAGE_TYPES,
   RunIdSchema,
   type ApprovalGrants,
@@ -359,7 +358,6 @@ function interruptedTasksView(): SessionView {
   log.emit(referees[0], T.grandchildDone, {
     type: 'run.end',
     outcome: 'completed',
-    output: { response: '', files: [] },
   });
   return viewOf([
     ...log.events.map(tail),
@@ -428,7 +426,6 @@ function forkView(): SessionView {
   log.emit(FORK_SOURCE, T.child + 22_000, {
     type: 'run.end',
     outcome: 'completed',
-    output: { response: '', files: [] },
   });
   start(FORK, T.childDone, {
     from: { id: FORK_SOURCE, uid: log.parent(FORK_SOURCE).uid },
@@ -465,12 +462,14 @@ function conversationView(): SessionView {
   log.emit(TALK, T.root, { type: 'run.activate' });
   log.emit(TALK, T.root, {
     type: 'run.config',
-    config: Schema.decodeUnknownSync(AgentConfigSchema)({
+    config: {
       label: 'assistant',
       model: 'claude-sonnet-5-5',
-      instruction: 'Check Lemma B.3',
+      assignment: '',
       workingDirectory: '/paper',
-    }),
+      program: null,
+      inputFiles: [],
+    },
   });
   log.emit(TALK, T.root, {
     type: 'run.description',

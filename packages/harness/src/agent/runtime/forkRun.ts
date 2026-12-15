@@ -16,7 +16,7 @@
  */
 import { Effect, Option, Result } from 'effect';
 
-import { agentConfigOf } from '@agent/storage/runOwnership';
+import { readAgentConfig, readRunBinding } from '@agent/storage/runOwnership';
 import {
   type RegistrationError,
   registrationRows,
@@ -24,6 +24,8 @@ import {
 import type { SessionRoots } from '@platform/rootedFs';
 import {
   type RunId,
+  type FactName,
+  type ToolFact,
   generateRunId,
   factName,
   runNoun,
@@ -84,7 +86,7 @@ const cutOf = Effect.fn('forkRun.cut')(function* (
   const log = yield* SessionLog;
   const runHistory = yield* RunHistory;
   const facts = yield* log.facts(from);
-  const config = agentConfigOf(facts);
+  const config = yield* readAgentConfig(facts);
   if (config === null || runsScript(config)) {
     return yield* refused('Only a conversation can be forked.');
   }
@@ -94,12 +96,11 @@ const cutOf = Effect.fn('forkRun.cut')(function* (
     return yield* refused(`The ${noun} ${from} has no recorded start.`);
   }
   // The cut is a position row: a turn boundary of the source, not any seq.
-  const boundaries = (yield* log.runRows(from, 'positions')).positions.filter(
-    (row) =>
-      before === undefined
-        ? row.payload.at === 'waiting'
-        : row.commit < before &&
-          ['waiting', 'turn.begin'].includes(row.payload.at),
+  const boundaries = (yield* log.rows(from, ['run.position'])).filter((row) =>
+    before === undefined
+      ? row.payload.at === 'waiting'
+      : row.commit < before &&
+        ['waiting', 'turn.begin'].includes(row.payload.at),
   );
   // By default, take the latest boundary whose state is quiet.
   const candidates =
@@ -144,13 +145,18 @@ const forkRows = Effect.fn('forkRun.rows')(function* (
       factKinds.map(factName),
     ),
   );
-  const { facts } = yield* (yield* SessionLog).runRows(from, 'facts', seq);
-  const kept = Object.values(facts).flatMap(
-    ({ plugin, kind, version, value }) =>
-      copied.has(factName({ plugin, kind }))
-        ? [{ plugin, kind, version, value }]
-        : [],
-  );
+  const latest = new Map<FactName, ToolFact>();
+  if (copied.size > 0) {
+    const rows = yield* (yield* SessionLog).rows(from, ['plugin.fact'], seq);
+    for (const row of rows) {
+      const key = factName(row);
+      if (copied.has(key)) {
+        const { plugin, kind, version, value } = row;
+        latest.set(key, { plugin, kind, version, value });
+      }
+    }
+  }
+  const kept = [...latest.values()];
   const system = input.system;
   const named =
     system === undefined ? [] : [{ digest: system, value: contents[system] }];
@@ -248,7 +254,7 @@ export const forkSeed = Effect.fn('forkSeed')(function* (
   const copy = yield* forkRows(from, seq, state);
   // A model switch between the start of the turn and the script's call
   // belongs to the child. A switch after the call does not.
-  const bound = yield* (yield* SessionLog).runRows(from, 'binding', boundAt);
+  const bound = yield* readRunBinding(from, boundAt);
   const binding = bound.backend === null ? null : { backend: bound.backend };
   const last = state.messages.at(-1);
   const prefix =

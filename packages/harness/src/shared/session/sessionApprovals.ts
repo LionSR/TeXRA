@@ -17,7 +17,6 @@ import type {
   HookOutcome,
   RequestDecision,
   RunId,
-  SessionRowDraft,
   ToolEditContent,
 } from '@shared/schemas';
 import type { Effect } from 'effect';
@@ -76,11 +75,6 @@ export interface SessionApprovals {
     void,
     DatabaseAggregateClosed | DatabaseReadFailed | DatabaseWriteFailed
   >;
-  /** Grants committed beside `run.activate`, read from the run's and its
-   *  ancestors' rows, never from a view that may lag. */
-  activationRows(
-    runId: RunId,
-  ): Effect.Effect<readonly SessionRowDraft[], DatabaseReadFailed>;
   /**
    * Wait for a person's answer to `request`, listed in the session view
    * (its `local` input) while its asker waits and gone once it is answered

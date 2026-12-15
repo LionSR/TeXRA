@@ -289,11 +289,14 @@ export class BackgroundTasksPanel extends TexraElement {
 
   private renderChildRow(child: RunView, depth: number): TemplateResult {
     const status = runStatus(child);
-    const line = child.output?.response || child.latestLine;
-    const detail = guard([line, child.title, status.word], () => {
-      const latest = truncateSummary(line ?? '', 180);
-      return latest && latest !== child.title ? latest : status.word;
-    });
+    const detail = guard(
+      [child.resultPreview, child.latestLine, child.title, status.word],
+      () => {
+        const latest =
+          child.resultPreview ?? truncateSummary(child.latestLine ?? '', 180);
+        return latest && latest !== child.title ? latest : status.word;
+      },
+    );
     return html`
       <button
         type="button"

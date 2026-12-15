@@ -10,7 +10,6 @@ import type { RunRows } from '@shared/session/runRowsShape';
 import {
   type CommitOrdinal,
   pricedUsage,
-  programOf,
   sumUsageStats,
   type RunEnd,
   type RunId,
@@ -29,7 +28,7 @@ const runEndOf = Effect.fn('runEndOf')(function* (
   held: RunRows,
   when: { after: CommitOrdinal } | { through: CommitOrdinal } | undefined,
 ): Effect.fn.Return<
-  RunEnd | null,
+  { end: NonNullable<RunRows['end']>; usage: RunEnd['usage'] } | null,
   DatabaseReadFailed,
   SessionLog | SessionViewAccess
 > {
@@ -57,10 +56,12 @@ const runEndOf = Effect.fn('runEndOf')(function* (
   const spent = yield* log.spend(runId, start?.seq ?? 1, end.seq);
   const title = label && during(label.commit) ? pricedUsage(label) : null;
   if (title) spent.push(title);
-  // A program's work is its children's runs, which hold what it cost: those this activation started, each as it had ended
-  // by this end, whatever a later resume of it spent.
+  // Only the requested run needs its output. For a program add the
+  // charges of children this activation started, each as of this end.
   const children =
-    held.config && programOf(held.config) !== null
+    held.launch &&
+    'program' in held.launch.config &&
+    held.launch.config.program !== null
       ? yield* Effect.filterMapEffect(
           runViewOf(yield* (yield* SessionViewAccess).latest, runId)
             ?.childIds ?? [],
@@ -77,38 +78,65 @@ const runEndOf = Effect.fn('runEndOf')(function* (
       : null;
   const all = children === null ? spent : [...spent, ...children];
   const usage = all.length === 0 ? undefined : sumUsageStats(all);
-  const { outcome, error, exit, output } = end;
-  return {
-    outcome,
-    ...(error !== undefined ? { error } : {}),
-    ...(usage !== undefined ? { usage } : {}),
-    ...(exit !== undefined ? { exit } : {}),
-    output,
-  } satisfies RunEnd;
+  return { end, usage };
 });
 
-/** The agent configuration in a run's facts: its latest `run.config` row
- *  when that is an agent's, else null. For a caller that already holds
- *  the facts; `getRunRecords(runId).readConfig()` reads them. */
-export const agentConfigOf = (facts: RunRows | null): AgentConfig | null => {
-  const record = facts?.config ?? null;
-  return record !== null && isAgentRunRecord(record) ? record : null;
+/** The complete launch corresponding to the configuration in this view. */
+const recordOf = (facts: RunRows | null): RecordRead<RunRecord | null> => {
+  const row = facts?.launch;
+  if (!row) return Effect.succeed(null);
+  return 'name' in row.config
+    ? Effect.succeed(row.config)
+    : SessionLog.use((log) => log.config(row));
 };
+
+/** Read the complete recorded agent configuration at this commit. */
+export const readAgentConfig = (
+  facts: RunRows | null,
+): RecordRead<AgentConfig | null> =>
+  Effect.map(recordOf(facts), (record) =>
+    record && isAgentRunRecord(record) ? record : null,
+  );
+
+/** A model-only switch keeps the last explicit backend. Start at the
+ *  current launch if it is in range, or seek back to a fork's cut. */
+export const readRunBinding = Effect.fn('readRunBinding')(function* (
+  runId: RunId,
+  through?: number,
+) {
+  const log = yield* SessionLog;
+  const latest = (yield* log.facts(runId))?.launch;
+  let row =
+    latest && (through === undefined || latest.seq <= through)
+      ? latest
+      : yield* log.last(runId, 'run.config', through);
+  let modelId: string | null = null;
+  let backend: string | null = null;
+  while (row?.type === 'run.config') {
+    modelId ??= row.config.model ?? null;
+    backend ??= row.binding?.backend ?? null;
+    if (modelId !== null && backend !== null) break;
+    row = yield* log.last(
+      runId,
+      modelId === null ? 'run.config' : 'binding',
+      row.seq - 1,
+    );
+  }
+  return { modelId, backend };
+});
 
 /** Reads of a run's named records from the session database. */
 export function getRunRecords(runId: RunId) {
   const facts = SessionLog.use((log) => log.facts(runId));
-  const read = <A>(select: (facts: RunRows | null) => A): RecordRead<A> =>
-    Effect.map(facts, select);
-  /** The latest `run.config` row; the database reads a closed run as absent. */
-  const readRecord = (): RecordRead<RunRecord | null> =>
-    read((held) => held?.config ?? null);
   return {
     /** The run has a `run.start` the database still lists: absent, or
      *  closed by its deletion marker, reads false. */
-    exists: (): RecordRead<boolean> => read((held) => held !== null),
-    readRunRecord: readRecord,
-    readConfig: (): RecordRead<AgentConfig | null> => read(agentConfigOf),
+    exists: (): RecordRead<boolean> =>
+      Effect.map(facts, (held) => held !== null),
+    readRunRecord: (): RecordRead<RunRecord | null> =>
+      Effect.flatMap(facts, recordOf),
+    readConfig: (): RecordRead<AgentConfig | null> =>
+      Effect.flatMap(facts, readAgentConfig),
     readReport: (): RecordRead<string | null> =>
       SessionLog.use((log) =>
         Effect.gen(function* () {
@@ -117,9 +145,6 @@ export function getRunRecords(runId: RunId) {
           return row?.type === 'run.report' ? row.report : null;
         }),
       ),
-    /** The workspace files the run's finished calls edited. */
-    readWorkspaceFiles: (): RecordRead<readonly string[]> =>
-      SessionLog.use((log) => log.workspaceFiles(runId)),
     /** The skills the run's latest `tools.offered` row listed. */
     readSkills: (): RecordRead<readonly string[]> =>
       SessionLog.use((log) =>
@@ -133,10 +158,19 @@ export function getRunRecords(runId: RunId) {
     readRunEnd: (
       after?: CommitOrdinal,
     ): RecordRead<RunEnd | null, SessionLog | SessionViewAccess> =>
-      Effect.flatMap(facts, (held) =>
-        held === null
-          ? Effect.succeed(null)
-          : runEndOf(runId, held, after === undefined ? undefined : { after }),
-      ),
+      Effect.gen(function* () {
+        const held = yield* facts;
+        if (!held) return null;
+        const found = yield* runEndOf(
+          runId,
+          held,
+          after === undefined ? undefined : { after },
+        );
+        if (!found) return null;
+        const result = yield* (yield* SessionLog).result(found.end);
+        return result && found.usage
+          ? { ...result, usage: found.usage }
+          : result;
+      }),
   };
 }

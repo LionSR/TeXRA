@@ -24,7 +24,6 @@ import {
   ContextStateDataSchema,
   PendingRequestSchema,
   RunActionSchema,
-  RunEndSchema,
   RunIdentitySchema,
   RUN_OUTCOME,
   RunOutcomeSchema,
@@ -108,8 +107,6 @@ const RunViewSchema = Schema.Struct({
   holder: Schema.Literals(['here', 'none']),
   /** Another client controls this run's conversation, including its children. */
   controlledElsewhere: Schema.Boolean,
-  /** What `run.end` stored as the run's output; `run.activate` clears it. */
-  output: Schema.NullOr(RunEndSchema.fields.output),
   /** What the run's banner says: its end lost its result, in that
    *  error's words. Null: nothing. An interrupted run is read from its
    *  `holder` and `outcome`, not from a notice. */
@@ -204,6 +201,8 @@ const RunViewSchema = Schema.Struct({
   /** The run's latest line: a script run's newest operational summary,
    *  any other run's newest user instruction or finished model reply. */
   latestLine: Schema.NullOr(Schema.String),
+  /** A finished child's answer preview, even without a transcript. */
+  resultPreview: Schema.NullOr(Schema.String),
   transcript: TranscriptViewSchema,
   /** The name of the registered program the run opened on
    *  (`script.name`); null otherwise. A program's run takes no messages. */

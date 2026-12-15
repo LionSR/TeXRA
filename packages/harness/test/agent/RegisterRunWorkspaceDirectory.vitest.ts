@@ -1,5 +1,5 @@
 import { layer } from '@effect/vitest';
-import { Effect, Fiber, Schema } from 'effect';
+import { Context, Effect, Fiber, Schema } from 'effect';
 import { expect } from 'vitest';
 
 import {
@@ -8,7 +8,8 @@ import {
   RunIdSchema,
 } from '@texra-ai/worldline/schemas';
 import { getRunRecords } from '@agent/storage/runOwnership';
-import { activationRows, registerRun } from '@agent/storage/runLifecycle';
+import { registerRun } from '@agent/storage/runLifecycle';
+import { RunHistory, SessionLog } from '@shared/session/runHistory';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import {
   FakeHost,
@@ -90,12 +91,14 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               .readRunRecord()
               .pipe(Effect.provide(session));
             expect(stored?.workingDirectory).toBeUndefined();
-            // The resume's activation, on the same configuration, records
-            // no new one.
-            const rows = yield* activationRows(runId, baseConfig).pipe(
-              Effect.provide(session),
+            const log = Context.get(session, SessionLog);
+            const before = yield* log.facts(runId);
+            yield* Context.get(session, RunHistory).open(runId, {
+              activation: () => Effect.void,
+            });
+            expect((yield* log.facts(runId))?.launch?.commit).toBe(
+              before?.launch?.commit,
             );
-            expect(rows.map(({ type }) => type)).not.toContain('run.config');
           }),
       );
     });

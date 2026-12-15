@@ -1,15 +1,7 @@
 /**
- * Reads of a run's history and of its latest records. Each
- * read of {@link RUN_ROW_READS} names the kinds it selects and folds those
- * rows, typed as them, into what it answers (`SessionLog.runRows`). A run's record
- * (`RunRows`) is its record rows applied one at a time by {@link recordAfter},
- * the one statement of the record's rules, whoever reads it. Beside them:
- * where a row leaves its run (`standingAfter`, `closesRunWindow`).
- *
- * Pure: no IO, no clock, no platform, no synthetic id.
+ * What a run's record rows say, and where a row leaves the run.
+ * The database and the session view apply the same rules.
  */
-import { Array as Arr, Result } from 'effect';
-
 import {
   type RunId,
   type RunOutcome,
@@ -18,17 +10,6 @@ import {
   factName,
 } from '@shared/schemas';
 import type { RowOf, RunRows } from './runRowsShape';
-
-/** One read: the kinds it selects and what it makes of those rows. */
-interface RowRead<K extends SessionRow['type'], A> {
-  readonly kinds: readonly K[];
-  readonly fold: (rows: readonly RowOf<K>[]) => A;
-}
-
-const rowRead = <const K extends SessionRow['type'], A>(
-  kinds: readonly K[],
-  fold: (rows: readonly RowOf<K>[]) => A,
-): RowRead<K, A> => Object.freeze({ kinds: Object.freeze(kinds), fold });
 
 /** Senders whose messages the run took as work, grouped by the end
  *  responsible for reporting back to them. */
@@ -61,39 +42,6 @@ export function reportRecipients(
   return [...new Set([parent.id, ...since])];
 }
 
-/** Reads of history by row kind. */
-export const RUN_ROW_READS = Object.freeze({
-  facts: rowRead(['plugin.fact'], (rows) => ({
-    facts: Object.fromEntries(rows.map((row) => [factName(row), row])),
-  })),
-  // Updating the configuration need not change the binding. Keep the
-  // latest explicit backend even when a later row only changes the model.
-  binding: rowRead(['run.config'], (rows) => ({
-    modelId:
-      rows.findLast((row) => row.config.model != null)?.config.model ?? null,
-    backend:
-      rows.findLast((row) => row.binding !== undefined)?.binding?.backend ??
-      null,
-  })),
-  toolResults: rowRead(['script.call', 'tool.result'], (rows) => {
-    const [scriptCalls, results] = Arr.partition(rows, (row) =>
-      row.type === 'script.call'
-        ? Result.succeed(row.payload)
-        : Result.fail(row.payload),
-    );
-    return { scriptCalls, results };
-  }),
-  positions: rowRead(['run.position'], (positions) => ({ positions })),
-});
-
-/** One read of a run's rows: a key of {@link RUN_ROW_READS}. */
-export type RunRowRead = keyof typeof RUN_ROW_READS;
-
-/** What read `R` answers. */
-export type RunRowsRead<R extends RunRowRead> = ReturnType<
-  (typeof RUN_ROW_READS)[R]['fold']
->;
-
 /** The kinds a run's record reads: what a store selects to read a record.
  *  {@link recordAfter} has a case for each and for no other, which the
  *  compiler holds both ways. */
@@ -121,7 +69,7 @@ export const NO_RUN_ROWS: RunRows = Object.freeze({
   end: null,
   stop: null,
   inputClosed: false,
-  config: null,
+  launch: null,
   position: null,
   title: null,
   label: null,
@@ -155,7 +103,7 @@ export function recordAfter(record: RunRows, row: SessionRow): RunRows {
     case 'run.removed':
       return { ...record, inputClosed: true };
     case 'run.config':
-      return { ...record, config: row.config };
+      return { ...record, launch: row };
     case 'run.position':
       return { ...record, position: row };
     case 'plugin.fact':

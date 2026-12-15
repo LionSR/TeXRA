@@ -23,7 +23,7 @@ import {
 } from '@shared/schemas';
 import { parseCallArguments } from '@agent/runtime/run/tools';
 import { BARE_START } from '@shared/session/runRowReads';
-import type { StoredBlobs } from '@shared/session/database';
+import type { RunReads } from '@shared/session/database';
 import { turnReasoning, turnText } from '@shared/session/runFacts';
 import type { FactKinds } from '@tools/plugins';
 import { sha256Hex } from '@utils/core/idHash';
@@ -32,9 +32,13 @@ import {
   blobText,
   causeOf,
   decodeRow,
+  decodeEnd,
+  decodeConfig,
+  READ_BODY,
   EVENT_COLUMNS,
   EVENT_JOINS,
-  RowSchema,
+  EVENT_POSITION,
+  readSqlRow,
   type Blobs,
   type SqlRow,
 } from './rowCodec';
@@ -65,9 +69,7 @@ export const READ_LISTING = `SELECT * FROM (
   UNION ALL
   SELECT ${EVENT_COLUMNS} FROM ${PENDING} WHERE s.closed_by IS NULL
   UNION ALL
-  SELECT u."commit" AS "commit", s.kind AS kind, s.logical_id AS logicalId,
-    e.seq AS seq, 'usage' AS type, NULL AS version, e.at AS at,
-    u.usage AS data
+  SELECT ${EVENT_POSITION}, 'usage' AS type, NULL AS version, u.usage AS data
   FROM run_usage u
     JOIN event e ON e."commit" = u."commit"
     JOIN event_sequence s ON s.id = u.aggregate
@@ -80,9 +82,14 @@ const OPEN_RUN = `(SELECT id FROM event_sequence
 
 /** Seek backwards on (aggregate, type, seq). Only an unreadable row
  *  requires a second seek. */
-export const READ_LAST = `SELECT ${EVENT_COLUMNS} FROM event e ${EVENT_JOINS}
-  WHERE e.aggregate = ${OPEN_RUN} AND e.type = ? AND e.seq < ?
-  ORDER BY e.seq DESC LIMIT 1`;
+const LAST_OF_TYPE = `SELECT ${EVENT_COLUMNS} FROM event e ${EVENT_JOINS}
+  WHERE e.aggregate = ${OPEN_RUN} AND e.type = ? AND e.seq <= ?`;
+export const READ_LAST = `${LAST_OF_TYPE} ORDER BY e.seq DESC LIMIT 1`;
+/** Skip model-only switches in SQLite. An invalid body still goes through
+ *  the row decoder, so it is reported like any other damaged row. */
+export const READ_BINDING = `SELECT * FROM (${LAST_OF_TYPE})
+  WHERE CASE WHEN json_valid(data) THEN json_type(data, '$.binding') IS NOT NULL ELSE 1 END
+  ORDER BY seq DESC LIMIT 1`;
 
 /** The rows one open run's record is read from, in commit order: the newest
  *  row of each record kind bound as a `json_each` array (each plugin fact,
@@ -132,16 +139,11 @@ const INLINE_BLOBS = `SELECT digest, value FROM blob WHERE digest IN (
 )`;
 const decodeCommit = Schema.decodeUnknownSync(Schema.Int);
 const decodeRunId = Schema.decodeUnknownSync(RunIdSchema);
-const readSqlRow = Schema.decodeUnknownSync(RowSchema);
 
 /** A selected row's reader. */
 export interface RowReader {
-  /** The strings stored under `digests`, inflated and verified; a digest
-   *  the store lacks, or whose bytes do not read, fails the read naming
-   *  which. */
-  readonly blobs: (
-    digests: readonly string[],
-  ) => Effect.Effect<StoredBlobs, SqlError | StoreCheckFailed>;
+  /** The full contents this connection can read by address. */
+  readonly bodies: Pick<RunReads, 'config' | 'result' | 'blobs'>;
   /** The events of `rows`, each row this build cannot read skipped (one
    *  warning per kind and reason). An absent plugin's fact reads
    *  unavailable. A run whose `run.start` was skipped has no start here, so
@@ -151,14 +153,12 @@ export interface RowReader {
   ) => Effect.Effect<readonly SessionRow[], SqlError>;
   /** {@link read} for the listing and its projection: a skipped `run.start`
    *  reads bare, so its run still lists. */
-  readonly readListed: (
-    rows: readonly SqlRow[],
-  ) => Effect.Effect<readonly SessionRow[], SqlError>;
+  readonly readListed: RowReader['read'];
 }
 
 /** The reader of a store's rows, over the process's plugin `factKinds`. */
 export function rowReader(
-  { exec, path }: Pick<StoreConnection, 'exec' | 'path'>,
+  { exec, path, query }: Pick<StoreConnection, 'exec' | 'path' | 'query'>,
   factKinds: FactKinds,
 ): RowReader {
   const warned = new Set<string>();
@@ -209,20 +209,20 @@ export function rowReader(
         return text.success;
       });
     });
+  const inlineTexts = (rows: readonly SqlRow[]) => {
+    // Only the codec writes a literal "$b" key. User keys have an
+    // extra "$", and a quote inside a string is escaped.
+    const commits: number[] = [];
+    for (const { data, commit } of rows)
+      if (typeof data === 'string' && data.includes('"$b":'))
+        commits.push(decodeCommit(commit));
+    return inflated(INLINE_BLOBS, commits);
+  };
   const decode = Effect.fnUntraced(function* (
     rows: readonly SqlRow[],
     listed: boolean,
   ) {
-    // The batch's blobs in one statement: a row carries addresses only. A
-    // run's spend read off `run_usage` (no version) holds none, and its
-    // commit is its newest priced row's, whose strings it would fetch for
-    // nothing.
-    const texts: Blobs = yield* inflated(
-      INLINE_BLOBS,
-      rows.flatMap((row) =>
-        row.version === null ? [] : [decodeCommit(row.commit)],
-      ),
-    );
+    const texts = yield* inlineTexts(rows);
     const events: SessionRow[] = [];
     for (const row of rows) {
       const decoded = decodeRow(row, factKinds, texts);
@@ -240,10 +240,31 @@ export function rowReader(
     }
     return events;
   });
+  const body = <T>(
+    row: Extract<SessionRow, { type: 'run.end' | 'run.config' }>,
+    read: (data: unknown, blobs: Blobs) => T,
+  ) =>
+    Effect.gen(function* () {
+      const { aggregateId, seq, commit, type } = row;
+      const rows = yield* exec(READ_BODY, [commit, seq, type, aggregateId]);
+      if (!rows.length) return null;
+      const texts = yield* inlineTexts(rows);
+      return yield* Effect.try({
+        try: () => read(rows[0].data, texts),
+        catch: (reason) =>
+          new StoreCheckFailed({
+            message: `${path}: unreadable ${type} for ${aggregateId} at ${commit}: ${causeOf(reason)}`,
+          }),
+      });
+    });
   return {
+    bodies: {
+      result: (row) => query(body(row, decodeEnd)),
+      config: (row) => query(body(row, decodeConfig)),
+      blobs: (digests) => query(blobs(digests)),
+    },
     read: (rows) => decode(rows, false),
     readListed: (rows) => decode(rows, true),
-    blobs,
   };
 }
 
@@ -251,7 +272,7 @@ export function rowReader(
  *  lists. Never read as a run's record: its identity, parent, grants and
  *  budget are unknown. */
 function bareStart(
-  row: typeof RowSchema.Type,
+  row: ReturnType<typeof readSqlRow>,
 ): (SessionRow & { [BARE_START]: true }) | null {
   if (row.type !== 'run.start' || row.kind !== 'run') return null;
   return {

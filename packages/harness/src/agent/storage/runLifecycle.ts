@@ -3,7 +3,6 @@
  *  (record reads: `getRunRecords`, `runOwnership.ts`). */
 
 import { Context, Effect, Result, Schema } from 'effect';
-import stableStringify from 'safe-stable-stringify';
 
 import { wakeNotes } from '@agent/followUp/followUpMessages';
 import { cancelWakeRows, Inbox } from '@agent/followUp/Inbox';
@@ -29,7 +28,6 @@ import {
 } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import {
-  Approvals,
   type CellError,
   RunHistory,
   SessionLog,
@@ -60,9 +58,6 @@ export interface Registration {
   readonly config: RunConfigRow;
 }
 
-/** What opening a run's rows reads of its session. */
-type OpenServices = SessionLog | Approvals;
-
 /** What building a run's registration fails with: a read of the run or its
  *  parent, a record that does not decode, or its rejection (a parent that is
  *  gone or was stopped, a run that exists already). */
@@ -70,32 +65,6 @@ export type RegistrationError =
   | DatabaseReadFailed
   | Schema.SchemaError
   | LaunchRefused;
-
-/** A resume's activation: its `run.activate`, the grants it ends, and a
- *  `run.config` if its configuration changed (its model kept: only a
- *  switch moves it). Read in the activation's transaction. */
-export const activationRows = Effect.fn('activationRows')(function* (
-  runId: RunId,
-  config: RunRecord,
-): Effect.fn.Return<
-  readonly SessionRowDraft[],
-  DatabaseReadFailed | Schema.SchemaError,
-  OpenServices
-> {
-  const stored = yield* getRunRecords(runId).readRunRecord();
-  const next = yield* Schema.decodeUnknownEffect(RunRecordFieldsSchema)(
-    stored?.model === undefined ? config : { ...config, model: stored.model },
-  );
-  const changed =
-    stored === null || stableStringify(stored) !== stableStringify(next);
-  return [
-    { type: 'run.activate', aggregateId: runId },
-    ...(yield* (yield* Approvals).activationRows(runId)),
-    ...(changed
-      ? [{ type: 'run.config' as const, aggregateId: runId, config: next }]
-      : []),
-  ];
-});
 
 /** Register a run whose loop is not this process's (an agent CLI, bash)
  *  alone, its configuration with it, and answer the commit of that batch; a
@@ -107,7 +76,7 @@ export const registerRun = Effect.fn('registerRun')(function* (
 ): Effect.fn.Return<
   CommitOrdinal,
   RegistrationError | CellError,
-  OpenServices | RunHistory
+  SessionLog | RunHistory
 > {
   const opens = yield* registrationRows(runId, record, options);
   const cell = yield* (yield* RunHistory).open(runId, {
@@ -127,7 +96,7 @@ export const registrationRows = Effect.fn('registrationRows')(function* (
   runId: RunId,
   record: RunRecord,
   options: RegisterRunOptions,
-): Effect.fn.Return<Registration, RegistrationError, OpenServices> {
+): Effect.fn.Return<Registration, RegistrationError, SessionLog> {
   const prior = yield* getRunRecords(runId).exists();
   const parentId = options.parent?.id;
   if (parentId !== undefined) {
@@ -214,13 +183,6 @@ const endServices = Effect.suspend(() =>
   Effect.map(Effect.context<EndServices>(), Context.pick(SessionLog, Inbox)),
 );
 
-const endOf = (end: Omit<RunEnd, 'usage'>): Omit<RunEnd, 'usage'> => ({
-  outcome: end.outcome,
-  ...(end.error !== undefined && { error: end.error }),
-  ...(end.exit !== undefined && { exit: end.exit }),
-  output: end.output,
-});
-
 /**
  * The id a run's report is queued under on each recipient's input, one per
  * lifecycle (`${runId}:${activation}`): a replay of the delivery writes
@@ -302,12 +264,10 @@ const endIn = Effect.fn('endIn')(function* (
         `Run ${runId} had ended: ${runEndErrorMessage(error)}`,
       );
     if (ahead.length > 0) yield* append(ahead);
-    return endOf(facts.end);
+    return yield* log.result(facts.end);
   }
   // Why a cancelled run stopped is its `run.stop` row, not its end's.
   const end = {
-    type: 'run.end' as const,
-    aggregateId: runId,
     outcome,
     ...(error && { error }),
     ...(exit && { exit }),
@@ -324,8 +284,12 @@ const endIn = Effect.fn('endIn')(function* (
           },
           ...(yield* replyDelivery(runId, facts, input.report)),
         ];
-  yield* append([...ahead, end, ...report]);
-  return endOf(end);
+  yield* append([
+    ...ahead,
+    { type: 'run.end', aggregateId: runId, ...end },
+    ...report,
+  ]);
+  return end;
 }, withLogChannel(RUN_LIFECYCLE_CHANNEL));
 
 /**
