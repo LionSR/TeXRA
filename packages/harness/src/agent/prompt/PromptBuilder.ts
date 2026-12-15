@@ -124,7 +124,7 @@ export function promptLines(
  * The system text a conversation opens with: its run's own system text,
  * then the user's and project's `AGENTS.md`, and the workspace facts, which
  * a text-only run (one that declares no tools) goes without. Every part
- * reaches the model as written: a run's system text may be a model's (an
+ * reaches the model as written: a run's system text may be a model's (a
  * `subagent` call's) or an installed plugin's, so none of it is a template.
  * What each step's plugins add is appended per request
  * (`stepInstructions`).
