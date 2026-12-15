@@ -71,7 +71,7 @@ preview of the change. When it finishes, review the file in the editor or with
 ### In the terminal
 
 ```bash
-texra run chat \
+texra run \
   --instruction "Polish draft.tex: tighten the prose. Preserve all math and citations." \
   --print
 git diff draft.tex

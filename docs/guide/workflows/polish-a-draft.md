@@ -16,7 +16,7 @@ Polish section 2 of main.tex for clarity and flow. Keep every equation, label an
 From a script or CI:
 
 ```bash
-texra run chat --instruction "Proofread paper.tex: fix typos, grammar and LaTeX syntax only. Compile it with latexmk."
+texra run --instruction "Proofread paper.tex: fix typos, grammar and LaTeX syntax only. Compile it with latexmk."
 ```
 
 The assistant edits the file in place with its file tools, compiles it with

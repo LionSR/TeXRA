@@ -8,6 +8,11 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Breaking Changes
 
+- **`texra run chat` is now `texra run`.** `texra run --instruction "..."`
+  has the assistant answer once and exit; `texra run <program> --input ...`
+  still runs a program. The word `chat` is no longer a target, and typing it
+  is answered with the list of programs.
+
 - **The bundled `arxiv` and `github` skills are gone.** The assistant still
   finds papers on the web and in your Zotero library, and can still run
   `gh` in its shell when you ask; it just no longer carries step-by-step

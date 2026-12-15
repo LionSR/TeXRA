@@ -32,13 +32,9 @@ import type { Sessions } from '@texra-ai/worldline';
 import { programLaunch, type ProcessServices } from '@texra-ai/worldline/host';
 import type { AgentConfigPayload } from '@texra-ai/worldline/schemas';
 
-/** The `texra run` target that is no program: one answer from the entry
- *  agent, printed in the terminal. */
-const CHAT_TARGET = 'chat';
-
 interface HeadlessRunInit {
-  /** A program's name, or {@link CHAT_TARGET}. */
-  readonly target: string;
+  /** A program's name; absent, the entry agent answers the instruction. */
+  readonly program?: string;
   readonly inputFiles: string[];
   readonly contextFiles: string[];
   readonly model?: string;
@@ -47,11 +43,10 @@ interface HeadlessRunInit {
 }
 
 /**
- * `texra run <program | chat>`: the one headless run command. A name a
- * plugin registers as a program runs that program over `--input` files;
- * `chat` gives the entry agent a required instruction (`--instruction`,
- * `--instruction-file`, or both) and runs one model/tool cycle. Flags that
- * belong to the other shape are usage errors.
+ * `texra run [program]`: the one headless run command. A name a plugin
+ * registers as a program runs that program over `--input` files; with no
+ * name the entry agent takes a required instruction (`--instruction`,
+ * `--instruction-file`, or both) and runs one model/tool cycle.
  */
 export const runHeadlessAgent = Effect.fn('runHeadlessAgent')(function* (
   context: CliContext,
@@ -62,23 +57,26 @@ export const runHeadlessAgent = Effect.fn('runHeadlessAgent')(function* (
   ProcessServices | Sessions | CliPlatform | CliInvocation
 > {
   const instruction = yield* resolveFileBackedInstruction(init, context.cwd);
-  // Nothing can run this: a program needs at least one input file, a chat
-  // needs an instruction. Rejecting it before the
-  // platform init keeps a plain usage error cheap.
+  // Nothing can run this: a program needs at least one input file, the
+  // agent an instruction. Rejecting it before the platform init keeps a
+  // plain usage error cheap.
   if (!instruction && init.inputFiles.length === 0) {
     return yield* failUsage(
-      `Provide --instruction or --instruction-file for \`${CHAT_TARGET}\`, or --input for a program.`,
+      'Provide --instruction or --instruction-file, or a program name with --input.',
     );
   }
 
   const services = yield* cliPlatform;
-  if (init.target === CHAT_TARGET)
+  const { program: name } = init;
+  if (name === undefined)
     return yield* runToolUseAgent(context, init, instruction, services);
   // The harness names an unknown program and the ones that exist; the
-  // terminal adds only its own other target.
-  const program = yield* programLaunch(init.target, {}, services.roots).pipe(
+  // terminal adds only its own other way to run.
+  const program = yield* programLaunch(name, {}, services.roots).pipe(
     Effect.catchTag('LaunchRefused', ({ message }) =>
-      failUsage(`${message} Use \`${CHAT_TARGET}\` for a single-turn answer.`),
+      failUsage(
+        `${message} Leave the name out to have the assistant answer --instruction.`,
+      ),
     ),
   );
 
@@ -207,13 +205,14 @@ const fileFlag = (name: string, description: string) =>
 
 export const headlessRunCommand = cliCommand('run', {
   description:
-    "Run a program, or one chat answer, headlessly. Nobody is asked: every command, edit, tool call, plan and helper agent is approved, as under Auto-approve, even when your approval policy is Ask (`TEXRA_APPROVAL_POLICY` does not apply, and there is no `--approval-policy`). A question for you is declined, and trusting a plugin's native code is refused.",
+    "Run one instruction, or a program, headlessly. Nobody is asked: every command, edit, tool call, plan and helper agent is approved, as under Auto-approve, even when your approval policy is Ask (`TEXRA_APPROVAL_POLICY` does not apply, and there is no `--approval-policy`). A question for you is declined, and trusting a plugin's native code is refused.",
   config: {
     ...SKILL_SOURCES_CONFIG,
-    target: Argument.String('target').pipe(
+    program: Argument.String('program').pipe(
       Argument.withDescription(
-        `Program name, or \`${CHAT_TARGET}\` for a single-turn answer`,
+        'Program to run over --input files; without one, the assistant answers --instruction once',
       ),
+      Argument.optional,
     ),
     input: fileFlag(
       'input',
@@ -226,7 +225,7 @@ export const headlessRunCommand = cliCommand('run', {
     model: modelFlag('Model for the agent'),
     instruction: Flag.String('instruction').pipe(
       Flag.withDescription(
-        'Instruction passed to the program or `chat` (`chat` needs this or --instruction-file)',
+        'Instruction for the assistant, or passed to the program (required, or --instruction-file, when no program is named)',
       ),
       Flag.optional,
     ),
@@ -237,7 +236,7 @@ export const headlessRunCommand = cliCommand('run', {
   },
   run: (context, input) =>
     runHeadlessAgent(context, {
-      target: input.target,
+      program: Option.getOrUndefined(input.program),
       inputFiles: [...input.input],
       contextFiles: [...input.context],
       instruction: Option.getOrElse(input.instruction, () => ''),
@@ -245,5 +244,5 @@ export const headlessRunCommand = cliCommand('run', {
       model: Option.getOrUndefined(input.model),
     }),
 }).pipe(
-  Command.withShortDescription('Run a program, or one chat answer, headlessly'),
+  Command.withShortDescription('Run one instruction, or a program, headlessly'),
 );

@@ -40,10 +40,10 @@ The assistant can create new TikZ figures from a description, refine existing di
 4. Select **Start task** (<wa-icon library="texra" name="arrow-up"></wa-icon>).
 
 From the CLI, you can run the same generation, compilation, and visual
-verification workflow headlessly with `texra run chat`:
+verification workflow headlessly with `texra run`:
 
 ```bash
-texra run chat --input figures.tex \
+texra run --input figures.tex \
   --instruction "Create a TikZ flowchart of the ML pipeline in Section 2."
 ```
 

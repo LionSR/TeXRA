@@ -106,10 +106,10 @@ texra run annotate --input 'sections/**/*.tex'
 
 JSON and NDJSON output contain the run's `runId`, canonical `outcome`, and
 `output.response` (the program's reply). To polish or rewrite a document
-headlessly, pass the instruction to `texra run chat`:
+headlessly, pass the instruction to `texra run`:
 
 ```bash
-texra run chat --instruction "Polish paper.tex for clarity; keep the math. Compile it with latexmk." --print
+texra run --instruction "Polish paper.tex for clarity; keep the math. Compile it with latexmk." --print
 ```
 
 `texra run` asks nobody: every shell command, file edit, tool call, plan and
@@ -252,7 +252,7 @@ model step, while `Shift-Tab` queues it until the end of the current turn.
 texra chat                                      # default model
 texra chat --model deepseek/deepseek-flash@high # override the session model and effort
 # one headless answer for scripts and CI
-texra run chat --input main.tex --instruction "Check the proof of Lemma 2." --print
+texra run --input main.tex --instruction "Check the proof of Lemma 2." --print
 ```
 
 Slash commands inside the session:
@@ -267,10 +267,10 @@ Slash commands inside the session:
 - `/help`: list every slash command, including `/models`, `/key`, `/status`, `/plan`, `/plugins`, `/compact`, `/fork`, `/clear`, and `/exit`.
 - `/tasks`: list tasks running in the [background service](#background-service) across every project. Picking one attaches to it live: Enter sends a follow-up, approval requests appear inline, and Esc detaches while the task keeps running.
 
-`texra chat` requires an interactive terminal. For scripts and CI, use `texra run <program | chat>` with `--print` or `--output-format json|ndjson`:
+`texra chat` requires an interactive terminal. For scripts and CI, use `texra run [program]` with `--print` or `--output-format json|ndjson`:
 
-- **`chat`** gives the assistant one instruction (`--instruction`, `--instruction-file`, or both; required) with optional `--input` and `--context` files, and prints its answer.
-- A **program** runs over `--input` files (required), edits them in place, and prints its reply. Passing a name other than `chat` or a valid program prints the available program names.
+- **With no program name**, the assistant takes one instruction (`--instruction`, `--instruction-file`, or both; required) with optional `--input` and `--context` files, and prints its answer.
+- A **program** runs over `--input` files (required), edits them in place, and prints its reply. Passing a name that is not a program prints the available program names.
 - Either way, nothing waits for an answer: `texra run` approves every command and edit, whatever your approval policy ([Running programs](#running-programs)).
 
 ## Helper agents
@@ -280,7 +280,7 @@ agents, invoke programs, or run them in parallel as a scripted
 [multi-agent workflow](./multi-agent-workflows.md):
 
 ```bash
-texra run chat --instruction "Profile scripts/simulate.py, then speed up its hot loops without changing its results" --print
+texra run --instruction "Profile scripts/simulate.py, then speed up its hot loops without changing its results" --print
 ```
 
 <CliSubagentsHero />
@@ -465,7 +465,7 @@ texra --resume <id>
 How `texra resume` handles each kind of run:
 
 - **Interactive chats:** Reopens in the interactive chat UI ready for your next message. Without a TTY, it exits with a usage error directing non-interactive callers to `texra run`.
-- **One-shot `texra run chat` tasks:** If stopped mid-turn, resumes in chat to finish that turn. Once ended, `texra resume` exits with code 2 and suggests `texra history show <id>` or `texra resume <id> --fork`.
+- **One-shot `texra run` tasks:** If stopped mid-turn, resumes in chat to finish that turn. Once ended, `texra resume` exits with code 2 and suggests `texra history show <id>` or `texra resume <id> --fork`.
 - **Program runs:** Resumes headlessly under the original execution ID and applies `--print`, `--output-format`, and `--no-input`.
 - **Approval policy:** A resumed run keeps its original approval policy (passing `--approval-policy` prints a notice that it does not apply to the resumed turn, though new messages in chat use it). A program started by `texra run` resumes under the Auto-approve it was started with.
 - **In-chat commands:** Inside `texra chat`, `/resume` lists recent tasks by title, `/resume <id>` continues one, `/resume all` continues every interrupted task, and `/rename <title>` renames the focused task. A missing or malformed ID exits with code 2.

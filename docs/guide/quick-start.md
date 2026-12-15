@@ -115,7 +115,7 @@ texra auth chatgpt login
 texra setup
 
 # One-shot run: the assistant edits draft.tex in place and prints its answer.
-texra run chat \
+texra run \
   --instruction "Improve the clarity of draft.tex; preserve math and citations." --print
 
 # Or open an interactive chat:
@@ -135,12 +135,12 @@ output formats.
 
 Some common tasks to try with TeXRA. Ask the assistant in the New task view, or run the program from the terminal:
 
-| Task                     | Ask the assistant                                                     | From the terminal                                                                               |
-| :----------------------- | :-------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------- |
-| Proofread a draft        | "Proofread draft.tex: fix typos, grammar and LaTeX formatting only."  | `texra run chat --instruction "Proofread draft.tex: typos, grammar and LaTeX formatting only."` |
-| Polish writing style     | "Polish draft.tex for clarity and flow; keep the math and citations." | `texra run chat --instruction "Polish draft.tex for clarity and flow."`                         |
-| Review as a first reader | "Annotate draft.tex as a first-time reader would."                    | `texra run annotate --input draft.tex --instruction "Read as a first-time reader"`              |
-| Build slides             | "Turn paper.tex into a Beamer slide deck, slides.tex."                | `texra run chat --instruction "Turn paper.tex into a Beamer slide deck, slides.tex."`           |
+| Task                     | Ask the assistant                                                     | From the terminal                                                                          |
+| :----------------------- | :-------------------------------------------------------------------- | :----------------------------------------------------------------------------------------- |
+| Proofread a draft        | "Proofread draft.tex: fix typos, grammar and LaTeX formatting only."  | `texra run --instruction "Proofread draft.tex: typos, grammar and LaTeX formatting only."` |
+| Polish writing style     | "Polish draft.tex for clarity and flow; keep the math and citations." | `texra run --instruction "Polish draft.tex for clarity and flow."`                         |
+| Review as a first reader | "Annotate draft.tex as a first-time reader would."                    | `texra run annotate --input draft.tex --instruction "Read as a first-time reader"`         |
+| Build slides             | "Turn paper.tex into a Beamer slide deck, slides.tex."                | `texra run --instruction "Turn paper.tex into a Beamer slide deck, slides.tex."`           |
 
 ## Understanding the output
 
