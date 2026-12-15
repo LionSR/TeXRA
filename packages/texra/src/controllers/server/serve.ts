@@ -23,7 +23,7 @@
  * closes every session the process opened, and then every project's roots
  * (its hold on the project's store), before its socket closes: the socket
  * closing is what tells a client the stores are free. Every
- * fact the lifetime follows is a published one (the projects' load, the
+ * fact the lifetime follows is a published one (the open projects, the
  * tasks starting, the watch streams), never a poll.
  */
 import * as NodeSocketServer from '@effect/platform-node/NodeSocketServer';
@@ -35,6 +35,7 @@ import {
   Effect,
   Exit,
   FileSystem,
+  identity,
   Layer,
   Option,
   Path,
@@ -49,6 +50,7 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { RpcSerialization, RpcServer } from 'effect/rpc';
 
 import { Sessions } from '@texra-ai/worldline';
+import type { RunId } from '@texra-ai/worldline/schemas';
 import {
   canonicalizeWorkspaceRoot,
   IS_WINDOWS,
@@ -80,8 +82,6 @@ import {
 } from './discovery';
 import {
   type ServiceControl,
-  type TaskOwner,
-  type ServiceLoad,
   type ServiceProject,
   type ServiceProjects,
   serviceHandlers,
@@ -176,17 +176,9 @@ const openProjects = Effect.fn('server.openProjects')(function* (
       | StateStores
     >(),
   );
-  // The load the projects carry (a project counts as open from its
-  // lookup's first read): what the service's lifetime follows.
-  const load = yield* SubscriptionRef.make<ServiceLoad>({
-    open: 0,
-    working: 0,
-  });
-  const count = (opened: number, working: number) =>
-    SubscriptionRef.update(load, (now) => ({
-      open: now.open + opened,
-      working: now.working + working,
-    }));
+  const active = yield* SubscriptionRef.make<
+    readonly ServiceProject['owners'][]
+  >([]);
   // Each project's approval policy is its persisted setting, which the
   // session reads at every decision through these following config stores:
   // a change any client writes applies to the next request, and nothing a
@@ -209,7 +201,16 @@ const openProjects = Effect.fn('server.openProjects')(function* (
     // still opening when the idle deadline passes is one the service
     // serves, not one it may leave. A failed lookup gives the count back
     // with its scope.
-    yield* Effect.acquireRelease(count(1, 0), () => count(-1, 0));
+    const owners = yield* SubscriptionRef.make<ReadonlyMap<RunId, number>>(
+      new Map(),
+    );
+    yield* Effect.acquireRelease(
+      SubscriptionRef.update(active, (open) => [...open, owners]),
+      () =>
+        SubscriptionRef.update(active, (open) =>
+          open.filter((entry) => entry !== owners),
+        ),
+    );
     // The service is the process that holds each project's state.
     const roots = yield* openProjectRoots(
       storageRoot,
@@ -239,15 +240,15 @@ const openProjects = Effect.fn('server.openProjects')(function* (
     }
     // A run at work holds the project through a lease of the project's
     // own (not one waiting for its next message, which the service's close
-    // stops, resumable). The lease closes before the count drops, and the
-    // view ending counts as idle.
-    const held = Effect.acquireRelease(count(0, 1), () => count(0, -1)).pipe(
-      // The entry exists: this runs inside its own lookup's scope.
-      Effect.andThen(RcMap.get(projects, root)),
+    // stops, resumable). The entry exists inside its own lookup's scope.
+    const held = RcMap.get(projects, root).pipe(
       Effect.orDie,
       Effect.andThen(Effect.never),
       Stream.fromEffect,
       Stream.scoped,
+      // A drain must check the live runs again when a working project
+      // releases its lease, even though the same projects remain open.
+      Stream.ensuring(SubscriptionRef.update(active, identity)),
     );
     yield* Effect.forkScoped(
       session.view.changes.pipe(
@@ -258,7 +259,7 @@ const openProjects = Effect.fn('server.openProjects')(function* (
         Stream.runDrain,
       ),
     );
-    return { session, commands: yield* Semaphore.make(1) };
+    return { session, commands: yield* Semaphore.make(1), owners };
   });
   const projects: RcMap.RcMap<string, ServiceProject, Error> =
     yield* RcMap.make({
@@ -275,7 +276,7 @@ const openProjects = Effect.fn('server.openProjects')(function* (
         Effect.provideContext(services),
       );
     },
-    load,
+    active,
   } satisfies ServiceProjects;
 });
 
@@ -378,7 +379,6 @@ export const serve = Effect.fn('server.serve')(function* (
     socket,
     startedAt,
     clients: protocol.clientIds,
-    owners: yield* SubscriptionRef.make<readonly TaskOwner[]>([]),
     draining: Effect.map(
       SubscriptionRef.get(state),
       (now) => now.leaving !== null,
@@ -403,8 +403,16 @@ export const serve = Effect.fn('server.serve')(function* (
   yield* Effect.forkScoped(
     RpcServer.make(TexraRpcs, {
       onDisconnect: (id) =>
-        SubscriptionRef.update(control.owners, (owners) =>
-          owners.filter((owner) => owner.client !== id),
+        Effect.forEach(
+          SubscriptionRef.getUnsafe(projects.active),
+          (owners) =>
+            SubscriptionRef.updateSome(owners, (current) => {
+              if (![...current.values()].includes(id)) return Option.none();
+              return Option.some(
+                new Map([...current].filter(([, owner]) => owner !== id)),
+              );
+            }),
+          { discard: true },
         ),
     }).pipe(
       Effect.provide(serviceHandlers(projects, control)),
@@ -435,13 +443,13 @@ export const serve = Effect.fn('server.serve')(function* (
   ).pipe(withLogChannel(CHANNEL));
 
   // The facts the lifetime follows, as they change: the service's own and
-  // its projects' load.
+  // its open projects.
   const facts = Stream.zipLatest(
     SubscriptionRef.changes(state),
-    SubscriptionRef.changes(projects.load),
+    SubscriptionRef.changes(projects.active),
   );
   // A drain ends once no task is at work and none is starting. The
-  // projects' load is the trigger; the decision reads the registries, which
+  // projects' leases trigger a check; the decision reads the registries, which
   // hold a run as its start ends, where the view shows it only once its
   // rows are applied.
   yield* Effect.forkScoped(
@@ -461,8 +469,8 @@ export const serve = Effect.fn('server.serve')(function* (
   yield* Effect.forkScoped(
     facts.pipe(
       Stream.map(
-        ([now, load]) =>
-          now.leaving === null && now.starting === 0 && load.open === 0,
+        ([now, open]) =>
+          now.leaving === null && now.starting === 0 && open.length === 0,
       ),
       Stream.changes,
       Stream.debounce(options.idleAfter),

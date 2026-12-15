@@ -20,6 +20,7 @@ import {
   Fiber,
   Option,
   Predicate,
+  RcMap,
   Result,
   Schema,
   type Scope,
@@ -70,6 +71,7 @@ import {
   sessionViews,
   type CommitOrdinal,
   type SessionViewInput,
+  type SessionSubscription,
 } from '@texra-ai/worldline/transcript';
 
 const CHANNEL = 'serviceSession';
@@ -318,6 +320,18 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
         : Effect.succeed(state.client),
     ),
   );
+  const watch = (client: ServiceClient, subscribe: SessionSubscription) =>
+    client['task.watch']({ workspace, subscribe }).pipe(readsOf);
+  // The host and pages without a selected transcript need the same
+  // listing. A new service connection can give this window different
+  // control, so never replay from an earlier connection.
+  const listings = yield* RcMap.make({
+    lookup: ([client, cursor]: readonly [ServiceClient, CommitOrdinal]) =>
+      watch(client, { cursor, aggregates: [] }).pipe(
+        Stream.zipWithIndex,
+        Stream.broadcast({ capacity: 2, replay: 1, strategy: 'sliding' }),
+      ),
+  });
   // Read connections in order. Switching on the next client can interrupt
   // a buffered batch after recording its cursor but before handing it on.
   const inputs: Session['view']['watch'] = (subscription) =>
@@ -327,18 +341,32 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
         subscription.aggregates.map(({ id, fromSeq }) => [id, fromSeq]),
       );
       return link.connections.pipe(
-        Stream.flatMap(({ client, lost }) =>
-          client['task.watch']({
-            workspace,
-            subscribe: {
+        Stream.flatMap(({ client, lost }) => {
+          const resume = () =>
+            watch(client, {
               cursor,
               aggregates: Array.from(positions, ([id, fromSeq]) => ({
                 id,
                 fromSeq,
               })),
-            },
-          }).pipe(
-            readsOf,
+            });
+          // Never hold the host behind a slow page. If a reader joins
+          // late or misses a read, it continues independently from the
+          // last complete batch delivered to it.
+          let missed = false;
+          const source = positions.size
+            ? resume()
+            : Stream.unwrap(RcMap.get(listings, [client, cursor])).pipe(
+                Stream.takeWhile(([, sequence], index) => {
+                  missed = sequence !== index;
+                  return !missed;
+                }),
+                Stream.map(([batch]) => batch),
+                Stream.concat(
+                  Stream.suspend(() => (missed ? resume() : Stream.empty)),
+                ),
+              );
+          return source.pipe(
             Stream.interruptWhen(lost),
             Stream.catchCause((cause) =>
               Cause.hasInterruptsOnly(cause)
@@ -350,8 +378,8 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
                     )(cause),
                   ),
             ),
-          ),
-        ),
+          );
+        }),
         // Only a whole read delivered downstream can advance the next
         // connection.
         Stream.tap((batch) =>
@@ -425,10 +453,15 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
     runId,
     activation,
   }: Pick<RunHandle, 'runId' | 'activation'>): Effect.fn.Return<RunHandle> {
-    const answer = Fiber.join(
-      yield* Effect.forkIn(answered(runId, activation), scope),
+    // A window usually needs just the id. Only the first result reader
+    // starts the call, which survives an interrupted wait for it.
+    const answer = yield* Effect.cached(
+      Effect.forkIn(answered(runId, activation), scope),
     );
-    const result = yield* Effect.cached(Effect.flatMap(answer, endOf));
+    const result = answer.pipe(
+      Effect.flatMap(Fiber.join),
+      Effect.flatMap(endOf),
+    );
     return { runId, activation, result };
   });
   /** A start or resume naming a window's own tools is refused: the service
