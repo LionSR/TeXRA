@@ -59,8 +59,8 @@ describe('createTestRunTrace script stage across a stop and resume', () => {
       output: emptyRunEndOutput(),
     });
     lifecycle({ type: 'run.activate' });
-    // The resumed call keeps its card: its retry starts the same `logId`.
-    trace.emit({ ...call, attempt: 2 });
+    // The resumed call keeps its card: it starts the same `logId` again.
+    trace.emit(call);
 
     expect(transcript().stages).toMatchObject([
       { id: 'script-card', name: 'Map', end: null },
@@ -69,7 +69,6 @@ describe('createTestRunTrace script stage across a stop and resume', () => {
     const card = transcript().rows.find((row) => row.id === 'call-1');
     expect(card).toMatchObject({
       model: { status: 'in_progress' },
-      attempt: 2,
     });
     expect(card).not.toHaveProperty('cutByRunEnd');
   });

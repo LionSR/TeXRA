@@ -49,15 +49,15 @@ export type AcceptedOperation = {
 /** A call's result, as its `tool.result` row records it. */
 export type ToolCallResult = Pick<
   ToolResultPayload,
-  'attempt' | 'skipped' | 'result' | 'attachments'
+  'skipped' | 'result' | 'attachments'
 >;
 
 /** How far one call got, as its rows say: `issued`, no body started;
- *  `started`, the `tool.intent` of `attempt` committed, so the body may
- *  have run; `finished`, its `tool.result` committed at `at`. */
+ *  `started`, its `tool.intent` committed, so the body may have run;
+ *  `finished`, its `tool.result` committed at `at`. */
 export type CallStatus =
   | { readonly kind: 'issued' }
-  | { readonly kind: 'started'; readonly attempt: number }
+  | { readonly kind: 'started' }
   | ({
       readonly kind: 'finished';
       readonly at: CommitOrdinal;
@@ -70,10 +70,6 @@ export type PendingCall = {
   readonly script: ScriptCallPayload | null;
   readonly status: CallStatus;
 };
-
-/** The attempt a call's rows started: 0 before any started. */
-export const attemptOf = (status: CallStatus): number =>
-  status.kind === 'issued' ? 0 : status.attempt;
 
 /** A response whose calls are not yet all finished and delivered. */
 export type PendingResponse = {

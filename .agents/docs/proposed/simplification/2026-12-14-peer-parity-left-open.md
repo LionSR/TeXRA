@@ -106,6 +106,24 @@ Left by these cuts, each a format change for a later step:
   call keeps both. `model.message` keeps version 3: an earlier build's facts,
   which restate the call, read right.
 
+## Landed after this run: the rest of step 4
+
+- **A call has one attempt.** `attempt` is gone from `tool.intent`,
+  `tool.result`, the run state's call status, `RunCall`, the `tool.start`
+  display row, the transcript and the `tool_calls` history table.
+- **`tool.intent` names the call alone** (its origin and id), so a script
+  call's code and its command are each stored once: in the response and in
+  the command's `script.call`. A card opens at the row that issues its
+  call: a display read shows each call of a `response`, a script run's
+  `handed-down` call and a `script.call` (which now carries the stage id) as
+  its `tool.start`, with the card its tool states read off the process's
+  tool table (`statedCardOf`, `controllers/session/databaseLayer.ts`), one
+  display row from one stored row, live and cold. The denied call's stored
+  `tool.start` is gone with it. A response's cards open with the response,
+  not one by one as each body starts. An earlier build's intent reads as the
+  marker it is; its `script.call` has no stage id, so its calls' cards show
+  after the script's card instead of under it.
+
 ## Open: next steps of the storage plan
 
 - **`run.report` is not derivable as planned.** The text is not rebuilt from
@@ -125,7 +143,8 @@ Left by these cuts, each a format change for a later step:
 - **`handed-down`'s `argumentsText`** restates `AgentConfig.script` (its
   code, title and timeout). The run state applies history rows only, so
   deriving it means the fold reads the run's record.
-- **A call's `attempt`** (left by the 2026-12-14 cuts) is always 1.
+- **A `tool.result`'s `logId`** restates its call's card id, which a display
+  of the result row alone cannot read from the row that issued the call.
 
 ## Checked and refused in this run
 
@@ -144,12 +163,25 @@ Left by these cuts, each a format change for a later step:
 
 - **`tool.intent`'s and `tool.result`'s card fields** (`logId`, `toolName`,
   `section`) restate the dispatch fact or `script.call` so a display read
-  shows a card from its call row alone (`callCard`), live and cold.
+  shows a card from its call row alone (`callCard`), live and cold. Reversed
+  for the intent in the rest of step 4: the row that issues a call shows its
+  card's opening by itself, so the intent needs none of them; the result
+  keeps `logId` (see "Open").
 - **`context.state`** holds the context window the bound model had, which no
   row records, and is listed for the cold gauge.
 - **A user message's `log` row** carries the attachment kinds its media
   converted to, which only the conversion knew.
 - **A denied call's stored `tool.start`** carries the card its tool stated
   for the input (`ToolDefinition.card`), read from the step's registry.
+  Reversed in the rest of step 4: the display read states the card from the
+  process's tool table, so the issuing row opens the card.
+- **A model's `script` call's own `tool.result`** restates the output the
+  delivering `append` gives the model, the one copy of a script call's
+  output beyond Codex's two. Dropping it (#15548, reverted there) meant
+  holding the result in memory until the delivery, closing the script's
+  card from the append (`closes`) and rebuilding the result, its returned
+  value too, from the delivered text: a second representation of a call's
+  result and a special path for one tool, for about 1 KB per script call.
+  The row stays.
 - **`run.removed.runIds`** is read where the marker is published
   (`sessionOwners.ts`), which runs no query.
