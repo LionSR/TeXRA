@@ -102,8 +102,7 @@ function errorFields(
   data: ErrorLogData,
 ): Partial<Record<ErrorDetailKey, string | number>> {
   const { failure, operation } = data;
-  if (failure === undefined)
-    return { message: data.message, operation, rawMessage: data.rawMessage };
+  if (failure === undefined) return { message: data.message, operation };
   const status = failure.source === 'model' ? failure.status : undefined;
   return {
     message: modelFailureMessage(failure),

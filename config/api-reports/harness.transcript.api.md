@@ -16,7 +16,7 @@ Exports: 70
 - `dispatchedChildren` — `function dispatchedChildren: <Run extends RunView>(run: Run, view: { readonly runs: ReadonlyMap<RunId, Run>; }) => Run[]`
 - `ElidedText` — `interface ElidedText { readonly head: readonly string[]; readonly tail: readonly string[]; readonly hiddenLines: number; }`
 - `elideText` — `function elideText: (text: TranscriptText, budget: TextBudget) => ElidedText`
-- `ErrorDetailKey` — `type ErrorDetailKey = (typeof ERROR_DETAIL_KEYS)[number]; ≡ "message" | "operation" | "provider" | "rawMessage" | "requestId" | "statusCode" | "statusText"`
+- `ErrorDetailKey` — `type ErrorDetailKey = (typeof ERROR_DETAIL_KEYS)[number]; ≡ "message" | "operation" | "provider" | "requestId" | "statusCode" | "statusText"`
 - `ErrorRow` — `interface ErrorRow extends TranscriptRowBase { readonly kind: 'error'; readonly summary: TranscriptText; readonly details: readonly ErrorRowDetail[]; readonly failure?: ModelFailure; }`
 - `ErrorRowDetail` — `interface ErrorRowDetail { readonly key: ErrorDetailKey; readonly value: string; }`
 - `isScriptCall` — `function isScriptCall: (row: ReadonlyDeep<TranscriptRow>) => row is ToolRow & { readonly stageId: string; }`
