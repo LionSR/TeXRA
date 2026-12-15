@@ -22,12 +22,10 @@ import { unusableRows, SessionLog } from '@shared/session/runHistory';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
 import {
-  type AgentLaunch,
   type AgentOpeningError,
   executeAgent,
   type ExecuteAgentOptions,
 } from './executeAgent'; // oxlint-disable-line import/no-cycle
-import { prepareAgentDefinition } from './AgentLaunchContext';
 import { externalAgentRun } from './processRun';
 import type { LogWriteError } from '@shared/session/sessionLog';
 import { type RunAdmissionClosed, RunRegistry } from './runRegistry';
@@ -198,11 +196,8 @@ const openResume = Effect.fn('resumeRun.open')(function* (
     edge === undefined || (yield* getRunRecords(edge).exists())
       ? stored
       : { ...stored, parent: null };
-  return yield* executeAgent(
-    runId,
-    Effect.map(prepareAgentDefinition(config), (definition): AgentLaunch => ({
-      definition,
-      options: { ...options, entry: { kind: 'resume', start } },
-    })),
-  );
+  return yield* executeAgent(runId, config, {
+    ...options,
+    entry: { kind: 'resume', start },
+  });
 });

@@ -14,6 +14,7 @@ import {
   type ScriptOp,
   type ScriptOpResult,
 } from '@agent/codeSandbox/codeSandbox';
+import { RunRegistry } from '@agent/runtime/runRegistry';
 import { RUN_LOG_MAX_LINES } from '@agent/codeSandbox/limits';
 import { SCRIPT_RETURNED_HEADING } from '@shared/transcript/scriptCall';
 import { ToolContext } from '@tools/core/ToolTypes';
@@ -39,7 +40,7 @@ import { fencedBlock, formatResultCount } from '@utils/text/stringUtils';
 
 import { defineTool } from '../core/definition';
 import { optionalInput, timeoutMsField } from '../core/inputSchema';
-import { launchBackgroundScript } from './backgroundScript';
+import { backgroundScript } from './backgroundScript';
 import { declarationOf, globalDeclarationOf } from './declarations';
 import { describeTool, searchTools } from './discovery';
 
@@ -185,14 +186,18 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
   // A one-shot run has no later turn for a follow-up to reach.
   if (input.run_in_background === true && !noLaterTurn(env.run))
     return yield* inRunSession((call) =>
-      launchBackgroundScript(
-        call,
-        {
-          code: input.code,
-          ...(input.timeoutMs != null && { timeoutMs: input.timeoutMs }),
-        },
-        title ?? 'Script',
-      ),
+      Effect.gen(function* () {
+        const { runId, launch, receipt } = yield* backgroundScript(
+          call,
+          {
+            code: input.code,
+            ...(input.timeoutMs != null && { timeoutMs: input.timeoutMs }),
+          },
+          title ?? 'Script',
+        );
+        yield* (yield* RunRegistry).start(runId, launch, call.run.runId);
+        return receipt;
+      }),
     );
   const scriptCalls = yield* inRunSession(({ scriptCalls: open }) =>
     open === null

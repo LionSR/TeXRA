@@ -40,7 +40,6 @@ import {
 import { executeSubagentInBand } from '@agent/runtime/delegation/childLaunch';
 import { CHILD_FIELDS } from '@agent/runtime/delegation/inputFields';
 import {
-  AgentConfigSchema,
   backgroundScriptOf,
   generateRunId,
   runsScript,
@@ -161,7 +160,7 @@ const runSelf = Effect.fn('self.call')(function* (
         executeSubagentInBand(
           call,
           runId,
-          Schema.decodeUnknownSync(AgentConfigSchema)({
+          {
             ...record,
             // A fork on a named model keeps its seed's binding, as a model
             // switch keeps the conversation's: the child's bind rejects a
@@ -172,7 +171,7 @@ const runSelf = Effect.fn('self.call')(function* (
             // a top-level run is, unless its caller's launch named exactly
             // its tools.
             toolScope: record.toolScope ?? 'topLevel',
-          }),
+          },
           {
             ...(forked !== null && { seed: forked.seed(runId, task) }),
             maxCostUsd: input.maxCostUsd,

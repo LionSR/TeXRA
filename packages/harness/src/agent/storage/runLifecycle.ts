@@ -1,6 +1,6 @@
 /** A run's registration, a resume's activation, a stop and a run's end:
  *  the lifecycle rows, each built by the transaction that commits it
- *  (record reads: `getRunRecords`, `runOwnership.ts`). */
+ *  (record reads: `SessionLog.facts`). */
 
 import { Context, Effect, Result, Schema } from 'effect';
 
@@ -33,6 +33,7 @@ import {
   SessionLog,
 } from '@shared/session/runHistory';
 import {
+  configRow,
   descriptionRow,
   type RegisterRunOptions,
 } from '@shared/session/runFacts';
@@ -41,68 +42,52 @@ import type { RunRows } from '@shared/session/runRowsShape';
 import type { RunInputDraft } from '@shared/session/runState';
 import type { Append, NonStateDraft } from '@shared/session/sessionEvents';
 import type { LogWriteError } from '@shared/session/sessionLog';
-import { getRunRecords } from './runOwnership';
 
-type RunConfigRow = Extract<SessionRowDraft, { readonly type: 'run.config' }>;
-
-/** The rows that register a run, and the `run.start` among them of the
- *  run they give birth to. */
+/** The registration batch and the start the opening reads from it. */
 export interface Registration {
   readonly rows: readonly SessionRowDraft[];
   readonly start: Extract<SessionRowDraft, { type: 'run.start' }>;
-  /** Its configuration as a `run.config`, apart from `rows`, so the batch
-   *  that commits them records one: a run whose loop is not this
-   *  process's records this one (`registerRun`), as does a fork of a run
-   *  that never bound (`forkRun`); a launch that binds a model records its
-   *  own, with the binding (`openToolUse`). */
-  readonly config: RunConfigRow;
 }
 
-/** What building a run's registration fails with: a read of the run or its
- *  parent, a record that does not decode, or its rejection (a parent that is
- *  gone or was stopped, a run that exists already). */
-export type RegistrationError =
-  | DatabaseReadFailed
-  | Schema.SchemaError
-  | LaunchRefused;
+/** A launch reads its parent and refuses a stopped parent or an existing id. */
+export type RegistrationError = DatabaseReadFailed | LaunchRefused;
 
-/** Register a run whose loop is not this process's (an agent CLI, bash)
- *  alone, its configuration with it, and answer the commit of that batch; a
- *  run this process's loop drives registers with its opening. */
+/** Register a process or an external agent with its configuration.
+ *  Native runs register when they commit their first step. */
 export const registerRun = Effect.fn('registerRun')(function* (
   runId: RunId,
   record: RunRecord,
   options: RegisterRunOptions,
 ): Effect.fn.Return<
   CommitOrdinal,
-  RegistrationError | CellError,
+  RegistrationError | CellError | Schema.SchemaError,
   SessionLog | RunHistory
 > {
-  const opens = yield* registrationRows(runId, record, options);
+  const { rows } = yield* registrationRows(runId, options);
+  // A process record can come from a plugin. Native launches already
+  // checked their configuration and write it once the model binds.
+  const config = yield* Schema.decodeUnknownEffect(RunRecordFieldsSchema)(
+    record,
+  );
   const cell = yield* (yield* RunHistory).open(runId, {
-    registration: [...opens.rows, opens.config],
+    registration: [...rows, configRow(runId, config)],
   });
   return (yield* cell.append([])).commit;
 });
 
-/** The rows that register a new run, uncommitted, in commit order: its
- *  `run.start`, its `run.activate` and the description it is born with;
- *  and its configuration, for its first batch to record
- *  ({@link Registration}). A caller commits them with the run's first
- *  history in one batch, so no crash leaves it registered without that
- *  history. A child is refused under a parent that was stopped, and a run
- *  that exists already is refused: it resumes. */
+/** Prepare a start, activation and optional title. The caller commits
+ *  them with the initial configuration and history in one transaction. */
 export const registrationRows = Effect.fn('registrationRows')(function* (
   runId: RunId,
-  record: RunRecord,
   options: RegisterRunOptions,
 ): Effect.fn.Return<Registration, RegistrationError, SessionLog> {
-  const prior = yield* getRunRecords(runId).exists();
+  const log = yield* SessionLog;
+  if (yield* log.facts(runId))
+    return yield* new LaunchRefused({
+      message: `Run ${runId} already exists; resume it.`,
+    });
   const parentId = options.parent?.id;
   if (parentId !== undefined) {
-    // The database refuses a closed or unborn parent; this only words
-    // the rejection.
-    const log = yield* SessionLog;
     const parent = yield* log.facts(parentId);
     if (parent === null)
       return yield* new LaunchRefused({
@@ -113,13 +98,6 @@ export const registrationRows = Effect.fn('registrationRows')(function* (
         message: `Cannot launch child run ${runId} under run ${parentId}: that run was stopped.`,
       });
   }
-  const config = yield* Schema.decodeUnknownEffect(RunRecordFieldsSchema)(
-    record,
-  );
-  if (prior)
-    return yield* new LaunchRefused({
-      message: `Run ${runId} already exists; resume it.`,
-    });
   const start = {
     type: 'run.start',
     aggregateId: runId,
@@ -136,11 +114,7 @@ export const registrationRows = Effect.fn('registrationRows')(function* (
   ];
   if (options.description !== undefined)
     rows.push(descriptionRow(runId, options.description, 'model'));
-  return {
-    rows,
-    start,
-    config: { type: 'run.config', aggregateId: runId, config },
-  } satisfies Registration;
+  return { rows, start };
 });
 
 /** What ends a run: its outcome and the facts its `run.end` carries. */

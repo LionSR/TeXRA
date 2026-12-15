@@ -8,15 +8,15 @@
  * directory, opened on the call (`AgentConfig.script`); its result reaches
  * the parent as one follow-up (`childEndReport`).
  */
-import { Effect, Schema, ScopedRef } from 'effect';
+import { Effect, ScopedRef } from 'effect';
 
 import { offeredBy } from '@agent/runtime/loop/step';
 import { type RunToolCall } from '@agent/runtime/RunCall';
-import { startChildRun } from '@agent/runtime/delegation/childLaunch';
+import { childLaunch } from '@agent/runtime/delegation/childLaunch';
 import { childOf } from '@shared/session/runFacts';
 import type { ApprovalGrants } from '@shared/approvalBypassKind';
 import {
-  AgentConfigSchema,
+  type AgentConfig,
   generateRunId,
   RUN_TOOLS_PLUGIN,
   SCRIPT_TOOL_NAME,
@@ -37,8 +37,8 @@ const receipt = (title: string, runId: RunId) => ({
   value: { runId },
 });
 
-/** Launch the background run of a `script` call. */
-export const launchBackgroundScript = Effect.fn('script.background')(function* (
+/** Prepare the background run of a `script` call. */
+export const backgroundScript = Effect.fn('script.background')(function* (
   call: RunToolCall,
   input: { readonly code: string; readonly timeoutMs?: number },
   title: string,
@@ -52,7 +52,7 @@ export const launchBackgroundScript = Effect.fn('script.background')(function* (
   const offered = yield* offeredBy(run);
   // The parent's agent, model and tools, opened on the call rather than on
   // a prompt: it reads no input files and renders no instruction.
-  const config = Schema.decodeUnknownSync(AgentConfigSchema)({
+  const config: AgentConfig = {
     ...run.config,
     model: bound.modelId,
     instruction: '',
@@ -73,13 +73,11 @@ export const launchBackgroundScript = Effect.fn('script.background')(function* (
       ...(input.timeoutMs !== undefined && { timeoutMs: input.timeoutMs }),
       kind: 'background',
     },
-  });
-  // The script's opening commits here, under the session's runs; a launch
-  // that fails before it fails this call.
-  yield* startChildRun(runId, config, {
+  };
+  const launch = childLaunch(runId, config, {
     parent: childOf(call, false),
     description: title,
     ...(grants !== undefined && { grants }),
   });
-  return receipt(title, runId);
+  return { runId, launch, receipt: receipt(title, runId) };
 });

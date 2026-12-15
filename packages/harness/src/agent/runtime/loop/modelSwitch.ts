@@ -7,12 +7,12 @@ import { Effect, ScopedRef } from 'effect';
 
 import { withLogChannel } from '@logger/effectLog';
 import { ModelAccess } from '@agent/runtime/modelAccess/ModelAccess';
+import { configRow } from '@shared/session/runFacts';
 import type { RunState } from '@shared/session/runState';
 
 import type { CellError, RunCell } from '@shared/session/runHistory';
 import type { CallFailure } from '../modelAccess/failureInfo';
 import { AgentRun } from '../run/AgentRun';
-import { configRow } from './rows';
 
 /** Apply the model switch asked of the loop (`model`, the latest asked):
  *  the `run.config` naming the new model, committed inside the rebind, so

@@ -33,7 +33,6 @@ import {
   runsScript,
 } from '@shared/schemas';
 import type { RunRows } from '@shared/session/runRowsShape';
-import type { RegisterRunOptions } from '@shared/session/runFacts';
 import { type OutcomeOf, Rejected } from '@shared/session/runtimeRequest';
 import {
   type Approvals,
@@ -43,11 +42,15 @@ import {
   SessionViewAccess,
 } from '@shared/session/runHistory';
 import type { RunHistoryDraft, RunState } from '@shared/session/runState';
-import { descriptionRow } from '@shared/session/runFacts';
+import {
+  configRow,
+  descriptionRow,
+  type RegisterRunOptions,
+} from '@shared/session/runFacts';
 import { factRows } from '@tools/plugins';
 import { ToolRegistry } from '@tools/toolTable';
 
-import { configRow, positionRow } from './loop/rows';
+import { positionRow } from './loop/rows';
 import { mediaDigests } from './providerMessages';
 
 /** Whether nothing is in flight: no invocation or response (a request
@@ -199,7 +202,7 @@ export const forkRun = Effect.fn('forkRun')(function* (
   const { start, title } = facts;
   const { seq: cut, state, record } = yield* cutOf(from.id, configAtLaunch, at);
   const runId = generateRunId();
-  const { rows, config } = yield* registrationRows(runId, record, {
+  const { rows } = yield* registrationRows(runId, {
     identity: start.identity,
     takesFollowUps: true,
     provenance: { from, at: cut },
@@ -216,14 +219,7 @@ export const forkRun = Effect.fn('forkRun')(function* (
   const copy = yield* forkRows(from.id, cut, state);
   const { commit } = yield* cell.append([
     ...copy(runId, state.messages),
-    // Its one `run.config`: bound as its source was at the cut, or as its
-    // registration built it for a source that never bound.
-    state.backend === null
-      ? config
-      : configRow(runId, record, {
-          modelId: record.model,
-          backend: state.backend,
-        }),
+    configRow(runId, record, { modelId: record.model, backend: state.backend }),
     positionRow(runId, state, 'waiting'),
   ]);
   return { kind: 'forked', runId, cursor: commit };

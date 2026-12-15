@@ -20,7 +20,7 @@
  * messages: one sent to it resumes it, and the resumed lifecycle's turn is
  * what was queued, on the thread its last report names.
  */
-import { Effect, Exit } from 'effect';
+import { Effect, Exit, type Schema } from 'effect';
 
 import type { PlatformServices } from '@platform/processRuntime';
 import { commitEnd, endVerdict } from '@agent/runtime/AgentRunLifecycle';
@@ -244,7 +244,7 @@ export const launchProcessChild = Effect.fn('launchProcessChild')(function* (
   launch: ProcessChildLaunch,
 ): Effect.fn.Return<
   RunId,
-  RegistrationError | CellError | LaunchRejection,
+  RegistrationError | CellError | Schema.SchemaError | LaunchRejection,
   AgentRunServices
 > {
   const runId = generateRunId();
@@ -262,7 +262,7 @@ export const launchProcessChild = Effect.fn('launchProcessChild')(function* (
       endProcessChild(runId, { logger, turn }, exit),
     );
   });
-  return yield* (yield* RunRegistry).start(runId, open);
+  return yield* (yield* RunRegistry).start(runId, open, parent.id);
 });
 
 /** How an external agent's conversation is entered: started, with what its
@@ -296,6 +296,7 @@ export const externalAgentRun = (
 ): Launch<
   CommitOrdinal,
   | RegistrationError
+  | Schema.SchemaError
   | CellError
   | LogWriteError
   | LaunchRefused

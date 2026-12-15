@@ -212,7 +212,7 @@ export const sessionOwnersLayer = (
       >().pipe(Effect.provide(services));
       const runs: SessionRunRegistry = new SessionRunRegistry({
         log,
-        runsHere: (runIds) => events.setLocal({ runsHere: [...runIds] }),
+        runsHere: (runIds) => events.setLocal({ runsHere: runIds }),
         inSession: (effect) => Effect.provide(effect, services),
         fork: forkRun,
         background: (effect) => void fork(effect),
