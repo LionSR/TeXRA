@@ -288,14 +288,16 @@ export class HistoryQuery extends Context.Service<
           : current;
       // Run status can change without a commit when a holder comes or
       // goes. Streaming text and transcript selections have no SQL column.
+      const previous = store.view;
       if (
-        view.cursor !== store.view?.cursor ||
-        view.local !== store.view.local
+        !previous ||
+        view.cursor !== previous.cursor ||
+        view.local !== previous.local
       ) {
         const previousPosition = store.calls.last;
         // One session cursor covers every run, including calls of a running
         // session whose listing did not change. Removed runs leave no calls.
-        const from = store.view?.cursor ?? 0;
+        const from = previous?.cursor ?? 0;
         const calls =
           from === view.cursor ? Stream.empty : log.calls(from, view.cursor);
         yield* calls.pipe(
@@ -308,7 +310,7 @@ export class HistoryQuery extends Context.Service<
                 view,
                 store,
                 previousPosition,
-                store.view && log.since(from),
+                previous && log.since(from),
               ),
             ),
           ),
