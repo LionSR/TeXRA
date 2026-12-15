@@ -54,6 +54,11 @@ composer open, and landed here on top of it once it merged (2026-12-13).
    schema in the tab would reset a project's whole layout over one bad tab,
    which is the reset's rule today for any bad field; whether one tab should
    cost the layout is the call.
+   Landed 2026-12-15: it does, by the reset's rule for any bad field. The
+   stored tab's `target` is `PdfUrlSchema`, the schema a
+   `desktop:showPdf` message is read with, so a restored frame loads only
+   what a posted one may; the pane's `?? ''` stays for a URL whose
+   percent-escapes do not decode.
 3. **The missing-tool banner removes duplicate uses itself.**
    `DependencyBanner.ts` (`packages/texra/src/ui/progress/components/`)
    builds `[...new Set(tools.map((tool) => tool.usedFor))]` over the host's

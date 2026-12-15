@@ -26,7 +26,9 @@ export const DESKTOP_PDF_COMMANDS = Object.freeze({
   LOAD_FAILED: 'desktop:pdfLoadFailed',
 } as const);
 
-const PdfUrlSchema = Schema.String.check(
+/** A `file:` URL of a PDF: what a PDF tab's frame may load, whether a
+ *  message brings it or a saved layout restores it. */
+export const PdfUrlSchema = Schema.String.check(
   Schema.makeFilter(
     (url) => {
       const parsed = URL.parse(url);
