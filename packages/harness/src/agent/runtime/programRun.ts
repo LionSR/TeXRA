@@ -112,22 +112,6 @@ const programTable = (
   withheld: files.flatMap(({ refused }) => refused),
 });
 
-/**
- * Every program a run of the project at `roots` can open on now, by name:
- * those the plugin list registers and those read from files
- * ({@link programFiles}); a program read from a file has the description
- * and tools its file declares. `withheld` says why an enabled plugin or a
- * program file is not loaded.
- */
-export const programsNow = Effect.fn('programsNow')(function* (
-  roots: Pick<WorkspaceRoots, 'storage'>,
-) {
-  return programTable((yield* ToolRegistry).programs, [
-    yield* programFiles.installed(),
-    yield* programFiles.own(roots),
-  ]);
-});
-
 /** The program started by `name` in the project at `roots`. Only the files
  *  of the name's origin are read: none for a listed program. A name no
  *  plugin offers (an earlier build's run, one of a plugin this process does

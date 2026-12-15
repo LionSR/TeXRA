@@ -1,8 +1,6 @@
 import { Effect, Option } from 'effect';
 import { Argument, Flag } from 'effect/cli';
 
-import { programOrigin } from '@texra-ai/worldline/schemas';
-
 import {
   failUsage,
   type CliContext,
@@ -33,7 +31,6 @@ import { withExpandedRunInputs } from '../runtime/headless/runInputs';
 import type { Sessions } from '@texra-ai/worldline';
 import {
   programLaunch,
-  programsNow,
   type ProcessServices,
 } from '@texra-ai/worldline/host';
 import type { AgentConfigPayload } from '@texra-ai/worldline/schemas';
@@ -78,19 +75,17 @@ export const runHeadlessAgent = Effect.fn('runHeadlessAgent')(function* (
   }
 
   const services = yield* cliPlatform;
-  const { programs, withheld } = yield* programsNow(services.roots);
-  const program = programs.get(init.target);
-  if (program === undefined) {
-    if (init.target !== CHAT_TARGET)
-      return yield* failUsage(
-        // A program read from a file may be one that does not load now.
-        [
-          `Unknown program: ${init.target}. Available: ${[...programs.keys()].toSorted().join(', ')}. Use \`${CHAT_TARGET}\` for a single-turn answer.`,
-          ...(programOrigin(init.target) === 'listed' ? [] : withheld),
-        ].join(' '),
-      );
+  if (init.target === CHAT_TARGET)
     return yield* runToolUseAgent(context, init, instruction, services);
-  }
+  // The harness names an unknown program and the ones that exist; the
+  // terminal adds only its own other target.
+  const program = yield* programLaunch(init.target, {}, services.roots).pipe(
+    Effect.catchTag('LaunchRefused', ({ message }) =>
+      failUsage(
+        `${message} Use \`${CHAT_TARGET}\` for a single-turn answer.`,
+      ),
+    ),
+  );
 
   return yield* withExpandedRunInputs(
     init.inputFiles,
@@ -117,10 +112,7 @@ export const runHeadlessAgent = Effect.fn('runHeadlessAgent')(function* (
         instruction,
         workingDirectory: context.cwd,
       };
-      const config: AgentConfigPayload = {
-        ...launch,
-        ...(yield* programLaunch(init.target, {}, services.roots)),
-      };
+      const config: AgentConfigPayload = { ...launch, ...program };
 
       return yield* executeCliRun(config, context, {
         services,
