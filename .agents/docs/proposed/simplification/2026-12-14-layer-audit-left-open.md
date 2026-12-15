@@ -67,11 +67,15 @@ either parsed it back out of a string, or only one surface read it.
    and the terminal's `modelAccessSelection.ts`. The facts agree today. One
    sentence in `packages/texra/src/ui/copy/accountAuth.ts` would hold it,
    with the terminal adding only its own way to add the key.
+   Landed 2026-12-15: `ACCOUNT_OUTCOME.planNeedsKey` is that sentence.
 4. **The tip after saving a coding-plan key depends on the terminal
    path.** `/key` goes through `applyCliProviderApiKey`, which adds the
    plan's tip. `/config` → API keys calls `commitProviderKey` directly and
    shows none. The tip belongs beside `commitProviderKey`
    (`packages/texra/src/controllers/settingsView/providerKeyActions.ts`).
+   Landed 2026-12-15: the shared save step reports the tip through the
+   host's dialogs, so `/config`, the VS Code command and the settings page
+   show it too; each host names only where it shows the plan's switch.
 5. **The fallback notice is worded by the harness and again by the
    terminal.** `Fallback.notice`
    (`packages/harness/src/model/runModelDecision.ts`) is what the `agent`
