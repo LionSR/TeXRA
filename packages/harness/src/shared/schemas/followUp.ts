@@ -156,13 +156,18 @@ export type FollowUpDisposition = typeof FollowUpDispositionSchema.Type;
 /**
  * Why a persisted run is not continued here: the one answer a resume, a
  * message to a run with no loop here, a run's records and its view give.
- * `finished` (nothing left to continue from), `unusableCheckpoint` (its saved state is
+ * `missing` (the run or its configuration is absent), `finished` (nothing
+ * left to continue from), `unusableCheckpoint` (its saved state is
  * there but cannot be continued: never `finished`, which would say it ended
  * normally), `pluginUnavailable` (it holds a fact of `plugin`, which this process does
  * not load, `cause` the fact's reason: it continues once a process loads
- * it), or `notResumable` (it was deleted, or its input is closed).
+ * it), or `notResumable` (e.g. its input is closed).
  */
 export const ResumeRefusalSchema = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal('missing'),
+    record: Schema.Literals(['run', 'configuration']),
+  }),
   Schema.Struct({ kind: Schema.Literal('finished') }),
   Schema.Struct({ kind: Schema.Literal('unusableCheckpoint') }),
   Schema.Struct({
@@ -178,6 +183,10 @@ export type ResumeRefusal = typeof ResumeRefusalSchema.Type;
 /** The reason a message or resume was refused, shared by hosts and tools. */
 export function describeRefusal(reason: ResumeRefusal): string {
   switch (reason.kind) {
+    case 'missing':
+      return reason.record === 'run'
+        ? 'This task is no longer in this project.'
+        : 'This task has no saved configuration.';
     case 'finished':
       return 'This run has finished. Start a new agent task to continue.';
     case 'unusableCheckpoint':

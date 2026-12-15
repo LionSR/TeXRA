@@ -476,6 +476,14 @@ function descendantRuns(
 ): ReadonlyMap<RunId, RunView>
 ```
 
+## describeRefusal
+
+The reason a message or resume was refused, shared by hosts and tools.
+
+```ts
+function describeRefusal(reason: ResumeRefusal): string
+```
+
 ## DETAIL_SEPARATOR
 
 What stands between a label and the detail that explains it
@@ -1901,6 +1909,14 @@ The limit that ended a response early: the model's output budget
 
 ```ts
 type ResponseCut = typeof ResponseCutSchema.Type;
+```
+
+## ResumeRefusal
+
+One reason a resume is refused ({@link ResumeRefusalSchema}).
+
+```ts
+type ResumeRefusal = typeof ResumeRefusalSchema.Type;
 ```
 
 ## rollupOf

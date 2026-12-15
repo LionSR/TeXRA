@@ -42,10 +42,7 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
           ).pipe(Effect.provide(processSession)),
         ).toEqual({ status: 'queued' });
 
-        // The default session does not own this run; selecting the actual
-        // session is required for desktop follow-up delivery. With no live flow
-        // and no checkpoint of its own, the classification it falls back to is
-        // `finished`.
+        // A message sent through a different project cannot reach this run.
         expect(
           yield* submitFollowUp(
             parentRun,
@@ -54,7 +51,7 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
           ).pipe(Effect.provide(yield* testSessionHandle)),
         ).toEqual({
           status: 'failed',
-          message: 'This run has finished. Start a new agent task to continue.',
+          message: 'This task is no longer in this project.',
         });
       }),
   );

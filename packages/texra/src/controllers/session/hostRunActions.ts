@@ -18,6 +18,7 @@ import { logFailure } from '@texra-ai/worldline/plugins';
 import { Effect } from 'effect';
 
 import {
+  describeRefusal,
   runViewOf,
   runActionRefusal,
   type RunAction,
@@ -133,20 +134,6 @@ export function createHostRunActions(
     launch(session.start({ config, ...options, interactive: true })).pipe(
       Effect.tap(ports.launched),
     );
-  /** A run the launcher can relaunch: one with a saved config. */
-  const nativeAgentRun = Effect.fn('HostRunActions.nativeAgentRun')(function* (
-    runId: RunId,
-    action: 'resume' | 'runAgain',
-  ) {
-    yield* requireAction(runId, action);
-    const setup = yield* readRelaunchSetup(session, runId);
-    if (setup === null)
-      return yield* new Unavailable({
-        runId,
-        reason: 'This task is no longer in this project.',
-      });
-    return setup.config;
-  });
 
   return {
     /**
@@ -157,7 +144,7 @@ export function createHostRunActions(
      * fails is told by {@link launch}, so the request answers `Cancelled`.
      */
     resume: Effect.fn('HostRunActions.resume')(function* (runId) {
-      yield* nativeAgentRun(runId, 'resume');
+      yield* requireAction(runId, 'resume');
       yield* launch(resumeRun(session, runId)).pipe(
         Effect.tap(ports.launched),
         Effect.catchTag(['RunFailure', 'LaunchRefused'], () =>
@@ -165,7 +152,16 @@ export function createHostRunActions(
         ),
       );
     }),
-    runAgain: (runId) => nativeAgentRun(runId, 'runAgain'),
+    runAgain: Effect.fn('HostRunActions.runAgain')(function* (runId) {
+      yield* requireAction(runId, 'runAgain');
+      const setup = yield* readRelaunchSetup(session, runId);
+      if (setup === null)
+        return yield* new Unavailable({
+          runId,
+          reason: describeRefusal({ kind: 'missing', record: 'run' }),
+        });
+      return setup.config;
+    }),
     runValidated,
     fork: Effect.fn('HostRunActions.fork')(function* (runId, at) {
       const forked = yield* forkRun(session, runId, at);

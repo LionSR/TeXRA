@@ -116,6 +116,7 @@ export type {
   RequestShowErrorPayload,
   RequestShowInstructionPayload,
   ResponseCut,
+  ResumeRefusal,
   RunAction,
   RunId,
   RunIdentity,
@@ -303,6 +304,7 @@ export { entryDetail, entryLine } from '@logger/logSink';
 // words and a run end's, and the used-up plan it names, for an app that
 // words it itself.
 export {
+  describeRefusal,
   modelFailureMessage,
   runEndErrorMessage,
   usageLimitMessage,

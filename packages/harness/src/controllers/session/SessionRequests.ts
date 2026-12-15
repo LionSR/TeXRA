@@ -44,7 +44,7 @@ import type { SessionEventsShape } from '@shared/session/sessionEvents';
 import { runViewOf, type SessionView } from '@shared/session/sessionView';
 import {
   Approvals,
-  RunHistory,
+  runStateAppend,
   SessionLog,
   SessionViewAccess,
 } from '@shared/session/runHistory';
@@ -224,12 +224,9 @@ const decideSurfaceRequest = Effect.fn('SessionRequests.decide')(function* (
  */
 const control = Effect.fn('SessionRequests.control')(function* (
   req: Extract<RuntimeCommand, { kind: `run.${'compact' | 'model'}` }>,
+  accepted: AggregateState,
   runs: RunRegistry['Service'],
-): Effect.fn.Return<
-  Outcome,
-  RequestError,
-  RunHistory | SessionLog | SessionViewAccess
-> {
+): Effect.fn.Return<Outcome, RequestError, SessionLog | SessionViewAccess> {
   const { runId } = req;
   const noun = yield* nounOf(runId);
   const unavailable = (reason: string) => new Unavailable({ runId, reason });
@@ -252,21 +249,22 @@ const control = Effect.fn('SessionRequests.control')(function* (
   }
   if (selectModel(model) === undefined)
     return yield* unavailable(`Model ${model} is not registered`);
-  // Its `run.config` as a run of its own writes it, through the run's cell,
-  // while no launch here can open the run. A process has no model to switch,
-  // and a run that does not continue (`continuationOf`: an ended program, a
-  // run with no configuration) none that a resume would bind.
+  // No loop owns the run until the switch commits. Its next resume reads
+  // the new configuration and applies the switch to its conversation.
+  const log = yield* SessionLog;
   const switched = Effect.gen(function* () {
-    const facts = yield* (yield* SessionLog).facts(runId);
+    const facts = yield* log.facts(runId);
+    if (facts?.start?.commit !== accepted.startCommit)
+      return yield* noLongerOpen(runId);
     const continuation = continuationOf(facts);
     if (!continuation.failed && continuation.config.model === model) return;
     const config = continuation.failed ? null : yield* readAgentConfig(facts);
     if (!config)
       return yield* unavailable(`This ${noun} runs no model to switch.`);
-    const cell = yield* (yield* RunHistory).open(runId);
-    yield* cell.append([
-      configRow(runId, config, { modelId: model, backend: null }),
-    ]);
+    const row = configRow(runId, config, { modelId: model, backend: null });
+    yield* log
+      .transact((append) => runStateAppend(append)([row]))
+      .pipe(Effect.uninterruptible);
   });
   return yield* runs.withInactiveRun(runId, switched).pipe(
     Effect.mapError((error) =>
@@ -293,7 +291,7 @@ const handle = (
       return deleteAcceptedRun(deps.log, req.runId, accepted, runs);
     case 'run.compact':
     case 'run.model':
-      return control(req, runs);
+      return control(req, accepted, runs);
     case 'run.rename':
       return rename(req);
     case 'run.fork':
