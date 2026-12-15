@@ -8,7 +8,7 @@ import type { RunId, TranscriptSubscription } from '@shared/schemas';
 import type { Context, Effect, Scope, Stream } from 'effect';
 import type { SessionInputs } from './sessionInputs';
 import type { RunView, SessionView } from './sessionView';
-import type { SessionViewUpdater } from './sessionViewUpdate';
+import type { ListedRunRecord } from './runRowsShape';
 
 /**
  * The session's view: the one state every renderer reads, the transport
@@ -18,6 +18,8 @@ import type { SessionViewUpdater } from './sessionViewUpdate';
 export interface SessionViewAccessShape {
   /** The current view, as the fiber that updates it last wrote it. */
   readonly current: () => SessionView;
+  /** A snapshot holding every commit through the start of this read. */
+  readonly latest: Effect.Effect<SessionView>;
   /** The current view, then every later one, ending when the updating fiber
    *  does (with its defect if it died), so a reader waiting on a view never
    *  hangs. */
@@ -25,19 +27,18 @@ export interface SessionViewAccessShape {
   /** One run of the current view; its transcript tier is complete only
    *  while some port subscribes the run. */
   run(runId: RunId): RunView | undefined;
-  /** The view rebuilt from the log as of this call: the listing tier of
-   *  every run and the whole history of the runs named. Naming a run adds
-   *  its transcript with the facts read off it (its latest line, its tool
-   *  calls) and, where a row of its history does not decode, its
-   *  unreadable status; its other facts are the listing's either way. */
+  /** A snapshot from storage with exactly the named transcripts, independent
+   *  of the live subscriptions and any text still streaming. */
   read(runIds: readonly RunId[]): Effect.Effect<SessionView>;
-  /** A cold listing and the records that produced it, from one replay. */
-  readonly listing: Effect.Effect<{
-    readonly view: SessionView;
-    readonly record: SessionViewUpdater['record'];
-  }>;
-  /** Ordered view inputs for one transport subscription: complete replay,
-   *  then events before live text. */
+  /** The top-level runs and their records at the same instant. */
+  readonly listing: Effect.Effect<
+    readonly {
+      readonly run: RunView;
+      readonly facts: ListedRunRecord | undefined;
+    }[]
+  >;
+  /** Ordered inputs for one subscription, with committed events before
+   *  the live text that follows them. */
   readonly inputs: Context.Service.Shape<typeof SessionInputs>['read'];
   /** As {@link SubscribeTranscripts}. */
   readonly subscribe: SubscribeTranscripts;

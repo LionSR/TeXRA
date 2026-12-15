@@ -66,7 +66,7 @@ export interface SessionHandleInit extends OpenOptions {
  */
 export interface SessionRequestsShape {
   /** Answer a surface's request once: its kind's {@link OutcomeOf}, or an
-   *  error. `listed` is the session's view a caller already read cold for
+   *  error. `listed` is the session's view a caller already read for
    *  the requests it sends (one per run of a listing it deletes), which the
    *  request reads in place of its own. */
   readonly request: <R extends RuntimeCommand>(

@@ -216,7 +216,7 @@ export const childResult = Effect.fn('AgentTool.childResult')(function* (
     return yield* Effect.die(
       new Error(`The agent run ${runId} completed without a report.`),
     );
-  const view = yield* (yield* SessionViewAccess).read([]);
+  const view = yield* (yield* SessionViewAccess).latest;
   return {
     ...executed(report, `Completed '${agentName}'`),
     value: {

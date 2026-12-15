@@ -154,8 +154,9 @@ export interface Session {
     /** Keep the named transcripts in this view for the caller's scope.
      *  The handle replaces this caller's set without disturbing other readers. */
     readonly subscribe: SubscribeTranscripts;
-    /** A separate reader's inputs. Replay the named transcripts and send
-     *  subsequent changes from its cursor, without changing this view. */
+    /** A separate reader's inputs. Start at cursor zero for a fresh view.
+     *  A reader at the current commit reuses its listing and receives the
+     *  named transcripts, then subsequent changes, without changing this view. */
     readonly watch: (
       subscription: SessionSubscription,
     ) => Stream.Stream<readonly SessionViewInput[]>;

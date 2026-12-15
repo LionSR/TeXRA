@@ -410,11 +410,9 @@ export function sessionRequests(
     const runId = req.kind === 'policy.set' ? req.change.runId : req.runId;
     const gate = gateOf(req);
     if (gate !== undefined) {
-      // The session's view as the log holds it at this call: the current
-      // view trails the log, and a window fed by the log can ask before
-      // the view has applied the row. The gate reads the run's rows too,
-      // where a damaged one strands the run (`runActions`).
-      const view = listed ?? (yield* (yield* SessionViewAccess).read([runId]));
+      // A window can ask before this process has applied the commit it
+      // saw. All inputs to runActions are in the listing.
+      const view = listed ?? (yield* (yield* SessionViewAccess).latest);
       // A run the view does not hold is left to `accept`.
       const run = view.runs.get(runId);
       if (run !== undefined && !run.actions.includes(gate))

@@ -417,13 +417,11 @@ export function edgesOf(draft: SessionRowDraft | SessionRow): AggregateEdges {
 }
 
 /**
- * The key one row is listed under: the store keeps the newest row of each
- * key per aggregate (`listing_entry`), and the session view applies a row
- * only when it is newer than the last one it applied under the same key. A
- * cold read delivers nothing but those newest rows, so every fact the view
- * shows from a listed row must be the newest row of some key:
+ * The key one row is listed under. The store and session view keep the
+ * newest row of each key, except that a repeated delivery cannot replace
+ * the first copy or undo its consumption.
  *
- * - a queued follow-up is a key of its own, by id ({@link pendingKeyOf}):
+ * - a queued follow-up is a key of its own, by id:
  *   one closing never hides another still open;
  * - a `run.position` is keyed by where it stands (`at`): the newest wait is
  *   the point a fork cuts at and the newest turn start times the turn, and
@@ -431,8 +429,8 @@ export function edgesOf(draft: SessionRowDraft | SessionRow): AggregateEdges {
  * - a plugin fact by its plugin and kind, a title by who gave it.
  */
 export function listingKeyOf(event: SessionRow): string | null {
-  const pending = pendingKeyOf(event);
-  if (pending !== null) return pending.key;
+  if (event.type === 'followup.queued' || event.type === 'followup.consumed')
+    return `followup/${event.followUpId}`;
   // A run's spend: the listing returns its total at its newest priced row,
   // so one key per run orders every read's turns by commit.
   if (event.type === 'usage') return 'usage';
@@ -445,23 +443,6 @@ export function listingKeyOf(event: SessionRow): string | null {
   if (event.type === 'run.description') return `${type}/${event.by}`;
   if (event.type === 'run.position') return `${type}/${event.payload.at}`;
   return type;
-}
-
-/**
- * The listing key of a queued follow-up, and whether the row opens it: the
- * store drops the key when its pair closes it.
- */
-export function pendingKeyOf(
-  event: SessionRow,
-): { readonly key: string; readonly open: boolean } | null {
-  const open = event.type === 'followup.queued';
-  switch (event.type) {
-    case 'followup.queued':
-    case 'followup.consumed':
-      return { key: `followup/${event.followUpId}`, open };
-    default:
-      return null;
-  }
 }
 
 /** The kinds of row a model call's spend is recorded on: {@link pricedUsage}

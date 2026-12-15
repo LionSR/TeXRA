@@ -145,6 +145,12 @@ export function withInput(
   };
 }
 
+/** The files a finished tool call changed, in the order it reported them. */
+export const editedPaths = ({ result }: ToolResultPayload): string[] =>
+  result.status === 'executed'
+    ? (result.edits ?? []).map(({ path }) => path)
+    : [];
+
 /** The facts one `tool.result` of `pending` changes: the files it read and
  *  edited, whether it ran, the context replacement it asked for (kept in
  *  range order, highest first), and, as the run's output, its value or
@@ -157,10 +163,9 @@ export function resultFacts(
 ): Partial<RunFacts> {
   const ran = p.skipped !== true;
   const executed = p.result.status === 'executed' ? p.result : null;
-  const edits = (executed?.edits ?? []).map(({ path }) => path);
-  const fresh = (paths: readonly string[], known: readonly string[]) =>
-    [...new Set(paths)].filter((path) => path !== '' && !known.includes(path));
-  const edited = fresh(edits, facts.edited);
+  const edited = [...new Set(editedPaths(p))].filter(
+    (path) => path !== '' && !facts.edited.includes(path),
+  );
   const handedDown =
     pending.assistant.origin === null &&
     pending.calls.some((call) => call.callId === p.callId);
@@ -204,15 +209,9 @@ export const consumedRow = (
   disposition,
 });
 
-/** Whether `row` bounds a lifecycle of run `runId`: its `run.activate`
- *  starts one, its `run.end` ends it. The pair a lifecycle's rows lie
- *  between is its latest `run.activate` and the `run.end` after it. */
-export const boundsLifecycle = (
-  row: Pick<SessionRow, 'aggregateId' | 'type'>,
-  runId: RunId,
-): boolean =>
-  row.aggregateId === runId &&
-  (row.type === 'run.activate' || row.type === 'run.end');
+/** An activation starts a lifecycle and an end closes it. */
+export const boundsLifecycle = (row: Pick<SessionRow, 'type'>): boolean =>
+  row.type === 'run.activate' || row.type === 'run.end';
 
 /** What a run is registered with: the facts its `run.start` carries. */
 export interface RegisterRunOptions {

@@ -23,10 +23,13 @@ import type {
   SessionRowDraft,
   ExistenceReconciliation,
   TranscriptSubscription,
+  TokenUsageStats,
+  ToolResultPayload,
 } from '@shared/schemas';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import type { WithBlobs } from './historyTurns';
-import type { RunRows } from './runRowsShape';
+import type { AskedBy } from './runRowReads';
+import type { DeliveryState, InboxState, RunRows } from './runRowsShape';
 import type { ValueFamily, ValuesChange } from './valueFamily';
 
 /** Current CLI history rows, ordered oldest first. */
@@ -211,6 +214,12 @@ export class Database extends Context.Service<
     readonly readDisplay: (
       fromCommit: CommitOrdinal,
     ) => Stream.Stream<DisplayRow, DatabaseReadFailed>;
+    /** Rows that issue or update model and tool calls across all runs,
+     *  in commit order, after `from` and through `through`. */
+    readonly readCalls: (
+      from: CommitOrdinal,
+      through: CommitOrdinal,
+    ) => Stream.Stream<SessionRow, DatabaseReadFailed>;
     /** A replay from one snapshot. The listing is in commit order, the
      *  transcripts in subscription order and then by sequence. */
     readonly readReplay: (
@@ -227,28 +236,73 @@ export class Database extends Context.Service<
     readonly readBlobs: (
       digests: readonly string[],
     ) => Effect.Effect<StoredBlobs, DatabaseReadFailed>;
+    /** The paths each finished call edited, in order of first edit. */
+    readonly readWorkspaceFiles: (
+      id: RunId,
+    ) => Effect.Effect<readonly string[], DatabaseReadFailed>;
+    /** The last call with this reuse key in the script's scope. */
+    readonly readReusable: (
+      ids: readonly RunId[],
+      key: string,
+    ) => Effect.Effect<ToolResultPayload | undefined, DatabaseReadFailed>;
+    /** Charges for responses and summaries in this inclusive sequence range.
+     *  The run's record holds its model-generated title and its charge. */
+    readonly readSpend: (
+      id: RunId,
+      fromSeq: number,
+      through: number,
+    ) => Effect.Effect<TokenUsageStats[], DatabaseReadFailed>;
+    /** The senders whose work the run took, now and at its last end. */
+    readonly readAsking: (
+      id: RunId,
+    ) => Effect.Effect<AskedBy, DatabaseReadFailed>;
+    /** A run's pending messages and the lifecycle that governs them, from
+     *  the listing in the reader's transaction. */
+    readonly readInbox: (
+      id: RunId,
+    ) => Effect.Effect<InboxState, DatabaseReadFailed>;
+    /** Whether the sender already delivered this message, in the same
+     *  transaction that would queue it. */
+    readonly readDelivery: (
+      id: RunId,
+      deliveryId: string | undefined,
+    ) => Effect.Effect<DeliveryState, DatabaseReadFailed>;
     /** One open run's record (`recordAfter` over the newest row of each
      *  record kind, which the listing indexes), null for a run never
-     *  started or removed. A row of them that does not decode fails it. */
+     *  started or removed. An unreadable row is skipped. */
     readonly readRunRecord: (
       id: RunId,
     ) => Effect.Effect<RunRows | null, DatabaseReadFailed>;
+    /** The activation at or before `at` and the next lifecycle boundary,
+     *  if one exists. A later activation can follow a missing end. */
+    readonly readLifecycle: (
+      id: RunId,
+      at: CommitOrdinal,
+    ) => Effect.Effect<
+      {
+        readonly activation: RunRows['activation'];
+        readonly next: RunRows['end'] | RunRows['activation'];
+      },
+      DatabaseReadFailed
+    >;
     /** The root's current values: application state, not history. */
     readonly values: CurrentValues;
-    /** One aggregate's rows of `types` from `fromSeq` (through `toSeq`, a
-     *  fork's cut), read through the `(aggregate, type, seq)` index in seq
-     *  order. A row past `toSeq` is never read. */
+    /** One aggregate's rows of `types` in sequence order. A fork's cut
+     *  (`toSeq`) limits the read to the rows it inherits. */
     readonly readAggregate: (
       id: RunId,
-      fromSeq: number,
       types: readonly SessionRow['type'][],
       toSeq?: number,
     ) => Effect.Effect<readonly SessionRow[], DatabaseReadFailed>;
-    /** One aggregate's display rows in seq order, with the tool cards its
-     *  call rows show and the `usage` rows its priced responses project:
-     *  what a renderer replays. */
+    /** One run's whole display history, including its listing rows. */
     readonly readDisplayAggregate: (
       id: RunId,
+    ) => Effect.Effect<readonly DisplayRow[], DatabaseReadFailed>;
+    /** Transcript events and lifecycle boundaries through the given commit,
+     *  in subscription order and then by sequence. */
+    readonly readTranscripts: (
+      subscriptions: readonly TranscriptSubscription[],
+      through: CommitOrdinal,
     ) => Effect.Effect<readonly DisplayRow[], DatabaseReadFailed>;
     /** The job that removes a run tree (`SessionEvents.removeRun`): reread
      *  it, refuse one already closed (`DatabaseAggregateClosed`) or started
@@ -271,22 +325,19 @@ export class Database extends Context.Service<
         cleanup: (runIds: readonly RunId[]) => Effect.Effect<void, Error>,
       ) => Effect.Effect<void, Error>;
     };
-    /** From one snapshot: the display rows above `fromCommit` through
-     *  `throughCommit` a session's view reads (every listing kind, and what
-     *  every row of the aggregates `ids` shows), the existence of
-     *  `checkedIds`, and the runs this build cannot open. */
+    /** A gap in a subscription: listing changes and the display rows of
+     *  the named runs, in commit order. */
     readonly readInputBatch: (
       ids: readonly RunId[],
       fromCommit: CommitOrdinal,
       throughCommit: CommitOrdinal,
-      checkedIds: readonly RunId[],
-    ) => Effect.Effect<
-      {
-        readonly events: readonly DisplayRow[];
-        readonly existence: ExistenceReconciliation;
-      },
-      DatabaseReadFailed
-    >;
+    ) => Effect.Effect<readonly DisplayRow[], DatabaseReadFailed>;
+    /** The candidates under this run in the stored tree, in candidate
+     *  order. The root itself is excluded. */
+    readonly readDescendants: (
+      id: RunId,
+      candidates: readonly RunId[],
+    ) => Effect.Effect<readonly RunId[], DatabaseReadFailed>;
     readonly aggregateState: (
       ids: readonly RunId[],
     ) => Effect.Effect<readonly AggregateState[], DatabaseReadFailed>;

@@ -152,11 +152,36 @@ const PROJECT_ADDITIVE = [
     "commit"  INTEGER NOT NULL,
     PRIMARY KEY (aggregate, key)
   ) STRICT, WITHOUT ROWID`,
+  // Keep the delivery id after consumption. Only pending deliveries
+  // belong to the listing, and only work from a run can earn a report.
+  `CREATE TABLE IF NOT EXISTS follow_up (
+    aggregate INTEGER NOT NULL REFERENCES event_sequence(id) ON DELETE CASCADE,
+    id        TEXT NOT NULL,
+    queued    INTEGER,
+    consumed  INTEGER,
+    sender    TEXT,
+    PRIMARY KEY (aggregate, id)
+  ) STRICT, WITHOUT ROWID`,
+  `CREATE INDEX IF NOT EXISTS follow_up_pending
+    ON follow_up(aggregate, queued) WHERE consumed IS NULL`,
+  `CREATE INDEX IF NOT EXISTS follow_up_sender
+    ON follow_up(aggregate, consumed) WHERE sender IS NOT NULL`,
   `CREATE TABLE IF NOT EXISTS run_usage (
     aggregate INTEGER PRIMARY KEY REFERENCES event_sequence(id) ON DELETE CASCADE,
     "commit"  INTEGER NOT NULL,
     usage     TEXT NOT NULL
   ) STRICT`,
+  `CREATE TABLE IF NOT EXISTS model_activity (
+    "commit" INTEGER PRIMARY KEY REFERENCES event("commit") ON DELETE CASCADE,
+    usage    TEXT
+  ) STRICT`,
+  `CREATE TABLE IF NOT EXISTS tool_effect (
+    "commit"  INTEGER PRIMARY KEY REFERENCES event("commit") ON DELETE CASCADE,
+    reuse_key TEXT,
+    paths     TEXT
+  ) STRICT`,
+  `CREATE INDEX IF NOT EXISTS tool_effect_reuse
+    ON tool_effect(reuse_key) WHERE reuse_key IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS event_sequence_parent
     ON event_sequence(parent_id) WHERE parent_id IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS event_aggregate_type ON event(aggregate, type, seq)`,

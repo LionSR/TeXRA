@@ -6,8 +6,8 @@
  * - Skips a listing fact (a row the cold listing also serves) older than one
  *   already applied for that run and type, whichever read delivered it.
  * - Builds transcripts only for open runs (those in the subscription set),
- *   and applies a transcript row only when its seq is past the last one
- *   applied for that run (`view.transcriptSeq`).
+ *   and applies a sequence only when it is past the last complete read
+ *   for that run (`view.transcriptSeq`).
  * - A run exists from its `run.start` until its `run.removed`; a fact naming
  *   any other run changes nothing.
  * - After a full re-read (`replay.complete`), drops the runs the listing
@@ -43,13 +43,7 @@ import { compareByNewestCreationTime } from '@shared/runs/runOrdering';
 import { followUpDisplay } from '@shared/subagentFollowup';
 import { toolCallTexts } from '@shared/toolUse';
 import { isFinalRow, rowHeadline } from '../transcript/transcriptRow';
-import {
-  applyRunRow,
-  freshSharedRunRows,
-  isSharedRunRow,
-  ownCopy,
-  type SharedRunRow,
-} from './runRows';
+import { ownCopy, turnRegression } from './runRows';
 import { NO_RUN_ROWS, recordAfter, standingAfter } from './runRowReads';
 import { applyTranscriptEvent } from './transcriptUpdate';
 import {
@@ -75,7 +69,7 @@ import {
   emptyRollup,
   rollupOf,
 } from './sessionView';
-import type { ListedRunRecord, RunRows, SharedRunRows } from './runRowsShape';
+import type { ListedRunRecord, RunRows } from './runRowsShape';
 import type { SessionView, RunView, TranscriptView } from './sessionView';
 
 type RunStartEvent = Extract<DisplayRow, { type: 'run.start' }>;
@@ -96,11 +90,10 @@ export interface SessionViewUpdater {
   ) => SessionView;
 }
 
-/** An updater over an empty, quiet view; a `debug` input changes its
- *  transcript verbosity. */
+/** An updater over an empty, quiet view. */
 export function makeSessionViewUpdater(): SessionViewUpdater {
   let view = emptySessionView();
-  let state = emptySessionState();
+  const state = emptySessionState();
   return {
     record: (id) => state.runs.get(id)?.record,
     current: () => view,
@@ -116,8 +109,7 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
         if (applyInput(u, each)) changed = true;
       }
       if (!changed) return view;
-      if (u.affected.size > 0) updateTotals(u);
-      state = u.state;
+      if (u.affected.size > 0) updateTotals(u, view);
       view = u.view;
       return view;
     },
@@ -181,21 +173,31 @@ function reconcileExistence(
   }
 }
 
-/** Parents are always in the view before their children (`link`).
- *  Visit runs in reverse insertion order so each affected run sees
- *  its children's final totals once, even when many siblings changed. */
-function updateTotals(u: Update): void {
+/** Only changed runs and their ancestors can change the totals. Subtract
+ *  their previous contributions, including any removed runs, then add
+ *  the new ones with each child's totals known before its parent's. */
+function updateTotals(u: Update, previous: SessionView): void {
   const { view, affected } = u;
-  const rollup = { running: 0, waiting: 0 };
-  for (const current of [...view.runs.values()].reverse()) {
-    let run = current;
-    if (affected.has(run.id)) {
-      run = withAggregates(u, current);
-      if (run !== current) setRun(u, run);
-      if (run.parentId !== null) affected.add(run.parentId);
-    }
-    if (isInterrupted(run) || run.approval === 'own') rollup.waiting += 1;
-    else if (isLive(run)) rollup.running += 1;
+  const rollup = { ...previous.rollup };
+  const count = (run: RunView, delta: number) => {
+    if (isInterrupted(run) || run.approval === 'own') rollup.waiting += delta;
+    else if (isLive(run)) rollup.running += delta;
+  };
+  const changed: RunView[] = [];
+  for (const id of affected) {
+    const before = previous.runs.get(id);
+    if (before) count(before, -1);
+    const run = view.runs.get(id);
+    if (!run) continue;
+    changed.push(run);
+    if (run.parentId !== null) affected.add(run.parentId);
+  }
+  for (const run of changed.sort(
+    (a, b) => b.ancestors.length - a.ancestors.length,
+  )) {
+    const next = withAggregates(u, run);
+    if (next !== run) setRun(u, next);
+    count(next, 1);
   }
   if (!Equal.equals(rollup, view.rollup)) view.rollup = rollup;
 }
@@ -206,9 +208,6 @@ function updateTotals(u: Update): void {
 
 /** What the updates keep for one run beside its `RunView`. */
 interface RunWork {
-  /** What the rows `runRows.ts` reads say about the run:
-   *  `RunView.queuedFollowUps` and `RunView.turn` are built from it. */
-  rows: SharedRunRows;
   /** The run's record (`recordAfter`): its title, its attached parent and
    *  what its end left are read off it, so the view states none of those
    *  rules itself. */
@@ -256,6 +255,8 @@ interface Update {
   state: SessionState;
   /** Listing and holder changes. Transcript edits alone affect no totals. */
   readonly affected: Set<RunId>;
+  /** One stored commit can show several rows together in this batch. */
+  transcriptCommit?: number;
   /** The containers this `apply` call created, written in place. Any other
    *  belongs to a view already returned and is copied on its first write. */
   readonly owned: WeakSet<object>;
@@ -318,7 +319,6 @@ const emptyRunTranscript = () => ({
 /** The run as its `run.start` creates it, before the local snapshot applies. */
 function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
   u.state.runs.set(id, {
-    rows: freshSharedRunRows(),
     record: NO_RUN_ROWS,
     transcript: undefined,
     turnStartedAt: null,
@@ -582,14 +582,12 @@ function applyTextChunk(u: Update, chunk: TextChunk): boolean {
 // Durable events
 // ---------------------------------------------------------------------------
 
-/** A durable event `runRows.ts` does not handle, other than a priced turn. */
-type OwnEvent = Exclude<DisplayRow, SharedRunRow | { type: 'usage' }>;
-
 /** What the event changes on its own run, whose `record` already holds it
  *  (topology, session-level fields and the transcript are the caller's). */
 function applyRunEvent(
+  u: Update,
   run: RunView,
-  event: OwnEvent,
+  event: Exclude<DisplayRow, { type: 'usage' }>,
   record: RunRows,
 ): RunView {
   switch (event.type) {
@@ -612,6 +610,29 @@ function applyRunEvent(
       // tool-call count is the run's and carries over, its last output does
       // not. Its turn's clock starts here (`applyEvent`).
       return { ...run, turn: null, output: null };
+    case 'run.position':
+      return {
+        ...run,
+        turn: event.payload.turn,
+        forkPoint: event.payload.at === 'waiting' ? event.seq : run.forkPoint,
+      };
+    case 'followup.queued': {
+      const queuedFollowUps = ownCopy(u.owned, run.queuedFollowUps, (held) => [
+        ...held,
+      ]);
+      queuedFollowUps.push({
+        followUpId: event.followUpId,
+        text: followUpDisplay(event.content),
+      });
+      return { ...run, queuedFollowUps };
+    }
+    case 'followup.consumed':
+      return {
+        ...run,
+        queuedFollowUps: run.queuedFollowUps.filter(
+          ({ followUpId }) => followUpId !== event.followUpId,
+        ),
+      };
     case 'run.config': {
       // A process has no model; any other run is on its newest config's.
       const { config } = event;
@@ -662,41 +683,6 @@ function applyRunEvent(
   }
 }
 
-/** One shared row, applied by `runRows.ts` and projected onto the run. A
- *  replayed row is below its `latest` entry and never reaches here. */
-function applyRowFacts(u: Update, run: RunView, event: SharedRunRow): RunView {
-  const work = runWork(u, run.id);
-  const before = work.rows;
-  const verdict = applyRunRow(before, event, u.owned);
-  if (verdict.kind === 'contradiction') {
-    throw new Error(`${event.type} on ${run.id}: ${verdict.detail}`);
-  }
-  if (verdict.kind !== 'applied') return run;
-  const moved = verdict.rows;
-  const after: SharedRunRows = { ...before, ...moved };
-  work.rows = after;
-  const queued =
-    moved.followUps === undefined
-      ? run
-      : {
-          ...run,
-          queuedFollowUps: queuedMessages(after),
-        };
-  // A position moves the turn, and a wait is a point a fork may cut at;
-  // where it leaves the run is `applyEvent`'s.
-  if (moved.at === undefined) return queued;
-  return event.type === 'run.position' && event.payload.at === 'waiting'
-    ? { ...queued, turn: after.turn, forkPoint: event.seq }
-    : { ...queued, turn: after.turn };
-}
-
-/** The run's untaken messages, as the view shows them. */
-const queuedMessages = (rows: SharedRunRows): RunView['queuedFollowUps'] =>
-  rows.followUps.map((f) => ({
-    followUpId: f.followUpId,
-    text: followUpDisplay(f.content),
-  }));
-
 /** Place a run at creation or when its parent is removed. A new run
  *  is not in the view yet, so a trace naming itself as its parent also
  *  lands at the top level and cannot create a cycle. */
@@ -733,7 +719,13 @@ function applyEvent(
   const listingKey = `${event.aggregateId}/${listingType}`;
   const { latest } = u.state;
   const newest = latest.get(listingKey);
-  if (newest !== undefined && event.commit <= newest) return transcriptChanged;
+  // The pending key names one delivery. Once seen, even a replay after
+  // consumption cannot put it back in the queue.
+  if (
+    newest !== undefined &&
+    (event.commit <= newest || event.type === 'followup.queued')
+  )
+    return transcriptChanged;
 
   const runId = event.aggregateId;
   const known = u.view.runs.get(runId);
@@ -746,15 +738,19 @@ function applyEvent(
   latest.set(listingKey, event.commit);
   if (event.type === 'run.removed') return removeRun(u, runId);
   const work = runWork(u, runId);
+  if (event.type === 'run.position') {
+    const problem = turnRegression(
+      work.record.position?.payload.turn ?? 0,
+      event.payload.turn,
+    );
+    if (problem !== null)
+      throw new Error(`${event.type} on ${runId}: ${problem}`);
+  }
   const record = recordAfter(work.record, event);
   work.record = record;
 
-  // The rows the run loop's state is also built from are applied once, in
-  // `runRows.ts`; every other row is the view's own.
   let own: RunView;
-  if (isSharedRunRow(event)) {
-    own = applyRowFacts(u, before, event);
-  } else if (event.type === 'usage') {
+  if (event.type === 'usage') {
     // The listing's row is the run's spend through its commit; every other
     // read's row is one priced turn. `latest` above is the run's high-water
     // commit, so a turn one read already counted never counts twice.
@@ -766,7 +762,7 @@ function applyEvent(
           : sumUsageStats([before.usage, event.usage]),
     };
   } else {
-    own = applyRunEvent(before, event, record);
+    own = applyRunEvent(u, before, event, record);
   }
   // Where a lifecycle row leaves the run: the one standing writer. Inside a
   // turn its clock keeps the turn's start, which an activation starts over
@@ -795,15 +791,22 @@ function applyEvent(
 /** One transcript or lifecycle row onto a subscribed run's transcript. */
 function applyTranscriptRow(u: Update, event: DisplayRow): boolean {
   const applied = u.view.transcriptSeq.get(event.aggregateId);
-  if (applied === undefined || event.seq <= applied) return false;
+  if (
+    applied === undefined ||
+    (event.seq <= applied && event.commit !== u.transcriptCommit)
+  )
+    return false;
   const run = u.view.runs.get(event.aggregateId);
   if (!run) return false;
   const work = transcriptWork(u, run);
   const transcript = applyTranscriptEvent(run.transcript, work, event);
-  u.view.transcriptSeq = writable(u, u.view.transcriptSeq).set(
-    event.aggregateId,
-    event.seq,
-  );
+  if (event.seq > applied) {
+    u.transcriptCommit = event.commit;
+    u.view.transcriptSeq = writable(u, u.view.transcriptSeq).set(
+      event.aggregateId,
+      event.seq,
+    );
+  }
   // A filtered row still advances the run's seq. Keep the run and transcript
   // references stable when that row showed nothing.
   if (transcript === run.transcript) return true;

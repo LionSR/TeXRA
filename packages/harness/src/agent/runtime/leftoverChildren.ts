@@ -10,7 +10,7 @@ import { Effect } from 'effect';
 import { endRunRows } from '@agent/storage/runLifecycle';
 import { DELIVERY_ATTRIBUTE, DELIVERY_FAMILY } from '@shared/deliveryTags';
 import { NESTED_NOUNS, RUN_OUTCOME, type RunId } from '@shared/schemas';
-import type { RunView } from '@shared/session/sessionView';
+import { childRuns, type RunView } from '@shared/session/sessionView';
 import { SessionViewAccess, SessionLog } from '@shared/session/runHistory';
 
 import { AgentRun } from './run/AgentRun';
@@ -71,15 +71,15 @@ export const endLeftoverChildren = Effect.fn('endLeftoverChildren')(
     const parent = yield* AgentRun;
     const registry = yield* RunRegistry;
     // The listing with this run's activation applied.
-    yield* (yield* SessionLog).drained;
-    const { runs } = yield* (yield* SessionViewAccess).read([]);
-    const childrenOf = Map.groupBy(runs.values(), (run) => run.parentId);
+    const view = yield* (yield* SessionViewAccess).latest;
     const below: RunView[] = [];
     const visit = (id: RunId): void => {
-      for (const child of childrenOf.get(id) ?? []) {
+      const run = view.runs.get(id);
+      if (!run) return;
+      for (const child of childRuns(view, run).toReversed()) {
         if (registry.get(child.id) !== undefined) continue;
         visit(child.id);
-        below.push(child);
+        if (child.outcome === null) below.push(child);
       }
     };
     visit(parent.runId);

@@ -1,25 +1,15 @@
 /**
- * The store's projections:
- * the listing and spend tables no row stores, each maintained by a pure
- * projector over decoded events. Their upkeep runs the projectors in
- * `Database`'s append transaction, making the writes they return; when the
- * store opens it rebuilds a projection whose stored version is not this
- * build's and catches up one that is behind (`projection_state`), so every
- * read finds them current. Projections are never migrated: a new version
- * rebuilds from the rows.
+ * Database updates the projections in the transaction
+ * that appends the events. On open it rebuilds a projection whose version
+ * changed and catches up one whose checkpoint is behind.
  *
- * - `listing`: per aggregate and listing key (`listingKeyOf`), the newest
- *   row: what a cold listing delivers, and what a run's record is read from
- *   (`READ_RUN_RECORD`); the key of a queued follow-up is deleted when its
- *   pair closes it.
- * - `usage`: each run's spend, summed by `sumUsageStats` over its priced
- *   rows: a `model.message` response or failure, a `context.edit` summary
- *   and a model's `run.description` label (a run with a run history stores
- *   its spend there, never as a `usage` row). The `usage` display row of a
- *   priced row is not stored: a display read and a committed batch both
- *   take it off the decoded row (`usageRows`).
+ * The listing indexes the newest row of each key. A repeated delivery
+ * cannot replace the first copy or undo its consumption. The usage
+ * projection keeps the total for the listing and indexes the individual
+ * requests, calls and charges for a trace or a single activation. The
+ * results index names only tool calls that edited files or can be reused.
  *
- * This module reads decoded events only, never `event.data`.
+ * All read decoded events only, never `event.data`.
  */
 import { Effect, Schema } from 'effect';
 import { withLogChannel } from '@logger/effectLog';
@@ -27,7 +17,6 @@ import {
   DisplayRowSchema,
   listingKeyOf,
   listingTypeOf,
-  pendingKeyOf,
   PRICED_ROW_TYPES,
   pricedUsage,
   SessionRowDraftSchema,
@@ -36,53 +25,17 @@ import {
   type DisplayRow,
   type RunId,
   type SessionRow,
+  type TokenUsageStats,
   NonNegativeIntSchema,
 } from '@shared/schemas';
-import { EVENT_COLUMNS, EVENT_FROM, aggregateColumns } from './rowCodec';
+import { editedPaths } from '@shared/session/runFacts';
+import { EVENT_COLUMNS, EVENT_JOINS, aggregateColumns } from './rowCodec';
 import { AGGREGATE } from './rowReader';
 import type { RowReader } from './rowReader';
 import type { StoreConnection } from './storeConnection';
 
-/** One write a projector asks its upkeep to make. */
-type ProjectionOp =
-  | {
-      readonly table: 'listing_entry';
-      readonly aggregate: RunId;
-      readonly key: string;
-      /** Null deletes the key. */
-      readonly commit: number | null;
-      /** An entry the key already holds stays. */
-      readonly first?: true;
-    }
-  | {
-      readonly table: 'run_usage';
-      readonly aggregate: RunId;
-      readonly commit: number;
-      /** The listing's `usage` row data: the run's spend so far. */
-      readonly data: string;
-    };
-
-/** The tables a projector reads its aggregate's prior row from, each by its
- *  one stored column. */
-const PRIOR_COLUMN = { run_usage: 'usage' } as const;
-
-interface Projector {
-  readonly version: number;
-  /** The kinds it reads: what a catch-up selects. */
-  readonly inputs: readonly string[];
-  /** The prior row it reads by primary key before projecting, if any. */
-  readonly prior: keyof typeof PRIOR_COLUMN | null;
-  /** The table its rebuild empties. */
-  readonly table: 'listing_entry' | 'run_usage';
-  /** `prior` is the stored column of the aggregate's prior row. */
-  readonly project: (
-    event: SessionRow,
-    prior: string | undefined,
-  ) => readonly ProjectionOp[];
-}
-
 /** The `usage` display row a priced row shows, on that row's envelope, or
- *  none. Nothing stores it: the priced row is the one record of the spend. */
+ *  none. The priced row is the source of the spend. */
 export function usageRows(event: SessionRow): readonly DisplayRow[] {
   const usage = pricedUsage(event);
   if (usage === null) return [];
@@ -101,7 +54,7 @@ export function usageRows(event: SessionRow): readonly DisplayRow[] {
 const decodeUsageRow = Schema.decodeUnknownSync(DisplayRowSchema);
 
 /** The projections this build maintains; {@link PROJECTORS} has one each. */
-const PROJECTION_NAMES = ['listing', 'usage'] as const;
+const PROJECTION_NAMES = ['listing', 'usage', 'results'] as const;
 type ProjectionName = (typeof PROJECTION_NAMES)[number];
 
 const PROJECTORS = {
@@ -112,59 +65,30 @@ const PROJECTORS = {
     // is listed no more.
     // v6: a process run's exit is on its `run.end`, so an earlier build's
     // `process.exit` row is listed no more.
-    version: 6,
+    // v7: index pending messages and report recipients by delivery id.
+    version: 7,
     inputs: SessionRowDraftSchema.members
       .map((schema) => schema.fields.type.literal)
       .filter((type) => listingTypeOf({ type }) !== null),
-    prior: null,
-    table: 'listing_entry',
-    // Every input has a listing key (`inputs`); the row that closes a
-    // follow-up drops its key.
-    project: (event) => {
-      const key = listingKeyOf(event);
-      if (key === null) return [];
-      const commit = pendingKeyOf(event)?.open === false ? null : event.commit;
-      return [
-        { table: 'listing_entry', aggregate: event.aggregateId, key, commit },
-      ];
-    },
+    tables: ['listing_entry', 'follow_up'],
   },
   usage: {
     // v2: the rows carry `TurnUsage`'s count names and no `elapsedTime`.
     // v3: a model label's `run.description` is priced too.
     // v4: no `usage` row is stored: a display read takes it off its priced
     // row (`usageRows`).
-    version: 4,
+    // v5: index model activity and its charges by commit.
+    version: 5,
     inputs: [...PRICED_ROW_TYPES, 'usage'],
-    prior: 'run_usage',
-    table: 'run_usage',
-    project: (event, prior) => {
-      const stored = event.type === 'usage' ? event.usage : null;
-      const priced = stored ?? pricedUsage(event);
-      if (priced === null) return [];
-      const total = sumUsageStats(
-        prior === undefined
-          ? [priced]
-          : [decodeStoredUsage(prior).usage, priced],
-      );
-      return [
-        {
-          table: 'run_usage',
-          aggregate: event.aggregateId,
-          commit: event.commit,
-          data: JSON.stringify({ usage: total }),
-        },
-      ];
-    },
+    tables: ['run_usage', 'model_activity'],
   },
-} as const satisfies Record<ProjectionName, Projector>;
+  results: {
+    version: 1,
+    inputs: ['tool.result'],
+    tables: ['tool_effect'],
+  },
+} as const;
 
-const PROJECTION_INPUTS = new Map(
-  PROJECTION_NAMES.map((name) => [
-    name,
-    new Set<string>(PROJECTORS[name].inputs),
-  ]),
-);
 /** The listing's input kinds and the `usage` kind: what a view reads of
  *  every aggregate, beside its subscribed aggregates' rows. */
 export const LISTED_KINDS: ReadonlySet<string> = new Set([
@@ -193,34 +117,10 @@ const isCurrent = (
     : state.version === PROJECTORS[name].version && state.through >= top;
 
 const RunUsageSchema = Schema.Struct({ usage: TokenUsageStatsSchema });
-const decodeStoredUsage = Schema.decodeUnknownSync(
+/** The usage data the listing and each indexed charge store. */
+export const decodeStoredUsage = Schema.decodeUnknownSync(
   Schema.fromJsonString(RunUsageSchema),
 );
-
-/** The statement and parameters that make one projector's write. */
-function opStatement(op: ProjectionOp): [string, unknown[]] {
-  switch (op.table) {
-    case 'listing_entry':
-      return op.commit === null
-        ? [
-            `DELETE FROM listing_entry WHERE aggregate = ${AGGREGATE} AND key = ?`,
-            [...aggregateColumns(op.aggregate), op.key],
-          ]
-        : [
-            `INSERT INTO listing_entry (aggregate, key, "commit")
-             VALUES (${AGGREGATE}, ?, ?) ON CONFLICT(aggregate, key)
-             DO ${op.first ? 'NOTHING' : 'UPDATE SET "commit" = excluded."commit"'}`,
-            [...aggregateColumns(op.aggregate), op.key, op.commit],
-          ];
-    case 'run_usage':
-      return [
-        `INSERT INTO run_usage (aggregate, "commit", usage)
-         VALUES (${AGGREGATE}, ?, ?) ON CONFLICT(aggregate) DO UPDATE
-         SET "commit" = excluded."commit", usage = excluded.usage`,
-        [...aggregateColumns(op.aggregate), op.commit, op.data],
-      ];
-  }
-}
 
 /** The upkeep of a store's projections, in the caller's transaction on
  *  its connection: `read` decodes selected rows. */
@@ -239,43 +139,117 @@ export function projectionUpkeep(
         ),
       ),
   );
-  const setState = (name: ProjectionName, through: number) =>
+  const setState = (names: readonly ProjectionName[], through: number) =>
     exec(
       `INSERT INTO projection_state (name, version, through_commit)
-       VALUES (?, ?, ?) ON CONFLICT(name) DO UPDATE SET
+       VALUES ${names.map(() => '(?, ?, ?)').join(', ')} ON CONFLICT(name) DO UPDATE SET
        version = excluded.version, through_commit = excluded.through_commit`,
-      [name, PROJECTORS[name].version, through],
+      names.flatMap((name) => [name, PROJECTORS[name].version, through]),
     );
-  /** A projector's prior row of `aggregate`: its stored column, if any. */
-  const priorOf = Effect.fnUntraced(function* (
-    projector: Projector,
-    aggregate: RunId,
-  ) {
-    if (projector.prior === null) return undefined;
-    const row = (yield* exec(
-      `SELECT ${PRIOR_COLUMN[projector.prior]} AS prior FROM ${projector.prior} WHERE aggregate = ${AGGREGATE}`,
-      aggregateColumns(aggregate),
-    ))[0];
-    return row === undefined ? undefined : String(row.prior);
-  });
-  /** Run the named projectors over decoded events: a projector with a
-   *  prior row reads it back first. */
-  const project = (
+  const project = Effect.fnUntraced(function* (
     events: readonly SessionRow[],
     names: readonly ProjectionName[],
-  ) =>
-    Effect.forEach(events, (event) =>
-      Effect.forEach(
-        names,
-        Effect.fnUntraced(function* (name) {
-          if (!PROJECTION_INPUTS.get(name)?.has(event.type)) return;
-          const projector: Projector = PROJECTORS[name];
-          const prior = yield* priorOf(projector, event.aggregateId);
-          for (const op of projector.project(event, prior))
-            yield* exec(...opStatement(op));
-        }),
-      ),
-    );
+  ) {
+    const listing = names.includes('listing');
+    const usage = names.includes('usage');
+    const results = names.includes('results');
+    // Read and write each affected total once, even during a rebuild.
+    const charges = new Map<
+      RunId,
+      { commit: number; items: TokenUsageStats[] }
+    >();
+    for (const event of events) {
+      const { aggregateId, commit, type } = event;
+      if (type === 'tool.result') {
+        if (!results || event.payload.result.status !== 'executed') continue;
+        const { reuseKey } = event.payload.result;
+        const paths = editedPaths(event.payload);
+        if (reuseKey !== undefined || paths.length > 0)
+          yield* exec(
+            'INSERT INTO tool_effect ("commit", reuse_key, paths) VALUES (?, ?, ?)',
+            [
+              commit,
+              reuseKey ?? null,
+              paths.length > 0 ? JSON.stringify(paths) : null,
+            ],
+          );
+        continue;
+      }
+      if (listing && type === 'followup.queued') {
+        const { content, followUpId } = event;
+        // A report, notification, or message from a person asks no run
+        // for an answer. Retain the first copy even after consumption.
+        const sender =
+          !('delivery' in content) && content.from.kind === 'run'
+            ? content.from.runId
+            : null;
+        yield* exec(
+          `INSERT INTO follow_up (aggregate, id, queued, sender)
+           VALUES (${AGGREGATE}, ?, ?, ?) ON CONFLICT(aggregate, id) DO NOTHING`,
+          [...aggregateColumns(aggregateId), followUpId, commit, sender],
+        );
+        continue;
+      }
+      if (listing && type === 'followup.consumed') {
+        // Even when a damaged queue row was skipped, its id was consumed.
+        yield* exec(
+          `INSERT INTO follow_up (aggregate, id, consumed)
+           VALUES (${AGGREGATE}, ?, ?) ON CONFLICT(aggregate, id) DO UPDATE
+           SET consumed = excluded.consumed, sender = CASE WHEN ? THEN NULL ELSE sender END
+           WHERE consumed IS NULL`,
+          [
+            ...aggregateColumns(aggregateId),
+            event.followUpId,
+            commit,
+            event.disposition === 'dropped' ? 1 : 0,
+          ],
+        );
+        continue;
+      }
+      if (listing && type !== 'usage') {
+        const key = listingKeyOf(event);
+        if (key !== null)
+          yield* exec(
+            `INSERT INTO listing_entry (aggregate, key, "commit")
+             VALUES (${AGGREGATE}, ?, ?) ON CONFLICT(aggregate, key)
+             DO UPDATE SET "commit" = excluded."commit"`,
+            [...aggregateColumns(aggregateId), key, commit],
+          );
+      }
+      if (!usage) continue;
+      const charge = type === 'usage' ? event.usage : pricedUsage(event);
+      // An append can contain the entire prompt or a tool's output. No
+      // display or call read needs it. A summary contributes only its cost.
+      if (
+        (type === 'model.message' && event.payload.kind !== 'append') ||
+        (type === 'context.edit' && charge !== null)
+      )
+        yield* exec(
+          'INSERT INTO model_activity ("commit", usage) VALUES (?, ?)',
+          [commit, charge === null ? null : JSON.stringify({ usage: charge })],
+        );
+      if (charge === null) continue;
+      const group = charges.get(aggregateId);
+      if (group) {
+        group.commit = commit;
+        group.items.push(charge);
+      } else charges.set(aggregateId, { commit, items: [charge] });
+    }
+    for (const [id, { commit, items }] of charges) {
+      const aggregate = aggregateColumns(id);
+      const [prior] = yield* exec(
+        `SELECT usage FROM run_usage WHERE aggregate = ${AGGREGATE}`,
+        aggregate,
+      );
+      if (prior) items.unshift(decodeStoredUsage(prior.usage).usage);
+      yield* exec(
+        `INSERT INTO run_usage (aggregate, "commit", usage)
+         VALUES (${AGGREGATE}, ?, ?) ON CONFLICT(aggregate) DO UPDATE
+         SET "commit" = excluded."commit", usage = excluded.usage`,
+        [...aggregate, commit, JSON.stringify({ usage: sumUsageStats(items) })],
+      );
+    }
+  });
   return {
     /** One catch-up step: a projection another build versioned is emptied
      *  and rebuilt; one behind `top` reads up to 1,000 rows on. Whether
@@ -291,13 +265,15 @@ export function projectionUpkeep(
           yield* Effect.logInfo(
             `Rebuilding the ${name} projection of ${path} (stored version ${state.version}, this build's ${PROJECTORS[name].version}).`,
           ).pipe(withLogChannel('sessionDatabase'));
-        if (!own) yield* exec(`DELETE FROM ${PROJECTORS[name].table}`);
+        if (!own)
+          for (const table of PROJECTORS[name].tables)
+            yield* exec(`DELETE FROM ${table}`);
         const through = own ? state.through : 0;
         const rows =
           through >= top
             ? []
             : yield* exec(
-                `SELECT ${EVENT_COLUMNS} FROM ${EVENT_FROM}
+                `SELECT ${EVENT_COLUMNS} FROM event e NOT INDEXED ${EVENT_JOINS}
                    WHERE e.type IN (SELECT value FROM json_each(?))
                      AND e."commit" > ? AND e."commit" <= ?
                    ORDER BY e."commit" LIMIT 1000`,
@@ -309,7 +285,7 @@ export function projectionUpkeep(
           rows.length < 1000
             ? top
             : Schema.decodeUnknownSync(Schema.Int)(rows.at(-1)?.commit);
-        yield* setState(name, reached);
+        yield* setState([name], reached);
         all &&= reached >= top;
       }
       return all;
@@ -322,7 +298,7 @@ export function projectionUpkeep(
       const through = events.at(-1)?.commit;
       if (through === undefined) return;
       yield* project(events, PROJECTION_NAMES);
-      for (const name of PROJECTION_NAMES) yield* setState(name, through);
+      yield* setState(PROJECTION_NAMES, through);
     }),
   };
 }

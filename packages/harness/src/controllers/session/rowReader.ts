@@ -50,16 +50,18 @@ export const CARD_ROW_TYPES = Object.freeze([
   'script.call',
   'tool.result',
 ] as const satisfies readonly SessionRow['type'][]);
-/** The listing (each aggregate's `listing_entry` rows and each run's spend
- *  on its newest priced row's envelope, in commit order), driven from `listing_entry` (`CROSS JOIN` holds the order: a
- *  store is never `ANALYZE`d), each by its event's primary key. */
-const LISTED = `listing_entry l CROSS JOIN event e ON e."commit" = l."commit"
-  ${EVENT_JOINS}`;
+/** Both the listing and the inbox read just the open deliveries. */
+const PENDING = `follow_up f INDEXED BY follow_up_pending
+  CROSS JOIN event e ON f.consumed IS NULL AND e."commit" = f.queued ${EVENT_JOINS}`;
+const LISTED = `listing_entry l
+  CROSS JOIN event e ON e."commit" = l."commit" ${EVENT_JOINS}`;
 
 /** The cold listing: the latest listing row per aggregate and type and the
  *  runs' priced usage, in commit order. */
 export const READ_LISTING = `SELECT * FROM (
   SELECT ${EVENT_COLUMNS} FROM ${LISTED}
+  UNION ALL
+  SELECT ${EVENT_COLUMNS} FROM ${PENDING}
   UNION ALL
   SELECT u."commit" AS "commit", s.kind AS kind, s.logical_id AS logicalId,
     e.seq AS seq, 'usage' AS type, NULL AS version, e.at AS at,
@@ -74,13 +76,23 @@ export const READ_LISTING = `SELECT * FROM (
  *  each title's author), as the listing indexes them. None for a run never
  *  started or closed by its deletion marker. */
 export const READ_RUN_RECORD = `SELECT ${EVENT_COLUMNS}
-  FROM listing_entry l CROSS JOIN event e ON e."commit" = l."commit"
-  ${EVENT_JOINS}
+  FROM ${LISTED}
   WHERE l.aggregate = (SELECT id FROM event_sequence
       WHERE kind = ? AND logical_id = ? AND closed_by IS NULL
         AND start_commit IS NOT NULL)
     AND e.type IN (SELECT value FROM json_each(?))
   ORDER BY e."commit"`;
+/** The latest lifecycle rows that govern input. */
+export const READ_INPUT_STATUS = `WITH target(id) AS (SELECT ${AGGREGATE})
+  SELECT ${EVENT_COLUMNS} FROM ${LISTED}
+  WHERE l.aggregate = (SELECT id FROM target)
+    AND e.type IN ('run.activate', 'run.stop', 'run.end', 'run.removed')`;
+/** A reader also needs the messages that are still pending. */
+export const READ_INBOX = `${READ_INPUT_STATUS}
+  UNION ALL
+  SELECT ${EVENT_COLUMNS} FROM ${PENDING}
+  WHERE f.aggregate = (SELECT id FROM target)
+  ORDER BY "commit"`;
 /** The blobs of the digests bound as one `json_each` array. */
 const READ_BLOBS = `SELECT digest, value FROM blob
   WHERE digest IN (SELECT value FROM json_each(?))`;
@@ -101,10 +113,12 @@ function inflateBlob(value: Uint8Array, digest: string): string {
 }
 /** The blobs a batch of rows inflates, by the rows' commits: the strings
  *  the codec moved out of them (`event_blob.inline`). A media address is
- *  linked too, but its bytes are never fetched. */
-const INLINE_BLOBS = `SELECT DISTINCT b.digest AS digest, b.value AS value
-  FROM event_blob l JOIN blob b ON b.digest = l.digest
-  WHERE l.inline = 1 AND l."commit" IN (SELECT value FROM json_each(?))`;
+ *  linked too, but its bytes are never fetched. Deduplicate addresses
+ *  first, so SQLite never indexes the compressed values to compare them. */
+const INLINE_BLOBS = `SELECT digest, value FROM blob WHERE digest IN (
+  SELECT digest FROM event_blob
+  WHERE inline = 1 AND "commit" IN (SELECT value FROM json_each(?))
+)`;
 const decodeCommit = Schema.decodeUnknownSync(Schema.Int);
 const decodeRunId = Schema.decodeUnknownSync(RunIdSchema);
 const readSqlRow = Schema.decodeUnknownSync(RowSchema);

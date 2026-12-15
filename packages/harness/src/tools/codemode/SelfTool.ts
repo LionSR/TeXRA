@@ -12,7 +12,14 @@
  * The default goal strategy (`builtIn:goal`) is this function in a loop:
  * forked rounds, and a fresh one that judges a round's `done`.
  */
-import { Effect, Result, Schema, ScopedRef } from 'effect';
+import {
+  Context,
+  type Deferred,
+  Effect,
+  Result,
+  Schema,
+  ScopedRef,
+} from 'effect';
 
 import { forkSeed } from '@agent/runtime/forkRun';
 import {
@@ -40,7 +47,7 @@ import {
   SELF_TOOL_NAME,
   ToolError,
 } from '@shared/schemas';
-import { RunHistory, SessionLog } from '@shared/session/runHistory';
+import { SessionLog } from '@shared/session/runHistory';
 import { defineTool } from '@tools/core/definition';
 import { nullishWithDefault, optionalInput } from '@tools/core/inputSchema';
 
@@ -81,50 +88,12 @@ export const conversationOf = Effect.fn('conversationOf')(function* ({
   return { id: edge.id, launchedBy: edge.call ?? null };
 });
 
-/**
- * The agent `self()` runs again, the conversation its forks copy
- * ({@link conversationOf}), and the commit they cut before. In the caller's
- * own script that is the caller, mid-turn. A background script is its
- * conversation's agent, as that conversation stood when the script
- * started. A program's script is its own agent, with no conversation to
- * fork.
- */
-const selfOf = Effect.fn('self.of')(function* (call: RunToolCall) {
-  const { run } = call;
-  const belongsTo = yield* conversationOf(call);
-  if (belongsTo === null)
-    return { config: run.config, source: null, before: 0, boundAt: undefined };
-  const { id: parent, launchedBy } = belongsTo;
-  if (parent === run.runId)
-    return {
-      config: run.config,
-      source: run.runId,
-      before: Number.POSITIVE_INFINITY,
-      boundAt: undefined,
-    };
-  const missing = new ToolError(
-    `self() needs the conversation the script ${run.runId} launched from, and the call that launched it.`,
-  );
-  if (launchedBy === null) return yield* missing;
-  const { card } = launchedBy;
-  const config = yield* getRunRecords(parent).readConfig();
-  // The cut is the response that issued the script, not the script's own
-  // start, which a full child-run budget can delay past later turns: the
-  // one whose call opened the card the script's start names (a provider
-  // may reuse a call id, never a card), or, for a call a script of the
-  // conversation made, the response that issued that script.
-  const conversation = yield* (yield* RunHistory).load(parent);
-  const issued = Object.values(conversation?.calls ?? {}).find(
-    ({ logId }) => logId === card,
-  );
-  if (config === null || issued === undefined) return yield* missing;
-  return {
-    config,
-    source: parent,
-    before: issued.commit,
-    boundAt: issued.seq,
-  };
-});
+// A script can issue many forks at once. All copy the same conversation
+// at the same point, even when the parent has advanced in the meantime.
+type Fork = ReturnType<typeof forkSeed>;
+const ConversationFork = Context.Service<
+  Deferred.Deferred<Effect.Success<Fork>, Effect.Error<Fork>>
+>('@texra-ai/worldline/agent/ConversationFork');
 
 const runSelf = Effect.fn('self.call')(function* (
   call: RunToolCall,
@@ -132,10 +101,18 @@ const runSelf = Effect.fn('self.call')(function* (
   script: ScriptScope,
 ) {
   const { run } = call;
-  const { config, source, before, boundAt } = yield* selfOf(call);
+  const source = yield* conversationOf(call);
   if (input.fork && source === null)
     return yield* new ToolError(
       "A program's script has no conversation to fork: call self() with `fork: false`.",
+    );
+  const background = source !== null && source.id !== run.runId;
+  const config = background
+    ? yield* getRunRecords(source.id).readConfig()
+    : run.config;
+  if (config === null || (background && source.launchedBy === null))
+    return yield* new ToolError(
+      `self() needs the conversation the script ${run.runId} launched from, and the call that launched it.`,
     );
   const name = config.label;
   const outputSchema = yield* childOutputSchema(input.schema);
@@ -150,28 +127,30 @@ const runSelf = Effect.fn('self.call')(function* (
   if (limited !== null) return limited;
   const runId = generateRunId();
   const { script: _script, ...launch } = config;
-  // Forked, the child is born on the conversation's history; fresh, on its
-  // framed prompt alone. Either way it is launched, never resumed, so it starts
-  // with the grants its parent holds now.
   const launched = yield* Effect.result(
-    withinTime(
-      input.timeoutMs,
-      Effect.gen(function* () {
-        const fork = input.fork && source !== null;
-        const task = selfTask(input.prompt, fork);
-        const forked = fork
-          ? yield* forkSeed(source, before, runId, task, boundAt)
+    Effect.gen(function* () {
+      // Share the script's history before starting the child's timer. One
+      // child's timeout must not interrupt preparation for its siblings.
+      const forked =
+        input.fork && source !== null
+          ? yield* script.shared(
+              ConversationFork,
+              forkSeed(source.id, source.launchedBy?.card),
+            )
           : null;
-        // The child's first message is its task or its seed, never its
-        // parent's launch, so it renders none of the skills that launch
-        // activated; forked, it holds the activations its seed copies.
-        const { skills: _skills, ...record } = forked?.record ?? {
-          ...launch,
-          model: (yield* ScopedRef.get(run.model)).modelId,
-          instruction: task,
-          displayInstruction: input.prompt,
-        };
-        return yield* executeSubagentInBand(
+      const task = selfTask(input.prompt, forked !== null);
+      // The child's first message is its task or its seed, never its
+      // parent's launch, so it renders none of the skills that launch
+      // activated; forked, it holds the activations its seed copies.
+      const { skills: _skills, ...record } = forked?.record ?? {
+        ...launch,
+        model: (yield* ScopedRef.get(run.model)).modelId,
+        instruction: task,
+        displayInstruction: input.prompt,
+      };
+      return yield* withinTime(
+        input.timeoutMs,
+        executeSubagentInBand(
           call,
           runId,
           Schema.decodeUnknownSync(AgentConfigSchema)({
@@ -187,13 +166,13 @@ const runSelf = Effect.fn('self.call')(function* (
             toolScope: record.toolScope ?? 'topLevel',
           }),
           {
-            ...(forked !== null && { seed: forked.seed }),
+            ...(forked !== null && { seed: forked.seed(runId, task) }),
             maxCostUsd: input.maxCostUsd,
           },
           notify,
-        );
-      }),
-    ),
+        ),
+      );
+    }),
   );
   return Result.isFailure(launched)
     ? failedResult(name, launched.failure)

@@ -183,7 +183,7 @@ new name. `position` is load order, not the database's commit ordinal: a
 rebuilt store renumbers it.
 
 ```ts
-const HISTORY_TABLES: Readonly<{ model_calls: readonly ["position", "run_id", "invocation_id", "attempt", "model", "status", "output", "input_tokens", "output_tokens", "cost", "started_at", "ended_at"]; run_tree: readonly ["ancestor_id", "id", "depth"]; runs: readonly ["id", "parent_id", "parent_call_position", "kind", "name", "model", "description", "started_at", "status", "outcome", "cost", "input_tokens", "output_tokens", "calls_unreadable"]; tool_calls: readonly ["position", "run_id", "call_id", "script_call_id", "tool", "input", "status", "output", "value", "error", "issued_at", "started_at", "ended_at"]; }>
+const HISTORY_TABLES: Readonly<{ model_calls: readonly ["position", "run_id", "invocation_id", "attempt", "model", "status", "output", "input_tokens", "output_tokens", "cost", "started_at", "ended_at"]; run_tree: readonly ["ancestor_id", "id", "depth"]; runs: readonly ["id", "parent_id", "parent_call_position", "kind", "name", "model", "description", "started_at", "status", "outcome", "cost", "input_tokens", "output_tokens"]; tool_calls: readonly ["position", "run_id", "call_id", "script_call_id", "tool", "input", "status", "output", "value", "error", "issued_at", "started_at", "ended_at"]; }>
 ```
 
 ## HostInteractions
@@ -658,8 +658,9 @@ interface Session {
     /** Keep the named transcripts in this view for the caller's scope.
      *  The handle replaces this caller's set without disturbing other readers. */
     readonly subscribe: SubscribeTranscripts;
-    /** A separate reader's inputs. Replay the named transcripts and send
-     *  subsequent changes from its cursor, without changing this view. */
+    /** A separate reader's inputs. Start at cursor zero for a fresh view.
+     *  A reader at the current commit reuses its listing and receives the
+     *  named transcripts, then subsequent changes, without changing this view. */
     readonly watch: (
       subscription: SessionSubscription,
     ) => Stream.Stream<readonly SessionViewInput[]>;

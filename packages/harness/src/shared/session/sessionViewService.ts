@@ -6,7 +6,7 @@
  * reads; nothing else writes it.
  *
  * The reads are re-run for every value of the transcript subscription set,
- * the first included, from the seq the view has applied for each aggregate
+ * the first included, after the seq the view has applied for each aggregate
  * and from the view's cursor: `switchMap` closes the previous set's reads,
  * and each batch arrives whole, so an incomplete or superseded read never
  * reaches the updater.
@@ -30,6 +30,7 @@ import {
 } from 'effect';
 
 import type {
+  CommitOrdinal,
   RunId,
   SessionViewInput,
   TranscriptSubscription,
@@ -38,10 +39,7 @@ import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionEvents } from '@shared/session/sessionEvents';
 import { SessionInputs } from '@shared/session/sessionInputs';
 import { makeSessionViewUpdater } from '@shared/session/sessionViewUpdate';
-import {
-  emptySessionView,
-  type SessionView,
-} from '@shared/session/sessionView';
+import { topRuns, type SessionView } from '@shared/session/sessionView';
 import type {
   SessionViewAccessShape,
   SubscribeTranscripts,
@@ -118,6 +116,9 @@ export class SessionViewService extends Context.Service<
   SessionViewService,
   {
     readonly ref: SubscriptionRef.SubscriptionRef<SessionView>;
+    /** Wait only while publication trails the requested commit. */
+    readonly applied: (commit: CommitOrdinal) => Effect.Effect<SessionView>;
+    readonly listing: () => Effect.Success<SessionViewAccessShape['listing']>;
     /**
      * From the first complete replay: the current view on subscribe, then every
      * later one, ending as the update fiber does. A reader waiting on a view
@@ -132,7 +133,8 @@ export class SessionViewService extends Context.Service<
     Effect.gen(function* () {
       const inputs = yield* SessionInputs;
       const subscriptions = yield* TranscriptSubscriptions;
-      const initial = emptySessionView();
+      const updater = makeSessionViewUpdater();
+      const initial = updater.current();
       const ref = yield* SubscriptionRef.make(initial);
       const updating = yield* Effect.forkScoped(
         SubscriptionRef.changes(subscriptions.ref).pipe(
@@ -141,11 +143,12 @@ export class SessionViewService extends Context.Service<
               SubscriptionRef.get(ref).pipe(
                 Effect.map((view) =>
                   inputs.read({
-                    aggregates: set.map((entry) => ({
-                      ...entry,
-                      fromSeq:
-                        view.transcriptSeq.get(entry.id) ?? entry.fromSeq,
-                    })),
+                    aggregates: set.map((entry) => {
+                      const applied = view.transcriptSeq.get(entry.id);
+                      return applied === undefined
+                        ? entry
+                        : { id: entry.id, fromSeq: applied + 1 };
+                    }),
                     cursor: view.cursor,
                   }),
                 ),
@@ -154,8 +157,9 @@ export class SessionViewService extends Context.Service<
           ),
           // Replay arrives as one batch, so an incomplete or superseded read
           // never reaches the updater.
-          sessionViews,
-          Stream.runForEach((view) => SubscriptionRef.set(ref, view)),
+          Stream.runForEach((batch) =>
+            SubscriptionRef.update(ref, () => updater.apply(batch)),
+          ),
           Effect.tapDefect((defect) =>
             Effect.logError(
               'Session view update died; the view no longer advances',
@@ -178,7 +182,36 @@ export class SessionViewService extends Context.Service<
           ),
         ),
       );
-      return { ref, changes };
+      return {
+        ref,
+        changes,
+        applied: (commit) =>
+          Effect.suspend(() => {
+            const view = SubscriptionRef.getUnsafe(ref);
+            if (view !== initial && view.cursor >= commit)
+              return Effect.succeed(view);
+            return changes.pipe(
+              Stream.filter(({ cursor }) => cursor >= commit),
+              Stream.runHead,
+              Effect.flatMap((level) =>
+                Option.isSome(level)
+                  ? Effect.succeed(level.value)
+                  : Effect.die(
+                      new Error(
+                        'Session view stopped before applying a commit',
+                      ),
+                    ),
+              ),
+            );
+          }),
+        // Capture the records synchronously. A reader can yield while listing
+        // a run, by which time the updater may have applied another batch.
+        listing: () =>
+          topRuns(updater.current()).map((run) => ({
+            run,
+            facts: updater.record(run.id),
+          })),
+      };
     }),
   );
 }
@@ -247,8 +280,9 @@ export const makeSessionViewAccess = Effect.fn(
   | TranscriptSubscriptions
   | SessionEvents
 > {
-  const { closed } = yield* SessionEvents;
-  const { ref, changes } = yield* SessionViewService;
+  const { closed, head } = yield* SessionEvents;
+  const { ref, changes, applied, listing } = yield* SessionViewService;
+  const latest = Effect.suspend(() => applied(head()));
   const inputs = yield* SessionInputs;
   const subscriptions = yield* TranscriptSubscriptions;
   const snapshot = Effect.fnUntraced(function* (runIds: readonly RunId[]) {
@@ -262,15 +296,15 @@ export const makeSessionViewAccess = Effect.fn(
       return yield* Effect.die(
         new Error('Session input read produced no replay'),
       );
-    const updater = makeSessionViewUpdater();
-    return { view: updater.apply(replay.value), record: updater.record };
+    return makeSessionViewUpdater().apply(replay.value);
   });
   return {
     current: () => SubscriptionRef.getUnsafe(ref),
     changes,
     run: (runId) => SubscriptionRef.getUnsafe(ref).runs.get(runId),
-    read: (runIds) => Effect.map(snapshot(runIds), ({ view }) => view),
-    listing: snapshot([]),
+    latest,
+    read: snapshot,
+    listing: Effect.map(latest, listing),
     inputs: inputs.read,
     // A session whose doors shut takes no new set; a release after the
     // close only updates the table nothing reads any more.

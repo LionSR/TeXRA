@@ -19,7 +19,7 @@ interface RowKind {
    * Where the listing keeps the kind's newest row: under the kind's own
    * type, under a key shared with the rows that update the same thing, or
    * nowhere. A follow-up's pair (`pending`) updates the one entry the
-   * opening row keyed (`pendingKeyOf`), which the closing row drops; the
+   * opening row keyed (`listingKeyOf`). Its consumption is final. The
    * lifecycle pair (`run.start`, `run.removed`)
    * updates one existence, so a deletion marker's commit outranks a
    * replayed `run.start` below it, which makes the marker final under

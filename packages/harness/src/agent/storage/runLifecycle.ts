@@ -111,7 +111,7 @@ export const registerRun = Effect.fn('registerRun')(function* (
 > {
   const opens = yield* registrationRows(runId, record, options);
   const cell = yield* (yield* RunHistory).open(runId, {
-    registration: Effect.succeed([...opens.rows, opens.config]),
+    registration: [...opens.rows, opens.config],
   });
   return (yield* cell.append([])).commit;
 });
@@ -242,7 +242,7 @@ const replyDelivery = Effect.fn('replyDelivery')(function* (
   runId: RunId,
   facts: RunRows,
   delivery: ChildRunDelivery,
-): Effect.fn.Return<readonly RunInputDraft[], never, Inbox> {
+): Effect.fn.Return<readonly RunInputDraft[], never, Inbox | SessionLog> {
   const inbox = yield* Inbox;
   const undelivered = (why: string, error?: Error) =>
     Effect.as(
@@ -252,11 +252,11 @@ const replyDelivery = Effect.fn('replyDelivery')(function* (
       )(error),
       [],
     );
-  const input = yield* Effect.result(inbox.read(runId));
+  const input = yield* Effect.result((yield* SessionLog).asking(runId));
   if (Result.isFailure(input))
     return yield* undelivered('its own input cannot be read', input.failure);
   const recipients = reportRecipients(
-    input.success.asked,
+    input.success,
     facts.start?.parent ?? null,
   );
   const item = {
@@ -278,20 +278,6 @@ const replyDelivery = Effect.fn('replyDelivery')(function* (
   );
   return rows.flat();
 });
-
-/**
- * The runs `runId`'s last end reported to: whose input holds that report,
- * and who is woken for it once the run's fiber is gone. None before its
- * first end.
- */
-export const lastReportRecipients = Effect.fn('lastReportRecipients')(
-  function* (runId: RunId) {
-    const { atEnd } = (yield* (yield* Inbox).read(runId)).asked;
-    if (atEnd === null) return [];
-    const facts = yield* (yield* SessionLog).facts(runId);
-    return reportRecipients(atEnd, facts?.start?.parent ?? null);
-  },
-);
 
 /**
  * A run's end in a transaction's job (its `append`), decided from what it reads under the lock

@@ -158,10 +158,9 @@ export type CellError =
 /**
  * One run's state holder and the writer of the run's own rows: the opening,
  * every step, tool result and delivery, the input it consumes, a
- * compaction's edit, a model switch and its end all commit through
+ * compaction's edit, and a model switch all commit through
  * {@link RunCell.append}, and nothing sets the state it holds but what that
- * returns. One exception: a run whose stored rows cannot be used
- * ({@link unusableRows}) opens no cell, so `endIn`
+ * returns. Even a run that could not open a cell can end: `endIn`
  * (`agent/storage/runLifecycle.ts`) appends its `run.end` and closing rows
  * straight to the ending transaction.
  * The loop hands the same cell to the invoker and the
@@ -207,16 +206,12 @@ export interface RunCell {
   ) => Effect.Effect<RunState, CellError>;
 }
 
-/** How {@link RunHistory} opens a cell: exactly one of a new run's
- *  registration, a resume's activation, or the job the caller is inside. */
+/** What opens a new run's cell or activates a stored one. */
 export type RunOpening<E = never> =
   | {
-      /**
-       * A new run's registration (`run.start` first), decided inside the
-       * job of the cell's first append, which it rides: the run exists
-       * with what that append writes or not at all.
-       */
-      readonly registration: Effect.Effect<readonly SessionRowDraft[]>;
+      /** A new run's registration (`run.start` first), committed together
+       *  with the cell's first append. */
+      readonly registration: readonly SessionRowDraft[];
     }
   | {
       /**
@@ -227,14 +222,6 @@ export type RunOpening<E = never> =
       readonly activation: (
         state: RunState | null,
       ) => Effect.Effect<readonly SessionRowDraft[], E>;
-    }
-  | {
-      /**
-       * The publisher job the caller is inside: the cell reads the run's
-       * rows in that job and appends through its transaction, never a
-       * nested one, so the job's other rows and the cell's commit together.
-       */
-      readonly within: Append;
     };
 
 /** The run history over one session's log. */

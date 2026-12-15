@@ -21,20 +21,13 @@ import {
   type SessionRowDraft,
 } from '@shared/schemas';
 import { NO_FACTS, withInput, type RunFacts } from './runFacts';
-import {
-  applyRunRow,
-  type BatchCopies,
-  freshRunRowState,
-  ownCopy,
-  type SharedRunRow,
-} from './runRows';
+import { type BatchCopies, ownCopy, turnRegression } from './runRows';
 import {
   outOfOrder,
   type AcceptedOperation,
   type PendingResponse,
 } from './inFlight';
 import { TURN_ROW_HANDLERS } from './turnRowHandlers';
-import type { RunRowState } from './runRowsShape';
 import type { HistoryMessage, Live, RunHistoryRow } from './historyTurns';
 
 /** The rows `RunCell.append` commits: the run history rows, and the display
@@ -95,54 +88,55 @@ type LoopAt = PositionAt | 'response.ready' | 'results.ready' | 'results.final';
  * because giving it one invites persisting it. Every field is derived
  * from the row that produced it.
  */
-export type RunState = Omit<RunRowState, 'at'> &
-  RunFacts & {
-    readonly commit: CommitOrdinal;
-    /** Where the loop stands ({@link LoopAt}); `null` until the opening
-     *  `run.position`: no row that needs an opened run comes before it. */
-    readonly at: LoopAt | null;
-    /** The model the run is on: its newest `run.config`'s. */
-    readonly modelId: string | null;
-    /** The backend that config's `binding` names, as written; null before
-     *  the run binds. */
-    readonly backend: string | null;
-    /** Canonical provider history, in order. The pending response's assistant
-     *  message enters only with the `append` that delivers its results. */
-    readonly messages: readonly HistoryMessage[];
-    readonly continuation: Continuation | null;
-    /** The turn's accepted background operation, from its `accepted` row
-     *  until its response, a `retired` row or the next turn's input. */
-    readonly accepted: AcceptedOperation | null;
-    /** The last completed turn, from its `response` row: the finish reason a
-     *  loop reads when it processes a response it did not just receive. */
-    readonly lastTurn: TurnResult | null;
-    /** An edit (not an empty one: a model switch) changed the view since
-     *  `lastTurn`, whose count measures a history it no longer holds. */
-    readonly countStale: boolean;
-    readonly pendingResponse: PendingResponse | null;
-    /** The `seq` of the latest `run.activate`, when a process last took
-     *  the run. Null before the first activation. */
-    readonly activatedAt: number | null;
-    /** The `seq` of the latest `run.position`: a position before the
-     *  activation leaves the loop resuming ({@link isResuming}). */
-    readonly steppedAt: number | null;
-    /** The turn compacted for a request the window could not hold. */
-    readonly overflowCompacted: boolean;
-    /** The latest `tools.offered` row's set; `null` before the first. */
-    readonly offeredTools: readonly OfferedTool[] | null;
-    /** The address of the system text the run's context froze. */
-    readonly offeredSystem: string | null;
-    /** The address of the context its model was told; `null` until a step
-     *  opens it (the first, and after a view edit). */
-    readonly offeredContext: string | null;
-    /** What it pinned besides: skills listed, module addresses. */
-    readonly offeredWith: Pick<
-      RowOf<'tools.offered'>['payload'],
-      'skills' | 'modules'
-    >;
-    /** The run's `context.blob` rows: model-facing content by address. */
-    readonly contents: Readonly<Record<string, Schema.Json>>;
-  };
+export type RunState = RunFacts & {
+  readonly commit: CommitOrdinal;
+  /** The turn number of the latest run.position. */
+  readonly turn: number;
+  /** Where the loop stands ({@link LoopAt}); `null` until the opening
+   *  `run.position`: no row that needs an opened run comes before it. */
+  readonly at: LoopAt | null;
+  /** The model the run is on: its newest `run.config`'s. */
+  readonly modelId: string | null;
+  /** The backend that config's `binding` names, as written; null before
+   *  the run binds. */
+  readonly backend: string | null;
+  /** Canonical provider history, in order. The pending response's assistant
+   *  message enters only with the `append` that delivers its results. */
+  readonly messages: readonly HistoryMessage[];
+  readonly continuation: Continuation | null;
+  /** The turn's accepted background operation, from its `accepted` row
+   *  until its response, a `retired` row or the next turn's input. */
+  readonly accepted: AcceptedOperation | null;
+  /** The last completed turn, from its `response` row: the finish reason a
+   *  loop reads when it processes a response it did not just receive. */
+  readonly lastTurn: TurnResult | null;
+  /** An edit (not an empty one: a model switch) changed the view since
+   *  `lastTurn`, whose count measures a history it no longer holds. */
+  readonly countStale: boolean;
+  readonly pendingResponse: PendingResponse | null;
+  /** The `seq` of the latest `run.activate`, when a process last took
+   *  the run. Null before the first activation. */
+  readonly activatedAt: number | null;
+  /** The `seq` of the latest `run.position`: a position before the
+   *  activation leaves the loop resuming ({@link isResuming}). */
+  readonly steppedAt: number | null;
+  /** The turn compacted for a request the window could not hold. */
+  readonly overflowCompacted: boolean;
+  /** The latest `tools.offered` row's set; `null` before the first. */
+  readonly offeredTools: readonly OfferedTool[] | null;
+  /** The address of the system text the run's context froze. */
+  readonly offeredSystem: string | null;
+  /** The address of the context its model was told; `null` until a step
+   *  opens it (the first, and after a view edit). */
+  readonly offeredContext: string | null;
+  /** What it pinned besides: skills listed, module addresses. */
+  readonly offeredWith: Pick<
+    RowOf<'tools.offered'>['payload'],
+    'skills' | 'modules'
+  >;
+  /** The run's `context.blob` rows: model-facing content by address. */
+  readonly contents: Readonly<Record<string, Schema.Json>>;
+};
 
 /** The rows a batch commits beside run history rows, which the run state
  *  does not read: the card of a call that ended before its body started, a
@@ -151,7 +145,7 @@ type UnreadRowType = 'tool.start' | 'run.report' | 'plugin.fact';
 /** The row types the run state reads, each with a handler in
  *  `ROW_HANDLERS`. A run's input is not among them: the inbox reads it. */
 export type RunStateRowType = Exclude<
-  SharedRunRow['type'] | RunHistoryDraft['type'] | 'run.activate',
+  RunHistoryDraft['type'] | 'run.activate',
   UnreadRowType | 'followup.queued' | 'followup.consumed'
 >;
 /** The drafts any job may commit without the run's cell: the ones the run
@@ -166,7 +160,8 @@ export type RunInputDraft = Exclude<
 /** The state a run starts from: every field at its zero. The run program
  *  opens from this. */
 export const freshRunState = (commit: CommitOrdinal): RunState => ({
-  ...freshRunRowState(),
+  at: null,
+  turn: 0,
   commit,
   modelId: null,
   backend: null,
@@ -213,30 +208,26 @@ export type RowHandler<K extends RunStateRowType> = {
   ) => RowOutcome | null;
 };
 
-/** The position `applyRunRow` handles for both readers, copied onto the
- *  state. */
-const applySharedRow = (
-  state: RunState,
-  row: RowOf<'run.position'>,
-  copies: BatchCopies,
-): RowOutcome | null => {
-  const verdict = applyRunRow(state, row, copies);
-  if (verdict.kind === 'unchanged') return null;
-  if (verdict.kind === 'contradiction') return outOfOrder(verdict.detail);
-  return Result.succeed({
-    ...state,
-    ...verdict.rows,
-    ...(row.payload.at === 'turn.begin' && { answer: '' }),
-    steppedAt: row.seq,
-  });
-};
-
 /** One handler per row type the run state reads. `applyRow` checks each
  *  handler's requirement, so no handler checks it again. */
 const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
   ...TURN_ROW_HANDLERS,
   // The loop's own position may start a run's state.
-  'run.position': { requires: 'any', apply: applySharedRow },
+  'run.position': {
+    requires: 'any',
+    apply: (state, row) => {
+      const { at, turn } = row.payload;
+      const problem = turnRegression(state.turn, turn);
+      if (problem !== null) return outOfOrder(problem);
+      return Result.succeed({
+        ...state,
+        at,
+        turn,
+        ...(at === 'turn.begin' && { answer: '' }),
+        steppedAt: row.seq,
+      });
+    },
+  },
   // A stop and the lifecycle's end: nothing continues from either until
   // the next open, which restarts whatever they cut.
   'run.stop': { requires: 'existing', apply: (state) => Result.succeed(state) },

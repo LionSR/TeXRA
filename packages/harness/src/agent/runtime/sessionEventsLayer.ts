@@ -19,7 +19,9 @@ import {
   Stream,
   SubscriptionRef,
 } from 'effect';
+import * as Reactivity from 'effect/reactivity/Reactivity';
 
+import { boundsLifecycle } from '@shared/session/runFacts';
 import { withLogChannel } from '@logger/effectLog';
 import { writeLogLine } from '@logger/logSink';
 import {
@@ -96,15 +98,41 @@ export const sessionEventsLayer = Layer.effect(
     // What a reader is handed beside the rows.
     let liveText = emptyLiveText();
     let local: LocalSnapshot = { runsHere: [], requests: [] };
-    // Opens at the next change of anything a reader is handed, and is then
-    // replaced: a reader that takes it before it reads misses no change,
-    // however many readers there are and however far behind one is.
-    let nextChange = Latch.makeUnsafe(false);
-    const changed = () => {
-      const waited = nextChange;
-      nextChange = Latch.makeUnsafe(false);
-      Latch.openUnsafe(waited);
-    };
+    // One signal per reader. A reader can be arbitrarily far behind without
+    // retaining any rows or delaying another reader of the same changes.
+    const changes = yield* Reactivity.make;
+    const changed: SessionEventsShape['changed'] = (interest) =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          const keys =
+            interest === 'commits'
+              ? ['commits']
+              : 'transcripts' in interest
+                ? [
+                    'commits',
+                    'local',
+                    ...Array.from(interest.transcripts, (id) => `text/${id}`),
+                  ]
+                : [`${interest.kind}/${interest.runId}`];
+          const ready = Latch.makeUnsafe(true);
+          yield* Effect.acquireRelease(
+            Effect.sync(() =>
+              changes.registerUnsafe([...keys, 'close'], () =>
+                Latch.openUnsafe(ready),
+              ),
+            ),
+            (remove) => Effect.sync(remove),
+          );
+          // Take the signal before reading the head, so a change between
+          // this read and the next wait will already have opened the latch.
+          return Stream.fromEffectRepeat(
+            Effect.map(ready.await, () => {
+              Latch.closeUnsafe(ready);
+              return head;
+            }),
+          ).pipe(Stream.takeUntil(() => closed));
+        }),
+      );
     /** What a committed job wrote, kept in commit order. The live text
      *  those rows are done with goes in the same turn, so no reader is
      *  handed one without the other. */
@@ -119,7 +147,14 @@ export const sessionEventsLayer = Layer.effect(
         ];
         head = last.commit;
         liveText = withoutClosedText(liveText, display);
-        changed();
+        const keys = ['commits'];
+        for (const row of rows) {
+          if (row.type === 'followup.queued')
+            keys.push(`input/${row.aggregateId}`);
+          else if (boundsLifecycle(row))
+            keys.push(`lifecycle/${row.aggregateId}`);
+        }
+        changes.invalidateUnsafe(keys);
       });
     const since: SessionEventsShape['since'] = (cursor) => {
       const held = kept.filter(({ through }) => through > cursor);
@@ -178,23 +213,9 @@ export const sessionEventsLayer = Layer.effect(
     const close = Effect.sync(() => {
       if (closed) return;
       closed = true;
-      changed();
+      changes.invalidateUnsafe(['close']);
     });
     yield* Effect.addFinalizer(() => close);
-    // A reader's steps: one now, one after each change since the step
-    // before, and none after the first step that finds the publisher
-    // closed, which reads what the last jobs wrote. The wait for the next
-    // step is taken as a step is handed out, before the reader reads.
-    const wakes = Stream.unfold<Effect.Effect<void> | null, void, never, never>(
-      Effect.void,
-      (wait) =>
-        wait === null
-          ? Effect.undefined
-          : Effect.map(
-              wait,
-              () => [undefined, closed ? null : nextChange.await] as const,
-            ),
-    );
     // How the synchronous door runs a job: the fiber starts in the call and,
     // awaiting nothing, has finished when the call returns.
     const run = yield* FiberSet.makeRuntime<never>();
@@ -248,7 +269,7 @@ export const sessionEventsLayer = Layer.effect(
         );
     };
     const batches: SessionEventsShape['batches'] = (fromCommit) =>
-      wakes.pipe(
+      changed('commits').pipe(
         Stream.mapAccum(
           () => fromCommit,
           (at) => {
@@ -272,15 +293,15 @@ export const sessionEventsLayer = Layer.effect(
         const next = withStreamEvent(liveText, runId, event);
         if (next === liveText) return;
         liveText = next;
-        changed();
+        changes.invalidateUnsafe([`text/${runId}`]);
       },
       liveText: () => liveText,
       local: () => local,
       setLocal: (part) => {
         local = { ...local, ...part };
-        changed();
+        changes.invalidateUnsafe(['local']);
       },
-      changed: wakes,
+      changed,
       removeRun,
       close,
       closed: () => closed,

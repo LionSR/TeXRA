@@ -2,7 +2,7 @@
  * The run history over one session's log, and every run's cell: reads take
  * the run's history rows (`SessionLog.history`, never the display tail),
  * writes go through the session's one door (`SessionLog.transact`, done
- * once the view has applied them) or the job a cell was opened within, and
+ * once the view has applied them), and
  * `applyRunRows` rebuilds the state on both paths.
  */
 import { Effect, Iterable, Result, SynchronizedRef, absurd } from 'effect';
@@ -43,7 +43,7 @@ const isResponse = (row: RunHistoryDraft): boolean =>
   row.type === 'model.message' && row.payload.kind === 'response';
 
 /** Rows that append to, or rewrite, the canonical history. */
-const isMessageBearing = (row: RunHistoryDraft): boolean =>
+const isMessageBearing = (row: RunHistoryDraft | SessionRow): boolean =>
   row.type === 'context.edit' ||
   (row.type === 'model.message' &&
     (row.payload.kind === 'append' || row.payload.kind === 'response'));
@@ -184,19 +184,14 @@ const loaded = Effect.fn('RunHistory.loaded')(function* (
 const broken = (detail: string) =>
   Effect.die(new Error(`RunCell.append contract: ${detail}`));
 
-/** No registration. */
-const none: Effect.Effect<readonly SessionRowDraft[]> = Effect.succeed([]);
-
-/** One checked batch, committed in the job `within` names or in the
- *  session's own (`sessionLog`). */
+/** One checked batch, committed with its registration on the first write. */
 const commit = Effect.fn('RunCell.commit')(function* (
   sessionLog: Pick<SessionLogShape, 'transact'>,
   run: RunId,
   state: RunState,
   rows: readonly RunHistoryDraft[],
-  registration: Effect.Effect<readonly SessionRowDraft[]>,
+  registration: readonly SessionRowDraft[] | undefined,
   alongside: Alongside,
-  within: Append | undefined,
 ) {
   const violation = contractViolation(run, rows);
   if (violation !== null) return yield* broken(violation);
@@ -221,16 +216,16 @@ const commit = Effect.fn('RunCell.commit')(function* (
       detail: drafts.failure.detail,
       cause: drafts.failure,
     });
-  const target = run;
+  const stray = registration?.find((row) => row.aggregateId !== run);
+  if (stray !== undefined)
+    return yield* broken(`a registration targets ${stray.aggregateId}`);
   const job = Effect.fn('job')(function* (append: Append) {
-    // Decided in the job, so it reads what the jobs before it left.
-    // The store refuses a `run.start` anywhere but a run's first row.
-    const born = yield* registration;
-    const stray = born.find((row) => row.aggregateId !== target);
-    if (stray !== undefined)
-      return yield* broken(`a registration targets ${stray.aggregateId}`);
     const beside = yield* alongside;
-    const written = yield* runStateAppend(append)([...born, ...drafts.success]);
+    const written = yield* runStateAppend(append)(
+      registration === undefined
+        ? drafts.success
+        : [...registration, ...drafts.success],
+    );
     yield* append(beside);
     // `load`'s answer with the batch in, at the commits the publisher
     // assigned: the state the run continues from. A batch `load` cannot
@@ -263,9 +258,7 @@ const commit = Effect.fn('RunCell.commit')(function* (
     return after;
   }, Effect.scoped);
   // A target no longer held open refuses the write, nothing written.
-  return yield* (
-    within === undefined ? sessionLog.transact(job) : job(within)
-  ).pipe(notOwner(run));
+  return yield* sessionLog.transact(job).pipe(notOwner(run));
 });
 
 /**
@@ -276,18 +269,10 @@ const commit = Effect.fn('RunCell.commit')(function* (
 export function makeRunHistory(
   sessionLog: Pick<SessionLogShape, 'transact' | 'history'>,
 ): RunHistory['Service'] {
-  const stored = (run: RunId, through?: number) =>
-    sessionLog.history(run, 1, through);
-
-  /** `load`, and a read inside a job (`prepared` false: a batch that
-   *  changes the history is checked from where it changes). The store
-   *  reads no row past `through`. */
-  const read = (run: RunId, through?: number, prepared = true) =>
-    Effect.flatMap(stored(run, through), (rows) =>
-      loaded(run, applyStored(null, rows), prepared),
-    );
   const load = Effect.fn('RunHistory.load')((run: RunId, through?: number) =>
-    read(run, through),
+    Effect.flatMap(sessionLog.history(run, through), (rows) =>
+      loaded(run, applyStored(null, rows)),
+    ),
   );
 
   /** A resume's one transaction, over one read: the activation's rows. */
@@ -300,15 +285,18 @@ export function makeRunHistory(
     sessionLog
       .transact((append) =>
         Effect.gen(function* () {
-          const before = yield* loaded(
-            run,
-            applyStored(null, yield* stored(run)),
-          );
+          const before = yield* load(run);
           const rows = yield* activation(before);
           const written =
             rows.length === 0 ? [] : yield* runStateAppend(append)(rows);
           const history = written.filter(isRunStateRow);
-          return yield* loaded(run, applyStored(before, history));
+          // A change of activation or configuration leaves the messages
+          // just checked by load() intact.
+          return yield* loaded(
+            run,
+            applyStored(before, history),
+            history.some(isMessageBearing),
+          );
         }),
       )
       .pipe(notOwner(run));
@@ -317,19 +305,19 @@ export function makeRunHistory(
     run: RunId,
     opening?: RunOpening<E>,
   ) {
-    const within =
-      opening !== undefined && 'within' in opening ? opening.within : undefined;
-    const seeded =
-      (opening !== undefined && 'activation' in opening
-        ? yield* activate(run, opening.activation)
-        : yield* read(run, undefined, within === undefined)) ??
-      freshRunState(0);
+    // A registration starts a new history. The store enforces that its
+    // run.start is the first row when the opening batch commits.
+    let registration: readonly SessionRowDraft[] | undefined;
+    let state: RunState | null;
+    if (opening === undefined) state = yield* load(run);
+    else if ('activation' in opening)
+      state = yield* activate(run, opening.activation);
+    else {
+      registration = opening.registration;
+      state = null;
+    }
+    const seeded = state ?? freshRunState(0);
     const ref = yield* SynchronizedRef.make(seeded);
-    // The first append's.
-    let registration =
-      opening !== undefined && 'registration' in opening
-        ? opening.registration
-        : none;
     const cell: RunCell = {
       runId: run,
       current: SynchronizedRef.get(ref),
@@ -346,8 +334,9 @@ export function makeRunHistory(
             typeof rows === 'function' ? rows(state) : rows,
             registration,
             alongside,
-            within,
-          ).pipe(Effect.tap(() => Effect.sync(() => (registration = none)))),
+          ).pipe(
+            Effect.tap(() => Effect.sync(() => (registration = undefined))),
+          ),
         ).pipe(Effect.uninterruptible),
     };
     return cell;

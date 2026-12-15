@@ -1,106 +1,75 @@
 /** A run's records (its latest `run.config` and `run.report`) and its
  *  terminal result: database reads of committed rows. */
 
-import { Effect, Result, Schema } from 'effect';
+import { Effect, Result } from 'effect';
 
-import { SessionRoots } from '@platform/rootedFs';
-import { DatabaseReadFailed } from '@shared/session/database';
-import {
-  RunHistory,
-  SessionLog,
-  SessionViewAccess,
-} from '@shared/session/runHistory';
+import type { DatabaseReadFailed } from '@shared/session/database';
+import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import type { RunRows } from '@shared/session/runRowsShape';
 import {
   type CommitOrdinal,
   pricedUsage,
   programOf,
   sumUsageStats,
-  RunWorkspaceFilesSchema,
   type RunEnd,
-  type SessionRow,
   type RunId,
   type AgentConfig,
   isAgentRunRecord,
   type RunRecord,
 } from '@shared/schemas';
 
-/** What a read of a run's records takes from its session. */
-type RecordServices =
-  | SessionLog
-  | SessionViewAccess
-  | RunHistory
-  | SessionRoots;
-
 /** A read of a run's records, over the session services `R`. */
 type RecordRead<A, R = SessionLog> = Effect.Effect<A, DatabaseReadFailed, R>;
 
-/** A run's history and its lifecycle rows among it (`run.activate` and
- *  `run.end` are history rows), from one read. */
-const rowsOf = (runId: RunId) =>
-  Effect.map(
-    SessionLog.use((log) => log.history(runId)),
-    (history) => ({
-      lifecycles: history.filter(
-        (row) => row.type === 'run.activate' || row.type === 'run.end',
-      ),
-      history,
-    }),
-  );
-
-/**
- * The terminal result of the lifecycle the `lifecycles` rows end with: its
- * `run.end`'s outcome, error, output and a process run's exit, and the
- * usage its activation spent: what its `history` rows from its own
- * `run.activate` on and its label's request record ({@link pricedUsage}; a
- * program's with its children's then); none with no end.
- */
+/** The outcome and spend of a handle's activation, or a program child's
+ *  last activation as of the parent's end. */
 const runEndOf = Effect.fn('runEndOf')(function* (
   runId: RunId,
   held: RunRows,
-  lifecycles: readonly SessionRow[],
-  history: readonly SessionRow[],
+  when: { after: CommitOrdinal } | { through: CommitOrdinal } | undefined,
 ): Effect.fn.Return<
   RunEnd | null,
   DatabaseReadFailed,
   SessionLog | SessionViewAccess
 > {
-  // The activation's own rows begin at its `run.activate`, or with the run.
-  // An activation clears the end of the lifecycle before it.
-  const last = lifecycles.at(-1);
-  if (last?.type !== 'run.end') return null;
-  const end = last;
-  const start = lifecycles.findLast((row) => row.type === 'run.activate');
-  const from = start?.seq ?? -1;
+  const log = yield* SessionLog;
+  let { activation: start, end } = held;
+  if (when) {
+    const cut = 'after' in when ? when.after : when.through;
+    // The run's record already holds the latest activation and its end.
+    if (start && start.commit > cut) {
+      const earlier = yield* log.lifecycle(runId, cut);
+      start = earlier.activation;
+      end = earlier.next?.type === 'run.end' ? earlier.next : null;
+    }
+  }
+  if (end === null) return null;
+  if (
+    when &&
+    ('after' in when ? end.commit <= when.after : end.commit > when.through)
+  )
+    return null;
   const during = (commit: CommitOrdinal) =>
     commit > (start?.commit ?? -1) && commit <= end.commit;
   // The spend of the rows this activation wrote, and of its label's request.
   const { label } = held;
-  const spent = [
-    ...history.filter((row) => row.seq >= from && row.seq <= end.seq),
-    ...(label && during(label.commit) ? [label] : []),
-  ].flatMap((row) => pricedUsage(row) ?? []);
+  const spent = yield* log.spend(runId, start?.seq ?? 1, end.seq);
+  const title = label && during(label.commit) ? pricedUsage(label) : null;
+  if (title) spent.push(title);
   // A program's work is its children's runs, which hold what it cost: those this activation started, each as it had ended
   // by this end, whatever a later resume of it spent.
   const children =
     held.config && programOf(held.config) !== null
       ? yield* Effect.filterMapEffect(
-          // The view rebuilt from the log at this call, not the current
-          // one, which trails it.
-          (yield* (yield* SessionViewAccess).read([])).runs.get(runId)
+          (yield* (yield* SessionViewAccess).latest).runs.get(runId)
             ?.childIds ?? [],
           Effect.fnUntraced(function* (child) {
-            const facts = yield* SessionLog.use((log) => log.facts(child));
+            const facts = yield* log.facts(child);
             if (facts === null || !during(facts.start?.commit ?? -1))
               return Result.failVoid;
-            const asOf = (row: SessionRow) => row.commit <= end.commit;
-            const rows = yield* rowsOf(child);
-            const ended = yield* runEndOf(
-              child,
-              facts,
-              rows.lifecycles.filter(asOf),
-              rows.history.filter(asOf),
-            );
+            const ended = yield* runEndOf(child, facts, {
+              through: end.commit,
+            });
             return Result.fromNullishOr(ended?.usage, () => undefined);
           }),
         )
@@ -128,28 +97,8 @@ export const agentConfigOf = (facts: RunRows | null): AgentConfig | null => {
 /** Reads of a run's named records from the session database. */
 export function getRunRecords(runId: RunId) {
   const facts = SessionLog.use((log) => log.facts(runId));
-  /** The run's facts, its lifecycle rows and its history; none for a run
-   *  the store does not hold open, which the record reads report as absent
-   *  too. */
-  const whole = Effect.flatMap(facts, (held) =>
-    held === null
-      ? Effect.succeed(null)
-      : Effect.map(rowsOf(runId), (rows) => ({ held, ...rows })),
-  );
   const read = <A>(select: (facts: RunRows | null) => A): RecordRead<A> =>
     Effect.map(facts, select);
-  /** The run's loaded state, or null with no run history. A run whose rows
-   *  this build cannot apply is a failed read of that run, never a rejection
-   *  of the caller's own writes. */
-  const loaded = RunHistory.use((history) => history.load(runId)).pipe(
-    Effect.catchTag('RunHistoryRefused', (refused) =>
-      Effect.flatMap(SessionRoots, (roots) =>
-        Effect.fail(
-          new DatabaseReadFailed({ path: roots.storage, cause: refused }),
-        ),
-      ),
-    ),
-  );
   /** The latest `run.config` row; the database reads a closed run as absent. */
   const readRecord = (): RecordRead<RunRecord | null> =>
     read((held) => held?.config ?? null);
@@ -161,34 +110,22 @@ export function getRunRecords(runId: RunId) {
     readConfig: (): RecordRead<AgentConfig | null> => read(agentConfigOf),
     readReport: (): RecordRead<string | null> =>
       read((held) => held?.report ?? null),
-    /** The workspace files the run edited, loaded from its finished calls
-     *  (`RunState.edited`). A run with no run history edited nothing here. */
-    readWorkspaceFiles: (): RecordRead<readonly string[], RecordServices> =>
-      Effect.map(loaded, (state) =>
-        Schema.decodeUnknownSync(RunWorkspaceFilesSchema)(state?.edited ?? []),
-      ),
+    /** The workspace files the run's finished calls edited. */
+    readWorkspaceFiles: (): RecordRead<readonly string[]> =>
+      SessionLog.use((log) => log.workspaceFiles(runId)),
     /** The skills the run's latest `tools.offered` row listed. */
-    readSkills: (): RecordRead<readonly string[], RecordServices> =>
-      Effect.map(loaded, (state) => state?.offeredWith.skills ?? []),
+    readSkills: (): RecordRead<readonly string[]> =>
+      SessionLog.use((log) => log.runRows(runId, 'skills')),
     /** The run's terminal result ({@link runEndOf}), or null while the
      *  lifecycle it is in has not ended; `after` an activation's commit, the
      *  end of that activation, whatever later ones wrote. */
     readRunEnd: (
       after?: CommitOrdinal,
-    ): RecordRead<RunEnd | null, RecordServices> =>
-      Effect.flatMap(whole, (run) => {
-        if (run === null) return Effect.succeed(null);
-        const { held, lifecycles, history } = run;
-        if (after === undefined)
-          return runEndOf(runId, held, lifecycles, history);
-        // Its end, or none if the next activation comes first.
-        const end = lifecycles.findIndex((row) => row.commit > after);
-        return runEndOf(
-          runId,
-          held,
-          end < 0 ? [] : lifecycles.slice(0, end + 1),
-          history,
-        );
-      }),
+    ): RecordRead<RunEnd | null, SessionLog | SessionViewAccess> =>
+      Effect.flatMap(facts, (held) =>
+        held === null
+          ? Effect.succeed(null)
+          : runEndOf(runId, held, after === undefined ? undefined : { after }),
+      ),
   };
 }

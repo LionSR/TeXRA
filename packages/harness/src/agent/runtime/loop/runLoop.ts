@@ -254,7 +254,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
     // A fresh run enters with its opening batch below; a stop lands before
     // or after.
     const cell = yield* Effect.uninterruptible(
-      runHistory.open(runId, { registration: Effect.succeed(entered.rows) }),
+      runHistory.open(runId, { registration: entered.rows }),
     );
     const roots = yield* SessionRoots;
     // A fresh run's transcript opens with the user's instruction, with the
@@ -388,7 +388,6 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   const access = yield* ModelAccess;
   const { runId } = run;
   const isChild = () => run.entry.start.parent !== null;
-  // A conversation opens its own input reader, never a parent's (FollowUps).
   const followUps = yield* claimFollowUps(run);
 
   // ---------------------------------------------------------------- state
@@ -522,7 +521,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         // A native child waits in this same run scope, just like its root:
         // its loop has already delivered the turn offered at the boundary.
         const input = yield* followUps.reader.read;
-        const queued = input.pending('idle');
+        const queued = input.pending;
         if (isChild() && afterError && !queued)
           return { state, outcome: RUN_OUTCOME.FAILED };
         // An activation clears the step the view shows: a wait it found
@@ -544,7 +543,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
           };
         }
         // The host port stays attached: `/model`, `/compact` land here.
-        const batch = yield* followUps.reader.next('idle', input);
+        const batch = yield* followUps.reader.next(input);
         if (batch === null) {
           // The input ended under the waiting loop: a cancellation.
           return {
@@ -622,8 +621,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   // The host port: why `model` cannot replace the run's, decided as the
   // next bind will, over the routes the run's cell holds, and the requests
   // the run's reader holds until the loop takes them. The controls detach
-  // as the run's scope closes, after the bracket below finishes the cell;
-  // `cell.append` protects each commit from interruption.
+  // as the run's scope closes. Each `cell.append` protects its own commit.
   yield* (yield* RunRegistry).attachControls(runId, {
     modelSwitchDisabledReason: (model) =>
       Effect.map(
@@ -633,7 +631,6 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
     switchModel: (model) => followUps.reader.switchModel(model),
     compact: () => followUps.reader.compact(),
   });
-  return yield* loopBody(cell).pipe(
-    Effect.map((loop) => result(loop.outcome, loop.state)),
-  );
+  const { outcome, state } = yield* loopBody(cell);
+  return result(outcome, state);
 }, Effect.scoped);

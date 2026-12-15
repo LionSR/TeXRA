@@ -5,16 +5,11 @@
  * (`runHistory.ts`).
  */
 
-import type {
-  RunId,
-  CommitOrdinal,
-  DisplayRow,
-  RunEnd,
-  SessionRow,
-} from '@shared/schemas';
-import type { Effect, Stream, SubscriptionRef } from 'effect';
+import type { RunId, CommitOrdinal, RunEnd, SessionRow } from '@shared/schemas';
+import type { Effect, Stream } from 'effect';
 import type { AgentEvent } from './agentEvent';
 import type {
+  Database,
   DatabaseAggregateClosed,
   DatabaseReadFailed,
   DatabaseWriteFailed,
@@ -23,7 +18,11 @@ import type {
 } from './database';
 import type { RunRowRead, RunRowsRead } from './runRowReads';
 import type { RunRows } from './runRowsShape';
-import type { Append, NonStateDraft } from './sessionEvents';
+import type {
+  Append,
+  NonStateDraft,
+  SessionEventsShape,
+} from './sessionEvents';
 
 /** A write the store refused: nothing was written. */
 export type LogWriteError = DatabaseAggregateClosed | DatabaseWriteFailed;
@@ -34,7 +33,7 @@ export type LogWriteError = DatabaseAggregateClosed | DatabaseWriteFailed;
  * too, through the session's run history); trace rows go through
  * {@link publish}.
  */
-export interface SessionLogShape {
+export interface SessionLogShape extends Pick<SessionEventsShape, 'changed'> {
   /** One transaction on the session's publisher, returned once the view
    *  applied it: a batch of rows, or a job that reads
    *  committed rows and appends what depends on them with no other write
@@ -60,17 +59,19 @@ export interface SessionLogShape {
   readonly drained: Effect.Effect<void>;
   /** The current commit ordinal: where a new reader starts its {@link tail}. */
   now(): CommitOrdinal;
-  /** A run's history rows, the kinds its state reads, in seq order; with
-   *  `fromSeq`, only those from that seq on, and with `through`, up to that
-   *  seq alone (a row past it is never read). */
+  /** Rows that issue or update calls across all runs, in commit order. */
+  calls(
+    from: CommitOrdinal,
+    through: CommitOrdinal,
+  ): Stream.Stream<SessionRow, DatabaseReadFailed>;
+  /** A run's history rows, the kinds its state reads, in seq order,
+   *  up to and including `through` when forking. */
   history(
     id: RunId,
-    fromSeq?: number,
     through?: number,
   ): Effect.Effect<readonly SessionRow[], DatabaseReadFailed>;
   /** What one read (`RUN_ROW_READS`) makes of the rows of its kinds, read
-   *  through the type index of a run's aggregate; with `through`, of its
-   *  rows up to that seq alone (a fork's cut). */
+   *  through the type index of a run's aggregate, up to a fork's cut. */
   runRows<R extends RunRowRead>(
     id: RunId,
     read: R,
@@ -82,21 +83,32 @@ export interface SessionLogShape {
   blobs(
     digests: readonly string[],
   ): Effect.Effect<StoredBlobs, DatabaseReadFailed>;
-  /** A run's record, from the newest row of each record kind (its
-   *  requests and pending input left out: a `runRows` read holds those);
+  /** Files changed by this run's completed tools. */
+  readonly workspaceFiles: Database['Service']['readWorkspaceFiles'];
+  /** The result of a previous call with this key, if any. */
+  readonly reusable: Database['Service']['readReusable'];
+  /** The charges of one activation's responses and summaries. */
+  readonly spend: Database['Service']['readSpend'];
+  /** The runs that asked for work, now and at the last end. */
+  readonly asking: Database['Service']['readAsking'];
+  /** Pending messages in commit order, with the run's stop and end. */
+  readonly inbox: Database['Service']['readInbox'];
+  /** The input status for one send, without the pending messages. */
+  readonly delivery: Database['Service']['readDelivery'];
+  /** A run's record, from the newest row of each record kind;
    *  null while the store holds no open run under the id. */
   facts(runId: RunId): Effect.Effect<RunRows | null, DatabaseReadFailed>;
+  /** The candidate runs under a run, including through ended parents. */
+  readonly descendants: Database['Service']['readDescendants'];
+  /** The bounds of one activation, including a superseded one. */
+  readonly lifecycle: Database['Service']['readLifecycle'];
   /** A run's display rows, its priced `usage` rows among them; empty when
    *  the run never existed or was removed. */
-  display(
-    runId: RunId,
-  ): Effect.Effect<readonly DisplayRow[], DatabaseReadFailed>;
-  /** Every display row above `fromCommit` in commit order, then the live
-   *  tail. `drained` receives the commit each forward read covered. */
-  tail(
-    fromCommit: CommitOrdinal,
-    drained?: SubscriptionRef.SubscriptionRef<CommitOrdinal>,
-  ): Stream.Stream<DisplayRow, DatabaseReadFailed>;
+  readonly display: Database['Service']['readDisplayAggregate'];
+  /** The events of the requested transcript ranges, with their boundaries. */
+  readonly transcripts: Database['Service']['readTranscripts'];
+  /** Every display row above the requested commit, then the live tail. */
+  readonly tail: SessionEventsShape['all'];
   /** Set when opening the store moved a damaged file aside; the host that
    *  opened the session presents it once. */
   readonly movedAside: SessionStoreMovedAside | null;

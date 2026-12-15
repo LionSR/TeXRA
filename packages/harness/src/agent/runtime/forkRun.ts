@@ -28,7 +28,6 @@ import {
   factName,
   runNoun,
   runsScript,
-  type AgentConfig,
 } from '@shared/schemas';
 import type { RegisterRunOptions } from '@shared/session/runFacts';
 import { Rejected } from '@shared/session/runtimeRequest';
@@ -89,21 +88,18 @@ const cutOf = Effect.fn('forkRun.cut')(function* (
   if (config === null || runsScript(config)) {
     return yield* refused('Only a conversation can be forked.');
   }
-  const aggregate = from;
   const start = facts?.start;
   if (start == null) {
     const noun = runNoun((yield* SessionViewAccess).run(from));
     return yield* refused(`The ${noun} ${from} has no recorded start.`);
   }
   // The cut is a position row: a turn boundary of the source, not any seq.
-  const boundaries = (yield* log.runRows(
-    aggregate,
-    'positions',
-  )).positions.filter((row) =>
-    before === undefined
-      ? row.payload.at === 'waiting'
-      : row.commit < before &&
-        ['waiting', 'turn.begin'].includes(row.payload.at),
+  const boundaries = (yield* log.runRows(from, 'positions')).positions.filter(
+    (row) =>
+      before === undefined
+        ? row.payload.at === 'waiting'
+        : row.commit < before &&
+          ['waiting', 'turn.begin'].includes(row.payload.at),
   );
   // By default, take the latest boundary whose state is quiet.
   const candidates =
@@ -134,63 +130,47 @@ const cutOf = Effect.fn('forkRun.cut')(function* (
 });
 
 /**
- * The rows that seed `runId` with `state`'s view and `messages`: the input
- * it answers with the content it names (its base system text). The
- * structured result of a turn the fork never ran stays the source's. The
- * offered tools and the system text a step adds are the fork's first step's
- * to record, as for any run.
+ * The parts common to every copy of a conversation at this cut. Each fork
+ * links the same media and copies the base system text and the plugin facts
+ * its tools recognize. Its opening step records its own offered tools.
  */
-const viewRows = (
-  runId: RunId,
-  state: RunState,
-  messages: RunState['messages'],
-): RunHistoryDraft[] => {
-  const { input } = state;
-  const named = input.system === undefined ? [] : [input.system];
-  // The copied messages name their media by address: the fork's row links
-  // the blobs, so deleting the source keeps them.
-  const { blobs } = addressedMessages(messages);
-  return [
-    {
-      type: 'context.edit',
-      aggregateId: runId,
-      payload: { cause: 'fork', messages, input },
-      ...(blobs.length > 0 && { blobs }),
-    },
-    ...named.map((digest): RunHistoryDraft => ({
-      type: 'context.blob',
-      aggregateId: runId,
-      payload: { digest, value: state.contents[digest] },
-    })),
-  ];
-};
-
-/**
- * The source's own plugin facts the fork `runId` starts with: of each kind
- * the process's plugins read, the row `from` held at seq `cut`, restated on
- * the fork's history.
- */
-const forkedFacts = Effect.fn('forkRun.facts')(function* (
+const forkRows = Effect.fn('forkRun.rows')(function* (
   from: RunId,
-  cut: number,
-  runId: RunId,
+  seq: number,
+  { input, contents, messages }: RunState,
 ) {
   const copied = new Set(
     [...(yield* ToolRegistry).entries.values()].flatMap(({ factKinds = [] }) =>
       factKinds.map(factName),
     ),
   );
-  const aggregate = from;
-  const log = yield* SessionLog;
-  const { facts } = yield* log.runRows(aggregate, 'facts', cut);
+  const { facts } = yield* (yield* SessionLog).runRows(from, 'facts', seq);
   const kept = Object.values(facts).flatMap(
     ({ plugin, kind, version, value }) =>
       copied.has(factName({ plugin, kind }))
         ? [{ plugin, kind, version, value }]
         : [],
   );
-  // Copied onto the fork as the rows the run held at the cut.
-  return factRows(kept, runId);
+  const system = input.system;
+  const named =
+    system === undefined ? [] : [{ digest: system, value: contents[system] }];
+  // A fork can add text to the source messages. It cannot change their
+  // media, so find their addresses just once, even for many children.
+  const { blobs } = addressedMessages(messages);
+  return (runId: RunId, history: RunState['messages']): RunHistoryDraft[] => [
+    {
+      type: 'context.edit',
+      aggregateId: runId,
+      payload: { cause: 'fork', messages: history, input },
+      ...(blobs.length > 0 && { blobs }),
+    },
+    ...named.map((payload): RunHistoryDraft => ({
+      type: 'context.blob',
+      aggregateId: runId,
+      payload,
+    })),
+    ...factRows(kept, runId),
+  ];
 });
 
 /**
@@ -219,15 +199,14 @@ export const forkRun = Effect.fn('forkRun')(function* (
   // one commit, through the fork's cell: a fork exists with its history or
   // not at all.
   const cell = yield* (yield* RunHistory).open(runId, {
-    registration: Effect.succeed(
+    registration:
       title === null
         ? rows
         : [...rows, descriptionRow(runId, title.description, title.by)],
-    ),
   });
+  const copy = yield* forkRows(from.id, cut, state);
   yield* cell.append([
-    ...viewRows(runId, state, state.messages),
-    ...(yield* forkedFacts(from.id, cut, runId)),
+    ...copy(runId, state.messages),
     // Its one `run.config`: bound as its source was at the cut, or as its
     // registration built it for a source that never bound.
     state.backend === null
@@ -242,56 +221,52 @@ export const forkRun = Effect.fn('forkRun')(function* (
 });
 
 /**
- * Conversation `from` as a child of a `self()` call will open on it: the
- * agent configuration it launches with, and the history its opening commits
- * instead of a prompt (`RegisterRunOptions.seed`), its first message ending
- * on `prompt`. The child is launched fresh, never resumed, so it starts
- * with the grants its parent's script holds. The cut is the conversation as
- * it stood before commit `before` (the script's start): the beginning of
- * the turn that issued the script, or the wait before it, so every call of
- * one script forks the same history whatever the conversation does since.
+ * The conversation shared by the forked `self()` calls of a script. Only
+ * the child's id and prompt vary. A background script names its launching
+ * card, unique even when the provider reuses a call id. Its run can start
+ * after later turns, so cut before the response that issued the card.
  */
 export const forkSeed = Effect.fn('forkSeed')(function* (
   from: RunId,
-  before: number,
-  runId: RunId,
-  prompt: string,
-  /** The source's row the child is bound as of (`undefined`: its latest). */
-  boundAt: number | undefined,
-): Effect.fn.Return<
-  {
-    readonly record: AgentConfig;
-    readonly seed: NonNullable<RegisterRunOptions['seed']>;
-  },
-  Rejected | CellError,
-  ForkServices
-> {
+  card: string | undefined,
+) {
+  let before = Number.POSITIVE_INFINITY;
+  let boundAt: number | undefined;
+  if (card !== undefined) {
+    const conversation = yield* (yield* RunHistory).load(from);
+    const issued = Object.values(conversation?.calls ?? {}).find(
+      ({ logId }) => logId === card,
+    );
+    if (issued === undefined)
+      return yield* refused(
+        `The call that launched the script is missing from conversation ${from}.`,
+      );
+    before = issued.commit;
+    boundAt = issued.seq;
+  }
   const { seq, state, record } = yield* cutOf(from, null, before);
-  const text = { kind: 'text' as const, text: prompt };
-  // The prompt is the next user message; a cut that already ends on one
-  // (a turn's beginning) takes it as that message's last part.
-  const last = state.messages.at(-1);
-  const messages =
-    last?.role === 'user'
-      ? [
-          ...state.messages.slice(0, -1),
-          { ...last, content: [...last.content, text] },
-        ]
-      : [...state.messages, { role: 'user' as const, content: [text] }];
-  // Bound as the source was when it issued the call, not at the cut
-  // (`AgentRun` binds a seeded launch on it, and its opening records the
-  // binding).
-  const bound = (yield* (yield* RunHistory).load(from, boundAt)) ?? state;
-  const model = bound.modelId ?? record.model;
+  const copy = yield* forkRows(from, seq, state);
+  // A model switch between the start of the turn and the script's call
+  // belongs to the child. A switch after the call does not.
+  const bound = yield* (yield* SessionLog).runRows(from, 'binding', boundAt);
   const binding = bound.backend === null ? null : { backend: bound.backend };
+  const last = state.messages.at(-1);
+  const prefix =
+    last?.role === 'user' ? state.messages.slice(0, -1) : state.messages;
+  const user =
+    last?.role === 'user' ? last : { role: 'user' as const, content: [] };
   return {
-    record: { ...record, model },
-    seed: {
-      rows: [
-        ...viewRows(runId, state, messages),
-        ...(yield* forkedFacts(from, seq, runId)),
-      ],
-      binding,
+    record: { ...record, model: bound.modelId ?? record.model },
+    seed(
+      runId: RunId,
+      prompt: string,
+    ): NonNullable<RegisterRunOptions['seed']> {
+      // The prompt completes a user message already at the cut, or starts one.
+      const messages: RunState['messages'] = [
+        ...prefix,
+        { ...user, content: [...user.content, { kind: 'text', text: prompt }] },
+      ];
+      return { rows: copy(runId, messages), binding };
     },
   };
 });

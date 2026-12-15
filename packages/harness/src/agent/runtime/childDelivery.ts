@@ -58,7 +58,7 @@ export const unfinishedChildMessage = Effect.fn('unfinishedChildMessage')(
     const named = `The agent run ${runId} for '${label}'`;
     if (end.outcome === RUN_OUTCOME.CANCELLED) {
       const capped = capReached(
-        yield* (yield* SessionViewAccess).read([]),
+        yield* (yield* SessionViewAccess).latest,
         runId,
         stop,
       );

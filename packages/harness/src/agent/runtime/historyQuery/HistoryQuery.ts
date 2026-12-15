@@ -8,7 +8,7 @@
  *
  * The store is a child process (`childSource.ts`), started on the first
  * query and closed with the session's scope. Each query first feeds it the
- * rows each run committed since the last one. Queries run one at a time; a
+ * call rows committed since the last one. Queries run one at a time; a
  * query past its deadline, or one whose caller is interrupted, kills the
  * process, and the next query rebuilds the store from the start.
  */
@@ -36,11 +36,7 @@ import {
   type SessionRow,
 } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
-import {
-  SessionLog,
-  SessionViewAccess,
-  unusableRows,
-} from '@shared/session/runHistory';
+import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { type SessionView } from '@shared/session/sessionView';
 
 import {
@@ -191,13 +187,10 @@ function toolCall(
   return { statement: 'toolCall', params: { position: calls.last, ...call } };
 }
 
-/** The writes one of `runId`'s history rows makes, from its decoded
+/** The writes one call row makes, from its decoded
  *  payload; `calls` places each issued call. */
-function callWrites(
-  calls: CallPositions,
-  runId: RunId,
-  row: SessionRow,
-): HistoryWrite[] {
+function callWrites(calls: CallPositions, row: SessionRow): HistoryWrite[] {
+  const runId = row.aggregateId;
   const at = new Date(row.at).toISOString();
   if (row.type === 'model.message') return modelWrites(calls, runId, row, at);
   if (row.type === 'script.call') {
@@ -247,9 +240,7 @@ function callWrites(
       },
     ];
   }
-  // A run's other history rows (positions, requests, offered tools, blobs,
-  // a compaction's edit, a fork's seed) record no call fact.
-  return [];
+  throw new Error(`Unexpected call row ${row.type}`);
 }
 
 /** The session's history query (`executions` `query`): one read over the
@@ -395,45 +386,11 @@ export class HistoryQueryStore implements Context.Service.Shape<
   private feed(store: Store, runs: SessionView['runs'], target: CommitOrdinal) {
     const { log } = this.session;
     const previousPosition = store.calls.last;
-    return Stream.fromIterable(runs.values()).pipe(
-      Stream.mapEffect((run) =>
-        Effect.gen(function* () {
-          const after = store.fed.get(run.id);
-          // A run whose history cannot decode stays listed with the reason.
-          if (typeof after === 'string') return [];
-          // A view change alone adds no rows. An ended run takes no new
-          // rows until its next activation, which replaces its view.
-          if (
-            after !== undefined &&
-            (target === store.cursor ||
-              (run.outcome !== null && store.runs?.get(run.id) === run))
-          )
-            return [];
-          const rows = yield* log.history(run.id, (after ?? 0) + 1).pipe(
-            Effect.catchIf(
-              (error) => unusableRows(error),
-              (error) =>
-                Effect.logWarning(
-                  `History query leaves out the calls of run ${run.id}: ${error.message}`,
-                ).pipe(withLogChannel(CHANNEL), Effect.as(error.message)),
-            ),
-          );
-          if (typeof rows === 'string') {
-            store.fed.set(run.id, rows);
-            return [];
-          }
-          let seq = after ?? 0;
-          const writes: HistoryWrite[] = [];
-          for (const row of rows) {
-            if (row.commit > target) break;
-            seq = row.seq;
-            for (const op of callWrites(store.calls, run.id, row))
-              writes.push(op);
-          }
-          store.fed.set(run.id, seq);
-          return writes;
-        }),
-      ),
+    // One session cursor covers every run, including calls of a running
+    // session whose listing did not change. Removed runs leave no calls.
+    return log.calls(store.cursor, target).pipe(
+      Stream.filter((row) => runs.has(row.aggregateId)),
+      Stream.map((row) => callWrites(store.calls, row)),
       Stream.flattenIterable,
       Stream.concat(
         Stream.fromIterable(runWrites(runs, store, previousPosition)),
