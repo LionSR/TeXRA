@@ -39,6 +39,12 @@ The PR that adds this note:
    kit's consumers. `renderStatusBadge` (`wa/statusIcons.ts`) is neutral
    and filled; a toned pill would need a `tone` option there, and moving
    the card's two onto it changes their size and fill.
+   Landed 2026-12-15: the card draws no badge. Its running count is a
+   fact of the summary line (`dispatchSummary` reads `nestedRollupLabel`:
+   "2 agents · 1 running · 1 completed"), and what waits on the person is
+   the run row's mark and word, "Waiting on you", in the status's tone.
+   The two `wa-badge`s, their `::part(base)` sizing and the badge import
+   are gone.
 2. **The dispatch card's outcome counts have their own words.**
    `dispatchSummary` (`copy/nestedRuns.ts`, #15510) writes "completed",
    "failed" and "stopped", where a run's status reads Completed, Error and
