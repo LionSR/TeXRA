@@ -362,8 +362,11 @@ also read by `applyRunRows`.
   text, or a child's delivery with its facts typed, rendered as its envelope
   where it becomes the run's message.
 - `followup.consumed` (folded: no): A queued follow-up was taken: delivered as a
-  turn's message, answered by a tool, or retired as a control or with the run's
-  end.
+  turn's message, answered by a tool, or dropped unread (a wake note cancelled
+  or ended by a stop). A person's `/compact` and model switch are no rows: the
+  loop that runs the run holds them in memory until it takes them
+  (`agent/followUp/FollowUpReader.ts#FollowUpReader`), and a switch of a run
+  nobody runs is its `run.config`.
 - `approval.policy` (folded: no): A change of the run's approval policy.
 - `run.position` (folded: yes): Where the loop stands.
 

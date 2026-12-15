@@ -96,7 +96,6 @@ export type {
   FileLocation,
   FinishedToolResult,
   FollowUpContent,
-  FollowUpControl,
   FollowUpSender,
   HarnessInstructionKey,
   LogLevel,

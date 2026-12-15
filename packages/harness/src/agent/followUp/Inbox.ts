@@ -11,7 +11,6 @@ import { Clock, Context, Effect, Result, type Scope } from 'effect';
 import { logFailure } from '@logger/effectLog';
 import {
   type ChildRunDelivery,
-  type FollowUpControl,
   type FollowUpSender,
   type RunId,
   type StoredMedia,
@@ -20,7 +19,7 @@ import type { DatabaseReadFailed } from '@shared/session/database';
 import type { DraftBlob } from '@shared/session/historyTurns';
 import type { RunInputDraft } from '@shared/session/runState';
 import { consumedRow } from '@shared/session/runFacts';
-import { isMessage, type QueuedFollowUp } from '@shared/session/runRows';
+import type { QueuedFollowUp } from '@shared/session/runRows';
 import type { RunRowsRead } from '@shared/session/runRowReads';
 import type { SessionEventsShape } from '@shared/session/sessionEvents';
 import type {
@@ -62,8 +61,6 @@ export type InboxItem = (
       readonly blobs?: readonly DraftBlob[];
     }
   | { readonly delivery: ChildRunDelivery }
-  /** A request of the run's own (`/compact`, a model switch), not a message. */
-  | { readonly control: FollowUpControl }
 ) & {
   readonly from: FollowUpSender;
   /** Identity of a delivery its producer may repeat (a child's result):
@@ -147,7 +144,7 @@ export class SessionInbox {
   ended(runId: RunId): void {
     this.port.detach(
       Effect.fnUntraced({ self: this }, function* () {
-        if (queued(yield* this.read(runId))) return;
+        if ((yield* this.read(runId)).followUps.length > 0) return;
         this.notify({ kind: 'run', runId });
       }),
     );
@@ -247,10 +244,6 @@ export class SessionInbox {
  *  it has pending. */
 export const cancelWakeRows = (runId: RunId, notes: readonly WakeNote[]) =>
   notes.map(({ id }) => consumedRow(runId, id, 'dropped'));
-
-/** Whether the run has a pending message, not just one of its own requests. */
-const queued = (input: RunRowsRead<'input'>): boolean =>
-  input.followUps.some(isMessage);
 
 /** The session's follow-up inbox ({@link SessionInbox}): every run's input,
  *  which every message to a run is accepted through. Built by the session

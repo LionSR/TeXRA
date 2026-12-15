@@ -24,8 +24,6 @@ export function queuedRow(
   };
   if ('delivery' in item)
     return { ...row, content: { delivery: item.delivery, from } };
-  if ('control' in item)
-    return { ...row, content: { control: item.control, from } };
   const { text, displayText, media, blobs } = item;
   return {
     ...row,

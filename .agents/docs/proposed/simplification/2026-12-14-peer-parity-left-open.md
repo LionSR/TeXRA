@@ -136,6 +136,19 @@ Left by these cuts, each a format change for a later step:
   reopens `ROW-followup-closed-as-run-removed` on its own condition (the
   send path refuses a run that has no records), so the entry is deleted.
   An earlier build's `followup.closed` row is skipped on read.
+- **`/compact` and `/model` are held in memory.** A request of a run whose
+  loop runs here is held by the run's reader (`FollowUpReader.switchModel`,
+  `compact`) until the loop takes it, as Codex holds an override: a switch
+  at the next model call, or at once while the loop waits for input, and a
+  `/compact` at the next request, waking a waiting loop. What persists is
+  each one's effect, the `run.config` and the `context.edit`. A process that
+  exits first drops the request. A switch of a run nobody runs here writes
+  its `run.config` through the run's cell, under the registry's inactive
+  hold, and the next resume binds it. The `control` follow-up content, the
+  `applied` disposition, the consumed rows a switch, a `/compact` and a
+  run's end wrote for requests, `RunView.queuedModel` and the commit-order
+  rule between a `/compact` and a message are gone. An earlier build's
+  control rows are skipped on read.
 
 ## Open: next steps of the storage plan
 

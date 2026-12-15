@@ -11,8 +11,6 @@
 import { Effect, ScopedRef } from 'effect';
 
 import {
-  type FollowUpControl,
-  type FollowUpDisposition,
   type PositionAt,
   type RunBinding,
   type RunId,
@@ -21,9 +19,7 @@ import {
   SCRIPT_TOOL_NAME,
   type RunRecord,
 } from '@shared/schemas';
-import { consumedRow } from '@shared/session/runFacts';
 import type { ModelMessagePayload } from '@shared/session/historyTurns';
-import { controlOf, type QueuedFollowUp } from '@shared/session/runRows';
 import type { RunHistoryDraft, RunState } from '@shared/session/runState';
 import { dispatchFact } from '../run/tools';
 import { addressedMessages, type AppendedMessage } from '../providerMessages';
@@ -131,20 +127,3 @@ export const handedDown = Effect.fn('rows.handedDown')(function* (
     },
   } satisfies RunHistoryDraft;
 });
-
-/** The `followup.consumed` rows of the run's pending requests of `kind` (or
- *  of every kind), each with the `disposition` given. A caller names the run
- *  and the kind once and records a different disposition per call. */
-export const consumedRows =
-  (runId: RunId, kind?: FollowUpControl['kind']) =>
-  (
-    controls: readonly QueuedFollowUp[],
-    disposition: FollowUpDisposition,
-  ): Extract<RunHistoryDraft, { type: 'followup.consumed' }>[] =>
-    controls.flatMap((f) => {
-      const control = controlOf(f);
-      return control !== undefined &&
-        (kind === undefined || control.kind === kind)
-        ? [consumedRow(runId, f.followUpId, disposition)]
-        : [];
-    });

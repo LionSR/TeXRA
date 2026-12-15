@@ -120,8 +120,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
       ? displayRun.usage
       : undefined;
   // Use root-session access facts only before any stream exists.
-  const accessModel =
-    displayRun?.queuedModel ?? displayRun?.model ?? sessionMeta.model;
+  const accessModel = displayRun?.model ?? sessionMeta.model;
 
   // The host's row for the selected stream's model: which subscription, if
   // any, would serve its next request, and the name and reasoning levels the

@@ -1,33 +1,30 @@
 /**
- * A model switch queued on a run's input, applied or refused by the
- * tool-use loop at its next model boundary: the rows that record it are
+ * A model switch a person asked of a running loop, applied or refused by the
+ * tool-use loop at its next model boundary: the row that records it is
  * appended by the one fiber that holds the run's state.
  */
 import { Effect, ScopedRef } from 'effect';
 
 import { withLogChannel } from '@logger/effectLog';
 import { ModelAccess } from '@agent/runtime/modelAccess/ModelAccess';
-import { queuedModelOf, type QueuedFollowUp } from '@shared/session/runRows';
 import type { RunState } from '@shared/session/runState';
 
 import type { CellError, RunCell } from '@shared/session/runHistory';
 import type { CallFailure } from '../modelAccess/failureInfo';
 import { AgentRun } from '../run/AgentRun';
-import { configRow, consumedRows } from './rows';
+import { configRow } from './rows';
 
-/** Apply the model switches the run's input queues (the latest wins): the
- *  `run.config` naming the new model and the requests' `followup.consumed`,
- *  committed inside the rebind, so the new binding goes into force only once
- *  its rows have. The newest `run.config` is the run's one model fact; the run
- *  state drops the old model's continuation with it. A switch the run cannot
- *  take (a model not registered, or one its routes cannot serve) is dropped and
- *  named in its trace: it may have been queued while no process held the run,
- *  so nothing checked it then. */
+/** Apply the model switch asked of the loop (`model`, the latest asked):
+ *  the `run.config` naming the new model, committed inside the rebind, so
+ *  the new binding goes into force only once its row has. The newest
+ *  `run.config` is the run's one model fact; the run state drops the old
+ *  model's continuation with it. A switch the run cannot take (a model not
+ *  registered, or one its routes cannot serve, since the settings changed
+ *  after it was asked) is dropped and named in its trace. */
 export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
   function* (
     cell: RunCell,
-    /** The run's pending requests; its model switches are applied. */
-    controls: readonly QueuedFollowUp[],
+    model: string | undefined,
   ): Effect.fn.Return<
     RunState,
     CellError | CallFailure,
@@ -35,15 +32,10 @@ export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
   > {
     const run = yield* AgentRun;
     const access = yield* ModelAccess;
-    const model = queuedModelOf(controls);
-    if (model === undefined) return yield* cell.current;
-    const requests = consumedRows(run.runId, 'model');
-    const dropped = requests(controls, 'dropped');
     const state = yield* cell.current;
     // The run's model is its newest `run.config`, the run state's; the binding
     // is the resource bound for it. A switch to that model changes nothing.
-    if (state.modelId === model) return yield* cell.append(dropped);
-    const consumed = requests(controls, 'applied');
+    if (model === undefined || state.modelId === model) return state;
     const current = yield* ScopedRef.get(run.model);
     // Settings that cannot be read refuse the switch, as a route would.
     const refused = yield* access
@@ -57,7 +49,7 @@ export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
       const message = `The switch to ${model} was not applied: ${refused}`;
       yield* Effect.logWarning(message).pipe(withLogChannel('ModelSwitch'));
       run.logger.warn(message);
-      return yield* cell.append(dropped);
+      return state;
     }
     let switched = state;
     // The ref masks its acquisition; a stop must still cut a bind in
@@ -71,10 +63,7 @@ export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
           backend: current.backend,
           textOnly: current.textOnly,
         });
-        switched = yield* cell.append([
-          ...consumed,
-          configRow(run.runId, run.config, next),
-        ]);
+        switched = yield* cell.append([configRow(run.runId, run.config, next)]);
         return next;
       }).pipe(Effect.interruptible),
     );

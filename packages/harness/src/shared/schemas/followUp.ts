@@ -110,15 +110,14 @@ const FollowUpMessageSchema = Schema.Struct({
 export type FollowUpMessage = typeof FollowUpMessageSchema.Type;
 
 /**
- * One follow-up as it is queued, taken, and shown: a message; a child's
+ * One follow-up as it is queued, taken, and shown: a message, or a child's
  * delivery to its parent, whose facts are rendered once, as the envelope its
- * parent's model reads, where the row becomes the run's message; or a
- * request of the run's own (`control`: a `/compact`, a model switch), which
- * no turn reads and the batch that applies it consumes. `from` is the
- * provenance a consumer reads: a user's or parent's text becomes the run's
- * instruction, and a run's own note (`self`) is framed as one where it
- * becomes the message (`wakeNoteText`). A loop's own maintenance wake is
- * never a follow-up row.
+ * parent's model reads, where the row becomes the run's message. `from` is
+ * the provenance a consumer reads: a user's or parent's text becomes the
+ * run's instruction, and a run's own note (`self`) is framed as one where it
+ * becomes the message (`wakeNoteText`). A loop's own maintenance wake and a
+ * person's `/compact` or model switch are never follow-up rows: the run's
+ * loop holds those in memory (`FollowUpReader`).
  */
 const FollowUpContentSchema = Schema.Union([
   FollowUpMessageSchema,
@@ -126,30 +125,9 @@ const FollowUpContentSchema = Schema.Union([
     delivery: ChildRunDeliverySchema,
     from: FollowUpSenderSchema,
   }),
-  Schema.Struct({
-    control: Schema.Union([
-      Schema.Struct({ kind: Schema.Literal('compact') }),
-      Schema.Struct({
-        kind: Schema.Literal('model'),
-        model: Schema.NonEmptyString,
-      }),
-    ]),
-    from: FollowUpSenderSchema,
-  }),
 ]);
-/** One follow-up: a message, a child run's delivery, or a control of the
- *  run's own (a `/compact`, a model switch). */
+/** One follow-up: a message, or a child run's delivery. */
 export type FollowUpContent = typeof FollowUpContentSchema.Type;
-/** A follow-up a turn reads: a message or a child's delivery. */
-export type FollowUpMessageContent = Exclude<
-  FollowUpContent,
-  { readonly control: unknown }
->;
-/** A request of the run's own a follow-up carries. */
-export type FollowUpControl = Extract<
-  FollowUpContent,
-  { readonly control: unknown }
->['control'];
 
 /** What a follow-up asks of its run, as its `followup.queued` row stores
  *  it. */
@@ -163,17 +141,13 @@ export const FollowUpRequestSchema = Schema.Struct({
  * Why a follow-up left the queue, stated by the writer of its
  * `followup.consumed` row: it became part of a turn's user message
  * (`turn`); a child's prompt or delivery was answered by the report or tool
- * result committed beside it (`answered`); a control (`/compact`, `/model`)
- * was applied by the edit or `run.config` beside it (`applied`); or it was
- * dropped unread and unapplied (`dropped`): a control that changed nothing,
- * the run's end, its input's close, or a wake note its run cancelled or a
- * stop of its run ended. Who a run worked for (`askedBy`) reads the first
- * two.
+ * result committed beside it (`answered`); or it was dropped unread (`dropped`):
+ * a wake note its run cancelled or a stop of its run ended. Who a run worked
+ * for (`askedBy`) reads the first two.
  */
 export const FollowUpDispositionSchema = Schema.Literals([
   'turn',
   'answered',
-  'applied',
   'dropped',
 ]);
 /** A `followup.consumed` row's `disposition`. */

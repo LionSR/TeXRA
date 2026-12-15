@@ -17,13 +17,7 @@
  * The read of a run's input (`runRowReads.ts`) applies the shared rows it
  * selects through here too.
  */
-import { Array as Arr, Option } from 'effect';
-
-import type {
-  FollowUpControl,
-  FollowUpMessageContent,
-  SessionRow,
-} from '@shared/schemas';
+import type { SessionRow } from '@shared/schemas';
 import type { RunRowState, RunRowVerdict, SharedRunRows } from './runRowsShape';
 
 /** The rows this module owns, and the only rows it accepts. A type listed
@@ -51,34 +45,6 @@ export type QueuedFollowUp = Pick<
   Extract<SessionRow, { type: 'followup.queued' }>,
   'followUpId' | 'content' | 'holdUntil' | 'commit' | 'at'
 >;
-
-/** A queued follow-up a turn reads: a message or a child's delivery. */
-export type QueuedMessage = QueuedFollowUp & {
-  readonly content: FollowUpMessageContent;
-};
-
-/** A pending follow-up that is a message, not one of the run's own requests
- *  (`control`: a `/compact`, a model switch): what the view lists as queued
- *  and what keeps a run's input open. */
-export const isMessage = (row: QueuedFollowUp): row is QueuedMessage =>
-  !('control' in row.content);
-
-/** The run's own request a queued follow-up carries, if it is one. */
-export const controlOf = (row: QueuedFollowUp): FollowUpControl | undefined =>
-  'control' in row.content ? row.content.control : undefined;
-
-/** The most recent model switch still waiting for the next model call. */
-export const queuedModelOf = (
-  followUps: readonly QueuedFollowUp[],
-): string | undefined =>
-  Option.getOrUndefined(
-    Arr.findLast(followUps, (followUp) => {
-      const control = controlOf(followUp);
-      return control?.kind === 'model'
-        ? Option.some(control.model)
-        : Option.none();
-    }),
-  );
 
 /**
  * A record keyed by an id the state carries: call ids come from outside,
