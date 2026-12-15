@@ -28,7 +28,9 @@ const WorkspaceRootOptionDataSchema = Schema.Struct({
  */
 const MissingToolSchema = Schema.Struct({
   labels: Schema.Array(Schema.String),
-  /** What TeXRA can't do without it, completing "TeXRA can't …". */
+  /** What TeXRA can't do without it, completing "TeXRA can't …"; each
+   *  requirement names its own use (`DEPENDENCY_USE`), so a list of them
+   *  repeats none. */
   usedFor: Schema.String,
 });
 export type MissingTool = typeof MissingToolSchema.Type;

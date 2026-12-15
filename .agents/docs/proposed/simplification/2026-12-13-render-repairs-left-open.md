@@ -60,6 +60,11 @@ composer open, and landed here on top of it once it merged (2026-12-13).
    `missingTools`. Whether two missing tools can name the same use, and so
    whether the list's owner should merge them, needs the host snapshot's
    writer read with it.
+   Landed 2026-12-15: read with its writer, `missingDependencyTools`
+   (`packages/texra/src/latex/latexToolchain.ts`) reports one entry per
+   requirement (latexindent, Perl, the image tools as one choice), each
+   with its own `DEPENDENCY_USE`, so no two share a use; the banner lists
+   the uses as given and the `Set` is gone.
 4. **Index-suffixed button ids in keyed lists.** `FileSelectGroup.ts`,
    `LaunchAttachments.ts` and `ContextManagement.ts` key their rows by path
    or label through `repeat` and still suffix each button's tooltip id with
