@@ -44,6 +44,8 @@ const threadClaims =
   <Self>() =>
   <const Id extends string>(id: Id) =>
     class extends Context.Service<Self, ClaimThread>()(id) {
+      // `this` is this base class, not the subclass that extends it; the layer
+      // still serves the subclass because a service is keyed by its `id`.
       static readonly layer = Layer.effect(this, claimThread);
     };
 
