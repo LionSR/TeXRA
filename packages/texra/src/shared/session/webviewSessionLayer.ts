@@ -40,7 +40,13 @@ export function clientView(
   const runs = new Map(view.runs);
   for (const id of observed) {
     const run = runs.get(id);
-    if (run) runs.set(id, { ...run, actions: [], takesFollowUps: false });
+    if (!run) continue;
+    // These act on the local copy or its files without directing the task.
+    const actions = run.actions.filter(
+      (action) =>
+        action === 'openRunStorage' || action === 'export' || action === 'copy',
+    );
+    runs.set(id, { ...run, actions, takesFollowUps: false });
   }
   return {
     ...view,
