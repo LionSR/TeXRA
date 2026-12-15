@@ -70,10 +70,11 @@ jobs:
           fi
 
   # The static gate is `npm run gate` (package.json): lint and the
-  # invariants, the docs checks, typecheck + formatting, then the Effect
-  # language service's diagnostics. CI runs the four groups as parallel jobs
-  # (the docs group ungated, see `guidance-refs`), and a local `npm run gate`
-  # reproduces exactly what these jobs enforce.
+  # invariants, the docs checks, typecheck + formatting. CI runs the three
+  # groups as parallel jobs (the docs group ungated, see `guidance-refs`),
+  # and a local `npm run gate` reproduces exactly what these jobs enforce.
+  # The Effect language service's diagnostics (`npm run gate:effect`) run in
+  # `nightly.yml`.
   invariants:
     name: invariants (linux)
     needs: changes
