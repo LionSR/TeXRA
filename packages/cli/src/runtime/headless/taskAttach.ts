@@ -17,7 +17,7 @@ import { Effect, Option, Stream } from 'effect';
 
 import { type RunOutcome } from '@texra-ai/worldline/schemas';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
-import { printableFinalRows } from '@cli/chat/tui/panes/transcriptEntries';
+import { isRenderableTranscriptEntry } from '@cli/chat/tui/panes/transcriptEntries';
 import { fullTranscriptEntryLayout } from '@cli/chat/tui/panes/transcriptEntryLayout';
 import type { TaskSummary } from '@texra/controllers/server/protocol';
 import type {
@@ -59,9 +59,10 @@ export const attachTask = Effect.fn('attachTask')(function* (
   const printFinal = (run: RunView): void => {
     if (output.format !== 'text') return;
     const { rows, finalRows } = run.transcript;
-    const printable = printableFinalRows(rows, printed, finalRows, false);
-    printed = printable.through;
-    for (const row of printable.rows) {
+    const end = Math.min(rows.length, finalRows);
+    while (printed < end) {
+      const row = rows[printed++];
+      if (!isRenderableTranscriptEntry(row)) continue;
       const layout = fullTranscriptEntryLayout(row, output.columns, above);
       above = row;
       const text = [

@@ -41,14 +41,10 @@ function ReaderPane({
   title,
   hiddenNoun,
   text,
-  laidOut = false,
 }: ReaderProps & {
   readonly hiddenNoun: string;
   /** The text at a content width; a new function is new content. */
-  readonly text: (width: number) => string;
-  /** `text` is already wrapped to the width and grows at its end, so the
-   *  pane wraps nothing and opens at the bottom. */
-  readonly laidOut?: boolean;
+  readonly text: (width: number) => string | readonly string[];
 }): React.JSX.Element {
   const { columns } = useWindowSize();
   const layout = readerLayout({
@@ -73,11 +69,9 @@ function ReaderPane({
           marginWhenSpacious={false}
           rows={layout.bodyRows}
           minContentWidth={1}
-          preWrapped={laidOut}
           resetKey={runId}
           scrollHint="scroll"
           showScrollHints={false}
-          startAtEnd={laidOut}
           text={body}
           width={width}
         />
@@ -91,24 +85,26 @@ function ReaderPane({
 export function TranscriptReader(props: ReaderProps): React.JSX.Element {
   const view = useSignal(sessionView());
   const allNotices = useSignal(noticesSignal);
-  // The run value, never its rows array: the session view patches rows in
-  // place and replaces the run (and its transcript) on every change (a new
-  // row, a patched row, a text chunk), so the run and the notices are the
-  // identities the text below keys on to stay live while the reader is open.
   const run = runViewOf(view, props.runId);
   const text = useCallback(
-    (width: number) =>
-      transcriptToLines(
+    (width: number) => {
+      const lines = transcriptToLines(
         conversationRows(run, allNotices, props.runId).rows,
         width,
-      )
-        .join('\n')
-        .trimEnd() || EMPTY_TRANSCRIPT_TEXT,
+      );
+      // Trim only the end. Joining and splitting a long transcript to
+      // remove its trailing whitespace rebuilt every line on each update.
+      while (lines.length > 0) {
+        const last = lines.length - 1;
+        lines[last] = lines[last].trimEnd();
+        if (lines[last]) return lines;
+        lines.pop();
+      }
+      return [EMPTY_TRANSCRIPT_TEXT];
+    },
     [run, allNotices, props.runId],
   );
-  return (
-    <ReaderPane {...props} hiddenNoun="transcript row" laidOut text={text} />
-  );
+  return <ReaderPane {...props} hiddenNoun="transcript row" text={text} />;
 }
 
 /** A run's plan as the view the chat renders states it, live. */

@@ -22,17 +22,11 @@ import {
 
 type Hunk = ToolEditContent['hunks'][number];
 
-export interface InlinePatchGroup {
-  readonly fileLabel: string;
-  readonly hunks: readonly Hunk[];
-}
-
-type DiffDisplayLine = ScrollableDisplayLine<
+export type DiffDisplayLine = ScrollableDisplayLine<
   'added' | 'context' | 'header' | 'removed'
 >;
 
 const NO_NEWLINE_MARKER = '\\';
-const DEFAULT_DIFF_WIDTH = 74;
 
 export function diffDisplayLines(hunks: readonly Hunk[]): DiffDisplayLine[] {
   return formatHunkLines(hunks)
@@ -50,12 +44,12 @@ export function diffDisplayLines(hunks: readonly Hunk[]): DiffDisplayLine[] {
     });
 }
 
-export function wrappedDiffDisplayLines(
-  hunks: readonly Hunk[],
+export function wrapDiffDisplayLines(
+  lines: readonly DiffDisplayLine[],
   width: number,
 ): DiffDisplayLine[] {
   const diffWidth = clampModalWidth(width);
-  return diffDisplayLines(hunks).flatMap((line) =>
+  return lines.flatMap((line) =>
     wrapAnsiToWidth(line.text, diffWidth)
       .split('\n')
       .map((text): DiffDisplayLine => ({ ...line, text })),
@@ -67,11 +61,9 @@ export function wrappedDiffDisplayLines(
  * wrapped context lines can otherwise consume the whole initial viewport.
  */
 export function initialDiffScrollOffset(
-  hunks: readonly Hunk[],
-  width: number,
+  lines: readonly DiffDisplayLine[],
   maxDisplayLines: number,
 ): number {
-  const lines = wrappedDiffDisplayLines(hunks, width);
   if (lines.length <= maxDisplayLines) return 0;
   if (maxDisplayLines <= COMPACT_SCROLLABLE_CONTENT_ROWS) {
     return representativeDiffLineIndex(lines);
@@ -146,50 +138,36 @@ function representativeDiffLineIndex(
   return Math.max(0, changedIndex);
 }
 
-/** Wrapped diff lines bounded to `maxDisplayLines`; 0 = no truncation. An
- *  omitted `scrollOffset` anchors compact windows on the first change.
- *  `width` is already clamped by the `DiffView` entry point. */
-function scrollBoundedDiffDisplayLines(
-  hunks: readonly Hunk[],
-  maxDisplayLines: number,
-  scrollOffset: number | undefined,
-  width: number,
-): DiffDisplayLine[] {
-  const lines = wrappedDiffDisplayLines(hunks, width);
-  return boundedScrollableLines({
+interface DiffViewProps {
+  readonly lines: readonly DiffDisplayLine[];
+  /** Maximum total rendered diff rows before truncating; 0 = no truncation. */
+  readonly maxDisplayLines?: number;
+  /** Starting row. Compact previews default to the first change. */
+  readonly scrollOffset?: number;
+  readonly width: number;
+}
+
+/** The visible rows of the same wrapped diff that sets the scroll bounds. */
+export function DiffView({
+  lines,
+  maxDisplayLines = 0,
+  scrollOffset,
+  width: columns,
+}: DiffViewProps): React.JSX.Element {
+  const width = clampModalWidth(columns);
+  const visible = boundedScrollableLines({
     lines,
     maxDisplayLines,
     scrollOffset:
       scrollOffset ??
-      (maxDisplayLines <= COMPACT_SCROLLABLE_CONTENT_ROWS
+      (maxDisplayLines > 0 && maxDisplayLines <= COMPACT_SCROLLABLE_CONTENT_ROWS
         ? representativeDiffLineIndex(lines)
         : 0),
     width,
   });
-}
-
-interface DiffViewProps {
-  readonly hunks: readonly Hunk[];
-  /** Maximum total rendered diff rows before truncating; 0 = no truncation. */
-  readonly maxDisplayLines?: number;
-  /** Starting diff row when maxDisplayLines truncates the display. */
-  readonly scrollOffset?: number;
-  readonly width?: number;
-}
-
-export function DiffView(props: DiffViewProps): React.JSX.Element {
-  const maxDisplayLines = props.maxDisplayLines ?? 0;
-  const width = clampModalWidth(props.width ?? DEFAULT_DIFF_WIDTH);
-  const lines = scrollBoundedDiffDisplayLines(
-    props.hunks,
-    maxDisplayLines,
-    props.scrollOffset,
-    width,
-  );
-
   return (
     <Box flexDirection="column">
-      {lines.map((line, li) => (
+      {visible.map((line, li) => (
         <DiffLine key={li} line={line} width={width} />
       ))}
     </Box>

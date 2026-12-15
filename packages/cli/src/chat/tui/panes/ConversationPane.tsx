@@ -1,51 +1,63 @@
+// Third-party imports
+import { Result } from 'effect';
 import { Box } from 'ink';
+import { memo } from 'react';
 
-import { selectedRunId as selectedRunIdSignal } from '../state/cliState';
-import { sessionView } from '../state/sessionView';
-import {
-  conversationRows,
-  notices as noticesSignal,
-} from '../state/transcript';
-import { useSignal } from '../state/useSignal';
+// Local imports - conversation
+import type { ConversationRows } from '../state/transcript';
 import { EntryErrorBoundary } from './EntryErrorBoundary';
 import { LiveTranscriptEntry } from './TranscriptEntry';
-import { selectTranscriptEntriesForViewport } from './transcriptViewport';
-import { runViewOf, isWorking } from '@texra-ai/worldline/schemas';
+import {
+  isRenderableTranscriptEntry,
+  scrollbackEnd,
+} from './transcriptEntries';
+import {
+  transcriptEntryLayout,
+  transcriptEntryLayoutRows,
+} from './transcriptEntryLayout';
 
-interface ConversationPaneProps {
+/** Walk back from the newest live entry until the pane is full. Only the
+ * newest entry can be clipped. Each entry paints the layout that fit. */
+export const ConversationPane = memo(function ConversationPane({
+  maxRows,
+  transcript: { rows, finalRows, working },
+  width,
+}: {
+  readonly transcript: ConversationRows;
   readonly width: number;
   readonly maxRows: number;
-}
-
-/**
- * The live tail of the active conversation: the rows the scrollback has not
- * finished yet, read from the session view and joined with this TUI's local notices.
- */
-export function ConversationPane({
-  maxRows,
-  width,
-}: ConversationPaneProps): React.JSX.Element {
-  const activeRunId = useSignal(selectedRunIdSignal);
-  const view = useSignal(sessionView());
-  const allNotices = useSignal(noticesSignal);
-  const stream = runViewOf(view, activeRunId);
-  const visibleEntries = selectTranscriptEntriesForViewport(
-    conversationRows(stream, allNotices, activeRunId),
-    stream != null && isWorking(stream),
-    maxRows,
-    width,
-  );
+}): React.JSX.Element {
+  const from = scrollbackEnd(rows, 0, finalRows, working);
+  const entries: React.JSX.Element[] = [];
+  let remaining = Number.isFinite(maxRows) ? maxRows : 0;
+  for (let i = rows.length - 1; i >= from && remaining > 0; i -= 1) {
+    const entry = rows[i];
+    if (!working && (entry.kind === 'assistant' || entry.kind === 'log'))
+      continue;
+    if (!isRenderableTranscriptEntry(entry)) continue;
+    // A failed layout uses the one line its boundary will print. Unwrap
+    // inside the boundary so it reports the original error.
+    const layout = Result.try(() =>
+      transcriptEntryLayout(entry, { mode: 'live', width }),
+    );
+    const height = Result.isSuccess(layout)
+      ? transcriptEntryLayoutRows(layout.success)
+      : 1;
+    if (height > remaining && entries.length > 0) break;
+    entries.push(
+      <EntryErrorBoundary key={entry.id} label={entry.kind}>
+        <LiveTranscriptEntry
+          entry={entry}
+          layout={layout}
+          maxRows={height > remaining ? remaining : undefined}
+        />
+      </EntryErrorBoundary>,
+    );
+    remaining -= height;
+  }
   return (
     <Box flexDirection="column" maxHeight={maxRows} overflowY="hidden">
-      {visibleEntries.entries.map((entry) => (
-        <EntryErrorBoundary key={entry.id} label={entry.kind}>
-          <LiveTranscriptEntry
-            entry={entry}
-            maxRows={visibleEntries.rowLimits.get(entry.id)}
-            width={width}
-          />
-        </EntryErrorBoundary>
-      ))}
+      {entries.reverse()}
     </Box>
   );
-}
+});

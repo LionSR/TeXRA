@@ -20,11 +20,8 @@ import {
   sessionMeta as sessionMetaSignal,
   type SessionMeta,
 } from '../state/cliState';
-import { sessionView, runLabelOf } from '../state/sessionView';
-import {
-  conversationRows,
-  notices as noticesSignal,
-} from '../state/transcript';
+import { runLabelOf } from '../state/sessionView';
+import type { ConversationRows } from '../state/transcript';
 import { useSignal } from '../state/useSignal';
 import { useMountScope } from '../state/useMountScope';
 import { useSubscriptionRef } from '../state/useSubscriptionRef';
@@ -33,7 +30,6 @@ import {
   advanceScrollback,
   type ChatProcessFacts,
   type ChatScrollback,
-  type StaticScrollbackSource,
   type StaticTranscriptItem,
 } from './staticTranscriptRing';
 import { TranscriptEntry } from './TranscriptEntry';
@@ -44,7 +40,6 @@ import {
   type RunId,
 } from '@texra-ai/worldline/schemas';
 import {
-  isWorking,
   joinFacts,
   runNoun,
   modelSelectionLabel,
@@ -196,28 +191,20 @@ export function StaticConversationTranscript({
   ownerKey,
   scrollback,
   scrollbackRunId,
+  transcript,
+  view,
   width,
 }: {
   readonly maxRows?: number;
   readonly ownerKey: string;
   readonly scrollback: ChatScrollback;
   readonly scrollbackRunId: RunId | undefined;
+  readonly transcript: ConversationRows;
+  readonly view: SessionView;
   readonly width: number;
 }): React.JSX.Element {
   const normalizedWidth = transcriptColumns(width);
-  const view = useSignal(sessionView());
-  const allNotices = useSignal(noticesSignal);
   const sessionMeta = useSignal(sessionMetaSignal);
-  const source = useMemo((): StaticScrollbackSource => {
-    const stream = runViewOf(view, scrollbackRunId);
-    const merged = conversationRows(stream, allNotices, scrollbackRunId);
-    return {
-      entries: merged.rows,
-      finalRows: merged.finalRows,
-      working: stream != null && isWorking(stream),
-      identityLine: headerIdentityLine(view, scrollbackRunId, sessionMeta),
-    };
-  }, [allNotices, scrollbackRunId, sessionMeta, view]);
   // Advance before committing the render, so a tick never commits stale rows
   // first; the advanced record is stored once the render commits.
   const mount = useMountScope();
@@ -226,7 +213,8 @@ export function StaticConversationTranscript({
     maxRows,
     ownerKey,
     processFacts: scrollback.processFacts,
-    source,
+    source: transcript,
+    identityLine: headerIdentityLine(view, scrollbackRunId, sessionMeta),
     width: normalizedWidth,
   });
   // The origin the terminal shows. A new one is repainted in the same commit

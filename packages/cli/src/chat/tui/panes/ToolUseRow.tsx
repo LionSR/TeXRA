@@ -46,7 +46,7 @@ function PatchPreview({
           </Text>
           <Box flexDirection="column" paddingLeft={2}>
             <DiffView
-              hunks={group.hunks}
+              lines={group.lines}
               maxDisplayLines={
                 maxRows === undefined ? undefined : Math.max(1, maxRows - 1)
               }
@@ -94,7 +94,9 @@ function toolDisplayViewport(
   const visible: ToolDisplayViewportLine[] = [];
   for (const item of indexed.toReversed()) {
     const lineRows =
-      item.line.kind === 'patch' ? item.line.textLines.length : 1;
+      item.line.kind === 'patch'
+        ? item.line.groups.reduce((n, group) => n + 1 + group.lines.length, 0)
+        : 1;
     visible.unshift({
       ...item,
       ...(lineRows > remainingRows ? { maxRows: remainingRows } : {}),

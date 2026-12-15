@@ -5,7 +5,7 @@
 // Third-party imports
 import { Number as Num } from 'effect';
 import { Box } from 'ink';
-import { useLayoutEffect, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, type ReactNode } from 'react';
 
 // Local imports - shared constants and schemas
 import { runViewOf, planOf, type RunId } from '@texra-ai/worldline/schemas';
@@ -39,6 +39,7 @@ import {
   focusChildList,
 } from '../state/cliState';
 import { sessionView } from '../state/sessionView';
+import { conversationRows, notices } from '../state/transcript';
 import { useSignal } from '../state/useSignal';
 import type { ForegroundSurfaceKind } from '../appInteractionPolicy';
 
@@ -94,6 +95,15 @@ export function ConversationRegion({
     scopedRunId,
   });
 
+  const { runId: historyId } = scrollbackTarget;
+  const historyRun =
+    historyId === activeRunId ? activeRun : runViewOf(view, historyId);
+  const allNotices = useSignal(notices);
+  const history = useMemo(
+    () => conversationRows(historyRun, allNotices, historyId),
+    [historyRun, allNotices, historyId],
+  );
+
   const activePlan = activeRun ? planOf(activeRun) : null;
   const queuedFollowUps = activeRun?.queuedFollowUps ?? [];
   const queuedFollowUpPanelWanted =
@@ -139,7 +149,7 @@ export function ConversationRegion({
   const planContentRows =
     activePlan !== null && !foregroundOpen && !childListFocused ? 1 : 0;
   const {
-    conversationRows,
+    conversationRows: liveRows,
     sessionPanelRows: subagentRows,
     planRows,
   } = allocateConversationPanelRows({
@@ -166,15 +176,22 @@ export function ConversationRegion({
         maxRows={staticTranscriptRows}
         ownerKey={scrollbackTarget.ownerKey}
         scrollback={scrollback}
-        scrollbackRunId={scrollbackTarget.runId}
+        scrollbackRunId={historyId}
+        transcript={history}
+        view={view}
         width={transcriptWidth}
       />
       <Box flexDirection="column">
         <Box flexDirection="column" overflowY="hidden">
-          {conversationRows > 0 ? (
+          {liveRows > 0 ? (
             <ConversationPane
               width={transcriptWidth}
-              maxRows={conversationRows}
+              maxRows={liveRows}
+              transcript={
+                historyId === activeRunId
+                  ? history
+                  : conversationRows(activeRun, allNotices, activeRunId)
+              }
             />
           ) : null}
           {foregroundSurface ? (
