@@ -35,7 +35,6 @@ import {
 
 import { buildOpeningSystemPrompt } from '@agent/prompt/PromptBuilder';
 import { getDisplayedInstruction } from '@agent/runtime/sessionDescription';
-import { outcomeFromCause } from '@agent/runtime/causeReading';
 import { logUserMessage } from '@agent/trace/traceLogs';
 import { withLogChannel } from '@logger/effectLog';
 import { LaunchRefused } from '@common/errors/agentErrors';
@@ -81,7 +80,7 @@ import { type MediaReadError, mediaInputParts } from '../run/mediaInput';
 import type { CallFailure } from '../modelAccess/failureInfo';
 import type { InputPart } from '@texra-ai/llm';
 import type { FollowUpBatch } from '@agent/followUp/FollowUpReader';
-import { claimFollowUps, type FollowUps } from '../FollowUps';
+import { claimFollowUps } from '../FollowUps';
 import { ModelInvoker } from '../ModelInvoker';
 import { endLeftoverChildren } from '../leftoverChildren';
 import { appendRow, configRow, handedDown, positionRow } from './rows';
@@ -151,33 +150,6 @@ type RunExit = {
   readonly state: RunState;
   readonly outcome: RunOutcome;
 };
-
-/**
- * The exit protocol, run at every exit of the loop (`Effect.onExit` in
- * {@link runToolUse}): the run's input lease, where it holds one. The halt is not written here:
- * it commits with the run's `run.end` (`endRunRows`), so no reader ever
- * sees a stopped run without its end.
- */
-const finishRun =
-  (
-    cell: RunCell,
-    /** The run's own input lease. */
-    lease: FollowUps,
-  ) =>
-  (
-    exit: Exit.Exit<RunExit, LoopError>,
-  ): Effect.Effect<void, never, RunRegistry> => {
-    // The body's own value when it returned.
-    const outcome = Exit.match(exit, {
-      onSuccess: (value) => value.outcome,
-      onFailure: outcomeFromCause,
-    });
-    return Effect.flatMap(RunRegistry, (runs) =>
-      Effect.map(runs.hasLiveDescendants(cell.runId), (descendants) =>
-        lease.release(outcome === RUN_OUTCOME.COMPLETED && !descendants),
-      ),
-    );
-  };
 
 /** What a turn of the loop reads from its run's context. */
 type TurnServices = AgentRun | AgentRunServices | ModelAccess;
@@ -416,7 +388,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   const access = yield* ModelAccess;
   const { runId } = run;
   const isChild = () => run.entry.start.parent !== null;
-  // A conversation claims its own input lease, never a parent's (FollowUps).
+  // A conversation opens its own input reader, never a parent's (FollowUps).
   const followUps = yield* claimFollowUps(run);
 
   // ---------------------------------------------------------------- state
@@ -662,7 +634,6 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
     compact: () => followUps.reader.compact(),
   });
   return yield* loopBody(cell).pipe(
-    Effect.onExit(finishRun(cell, followUps)),
     Effect.map((loop) => result(loop.outcome, loop.state)),
   );
 }, Effect.scoped);

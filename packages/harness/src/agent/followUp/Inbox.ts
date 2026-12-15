@@ -138,18 +138,6 @@ export class SessionInbox {
     );
   }
 
-  /** A run whose loop ended and takes no more input here: the observers
-   *  hear it, on the publisher after the sends already accepted, and only
-   *  if none left a message queued. */
-  ended(runId: RunId): void {
-    this.port.detach(
-      Effect.fnUntraced({ self: this }, function* () {
-        if ((yield* this.read(runId)).followUps.length > 0) return;
-        this.notify({ kind: 'run', runId });
-      }),
-    );
-  }
-
   /** Whether the run's input obliges a resume (`needsWake`), read once the
    *  publisher finished; a run a fiber here drives reads its input itself,
    *  which the caller checks. Undefined only if the input could not be

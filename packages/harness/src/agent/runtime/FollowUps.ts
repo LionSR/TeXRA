@@ -89,9 +89,6 @@ export interface FollowUps {
     FollowUpReader,
     'read' | 'next' | 'switchModel' | 'compact' | 'takeModel' | 'takeCompact'
   >;
-  /** The run's loop ended. A `terminal` run takes no more input (which the
-   *  inbox's observers hear); otherwise it stays recoverable. */
-  readonly release: (terminal: boolean) => void;
   /**
    * Commit a batch through the run's cell: its `followup.consumed` rows, its
    * user message, and the position it opens, in one batch, answering the
@@ -281,10 +278,6 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
 
   return {
     reader,
-    // A child takes no more input once its loop ends: its parent resumes it.
-    release: (terminal) => {
-      if (terminal || run.entry.start.parent !== null) inbox.ended(runId);
-    },
     consume,
   };
 });
