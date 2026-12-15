@@ -25,7 +25,7 @@ import { EMPTY_TASK_LIST } from '@ui/copy/nestedRuns';
 import { requestErrorText } from '@ui/copy/requestErrors';
 import { runStatusLabel } from '@ui/copy/runStatus';
 
-import { cliEntryAgent } from '../runtime/cliEntryAgent';
+import { entryAgent } from '@texra/agent/entryAgent';
 import { ambiguousTaskId, taskIdsNamed } from '../runtime/history';
 import { CliUsageError, launchApproval } from '../runtime/platform/cliContext';
 import { CliExitCode } from '../runtime/platform/exitCodes';
@@ -39,7 +39,12 @@ import { attachTask } from '../runtime/headless/taskAttach';
 import { runOutcomeExitCode } from '../runtime/headless/terminalStatus';
 import { safeTerminalText } from '../runtime/terminal/terminalText';
 
-import { cliCommand, modelFlag, taskIdArgument } from './_helpers/cliCommand';
+import {
+  APPROVAL_POLICY_CONFIG,
+  cliCommand,
+  modelFlag,
+  taskIdArgument,
+} from './_helpers/cliCommand';
 import { cliResult, emitCliResult } from '../runtime/platform/output';
 import type { RuntimeCommand } from '@texra-ai/worldline/schemas';
 
@@ -167,6 +172,7 @@ const attachCommand = cliCommand('attach', {
 const startCommand = cliCommand('start', {
   description: 'Start a task in the TeXRA service and print its id',
   config: {
+    ...APPROVAL_POLICY_CONFIG,
     instruction: Flag.String('instruction').pipe(
       Flag.withDescription('What the assistant should do'),
     ),
@@ -195,7 +201,7 @@ const startCommand = cliCommand('start', {
       services.roots,
     );
     const payload: AgentConfigPayload = {
-      ...(yield* cliEntryAgent),
+      ...entryAgent(),
       model,
       inputFiles: [],
       contextFiles: [],

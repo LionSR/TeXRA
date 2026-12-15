@@ -4,11 +4,8 @@
  * without circular dependencies.
  */
 import { Schema } from 'effect';
-import { ReasoningEffortSchema } from '@texra-ai/llm';
-import {
-  DeclinableUsageRouteSchema,
-  ModelAvailabilityKindSchema,
-} from '@texra-ai/worldline/schemas';
+import { PlanRouteSchema, ReasoningEffortSchema } from '@texra-ai/llm';
+import { ModelAvailabilityKindSchema } from '@texra-ai/worldline/schemas';
 
 /**
  * Resolved per-model access. Computed once by `readModelOptions` and
@@ -21,7 +18,7 @@ export const ModelAvailabilityFieldsSchema = Schema.Struct({
   availability: ModelAvailabilityKindSchema,
   /** Why it cannot run now, worded as a run would fail; absent when it can. */
   unavailableReason: Schema.optional(Schema.String),
-  usageRoute: Schema.optional(DeclinableUsageRouteSchema),
+  usageRoute: Schema.optional(PlanRouteSchema),
   /** Effective request route for a model that can use multiple backends. */
   routeLabel: Schema.optional(Schema.String),
 });
@@ -37,12 +34,15 @@ export const ModelOptionDataSchema = Schema.Struct({
   /** Current reasoning setting, including default or fixed-mode context. */
   reasoning: Schema.optional(Schema.String),
   /** The reasoning levels the model's route can carry, low to high, where
-   *  it offers a choice, and the one a run sends now. */
+   *  it offers a choice, and the one a run sends now. `persistent`: the
+   *  model can also run persistent reasoning in place of a level, on the
+   *  user's API key. */
   efforts: Schema.optional(
     Schema.Struct({
       levels: Schema.Array(ReasoningEffortSchema),
       sent: Schema.optional(ReasoningEffortSchema),
       fallback: Schema.optional(ReasoningEffortSchema),
+      persistent: Schema.optional(Schema.Boolean),
     }),
   ),
   ...ModelAvailabilityFieldsSchema.fields,

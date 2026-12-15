@@ -69,7 +69,6 @@ import {
   createTuiHostInteractions,
   presentInTranscript,
 } from './tui/state/subscribeApprovals';
-import type { HostCommand } from '@texra/shared/session/hostRequest';
 import { chatOf } from '@texra/shared/session/surface';
 import {
   appendLocalErrorTranscript,
@@ -160,9 +159,6 @@ export interface ChatSessionController {
   activateSkill(name: string): void;
   /** Drop every activated skill. */
   clearPendingSkills(): void;
-  /** Perform the host command a decision names instead of a
-   *  `request.decide`, on the chat's attached host. */
-  readonly performHost: (command: HostCommand) => void;
 }
 
 interface ChatSessionControllerInit {
@@ -883,7 +879,6 @@ export function createChatSessionController(
       FiberSet.awaitEmpty(sending),
     ),
     activateSkill,
-    performHost: interactions.performHost,
     clearPendingSkills: () =>
       chat.sync(
         SubscriptionRef.update(draft, (current) => ({

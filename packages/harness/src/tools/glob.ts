@@ -11,7 +11,6 @@ import { resolveToolPath } from '@tools/pathResolution';
 import { getGitignoreMatcher } from '@tools/gitignore';
 import { executed } from '@tools/core/result';
 import { listedEntryGone } from '@utils/files/fsEntryExists';
-import { toErrorMessage } from '@utils/errors/errorMessage';
 import { formatResultCount } from '@utils/text/stringUtils';
 
 // Local file imports
@@ -69,7 +68,7 @@ const runGlob = Effect.fn('GlobTool.execute')(function* (
     catch: () =>
       new ToolError(
         `Glob pattern must stay under the search directory: "${input.pattern}". ` +
-          `Put an outside base in "path" instead (for example path ".." with pattern "**/*.md"); that path is still checked against the allowed roots.`,
+          `Put an outside base in "path" instead (for example path ".." with pattern "**/*.md").`,
       ),
   });
   // Interrupted with the call, so an abandoned walk stops.
@@ -85,13 +84,6 @@ const runGlob = Effect.fn('GlobTool.execute')(function* (
     const resolved = yield* resolveToolPath(
       call,
       nodePath.join(selection.root, match),
-    ).pipe(
-      Effect.mapError(
-        (err) =>
-          new ToolError(
-            `Match resolved outside the working directory: ${match} (${toErrorMessage(err)})`,
-          ),
-      ),
     );
 
     // `display` keeps the leading `/` of a match outside the workspace.

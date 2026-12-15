@@ -19,7 +19,7 @@
  * scope's end aborts it.
  */
 
-import { Cause, Effect, Schedule, Scope } from 'effect';
+import { Cause, Effect, Schedule, Scope, type Duration } from 'effect';
 import { HttpClient, HttpClientError } from 'effect/http';
 
 import { ToolError } from '@shared/schemas';
@@ -94,7 +94,7 @@ export const scopedOkClient = Effect.map(
 );
 
 /**
- * One request under a deadline of `timeoutMs` that spans the whole of
+ * One request under a deadline of `timeout` that spans the whole of
  * `request` — connection and body read. The attempt's scope stays open
  * through the body read, so the request (see {@link scopedOkClient}) aborts
  * when the whole attempt ends. Fails with `Cause.TimeoutError` on the deadline
@@ -102,8 +102,10 @@ export const scopedOkClient = Effect.map(
  * not converted into request failures.
  */
 export const withRequestTimeout = Effect.fn('timeouts.withRequestTimeout')(
-  <T, E, R>(timeoutMs: number, request: Effect.Effect<T, E, R | Scope.Scope>) =>
-    Effect.scoped(request).pipe(Effect.timeout(timeoutMs)),
+  <T, E, R>(
+    timeout: Duration.Input,
+    request: Effect.Effect<T, E, R | Scope.Scope>,
+  ) => Effect.scoped(request).pipe(Effect.timeout(timeout)),
 );
 
 /** How {@link retryTransientFetch} retries: its retry count, base backoff,
@@ -117,7 +119,7 @@ export interface RetryTransientFetchOptions<E> {
    */
   readonly minTimeout: number;
   /** Deadline for each attempt, connection and body read included. */
-  readonly timeoutMs: number;
+  readonly timeout: Duration.Input;
   /**
    * Observes each transient failure — the attempts the schedule may retry,
    * the last exhausted one included. A permanent failure ends the retry
@@ -143,7 +145,7 @@ export const retryTransientFetch = Effect.fn('timeouts.retryTransientFetch')(
     request: Effect.Effect<T, E, R | Scope.Scope>,
     options: RetryTransientFetchOptions<E>,
   ) =>
-    withRequestTimeout(options.timeoutMs, request).pipe(
+    withRequestTimeout(options.timeout, request).pipe(
       Effect.tapError(
         Effect.fnUntraced(function* (error) {
           if (!options.onFailedAttempt || !isTransientRequestError(error)) {

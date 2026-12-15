@@ -46,7 +46,6 @@ export function scriptCallsView(
       seq: call.seq,
       tool: call.toolName,
       status: status(call),
-      attempt: call.result?.attempt ?? 1,
       ...(result?.status === 'executed' &&
         result.reusedFrom !== undefined && { reusedFrom: result.reusedFrom }),
       ...(result?.status === 'error' && { error: compactText(result.error) }),

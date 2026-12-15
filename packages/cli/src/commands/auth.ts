@@ -1,5 +1,8 @@
 import { Command } from 'effect/cli';
-import type { SubscriptionAuthProvider } from '@texra-ai/worldline/schemas';
+import {
+  SUBSCRIPTION_AUTH_PROVIDERS,
+  type SubscriptionAuthProvider,
+} from '@texra-ai/worldline/schemas';
 
 import { SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 
@@ -20,7 +23,7 @@ const PROVIDER_COMMANDS = {
 // bare `texra auth` lists the groups.
 export const authCommand = Command.make('auth').pipe(
   Command.withDescription(
-    `Sign in with a ${SUBSCRIPTION_AUTH_COPY.chatgpt.subscriptionLabel} or ${SUBSCRIPTION_AUTH_COPY.grok.subscriptionLabel}; check status`,
+    `Sign in with a ${SUBSCRIPTION_AUTH_PROVIDERS.map((provider) => SUBSCRIPTION_AUTH_COPY[provider].subscriptionLabel).join(' or ')}; check status`,
   ),
   Command.withSubcommands([PROVIDER_COMMANDS.chatgpt, PROVIDER_COMMANDS.grok]),
 );

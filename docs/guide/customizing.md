@@ -27,10 +27,9 @@ from the assistant's tools and instructions.
 ## Skills
 
 A skill is a directory containing a `SKILL.md` file with instructions for a
-specific type of task. TeXRA includes five built-in skills (`arxiv` and
-`zotero`, see [Research tools](./research-tools.md); `github`, see
-[Agent integrations](./agent-integrations.md); `plugin-authoring`, for writing
-a plugin with a native `harness.mjs`; and `write-up`, for turning completed
+specific type of task. TeXRA includes three built-in skills (`zotero`, see
+[Research tools](./research-tools.md); `plugin-authoring`, for writing a
+plugin with a native `harness.mjs`; and `write-up`, for turning completed
 work into a readable note and testing it with a helper agent that has no prior
 context from the run). TeXRA also loads skills from installed plugins, from
 `.texra/skills/` in the project, from your personal skills directory, and—when
@@ -52,10 +51,12 @@ texra plugin install github.com/<owner>/<repo>
 texra plugin enable <name>
 ```
 
-Installed plugins remain disabled until you review and trust their contents (a
-native `harness.mjs` extension loads from a snapshot of the trusted files when
-TeXRA starts, so trusting, enabling, disabling or editing one takes effect the
-next time TeXRA starts, and any modification requires re-trusting). In the terminal chat, you can also use
+Installed plugins remain disabled until you review and trust their contents.
+Edits require a new review. When TeXRA first reads the plugin table, it loads
+a copy of each enabled, trusted native module. **Restart TeXRA** to replace
+or stop a loaded module, even after disabling or removing its plugin.
+
+In the terminal chat, you can also use
 `/plugins add`; in the VS Code extension and desktop app, manage installed
 plugins under **Settings → Plugins**. See
 [Plugins in the CLI guide](./texra-cli.md#plugins).

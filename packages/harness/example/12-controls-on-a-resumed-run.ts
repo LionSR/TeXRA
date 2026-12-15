@@ -1,21 +1,22 @@
 /**
  * Example 12 — `/model` and `/compact` on a run that was just resumed.
  *
- * A model switch (`run.model`) and a compaction (`run.compact`) are queued
- * on the run's input and answered as soon as the input holds them, not when
- * the run ends. A switch for a run nobody runs here is queued for its next
- * resume; a compaction needs the run held.
+ * A model switch (`run.model`) and a compaction (`run.compact`) asked of a
+ * run held here are held in its loop's memory and answered at once, not
+ * when the run ends. A switch for a run nobody runs here is written as its
+ * `run.config`, which its next resume binds; a compaction needs the run
+ * held.
  *
  * 1. Starts an interactive run in a persistent session, lets it wait for
  *    input, and closes the session.
  * 2. Reopens the store. Before the resume, `run.model` answers `done`: the
- *    switch waits on the run's input until the resume applies it.
+ *    run's configuration now names that model, which the resume binds.
  * 3. Resumes the run and, as soon as the handle is back, switches its model
- *    and asks for a compaction. Both are answered while the run is still
- *    live with no end.
- * 4. Sends a message. The new model wrote the compaction's summary, the
+ *    again and asks for a compaction. Both are answered while the run is
+ *    still live with no end, and the waiting run takes the switch at once.
+ * 4. Sends a message. The second model wrote the compaction's summary, the
  *    conversation after it holds the summary instead of the earlier turns,
- *    and the message's turn is requested once, from the new model.
+ *    and the message's turn is requested once, from the second model.
  */
 import { Effect, Layer, Option, Stream } from 'effect';
 import { Sessions, type LocalSession } from '@texra-ai/worldline';
@@ -24,7 +25,9 @@ import type { RunId } from '@texra-ai/worldline/schemas';
 
 import { EXAMPLE_CLIENT, makeExampleWorkspace } from './_support.ts';
 
-const SWITCHED = 'anthropic/claude-haiku-5-5';
+/** The model switched to while nobody runs the run, then while it waits. */
+const QUEUED = 'anthropic/claude-haiku-5-5';
+const SWITCHED = 'anthropic/claude-opus-5-5';
 const SUMMARY = 'So far: a three-step outline of the proof.';
 
 const { platform, requests, route } = await makeExampleWorkspace([
@@ -89,17 +92,25 @@ const runId = await inSession((session) =>
 
 await inSession((session) =>
   Effect.gen(function* () {
-    const model = { kind: 'run.model', runId, model: SWITCHED } as const;
-    // 2. Nobody runs it here yet: the switch is queued for the resume.
-    const queued = yield* session.request(model);
-    if (queued.kind !== 'done')
-      throw new Error(`run.model before the resume: ${JSON.stringify(queued)}`);
-    console.log(`[12] before the resume: run.model answered ${queued.kind}`);
+    // 2. Nobody runs it here yet: the switch is its `run.config`.
+    const queued = yield* session.request({
+      kind: 'run.model',
+      runId,
+      model: QUEUED,
+    });
+    const stored = session.view.current().runs.get(runId)?.model;
+    if (queued.kind !== 'done' || stored !== QUEUED)
+      throw new Error(
+        `run.model before the resume: ${JSON.stringify({ queued, stored })}`,
+      );
+    console.log(
+      `[12] before the resume: run.model answered ${queued.kind}; the run's configuration names ${stored}`,
+    );
 
     // 3. Asked the moment the resume hands the run back.
     const resumed = yield* session.resume(runId, { interactive: true });
     const switched = yield* session
-      .request(model)
+      .request({ kind: 'run.model', runId, model: SWITCHED })
       .pipe(Effect.timeout('5 seconds'));
     const compacted = yield* session
       .request({ kind: 'run.compact', runId })
@@ -127,7 +138,7 @@ await inSession((session) =>
     const viewed = session.view.current().runs.get(runId)?.model;
     if (
       models.join() !==
-        'claude-sonnet-5-5,claude-haiku-5-5,claude-haiku-5-5,claude-haiku-5-5' ||
+        'claude-sonnet-5-5,claude-opus-5-5,claude-opus-5-5,claude-opus-5-5' ||
       viewed !== SWITCHED ||
       !compact.includes(SUMMARY) ||
       compact.includes('Outlined the proof in three steps.')

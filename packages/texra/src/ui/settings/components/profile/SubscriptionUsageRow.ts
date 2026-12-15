@@ -6,6 +6,7 @@ import '@awesome.me/webawesome/dist/components/details/details.js';
 import { joinFacts } from '@texra-ai/worldline/schemas';
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import {
+  PLAN_USAGE,
   currentUsageWindows,
   formatSubscriptionUsageReset,
   formatSubscriptionUsageUpdated,
@@ -114,15 +115,13 @@ export class SubscriptionUsageRow extends TexraElement {
   override render(): TemplateResult | typeof nothing {
     const snapshot = this.snapshot;
     if (!snapshot) return nothing;
-    // A plan with no credential has no usage to show; its key row says so.
     if ('unknown' in snapshot) {
-      if (snapshot.unknown === 'missing_credentials') return nothing;
       return html`
         <div class="settings-row subscription-usage-row">
           <div class="settings-row-text">
             <wa-details
               class="panel-collapsible"
-              summary=${joinFacts(['Plan usage', 'unavailable'])}
+              summary=${joinFacts([PLAN_USAGE.title, PLAN_USAGE.unavailable])}
             >
               <span class="usage-unavailable-detail">
                 ${subscriptionUsageUnavailable(snapshot.unknown)}
@@ -143,7 +142,7 @@ export class SubscriptionUsageRow extends TexraElement {
             ${
               snapshot.account === undefined
                 ? html`<span class="usage-plan"
-                    ><bdi dir="auto">${planName}</bdi> usage</span
+                    ><bdi dir="auto">${PLAN_USAGE.of(planName)}</bdi></span
                   >`
                 : nothing
             }
@@ -156,7 +155,7 @@ export class SubscriptionUsageRow extends TexraElement {
                   <span class="usage-label"
                     ><bdi dir="auto">${label}</bdi></span
                   >
-                  ${renderMeterBar(window.percentUsed, subscriptionQuotaTone(window), `${planName} ${label} usage`)}
+                  ${renderMeterBar(window.percentUsed, subscriptionQuotaTone(window), PLAN_USAGE.windowOf(planName, label))}
                   <span class="usage-percent"
                     ><bdi dir="auto">${percent}</bdi></span
                   >

@@ -1,16 +1,19 @@
 // The built-in slash commands, built once per chat. A command's form and its
 // handler both act over the chat's slash context.
 
-import { Effect, Result } from 'effect';
+import { Effect } from 'effect';
 
 import { type RunId, runBypasses } from '@texra-ai/worldline/schemas';
-import { InstalledPlugins } from '@texra-ai/worldline/host';
 import { resolveTaskId } from '@cli/runtime/history';
 import { CliUsageError } from '@cli/runtime/platform/cliContext';
 import type { ConnectService } from '../state/attachedTask';
 import { RUN_GRANT_ORDER } from '@ui/copy/delegationApproval';
 
 import { PLUGINS_PAGE } from '@ui/copy/plugins';
+import {
+  installPluginsFrom,
+  parsePluginInstall,
+} from '@texra/controllers/settingsView/settingsPluginCommands';
 import { PLUGINS_TUI } from './pluginsCopy';
 import {
   ApprovalPolicyForm,
@@ -215,29 +218,15 @@ export function builtinSlashCommands(options: {
     remainder: string,
     context: SlashCommandContext,
   ) {
-    // The source is the rest of the line, so a folder may hold spaces; a
-    // trailing `--plugin <name>` picks one plugin of a marketplace.
     const [, verb, rest] = /^(\S+)\s+(.+)$/.exec(remainder.trim()) ?? [];
-    const [, source, pick] =
-      /^(.+?)(?:\s+--plugin\s+(\S+))?$/.exec(rest ?? '') ?? [];
-    if (verb?.toLowerCase() !== 'add' || !source)
+    const request = parsePluginInstall(rest ?? '');
+    if (verb?.toLowerCase() !== 'add' || request === undefined)
       return yield* new CliUsageError({ message: PLUGINS_TUI.addUsage });
-    const { roots } = context.runSession;
-    const origin = InstalledPlugins.origin(
-      source,
-      roots.workspace ?? context.cliContext.cwd,
-      undefined,
-    );
-    if (Result.isFailure(origin)) return yield* origin.failure;
-    const added = yield* InstalledPlugins.install(
-      origin.success,
-      pick === undefined ? [] : [pick],
-      roots,
-    );
+    const added = yield* installPluginsFrom(request, context.runSession.roots);
     appendLocalNotice(
       PLUGINS_PAGE.added(
         added.map(({ name }) => name),
-        '/plugins',
+        'in /plugins',
       ),
     );
   });

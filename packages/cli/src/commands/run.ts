@@ -1,7 +1,5 @@
 import { Effect, Option } from 'effect';
-import { Argument, Flag } from 'effect/cli';
-
-import { programOrigin } from '@texra-ai/worldline/schemas';
+import { Argument, Command, Flag } from 'effect/cli';
 
 import {
   failUsage,
@@ -9,7 +7,7 @@ import {
   type CliInvocation,
 } from '../runtime/platform/cliContext';
 import { selectCliRunModel } from '../runtime/models/launchDefaults';
-import { cliEntryAgent } from '../runtime/cliEntryAgent';
+import { entryAgent } from '@texra/agent/entryAgent';
 import {
   cliPlatform,
   type CliPlatform,
@@ -31,11 +29,7 @@ import { formatToolUseAgentRunInstruction } from './_helpers/runInstructions';
 import { toolUseResultText } from '../runtime/headless/terminalStatus';
 import { withExpandedRunInputs } from '../runtime/headless/runInputs';
 import type { Sessions } from '@texra-ai/worldline';
-import {
-  programLaunch,
-  programsNow,
-  type ProcessServices,
-} from '@texra-ai/worldline/host';
+import { programLaunch, type ProcessServices } from '@texra-ai/worldline/host';
 import type { AgentConfigPayload } from '@texra-ai/worldline/schemas';
 
 /** The `texra run` target that is no program: one answer from the entry
@@ -78,19 +72,15 @@ export const runHeadlessAgent = Effect.fn('runHeadlessAgent')(function* (
   }
 
   const services = yield* cliPlatform;
-  const { programs, withheld } = yield* programsNow(services.roots);
-  const program = programs.get(init.target);
-  if (program === undefined) {
-    if (init.target !== CHAT_TARGET)
-      return yield* failUsage(
-        // A program read from a file may be one that does not load now.
-        [
-          `Unknown program: ${init.target}. Available: ${[...programs.keys()].toSorted().join(', ')}. Use \`${CHAT_TARGET}\` for a single-turn answer.`,
-          ...(programOrigin(init.target) === 'listed' ? [] : withheld),
-        ].join(' '),
-      );
+  if (init.target === CHAT_TARGET)
     return yield* runToolUseAgent(context, init, instruction, services);
-  }
+  // The harness names an unknown program and the ones that exist; the
+  // terminal adds only its own other target.
+  const program = yield* programLaunch(init.target, {}, services.roots).pipe(
+    Effect.catchTag('LaunchRefused', ({ message }) =>
+      failUsage(`${message} Use \`${CHAT_TARGET}\` for a single-turn answer.`),
+    ),
+  );
 
   return yield* withExpandedRunInputs(
     init.inputFiles,
@@ -117,10 +107,7 @@ export const runHeadlessAgent = Effect.fn('runHeadlessAgent')(function* (
         instruction,
         workingDirectory: context.cwd,
       };
-      const config: AgentConfigPayload = {
-        ...launch,
-        ...(yield* programLaunch(init.target, {}, services.roots)),
-      };
+      const config: AgentConfigPayload = { ...launch, ...program };
 
       return yield* executeCliRun(config, context, {
         services,
@@ -163,7 +150,7 @@ const runToolUseAgent = Effect.fn('runToolUseAgent')(function* (
       writtenFiles,
     }) {
       const config: AgentConfigPayload = {
-        ...(yield* cliEntryAgent),
+        ...entryAgent(),
         model,
         inputFiles,
         mediaFiles,
@@ -219,7 +206,8 @@ const fileFlag = (name: string, description: string) =>
   );
 
 export const headlessRunCommand = cliCommand('run', {
-  description: 'Run a program, or one chat answer, headlessly',
+  description:
+    "Run a program, or one chat answer, headlessly. Nobody is asked: every command, edit, tool call, plan and helper agent is approved, as under Auto-approve, even when your approval policy is Ask (`TEXRA_APPROVAL_POLICY` does not apply, and there is no `--approval-policy`). A question for you is declined, and trusting a plugin's native code is refused.",
   config: {
     ...SKILL_SOURCES_CONFIG,
     target: Argument.String('target').pipe(
@@ -256,4 +244,6 @@ export const headlessRunCommand = cliCommand('run', {
       instructionFile: Option.getOrUndefined(input.instructionFile),
       model: Option.getOrUndefined(input.model),
     }),
-});
+}).pipe(
+  Command.withShortDescription('Run a program, or one chat answer, headlessly'),
+);

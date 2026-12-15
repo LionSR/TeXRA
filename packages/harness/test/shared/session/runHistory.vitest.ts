@@ -106,7 +106,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           expect(yield* committed).toBe(written);
           expect(state.pendingResponse?.records['call-a']?.status).toEqual({
             kind: 'started',
-            attempt: 1,
           });
           // A tool result's file attachment is stored as a reference only
           // (path, mimeType, description); the bytes are captured on their own

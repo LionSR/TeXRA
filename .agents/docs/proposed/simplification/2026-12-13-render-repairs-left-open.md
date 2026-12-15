@@ -62,14 +62,12 @@ composer open, and landed here on top of it once it merged (2026-12-13).
 3. **The missing-tool banner removes duplicate uses itself.**
    `DependencyBanner.ts` (`packages/texra/src/ui/progress/components/`)
    builds `[...new Set(tools.map((tool) => tool.usedFor))]` over the host's
-   `missingTools`. Whether two missing tools can name the same use, and so
-   whether the list's owner should merge them, needs the host snapshot's
-   writer read with it.
-   Landed 2026-12-15: read with its writer, `missingDependencyTools`
-   (`packages/texra/src/latex/latexToolchain.ts`) reports one entry per
-   requirement (latexindent, Perl, the image tools as one choice), each
-   with its own `DEPENDENCY_USE`, so no two share a use; the banner lists
-   the uses as given and the `Set` is gone.
+   `missingTools`. Checked 2026-12-15: two entries can share a use.
+   `DEPENDENCY_USE` gives Ghostscript and the image tools the same "turn PDF
+   figures into images", and `missingDependencyTools` reports a missing
+   Ghostscript apart from the gm/magick choice, so the Set is what keeps
+   the sentence from repeating. Moving the merge to the writer (one entry
+   per use) is the remaining option.
 4. **Index-suffixed button ids in keyed lists.** `FileSelectGroup.ts`,
    `LaunchAttachments.ts` and `ContextManagement.ts` key their rows by path
    or label through `repeat` and still suffix each button's tooltip id with

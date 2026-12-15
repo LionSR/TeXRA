@@ -5,28 +5,26 @@
  * failed request is the record's `unknown`, so a caller has no error case
  * to write.
  */
-import { Effect } from 'effect';
-import type { KeyPlanRoute } from '@texra-ai/llm';
+import { Effect, Predicate } from 'effect';
+import type { KeyPlanRoute, PlanRoute } from '@texra-ai/llm';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 import { PlanQuotas, type PlanQuota } from '@texra-ai/worldline/host';
 import type { Secrets, SettingsStores } from '@texra-ai/worldline/plugins';
 import {
   SUBSCRIPTION_AUTH_PROVIDERS,
   SUBSCRIPTION_ROUTES,
-  type DeclinableUsageRoute,
   type SubscriptionAuthProvider,
 } from '@texra-ai/worldline/schemas';
 import type { HttpClient } from 'effect/http';
 
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
-import {
-  CODING_PLAN_SUBSCRIPTIONS,
-  codingPlanForUsageRoute,
-} from '@texra/shared/model/codingPlans';
+import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
 
-/** `quota` as `plan`'s meter; none for a plan nothing states the quota of. */
+/** `quota` as `plan`'s meter; none for a plan nothing states the quota of,
+ *  and none for a plan with no credential to ask with, whose key row says
+ *  so on every surface. */
 export const planUsageOf = (
-  plan: DeclinableUsageRoute,
+  plan: PlanRoute,
   quota: PlanQuota,
 ): PlanUsage | undefined => {
   switch (quota.state) {
@@ -37,16 +35,12 @@ export const planUsageOf = (
         ...(quota.state === 'read' &&
           quota.planName && { planName: quota.planName }),
         at: quota.at,
-        windows: quota.windows.map((window) => ({
-          name: window.name,
-          model: window.model,
-          percentUsed: window.percentUsed,
-          resetAt: window.resetAt,
-          windowMinutes: window.windowMinutes,
-        })),
+        windows: quota.windows,
       };
     case 'failed':
-      return { plan, unknown: quota.reason };
+      return quota.reason === 'missing_credentials'
+        ? undefined
+        : { plan, unknown: quota.reason };
     case 'unobserved':
       return { plan, unknown: quota.state };
     case 'unread':
@@ -55,27 +49,17 @@ export const planUsageOf = (
 };
 
 /** The usage of the coding plan `route` bills through, with the key and
- *  settings `stores` hold. A coding plan's quota comes from its endpoint, so
- *  it always has a meter. */
+ *  settings `stores` hold; none while the plan has no key. */
 export const subscriptionUsage = (
   stores: SettingsStores,
   route: KeyPlanRoute,
 ): Effect.Effect<
-  PlanUsage,
+  PlanUsage | undefined,
   never,
   PlanQuotas | HttpClient.HttpClient | Secrets | SubscriptionAccounts
 > =>
   PlanQuotas.use((quotas) => quotas.read(route, stores)).pipe(
-    Effect.flatMap((quota) => {
-      const usage = planUsageOf(route, quota);
-      return usage === undefined
-        ? Effect.die(
-            new Error(
-              `${codingPlanForUsageRoute(route).displayName}'s quota is ${quota.state}; a coding plan's is read from its endpoint.`,
-            ),
-          )
-        : Effect.succeed(usage);
-    }),
+    Effect.map((quota) => planUsageOf(route, quota)),
   );
 
 /**
@@ -136,4 +120,9 @@ export const allSubscriptionUsage = (
       ),
     ],
     { concurrency: 'unbounded' },
-  ).pipe(Effect.map(([plans, accounts]) => [...plans, ...accounts.flat()]));
+  ).pipe(
+    Effect.map(([plans, accounts]) => [
+      ...plans.filter(Predicate.isNotUndefined),
+      ...accounts.flat(),
+    ]),
+  );

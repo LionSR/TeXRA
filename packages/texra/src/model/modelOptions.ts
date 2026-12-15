@@ -17,7 +17,6 @@ import {
 import {
   EXPENSIVE_MODEL_HINT,
   modelChipFacts,
-  REASONING_LEVEL_LABELS,
 } from '@texra/shared/model/modelPicker';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
 import {
@@ -31,6 +30,7 @@ import {
   formatCompactTokenCount,
   formatCostUsd,
   isModelOptionAvailable,
+  REASONING_LEVEL_LABELS,
 } from '@texra-ai/worldline/schemas';
 
 /** Format per-million input and output prices for display. */
@@ -142,6 +142,7 @@ function optionRow(verdict: ModelVerdict): ModelOptionData {
             }),
           ...(!('refused' in route.sent) &&
             route.sent.effort !== undefined && { sent: route.sent.effort }),
+          ...(config.modes?.includes('persistent') && { persistent: true }),
         };
   // The row's identity stays the base model; the badge names the route.
   const routeLabel =

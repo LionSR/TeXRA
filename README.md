@@ -27,7 +27,7 @@ Open-source AI theorist for the desktop, VS Code, and the terminal.
 ---
 
 TeXRA connects frontier models to the tools theoretical research depends on:
-Wolfram and Python, a live Lean 4 server with Loogle, arXiv and Zotero, LaTeX
+Wolfram and Python, a live Lean 4 server with Loogle, Zotero, LaTeX
 compilation with `latexdiff` PDFs, and parallel multi-agent scripts.
 
 **TeXRA 1.0** ships as a standalone Desktop App, a VS Code extension (also
@@ -38,7 +38,7 @@ subscriptions, and requests go straight from your machine to the provider.
 ## Why researchers use TeXRA
 
 - **Tools in the loop.** Check derivations in Wolfram and Python, type-check
-  proofs against a live Lean 4 server, cite real papers from arXiv and Zotero,
+  proofs against a live Lean 4 server, cite real papers from Zotero and the web,
   and inspect every LaTeX edit as a line-by-line diff or compiled `latexdiff`
   PDF.
 - **One assistant, parallel scripts, autonomous goals.** Describe the problem

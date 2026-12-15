@@ -19,6 +19,17 @@ import type { RunTone } from '@ui/copy/runStatus';
 
 const STALE_AFTER_MS = 2 * 60_000;
 
+/** The words of a plan's usage meters, in the status bar and in Settings. */
+export const PLAN_USAGE = Object.freeze({
+  title: 'Plan usage',
+  refresh: 'Check usage again',
+  unavailable: 'unavailable',
+  /** A plan's card, where no account row above it names the plan. */
+  of: (plan: string): string => `${plan} usage`,
+  /** What one window's bar measures, for assistive technology. */
+  windowOf: (plan: string, window: string): string => `${plan} ${window} usage`,
+});
+
 /** The plan as its provider names its tier, else as TeXRA names the plan. */
 export const planUsageName = (usage: PlanUsage): string =>
   ('planName' in usage ? usage.planName : undefined) ??
@@ -122,7 +133,6 @@ export function subscriptionUsageUnavailable(reason: PlanUsageUnknown): string {
       return 'The provider rejected the configured credentials.';
     case 'malformed_response':
       return 'The provider returned usage data TeXRA could not read.';
-    case 'missing_credentials':
     case 'request_failed':
       return 'The provider usage request failed. Try refreshing again shortly.';
   }
@@ -133,10 +143,7 @@ export function formatSubscriptionUsageSummary(
   usage: PlanUsage,
   now: number,
 ): string | undefined {
-  if ('unknown' in usage)
-    return usage.unknown === 'missing_credentials'
-      ? undefined
-      : 'usage unavailable';
+  if ('unknown' in usage) return 'usage unavailable';
   return (
     currentUsageWindows(usage, now)
       .map((window) => {

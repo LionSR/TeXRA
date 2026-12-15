@@ -83,10 +83,15 @@ export const PLAN_ROUTES = Object.freeze({
 /** A subscription plan, named by the route that bills through it. */
 export type PlanRoute = keyof typeof PLAN_ROUTES;
 
-/** A plan whose quota a request can exhaust. */
-const PlanRouteSchema = Schema.Literals(Struct.keys(PLAN_ROUTES));
+/** A plan, as its stored spelling: a key of {@link PLAN_ROUTES}. */
+export const PlanRouteSchema = Schema.Literals(Struct.keys(PLAN_ROUTES));
 /** The route a binding bills through: a plan, or the caller's API key. */
-export type BillingRoute = PlanRoute | 'api-key';
+export const BillingRouteSchema = Schema.Literals([
+  ...PlanRouteSchema.literals,
+  'api-key',
+]);
+/** The route a binding bills through ({@link BillingRouteSchema}). */
+export type BillingRoute = typeof BillingRouteSchema.Type;
 
 /** A model failure's fields as data: what {@link ModelError} carries. */
 export const ModelErrorFieldsSchema = Schema.Struct({

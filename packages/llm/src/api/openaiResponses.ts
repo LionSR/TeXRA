@@ -38,7 +38,7 @@ import {
   wireFail,
 } from './transport.js';
 import { filesApiUploads } from './uploadCache.js';
-import { withResponsesContinuation } from './openaiResponsesLower.js';
+import { finishResponsesTurn } from './openaiResponsesLower.js';
 import {
   openaiFailure,
   responseEvents,
@@ -183,7 +183,7 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
           fillModelError(error, { requestId });
         const chunks = yield* sdkEvents(opened.data, enrich);
         return responseEvents(chunks, origin, (result) =>
-          Effect.succeed(withResponsesContinuation(turn, result)),
+          Effect.succeed(finishResponsesTurn(config, turn, result)),
         ).pipe(Stream.mapError(enrich));
       }),
     );
@@ -343,7 +343,7 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
     // The same anchor the foreground completion builds: an observed or
     // submitted turn chains on `previous_response_id` too.
     finalize: (turn, result) =>
-      Effect.succeed(withResponsesContinuation(turn, result)),
+      Effect.succeed(finishResponsesTurn(config, turn, result)),
   });
   const background = backgroundCapable(config) ? lifecycle : undefined;
 

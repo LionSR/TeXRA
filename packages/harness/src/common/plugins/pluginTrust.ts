@@ -60,16 +60,6 @@ import {
 import type { ConfiguredHook } from './hookConfig';
 
 /**
- * Reread a recorded plugin's manifest. Its record stands in for a manifest
- * it never had (a plugin a marketplace entry described).
- */
-export function rereadPlugin(
-  plugin: InstalledPlugin,
-): Effect.Effect<ResolvedPlugin, PluginError, FileSystem.FileSystem> {
-  return readPlugin(plugin.path, plugin);
-}
-
-/**
  * The recorded plugin as it is now: read from its folder, the trust
  * decision it needs (`key`, its servers' env values digested under
  * `envKey`), what that digest read of what it runs, and whether the user
@@ -80,7 +70,8 @@ const readNow = Effect.fnUntraced(function* (
   record: InstalledPlugin,
   envKey: string,
 ) {
-  const plugin = yield* rereadPlugin(record);
+  // The record stands in for a manifest the plugin never had.
+  const plugin = yield* readPlugin(record.path, record);
   const { digest, runs } = yield* pluginDigest(record.path, plugin, envKey);
   const key: PluginTrust = { version: plugin.version ?? null, digest };
   const trusted =
@@ -167,6 +158,7 @@ const reviewLines = Effect.fn('pluginTrust.reviewLines')(function* (
     lines.push(
       `Native code (${NATIVE_ENTRY_FILE}: ${plugin.native.description}): a module that runs inside this process, as you, with everything the process can reach (your files, the network, your credentials and every open session). It is not sandboxed. Each call of its tools asks under your approval policy, as an MCP server’s tool does, whatever the module declares; a call that fails, crashes or runs past its deadline fails alone. What it does outside an Effect cannot be contained: a loop that never yields, \`process.exit\` or a crash in a native addon stops this process.`,
       `  It contributes ${describeProvides(plugin.native.provides)}; a module that contributes anything else is not loaded.`,
+      '  Each TeXRA process loads native modules once. Restart it to apply later changes, even if you disable or remove the plugin.',
     );
   const { unsupported } = plugin.hooks;
   if (runs.hooks.length === 0) lines.push('Hooks: none');
@@ -271,8 +263,8 @@ export const enablePlugin = <E, R>(
     enableAsRead(now, env, confirm),
   );
 
-/** Disable a recorded plugin: it stays installed, pinned and trusted, and
- *  contributes nothing from each host's next step. */
+/** Disable a plugin, keeping its installation, pin and trust. A process
+ *  that already loaded its native module keeps it until shutdown. */
 export const disablePlugin = (name: string, env: PluginEnv) =>
   updateInstalled(env, name, (found) => ({ ...found, enabled: false }));
 

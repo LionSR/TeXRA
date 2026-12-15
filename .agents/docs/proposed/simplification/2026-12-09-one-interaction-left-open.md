@@ -52,10 +52,8 @@ The PR that adds this note:
    tone; the web card's lede (`ProposalRequestPanel.styles.ts`) shows it in
    the body colour. Which one the line is, a warning or a statement, is a
    presentation call.
-   Landed 2026-12-15: a statement on every host. The terminal card's
-   line reads in the body colour, as the web lede does; the card's frame
-   already carries the waiting-on-you tone, and the metadata line's
-   `warning` tone, which only this line took, is gone.
+   Landed 2026-12-15 (#15561): a statement on every host; the metadata
+   line's `warning` tone is gone.
 4. **What a LaTeX tool is for is worded in three tables.** The settings
    view's dependency cards (`DEPENDENCIES` in
    `packages/texra/src/ui/settings/tabs/LaTeXTab.ts`), `texra doctor`'s

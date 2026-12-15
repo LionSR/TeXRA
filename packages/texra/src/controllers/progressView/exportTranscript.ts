@@ -12,7 +12,6 @@ import { pathToFileURL } from 'node:url';
 import { Effect, Schema } from 'effect';
 
 // Local imports - export presentation
-import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import type { Dialogs, ExternalOpener, HostFailed } from '@texra/hosts/uiHosts';
 import type { HostVerb } from '@texra/controllers/session/hostCallFailure';
@@ -68,35 +67,12 @@ export const exportRunTranscript = Effect.fn('exportRunTranscript')(function* (
       }),
   });
   const result = yield* writer.writeTranscript(runId, format, ports);
-  if (result.format !== 'tex') {
-    // A page opens in the browser; the other formats are files to read.
-    yield* result.format === 'html'
-      ? ports.openExternal(pathToFileURL(result.absolutePath).href)
-      : ports.openPath(result.absolutePath);
-    yield* ports.notify(
-      'info',
-      TRANSCRIPT_EXPORT_COPY.exported(path.basename(result.storagePath)),
-    );
-    return;
-  }
-  if (result.pdfPath) {
-    yield* ports.openPath(result.pdfPath);
-    yield* ports.notify(
-      'info',
-      TRANSCRIPT_EXPORT_COPY.compiled(path.basename(result.pdfPath)),
-    );
-    return;
-  }
-  if (result.logTail) {
-    yield* Effect.logError(
-      `LaTeX export compilation failed for ${result.storagePath}:\n${result.logTail}`,
-    ).pipe(
-      Effect.annotateLogs({
-        data: { storagePath: result.storagePath, logTail: result.logTail },
-      }),
-      withLogChannel('ExportTranscript'),
-    );
-  }
-  yield* ports.openPath(result.absolutePath);
-  yield* ports.notify('warning', TRANSCRIPT_EXPORT_COPY.compileFailed);
+  // A page opens in the browser; Markdown is a file to read.
+  yield* format === 'html'
+    ? ports.openExternal(pathToFileURL(result.absolutePath).href)
+    : ports.openPath(result.absolutePath);
+  yield* ports.notify(
+    'info',
+    TRANSCRIPT_EXPORT_COPY.exported(path.basename(result.storagePath)),
+  );
 });

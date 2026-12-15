@@ -9,11 +9,13 @@ import { Box, Text, useInput } from 'ink';
 import { Effect } from 'effect';
 import { useState } from 'react';
 
-import { modelRefOf, type ReasoningEffort } from '@texra-ai/llm';
+import { modelRefOf } from '@texra-ai/llm';
 import { loadModelOptions } from '@texra/model/modelOptions';
 import {
-  effectiveReasoningLevel,
-  REASONING_LEVEL_LABELS,
+  effectiveReasoningPick,
+  REASONING_PICK_LABELS,
+  reasoningPicks,
+  type ReasoningPick,
 } from '@texra/shared/model/modelPicker';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
 import { clampListIndex } from '@ui/wa/listInteraction';
@@ -46,28 +48,11 @@ interface ModelListFormProps {
   readonly onClose: () => void;
 }
 
-/** Resolve the effective level for `row`, preferring a draft pick, else the
- *  same rule the desktop/VS Code picker applies. */
-function effectiveEffortForRow(
-  row: ModelOptionData,
-  currentModel: string,
-  activeModelRef: string,
-  draftEfforts: Readonly<Record<string, ReasoningEffort>>,
-): ReasoningEffort | undefined {
-  const levels = row.efforts?.levels;
-  if (levels === undefined) return undefined;
-  const draft = draftEfforts[row.value];
-  if (draft !== undefined && levels.includes(draft)) return draft;
-  return row.value === activeModelRef
-    ? effectiveReasoningLevel(currentModel, row.efforts)
-    : row.efforts?.sent;
-}
-
 /** Inline horizontal reasoning-level strip below the model list, matching the
  *  desktop/VS Code `<model-picker>` footer. */
-function ReasoningEffortStrip(props: {
-  readonly levels: readonly ReasoningEffort[];
-  readonly activeLevel: ReasoningEffort | undefined;
+function ReasoningPickStrip(props: {
+  readonly levels: readonly ReasoningPick[];
+  readonly activeLevel: ReasoningPick | undefined;
   readonly canAdjust: boolean;
   readonly compact?: boolean;
   readonly onStep: (direction: -1 | 1) => void;
@@ -89,7 +74,7 @@ function ReasoningEffortStrip(props: {
       <Text dimColor>Reasoning level: </Text>
       {props.levels.map((level, index) => {
         const selected = level === props.activeLevel;
-        const label = REASONING_LEVEL_LABELS[level];
+        const label = REASONING_PICK_LABELS[level];
         return (
           <Text key={level}>
             {index > 0 ? '  ' : ''}
@@ -130,7 +115,7 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
   // Enter can arrive in the same input burst as an arrow, before React
   // paints the change. The key handlers and the strip read the same drafts.
   const [drafts] = useState(() =>
-    signal<Readonly<Record<string, ReasoningEffort>>>({}),
+    signal<Readonly<Record<string, ReasoningPick>>>({}),
   );
   const draftEfforts = useSignal(drafts);
 
@@ -168,16 +153,14 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
         const focusedRow = data.models.find(
           (row) => row.value === focusedModelId,
         );
-        const focusedLevels = focusedRow?.efforts?.levels;
-        const focusedEffort =
-          focusedRow === undefined
-            ? undefined
-            : effectiveEffortForRow(
-                focusedRow,
-                props.currentModel,
-                activeModelRef,
-                draftEfforts,
-              );
+        const efforts = focusedRow?.efforts;
+        const focusedLevels = efforts && reasoningPicks(efforts);
+        const selected = (row: ModelOptionData) =>
+          draftEfforts[row.value] ??
+          (row.value === activeModelRef
+            ? effectiveReasoningPick(props.currentModel, row.efforts)
+            : row.efforts?.sent);
+        const focusedEffort = focusedRow && selected(focusedRow);
         const canAdjustFocused =
           props.selectable &&
           focusedLevels !== undefined &&
@@ -203,15 +186,19 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
         // A drafted level is the row's reasoning setting, so the list and the
         // strip never disagree.
         const items = data.items.map((item) => {
-          const draft = draftEfforts[item.value];
           const row = data.models.find((model) => model.value === item.value);
+          const draft =
+            row &&
+            (row.value === activeModelRef
+              ? selected(row)
+              : draftEfforts[row.value]);
           if (draft === undefined || !row?.reasoning) return item;
           return {
             ...item,
             description: cliModelItemDescription(
               row,
               item.disabledReason,
-              REASONING_LEVEL_LABELS[draft],
+              REASONING_PICK_LABELS[draft],
             ),
           };
         });
@@ -221,7 +208,7 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
           highlightedValue: focusedModelId,
           footer:
             focusedLevels === undefined ? null : (
-              <ReasoningEffortStrip
+              <ReasoningPickStrip
                 levels={focusedLevels}
                 activeLevel={focusedEffort}
                 canAdjust={canAdjustFocused}
@@ -232,7 +219,7 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
             focusedLevels === undefined || focusedEffort === undefined ? (
               <Text dimColor>Available models</Text>
             ) : (
-              <ReasoningEffortStrip
+              <ReasoningPickStrip
                 levels={focusedLevels}
                 activeLevel={focusedEffort}
                 canAdjust={canAdjustFocused}

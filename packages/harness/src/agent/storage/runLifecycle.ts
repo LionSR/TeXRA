@@ -8,7 +8,6 @@ import stableStringify from 'safe-stable-stringify';
 import { wakeNotes } from '@agent/followUp/followUpMessages';
 import { cancelWakeRows, Inbox } from '@agent/followUp/Inbox';
 import { formatDelivery } from '@agent/runtime/deliveryEnvelope';
-import { consumedRows } from '@agent/runtime/loop/rows';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
@@ -294,9 +293,8 @@ export const lastReportRecipients = Effect.fn('lastReportRecipients')(
 );
 
 /**
- * A run's end in a transaction's job (its `append`), decided from what it reads under the lock:
- * a root's pending controls dropped (its queued messages stay for its
- * resume, and so does all of a child's input), its `run.end`, its report
+ * A run's end in a transaction's job (its `append`), decided from what it reads under the lock
+ * (its queued messages stay for its resume): its `run.end`, its report
  * with the delivery to the run it works for ({@link replyDelivery}), and
  * `leading` rows ahead of them (a stop's `run.stop`).
  * A run never created has nothing to end; one that ended in its current
@@ -328,10 +326,6 @@ const endIn = Effect.fn('endIn')(function* (
     ...(exit && { exit }),
     output: input.output ?? emptyRunEndOutput(),
   };
-  const unapplied =
-    facts.start?.parent == null
-      ? (yield* (yield* Inbox).read(runId)).followUps
-      : [];
   const report =
     input.report == null
       ? []
@@ -343,13 +337,7 @@ const endIn = Effect.fn('endIn')(function* (
           },
           ...(yield* replyDelivery(runId, facts, input.report)),
         ];
-  const beside = [
-    ...ahead,
-    ...consumedRows(runId)(unapplied, 'dropped'),
-    end,
-    ...report,
-  ];
-  yield* append(beside);
+  yield* append([...ahead, end, ...report]);
   return endOf(end);
 }, withLogChannel(RUN_LIFECYCLE_CHANNEL));
 

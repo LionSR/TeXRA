@@ -25,7 +25,6 @@ import {
 
 import { readCliVersion, type CliContext } from './cliContext';
 import { CliPlatform, type CliPlatformOptions } from './initPlatform';
-import { validationModelLayer } from '../models/validationModel';
 
 /** The runtime of a command over the `--cwd` project: the process's
  *  {@link TexraProcessServices} and its {@link CliPlatform}. */
@@ -64,7 +63,7 @@ export function cliProcessLayer(
     workspace,
     usageLog: { version: readCliVersion(), editorType: 'cli' },
     minimumLogLevel: context.minimumLogLevel,
-  }).pipe(Layer.provide(validationModelLayer));
+  });
 }
 
 /** The runtime of a command over the `--cwd` project, with its platform. */

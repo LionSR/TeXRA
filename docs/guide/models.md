@@ -58,7 +58,11 @@ TeXRA's reasoning-effort selector maps to Anthropic's effort levels automaticall
 
 With an OpenAI API key, attach a WAV, MP3, M4A, Ogg or WebM audio (`.weba`) recording directly to a user message. TeXRA treats `.webm` as video. The SDK also accepts explicitly typed `audio/webm` input. [OpenAI limits](https://developers.openai.com/api/docs/guides/audio-understanding) each clip to 20 minutes and each inline data URL to 50 MiB. The 64 MiB decoded limit includes earlier audio still in context.
 
-For [persistent reasoning](https://developers.openai.com/api/docs/guides/persistent-reasoning) (beta), use `texra chat --model=openai/gpt-6.3-astra+persistent`. This uses your **OpenAI API key** even if you have a ChatGPT subscription. It ignores saved effort preferences and can consume substantially more tokens. OpenAI sets a 24-hour deadline that includes time waiting for tools. TeXRA preserves it across tool calls and stops on expiry. Keep the client running. Local limits and network timeouts still apply.
+**Persistent reasoning (beta).** In the desktop app or VS Code, choose **GPT-6.3 Astra** in the composer, then reopen the model picker and select **Persistent (24h)**. In the terminal, choose it with `/model` or `/effort persistent`, or start a chat with `texra chat --model=openai/gpt-6.3-astra+persistent`. Selecting a fixed effort such as **High** switches back. Persistent mode leaves the saved effort for the model unchanged.
+
+[Persistent reasoning](https://developers.openai.com/api/docs/guides/persistent-reasoning) uses your **OpenAI API key** even if you have a ChatGPT subscription. It can consume substantially more tokens. The 24-hour limit applies to a single turn and includes time spent waiting for tools. TeXRA keeps the deadline across tool calls and stops on expiry. Local limits and network timeouts still apply.
+
+On the standard GPT-6 models at OpenAI's default API endpoint, TeXRA sends changes of effort as [configuration updates](https://developers.openai.com/api/docs/guides/reasoning#change-reasoning-mid-conversation). This keeps the original request setting and tool list stable when switching into or out of persistent mode on Astra. Pro mode, ChatGPT subscriptions and custom endpoints use the current setting on each request.
 
 GPT-6.2 Astra (`openai/gpt-6.2-astra`, $8 / $40 per 1M tokens) and GPT-6 Astra (`openai/gpt-6-astra`, $10 / $50) are OpenAI's flagship models for complex end-to-end tasks; both support reasoning effort up to `@max`. GPT-6 Astra is also available in Codex for Pro, Enterprise, and Business Premium subscribers. Note the long-context pricing across the GPT-6 series: prompts above 272K input tokens bill at 2x input/cache and 1.5x output for the full request.
 
@@ -205,16 +209,11 @@ If you have a ChatGPT or Grok subscription, you can sign in using your plan. Gro
 
 You can sign in to several accounts of one subscription, such as a personal ChatGPT account and a work workspace, with **Add account**. Each account gets a row of its own. The one marked **In use** is the account that new tasks bill; select **Use** on another row to switch. A task already running keeps the account it started with. **Sign out**, in the row's **⋯** menu, ends that account's session and removes its credentials. The account stays listed as signed out and marked **Sign-in needed**, so **Sign in** can bring it back, and **Remove** in its menu forgets it. When you sign out of the account in use, another signed-in account takes over. TeXRA never moves to another account by itself, not even when one reaches its plan's usage limit or the provider ends its session.
 
-<<<<<<< HEAD
 Under each ChatGPT account, its usage windows show what its last reply since TeXRA started said of its quota, and when its windows reset. TeXRA asks OpenAI nothing to learn it, since a ChatGPT sign-in may call only the Responses API; before an account's first reply, TeXRA asks the Codex CLI, when it is installed and signed in to the same account, for the limits Codex reads itself; otherwise the account shows none. **See usage on ChatGPT** opens ChatGPT's own usage page. Grok accounts show no usage.
-=======
 
-Under each ChatGPT account, its usage windows show what its last reply since TeXRA started said of its quota, and when its windows reset. TeXRA asks OpenAI nothing to learn it, since a ChatGPT sign-in may call only the Responses API; an account with no reply yet shows none. **See usage on ChatGPT** opens ChatGPT's own usage page. Grok accounts show no usage.
-
-> > > > > > > origin/main
-> > > > > > > Kimi Code and the GLM Coding Plan also use existing subscriptions, authenticated with a
-> > > > > > > plan-specific key rather than a standard provider key. See
-> > > > > > > [Quick start → Add a key or connect a subscription](./quick-start.md#add-a-key-or-connect-a-subscription).
+Kimi Code and the GLM Coding Plan also use existing subscriptions, authenticated with a
+plan-specific key rather than a standard provider key. See
+[Quick start → Add a key or connect a subscription](./quick-start.md#add-a-key-or-connect-a-subscription).
 
 The ChatGPT section's **Advanced → Input token budget** (`texra.chatgptCodex.contextWindowK`) is the
 input budget for ChatGPT-subscription (Codex) routing, in thousands of tokens, like Codex CLI's

@@ -3,9 +3,10 @@ import { Cause, Effect } from 'effect';
 
 // Local imports
 import { formatError } from '@texra-ai/worldline/schemas';
-import { openGuidePage } from '@frontend/hosts/VscodeExternalOpener';
+import { vscodeOpener } from '@frontend/hosts/VscodeExternalOpener';
 import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
 import { ToolMissing } from '@texra/utils/system/toolChecks';
+import { texraGuideUrl } from '@ui/copy/guide';
 
 /**
  * Present a notice and keep these helpers' own failure channel empty.
@@ -68,13 +69,15 @@ export function showLoggedErrorMessage(
       vscodeUi.ask('error', message, { items: [INSTALL_GUIDE_ACTION] }),
     );
     if (choice === INSTALL_GUIDE_ACTION)
-      yield* openGuidePage('installation').pipe(
-        Effect.catch((error) =>
-          Effect.logError('Could not open the installation guide').pipe(
-            Effect.annotateLogs({ data: error }),
+      yield* vscodeOpener
+        .openExternal(texraGuideUrl('installation'))
+        .pipe(
+          Effect.catch((error) =>
+            Effect.logError('Could not open the installation guide').pipe(
+              Effect.annotateLogs({ data: error }),
+            ),
           ),
-        ),
-      );
+        );
   });
 }
 

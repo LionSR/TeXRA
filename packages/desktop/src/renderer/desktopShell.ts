@@ -84,17 +84,20 @@ interface ShellSidebarCallbacks {
 function sidebarAction(options: {
   icon: IconName;
   label: string;
-  title?: string;
+  /** A hint in other words than the label, and the id it anchors to. */
+  hint?: { readonly id: string; readonly tooltip: string };
   onClick: () => void;
 }): TemplateResult {
-  return renderLabeledActionButton({
+  const button = {
     icon: options.icon,
     text: options.label,
-    title: options.title,
     kind: 'ghost',
     className: 'shell-sidebar-action is-row',
     onClick: options.onClick,
-  });
+  } as const;
+  return options.hint
+    ? renderLabeledActionButton({ ...button, ...options.hint })
+    : renderLabeledActionButton(button);
 }
 
 /** The project row's own button: the menu and the rename field beside it
@@ -198,11 +201,12 @@ function projectSection(
               onClose: callbacks.onCloseRename,
             })
           : renderLabeledActionButton({
+              id: `${idBase}-row`,
               kind: 'ghost',
               className: 'shell-project-row is-row is-row-content',
               // prettier-ignore
               text: html`<span class="shell-project-name truncate">${name}</span>`,
-              title: key,
+              tooltip: key,
               current: active,
               onClick: () => callbacks.onSelectProject(key),
             })
@@ -247,7 +251,7 @@ export function shellSidebarTemplate(
           id: 'shellCommands',
           icon: ACTION_ICON.search,
           text: 'Search',
-          title: model.commandsTitle,
+          tooltip: model.commandsTitle,
           kind: 'ghost',
           className: 'shell-sidebar-search is-row',
           onClick: callbacks.onOpenCommands,
@@ -289,7 +293,10 @@ export function shellSidebarTemplate(
                   sidebarAction({
                     icon: 'clock-rotate-left',
                     label: projectName(root),
-                    title: `Reopen ${root}`,
+                    hint: {
+                      id: `shell-recent-${encodeURIComponent(root)}`,
+                      tooltip: `Reopen ${root}`,
+                    },
                     onClick: () => callbacks.onOpenRecent(root),
                   }),
                 )}`

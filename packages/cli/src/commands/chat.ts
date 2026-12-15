@@ -6,6 +6,7 @@ import { interactiveTerminalRejection } from '../runtime/terminal/terminalRequir
 import { notifyCliUpdate } from '../runtime/platform/updateChecker';
 
 import {
+  APPROVAL_POLICY_CONFIG,
   cliCommand,
   SKILL_SOURCES_CONFIG,
   modelFlag,
@@ -14,6 +15,7 @@ import {
 
 const chatConfig = {
   ...SKILL_SOURCES_CONFIG,
+  ...APPROVAL_POLICY_CONFIG,
   model: modelFlag('Model for the session'),
 };
 

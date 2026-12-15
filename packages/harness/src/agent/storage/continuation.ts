@@ -28,7 +28,9 @@ type ContinuationDecision =
  * The one answer to "can this run continue here?". An opened run continues whatever its outcome: rows live
  * until deletion, so a failed or cancelled run continues from where they
  * left it. A program's run that ended does not: its result is
- * finished, so it runs again instead. One holding a fact of a plugin this
+ * finished, so it runs again instead; nor does a run with no configuration
+ * to continue under (an opening cut before it, or a row this build cannot
+ * read), so a message to one is refused. One holding a fact of a plugin this
  * process does not load waits for it: the plugin's state is part of where
  * it continues from.
  */
@@ -71,6 +73,7 @@ export function continuationOf(
 > {
   if (
     facts?.start == null ||
+    facts.config === null ||
     !continuesFromRows({
       ended: facts.end !== null,
       program:

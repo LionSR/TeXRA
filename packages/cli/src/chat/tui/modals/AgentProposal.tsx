@@ -4,10 +4,10 @@ import {
   getProposalFileGroups,
   proposalOptionFlags,
   type AgentProposalRequest,
+  modelSelectionLabel,
 } from '@texra-ai/worldline/schemas';
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import { formatAgentProposalFileGroup } from '@cli/runtime/approval/approvalSummaries';
-import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
 import {
   CHILD_AGENT_COPY,
   DELEGATION_APPROVAL_COPY,

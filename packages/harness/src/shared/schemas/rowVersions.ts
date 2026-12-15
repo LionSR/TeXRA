@@ -85,7 +85,6 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     // v2: a report is its text, never null.
     'run.report': Object.freeze({ version: 2, listing: 'own' }),
     'process.output': Object.freeze({ ...V1, listing: 'none' }),
-    'followup.closed': Object.freeze({ ...V1, listing: 'own' }),
     // v2: a call's dispatch fact names no duplicate, and no append is a
     // blank-turn continuation.
     // v3: a priced row's usage has no surface or response time.

@@ -5,7 +5,6 @@
  * from here, so one request is not worded three ways. What an answer sends
  * is `REQUEST_ACTIONS`' (`@texra/shared/session/surfaceDecision`).
  */
-import { modelSelectionLabel } from '@texra/shared/model/modelPicker';
 import {
   REQUEST_ACTIONS,
   type RequestDecline,
@@ -15,15 +14,10 @@ import {
   type AgentProposalRequest,
   type PluginTrustRequest,
   type RequestPayload,
+  modelSelectionLabel,
 } from '@texra-ai/worldline/schemas';
 import { pluginNameWithVersion } from '@ui/copy/plugins';
 import { SCRIPT_REQUEST_COPY } from '@ui/copy/scriptRequest';
-
-/** The primary answer's word, by what it sends; a kind answered from a
- *  form (a question) submits it. */
-const PRIMARY_LABEL = Object.freeze({
-  approve: 'Approve',
-} as const);
 
 /** The decline's word, by how the kind declines. */
 const DECLINE_LABEL = Object.freeze({
@@ -31,10 +25,10 @@ const DECLINE_LABEL = Object.freeze({
   skip: 'Skip',
 } as const satisfies Record<RequestDecline, string>);
 
-/** The word on a `kind` request's primary action (its `y`). */
+/** The word on a `kind` request's primary action: its `y` approves, and a
+ *  kind answered from a form (a question) submits it. */
 export function requestPrimaryLabel(kind: RequestPayload['kind']): string {
-  const actions = REQUEST_ACTIONS[kind];
-  return 'y' in actions ? PRIMARY_LABEL[actions.y.action] : 'Submit';
+  return 'y' in REQUEST_ACTIONS[kind] ? 'Approve' : 'Submit';
 }
 
 /** The word on a `kind` request's decline (its `n` and Esc). */

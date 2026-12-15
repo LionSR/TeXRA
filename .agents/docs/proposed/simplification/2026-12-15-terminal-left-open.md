@@ -9,22 +9,16 @@ this run decided them. Each decision is its own commit, and its entry in
 the note that held it says "Landed 2026-12-15". The PR that adds this note
 decides:
 
-- one frame colour for every terminal request card, the waiting-on-you
-  tone (`REQUEST_CARD_COLOR`, `packages/cli/src/chat/tui/modals/ConfirmCard.tsx`);
-- one compact height for every request card (`isCompactConfirmCard`);
+- one compact height for every request card (`isCompactConfirmCard`,
+  `packages/cli/src/chat/tui/modals/ConfirmCardState.ts`);
 - the tool edit card's facts line without `source: <tool>`;
-- the headless prompts opening as the cards do: a question's topic, and a
-  script's request under `proposalAsk`;
 - "Failed" for a failed tool call with no error text, where the terminal
   wrote `(error)`;
 - an elided error row keeping its details behind the reader, in place of
   the terminal-only 5xx sentence;
-- a script request's grant line as a statement on every host;
 - the dispatch card's running count and waiting state as a run row says
   them, with no hand-written badge;
-- the run-in-terminal button's hint as its command on every settings page;
 - a closed disclosure chevron mirroring in RTL;
-- the missing-tool banner listing its uses as the host gives them;
 - one line height for reading text (`--line-height-reading`);
 - the three one-reader scroll caps as literals;
 - a restored PDF tab's URL read with the schema a posted one is.
@@ -34,7 +28,16 @@ decides:
 Each item below needs the owner: it changes what a control does, what a
 command prints for a script, a public schema, or a file an open PR holds.
 
-1. **The dispatch card's outcome words.** Decided, not landed: a count of
+1. **Landed with #15561, after #15554 merged:** one frame colour for every
+   terminal request card (`REQUEST_CARD_COLOR`, the waiting-on-you tone;
+   `COLOR_INFO` is gone); a script request's grant line as a statement on
+   every host; and the proposal card's body going compact (no margins or
+   scroll hints) when `ConfirmCard` hands it `compact`. Still open: the
+   metadata block's blank row (`METADATA_MARGIN_ROWS`, counted by
+   `metadataLinesRows`) should move with it, which wants an Ink render at
+   the short heights. The headless prompts' change is moot: #15567 removed
+   the headless prompts.
+2. **The dispatch card's outcome words.** Decided, not landed: a count of
    failed runs says "failed", so the run status table's word for a failed
    run should be "Failed", not "Error" (`RUN_STATUS`,
    `packages/texra/src/ui/copy/runStatus.ts`), after which
@@ -44,31 +47,25 @@ command prints for a script, a public schema, or a file an open PR holds.
    stopped words against the real headless run, so the rename lands after
    that PR, with the validator read beside it (entry 2 of
    `2026-12-14-ui-kit-bypasses-left-open.md`).
-2. **Two task-id resolvers** (entry 1 of `2026-12-11-terminal-left-open.md`).
+3. **Two task-id resolvers** (entry 1 of `2026-12-11-terminal-left-open.md`).
    `packages/cli/src/commands/tasks.ts` is held by open PR #15549.
-3. **What a skip skips** (entry 2 of `2026-12-08-terminal-left-open.md`).
+4. **What a skip skips** (entry 2 of `2026-12-08-terminal-left-open.md`).
    Esc in the card skips the whole request; a blank answer at the headless
    prompt skips one question. Making them one either takes away the
    headless way to answer the later questions or adds a key to the card,
    a control the owner decides.
-4. **The status bar's request nouns** (entry 2 of
+5. **The status bar's request nouns** (entry 2 of
    `2026-12-09-one-interaction-left-open.md`). The bar counts requests, the
    rail runs; the rail's words would change what the bar counts.
-5. **A listed run's time as a string** (entry 5 of
+6. **A listed run's time as a string** (entry 5 of
    `2026-12-13-render-repairs-left-open.md`, entry 1 of
    `2026-12-12-one-interaction-left-open.md`). Carrying the number changes
    `AgentRunListingEntrySchema`, a public SDK schema, and the
    `texra history list` JSON.
-6. **The scroll-hint row under an open rejection note** (entry 2 of
+7. **The scroll-hint row under an open rejection note** (entry 2 of
    `2026-12-04-terminal-left-open.md`). Giving the row back needs a text
    body to know it scrolls before it counts its lines, a layout change in
    `ScrollableModalText`, not a wording call.
-7. **A proposal card's metadata margin when compact.** A compact card's
-   text body now draws no margins, but the proposal card's metadata block
-   keeps its blank row above it (`METADATA_MARGIN_ROWS`,
-   `modals/AgentProposal.tsx`), and `metadataLinesRows` counts it; dropping
-   it on a compact card moves both together, which wants an Ink render at
-   the short heights.
 8. **Which predicate folds a turn** (entry 2 of
    `2026-12-02-one-interaction-left-open.md`). `position === 'running'` and
    `isWorking` differ for an interrupted run and a run another process
@@ -98,5 +95,9 @@ command prints for a script, a public schema, or a file an open PR holds.
   row already says "now" under a minute; decided no change there.
 - **The pasted text chip's "+1 lines"** (entry 5 of the 2026-12-09 note) was
   already singular.
+- **The run-in-terminal hint worded two ways** (entry 5 of
+  `2026-12-14-ui-kit-bypasses-left-open.md`) is taken by open PR #15552,
+  which reached the same answer: the LaTeX page's button shows the bare
+  command as a `wa-tooltip`.
 - **The retry card's guidance line** (entry 3 of the 2026-12-04 note): the
   card is gone (#15534).

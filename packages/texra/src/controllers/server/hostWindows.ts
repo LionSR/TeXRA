@@ -240,10 +240,8 @@ export const makeWindowTable = () => {
     },
     get openPdf(): EditorCapabilities['openPdf'] {
       if (!offers(key, 'openPdf')) return undefined;
-      return ({ location, preserveFocus }) =>
-        ask(key, 'openPdf', (calls) =>
-          calls.openPdf({ location, preserveFocus }),
-        ).pipe(
+      return (request) =>
+        ask(key, 'openPdf', (calls) => calls.openPdf(request)).pipe(
           Effect.mapError(
             (failure) =>
               new PdfOpenFailed({

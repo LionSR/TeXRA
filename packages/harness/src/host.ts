@@ -27,7 +27,7 @@ export { replayTrace } from '@controllers/session/runTrace';
 // What launches a program as a run of its own: the config a host or an
 // app's command starts it with, and the programs there are to start now
 // (the plugin list's, the installed plugins' and the project's agent's own).
-export { programLaunch, programsNow } from '@agent/runtime/programRun';
+export { programLaunch } from '@agent/runtime/programRun';
 export {
   activationView,
   type ActivationViewSource,
@@ -81,8 +81,6 @@ export {
   type PlanQuota,
   type PlanQuotasShape,
 } from '@agent/runtime/modelAccess/planQuotas';
-// The canned model a package-validation build provides beneath the process.
-export { ValidationModel } from '@agent/runtime/modelAccess/routeDecision';
 // The models a host offers: each visible model's option, the models a person
 // can enable, the enabled list and its writer, run-model precedence, the reasoning policy, the helper model.
 export {

@@ -37,13 +37,13 @@ The PR that adds this note:
    titles a question with its `header` (or "Question") and the web card
    shows the header as a chip; the headless prompt prints the question
    alone. Whether it should print the header is a wording call.
-   Landed 2026-12-15: the headless prompt prints a question's `header`
-   on its own line above the question when it has one, and nothing when
-   it has none, as the web card shows no chip there.
+   Moot (2026-12-15): #15567 removed the headless prompts; a headless run
+   approves every request and declines a question.
 2. **Skipping differs between the card and the headless prompt.** In the
    card, Esc skips the whole request; at the headless prompt, a blank answer
    skips one question and the next is asked. Which one a skip means is a
-   behaviour decision.
+   behaviour decision. Moot (2026-12-15): #15567 removed the headless
+   prompts.
 3. **The tool edit card states its facts in its own words.** Both branches
    of `ToolEditRequest.tsx` write `+N −M · source: <tool>`, where every other
    surface reads `toolEditDiffLabel` (`Tool edit (<tool>): <path> · +N −M`,

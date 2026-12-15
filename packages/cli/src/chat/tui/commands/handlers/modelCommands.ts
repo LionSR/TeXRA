@@ -1,17 +1,16 @@
 import { Effect } from 'effect';
 
-import { modelRefOf, type ReasoningEffort } from '@texra-ai/llm';
-import {
-  type ProcessServices,
-  setReasoningLevel,
-} from '@texra-ai/worldline/host';
+import { modelRefOf } from '@texra-ai/llm';
+import { setReasoningLevel } from '@texra-ai/worldline/host';
 import { getModelLabel } from '@texra-ai/worldline/schemas';
 import { resolveKnownCliModelId } from '@cli/runtime/platform/cliConfig';
 import { CliUsageError } from '@cli/runtime/platform/cliContext';
 import { loadModelOptions } from '@texra/model/modelOptions';
 import {
-  modelChoiceWithEffort,
-  REASONING_LEVEL_LABELS,
+  modelChoiceAt,
+  REASONING_PICK_LABELS,
+  reasoningPicks,
+  type ReasoningPick,
 } from '@texra/shared/model/modelPicker';
 import {
   rootRunId,
@@ -33,18 +32,19 @@ export function currentChatModel(
   if (session.canStartRootRun()) return sessionMeta.get().model;
   const runId = rootRunId.get();
   const run = runViewOf(currentView(), runId);
-  return run?.queuedModel ?? run?.model ?? sessionMeta.get().model;
+  return run?.model ?? sessionMeta.get().model;
 }
 
-/** Parse a typed effort token or display label (`xhigh`, `extra high`, `extra-high`). */
-function parseCliReasoningEffort(input: string): ReasoningEffort | undefined {
+/** Parse a typed effort token or display label (`xhigh`, `extra high`,
+ *  `extra-high`), or `persistent`. */
+function parseCliReasoningEffort(input: string): ReasoningPick | undefined {
   const normalized = input
     .trim()
     .toLowerCase()
     .replaceAll(/[\s_-]+/g, '');
   if (!normalized) return undefined;
-  for (const [effort, label] of Object.entries(REASONING_LEVEL_LABELS) as [
-    ReasoningEffort,
+  for (const [effort, label] of Object.entries(REASONING_PICK_LABELS) as [
+    ReasoningPick,
     string,
   ][]) {
     if (
@@ -59,7 +59,7 @@ function parseCliReasoningEffort(input: string): ReasoningEffort | undefined {
 
 export interface CliModelPick {
   readonly model: string;
-  readonly effort?: ReasoningEffort;
+  readonly effort?: ReasoningPick;
 }
 
 interface ModelChangeMessages {
@@ -76,7 +76,7 @@ const MODEL_SWITCH_MESSAGES: ModelChangeMessages = {
     'Model switching requires an active chat. Start a new one with `texra chat --model=<name>`.',
   beforeStart: (model) => `Model set to ${model}.`,
   queued: (model) =>
-    `Model switch to ${model} queued; it applies when this conversation resumes.`,
+    `Model set to ${model}; it applies when this conversation resumes.`,
   switched: (model) => `Model switched to ${model}. Future turns will use it.`,
 };
 
@@ -86,15 +86,24 @@ const commitChatModelChange = Effect.fn('commitChatModelChange')(function* (
   context: SlashCommandContext,
   options: {
     readonly messages: ModelChangeMessages;
-    readonly afterAccepted?: () => Effect.Effect<void, Error, ProcessServices>;
+    readonly pick?: ReasoningPick;
   },
 ) {
+  // Only an explicit fixed level changes the saved preference.
+  const level = options.pick;
+  const remember =
+    level === undefined || level === 'persistent'
+      ? Effect.void
+      : setReasoningLevel(context.stores.globalState, {
+          modelName: modelRefOf(nextModel),
+          level,
+        });
   if (context.session.canStartRootRun()) {
     const selection = yield* selectChatModel(context.stores, {
       model: nextModel,
       reason: 'explicit-override',
     });
-    if (options.afterAccepted) yield* options.afterAccepted();
+    yield* remember;
     setCliSessionModelOverride(selection.model);
     appendLocalNotice(options.messages.beforeStart(selection.model));
     return;
@@ -123,9 +132,9 @@ const commitChatModelChange = Effect.fn('commitChatModelChange')(function* (
       }),
     );
   if (!switched) return;
-  if (options.afterAccepted) yield* options.afterAccepted();
-  // A run no session holds takes the switch at its next resume, which may
-  // still refuse it; its `run.config` then names the model it runs on.
+  yield* remember;
+  // A run no session holds runs on the switched model from its next resume,
+  // whose bind may still refuse it.
   if (runViewOf(currentView(), runId)?.holder !== 'here') {
     appendLocalNotice(options.messages.queued(nextModel));
     return;
@@ -165,11 +174,10 @@ export const applyCliModelPick = Effect.fn('applyCliModelPick')(function* (
     return;
   }
   const level = pick.effort;
-  const nextModel = modelChoiceWithEffort(ref, level, current);
+  const nextModel = modelChoiceAt(ref, level, current);
   yield* commitChatModelChange(nextModel, context, {
     messages: MODEL_SWITCH_MESSAGES,
-    afterAccepted: () =>
-      setReasoningLevel(context.stores.globalState, { modelName: ref, level }),
+    pick: level,
   });
 });
 
@@ -188,13 +196,14 @@ export const applyCliEffortSelection = Effect.fn('applyCliEffortSelection')(
       });
     }
     const level = parseCliReasoningEffort(rawEffort);
-    if (level === undefined || !efforts.levels.includes(level)) {
+    const offered = reasoningPicks(efforts);
+    if (level === undefined || !offered.includes(level)) {
       return yield* new CliUsageError({
-        message: `Unsupported reasoning effort "${rawEffort.trim()}" for ${label}. Supported levels: ${efforts.levels.join(', ')}.`,
+        message: `Unsupported reasoning effort "${rawEffort.trim()}" for ${label}. Supported levels: ${offered.join(', ')}.`,
       });
     }
-    const levelLabel = REASONING_LEVEL_LABELS[level];
-    const nextModel = modelChoiceWithEffort(ref, level, current);
+    const levelLabel = REASONING_PICK_LABELS[level];
+    const nextModel = modelChoiceAt(ref, level, current);
     yield* commitChatModelChange(nextModel, context, {
       messages: {
         busy: 'Finish the active response before changing reasoning effort.',
@@ -203,15 +212,11 @@ export const applyCliEffortSelection = Effect.fn('applyCliEffortSelection')(
         beforeStart: () =>
           `Reasoning effort set to ${levelLabel} for ${label}.`,
         queued: () =>
-          `Reasoning effort ${levelLabel} queued for ${label}; it applies when this conversation resumes.`,
+          `Reasoning effort set to ${levelLabel} for ${label}; it applies when this conversation resumes.`,
         switched: () =>
           `Reasoning effort set to ${levelLabel} for ${label}. Future turns will use it.`,
       },
-      afterAccepted: () =>
-        setReasoningLevel(context.stores.globalState, {
-          modelName: ref,
-          level,
-        }),
+      pick: level,
     });
   },
 );

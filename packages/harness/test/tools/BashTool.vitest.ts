@@ -28,7 +28,6 @@ import * as resumeRunModule from '@agent/runtime/resumeRun';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { getRunRecords } from '@agent/storage/runOwnership';
-import { Inbox } from '@agent/followUp/Inbox';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { outputOf } from '@test/support/toolResultFields';
 import { scriptedSpawnerLayer } from '@test/support/childProcessTestLayer';
@@ -53,12 +52,6 @@ import type { ToolResult } from '@texra-ai/worldline/plugins';
 /** What the block's scripted processes do; each case sets its own. */
 let answer: ReturnType<Parameters<typeof scriptedSpawnerLayer>[0]> = {};
 const scripted = scriptedSpawnerLayer(() => answer);
-
-/** Close the parent's input so the background run's delivery ends. */
-const detachBackgroundRun = (
-  session: Context.Context<SessionServices>,
-  parentId: RunId,
-) => Context.get(session, Inbox).closeInput(parentId);
 
 /**
  * Park a run WAITING the way its loop does: the `waiting` flow step is the
@@ -175,9 +168,6 @@ layer(
           );
           yield* Effect.promise(() => parkRunWaiting(session, parentId));
 
-          yield* Effect.addFinalizer(() =>
-            detachBackgroundRun(session, parentId),
-          );
           const launched = launchedRunId(
             yield* launchBackgroundBash(session, parentId),
           );
@@ -256,7 +246,6 @@ layer(
               Effect.provide(session),
             );
           assert.equal(scripted.killed.length, 1, 'The stop ends the process');
-          yield* detachBackgroundRun(session, parentId);
         }),
     );
   });

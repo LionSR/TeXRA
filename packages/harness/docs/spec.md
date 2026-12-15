@@ -203,8 +203,8 @@ only after the session's view has applied every commit the job made
 (`controllers/session/sessionStore.ts#viewApplied`).
 A trace row emitted on its own reaches the publisher through
 `SessionLog.publish` (`shared/session/sessionLog.ts#SessionLogShape`). A call's
-card is no row of its own: a display read shows the call's `tool.intent` and
-`tool.result` as it (`controllers/session/rowReader.ts#callCard`), and a
+card is no row of its own: a display read shows the row that issued the call
+and its `tool.result` as it (`controllers/session/rowReader.ts#callCard`), and a
 model's text is its `response` (`controllers/session/rowReader.ts#responseRow`). `SessionLog.drained` returns
 once the terminal-result presenter has run over the view's rows past every
 commit made so far
@@ -253,8 +253,9 @@ priced usage on `response` and `context.edit` rows, and on a
 model's `run.description`, into each run's spend
 (`controllers/session/projections.ts#pricedUsage`), and by
 the display reader, which selects the rows it shows something of and shows
-each in the private row's place: a `tool.intent` or a `tool.result` as its
-call's card row, a `tool.start` or a `tool.end`
+each in the private row's place: a row that issues calls (a `response`, a
+`handed-down` call, a `script.call`) as each call's card opening, a
+`tool.start`, and a `tool.result` as its card's close, a `tool.end`
 (`controllers/session/rowReader.ts#callCard`), and a priced row as its `usage`
 row (`controllers/session/projections.ts#usageRows`). One function says what a
 row shows, for a committed batch and a cold read alike, and it reads decoded
@@ -277,14 +278,14 @@ The private rows themselves are never sent to a renderer
   (`agent/runtime/run/compaction.ts#agentEditsAtBoundary`). Each agent edit
   takes its request off the state, highest range first, so a resume applies
   each exactly once.
-- `tool.intent` (folded: yes): The point after which a call's body may have run,
-  at an attempt number; it commits just before the body starts, so it does not
-  prove the body ran. It names the card the attempt opens: its id, its tool,
-  the input the body runs on and the card the tool states
+- `tool.intent` (folded: yes): The point after which a call's body may have run;
+  it commits just before the body starts, so it does not prove the body ran,
+  and once per call. It names the call (its origin and id) and nothing else
   (`shared/schemas/runHistoryEvent.ts#ToolIntentPayloadSchema`,
   `agent/runtime/loop/toolUseDispatch.ts#bodyStarts`).
 - `script.call` (folded: yes): A call a `script` guest issued, with its
-  arguments (`shared/schemas/runHistoryEvent.ts#ScriptCallPayloadSchema`).
+  arguments, under the script's stage (`stageId`), committed with the call's
+  first row (`shared/schemas/runHistoryEvent.ts#ScriptCallPayloadSchema`).
 - `tool.result` (folded: yes): A call's one settlement and its disposition,
   naming the card it closes, or none
   (`shared/schemas/runHistoryEvent.ts#ToolResultPayloadSchema`).
@@ -314,10 +315,13 @@ The `model.message` arms:
 ### 3.2 Run records (private to the runtime)
 
 `run.report` holds the run's report text (a child's delivery, written with its
-`run.end`, which also carries how a process run's command exited), and
-`followup.closed` marks its input closed until the run's next `run.activate`
-reopens it (`shared/schemas/sessionEvent.ts#RunRecordEventDraftSchema`,
-`shared/session/runRowReads.ts#recordAfter`, `agent/followUp/Inbox.ts#acceptance`).
+`run.end`, which also carries how a process run's command exited)
+(`shared/schemas/sessionEvent.ts#RunRecordEventDraftSchema`). No row closes a
+run's input: a message is refused by what the run's rows already say, a
+deletion (`run.removed`), a user's stop (`agent/followUp/FollowUpReader.ts#sendVerdict`),
+or a run with nothing to continue from, which has no `run.start` or no
+configuration or does not continue from its rows
+(`agent/storage/continuation.ts#continuationOf`).
 A run's record (`SessionLog.facts`) is stored nowhere: it is the newest row of
 each record kind, which the listing projection already indexes, applied in
 commit order by the one statement of the record's rules
@@ -358,8 +362,11 @@ also read by `applyRunRows`.
   text, or a child's delivery with its facts typed, rendered as its envelope
   where it becomes the run's message.
 - `followup.consumed` (folded: no): A queued follow-up was taken: delivered as a
-  turn's message, answered by a tool, or retired as a control or with the run's
-  end.
+  turn's message, answered by a tool, or dropped unread (a wake note cancelled
+  or ended by a stop). A person's `/compact` and model switch are no rows: the
+  loop that runs the run holds them in memory until it takes them
+  (`agent/followUp/FollowUpReader.ts#FollowUpReader`), and a switch of a run
+  nobody runs is its `run.config`.
 - `approval.policy` (folded: no): A change of the run's approval policy.
 - `run.position` (folded: yes): Where the loop stands.
 
@@ -375,10 +382,11 @@ with reasoning or text as a `response` row, which no row stores
 fill the transcript rows their streams wrote live, and it names the limit
 that ended the response early.
 
-A run with a run history stores no `tool.end`, and a `tool.start` only for a
-call that ends before its body starts: a display read shows a call's
-`tool.intent` as its `tool.start` and its `tool.result` as its `tool.end`
-(section 4, W3 and W4). A run without one (an agent-CLI child) stores both
+A run with a run history stores neither: a display read shows the row that
+issues a call as its `tool.start`, with the card the call's tool states for
+its input read off the process's tool table
+(`controllers/session/databaseLayer.ts#statedCardOf`), and its `tool.result`
+as its `tool.end` (section 4, W3 and W4). A run without one (an agent-CLI child) stores both
 (`agent/trace/TraceEmitter.ts#openToolCard`).
 
 A stream (`stream.start`, `stream.chunk`, `stream.end`) is transient: a
@@ -402,7 +410,7 @@ write points are normative:
   dispatches (`agent/runtime/ModelInvoker.ts#'ModelInvoker.consume'`;
   `agent/runtime/loop/runLoop.ts#dispatchPendingResponse`).
 - **W3**, `tool.intent`: commits after PreToolUse hooks and the guard, before
-  the body runs, once per attempt
+  the body runs, once per call
   (`agent/runtime/loop/toolUseDispatch.ts#bodyStarts`;
   `agent/runtime/loop/toolGuard.ts#guardedToolCall`).
 - **W4**, `tool.result`: commits before the delivery that lets the loop
@@ -450,28 +458,26 @@ helper call, which records no row (W1).
 guard, and before its body (`agent/runtime/loop/toolUseDispatch.ts#bodyStarts`,
 `agent/runtime/loop/toolGuard.ts#guardedToolCall`). The guard asks for a
 command's approval (`agent/runtime/loop/toolGuard.ts#commandApproval`). The
-intent names the card the attempt opens, and a display read shows the row as
-that card's `tool.start`, so every call's card opens as its body starts and no
-card row commits beside the intent
+intent names the call (its origin and id) and nothing else: the call's tool,
+input and card are the row that issued it, a `response` or a `script.call`,
+which a display read shows as the card's `tool.start`
 (`shared/schemas/runHistoryEvent.ts#ToolIntentPayloadSchema`,
-`controllers/session/rowReader.ts#callCard`). An attempt whose intent is
-already committed MUST NOT commit another
-(`agent/runtime/loop/toolUseDispatch.ts#bodyStarted`).
+`controllers/session/rowReader.ts#callCard`). A call whose intent is
+already committed MUST NOT commit another, and the fold refuses one
+(`shared/session/turnRowHandlers.ts#already`).
 
 **W4.** A call's `tool.result` names the card it closes, and a display read
 shows the row as that card's `tool.end`, with the call's output and the files
 it edited (`shared/schemas/runHistoryEvent.ts#ToolResultPayloadSchema`,
-`controllers/session/rowReader.ts#callCard`). A call that ends before its body
-starts (its guard or a hook denied it, or its tool is not in the run) has no
-intent to open its card: its `tool.start` MUST commit in its result's batch,
-before the result (`agent/runtime/loop/toolUseDispatch.ts#opening`). A body
-interrupted or cut by a crash commits no result; a resume settles it (section
-9, "`tool.intent`, no result"). A result no body returned names a card only
-when an attempt of the call opened one: a call a recovered response never
-started, a script's host function and a call after the turn ended name
-none, and one that settles a started call as outcome unknown closes the
-card its intent opened (`agent/runtime/loop/toolUseDispatch.ts#skipCall`,
-`#commitResult`). The delivering `append` MUST
+`controllers/session/rowReader.ts#callCard`). A body interrupted or cut by a
+crash commits no result; a resume settles it (section 9, "`tool.intent`, no
+result"). Every result names its call's card but a script's host
+function's, which has none: a call that ends before its body starts (its
+guard or a hook denied it, or its tool is not in the run), one a recovered
+response never started, one after the turn ended and a started call settled
+as outcome unknown each close the card their issuing row opened
+(`agent/runtime/loop/toolUseDispatch.ts#skipCall`, `#resultRow`). The
+delivering `append` MUST
 commit only once every call of the response has settled, as one tool group bound
 to the response (`agent/runtime/loop/toolUseDispatch.ts#'toolUse.deliver'`). A
 delivery its settlements do not match is a defect
@@ -790,26 +796,14 @@ A decision is one of `approve`, `approve_and_goal`, `submit`, `skip`,
 
 ## 9. Crash guarantees
 
-The crash-point suite is the source of truth for this section
-(`src/test-kernel/support/crashConformance.ts#crashConformanceSuite`). It runs
-under the harness's built-ins alone
-(`packages/harness/test/controllers/session/crashConformanceResume.1.vitest.ts#crashConformanceSuite`
-and its siblings, each a shard of a scenario's crash points).
+The guarantees, numbered as in the package README. They follow from the
+write points and the resume rules of sections 2 to 8. No suite checks them
+today: the crash-point suite replayed a run on a canned model that the
+build carried for it, and went with that model.
 
-Its method: drive a clean run over a real store, record the event commit each
-event-writing transaction ended at (the points are deduplicated by commit),
-and for each such commit N copy the store, cut it to commits 1..N, reopen it
-in a fresh session and resume the root run
-(`src/test-kernel/support/crashConformance.ts#cleanPass`, `#resumeFrom`).
-
-The guarantees, numbered as in the package README. The suite's header lists
-each as a failure mode under its number, and `violations` checks it at every
-commit point (`src/test-kernel/support/crashConformance.ts#violations`) of
-`#'resumes from every commit point to the clean outcome, running nothing twice'`,
-unless the item names another test:
-
-- **I1**: Under the suite's deterministic model, recovery reaches the clean
-  run's outcome: its answers, view edits, call results, children and fork.
+- **I1**: Where the model answers a resent turn as it did before, recovery
+  reaches the clean run's outcome: its answers, view edits, call results,
+  children and fork.
   Where the cut fell inside a call's body, that call settles as outcome
   unknown and what follows is the model's choice, so those fields are not
   compared.
@@ -822,12 +816,10 @@ unless the item names another test:
   the model or a person makes runs it, which asks again (section 8.3).
 - **I5**: A child a crash left with no end is ended, with an unknown outcome,
   when its parent resumes; nothing launches it again for its call; no child is
-  left without a terminal row. Also asserted by
-  `src/test-kernel/support/crashConformance.ts#'reads every child result settled before the crash, exactly once'`.
+  left without a terminal row.
 - **I6**: A child's result is delivered to each run it works for at most
   once; a result a recipient cannot take stays in the child's run report
-  with a warning (`agent/storage/runLifecycle.ts#replyDelivery`). Asserted by
-  `src/test-kernel/support/crashConformance.ts#'reads every child result settled before the crash, exactly once'`.
+  with a warning (`agent/storage/runLifecycle.ts#replyDelivery`).
 - **I7**: A fork keeps the history it was registered with; compaction keeps
   the context it committed.
 - **I8**: A run's halt commits with its end; a run a person stopped never
@@ -836,15 +828,12 @@ unless the item names another test:
 - **I9**: Turning off a run's shell bypass is acknowledged only after its row is
   durable.
 
-I1 is equality with a clean run because the suite's validation model is
-deterministic. Against a live model, a resent attempt (section 6) may answer
-differently; what recovery preserves is every committed row; it reaches a
-terminal outcome once the provider answers or a person decides each request the
-run opens. The suite also
-asserts that a command a crash left waiting for its approval runs only once
-approved again after the crash, and that a crash inside one publisher job
-leaves neither half on disk (`src/test-kernel/support/crashConformance.ts#violations`,
-`#'a crash between two appends of one job leaves neither'`).
+Against a live model, a resent attempt (section 6) may answer differently;
+what recovery preserves is every committed row; it reaches a terminal outcome
+once the provider answers or a person decides each request the run opens. A
+command a crash left waiting for its approval runs only once approved again
+after the crash, and a crash inside one publisher job leaves neither half on
+disk.
 
 What survives at each commit point follows from sections 2 to 8:
 
@@ -877,12 +866,10 @@ What survives at each commit point follows from sections 2 to 8:
   rows left the loop (`shared/session/runState.ts#LoopAt`).
 
 These are guarantees about committed state. An external effect that finished
-before its result committed stays uncertain; I4 governs it, and the suite cannot
-place a cut between an effect and its result. A process killed after its
+before its result committed stays uncertain; I4 governs it. A process killed after its
 command's effect and before its result reports the command as outcome unknown
 and never reruns it automatically; the model may still issue a new command,
-which runs under I4. No suite checks that case today: the real-kill test went
-with the pre-release sample store, and returns when the format is frozen.
+which runs under I4.
 
 ## 10. Conformance
 
@@ -897,25 +884,17 @@ its title.
   `#'reopens at the committed ordinal and never reuses one'`,
   `#'stores a large string once, compressed, and reads it exact'`
 - **2.3 publisher**:
-  `src/test-kernel/controllers/session/sessionEvents.vitest.ts#'shows complete history before the live updates'`;
-  `src/test-kernel/support/crashConformance.ts#'a crash between two appends of one job leaves neither'`
+  `src/test-kernel/controllers/session/sessionEvents.vitest.ts#'shows complete history before the live updates'`
 - **2.4 versions**:
   `src/test-kernel/controllers/session/sessionEvents.vitest.ts#'skips a row that does not decode, and the run still reads and lists from the rest'`;
   `packages/harness/test/controllers/session/rowCodec.vitest.ts#"reads a fact at its kind's version and skips any other"`
-- **4 write points**:
-  `src/test-kernel/support/crashConformance.ts#'resumes from every commit point to the clean outcome, running nothing twice'`
 - **5 fold**:
   `packages/harness/test/shared/session/runHistory.vitest.ts#'holds the batch contract: a mismatched delivery dies, a loose-keyed attachment is accepted'`
 - **6 retry**:
   `packages/harness/test/agent/runtime/RetryState.vitest.ts#'stops automatic attempts at the configured limit'`
 - **7 one process per store**:
   `src/test-kernel/controllers/session/sessionEvents.vitest.ts#'closes a run tree with its dependents and collects it'`,
-  `#'refuses a store another OS process holds'`;
-  `src/test-kernel/agent/runtime/resumeRun.vitest.ts#"a store read that fails under a resume fails it with the store's error, activates nothing and keeps the queued input"`
-- **8 requests**:
-  `src/test-kernel/support/crashConformance.ts#'resumes from every commit point to the clean outcome, running nothing twice'`
-- **9 crash guarantees**:
-  `packages/harness/test/controllers/session/crashConformance*.vitest.ts`
+  `#'refuses a store another OS process holds'`
 
 ## 11. Non-goals
 

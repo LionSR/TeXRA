@@ -3,16 +3,16 @@ import { Result, Schema, Struct } from 'effect';
 import {
   ModelErrorFieldsSchema,
   PLAN_ROUTES,
+  type PlanRoute,
+  PlanRouteSchema,
   providerDisplayName,
 } from '@texra-ai/llm';
 
 import { SUBSCRIPTION_ROUTES } from '@shared/model/subscriptionAuth';
 import { formatResetDuration } from '@utils/text/stringUtils';
 
-import { type DeclinableUsageRoute, DeclinableUsageRouteSchema } from './usage';
-
 /** A route that bills a signed-in subscription session (ChatGPT, Grok). */
-const SubscriptionSessionRouteSchema = DeclinableUsageRouteSchema.pick(
+const SubscriptionSessionRouteSchema = PlanRouteSchema.pick(
   Object.values(SUBSCRIPTION_ROUTES),
 );
 
@@ -62,7 +62,7 @@ export type ModelFailure = typeof ModelFailureSchema.Type;
 
 /** A used-up plan as llm's verdict names it. */
 export type UsedUpPlan = {
-  readonly plan: DeclinableUsageRoute;
+  readonly plan: PlanRoute;
   readonly resetsInMs?: number | undefined;
 };
 
@@ -86,7 +86,7 @@ export function reasonPhrase(statusCode: number): string | undefined {
  * own reads what ran out. An app's switch and sign-in labels are its copy,
  * worded from the same facts where it shows them.
  */
-const planOwner = (plan: DeclinableUsageRoute): string =>
+const planOwner = (plan: PlanRoute): string =>
   providerDisplayName(PLAN_ROUTES[plan].provider);
 
 /**
@@ -148,8 +148,7 @@ export interface ProviderError {
 
 /**
  * An error log row's data: a model call's failure as its verdict, or any
- * other failure's own words (`message`, and the error's text where it says
- * more, `rawMessage`), with the `operation` it happened in.
+ * other failure's own words (`message`), with the `operation` it happened in.
  * `decodeLogPayload` reads it
  * with `onExcessProperty: 'error'`: an earlier build's row carrying its
  * worded fields must fail loudly rather than read as a failure without one.
@@ -157,7 +156,6 @@ export interface ProviderError {
 export const ErrorLogDataSchema = Schema.Struct({
   failure: Schema.optional(ModelFailureSchema),
   message: Schema.optional(Schema.String),
-  rawMessage: Schema.optional(Schema.String),
   operation: Schema.optional(Schema.String),
 });
 export type ErrorLogData = typeof ErrorLogDataSchema.Type;

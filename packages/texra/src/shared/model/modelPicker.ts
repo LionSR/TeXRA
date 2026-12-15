@@ -1,56 +1,50 @@
 /**
  * The model picker's own copy: the premium-pricing hint a row's tooltip and
- * badge carry, and the reasoning-level and run-mode labels. Plain data, so the settings
- * webview renders the same words the hosts build rows with.
+ * badge carry, and what a chip says of a selection on the host's row for it.
+ * Plain data, so the settings webview renders the same words the hosts build
+ * rows with.
  */
 import {
   nearestEffort,
-  ReasoningEffort,
   selectModel,
-  type ReasoningMode,
+  type ReasoningEffort,
 } from '@texra-ai/llm';
-import { getModelLabel, joinFacts } from '@texra-ai/worldline/schemas';
+import {
+  getModelLabel,
+  REASONING_LEVEL_LABELS,
+  REASONING_MODE_LABELS,
+} from '@texra-ai/worldline/schemas';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
 
-/**
- * Display labels for llm-zoo's reasoning efforts, written low → high. The key type keeps the record
- * exhaustive against the registry vocabulary.
- */
-export const REASONING_LEVEL_LABELS: Record<ReasoningEffort, string> =
-  Object.freeze({
-    [ReasoningEffort.NONE]: 'None',
-    [ReasoningEffort.MINIMAL]: 'Minimal',
-    [ReasoningEffort.LOW]: 'Low',
-    [ReasoningEffort.MEDIUM]: 'Medium',
-    [ReasoningEffort.HIGH]: 'High',
-    [ReasoningEffort.XHIGH]: 'Extra High',
-    [ReasoningEffort.MAX]: 'Max',
-  });
-/** What each run mode a model selection can name reads as. */
-const MODE_LABELS: Readonly<Record<ReasoningMode, string>> = Object.freeze({
-  pro: 'Pro',
-  persistent: 'Persistent (24h)',
-});
 /** Hint prepended to an expensive model's picker tooltip, and its badge. */
 export const EXPENSIVE_MODEL_HINT = 'Premium API pricing';
 
-/**
- * The reasoning level `selected` runs at on a route with `efforts`: the
- * explicit `@effort` on `selected` (snapped to the route's nearest accepted
- * level when the route lacks it), else what the route sends by default/saved
- * preference. Shared by the desktop/VS Code picker and the CLI TUI.
- */
-export function effectiveReasoningLevel(
+/** Persistent reasoning replaces a fixed effort for one conversation. */
+export type ReasoningPick = ReasoningEffort | 'persistent';
+
+/** Labels shared by the composer and the terminal pickers. */
+export const REASONING_PICK_LABELS = Object.freeze({
+  ...REASONING_LEVEL_LABELS,
+  persistent: REASONING_MODE_LABELS.persistent,
+});
+
+/** Choices available for the model, in display order. */
+export function reasoningPicks(
+  efforts: NonNullable<ModelOptionData['efforts']>,
+): readonly ReasoningPick[] {
+  return efforts.persistent
+    ? [...efforts.levels, 'persistent']
+    : efforts.levels;
+}
+
+/** The active choice, using the route's nearest level for an explicit
+ *  effort and its saved or default level when the selection omits one. */
+export function effectiveReasoningPick(
   selected: string,
-  efforts:
-    | {
-        readonly levels: readonly ReasoningEffort[];
-        readonly sent?: ReasoningEffort;
-      }
-    | undefined,
-): ReasoningEffort | undefined {
+  efforts: ModelOptionData['efforts'],
+): ReasoningPick | undefined {
   const request = selectModel(selected)?.request;
-  if (request?.mode === 'persistent') return undefined;
+  if (request?.mode === 'persistent') return 'persistent';
   const named = request?.effort;
   if (named === undefined) return efforts?.sent;
   return efforts === undefined ? named : nearestEffort(efforts.levels, named);
@@ -71,35 +65,29 @@ export function modelChipFacts(
   readonly effort: string | undefined;
   readonly mode: string | undefined;
 } {
-  const level = effectiveReasoningLevel(selected, row?.efforts);
+  const level = effectiveReasoningPick(selected, row?.efforts);
   const mode = selectModel(selected)?.request.mode;
   return {
     label: row?.label ?? getModelLabel(selected),
-    effort: level === undefined ? undefined : REASONING_LEVEL_LABELS[level],
-    mode: mode === undefined ? undefined : MODE_LABELS[mode],
+    effort:
+      level === undefined || level === 'persistent'
+        ? undefined
+        : REASONING_LEVEL_LABELS[level],
+    mode: mode === undefined ? undefined : REASONING_MODE_LABELS[mode],
   };
 }
 
 /**
- * Format `ref` at `level`, preserving `+pro`
- * when `currentSelected` names the same model.
+ * Format `ref` at `level`, preserving `+pro` when `currentSelected` names
+ * the same model; persistent reasoning is `ref+persistent`.
  */
-export function modelChoiceWithEffort(
+export function modelChoiceAt(
   ref: string,
-  level: ReasoningEffort,
+  level: ReasoningPick,
   currentSelected?: string,
 ): string {
+  if (level === 'persistent') return `${ref}+persistent`;
   const current = currentSelected ? selectModel(currentSelected) : undefined;
   const pro = current?.config.ref === ref && current.request.mode === 'pro';
   return `${ref}@${level}${pro ? '+pro' : ''}`;
-}
-
-/**
- * A model selection as a person reads it, the effort and mode it names
- * included: `GPT 6.1 Sol · High · Pro` for `openai/gpt-6.1-sol@high+pro`.
- * Two selections that run differently never read the same.
- */
-export function modelSelectionLabel(model: string): string {
-  const chip = modelChipFacts(model, undefined);
-  return joinFacts([chip.label, chip.effort, chip.mode]);
 }

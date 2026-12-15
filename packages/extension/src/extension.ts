@@ -359,6 +359,12 @@ export async function activate(context: vscode.ExtensionContext) {
 const activateExtension = Effect.fn('activateExtension')(function* (
   context: vscode.ExtensionContext,
 ) {
+  // Before the folder branch: a window with no folder logs its sign-ins and
+  // unhandled rejections to the same Output channel, not the console.
+  setLogSink(createVsCodeLogSink());
+  // Deactivation releases the output channels with the sink, so a reload does
+  // not leave a disposed host surface installed.
+  context.subscriptions.push({ dispose: () => setLogSink(null) });
   yield* installUnhandledRejectionSurface(context.extensionPath);
   if (vscode.workspace.workspaceFolders?.length !== 1) {
     // Credential-only platform. Every sign-in path stores into the shared
@@ -387,10 +393,6 @@ const activateExtension = Effect.fn('activateExtension')(function* (
   if (!rawWorkspacePath) return;
   const workspaceRoot = canonicalizeWorkspaceRoot(rawWorkspacePath);
 
-  setLogSink(createVsCodeLogSink());
-  // Deactivation releases the output channels with the sink, so a reload does
-  // not leave a disposed host surface installed.
-  context.subscriptions.push({ dispose: () => setLogSink(null) });
   // A folder's window is a client of the one background service, so its
   // tasks keep running when it closes and other windows and terminals see
   // them. Decided once: a reconnect never re-enters it.

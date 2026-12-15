@@ -5,9 +5,8 @@
 // what the session view cannot: the presentation a host stages beside the fact (a
 // tool edit's before and after text), the "decided here, not yet applied
 // there" gap, and the jump-to-waiting order.
-// A decision leaves as the case `approvalDecisionDelivery` names: the run's
-// `request.decide` (with the bypass a session-wide approval grants), or a
-// host capability (a tool edit's preview verbs).
+// A decision leaves as the `request.decide` `runDecisionRequest` names (with
+// the bypass a session-wide approval grants).
 
 import { computed } from '@lit-labs/signals';
 import { Cause, Effect, absurd } from 'effect';
@@ -21,10 +20,9 @@ import {
   type RunId,
 } from '@texra-ai/worldline/schemas';
 import {
-  approvalDecisionDelivery,
-  type SurfaceDecision,
+  runDecisionRequest,
+  type RunDecision,
 } from '@texra/shared/session/surfaceDecision';
-import type { HostCommand } from '@texra/shared/session/hostRequest';
 import type { ToolEditPreviewRead } from '@texra/controllers/approval/ToolEditApprovalController';
 
 import { chatField, fieldOf, sessionRunIds } from './cliState';
@@ -71,20 +69,15 @@ export interface PendingApproval {
   /** Answer this request on `surface`, which the view that renders the
    *  modal holds: this entry is a level of a module-level computed, so it
    *  has none of its own to close over. */
-  readonly decide: (
-    surface: DecisionSurface,
-    decision: SurfaceDecision,
-  ) => void;
+  readonly decide: (surface: DecisionSurface, decision: RunDecision) => void;
 }
 
-/** Where a decision goes: the session its `request.decide` lands on, the
- *  chat's runner that request runs on (a decision lands even when its
- *  modal has closed), and the chat's attached host, which
- *  performs the host command a decision names instead. */
+/** Where a decision goes: the session its `request.decide` lands on, and
+ *  the chat's runner that request runs on (a decision lands even when its
+ *  modal has closed). */
 interface DecisionSurface {
   readonly requests: SessionRequests;
   readonly chat: ScopeRunner;
-  readonly performHost: (command: HostCommand) => void;
 }
 
 /** Each run's pending request kinds in commit order: the badge the session
@@ -148,9 +141,9 @@ export const attentionRequests = computed((): readonly PendingRequest[] => {
   return [...requests.filter(leads), ...requests.filter((r) => !leads(r))];
 });
 
-/** The payload the modal renders: the fact's, and a tool edit's with the
- *  preview staged for it. */
-function presentedPayload(
+/** The payload a card renders: the fact's, and a tool edit's with the
+ *  preview `staged` for it. */
+export function presentedPayload(
   request: PendingRequest,
   staged: ReadonlyMap<string, ToolEditPreviewRead>,
 ): TuiRequest | undefined {
@@ -306,19 +299,18 @@ function issue(
   );
 }
 
-/**
- * Apply one decision: the case the shared vocabulary names, the
- * `request.decide`, or the host command it names instead.
- */
+/** Apply one decision: the `request.decide` the shared vocabulary names. */
 function decideRequest(
-  { requests, chat, performHost }: DecisionSurface,
+  { requests, chat }: DecisionSurface,
   request: PendingRequest,
-  decision: SurfaceDecision,
+  decision: RunDecision,
 ): void {
   markDecided(request.requestId);
-  const { runId } = request;
-  const delivery = approvalDecisionDelivery(request, decision);
-  if ('runtime' in delivery)
-    issue(requests, chat, runId, request.requestId, delivery.runtime);
-  else performHost(delivery.host);
+  issue(
+    requests,
+    chat,
+    request.runId,
+    request.requestId,
+    runDecisionRequest(request, decision),
+  );
 }

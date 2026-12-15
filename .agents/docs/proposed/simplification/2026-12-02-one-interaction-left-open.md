@@ -26,9 +26,9 @@ and #15344 touch no wording, status or tone in the UI.
    One frame tone for every card (`runStatusLook('waitingOnUser')` through
    `TONE_PAINT`) would delete the per-card choice; the colours are visible,
    so it is the owner's call.
-   Landed 2026-12-15: every card's frame is `REQUEST_CARD_COLOR`
-   (`modals/ConfirmCard.tsx`), the waiting-on-you tone through
-   `TONE_PAINT`; `ConfirmCard` takes no colour and `COLOR_INFO` is gone.
+   Landed 2026-12-15 (#15561): one frame tone, `REQUEST_CARD_COLOR` in
+   `packages/cli/src/chat/tui/modals/ConfirmCard.tsx`; `COLOR_INFO` is
+   gone.
 2. **A turn folds by `position === 'running'`**
    (`packages/texra/src/ui/progress/components/StageList.ts`) beside the
    same file's `isWorking`. They differ for an interrupted run (the open
@@ -39,8 +39,8 @@ and #15344 touch no wording, status or tone in the UI.
    "Script agent request:"** (`packages/cli/src/runtime/approval/approvalSummaries.ts`)
    where the web card and the terminal card show `SCRIPT_REQUEST_COPY.title`
    alone. Dropping it changes `texra run`'s prompt text.
-   Landed 2026-12-15: the headless prompt opens with `proposalAsk`, the
-   cards' ask, for a script's request as for any other proposal.
+   Decided 2026-12-15, not landed: drop it (entry 1 of
+   `2026-12-15-terminal-left-open.md`).
 
 ## Checked and declined
 

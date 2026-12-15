@@ -356,7 +356,7 @@ type ModelVerdict =
       /** Why it cannot run now, worded as a run would fail; absent when it can. */
       readonly unavailableReason?: string;
       /** The plan paying for a runnable model, absent for unavailable models and direct keys. */
-      readonly usageRoute?: DeclinableUsageRoute;
+      readonly usageRoute?: PlanRoute;
       /** The registry config as published: what the model is. */
       readonly published: ModelConfig;
       /** The config it runs with on its route. */
@@ -838,18 +838,6 @@ registers now.
 
 ```ts
 const programLaunch: (name: string, args: Readonly<Record<string, Json>>, roots: Pick<WorkspaceRoots, "storage">) => Effect<{ label: string; script: { args: Readonly<Record<string, Json>>; kind: "program"; name: string; }; }, LaunchRefused, AppState | FileSystem | ToolRegistry>
-```
-
-## programsNow
-
-Every program a run of the project at `roots` can open on now, by name:
-those the plugin list registers and those read from files
-({@link programFiles}); a program read from a file has the description
-and tools its file declares. `withheld` says why an enabled plugin or a
-program file is not loaded.
-
-```ts
-const programsNow: (roots: Pick<WorkspaceRoots, "storage">) => Effect<{ programs: Map<string, Program>; withheld: string[]; }, never, AppState | FileSystem | ToolRegistry>
 ```
 
 ## ProviderError
@@ -1351,26 +1339,7 @@ and list cost, and who it served. What a sender adds to it and ships is
 the sender's own.
 
 ```ts
-const UsageRecordSchema: Struct<{ readonly agentName: optional<NonEmptyString>; readonly cachedInputTokens: optional<Int>; readonly inputTokens: Int; readonly listCost: Finite; readonly model: NonEmptyString; readonly outputTokens: Int; readonly provider: Literals<readonly ["google-interactions", "openai-responses", "anthropic-messages"]>; readonly reasoningTokens: optional<Int>; readonly responseTimeMs: optional<Int>; readonly runId: optional<brand<String, "RunId">>; readonly usageRoute: optional<Literals<readonly [...("chatgpt-subscription" | "glm-coding-plan-subscription" | "kimi-code-subscription" | "xai-subscription")[], "api-key"]>>; }>
-```
-
-## ValidationModel
-
-The canned model a package-validation build provides beneath the process
-layer, and whether a new run takes it. Absent, none does, and a run
-recorded on the validation route fails to bind.
-
-```ts
-class ValidationModel extends Context.Service<
-  ValidationModel,
-  {
-    readonly enabled: Effect.Effect<boolean>;
-    readonly bind: (config: ModelConfig) => {
-      readonly model: Model;
-      readonly origin: ModelOrigin;
-    };
-  }
->()('@texra-ai/worldline/ValidationModel')
+const UsageRecordSchema: Struct<{ readonly agentName: optional<NonEmptyString>; readonly cachedInputTokens: optional<Int>; readonly inputTokens: Int; readonly listCost: Finite; readonly model: NonEmptyString; readonly outputTokens: Int; readonly provider: Literals<readonly ["google-interactions", "openai-responses", "anthropic-messages"]>; readonly reasoningTokens: optional<Int>; readonly responseTimeMs: optional<Int>; readonly runId: optional<brand<String, "RunId">>; readonly usageRoute: optional<Literals<readonly [...(PlanRoute)[], "api-key"]>>; }>
 ```
 
 ## withProcessServices

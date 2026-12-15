@@ -19,6 +19,7 @@ import {
   Duration,
   Effect,
   Layer,
+  Number as Num,
   Option,
   Schema,
   Stream,
@@ -42,6 +43,7 @@ import {
   replyPlanUsage,
   type ReplyPlanRoute,
   SubscriptionAccounts,
+  type ClientIdentity,
 } from '@texra-ai/llm/node';
 
 import { logFailure } from '@logger/effectLog';
@@ -54,6 +56,7 @@ import {
 import type { PlanQuotaFailure } from '@shared/model/planQuota';
 import { providerRegionSetting } from '@shared/state/providerSettings';
 import { toErrorMessage } from '@utils/errors/errorMessage';
+import { CommandDirs, whichOnExtendedPath } from '@utils/system/platformPaths';
 
 const CHANNEL = 'PlanQuotas';
 
@@ -154,10 +157,19 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
       Effect.gen(function* () {
         const clock = yield* Clock.Clock;
         const spawner = yield* ChildProcessSpawner;
-        const codex = yield* Cache.makeWith(() => askCodex(spawner), {
-          capacity: 1,
-          timeToLive: () => CODEX_TTL,
-        });
+        const dirs = yield* CommandDirs;
+        // Codex is told the app the accounts sign in as.
+        const codex = yield* Cache.makeWith(
+          () =>
+            SubscriptionAccounts.use(({ client }) =>
+              askCodex(spawner, dirs(), client),
+            ),
+          {
+            capacity: 1,
+            timeToLive: () => CODEX_TTL,
+            requireServicesAt: 'lookup',
+          },
+        );
         // By plan, then account.
         const observed = new Map<
           string,
@@ -278,38 +290,53 @@ const CodexRateLimits = Schema.fromJsonString(
 
 const decodeCodexRateLimits = Schema.decodeUnknownOption(CodexRateLimits);
 
-/** What the Codex app server is sent: the handshake, then the one read. */
-const CODEX_REQUESTS = [
-  {
-    id: 1,
-    method: 'initialize',
-    params: { clientInfo: { name: 'texra', title: 'TeXRA', version: '1' } },
-  },
-  { method: 'initialized', params: {} },
-  { id: 2, method: 'account/rateLimits/read' },
-]
-  .map((message) => `${JSON.stringify(message)}\n`)
-  .join('');
+/** What the Codex app server is sent: the handshake as `client`, then the
+ *  one read. */
+const codexRequests = (client: ClientIdentity) =>
+  [
+    {
+      id: 1,
+      method: 'initialize',
+      params: {
+        clientInfo: { name: client.id, title: client.name, version: '1' },
+      },
+    },
+    { method: 'initialized', params: {} },
+    { id: 2, method: 'account/rateLimits/read' },
+  ]
+    .map((message) => `${JSON.stringify(message)}\n`)
+    .join('');
 
 /**
  * The ChatGPT plan's windows as the Codex CLI installed on this machine
  * reads them for the account it is signed in to (`codex app-server`,
  * `account/rateLimits/read`), with that account's id. Codex makes the
- * request with its own sign-in; nothing of TeXRA's is sent. Undefined when
+ * request with its own sign-in; nothing of the app's but its name is sent. Undefined when
  * there is no `codex` to run, it is signed out, or it does not answer in
  * time: the plan then stays unobserved until a reply arrives.
+ *
+ * The binary is looked up on the search path with the app's directories
+ * (`appDirs`), where the other commands are: a desktop app started from the
+ * dock has a search path without the folders a CLI is installed to. Only a
+ * real executable can be spawned, so on Windows an npm shim is no find.
  */
-const askCodex = (spawner: ChildProcessSpawner['Service']) =>
+const askCodex = (
+  spawner: ChildProcessSpawner['Service'],
+  appDirs: readonly string[],
+  client: ClientIdentity,
+) =>
   Effect.gen(function* () {
+    const binary = whichOnExtendedPath('codex', appDirs, { pathExt: '.EXE' });
+    if (binary === null) return undefined;
     const handle = yield* spawner.spawn(
-      ChildProcess.make('codex', ['app-server'], {
+      ChildProcess.make(binary, ['app-server'], {
         stdin: 'pipe',
         stdout: 'pipe',
         stderr: 'ignore',
       }),
     );
     // Stdin stays open: the server exits when it closes.
-    yield* Stream.make(CODEX_REQUESTS).pipe(
+    yield* Stream.make(codexRequests(client)).pipe(
       Stream.concat(Stream.never),
       Stream.encodeText,
       Stream.run(handle.stdin),
@@ -334,7 +361,10 @@ const askCodex = (spawner: ChildProcessSpawner['Service']) =>
           : [
               {
                 name,
-                percentUsed: Math.min(100, Math.max(0, window.usedPercent)),
+                percentUsed: Num.clamp(window.usedPercent, {
+                  minimum: 0,
+                  maximum: 100,
+                }),
                 ...(window.resetsAt != null &&
                   window.resetsAt >= 0 && {
                     resetAt: Math.trunc(window.resetsAt * 1000),

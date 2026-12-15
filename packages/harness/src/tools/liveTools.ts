@@ -26,11 +26,12 @@ import {
   Context,
   Effect,
   Exit,
+  Fiber,
   FileSystem,
+  Latch,
   Layer,
   Path,
   RcMap,
-  Result,
   Scope,
   Stream,
   SubscriptionRef,
@@ -38,7 +39,6 @@ import {
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 
-import type { PluginError } from '@common/plugins/pluginManifest';
 import { withLogChannel } from '@logger/effectLog';
 import { AppSignals } from '@platform/appSignals';
 import { AppState } from '@platform/interfaces';
@@ -47,7 +47,7 @@ import { entriesOf } from '@tools/catalogEntries';
 import {
   buildPluginLayer,
   follow,
-  heldKeys,
+  holdNatives,
   LayerKey,
   sessionTools,
   type SessionTools,
@@ -59,7 +59,6 @@ import {
   type ToolCatalogShape,
   ToolRegistry,
   withNatives,
-  type NativePlugin,
   type PluginLayerServices,
   type ToolTable,
 } from '@tools/toolTable';
@@ -69,7 +68,6 @@ import {
   type PluginLoader,
 } from '@tools/mcp/mcpConfig';
 import { readDisabledTools, setToolEnabled } from '@shared/state/disabledTools';
-import { ensureError } from '@utils/errors/errorMessage';
 
 /** The owner's catalog's identifier: what the process's owner requires. */
 export interface ToolCatalogOwner {
@@ -119,14 +117,14 @@ export const toolCatalogLayer = (
   never,
   Exclude<PluginLayerServices, ToolCatalog>
 > => {
-  const plugins = [...table.entries.values()];
-  // Only a plugin with a switch (`toggle`, the one the dashboard and the
-  // CLI show) is switched: a stored id of any other switches nothing.
-  const onOf = (off: ReadonlySet<string>): ReadonlySet<string> =>
-    new Set(
-      plugins
-        .filter(({ id, toggle }) => toggle === undefined || !off.has(id))
-        .map(({ id }) => id),
+  const builtIn = [...table.entries.values()].map((plugin) => ({
+    plugin,
+    entries: entriesOf(plugin.id, plugin.tools ?? []),
+  }));
+  // A stored id only switches a plugin that declares a switch.
+  const enabledBuiltIns = (off: ReadonlySet<string>) =>
+    builtIn.filter(
+      ({ plugin }) => plugin.toggle === undefined || !off.has(plugin.id),
     );
   const catalog = Layer.effectContext(
     Effect.gen(function* () {
@@ -140,13 +138,18 @@ export const toolCatalogLayer = (
         AppSignals,
       )(yield* Effect.context<Exclude<PluginLayerServices, ToolCatalog>>());
       const on = yield* SubscriptionRef.make(
-        onOf(new Set(table.entries.keys())),
+        enabledBuiltIns(new Set(table.entries.keys())),
       );
       yield* Stream.runForEach(switches, (off) =>
-        SubscriptionRef.set(on, onOf(off)),
+        SubscriptionRef.set(on, enabledBuiltIns(off)),
       ).pipe(Effect.forkScoped);
-      const scope = yield* Effect.scope;
+      const enabled = Stream.map(SubscriptionRef.changes(on), (listed) =>
+        listed.map(({ plugin }) => plugin),
+      );
       const live = yield* SubscriptionRef.make(table);
+      // Close the loader, then the map, then the copies. Even a layer
+      // still borrowed at shutdown can read its files in its finalizer.
+      const nativeScope = yield* Scope.fork(yield* Effect.scope);
       // A process layer may read this catalog.
       const processLayers: RcMap.RcMap<LayerKey, PluginContext> =
         yield* RcMap.make({
@@ -156,88 +159,66 @@ export const toolCatalogLayer = (
               Effect.provide(process),
             ),
         });
-      // `native`'s process layer up, held in its own scope of this
-      // catalog's, or why it did not come up.
-      const upFor = (
-        native: NativePlugin,
-      ): Effect.Effect<
-        Result.Result<
-          { readonly native: NativePlugin; readonly hold: Scope.Closeable },
-          PluginError
-        >
-      > =>
+      // Only the process can stop the load. Even if every reader cancels,
+      // later readers join the same fiber and import nothing twice.
+      const firstRead = yield* Latch.make();
+      const loading = yield* Effect.forkScoped(
         Effect.gen(function* () {
-          const hold = yield* Scope.fork(scope);
-          if (native.plugin.processLayer === undefined)
-            return Result.succeed({ native, hold });
-          const up = yield* RcMap.get(
-            processLayers,
-            new LayerKey(native.plugin),
-          ).pipe(
-            Scope.provide(hold),
-            Effect.catchDefect(Effect.fail),
-            Effect.result,
-          );
-          if (Result.isSuccess(up)) return Result.succeed({ native, hold });
-          yield* Scope.close(hold, Exit.void);
-          return Result.fail(
-            notLoaded(
-              native.plugin.id,
-              `its services did not come up: ${ensureError(up.failure).message}`,
-            ),
-          );
-        });
-      // The native plugins, loaded once, at the first read: the installed
-      // plugins as read then, each native entry imported, its process
-      // layer up, and the ones that came up judged against the table once;
-      // a withheld one's layer goes down. Uninterruptible, so a step cut
-      // short mid-load leaves no half-loaded process.
-      const natives = yield* Effect.cached(
-        Effect.gen(function* () {
+          yield* firstRead.await;
           const found = yield* installed;
           const imported = yield* importNatives(
             found.plugins.map(({ source }) => source),
             nativeCopies,
-          ).pipe(Scope.provide(scope));
-          const up = yield* Effect.forEach(imported.loaded, upFor, {
-            concurrency: 'unbounded',
-          });
-          const held = up
-            .filter(Result.isSuccess)
-            .map(({ success }) => success);
-          const composed = withNatives(
+          ).pipe(Scope.provide(nativeScope));
+          const [holds, failed] = yield* holdNatives(
+            imported.loaded,
+            'processLayer',
+            processLayers,
+          ).pipe(Scope.provide(nativeScope));
+          const { table: loaded, withheld } = withNatives(
             table,
-            held.map(({ native }) => native),
+            holds.map(({ native }) => native),
           );
-          const withheld = new Set(
-            composed.withheld.map(({ native }) => native),
-          );
-          yield* Effect.forEach(
-            held.filter(({ native }) => withheld.has(native)),
-            ({ hold }) => Scope.close(hold, Exit.void),
-            { discard: true },
-          );
-          yield* SubscriptionRef.set(live, composed.table);
+          const warnings = [
+            ...imported.failed,
+            ...failed,
+            ...withheld.map(({ native, reason }) =>
+              notLoaded(native.plugin.id, reason),
+            ),
+          ];
+          // Keep the accepted plugins for this process. A rejected plugin's
+          // finalizer must not prevent the others from loading.
+          const accepted = new Set(loaded.natives);
+          for (const { native, hold } of holds) {
+            if (hold === undefined || accepted.has(native)) continue;
+            const closed = yield* Effect.exit(Scope.close(hold, Exit.void));
+            if (Exit.isFailure(closed))
+              warnings.push(
+                notLoaded(
+                  native.plugin.id,
+                  'releasing its services failed',
+                  closed.cause,
+                ),
+              );
+          }
+          yield* SubscriptionRef.set(live, loaded);
           return {
-            table: composed.table,
-            warnings: [
-              ...imported.failed,
-              ...up.filter(Result.isFailure).map(({ failure }) => failure),
-              ...composed.withheld.map(({ native, reason }) =>
-                notLoaded(native.plugin.id, reason),
-              ),
-            ].map(({ message }) => message),
+            table: loaded,
+            warnings: warnings.map(({ message }) => message),
           };
-        }).pipe(Effect.provide(process), Effect.uninterruptible),
+        }),
       );
+      const natives = Effect.andThen(firstRead.open, Fiber.join(loading));
       const shared: ProcessCatalog = {
-        builtIn: plugins.map((plugin) => ({
-          plugin,
-          entries: entriesOf(plugin.id, plugin.tools ?? []),
-        })),
-        onOf,
-        on,
-        live,
+        enabledBuiltIns,
+        sessionPlugins: Stream.zipLatestWith(
+          enabled,
+          SubscriptionRef.changes(live),
+          (listed, { natives }) => [
+            ...listed,
+            ...natives.map(({ plugin }) => plugin),
+          ],
+        ),
         read: Effect.zipWith(
           installed,
           natives,
@@ -255,10 +236,6 @@ export const toolCatalogLayer = (
           servers,
         ),
       };
-      yield* follow(
-        heldKeys(shared, ({ processLayer }) => processLayer),
-        (key) => RcMap.get(processLayers, key),
-      );
       const processServices = (id: string) =>
         Effect.flatMap(SubscriptionRef.get(live), (now) => {
           const plugin = now.entries.get(id);
@@ -281,6 +258,9 @@ export const toolCatalogLayer = (
       const served = Context.make(ToolCatalogOwner, service).pipe(
         Context.add(ToolCatalog, service),
       );
+      // The loader already holds the native process layers. Only the
+      // listed plugins follow the switches here.
+      yield* follow(enabled, 'processLayer', processLayers);
       return served;
     }),
   );

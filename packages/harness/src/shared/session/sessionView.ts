@@ -20,7 +20,6 @@ import {
   RunActionSchema,
   RunEndSchema,
   RunIdentitySchema,
-  RunNoticeSchema,
   RUN_OUTCOME,
   RunOutcomeSchema,
   RunPositionSchema,
@@ -76,6 +75,9 @@ const RunViewSchema = Schema.Struct({
   /** What every surface names the run by: `description`, else `label`. */
   title: Schema.String,
   model: Schema.NullOr(Schema.String),
+  /** `model` as a person reads it (`modelSelectionLabel`): the selection the
+   *  run was given, effort and mode included, not what its route snapped
+   *  the effort to. */
   modelLabel: Schema.NullOr(Schema.String),
   /** Full, untruncated command that spawned a process run. */
   command: Schema.NullOr(Schema.String),
@@ -100,8 +102,10 @@ const RunViewSchema = Schema.Struct({
   holder: Schema.Literals(['here', 'none']),
   /** What `run.end` stored as the run's output; `run.activate` clears it. */
   output: Schema.NullOr(RunEndSchema.fields.output),
-  /** What the run's banner says (`RunNoticeSchema`); null: nothing. */
-  statusNotice: Schema.NullOr(RunNoticeSchema),
+  /** What the run's banner says: its end lost its result, in that
+   *  error's words. Null: nothing. An interrupted run is read from its
+   *  `holder` and `outcome`, not from a notice. */
+  statusNotice: Schema.NullOr(Schema.String),
   /** Immutable: the commit ordinal of this run's `run.start`; the
    *  ordering key. */
   createdAt: CommitOrdinalSchema,
@@ -119,10 +123,8 @@ const RunViewSchema = Schema.Struct({
   turn: Schema.NullOr(NonNegativeIntSchema),
   /** `run.start.takesFollowUps`. */
   takesFollowUps: Schema.Boolean,
-  /** Its untaken messages (not its own requests); empty when none. */
+  /** Its untaken messages; empty when none. */
   queuedFollowUps: QueuedFollowUpsSchema,
-  /** The model requested for the next call until the loop applies or drops the switch. */
-  queuedModel: Schema.optional(Schema.String),
   /** Its own approval grants (`RunRows.grants`): what it decided, never
    *  what it inherits (`resolveBypass` reads the ancestry). */
   grants: ApprovalGrantsSchema,

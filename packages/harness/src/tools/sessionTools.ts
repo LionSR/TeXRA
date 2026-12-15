@@ -22,10 +22,8 @@ import {
   Hash,
   Layer,
   RcMap,
-  Result,
   Scope,
   Stream,
-  SubscriptionRef,
 } from 'effect';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 
@@ -41,9 +39,13 @@ import {
 } from '@tools/catalogEntries';
 import { notLoaded } from '@tools/nativePlugins';
 import type { Plugin } from '@tools/plugins';
-import { PluginHold, ToolRegistry, type ToolTable } from '@tools/toolTable';
+import {
+  PluginHold,
+  ToolRegistry,
+  type NativePlugin,
+  type ToolTable,
+} from '@tools/toolTable';
 import type { InstalledToolReader, ProjectServers } from '@tools/mcp/mcpConfig';
-import { ensureError } from '@utils/errors/errorMessage';
 
 /** What one step pinned: its tools and the plugins they come from. */
 export interface ToolStep {
@@ -103,19 +105,14 @@ export interface CatalogRead {
 
 /** The process side every session's catalog reads. */
 export interface ProcessCatalog {
-  /** Each built-in plugin, in list order, with its entries digested once. */
-  readonly builtIn: readonly {
+  /** The built-ins enabled by the given switches, in list order,
+   *  with their entries digested once. */
+  readonly enabledBuiltIns: (off: ReadonlySet<string>) => readonly {
     readonly plugin: Plugin;
     readonly entries: ReadonlyMap<string, ToolEntry>;
   }[];
-  /** The plugins on when `off` are held off. */
-  readonly onOf: (off: ReadonlySet<string>) => ReadonlySet<string>;
-  /** The plugins on as the switches stand. */
-  readonly on: SubscriptionRef.SubscriptionRef<ReadonlySet<string>>;
-  /** The plugin table: the listed plugins' until the native ones are
-   *  loaded, then theirs with those. What the plugins' layers outside any
-   *  step follow. */
-  readonly live: SubscriptionRef.SubscriptionRef<ToolTable>;
+  /** A session holds the enabled built-ins and, once loaded, the native plugins. */
+  readonly sessionPlugins: Stream.Stream<readonly Plugin[]>;
   /** Read the installed plugins, with the table this process loaded
    *  (loading the native plugins at the first read) and why each native
    *  one it withheld is not loaded. */
@@ -151,32 +148,6 @@ export class LayerKey implements Equal.Equal {
   }
 }
 
-/**
- * The keys of the plugins whose `pick` layer is held outside any step: a
- * listed plugin's while it is switched on, a native one's once the process
- * loaded it.
- */
-export const heldKeys = (
-  shared: Pick<ProcessCatalog, 'on' | 'live'>,
-  pick: (plugin: Plugin) => unknown,
-): Stream.Stream<ReadonlySet<LayerKey>> =>
-  Stream.zipLatest(
-    SubscriptionRef.changes(shared.on),
-    SubscriptionRef.changes(shared.live),
-  ).pipe(
-    Stream.map(
-      ([on, table]) =>
-        new Set(
-          [
-            ...[...table.entries.values()].filter(({ id }) => on.has(id)),
-            ...table.natives.map(({ plugin }) => plugin),
-          ]
-            .filter((plugin) => pick(plugin) !== undefined)
-            .map((plugin) => new LayerKey(plugin)),
-        ),
-    ),
-  );
-
 /** What a step pins of its session. */
 interface SessionResources {
   readonly layers: RcMap.RcMap<LayerKey, PluginContext>;
@@ -203,38 +174,47 @@ export const buildPluginLayer = <R>(
   );
 };
 
+// Successive steps overlap. Keep only successful borrows in the owner's
+// scope, or each new step would take over the previous step's failed entry.
+const holdLayer = Effect.fnUntraced(function* (
+  plugin: Plugin,
+  layer: 'processLayer' | 'sessionLayer',
+  layers: RcMap.RcMap<LayerKey, PluginContext>,
+) {
+  if (plugin[layer] === undefined) return;
+  const hold = yield* Scope.fork(yield* Effect.scope);
+  yield* RcMap.get(layers, new LayerKey(plugin)).pipe(
+    Scope.provide(hold),
+    Effect.onError(() => Scope.close(hold, Exit.void)),
+  );
+  return hold;
+});
+
 /**
- * Keep `hold(key)` up for each key the latest `keys` names, forked in the
- * caller's scope: a change holds the new set before it lets the old go, so
- * a plugin held in both is never rebuilt. Each hold has
- * its own scope, closed at once if it fails (dropping the failed entry). A
- * hold that fails is told once: the next step that uses the plugin builds
- * its layer again (`ToolStep.services`), and fails with it if it still
- * cannot.
+ * Hold each plugin's layer while it is in the stream's latest list.
+ * Take the new holds before releasing the old so a plugin in both lists
+ * stays up. Release a failed hold at once so the next step can retry it.
  */
 export const follow = (
-  keys: Stream.Stream<ReadonlySet<LayerKey>>,
-  hold: (key: LayerKey) => Effect.Effect<unknown, never, Scope.Scope>,
+  plugins: Stream.Stream<readonly Plugin[]>,
+  layer: 'processLayer' | 'sessionLayer',
+  layers: RcMap.RcMap<LayerKey, PluginContext>,
 ): Effect.Effect<void, never, Scope.Scope> =>
   Effect.gen(function* () {
     const scope = yield* Effect.scope;
     let standing: Scope.Closeable | undefined;
-    yield* Stream.runForEach(keys, (held) =>
+    yield* Stream.runForEach(plugins, (held) =>
       Effect.gen(function* () {
         const next = yield* Scope.fork(scope);
         yield* Effect.forEach(
           held,
-          (key) =>
-            Effect.flatMap(Scope.fork(next), (own) =>
-              hold(key).pipe(
-                Scope.provide(own),
-                Effect.onError(() => Scope.close(own, Exit.void)),
-              ),
-            ).pipe(
+          (plugin) =>
+            holdLayer(plugin, layer, layers).pipe(
+              Scope.provide(next),
               Effect.sandbox,
               Effect.ignore({
                 log: 'Error',
-                message: `Plugin ${key.name}'s services did not come up; the next step that uses them builds them again.`,
+                message: `Plugin ${plugin.id}'s services did not come up; the next step that uses them builds them again.`,
               }),
             ),
           { concurrency: 'unbounded', discard: true },
@@ -244,6 +224,29 @@ export const follow = (
       }),
     );
   }).pipe(Effect.forkScoped, Effect.asVoid);
+
+/** Keep the native layers that came up and report the others. A plugin
+ *  interrupting its own startup fails just that plugin. Interrupting the
+ *  caller itself still stops the wait. */
+export const holdNatives = (
+  natives: readonly NativePlugin[],
+  layer: 'processLayer' | 'sessionLayer',
+  layers: RcMap.RcMap<LayerKey, PluginContext>,
+) =>
+  Effect.partition(
+    natives,
+    Effect.fnUntraced(function* (native) {
+      const up = yield* Effect.exit(holdLayer(native.plugin, layer, layers));
+      if (Exit.isSuccess(up)) return { native, hold: up.value };
+      const services = layer === 'processLayer' ? 'process' : 'session';
+      return yield* notLoaded(
+        native.plugin.id,
+        `its ${services} services did not come up`,
+        up.cause,
+      );
+    }),
+    { concurrency: 'unbounded' },
+  );
 
 /** One step's pin over its session's resources. */
 const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
@@ -256,34 +259,16 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
     concurrency: 'unbounded',
   });
   const { table } = read;
-  const switchedOn = shared.onOf(offSet);
-  const builtIn = shared.builtIn.filter(({ plugin }) =>
-    switchedOn.has(plugin.id),
-  );
+  const builtIn = shared.enabledBuiltIns(offSet);
   // Each native plugin's session layer up for the step before the step
   // offers anything of it; one whose layer does not come up is left out of
   // the step, which says why.
-  const sessionUp = yield* Effect.forEach(
+  const [up, failed] = yield* holdNatives(
     table.natives,
-    (native) =>
-      native.plugin.sessionLayer === undefined
-        ? Effect.succeed(Result.succeed(native))
-        : RcMap.get(session.layers, new LayerKey(native.plugin)).pipe(
-            Effect.catchDefect(Effect.fail),
-            Effect.as(native),
-            Effect.mapError((cause) =>
-              notLoaded(
-                native.plugin.id,
-                `its session services did not come up: ${ensureError(cause).message}`,
-              ),
-            ),
-            Effect.result,
-          ),
-    { concurrency: 'unbounded' },
+    'sessionLayer',
+    session.layers,
   );
-  const natives = sessionUp
-    .filter(Result.isSuccess)
-    .map(({ success }) => success);
+  const natives = up.map(({ native }) => native);
   const plugins = [
     ...builtIn.map(({ plugin }) => plugin),
     ...natives.map(({ plugin }) => plugin),
@@ -350,9 +335,7 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
     ),
     warnings: [
       ...read.warnings,
-      ...sessionUp
-        .filter(Result.isFailure)
-        .map(({ failure }) => failure.message),
+      ...failed.map(({ message }) => message),
       ...failures,
       ...merged.warnings,
     ],
@@ -401,10 +384,7 @@ export const sessionTools = Effect.fnUntraced(function* (
         Effect.provideService(PluginHold, holdFor(key)),
       ),
   });
-  yield* follow(
-    heldKeys(shared, ({ sessionLayer }) => sessionLayer),
-    (key) => RcMap.get(layers, key),
-  );
+  yield* follow(shared.sessionPlugins, 'sessionLayer', layers);
   const servers = yield* shared.servers;
   const resources = { layers, holdServer: servers.holdServer };
   return {

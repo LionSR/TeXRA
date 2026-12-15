@@ -124,7 +124,7 @@ export interface AgentRunShape extends RunLaunch {
   /** What each step resolves its tools from (`loop/step.ts`). */
   readonly toolInputs: Omit<
     StepToolInputs,
-    'approvalPromptsUnavailable' | 'hostCapabilities' | 'directToolCalls'
+    'approvalPromptsUnavailable' | 'hostCapabilities'
   >;
   /**
    * The run's current step: the tools it offers, held with the pin on its

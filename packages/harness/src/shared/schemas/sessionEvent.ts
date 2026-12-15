@@ -285,31 +285,31 @@ const DisplaySessionEventDraftSchema = Schema.Union([
   ...DisplayRowDraftSchema.members,
 ]);
 /** The run's private records, read by the runtime and never by a renderer
- *  (`isDisplayRow`). `followup.closed`: its input is closed until it
- *  activates again. */
+ *  (`isDisplayRow`). */
 const RunRecordEventDraftSchema = Schema.Union([
   /** The envelope a child's end reports to the runs it worked for,
    *  written only when it has one. */
   durable('run.report', { report: Schema.String }),
-  durable('followup.closed', {}),
 ]);
 /**
  * The run history's private rows: the byte-exact conversation and the loop's
- * durable state (its hooks' outcomes included), read by `applyRunRows`
- * through `RunHistory`. None reaches a renderer: a display read shows a
- * call's `tool.intent` and `tool.result` as its tool card and a priced row
- * as a `usage` row, never the row itself.
+ * durable state, read by `applyRunRows` through `RunHistory`. None reaches a
+ * renderer: a display read shows the row that issues a call (a `response`,
+ * a `handed-down` call, a `script.call`) as its card's opening, its
+ * `tool.result` as the card's close, and a priced row as a `usage` row,
+ * never the row itself.
  */
 const RunHistoryEventDraftSchema = Schema.Union([
   durable('model.message', { payload: ModelMessagePayloadSchema }),
   durable('context.edit', { payload: ContextEditPayloadSchema }),
-  /** A call's body starts; under a script's stage, its card's (`stageId`). */
-  durable('tool.intent', {
+  /** A call's body starts. */
+  durable('tool.intent', { payload: ToolIntentPayloadSchema }),
+  /** A call a script issued, with its arguments, under the script's stage
+   *  (`stageId`): committed with the call's first row. */
+  durable('script.call', {
     stageId: CardStageIdSchema,
-    payload: ToolIntentPayloadSchema,
+    payload: ScriptCallPayloadSchema,
   }),
-  /** A call a script issued, with its arguments: committed with its intent. */
-  durable('script.call', { payload: ScriptCallPayloadSchema }),
   durable('tool.result', {
     stageId: CardStageIdSchema,
     payload: ToolResultPayloadSchema,
@@ -403,7 +403,6 @@ export function edgesOf(draft: SessionRowDraft | SessionRow): AggregateEdges {
     case 'context.state':
     case 'process.output':
     case 'run.report':
-    case 'followup.closed':
     case 'model.message':
     case 'context.edit':
     case 'tool.intent':

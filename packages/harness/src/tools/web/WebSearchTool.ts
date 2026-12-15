@@ -12,7 +12,7 @@ import { nullishWithDefault } from '@tools/core/inputSchema';
 import { executed } from '@tools/core/result';
 import { ToolError } from '@shared/schemas';
 
-const DDG_TIMEOUT_MS = 15_000; // 15 s
+const DDG_TIMEOUT = Duration.seconds(15);
 const DDG_RETRIES = 2;
 
 const WebSearchInputSchema = Schema.Struct({
@@ -112,12 +112,12 @@ const searchDuckDuckGo = Effect.fn('WebSearchTool.searchDuckDuckGo')(
       {
         retries: DDG_RETRIES,
         minTimeout: 500,
-        timeoutMs: DDG_TIMEOUT_MS,
+        timeout: DDG_TIMEOUT,
       },
     ).pipe(
       Effect.mapError((error) =>
         toFetchToolError(error, {
-          timeout: `Web search timed out after ${Duration.format(Duration.millis(DDG_TIMEOUT_MS))}. Retry the request.`,
+          timeout: `Web search timed out after ${Duration.format(DDG_TIMEOUT)}. Retry the request.`,
           http: (status) =>
             `Web search failed: HTTP ${status} from DuckDuckGo.`,
           network: (message) => `Web search failed: network error: ${message}`,

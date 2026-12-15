@@ -42,7 +42,7 @@ import {
   type StoredInputPart,
 } from '@shared/schemas';
 import { consumedRow, isInstruction } from '@shared/session/runFacts';
-import type { QueuedMessage } from '@shared/session/runRows';
+import type { QueuedFollowUp } from '@shared/session/runRows';
 import type { RunHistoryDraft, RunState } from '@shared/session/runState';
 import type { StateReadFailed } from '@shared/config/settings';
 import type { DatabaseReadFailed } from '@shared/session/database';
@@ -83,8 +83,12 @@ interface ConsumeOptions {
 }
 
 export interface FollowUps {
-  /** The run's reader: what is pending, read from its rows. */
-  readonly reader: Pick<FollowUpReader, 'read' | 'next'>;
+  /** The run's reader: what is pending, read from its rows, and the
+   *  requests a person asks of its loop, held in memory. */
+  readonly reader: Pick<
+    FollowUpReader,
+    'read' | 'next' | 'switchModel' | 'compact' | 'takeModel' | 'takeCompact'
+  >;
   /** The run's loop ended. A `terminal` run takes no more input (which the
    *  inbox's observers hear); otherwise it stays recoverable. */
   readonly release: (terminal: boolean) => void;
@@ -126,7 +130,7 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
    *  (`skippedMediaPart`): the model is told, in the row that carries the
    *  message. */
   const batchMessage = Effect.fn('FollowUps.batchMessage')(function* (
-    followUps: readonly QueuedMessage[],
+    followUps: readonly QueuedFollowUp[],
   ) {
     const bound = yield* ScopedRef.get(run.model);
     const parts: (InputPart | StoredInputPart)[] = [];
@@ -173,7 +177,7 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
   });
 
   const logFollowUps = (
-    followUps: readonly QueuedMessage[],
+    followUps: readonly QueuedFollowUp[],
     kinds: readonly (readonly MediaAttachmentKind[])[],
   ): void => {
     for (const [i, { content }] of followUps.entries()) {

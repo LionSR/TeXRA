@@ -47,14 +47,14 @@
     },
     {
       "id": "EFF-ADOPT-jitter-helper-stays",
-      "candidate": "Folding jitteredExponentialBackoffMs into the shared [1, 2) backoff Schedule",
-      "why": "A different contract: symmetric ±20 % jitter with a cap, used by ModelRetryGate and GitHub polling. Schedule.jittered over the [1, 2) contract would cut the mean wait by a third.",
+      "candidate": "Replacing the resend's symmetric ±20 % jitter formula with Schedule.jittered",
+      "why": "A different shape, not a different range: resendDelayMs returns a scalar Effect<number> the resend loop sleeps on, and it re-caps the jittered value with Math.min(RESEND_MAX_MS, …) so a large delay times the jitter can never exceed the cap. Schedule.jittered is a Schedule transform whose default factor is the same [0.8, 1.2) the inline math uses, but it jitters the schedule's own delay with no second cap, so swapping it in would change the return shape and let the pause exceed RESEND_MAX_MS. 2026-12-15: ModelRetryGate was deleted, leaving the former jitteredExponentialBackoffMs helper with one caller, so it was inlined into resendDelayMs (agent/runtime/resend.ts); the refusal is unchanged — do not replace the inline math with Schedule.jittered.",
       "ruling": ".agents/docs/implemented/simplification/2026-09-20-effect-facility-adoption.md#2-changes",
       "symbols": [
         {
-          "file": "packages/harness/src/utils/core/backoffSchedule.ts",
-          "symbol": "jitteredExponentialBackoffMs",
-          "signature": "export function jitteredExponentialBackoffMs( baseMs: number, failures: number, maxMs: number, unitRandom: number, ): number {…}"
+          "file": "packages/harness/src/agent/runtime/resend.ts",
+          "symbol": "resendDelayMs",
+          "signature": "export const resendDelayMs: (error: unknown, failures: number) => Effect.Effect<number>"
         }
       ]
     },
@@ -417,7 +417,7 @@
     {
       "id": "RT-tui-approve-handler",
       "candidate": "the terminal chat answers its prompts through an approve handler attached to its session (SessionHost.approve), so the modal is on screen exactly while its fiber runs and decided, reopenRequest and the useOwnApiKey host command go",
-      "why": "Every chat is a client of the background service by default, and a service-backed session refuses an approve handler: serviceSession.ts line 636, attach dies with \"approve handlers are not supported on a service-backed session; the service's windows answer prompts\". Every window, the terminal chat included, answers a prompt with request.decide from its view; that one path is the design. A second path, an approval capability in the host-call protocol plus a rule for which attached window answers, is refused, and so is an approve handler on the chat's own-session fallback alone, which would be a second implementation beside request.decide. The ten-minute APPROVAL_HANDLER_TIMEOUT that would have denied a waiting person was deleted in #14772, so no clock argues for the move either. decided, reopenRequest and the useOwnApiKey host command stay because the terminal chat answers with request.decide: decided hides a request between the key press and its request.decided row, reopenRequest shows it again when the decide is refused, and the host command runs the own-key retry (performHost, which the chat's attached host serves and the modal's DecisionSurface carries; the module slot that held it went with S18), whose controller lands the decision itself once the key is in place. Found as F2 (2026-11-05 design red flags, F-hosts.md) and section 1.1 of the PR 1 compromises; refused by the coordinator of the hosts round.",
+      "why": "Every chat is a client of the background service by default, and a service-backed session refuses an approve handler: serviceSession.ts line 636, attach dies with \"approve handlers are not supported on a service-backed session; the service's windows answer prompts\". Every window, the terminal chat included, answers a prompt with request.decide from its view; that one path is the design. A second path, an approval capability in the host-call protocol plus a rule for which attached window answers, is refused, and so is an approve handler on the chat's own-session fallback alone, which would be a second implementation beside request.decide. The ten-minute APPROVAL_HANDLER_TIMEOUT that would have denied a waiting person was deleted in #14772, so no clock argues for the move either. decided and reopenRequest stay because the terminal chat answers with request.decide: decided hides a request between the key press and the view dropping it, and reopenRequest shows it again when the decide is refused. The useOwnApiKey host command went with the own-key retry (#15534), and performHost, which only it used, with the 2026-12-15 data-structure audit. Found as F2 (2026-11-05 design red flags, F-hosts.md) and section 1.1 of the PR 1 compromises; refused by the coordinator of the hosts round.",
       "ruling": ".agents/docs/evidence/2026-11-05-design-red-flags/F-hosts.md#f2-approvals-the-harnesss-answer-loop-is-reimplemented-twice-in-the-cli-with-a-client-side-decided-flag",
       "symbols": [
         {
@@ -438,7 +438,7 @@
         {
           "file": "packages/cli/src/chat/tui/state/approvalQueue.ts",
           "symbol": "DecisionSurface",
-          "signature": "export interface DecisionSurface { readonly requests: SessionRequests; readonly runtime: ProcessRuntime; readonly performHost: (command: HostCommand) => void; }"
+          "signature": "interface DecisionSurface { readonly requests: SessionRequests; readonly chat: ScopeRunner; }"
         }
       ]
     },
@@ -562,20 +562,6 @@
       ]
     },
     {
-      "id": "ROW-followup-closed-as-run-removed",
-      "candidate": "the followup.closed row deleted, a run's closed input read from run.removed alone (C11 d)",
-      "why": "Its one writer on main is openResume's records-gone branch (Inbox.closeInput from resumeRun.ts): a run whose rows hold no run.config, so no run.removed was ever written and none should be (nothing was deleted, and run.removed starts a collection). closeInput now writes it only when no message is queued (a queued control request is dropped with reason 'closed'), so the reason that queued messages would otherwise never be dropped no longer holds. The row still closes the run's input: without it a later send to that run is accepted, owesResume reads the queued message as owed a wake at every inbox notice, and each wake is refused again. Deleting it needs the send path to refuse a run that has no records first, which is a send-path change, not a storage-format one. Re-verified on main at f7469ff.",
-      "ruling": ".agents/docs/evidence/2026-11-05-design-red-flags/C-row-model.md",
-      "reopenWhen": "When the send path refuses a send to a run that has no records.",
-      "symbols": [
-        {
-          "file": "packages/harness/src/agent/followUp/Inbox.ts",
-          "symbol": "closeInput",
-          "signature": "closeInput(runId: RunId): Effect.Effect<void> {…}"
-        }
-      ]
-    },
-    {
       "id": "LLM-xai-token-expiry-one-reading",
       "candidate": "the xAI token response's expires_in decoded plainly, with the one fallback (access JWT exp, else expires_in, else the default) read in buildSession (O9 9e)",
       "why": "The shared SubscriptionOAuthCoordinator types every provider's token response as SubscriptionTokenResponse, whose expires_in is a number (ChatGPT's response always carries it), and buildSession takes that type, so xAI's default cannot move into buildSession without widening the shared type for ChatGPT too. Within the schema the two combinators are not a repetition: Schema.catchDecoding does not see a missing key (a struct reports 'Missing key' before the field's codec runs; re-verified on effect 4.1.4), so withDecodingDefault covers an absent expires_in and catchDecoding a malformed one, over one named constant (XAI_DEFAULT_EXPIRES_IN_SEC). buildSession already prefers the access JWT's exp. Refused by package E's harness-leftovers PR after re-verification on main at 157f775.",
@@ -679,24 +665,6 @@
           "file": "packages/llm/src/api/verdict.ts",
           "symbol": "notRetryable",
           "signature": "function notRetryable(reply: Reply, overflow: boolean): false | undefined {…}"
-        }
-      ]
-    },
-    {
-      "id": "TEST-kernel-default-process-without-validation-model",
-      "candidate": "The test kernel's default process provides no ValidationModel, so harness suites stop loading the CLI's validation bundle layer and each suite that plays a scenario names its model (RT-6, model half, of the 2026-11-15 design red-flag audit)",
-      "why": "The default model is not always off in a kernel worker. validationHost (src/test-kernel/support/storeFaults.ts) stubs VALIDATION_SWITCH and the flag file per test and runs over the block's default process (SessionGraph.hosted or texraHosted), whose validationModelLayer then answers. Those blocks build one process per block and a host per test, so the model cannot move into the host; dropping the default would make every validationHost suite (the seven crash conformance shards, resumeRun, sessionStore, AgentLaunchActivation, RunAgentOwnership, ExecuteCli, ResumeCommand, HeadlessRunCommand, chatSessionController, the run-loop hooks and session programs suites, eighteen files, nine of them harness suites) name the CLI's layer itself, which spreads the @cli import the change meant to remove. What did hold landed instead: SessionGraph.with takes named options with the validation model as its default, so the two harness suites that imported the CLI module only to fill its positional model slot (BashTool, ExecutionsToolOutput) no longer do.",
-      "ruling": ".agents/docs/evidence/2026-11-15-design-red-flags/RT-root-tooling.md#rt-6-the-harnesss-test-kernel-is-built-on-the-clis-validation-bundle-layer-and-texras-setup-tool-port-so-harness-suites-depend-on-two-packages-above-the-harness",
-      "symbols": [
-        {
-          "file": "src/test-kernel/support/testKernel.ts",
-          "symbol": "composedProcess",
-          "signature": "const composedProcess = ({ plugins: extra = [], model = validationModelLayer, platform = nodePlatformServices, }: { readonly plugins?: readonly Plugin[]; readonly model?: Layer.Layer<ValidationModel>; readonly platform?: Layer.Layer< FileSystem.FileSystem | Path.Path | ChildProcessSpawner >; } = {}) => Layer.unwrap(…) as Layer.Layer<KernelProcess, never, FakeHost | CurrentHost>;"
-        },
-        {
-          "file": "src/test-kernel/support/storeFaults.ts",
-          "symbol": "validationHost",
-          "signature": "export const validationHost = ( prefix: string, app?: TestApp, ): Layer.Layer<FakeHost, never, AgentCatalog> => Layer.effect(…);"
         }
       ]
     },
@@ -961,6 +929,20 @@
           "file": "packages/texra/src/latex/braceBalancedMacro.ts",
           "symbol": "findBraceBalancedMacroCalls",
           "signature": "export function findBraceBalancedMacroCalls(source: string, macroName: string, argCount: number): BraceMacroCall[]"
+        }
+      ]
+    },
+    {
+      "id": "DISPATCH-output-policy-resolver",
+      "candidate": "Hang a per-row output-policy resolver on each SECTION_BUILDERS row and delete the isMcpToolName / toolDisplayKind==='script' / DELEGATION_TOOLS.has re-derivation in dispatchSections (holdsOutput), folding fileLinkKind into it",
+      "why": "The holdsOutput re-check is not a redundant second run of the match loop; it is a cross-cutting precedence the match does not capture, so the fold is not behavior-preserving. isEditLikeToolName and isMcpToolName overlap: a delegated agent's MCP editor tool reaches the transcript as `mcp:<server>/<tool>` (buildMcpToolName, produced by the Codex agent CLI, packages/texra/src/tools/agentCli/codex.ts), and an MCP editor tool whose name both isMcpToolName and isEditLikeToolName accept -- e.g. `mcp:server/edit`, whose tool segment normalizes to `edit` -- matches the edit builder first and, given old_str/new_str input, builds a diff. (This is an existence case, not the full overlap set: which names satisfy both follows from the two predicates -- isMcpToolName on the name shape, isEditLikeToolName on the normalized name. isEditLikeToolName's match alone, e.g. `foo_str_replace`, is edit-like but not an MCP call.) Today holdsOutput tags that call `rendered-by-sections` (rowOutput -> repeated); a per-row edit resolver returning diffStandsIn?'replaced-by-diff':undefined tags it `replaced-by-diff` (rowOutput -> withheld), an observable change to the output row. The fold is also net-element-neutral by the audit mappers' own accounting (-1 fileLinkKind field, +1 resolver field), below the audit PR bar. The load-bearing reason is now stated in a comment at the holdsOutput site so it is not re-proposed.",
+      "ruling": ".agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#candidate-b--dispatchsections-output-policy--refused-on-new-evidence",
+      "reopenWhen": "no MCP tool name can match any earlier SECTION_BUILDERS matcher (edit, read, write or script) -- not only the edit matcher, since toolDisplayKind normalizes the last name segment and an MCP name can land on any of them -- so the matched builder alone fixes the output policy and the MCP output-suppression check is no longer load-bearing",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/transcript/toolRowSections.ts",
+          "symbol": "dispatchSections",
+          "signature": "export function dispatchSections(ctx: SectionContext): { sections: ToolSection[]; output?: SectionsOutput; }"
         }
       ]
     }

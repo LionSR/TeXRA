@@ -40,8 +40,8 @@ import type { TranscriptView } from './sessionView';
 
 /** The current state of one row id (a text stream, a tool card or a log
  *  row): what a later event for the same id updates, and what `paint` turns
- *  into the row. A stream is open while `running`, a card while its `log`
- *  status is in progress. */
+ *  into the row. A stream is open until its row is final (`finalSeqNo`), a
+ *  card while its `log` status is in progress. */
 export type RowState =
   | {
       readonly kind: 'text';
@@ -49,7 +49,6 @@ export type RowState =
       readonly rowKind: StreamingTextRow['kind'];
       /** The durable text; live text is held apart (`live`). */
       text: string;
-      running: boolean;
       /** The limit that ended an answer early, from its response. */
       cut?: StreamingTextRow['cut'];
     }
@@ -266,13 +265,13 @@ export function markFinal(ix: TranscriptIndexes, base: TranscriptRowBase) {
     : base;
 }
 
-/** Whether `slot` still takes live text: a running stream, or a card whose
- *  call is in progress. */
+/** Whether `slot` still takes live text: a stream not yet final, or a card
+ *  whose call is in progress. */
 export function takesLiveText(
   slot: RowState | undefined,
 ): slot is Exclude<RowState, { kind: 'log' }> {
   return (
-    (slot?.kind === 'text' && slot.running) ||
+    (slot?.kind === 'text' && slot.base.finalSeqNo === undefined) ||
     (slot?.kind === 'tool' && slot.log.status === TOOL_CALL_STATUS.IN_PROGRESS)
   );
 }
@@ -297,7 +296,7 @@ export function slotRow(
         slot.base,
         slot.rowKind,
         live ?? slot.text,
-        slot.running,
+        slot.base.finalSeqNo === undefined,
         slot.cut,
       );
     }

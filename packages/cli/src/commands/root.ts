@@ -23,6 +23,7 @@ import { fishCompletion } from './completion/completionFish';
 import { zshCompletion } from './completion/completionZsh';
 
 import {
+  APPROVAL_POLICY_CONFIG,
   CLI_GLOBAL_FLAG_DESCRIPTORS,
   CLI_GLOBAL_FLAGS,
   readCliGlobalArgs,
@@ -44,6 +45,7 @@ import { pluginCommand } from './plugin';
 import { resumeCommand } from './resume';
 import { serveCommand, serviceCommand } from './service';
 import { setupCommand } from './setup';
+import { SUBSCRIPTION_LOGIN_COMMANDS } from '../runtime/models/subscriptionLogin';
 import { skillsCommand } from './skills';
 import { tasksCommand } from './tasks';
 import { versionCommand } from './version';
@@ -52,8 +54,9 @@ import { headlessRunCommand } from './run';
 const EXAMPLES = [
   ['texra', 'start an interactive chat session'],
   ['texra setup', 'choose ChatGPT or add a key (guided)'],
-  ['texra auth chatgpt login', 'sign in with a ChatGPT subscription'],
-  ['texra auth grok login', 'sign in with a Grok (xAI) subscription'],
+  ...SUBSCRIPTION_LOGIN_COMMANDS.map(
+    ({ command, description }) => [command, description] as const,
+  ),
   [
     'texra clone <project> ./project',
     'clone an Overleaf or ShareLaTeX project',
@@ -97,14 +100,17 @@ const completionCommand = Command.make(
     ),
 ).pipe(Command.withDescription('Print shell completion script'));
 
+/** The root's own flags: what bare `texra` passes to the chat it starts. */
+const ROOT_CONFIG = { ...SKILL_SOURCES_CONFIG, ...APPROVAL_POLICY_CONFIG };
+
 /**
  * Bare `texra`: an interactive chat where `texra chat` would run, the root
  * help otherwise.
  */
-const startChatOrHelp = Effect.fn('startChatOrHelp')(function* (input: {
-  readonly skillSources: readonly string[];
-}) {
-  const globalArgs = yield* readCliGlobalArgs(input.skillSources);
+const startChatOrHelp = Effect.fn('startChatOrHelp')(function* (
+  input: Command.Command.Config.Infer<typeof ROOT_CONFIG>,
+) {
+  const globalArgs = yield* readCliGlobalArgs(input);
   if (!isInteractiveCli(globalArgs, readCliAmbientState())) {
     return yield* new CliError.ShowHelp({ commandPath: ['texra'], errors: [] });
   }
@@ -114,11 +120,7 @@ const startChatOrHelp = Effect.fn('startChatOrHelp')(function* (input: {
   )({ ...input, model: Option.none() });
 });
 
-const rootCommand = Command.make(
-  'texra',
-  SKILL_SOURCES_CONFIG,
-  startChatOrHelp,
-).pipe(
+const rootCommand = Command.make('texra', ROOT_CONFIG, startChatOrHelp).pipe(
   Command.withDescription(
     `TeXRA CLI — your AI theorist in the terminal. Learn more: ${TEXRA_SITE_URL}`,
   ),
@@ -150,7 +152,7 @@ const rootCommand = Command.make(
 );
 
 /** Every flag that takes a value ahead of a command name: the global ones
- *  and the root's own (`--source`). */
+ *  and the root's own (`--source`, `--approval-policy`). */
 const ROOT_VALUE_FLAGS: ReadonlySet<string> = new Set(
   [
     ...CLI_GLOBAL_FLAG_DESCRIPTORS,

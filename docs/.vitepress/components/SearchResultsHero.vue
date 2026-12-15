@@ -60,7 +60,7 @@ const results = [
 
     <div class="sr-foot">
       <wa-icon library="texra" name="shield"></wa-icon>
-      All results are retrieved directly from the arXiv API.
+      Results come from web search and your Zotero library.
     </div>
   </MockCard>
 </template>

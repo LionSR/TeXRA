@@ -112,6 +112,14 @@ headlessly, pass the instruction to `texra run chat`:
 texra run chat --instruction "Polish paper.tex for clarity; keep the math. Compile it with latexmk." --print
 ```
 
+`texra run` asks nobody: every shell command, file edit, tool call, plan and
+helper agent it needs is approved, as under **Auto-approve**, even when your
+approval policy is **Ask**. It takes no `--approval-policy`, and
+`TEXRA_APPROVAL_POLICY` does not apply to it. A question the assistant asks
+you is declined, and it carries on without an answer; trusting a plugin's
+native code is refused. To review each command and edit, use `texra chat`
+under **Ask**.
+
 Final run result objects report the terminal state in `outcome` and identify
 the run with `runId`. A `texra run` result also records the plugins it ran
 with: `plugins` lists the installed plugins that loaded when it started or
@@ -263,6 +271,7 @@ Slash commands inside the session:
 
 - **`chat`** gives the assistant one instruction (`--instruction`, `--instruction-file`, or both; required) with optional `--input` and `--context` files, and prints its answer.
 - A **program** runs over `--input` files (required), edits them in place, and prints its reply. Passing a name other than `chat` or a valid program prints the available program names.
+- Either way, nothing waits for an answer: `texra run` approves every command and edit, whatever your approval policy ([Running programs](#running-programs)).
 
 ## Helper agents
 
@@ -306,8 +315,8 @@ and adjacent directories: skills from `skills/`, commands from `commands/`,
 agents from `agents/`, MCP servers from `.mcp.json`, plus any paths declared in
 the manifest. A plugin can also include [programs](#programs-in-a-plugin) for
 TeXRA in `programs/` and a native `harness.mjs` entry that adds in-process
-tools, layers, or prompt sections once explicitly trusted at its file digest
-(loaded from a snapshot of the trusted files, once, when TeXRA starts). In chat, `/plugins add` installs
+tools, layers, or prompt sections once explicitly trusted at its file digest.
+In chat, `/plugins add` installs
 a plugin interactively, and the assistant can also list, install, or toggle
 plugins (always prompting you before trusting, disabling, or removing one)
 through the `plugin_manager` tool.
@@ -335,11 +344,14 @@ Once enabled and trusted, a plugin's components load under its namespace:
 
 - **Names**: Skills, commands, agents and programs become `<plugin>:<name>`, and MCP tools are offered to top-level chat runs as `mcp__plugin_<plugin>_<server>__<tool>`.
 - **Tool inheritance**: The assistant starts a plugin agent by name with the `agent` tool. One that lists `tools` receives exactly those. One that omits `tools` receives the file, shell and web tools and, as a top-level run does, the tools the enabled plugins add, including installed plugins' MCP tools.
-- **Runtime changes**: Each MCP server runs as its own process in the plugin folder, with tool calls approved like shell commands. Enabling, disabling, or modifying a plugin takes effect at the next model request in a running conversation; calls to removed tools are rejected, while earlier history is preserved. A native `harness.mjs` entry is the exception: it is loaded once, when TeXRA starts, so a change to it takes effect the next time TeXRA starts, and one that fails to load is left out with its reason.
+- **Runtime changes** take effect for skills, programs, and MCP tools at the next model request. TeXRA rejects calls to removed tools and keeps earlier history. Each MCP server runs in its own process in the plugin folder, with tool calls approved like shell commands.
+- **Native modules** load once, when a launch or step first reads the plugin table. TeXRA runs a copy of each enabled, trusted `harness.mjs` and reports any that fail to load. Stopping the run leaves the load in progress. Restart the host process to pick up later changes, including disabling or removing a plugin.
 
-Fetched plugins are stored in `~/.texra/v1/global-storage/plugins/<name>/`, pinned to the resolved commit. `texra plugin update` re-fetches the branch or tag and pins the new commit. Local folders are used in place without copying, so edits take effect immediately and `texra plugin remove` only unregisters them (if removing a fetched plugin fails to delete its folder, run `texra plugin remove` again).
+Fetched plugins are stored in `~/.texra/v1/global-storage/plugins/<name>/`, pinned to the resolved commit. `texra plugin update` re-fetches the branch or tag and pins the new commit. If removal fails to delete a fetched plugin's folder, run `texra plugin remove` again.
 
-A repository with a marketplace file (`.claude-plugin/marketplace.json` or `.agents/plugins/marketplace.json`) and no plugin manifest installs the plugin it lists; if it lists several, pass `--plugin <name>` (repeatable). <!-- guidance-refs-ignore -->
+Local folders stay in place. Edits require renewed trust. For a local plugin, `texra plugin remove` only unregisters it.
+
+A repository with a marketplace file (`.claude-plugin/marketplace.json` or `.agents/plugins/marketplace.json`) and no plugin manifest installs the plugin it lists; if it lists several, pass `--plugin <name>` (repeatable), also after the source in `/plugins add` and in **Settings → Plugins → Add plugin**. <!-- guidance-refs-ignore -->
 
 The CLI, VS Code extension, and desktop app share installed plugins and trust decisions. In the extension and desktop app, manage them under **Settings → Plugins**.
 
@@ -455,7 +467,7 @@ How `texra resume` handles each kind of run:
 - **Interactive chats:** Reopens in the interactive chat UI ready for your next message. Without a TTY, it exits with a usage error directing non-interactive callers to `texra run`.
 - **One-shot `texra run chat` tasks:** If stopped mid-turn, resumes in chat to finish that turn. Once ended, `texra resume` exits with code 2 and suggests `texra history show <id>` or `texra resume <id> --fork`.
 - **Program runs:** Resumes headlessly under the original execution ID and applies `--print`, `--output-format`, and `--no-input`.
-- **Approval policy:** A resumed run keeps its original approval policy (passing `--approval-policy` prints a notice that it does not apply to the resumed turn, though new messages in chat use it).
+- **Approval policy:** A resumed run keeps its original approval policy (passing `--approval-policy` prints a notice that it does not apply to the resumed turn, though new messages in chat use it). A program started by `texra run` resumes under the Auto-approve it was started with.
 - **In-chat commands:** Inside `texra chat`, `/resume` lists recent tasks by title, `/resume <id>` continues one, `/resume all` continues every interrupted task, and `/rename <title>` renames the focused task. A missing or malformed ID exits with code 2.
 
 Fork a conversation as you continue it:
@@ -568,6 +580,8 @@ The corresponding environment variables are `TEXRA_MODEL`,
 `TEXRA_OUTPUT_FORMAT`, and `TEXRA_APPROVAL_POLICY`. An approval policy
 specified for a command (`--approval-policy` or `TEXRA_APPROVAL_POLICY`)
 applies only to that command's tasks and does not replace the stored setting.
+`texra chat`, `texra resume` and `texra tasks start` take it; `texra run`
+approves everything and ignores it.
 Run `texra doctor` to see which project config file was loaded and whether any
 keys were ignored.
 
