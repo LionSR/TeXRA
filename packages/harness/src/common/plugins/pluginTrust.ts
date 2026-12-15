@@ -60,16 +60,6 @@ import {
 import type { ConfiguredHook } from './hookConfig';
 
 /**
- * Reread a recorded plugin's manifest. Its record stands in for a manifest
- * it never had (a plugin a marketplace entry described).
- */
-export function rereadPlugin(
-  plugin: InstalledPlugin,
-): Effect.Effect<ResolvedPlugin, PluginError, FileSystem.FileSystem> {
-  return readPlugin(plugin.path, plugin);
-}
-
-/**
  * The recorded plugin as it is now: read from its folder, the trust
  * decision it needs (`key`, its servers' env values digested under
  * `envKey`), what that digest read of what it runs, and whether the user
@@ -80,7 +70,8 @@ const readNow = Effect.fnUntraced(function* (
   record: InstalledPlugin,
   envKey: string,
 ) {
-  const plugin = yield* rereadPlugin(record);
+  // The record stands in for a manifest the plugin never had.
+  const plugin = yield* readPlugin(record.path, record);
   const { digest, runs } = yield* pluginDigest(record.path, plugin, envKey);
   const key: PluginTrust = { version: plugin.version ?? null, digest };
   const trusted =
