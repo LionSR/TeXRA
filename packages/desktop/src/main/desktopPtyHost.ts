@@ -180,7 +180,7 @@ export function createDesktopPtyHost(
       let child: PtyProcess | undefined = undefined;
       let disposed = false;
 
-      let size = { cols: Math.max(cols, 20), rows: Math.max(rows, 5) };
+      let size = { cols, rows };
       const heldInput: string[] = [];
       const handle: PtySessionHandle = {
         write: (data) => {
@@ -188,16 +188,12 @@ export function createDesktopPtyHost(
           else heldInput.push(data);
         },
         resize: (nextCols, nextRows) => {
-          // A pty spawned at 0 columns makes shells emit unusable line
-          // wrapping, so clamp to a sane minimum until the renderer reports
-          // real bounds.
-          size = {
-            cols: Math.max(nextCols, 20),
-            rows: Math.max(nextRows, 5),
-          };
-          if (!child) return;
+          if (!child) {
+            size = { cols: nextCols, rows: nextRows };
+            return;
+          }
           try {
-            child.resize(size.cols, size.rows);
+            child.resize(nextCols, nextRows);
           } catch (error) {
             // Resizing a pty whose process already exited throws; the exit
             // handler has cleaned up, so this is not actionable.
@@ -240,8 +236,7 @@ export function createDesktopPtyHost(
                 try: () =>
                   pty.spawn(shell, [], {
                     name: 'xterm-256color',
-                    cols: size.cols,
-                    rows: size.rows,
+                    ...size,
                     cwd: options.cwd,
                     env,
                   }),

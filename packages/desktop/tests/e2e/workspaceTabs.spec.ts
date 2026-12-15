@@ -517,12 +517,27 @@ test('runs what is typed before a terminal has a shell', async () => {
       clipboardData.setData('text/plain', text);
       textarea.dispatchEvent(new ClipboardEvent('paste', { clipboardData }));
     }, `printf typed > '${typedPath}'\n`);
-  await hidden.evaluate((style) => style.parentNode?.removeChild(style));
-  // A window resize lays the panes out again, which starts the shell.
-  await setWindowSize(1180, 800);
+  // During docking the terminal may first get a very narrow box. The
+  // screen must not reflow to two columns while the shell still uses 20.
+  await hidden.evaluate((style) => {
+    style.textContent = '.desktop-terminal-surface { width: 36px !important; }';
+  });
+  await setWindowSize(1160, 800);
+  const surface = page.locator(
+    `.shell-dock-terminal[data-panel-id="${tabId}"] .desktop-terminal-surface`,
+  );
+  await expect(surface).toHaveCSS('width', '36px');
   await expect
     .poll(() => existsSync(typedPath) && readFileSync(typedPath, 'utf8'))
     .toBe('typed');
+  await expect
+    .poll(() =>
+      surface.locator('.xterm-screen').evaluate((el) => el.clientWidth),
+    )
+    .toBeGreaterThan(100);
+  await hidden.evaluate((style) => style.parentNode?.removeChild(style));
+  // Restore the normal pane width.
+  await setWindowSize(1180, 800);
   await setWindowSize(1280, 860);
   await ownTab.locator('.shell-dock-tab-close wa-button').click();
   await expect(tab('terminal')).toHaveCount(before);

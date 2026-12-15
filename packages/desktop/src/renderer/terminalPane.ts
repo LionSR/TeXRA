@@ -1,13 +1,5 @@
-// Interactive terminal pane (xterm.js front end over a main-process pty).
-//
-// xterm.js was already a dependency, used read-only by progressView's
-// TerminalOutput to replay captured agent output. This pane is the interactive
-// counterpart: keystrokes go to a real pty, so the user can run builds, git, or
-// `lake` without leaving the app.
-//
-// Sizing note: xterm cannot measure a `display:none` container, so `fit()` must
-// run after the pane becomes visible, not when the session starts. The dock
-// calls activate() on each layout of a visible terminal.
+// The dock calls activate() on each layout of a visible terminal.
+// A hidden tab can start a background command before its first measurement.
 
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
@@ -124,9 +116,10 @@ export function createTerminalPane(
       else if (session.shell.state === 'waiting')
         session.shell.heldInput += data;
     });
-    terminal.onResize(({ cols, rows }) =>
-      callbacks.resize(sessionId, cols, rows),
-    );
+    terminal.onResize(({ cols, rows }) => {
+      if (session.shell.state === 'running')
+        callbacks.resize(sessionId, cols, rows);
+    });
 
     const exitActions = document.createElement('div');
     exitActions.className = 'desktop-terminal-exit-actions';
@@ -143,13 +136,26 @@ export function createTerminalPane(
     return session;
   }
 
-  function fit(session: TerminalSession): void {
-    try {
-      session.fitAddon.fit();
-    } catch {
-      // fit() throws when the container has no layout box yet (hidden tab).
-      // The dock fits it again once the pane is visible.
-    }
+  /** Measure once. The shell starts with the screen's grid and follows
+   *  its resizes, including when a dock briefly shrinks to a few pixels. */
+  function activate(sessionId: string, background: boolean): void {
+    const session = sessions.get(sessionId) ?? createSession(sessionId);
+    const { host, terminal, shell } = session;
+    if (host.clientWidth && host.clientHeight) {
+      const size = session.fitAddon.proposeDimensions();
+      if (size && Number.isFinite(size.cols) && Number.isFinite(size.rows)) {
+        const cols = Math.max(size.cols, 20);
+        const rows = Math.max(size.rows, 5);
+        if (cols !== terminal.cols || rows !== terminal.rows)
+          terminal.resize(cols, rows);
+      }
+    } else if (!background) return;
+
+    // Hidden background commands keep the last grid (initially 80 by 24).
+    if (shell.state !== 'waiting') return;
+    session.shell = { state: 'running' };
+    callbacks.start(sessionId, terminal.cols, terminal.rows);
+    if (shell.heldInput) callbacks.sendInput(sessionId, shell.heldInput);
   }
 
   /** Mark a session's shell gone (it exited, or never started) and offer
@@ -169,11 +175,9 @@ export function createTerminalPane(
 
   /** Start a new shell for an exited session, below its old output. */
   function restart(sessionId: string, session: TerminalSession): void {
-    session.shell = { state: 'running' };
+    session.shell = { state: 'waiting', heldInput: '' };
     render(null, session.exitActions);
-    fit(session);
-    const { cols, rows } = session.terminal;
-    callbacks.start(sessionId, Math.max(cols, 20), Math.max(rows, 5));
+    activate(sessionId, false);
     session.terminal.focus();
   }
 
@@ -198,24 +202,7 @@ export function createTerminalPane(
         terminal.options.theme = theme;
     },
 
-    activate(sessionId, background) {
-      const session = sessions.get(sessionId) ?? createSession(sessionId);
-      if (
-        (!session.host.clientWidth || !session.host.clientHeight) &&
-        !background
-      )
-        return;
-      fit(session);
-      if (session.shell.state === 'waiting') {
-        const { heldInput } = session.shell;
-        session.shell = { state: 'running' };
-        // Start only once the terminal has real geometry, so the shell's first
-        // prompt is wrapped for the correct width.
-        const { cols, rows } = session.terminal;
-        callbacks.start(sessionId, Math.max(cols, 20), Math.max(rows, 5));
-        if (heldInput) callbacks.sendInput(sessionId, heldInput);
-      }
-    },
+    activate,
 
     holdInput(sessionId, input) {
       const { shell } = sessions.get(sessionId) ?? createSession(sessionId);
