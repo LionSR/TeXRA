@@ -85,6 +85,18 @@ One commit each on `claude/friendly-cerf-fbuny0`.
   (`packages/cli/src/chat/tui/state/sessionRunState.ts`). Was: a `Deferred`
   beside an optional exit code, read with `Deferred.isDoneUnsafe`.
 
+- **The desktop badge is a function of the open projects' views**
+  (`packages/desktop/src/main/desktopAttention.ts`). Was: a count per
+  project kept in a map and corrected by hand when the list changed, with
+  followers of closed projects ignored instead of stopped. Now the badge is
+  the sum of each open view's `attentionOf`, and one announcer per project
+  lives in a `FiberMap`. Checked against the old module with Electron
+  mocked; not run in the app.
+- **The extension's badge and the desktop's menu hold no last value**
+  (`packages/extension/src/progressView/ProgressViewProvider.ts`,
+  `packages/desktop/src/main/desktopWindow.ts`): each follows its source
+  through `Stream.changes`.
+
 ## Open
 
 1. **The run registry's two ordering assumptions**
@@ -118,22 +130,41 @@ One commit each on `claude/friendly-cerf-fbuny0`.
    forked fiber and a service chat has a round trip, so a second key press
    needs it; `.agents/docs/refuted-candidates.json` records the same. Left.
 
-4. **Desktop, extension and app leads, being worked on as this note is
-   written;** their outcome replaces this item. From a sweep, not yet
-   confirmed: attention badges computed per host
-   (`packages/desktop/src/main/desktopAttention.ts`,
-   `packages/extension/src/progressView/ProgressViewProvider.ts`); a
-   hand-reconciled copy of the project registry and a hand-written latch
-   (`packages/desktop/src/main/desktopProjectBindings.ts`,
-   `packages/desktop/src/main/desktopWindow.ts`); hand-built `FiberMap` and
-   `ScopedRef` equivalents
-   (`packages/texra/src/controllers/session/SessionBridge.ts`,
-   `packages/texra/src/controllers/server/client.ts`); a run's end arriving
-   on two channels
-   (`packages/texra/src/controllers/server/serviceSession.ts`); a
-   `pollUnsafe` (`packages/texra/src/controllers/session/hostDraftRequests.ts`);
-   and `load.working` written with no reader
-   (`packages/texra/src/controllers/server/serve.ts`).
+4. **The desktop's project bindings match by storage root**
+   (`packages/desktop/src/main/desktopProjectBindings.ts`). `sync` has one
+   writer and awaits each release, so it stays. From reading only, not
+   reproduced: it matches a binding by `key` and reads the list as it is
+   when it runs, so a close and reopen of one folder that both land during
+   one `sync` would keep the binding to the disposed session. The renderer
+   names a project by the same key, so the fix is handling each registry
+   state in order end to end.
+5. **Replacing an attached session port waits and rechecks**
+   (`packages/texra/src/controllers/session/SessionBridge.ts`): a map by
+   placement with manual delete, a `released` latch and a retry loop, because
+   a port's identity is the placement string its replacement reuses. An
+   identity per attachment would remove all three; the waiting design is a
+   recorded ruling
+   (`.agents/docs/implemented/architecture/2026-08-01-architecture-rulings-ledger.md`),
+   so it is the owner's to overturn.
+6. **A service window's run end arrives on two transports**
+   (`packages/texra/src/controllers/server/serviceSession.ts`, `endOf`,
+   `answeredAt`): the RPC answer and the watch stream, joined in one place
+   to fill the `log` port `replayTrace` takes. Removing it changes that
+   port.
+7. **A desktop terminal is `child`, `disposed` and `heldInput` plus a map**
+   (`packages/desktop/src/main/desktopPtyHost.ts`). A scoped fiber per
+   terminal would replace them; it is a rewrite of the node-pty paths, which
+   no suite runs.
+8. **The skill list's lane is per process**
+   (`packages/texra/src/controllers/settingsView/stateSettingWrite.ts`): a
+   window and the service can still interleave a read-modify-write. It needs
+   a compare-and-set in the harness's `Settings`.
+9. **Tried and withdrawn: the window's project surface as a `ScopedRef`**
+   (`packages/desktop/src/main/desktopProjectSurface.ts`). `ScopedRef.set`
+   acquires the next value before it releases the last and keeps the last
+   readable while it closes, so a settings message during a switch would
+   reach the surface being torn down; the three variables there clear it
+   first.
 
 ## Read and found sound
 
@@ -168,3 +199,15 @@ So the next pass does not reopen them.
   `processRun.ts`, `liveTools.ts`, and in the hosts the image paste queue,
   the form slot, the session exit controller, the static transcript ring,
   the CLI's `shownHeld` wait and its model connection latch.
+- `load.working` in `packages/texra/src/controllers/server/serve.ts`: its
+  value is never read, but its change is what wakes the drain to read the
+  registries again.
+- `heldUntilWired` in `packages/desktop/src/main/desktopWindow.ts` (written
+  only from Electron's synchronous callbacks, for one startup phase), the
+  `withPerKeyLane` maps (`packages/desktop/src/main/desktopProjects.ts`,
+  `packages/texra/src/controllers/settingsView/stateSettingWrite.ts`), the
+  reconnect slot in `packages/texra/src/controllers/server/client.ts` (the
+  old connection must close before the next is reached, the opposite of
+  `ScopedRef`), and the `pollUnsafe` in
+  `packages/texra/src/controllers/session/hostDraftRequests.ts` (the owner
+  reading the fiber it just forked, to detect a fork on a closed scope).
