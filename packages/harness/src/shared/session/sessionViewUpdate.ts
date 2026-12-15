@@ -31,7 +31,6 @@ import {
   type SessionViewInput,
   type LocalSnapshot,
   type DisplayRow,
-  type TextChunk,
   type TranscriptSubscription,
   factName,
 } from '@shared/schemas';
@@ -39,15 +38,13 @@ import { modelSelectionLabel } from '@shared/model/modelLabel';
 import { roundedUtilizationPercent } from '@shared/runs/contextUtilization';
 import { compareByNewestCreationTime } from '@shared/runs/runOrdering';
 import { followUpDisplay } from '@shared/subagentFollowup';
-import { toolCallTexts } from '@shared/toolUse';
-import { isFinalRow, rowHeadline } from '../transcript/transcriptRow';
 import { ownCopy, turnRegression } from './runRows';
 import { NO_RUN_ROWS, recordAfter, standingAfter } from './runRowReads';
 import { applyTranscriptEvent } from './transcriptUpdate';
 import {
   applyLiveText,
-  finishOpenCompactions,
-  repaintOpenCards,
+  refreshTranscript,
+  withTranscript,
 } from './transcriptReads';
 import {
   emptyTranscript,
@@ -69,7 +66,7 @@ import {
   countChild,
 } from './sessionView';
 import type { RunRows } from './runRowsShape';
-import type { SessionView, RunView, TranscriptView } from './sessionView';
+import type { SessionView, RunView } from './sessionView';
 
 type RunStartEvent = Extract<DisplayRow, { type: 'run.start' }>;
 
@@ -159,8 +156,14 @@ function applyInput(u: Update, input: SessionViewInput): boolean {
         u.state.listed.add(input.event.aggregateId);
       }
       return applyEvent(u, input.event, input.read);
-    case 'chunk':
-      return applyTextChunk(u, input);
+    case 'chunk': {
+      const run = u.state.runs.get(input.runId)?.run;
+      if (!run) return false;
+      const next = applyLiveText(run, transcriptWork(u, run), input);
+      if (next === run) return false;
+      setRun(u, next);
+      return true;
+    }
     case 'local':
       applyLocal(u, input);
       return true;
@@ -520,12 +523,7 @@ function updateRun(u: Update, run: RunView, before: RunView | undefined): void {
     return setRun(u, next);
   // A turn its rows ended closed its cards and finished its compactions.
   // Losing the holder writes no row: open cards now read as interrupted.
-  const work = transcriptWork(u, next);
-  const cards = repaintOpenCards(next.transcript, work);
-  const transcript = work.interrupted
-    ? finishOpenCompactions(cards, work)
-    : cards;
-  setRun(u, withTranscript(work, next, transcript));
+  setRun(u, refreshTranscript(next, transcriptWork(u, next)));
 }
 
 /** A run waits on a request only while held here: the process that
@@ -560,106 +558,6 @@ function withActivity(
   )
     ? run
     : { ...run, ...derived };
-}
-
-// ---------------------------------------------------------------------------
-// Run facts read from the transcript (here, never by a host)
-// ---------------------------------------------------------------------------
-
-function nonEmpty(text: string | undefined): string | undefined {
-  return text !== undefined && text.trim().length > 0 ? text : undefined;
-}
-
-/** The newest user instruction or finished reply, falling back to the
- *  newest operational summary for a run without conversation. */
-function latestLine(
-  { rows, finalRows }: TranscriptView,
-  last: TranscriptIndexes['last'],
-): string | undefined {
-  const conversation = Math.max(last.user ?? -1, last.assistant ?? -1);
-  for (let i = conversation; i >= 0; i -= 1) {
-    const row = rows[i];
-    if (
-      row.kind === 'user' ||
-      (row.kind === 'assistant' &&
-        (i < finalRows || isFinalRow(row, i < rows.length - 1)))
-    ) {
-      const line = nonEmpty(rowHeadline(row));
-      if (line) return line;
-    }
-  }
-  const operational = Math.max(
-    last.tool ?? -1,
-    last.log ?? -1,
-    last.error ?? -1,
-  );
-  for (let i = operational; i >= 0; i -= 1) {
-    const row = rows[i];
-    if (row.kind === 'tool') {
-      const line =
-        nonEmpty(toolCallTexts(row.log).headerSummary) ??
-        nonEmpty(row.model.headerLabel);
-      if (line) return line;
-    } else if (row.kind === 'error' || row.kind === 'log') {
-      const line = nonEmpty(rowHeadline(row));
-      if (line) return line;
-    }
-  }
-  return undefined;
-}
-
-/**
- * Read the run summary from the transcript and its indexes.
- * Advance `finalRows`, the contiguous leading prefix of finished rows: an
- * append-only scrollback prints rows in order, so a row is finished for
- * printing only once every row before it is. Only the tail past the previous
- * frontier is walked. A run whose turn is over finishes every open row
- * except a compaction block, which cleanup can still replace.
- */
-function withTranscript(
-  { ix, interrupted: turnOver }: TranscriptWork,
-  run: RunView,
-  transcript: TranscriptView,
-): RunView {
-  const { rows, finalRows } = transcript;
-  let index = finalRows;
-  while (index < rows.length) {
-    const row = rows[index];
-    if (!isFinalRow(row, index < rows.length - 1)) {
-      // Bridge cleanup can still replace a planned/running compaction after
-      // a cancellation, so it finishes only on its own typed terminal state,
-      // never on the final stream status.
-      if (row.kind === 'compactionActivity' || !turnOver) break;
-    }
-    index += 1;
-  }
-  if (index !== finalRows) transcript = { ...transcript, finalRows: index };
-  const thinking = rows[ix.last.thinking ?? -1];
-  return {
-    ...run,
-    transcript,
-    toolCalls: ix.toolCalls,
-    thinkingActive:
-      !turnOver && thinking?.kind === 'thinking' && thinking.streaming,
-    compactingActive:
-      !turnOver &&
-      ix.compactionState.blocks.some((block) => block.status === 'running'),
-    latestLine: latestLine(transcript, ix.last) ?? run.latestLine,
-  };
-}
-
-/** Apply one live chunk to its run's transcript; a chunk for a run the view
- *  does not hold is dropped. A row it opens stands at the run's latest
- *  time until its response gives it its own. Returns whether the chunk
- *  changed anything. */
-function applyTextChunk(u: Update, chunk: TextChunk): boolean {
-  const run = u.state.runs.get(chunk.runId)?.run;
-  if (!run) return false;
-  const work = transcriptWork(u, run);
-  const applied = applyLiveText(run.transcript, work, chunk, run.lastTimestamp);
-  if (applied.outcome === 'repainted')
-    setRun(u, withTranscript(work, run, applied.transcript));
-  return applied.outcome !== 'ignored';
 }
 
 // ---------------------------------------------------------------------------

@@ -238,7 +238,7 @@ function closeText(
   text: string | undefined,
 ): void {
   slot.base = markFinal(d.ix, slot.base);
-  slot.text = text ?? d.ix.live.get(slot.base.id) ?? slot.text;
+  slot.text = text ?? d.ix.live.get(slot.base.id)?.raw ?? slot.text;
   write(d, slot);
 }
 
