@@ -25,13 +25,13 @@ Worldline is an embeddable agent runtime built on Effect 4 and SQLite. Write mul
 Worldline is the embeddable agent runtime powering [TeXRA](https://texra.ai) across VS Code,
 Electron Desktop, and the terminal.
 
-| Challenge                                        | How Worldline handles it                                                                                                                                                                        |
-| :----------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Crashes waste spend & duplicate side effects** | Every turn, tool result, approval, and child run commits to SQLite. A run resumed from any commit point holds 9 invariants ([I1–I9](#durable-invariants)).                                      |
-| **Graph DSLs break on real workflows**           | With `codemode`, agents write plain JavaScript (`Promise.all`, loops, `try`/`catch`) in a QuickJS worker calling `agent()`, `self()`, `program()`, and tools. Every call is recorded in SQLite. |
-| **Linear history blocks branching**              | Every settled turn records a `forkPoint`. Fork any run (`run.fork`), steer live runs (`followUp.send`), or let agents rewrite their own context (`context`) without losing the transcript.      |
-| **Agent loops are hard to test cleanly**         | Native Effect 4: scoped lifetimes, typed tagged errors, zero internal `Effect.runPromise`, and one-line `ModelFetch` swapping for zero-key offline tests.                                       |
-| **UI hosts rebuild state from scratch**          | Immutable copy-on-touch `SessionView`, `RunView`, and `TranscriptView` snapshots with browser-safe `./schemas` and `./transcript` entries.                                                      |
+| Challenge                                        | How Worldline handles it                                                                                                                                                                             |
+| :----------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Crashes waste spend & duplicate side effects** | Every turn, tool result, approval, and child run commits to SQLite. A run resumed from any commit point is designed to hold 9 invariants ([I1–I9](#durable-invariants)); no suite checks them today. |
+| **Graph DSLs break on real workflows**           | With `codemode`, agents write plain JavaScript (`Promise.all`, loops, `try`/`catch`) in a QuickJS worker calling `agent()`, `self()`, `program()`, and tools. Every call is recorded in SQLite.      |
+| **Linear history blocks branching**              | Every settled turn records a `forkPoint`. Fork any run (`run.fork`), steer live runs (`followUp.send`), or let agents rewrite their own context (`context`) without losing the transcript.           |
+| **Agent loops are hard to test cleanly**         | Native Effect 4: scoped lifetimes, typed tagged errors, zero internal `Effect.runPromise`, and one-line `ModelFetch` swapping for zero-key offline tests.                                            |
+| **UI hosts rebuild state from scratch**          | Immutable copy-on-touch `SessionView`, `RunView`, and `TranscriptView` snapshots with browser-safe `./schemas` and `./transcript` entries.                                                           |
 
 ## Quick start
 
@@ -153,8 +153,9 @@ Full API reference: [`docs/api/`](./docs/api/index.md) · Protocol spec: [`docs/
 ## Durable invariants
 
 A run's next step comes strictly from committed SQLite rows (live stream chunks
-are never recovery input). Resumed from any commit point, a run holds
-([`docs/spec.md`](./docs/spec.md)):
+are never recovery input). Resumed from any commit point, a run is designed to
+hold the following ([`docs/spec.md`](./docs/spec.md)); no suite checks them
+today:
 
 | ID     | Guarantee                                                                                                                |
 | :----- | :----------------------------------------------------------------------------------------------------------------------- |
