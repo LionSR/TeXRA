@@ -11,28 +11,45 @@
  * arrives (`AgentTrace.output`); a row of it the store refused fails the
  * run, as it fails any run (`endVerdict`). A stop interrupts the turn, and
  * a stopped process run delivers nothing: its interruption is the fact. A
- * process run is never resumed: a later turn of the same thread is a new
+ * process child is never resumed: a later turn of the same thread is a new
  * run, and a message to one is refused (`takesFollowUps: false`).
+ *
+ * An external agent's own conversation ({@link externalAgentRun}) is the
+ * same turn as a task's main agent: a root run a plugin's agent
+ * ({@link ExternalAgent}) answers, one turn per lifecycle. It takes
+ * messages: one sent to it resumes it, and the resumed lifecycle's turn is
+ * what was queued, on the thread its last report names.
  */
-import { Effect, Exit } from 'effect';
+import { Context, Effect, Exit } from 'effect';
 
 import type { PlatformServices } from '@platform/processRuntime';
 import { commitEnd, endVerdict } from '@agent/runtime/AgentRunLifecycle';
 import {
   RunRegistry,
   type AgentRunServices,
+  type Launch,
   type LaunchRejection,
 } from '@agent/runtime/runRegistry';
 import {
+  activationRows,
   type EndError,
   registerRun,
   type RegistrationError,
 } from '@agent/storage/runLifecycle';
+import { Inbox } from '@agent/followUp/Inbox';
+import { LaunchRefused } from '@common/errors/agentErrors';
+import { SessionRoots } from '@platform/rootedFs';
+import type { StateReadFailed } from '@shared/config/settings';
+import type { ToolEnv } from '@tools/core/ToolTypes';
+import { readDisabledTools } from '@shared/state/disabledTools';
 import type { AgentTrace } from '@agent/trace/AgentTrace';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
 import { classifyAgentError } from './agentErrorClassification';
 import {
   exitFailure,
+  type AgentConfig,
+  type CommitOrdinal,
+  type ToolError,
   generateRunId,
   runEndErrorMessage,
   RUN_OUTCOME,
@@ -43,8 +60,19 @@ import {
   type RunIdentity,
   type RunRecord,
 } from '@shared/schemas';
-import type { RegisterRunOptions } from '@shared/session/runFacts';
-import { type CellError, SessionLog } from '@shared/session/runHistory';
+import { consumedRow, type RegisterRunOptions } from '@shared/session/runFacts';
+import type { LogWriteError } from '@shared/session/sessionLog';
+import {
+  Approvals,
+  type CellError,
+  RunHistory,
+  SessionLog,
+} from '@shared/session/runHistory';
+import { isMessage } from '@shared/session/runRows';
+import { parseWorkingDirectory } from './AgentLaunchContext';
+import { formatDelivery } from './deliveryEnvelope';
+import { ProjectTools } from './loop/step';
+import { workAutoApproved } from './requests';
 
 /** What one process turn reports as it returns. */
 export interface ProcessReport {
@@ -57,13 +85,14 @@ export interface ProcessReport {
   readonly exit?: ProcessExit;
 }
 
-/** A process child's one turn, built around the run's trace. */
-export interface ProcessTurn {
+/** A process run's one turn, built around the run's trace. `R` is what an
+ *  external agent's turn reads of its own plugin's services. */
+export interface ProcessTurn<R = never> {
   /** The turn: the whole process, its output on the trace, over the
    *  process's services (a spawner, the filesystem). A stop interrupts it:
    *  a foreign call takes its signal from that interruption
    *  (`Effect.abortSignal`). */
-  readonly run: Effect.Effect<ProcessReport, Error, PlatformServices>;
+  readonly run: Effect.Effect<ProcessReport, Error, PlatformServices | R>;
   /** The delivery of a turn that threw. */
   readonly reportError: (error: Error) => ChildRunDelivery;
 }
@@ -82,6 +111,35 @@ export interface ProcessChildLaunch {
     readonly logger: AgentTrace;
     readonly runId: RunId;
   }) => ProcessTurn;
+}
+
+/** What an external agent's turn is given. */
+export interface ExternalTurn {
+  readonly logger: AgentTrace;
+  readonly runId: RunId;
+  /** What the turn is asked: the task's instruction, or the messages sent
+   *  to it since its last turn. */
+  readonly prompt: string;
+  /** The run's model string, as its configuration names it. */
+  readonly model: string;
+  /** The run's last report as stored (its `run.report`), null before its
+   *  first turn ended: where the agent reads the thread it continues. */
+  readonly previous: string | null;
+  /** Whether the run's work runs unasked (`workAutoApproved`). */
+  readonly autoApproved: boolean;
+  /** Where the run works, as a tool's call reads it. */
+  readonly env: Pick<ToolEnv, 'roots' | 'workingDirectory' | 'cwd'>;
+}
+
+/**
+ * An agent outside the harness (a coding agent's CLI) that a plugin
+ * registers by name (`Plugin.externalAgents`): a task started on it
+ * (`StartOptionsSchema.externalAgent`) is answered by its turns in place of
+ * the harness's loop, with its own model access, prompt and tools. `R` is
+ * what its turn reads of its plugin's own services.
+ */
+export interface ExternalAgent<R = never> {
+  readonly turn: (turn: ExternalTurn) => ProcessTurn<R>;
 }
 
 /** What a process run's opening answers: its trace and its turn. */
@@ -121,6 +179,10 @@ const endProcessChild = Effect.fnUntraced(
       outcome: verdict.outcome,
       error: error ?? verdict.lost,
       ...(processExit !== undefined && { exit: processExit }),
+      // An agent's answer is the run's reply, as a loop run's is.
+      ...(report?.response !== undefined && {
+        output: { response: report.response, files: [] },
+      }),
       // Rows the store refused, on a turn with no failure of its own, are
       // the delivery's failure too: the parent reads what the end says.
       report:
@@ -206,4 +268,139 @@ export const launchProcessChild = Effect.fn('launchProcessChild')(function* (
     end: (opened, exit) => endProcessChild(runId, opened, exit),
   });
   return runId;
+});
+
+/** How an external agent's conversation is entered: started, with what its
+ *  registration records beside its identity, or resumed for the messages
+ *  queued on it, on the thread its last report names. */
+export type ExternalEntry = {
+  /** The agent's registered name (`run.start.identity.tool`). */
+  readonly agent: string;
+  readonly config: AgentConfig;
+} & (
+  | {
+      readonly kind: 'fresh';
+      readonly registration: Pick<
+        RegisterRunOptions,
+        'grants' | 'description' | 'maxCostUsd'
+      >;
+    }
+  | { readonly kind: 'resume'; readonly previous: string | null }
+);
+
+/**
+ * The run program of an external agent's own conversation, fresh or
+ * resumed, as the registry runs it on the run's fiber: `prepare` (the
+ * launch's own decision), the opening, which holds the agent's plugin for
+ * the run and commits its registration or activation, the agent's one turn,
+ * and the end every process run commits. One lifecycle is one turn: a
+ * message sent meanwhile stays queued, and the run is woken for it as its
+ * fiber leaves.
+ */
+export const externalAgentRun = <E extends Error>(
+  runId: RunId,
+  prepare: Effect.Effect<ExternalEntry, E, AgentRunServices>,
+): Launch<
+  OpenedProcess & { readonly activation: CommitOrdinal },
+  | E
+  | RegistrationError
+  | CellError
+  | LogWriteError
+  | LaunchRefused
+  | StateReadFailed
+  | ToolError,
+  ProcessReport,
+  Error
+> => ({
+  open: Effect.gen(function* () {
+    const entry = yield* prepare;
+    const { agent, config } = entry;
+    const log = yield* SessionLog;
+    const roots = yield* SessionRoots;
+    // The agent's plugin, on as the switches stand, held for the run.
+    const pinned = yield* (yield* ProjectTools).pin(
+      readDisabledTools(roots.globalState),
+    );
+    const owner = pinned.plugins.find(
+      ({ externalAgents }) =>
+        externalAgents !== undefined && Object.hasOwn(externalAgents, agent),
+    );
+    const registered = owner?.externalAgents?.[agent];
+    if (owner === undefined || registered === undefined)
+      return yield* new LaunchRefused({
+        message: `No plugin that is on runs the agent "${agent}". Turn its plugin on in the settings.`,
+      });
+    const services = yield* pinned.services(new Set([owner.id]));
+    const workingDirectory = yield* Effect.fromResult(
+      parseWorkingDirectory(config.workingDirectory),
+    );
+    const logger = new TraceEmitter((event) => log.publish(runId, event));
+    let activation: CommitOrdinal;
+    let prompt: string;
+    if (entry.kind === 'fresh') {
+      activation = yield* registerRun(runId, config, {
+        ...entry.registration,
+        identity: { kind: 'agent', agent: config.label, tool: agent },
+        takesFollowUps: true,
+      });
+      prompt = config.instruction;
+    } else {
+      // The activation's rows are read in its publisher job, outside this
+      // fiber.
+      const owners = Context.pick(
+        SessionLog,
+        Approvals,
+      )(yield* Effect.context<SessionLog | Approvals>());
+      const cell = yield* (yield* RunHistory).open(runId, {
+        activation: () =>
+          activationRows(runId, config).pipe(Effect.provide(owners)),
+      });
+      activation = cell.opened.commit;
+      // The messages leave the queue before the turn that answers them
+      // starts: a crash mid-turn does not send them twice.
+      const inbox = yield* Inbox;
+      const queued = yield* log.transact((append) =>
+        Effect.gen(function* () {
+          const messages = (yield* inbox.read(runId)).followUps.filter(
+            isMessage,
+          );
+          yield* append(
+            messages.map(({ followUpId }) =>
+              consumedRow(runId, followUpId, 'turn'),
+            ),
+          );
+          return messages;
+        }),
+      );
+      prompt = queued
+        .map(({ content }) =>
+          'delivery' in content
+            ? formatDelivery(content.delivery)
+            : (content.media ?? []).length > 0
+              ? `${content.text}\n\n(This message had attachments, which are not passed to this agent.)`
+              : content.text,
+        )
+        .join('\n\n');
+    }
+    const turn = registered.turn({
+      logger,
+      runId,
+      prompt,
+      model: config.model,
+      previous: entry.kind === 'resume' ? entry.previous : null,
+      autoApproved: yield* workAutoApproved(runId),
+      env: {
+        roots,
+        workingDirectory,
+        cwd: workingDirectory ?? roots.workspace,
+      },
+    });
+    return {
+      activation,
+      logger,
+      turn: { ...turn, run: Effect.provide(turn.run, services) },
+    };
+  }),
+  run: ({ turn }) => turn.run,
+  end: (opened, exit) => endProcessChild(runId, opened, exit),
 });

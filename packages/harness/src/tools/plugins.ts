@@ -27,6 +27,8 @@ import { type Layer, Schema } from 'effect';
 // Local imports
 import type { ITool } from '@tools/core/ToolTypes';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
+import type { ExternalAgent } from '@agent/runtime/processRun';
+import type { PlatformServices } from '@platform/processRuntime';
 import {
   type RunId,
   type SessionRowDraft,
@@ -112,6 +114,10 @@ export interface Plugin {
   /** Those of its `scriptModules` a person or a model starts by name
    *  (`Program`), each under its module's name. */
   readonly programs?: Readonly<Record<string, Program>>;
+  /** The agents outside the harness it runs (a coding agent's CLI), by
+   *  the name a task is started on (`StartOptionsSchema.externalAgent`),
+   *  offered while the plugin is on. */
+  readonly externalAgents?: Readonly<Record<string, ExternalAgent>>;
   /** The plugins it runs on, by id; a list lacking one is rejected. */
   readonly requires?: readonly string[];
 }
@@ -125,8 +131,11 @@ export interface Plugin {
  * that pins a plugin provides both its layers' services to its calls. */
 export interface PluginDefinition<RProcess, RSession = never> extends Omit<
   Plugin,
-  'tools' | 'processLayer' | 'sessionLayer' | 'availability'
+  'tools' | 'processLayer' | 'sessionLayer' | 'availability' | 'externalAgents'
 > {
+  readonly externalAgents?: Readonly<
+    Record<string, ExternalAgent<RProcess | RSession | PlatformServices>>
+  >;
   readonly tools?: readonly ITool<
     Error,
     PluginToolServices | RProcess | RSession

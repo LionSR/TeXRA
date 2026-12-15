@@ -10,7 +10,11 @@ import {
   AntigravitySessions,
   antigravitySessionsLayer,
 } from './agentCliSessionStores';
-import { AntigravityTool, findAntigravityBinary } from './antigravity';
+import {
+  antigravityAgent,
+  AntigravityTool,
+  findAntigravityBinary,
+} from './antigravity';
 import type { TexraPlugin } from '../registry';
 import { texraPlugin } from '@texra/tools/texraPlugin';
 
@@ -22,6 +26,7 @@ export const antigravity: TexraPlugin = texraPlugin({
   ...definePlugin<never, AntigravitySessions>({
     id: 'antigravity',
     tools: [AntigravityTool],
+    externalAgents: { [AntigravityTool.definition.name]: antigravityAgent },
     toggle: 'off',
     sessionLayer: antigravitySessionsLayer,
     availability: {

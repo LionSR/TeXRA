@@ -69,6 +69,9 @@ export interface CliExecuteOptions {
   /** The persisted run `texra resume` continues through the session's
    *  resume; unset, the run starts fresh under a minted id. */
   readonly runId?: RunId;
+  /** The agent CLI that answers the task in place of TeXRA's own agent
+   *  (`--agent`). */
+  readonly externalAgent?: string;
 }
 
 interface CliConfigExecuteResult {
@@ -102,6 +105,7 @@ function launchOn(
     config: launchConfig,
     runId,
     approval: launchApproval(runContext.requestedApprovalPolicy),
+    externalAgent: options.externalAgent,
   });
 }
 

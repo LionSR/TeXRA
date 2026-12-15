@@ -7,14 +7,16 @@
  * - the turn's result never reaches the parent, or arrives without the
  *   session id a later call continues with;
  * - a launch that was not auto-approved lets the agent run what it asked
- *   permission for.
+ *   permission for;
+ * - a task Antigravity answers itself takes no second message, or answers
+ *   it in a new session that has forgotten the first.
  */
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { layer } from '@effect/vitest';
-import { Context, Effect } from 'effect';
+import { Context, Effect, Schedule } from 'effect';
 import { afterEach, expect, vi } from 'vitest';
 
 import { RunRegistry } from '@agent/runtime/runRegistry';
@@ -26,28 +28,36 @@ import {
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import { persistentTestSession } from '@test/support/storeFaults';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
+import { SessionLog } from '@shared/session/runHistory';
 import { AntigravitySessions } from '@texra/tools/agentCli/agentCliSessionStores';
 import { AntigravityTool } from '@texra/tools/agentCli/antigravity';
+import { texraHosted } from '@test/support/texraApp';
+import { sessionHandleOf, TestSession } from '@test/support/testKernel';
 
 /** An ACP agent: one command it asks permission for, then two chunks of one
- *  message that say how the request was answered. */
+ *  message that say how the request was answered, whether the session was
+ *  resumed, and what it was asked. */
 const FAKE_AGY = `#!/usr/bin/env node
 const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\\n');
 const update = (update) => send({ method: 'session/update', params: { sessionId: 's-1', update } });
 let prompt;
+let text;
+let session = 'new session';
 require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
   const m = JSON.parse(line);
   if (m.method === 'initialize') send({ id: m.id, result: { protocolVersion: 1 } });
   else if (m.method === 'session/new') send({ id: m.id, result: { sessionId: 's-1' } });
+  else if (m.method === 'session/resume') { session = 'resumed ' + m.params.sessionId; send({ id: m.id, result: {} }); }
   else if (m.method === 'session/set_mode') send({ id: m.id, result: {} });
   else if (m.method === 'session/prompt') {
     prompt = m.id;
+    text = m.params.prompt[0].text;
     update({ sessionUpdate: 'tool_call', toolCallId: 'c-1', kind: 'execute', title: 'ls', status: 'pending' });
     send({ id: 'p-1', method: 'session/request_permission', params: { sessionId: 's-1', toolCall: { title: 'ls' }, options: [{ optionId: 'yes', kind: 'allow_once' }, { optionId: 'no', kind: 'reject_once' }] } });
   } else if (m.id === 'p-1') {
     update({ sessionUpdate: 'tool_call_update', toolCallId: 'c-1', status: 'failed' });
     update({ sessionUpdate: 'agent_message_chunk', messageId: 'm-1', content: { type: 'text', text: 'answered: ' } });
-    update({ sessionUpdate: 'agent_message_chunk', messageId: 'm-1', content: { type: 'text', text: m.result.outcome.optionId } });
+    update({ sessionUpdate: 'agent_message_chunk', messageId: 'm-1', content: { type: 'text', text: m.result.outcome.optionId + ', ' + session + ', asked: ' + text } });
     send({ id: prompt, result: { stopReason: 'end_turn', usage: { inputTokens: 10, outputTokens: 2, cachedReadTokens: 5 } } });
   }
 });
@@ -96,5 +106,55 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           }),
       );
     });
+  },
+);
+
+layer(texraHosted, { excludeTestServices: true })(
+  "antigravity as a task's own agent",
+  (it) => {
+    it.effect.skipIf(process.platform === 'win32')(
+      'answers a second message in the session of the first',
+      () =>
+        Effect.gen(function* () {
+          const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'fake-agy-'));
+          fs.writeFileSync(path.join(bin, 'agy'), FAKE_AGY, { mode: 0o755 });
+          vi.stubEnv('PATH', `${bin}${path.delimiter}${process.env.PATH}`);
+          const session = yield* TestSession.open(undefined, {
+            persistent: true,
+            answeredFromView: true,
+          });
+          const handle = yield* sessionHandleOf(session);
+          const run = yield* session.start({
+            externalAgent: 'antigravity',
+            system: '',
+            model: 'google/antigravity',
+            instruction: 'First question',
+          });
+          expect((yield* run.result).outcome).toBe('completed');
+          const report = getRunRecords(run.runId)
+            .readReport()
+            .pipe(Effect.provide(handle));
+          expect(yield* report).toContain('new session, asked: First question');
+
+          yield* session.request({
+            kind: 'followUp.send',
+            runId: run.runId,
+            text: 'Second question',
+          });
+          const second = yield* report.pipe(
+            Effect.filterOrFail((text) => text?.includes('Second') === true),
+            Effect.retry({
+              schedule: Schedule.spaced('50 millis'),
+              times: 200,
+            }),
+          );
+          expect(second).toContain('resumed s-1, asked: Second question');
+          const transcript = JSON.stringify(
+            yield* Context.get(handle, SessionLog).display(run.runId),
+          );
+          expect(transcript).toContain('asked: First question');
+          expect(transcript).toContain('asked: Second question');
+        }),
+    );
   },
 );

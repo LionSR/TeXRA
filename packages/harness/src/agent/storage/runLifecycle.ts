@@ -18,6 +18,7 @@ import {
   RUN_OUTCOME,
   RunRecordFieldsSchema,
   type ChildRunDelivery,
+  type CommitOrdinal,
   type ProcessExit,
   type SessionRowDraft,
   type RunEnd,
@@ -98,14 +99,14 @@ export const activationRows = Effect.fn('activationRows')(function* (
 });
 
 /** Register a run whose loop is not this process's (an agent CLI, bash)
- *  alone, its configuration with it; a run this process's loop drives
- *  registers with its opening. */
+ *  alone, its configuration with it, and answer the commit of that batch; a
+ *  run this process's loop drives registers with its opening. */
 export const registerRun = Effect.fn('registerRun')(function* (
   runId: RunId,
   record: RunRecord,
   options: RegisterRunOptions,
 ): Effect.fn.Return<
-  void,
+  CommitOrdinal,
   RegistrationError | CellError,
   OpenServices | RunHistory
 > {
@@ -113,7 +114,7 @@ export const registerRun = Effect.fn('registerRun')(function* (
   const cell = yield* (yield* RunHistory).open(runId, {
     registration: Effect.succeed([...opens.rows, opens.config]),
   });
-  yield* cell.append([]);
+  return (yield* cell.append([])).commit;
 });
 
 /** The rows that register a new run, uncommitted, in commit order: its

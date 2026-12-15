@@ -270,6 +270,11 @@ export const StartOptionsSchema = Schema.Struct({
    *  process's environment, when its model binds and in what it hands a
    *  child agent CLI. Never stored: a resume passes them again. */
   apiKeys: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  /** The agent outside the harness that answers this task in place of the
+   *  harness's loop, by the name a plugin registers it under
+   *  (`Plugin.externalAgents`). It brings its own model access, prompt and
+   *  tools: the start's system text and tools are not used. */
+  externalAgent: Schema.optional(Schema.NonEmptyString),
   /** The run's title, given by its launcher: no title is generated. */
   title: Schema.optional(Schema.NonEmptyString),
   /** The spend in USD at which the run and every run it starts are

@@ -6,7 +6,7 @@
  * answers the commit of its activation. A run a fiber here already drives
  * is answered as it runs.
  */
-import { Effect, Result, Schema } from 'effect';
+import { Effect, Option, Result, Schema } from 'effect';
 
 import { Inbox } from '@agent/followUp/Inbox';
 import { continuationOf } from '@agent/storage/continuation';
@@ -28,11 +28,10 @@ import {
   type ExecuteAgentOptions,
 } from './executeAgent'; // oxlint-disable-line import/no-cycle
 import { prepareAgentDefinition } from './AgentLaunchContext';
-import {
-  type AgentRunServices,
-  type RunAdmissionClosed,
-  RunRegistry,
-} from './runRegistry';
+import { type ExternalEntry, externalAgentRun } from './processRun';
+import { isMessage } from '@shared/session/runRows';
+import type { LogWriteError } from '@shared/session/sessionLog';
+import { type RunAdmissionClosed, RunRegistry } from './runRegistry';
 
 /** What a resume answers: the commit of the activation it opened, which
  *  the caller now holds, or the refusal its records decided. */
@@ -99,14 +98,53 @@ export const resumeRun = (
   options: ResumeRunOptions,
 ): Effect.Effect<
   ResumeHandOff,
-  AgentOpeningError | RunAdmissionClosed,
+  AgentOpeningError | LogWriteError | RunAdmissionClosed,
   RunRegistry
 > =>
   Effect.flatMap(RunRegistry, (runs) =>
-    runs.start(runId, executeAgent(runId, openResume(runId, options))).pipe(
-      Effect.map((opened): ResumeHandOff => ({
-        activation: opened.activation,
-      })),
+    Effect.gen(function* () {
+      // Which program runs it is its `run.start`'s, which never changes:
+      // an external agent's conversation, or the loop's run. A run whose
+      // facts cannot be read takes the loop's opening, which says why.
+      const facts = yield* runs.inSession(
+        Effect.option(SessionLog.use((log) => log.facts(runId))),
+      );
+      const identity = Option.getOrNull(facts)?.start?.identity;
+      const agent = identity?.kind === 'agent' ? identity.tool : undefined;
+      const opening = openResume(runId);
+      const opened =
+        agent === undefined
+          ? yield* runs.start(
+              runId,
+              executeAgent(
+                runId,
+                Effect.flatMap(opening, ({ config, start }) =>
+                  Effect.map(
+                    prepareAgentDefinition(config),
+                    (definition): AgentLaunch => ({
+                      definition,
+                      options: {
+                        stopAfterCycle: options.stopAfterCycle,
+                        tools: options.tools,
+                        onProgress: options.onProgress,
+                        entry: { kind: 'resume', start },
+                      },
+                    }),
+                  ),
+                ),
+              ),
+            )
+          : yield* runs.start(
+              runId,
+              externalAgentRun(
+                runId,
+                Effect.flatMap(opening, (resumed) =>
+                  externalEntry(runId, agent, resumed),
+                ),
+              ),
+            );
+      return { activation: opened.activation } satisfies ResumeHandOff;
+    }).pipe(
       Effect.catchTag('ResumeNotOpened', ({ failed }) =>
         Effect.succeed<ResumeHandOff>({ failed }),
       ),
@@ -165,16 +203,29 @@ const joinOpening = (
     ),
   );
 
-/** The resume's decision, on the run's fiber before it opens: the run's
- *  definition and options, or the refusal it fails with. */
-const openResume = Effect.fn('resumeRun.open')(function* (
+/** An external agent's conversation resumes for the messages queued on
+ *  it, on the thread its last report names: with none queued there is
+ *  nothing to ask it. */
+const externalEntry = Effect.fn('resumeRun.externalEntry')(function* (
   runId: RunId,
-  options: ResumeRunOptions,
-): Effect.fn.Return<
-  AgentLaunch,
-  ResumeNotOpened | AgentOpeningError,
-  AgentRunServices
-> {
+  agent: string,
+  { config, report }: Effect.Success<ReturnType<typeof openResume>>,
+) {
+  const input = yield* (yield* Inbox).read(runId);
+  if (!input.followUps.some(isMessage))
+    return yield* new ResumeNotOpened({ failed: { kind: 'notResumable' } });
+  return {
+    kind: 'resume',
+    agent,
+    config,
+    previous: report,
+  } satisfies ExternalEntry;
+});
+
+/** The resume's decision, on the run's fiber before it opens: the run's
+ *  stored configuration, start and last report, or the refusal it fails
+ *  with. */
+const openResume = Effect.fn('resumeRun.open')(function* (runId: RunId) {
   const refuse = ({ failed }: ResumeRefused) =>
     Effect.fail(new ResumeNotOpened({ failed }));
   const inbox = yield* Inbox;
@@ -208,14 +259,5 @@ const openResume = Effect.fn('resumeRun.open')(function* (
     edge === undefined || (yield* getRunRecords(edge).exists())
       ? stored
       : { ...stored, parent: null };
-  const definition = yield* prepareAgentDefinition(config);
-  return {
-    definition,
-    options: {
-      stopAfterCycle: options.stopAfterCycle,
-      tools: options.tools,
-      onProgress: options.onProgress,
-      entry: { kind: 'resume', start },
-    },
-  };
+  return { config, start, report: facts?.report ?? null };
 });

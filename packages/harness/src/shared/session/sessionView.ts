@@ -358,7 +358,10 @@ export const hasSavedSteps = (run: Pick<RunView, 'turn' | 'forkPoint'>) =>
 export function acceptsFollowUp(run: RunView): boolean {
   if (!run.takesFollowUps) return false;
   if (run.holder === 'here' && run.position !== 'ready') return true;
-  return run.identity.kind === 'agent' && !run.program && hasSavedSteps(run);
+  if (run.identity.kind !== 'agent' || run.program) return false;
+  // An external agent's conversation has no loop steps: its next message
+  // resumes it, whenever its last turn ended.
+  return run.identity.tool !== undefined || hasSavedSteps(run);
 }
 
 /** One session's view at one moment: its runs and requests. */

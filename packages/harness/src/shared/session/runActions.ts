@@ -41,6 +41,7 @@ export function runActions(
     | 'identity'
     | 'program'
     | 'forkPoint'
+    | 'takesFollowUps'
   >,
 ): RunAction[] {
   if (run.holder === 'here') {
@@ -58,7 +59,12 @@ export function runActions(
   }
   const actions: RunAction[] = ['delete', 'rename'];
   const ended = run.outcome !== null;
-  if (continuesFromRows({ ...run, ended }) && isInterrupted(run))
+  // An external agent's conversation continues by a message, not a resume.
+  if (
+    isLoopDriven(run.identity) &&
+    continuesFromRows({ ...run, ended }) &&
+    isInterrupted(run)
+  )
     actions.push('resume');
   if (isPlainAgentIdentity(run.identity)) {
     // A program is started by an agent or a command, not by the launch
@@ -72,13 +78,19 @@ export function runActions(
 /**
  * Whether a run continues from its own rows: a loop-driven run (born with
  * its opening) does, whatever its outcome, unless it is a program's run
- * that ended (its result is final, so it runs again). The one standing
+ * that ended (its result is final, so it runs again); any other run does
+ * when it takes messages (an external agent's conversation, which its next
+ * message resumes), and a process child, which takes none, does not. The
+ * one standing
  * `deriveContinuation` reads from a run's records and `runActions` from its
  * view, so the two never decide apart.
  */
 export const continuesFromRows = (
-  run: Pick<RunView, 'identity' | 'program'> & { readonly ended: boolean },
-): boolean => isLoopDriven(run.identity) && !(run.ended && run.program);
+  run: Pick<RunView, 'identity' | 'program' | 'takesFollowUps'> & {
+    readonly ended: boolean;
+  },
+): boolean =>
+  isLoopDriven(run.identity) ? !(run.ended && run.program) : run.takesFollowUps;
 
 /** A conversation with a finished point to cut at: a plain agent's run, not
  *  a program, whose first turn has ended. */

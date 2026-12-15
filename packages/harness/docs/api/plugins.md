@@ -793,6 +793,43 @@ function executed(
 ): Omit<Extract<ToolResult, { status: 'executed' }>, 'value'>
 ```
 
+## ExternalAgent
+
+An agent outside the harness (a coding agent's CLI) that a plugin
+registers by name (`Plugin.externalAgents`): a task started on it
+(`StartOptionsSchema.externalAgent`) is answered by its turns in place of
+the harness's loop, with its own model access, prompt and tools. `R` is
+what its turn reads of its plugin's own services.
+
+```ts
+interface ExternalAgent<R = never> {
+  readonly turn: (turn: ExternalTurn) => ProcessTurn<R>;
+}
+```
+
+## ExternalTurn
+
+What an external agent's turn is given.
+
+```ts
+interface ExternalTurn {
+  readonly logger: AgentTrace;
+  readonly runId: RunId;
+  /** What the turn is asked: the task's instruction, or the messages sent
+   *  to it since its last turn. */
+  readonly prompt: string;
+  /** The run's model string, as its configuration names it. */
+  readonly model: string;
+  /** The run's last report as stored (its `run.report`), null before its
+   *  first turn ended: where the agent reads the thread it continues. */
+  readonly previous: string | null;
+  /** Whether the run's work runs unasked (`workAutoApproved`). */
+  readonly autoApproved: boolean;
+  /** Where the run works, as a tool's call reads it. */
+  readonly env: Pick<ToolEnv, 'roots' | 'workingDirectory' | 'cwd'>;
+}
+```
+
 ## FactKind
 
 One row kind a plugin owns (`plugin.fact`): the version it writes and
@@ -1372,6 +1409,10 @@ interface Plugin {
   /** Those of its `scriptModules` a person or a model starts by name
    *  (`Program`), each under its module's name. */
   readonly programs?: Readonly<Record<string, Program>>;
+  /** The agents outside the harness it runs (a coding agent's CLI), by
+   *  the name a task is started on (`StartOptionsSchema.externalAgent`),
+   *  offered while the plugin is on. */
+  readonly externalAgents?: Readonly<Record<string, ExternalAgent>>;
   /** The plugins it runs on, by id; a list lacking one is rejected. */
   readonly requires?: readonly string[];
 }
@@ -1402,8 +1443,11 @@ that pins a plugin provides both its layers' services to its calls.
 ```ts
 interface PluginDefinition<RProcess, RSession = never> extends Omit<
   Plugin,
-  'tools' | 'processLayer' | 'sessionLayer' | 'availability'
+  'tools' | 'processLayer' | 'sessionLayer' | 'availability' | 'externalAgents'
 > {
+  readonly externalAgents?: Readonly<
+    Record<string, ExternalAgent<RProcess | RSession | PlatformServices>>
+  >;
   readonly tools?: readonly ITool<
     Error,
     PluginToolServices | RProcess | RSession
@@ -1531,15 +1575,16 @@ interface ProcessReport {
 
 ## ProcessTurn
 
-A process child's one turn, built around the run's trace.
+A process run's one turn, built around the run's trace. `R` is what an
+external agent's turn reads of its own plugin's services.
 
 ```ts
-interface ProcessTurn {
+interface ProcessTurn<R = never> {
   /** The turn: the whole process, its output on the trace, over the
    *  process's services (a spawner, the filesystem). A stop interrupts it:
    *  a foreign call takes its signal from that interruption
    *  (`Effect.abortSignal`). */
-  readonly run: Effect.Effect<ProcessReport, Error, PlatformServices>;
+  readonly run: Effect.Effect<ProcessReport, Error, PlatformServices | R>;
   /** The delivery of a turn that threw. */
   readonly reportError: (error: Error) => ChildRunDelivery;
 }

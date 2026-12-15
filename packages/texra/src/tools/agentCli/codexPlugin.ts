@@ -13,7 +13,7 @@ import {
   probeSdkBinaryStatus,
   type InstallCommands,
 } from './availabilityProbes';
-import { CodexTool } from './codex';
+import { codexAgent, CodexTool } from './codex';
 import { CodexRouteEfforts, codexRouteEffortsLayer } from './codexConfig';
 import { findCodexBinaryPath, importCodexClass } from './codexImport';
 import { CliBinaries, cliBinariesLayer } from './vendorPackages';
@@ -36,6 +36,7 @@ export const codex: TexraPlugin = texraPlugin({
   ...definePlugin<CliBinaries | CodexRouteEfforts, CodexThreads>({
     id: 'codex',
     tools: [CodexTool],
+    externalAgents: { [CodexTool.definition.name]: codexAgent },
     toggle: 'off',
     sessionLayer: codexThreadsLayer,
     // The binary found and the levels each binary serves, kept while the
