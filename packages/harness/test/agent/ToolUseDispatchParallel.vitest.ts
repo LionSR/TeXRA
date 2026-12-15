@@ -8,7 +8,7 @@
  */
 
 // Third-party imports
-import { Context, Deferred, Effect, Fiber, Layer, Schema } from 'effect';
+import { Context, Deferred, Effect, Fiber, Layer } from 'effect';
 import { layer } from '@effect/vitest';
 
 import { expect } from 'vitest';
@@ -168,32 +168,30 @@ return { columns: page.columns, count: page.rows.length,
               },
             ],
           );
-          // What the script's two queries answered: its own result is
-          // what its delivery gave the model, stored as no row of its own.
           const results = yield* committedResults(session, runId);
+          const script = results.find(
+            ({ callId }) => callId === 'query-script',
+          );
+          expect(
+            script?.result.status,
+            script?.result.status === 'error' ? script.result.error : undefined,
+          ).toBe('executed');
+          expect(script?.result).toMatchObject({
+            status: 'executed',
+            value: {
+              columns: ['number', 'text', 'absent'],
+              count: 200,
+              first: [1, text, null],
+              last: [200, text, null],
+              more: true,
+              oversized: {
+                name: 'ToolFailed',
+                message: expect.stringContaining('4194304 bytes'),
+              },
+            },
+          });
           const query = results.find(
             ({ callId }) => callId === 'query-script/0',
-          );
-          const page =
-            query?.result.status === 'executed' && query.result.value;
-          expect(page).toMatchObject({
-            columns: ['number', 'text', 'absent'],
-            more: true,
-          });
-          const rowsOf = Schema.decodeUnknownSync(
-            Schema.Struct({ rows: Schema.Array(Schema.Unknown) }),
-          );
-          const { rows } = rowsOf(page);
-          expect([rows.length, rows[0], rows.at(-1)]).toStrictEqual([
-            200,
-            [1, text, null],
-            [200, text, null],
-          ]);
-          const oversized = results.find(
-            ({ callId }) => callId === 'query-script/1',
-          )?.result;
-          expect(oversized?.status === 'error' && oversized.error).toContain(
-            '4194304 bytes',
           );
           expect(outputOf(query?.result)).toContain(
             'select a substr() to read them',
@@ -230,12 +228,15 @@ return { columns: page.columns, count: page.rows.length,
             ],
           );
           const results = yield* committedResults(session, runId);
-          const described = results.find(
-            ({ callId }) => callId === 'describe-script/0',
-          )?.result;
-          expect(described?.status === 'error' && described.error).toContain(
-            'No tool or module named',
-          );
+          expect(
+            results.find(({ callId }) => callId === 'describe-script')?.result,
+          ).toMatchObject({
+            status: 'executed',
+            value: {
+              name: 'ToolFailed',
+              message: expect.stringContaining('No tool or module named'),
+            },
+          });
         }),
       );
 
@@ -286,16 +287,17 @@ return { columns: page.columns, count: page.rows.length,
             );
 
             const results = yield* committedResults(session, runId);
-            const nested = results.find((r) => r.callId === 'c1/0');
-            expect(nested?.skipped).toBe(true);
-            const skipped = nested?.result;
+            const nested = results.findIndex((r) => r.callId === 'c1/0');
+            const own = results.findIndex((r) => r.callId === 'c1');
+            expect(results[nested]?.skipped).toBe(true);
+            const skipped = results[nested]?.result;
             // It had started, so the reason carries the unknown-outcome
             // warning.
             expect(skipped?.status === 'error' && skipped.error).toContain(
               'Its outcome is unknown',
             );
-            // The script's own result is its delivery, after it: no row.
-            expect(results.map((r) => r.callId)).not.toContain('c1');
+            // Committed before the script's own result.
+            expect(nested).toBeLessThan(own);
           }),
       );
 

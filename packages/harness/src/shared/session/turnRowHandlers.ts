@@ -8,8 +8,7 @@
  * `retired` row. A response with calls (or a script run's `handed-down` call)
  * opens the pending response, each call of which a `script.call` issues, a
  * `tool.intent` starts and a `tool.result` finishes; the `append` that
- * delivers the results, once every call has one (a model's `script` call's
- * being the delivery itself), closes the turn. The
+ * delivers the results, once every call has one, closes the turn. The
  * `response` and that `append` each move where the loop stands
  * (`RunState.at`), which no `run.position` restates. Single writer:
  * `RunCell.append` commits every row these handlers read, and
@@ -117,49 +116,28 @@ const withIssued = (
   return { ...state, calls };
 };
 
-/** Why the delivery's tool group does not answer every call of `pending`
- *  in call order, with the status its committed result holds or, for a call
- *  it closes (`closes`, under the call's card), as its only result; or
- *  null. */
+/** Why the delivery's tool group does not answer every call of `pending`,
+ *  in call order, with the status its committed result holds, or null. */
 const unreportedCall = (
   pending: PendingResponse,
-  { messages: [group], closes = [] }: Message<'append'>,
+  group: HistoryMessage | undefined,
 ): string | null => {
   const results = group?.role === 'tool' ? group.results : [];
   if (results.length !== pending.calls.length)
     return `${formatResultCount(results.length, 'result')} for ${formatResultCount(pending.calls.length, 'call')}`;
-  for (const [ordinal, { callId, logId }] of pending.calls.entries()) {
+  for (const [ordinal, { callId }] of pending.calls.entries()) {
     const recorded = callResultOf(pending, callId)?.result.status;
     const reported = results[ordinal];
-    if (reported?.callOrdinal !== ordinal)
-      return `ordinal ${ordinal} does not report ${callId}'s result`;
-    // A call this delivery closes has no result of its own: this is it.
-    const closed = closes.find((c) => c.callOrdinal === ordinal);
-    if (closed !== undefined) {
-      if (closed.logId !== logId || recorded !== undefined)
-        return `ordinal ${ordinal} closes ${callId}, which ${recorded === undefined ? 'has another card' : 'has a result'}`;
-      continue;
-    }
     const expected = recorded === 'executed' ? 'success' : 'error';
-    if (recorded === undefined || reported.status !== expected)
+    if (
+      recorded === undefined ||
+      reported?.callOrdinal !== ordinal ||
+      reported.status !== expected
+    )
       return `ordinal ${ordinal} does not report ${callId}'s result`;
   }
   return null;
 };
-
-/** The calls a delivery closes that started: each ran, though no result
- *  row counts it (`RunFacts.toolCalls`). */
-const closedRuns = (
-  pending: PendingResponse,
-  { closes = [] }: Message<'append'>,
-): number =>
-  closes.filter(({ callOrdinal }) => {
-    const call = pending.calls[callOrdinal];
-    return (
-      call !== undefined &&
-      pending.records[call.callId]?.status.kind === 'started'
-    );
-  }).length;
 
 type MessageKind = ModelMessagePayload['kind'];
 type Message<K extends MessageKind> = Extract<ModelMessagePayload, { kind: K }>;
@@ -257,14 +235,13 @@ const MESSAGE_HANDLERS: {
       return mismatch(
         `append delivers ${p.sourceResponse}, pending is ${pending?.responseId ?? 'none'}`,
       );
-    const unreported = unreportedCall(pending, p);
+    const unreported = unreportedCall(pending, p.messages[0]);
     if (unreported !== null) return mismatch(unreported);
     return Result.succeed({
       ...state,
       at: deliveryEndsTurn(state, pending) ? 'results.final' : 'results.ready',
       messages: appended(copies, state, pending.assistant, ...p.messages),
       pendingResponse: null,
-      toolCalls: state.toolCalls + closedRuns(pending, p),
     });
   },
 };

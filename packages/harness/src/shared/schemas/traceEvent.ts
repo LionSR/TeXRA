@@ -80,10 +80,9 @@ export const TraceRowFieldsSchema = Schema.Union([
   /**
    * A call's card closes, or a card without a run history updates. A run
    * with a run history stores none: a display read shows the call's
-   * `tool.result` as this row, its stored result as `result`, and a model's
-   * `script` call's delivering `append` with the text it gave the model
-   * (`callCard`). A run without one (an agent-CLI child) stores it, with
-   * what its tool last stated as `log`.
+   * `tool.result` as this row, its stored result as `result` (`callCard`).
+   * A run without one (an agent-CLI child) stores it, with what its tool
+   * last stated as `log`.
    */
   trace('tool.end', {
     stageId: CardStageIdSchema,

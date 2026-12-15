@@ -296,7 +296,7 @@ export const spawnQueryStore = Effect.fn('HistoryQuery.spawn')(function* (
     replies,
     cursor: 0,
     fed: new Map(),
-    calls: { last: 0, byCard: new Map(), byCall: new Map() },
+    calls: { last: 0, byCard: new Map() },
   };
   yield* request(store, {
     kind: 'init',

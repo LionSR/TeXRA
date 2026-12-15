@@ -57,7 +57,6 @@ import { SessionRoots } from '@platform/rootedFs';
 import {
   FinishedToolResultSchema,
   RUN_TOOLS_PLUGIN,
-  SCRIPT_TOOL_NAME,
   ToolResultSchema,
   toJsonValue,
   type DispatchFacts,
@@ -124,18 +123,9 @@ interface Dispatch {
   readonly cell: RunCell;
   readonly step: StepTools;
   readonly responseId: string;
-  /** A model reads the delivery: the response is a model's, not a script
-   *  run's handed-down call. */
-  readonly modelReads: boolean;
   /** The response was pending when the cell opened and has a model to
    *  report to: a call nothing of which ran is reported, not run. */
   readonly recovered: boolean;
-  /** The results the delivery alone stores (`deliveredOnly`), with the
-   *  bytes they captured, by call id. */
-  readonly held: Map<
-    string,
-    ToolCallResult & { readonly blobs: readonly DraftBlob[] }
-  >;
   /** Each offered tool's plugin, by tool name. */
   readonly pluginOf: ReadonlyMap<string, string>;
   /** The session's services, picked where the loop dispatched the
@@ -295,44 +285,10 @@ const resultRow = (
   ...(blobs.length > 0 && { blobs }),
 });
 
-/** Whether `call`'s result is its delivery alone: a model's `script` call,
- *  whose output is what the delivering `append` gives the model, so no
- *  `tool.result` restates it; the append closes its card. A script run's
- *  handed-down call, which no model reads, keeps its result row: it is
- *  what the run ends with. */
-const deliveredOnly = ({ dispatch, fact }: Call): boolean =>
-  dispatch.modelReads &&
-  scriptOf(fact) === null &&
-  fact.toolName === SCRIPT_TOOL_NAME;
-
-/** Finish `call` with `result`: its `tool.result`, which links `blobs`, or,
- *  for a call whose result is its delivery, kept for the `append`. `rows`
- *  and what rides `alongside` commit either way. */
-const finishWith = (
-  call: Call,
-  result: ToolCallResult,
-  blobs: readonly DraftBlob[] = [],
-  rows: readonly RunHistoryDraft[] = [],
-  alongside?: Alongside,
-) =>
-  Effect.suspend(() => {
-    if (!deliveredOnly(call))
-      return commit(call, [resultRow(call, result, blobs), ...rows], alongside);
-    call.dispatch.held.set(call.fact.callId, { ...result, blobs });
-    return rows.length === 0 && alongside === undefined
-      ? Effect.void
-      : commit(call, rows, alongside);
-  }).pipe(Effect.asVoid);
-
-/** The result of `callId`: the one its rows committed, or the one its
- *  delivery will store; null before it has one. */
-const resultOf = (dispatch: Dispatch, state: RunState, callId: string) =>
-  finishedCall(dispatch, state, callId) ?? dispatch.held.get(callId) ?? null;
-
 /** Commit a result no body returned (a script's host function's answer, a
  *  skip). */
 const commitResult = (call: Call, result: ToolCallResult) =>
-  finishWith(call, result);
+  commit(call, [resultRow(call, result)]);
 
 /** Finish a call that has no result as skipped for `reason`. */
 const skipCall = (call: Call, reason: string) =>
@@ -546,13 +502,13 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
   // follow-ups its result answers and its facts about the run commit too.
   if (pre) yield* pre.after(stored);
   const answered = executedResult?.consumedFollowUps ?? [];
-  const facts = executedResult?.facts ?? [];
-  yield* finishWith(
+  yield* commit(
     call,
-    { result: stored, attachments },
-    blobs,
-    answered.map((id) => consumedRow(runId, id, 'answered')),
-    facts.length === 0 ? undefined : Effect.succeed(factRows(facts, runId)),
+    [
+      resultRow(call, { result: stored, attachments }, blobs),
+      ...answered.map((id) => consumedRow(runId, id, 'answered')),
+    ],
+    Effect.succeed(factRows(executedResult?.facts ?? [], runId)),
   );
 });
 
@@ -762,33 +718,21 @@ const deliver = Effect.fn('toolUse.deliver')(function* (dispatch: Dispatch) {
   const endTurn = deliveryEndsTurn(latestState, latestPending);
   const bound = yield* ScopedRef.get(run.model);
   const recordedResults = latestPending.calls.map((fact) => {
-    const recorded = resultOf(dispatch, latestState, fact.callId);
+    const recorded = callResultOf(latestPending, fact.callId);
     if (recorded === null) {
       throw new Error(`Call ${fact.callId} has no result at delivery.`);
     }
     return { fact, recorded };
   });
-  // The bytes a result the delivery stores captured are in hand.
-  const held = [...dispatch.held.values()];
-  const inHand = new Map(
-    held.flatMap(({ blobs }) =>
-      blobs.flatMap(({ digest, text }) =>
-        text === undefined ? [] : [[digest, text] as const],
-      ),
-    ),
-  );
   // The captured attachments' bytes, held by address: read once, for the
   // checks that ask them and the documents' uploads.
-  const stored = yield* (yield* SessionLog).blobs(
+  const bytes = yield* (yield* SessionLog).blobs(
     recordedResults.flatMap(({ recorded }) =>
       recorded.attachments.flatMap(({ content }) =>
-        content.kind === 'stored' && !inHand.has(content.digest)
-          ? [content.digest]
-          : [],
+        content.kind === 'stored' ? [content.digest] : [],
       ),
     ),
   );
-  const bytes: StoredBlobs = (digest) => inHand.get(digest) ?? stored(digest);
   const documents: { readonly path: string; readonly part: StoredMediaPart }[] =
     [];
   const results = yield* Effect.forEach(
@@ -862,10 +806,6 @@ const deliver = Effect.fn('toolUse.deliver')(function* (dispatch: Dispatch) {
   const delivered = yield* cell.append([
     appendRow(runId, [{ role: 'tool', results }], {
       sourceResponse: responseId,
-      closes: latestPending.calls.flatMap(({ callId, logId }, callOrdinal) =>
-        dispatch.held.has(callId) ? [{ callOrdinal, logId }] : [],
-      ),
-      blobs: held.flatMap(({ blobs }) => blobs),
     }),
   ]);
   return delivered;
@@ -887,11 +827,9 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
     cell,
     step,
     responseId,
-    modelReads: pending.assistant.origin !== null,
     recovered:
       cell.opened.pendingResponse?.responseId === responseId &&
       pending.assistant.origin !== null,
-    held: new Map(),
     pluginOf: new Map(step.offered.map((t) => [t.name, t.plugin])),
     session: yield* sessionServices,
   };
@@ -922,7 +860,7 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
     });
     const state = yield* cell.current;
     ended ||= group.some(({ callId }) =>
-      endsTurn(resultOf(dispatch, state, callId)),
+      endsTurn(finishedCall(dispatch, state, callId)),
     );
   }
   return yield* deliver(dispatch);

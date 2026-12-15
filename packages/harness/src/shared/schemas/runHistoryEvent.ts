@@ -24,12 +24,10 @@ import {
   StoredOperationSchema,
   StoredOriginSchema,
   StoredTurnSchema,
-  type StoredMessage,
 } from './storedTurn';
 import {
   FinishedAttachmentSchema,
   FinishedToolResultSchema,
-  type FinishedToolResult,
 } from './toolResult';
 import { NonNegativeIntSchema, PositiveIntSchema } from './nonNegativeInt';
 
@@ -172,10 +170,7 @@ export const ModelMessagePayloadSchema = Schema.Union([
    * what the run answers (a fresh run's opening and a delivery record it
    * here); `reason` names a message the loop appended itself, so the turn's
    * policy is read off the rows: `final-tool` before the forced turn that
-   * must submit the structured output. `closes` names the delivered calls
-   * whose result is this append alone, each with the card it closes: a
-   * model's `script` call stores no `tool.result`, as what the model was
-   * given is its output.
+   * must submit the structured output.
    */
   Schema.Struct({
     kind: Schema.Literal('append'),
@@ -183,14 +178,6 @@ export const ModelMessagePayloadSchema = Schema.Union([
     sourceResponse: Schema.NullOr(ResponseIdSchema),
     input: Schema.optional(RunInputSchema),
     reason: Schema.optional(Schema.Literal('final-tool')),
-    closes: Schema.optional(
-      Schema.Array(
-        Schema.Struct({
-          callOrdinal: NonNegativeIntSchema,
-          logId: Schema.NonEmptyString,
-        }),
-      ),
-    ),
   }),
 ]).check(
   Schema.makeFilter((p) => {
@@ -241,42 +228,6 @@ export const responseCalls = ({
       ...stamped,
     }),
   );
-
-/** The results a delivering `append` alone holds (`closes`), each with the
- *  card it closes: what the model was given, its first part's text, as the
- *  call's output or, for a failed call, its error. */
-export const deliveredResults = ({
-  closes = [],
-  messages: [group],
-}: {
-  readonly closes?: readonly {
-    readonly callOrdinal: number;
-    readonly logId: string;
-  }[];
-  readonly messages: readonly StoredMessage[];
-}): readonly {
-  readonly callOrdinal: number;
-  readonly logId: string;
-  readonly result: FinishedToolResult;
-}[] => {
-  const results = group?.role === 'tool' ? group.results : [];
-  return closes.flatMap(({ callOrdinal, logId }) => {
-    const delivered = results.find((r) => r.callOrdinal === callOrdinal);
-    if (delivered === undefined) return [];
-    const [first] = delivered.content;
-    const text = first?.kind === 'text' ? first.text : '';
-    return [
-      {
-        callOrdinal,
-        logId,
-        result:
-          delivered.status === 'error'
-            ? { status: 'error', error: text }
-            : { status: 'executed', output: text },
-      },
-    ];
-  });
-};
 
 /* ----------------------------------------------------------- context.edit */
 

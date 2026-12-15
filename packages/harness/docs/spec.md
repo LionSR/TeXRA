@@ -288,8 +288,7 @@ The private rows themselves are never sent to a renderer
   first row (`shared/schemas/runHistoryEvent.ts#ScriptCallPayloadSchema`).
 - `tool.result` (folded: yes): A call's one settlement and its disposition,
   naming the card it closes, or none
-  (`shared/schemas/runHistoryEvent.ts#ToolResultPayloadSchema`). A model's
-  `script` call has none: its result is the delivering `append` (W4).
+  (`shared/schemas/runHistoryEvent.ts#ToolResultPayloadSchema`).
 - `tools.offered` (folded: yes): The step's offered tools, skills, system
   text and script modules, when they changed
   (`shared/schemas/offeredTools.ts#ToolsOfferedPayloadSchema`).
@@ -311,8 +310,7 @@ The `model.message` arms:
   usage.
 - `handed-down`: The one call a script's run opens on; no model made it.
 - `append`: Messages added to history; with `sourceResponse`, the tool group
-  that delivers a response, and `closes`: the calls whose result it alone
-  holds, each with the card it closes.
+  that delivers a response.
 
 ### 3.2 Run records (private to the runtime)
 
@@ -410,8 +408,7 @@ write points are normative:
   (`agent/runtime/loop/toolUseDispatch.ts#bodyStarts`;
   `agent/runtime/loop/toolGuard.ts#guardedToolCall`).
 - **W4**, `tool.result`: commits before the delivery that lets the loop
-  continue; a model's `script` call's result is the delivery itself
-  (`agent/runtime/loop/toolUseDispatch.ts#resultRow`, `#deliveredOnly`,
+  continue (`agent/runtime/loop/toolUseDispatch.ts#resultRow`,
   `#'toolUse.deliver'`).
 - **W5**, `run.position`: commits at every loop-boundary wait and every halt; a
   request's wait keeps the position in force and writes nothing
@@ -477,17 +474,7 @@ as outcome unknown each close the card their issuing row opened
 delivering `append` MUST
 commit only once every call of the response has settled, as one tool group bound
 to the response (`agent/runtime/loop/toolUseDispatch.ts#'toolUse.deliver'`). A
-model's `script` call commits no `tool.result`: its output is the text the
-delivery gives the model, which no other row restates, so the delivery names
-the call's card in `closes`, a display read shows it as that card's
-`tool.end` (`shared/schemas/runHistoryEvent.ts#deliveredResults`), and the
-fold takes it as the call's result
-(`shared/session/turnRowHandlers.ts#unreportedCall`). The result waits in
-memory until the delivery, so a process that exits between the two leaves
-the call started, and the resume settles it as outcome unknown (section 9).
-A script run's handed-down call, which no model reads, keeps its
-`tool.result`: it is what the run ends with. A delivery its settlements do
-not match is a defect
+delivery its settlements do not match is a defect
 (`agent/runtime/makeRunHistory.ts#'mismatched-delivery'`).
 
 **W5.** The positions are `turn.ready`, `turn.begin` and `waiting`
@@ -877,9 +864,7 @@ What survives at each commit point follows from sections 2 to 8:
   on a request: it settles as outcome unknown, whatever its tool, as Codex
   (aborted) and opencode (errored) settle it; a `script` call ends the calls
   it left without a result with it
-  (`agent/runtime/loop/toolUseDispatch.ts#skipCall`, `#endScriptCalls`). A
-  model's `script` call that finished but whose response was not yet
-  delivered is such a call: its result waited in memory (W4).
+  (`agent/runtime/loop/toolUseDispatch.ts#skipCall`, `#endScriptCalls`).
 - `tool.result`: The settlement is reused; the call is not run again
   (`agent/runtime/loop/toolUseDispatch.ts#finishCall`).
 - **delivery `append`**: The loop continues to the next step from

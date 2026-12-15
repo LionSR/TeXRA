@@ -165,70 +165,6 @@ const ownerOf = Schema.decodeUnknownSync(
 const callOf = (child: Row) => ownerOf(json(child)).parent.call?.callId ?? null;
 const isResponse = (row: Row) =>
   row.type === 'model.message' && payload(row).kind === 'response';
-const deliveryOf = Schema.decodeUnknownSync(
-  Schema.Struct({
-    sourceResponse: Schema.String,
-    closes: Schema.Array(Schema.Struct({ callOrdinal: Schema.Int })),
-    messages: Schema.Tuple([
-      Schema.Struct({
-        results: Schema.Array(
-          Schema.Struct({
-            callOrdinal: Schema.Int,
-            status: Schema.String,
-            content: Schema.Unknown,
-          }),
-        ),
-      }),
-    ]),
-  }),
-);
-const responseCallsOf = Schema.decodeUnknownSync(
-  Schema.Struct({
-    responseId: Schema.String,
-    turn: Schema.Struct({
-      content: Schema.Array(
-        Schema.Struct({
-          kind: Schema.String,
-          providerCallId: Schema.optional(Schema.String),
-        }),
-      ),
-    }),
-  }),
-);
-/** The calls whose result a delivering `append` alone holds (a model's
- *  `script` call's), by `run/callId`, with what it gave the model: its
- *  status and content. */
-const deliveredOnly = (rows: readonly Row[]) =>
-  new Map(
-    rows.flatMap((row) => {
-      if (row.type !== 'model.message' || !('closes' in payload(row)))
-        return [];
-      const { sourceResponse, closes, messages } = deliveryOf(payload(row));
-      const response = rows.find(
-        (candidate) =>
-          candidate.run === row.run &&
-          isResponse(candidate) &&
-          payload(candidate).responseId === sourceResponse,
-      );
-      if (response === undefined) return [];
-      const callIds = responseCallsOf(payload(response)).turn.content.flatMap(
-        (part) =>
-          part.kind === 'local-call' ? [String(part.providerCallId)] : [],
-      );
-      return closes.map(({ callOrdinal }) => {
-        const delivered = messages[0].results.find(
-          (result) => result.callOrdinal === callOrdinal,
-        );
-        return [
-          `${row.run}/${callIds[callOrdinal]}`,
-          {
-            status: delivered?.status,
-            content: JSON.stringify(delivered?.content),
-          },
-        ] as const;
-      });
-    }),
-  );
 
 /** A provider's call ids restart with each model binding, so a resumed
  *  run's differ from the clean run's by their counter; run ids are minted,
@@ -293,13 +229,13 @@ function outcome(rows: readonly Row[], root: string) {
     model: of(root, 'run.config')
       .flatMap((row) => [configOf(json(row)).config.model])
       .at(-1),
-    // What each executed call returned, by call: a `script` call's is what
-    // its delivery gave the model. A `context` call answers from the
+    // What each executed call returned, by call: a retried call returns
+    // what its first attempt would have. A `context` call answers from the
     // view, which holds what a crash cut off and the model asked again, so
     // what it applied is compared (`edits`), not what it read.
     returned: [
-      ...new Set([
-        ...rows
+      ...new Set(
+        rows
           .filter(
             (row) =>
               row.run === root &&
@@ -313,14 +249,7 @@ function outcome(rows: readonly Row[], root: string) {
                 JSON.stringify(payload(row).result),
               )}`,
           ),
-        ...[...deliveredOnly(rows)].flatMap(([key, { status, content }]) =>
-          key.startsWith(`${root}/`) && status === 'success'
-            ? [
-                `${normalized(key.slice(root.length + 1))} ${normalized(content)}`,
-              ]
-            : [],
-        ),
-      ]),
+      ),
     ].sort(),
     // The calls that own a child, and what the children answered: a call's
     // retried child is the same call's.
@@ -672,11 +601,7 @@ function violations(
   // finishes as outcome unknown, and the model decides. What the
   // conversation came to from there on is then the model's choice, not the
   // clean pass's, so those fields are not compared.
-  // A model's script call's result is its delivery alone.
-  const deliveredBefore = deliveredOnly(prefix);
-  const deliveredAfter = deliveredOnly(final);
   const isFinished = (callId: unknown) =>
-    deliveredBefore.has(`${root}/${String(callId)}`) ||
     prefix.some(
       (row) => row.type === 'tool.result' && payload(row).callId === callId,
     );
@@ -688,9 +613,6 @@ function violations(
   );
   const unknownOutcomes = cutShort.filter(
     (intent) =>
-      !deliveredAfter
-        .get(`${root}/${String(payload(intent).callId)}`)
-        ?.content.includes('outcome is unknown') &&
       !final.some(
         (row) =>
           row.type === 'tool.result' &&
