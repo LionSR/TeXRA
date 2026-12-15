@@ -36,17 +36,28 @@ writer and one reader path. These values kept growing second ones.
 
 One commit each on `claude/friendly-cerf-fbuny0`.
 
-- **The publisher holds the text its runs stream.** Was: the trace sink
-  appended to a `SubscriptionRef` through a `FiberSet` runtime and checked
-  with `pollUnsafe` that the append ran; a second feed read the committed
-  rows to drop finished text, with a store-read failure shown to the person;
-  five files owned parts of it. Now `packages/harness/src/shared/session/liveText.ts`
-  is the value and its three rules, and `SessionEvents` extends it in
-  `streamText` and drops it in the job that commits the closing row.
-- **The publisher holds what this process knows that no row says** (the runs
-  held here, the requests waiting): `setLocal`, stated whole by each owner in
-  its own step. `TextChunkSource` and `LocalRuntimeSource` are deleted; a
-  reader has one wake signal instead of three merged sources.
+- **The publisher holds everything a reader is handed, behind one signal.**
+  Was: the trace sink appended streamed text to a `SubscriptionRef` through a
+  `FiberSet` runtime and checked with `pollUnsafe` that the append ran; a
+  second feed read the committed rows to drop finished text, with a
+  store-read failure shown to the person; the local facts were written from
+  synchronous callbacks through `void fork(...)`; committed rows reached a
+  reader through a queue of batches per subscriber, and the tail and the
+  view reader each had their own code for the batches that queue dropped.
+  Now `SessionEvents` holds the live text
+  (`packages/harness/src/shared/session/liveText.ts`), the local facts and
+  the rows of its newest commits as plain state written in its own turns. A
+  reader takes all three in one synchronous step (`liveText`, `local`,
+  `since`), so they agree, and reads from the store only the commits the
+  publisher no longer keeps. `TextChunkSource`, `LocalRuntimeSource` and
+  `subscribe` are deleted.
+- **Every reader hears each change.** The first version of that signal was a
+  one-slot `PubSub` written with `publishUnsafe`, which refuses a value
+  while any subscriber has not taken the one before: with one reader
+  stalled, the others stopped hearing. It is a latch that opens at the next
+  change and is replaced, taken by a reader before it reads. `Queue.offerUnsafe`
+  on a sliding queue does slide; a grep found no other `publishUnsafe` on a
+  bounded `PubSub`.
 - **The session store runs its presenter.** `SessionStore.present` replaces
   the `feed()` factory; a read failure reaches one handler.
 - **An answered request stops waiting in the step that answers it**
@@ -57,106 +68,103 @@ One commit each on `claude/friendly-cerf-fbuny0`.
   `FollowUps.release`, `SessionInbox.ended` and `finishRun` opened the
   `closed` latch of a reader whose only waiter, the loop, had already
   exited.
+- **A notice raised while a host attaches waits for its replay**
+  (`packages/harness/src/agent/runtime/HostInteractions.ts`). Was: the host
+  was set, then the queued notices replayed, and a notice raised between the
+  two was shown ahead of older ones.
 - **A `/config` row reads the store again once its write ends**
   (`packages/cli/src/chat/tui/forms/CliConfigForm.tsx`). Was: the value shown
   during a write was never dropped on success, and a failure restored a
   value captured before the write.
+- **A tool edit's card survives `/clear`, in the view's order**
+  (`packages/cli/src/chat/tui/state/approvalQueue.ts`). Was: the staged
+  previews were chat state that `/clear` emptied while their follower, which
+  stages a listed request once, lived on; and the modal's order was a
+  module-level set written inside a computed value.
+- **A CLI root launch is on its way or ended with a code**
+  (`packages/cli/src/chat/tui/state/sessionRunState.ts`). Was: a `Deferred`
+  beside an optional exit code, read with `Deferred.isDoneUnsafe`.
 
-## Open, read in the code
+## Open
 
-Each was confirmed by reading the file. None has a test that pins the
-order it depends on, which is why none was restructured here.
+1. **The run registry's two ordering assumptions**
+   (`packages/harness/src/agent/runtime/runRegistry.ts`). Read in full: it
+   is one explicit state per run id (`pending`, `live`, `ending`, `busy`)
+   deciding launch against stop against file operation, each transition
+   documented, and no simpler shape was found that keeps "a second launch is
+   refused, a file operation is waited for". Two things remain.
+   `start` yields once after the opening answers "so the run goes on to its
+   first wait, its loop's controls attached": nothing guarantees one yield
+   is enough, and the full suite passes without it, so no test says what
+   depends on it. Fixing it means the run saying when its controls exist
+   (the launch answers then), or a control request that waits for them.
+   `enter` throws if the forked fiber did not run its first step inside the
+   fork; that one is loud, not a hope. A `pending` stop of an id no launch
+   ever brings stays until the session closes.
+2. **Edges read by comparing two view levels.** A host that wants "this
+   happened" (a root resumed by the session, a turn finished, a child
+   joined) keeps the level before and compares. That is the same shape as a
+   reader's cursor and is sound while one function owns each rule
+   (`attentionOf`). Two are still a host's own:
+   `observeResumedRoots` (`packages/cli/src/chat/chatSessionController.ts`)
+   and the headless child list
+   (`packages/cli/src/runtime/headless/sessionProgressSubscription.ts`),
+   whose `run.children` record is defined over a fact no row states. From
+   reading only: with no live root, `observeResumedRoots` appears to adopt a
+   program run that `/resume all` started as the chat's root. Not checked.
+3. **CLI approvals keep `decided` per surface**
+   (`packages/cli/src/chat/tui/state/approvalQueue.ts`,
+   `packages/cli/src/chat/tui/forms/TasksForm.tsx`). A decision leaves on a
+   forked fiber and a service chat has a round trip, so a second key press
+   needs it; `.agents/docs/refuted-candidates.json` records the same. Left.
 
-1. **The run registry is a hand-written concurrency state machine**
-   (`packages/harness/src/agent/runtime/runRegistry.ts`, about 970 lines). One
-   `entries` map per run id over four kinds (`pending`, `live`, `ending`,
-   `busy`), beside the session's fiber map that holds the same fibers.
-   Marks 3, 6, 7 and 9: `enter` throws if the forked fiber did not run its
-   first step synchronously; `start` yields once after the opening answers
-   "so the run goes on to its first wait, its loop's controls attached";
-   `leave` runs in `fiber.addObserver`; a `pending` stop stays until a
-   launch that may never come. Simpler shape to compare: every operation on
-   a run id (launch's first step, a stop's rows, a file operation) takes
-   that id's lane (`withPerKeyLane`), which removes `busy`, `ending` and the
-   `again` retries; the opening answers its launcher after the loop attached
-   its controls, which removes the yield. Needs a design pass and a
-   characterization of launch, stop and resume racing before any edit.
-2. **A reader's step loop reads the store a second way**
-   (`packages/harness/src/controllers/session/sessionInputsLayer.ts`). Its
-   `first` flag, `shown` set and gap handling repeat what `events.batches`
-   does for the presenter. The order "a row before the text it closes" lives
-   in the sampling order of three reads inside one step. One shape: the
-   reader is `events.batches` plus the live text sampled after each batch.
-3. **`replayTrace` rebuilds stream events from view inputs**
-   (`packages/harness/src/controllers/session/runTrace.ts`). Events become
-   `TextChunk`s for the view and are turned back into `stream.*` events for
-   `Run.events`, with a text copy of its own. Mark 4. It exists because a
-   remote session has only view inputs; a local run could read the
-   publisher's live text directly.
-4. **A script's calls are ordered by a map of `Deferred`s**
-   (`scriptDoor`, `packages/harness/src/agent/runtime/loop/toolUseDispatch.ts`).
-   `places` is keyed by `seq` and never cleared; `barrier` and `since` are
-   reassigned `let`s; `shared` is a keyed cache over a `Context` in a `let`.
-   Marks 7 and 8. A call whose predecessor's `seq` never arrives waits until
-   the script's scope closes; whether the sandbox can skip a `seq` was not
-   checked.
-5. **A run's events are buffered in a nullable array while it opens**
-   (`packages/harness/src/agent/runtime/executeAgent.ts`, `held`). Mark 6.
-6. **Host notices queued before a host attaches can reorder**
-   (`packages/harness/src/agent/runtime/HostInteractions.ts`). `attachInteractions`
-   sets the host, then replays the queue; an `emit` between the two is
-   presented ahead of older queued notices.
-7. **`ModelInvoker` carries attempt start times in a `WeakMap` beside the
-   attempt** (`packages/harness/src/agent/runtime/ModelInvoker.ts`,
-   `attemptStarts`). Small.
-8. **`serve.ts` writes `load.working` and nothing reads the value**
-   (`packages/texra/src/controllers/server/serve.ts`), found by grep only.
-
-## Open, reported by a sweep and not yet read
-
-Leads. Each needs the file read before anyone acts on it.
-
-- CLI approvals: an optimistic `decided` set kept in two places, and a
-  module-level `presentedOrder` set mutated inside a computed value
-  (`packages/cli/src/chat/tui/state/approvalQueue.ts`,
-  `packages/cli/src/chat/tui/state/subscribeApprovals.ts`,
-  `packages/cli/src/chat/tui/forms/TasksForm.tsx`). The harness change above
-  removes one reason for it: a local session's list drops an answered
-  request at once.
-- CLI root launch: a `Deferred` held inside a signal, a stand-in `Deferred`
-  for a failed root, and resumed roots found by diffing view snapshots
-  (`packages/cli/src/chat/tui/state/sessionRunState.ts`,
-  `packages/cli/src/chat/chatSessionController.ts`).
-- Attention badges computed by diffing view snapshots
-  (`packages/desktop/src/main/desktopAttention.ts`,
-  `packages/extension/src/progressView/ProgressViewProvider.ts`), and
-  headless child lists the same way
-  (`packages/cli/src/runtime/headless/sessionProgressSubscription.ts`). Mark 4.
-- Desktop project bindings: a hand-reconciled copy of the registry, a
-  hand-written latch and a per-root lane map
-  (`packages/desktop/src/main/desktopProjectBindings.ts`,
-  `packages/desktop/src/main/desktopWindow.ts`,
-  `packages/desktop/src/main/desktopProjects.ts`).
-- Hand-built `FiberMap` and `ScopedRef` equivalents
-  (`packages/texra/src/controllers/session/SessionBridge.ts`,
-  `packages/texra/src/controllers/server/client.ts`), a run's end arriving
-  on two channels (`packages/texra/src/controllers/server/serviceSession.ts`),
-  and a `pollUnsafe`
-  (`packages/texra/src/controllers/session/hostDraftRequests.ts`).
-- `packages/harness/src/effect/runHandle.ts`: a `dropWhile` over replayed
-  levels.
-- `packages/harness/src/tools/ExecutionsTool.ts`: a wait that diffs view
-  snapshots and reads the registry inside a view filter.
-- `packages/harness/src/agent/trace/TraceEmitter.ts`: `started` and `ended`
-  booleans per stream.
-- `packages/harness/src/tools/toolAvailability.ts`: a results map repeated
-  in a replaying `PubSub`.
+4. **Desktop, extension and app leads, being worked on as this note is
+   written;** their outcome replaces this item. From a sweep, not yet
+   confirmed: attention badges computed per host
+   (`packages/desktop/src/main/desktopAttention.ts`,
+   `packages/extension/src/progressView/ProgressViewProvider.ts`); a
+   hand-reconciled copy of the project registry and a hand-written latch
+   (`packages/desktop/src/main/desktopProjectBindings.ts`,
+   `packages/desktop/src/main/desktopWindow.ts`); hand-built `FiberMap` and
+   `ScopedRef` equivalents
+   (`packages/texra/src/controllers/session/SessionBridge.ts`,
+   `packages/texra/src/controllers/server/client.ts`); a run's end arriving
+   on two channels
+   (`packages/texra/src/controllers/server/serviceSession.ts`); a
+   `pollUnsafe` (`packages/texra/src/controllers/session/hostDraftRequests.ts`);
+   and `load.working` written with no reader
+   (`packages/texra/src/controllers/server/serve.ts`).
 
 ## Read and found sound
 
-So the next pass does not reopen them:
-`packages/harness/src/shared/session/inFlight.ts` (a run's pending model
-call as row data, one owner), the inbox's `sendLanes`, `FollowUpReader`'s
-latches, the loop's `hooks.ts` memory, `resend.ts`, `planQuotas.ts`,
-`processRun.ts`, `liveTools.ts`, and in the hosts the image paste queue, the
-form slot, the session exit controller and the static transcript ring.
+So the next pass does not reopen them.
+
+- `replayTrace` (`packages/harness/src/controllers/session/runTrace.ts`)
+  turns view inputs back into `stream.*` events. It is the one
+  implementation of `Run.events` for a local session and for a window of the
+  background service, which has only view inputs; its text map is the
+  reader's own position in each stream. A local-only shortcut would be a
+  second path.
+- `scriptDoor` (`packages/harness/src/agent/runtime/loop/toolUseDispatch.ts`)
+  places a script's calls by their `seq` with a map of `Deferred`s. The
+  calls are forked in report order, but each runs steps of its own before it
+  takes its place; ordering by the number the guest gave is the explicit
+  rule, and dropping the map would trade it for a scheduling order.
+- The opening's event buffer in
+  `packages/harness/src/agent/runtime/executeAgent.ts` (`held`): two states,
+  one function, one writer.
+- `attemptStarts` in `packages/harness/src/agent/runtime/ModelInvoker.ts`:
+  a `WeakMap` in one closure, keyed by the attempt.
+- `activationView` in `packages/harness/src/effect/runHandle.ts` and the
+  wait in `packages/harness/src/tools/ExecutionsTool.ts` wait for a view
+  level by its cursor or against the level they started from.
+- `packages/harness/src/agent/trace/TraceEmitter.ts`: two booleans in one
+  stream handle's closure.
+- `packages/harness/src/tools/toolAvailability.ts`: its one-slot `PubSub` is
+  written with `PubSub.publish`, which slides.
+- `packages/harness/src/shared/session/inFlight.ts` (a run's pending model
+  call as row data, one owner), the inbox's `sendLanes`, `FollowUpReader`'s
+  latches, the loop's `hooks.ts` memory, `resend.ts`, `planQuotas.ts`,
+  `processRun.ts`, `liveTools.ts`, and in the hosts the image paste queue,
+  the form slot, the session exit controller, the static transcript ring,
+  the CLI's `shownHeld` wait and its model connection latch.
