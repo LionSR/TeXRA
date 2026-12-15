@@ -33,15 +33,6 @@ export class SubscriptionsTab extends TexraSignalElement {
     `,
   ];
 
-  // The account and coding plan meters share one usage snapshot.
-  override connectedCallback(): void {
-    super.connectedCallback();
-    postToHost({
-      command: SETTINGS_VIEW_COMMANDS.GET_SUBSCRIPTION_USAGE,
-      forceRefresh: false,
-    });
-  }
-
   override render(): TemplateResult {
     const { subscriptionAuth: auth, subscriptionUsage: usage } =
       hostState.get();
@@ -59,7 +50,6 @@ export class SubscriptionsTab extends TexraSignalElement {
             onClick: () =>
               postToHost({
                 command: SETTINGS_VIEW_COMMANDS.GET_SUBSCRIPTION_USAGE,
-                forceRefresh: true,
               }),
           }),
         })}

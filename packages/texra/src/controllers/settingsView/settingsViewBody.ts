@@ -357,11 +357,9 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
         removeSubscriptionAccount(message.provider, message.account),
       setSubscriptionPreference: (message) =>
         setSubscriptionPreference(message.provider, message.enabled),
-      getSubscriptionUsage: (message) =>
+      getSubscriptionUsage: () =>
         Effect.andThen(
-          message.forceRefresh
-            ? PlanQuotas.use((quotas) => quotas.invalidate())
-            : Effect.void,
+          PlanQuotas.use((quotas) => quotas.invalidate()),
           changed('usage'),
         ),
 
