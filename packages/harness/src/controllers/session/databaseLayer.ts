@@ -64,11 +64,7 @@ import { ToolRegistry, type ToolTable } from '@tools/toolTable';
 import { readCallInput } from '@agent/runtime/loop/toolGuard';
 import { AppNamespace } from '@utils/system/appNamespace';
 import { currentValues } from './currentValues';
-import {
-  decodeStoredUsage,
-  LISTED_KINDS,
-  projectionUpkeep,
-} from './projections';
+import { decodeStoredUsage, projectionUpkeep } from './projections';
 import {
   DISPLAY_COLUMNS,
   EVENT_COLUMNS,
@@ -220,9 +216,6 @@ const TRANSCRIPT_READ_TYPES = JSON.stringify([
   'run.position',
   'run.end',
 ] satisfies SessionRow['type'][]);
-/** The kinds a view reads of every aggregate, as the JSON list its read
- *  binds: the listed kinds, and the priced rows whose `usage` row is one. */
-const TAIL_READ_TYPES = JSON.stringify([...LISTED_KINDS, ...PRICED_ROW_TYPES]);
 const CALL_READ_TYPES = JSON.stringify([...CARD_ROW_TYPES, 'tool.intent']);
 /** A private message or context edit without a call or charge has
  *  nothing to show. Skip it before reading its data or its blobs. */
@@ -235,10 +228,6 @@ const RANGE = `SELECT ${DISPLAY_COLUMNS} FROM event e NOT INDEXED ${EVENT_JOINS}
 const BY_TYPE = `${RANGE} AND e.type IN (SELECT value FROM json_each(?))
   ORDER BY e."commit"`;
 const CALL_PAGE = `${BY_TYPE} LIMIT ${PAGE_ROWS}`;
-const INPUT_ROWS = `${RANGE}
-  AND (e.type IN (SELECT value FROM json_each(?))
-    OR (e.aggregate IN (${AGGREGATE_LIST}) AND e.type IN (SELECT value FROM json_each(?))))
-  ORDER BY e."commit"`;
 
 /** How a store is opened: a project store, created if absent
  *  (`persistent`) or only opened (`existing`), is held exclusively by this
@@ -381,16 +370,19 @@ export const databaseLayer = (
       const pendingDeletions = `SELECT ${EVENT_COLUMNS} FROM ${EVENT_FROM}
         WHERE e.type = 'run.removed' ORDER BY e."commit"`;
       // The third column of each named aggregate is its first wanted seq.
-      // Start at the subscription list so even a short suffix uses the
-      // aggregate's sequence index. One decode also fetches the blobs once.
+      // A run can have gained at most as many rows as the entire store.
+      // Seek at most that far back on its sequence index, then check
+      // the exact commit boundary. Read both counts in this snapshot.
       const displayAggregates = `SELECT ${DISPLAY_COLUMNS} FROM ${NAMED_AGGREGATES}
-        CROSS JOIN event e ON e.aggregate = s.id AND e.seq >= l.value ->> 2
-        WHERE s.closed_by IS NULL AND e."commit" <= ? AND ${MODEL_ACTIVITY}
+        CROSS JOIN event e ON e.aggregate = s.id
+          AND e.seq >= max(l.value ->> 2, s.seq - ((${highWater}) - ?) + 1)
+        WHERE s.closed_by IS NULL AND e."commit" > ? AND e."commit" <= ? AND ${MODEL_ACTIVITY}
           AND e.type IN (SELECT value FROM json_each(?))
         ORDER BY l.key, e.seq`;
       const readByRun = (
         subscriptions: readonly TranscriptSubscription[],
         types: string,
+        after: number,
         through = Number.MAX_SAFE_INTEGER,
       ) =>
         subscriptions.length === 0
@@ -403,6 +395,8 @@ export const databaseLayer = (
                     fromSeq,
                   ]),
                 ),
+                after,
+                after,
                 through,
                 types,
               ]),
@@ -730,9 +724,9 @@ export const databaseLayer = (
             ),
           ),
         display: (id) =>
-          query(readByRun([{ id, fromSeq: 1 }], DISPLAY_READ_TYPES)),
+          query(readByRun([{ id, fromSeq: 1 }], DISPLAY_READ_TYPES, 0)),
         transcripts: (subscriptions, through) =>
-          query(readByRun(subscriptions, TRANSCRIPT_READ_TYPES, through)),
+          query(readByRun(subscriptions, TRANSCRIPT_READ_TYPES, 0, through)),
         descendants: (id, candidates) =>
           query(
             Effect.map(
@@ -826,17 +820,36 @@ export const databaseLayer = (
               return [...roots, ...details].filter(isDisplayRow);
             }),
           ),
-        readReplay: (subscriptions) =>
+        readReplay: ({ cursor, aggregates }, previous) =>
           snapshot(
             Effect.gen(function* () {
-              const listing = (yield* exec(READ_LISTING, []).pipe(
+              const after = previous ?? cursor;
+              const listing = (yield* exec(READ_LISTING, [after]).pipe(
                 Effect.flatMap(reader.readListed),
               )).filter(isDisplayRow);
+              // A new start invalidates the previous run's transcript
+              // position, even if its deletion has already been collected.
+              let subscriptions = aggregates;
+              if (after > 0 && aggregates.some(({ fromSeq }) => fromSeq > 0)) {
+                const selected = new Map(
+                  aggregates.map((item) => [item.id, item]),
+                );
+                for (const { type, aggregateId, commit } of listing)
+                  if (
+                    type === 'run.start' &&
+                    commit > cursor &&
+                    selected.has(aggregateId)
+                  )
+                    selected.set(aggregateId, { id: aggregateId, fromSeq: 0 });
+                subscriptions = [...selected.values()];
+              }
               return {
+                subscriptions,
                 listing,
                 aggregateRows: yield* readByRun(
                   subscriptions,
                   TRANSCRIPT_READ_TYPES,
+                  previous ?? 0,
                 ),
               };
             }),
@@ -857,19 +870,6 @@ export const databaseLayer = (
           ),
         values: currentValues(store, valuesWritten),
         aggregateState: (ids) => query(readState(ids)),
-        readInputBatch: (ids, fromCommit, throughCommit) =>
-          query(
-            Effect.map(
-              decodedRows(INPUT_ROWS, [
-                fromCommit,
-                throughCommit,
-                TAIL_READ_TYPES,
-                aggregateList(ids),
-                DISPLAY_READ_TYPES,
-              ]),
-              (rows) => rows.flatMap(shown),
-            ),
-          ),
         runRemoval: (id, expectedStartCommit) =>
           transaction(
             Effect.gen(function* () {

@@ -200,11 +200,13 @@ facts in one step, so they agree.
 A view switching transcripts at a retained commit first reads the selected
 transcripts through that commit. It then applies all later changes from the
 publisher, in order. A new view starts with the listing. After a gap the view
-needs both a fresh listing and the missed changes. A deleted run may already
-have been collected, and a message consumed during the gap no longer appears
-in the listing
-(`controllers/session/sessionViewLayer.ts#readReplay`, `#readInputBatch`,
-`agent/runtime/sessionEventsLayer.ts#batches`).
+reads the listing and selected transcripts from one snapshot. The listing
+names every surviving run and pending delivery. It also includes the latest
+consumption since the reader's last commit for each run's activity time.
+A new start under an old id invalidates the previous transcript position
+(`controllers/session/sessionViewLayer.ts#readReplay`,
+`controllers/session/rowReader.ts#READ_LISTING`,
+`shared/session/sessionViewUpdate.ts#applyInput`).
 Every projection is caught up when the store opens, and each append keeps it
 current in its own transaction, so a read never checks it
 (`controllers/session/databaseLayer.ts#upkeep.catchUp`,
