@@ -88,6 +88,10 @@ The PR that adds this note:
    (both rules have the same specificity and the mirror comes later), so
    mirroring it needs a closed-state-only rule; whether it should point
    left when closed is a visible call.
+   Landed 2026-12-15: it points left when closed in RTL, as every icon
+   that points along the line does. `:dir(rtl) .disclosure-chevron`
+   mirrors it, ahead of the open rule, which turns it down in both
+   directions (`styles/controlStyles.ts`).
 
 ## Checked and left
 
