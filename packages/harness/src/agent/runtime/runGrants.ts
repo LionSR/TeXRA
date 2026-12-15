@@ -141,12 +141,15 @@ export const sessionApprovals = (
     const waiting = new Map<string, Waiting>();
     const list = () =>
       listed([...waiting.values()].map(({ request }) => request));
+    // An answered request stops waiting in the same step, before its asker
+    // wakes: nothing lists or answers it twice.
     const answer: SessionApprovals['answer'] = (runId, requestId, decision) => {
-      const held = waiting.get(waitingKey(runId, requestId));
-      return (
-        held !== undefined &&
-        Deferred.doneUnsafe(held.answer, Exit.succeed(decision))
-      );
+      const key = waitingKey(runId, requestId);
+      const held = waiting.get(key);
+      if (held === undefined) return false;
+      waiting.delete(key);
+      list();
+      return Deferred.doneUnsafe(held.answer, Exit.succeed(decision));
     };
     return {
       bypass,
@@ -222,15 +225,16 @@ export const sessionApprovals = (
               : Deferred.await(held.answer),
           (held) =>
             Effect.sync(() => {
-              if (held === null) return;
-              if (waiting.get(key) === held) waiting.delete(key);
+              // An asker that stops unanswered leaves here.
+              if (held === null || waiting.get(key) !== held) return;
+              waiting.delete(key);
               list();
             }),
         );
       },
       waiting: (runId, requestId) => {
         const held = waiting.get(waitingKey(runId, requestId));
-        return held === undefined || Deferred.isDoneUnsafe(held.answer)
+        return held === undefined
           ? undefined
           : { request: held.request, preview: held.preview };
       },
