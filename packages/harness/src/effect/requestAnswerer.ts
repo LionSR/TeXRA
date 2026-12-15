@@ -29,7 +29,6 @@ import { logFailure, withLogChannel } from '@logger/effectLog';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { answerMismatch, type RequestDecision } from '@shared/schemas';
 import type { PendingRequest, SessionView } from '@shared/session/sessionView';
-import { makeKeyedLock } from '@utils/core/perKeyQueue';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
 import type { ApprovalHandler, SessionHost } from './sessions.js';
@@ -87,7 +86,6 @@ export const followPendingRequests = Effect.fn('followPendingRequests')(
       request: PendingRequest,
     ) => Effect.Effect<void, never, R> | undefined,
   ): Effect.fn.Return<void, never, R | Scope.Scope> {
-    const withRequest = yield* makeKeyedLock<string>();
     const fibers = yield* FiberMap.make<string>();
     const levels = view.changes.pipe(
       Stream.map((level) => level.requests),
@@ -103,23 +101,29 @@ export const followPendingRequests = Effect.fn('followPendingRequests')(
     yield* Stream.runForEach(
       levels,
       Effect.fnUntraced(function* ([previous, current]) {
-        const withdrawn = [...fibers].flatMap(([key, fiber]) =>
-          current.has(key) ? [] : [fiber],
-        );
-        if (withdrawn.length)
-          yield* Effect.forkChild(Fiber.interruptAll(withdrawn));
+        if (Option.isSome(previous))
+          for (const key of previous.value.keys()) {
+            if (current.has(key)) continue;
+            const held = FiberMap.getUnsafe(fibers, key);
+            if (Option.isSome(held)) held.value.interruptUnsafe();
+          }
         for (const [key, request] of current) {
           if (Option.isSome(previous) && previous.value.has(key)) continue;
           const handle = program(request);
           if (!handle) continue;
-          // A request can return while its earlier preview is closing. Only
-          // this request must wait for that cleanup.
+          // Only a returning request waits for its old preview to close.
+          // A second withdrawal must not let the next preview overtake it.
+          const closing = FiberMap.getUnsafe(fibers, key);
+          const active = Effect.scoped(Effect.andThen(handle, Effect.never));
           yield* FiberMap.run(
             fibers,
             key,
-            Effect.scoped(Effect.andThen(handle, Effect.never)).pipe(
-              withRequest(key),
-            ),
+            Option.isSome(closing)
+              ? Effect.andThen(
+                  Effect.uninterruptible(Fiber.await(closing.value)),
+                  active,
+                )
+              : active,
           );
         }
       }),

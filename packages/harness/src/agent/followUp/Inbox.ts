@@ -24,7 +24,7 @@ import type {
   LogWriteError,
   SessionLogShape,
 } from '@shared/session/sessionLog';
-import type { KeyedLock } from '@utils/core/perKeyQueue';
+import type { PerKeyLane } from '@utils/core/perKeyQueue';
 import { needsWake, sendVerdict, type SendVerdict } from './FollowUpReader';
 import { queuedRow, wakeNotes, type WakeNote } from './followUpMessages';
 
@@ -66,13 +66,12 @@ type Acceptance = { rows: readonly RunInputDraft[]; sent: SendVerdict };
 /** The session's follow-up inbox; see the module comment. */
 export class SessionInbox {
   /** Each run's sends, accepted one at a time in call order. */
-  readonly withSend: KeyedLock<RunId>;
+  readonly sendLanes = new Map<RunId, PerKeyLane>();
   private readonly log: SessionLogShape;
   /** Pending messages and the lifecycle that governs them. */
   readonly read: SessionLogShape['inbox'];
 
-  constructor(log: SessionLogShape, withSend: KeyedLock<RunId>) {
-    this.withSend = withSend;
+  constructor(log: SessionLogShape) {
     this.log = log;
     this.read = log.inbox;
   }

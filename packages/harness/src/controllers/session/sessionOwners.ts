@@ -50,7 +50,6 @@ import { logFailure } from '@logger/effectLog';
 import { emitAppSignal } from '@platform/appSignals';
 import { SessionRoots, sessionFsLayer } from '@platform/rootedFs';
 import type { RunId } from '@shared/schemas';
-import { makeKeyedLock } from '@utils/core/perKeyQueue';
 import { Database, type DatabaseReadFailed } from '@shared/session/database';
 import {
   Approvals,
@@ -122,7 +121,6 @@ export const sessionOwnersLayer = (
       // The publisher closes after the runs' fibers published their last
       // rows.
       yield* Effect.addFinalizer(() => events.close);
-      const withSend = yield* makeKeyedLock<RunId>();
       // The runs' fibers (one per run, under its id) and the session's own,
       // interrupted after the services above them are disposed and before
       // the publisher closes.
@@ -156,7 +154,7 @@ export const sessionOwnersLayer = (
         events.setLocal({ requests }),
       ).pipe(Effect.provide(project));
       const withPolicy = project.pipe(
-        Context.add(Inbox, new SessionInbox(log, withSend)),
+        Context.add(Inbox, new SessionInbox(log)),
         Context.add(Interactions, interactions),
         Context.add(Approvals, approvals),
       );

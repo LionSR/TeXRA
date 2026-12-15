@@ -1,25 +1,5 @@
 // Third-party imports
-import { Effect, RcMap, Scope, Semaphore } from 'effect';
-
-export type KeyedLock<Key> = (
-  key: Key,
-) => <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
-
-/** One lock per active key for the lifetime of a session or subscription.
- * Only the lock belongs to the inner scope. Anything the caller opens
- * while holding it, such as a child's tools, keeps the caller's lifetime. */
-export const makeKeyedLock = <Key>() =>
-  Effect.gen(function* () {
-    const locks = yield* RcMap.make({ lookup: (_: Key) => Semaphore.make(1) });
-    const withKey: KeyedLock<Key> = (key) => (self) =>
-      Effect.scopedWith((scope) =>
-        RcMap.get(locks, key).pipe(
-          Scope.provide(scope),
-          Effect.flatMap((lock) => lock.withPermit(self)),
-        ),
-      );
-    return withKey;
-  });
+import { Effect, Semaphore } from 'effect';
 
 /**
  * One in-process exclusive lane per key for Effect programs: the key's
