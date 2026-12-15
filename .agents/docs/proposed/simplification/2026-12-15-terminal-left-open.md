@@ -28,27 +28,15 @@ decides:
 Each item below needs the owner: it changes what a control does, what a
 command prints for a script, a public schema, or a file an open PR holds.
 
-1. **Three decisions waiting on open PR #15554**, which changes
-   `packages/cli/src/chat/tui/modals/AgentProposal.tsx` and
-   `packages/cli/src/runtime/approval/approvalSummaries.ts`. Each was
-   made and written this run, then held back when #15554 opened on those
-   files:
-   - one frame colour for every terminal request card, the
-     waiting-on-you tone through `TONE_PAINT`, so `ConfirmCard` takes no
-     colour and `COLOR_INFO` goes (entry 1 of
-     `2026-12-02-one-interaction-left-open.md`);
-   - the headless prompts opening as the cards do: a question's `header`
-     on its own line above it, and a script's request under
-     `proposalAsk` without "Script agent request:" (entry 1 of
-     `2026-12-08-terminal-left-open.md`, entry 3 of the 2026-12-02 note);
-   - a script request's grant line in the body colour, as the web lede
-     reads it, with the metadata line's `warning` tone gone (entry 3 of
-     `2026-12-09-one-interaction-left-open.md`).
-     The proposal card's body also goes compact once the file is free:
-     `ConfirmCard` already hands it `compact`, and its text should then draw
-     no margins or scroll hints, as the other cards' do. Its metadata block's
-     blank row (`METADATA_MARGIN_ROWS`, counted by `metadataLinesRows`)
-     should move with it, which wants an Ink render at the short heights.
+1. **Landed with #15561, after #15554 merged:** one frame colour for every
+   terminal request card (`REQUEST_CARD_COLOR`, the waiting-on-you tone;
+   `COLOR_INFO` is gone); a script request's grant line as a statement on
+   every host; and the proposal card's body going compact (no margins or
+   scroll hints) when `ConfirmCard` hands it `compact`. Still open: the
+   metadata block's blank row (`METADATA_MARGIN_ROWS`, counted by
+   `metadataLinesRows`) should move with it, which wants an Ink render at
+   the short heights. The headless prompts' change is moot: #15567 removed
+   the headless prompts.
 2. **The dispatch card's outcome words.** Decided, not landed: a count of
    failed runs says "failed", so the run status table's word for a failed
    run should be "Failed", not "Error" (`RUN_STATUS`,

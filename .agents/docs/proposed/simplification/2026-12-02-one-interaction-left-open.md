@@ -26,8 +26,9 @@ and #15344 touch no wording, status or tone in the UI.
    One frame tone for every card (`runStatusLook('waitingOnUser')` through
    `TONE_PAINT`) would delete the per-card choice; the colours are visible,
    so it is the owner's call.
-   Decided 2026-12-15, not landed: one frame tone (entry 1 of
-   `2026-12-15-terminal-left-open.md`).
+   Landed 2026-12-15 (#15561): one frame tone, `REQUEST_CARD_COLOR` in
+   `packages/cli/src/chat/tui/modals/ConfirmCard.tsx`; `COLOR_INFO` is
+   gone.
 2. **A turn folds by `position === 'running'`**
    (`packages/texra/src/ui/progress/components/StageList.ts`) beside the
    same file's `isWorking`. They differ for an interrupted run (the open
