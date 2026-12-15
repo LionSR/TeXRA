@@ -43,6 +43,14 @@ export type InputHistoryRecord = typeof InputHistoryRecordSchema.Type;
  *  it removes the oldest. */
 export const INPUT_HISTORY_LIMIT = 1000;
 
+/** Select top-level runs by the beginning of their id, newest first. */
+export interface ProjectRunQuery {
+  /** A case-sensitive literal prefix. Omit for all ids. */
+  readonly prefix?: string;
+  /** Keep this many entries, including every live match even if there are more. */
+  readonly limit?: number;
+}
+
 /** The current existence of an aggregate, independent of its rows' writers. */
 export const AggregateStateSchema = Schema.Struct({
   aggregateId: RunIdSchema,
@@ -219,6 +227,10 @@ export class Database extends Context.Service<
       from: CommitOrdinal,
       through: CommitOrdinal,
     ) => Stream.Stream<SessionRow, DatabaseReadFailed>;
+    /** The starts, titles and status rows for this project's matching roots. */
+    readonly readProjectRuns: (
+      query: Required<ProjectRunQuery>,
+    ) => Effect.Effect<readonly DisplayRow[], DatabaseReadFailed>;
     /** A replay from one snapshot. The listing is in commit order, the
      *  transcripts in subscription order and then by sequence. */
     readonly readReplay: (

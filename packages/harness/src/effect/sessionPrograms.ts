@@ -1,31 +1,11 @@
 /**
- * The sessions of `@texra-ai/worldline` and the runs on them.
- *
- * `Sessions` opens, lists and closes through the process's one session map
- * (`sessionLayer.ts`), so a root opened here is the same session every host
- * opens (one session per workspace storage root, never a second registry).
- * A {@link Session} is a value, not a tag — there are N of them, one per
- * root — and a pure function of the session's services the map built: it
- * stores nothing the map already holds.
- *
- * What a session is opened with is decided here: its store (memory, or the
- * root's SQLite store that every host keeps). Who answers its runs'
- * requests is the host attached to it (`requestAnswerer.ts`). `start` and
- * `resume` hand the run to its registry and give back a view of the
- * activation they opened (`runHandle.ts`).
+ * Each local session reads from the services the process built for its
+ * workspace. The attached host answers requests. Starting or resuming a
+ * run hands it to the registry and returns a view of that activation.
  */
-import { HashMap, Context, Effect, Schema, type Scope } from 'effect';
+import { HashMap, Context, Effect, Schema } from 'effect';
 
 // Each runtime value comes from the module that defines it.
-import type { ProjectView } from '@controllers/session/readSessionView';
-import {
-  builtSessions,
-  closeAllSessions,
-  closeSession,
-  listSessions,
-  openSession,
-  SessionMap,
-} from '@controllers/session/sessionLayer';
 import { resumeRun } from '@agent/runtime/resumeRun';
 import { Interactions } from '@agent/runtime/HostInteractions';
 import { SessionRequests } from '@agent/runtime/requests';
@@ -37,7 +17,6 @@ import {
   RunRegistry,
   RunStopped,
 } from '@agent/runtime/runRegistry';
-import type { OpenOptions } from '@agent/runtime/SessionHandle';
 import type { ITool } from '@tools/core/ToolTypes';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import { asksApproval } from '@agent/runtime/agentToolResolution';
@@ -45,15 +24,12 @@ import { asksApproval } from '@agent/runtime/agentToolResolution';
 // The composition root supplies its existing scoped services privately;
 // public Session capabilities carry no process implementation types.
 import { SessionRoots } from '@platform/rootedFs';
-import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import {
   AgentConfigSchema,
   describeRefusal,
   type RunId,
   generateRunId,
 } from '@shared/schemas';
-import type { DatabaseReadFailed } from '@shared/session/database';
-import type { SessionView } from '@shared/session/sessionView';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
@@ -66,7 +42,6 @@ import {
 import { attachHost } from './requestAnswerer.js';
 import { runView } from './runHandle.js';
 import { sessionReads } from './sessionReads.js';
-import type { Sessions } from './processLayer.js';
 import type { ResumeInput, Run, LocalSession, StartInput } from './sessions.js';
 
 /** A failure of the launch path: a refused launch as itself, and the
@@ -222,51 +197,3 @@ export function sessionOf(
     attach: (host) => attachHost(session, host),
   };
 }
-
-/**
- * The package's sessions over the process's session map, for the scope
- * that builds them, whose release closes every session still open
- * (`closeAllSessions`). `projects` reads the process's
- * projects, each held session answering from its live view.
- */
-export const makeSessions = Effect.fn('makeSessions')(function* (
-  projects: (
-    held: (storage: string) => SessionView | undefined,
-  ) => Effect.Effect<readonly ProjectView[], DatabaseReadFailed>,
-): Effect.fn.Return<
-  Context.Service.Shape<typeof Sessions>,
-  never,
-  SessionMap | Scope.Scope
-> {
-  const map = yield* SessionMap;
-  const withMap = <A, E>(
-    effect: Effect.Effect<A, E, SessionMap>,
-  ): Effect.Effect<A, E> => Effect.provideService(effect, SessionMap, map);
-  const closeAll = withMap(closeAllSessions);
-  yield* Effect.addFinalizer(() => closeAll);
-  return {
-    // An open asking for the other store than the session's is refused.
-    // Until a host that can prompt attaches, nobody here can answer: the
-    // session's policy denies every request its runs raise and offers them
-    // no approval-gated tool.
-    open: (roots: WorkspaceRoots, options: OpenOptions = {}) =>
-      Effect.map(withMap(openSession({ ...options, roots })), sessionOf),
-    close: (roots: WorkspaceRoots) => withMap(closeSession(roots.storage)),
-    closeAll,
-    list: Effect.map(withMap(builtSessions), (sessions) =>
-      sessions.map(sessionOf),
-    ),
-    projects: Effect.flatMap(withMap(listSessions), (sessions) => {
-      const held = new Map(
-        sessions.map(
-          (session) =>
-            [
-              Context.get(session, SessionRoots).storage,
-              Context.get(session, SessionViewAccess).current,
-            ] as const,
-        ),
-      );
-      return projects((storage) => held.get(storage)?.());
-    }),
-  };
-});

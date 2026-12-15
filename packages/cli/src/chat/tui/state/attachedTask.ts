@@ -14,14 +14,13 @@ import {
   type SessionView,
 } from '@texra-ai/worldline/schemas';
 import { watchTask } from '@texra/controllers/server/serviceSession';
-import type { TaskSummary } from '@texra/controllers/server/protocol';
 import {
   requestOnService,
   type ServiceClient,
 } from '@texra/controllers/server/client';
 import { inConversation } from './sessionView';
 import { requestErrorText } from '@ui/copy/requestErrors';
-import type { OutcomeOf } from '@texra-ai/worldline';
+import type { OutcomeOf, ProjectRun } from '@texra-ai/worldline';
 import type { GlobalValues } from '@texra-ai/worldline/plugins';
 
 /** One level of the attached task, as the view paints it. */
@@ -55,7 +54,7 @@ export type ConnectService = () => Effect.Effect<
  */
 export function followAttachedTask(
   connect: ConnectService,
-  task: TaskSummary,
+  task: ProjectRun,
   onReady: (actions: AttachedTaskActions) => void,
   onLevel: (level: AttachedTaskLevel) => void,
   onEnded: (reason: string) => void,

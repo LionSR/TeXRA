@@ -19,7 +19,7 @@ import { type RunOutcome } from '@texra-ai/worldline/schemas';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 import { isRenderableTranscriptEntry } from '@cli/chat/tui/panes/transcriptEntries';
 import { fullTranscriptEntryLayout } from '@cli/chat/tui/panes/transcriptEntryLayout';
-import type { TaskSummary } from '@texra/controllers/server/protocol';
+import type { ProjectRun } from '@texra-ai/worldline';
 import type {
   ServiceClient,
   ServiceUnavailable,
@@ -48,7 +48,7 @@ interface TaskAttachOutput {
  */
 export const attachTask = Effect.fn('attachTask')(function* (
   client: ServiceClient,
-  task: TaskSummary,
+  task: ProjectRun,
   output: TaskAttachOutput,
 ): Effect.fn.Return<RunOutcome | null, ServiceUnavailable> {
   const aggregate = task.runId;

@@ -80,6 +80,7 @@ import {
   AGGREGATE,
   callCard,
   CARD_ROW_TYPES,
+  LISTED,
   READ_INBOX,
   READ_INPUT_STATUS,
   READ_LISTING,
@@ -567,6 +568,44 @@ export const databaseLayer = (
                 return [yield* reader.read(page), next] as const;
               }),
             ),
+          ),
+        readProjectRuns: ({ prefix, limit }) =>
+          snapshot(
+            Effect.gen(function* () {
+              // Run ids are ASCII. A literal range on (kind, logical_id)
+              // preserves case and gives punctuation no pattern meaning.
+              // An unreadable start lists without a parent. Once enough
+              // roots precede a start, even this case cannot change the list.
+              const starts = yield* exec(
+                `WITH candidates AS (
+                   SELECT s.start_commit,
+                     count(*) FILTER (WHERE s.parent_id IS NULL) OVER (
+                       ORDER BY e.at DESC, e."commit" DESC
+                       ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+                     ) AS newer
+                   FROM event_sequence s
+                   CROSS JOIN event e ON e."commit" = s.start_commit
+                   WHERE s.kind = 'run' AND s.logical_id >= ? AND s.logical_id < ?
+                     AND s.closed_by IS NULL
+                 )
+                 SELECT ${EVENT_COLUMNS} FROM candidates c
+                 CROSS JOIN event e ON e."commit" = c.start_commit ${EVENT_JOINS}
+                 WHERE c.newer < ? ORDER BY e."commit"`,
+                [prefix, `${prefix}\uffff`, limit],
+              ).pipe(Effect.flatMap(reader.readListed));
+              const roots = starts.filter(
+                (row) => row.type === 'run.start' && row.parent === null,
+              );
+              if (!roots.length) return [];
+              const details = yield* exec(
+                `SELECT ${EVENT_COLUMNS} FROM ${LISTED}
+                 WHERE l.aggregate IN (${AGGREGATE_LIST})
+                   AND e.type IN ('run.description','run.activate','run.position','run.end')
+                 ORDER BY e."commit"`,
+                [aggregateList(roots.map((row) => row.aggregateId))],
+              ).pipe(Effect.flatMap(reader.readListed));
+              return [...roots, ...details].filter(isDisplayRow);
+            }),
           ),
         readReplay: (subscriptions) =>
           snapshot(

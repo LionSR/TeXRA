@@ -1022,16 +1022,6 @@ Whether a path has the given extension, ignoring case.
 function hasExtension(filePath: string, extension: string): boolean
 ```
 
-## hasSavedSteps
-
-Whether the run has saved steps to continue from: a turn under way
-(`turn`) or a finished one (`forkPoint`). A run whose first activation
-has taken no loop step has none.
-
-```ts
-const hasSavedSteps: (run: Pick<RunView, "forkPoint" | "turn">) => boolean
-```
-
 ## headExcerpt
 
 `text` whole when it fits in `maxChars`, else its first `maxChars`
@@ -1648,6 +1638,14 @@ The project history format, shared by its filename and hosts that attach to a ru
 const PROJECT_STORE_FORMAT: "project-v1"
 ```
 
+## ProjectRunSchema
+
+A top-level run in the task list across projects.
+
+```ts
+const ProjectRunSchema: Struct<{ readonly label: String; readonly launchedAt: Int; readonly live: Boolean; readonly runId: brand<String, "RunId">; readonly statusKey: Union<readonly [Literals<readonly ["ready", "running", "waiting"]>, Enum<{ readonly CANCELLED: "cancelled"; readonly COMPLETED: "completed"; readonly FAILED: "failed"; }>, Literals<readonly ["starting", "resuming", "interrupted", "waitingOnUser"]>]>; readonly workspace: String; }>
+```
+
 ## ProposalEdit
 
 A proposal approval's changes ({@link ProposalEditSchema}).
@@ -2078,30 +2076,12 @@ How a run ended ({@link RunOutcomeSchema}).
 type RunOutcome = typeof RunOutcomeSchema.Type;
 ```
 
-## RunOutcomeSchema
-
-How a run ended: completed, cancelled or failed.
-
-```ts
-const RunOutcomeSchema: Enum<{ readonly CANCELLED: "cancelled"; readonly COMPLETED: "completed"; readonly FAILED: "failed"; }>
-```
-
 ## RunPosition
 
 Where a run stands while it lasts ({@link RunPositionSchema}).
 
 ```ts
 type RunPosition = typeof RunPositionSchema.Type;
-```
-
-## RunPositionSchema
-
-Where a run's loop stands: `ready` takes an activation (none yet, or its
-last one ended), `running` is inside a turn, `waiting` between turns. How
-it ended is the separate `RunOutcome`.
-
-```ts
-const RunPositionSchema: Literals<readonly ["ready", "running", "waiting"]>
 ```
 
 ## RunRecord
@@ -2134,6 +2114,34 @@ interface RunStanding {
   readonly position: RunPosition;
   readonly outcome: RunOutcome | null;
 }
+```
+
+## runStatusKey
+
+The one reading of a run's status: an interrupted run outranks one
+waiting on the user, which outranks its outcome and then its position.
+
+```ts
+function runStatusKey(
+  run: Pick<
+    RunView,
+    | 'holder'
+    | 'position'
+    | 'outcome'
+    | 'approval'
+    | 'turn'
+    | 'identity'
+    | 'forkPoint'
+  >,
+): RunStatusKey
+```
+
+## RunStatusKey
+
+A run's outcome, loop position or more specific status while in progress.
+
+```ts
+type RunStatusKey = typeof RunStatusKeySchema.Type;
 ```
 
 ## RunStorageFileLocation
