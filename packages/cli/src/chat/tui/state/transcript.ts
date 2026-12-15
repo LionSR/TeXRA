@@ -27,21 +27,34 @@ import {
   selectedRunId,
   rootRunId,
   chatField,
-  sessionRuns,
+  inChat,
 } from './cliState';
-import { currentView } from './sessionView';
+import { currentView, listing } from './sessionView';
 import type { RunView, RunId } from '@texra-ai/worldline/schemas';
 
 /**
- * The runs whose transcript tier this terminal keeps resident: its
- * conversation, the runs it owns, and an open reader's run. The view also
- * lists every earlier run of the workspace, loaded from the listing;
- * subscribing all of those loaded every past transcript into memory for the
- * life of the TUI.
+ * Keep the root for scrollback and local notices, the focused stream,
+ * and any open reader. A script reader also shows its calls' last lines.
+ * A pending decision can leave a local notice in the asking run.
  */
 export const paintedRunIds = computed((): readonly RunId[] => {
-  const reader = foregroundReader.get()?.runId;
-  return [...sessionRuns.get().keys(), ...(reader ? [reader] : [])];
+  const view = listing.get();
+  const ids = new Set<RunId>();
+  for (const { runId } of view.requests)
+    if (inChat(runViewOf(view, runId))) ids.add(runId);
+  const root = rootRunId.get();
+  const selected = selectedRunId.get();
+  const reader = foregroundReader.get();
+  if (root !== undefined) ids.add(root);
+  if (selected !== undefined && selected !== CLI_LOCAL_RUN_ID)
+    ids.add(selected);
+  if (reader) ids.add(reader.runId);
+  if (reader?.kind === 'script') {
+    for (const id of runViewOf(view, reader.runId)?.childIds ?? []) {
+      if (runViewOf(view, id)?.launch?.card != null) ids.add(id);
+    }
+  }
+  return [...ids];
 });
 
 export interface LocalNotice {

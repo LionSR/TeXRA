@@ -29,6 +29,7 @@ import {
   persistSurface,
   PersistedSurfaceSchema,
   pruneSurface,
+  sameRunListing,
   reconcileLaunch,
   runSurface,
   shownRun,
@@ -173,15 +174,21 @@ export function createSessionSurfaces(options: {
     // The per-run maps drop what the view no longer holds, the
     // launcher's selections follow the host's catalogs, and the transcript
     // subscription follows the selection.
+    const listing = computed(() => session.view$.get(), {
+      equals: sameRunListing,
+    });
+    const reconciled = computed(() => {
+      const view = listing.get();
+      const host = session.host$.get();
+      const current = surface$.get();
+      const next =
+        view === beforeReplay ? current : pruneSurface(current, view);
+      return host ? reconcileLaunch(next, host) : next;
+    });
     entry.unsubscribe = subscribeToSignalChanges(
       [session.view$, surface$, session.host$],
       () => {
-        const view = session.view$.get();
-        const host = session.host$.get();
-        let next = entry.surface$.get();
-        if (view !== beforeReplay) next = pruneSurface(next, view);
-        if (host) next = reconcileLaunch(next, host);
-        setSurface(entry, next);
+        setSurface(entry, reconciled.get());
         if (subscribed !== undefined) entry.followSelection();
         notify();
       },

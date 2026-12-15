@@ -1,5 +1,5 @@
 // Third-party imports
-import { HashMap, Iterable } from 'effect';
+import { HashMap } from 'effect';
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
@@ -9,6 +9,7 @@ import { when } from 'lit/directives/when.js';
 // Local imports
 import {
   runExpanded,
+  sameRunListing,
   shownRun,
   isRunUnseen,
   type Surface,
@@ -35,7 +36,6 @@ import { getComposedPathElement } from './composedPath';
 import { RunTab } from './RunTab';
 import {
   runViewOf,
-  descendantRuns,
   needsUser,
   type SessionView,
   type RunView,
@@ -73,7 +73,12 @@ export class RunTabs extends TexraElement {
     `,
   ];
 
-  @property({ attribute: false }) view!: SessionView;
+  @property({
+    attribute: false,
+    hasChanged: (next: SessionView, previous?: SessionView) =>
+      !previous || !sameRunListing(next, previous),
+  })
+  view!: SessionView;
   @property({ attribute: false }) surface!: Surface;
   /** Only top-level rows, no tree: the Active-now strip and the desktop
    *  rail. */
@@ -120,8 +125,11 @@ export class RunTabs extends TexraElement {
 
   /** A run is listed when it or any run under it matches the filter. */
   private matchesSearch(run: RunView, query: string): boolean {
-    return Iterable.some(descendantRuns(this.view, run.id).values(), (shown) =>
-      matchesQuery(`${shown.label} ${shown.title}`, query),
+    return (
+      matchesQuery(`${run.label} ${run.title}`, query) ||
+      childRuns(this.view, run).some((child) =>
+        this.matchesSearch(child, query),
+      )
     );
   }
 

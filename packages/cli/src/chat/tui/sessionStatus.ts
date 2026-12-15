@@ -4,7 +4,6 @@ import {
   truncateSummary,
   isEmptyUsage,
   runBypasses,
-  type TokenUsageStats,
   childRuns,
   modelSelectionLabel,
 } from '@texra-ai/worldline/schemas';
@@ -47,47 +46,29 @@ interface CliSessionStatusInput {
   readonly approvalPolicy: ApprovalPolicy;
 }
 
-interface CliSessionCostStatus {
-  readonly total: TokenUsageStats;
-  readonly own: TokenUsageStats;
-  readonly agents: readonly {
-    readonly label: string;
-    readonly usage: TokenUsageStats;
-  }[];
-}
-
-/**
- * The spend of the task `run` belongs to, read off the session view: its root's
- * `treeUsage`, the root's own calls (`usage`), and each agent the root
- * started that spent anything, with that agent's `treeUsage`. `/status` and
- * the status bar both read it, whichever run they describe.
- */
-export function taskCostStatus(
+/** The task that owns the displayed run's spend, including all its agents. */
+export function taskOf(
   view: Pick<SessionView, 'runs'>,
   run: RunView | undefined,
-): CliSessionCostStatus | undefined {
-  if (run === undefined) return undefined;
-  const root = runViewOf(view, run.ancestors[0]?.id ?? run.id);
-  if (root === undefined || isEmptyUsage(root.treeUsage)) return undefined;
-  return {
-    total: root.treeUsage,
-    own: root.usage,
-    agents: childRuns(view, root)
-      .filter((child) => !isEmptyUsage(child.treeUsage))
-      .map((child) => ({ label: child.label, usage: child.treeUsage })),
-  };
+): RunView | undefined {
+  const root = run?.ancestors[0];
+  return root ? runViewOf(view, root.id) : run;
 }
 
-function costStatusLines(cost: CliSessionCostStatus | undefined): string[] {
-  if (cost === undefined) return [];
-  if (!agentsSpent(cost.own, cost.total))
-    return [`cost: ${usageCostLabel(cost.total)}`];
+function costStatusLines(
+  view: SessionView,
+  run: RunView | undefined,
+): string[] {
+  const task = taskOf(view, run);
+  if (!task || isEmptyUsage(task.treeUsage)) return [];
+  const cost = `cost: ${usageCostLabel(task.treeUsage)}`;
+  if (!agentsSpent(task.usage, task.treeUsage)) return [cost];
   return [
-    `cost: ${usageCostLabel(cost.total)}, agents included`,
-    `  ${OWN_USAGE_LABEL.toLowerCase()}: ${usageCostLabel(cost.own)}`,
-    ...cost.agents.map(
-      (agent) => `  ${agent.label}: ${usageCostLabel(agent.usage)}`,
-    ),
+    `${cost}, agents included`,
+    `  ${OWN_USAGE_LABEL.toLowerCase()}: ${usageCostLabel(task.usage)}`,
+    ...childRuns(view, task)
+      .filter((child) => !isEmptyUsage(child.treeUsage))
+      .map((child) => `  ${child.label}: ${usageCostLabel(child.treeUsage)}`),
   ];
 }
 
@@ -130,7 +111,7 @@ export function formatCliSessionStatus(
       ? [`auto-approvals: ${bypassLabels.join(', ')}`]
       : []),
     `status: ${run ? runStatus(run).word : 'not started'}`,
-    ...costStatusLines(taskCostStatus(view, run)),
+    ...costStatusLines(view, run),
     // Agents, commands and scripts alike: the rollup counts every kind.
     ...(run && run.rollup.running > 0
       ? [`nested: ${nestedRollupLabel(run.rollup)}`]

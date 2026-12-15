@@ -7,7 +7,7 @@ import { HashMap, Schema } from 'effect';
 import {
   RunIdSchema,
   type RunId,
-  descendantRuns,
+  runViewOf,
   FACT_SEPARATOR,
   childRuns,
   heldRuns,
@@ -21,12 +21,11 @@ import {
   pruneSurface,
   runExpanded,
   shownRun,
-  type SelectionRule,
   type Surface,
   type SurfaceAction,
 } from '@texra/shared/session/surface';
 import { runListSections } from '@ui/copy/runStatus';
-import { sessionView } from './sessionView';
+import { inConversation, listing } from './sessionView';
 import type { RootLaunch } from './sessionRunState';
 import type { LocalNotice } from './transcript';
 import type { FormSlot } from './formSlot';
@@ -160,24 +159,24 @@ export function actOnSurface(action: SurfaceAction): void {
   surfaceChoice.set(applySurfaceAction(surfaceChoice.get(), action));
 }
 
-/** The chat's selection rule, its tree scope: this conversation and the runs
- *  this terminal owns. The pre-run placeholder stays; anything else outside
- *  the scope, or nothing, lands on the root. */
-function chatSelection(): SelectionRule {
-  const included = sessionRuns.get();
-  const root = rootRunId.get();
-  const fallback = root !== undefined && included.has(root) ? root : null;
-  return (selected) =>
-    selected === CLI_LOCAL_RUN_ID ||
-    (selected !== null && included.has(selected))
-      ? selected
-      : fallback;
+/** This conversation and any runs the terminal still holds. A request
+ * or selection needs just its run's ancestry, even in a large tree. */
+export function inChat(run: RunView | undefined): boolean {
+  return (
+    run !== undefined &&
+    (run.holder === 'here' || inConversation(run, rootRunId.get()))
+  );
 }
 
-/** The record the TUI renders, pruned once; no reader resolves it again. */
+/** The pre-run placeholder stays. A selection that left this conversation
+ * lands on its root if the root is already present. */
 const surface: Signal.Computed<Surface> = computed(() => {
-  const view = sessionView().get();
-  return pruneSurface(surfaceChoice.get(), view, chatSelection());
+  const view = listing.get();
+  return pruneSurface(surfaceChoice.get(), view, (selected) =>
+    selected === CLI_LOCAL_RUN_ID || inChat(runViewOf(view, selected))
+      ? selected
+      : (runViewOf(view, rootRunId.get())?.id ?? null),
+  );
 });
 
 /** The Surface's selection in the TUI's `undefined`-for-none spelling. */
@@ -211,18 +210,20 @@ export type SessionListRow =
 
 /** The visible tree, including section headings, shared by the list and its shortcuts. */
 export const sessionListRows = computed<readonly SessionListRow[]>(() => {
-  const view = sessionView().get();
-  const included = sessionRuns.get();
+  const view = listing.get();
+  const root = runViewOf(view, rootRunId.get());
   const shown = surface.get();
   const rows: SessionListRow[] = [];
   // The terminal's roots, followed by any children it still holds under
   // parents outside this conversation. Each group is newest first.
   const roots: RunView[] = [];
   const detached: RunView[] = [];
-  for (const run of included.values()) {
+  const start = (run: RunView) => {
     if (run.parentId === null) roots.push(run);
-    else if (!included.has(run.parentId)) detached.push(run);
-  }
+    else if (!inChat(runViewOf(view, run.parentId))) detached.push(run);
+  };
+  if (root && root.holder !== 'here') start(root);
+  for (const held of heldRuns(view)) start(held);
   roots.sort(compareByNewestCreationTime);
   roots.push(...detached.sort(compareByNewestCreationTime));
   const append = (run: RunView, depth: number): void => {
@@ -230,7 +231,7 @@ export const sessionListRows = computed<readonly SessionListRow[]>(() => {
     rows.push({ kind: 'run', run, depth, expanded: open });
     if (open) {
       for (const child of childRuns(view, run)) {
-        if (included.has(child.id)) append(child, depth + 1);
+        if (inChat(child)) append(child, depth + 1);
       }
     }
   };
@@ -310,19 +311,6 @@ export function focusChildList(focused: boolean): void {
 /** The top-level run the current session rooted at. */
 export const rootRunId = chatField('rootRunId');
 
-/** The root run and every run under it. */
-export const rootRuns = computed(() =>
-  descendantRuns(sessionView().get(), rootRunId.get()),
-);
-
-/** The current conversation and all runs this terminal still owns,
- *  including children detached from an earlier turn. */
-export const sessionRuns = computed((): ReadonlyMap<RunId, RunView> => {
-  const included = new Map(rootRuns.get());
-  for (const run of heldRuns(sessionView().get())) included.set(run.id, run);
-  return included;
-});
-
 // ---------------------------------------------------------------------------
 // Foreground surfaces
 // ---------------------------------------------------------------------------
@@ -368,8 +356,7 @@ export const foregroundReader: Signal.Computed<
   ForegroundReaderTarget | undefined
 > = computed(() => {
   const reader = FOREGROUND_READER.get();
-  return reader !== undefined &&
-    HashMap.has(sessionView().get().runs, reader.runId)
+  return reader !== undefined && HashMap.has(listing.get().runs, reader.runId)
     ? reader
     : undefined;
 });

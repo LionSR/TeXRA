@@ -68,7 +68,7 @@ import './components/RunHeader';
 import { editedProposal } from './proposalEdit';
 import type { SessionSurface } from './sessionSurfaces';
 import { windowAction } from './windowAction';
-import { renderActionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
+import { renderActionMenu } from '@ui/wa/actionMenu';
 import type { SessionView, RunView } from '@texra-ai/worldline/schemas';
 
 registerTeXRAWebAwesomeIcons();
@@ -107,14 +107,6 @@ export class ProgressApp extends LitElement {
       }),
     );
   };
-
-  /** The window's own items: pop the view out or back. The New-task header shows them in its menu; a run's header
-   *  appends them to the run's. An embedded shell's host owns its window. */
-  private windowItems(): ActionMenuItem[] {
-    return this.placement === 'embedded'
-      ? []
-      : [windowAction(this.placement, this)];
-  }
 
   override render(): TemplateResult | typeof nothing {
     const { view, surface, host } = this;
@@ -258,7 +250,7 @@ export class ProgressApp extends LitElement {
                     class="header-run"
                     .run=${run}
                     .view=${view}
-                    .menuItems=${this.windowItems()}
+                    .placement=${this.placement}
                     >${start.map((b) => b.button)}${end.map((b) => b.button)}</run-header
                   >${start.map((b) => b.tooltip)}${end.map((b) => b.tooltip)}`
               : html`${start.map((b) => [b.button, b.tooltip])}
@@ -290,11 +282,10 @@ export class ProgressApp extends LitElement {
 
   /** The New-task state's menu: the window items alone. */
   private renderOverflow(): TemplateResult | typeof nothing {
-    const items = this.windowItems();
-    if (items.length === 0) return nothing;
+    if (this.placement === 'embedded') return nothing;
     return renderActionMenu({
       trigger: { id: 'shell-more', icon: ACTION_ICON.more, label: 'More' },
-      items,
+      items: [windowAction(this.placement, this)],
     });
   }
 

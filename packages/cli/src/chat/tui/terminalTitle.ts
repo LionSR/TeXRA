@@ -2,7 +2,11 @@ import { computed } from '@lit-labs/signals';
 
 import { Iterable } from 'effect';
 
-import { isWorking, stripControlCharacters } from '@texra-ai/worldline/schemas';
+import {
+  heldRuns,
+  isWorking,
+  stripControlCharacters,
+} from '@texra-ai/worldline/schemas';
 import { osc } from '@cli/runtime/terminal/ansiEscapes';
 import { loadingFrameAt } from '@cli/tui/ui/LoadingIndicator';
 import { subscribeToClock } from '@cli/tui/useLiveNowMs';
@@ -10,7 +14,8 @@ import { formatSessionTitle, TERMINAL_TAB_TITLE } from '@ui/copy/sessionTitle';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
 import { projectName } from '@texra/shared/session/hostSnapshot';
 
-import { rootRuns } from './state/cliState';
+import { rootRunId } from './state/cliState';
+import { inConversation, listing } from './state/sessionView';
 import { attentionRequests } from './state/approvalQueue';
 import { writeOsc } from './notifications/terminalNotifier';
 import { canStopRootRun } from './state/sessionRunState';
@@ -43,7 +48,10 @@ const terminalTitleState = computed((): SessionTitleState => {
   if (attentionRequests.get().length > 0) return 'approval';
   if (
     canStopRootRun.get() ||
-    Iterable.some(rootRuns.get().values(), isWorking)
+    Iterable.some(
+      heldRuns(listing.get()),
+      (run) => isWorking(run) && inConversation(run, rootRunId.get()),
+    )
   ) {
     return 'running';
   }

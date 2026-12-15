@@ -1,5 +1,5 @@
 import { Box, Spacer, Text, useInput, useWindowSize } from 'ink';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 
 import {
   Select,
@@ -14,6 +14,7 @@ import { truncateSummaryToWidth } from '@cli/runtime/terminal/terminalText';
 import { nestedRollupLabel } from '@ui/copy/nestedRuns';
 import { formatLoopPositionLabel, runStatus } from '@ui/copy/runStatus';
 
+import { useSlashContext } from '../commands/slashRegistry';
 import { killableRunId } from '../state/sessionView';
 import {
   CHILD_ROW_METADATA_MIN_COLUMNS,
@@ -111,7 +112,17 @@ function SessionRow({
   readonly pendingKinds: readonly RequestKind[] | undefined;
   readonly run: RunView;
 }): React.JSX.Element {
-  const statusLabel = runStatus(run).word;
+  // The tool count comes from the transcript. Only visible rows with
+  // room for the metadata column need it. The session merges interests
+  // in the same run and releases each when its scope closes.
+  const { chat, runSession } = useSlashContext();
+  useEffect(() => {
+    if (!metadataColumn) return;
+    const row = chat.child();
+    row.sync(runSession.view.subscribe([{ id: run.id, fromSeq: 0 }]));
+    return row.close;
+  }, [chat, metadataColumn, run.id, runSession]);
+  const { word: statusLabel, tone } = runStatus(run);
   // The turn's clock, while the view says one runs; a child between turns
   // or waiting on a person shows none.
   const elapsed =
@@ -125,7 +136,7 @@ function SessionRow({
     ? childRowMetadataText(run, elapsed)
     : undefined;
   const summary = run.description;
-  const color = TONE_PAINT[runStatus(run).tone].color;
+  const color = TONE_PAINT[tone].color;
   const rollup = expanded ? '' : nestedRollupLabel(run.rollup);
   return (
     <Box

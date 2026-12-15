@@ -11,6 +11,7 @@ import {
 import type { Key } from 'ink';
 
 // Local imports - TUI state
+import { inConversation } from './state/sessionView';
 import type { PendingApproval } from './state/approvalQueue';
 
 export const FORM_FOREGROUND_MAX_ROWS = 18;
@@ -94,7 +95,5 @@ export function approvalVisibleForSelection({
   const { runId } = pending;
   if (runId === selectedRunId) return true;
   const asking = runViewOf(view, runId);
-  return (
-    asking?.ancestors.some((ancestor) => ancestor.id === selectedRunId) ?? false
-  );
+  return asking !== undefined && inConversation(asking, selectedRunId);
 }
