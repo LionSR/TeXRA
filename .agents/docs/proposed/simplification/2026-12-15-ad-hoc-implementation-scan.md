@@ -99,8 +99,13 @@ edit-named MCP tool matched the edit builder and its sections show a diff
 rather than the output." The fold is also
 net-element-neutral by the mappers' own accounting (`-1` `fileLinkKind` field,
 `+1` resolver field), well below the audit's PR bar. Recorded as
-`DISPATCH-output-policy-resolver` in `refuted-candidates.json`; reopen only
-if the two classifications become provably disjoint.
+`DISPATCH-output-policy-resolver` in `refuted-candidates.json`. The edit
+builder is the clearest example, but the MCP output-suppression check is
+load-bearing for any MCP name that matches an earlier builder: `toolDisplayKind`
+normalizes the last name segment, so an MCP name can also land on the `read`,
+`write` or `script` builder (e.g. `mcp:server/read_file`), where dropping the
+check would likewise change the output policy. Reopen only when no MCP tool
+name can match any earlier `SECTION_BUILDERS` matcher.
 
 ## Adjacent recorded-open items — each owner/surface/format-gated
 
