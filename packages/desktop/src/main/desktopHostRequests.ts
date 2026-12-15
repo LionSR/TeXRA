@@ -9,8 +9,10 @@
 // page found.
 
 import { Effect } from 'effect';
+import type { ProcessServices } from '@texra-ai/worldline/host';
 import { Rejected } from '@texra-ai/worldline/schemas';
 
+import { coordinateProjects } from '@texra/tools/CoordinateTool';
 import { hostFailure } from '@texra/controllers/session/hostCallFailure';
 import type { GuiWindowHost } from '@texra/controllers/session/openGuiWindow';
 
@@ -18,7 +20,6 @@ import {
   DESKTOP_DOCS_URL,
   postDesktopSettingsView,
 } from '../shared/desktopCommandSurface.js';
-import { coordinate } from './coordinator.js';
 import type { DesktopSettingsIpc } from './desktopSettingsIpc.js';
 import type {
   DesktopProject,
@@ -27,6 +28,7 @@ import type {
 import type { DesktopWindowHost } from './desktopWindowHost.js';
 
 interface DesktopHostRequestsOptions {
+  readonly runSetup: Effect.Effect<void, Error, ProcessServices>;
   window: DesktopWindowHost;
   project: DesktopProject;
   projects: DesktopProjectRegistry;
@@ -83,6 +85,9 @@ export const createDesktopHostRequests = (
     // A folder that opens joins the rail. Showing one asks the registry for
     // it by the same path, which answers the project already open.
     projects: {
+      runSetup: options.runSetup.pipe(
+        Effect.mapError((cause) => hostFailure('projects.runSetup', cause)),
+      ),
       openFolders: () =>
         options.projects.list().flatMap(({ roots }) => roots.workspace ?? []),
       open: (root) =>
@@ -101,7 +106,12 @@ export const createDesktopHostRequests = (
     window: project.display.coordinator
       ? {
           coordinate: (request) =>
-            coordinate(window, project, options.projects, request),
+            coordinateProjects(
+              project.session,
+              () => options.projects.list().map(({ session }) => session),
+              dialogs.confirm,
+              request,
+            ),
         }
       : {},
     runs: {

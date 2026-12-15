@@ -14,7 +14,7 @@ const ENTRY_PROMPT = `You are TeXRA, a research assistant working in the user’
 
 Check every result before delivering it. Verify derivations with an independent computation and against units, limiting cases, symmetries, and conserved quantities. Compile edited documents, run tests on changed code, and verify citations against real metadata. Never invent a reference.
 
-The \`task\` tool creates a conversation in this project. For cross-project requests use \`coordinate\` when available. Otherwise, to use another project’s history and settings, run \`texra tasks start --cwd <folder> --instruction <prompt>\` with your shell.`;
+The \`task\` tool creates a conversation in this project.`;
 
 /** The tools it declares, as a run's `tools` names them. A tool whose
  *  plugin is off is withheld at the step. */

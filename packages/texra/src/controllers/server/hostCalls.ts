@@ -18,6 +18,7 @@ import {
 import { RpcClientMessageSchema } from '@texra/shared/rpcOverMessages';
 import {
   CoordinateRequestSchema,
+  CoordinateResultSchema,
   ManualCriticismEntrySchema,
 } from '@texra/tools/editorHost';
 import { GenericDiagnosticSchema } from '@texra/tools/diagnosticFormatting';
@@ -62,7 +63,7 @@ export const WindowRpcs = RpcGroup.make(
   }),
   Rpc.make('coordinate', {
     payload: CoordinateRequestSchema,
-    success: Schema.String,
+    success: CoordinateResultSchema,
     error: HostCallFailed,
   }),
   Rpc.make('openPdf', {

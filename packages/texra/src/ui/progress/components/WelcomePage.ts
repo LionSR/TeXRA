@@ -323,8 +323,14 @@ export class WelcomePage extends TexraElement {
         ${renderLabeledActionButton({
           id: 'onboardingRunSetupButton',
           icon: 'rocket',
-          text: commandCatalogById['texra.runSetupAssistant'].title,
-          tooltip: ONBOARDING_SETUP_HANDOFF,
+          text:
+            this.host.foundProjects === null
+              ? commandCatalogById['texra.runSetupAssistant'].title
+              : 'Set up with Coordinator',
+          tooltip:
+            this.host.foundProjects === null
+              ? ONBOARDING_SETUP_HANDOFF
+              : 'Check model access and dependencies, then choose a first task.',
           kind: 'primary',
           onClick: () => this.onboarding('runSetup'),
         })}

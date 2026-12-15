@@ -16,6 +16,7 @@ import {
 } from 'effect';
 import { app, dialog, Menu } from 'electron';
 
+import { Rejected } from '@texra-ai/worldline/schemas';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import type { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
 import {
@@ -255,6 +256,18 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     draftRequests: options.draftRequests,
     // `surface` is declared below and read only when a card asks.
     settings: () => surface.settings(),
+    runSetup: Effect.gen(function* () {
+      yield* navigation.openCoordinator;
+      // Bind the new session before asking its launcher to select the chat.
+      yield* followProjects;
+      const coordinator = projects.list().find((p) => p.display.coordinator);
+      const binding = coordinator && bindings.get(coordinator.key);
+      if (!binding)
+        return yield* new Rejected({
+          reason: 'Coordinator closed before setup started.',
+        });
+      yield* binding.runSetup;
+    }),
   });
   const surface: ProjectSurface = yield* openProjectSurface({
     host,
