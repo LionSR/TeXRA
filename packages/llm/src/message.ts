@@ -16,17 +16,17 @@ const TextPartSchema = Schema.Struct({
   kind: Schema.Literal('text'),
   text: Schema.String,
 });
-const MediaFieldsSchema = Schema.Struct({
+const MediaFields = {
   mimeType: Schema.NonEmptyString,
   // Encoding validity is distinct from a provider accepting the captured bytes.
   base64: Schema.String.check(Schema.isBase64()),
-});
+};
+// One literal per member lets Effect select the branch by kind, even
+// for text. Invalid text then reports only the error in the text part.
 const InputPartSchema = Schema.Union([
   TextPartSchema,
-  MediaFieldsSchema.mapFields(
-    Struct.assign({
-      kind: Schema.Literals(['image', 'audio', 'video', 'document']),
-    }),
+  ...Schema.Literals(['image', 'audio', 'video', 'document']).members.map(
+    (kind) => Schema.Struct({ ...MediaFields, kind }),
   ),
 ]);
 

@@ -66,10 +66,9 @@ export const StoredMediaSchema = Schema.Struct({
 export type StoredMedia = typeof StoredMediaSchema.Type;
 const StoredInputPartSchema = Schema.Union([
   TextPartSchema,
-  Schema.Struct({
-    kind: Schema.Literals(['image', 'audio', 'video', 'document']),
-    ...MediaAddress,
-  }),
+  ...Schema.Literals(['image', 'audio', 'video', 'document']).members.map(
+    (kind) => Schema.Struct({ kind, ...MediaAddress }),
+  ),
 ]);
 /** One part of a stored user or tool-result message. */
 export type StoredInputPart = typeof StoredInputPartSchema.Type;
