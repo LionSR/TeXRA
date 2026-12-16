@@ -4,11 +4,11 @@
  * renders exactly one of two states from `shownRun(surface)`: the New task
  * empty state (hero, the context disclosure, the Active now strip, the
  * expanded composer) or the selected run's conversation, under one header
- * row: the run's own header when a run is selected. The Sessions drawer,
- * the docked list of the wide editor tab, and the Tools sheet hang off the
- * same element. Placed `embedded`, a host's own chrome around it lists
+ * row: the run's own header when a run is selected. The Tasks drawer
+ * docks alongside the conversation in a wide editor. Placed `embedded`,
+ * a host's own chrome around the shell lists
  * the tasks and owns New task, Settings and the window items, so the shell
- * renders none of them, nor the Sessions drawer or the Active now strip.
+ * renders none of them, nor the Tasks drawer or the Active now strip.
  *
  * `view`, `surface`, and `host` are properties: the design harness assigns
  * fixtures to them, and the live host assigns its signals to the same
@@ -21,7 +21,7 @@
 import { stageChildIds } from '@texra-ai/worldline/transcript';
 import { runViewOf, getBasename } from '@texra-ai/worldline/schemas';
 import { String as Str } from 'effect';
-import { html, LitElement, nothing, type TemplateResult } from 'lit';
+import { html, LitElement, noChange, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
@@ -30,6 +30,8 @@ import '@awesome.me/webawesome/dist/components/callout/callout.js';
 import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@awesome.me/webawesome/dist/components/divider/divider.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
+import '@awesome.me/webawesome/dist/components/resize-observer/resize-observer.js';
+import type { WaResizeEvent } from '@awesome.me/webawesome/dist/events/resize.js';
 
 // Local imports - shared webview
 import '@ui/wa/spinner';
@@ -40,6 +42,7 @@ import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { LAUNCH_FILE_LISTS } from '@ui/copy/fileSelectConfigs';
 import { DocumentFileTypeSchema } from '@texra/shared/launcher/fileTypes';
 import { designTokens } from '@ui/styles';
+import { renderFilterField } from '@ui/wa/filterField';
 import {
   renderIconActionButton,
   renderIconActionButtonParts,
@@ -53,7 +56,6 @@ import { statusGlyph } from '@ui/copy/runStatus';
 // Local imports - progress view frontend
 import { childView } from './sessionProperties';
 import { progressAppStyles } from './progressAppStyles';
-import { renderTaskFilter, taskFilterStyles } from './components/taskFilter';
 import './components/RunTabs';
 import './components/RunConversation';
 import './components/BackgroundTasksPanel';
@@ -76,7 +78,7 @@ registerTeXRAWebAwesomeIcons();
 
 @customElement('progress-app')
 export class ProgressApp extends LitElement {
-  static override styles = [designTokens, progressAppStyles, taskFilterStyles];
+  static override styles = [designTokens, progressAppStyles];
 
   @property({ attribute: false }) view: SessionView | null = null;
   @property({ attribute: false }) surface: Surface | null = null;
@@ -96,6 +98,17 @@ export class ProgressApp extends LitElement {
 
   @state() private activityOpen = false;
 
+  // A restored drawer must wait for the editor width. A wide editor
+  // already has the list alongside the conversation.
+  @state() private editorTasks?: 'dock' | 'drawer';
+
+  private resizeEditor(event: WaResizeEvent): void {
+    if (event.target !== event.currentTarget) return;
+    const width = event.detail.entries[0].contentRect.width;
+    this.editorTasks =
+      width === 0 ? undefined : width >= 720 ? 'dock' : 'drawer';
+  }
+
   private selectNew = (): void => {
     this.dispatchEvent(SessionUiEvents.surface({ kind: 'selectNew' }));
   };
@@ -114,11 +127,13 @@ export class ProgressApp extends LitElement {
     if (!view || !surface || !host) return nothing;
     const selected = shownRun(surface);
     const run = selected === null ? null : (runViewOf(view, selected) ?? null);
-    const docked = this.placement === 'editor';
+    const editor = this.placement === 'editor';
     const desktop = this.placement === 'embedded';
+    const layout = editor ? this.editorTasks : desktop ? undefined : 'drawer';
+    const tasks = layout === 'dock' || surface.drawerOpen ? layout : undefined;
     // Keep the list available when a script is opened from its parent's activity.
     const ancestor =
-      this.placement === 'embedded' && run?.identity.kind === 'script'
+      desktop && run?.identity.kind === 'script'
         ? run.ancestors.findLast(
             ({ id }) => runViewOf(view, id)?.identity.kind === 'agent',
           )
@@ -134,11 +149,20 @@ export class ProgressApp extends LitElement {
           ></background-tasks-panel>`
         : nothing;
 
-    return html`
-      <div class=${classMap({ shell: true, 'is-editor': docked })}>
+    const shell = html`
+      <div class=${classMap({ shell: true, 'is-docked': tasks === 'dock' })}>
         ${this.renderHeader(run, host, surface, view, desktop && activity !== nothing)}
         <div class="shell-body">
-          ${docked ? this.renderDockedList(view, surface) : nothing}
+          ${
+            editor || tasks
+              ? html`<session-drawer
+                  .project=${host.project.name}
+                  .placement=${this.placement}
+                  .layout=${tasks}
+                  >${tasks ? this.renderTaskList(view, surface) : noChange}</session-drawer
+                >`
+              : nothing
+          }
           <main class="reading">
             <div role="status" aria-live="polite">
               ${this.renderRequestError()}
@@ -164,18 +188,13 @@ export class ProgressApp extends LitElement {
               : nothing
           }
         </div>
-        ${
-          surface.drawerOpen && this.placement !== 'embedded'
-            ? html`<session-drawer
-                .view=${view}
-                .surface=${surface}
-                .host=${host}
-                .placement=${this.placement}
-              ></session-drawer>`
-            : nothing
-        }
       </div>
     `;
+    return editor
+      ? html`<wa-resize-observer @wa-resize=${this.resizeEditor}
+          >${shell}</wa-resize-observer
+        >`
+      : shell;
   }
 
   private renderRequestError(): TemplateResult | typeof nothing {
@@ -288,18 +307,23 @@ export class ProgressApp extends LitElement {
     });
   }
 
-  /** The wide editor tab's left column: the drawer body, docked. Its
-   *  header is the shell header's dock cell; the drawer's filter sits
-   *  above the list. */
-  private renderDockedList(
-    view: SessionView,
-    surface: Surface,
-  ): TemplateResult {
+  /** The editor keeps one list in place across resizes. Until first
+   * shown, noChange leaves it empty. While hidden, it keeps its scroll
+   * position without following changes to the task list. */
+  private renderTaskList(view: SessionView, surface: Surface): TemplateResult {
     return html`
-      <aside class="dock" aria-label="Tasks">
-        ${renderTaskFilter(this, surface.search)}
-        <run-tabs sections .view=${view} .surface=${surface}></run-tabs>
-      </aside>
+      <div class="task-filter">
+        ${renderFilterField({
+          label: 'Filter tasks',
+          placeholder: 'Filter tasks',
+          value: surface.search,
+          onInput: (value) =>
+            this.dispatchEvent(
+              SessionUiEvents.surface({ kind: 'search', value }),
+            ),
+        })}
+      </div>
+      <run-tabs sections .view=${view} .surface=${surface}></run-tabs>
     `;
   }
 
