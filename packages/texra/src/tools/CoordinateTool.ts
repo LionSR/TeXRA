@@ -3,6 +3,7 @@ import {
   Effect,
   Equal,
   FileSystem,
+  Function,
   HashMap,
   Iterable,
   Path,
@@ -11,6 +12,7 @@ import {
 import { canonicalizeWorkspaceRoot } from '@texra-ai/worldline/node';
 import {
   acceptsFollowUp,
+  heldRuns,
   isChildRun,
   isPlainAgentIdentity,
   toErrorMessage,
@@ -18,7 +20,9 @@ import {
   runStatusKey,
   headExcerpt,
   Rejected,
+  topRuns,
   type RunView,
+  type SessionListing,
 } from '@texra-ai/worldline/schemas';
 import type { Session } from '@texra-ai/worldline';
 import {
@@ -105,6 +109,22 @@ const activeRun = (run: RunView) => {
 };
 const recentFirst = (a: RunView, b: RunView) =>
   b.lastTimestamp - a.lastTimestamp || a.createdAt - b.createdAt;
+// Pages share an order only while they read the same immutable run map.
+const recentRuns = Function.memoize((runs: SessionListing['runs']) =>
+  HashMap.toValues(runs).sort(recentFirst),
+);
+const projectTasks = Function.memoize((listing: SessionListing) => {
+  // Only a locally held subtask can be active. A project with many finished
+  // subtasks need only visit its top-level tasks and current holders.
+  const children = [...heldRuns(listing)].filter(
+    (run) => isChildRun(run) && activeRun(run),
+  );
+  const all =
+    listing.order.length + children.length === HashMap.size(listing.runs)
+      ? recentRuns(listing.runs)
+      : topRuns(listing).concat(children).sort(recentFirst);
+  return { all, recent: all.filter((run, i) => i < 20 || activeRun(run)) };
+});
 const summary = (run: RunView) => ({
   task: run.id,
   title: headExcerpt(run.title, 160),
@@ -133,13 +153,13 @@ const readExecutions = Effect.fn('coordinate.readExecutions')(function* (
   const end = offset + limit;
   const paging = (total: number) => ({ total, next: end < total ? end : null });
   if (input.action === 'list') {
-    const rows = [...HashMap.values(session.view.current().listing.runs)].sort(
-      recentFirst,
-    );
+    const { runs } = session.view.current().listing;
+    const total = HashMap.size(runs);
+    const page = offset < total ? recentRuns(runs).slice(offset, end) : [];
     return {
       project,
-      ...paging(rows.length),
-      runs: rows.slice(offset, end).map((run) => ({
+      ...paging(total),
+      runs: page.map((run) => ({
         ...summary(run),
         kind: run.identity.kind,
         parent: run.parentId,
@@ -363,17 +383,11 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
     });
     if (input.project != null && !open.length) return yield* notOpen();
     return open.map(({ project, session }) => {
-      const { runs } = session.view.current().listing;
-      // Keep active subtasks visible even outside the recent list.
-      const tasks = [...HashMap.values(runs)]
-        .filter((run) => !isChildRun(run) || activeRun(run))
-        .sort(recentFirst);
+      const { all, recent } = projectTasks(session.view.current().listing);
       return {
         project,
-        total: tasks.length,
-        tasks: tasks
-          .filter((run, i) => input.project || i < 20 || activeRun(run))
-          .map(summary),
+        total: all.length,
+        tasks: (input.project ? all : recent).map(summary),
       };
     });
   }
