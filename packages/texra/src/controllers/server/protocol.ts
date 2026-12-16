@@ -47,7 +47,7 @@ import {
 import {
   PROJECT_STORE_FORMAT,
   AgentRunListingEntrySchema,
-  ProjectRunQuerySchema,
+  AgentRunQuerySchema,
   ProjectRunSchema,
   RUN_RECORDS,
   RunDeletionSchema,
@@ -254,7 +254,7 @@ export const TexraRpcs = RpcGroup.make(
   /** `Session.listRuns`: the runs a person started in the project, newest
    *  first. */
   Rpc.make('session.listRuns', {
-    payload: { workspace, query: ProjectRunQuerySchema },
+    payload: { workspace, query: AgentRunQuerySchema },
     success: Schema.Array(AgentRunListingEntrySchema),
     error: TaskFailed,
   }),

@@ -125,7 +125,11 @@ A [`RunView`](./harness/schemas#runview) identifies the original launch by `crea
 
 A command that needs only the stored runs can accept [`SessionHistory`](./harness/#sessionhistory), the part of a session that provides `listRuns`, `records` and `deleteRuns`. A connected command can read those records without subscribing to progress.
 
-`session.listRuns()` returns the project's top-level agent runs, newest first. Use `session.listRuns({ limit: 10 })` for the ten newest entries or `session.listRuns({ prefix, limit: 10 })` for the ten newest whose ids begin with a literal, case-sensitive prefix. A limit of zero returns no entries. Each [history entry](./harness/schemas#agentrunlistingentry) includes the title, launch time, model, input files, program, status fields and continuation decision from one snapshot. A blocked entry carries the reason. Use [`session.records(runId).readSetup`](./harness/#runrecords) for a single run, including a child. It returns the full agent configuration, launch time, description, follow-up policy, outcome and continuation flag. A missing run returns `null`. A process or background script has `config: null`.
+`session.listRuns()` returns the project's top-level agent runs, newest first. Use `session.listRuns({ limit: 10 })` for the ten newest entries or `session.listRuns({ prefix, limit: 10 })` for the ten newest whose ids begin with a literal, case-sensitive prefix. A limit of zero returns no entries.
+
+For a resume menu, `session.listRuns({ limit: { continues: 50, blocked: 10 } })` skips finished programs and stops at the fiftieth run that can continue. It includes up to ten blocked runs encountered along the way, each with its reason. If fewer than fifty runs can continue, it searches the whole listing. The service applies both limits to one snapshot before sending the results.
+
+Each [history entry](./harness/schemas#agentrunlistingentry) includes the title, launch time, model, input files, program, status fields and continuation decision from one snapshot. Use [`session.records(runId).readSetup`](./harness/#runrecords) for a single run, including a child. It returns the full agent configuration, launch time, description, follow-up policy, outcome and continuation flag. A missing run returns `null`. A process or background script has `config: null`.
 
 ## Cross-process synchronization
 

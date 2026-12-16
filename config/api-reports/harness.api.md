@@ -2,10 +2,11 @@
 
 Generated from `packages/harness/src/index.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 50
+Exports: 51
 
 - `AgentEvent` — `type AgentEvent = TraceRow<(typeof TRACE_ROW_TYPES)[number]> | StreamStartEvent | StreamChunkEvent | StreamEndEvent; ≡ AgentEvent`
 - `AgentPlatform` — `interface AgentPlatform { readonly roots: WorkspaceRoots; readonly secrets: CredentialStore; }`
+- `AgentRunQuery` — `type AgentRunQuery = typeof AgentRunQuerySchema.Type; ≡ { readonly limit?: number | undefined | { readonly blocked: number; readonly continues: number; }; readonly prefix?: string | undefined; }`
 - `AgentRuntimeEmitOptions` — `interface AgentRuntimeEmitOptions { readonly fallbackMessage?: string; }`
 - `ApprovalHandler` — `type ApprovalHandler = (request: PendingRequest) => Effect.Effect<RequestDecision, Error>; ≡ ApprovalHandler`
 - `Composition` — `interface Composition { readonly platform: AgentPlatform; readonly plugins: readonly Plugin[]; readonly client: ClientIdentity; readonly skills?: HostSkillOptions; }`
@@ -43,7 +44,7 @@ Exports: 50
 - `RuntimePresentationEvent` — `type RuntimePresentationEvent = keyof RuntimePresentationEventPayloads; ≡ keyof RuntimePresentationEventPayloads`
 - `RuntimePresentationEventPayloads` — `interface RuntimePresentationEventPayloads { requestShowInstruction: RequestShowInstructionPayload; requestShowError: RequestShowErrorPayload; }`
 - `Session` — `interface Session<Handle extends RunHandle = RunHandle> extends SessionHistory { readonly roots: WorkspaceRoots; readonly view: LiveSessionView & { readonly watch: WatchSession; }; readonly start: (input: StartInput) => Effect.Effect<Handle, LaunchError | RunFailure>; readonly resume: (runId: RunId, input?: ResumeInput) => Effect.Effect<Handle, ResumeRefused | LaunchError | RunFailure>; readonly request: <R extends RuntimeCommand>(request: R) => Effect.Effect<OutcomeOf<R['kind']>, RequestError>; readonly attach: (host: SessionHost) => Effect.Effect<void, never, Scope.Scope>; }`
-- `SessionHistory` — `interface SessionHistory { readonly records: (runId: RunId) => RunRecords; readonly listRuns: (query?: ProjectRunQuery) => Effect.Effect<readonly AgentRunListingEntry[], Error>; readonly deleteRuns: (target: RunId | 'all') => Effect.Effect<RunDeletion, Error>; }`
+- `SessionHistory` — `interface SessionHistory { readonly records: (runId: RunId) => RunRecords; readonly listRuns: (query?: AgentRunQuery) => Effect.Effect<readonly AgentRunListingEntry[], Error>; readonly deleteRuns: (target: RunId | 'all') => Effect.Effect<RunDeletion, Error>; }`
 - `SessionHost` — `interface SessionHost extends HostInteractions { readonly approve?: ApprovalHandler; }`
 - `SessionOpenError` — `type SessionOpenError = DatabaseOpenFailed | DatabaseReadFailed | SessionOptionsConflict; ≡ SessionOpenError`
 - `SessionOptionsConflict` — `class SessionOptionsConflict extends Schema.TaggedError<SessionOptionsConflict>()("SessionOptionsConflict", { storage: Schema.String, message: Schema.String }) { constructor: new (props: { readonly _tag?: "SessionOptionsConflict" | undefined; readonly message: string; readonly storage: string; }, options?: MakeOptions | undefined) => SessionOptionsConflict; static: ; instance: message: string; storage: string }`

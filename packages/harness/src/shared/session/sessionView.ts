@@ -269,6 +269,25 @@ export const ProjectRunQuerySchema = Schema.Struct({
  *  list across projects also keeps live matches beyond the limit. */
 export type ProjectRunQuery = typeof ProjectRunQuerySchema.Type;
 
+/** Select top-level agent runs in one project. */
+export const AgentRunQuerySchema = Schema.Struct({
+  prefix: ProjectRunQuerySchema.fields.prefix,
+  limit: Schema.optional(
+    Schema.Union([
+      NonNegativeIntSchema,
+      Schema.Struct({
+        continues: NonNegativeIntSchema,
+        blocked: NonNegativeIntSchema,
+      }),
+    ]),
+  ),
+});
+/** Match the same literal id prefix as {@link ProjectRunQuery}. A numeric
+ *  limit counts every match. With `{ continues, blocked }`, omit finished
+ *  programs, keep at most `blocked` explanations and stop once `continues`
+ *  resumable runs have been found. */
+export type AgentRunQuery = typeof AgentRunQuerySchema.Type;
+
 /** A top-level run in the task list across projects. */
 export const ProjectRunSchema = Schema.Struct({
   /** The project folder. */
@@ -315,6 +334,28 @@ export const AgentRunListingEntrySchema = Schema.Struct({
 });
 /** A top-level agent run as a history list shows it. */
 export type AgentRunListingEntry = typeof AgentRunListingEntrySchema.Type;
+
+/** Apply a history limit to runs in newest-first order. A window that
+ *  omits the open conversation can apply the same rule to the rest. */
+export function* takeAgentRuns<
+  T extends Pick<AgentRunListingEntry, 'continuation'>,
+>(entries: Iterable<T>, limit: AgentRunQuery['limit']): Generator<T> {
+  if (typeof limit !== 'object') {
+    yield* limit === undefined ? entries : Iterable.take(entries, limit);
+    return;
+  }
+  let { continues, blocked } = limit;
+  if (continues === 0) return;
+  for (const entry of entries) {
+    if (entry.continuation.kind === 'continues') {
+      yield entry;
+      if (--continues === 0) return;
+    } else if (entry.continuation.kind === 'blocked' && blocked > 0) {
+      blocked--;
+      yield entry;
+    }
+  }
+}
 
 /** The `rollup` of a run that started nothing, built fresh per run. */
 export const emptyRollup = () => ({

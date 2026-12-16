@@ -34,8 +34,8 @@ import type {
 } from '@shared/session/runtimeRequest';
 import type {
   AgentRunListingEntry,
+  AgentRunQuery,
   PendingRequest,
-  ProjectRunQuery,
   SessionView,
 } from '@shared/session/sessionView';
 import type {
@@ -151,10 +151,11 @@ export interface SessionHistory {
   /** One run's stored records. */
   readonly records: (runId: RunId) => RunRecords;
   /** Top-level agent runs, newest first, with their title, status and
-   *  continuation. The limit counts only listed entries whose ids match
-   *  the prefix. Read one run's full setup through `records`. */
+   *  continuation. Filter by id prefix before applying the limit to all
+   *  matches or just those that can continue ({@link AgentRunQuery}).
+   *  Read one run's full setup through `records`. */
   readonly listRuns: (
-    query?: ProjectRunQuery,
+    query?: AgentRunQuery,
   ) => Effect.Effect<readonly AgentRunListingEntry[], Error>;
   /**
    * Delete one run, or every stored run (`'all'`), each as a `run.delete`

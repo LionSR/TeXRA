@@ -70,6 +70,8 @@ export {
   runViewOf,
   type RunSetup,
   AgentRunListingEntrySchema,
+  AgentRunQuerySchema,
+  takeAgentRuns,
   type AgentRunListingEntry,
   topRuns,
   type Attention,

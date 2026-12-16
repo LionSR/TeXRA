@@ -127,6 +127,14 @@ list. The full configuration is available through `Session.records`.
 const AgentRunListingEntrySchema: Struct<{ readonly agentLabel: String; readonly approval: Literals<readonly ["none", "own", "descendant"]>; readonly continuation: Union<readonly [Struct<{ readonly kind: Literals<readonly ["continues", "finished"]>; }>, Struct<{ readonly cause: String; readonly kind: Literal<"blocked">; }>]>; readonly description: NullOr<String>; readonly forkPoint: NullOr<Int>; readonly holder: Literals<readonly ["here", "none"]>; readonly id: brand<String, "RunId">; readonly identity: Struct<{ readonly agent: NonEmptyString; readonly kind: Literal<"agent">; readonly tool: optional<NonEmptyString>; }>; readonly inputFiles: $Array<String>; readonly launchedAt: Int; readonly model: String; readonly outcome: NullOr<Enum<{ readonly CANCELLED: "cancelled"; readonly COMPLETED: "completed"; readonly FAILED: "failed"; }>>; readonly position: Literals<readonly ["ready", "running", "waiting"]>; readonly program: NullOr<String>; readonly title: String; readonly turn: NullOr<Int>; }>
 ```
 
+## AgentRunQuerySchema
+
+Select top-level agent runs in one project.
+
+```ts
+const AgentRunQuerySchema: Struct<{ readonly limit: optional<Union<readonly [Int, Struct<{ readonly blocked: Int; readonly continues: Int; }>]>>; readonly prefix: optional<String>; }>
+```
+
 ## ancestorRuns
 
 The runs above a task, nearest first, in this listing.
@@ -2638,6 +2646,17 @@ and plan are kept when every nonempty item names the same one.
 function sumUsageStats(
   items: Iterable<TokenUsageStats>,
 ): TokenUsageStats
+```
+
+## takeAgentRuns
+
+Apply a history limit to runs in newest-first order. A window that
+omits the open conversation can apply the same rule to the rest.
+
+```ts
+function* takeAgentRuns<
+  T extends Pick<AgentRunListingEntry, 'continuation'>,
+>(entries: Iterable<T>, limit: AgentRunQuery['limit']): Generator<T>
 ```
 
 ## toErrorMessage

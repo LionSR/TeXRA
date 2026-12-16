@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 
-import { Effect } from 'effect';
+import { Effect, Iterable } from 'effect';
 
 import {
   isChildRun,
@@ -17,6 +17,7 @@ import {
   type RunFileEntry,
   serializeFilteredConfig,
   type AgentRunListingEntry,
+  takeAgentRuns,
 } from '@texra-ai/worldline/schemas';
 import type {
   ConversationExcerpt,
@@ -105,38 +106,20 @@ function cliHistoryEntry(entry: AgentRunListingEntry): CliHistoryEntry {
   };
 }
 
-/** Rows the `/resume` form offers: the resumable runs, newest first, and
- *  beside them, with their cause, the runs this build cannot resume, so none
- *  vanishes unexplained. The cap is the resumable runs': a burst of blocked
- *  rows (say, after a format change) is bounded on its own and never pushes
- *  a selectable run off the list. Filtering and capping live together so a
- *  caller cannot honor one half of the rule. */
-const RESUME_LIST_LIMIT = 50;
-const BLOCKED_LIST_LIMIT = 10;
-
-/** Exclude the open conversation before counting choices. Finished
- *  programs and blocked runs can precede any number of eligible tasks. */
-export function listResumableCliHistoryEntries(
-  entries: readonly AgentRunListingEntry[],
-  current: RunId | undefined,
-): CliHistoryEntry[] {
-  const listed: CliHistoryEntry[] = [];
-  let continuable = 0;
-  let blocked = 0;
-  for (const entry of entries) {
-    if (continuable === RESUME_LIST_LIMIT) break;
-    if (entry.id === current) continue;
-    if (entry.continuation.kind === 'continues') continuable++;
-    else if (
-      entry.continuation.kind === 'blocked' &&
-      blocked < BLOCKED_LIST_LIMIT
-    )
-      blocked++;
-    else continue;
-    listed.push(cliHistoryEntry(entry));
-  }
-  return listed;
-}
+/** Request one extra run of each kind. The chat can change while the
+ *  service answers. Exclude the open conversation when the answer arrives,
+ *  then apply the displayed limits to that same snapshot. */
+export const listResumableCliHistoryEntries = Effect.fn(
+  'cli.listResumableCliHistoryEntries',
+)(function* (session: SessionHistory, current: () => RunId | undefined) {
+  const limit = { continues: 50, blocked: 10 };
+  const entries = yield* session.listRuns({
+    limit: { continues: limit.continues + 1, blocked: limit.blocked + 1 },
+  });
+  const open = current();
+  const others = Iterable.filter(entries, (entry) => entry.id !== open);
+  return Array.from(takeAgentRuns(others, limit), cliHistoryEntry);
+});
 
 /** An exact id wins even if other tasks share its prefix. */
 export function taskFromMatches<T>(

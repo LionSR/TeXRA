@@ -21,7 +21,6 @@ import { Database, type DatabaseReadFailed } from '@shared/session/database';
 import { emptyLiveText, textChunksSince } from '@shared/session/liveText';
 import { isListed, SessionEvents } from '@shared/session/sessionEvents';
 import { SessionViewAccess } from '@shared/session/runHistory';
-import { runViewOf } from '@shared/session/sessionView';
 import {
   type WatchSession,
   observeSession,
@@ -162,7 +161,6 @@ export const sessionViewLayer = Layer.effect(
       latest: Effect.map(listed, (snapshot) => snapshot.listing),
       runPage: (offset, limit) =>
         Effect.map(listed, () => runPage(offset, limit)),
-      run: (id) => runViewOf(reader.current().listing, id),
       read: Effect.fnUntraced(function* (ids) {
         const { state, batch } = yield* readReplay({
           cursor: 0,

@@ -74,6 +74,17 @@ interface AgentPlatform {
 }
 ```
 
+## AgentRunQuery
+
+Match the same literal id prefix as {@link ProjectRunQuery}. A numeric
+limit counts every match. With `{ continues, blocked }`, omit finished
+programs, keep at most `blocked` explanations and stop once `continues`
+resumable runs have been found.
+
+```ts
+type AgentRunQuery = typeof AgentRunQuerySchema.Type;
+```
+
 ## AgentRuntimeEmitOptions
 
 How a notice is shown beyond its payload (`Notices.emit`).
@@ -747,10 +758,11 @@ interface SessionHistory {
   /** One run's stored records. */
   readonly records: (runId: RunId) => RunRecords;
   /** Top-level agent runs, newest first, with their title, status and
-   *  continuation. The limit counts only listed entries whose ids match
-   *  the prefix. Read one run's full setup through `records`. */
+   *  continuation. Filter by id prefix before applying the limit to all
+   *  matches or just those that can continue ({@link AgentRunQuery}).
+   *  Read one run's full setup through `records`. */
   readonly listRuns: (
-    query?: ProjectRunQuery,
+    query?: AgentRunQuery,
   ) => Effect.Effect<readonly AgentRunListingEntry[], Error>;
   /**
    * Delete one run, or every stored run (`'all'`), each as a `run.delete`

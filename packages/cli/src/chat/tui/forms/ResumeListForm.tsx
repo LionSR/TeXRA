@@ -1,8 +1,6 @@
 // `/resume` form. It lists recent executions that can be continued from the
 // current chat TUI: every one but the conversation this chat is on.
 
-import { Effect } from 'effect';
-
 import {
   historyStanding,
   listResumableCliHistoryEntries,
@@ -41,9 +39,7 @@ export function ResumeListForm(props: ResumeListFormProps): React.JSX.Element {
       title="/resume"
       loadingLabel="Loading history…"
       load={() =>
-        Effect.map(props.session.listRuns(), (entries) =>
-          listResumableCliHistoryEntries(entries, rootRunId.get()),
-        )
+        listResumableCliHistoryEntries(props.session, () => rootRunId.get())
       }
       list={(entries) => ({
         items: entries.map((entry) => ({

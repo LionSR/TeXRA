@@ -78,6 +78,8 @@ type RunStartEvent = Extract<DisplayRow, { type: 'run.start' }>;
 
 /** One session's view, and the state its updates keep beside it. */
 export interface SessionViewUpdater {
+  /** The current summary, from the same index as its record. */
+  readonly run: (id: RunId) => RunView | undefined;
   /** The listing facts behind this view, including unavailable plugin facts. */
   readonly record: (id: RunId) => RunRows | undefined;
   /** A page of all runs, newest first, with the listing it came from. */
@@ -111,6 +113,7 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
   // them on its first read; a later page reads each current summary.
   let ordered: RunWork[] | undefined;
   return {
+    run: (id) => state.runs.get(id)?.run,
     record: (id) => state.runs.get(id)?.record,
     runPage: (offset, limit) => {
       if (offset >= state.runs.size) return { view: view.listing, page: [] };
