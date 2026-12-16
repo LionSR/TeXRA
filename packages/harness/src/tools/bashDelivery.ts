@@ -1,19 +1,18 @@
 /**
  * What a background bash run delivers to the orchestrator: its exit and a
- * tail/head excerpt of each stream projected from the run's
- * `process.output` rows, or its failure.
+ * bounded excerpt of each output stream, or its failure.
  */
 
 import { DELIVERY_ATTRIBUTE, DELIVERY_FAMILY } from '@shared/deliveryTags';
 
 import type {
   ChildRunDelivery,
-  DisplayRow,
+  ProcessOutputStream,
   ProcessExit,
 } from '@shared/schemas';
 import { escapeText } from '@shared/utils/xmlEscape';
 import { toErrorMessage } from '@utils/errors/errorMessage';
-import { elidedNote, headTail } from '@utils/text/appendTail';
+import { elidedNote, type headTail } from '@utils/text/appendTail';
 
 /**
  * Max chars a background `bash` run records as `process.output` rows as
@@ -71,18 +70,14 @@ const callAttributes = ({ command, description }: BackgroundBashCall) => [
  * A completed background bash result's delivery, queued as a follow-up for
  * the orchestrator.
  *
- * Each stream's excerpt is projected from `rows`, the run's display rows
- * once every output row it published is committed: its text is its
- * `process.output` rows in commit order. Past the log cap, the row marking
- * the gap (`elided`) starts the stream's last window, and the rows before
- * it are the stream's first characters.
+ * The writer has already kept each stream's head and tail as it arrived.
  */
 export function bashResultDelivery(
   runId: string,
   call: BackgroundBashCall,
   wallTimeMs: number,
   exit: ProcessExit,
-  rows: readonly DisplayRow[],
+  streams: Readonly<Record<ProcessOutputStream, ReturnType<typeof headTail>>>,
 ): ChildRunDelivery {
   const lines: string[] = [];
   const outputStreams = [
@@ -90,16 +85,7 @@ export function bashResultDelivery(
     ['stderr', 'stderr'],
   ] as const;
   for (const [name, stream] of outputStreams) {
-    const chunks = rows.flatMap((row) =>
-      row.type === 'process.output' && row.stream === stream ? [row] : [],
-    );
-    // Past the cap, the row marking the gap starts the stream's last window.
-    const window = headTail(BACKGROUND_OUTPUT);
-    for (const chunk of chunks) {
-      if (chunk.elided !== undefined) window.skip(chunk.elided);
-      window.append(chunk.text);
-    }
-    const { head, tail, elided } = window.read();
+    const { head, tail, elided } = streams[stream].read();
     // A head only when the stream outgrew the tail window: the preview is
     // then cut from the tail alone, which starts where the head ends or
     // after the gap. A shorter stream is previewed whole.

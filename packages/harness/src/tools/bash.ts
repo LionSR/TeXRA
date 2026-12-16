@@ -40,8 +40,6 @@ import {
   GIT_MARK_COMMITS_SETTING,
 } from '@shared/state/stateSettings';
 import { childOf } from '@shared/session/runFacts';
-import { SessionLog } from '@shared/session/runHistory';
-import type { SessionLogShape } from '@shared/session/sessionLog';
 import { executed } from '@tools/core/result';
 import {
   formatCount,
@@ -68,22 +66,27 @@ import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
  */
 function boundedOutput(streamName: ProcessOutputStream) {
   const window = headTail(TOOL_RESULT_TRUNCATION);
-  let pending = headTail(TOOL_RESULT_TRUNCATION);
+  let pending: ReturnType<typeof headTail> | undefined;
   let started = false;
   return {
     append(chunk: string): void {
       const text = started ? chunk : chunk.trimStart();
       const content = text.trimEnd();
       if (content) {
-        const held = pending.read();
-        window.append(held.head);
-        if (held.elided > 0) window.skip(held.elided);
-        window.append(held.tail);
+        if (pending) {
+          const held = pending.read();
+          window.append(held.head);
+          if (held.elided > 0) window.skip(held.elided);
+          window.append(held.tail);
+          pending = undefined;
+        }
         window.append(content);
-        pending = headTail(TOOL_RESULT_TRUNCATION);
         started = true;
       }
-      pending.append(text.slice(content.length));
+      if (text.length > content.length) {
+        pending ??= headTail(TOOL_RESULT_TRUNCATION);
+        pending.append(text.slice(content.length));
+      }
     },
     text(): string | null {
       if (!started) return null;
@@ -147,11 +150,9 @@ const gitAuthorEnv = Effect.fn('BashTool.gitAuthorEnv')(function* (
 });
 
 /**
- * The one turn of a background shell command: it runs the process, records
- * its output on the run's trace as `process.output` rows, and reports the
- * delivery projected from those rows with the command's exit. Everything
- * else a background child needs (its registration, its end and the
- * parent's delivery) is the process run's.
+ * A background command writes its live log and keeps the excerpt its
+ * parent will read in one pass. The process run owns registration, the
+ * final check for failed writes and delivery to the parent.
  */
 function backgroundBashTurn(params: {
   runId: RunId;
@@ -161,64 +162,47 @@ function backgroundBashTurn(params: {
   /** The project's agent-commit identity ({@link gitAuthorEnv}). */
   env: Record<string, string>;
   logger: AgentTrace;
-  /** The session's log, which the turn's output rows are read back from. */
-  log: SessionLogShape;
 }): ProcessTurn {
-  const { runId, call, logger, log } = params;
+  const { runId, call, logger } = params;
   const { command } = call;
-  // Each stream's output becomes rows as it arrives, up to the cap on both
-  // streams together. Past it, a stream still records its first characters
-  // up to the delivery's head budget, so its head survives the other
-  // stream's volume; the rest it sends is held as a rolling tail (its
-  // `elided` characters are what the tail let go), and the tails become the
-  // log's last rows when the command ends, however it ends, each marking
-  // the gap before it.
-  const streams: Record<
-    ProcessOutputStream,
-    { recorded: number; window?: ReturnType<typeof headTail> }
-  > = { stdout: { recorded: 0 }, stderr: { recorded: 0 } };
-  let capReached = false;
+  const streams = {
+    stdout: headTail(BACKGROUND_OUTPUT),
+    stderr: headTail(BACKGROUND_OUTPUT),
+  };
+  const recorded = { stdout: 0, stderr: 0 };
+  let capped = false;
   const record = (stream: ProcessOutputStream, chunk: string): void => {
-    const held = streams[stream];
     if (
-      !capReached &&
-      streams.stdout.recorded + streams.stderr.recorded + chunk.length <=
+      !capped &&
+      recorded.stdout + recorded.stderr + chunk.length >
         BASH_BACKGROUND_LOG_CAP_CHARS
     ) {
-      held.recorded += chunk.length;
-      logger.output(stream, chunk);
-      return;
-    }
-    if (!capReached) {
-      capReached = true;
+      capped = true;
       logger.warn(
         `[Stream log truncated at ${formatCount(BASH_BACKGROUND_LOG_CAP_CHARS)} characters: each stream's first ${formatCount(BACKGROUND_OUTPUT.head)} characters are still recorded, and its last ${formatCount(BACKGROUND_OUTPUT.tail)} when the command ends]`,
       );
     }
-    // The head the delivery shows, past what was recorded before the cap,
-    // is recorded as it arrives; a stream that has begun its tail records
-    // nothing more, so its rows stay its first characters, then its tail.
-    held.window ??= headTail({
-      head: Math.max(0, BACKGROUND_OUTPUT.head - held.recorded),
-      tail: BACKGROUND_OUTPUT.tail,
-    });
-    const before = held.window.read().head.length;
-    held.window.append(chunk);
-    const head = held.window.read().head.slice(before);
-    if (head) logger.output(stream, head);
+    // Even when the other stream used up the cap, record this one's head.
+    const head = streams[stream].append(chunk);
+    const text = capped ? head : chunk;
+    if (capped && !head) return;
+    recorded[stream] += text.length;
+    logger.output(stream, text);
   };
   const recordTails = (): void => {
+    if (!capped) return;
     for (const stream of ['stdout', 'stderr'] as const) {
-      const { tail, elided } = streams[stream].window?.read() ?? {
-        tail: '',
-        elided: 0,
-      };
-      if (tail)
+      const { head, tail, elided } = streams[stream].read();
+      // The tail starts at head.length + elided. A negative gap means
+      // its first characters were already written before the cap.
+      const gap = head.length + elided - recorded[stream];
+      const text = tail.slice(Math.max(0, -gap));
+      if (text)
         logger.emit({
           type: 'process.output',
           stream,
-          text: tail,
-          ...(elided > 0 ? { elided } : {}),
+          text,
+          ...(gap > 0 ? { elided: gap } : {}),
         });
     }
   };
@@ -234,15 +218,12 @@ function backgroundBashTurn(params: {
       onOutput: record,
     }).pipe(Effect.ensuring(Effect.sync(recordTails)));
     const wallTimeMs = (yield* Clock.currentTimeMillis) - startedAt;
-    // The output rows were committed as the chunks arrived, so the run's
-    // rows hold the whole log.
-    const rows = yield* log.display(runId);
     // `executeCommand` never fails on a non-zero exit: it answers how the
     // command ended, which the run's end reads as its failure, its output
     // still delivered. Only an exit has a code.
     const exit = processExit(result.end);
     return {
-      report: bashResultDelivery(runId, call, wallTimeMs, exit, rows),
+      report: bashResultDelivery(runId, call, wallTimeMs, exit, streams),
       exit,
     };
   });
@@ -339,7 +320,6 @@ const executeBackground = Effect.fn('BashTool.executeBackground')(function* (
   const { command } = input;
   const preview = previewLabel(command);
   const env = yield* gitAuthorEnv(call.env.roots);
-  const log = yield* SessionLog;
   // The durable record states only what a shell command has: no run mode,
   // no model. The run's name reaches terminals (the task list): no control
   // characters.
@@ -358,7 +338,6 @@ const executeBackground = Effect.fn('BashTool.executeBackground')(function* (
         cwd: call.env.cwd,
         env,
         logger,
-        log,
       }),
   });
   return executed(

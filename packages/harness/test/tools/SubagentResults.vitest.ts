@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 
 // Local imports
 import { formatDelivery } from '@agent/runtime/deliveryEnvelope';
-import type { DisplayRow, ProcessExit } from '@shared/schemas';
+import { headTail } from '@utils/text/appendTail';
+import type { ProcessExit } from '@shared/schemas';
 import { BACKGROUND_OUTPUT, bashResultDelivery } from '@tools/bashDelivery';
 
 // formatDelivery is the one renderer of every child-run delivery: the
@@ -37,13 +38,14 @@ describe('bashResultDelivery', () => {
     // Past the tail window and under head plus tail: nothing is elided, and
     // the head and the preview together are the stream.
     const text = `${'a'.repeat(BACKGROUND_OUTPUT.head)}${'b'.repeat(BACKGROUND_OUTPUT.tail - 500)}`;
-    const row = { type: 'process.output', stream: 'stdout', text };
+    const stdout = headTail(BACKGROUND_OUTPUT);
+    stdout.append(text);
     const delivery = bashResultDelivery(
       'run',
       { command: 'make' },
       1,
       { code: 0 } as ProcessExit,
-      [row as DisplayRow],
+      { stdout, stderr: headTail(BACKGROUND_OUTPUT) },
     );
     expect(delivery.lines).toEqual([
       `<output-head>${'a'.repeat(BACKGROUND_OUTPUT.head)}</output-head>`,
