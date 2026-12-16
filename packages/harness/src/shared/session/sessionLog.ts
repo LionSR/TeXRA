@@ -10,6 +10,7 @@ import type { Effect } from 'effect';
 import type { AgentEvent } from './agentEvent';
 import type {
   DatabaseAggregateClosed,
+  DatabaseReadFailed,
   DatabaseWriteFailed,
   RunReads,
 } from './database';
@@ -57,6 +58,11 @@ export interface SessionLogShape
   readonly drained: Effect.Effect<void>;
   /** Wait only for this activation's end and the notices preceding it. */
   readonly presented: (commit: CommitOrdinal) => Effect.Effect<void>;
+  /** Wait for this tree's edits and failures before deleting it. Returns
+   * the last batch checked for notices, including those in other trees. */
+  readonly beforeRemoval: (
+    runId: RunId,
+  ) => Effect.Effect<CommitOrdinal, DatabaseReadFailed>;
   /** The current commit ordinal: where a new reader starts its {@link tail}. */
   now(): CommitOrdinal;
   /** Every display row above the requested commit, then the live tail. */

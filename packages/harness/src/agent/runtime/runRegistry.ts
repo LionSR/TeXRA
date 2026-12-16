@@ -342,11 +342,18 @@ export class SessionRunRegistry implements RunsShape {
         new Rejected({ reason: runActionRefusal(run, 'delete') }),
       );
     const runId = run.id;
-    return this.withInactiveRun(
-      runId,
-      this.init.removeRun(runId, run.createdAt),
-    ).pipe(
-      Effect.map((marker) => marker.runIds),
+    return Effect.gen({ self: this }, function* () {
+      while (true) {
+        // Wait without holding the run. A new notice, even one its
+        // parent wrote on resume, makes the publisher ask us to check again.
+        const checked = yield* this.init.log.beforeRemoval(runId);
+        const marker = yield* this.withInactiveRun(
+          runId,
+          this.init.removeRun(runId, run.createdAt, checked),
+        );
+        if (marker) return marker.runIds;
+      }
+    }).pipe(
       Effect.mapError((error): RequestError => {
         if (error instanceof RunLive) return new RunActive({ runId });
         const noun = runNoun(run);

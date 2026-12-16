@@ -182,14 +182,14 @@ export class SessionEvents extends Context.Service<
             readonly kind: 'input' | 'lifecycle' | 'transcript';
           },
     ) => Stream.Stream<CommitOrdinal>;
-    /** Remove a run and its dependents: the deletion's transaction is a
-     *  job like any other, so what this publisher tracks forgets every run
-     *  it names. */
+    /** Remove a run and its dependents. If a new notice arrived since
+     *  the caller checked, return undefined without writing anything. */
     readonly removeRun: (
       id: RunId,
       expectedStartCommit: CommitOrdinal,
+      noticesThrough: CommitOrdinal,
     ) => Effect.Effect<
-      RowOf<'run.removed'>,
+      RowOf<'run.removed'> | undefined,
       DatabaseAggregateClosed | RunChanged | DatabaseWriteFailed
     >;
     /** Close the session events: no publication is taken after it, and

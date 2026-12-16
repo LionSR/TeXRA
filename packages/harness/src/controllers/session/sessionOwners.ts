@@ -187,10 +187,11 @@ export const sessionOwnersLayer = (
       const runs = new SessionRunRegistry({
         log,
         // Hand the committed marker to the collector before an interrupt.
-        removeRun: (id, createdAt) =>
-          Effect.tap(events.removeRun(id, createdAt), deletions.removed).pipe(
-            Effect.uninterruptible,
-          ),
+        removeRun: (id, createdAt, noticesThrough) =>
+          Effect.tap(
+            events.removeRun(id, createdAt, noticesThrough),
+            (marker) => (marker ? deletions.removed(marker) : Effect.void),
+          ).pipe(Effect.uninterruptible),
         runsHere: (runIds) => events.setLocal({ runsHere: runIds }),
         inSession: (effect) => Effect.provide(effect, services),
         fork,

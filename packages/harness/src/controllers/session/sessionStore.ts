@@ -21,6 +21,7 @@ import {
   type SessionNotice,
   type NonStateDraft,
 } from '@shared/session/sessionEvents';
+import { inRunTree, runViewOf } from '@shared/session/sessionView';
 import { commitWaiter } from '@shared/session/sessionViews';
 import type { RunRows } from '@shared/session/runRowsShape';
 import type { SessionLogShape } from '@shared/session/sessionLog';
@@ -77,6 +78,28 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       lost: trace.lost,
       drained: Effect.suspend(() => shown(events.head())),
       presented: shown,
+      beforeRemoval: Effect.fnUntraced(function* (id) {
+        const from = presented;
+        const through = events.noticeHead();
+        if (from >= through) return through;
+        // The presenter still needs the old working directory and launch
+        // edge. Only notices for this tree can lose them in the deletion.
+        const { listing } = yield* view.applied(through);
+        const last = yield* events.notices(from).pipe(
+          Stream.takeUntil((batch) => batch.through >= through),
+          Stream.runFold(
+            () => from,
+            (latest, { rows }) =>
+              rows.findLast(
+                ({ runId, commit }) =>
+                  commit <= through &&
+                  inRunTree(listing, runViewOf(listing, runId), id),
+              )?.commit ?? latest,
+          ),
+        );
+        yield* presenter.through(last);
+        return through;
+      }),
       now: events.head,
       // A transaction must see its own uncommitted writes. Outside a job
       // the view already keeps this record, including each plugin fact.
