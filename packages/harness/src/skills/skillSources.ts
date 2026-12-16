@@ -29,9 +29,9 @@ export interface HostSkillOptions {
 
 /**
  * The other agent tools' folders whose `skills/` are discovered beside a
- * workspace and the home folder, in the `interop` scope. Discovery always
- * reads them; `skills.disabledSources` lists the scope by default, so a
- * person switches them on from the settings, the same way as any source.
+ * workspace and the home folder, in the `interop` scope. The inventory
+ * lists these folders even while `skills.disabledSources` keeps them out
+ * of runs by default.
  */
 const INTEROP_SKILL_DIRS = Object.freeze([
   '.agents',
