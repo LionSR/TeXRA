@@ -239,9 +239,8 @@ export const TexraRpcs = RpcGroup.make(
   }),
   /** What the task's activation at `activation` ends with, once it ends:
    *  its stored end (`Run.result`, which fails when none was stored or it
-   *  cannot be read); and `at`, the service's log position once its view
-   *  showed the end, so a window's view at or past it shows the end (or the
-   *  run's removal) too. */
+   *  cannot be read) and `at`, the listing position when it answered.
+   *  A window at or past that position has seen the end or the removal. */
   Rpc.make('task.result', {
     payload: TaskStarted.mapFields(Struct.assign({ workspace })),
     success: RunEndSchema.mapFields(Struct.assign({ at: CommitOrdinalSchema })),

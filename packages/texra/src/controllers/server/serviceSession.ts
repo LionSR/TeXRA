@@ -408,7 +408,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
   const view = yield* openSessionView(inputs);
   const scope = yield* Effect.scope;
   /** The service's answer to how the activation of a task it runs ended
-   *  (`Run.result` there), with `at`, its log's position when it answered:
+   *  (`Run.result` there), with `at`, its listing position when it answered:
    *  asked of the service the link holds, or the next one, once the link
    *  has one. A service that cannot answer fails it offline. */
   const answered = (runId: RunId, activation: CommitOrdinal) =>
