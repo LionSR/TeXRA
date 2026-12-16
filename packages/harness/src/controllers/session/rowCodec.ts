@@ -48,6 +48,7 @@ import {
 } from '@shared/schemas';
 import type { DraftBlob, WithBlobs } from '@shared/session/historyTurns';
 import type { FactKinds } from '@tools/plugins';
+import { TextBlob } from '@common/storage/textBlob';
 import { sha256Hex } from '@utils/core/idHash';
 
 /** One selected store row, its columns by name, decoded where it is read. */
@@ -189,13 +190,11 @@ export function encodeDraft(
   }
   const blobs = new Map<string, () => Uint8Array>();
   const links = new Map<string, number>();
-  for (const { digest, text } of brought) {
+  for (const blob of brought) {
+    const { digest, json } = TextBlob.encode(blob);
     links.set(digest, 0);
-    if (text === undefined) continue;
-    const json = JSON.stringify(text);
-    if (sha256Hex(json) !== digest)
-      throw new Error(`The blob ${digest} does not hash to its address`);
-    blobs.set(digest, () => zstdCompressSync(json, ZSTD_LEVEL_3));
+    if (json !== undefined)
+      blobs.set(digest, () => zstdCompressSync(json, ZSTD_LEVEL_3));
   }
   // The replacer sees each value (after `toJSON`) before its children.
   const data = JSON.stringify(stored, (_key, value: unknown) => {

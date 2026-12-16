@@ -233,11 +233,9 @@ export const asToolError = (cause: unknown): ToolError =>
     ? cause
     : new ToolError(ensureError(cause).message, { cause });
 
-/** An attachment as its `tool.result` row holds it: its captured bytes by
- *  their session-store blob address (`blobAddress` of the base64), never
- *  inline, so the history a window or a resume reads carries no attachment
- *  bytes; a capture failure records the omission and its reason rather than
- *  a claim that bytes were included. */
+/** A `tool.result` row holds the address of the captured base64 text or
+ *  the reason capture failed. Reading the history leaves the bytes in the
+ *  session store. */
 export const FinishedAttachmentSchema = Schema.Struct({
   path: Schema.NonEmptyString,
   mimeType: Schema.NonEmptyString,
