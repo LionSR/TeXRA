@@ -18,7 +18,6 @@ import { ToolAvailability } from '@texra-ai/worldline/host';
 import { CommandDirs } from '@texra-ai/worldline/node';
 import { logFailure, ToolCatalog } from '@texra-ai/worldline/plugins';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
-import { probeLatexTools } from '@texra/latex/latexToolchain';
 import type { EditorIntegrationShape } from '@texra/hosts/editorIntegration';
 import {
   HOMEBREW_INSTALL_COMMAND,
@@ -34,7 +33,10 @@ import {
   probedToolPaths,
   type LatexSettingsStatus,
 } from '@texra/shared/settingsView/settingsViewMessages';
-import { platformManagerInstalled } from '@texra/utils/system/toolChecks';
+import {
+  platformManagerInstalled,
+  toolReport,
+} from '@texra/utils/system/toolChecks';
 import {
   buildPluginRows,
   type PluginPageRoots,
@@ -80,18 +82,17 @@ function detectLatexSettingsStatus(
       latexWorkshopInstalled: host.installed(LATEX_WORKSHOP_EXT_ID),
       recommended: host.recommendedSettings(),
     };
-    const { tools, installed: installedTools } =
-      yield* probeLatexTools(PROBED_LATEX_TOOLS);
+    const tools = new Map(
+      (yield* toolReport(PROBED_LATEX_TOOLS)).map((tool) => [tool.name, tool]),
+    );
     const installed = Record.map(LATEX_DEPENDENCIES, ({ needs }) =>
-      needs.every((group) => group.some((tool) => installedTools.has(tool))),
+      needs.every((group) => group.some((tool) => tools.get(tool)?.installed)),
     );
     return {
       editor: editor ?? null,
       installed,
       platform,
-      paths: probedToolPaths(
-        (name) => tools.find((tool) => tool.name === name)?.path ?? null,
-      ),
+      paths: probedToolPaths((name) => tools.get(name)?.path ?? null),
       platformManagerInstalled: platformManagerInstalled(
         (yield* CommandDirs)(),
       ),

@@ -24,7 +24,6 @@ import {
   withLogChannel,
   optionalInput,
 } from '@texra-ai/worldline/plugins';
-import { probeLatexTools } from '@texra/latex/latexToolchain';
 import { EditorIntegration } from '@texra/hosts/editorIntegration';
 import {
   readSetupModels,
@@ -33,16 +32,15 @@ import {
 import {
   IMAGE_LATEX_TOOLS,
   IMAGE_TOOL_LABEL,
-  LATEX_TOOL_ENTRIES,
   LATEX_WORKSHOP_EXT_ID,
-  type LatexToolName,
   missingLatexTools,
   PROBED_LATEX_TOOLS,
 } from '@texra/shared/constants/latexToolchain';
-import { findCommand } from '@texra/utils/system/binaryResolver';
-import { detectPackageManager } from '@texra/utils/system/toolChecks';
-
-import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
+import {
+  detectPackageManager,
+  probeTool,
+  toolReport,
+} from '@texra/utils/system/toolChecks';
 
 // Local file imports
 
@@ -81,30 +79,6 @@ const ProbeEnvironmentInputSchema = Schema.Struct({
 type ProbeInput = typeof ProbeEnvironmentInputSchema.Type;
 
 const OPTIONAL_TOOLS = ['git', 'node', 'python3'] as const;
-
-/** Installation status of one probed tool, with its path when discoverable. */
-interface ToolStatus {
-  readonly name: string;
-  readonly installed: boolean;
-  readonly path: string | undefined;
-}
-
-/**
- * Whether one tool is installed: a catalog tool as the toolchain probe
- * reports it, any other binary (`node`, `python3`, one the user asks about)
- * by a PATH search, which also supplies the path presented beside the flag.
- */
-const locateTool = Effect.fn('locateTool')(function* (
-  name: string,
-): Effect.fn.Return<ToolStatus, never, ChildProcessSpawner> {
-  if (Object.hasOwn(LATEX_TOOL_ENTRIES, name)) {
-    // cast: `hasOwn` just found `name` among the catalog's keys.
-    const { tools } = yield* probeLatexTools([name as LatexToolName]);
-    return tools[0];
-  }
-  const found = yield* findCommand(name);
-  return { name, installed: found !== null, path: found?.resolvedPath };
-});
 
 /** The names the report gives missing requirements: the image tools as the
  *  one entry {@link IMAGE_TOOL_LABEL}, since either one satisfies it. */
@@ -190,7 +164,9 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
     // full report names a missing image tool; the agent naturally reuses
     // that token.
     if (name === IMAGE_TOOL_LABEL) {
-      const { tools: images } = yield* probeLatexTools(IMAGE_LATEX_TOOLS);
+      const images = yield* Effect.forEach(IMAGE_LATEX_TOOLS, probeTool, {
+        concurrency: 'unbounded',
+      });
       const found = images.find((tool) => tool.installed);
       return executed(
         found
@@ -199,7 +175,7 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
         `Verify ${IMAGE_TOOL_LABEL}: ${found ? 'ok' : 'missing'}`,
       );
     }
-    const { installed: ok } = yield* locateTool(name);
+    const { installed: ok } = yield* probeTool(name);
     return executed(
       ok
         ? `Verified: "${name}" is installed and on PATH.`
@@ -223,10 +199,8 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
   const [coreTools, optionalTools, apiKeys, setup, storedKeys] =
     yield* Effect.all(
       [
-        Effect.map(probeLatexTools(PROBED_LATEX_TOOLS), ({ tools }) => tools),
-        Effect.forEach(OPTIONAL_TOOLS, locateTool, {
-          concurrency: 'unbounded',
-        }),
+        toolReport(PROBED_LATEX_TOOLS),
+        toolReport(OPTIONAL_TOOLS),
         Effect.all(
           API_KEY_PROVIDER_IDS.map((provider) =>
             apiKey(secrets, provider).pipe(

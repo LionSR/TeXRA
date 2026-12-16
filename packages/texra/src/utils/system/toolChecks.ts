@@ -6,7 +6,7 @@
  */
 
 // Third-party imports
-import { Duration, Effect, Option, Schema } from 'effect';
+import { Duration, Effect, Schema } from 'effect';
 
 // Local imports
 import { redactSecrets } from '@texra-ai/worldline/host';
@@ -88,6 +88,9 @@ export class ToolRunFailed extends Schema.TaggedError<ToolRunFailed>()(
  * a plugin's binary outside the catalog (`wolframscript`) names its own
  * arguments.
  *
+ * A report that shows the path and the fallback probe share one lookup,
+ * even on a miss. A fresh probe retries it after an installation.
+ *
  * A probe that dies (the binary resolution and the PATH build are ordinary
  * code) answers `false`, logged at warn. Interruption is not a defect, so it
  * still unwinds the fiber and kills the spawned probe.
@@ -95,11 +98,12 @@ export class ToolRunFailed extends Schema.TaggedError<ToolRunFailed>()(
 export const probeCommand = Effect.fn('toolChecks.probeCommand')(function* (
   tool: string,
   args: readonly string[],
-): Effect.fn.Return<boolean, never, ChildProcessSpawner> {
-  return yield* Effect.gen(function* () {
+) {
+  const lookup = yield* Effect.cached(findCommand(tool));
+  const installed = yield* Effect.gen(function* () {
     let { answered, result } = yield* probeVersion([tool, ...args]);
     if (answered) return true;
-    const fallback = yield* findCommand(tool);
+    const fallback = yield* lookup;
     if (fallback) {
       ({ answered, result } = yield* probeVersion([
         fallback.command,
@@ -122,22 +126,55 @@ export const probeCommand = Effect.fn('toolChecks.probeCommand')(function* (
     ),
     withLogChannel('toolUtils'),
   );
+  return {
+    installed,
+    path: Effect.map(lookup, (found) => found?.resolvedPath),
+  };
 });
 
 /**
- * Whether a catalog tool answers its version probe, under its name or one of
- * its `alternates`: what the status surfaces (the doctor, the setup
- * assistant, the settings view, the dependency banner) report.
+ * A catalog tool must answer its version probe, under its name or an
+ * alternate. Other names from the setup assistant are only looked up.
+ * Keep the path available for reports without requiring a lookup when a
+ * successful version probe already answered the question.
  */
-export const probeTool = Effect.fn('toolChecks.probeTool')(function* (
-  tool: LatexToolName,
-): Effect.fn.Return<boolean, never, ChildProcessSpawner> {
+export const probeTool = Effect.fn('toolChecks.probeTool')(function* <
+  T extends string,
+>(name: T) {
+  if (!Object.hasOwn(LATEX_TOOL_ENTRIES, name)) {
+    const found = yield* findCommand(name);
+    return {
+      name,
+      installed: found !== null,
+      path: Effect.succeed(found?.resolvedPath),
+    };
+  }
+  // cast: hasOwn just found the name among the catalog's keys.
   const { versionArgs = ['--version'], alternates = [] } =
-    LATEX_TOOL_ENTRIES[tool];
-  return Option.isSome(
-    yield* Effect.findFirst([tool, ...alternates], (command) =>
-      probeCommand(command, versionArgs),
-    ),
+    LATEX_TOOL_ENTRIES[name as LatexToolName];
+  const primary = yield* probeCommand(name, versionArgs);
+  // Alternates can establish availability. Reports show the path found
+  // under the catalog name, including its Windows aliases.
+  if (!primary.installed) {
+    for (const alternate of alternates) {
+      if ((yield* probeCommand(alternate, versionArgs)).installed)
+        return { name, installed: true, path: primary.path };
+    }
+  }
+  return { name, ...primary };
+});
+
+/** Settings and setup display tool paths in the requested order. */
+export const toolReport = Effect.fn('toolChecks.toolReport')(function* <
+  T extends string,
+>(names: readonly T[]) {
+  return yield* Effect.forEach(
+    names,
+    Effect.fnUntraced(function* (name) {
+      const { installed, path } = yield* probeTool(name);
+      return { name, installed, path: yield* path };
+    }),
+    { concurrency: 'unbounded' },
   );
 });
 
@@ -171,7 +208,7 @@ export const runTool = Effect.fn('toolChecks.runTool')(function* (
       if (result.success) return result.stdout;
     }
   }
-  if (result.end._tag === 'NotStarted' && !(yield* probeTool(tool))) {
+  if (result.end._tag === 'NotStarted' && !(yield* probeTool(tool)).installed) {
     return yield* new ToolMissing({
       tool,
       guide: installAdvice(
