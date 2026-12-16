@@ -14,6 +14,7 @@ import {
 import {
   formatResultCount,
   isModelOptionAvailable,
+  toErrorMessage,
 } from '@texra-ai/worldline/schemas';
 import { redactDiagnostics } from '@texra-ai/worldline/host';
 import { readHomeDirectory } from '@texra-ai/worldline/node';
@@ -36,7 +37,7 @@ import {
 // Local file imports
 import { NO_RUNNABLE_MODEL_COPY } from './models/modelAccess';
 import { writeCliResult } from './platform/output';
-import { cliErrorMessage, writeTextStderr } from './platform/logSinks';
+import { writeTextStderr } from './platform/logSinks';
 import { createCliStyle } from './terminal/style';
 import { SUBSCRIPTION_LOGIN_HINT } from './models/subscriptionLogin';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
@@ -82,7 +83,7 @@ type ReadyDoctorInput = Extract<DoctorInput, { kind: 'ready' }>;
 
 /** A failed check whose hint is the error it failed with. */
 function failedWith(message: string, error: unknown): DoctorVerdict {
-  return { status: 'fail', message, hint: cliErrorMessage(error) };
+  return { status: 'fail', message, hint: toErrorMessage(error) };
 }
 
 function checkNode(version: string): DoctorVerdict {

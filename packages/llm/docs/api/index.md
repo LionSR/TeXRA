@@ -925,7 +925,7 @@ function nearestEffort(
 The origin a wire model stamps on its turns: the one place `codecVersion` is written.
 
 ```ts
-const originOf: <P extends ModelOrigin["protocol"]>(config: Pick<ModelOrigin, "deployment" | "requestedModel"> & { readonly protocol: P; }) => Readonly<{ codecVersion: 1; deployment: { readonly credentialScope: string; readonly endpoint: string; }; protocol: P; requestedModel: string; }>
+const originOf: <P extends ModelOrigin["protocol"]>(config: Pick<ModelOrigin, "deployment" | "requestedModel"> & { readonly protocol: P; }) => Readonly<{ codecVersion: 1; deployment: Readonly<{ credentialScope: string; endpoint: string; }>; protocol: P; requestedModel: string; }>
 ```
 
 ## OWN_KEY_ROUTE_FACTS

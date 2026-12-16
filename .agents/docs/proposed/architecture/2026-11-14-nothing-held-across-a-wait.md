@@ -418,8 +418,6 @@ Done, on `main` after PR 14927 (checked 2026-11-17: `withFileWriteLane`,
     the arXiv rename loop, the store's page reclaim, the deletion
     collector's file removal before its mark;
   - bounded by its own deadline: a session's close (`sessionLayer.ts`).
-- Checks: `check-fact-spread.mjs` holds `Effect.forkDetach`,
-  `Queue.unbounded`, `PubSub.unbounded` and `SynchronizedRef` shrink-only.
 - Row 16, on 2026-11-18: every request between TeXRA's own ends that had a
   hand-written table is `rpc`. `texra/src/shared/rpcOverMessages.ts` turns
   a send and the arriving messages into either end's `Protocol` (JSON
@@ -636,12 +634,10 @@ Open: slice 7. What the passes learned:
 
 ## Checks
 
-- `scripts/check-fact-spread.mjs` holds `withPerKeyLane`,
-  `Effect.forkDetach`, `Queue.unbounded`, `PubSub.unbounded` and
-  `SynchronizedRef` shrink-only, so a slice that raises one fails and names
-  the file. The surface table's broader rows (followers, listeners,
-  entries into Effect) are not counted: their spellings also match
-  legitimate uses.
+- No script counts the primitives any more: the check that held
+  `withPerKeyLane`, `Effect.forkDetach`, `Queue.unbounded`,
+  `PubSub.unbounded` and `SynchronizedRef` to a shrinking count was removed
+  on 2026-12-16. A slice that adds one says why in its PR.
 - The two tests PR 14927 added stay: a detached job has committed when the
   call returns, and no job runs after the publisher closed, at every
   scheduler budget from 2 to 79.

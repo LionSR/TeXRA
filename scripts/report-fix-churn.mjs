@@ -8,11 +8,18 @@
 //   node scripts/report-fix-churn.mjs --since 2026-10-01
 
 // Node imports
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
 import process from 'node:process';
 import { parseArgs } from 'node:util';
 
-// Local imports
-import { git } from './ratchet-base.mjs';
+/** Runs git at the repo root and returns what it printed. */
+const git = (...args) =>
+  execFileSync('git', args, {
+    cwd: path.resolve(import.meta.dirname, '..'),
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
 
 /** The areas, each a pattern over the subject after its `fix(scope):` prefix
  *  (word starts, so `desktop` is no stop). */

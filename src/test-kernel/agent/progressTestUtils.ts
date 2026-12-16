@@ -22,10 +22,6 @@ import {
   SessionLog,
   SessionViewAccess,
 } from '@shared/session/runHistory';
-import {
-  publishTestRunStart,
-  publishTestRows,
-} from '@test/support/sessionTestUtils';
 import type { HostInteractions } from '@texra-ai/worldline';
 
 /**
@@ -158,29 +154,6 @@ export const autoDecideRequests = (
       Effect.as({ opened }),
     );
   });
-
-/** Publish the run's existence fact when the view has yet to hold it. */
-async function ensureRunStart(
-  session: Context.Context<SessionServices>,
-  runId: RunId,
-): Promise<void> {
-  // A start already queued has yet to reach the view, and a second one is
-  // refused by the substrate.
-  await Effect.runPromise(Context.get(session, SessionLog).drained);
-  if (Context.get(session, SessionViewAccess).run(runId) !== undefined) return;
-  await Effect.runPromise(publishTestRunStart(session, runId));
-}
-
-/** Fold a run to its running phase from the activation row that carries it. */
-export async function seedActiveRun(
-  session: Context.Context<SessionServices>,
-  runId: RunId,
-): Promise<void> {
-  await ensureRunStart(session, runId);
-  await Effect.runPromise(
-    publishTestRows(session, [{ type: 'run.activate', aggregateId: runId }]),
-  );
-}
 
 /** A tool whose calls the run's command grant answers, as the shell's do;
  *  its body only reports that it ran. */

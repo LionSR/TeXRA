@@ -1,5 +1,5 @@
 {
-  "semantics": "Refactor candidates that were investigated, costed and refused, as data rather than prose, so that nobody re-proposes them. The format is section 2 of .agents/docs/implemented/process/2026-09-20-agent-refactorability-gates.md; the ratchet suite that note describes has been removed, and nothing replaces it. Each candidate carries an `id`, the `candidate` refused, `why` it was refused, a `ruling` anchor holding the evidence, and the `symbols` whose shape the refusal reasons about. Each symbol's `signature` records the declaration as it stood when the entry was last checked against the code (bodies elided as `{…}`, comments stripped, whitespace collapsed); every entry was re-read against main on 2026-11-19. An optional `reopenWhen` states, in one sentence, the condition under which the refusal no longer holds and the candidate may be proposed again; an entry without one is refused on its reasons alone. An entry refuses a change: one that only records that an audit misread the code does not belong here. No test checks the file: a symbol whose shape has since changed is a cue to re-read the ruling, and the PR that changes the shape or removes a reason updates the entry, deleting it when no reason remains. Citing the candidate's `id` in the PR body is a convention, not checked. Re-proposing a refused candidate as originally specified is the failure this exists to stop; landing a candidate on NEW evidence is legal, and that PR cites the id, states what changed, and deletes or rewrites the entry.",
+  "semantics": "Refactor candidates that were investigated, costed and refused, as data rather than prose, so that nobody re-proposes them. Each candidate carries an `id`, the `candidate` refused, `why` it was refused, a `ruling` anchor holding the evidence (a path, a pull request, or `<commit>:<path>` for a note since deleted, read with `git show`), and the `symbols` whose shape the refusal reasons about. Each symbol's `signature` records the declaration as it stood when the entry was last checked against the code (bodies elided as `{…}`, comments stripped, whitespace collapsed); every entry was re-read against main on 2026-11-19. An optional `reopenWhen` states, in one sentence, the condition under which the refusal no longer holds and the candidate may be proposed again; an entry without one is refused on its reasons alone. An entry refuses a change: one that only records that an audit misread the code does not belong here. No test checks the file: a symbol whose shape has since changed is a cue to re-read the ruling, and the PR that changes the shape or removes a reason updates the entry, deleting it when no reason remains. Citing the candidate's `id` in the PR body is a convention, not checked. Re-proposing a refused candidate as originally specified is the failure this exists to stop; landing a candidate on NEW evidence is legal, and that PR cites the id, states what changed, and deletes or rewrites the entry.",
   "candidates": [
     {
       "id": "EFF-ADOPT-config-provider",
@@ -24,19 +24,6 @@
       "candidate": "ModelRetryGate onto Schedule",
       "why": "The gate is a cross-fiber circuit breaker shared by every call on a route; Schedule is per-fiber.",
       "ruling": ".agents/docs/implemented/simplification/2026-09-20-effect-facility-adoption.md#3-not-re-proposed",
-      "symbols": [
-        {
-          "file": "packages/harness/src/agent/runtime/ModelRetryGate.ts",
-          "symbol": "ModelRetryGate",
-          "signature": "export interface ModelRetryGate { readonly withRoutes: ( routes: readonly [RoutePolicy, ...RoutePolicy[]], ) => <A, E, R>(attempt: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>; }"
-        }
-      ]
-    },
-    {
-      "id": "EFF-ADOPT-retry-gate-circuit-breaker",
-      "candidate": "ModelRetryGate onto the effect/persistence CircuitBreaker, with Effect.retry on its rejections behind the unchanged withRoutes",
-      "why": "The breaker cannot keep the gate's backoff rule. Its opening count survives a close and resets only by time, once the circuit has stayed closed as long as it was last open (node_modules/effect/src/persistence/CircuitBreaker.ts:15-16, :1047-1051, :1208-1209, effect 4.1.4); a success while closed clears only the trip streak (:1269), and the next opening counts from the count the failing call started under (:522). The gate ends its streak on the first clean round-trip of a healthy route and never on a probe success (`recordExit` in packages/harness/src/agent/runtime/ModelRetryGate.ts, from #9078 and kept by #14781), so a released herd that fails at once grows the backoff while a route failing between successes stays at the base. Measured with one clean success between each recovery and the next failure: the gate cooled 1000 ms seven times; the breaker (jittered exponential from 1 s, capped at 5 min, midpoint jitter) opened for 1000, 2000, 4000, 8000, 16000, 32000 and 64000 ms. Every 5xx, 408, 409 and 429 not scoped to the model cools the whole wire route (packages/llm/src/errors.ts:146-147, :189-193), so an intermittently overloaded provider would stall every run on that credential toward the 5-minute cap; a constant openDuration brings back the herd re-failing at the base backoff that #9078 fixed. The breaker also never waits (CircuitBreaker.ts:21-22, :1213-1228) and withRoutes cannot add an error, so it would poll for as long as the probe runs, a whole billed turn (`ModelInvoker.invoke`), where a cooling route's callers wait out the backoff, one goes through as the probe, and the rest go with it once the route opens (`through` in ModelRetryGate.ts). classify has seen whether the call is the probe since effect 4.1.1 ({ probe }), which answers none of the reasons above; the module is @stability experimental (:154). The gate's base backoff is now one constant (RETRY_BACKOFF_MS) rather than a per-call baseBackoffMs, so a per-breaker openDuration is no longer a reason.",
-      "ruling": "packages/harness/src/agent/runtime/ModelRetryGate.ts#recordExit",
       "symbols": [
         {
           "file": "packages/harness/src/agent/runtime/ModelRetryGate.ts",
@@ -583,7 +570,7 @@
       "id": "RUN-turn-next-move-function",
       "candidate": "the turn loop's next step as one pure, total function of the run state (nextTurnMove over the state, whether input is queued and the run's role), the loop a switch over its moves like ModelInvoker.invoke over nextAttempt, and finishCall's keep, derive, skip or run as a pure callMove the script door's finalizer shares (round-2 note, finding 1 step 2)",
       "why": "Drafted against main at bbb6f012 and measured: the switch over nextTurnMove that keeps behavior is 338 lines against the 258 it replaces, and callMove about 76 against finishCall's 38-line decision block. Several turn ends are not facts of the run state but results of the effect just run: a text answer the turn policy finishes (afterTextResponse's done), a failed request with no overflow compaction (compactAfterOverflow answering null), and the Stop hook's block; a delivered result that ends the turn has since become one, as its append reads as results.final. A pure function of the state decides the others differently unless the last effect's result is fed back in, which is the cursor AGENTS.md rules out. The loop also still reads the position itself, because the model-switch check runs before every in-turn decision and never between turns, and the text policy and the request round must keep their effect order with no switch check between them. replayable decodes and logs, so callMove cannot be pure. nextAttempt works because an invocation's next move is a fact of its own rows; a turn's is not.",
-      "ruling": ".agents/docs/implemented/architecture/2026-11-10-harness-against-pi-durable-and-deepseek-round-2.md#1-where-the-loop-stands-three-ways",
+      "ruling": "825b3ab:.agents/docs/implemented/architecture/2026-11-10-harness-against-pi-durable-and-deepseek-round-2.md#1-where-the-loop-stands-three-ways",
       "symbols": [
         {
           "file": "packages/harness/src/agent/runtime/loop/runLoop.ts",
@@ -677,7 +664,7 @@
       "id": "RUNEND-child-report-from-launch",
       "candidate": "a child's end report supplied by its launch (a report builder the launch hands its run), so `childEndReport` has no switch on `config.script.kind`",
       "why": "A launch knows the kind, but a run is launched more than once: a resume (`resumeRun`, `resumeOwnedChild`) is the same `executeAgent` over the run's stored configuration, with no launcher's closure behind it, and a background script stopped by a person is resumed exactly that way. The only durable carrier of the kind is `config.script`, so a supplied builder would be chosen from `config.script.kind` again where the launch is built (`executeAgent`), and would add a `RunLaunch` field plus an option threaded through `startChildRun` and `ExecuteAgentOptions` to carry the answer: the same decision, in a new place, with two more elements. The two reports also share nothing to factor (a script's reads its calls from the view, a subagent's its output and program result). What landed instead (2026-11-19): the fallback for a report that cannot be built, which read the kind a second time in `endRun`, is inside `childEndReport`, so one function owns the decision. Found in PR 1's record (§3) and carried as lane 9's last open item.",
-      "ruling": ".agents/docs/proposed/architecture/2026-11-06-root-designs-pr1-compromises.md#3-red-flags-that-stand",
+      "ruling": "825b3ab:.agents/docs/proposed/architecture/2026-11-06-root-designs-pr1-compromises.md#3-red-flags-that-stand",
       "symbols": [
         {
           "file": "packages/harness/src/agent/runtime/childDelivery.ts",
@@ -690,7 +677,7 @@
       "id": "MEDIA-one-capability-classifier",
       "candidate": "one shared classifier for the media-capability rule (a PDF is a native document or page images or skipped, an image needs vision, audio needs native audio) that partsForFile, storedMediaPart, FollowUps.batchMessage and attachedMedia branch on",
       "why": "The readers do different I/O (reading and rasterizing a file, referencing a stored digest, the PDF-as-pages fallback) and all stay, so a shared classifier is one export more, not one less. partsForFile's loud failure on an unknown media type must survive beside the visible skip part for a known type the model cannot take, so a classifier needs a three-way result ({ medium } | skip | unsupported); with it the change removes the ANY_MODEL sentinel and the repeated branch structure but adds the classifier's surface, and the verification scored it at zero net elements. The two notes that propose it disagree on its shape (a two-valued mediumKind predicate in one-owner-remainders section 3, a three-way result in the SDK readiness audit), and both leave it to an owner's call on whether the shared classifier earns its export.",
-      "ruling": ".agents/docs/proposed/process/2026-11-17-open-proposals-triage-and-order.md#decided-on-2026-11-19",
+      "ruling": "825b3ab:.agents/docs/proposed/process/2026-11-17-open-proposals-triage-and-order.md#decided-on-2026-11-19",
       "symbols": [
         {
           "file": "packages/harness/src/agent/runtime/run/mediaInput.ts",
@@ -708,7 +695,7 @@
       "id": "TRANSCRIPT-pure-reads-out-of-view-update",
       "candidate": "moving the pure functions of TranscriptView.rows (nonEmpty, operationalLatestLine, latestConversationLine, withTranscriptFacts) out of sessionViewUpdate.ts into transcriptReads.ts (store debts A9)",
       "why": "A move for tidiness alone: the functions keep their one consumer, the view reducer in sessionViewUpdate.ts, and transcriptReads.ts has no other consumer either, so no fact gets a new owner, no caller changes and nothing is deleted; the file only gets shorter.",
-      "ruling": ".agents/docs/proposed/process/2026-11-17-open-proposals-triage-and-order.md#decided-on-2026-11-19",
+      "ruling": "825b3ab:.agents/docs/proposed/process/2026-11-17-open-proposals-triage-and-order.md#decided-on-2026-11-19",
       "symbols": [
         {
           "file": "packages/harness/src/shared/session/sessionViewUpdate.ts",
@@ -726,7 +713,7 @@
       "id": "STORE-per-family-version-before-freeze",
       "candidate": "a version per current-value family with upcasters, a forward-step table and a guarded ADD COLUMN in the session store before the freeze (session store review S1, S4)",
       "why": "The PRD and the storage-format rule (packages/harness/AGENTS.md \"Storage format\") already say no: a store stamped with another schema fails the open unchanged, there is no migration, and a kind changes with no upcaster until the first released version that must stay readable across a change brings the first one. A step table and per-family versions before the freeze are that upcaster written ahead of any row that needs it.",
-      "ruling": ".agents/docs/proposed/process/2026-11-17-open-proposals-triage-and-order.md#decided-on-2026-11-19",
+      "ruling": "825b3ab:.agents/docs/proposed/process/2026-11-17-open-proposals-triage-and-order.md#decided-on-2026-11-19",
       "reopenWhen": "A released version's store must stay readable across a change to its schema or to a value family's shape.",
       "symbols": [
         {
@@ -745,7 +732,7 @@
       "id": "PLATFORM-execution-port",
       "candidate": "an execution port on AgentPlatform naming the FileSystem | ChildProcessSpawner pair (harness general package design, the Execution row)",
       "why": "No consumer: every embedder runs on the Node pair the process layer already provides, and no host or embedder supplies another, so the port would be a field nothing sets differently.",
-      "ruling": ".agents/docs/proposed/process/2026-11-17-open-proposals-triage-and-order.md#decided-on-2026-11-19",
+      "ruling": "825b3ab:.agents/docs/proposed/process/2026-11-17-open-proposals-triage-and-order.md#decided-on-2026-11-19",
       "reopenWhen": "An embedder needs to run the harness's commands and file access on something other than the Node FileSystem and ChildProcessSpawner.",
       "symbols": [
         {
@@ -759,7 +746,7 @@
       "id": "UI-cli-approvals-with-web-request-panels",
       "candidate": "one approval implementation shared by the terminal chat's approval stack and the webview request panels",
       "why": "Both concrete forms are refused already (an approve handler for the terminal chat, a declaration record for the request cards), and the two surfaces share their one decision path, request.decide on the session view; what differs is rendering and key handling in Ink and in Lit. It reopens only with a new design.",
-      "ruling": ".agents/docs/proposed/process/2026-11-17-open-proposals-triage-and-order.md#decided-on-2026-11-19",
+      "ruling": "825b3ab:.agents/docs/proposed/process/2026-11-17-open-proposals-triage-and-order.md#decided-on-2026-11-19",
       "reopenWhen": "A design that names what the two surfaces would share beyond request.decide.",
       "symbols": [
         {
@@ -778,7 +765,7 @@
       "id": "LLM-replay-foreign-protocol-turns",
       "candidate": "replaying another protocol's assistant turns (converting a run's history when its model moves to a binding on another protocol)",
       "why": "The code rejects it: a resume whose next request would replay an assistant message, a pending response or a continuation recorded on another protocol is refused (foreignProtocol), and llm refuses a continuation another protocol issued (resolveTurn). The harness general package design lists cross-protocol history conversion as a non-goal and refuses a model switch across protocols early.",
-      "ruling": ".agents/docs/proposed/process/2026-11-17-open-proposals-triage-and-order.md#decided-on-2026-11-19",
+      "ruling": "825b3ab:.agents/docs/proposed/process/2026-11-17-open-proposals-triage-and-order.md#decided-on-2026-11-19",
       "symbols": [
         {
           "file": "packages/harness/src/agent/runtime/loop/runLoop.ts",
@@ -805,7 +792,7 @@
       "id": "DELIVERY-union-on-family-and-outcome",
       "candidate": "ChildRunDelivery as a union on family and outcome: typed background, script and subagent cases with an outcome discriminant in place of the optional `message`, beside one generic case for a plugin's family (tool card note, section 3)",
       "why": "A plugin's case must stay generic: its family is open (DELIVERY_FAMILY_PATTERN) and the agent-CLI tools set prompt, ids, wall time, response, usage, lines and message, which is the union of the harness's facts, so the three typed cases would be a second spelling of the generic one. An `outcome` field beside `message` removes no state: `message` present already decides the envelope tag in formatDelivery and the summary in deliverySummary, and endProcessChild turns a returned report into an error by adding `message` while keeping its response, so a failed case would carry every completed field. What landed instead (2026-11-19, followup.queued v11): the wall time stored as `wallTimeMs`, the prompt as an attribute its builder cuts, and attribute values that are strings, never null.",
-      "ruling": ".agents/docs/proposed/simplification/2026-11-14-tool-card-result-and-delivery-shapes.md#3-childrundelivery-a-union-on-family-and-outcome",
+      "ruling": "825b3ab:.agents/docs/proposed/simplification/2026-11-14-tool-card-result-and-delivery-shapes.md#3-childrundelivery-a-union-on-family-and-outcome",
       "reopenWhen": "When a plugin's delivery no longer needs a generic case, or a reader branches on a fact the struct cannot state.",
       "symbols": [
         {
@@ -875,7 +862,7 @@
       "id": "LOOP-phase-split-long-functions",
       "candidate": "Make a long core function read as its outline by extracting its sequential phases into single-caller named steps: finishCall into invokeCall, resultOfExit and commitOutcome over a CallOutcome hand-off; openStep's skills, memory and change report into stepSkills, stepMemory and changeWarnings; agentCall's program-or-chat decision into childOf; invocationBody's history lowering into lowerMessages",
       "why": "Each step has one caller and only cuts the function into phases in time order, which root AGENTS.md refuses twice: single-caller extractions are banned, and temporal decomposition is a named red flag. The split moves lines without removing a decision, adds a hand-off record and a doc comment per step, and grew the code (+169 lines on 2026-11-24). What the same functions did yield is the duplication inside them: cardOf and stagedOf (three row builders), one contributedBy filter (openStep and resolveActivations), the child decided once in agentCall, the thinking parameter as one expression.",
-      "ruling": ".agents/docs/proposed/simplification/2026-11-24-duplication-and-complexity-scan.md#complex-functions-worth-a-dedicated-decomposition",
+      "ruling": "825b3ab:.agents/docs/proposed/simplification/2026-11-24-duplication-and-complexity-scan.md#complex-functions-worth-a-dedicated-decomposition",
       "reopenWhen": "a phase gains a second caller, or root AGENTS.md drops its ban on single-caller extractions",
       "symbols": [
         {
@@ -904,7 +891,7 @@
       "id": "LATEX-unified-latex-parser",
       "candidate": "Read LaTeX source through @unified-latex/unified-latex-util-parse (an AST with source positions) in place of the comment stripper, the package and class readers and the brace-balanced \\criticize scanner",
       "why": "Spiked on 2026-12-05 against version 1.8.4, with \\criticize registered as three mandatory arguments. It installs 35 packages, none in the lockfile, and adds 242 kB minified to a host bundle. A 1.6 MB source with 10,000 annotations parsed in 15.0 s where the scanner takes 6 ms, and the scanner runs on every edit for the editor's decorations. An argument node carries no position, so the end of a call must be rebuilt from its last child and cannot be for an empty argument. Fifteen cases were compared: the spans agree on plain, nested, spaced, adjacent and math-mode calls and on five kinds of broken draft, and differ on four. The parser skips a commented-out call and one inside \\verb, and reads past a brace inside a comment, which are the three it gets right; and it takes the next bare word as the third argument of a call written with two groups, where the scanner finds no call. Since the note was written its other readers went away with the latex-extract plugin: the scanner (93 lines, one caller) and a 68-line module of three patterns are what is left to replace.",
-      "ruling": ".agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md#the-2026-12-05-run",
+      "ruling": "825b3ab:.agents/docs/proposed/simplification/2026-11-23-hand-written-code-a-package-covers-left-open.md#the-2026-12-05-run",
       "reopenWhen": "a reader needs the structure of a document (environments, sections, nested arguments of macros it does not name) and not a named macro's braces, or the parser's cost per megabyte falls to what an edit can wait for",
       "symbols": [
         {
@@ -918,7 +905,7 @@
       "id": "DISPATCH-output-policy-resolver",
       "candidate": "Let each case of inputSections decide by itself when the transcript should suppress a second copy of the output.",
       "why": "The input shape and the output rule can depend on different facts. For example, an MCP editor tool called `mcp:server/edit` produces a diff for old_str and new_str. The editor decides how to present the input. MCP still determines that the output is already present, even if the edit fails. Using only the edit rule would change a repeated output to a withheld or visible one. dispatchSections therefore takes the MCP classification from the call and applies it across the relevant input kinds.",
-      "ruling": ".agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#candidate-b--dispatchsections-output-policy--refused-on-new-evidence",
+      "ruling": "825b3ab:.agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#candidate-b--dispatchsections-output-policy--refused-on-new-evidence",
       "reopenWhen": "The name of an MCP tool can no longer also select an edit, read, write or script case. At present the last segment of the name can match any of them.",
       "symbols": [
         {

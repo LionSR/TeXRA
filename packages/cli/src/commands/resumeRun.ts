@@ -3,7 +3,11 @@ import * as path from 'node:path';
 import { Effect, FileSystem, PlatformError, Result } from 'effect';
 
 import { pathExists } from '@texra-ai/worldline/node';
-import { programOf, type RunId } from '@texra-ai/worldline/schemas';
+import {
+  programOf,
+  toErrorMessage,
+  type RunId,
+} from '@texra-ai/worldline/schemas';
 import { forkRun } from '@texra/controllers/session/runActionPolicy';
 import { approvalPolicyLabel } from '@ui/copy/approvalPolicy';
 import { requestErrorText } from '@ui/copy/requestErrors';
@@ -17,7 +21,7 @@ import {
 import { readResumeSetup, resolveTaskId } from '../runtime/history';
 import { CliExitCode } from '../runtime/platform/exitCodes';
 import { cliPlatform } from '../runtime/platform/initPlatform';
-import { cliErrorMessage, writeTextStderr } from '../runtime/platform/logSinks';
+import { writeTextStderr } from '../runtime/platform/logSinks';
 import { interactiveTerminalRejection } from '../runtime/terminal/terminalRequirements';
 import {
   CliUsageError,
@@ -26,7 +30,7 @@ import {
 } from '../runtime/platform/cliContext';
 
 function loadFailureMessage(id: RunId, error: unknown): string {
-  return `Could not load session ${id}: ${cliErrorMessage(error)}`;
+  return `Could not load session ${id}: ${toErrorMessage(error)}`;
 }
 
 /** Report a failed resume step: a usage refusal names itself, any other

@@ -1,54 +1,36 @@
-# Controls only a mouse reaches: what the 2026-12-05 audit left open
+# Controls and hints only a mouse reaches: open items
 
 Date: 2026-12-05
 Status: proposed
-
-Origin: the scheduled audit for UI written beside the kit (custom icons,
-inline styles, one-off components, terminal layout done by hand). The UI
-commits since the 2026-12-04 audit add no custom SVG, glyph icon, colour
-literal, inline style or native control the earlier notes do not name, so
-this run took entries 2, 3 and 4 of
-`.agents/docs/proposed/simplification/2026-12-04-ui-owners-left-open.md`.
-The PR that adds this note gives a control shown on hover one resting
-opacity (`--opacity-hover-reveal`, `packages/texra/src/ui/styles/litStyles.ts`)
-that a screen with nothing to hover sets to full, gives the model picker's
-and the command palette's filter one key handler (`handleFilterListKey`,
-`packages/texra/src/ui/wa/keyActivation.ts`), has the model picker's search
-name its active row as the palette's does, and lets the keyboard reach the
-usage cost's and the context statistics' tooltips. The other open entries of
-that note and of
-`.agents/docs/proposed/simplification/2026-12-03-action-icons-left-open.md`
-still stand.
+Origin: the scheduled audit for UI written beside the kit, runs of
+2026-12-05 (controls only a pointer reaches) and 2026-12-09 (hover hints
+decided once in the kit). This note keeps what the two runs left open; the
+rest of their text is in git history.
 
 ## Open
 
-1. **The model picker's search is still a native input**
-   (`packages/texra/src/ui/progress/components/ModelPicker.ts`). The kit's
-   skin for a search that owns a band, `.input-plain`, is the command
+Each item changes what a person sees or where the Tab key stops.
+
+1. **The model picker's search is a native input**
+   (`packages/texra/src/ui/progress/components/ModelPicker.ts`). It shares
+   its key handling with the desktop's command palette
+   (`handleFilterListKey`, `packages/texra/src/ui/wa/keyActivation.ts`),
+   but the kit's skin for a search that owns a band, `.input-plain`, is the
    palette's size (`--height-header`, `--font-size-lg`), too large for a
-   20rem popover. Moving the picker onto `wa-input` needs a compact step of
-   that skin first, which is a look to choose.
+   20rem popover. Moving the picker onto `wa-input` needs a compact step
+   of that skin first, which is a look to choose.
 2. **Why a model is unavailable is a native `title` on a disabled row**
    (`ModelPicker.ts`). A keyboard or a touch screen never shows it, and the
-   design system asks that a failure be shown where it happened. Drawing the
-   reason under the model's name changes the row's height.
-3. **Three tooltips are still out of the keyboard's reach.** The run
-   header's title (its tooltip is the run's label) and status mark
-   (`packages/texra/src/ui/progress/components/RunHeader.ts`) and the run
-   row's kind icon (`RunTab.ts`). Each would be a tab stop that does
-   nothing in a header or a list a person tabs through often; the status
-   mark's notice is also the conversation's own banner. The worktree chip's
-   tooltip repeats the folder the chip shows.
-
-## Checked and declined
-
-- **A tooltip anchor helper in `wa/actionButtons.ts`.** The anchors are a
-  span, a list item, a heading, a tag and an icon; a helper would take the
-  element as an option and return one tag.
-- **`PromptInput` for the user question's free-text line and the input
-  bar** (entry 8 of the 2026-12-04 note). The input bar's gutter is dimmed
-  and hidden from a screen reader, and its box holds the disabled message
-  in place of the input; the question's line alone would leave two ways.
-- **One wording for a run row's age** (entry 5 of the 2026-12-04 note). The
-  row draws the narrow form for its width and its accessible name the long
-  one; both come from the platform's relative-time format.
+   design system asks that a failure be shown where it happened. Drawing
+   the reason under the model's name changes the row's height.
+3. **Four tooltips are out of the keyboard's reach.** The run header's
+   title (its tooltip is the run's label) and status mark
+   (`packages/texra/src/ui/progress/components/RunHeader.ts`), the run
+   row's kind icon (`RunTab.ts`) and the worktree chip (`WorktreeChip.ts`)
+   keep hand-written `<wa-tooltip>` anchors that take no focus.
+   `renderTooltipAnchor` (`packages/texra/src/ui/wa/tooltipAnchor.ts`)
+   would make each a tab stop that does nothing in a header or a list a
+   person tabs through often; the status mark's notice is also the
+   conversation's own banner, and the worktree chip's tooltip repeats the
+   folder the chip shows. Declined twice for that reason; it stays open as
+   a decision, not as work.
