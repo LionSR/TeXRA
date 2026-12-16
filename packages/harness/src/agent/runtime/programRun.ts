@@ -117,7 +117,7 @@ const registeredProgram = Effect.fn('registeredProgram')(function* (
     const found = reads.at(-1)?.found;
     if (found) return found;
     const [loadable, withheld] = Arr.partition(
-      reads.reverse(),
+      reads.toReversed(),
       ({ read }) => read,
     );
     files = {
