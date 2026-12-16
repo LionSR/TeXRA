@@ -11,7 +11,7 @@ import {
 } from '../turn.js';
 import { PreparedHistorySchema } from '../message.js';
 import { carryPrefix } from './continuation.js';
-import type { FileIdFor, UploadCache } from './uploadCache.js';
+import type { FileIdFor, FileSource, UploadCache } from './uploadCache.js';
 import { ModelError } from '../errors.js';
 import { sameModelOrigin, type ModelOrigin } from '../protocol.js';
 
@@ -76,7 +76,7 @@ export function turnInputs<P extends ResolvedTurn['protocol'], Wire>(
 ) {
   const prepared = new WeakMap<
     ResolvedTurn,
-    { value: Wire; files: Map<string, string | null> }
+    { value: Wire; files: Map<FileSource, string | null> }
   >();
   const fileIds = uploads?.fileIds ?? Effect.succeed(() => null);
   // A binding may outlive the caller's conversation.
@@ -158,13 +158,13 @@ export function turnInputs<P extends ResolvedTurn['protocol'], Wire>(
       origin,
       resolved.mode,
     );
-    const files = new Map<string, string | null>();
+    const files = new Map<FileSource, string | null>();
     const lookup = yield* fileIds;
     const value = yield* lower(
       turn,
-      (base64) => {
-        const fileId = lookup(base64);
-        files.set(base64, fileId);
+      (file) => {
+        const fileId = lookup(file);
+        files.set(file, fileId);
         return fileId;
       },
       prefix,
@@ -185,8 +185,8 @@ export function turnInputs<P extends ResolvedTurn['protocol'], Wire>(
     // It uses the checked prefix until the caller releases this turn.
     if (mode === 'foreground') prepared.delete(turn);
     // An upload may have finished, or its id expired, since preparation.
-    for (const [base64, id] of ready.files)
-      if (lookup(base64) !== id) return yield* lower(turn, lookup);
+    for (const [file, id] of ready.files)
+      if (lookup(file) !== id) return yield* lower(turn, lookup);
     return ready.value;
   });
   return {

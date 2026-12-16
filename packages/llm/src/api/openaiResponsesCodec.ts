@@ -294,7 +294,7 @@ export const responsesContent = Effect.fnUntraced(function* (
           message:
             'This Responses route takes no input files, so the document cannot be sent.',
         });
-      const fileId = documents.fileIdFor(part.base64);
+      const fileId = documents.fileIdFor(part);
       if (fileId !== null) return { type: 'input_file', file_id: fileId };
       return {
         type: 'input_file',

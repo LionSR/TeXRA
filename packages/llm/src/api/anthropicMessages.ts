@@ -88,7 +88,7 @@ const inputPart = Effect.fnUntraced(function* (
   }
   if (part.kind === 'document' && part.mimeType === 'application/pdf') {
     // Only this binding's own live upload stands in for the bytes.
-    const fileId = fileIdFor(part.base64);
+    const fileId = fileIdFor(part);
     return fileId !== null
       ? ({
           type: 'document',
