@@ -77,7 +77,8 @@ const PROJECTORS = {
     tables: ['call_card'],
   },
   conversation: {
-    version: 1,
+    // v2: every numbered message has a role, including those omitted from previews.
+    version: 2,
     inputs: CONVERSATION_TYPES,
     tables: ['conversation_part'],
   },

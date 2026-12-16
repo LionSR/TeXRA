@@ -76,23 +76,21 @@ const INPUTS = new Set<SessionRow['type']>(CONVERSATION_TYPES);
 
 const USER = 0;
 const ASSISTANT = 1;
-type PreviewRole = typeof USER | typeof ASSISTANT;
+const OTHER = 2;
+type MessageRole = typeof USER | typeof ASSISTANT | typeof OTHER;
 
 /** Decide membership and preview visibility from the transcript row.
  * Build the export value only for a selected message. */
 function message(
   slot: Exclude<RowState, { kind: 'tool' }>,
   state: TranscriptWork,
-):
-  | { readonly role?: PreviewRole; readonly read: () => ExportNode }
-  | undefined {
+): { readonly role: MessageRole; readonly read: () => ExportNode } | undefined {
   const row = slotRow(slot, state);
   switch (row?.kind) {
     case 'user':
       if (!row.text.full) return;
       return {
-        role:
-          row.attachments.length || /\S/.test(row.text.full) ? USER : undefined,
+        role: row.attachments.length || /\S/.test(row.text.full) ? USER : OTHER,
         read: () => ({
           kind: 'user-message',
           parts: [
@@ -110,11 +108,14 @@ function message(
         read: () => ({ kind: 'assistant-text', text: row.text.full }),
       };
     case 'thinking':
-      return { read: () => ({ kind: 'thinking', text: row.text.full }) };
+      return {
+        role: OTHER,
+        read: () => ({ kind: 'thinking', text: row.text.full }),
+      };
     case 'webSearch': {
       const { query } = row;
       return query
-        ? { read: () => ({ kind: 'web-search', query }) }
+        ? { role: OTHER, read: () => ({ kind: 'web-search', query }) }
         : undefined;
     }
     case undefined:
@@ -154,8 +155,9 @@ function resultOf(
 }
 
 // The first two positions are a message and its possible result. The
-// third is a marker for the run boundary. Only entries with a source
-// participate in the numbering. A role makes one eligible for preview.
+// third marks a run boundary. Only entries with a role are numbered.
+// A log is its own source. A response or tool can move to a new source
+// without changing position. A cut result has no source event.
 const MESSAGE = 0;
 const RESULT = 1;
 const STANDING = 2;
@@ -165,7 +167,7 @@ interface Location {
   readonly slot?: string;
   readonly part: typeof MESSAGE | typeof RESULT | typeof STANDING;
   readonly source?: number;
-  readonly role?: PreviewRole;
+  readonly role?: MessageRole;
   readonly status?: ToolCallStatus | 'cut' | 'closed' | 'running';
   readonly name?: string;
 }
@@ -203,7 +205,7 @@ const SAVE = `INSERT INTO conversation_part (aggregate, first, ordinal, slot, pa
   FROM json_each(?) j CROSS JOIN event e ON e."commit" = j.value ->> 'commit'
   ON CONFLICT(aggregate, slot, part) WHERE slot IS NOT NULL DO UPDATE SET
     source = excluded.source, role = excluded.role, status = excluded.status, name = excluded.name
-  WHERE excluded.part <> ${MESSAGE} OR excluded.source IS NOT NULL`;
+  WHERE excluded.part <> ${MESSAGE} OR excluded.role IS NOT NULL`;
 
 /**
  * Continue the same transcript reducer over this batch with just the slots
@@ -294,13 +296,14 @@ export const indexConversation = Effect.fnUntraced(function* (
         // Let SQLite keep the earliest position when a response restates
         // its text. An absent part keeps its own earlier source.
         ix.slots.delete(key);
-        if (!node && event.type !== 'response') continue;
+        const response = event.type === 'response';
+        if (!node && !response) continue;
         updates.push({
           commit,
-          ordinal,
           part: MESSAGE,
-          slot: event.type === 'response' ? key : undefined,
-          source: node ? commit : undefined,
+          ...(response
+            ? { ordinal, slot: key, source: commit }
+            : { ordinal: 0 }),
           role: node?.role,
         });
       }
@@ -315,7 +318,7 @@ export const indexConversation = Effect.fnUntraced(function* (
       });
     for (const { first, last, slot } of cards.values()) {
       const cut = slot.call.cutByRunEnd;
-      const result = cut || resultOf(slot.log.result, slot.log) !== undefined;
+      const result = !cut && resultOf(slot.log.result, slot.log) !== undefined;
       const at = {
         commit: first,
         ordinal: slot.base.seqNo,
@@ -326,6 +329,7 @@ export const indexConversation = Effect.fnUntraced(function* (
           ...at,
           part: MESSAGE,
           source: slot.inputCommit,
+          role: OTHER,
           name: slot.log.toolName,
           status: cut ? 'cut' : slot.log.status,
         },
@@ -333,8 +337,7 @@ export const indexConversation = Effect.fnUntraced(function* (
           ...at,
           part: RESULT,
           source: result ? last : undefined,
-          role: result ? USER : undefined,
-          status: cut ? 'cut' : undefined,
+          role: cut || result ? USER : undefined,
         },
       );
     }
@@ -356,15 +359,19 @@ const excerpts = Schema.decodeUnknownSync(
   ),
 );
 const OWNER = `WHERE aggregate=(SELECT id FROM event_sequence WHERE kind='run'
-    AND logical_id=? AND closed_by IS NULL) AND source IS NOT NULL`;
+    AND logical_id=? AND closed_by IS NULL) AND role IS NOT NULL`;
 const FIELDS = `name,iif(part=${RESULT},NULL,slot) AS slot,
-  iif(part=${RESULT} AND status='cut',NULL,source) AS source`;
-const PAGE = `SELECT ${FIELDS} FROM conversation_part ${OWNER} ORDER BY first, ordinal, part LIMIT ? OFFSET ?`;
+  iif(slot IS NULL,first,source) AS source`;
+const LAST = 'first DESC, ordinal DESC, part DESC';
+const page = (order: string) =>
+  `SELECT ${FIELDS} FROM conversation_part ${OWNER} ORDER BY ${order} LIMIT ? OFFSET ?`;
+const PAGE = page('first, ordinal, part');
+const FROM_END = page(LAST);
 const TAIL = `FROM conversation_part c INDEXED BY conversation_replies ${OWNER} AND role=?
-  ORDER BY first DESC, ordinal DESC, part DESC LIMIT ?`;
+  ORDER BY ${LAST} LIMIT ?`;
 // Count the following messages by the same primary key the page walks.
 const EXCERPT = `SELECT ${FIELDS},(SELECT count(*) FROM conversation_part x
-  WHERE x.aggregate=c.aggregate AND x.source IS NOT NULL
+  WHERE x.aggregate=c.aggregate AND x.role IS NOT NULL
     AND (x.first,x.ordinal,x.part)>(c.first,c.ordinal,c.part)) AS remaining ${TAIL}`;
 const TOTAL = `SELECT count(*) AS n FROM conversation_part ${OWNER}`;
 
@@ -455,15 +462,25 @@ export function conversationReads(
   });
   return {
     conversation: Effect.fnUntraced(function* (id, range) {
-      const { offset, limit } =
-        range === 'all' ? { offset: 0, limit: -1 } : range;
-      const picks = selected(yield* exec(PAGE, [id, limit, offset]));
-      const size = range === 'all' ? picks.length : yield* count(id);
-      return {
-        count: size,
-        offset: Math.min(offset, size),
-        messages: yield* messages(id, picks),
-      };
+      let size: number;
+      let offset = 0;
+      let picks: readonly SelectedMessage[];
+      if (range === 'all') {
+        picks = selected(yield* exec(PAGE, [id, -1, 0]));
+        size = picks.length;
+      } else {
+        size = yield* count(id);
+        offset = Math.min(range.offset, size);
+        const limit = Math.min(range.limit, size - offset);
+        // SQLite walks every skipped position. Start from the nearer end.
+        const after = size - offset - limit;
+        picks = selected(
+          after < offset
+            ? (yield* exec(FROM_END, [id, limit, after])).toReversed()
+            : yield* exec(PAGE, [id, limit, offset]),
+        );
+      }
+      return { count: size, offset, messages: yield* messages(id, picks) };
     }, snapshot),
     conversationPreview: Effect.fnUntraced(function* (id) {
       const reply = excerpts(yield* exec(EXCERPT, [id, ASSISTANT, 1]));
