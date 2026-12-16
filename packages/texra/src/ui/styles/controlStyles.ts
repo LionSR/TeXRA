@@ -386,6 +386,14 @@ export const buttonStyles: CSSResult = css`
     height: var(--control-size);
   }
 
+  /* Keep the hint anchor the size of the icon button and its hidden
+     label out of text selected across messages. */
+  copy-button > span.action-icon-button {
+    user-select: none;
+    display: inline-block;
+    box-sizing: border-box;
+  }
+
   button.action-icon-button {
     ${buttonResetDeclarations}
   }
@@ -514,6 +522,7 @@ export const buttonStyles: CSSResult = css`
   }
 
   /* A copy button's confirmation, wherever it sits. */
+  .copy-success > button,
   .copy-success::part(base) {
     color: var(--color-success);
   }

@@ -1,24 +1,18 @@
 /**
- * The Copy button a formatter template draws: a `<copy-button>` holds its
- * own copied state through `CopyButtonController`, so a template that has no
- * component of its own still gets the one copy feedback.
- *
- * It renders into its light DOM, so the enclosing view's styles (the
- * message-header, details-summary and code-block rules) reach the
- * `<wa-button>` it draws; the host itself lays out as its button.
+ * One copy control per message, disclosure or code block. It renders in
+ * the light DOM so each surface can place the button. A long conversation
+ * only needs the native icon buttons until a reader asks for their hints.
  */
 
 // Third-party imports
-import { LitElement, type TemplateResult } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { LitElement, html, nothing, type TemplateResult } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
 
 // Local imports
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { CopyButtonController } from '@ui/litControllers/CopyButtonController';
-import {
-  renderIconActionButton,
-  renderLabeledActionButton,
-} from '@ui/wa/actionButtons';
+import { renderLabeledActionButton } from '@ui/wa/actionButtons';
+import { iconGlyph } from '@ui/wa/webAwesomeIcons';
 import { isActivationKey } from '@ui/wa/keyActivation';
 
 /** The three places a template puts a Copy button, each with its look. */
@@ -52,6 +46,8 @@ export class CopyButton extends LitElement {
   @property({ attribute: false }) label = 'Copy';
   @property({ attribute: false }) look: CopyButtonLook = 'icon';
 
+  @state() private interacted = false;
+
   private readonly copier = new CopyButtonController(this);
   private readonly buttonId = `copy-button-${++instanceCount}`;
 
@@ -62,10 +58,18 @@ export class CopyButton extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     this.style.display = 'contents';
-    // The host is the button's only light-DOM parent, so its keydown
-    // reaches here before any enclosing summary. Re-adding one listener on
-    // reconnect is a no-op.
+    // The host receives keydown before any enclosing summary.
     this.addEventListener('keydown', stopSummaryToggleKeydown);
+    const first = { capture: true, once: true };
+    this.addEventListener('focus', this.showHint, first);
+    this.addEventListener('mouseover', this.showHint, first);
+  }
+
+  // Connecting the tooltip during capture lets its anchor see the first
+  // event. The button and its accessible name are present from the start.
+  private showHint(): void {
+    this.interacted = true;
+    this.performUpdate();
   }
 
   /**
@@ -85,19 +89,32 @@ export class CopyButton extends LitElement {
     const className = [LOOK_CLASS[this.look], copied ? 'copy-success' : '']
       .filter(Boolean)
       .join(' ');
-    const shared = { className, label: title, onClick: this.handleClick };
-    return this.look === 'labeled'
-      ? renderLabeledActionButton({
-          ...shared,
-          id: this.buttonId,
-          text: copied ? 'Copied' : 'Copy',
-          tooltip: title,
-        })
-      : renderIconActionButton({
-          ...shared,
-          id: this.buttonId,
-          icon: ACTION_ICON.copy,
-        });
+    if (this.look === 'labeled')
+      return renderLabeledActionButton({
+        id: this.buttonId,
+        className,
+        label: title,
+        text: copied ? 'Copied' : 'Copy',
+        tooltip: title,
+        onClick: this.handleClick,
+      });
+    // Keep the click on the hint's anchor. Web Awesome sees the activation
+    // there even though the click must never reach an enclosing summary.
+    return html`<span
+        id=${this.buttonId}
+        class="action-icon-button ${className}"
+        @click=${this.handleClick}
+      >
+        <button type="button" class="action-icon-button" aria-label=${title}>
+          ${iconGlyph(ACTION_ICON.copy)}
+          <span class="action-button-label">${title}</span>
+        </button>
+      </span>
+      ${
+        this.interacted
+          ? html`<wa-tooltip for=${this.buttonId}>${title}</wa-tooltip>`
+          : nothing
+      }`;
   }
 }
 
