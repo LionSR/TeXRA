@@ -533,7 +533,6 @@ export type SurfaceAction =
       readonly key: string;
       readonly expanded: boolean;
     }
-  | { readonly kind: 'renameProject'; readonly name: string }
   | { readonly kind: 'seen'; readonly view: SessionView };
 
 function withEntry<K, V>(map: ReadonlyMap<K, V>, key: K, value: V | null) {
@@ -650,8 +649,6 @@ export function applySurfaceAction(
         ...run,
         disclosures: withEntry(run.disclosures, action.key, action.expanded),
       }));
-    case 'renameProject':
-      return { ...surface, projectName: action.name };
     case 'seen': {
       const shown = shownRun(surface);
       const run = runViewOf(action.view, shown);

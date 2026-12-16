@@ -141,7 +141,6 @@ export class RunTab extends LitElement {
   }
 
   private startRename(): void {
-    if (!this.run.actions.includes('rename')) return;
     this.renaming = true;
   }
 
@@ -208,7 +207,7 @@ export class RunTab extends LitElement {
     // The rail keeps the rollup in the tooltip. A tree row shows the
     // counts when its children are collapsed.
     const showRollup = !projectRail && rollup !== '' && !this.expanded;
-    const canRename = run.actions.includes('rename');
+    const canRename = !projectRail && run.actions.includes('rename');
     const canDelete = projectRail && run.actions.includes('delete');
     const menuItems: ActionMenuItem[] = [];
     if (details && canRename) {
@@ -236,7 +235,7 @@ export class RunTab extends LitElement {
         @focus=${reveal}
         @wa-show=${reveal}
         @keydown=${(event: KeyboardEvent) => {
-          if (event.key === 'F2' && !this.renaming) {
+          if (canRename && event.key === 'F2' && !this.renaming) {
             event.preventDefault();
             this.startRename();
           }
@@ -290,7 +289,7 @@ export class RunTab extends LitElement {
               this.dispatchEvent(
                 SessionUiEvents.surface({ kind: 'select', runId: run.id }),
               )}
-            @dblclick=${() => this.startRename()}
+            @dblclick=${canRename ? this.startRename : nothing}
           >
             <div class="tab-header">
               ${

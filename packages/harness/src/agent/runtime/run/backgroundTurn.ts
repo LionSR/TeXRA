@@ -9,14 +9,13 @@ import { Clock, Effect, Exit, Stream } from 'effect';
 import {
   ModelError,
   type Model,
-  type RemoteOperation,
   type ResolvedTurn,
   type TurnEvent,
 } from '@texra-ai/llm';
 import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
-import { type InvocationRef } from '@shared/schemas';
+import type { InvocationRef, SentRequest } from '@shared/schemas';
 
-import type { SentRequest } from '@shared/session/inFlight';
+import type { AcceptedOperation } from '@shared/session/inFlight';
 import { type RunCell, SessionLog } from '@shared/session/runHistory';
 import type { InvokeError } from '../ModelInvoker';
 import type { AgentRunShape } from './AgentRun';
@@ -57,13 +56,8 @@ export const observeBackground = (
   cell: RunCell,
   background: Background,
   resolved: BackgroundTurn,
-  invocation: InvocationRef,
-  accepted: {
-    readonly operation: RemoteOperation;
-    readonly deadlineAtMs: number;
-  },
+  { invocation, operation, deadlineAtMs }: AcceptedOperation,
 ): Stream.Stream<TurnEvent, ModelError, SessionLog> => {
-  const { operation, deadlineAtMs } = accepted;
   const id = operation.providerResponseId;
   // Each step's failure is its own fact: a cancel that failed may still be
   // billing, while a confirmed cancel whose row did not commit only leaves
@@ -107,10 +101,8 @@ export const observeBackground = (
  * Background work as the attempt's events: submit, and if the provider
  * accepted it rather than completing at once, commit the `accepted` row with
  * its deadline and what was `sent` before `observe` is called (the commit
- * barrier). A
- * progress callback is no substitute: nothing observes an operation the run
- * history does not hold. A submission that completed at once is its one
- * `completed` event.
+ * barrier). A submission that completed at once is its one `completed`
+ * event. The response then records the request.
  */
 export const submitAndObserve = (
   run: AgentRunShape,
@@ -136,26 +128,18 @@ export const submitAndObserve = (
           kind: 'completed',
           result: submission.result,
         });
-      const deadlineAtMs =
-        (yield* Clock.currentTimeMillis) + BACKGROUND_MAX_DURATION_MS;
-      const aggregateId = run.runId;
-      const { operation } = submission;
+      const accepted: AcceptedOperation = {
+        kind: 'accepted',
+        invocation,
+        ...sent,
+        origin: bound.origin,
+        operation: submission.operation,
+        deadlineAtMs:
+          (yield* Clock.currentTimeMillis) + BACKGROUND_MAX_DURATION_MS,
+      };
       yield* cell.append([
-        {
-          type: 'model.message',
-          aggregateId,
-          payload: {
-            kind: 'accepted',
-            invocation,
-            ...sent,
-            operation,
-            deadlineAtMs,
-          },
-        },
+        { type: 'model.message', aggregateId: run.runId, payload: accepted },
       ]);
-      return observeBackground(run, cell, background, resolved, invocation, {
-        operation,
-        deadlineAtMs,
-      });
+      return observeBackground(run, cell, background, resolved, accepted);
     }).pipe(Effect.withSpan('ModelInvoker.background')),
   );

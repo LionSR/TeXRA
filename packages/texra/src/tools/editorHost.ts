@@ -61,43 +61,126 @@ export const ManualCriticismEntrySchema = Schema.Struct({
 });
 export type ManualCriticismEntry = typeof ManualCriticismEntrySchema.Type;
 
-const destination = { project: Schema.NonEmptyString, task: RunIdSchema };
-export const CoordinateRequestSchema = Schema.Struct({
-  runId: RunIdSchema,
-  input: Schema.Union([
-    Schema.Struct({
-      action: Schema.Literal('list'),
-      project: Schema.optional(Schema.NullOr(Schema.NonEmptyString)),
-    }),
-    Schema.Struct({ action: Schema.Literal('result'), ...destination }),
-    Schema.Struct({
-      action: Schema.Literal('start'),
-      project: Schema.NonEmptyString,
-      instruction: Schema.NonEmptyString,
-    }),
-    Schema.Struct({
-      action: Schema.Literal('send'),
-      ...destination,
-      instruction: Schema.NonEmptyString,
-    }),
-  ]),
+const folder = { project: Schema.NonEmptyString };
+const destination = { ...folder, task: RunIdSchema };
+const declined = Schema.Struct({
+  status: Schema.Literal('declined'),
+  message: Schema.String,
 });
 
-/** The same values cross the window connection and reach a script. */
-export const CoordinateResultSchema = Schema.Union([
+export const ProjectsInput = Schema.Union([
+  Schema.Struct({ action: Schema.Literal('list') }),
+  Schema.Struct({ action: Schema.Literal('open'), ...folder }),
+  Schema.Struct({ action: Schema.Literal('show'), ...folder }),
+  Schema.Struct({ action: Schema.Literal('close'), ...folder }),
+]);
+export const ProjectsResult = Schema.Union([
+  Schema.Struct({
+    open: Schema.Array(Schema.String),
+    active: Schema.NullOr(Schema.String),
+    remembered: Schema.Array(Schema.String),
+    recent: Schema.Array(Schema.String),
+  }),
+  Schema.Struct({
+    ...folder,
+    status: Schema.Literals(['open', 'shown', 'closed']),
+  }),
+  declined,
+]);
+
+const page = {
+  offset: Schema.optional(
+    Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  ),
+  limit: Schema.optional(
+    Schema.NullOr(
+      Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 })),
+    ),
+  ),
+};
+export const ProjectExecutionsInput = Schema.Union([
+  Schema.Struct({ action: Schema.Literal('list'), ...folder, ...page }),
+  Schema.Struct({
+    action: Schema.Literal('conversation'),
+    ...destination,
+    ...page,
+  }),
+  Schema.Struct({ action: Schema.Literal('files'), ...destination, ...page }),
+  Schema.Struct({ action: Schema.Literal('report'), ...destination }),
+]);
+const taskSummary = {
+  task: RunIdSchema,
+  title: Schema.String,
+  status: Schema.String,
+  updated: Schema.Finite,
+  acceptsMessages: Schema.Boolean,
+};
+const paging = { total: Schema.Int, next: Schema.NullOr(Schema.Int) };
+export const ProjectExecutionsResult = Schema.Union([
+  Schema.Struct({
+    ...folder,
+    ...paging,
+    runs: Schema.Array(
+      Schema.Struct({
+        ...taskSummary,
+        kind: Schema.String,
+        parent: Schema.NullOr(RunIdSchema),
+        model: Schema.NullOr(Schema.String),
+      }),
+    ),
+  }),
+  Schema.Struct({
+    ...destination,
+    ...paging,
+    messages: Schema.Array(
+      Schema.Struct({
+        role: Schema.String,
+        content: Schema.String,
+        truncated: Schema.Boolean,
+      }),
+    ),
+  }),
+  Schema.Struct({
+    ...destination,
+    ...paging,
+    files: Schema.Array(
+      Schema.Struct({
+        path: Schema.String,
+        size: Schema.Int,
+        isDirectory: Schema.Boolean,
+      }),
+    ),
+  }),
+  Schema.Struct({
+    ...destination,
+    report: Schema.NullOr(Schema.String),
+    truncated: Schema.Boolean,
+  }),
+]);
+
+export const TaskInput = Schema.Union([
+  Schema.Struct({
+    action: Schema.Literal('list'),
+    project: Schema.optional(Schema.NullOr(Schema.NonEmptyString)),
+  }),
+  Schema.Struct({ action: Schema.Literal('result'), ...destination }),
+  Schema.Struct({
+    action: Schema.Literal('start'),
+    ...folder,
+    instruction: Schema.NonEmptyString,
+  }),
+  Schema.Struct({
+    action: Schema.Literal('send'),
+    ...destination,
+    instruction: Schema.NonEmptyString,
+  }),
+]);
+export const TaskResult = Schema.Union([
   Schema.Array(
     Schema.Struct({
-      project: Schema.String,
+      ...folder,
       total: Schema.Int,
-      tasks: Schema.Array(
-        Schema.Struct({
-          task: RunIdSchema,
-          title: Schema.String,
-          status: Schema.String,
-          updated: Schema.Finite,
-          acceptsMessages: Schema.Boolean,
-        }),
-      ),
+      tasks: Schema.Array(Schema.Struct(taskSummary)),
     }),
   ),
   Schema.Struct({
@@ -108,7 +191,28 @@ export const CoordinateResultSchema = Schema.Union([
     files: Schema.Array(Schema.String),
   }),
   Schema.Struct({ ...destination, status: Schema.String }),
-  Schema.Struct({ status: Schema.Literal('declined'), message: Schema.String }),
+  declined,
+]);
+
+/** Three script interfaces share one window capability and caller check. */
+export const CoordinateRequestSchema = Schema.Struct({
+  runId: RunIdSchema,
+  input: Schema.Union([
+    ...TaskInput.members,
+    Schema.Struct({
+      action: Schema.Literal('projects'),
+      request: ProjectsInput,
+    }),
+    Schema.Struct({
+      action: Schema.Literal('executions'),
+      request: ProjectExecutionsInput,
+    }),
+  ]),
+});
+export const CoordinateResultSchema = Schema.Union([
+  ...ProjectsResult.members,
+  ...ProjectExecutionsResult.members,
+  ...TaskResult.members,
 ]);
 
 /** What a host's editor offers one session; a member left out is not offered. */

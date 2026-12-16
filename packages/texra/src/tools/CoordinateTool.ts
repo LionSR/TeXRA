@@ -1,13 +1,25 @@
 // Third-party imports
-import { Effect, HashMap } from 'effect';
+import {
+  Effect,
+  Equal,
+  FileSystem,
+  HashMap,
+  Iterable,
+  Path,
+  Schema,
+} from 'effect';
+import { canonicalizeWorkspaceRoot } from '@texra-ai/worldline/node';
 import {
   acceptsFollowUp,
+  isPlainAgentIdentity,
+  toErrorMessage,
   runViewOf,
   runStatusKey,
   headExcerpt,
   Rejected,
   type RunView,
 } from '@texra-ai/worldline/schemas';
+import { formatConversationMessage } from '@texra-ai/worldline/host';
 import type { Session } from '@texra-ai/worldline';
 import {
   defineTool,
@@ -23,132 +35,380 @@ import { projectName } from '@texra/shared/session/hostSnapshot';
 import { runSection, runStatusLabel } from '@ui/copy/runStatus';
 import {
   CoordinateRequestSchema,
-  CoordinateResultSchema,
+  ProjectsInput,
+  ProjectsResult,
+  ProjectExecutionsInput,
+  ProjectExecutionsResult,
+  TaskInput,
+  TaskResult,
   EditorHost,
   type EditorCapability,
 } from './editorHost';
 
-/** The desktop offers this tool only in its Coordinator project. */
-export const CoordinateTool = defineTool({
-  name: 'coordinate',
-  hostCapability: 'coordinate' satisfies EditorCapability,
-  requiresApproval: 'inBody',
-  description:
-    'Work in other open TeXRA projects. List returns recent tasks and active subtasks (all tasks for a specified project). Use the exact project path and task ID for result (latest assistant reply) or send (follow-up). Start creates a task. Both writes ask for confirmation.',
-  returns: CoordinateResultSchema,
-  schema: CoordinateRequestSchema.fields.input,
-  execute: Effect.fn('CoordinateTool.call')(function* (
-    input: typeof CoordinateRequestSchema.fields.input.Type,
-  ) {
-    const { env } = yield* ToolContext;
-    const coordinate = (yield* EditorHost).at(env.roots.storage).coordinate;
-    if (!coordinate)
-      return yield* new ToolError(
-        'Open Coordinator in TeXRA desktop to manage projects.',
-      );
-    const result = yield* coordinate({ input, runId: env.run.runId }).pipe(
-      Effect.mapError((error) => new ToolError(error.message)),
+const capability = 'coordinate' satisfies EditorCapability;
+const call = Effect.fn('coordinate.call')(function* <A extends Schema.Json>(
+  input: typeof CoordinateRequestSchema.fields.input.Type,
+  returns: Schema.Schema<A>,
+) {
+  const { env } = yield* ToolContext;
+  const coordinate = (yield* EditorHost).at(env.roots.storage).coordinate;
+  if (!coordinate)
+    return yield* new ToolError(
+      'Open Coordinator in TeXRA desktop to manage projects.',
     );
-    return {
-      status: 'executed' as const,
-      output: JSON.stringify(result),
-      value: result,
-    };
-  }),
+  const result = yield* coordinate({ input, runId: env.run.runId }).pipe(
+    Effect.mapError((error) => new ToolError(error.message)),
+  );
+  if (!Schema.is(returns)(result))
+    return yield* new ToolError('Unexpected Coordinator response.');
+  return {
+    status: 'executed' as const,
+    output: JSON.stringify(result),
+    value: result,
+  };
 });
 
-/** Serve the tool where the open sessions live. The list is read again after
- * confirmation because a project may close while the user is deciding. */
-export const coordinateProjects = Effect.fn('coordinateProjects')(function* (
-  source: Session,
-  sessions: () => readonly Session[],
-  confirm: Dialogs['confirm'],
-  { runId, input }: typeof CoordinateRequestSchema.Type,
-) {
-  const caller = runViewOf(source.view.current(), runId);
-  // The launch record keeps a child's origin after its parent leaves the view.
-  if (
-    caller?.holder !== 'here' ||
-    caller.identity.kind !== 'agent' ||
-    caller.launch !== null
-  )
-    return yield* new Rejected({
-      reason:
-        'Only top-level chats in the Coordinator project can direct other projects.',
-    });
+export const ProjectsTool = defineTool({
+  name: 'projects',
+  hostCapability: capability,
+  requiresApproval: 'inBody',
+  description:
+    'List live open, active, remembered (next launch) and recent project paths. Use an absolute folder path to open without switching, show to open and switch, or close to remove an idle project from the sidebar without deleting files or history. Changes require confirmation.',
+  schema: ProjectsInput,
+  returns: ProjectsResult,
+  execute: (request) => call({ action: 'projects', request }, ProjectsResult),
+});
+export const ProjectExecutionsTool = defineTool({
+  name: 'project_executions',
+  hostCapability: capability,
+  description:
+    'Read one open project by absolute path. List executions including finished children, or use a task ID for conversation, workspace file metadata or report. Pages use zero-based offset and limit (default 20, max 50). Continue at next until null. Read only.',
+  schema: ProjectExecutionsInput,
+  returns: ProjectExecutionsResult,
+  execute: (request) =>
+    call({ action: 'executions', request }, ProjectExecutionsResult),
+});
+export const CoordinateTool = defineTool({
+  name: 'coordinate',
+  hostCapability: capability,
+  requiresApproval: 'inBody',
+  description:
+    'Coordinate tasks in open TeXRA projects. List recent tasks and active subtasks (all tasks for a specified project). Use the exact project path and task ID for result (latest reply) or send (follow-up on the same thread if acceptsMessages). Start creates a new task. Both writes ask for confirmation. A queued message is not a reply.',
+  schema: TaskInput,
+  returns: TaskResult,
+  execute: (input) => call(input, TaskResult),
+});
 
-  const open = sessions().flatMap((session) => {
-    const project = session.roots.workspace;
-    if (
-      session === source ||
-      !project ||
-      (input.project != null && input.project !== project)
-    )
-      return [];
-    return [{ project, session }];
+const activeRun = (run: RunView) => {
+  const section = runSection(run);
+  return section === 'running' || section === 'waiting';
+};
+const recentFirst = (a: RunView, b: RunView) =>
+  b.lastTimestamp - a.lastTimestamp || a.createdAt - b.createdAt;
+const summary = (run: RunView) => ({
+  task: run.id,
+  title: headExcerpt(run.title, 160),
+  status: runStatusLabel(runStatusKey(run)),
+  updated: run.lastTimestamp,
+  acceptsMessages: acceptsFollowUp(run),
+});
+const notOpen = () =>
+  new Rejected({
+    reason:
+      'Project is not open. List folders with projects, then open the absolute path first.',
   });
-  if (input.action === 'list') {
-    return open.map(({ project, session }) => {
-      const { runs } = session.view.current();
-      // Keep active subtasks visible even outside the recent list.
-      const active = (run: RunView) => {
-        const section = runSection(run);
-        return section === 'running' || section === 'waiting';
-      };
-      const tasks = [...HashMap.values(runs)]
-        .filter((run) => run.ancestors.length === 0 || active(run))
-        .sort(
-          (a, b) =>
-            b.lastTimestamp - a.lastTimestamp || a.createdAt - b.createdAt,
-        );
-      return {
-        project,
-        total: tasks.length,
-        tasks: tasks
-          .filter((run, i) => input.project || i < 20 || active(run))
-          .map((run) => ({
-            task: run.id,
-            title: headExcerpt(run.title, 160),
-            status: runStatusLabel(runStatusKey(run)),
-            updated: run.lastTimestamp,
-            acceptsMessages: acceptsFollowUp(run),
-          })),
-      };
-    });
-  }
+
+/** Use only the target session's public records. No database or file contents are opened here. */
+const readExecutions = Effect.fn('coordinate.readExecutions')(function* (
+  session: Session,
+  input:
+    | typeof ProjectExecutionsInput.Type
+    | Extract<typeof TaskInput.Type, { action: 'result' }>,
+  run: RunView | undefined,
+) {
   const { project } = input;
-  const session = open[0]?.session;
-  if (!session)
+  const page = <T>(rows: readonly T[]) => {
+    const offset = 'offset' in input ? (input.offset ?? 0) : 0;
+    const end = offset + ('limit' in input ? (input.limit ?? 20) : 20);
+    return {
+      rows: rows.slice(offset, end),
+      total: rows.length,
+      next: end < rows.length ? end : null,
+    };
+  };
+  if (input.action === 'list') {
+    const { rows, ...paging } = page(
+      [...HashMap.values(session.view.current().runs)].sort(recentFirst),
+    );
+    return {
+      project,
+      ...paging,
+      runs: rows.map((run) => ({
+        ...summary(run),
+        kind: run.identity.kind,
+        parent: run.parentId,
+        model: run.model,
+      })),
+    };
+  }
+  const { task } = input;
+  if (!run)
     return yield* new Rejected({
-      reason: 'Choose a project that is still open.',
+      reason: 'Choose a task in the selected project.',
     });
-  const run =
-    input.action !== 'start'
-      ? runViewOf(session.view.current(), input.task)
-      : undefined;
+  const records = session.records(task);
   if (input.action === 'result') {
-    if (!run)
-      return yield* new Rejected({
-        reason: 'Choose a task in the selected project.',
-      });
-    const records = session.records(run.id);
     const end = run.outcome === null ? null : yield* records.readRunEnd;
     const reply = end?.output.response || (yield* records.readLatestReply);
     const excerpt = reply ? headExcerpt(reply, 12000) : null;
     return {
       project,
-      task: run.id,
+      task,
       status: runStatusLabel(runStatusKey(run)),
       reply: excerpt,
       truncated: !!reply && excerpt !== reply,
       files: end?.output.files ?? [],
     };
   }
+  if (input.action === 'report') {
+    const full = yield* records.readReport;
+    const report = full === null ? null : headExcerpt(full, 12000);
+    return { project, task, report, truncated: report !== full };
+  }
+  if (input.action === 'files') {
+    const { rows, ...paging } = page(yield* records.readWorkspaceFiles);
+    return { project, task, ...paging, files: rows };
+  }
+  const { rows, ...paging } = page(
+    (yield* records.readConversation).filter(
+      (node) => node.kind !== 'thinking',
+    ),
+  );
+  return {
+    project,
+    task,
+    ...paging,
+    messages: rows.map((node) => {
+      const { role, content } = formatConversationMessage(node, {
+        markToolCalls: true,
+      });
+      const excerpt = headExcerpt(content, 2000);
+      return { role, content: excerpt, truncated: excerpt !== content };
+    }),
+  };
+});
 
-  const { instruction } = input;
+/** Serve the tool where the open sessions live. The list is read again after
+ * confirmation because a project may close while the user is deciding. */
+export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
+  source: Session,
+  host: {
+    sessions(): readonly Session[];
+    active(): string | undefined;
+    recent(): readonly string[];
+    remembered: Effect.Effect<readonly string[], Error>;
+    open(root: string, show: boolean): Effect.Effect<void, Error, R>;
+    close(
+      root: string,
+      session: Session,
+      check: () => boolean,
+    ): Effect.Effect<void, Error>;
+  },
+  confirm: Dialogs['confirm'],
+  { runId, input }: typeof CoordinateRequestSchema.Type,
+) {
+  const { sessions } = host;
+  const coordinator = () => {
+    if (!sessions().includes(source)) return;
+    const run = runViewOf(source.view.current(), runId);
+    // Launch keeps the child's origin even if its parent is no longer listed.
+    return run?.holder === 'here' &&
+      !run.controlledElsewhere &&
+      isPlainAgentIdentity(run.identity) &&
+      !run.program &&
+      run.launch === null
+      ? run
+      : undefined;
+  };
+  const caller = coordinator();
+  if (!caller)
+    return yield* new Rejected({
+      reason:
+        'Only top-level Coordinator chats controlled by this window can direct other projects.',
+    });
+
+  // A run ID may be reused after deletion. A confirmation belongs to the
+  // specific chat that asked, and a message to the task that was shown.
+  const stillHere = () => coordinator()?.createdAt === caller.createdAt;
+  const changed = () =>
+    new Rejected({
+      reason: 'The project or Coordinator changed during the request.',
+    });
+  const find = (root: string) =>
+    sessions().find((s) => s !== source && s.roots.workspace === root);
+  const declined = {
+    status: 'declined' as const,
+    message: 'Cancelled. Do not retry without a new user request.',
+  };
+  if (input.action === 'projects') {
+    const { request } = input;
+    if (request.action === 'list') {
+      const other = (path: string) => path !== source.roots.workspace;
+      const remembered = yield* host.remembered;
+      if (!stillHere()) return yield* changed();
+      return {
+        open: sessions()
+          .flatMap(({ roots }) => roots.workspace ?? [])
+          .filter(other),
+        active: host.active() ?? null,
+        remembered: remembered.filter(other),
+        recent: host.recent().filter(other),
+      };
+    }
+    if (request.action === 'close') {
+      const { project } = request;
+      const session = find(project);
+      if (!session) return yield* notOpen();
+      const safe = () => {
+        if (!stillHere() || find(project) !== session) return false;
+        const view = session.view.current();
+        if (view.requests.length) return false;
+        // A holder can appear before run.start. Only holders known to be
+        // between turns with no outstanding question are safe to close.
+        for (const [id, asking] of view.local)
+          if (asking || runViewOf(view, id)?.position !== 'waiting')
+            return false;
+        return !Iterable.some(
+          HashMap.values(view.runs),
+          (run) => run.queuedFollowUps.length > 0,
+        );
+      };
+      if (!safe())
+        return yield* new Rejected({
+          reason:
+            'Wait for running tasks, queued messages and pending requests before closing this project.',
+        });
+      if (
+        !(yield* confirm({
+          message: 'Close this project in TeXRA?',
+          detail: project,
+          action: 'Close project',
+        }))
+      )
+        return declined;
+      yield* host.close(project, session, safe);
+      if (find(project))
+        return yield* new Rejected({
+          reason: 'The project is still open. Check projects again.',
+        });
+      return { project, status: 'closed' as const };
+    }
+    const path = yield* Path.Path;
+    if (!path.isAbsolute(request.project))
+      return yield* new Rejected({
+        reason: 'Supply an absolute project folder path.',
+      });
+    const fs = yield* FileSystem.FileSystem;
+    const folder = Effect.fnUntraced(function* (input: string) {
+      // Use the registry's spelling, including mapped drives on Windows.
+      const project = yield* Effect.try({
+        try: () => canonicalizeWorkspaceRoot(input),
+        catch: (cause) => new Rejected({ reason: toErrorMessage(cause) }),
+      });
+      const { type, dev, ino } = yield* fs.stat(project);
+      if (type !== 'Directory')
+        return yield* new Rejected({
+          reason: 'Choose an existing project folder.',
+        });
+      return { project, dev, ino };
+    });
+    const target = yield* folder(request.project);
+    if (!stillHere()) return yield* changed();
+    const { project } = target;
+    if (project === source.roots.workspace)
+      return yield* new Rejected({
+        reason: 'Choose a project other than Coordinator.',
+      });
+    const show = request.action === 'show';
+    const ready = () =>
+      sessions().some(({ roots }) => roots.workspace === project) &&
+      (!show || host.active() === project);
+    const result = { project, status: show ? 'shown' : 'open' } as const;
+    if (ready()) return result;
+    const confirmed = yield* confirm({
+      message: show
+        ? 'Open and switch to this project?'
+        : 'Add this folder to Projects?',
+      detail: project,
+      action: show ? 'Show project' : 'Open project',
+    });
+    if (!confirmed) return declined;
+    if (!Equal.equals(yield* folder(project), target) || !stillHere())
+      return yield* new Rejected({
+        reason: 'The folder or Coordinator changed before confirmation.',
+      });
+    yield* host.open(project, show);
+    if (!ready())
+      return yield* new Rejected({
+        reason: 'The project selection changed. Check projects again.',
+      });
+    return result;
+  }
+  if (input.action === 'list') {
+    const open = sessions().flatMap((session) => {
+      const project = session.roots.workspace;
+      if (
+        session === source ||
+        !project ||
+        (input.project != null && input.project !== project)
+      )
+        return [];
+      return [{ project, session }];
+    });
+    if (input.project != null && !open.length) return yield* notOpen();
+    return open.map(({ project, session }) => {
+      const { runs } = session.view.current();
+      // Keep active subtasks visible even outside the recent list.
+      const tasks = [...HashMap.values(runs)]
+        .filter((run) => run.ancestors.length === 0 || activeRun(run))
+        .sort(recentFirst);
+      return {
+        project,
+        total: tasks.length,
+        tasks: tasks
+          .filter((run, i) => input.project || i < 20 || activeRun(run))
+          .map(summary),
+      };
+    });
+  }
+  const action = input.action === 'executions' ? input.request : input;
+  const { project } = action;
+  const session = find(project);
+  if (!session) return yield* notOpen();
+  const run =
+    'task' in action
+      ? runViewOf(session.view.current(), action.task)
+      : undefined;
+  // A read from a service and a confirmation can both outlive a session.
+  const current = Effect.gen(function* () {
+    if (!stillHere() || find(project) !== session) return yield* changed();
+    if (!run) return;
+    const latest = runViewOf(session.view.current(), run.id);
+    if (latest?.createdAt !== run.createdAt)
+      return yield* new Rejected({
+        reason: 'The selected task changed during the request.',
+      });
+    return latest;
+  });
+  if (action.action !== 'start' && action.action !== 'send')
+    return yield* readExecutions(session, action, run).pipe(
+      Effect.tap(current),
+    );
+
+  const { instruction } = action;
   if (!instruction.trim())
     return yield* new Rejected({ reason: 'Supply an instruction.' });
-  if (input.action === 'send' && (!run || !acceptsFollowUp(run)))
+  if (action.action === 'send' && (!run || !acceptsFollowUp(run)))
     return yield* new Rejected({
       reason: 'This task does not accept messages.',
     });
@@ -161,20 +421,9 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* (
     ),
     action: run ? 'Send message' : 'Start task',
   });
-  if (!confirmed)
-    return {
-      status: 'declined' as const,
-      message:
-        'The instruction was not sent. Do not retry without a new user request.',
-    };
-  if (
-    !sessions().includes(session) ||
-    runViewOf(source.view.current(), runId)?.holder !== 'here'
-  )
-    return yield* new Rejected({
-      reason: 'The project or Coordinator closed before confirmation.',
-    });
-  if (!run) {
+  if (!confirmed) return declined;
+  const target = yield* current;
+  if (!target) {
     const config = yield* decodeLaunchConfig({
       ...entryAgent(),
       model: caller.model,
@@ -187,10 +436,14 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* (
     const started = yield* session.start({ config, interactive: true });
     return { project, task: started.runId, status: 'started' };
   }
+  if (!acceptsFollowUp(target))
+    return yield* new Rejected({
+      reason: 'This task no longer accepts messages.',
+    });
   const { status } = yield* session.request({
     kind: 'followUp.send',
-    runId: run.id,
+    runId: target.id,
     text: instruction,
   });
-  return { project, task: run.id, status };
+  return { project, task: target.id, status };
 });

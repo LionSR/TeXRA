@@ -245,7 +245,6 @@ const railProjects = (): RailProject[] =>
       : canonicalDisplay;
     return [{ display, view: session.view$.get(), surface }];
   });
-let renamingProjectKey: string | undefined;
 
 // The renderer has no Node types by design, so the platform is read from the
 // navigator, and an inconclusive one takes the non-mac branch.
@@ -422,6 +421,14 @@ const logsPane = logsController.element;
 const promptOverlay = createDesktopPromptOverlay(
   appRoot,
   projectSessions.runtime,
+  (key) => {
+    if (
+      !shell.open.includes(key) ||
+      projectSessions.get(key)?.host$.get()?.project.key !== key
+    )
+      return null;
+    return projectWorkbenches.get(key)?.hasUnsavedChanges() ?? null;
+  },
 );
 const confirmDiscard = createDiscardChangesDialog(appRoot);
 applyTheme();
@@ -562,7 +569,6 @@ function shellTemplate(projects: readonly RailProject[]): TemplateResult {
                   {
                     projects,
                     recent: recentProjects ?? [],
-                    renamingProjectKey,
                     shell,
                     commandsTitle,
                   },
@@ -588,16 +594,6 @@ function shellTemplate(projects: readonly RailProject[]): TemplateResult {
                           : [...shell.collapsed, key],
                       }),
                     onProjectAction: projectRail.runProjectAction,
-                    onStartRename: (key) => {
-                      renamingProjectKey = key;
-                      rerenderShell();
-                    },
-                    onRenameProject: (key, name) =>
-                      projectSessions.act(key, { kind: 'renameProject', name }),
-                    onCloseRename: () => {
-                      renamingProjectKey = undefined;
-                      rerenderShell();
-                    },
                     onOpenSettings: () => settingsDialog.open(),
                   },
                 )
@@ -893,8 +889,8 @@ appRoot.addEventListener('click', (event) => {
 // window shows.
 postToMain({ command: DESKTOP_PROJECT_COMMANDS.REQUEST_PROJECTS });
 
-// Sole owner of "the workspace has unsaved editor changes": the main process
-// keeps no copy and learns of it only when this veto raises will-prevent-unload.
+// The renderer owns editor dirtiness. The window-wide veto covers all projects,
+// not just the one a project-close request asks about.
 window.addEventListener('beforeunload', (event) => {
   const dirty = [...projectWorkbenches.values()].some((project) =>
     project.hasUnsavedChanges(),

@@ -15,8 +15,8 @@
  * tools its request offered, and a generation no step holds drains.
  *
  * The step renders the run's context: the sections its system text adds and
- * the delegation targets its delegation tools can launch, frozen at the
- * first step and after a compaction, a later change appended to the history
+ * the agents, modules and programs it lists. The first step and the first
+ * after compaction freeze the prefix. A later change goes into the history
  * as a system message. A tool's description never carries live state, so a
  * new credential or agent does not rewrite the cached tools. When the offered set,
  * the hooks or that context differ from what the run last
@@ -67,8 +67,10 @@ import {
   type AgentConfig,
   PROGRAM_TOOL_NAME,
   programGrants,
+  programOrigin,
   runsScript,
   type OfferedTool,
+  type PromptSections,
   SCRIPT_TOOL_NAME,
   ToolsOfferedPayloadSchema,
 } from '@shared/schemas';
@@ -143,6 +145,8 @@ export interface OpenStep {
   readonly holding: boolean;
   /** What opening it raised, reported once it replaced the previous step. */
   readonly warnings: readonly string[];
+  /** The modules and programs listed for scripts at this step. */
+  readonly script: PromptSections['script'];
   /** The skills its system text lists. */
   readonly listed: readonly SkillCatalogEntry[];
   /** The section of its system text that names its memory folders and
@@ -248,26 +252,21 @@ const openStep = Effect.fn('Step.open')(function* (
         : Record.map(state.offeredWith.modules, (at) =>
             stored(state, at, Schema.String),
           );
-    // Only the step freezing the system text needs the list of declared
-    // tools, visible modules and launchable programs for a description.
-    const render = (describe: NonNullable<ITool['describe']>) => {
-      const names = new Set(
-        run.toolInputs.tools.filter(
-          (name) => mcpServerOfToolName(name) === undefined,
-        ),
-      );
-      const unlisted = new Set(
-        own.loaded.slice(OWN_PROGRAMS_LISTED).map(({ name }) => name),
-      );
-      return describe(
-        [...registry.values()].flatMap(
-          ({ tool: { definition, scriptGlobal, lane } }) =>
-            names.has(definition.name) && definition.name !== SCRIPT_TOOL_NAME
-              ? [{ definition, scriptGlobal, lane }]
-              : [],
-        ),
-        Object.keys(modules).filter((specifier) => !unlisted.has(specifier)),
-        programs
+    // On resume imports still use the recorded modules, while a program
+    // launch reads today's files. Limit each list against its own source.
+    const listedModules: string[] = [];
+    let ownModules = 0;
+    for (const name of Object.keys(modules)) {
+      if (programOrigin(name) === 'own') {
+        if (ownModules === OWN_PROGRAMS_LISTED) continue;
+        ownModules++;
+      }
+      listedModules.push(name);
+    }
+    const script = {
+      modules: listedModules,
+      programs:
+        scripts && programs
           ? [
               ...available.flatMap(({ programs = {} }) =>
                 Object.entries(programs).map(([name, { description }]) => ({
@@ -278,9 +277,25 @@ const openStep = Effect.fn('Step.open')(function* (
               ...[...pinned.installed.values()].flatMap(
                 ({ plugin }) => plugin.programs.loaded,
               ),
-              ...own.loaded.filter(({ name }) => !unlisted.has(name)),
+              ...own.loaded.slice(0, OWN_PROGRAMS_LISTED),
             ].map(({ name, description }) => ({ name, description }))
           : [],
+    };
+    const render = (describe: NonNullable<ITool['describe']>) => {
+      const names = new Set(
+        run.toolInputs.tools.filter(
+          (name) => mcpServerOfToolName(name) === undefined,
+        ),
+      );
+      return describe(
+        [...registry.values()].flatMap(
+          ({ tool: { definition, scriptGlobal, lane } }) =>
+            names.has(definition.name) && definition.name !== SCRIPT_TOOL_NAME
+              ? [{ definition, scriptGlobal, lane }]
+              : [],
+        ),
+        script.modules,
+        script.programs,
         [...registry.keys()],
       );
     };
@@ -393,6 +408,7 @@ const openStep = Effect.fn('Step.open')(function* (
       ],
       withheld: resolved.withheldForApproval,
       skills,
+      script: scripts ? script : undefined,
       listed,
       memory,
       notOffered: [...notOffered],
@@ -447,6 +463,7 @@ const openStep = Effect.fn('Step.open')(function* (
   return {
     tools,
     listed,
+    script: step.script,
     memory: step.memory,
     contributing: step.contributing,
     skills,
@@ -521,6 +538,7 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
           'Work through the requested task and verify the result. If one approach fails, try another within the authorized scope. Respect approvals, user time limits and stop requests. Give brief progress updates during long work. Finish as soon as the goal is met or further progress needs the user. The turn deadline is an upper bound. Do not wait or invent extra work to fill it.',
       }),
     },
+    ...(step.script && { script: step.script }),
     ...(delegation && { delegation }),
   };
   const base =

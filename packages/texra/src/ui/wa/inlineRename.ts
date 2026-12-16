@@ -1,6 +1,5 @@
 // Third-party imports
 import { html, type TemplateResult } from 'lit';
-import { ifDefined } from 'lit/directives/if-defined.js';
 import { ref } from 'lit/directives/ref.js';
 
 // Local imports
@@ -12,7 +11,6 @@ interface InlineRenameField {
   readonly label: string;
   /** Placement class beside the shared `.inline-rename` skin. */
   readonly className: string;
-  readonly maxLength?: number;
   /** The trimmed new text, when Enter or leaving the field saves a
    *  non-empty value other than `value`. */
   readonly onRename: (value: string) => void;
@@ -46,16 +44,14 @@ function finish(field: InlineRenameField, event: Event, save: boolean): void {
 }
 
 /**
- * The one in-place rename field (task rows, the run header, desktop project
- * rows): focused with its text selected when it appears, Enter or leaving
- * saves, Esc cancels. Keys stay inside the field so row and view shortcuts
- * do not fire while typing.
+ * The VS Code task row and header rename field selects its text on focus.
+ * Enter or leaving saves, Esc cancels. Keys stay inside the field so row
+ * and view shortcuts do not fire while typing.
  */
 export function inlineRenameField(field: InlineRenameField): TemplateResult {
   return html`<input
     class="inline-rename ${field.className}"
     aria-label=${field.label}
-    maxlength=${ifDefined(field.maxLength)}
     .value=${field.value}
     ${ref(focusAndSelect)}
     @keydown=${(event: KeyboardEvent) => {
