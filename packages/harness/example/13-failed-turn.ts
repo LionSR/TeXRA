@@ -91,7 +91,7 @@ const program = Effect.gen(function* () {
   const failures = rows.flatMap((row) =>
     row.type === 'log' && row.level === 'error' ? [row.data] : [],
   );
-  const refused = yield* session.records(run.runId).readConversation;
+  const refused = yield* session.records.readConversation(run.runId);
   yield* session.drained;
   const waiting = runViewOf(session.view.current().listing, run.runId);
   if (
@@ -115,7 +115,7 @@ const program = Effect.gen(function* () {
   // 3. The next turn carries them once each, and is answered.
   yield* send('Go on.');
   yield* rowsToWaitAfter(3);
-  const answered = yield* session.records(run.runId).readConversation;
+  const answered = yield* session.records.readConversation(run.runId);
   if (
     asked() !== 3 ||
     count(requests[2], FIRST) !== 1 ||

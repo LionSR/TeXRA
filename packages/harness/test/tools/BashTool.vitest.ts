@@ -5,15 +5,7 @@ import { strict as assert } from 'node:assert';
 import { layer } from '@effect/vitest';
 
 // Third-party imports
-import {
-  Context,
-  Deferred,
-  Effect,
-  Layer,
-  Schedule,
-  Schema,
-  Stream,
-} from 'effect';
+import { Context, Deferred, Effect, Layer, Schema, Stream } from 'effect';
 import { afterEach, vi } from 'vitest';
 
 // Local imports
@@ -26,8 +18,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { getRunRecords } from '@agent/storage/runOwnership';
-import { SessionViewAccess } from '@shared/session/runHistory';
+import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { outputOf } from '@test/support/toolResultFields';
 import { scriptedSpawnerLayer } from '@test/support/childProcessTestLayer';
 import {
@@ -213,21 +204,13 @@ layer(
           // The user stop records its reason and interrupts the run's loop,
           // which ends the process; the run's outcome is the stop, not the
           // killed process's exit.
-          assert.equal(
-            yield* Context.get(session, RunRegistry).stop(runId, 'user'),
-            true,
-          );
-
-          yield* getRunRecords(runId)
-            .readRunEnd()
-            .pipe(
-              Effect.repeat({
-                while: (end) => end?.outcome !== RUN_OUTCOME.CANCELLED,
-                schedule: Schedule.spaced('10 millis'),
-              }),
-              Effect.timeout('1 second'),
-              Effect.provide(session),
-            );
+          const runs = Context.get(session, RunRegistry);
+          const run = runs.get(runId);
+          assert.ok(run);
+          assert.equal(yield* runs.stop(runId, 'user'), true);
+          yield* run.drained.pipe(Effect.timeout('1 second'));
+          const facts = yield* Context.get(session, SessionLog).facts(runId);
+          assert.equal(facts?.end?.outcome, RUN_OUTCOME.CANCELLED);
           assert.equal(scripted.killed.length, 1, 'The stop ends the process');
         }),
     );

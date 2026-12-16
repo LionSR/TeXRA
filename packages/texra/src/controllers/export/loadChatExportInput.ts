@@ -38,9 +38,9 @@ export const loadChatExportInput = Effect.fn('loadChatExportInput')(function* (
   ChatExportInput,
   ChatExportInputUnreadable | TraceUnavailable
 > {
-  const records = session.records(id);
+  const { records } = session;
   const [setup, conversation] = yield* Effect.all(
-    [records.readSetup, records.readConversation],
+    [records.readSetup(id), records.readConversation(id)],
     { concurrency: 2 },
   ).pipe(Effect.mapError(unreadable));
   if (!setup) return yield* new TraceUnavailable({ status: 'no_record' });

@@ -36,7 +36,7 @@ export const readRelaunchSetup = Effect.fn('readRelaunchSetup')(function* (
   session: Session,
   runId: RunId,
 ) {
-  const setup = yield* session.records(runId).readSetup.pipe(
+  const setup = yield* session.records.readSetup(runId).pipe(
     Effect.mapError(
       (cause) =>
         new Unavailable({

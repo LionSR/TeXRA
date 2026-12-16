@@ -241,8 +241,11 @@ immediately after it, even when calls finish in the opposite order. A wait
 or an end can cut the call, and a resume can reopen it. The full export,
 a page and a history preview use this same order. Only the selected
 commits supply message bodies (`controllers/session/conversation.ts`).
-A position counts once it has a role. For each run, `conversation_block`
-records the number of messages before each block of at most 128 commits.
+A position counts once it has a role. For each run, `conversation_counts`
+records two totals before each block of at most 128 commits. Exports and
+numbered previews count all messages. Display pages (`session.readMessages`)
+exclude provider reasoning from both the total and the offset. SQLite counts
+both in one pass over the preceding block.
 A page starts in the block containing its first message. A preview counts
 from the start of the selected message's block, and the total count uses
 the last block. If an earlier result appears or disappears, only the counts

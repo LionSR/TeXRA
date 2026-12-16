@@ -33,7 +33,8 @@ import {
 } from '@shared/session/transcriptUpdate';
 import {
   PREVIEW_MESSAGE_LIMIT,
-  previewMessage,
+  PREVIEW_TEXT_LIMIT,
+  messageExcerpt,
   stringifyConversationValue,
 } from '@shared/transcript/conversationFormat';
 import { CUT_BY_RUN_END_NOTE } from '@shared/transcript/transcriptRow';
@@ -47,6 +48,7 @@ import {
   type RowReader,
 } from './rowReader';
 import { StoreCheckFailed } from './storeAside';
+import { THINKING_ROLE } from './storeSchema';
 import type { StoreConnection } from './storeConnection';
 
 /** The events that can change a conversation, including card boundaries. */
@@ -77,7 +79,11 @@ const INPUTS = new Set<SessionRow['type']>(CONVERSATION_TYPES);
 const USER = 0;
 const ASSISTANT = 1;
 const OTHER = 2;
-type MessageRole = typeof USER | typeof ASSISTANT | typeof OTHER;
+type MessageRole =
+  | typeof USER
+  | typeof ASSISTANT
+  | typeof OTHER
+  | typeof THINKING_ROLE;
 
 /** Decide membership and preview visibility from the transcript row.
  * Build the export value only for a selected message. */
@@ -109,7 +115,7 @@ function message(
       };
     case 'thinking':
       return {
-        role: OTHER,
+        role: THINKING_ROLE,
         read: () => ({ kind: 'thinking', text: row.text.full }),
       };
     case 'webSearch': {
@@ -219,13 +225,14 @@ const SAVE = `INSERT INTO conversation_part (aggregate, first, ordinal, slot, pa
 const RENUMBER = `WITH ranges AS (
   SELECT aggregate, start,
     lead(start-1, 1, ${Number.MAX_SAFE_INTEGER}) OVER blocks AS through,
-    sum(delta) OVER blocks AS shift
-  FROM conversation_block INDEXED BY conversation_deltas WHERE delta<>0
+    sum(delta) OVER blocks AS shift, sum(shown_delta) OVER blocks AS shown_shift
+  FROM conversation_counts INDEXED BY conversation_counts_deltas WHERE delta<>0 OR shown_delta<>0
   WINDOW blocks AS (PARTITION BY aggregate ORDER BY start)
 )
-UPDATE conversation_block AS b SET skipped=skipped+r.shift, delta=0
+UPDATE conversation_counts AS b SET skipped=skipped+r.shift,
+  shown=shown+r.shown_shift, delta=0, shown_delta=0
 FROM ranges r WHERE b.aggregate=r.aggregate
-  AND b.start BETWEEN r.start AND iif(r.shift=0, r.start, r.through)`;
+  AND b.start BETWEEN r.start AND iif(r.shift=0 AND r.shown_shift=0, r.start, r.through)`;
 
 /**
  * Continue the same transcript reducer over this batch with just the slots
@@ -396,27 +403,39 @@ const excerpts = Schema.decodeUnknownSync(
 );
 const OWNER = `WHERE c.aggregate=(SELECT id FROM event_sequence WHERE kind='run'
     AND logical_id=? AND closed_by IS NULL)`;
-const FIELDS = `name,iif(part=${RESULT},NULL,slot) AS slot,
-  iif(slot IS NULL,first,source) AS source`;
 // The last block gives the total. For a page, skip all the blocks
 // before its first message and walk only the offset within its block.
-const SIZE = `(SELECT b.skipped + (SELECT count(role) FROM conversation_part
-    WHERE aggregate=b.aggregate AND first>=b.start)
-  FROM conversation_block b WHERE b.aggregate=c.aggregate ORDER BY b.start DESC LIMIT 1)`;
-const START = `SELECT c.aggregate, c.start, c.skipped, ${SIZE} AS size
-  FROM conversation_block c ${OWNER} AND c.skipped<=?
-  ORDER BY c.skipped DESC, c.start DESC LIMIT 1`;
-const PAGE = `SELECT ${FIELDS} FROM conversation_part
-  WHERE aggregate=? AND role IS NOT NULL AND first>=?
-  ORDER BY first, ordinal, part LIMIT ? OFFSET ?`;
+function pageQueries(count: 'skipped' | 'shown') {
+  const role =
+    count === 'skipped' ? 'role IS NOT NULL' : `role <> ${THINKING_ROLE}`;
+  // A display page names a call without reading its arguments.
+  const source = count === 'shown' ? 'iif(name IS NULL,source,NULL)' : 'source';
+  const fields = `name,iif(part=${RESULT},NULL,slot) AS slot,
+    iif(slot IS NULL,first,${source}) AS source`;
+  const size = `(SELECT b.${count} + (SELECT count(*) FROM conversation_part
+      WHERE aggregate=b.aggregate AND first>=b.start AND ${role})
+    FROM conversation_counts b WHERE b.aggregate=c.aggregate ORDER BY b.start DESC LIMIT 1)`;
+  return {
+    fields,
+    size,
+    start: `SELECT c.aggregate, c.start, c.${count} AS skipped, ${size} AS size
+      FROM conversation_counts c ${OWNER} AND c.${count}<=?
+      ORDER BY c.${count} DESC, c.start DESC LIMIT 1`,
+    page: `SELECT ${fields} FROM conversation_part
+      WHERE aggregate=? AND ${role} AND first>=?
+      ORDER BY first, ordinal, part LIMIT ? OFFSET ?`,
+  };
+}
+const EXPORT = pageQueries('skipped');
+const DISPLAY = pageQueries('shown');
 const TAIL = `FROM conversation_part c INDEXED BY conversation_replies ${OWNER} AND role=?
   ORDER BY first DESC, ordinal DESC, part DESC LIMIT ?`;
 // A preview needs the one-based position within the full export.
-const EXCERPT = `SELECT ${FIELDS}, ${SIZE} AS size, (
+const EXCERPT = `SELECT ${EXPORT.fields}, ${EXPORT.size} AS size, (
   SELECT b.skipped + (SELECT count(role) FROM conversation_part
     WHERE aggregate=b.aggregate AND first>=b.start
       AND (first,ordinal,part)<=(c.first,c.ordinal,c.part))
-  FROM conversation_block b WHERE b.aggregate=c.aggregate AND b.start<=c.first
+  FROM conversation_counts b WHERE b.aggregate=c.aggregate AND b.start<=c.first
   ORDER BY b.start DESC LIMIT 1) AS position ${TAIL}`;
 
 /** One snapshot for an index selection, its count and the original rows
@@ -424,7 +443,10 @@ const EXCERPT = `SELECT ${FIELDS}, ${SIZE} AS size, (
 export function conversationReads(
   { exec, snapshot }: Pick<StoreConnection, 'exec' | 'snapshot'>,
   read: RowReader['read'],
-): Pick<RunReads, 'conversation' | 'conversationPreview' | 'latestReply'> {
+): Pick<
+  RunReads,
+  'conversation' | 'readMessages' | 'conversationPreview' | 'latestReply'
+> {
   const messages = Effect.fnUntraced(function* (
     id: RunId,
     picks: readonly SelectedMessage[],
@@ -438,7 +460,10 @@ export function conversationReads(
     const commits = new Set<number>();
     for (const pick of picks) {
       if (pick.source === null) {
-        pick.node = { kind: 'tool-result', text: CUT_BY_RUN_END_NOTE };
+        pick.node =
+          pick.name === null
+            ? { kind: 'tool-result', text: CUT_BY_RUN_END_NOTE }
+            : { kind: 'tool-call', name: pick.name, input: undefined };
       } else {
         wanted.set(pick.slot ?? pick.source, pick);
         commits.add(pick.source);
@@ -500,20 +525,32 @@ export function conversationReads(
     }
     return nodes;
   });
+  const readPage = Effect.fnUntraced(function* (
+    id: RunId,
+    range: Parameters<RunReads['conversation']>[1],
+    queries: typeof EXPORT,
+  ) {
+    const from = range === 'all' ? 0 : range.offset;
+    const [row] = yield* exec(queries.start, [id, from]);
+    if (!row) return { count: 0, offset: 0, messages: [] };
+    const { aggregate, size, start, skipped } = pageStart(row);
+    const offset = Math.min(from, size);
+    const limit = range === 'all' ? size : Math.min(range.limit, size - offset);
+    if (!limit) return { count: size, offset, messages: [] };
+    const picks = selected(
+      yield* exec(queries.page, [aggregate, start, limit, offset - skipped]),
+    );
+    return { count: size, offset, messages: yield* messages(id, picks) };
+  }, snapshot);
   return {
-    conversation: Effect.fnUntraced(function* (id, range) {
-      const from = range === 'all' ? 0 : range.offset;
-      const [row] = yield* exec(START, [id, from]);
-      if (!row) return { count: 0, offset: 0, messages: [] };
-      const { aggregate, size, start, skipped } = pageStart(row);
-      const offset = Math.min(from, size);
-      const limit =
-        range === 'all' ? size : Math.min(range.limit, size - offset);
-      const picks = selected(
-        yield* exec(PAGE, [aggregate, start, limit, offset - skipped]),
-      );
-      return { count: size, offset, messages: yield* messages(id, picks) };
-    }, snapshot),
+    conversation: (id, range) => readPage(id, range, EXPORT),
+    readMessages: (id, query) =>
+      Effect.map(readPage(id, query, DISPLAY), ({ count, messages }) => ({
+        total: count,
+        messages: messages.map((node) =>
+          messageExcerpt(node, query.characters),
+        ),
+      })),
     conversationPreview: Effect.fnUntraced(function* (id) {
       const reply = excerpts(yield* exec(EXCERPT, [id, ASSISTANT, 1]));
       const picks = reply.length
@@ -525,14 +562,15 @@ export function conversationReads(
       const nodes = yield* messages(id, picks);
       return {
         messageCount: picks[0].size,
-        messages: picks.map(({ position }, i) =>
-          previewMessage(position, nodes[i]),
-        ),
+        messages: picks.map(({ position }, i) => ({
+          index: position,
+          ...messageExcerpt(nodes[i], PREVIEW_TEXT_LIMIT),
+        })),
       };
     }, snapshot),
     latestReply: Effect.fnUntraced(function* (id) {
       const picks = selected(
-        yield* exec(`SELECT ${FIELDS} ${TAIL}`, [id, ASSISTANT, 1]),
+        yield* exec(`SELECT ${EXPORT.fields} ${TAIL}`, [id, ASSISTANT, 1]),
       );
       const [node] = yield* messages(id, picks);
       return node?.kind === 'assistant-text' ? node.text.trim() : null;

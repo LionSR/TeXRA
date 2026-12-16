@@ -104,11 +104,15 @@ A run continues from `RunState`. Queries such as the executions listing use the 
 
 Run state is represented by three fields on `RunView`, computed by the reducer: `position` (`ready` before first activation and after completion, `running` during a turn, `waiting` between turns), `outcome` (the terminal status from `run.end`, or `null`), and `holder` (`here` while an active launch in this process owns the run). A run with no outcome and no active holder is interrupted (`isInterrupted`); a run owned by this process during an active turn is working (`isWorking`, with `runStartedAt` set only while the turn is running rather than waiting for user input). Hosts derive display labels, styling, and list grouping from these fields.
 
-For the complete agent configuration, including its system text and tools, use `session.records(runId).readSetup`. A view carries only the launch details needed to display the run.
+Each method of `session.records` accepts a run id or the specific task from a listing. With an id, the method reads the current run. When a selection may outlive its task, pass `{ runId, historyId, createdAt }` from the same observation. The session that holds the database rejects a read if the project store changed or another run now holds the id, even when the window has yet to receive that change.
 
-The view carries a run's outcome. For a completed child, `resultPreview` can also hold the first 180 characters of its reply, with whitespace collapsed. Resuming the child clears the preview. To read the complete response, files and structured value, use `session.records(runId).readRunEnd`. It returns `null` while the current activation is open and after the run is deleted.
+For the complete agent configuration, including its system text and tools, use `session.records.readSetup(runId)`. A view carries only the launch details needed to display the run.
 
-Use `session.records(runId).readConversationPreview` for the latest assistant answer, or up to three recent messages if no answer exists. Each message keeps its one-based index in `readConversation`, and `messageCount` counts all nodes, including hidden provider reasoning. A preview includes up to 4,000 characters per message followed by an omission notice for longer messages. It returns `null` when no text is available. If only the complete answer text is needed, `readLatestReply` can skip the count and earlier messages.
+The view carries a run's outcome. For a completed child, `resultPreview` can also hold the first 180 characters of its reply, with whitespace collapsed. Resuming the child clears the preview. To read the complete response, files and structured value, use `session.records.readRunEnd(runId)`. It returns `null` while the current activation is open and after the run is deleted.
+
+Use `session.records.readConversationPreview(runId)` for the latest assistant answer, or up to three recent messages if no answer exists. Each message keeps its one-based index in `readConversation`, and `messageCount` counts all nodes, including hidden provider reasoning. A preview includes up to 4,000 characters per message followed by an omission notice for longer messages. It returns `null` when no text is available. If only the complete answer text is needed, `readLatestReply` can skip the count and earlier messages.
+
+For a page of display text, use `session.records.readMessages(runId, { offset: 0, limit: 20, characters: 2000 })`. The zero-based offset and the returned `total` both exclude provider reasoning. With these settings each of the first twenty messages has a text budget of 2,000 characters, with an omission notice and `truncated: true` for a longer message. The service sends only those excerpts.
 
 A preview and a page of `/executions/{id}/conversation` read the source events for their selected messages. Both use the same positions as a full export. A tool result follows its call even when several calls finish out of order.
 
@@ -132,7 +136,7 @@ A command that needs only the stored runs can accept [`SessionHistory`](./harnes
 
 For a resume menu, `session.listRuns({ limit: { continues: 50, blocked: 10 } })` skips finished programs and stops at the fiftieth run that can continue. It includes up to ten blocked runs encountered along the way, each with its reason. If fewer than fifty runs can continue, it searches the whole listing. The service applies both limits to one snapshot before sending the results.
 
-Each [history entry](./harness/schemas#agentrunlistingentry) includes the title, launch time, model, input files, program, status fields and continuation decision from one snapshot. Use [`session.records(runId).readSetup`](./harness/#runrecords) for a single run, including a child. It returns the full agent configuration, launch time, description, follow-up policy, outcome and continuation flag. A missing run returns `null`. A process or background script has `config: null`.
+Each [history entry](./harness/schemas#agentrunlistingentry) includes the title, launch time, model, input files, program, status fields and continuation decision from one snapshot. Use [`session.records.readSetup(runId)`](./harness/#runrecords) for a single run, including a child. It returns the full agent configuration, launch time, description, follow-up policy, outcome and continuation flag. A missing run returns `null`. A process or background script has `config: null`.
 
 ## Cross-process synchronization
 
@@ -197,4 +201,4 @@ Each [`ToolRow`](./harness/transcript#toolrow) pre-computes a [`ToolRowModel`](.
 
 ### Static trace export (`TraceDocument`)
 
-`session.records(runId).readTrace` exports a run into a self-contained [`TraceDocument`](./harness/schemas#tracedocument), answered as `{ status: 'ok', trace, record }` when the run has one (validated by [`TraceDocumentSchema`](./harness/schemas#tracedocumentschema) and inspected with [`readTraceFacts`](./harness/schemas#readtracefacts) in `@texra-ai/worldline/schemas`) for offline viewing in `packages/trace-viewer`.
+`session.records.readTrace(runId)` exports a run into a self-contained [`TraceDocument`](./harness/schemas#tracedocument), answered as `{ status: 'ok', trace, record }` when the run has one (validated by [`TraceDocumentSchema`](./harness/schemas#tracedocumentschema) and inspected with [`readTraceFacts`](./harness/schemas#readtracefacts) in `@texra-ai/worldline/schemas`) for offline viewing in `packages/trace-viewer`.

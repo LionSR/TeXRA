@@ -105,7 +105,7 @@ const notesOf = (platform: typeof withPlugin.platform, runId: RunId) =>
     const session = yield* (yield* Sessions).open(platform.roots, {
       persistent: true,
     });
-    const exported = yield* session.records(runId).readTrace;
+    const exported = yield* session.records.readTrace(runId);
     if (exported.status !== 'ok')
       throw new Error(`no trace for ${runId}: ${exported.status}`);
     return {
@@ -159,7 +159,7 @@ const { runId, firstTurn } = await Effect.runPromise(
     const firstTurn = yield* waitForTurn(session, run.runId, 0);
     yield* InstalledPlugins.disable('note-sync', roots);
     const returned = scriptReturnsOf(
-      yield* session.records(run.runId).readConversation,
+      yield* session.records.readConversation(run.runId),
     );
     if (JSON.stringify(returned) !== JSON.stringify([FIRST]))
       throw new Error(`first turn returned ${JSON.stringify(returned)}`);
@@ -261,10 +261,10 @@ await Effect.runPromise(
     yield* waitForTurn(session, runId, firstTurn);
     const returned = Schema.decodeUnknownSync(
       Schema.Struct({ runId: RunIdSchema, kept: Schema.Unknown }),
-    )(scriptReturnsOf(yield* session.records(runId).readConversation).at(-1));
+    )(scriptReturnsOf(yield* session.records.readConversation(runId)).at(-1));
     // The note is the program's: a fact of its own run.
     const { notes: kept } = yield* notesOf(withPlugin.platform, returned.runId);
-    const programEnd = yield* session.records(returned.runId).readRunEnd;
+    const programEnd = yield* session.records.readRunEnd(returned.runId);
     if (
       programEnd?.outcome !== 'completed' ||
       JSON.stringify(returned.kept) !== JSON.stringify([SECOND]) ||

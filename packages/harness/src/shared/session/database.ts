@@ -35,7 +35,11 @@ import { toErrorMessage } from '@utils/errors/errorMessage';
 import type { WithBlobs } from './historyTurns';
 import type { SessionBatch } from './sessionEvents';
 import type { ProjectRunQuery } from './sessionView';
-import type { ConversationExcerpt } from './storeReads';
+import type {
+  ConversationExcerpt,
+  MessagePageQuerySchema,
+  MessagePageSchema,
+} from './storeReads';
 import type { AskedBy } from './runRowReads';
 import type { DeliveryState, InboxState, RowOf, RunRows } from './runRowsShape';
 import type { ValueFamily, ValuesChange } from './valueFamily';
@@ -298,6 +302,11 @@ export interface RunReads {
     id: RunId,
     selection: 'all' | { readonly offset: number; readonly limit: number },
   ) => Read<ConversationPage>;
+  /** A page of display text. Provider reasoning has no position here. */
+  readonly readMessages: (
+    id: RunId,
+    query: typeof MessagePageQuerySchema.Type,
+  ) => Read<typeof MessagePageSchema.Type>;
   /** A numbered excerpt, counting hidden parts in the original sequence. */
   readonly conversationPreview: (id: RunId) => Read<ConversationExcerpt | null>;
   /** The most recent nonempty answer, without numbering. */

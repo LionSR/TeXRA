@@ -24,7 +24,12 @@ import {
 } from 'effect';
 import type { RpcGroup } from 'effect/rpc';
 
-import { type LocalSession, type Run, Sessions } from '@texra-ai/worldline';
+import {
+  type RunReference,
+  type LocalSession,
+  type Run,
+  Sessions,
+} from '@texra-ai/worldline';
 import {
   runViewOf,
   RUN_RECORDS,
@@ -248,15 +253,13 @@ export const serviceHandlers = (
         );
       const sessions = yield* Sessions;
       // cast: each member's handler answers that member of the project's
-      // `Session.records(runId)`, which `RUN_RECORDS` types its procedure by.
+      // `Session.records`, which `RUN_RECORDS` types its procedure by.
       const records = Object.fromEntries(
         Struct.keys(RUN_RECORDS).map((member) => [
           `records.${member}`,
-          ({ workspace, runId }: { workspace: string; runId: RunId }) =>
-            session(
-              workspace,
-              (held): Effect.Effect<unknown, Error> =>
-                held.records(runId)[member],
+          ({ workspace, run }: { workspace: string; run: RunReference }) =>
+            session(workspace, (held): Effect.Effect<unknown, Error> =>
+              held.records[member](run),
             ),
         ]),
       ) as unknown as RpcGroup.HandlersFrom<RecordRpc>;
@@ -355,6 +358,8 @@ export const serviceHandlers = (
           ),
         'session.listRuns': ({ workspace, query }) =>
           session(workspace, (held) => held.listRuns(query)),
+        'records.readMessages': ({ workspace, run, query }) =>
+          session(workspace, (held) => held.records.readMessages(run, query)),
         'session.deleteRuns': ({ workspace, target }) =>
           session(workspace, (held) => held.deleteRuns(target)),
         ...records,

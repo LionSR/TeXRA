@@ -5,7 +5,7 @@
  * the user's run listing and its deletion, and the notices it presents. No
  * row type the run history keeps private and no store facet leaves here.
  */
-import { Context, Effect, Result } from 'effect';
+import { Context, Effect, Result, Schema } from 'effect';
 
 import { Interactions } from '@agent/runtime/HostInteractions';
 import { RunRegistry } from '@agent/runtime/runRegistry';
@@ -13,13 +13,22 @@ import type { RouteUnavailable } from '@common/errors/agentErrors';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { continuationOf } from '@agent/storage/continuation';
 import { listRuns } from '@agent/storage/runListing';
-import { getRunRecords, readAgentConfig } from '@agent/storage/runOwnership';
+import {
+  readRunReport,
+  readRunEnd,
+  readAgentConfig,
+} from '@agent/storage/runOwnership';
 import {
   listRunWorkspaceFiles,
   readRecordedWorkspaceFiles,
 } from '@agent/storage/runWorkspaceFiles';
 import type { RunId } from '@shared/schemas';
-import type { RunDeletion } from '@shared/session/storeReads';
+import { Unavailable } from '@shared/session/runtimeRequest';
+import {
+  MessagePageQuerySchema,
+  type RunDeletion,
+  type RunReference,
+} from '@shared/session/storeReads';
 import {
   RUN_SETUP_FIELDS,
   runFields,
@@ -98,6 +107,34 @@ export function sessionReads(
   /** Reads over this session's services. */
   const read = <A, E>(effect: Effect.Effect<A, E, SessionServices>) =>
     Effect.provide(effect, session);
+  // The reader can be a window behind on notifications. Check its
+  // selection here, where the database and listing share an owner. If
+  // a write crossed the read, check again before returning the answer.
+  const record = <A, E>(
+    run: RunReference,
+    query: (id: RunId) => Effect.Effect<A, E, SessionServices>,
+  ) => {
+    if (typeof run === 'string') return read(query(run));
+    const { runId, historyId, createdAt } = run;
+    const current = Effect.filterOrFail(
+      view.latest,
+      (listing) =>
+        historyId === view.historyId &&
+        runViewOf(listing, runId)?.createdAt === createdAt,
+      () =>
+        new Unavailable({
+          runId,
+          reason: 'The selected task changed during the request.',
+        }),
+    );
+    return Effect.gen(function* () {
+      const through = log.now();
+      yield* current;
+      const result = yield* read(query(runId));
+      if (through !== log.now()) yield* current;
+      return result;
+    });
+  };
   return {
     storeMovedAside: log.movedAside,
     view: {
@@ -117,42 +154,61 @@ export function sessionReads(
       applied: view.applied,
       eventBatches: log.eventBatches,
     },
-    records: (runId) => {
-      const stored = getRunRecords(runId);
-      return {
-        readSetup: read(
+    records: {
+      readSetup: (run) =>
+        record(run, (runId) =>
           Effect.gen(function* () {
             yield* view.latest;
-            const run = view.run(runId);
+            const listed = view.run(runId);
             const facts = view.record(runId);
-            if (!run || !facts?.start) return null;
+            if (!listed || !facts?.start) return null;
             const launch = continuationOf(facts);
             const config = yield* readAgentConfig(facts);
             if (launch.config && !config) return null;
             return {
-              ...runFields(run, RUN_SETUP_FIELDS),
+              ...runFields(listed, RUN_SETUP_FIELDS),
               config,
               continues: launch.failed === undefined,
             };
           }),
         ),
-        readReport: read(stored.readReport()),
-        readRunEnd: read(stored.readRunEnd()),
-        readWorkspaceFiles: readRecordedWorkspaceFiles(runId).pipe(
-          Effect.flatMap(([root, paths]) => listRunWorkspaceFiles(root, paths)),
-          read,
+      readReport: (run) =>
+        record(run, (id) => Effect.flatMap(log.facts(id), readRunReport)),
+      readRunEnd: (run) =>
+        record(run, (id) => Effect.flatMap(log.facts(id), readRunEnd)),
+      readWorkspaceFiles: (run) =>
+        record(run, (id) =>
+          readRecordedWorkspaceFiles(id).pipe(
+            Effect.flatMap(([root, paths]) =>
+              listRunWorkspaceFiles(root, paths),
+            ),
+          ),
         ),
-        readSkills: read(stored.readSkills()),
-        readConversation: Effect.map(
-          log.conversation(runId, 'all'),
-          (page) => page.messages,
+      readSkills: (run) =>
+        record(run, (id) =>
+          Effect.map(log.last(id, 'tools.offered'), (row) =>
+            row?.type === 'tools.offered' ? row.payload.skills : [],
+          ),
         ),
-        readConversationPreview: log.conversationPreview(runId),
-        readLatestReply: Effect.flatMap(log.facts(runId), (facts) =>
-          facts ? log.latestReply(runId) : Effect.succeed(null),
+      readConversation: (run) =>
+        record(run, (id) =>
+          Effect.map(log.conversation(id, 'all'), (page) => page.messages),
         ),
-        readTrace: read(assembleTrace(runId)),
-      };
+      readConversationPreview: (run) => record(run, log.conversationPreview),
+      readLatestReply: (run) =>
+        record(run, (id) =>
+          Effect.flatMap(log.facts(id), (facts) =>
+            facts ? log.latestReply(id) : Effect.succeed(null),
+          ),
+        ),
+      readTrace: (run) => record(run, assembleTrace),
+      readMessages: (run, query) =>
+        record(run, (id) =>
+          Effect.flatMap(
+            Schema.decodeUnknownEffect(MessagePageQuerySchema)(query),
+            (page) => log.readMessages(id, page),
+          ),
+        ),
     },
     listRuns: (query) => read(listRuns(query)),
     heldIds: runs.heldIds,

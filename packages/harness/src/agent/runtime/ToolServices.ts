@@ -1,7 +1,7 @@
 import { Context, Effect, type Scope } from 'effect';
 import { ToolContext } from '@tools/core/ToolTypes';
 import { Inbox, type RunInbox } from '@agent/followUp/Inbox';
-import { getRunRecords } from '@agent/storage/runOwnership';
+import { readRunEnd } from '@agent/storage/runOwnership';
 import {
   launchProcessChild,
   type ProcessChildLaunch,
@@ -132,10 +132,13 @@ export const childRuns = (
       Effect.succeed<RunInbox>({
         send: (item) => inSession(Context.get(session, Inbox).submit(id, item)),
       }),
-    records: (id) => ({
-      exists: inSession(getRunRecords(id).exists()),
-      end: inSession(getRunRecords(id).readRunEnd()),
-    }),
+    records: (id) => {
+      const facts = Context.get(session, SessionLog).facts(id);
+      return {
+        exists: Effect.map(facts, (held) => held !== null),
+        end: inSession(Effect.flatMap(facts, readRunEnd)),
+      };
+    },
     autoApproved: inSession(workAutoApproved(runId)),
   };
 };

@@ -139,12 +139,15 @@ const PROJECT_TABLES = [
  * the query that reads it. */
 export const LIFECYCLE_ROWS = "type IN ('run.activate', 'run.end')";
 
+/** A reasoning message has a position only in the full export. */
+export const THINKING_ROLE = 3;
+
 /** The tables covered by each projection checkpoint. */
 export const PROJECTION_TABLES = Object.freeze({
   listing: Object.freeze(['listing_entry', 'follow_up', 'run_display']),
   usage: Object.freeze(['run_usage', 'model_activity']),
   cards: Object.freeze(['call_card']),
-  conversation: Object.freeze(['conversation_part', 'conversation_block']),
+  conversation: Object.freeze(['conversation_part', 'conversation_counts']),
   results: Object.freeze(['tool_effect']),
 });
 
@@ -236,40 +239,52 @@ const PROJECT_ADDITIVE = [
     ON conversation_part(aggregate, role) WHERE role IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS conversation_open
     ON conversation_part(aggregate) WHERE status = 'in_progress'`,
-  // Each block spans at most 128 commits. Its count is the previous
-  // block's count plus the messages in that block. Appending within a
-  // block writes no count. Only positions with a role contribute.
-  `CREATE TABLE IF NOT EXISTS conversation_block (
+  // The superseded single count has triggers on conversation_part.
+  // Stop maintaining it when this projection is rebuilt.
+  `DROP TRIGGER IF EXISTS conversation_append`,
+  `DROP TRIGGER IF EXISTS conversation_visibility`,
+  `DROP TABLE IF EXISTS conversation_block`,
+  // The full export and display pages number different messages. At
+  // each boundary, count both in one scan of the preceding block.
+  `CREATE TABLE IF NOT EXISTS conversation_counts (
     aggregate INTEGER NOT NULL REFERENCES event_sequence(id) ON DELETE CASCADE,
     start     INTEGER NOT NULL,
     skipped   INTEGER NOT NULL,
+    shown     INTEGER NOT NULL,
     delta     INTEGER NOT NULL DEFAULT 0,
+    shown_delta INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (aggregate, start)
   ) STRICT, WITHOUT ROWID`,
-  `CREATE INDEX IF NOT EXISTS conversation_skipped
-    ON conversation_block(aggregate, skipped)`,
-  `CREATE TRIGGER IF NOT EXISTS conversation_append AFTER INSERT ON conversation_part
-    WHEN NEW.first >= coalesce((SELECT max(start) + 128 FROM conversation_block
+  `CREATE INDEX IF NOT EXISTS conversation_positions
+    ON conversation_counts(aggregate, skipped)`,
+  `CREATE INDEX IF NOT EXISTS conversation_shown
+    ON conversation_counts(aggregate, shown)`,
+  `CREATE TRIGGER IF NOT EXISTS conversation_counts_append AFTER INSERT ON conversation_part
+    WHEN NEW.first >= coalesce((SELECT max(start) + 128 FROM conversation_counts
       WHERE aggregate=NEW.aggregate), 0)
     BEGIN
-      INSERT INTO conversation_block (aggregate, start, skipped)
-      VALUES (NEW.aggregate, NEW.first, coalesce((
-        SELECT b.skipped + (SELECT count(role) FROM conversation_part
-          WHERE aggregate=b.aggregate AND first>=b.start AND first<NEW.first)
-        FROM conversation_block b WHERE b.aggregate=NEW.aggregate
-        ORDER BY b.start DESC LIMIT 1), 0));
+      INSERT INTO conversation_counts (aggregate, start, skipped, shown)
+      SELECT NEW.aggregate, NEW.first, coalesce(max(b.skipped), 0) + count(p.role),
+        coalesce(max(b.shown), 0) + count(*) FILTER (WHERE p.role <> ${THINKING_ROLE})
+      FROM (SELECT * FROM conversation_counts WHERE aggregate=NEW.aggregate
+        ORDER BY start DESC LIMIT 1) b
+      LEFT JOIN conversation_part p ON p.aggregate=b.aggregate
+        AND p.first>=b.start AND p.first<NEW.first;
     END`,
-  `CREATE INDEX IF NOT EXISTS conversation_deltas
-    ON conversation_block(aggregate, start) WHERE delta<>0`,
-  // A result appearing or disappearing shifts all subsequent counts by
-  // one. Record the change at the next boundary. A block opened later
+  `CREATE INDEX IF NOT EXISTS conversation_counts_deltas
+    ON conversation_counts(aggregate, start) WHERE delta<>0 OR shown_delta<>0`,
+  // A result appearing or disappearing shifts subsequent counts.
+  // Record the change at the next boundary. A block opened later
   // already counts any changes in the preceding block.
-  `CREATE TRIGGER IF NOT EXISTS conversation_visibility AFTER UPDATE OF role ON conversation_part
-    WHEN (OLD.role IS NULL) <> (NEW.role IS NULL)
+  `CREATE TRIGGER IF NOT EXISTS conversation_counts_change AFTER UPDATE OF role ON conversation_part
+    WHEN OLD.role IS NOT NEW.role
     BEGIN
-      UPDATE conversation_block SET delta = delta + iif(NEW.role IS NULL, -1, 1)
+      UPDATE conversation_counts SET
+        delta = delta + (NEW.role IS NOT NULL) - (OLD.role IS NOT NULL),
+        shown_delta = shown_delta + coalesce(NEW.role <> ${THINKING_ROLE}, 0)
+                                  - coalesce(OLD.role <> ${THINKING_ROLE}, 0)
       WHERE aggregate=NEW.aggregate AND start=(
-        SELECT min(start) FROM conversation_block
+        SELECT min(start) FROM conversation_counts
         WHERE aggregate=NEW.aggregate AND start>NEW.first);
     END`,
   // The writer only appends. After a repair all projections must read

@@ -20,7 +20,7 @@
  * - `task.start` / `task.resume`: launch or continue a task in the service,
  *   answered with the run and the activation the window's handle is for;
  *   `task.result`: that activation's stored end (`Run.result`).
- * - `session.listRuns` / `session.deleteRuns` and the
+ * - `session.listRuns` / `records.readMessages` / `session.deleteRuns` and the
  *   `records.*` procedures ({@link RUN_RECORDS}): `Session`'s store reads and
  *   deletion, one procedure per member, answered from the service's own
  *   session.
@@ -50,6 +50,9 @@ import {
   AgentRunQuerySchema,
   ProjectRunSchema,
   RUN_RECORDS,
+  RunReferenceSchema,
+  MessagePageQuerySchema,
+  MessagePageSchema,
   RunDeletionSchema,
   RunEndSchema,
   RunIdSchema,
@@ -183,8 +186,8 @@ const workspace = Schema.String;
 const ServiceStartSchema = StartRequestSchema.members[1];
 
 type RecordMember = keyof typeof RUN_RECORDS;
-const recordPayload = { workspace, runId: RunIdSchema };
-/** `Session.records(runId)`, one procedure per member of
+const recordPayload = { workspace, run: RunReferenceSchema };
+/** `Session.records`, one procedure per member of
  *  {@link RUN_RECORDS} named `records.<member>` (`records.readSetup`). A
  *  run the store does not hold reads as absent, as it does there. */
 export type RecordRpc = {
@@ -263,6 +266,11 @@ export const TexraRpcs = RpcGroup.make(
   Rpc.make('session.listRuns', {
     payload: { workspace, query: AgentRunQuerySchema },
     success: Schema.Array(AgentRunListingEntrySchema),
+    error: TaskFailed,
+  }),
+  Rpc.make('records.readMessages', {
+    payload: { ...recordPayload, query: MessagePageQuerySchema },
+    success: MessagePageSchema,
     error: TaskFailed,
   }),
   /** `Session.deleteRuns`: delete one stored run, or every one; a run the

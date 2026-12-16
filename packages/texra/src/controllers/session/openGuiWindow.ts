@@ -434,17 +434,15 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
       );
     if (request.kind === 'readJobResult')
       return Effect.gen(function* () {
-        const { runId, createdAt } = request;
-        const end = yield* session
-          .records(runId)
-          .readRunEnd.pipe(
+        const { run } = request;
+        const end = yield* session.records
+          .readRunEnd(run)
+          .pipe(
             Effect.mapError((cause) => hostFailure('readJobResult', cause)),
           );
-        // A deletion or replacement can race an open disclosure.
-        const job = runViewOf(session.view.current().listing, runId);
-        if (!end || job?.createdAt !== createdAt || job.outcome === null)
+        if (!end)
           return yield* new Unavailable({
-            runId,
+            runId: run.runId,
             reason: 'This result is no longer available.',
           });
         return {

@@ -3,7 +3,12 @@ import { layer } from '@effect/vitest';
 import { expect } from 'vitest';
 
 import { RunIdSchema, AgentConfigSchema } from '@texra-ai/worldline/schemas';
-import { getRunRecords } from '@agent/storage/runOwnership';
+import {
+  readRunRecord,
+  readAgentConfig,
+  readRunReport,
+  readRunEnd,
+} from '@agent/storage/runOwnership';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { seedRunRecord } from '@test/support/runRecordSeeds';
@@ -56,7 +61,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         () =>
           withStartedSession((session) =>
             Effect.gen(function* () {
-              const records = getRunRecords(runId);
+              const log = Context.get(session, SessionLog);
               const config = Schema.decodeUnknownSync(AgentConfigSchema)({
                 label: 'worker',
                 model: 'openai/gpt-6.1-sol',
@@ -64,11 +69,10 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               });
               yield* seedRunRecord(session, runId, config);
               yield* seedReport(session, 'private report');
-              expect(yield* records.readConfig()).toEqual(config);
-              expect(yield* records.readReport()).toBe('private report');
-              const visible = yield* Context.get(session, SessionLog).display(
-                runId,
-              );
+              const facts = yield* log.facts(runId);
+              expect(yield* readAgentConfig(facts)).toEqual(config);
+              expect(yield* readRunReport(facts)).toBe('private report');
+              const visible = yield* log.display(runId);
               // The configuration is the run's one `run.config` display
               // row; the report stays private.
               expect(visible.map((event) => event.type)).toEqual([
@@ -77,7 +81,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               ]);
               expect(
                 Context.get(session, SessionViewAccess).current().cursor,
-              ).toBe(Context.get(session, SessionLog).now());
+              ).toBe(log.now());
             }),
           ),
       );
@@ -85,7 +89,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
       it.effect('hides all private records at deletion', () =>
         withStartedSession((session) =>
           Effect.gen(function* () {
-            const records = getRunRecords(runId);
+            const log = Context.get(session, SessionLog);
             yield* seedRunRecord(
               session,
               runId,
@@ -95,7 +99,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               }),
             );
             yield* seedReport(session, 'retained report bytes');
-            yield* Context.get(session, SessionLog).transact([
+            yield* log.transact([
               {
                 type: 'run.end',
                 aggregateId: runId,
@@ -104,28 +108,26 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 output: { response: 'done', files: [] },
               },
             ]);
-            expect(yield* records.readReport()).toBe('retained report bytes');
+            const facts = yield* log.facts(runId);
+            expect(yield* readRunReport(facts)).toBe('retained report bytes');
             // The result is the terminal fact with the process's exit.
-            expect(yield* records.readRunEnd()).toEqual({
+            expect(yield* readRunEnd(facts)).toEqual({
               outcome: 'completed',
               output: { response: 'done', files: [] },
               exit: { code: 0, timedOut: false },
             });
-            yield* Context.get(session, SessionLog).transact([
+            yield* log.transact([
               {
                 type: 'run.removed',
                 aggregateId: runId,
               },
             ]);
-            expect(
-              yield* Effect.all([
-                records.exists(),
-                records.readRunRecord(),
-                records.readReport(),
-                Context.get(session, SessionLog).workspaceFiles(runId),
-                records.readRunEnd(),
-              ]),
-            ).toEqual([false, null, null, [], null]);
+            const deleted = yield* log.facts(runId);
+            expect(deleted).toBeNull();
+            expect(yield* readRunRecord(deleted)).toBeNull();
+            expect(yield* readRunReport(deleted)).toBeNull();
+            expect(yield* log.workspaceFiles(runId)).toEqual([]);
+            expect(yield* readRunEnd(deleted)).toBeNull();
           }),
         ),
       );

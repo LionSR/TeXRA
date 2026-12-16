@@ -648,7 +648,7 @@ export function createChatSessionController(
         ) {
           focusRun(target);
           const setup = yield* Effect.result(
-            runSession.records(target).readSetup,
+            runSession.records.readSetup(target),
           );
           // A new conversation can start while the configuration is read.
           if (rootRunId.get() === target && !session.launched) {

@@ -135,7 +135,7 @@ layer(texraHosted, { excludeTestServices: true })(
               )).message,
             ).toContain('Missing API key');
 
-            const archived = yield* stored.records(runId).readConversation;
+            const archived = yield* stored.records.readConversation(runId);
             expect(archived).toEqual([
               {
                 kind: 'user-message',
@@ -190,11 +190,11 @@ layer(texraHosted, { excludeTestServices: true })(
                 message: 'Consider another proof.',
               },
             ]);
-            expect(yield* stored.records(runId).readLatestReply).toBe(
+            expect(yield* stored.records.readLatestReply(runId)).toBe(
               'Second proof.',
             );
             expect(
-              yield* stored.records(runId).readConversationPreview,
+              yield* stored.records.readConversationPreview(runId),
             ).toEqual({
               messageCount: 5,
               messages: [

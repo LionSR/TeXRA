@@ -15,7 +15,11 @@ import * as nodePath from 'node:path';
 import { Duration, Effect, FileSystem, Schema, Stream } from 'effect';
 
 // Local imports
-import { getRunRecords } from '@agent/storage/runOwnership';
+import {
+  readRunRecord,
+  readRunReport,
+  readRunEnd,
+} from '@agent/storage/runOwnership';
 import {
   listRunWorkspaceFiles,
   readRecordedWorkspaceFiles,
@@ -41,6 +45,7 @@ import {
   serializeFilteredConfig,
 } from '@shared/schemas';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
+import type { RunRows } from '@shared/session/runRowsShape';
 import { EXECUTIONS_CURRENT_RUN, type ExecutionsPath } from '@shared/toolUse';
 import {
   runViewOf,
@@ -108,8 +113,9 @@ interface RouteRequest<A extends ExecutionsAction> {
 }
 /** What a path with an `{id}` segment is handed besides the request. */
 interface RunTarget {
-  /** The view as the log held it at this call, with the run's history. */
+  /** The listing and run facts read together at this call. */
   readonly view: SessionListing;
+  readonly facts: RunRows | null;
   /** The `{id}` segment's run, in `view`. */
   readonly run: RunView;
   /** The `{path}` segment, `/`-joined. */
@@ -170,15 +176,15 @@ const RUN_ROUTES: readonly RunRoute[] = [
     actions: {
       view: (target) => showSummary(target),
       // Dispatch has waited already: the run is as the wait left it.
-      wait: Effect.fn('wait')(function* ({ caller, ...target }) {
-        const runId = target.run.id;
+      wait: Effect.fn('wait')(function* (target) {
+        const { caller, run } = target;
         // The child's report still queued on the caller: this result
         // answers it, and its result consumes it with it.
         const { followUps } = yield* (yield* SessionLog).inbox(caller);
         const answered = followUps.flatMap(({ followUpId, content }) =>
           'delivery' in content &&
           content.from.kind === 'run' &&
-          content.from.runId === runId
+          content.from.runId === run.id
             ? [followUpId]
             : [],
         );
@@ -194,7 +200,17 @@ const RUN_ROUTES: readonly RunRoute[] = [
     path: '/executions/{id}/config',
     summary: 'Agent configuration JSON',
     kinds: ALL_KINDS,
-    actions: { view: ({ run }) => showConfig(run.id) },
+    actions: {
+      view: Effect.fn('ExecutionsTool.showConfig')(function* ({ run, facts }) {
+        const record = yield* readRunRecord(facts);
+
+        if (!record) {
+          return yield* new ToolError(`Config not found for run: ${run.id}.`);
+        }
+
+        return executed(serializeFilteredConfig(record));
+      }),
+    },
   },
   {
     path: '/executions/{id}/conversation',
@@ -215,14 +231,37 @@ const RUN_ROUTES: readonly RunRoute[] = [
     path: '/executions/{id}/report',
     summary: 'Result report (persists after context compaction)',
     kinds: ALL_KINDS,
-    actions: { view: ({ run }) => showReport(run.id) },
+    actions: {
+      view: Effect.fn('ExecutionsTool.showReport')(function* ({ run, facts }) {
+        const report = yield* readRunReport(facts);
+        if (!report) {
+          return executed(
+            `No report found for run ${run.id}. Reports are persisted when subagents or background processes complete.`,
+          );
+        }
+        return executed(report);
+      }),
+    },
   },
   {
     path: '/executions/{id}/result',
     summary:
       'Final result envelope (JSON) for chaining; process result for background commands',
     kinds: ALL_KINDS,
-    actions: { view: ({ run }) => showResultMeta(run.id) },
+    actions: {
+      view: Effect.fn('ExecutionsTool.showResultMeta')(function* ({
+        run,
+        facts,
+      }) {
+        const result = yield* readRunEnd(facts);
+        if (!result) {
+          return executed(
+            `No structured result recorded for ${run.id} yet. It is written when the run completes.`,
+          );
+        }
+        return executed(JSON.stringify(result, null, 2));
+      }),
+    },
   },
   {
     path: '/executions/{id}/output',
@@ -404,9 +443,10 @@ const runNotFound = (runId: RunId) =>
  * has no rows, but it is no unknown run).
  */
 const readRun = Effect.fn('ExecutionsTool.readRun')(function* (runId: RunId) {
-  const view = yield* (yield* SessionViewAccess).latest;
+  const views = yield* SessionViewAccess;
+  const view = yield* views.latest;
   const run = runViewOf(view, runId);
-  if (run) return { view, run };
+  if (run) return { view, run, facts: views.record(runId) ?? null };
   if ((yield* RunRegistry).get(runId) !== undefined) {
     return yield* new ToolError(
       `Run '${runId}' has not started yet; retry in a moment.`,
@@ -475,13 +515,11 @@ const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
 const showSummary = Effect.fn('ExecutionsTool.showSummary')(function* ({
   view,
   run,
-}: {
-  view: SessionListing;
-  run: RunView;
-}) {
+  facts,
+}: RunTarget) {
   const runId = run.id;
   // The report is a private record row, never part of the session view.
-  const report = yield* getRunRecords(runId).readReport();
+  const report = yield* readRunReport(facts);
   const category = runDisplayCategory(run);
   // One line set for every run, running or finished, because one view
   // answers for both.
@@ -550,47 +588,6 @@ const handleKill = Effect.fn('ExecutionsTool.handleKill')(function* (
   const success = yield* runs.stop(runId, 'user').pipe(Effect.uninterruptible);
   if (success) return executed(`Run ${runId} terminated.`);
   return yield* new ToolError(`Run ${runId} could not be terminated.`);
-});
-
-const showReport = Effect.fn('ExecutionsTool.showReport')(function* (
-  runId: RunId,
-) {
-  const report = yield* getRunRecords(runId).readReport();
-  if (!report) {
-    return executed(
-      `No report found for run ${runId}. Reports are persisted when subagents or background processes complete.`,
-    );
-  }
-  return executed(report);
-});
-
-/**
- * Machine-readable final result for chaining a completed run into a
- * later stage without parsing the prose report.
- */
-const showResultMeta = Effect.fn('ExecutionsTool.showResultMeta')(function* (
-  runId: RunId,
-) {
-  const result = yield* getRunRecords(runId).readRunEnd();
-  if (!result) {
-    return executed(
-      `No structured result recorded for ${runId} yet. It is written when the run completes.`,
-    );
-  }
-  return executed(JSON.stringify(result, null, 2));
-});
-
-const showConfig = Effect.fn('ExecutionsTool.showConfig')(function* (
-  runId: RunId,
-) {
-  const records = getRunRecords(runId);
-  const record = yield* records.readRunRecord();
-
-  if (!record) {
-    return yield* new ToolError(`Config not found for run: ${runId}.`);
-  }
-
-  return executed(serializeFilteredConfig(record));
 });
 
 const showConversation = Effect.fn('ExecutionsTool.showConversation')(

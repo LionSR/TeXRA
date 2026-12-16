@@ -149,8 +149,8 @@ export interface Run extends RunHandle {
 
 /** Stored runs in one project. Reading or deleting them needs no live subscription. */
 export interface SessionHistory {
-  /** One run's stored records. */
-  readonly records: (runId: RunId) => RunRecords;
+  /** Read the requested records from this session's store. */
+  readonly records: RunRecords;
   /** Top-level agent runs, newest first, with their title, status and
    *  continuation. Filter by id prefix before applying the limit to all
    *  matches or just those that can continue ({@link AgentRunQuery}).

@@ -1,7 +1,7 @@
 /**
  * Format-agnostic intermediate representation for exporting a conversation.
  *
- * `ExportNode` is what `session.records(runId).readConversation` returns
+ * `ExportNode` is what `session.records.readConversation(runId)` returns
  * for each message, for an app's format specs and text views to consume. It
  * is host-neutral and carries no provider-specific types. An app that sends
  * an export across a process edge validates it with `ExportNodeSchema`.

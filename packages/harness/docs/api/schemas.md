@@ -1304,6 +1304,22 @@ What a trace row's message is, which decides how a transcript shows it.
 const MESSAGE_TYPES: { readonly CONTEXT_COMPACTION_ACTIVITY: "contextCompactionActivity"; readonly CONTEXT_MANAGEMENT: "contextManagement"; readonly DEFAULT: "default"; readonly ERROR: "error"; readonly MODEL_RESPONSE: "modelResponse"; readonly PROGRESS_STATUS: "progressStatus"; readonly THINKING: "thinking"; readonly TOOL_USE: "toolUse"; readonly USER_MESSAGE: "userMessage"; readonly WEB_SEARCH: "webSearch"; }
 ```
 
+## MessagePageQuerySchema
+
+A zero-based range of displayed messages and the character budget per message.
+
+```ts
+const MessagePageQuerySchema: Struct<{ readonly characters: Int; readonly limit: Int; readonly offset: Int; }>
+```
+
+## MessagePageSchema
+
+Provider reasoning has no position in a page of displayed messages.
+
+```ts
+const MessagePageSchema: Struct<{ readonly messages: $Array<Struct<{ readonly content: String; readonly role: Literals<readonly ["user", "assistant"]>; readonly truncated: Boolean; }>>; readonly total: Int; }>
+```
+
 ## MINIMAX_REGION_SETTING
 
 Use the China region endpoint instead of the international one. API keys are region-specific — you must obtain a key from the matching region.
@@ -2153,6 +2169,15 @@ out of any object.
 type RunRecord = typeof RunRecordFieldsSchema.Type;
 ```
 
+## RunReferenceSchema
+
+A bare id addresses its current owner. A selection made from a listing
+stays bound to the store and creation commit observed by the reader.
+
+```ts
+const RunReferenceSchema: Union<readonly [brand<String, "RunId">, Struct<{ readonly createdAt: Int; readonly historyId: NonEmptyString; readonly runId: brand<String, "RunId">; }>]>
+```
+
 ## RunSetup
 
 The saved setup of an existing run.
@@ -2262,6 +2287,14 @@ files written and failure.
 
 ```ts
 type ScriptDeliverySummary = typeof ScriptDeliverySummarySchema.Type;
+```
+
+## SelectedRunSchema
+
+The run as it was selected from a listing.
+
+```ts
+const SelectedRunSchema: Struct<{ readonly createdAt: Int; readonly historyId: NonEmptyString; readonly runId: brand<String, "RunId">; }>
 ```
 
 ## serializeFilteredConfig

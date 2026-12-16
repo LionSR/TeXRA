@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/index.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 52
+Exports: 53
 
 - `AgentEvent` — `type AgentEvent = TraceRow<(typeof TRACE_ROW_TYPES)[number]> | StreamStartEvent | StreamChunkEvent | StreamEndEvent; ≡ AgentEvent`
 - `AgentPlatform` — `interface AgentPlatform { readonly roots: WorkspaceRoots; readonly secrets: CredentialStore; }`
@@ -40,12 +40,13 @@ Exports: 52
 - `RunEnd` — `type RunEnd = typeof RunEndSchema.Type; ≡ { readonly error?: undefined | { readonly failure: ModelFailure; readonly kind: "model"; } | { readonly kind: "disk-full" | "result-lost" | "unexpected"; readonly message: string; }; readonly exit?: undefined | ProcessExit; readonly outcome: RunOutcome; readonly output: { readonly files: readonly string[]; readonly response: string; readonly structured?: Json | undefined; }; readonly usage?: undefined | TokenUsageStats; }`
 - `RunFailure` — `class RunFailure extends Schema.TaggedError<RunFailure>()("RunFailure", { cause: Schema.optional(Schema.Defect()), message: Schema.String, }) { constructor: new (props: { readonly _tag?: "RunFailure" | undefined; readonly cause?: unknown; readonly message: string; }, options?: MakeOptions | undefined) => RunFailure; static: ; instance: cause: unknown; message: string }`
 - `RunHandle` — `interface RunHandle { readonly runId: RunId; readonly activation: CommitOrdinal; readonly result: Effect.Effect<RunEnd, RunFailure>; }`
-- `RunRecords` — `type RunRecords = { readonly [K in keyof typeof RUN_RECORDS]: Effect.Effect<(typeof RUN_RECORDS)[K]['Type'], Error>; }; ≡ RunRecords`
+- `RunRecords` — `type RunRecords = { readonly [K in keyof typeof RUN_RECORDS]: (run: RunReference) => Effect.Effect<(typeof RUN_RECORDS)[K]['Type'], Error>; } & { readonly readMessages: (run: RunReference, query: typeof MessagePageQuerySchema.Type) => Effect.Effect<typeof MessagePageSchema.Type, Error>; }; ≡ RunRecords`
+- `RunReference` — `type RunReference = typeof RunReferenceSchema.Type; ≡ (RunId) | { readonly createdAt: number; readonly historyId: string; readonly runId: RunId; }`
 - `RuntimePresentationEvent` — `type RuntimePresentationEvent = keyof RuntimePresentationEventPayloads; ≡ keyof RuntimePresentationEventPayloads`
 - `RuntimePresentationEventPayloads` — `interface RuntimePresentationEventPayloads { requestShowInstruction: RequestShowInstructionPayload; requestShowError: RequestShowErrorPayload; }`
 - `Session` — `interface Session<Handle extends RunHandle = RunHandle> extends SessionHistory { readonly roots: WorkspaceRoots; readonly view: LiveSessionView & { readonly watch: WatchSession; }; readonly start: (input: StartInput) => Effect.Effect<Handle, LaunchError | RunFailure>; readonly resume: (runId: RunId, input?: ResumeInput) => Effect.Effect<Handle, ResumeRefused | LaunchError | RunFailure>; readonly request: <R extends RuntimeCommand>(request: R) => Effect.Effect<OutcomeOf<R['kind']>, RequestError>; readonly attach: (host: SessionHost) => Effect.Effect<void, never, Scope.Scope>; }`
 - `SessionBatch` — `interface SessionBatch<Row> { readonly rows: readonly Row[]; readonly through: CommitOrdinal; }`
-- `SessionHistory` — `interface SessionHistory { readonly records: (runId: RunId) => RunRecords; readonly listRuns: (query?: AgentRunQuery) => Effect.Effect<readonly AgentRunListingEntry[], Error>; readonly deleteRuns: (target: RunId | 'all') => Effect.Effect<RunDeletion, Error>; }`
+- `SessionHistory` — `interface SessionHistory { readonly records: RunRecords; readonly listRuns: (query?: AgentRunQuery) => Effect.Effect<readonly AgentRunListingEntry[], Error>; readonly deleteRuns: (target: RunId | 'all') => Effect.Effect<RunDeletion, Error>; }`
 - `SessionHost` — `interface SessionHost extends HostInteractions { readonly approve?: ApprovalHandler; }`
 - `SessionOpenError` — `type SessionOpenError = DatabaseOpenFailed | DatabaseReadFailed | SessionOptionsConflict; ≡ SessionOpenError`
 - `SessionOptionsConflict` — `class SessionOptionsConflict extends Schema.TaggedError<SessionOptionsConflict>()("SessionOptionsConflict", { storage: Schema.String, message: Schema.String }) { constructor: new (props: { readonly _tag?: "SessionOptionsConflict" | undefined; readonly message: string; readonly storage: string; }, options?: MakeOptions | undefined) => SessionOptionsConflict; static: ; instance: message: string; storage: string }`

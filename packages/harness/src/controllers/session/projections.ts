@@ -80,7 +80,8 @@ const PROJECTORS = {
     // v4: keep names and identifiers as JSON strings.
     // v5: the cumulative message count before each block of commits.
     // v6: a missing text link excludes its own row in every page.
-    version: 6,
+    // v7: distinguish provider reasoning from other messages omitted in previews.
+    version: 7,
     inputs: CONVERSATION_TYPES,
   },
   results: {

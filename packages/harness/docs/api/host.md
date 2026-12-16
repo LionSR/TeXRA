@@ -138,16 +138,14 @@ const followPendingRequests: <R>(view: Pick<LiveSessionView, "requests">, progra
 
 ## formatConversationMessage
 
-Render one conversation node as the role and text a person reading a
-host's history sees: every text whole, provider reasoning hidden, tool
-results shown, and a tool call by its name when `markToolCalls`, else as
-nothing.
+Show a message as it appears in the host's history. A tool call shows its
+name and a result shows its text. Provider reasoning stays hidden.
 
 ```ts
-function formatConversationMessage(
-  node: ExportNode,
-  options: { readonly markToolCalls: boolean },
-): { role: 'user' | 'assistant'; content: string }
+function formatConversationMessage(node: ExportNode): {
+  role: 'user' | 'assistant';
+  content: string;
+}
 ```
 
 ## formatFatalErrorDetail

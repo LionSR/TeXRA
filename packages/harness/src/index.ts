@@ -76,7 +76,7 @@ export type {
 } from './effect/sessions.js';
 // What a session's methods take and hand out is on `./schemas`: a run's id
 // (`session.resume`), a display event (`view`), a stored conversation's
-// nodes (`records(runId).readConversation`), a request (`session.request`)
+// nodes (`records.readConversation(runId)`), a request (`session.request`)
 // with the errors it is refused with, and the request an `ApprovalHandler`
 // is asked with and the decision it answers. A commit position and what
 // `view.watch` takes and yields are on `./transcript`.
@@ -111,6 +111,7 @@ export type {
   ConversationExcerpt,
   RunDeletion,
   RunRecords,
+  RunReference,
 } from '@shared/session/storeReads';
 // Why a held run would refuse to switch its running loop to a model
 // (`HeldRun.modelSwitchDisabledReason`).

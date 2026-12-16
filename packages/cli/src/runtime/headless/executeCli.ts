@@ -294,7 +294,7 @@ export const executeCliConfig: (
         if (
           interrupted &&
           options.recoveryInputIsDurable &&
-          (yield* session.records(runId).readSetup)?.continues
+          (yield* session.records.readSetup(runId))?.continues
         )
           yield* writeTextStderrAndWait(
             formatInterruptedResumeHint(

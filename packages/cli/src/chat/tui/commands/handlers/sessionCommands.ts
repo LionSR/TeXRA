@@ -77,7 +77,7 @@ export const showCliSessionStatus = Effect.fn('showCliSessionStatus')(
     const activeSkills =
       activeRunId === undefined
         ? []
-        : yield* context.runSession.records(activeRunId).readSkills;
+        : yield* context.runSession.records.readSkills(activeRunId);
     const [option] = yield* loadModelOptions(context.stores, [model]);
     appendLocalNotice(
       formatCliSessionStatus(view, run, {

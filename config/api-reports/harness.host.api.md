@@ -13,7 +13,7 @@ Exports: 81
 - `enableableModels` — `function enableableModels: () => readonly ModelConfig[]`
 - `ExternalToolCheckResult` — `interface ExternalToolCheckResult { readonly id: string; readonly status: ToolDependencyStatus; readonly statusLabel?: string; readonly statusDetail?: string; }`
 - `followPendingRequests` — `const followPendingRequests: <R>(view: Pick<LiveSessionView, "requests">, program: (request: PendingRequest) => Effect<void, never, R> | undefined) => Effect<void, never, R | Scope>`
-- `formatConversationMessage` — `function formatConversationMessage: (node: ExportNode, options: { readonly markToolCalls: boolean; }) => { content: string; role: "assistant" | "user"; }`
+- `formatConversationMessage` — `function formatConversationMessage: (node: ExportNode) => { content: string; role: "assistant" | "user"; }`
 - `formatFatalErrorDetail` — `function formatFatalErrorDetail: (error: unknown) => string`
 - `getEnabledModels` — `const getEnabledModels: (stores: Pick<SettingsStores, "config" | "globalState">) => Effect<readonly string[], StateReadFailed, never>`
 - `getHelperModelName` — `const getHelperModelName: (stores: SettingsStores) => Effect<string | undefined, StateReadFailed, never>`

@@ -20,7 +20,6 @@ import {
   Rejected,
   type RunView,
 } from '@texra-ai/worldline/schemas';
-import { formatConversationMessage } from '@texra-ai/worldline/host';
 import type { Session } from '@texra-ai/worldline';
 import {
   defineTool,
@@ -126,27 +125,21 @@ const readExecutions = Effect.fn('coordinate.readExecutions')(function* (
     | typeof ProjectExecutionsInput.Type
     | Extract<typeof TaskInput.Type, { action: 'result' }>,
   run: RunView | undefined,
+  historyId: string,
 ) {
   const { project } = input;
-  const page = <T>(rows: readonly T[]) => {
-    const offset = 'offset' in input ? (input.offset ?? 0) : 0;
-    const end = offset + ('limit' in input ? (input.limit ?? 20) : 20);
-    return {
-      rows: rows.slice(offset, end),
-      total: rows.length,
-      next: end < rows.length ? end : null,
-    };
-  };
+  const offset = 'offset' in input ? (input.offset ?? 0) : 0;
+  const limit = 'limit' in input ? (input.limit ?? 20) : 20;
+  const end = offset + limit;
+  const paging = (total: number) => ({ total, next: end < total ? end : null });
   if (input.action === 'list') {
-    const { rows, ...paging } = page(
-      [...HashMap.values(session.view.current().listing.runs)].sort(
-        recentFirst,
-      ),
+    const rows = [...HashMap.values(session.view.current().listing.runs)].sort(
+      recentFirst,
     );
     return {
       project,
-      ...paging,
-      runs: rows.map((run) => ({
+      ...paging(rows.length),
+      runs: rows.slice(offset, end).map((run) => ({
         ...summary(run),
         kind: run.identity.kind,
         parent: run.parentId,
@@ -159,10 +152,21 @@ const readExecutions = Effect.fn('coordinate.readExecutions')(function* (
     return yield* new Rejected({
       reason: 'Choose a task in the selected project.',
     });
-  const records = session.records(task);
+  const { records } = session;
+  const selected = { runId: task, historyId, createdAt: run.createdAt };
+  if (input.action === 'conversation') {
+    const { total, messages } = yield* records.readMessages(selected, {
+      offset,
+      limit,
+      characters: 2000,
+    });
+    return { project, task, ...paging(total), messages };
+  }
   if (input.action === 'result') {
-    const end = run.outcome === null ? null : yield* records.readRunEnd;
-    const reply = end?.output.response || (yield* records.readLatestReply);
+    const end =
+      run.outcome === null ? null : yield* records.readRunEnd(selected);
+    const reply =
+      end?.output.response || (yield* records.readLatestReply(selected));
     const excerpt = reply ? headExcerpt(reply, 12000) : null;
     return {
       project,
@@ -174,30 +178,16 @@ const readExecutions = Effect.fn('coordinate.readExecutions')(function* (
     };
   }
   if (input.action === 'report') {
-    const full = yield* records.readReport;
+    const full = yield* records.readReport(selected);
     const report = full === null ? null : headExcerpt(full, 12000);
     return { project, task, report, truncated: report !== full };
   }
-  if (input.action === 'files') {
-    const { rows, ...paging } = page(yield* records.readWorkspaceFiles);
-    return { project, task, ...paging, files: rows };
-  }
-  const { rows, ...paging } = page(
-    (yield* records.readConversation).filter(
-      (node) => node.kind !== 'thinking',
-    ),
-  );
+  const rows = yield* records.readWorkspaceFiles(selected);
   return {
     project,
     task,
-    ...paging,
-    messages: rows.map((node) => {
-      const { role, content } = formatConversationMessage(node, {
-        markToolCalls: true,
-      });
-      const excerpt = headExcerpt(content, 2000);
-      return { role, content: excerpt, truncated: excerpt !== content };
-    }),
+    ...paging(rows.length),
+    files: rows.slice(offset, end),
   };
 });
 
@@ -221,9 +211,12 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
   { runId, input }: typeof CoordinateRequestSchema.Type,
 ) {
   const { sessions } = host;
+  const sourceId = source.view.current().historyId;
   const coordinator = () => {
     if (!sessions().includes(source)) return;
-    const run = runViewOf(source.view.current().listing, runId);
+    const view = source.view.current();
+    if (!sourceId || sourceId !== view.historyId) return;
+    const run = runViewOf(view.listing, runId);
     // Launch keeps the child's origin even if its parent is no longer listed.
     return run?.holder === 'here' &&
       !run.controlledElsewhere &&
@@ -388,15 +381,16 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
   const { project } = action;
   const session = find(project);
   if (!session) return yield* notOpen();
-  const run =
-    'task' in action
-      ? runViewOf(session.view.current().listing, action.task)
-      : undefined;
+  const { historyId, listing } = session.view.current();
+  if (!historyId) return yield* changed();
+  const run = 'task' in action ? runViewOf(listing, action.task) : undefined;
   // A read from a service and a confirmation can both outlive a session.
   const current = Effect.gen(function* () {
     if (!stillHere() || find(project) !== session) return yield* changed();
+    const currentView = session.view.current();
+    if (historyId !== currentView.historyId) return yield* changed();
     if (!run) return;
-    const latest = runViewOf(session.view.current().listing, run.id);
+    const latest = runViewOf(currentView.listing, run.id);
     if (latest?.createdAt !== run.createdAt)
       return yield* new Rejected({
         reason: 'The selected task changed during the request.',
@@ -404,7 +398,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
     return latest;
   });
   if (action.action !== 'start' && action.action !== 'send')
-    return yield* readExecutions(session, action, run).pipe(
+    return yield* readExecutions(session, action, run, historyId).pipe(
       Effect.tap(current),
     );
 

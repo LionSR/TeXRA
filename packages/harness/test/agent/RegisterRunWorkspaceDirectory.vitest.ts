@@ -7,7 +7,7 @@ import {
   generateRunId,
   RunIdSchema,
 } from '@texra-ai/worldline/schemas';
-import { getRunRecords } from '@agent/storage/runOwnership';
+import { readRunRecord } from '@agent/storage/runOwnership';
 import { registerRun } from '@agent/storage/runLifecycle';
 import { RunHistory, SessionLog } from '@shared/session/runHistory';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
@@ -55,10 +55,8 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             }).pipe(Effect.provide(session));
             yield* Fiber.join(published);
             expect(
-              yield* getRunRecords(runId)
-                .exists()
-                .pipe(Effect.provide(session)),
-            ).toBe(true);
+              yield* Context.get(session, SessionLog).facts(runId),
+            ).not.toBeNull();
             // A parent nothing ever published must still refuse its child
             // rather than wait on the barrier for a row that is not coming.
             const absentParentId =
@@ -87,12 +85,12 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             yield* registerRun(runId, baseConfig, options).pipe(
               Effect.provide(session),
             );
-            const stored = yield* getRunRecords(runId)
-              .readRunRecord()
-              .pipe(Effect.provide(session));
-            expect(stored?.workingDirectory).toBeUndefined();
             const log = Context.get(session, SessionLog);
             const before = yield* log.facts(runId);
+            const stored = yield* readRunRecord(before).pipe(
+              Effect.provide(session),
+            );
+            expect(stored?.workingDirectory).toBeUndefined();
             yield* Context.get(session, RunHistory).open(runId, {
               activation: () => Effect.void,
             });

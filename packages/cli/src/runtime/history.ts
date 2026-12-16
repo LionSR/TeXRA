@@ -184,16 +184,16 @@ export const listCliHistoryEntries = Effect.fn('cli.listCliHistoryEntries')(
 
 export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
   function* (session: SessionHistory, storage: string, id: RunId) {
-    const records = session.records(id);
-    const setup = yield* records.readSetup;
+    const { records } = session;
+    const setup = yield* records.readSetup(id);
     if (!setup) return null;
     const { config, model, launchedAt, parentId, description, outcome } = setup;
     const { result, report, workspaceFiles, generatedFiles } =
       yield* Effect.all(
         {
-          result: records.readRunEnd,
-          report: records.readReport,
-          workspaceFiles: records.readWorkspaceFiles,
+          result: records.readRunEnd(id),
+          report: records.readReport(id),
+          workspaceFiles: records.readWorkspaceFiles(id),
           generatedFiles: listRunGeneratedFiles(id, storage),
         },
         { concurrency: 'unbounded' },

@@ -52,7 +52,7 @@ import {
 import {
   runViewOf,
   transcriptOf,
-  type RunView,
+  type SelectedRunSchema,
   type OutcomeSchema,
   type RuntimeCommand,
   type RunId,
@@ -71,7 +71,7 @@ export interface SessionSurface extends Pick<
   readonly surface$: Signal.State<Surface>;
   /** A delivered job's answer. The disclosure alone holds its text. */
   readonly readJobResult: (
-    job: Pick<RunView, 'id' | 'createdAt'>,
+    job: typeof SelectedRunSchema.Type,
   ) => Signal.State<string>;
 }
 
@@ -203,10 +203,10 @@ export function createSessionSurfaces(
       ...session,
       key,
       surface$,
-      readJobResult({ id: runId, createdAt }) {
+      readJobResult(run) {
         const text = signal('Loading result…');
         session.run(
-          session.hostRequest({ kind: 'readJobResult', runId, createdAt }).pipe(
+          session.hostRequest({ kind: 'readJobResult', run }).pipe(
             Effect.match({
               onFailure: (error) => text.set(requestErrorText(error)),
               onSuccess: (answer) =>

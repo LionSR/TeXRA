@@ -26,7 +26,7 @@ import {
   Schema,
   type Scope,
   Stream,
-  Struct,
+  Record as Records,
   SubscriptionRef,
 } from 'effect';
 import type { RpcClientError } from 'effect/rpc';
@@ -38,6 +38,7 @@ import {
   type ProjectRun,
   type RunHandle,
   type RunRecords,
+  type RunReference,
   type Session,
   type SessionHistory,
   type WorkspaceRoots,
@@ -284,17 +285,20 @@ export function serviceHistory(
     ) => Effect.Effect<A, TaskFailed | RpcClientError.RpcClientError>,
   ) => callService(link, failedCall, call);
   return {
-    // cast: each entry is its member's procedure, whose answer `RUN_RECORDS`
-    // types as that member's.
-    records: (runId) =>
-      Object.fromEntries(
-        Struct.keys(RUN_RECORDS).map((member) => [
-          member,
+    records: {
+      // Each method uses the procedure for its own answer schema.
+      ...(Records.map(
+        RUN_RECORDS,
+        (_, member) => (run: RunReference) =>
           read<unknown>((client) =>
-            client[`records.${member}`]({ workspace, runId }),
+            client[`records.${member}`]({ workspace, run }),
           ),
-        ]),
-      ) as unknown as RunRecords,
+      ) as Omit<RunRecords, 'readMessages'>),
+      readMessages: (run, query) =>
+        read((client) =>
+          client['records.readMessages']({ workspace, run, query }),
+        ),
+    },
     listRuns: (query = {}) =>
       read((client) => client['session.listRuns']({ workspace, query })),
     deleteRuns: (target) =>

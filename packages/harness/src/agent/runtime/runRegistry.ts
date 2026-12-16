@@ -26,6 +26,7 @@ import {
   Effect,
   Exit,
   Fiber,
+  Option,
   Schema,
   type Scope,
   Stream,
@@ -967,7 +968,7 @@ export const awaitRunEnd = Effect.fn('awaitRunEnd')(function* (
   // A later activation may already be live under this id. Check the
   // requested activation on subscribe and when this run crosses a boundary.
   const live = runs.get(runId);
-  const unsaved = live
+  const [observed, unsaved] = live
     ? yield* Effect.raceFirst(
         log.changed({ runId, kind: 'lifecycle' }).pipe(
           // After the opening commit, a missing activation cannot be
@@ -979,12 +980,17 @@ export const awaitRunEnd = Effect.fn('awaitRunEnd')(function* (
               held?.activation?.commit !== activation || held.end !== null,
           ),
           Stream.runHead,
-          Effect.as(undefined),
+          Effect.map(
+            (found) => [Option.getOrUndefined(found), undefined] as const,
+          ),
         ),
-        live.drained,
+        Effect.map(live.drained, (error) => [undefined, error] as const),
       )
-    : undefined;
-  const result = yield* readActivationResult(runId, activation);
+    : [];
+  // A notification already supplied the facts. Its null means deletion.
+  // Read only if no notification arrived before the wait ended.
+  const held = observed === undefined ? yield* log.facts(runId) : observed;
+  const result = yield* readActivationResult(held, activation);
   if (result !== null) {
     yield* log.presented(result.at);
     return result;

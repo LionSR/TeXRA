@@ -20,7 +20,7 @@ import { Context, Effect, Schedule } from 'effect';
 import { afterEach, expect, vi } from 'vitest';
 
 import { RunRegistry } from '@agent/runtime/runRegistry';
-import { getRunRecords } from '@agent/storage/runOwnership';
+import { readRunReport } from '@agent/storage/runOwnership';
 import {
   callTool,
   nativeToolTestLayer,
@@ -97,9 +97,12 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             expect(runId).toBeDefined();
             const registry = Context.get(session, RunRegistry);
             yield* registry.get(runId as never)?.drained ?? Effect.void;
-            const report = yield* getRunRecords(runId as never)
-              .readReport()
-              .pipe(Effect.provide(session));
+            const facts = yield* Context.get(session, SessionLog).facts(
+              runId as never,
+            );
+            const report = yield* readRunReport(facts).pipe(
+              Effect.provide(session),
+            );
             expect(report).toContain('answered: no');
             expect(report).toContain('s-1');
             expect(report).toContain('Refused, as this launch was not');
@@ -130,9 +133,10 @@ layer(texraHosted, { excludeTestServices: true })(
             model: 'google/antigravity',
             instruction: 'First question',
           });
-          const report = getRunRecords(run.runId)
-            .readReport()
-            .pipe(Effect.provide(handle));
+          const log = Context.get(handle, SessionLog);
+          const report = log
+            .facts(run.runId)
+            .pipe(Effect.flatMap(readRunReport), Effect.provide(handle));
           // Sent while the first turn runs: it waits for the next turn.
           yield* session.request({
             kind: 'followUp.send',
@@ -147,9 +151,7 @@ layer(texraHosted, { excludeTestServices: true })(
             }),
           );
           expect(second).toContain('resumed s-1, asked: Second question');
-          const transcript = JSON.stringify(
-            yield* Context.get(handle, SessionLog).display(run.runId),
-          );
+          const transcript = JSON.stringify(yield* log.display(run.runId));
           expect(transcript).toContain('asked: First question');
           expect(transcript).toContain('asked: Second question');
         }),

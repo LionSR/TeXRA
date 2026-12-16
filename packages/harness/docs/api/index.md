@@ -654,11 +654,25 @@ not answer.
 
 ```ts
 type RunRecords = {
-  readonly [K in keyof typeof RUN_RECORDS]: Effect.Effect<
-    (typeof RUN_RECORDS)[K]['Type'],
-    Error
-  >;
+  readonly [K in keyof typeof RUN_RECORDS]: (
+    run: RunReference,
+  ) => Effect.Effect<(typeof RUN_RECORDS)[K]['Type'], Error>;
+} & {
+  /** A zero-based page. Exclude provider reasoning before counting, show
+   * tool calls by name and shorten each message to the requested budget. */
+  readonly readMessages: (
+    run: RunReference,
+    query: typeof MessagePageQuerySchema.Type,
+  ) => Effect.Effect<typeof MessagePageSchema.Type, Error>;
 };
+```
+
+## RunReference
+
+A current run id or the specific task selected by the reader.
+
+```ts
+type RunReference = typeof RunReferenceSchema.Type;
 ```
 
 ## RuntimePresentationEvent
@@ -766,8 +780,8 @@ Stored runs in one project. Reading or deleting them needs no live subscription.
 
 ```ts
 interface SessionHistory {
-  /** One run's stored records. */
-  readonly records: (runId: RunId) => RunRecords;
+  /** Read the requested records from this session's store. */
+  readonly records: RunRecords;
   /** Top-level agent runs, newest first, with their title, status and
    *  continuation. Filter by id prefix before applying the limit to all
    *  matches or just those that can continue ({@link AgentRunQuery}).

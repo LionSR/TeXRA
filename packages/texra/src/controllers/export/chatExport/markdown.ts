@@ -25,7 +25,7 @@ type ExportConfig = Pick<
 
 /**
  * A Markdown export uses the run's setup and the `ExportNode`s from
- * `session.records(runId).readConversation`. HTML exports use the trace.
+ * `session.records.readConversation(runId)`. HTML exports use the trace.
  */
 export interface ChatExportInput {
   /** When the run started, in epoch milliseconds. */

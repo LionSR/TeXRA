@@ -255,13 +255,19 @@ class StageList extends SignalWatcher(LitElement) {
           job.outcome !== null &&
           (row.scriptDelivery || identity.kind === 'process');
         const preview = delivered && !job.resultPreview && job.latestLine;
-        const full = delivered && !!job.resultPreview;
-        return guard([row, read, full, preview], () =>
+        const historyId =
+          delivered && job.resultPreview
+            ? this.snapshots.get()?.historyId
+            : undefined;
+        return guard([row, read, historyId, preview], () =>
           formatReceivedMessageTemplate(
             row,
             sender,
-            full
-              ? () => html`<pre>${watch(read({ id, createdAt }))}</pre>`
+            historyId
+              ? () => {
+                  const result = read({ runId: id, historyId, createdAt });
+                  return html`<pre>${watch(result)}</pre>`;
+                }
               : preview && !row.text.full.includes(preview)
                 ? () => html`<pre>${preview}</pre>`
                 : null,

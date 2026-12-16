@@ -15,7 +15,6 @@
 import { absurd } from 'effect';
 import type { ExportNode } from '@shared/schemas';
 import type { ConversationPage } from '@shared/session/database';
-import type { ConversationExcerpt } from '@shared/session/storeReads';
 import { headExcerpt } from '@utils/text/appendTail';
 import { formatResultCount } from '@utils/text/stringUtils';
 
@@ -26,17 +25,15 @@ const HIDDEN_PROVIDER_REASONING_MARKER = '[provider reasoning hidden]';
 const PAGE_TEXT_LIMIT = 500;
 const PAGE_TOOL_BLOCK_LIMIT = 100;
 export const PREVIEW_MESSAGE_LIMIT = 3;
-const PREVIEW_TEXT_LIMIT = 4000;
+export const PREVIEW_TEXT_LIMIT = 4000;
 
 /**
  * Whom the text is for. The model paging a run through the executions
  * endpoint reads tool inputs and reasoning, cut to the page's limits; a
  * person reading a host's history reads every text whole, provider
- * reasoning hidden, and a tool call at most by its name.
+ * reasoning hidden, and a tool call by its name.
  */
-type Reader =
-  | { readonly kind: 'model' }
-  | { readonly kind: 'person'; readonly markToolCalls: boolean };
+type Reader = 'model' | 'person';
 
 /** `JSON.stringify` returns `undefined` for undefined/symbol/function values; fall back to `''` so truncation never sees a non-string. */
 export function stringifyConversationValue(value: unknown): string {
@@ -49,8 +46,7 @@ export function stringifyConversationValue(value: unknown): string {
 }
 
 function toolUseMarker(name: string, input: unknown, reader: Reader): string {
-  if (reader.kind === 'person')
-    return reader.markToolCalls ? `[tool_use: ${name}]` : '';
+  if (reader === 'person') return `[tool_use: ${name}]`;
   const inputJson = headExcerpt(
     typeof input === 'string' ? input : stringifyConversationValue(input),
     PAGE_TOOL_BLOCK_LIMIT,
@@ -59,7 +55,7 @@ function toolUseMarker(name: string, input: unknown, reader: Reader): string {
 }
 
 function formatNodeContent(node: ExportNode, reader: Reader): string {
-  const forModel = reader.kind === 'model';
+  const forModel = reader === 'model';
   const text = (raw: string) =>
     forModel ? headExcerpt(raw, PAGE_TEXT_LIMIT) : raw;
   const block = (raw: string) =>
@@ -111,28 +107,21 @@ function formatMessage(
 }
 
 /**
- * Render one conversation node as the role and text a person reading a
- * host's history sees: every text whole, provider reasoning hidden, tool
- * results shown, and a tool call by its name when `markToolCalls`, else as
- * nothing.
+ * Show a message as it appears in the host's history. A tool call shows its
+ * name and a result shows its text. Provider reasoning stays hidden.
  */
-export function formatConversationMessage(
-  node: ExportNode,
-  options: { readonly markToolCalls: boolean },
-): { role: 'user' | 'assistant'; content: string } {
-  return formatMessage(node, { kind: 'person', ...options });
+export function formatConversationMessage(node: ExportNode): {
+  role: 'user' | 'assistant';
+  content: string;
+} {
+  return formatMessage(node, 'person');
 }
 
-/** A history excerpt keeps the message's one-based position in the full export. */
-export function previewMessage(
-  index: number,
-  node: ExportNode,
-): ConversationExcerpt['messages'][number] {
-  const { role, content } = formatConversationMessage(node, {
-    markToolCalls: false,
-  });
-  const shown = headExcerpt(content, PREVIEW_TEXT_LIMIT);
-  return { index, role, content: shown, truncated: shown !== content };
+/** Shorten the text before sending it to the reader. */
+export function messageExcerpt(node: ExportNode, characters: number) {
+  const { role, content } = formatConversationMessage(node);
+  const shown = headExcerpt(content, characters);
+  return { role, content: shown, truncated: shown !== content };
 }
 
 /** Number a selected page and report its interval and continuation offset. */
@@ -143,7 +132,7 @@ export function formatConversation({
 }: ConversationPage): string {
   const end = start + page.length;
   const messages = page.map((msg, i) => {
-    const { role, content } = formatMessage(msg, { kind: 'model' });
+    const { role, content } = formatMessage(msg, 'model');
     return `<message index="${start + i + 1}" role="${role}">\n${content}\n</message>`;
   });
 

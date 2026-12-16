@@ -18,8 +18,8 @@ import {
   type RunRecord,
 } from '@shared/schemas';
 
-/** A read of a run's records, over the session services `R`. */
-type RecordRead<A, R = SessionLog> = Effect.Effect<A, DatabaseReadFailed, R>;
+/** A read of a run's records, over its session log. */
+type RecordRead<A> = Effect.Effect<A, DatabaseReadFailed, SessionLog>;
 
 /** The listing holds the current activation and its end. Only a cut
  *  preceding this activation needs a lookup in the stored boundaries. */
@@ -35,7 +35,9 @@ export function lifecycleAt(
 }
 
 /** The complete launch corresponding to the configuration in this view. */
-const recordOf = (facts: RunRows | null): RecordRead<RunRecord | null> => {
+export const readRunRecord = (
+  facts: RunRows | null,
+): RecordRead<RunRecord | null> => {
   const row = facts?.launch;
   if (!row) return Effect.succeed(null);
   return 'name' in row.config
@@ -47,7 +49,7 @@ const recordOf = (facts: RunRows | null): RecordRead<RunRecord | null> => {
 export const readAgentConfig = (
   facts: RunRows | null,
 ): RecordRead<AgentConfig | null> =>
-  Effect.map(recordOf(facts), (record) =>
+  Effect.map(readRunRecord(facts), (record) =>
     record && isAgentRunRecord(record) ? record : null,
   );
 
@@ -92,40 +94,12 @@ export const readRunBinding = Effect.fn('readRunBinding')(function* (
   return { modelId, backend };
 });
 
-/** Reads of a run's named records from the session database. */
-export function getRunRecords(runId: RunId) {
-  const facts = SessionLog.use((log) => log.facts(runId));
-  return {
-    /** The run has a `run.start` the database still lists: absent, or
-     *  closed by its deletion marker, reads false. */
-    exists: (): RecordRead<boolean> =>
-      Effect.map(facts, (held) => held !== null),
-    readRunRecord: (): RecordRead<RunRecord | null> =>
-      Effect.flatMap(facts, recordOf),
-    readConfig: (): RecordRead<AgentConfig | null> =>
-      Effect.flatMap(facts, readAgentConfig),
-    readReport: (): RecordRead<string | null> =>
-      Effect.flatMap(facts, readRunReport),
-    /** The skills the run's latest `tools.offered` row listed. */
-    readSkills: (): RecordRead<readonly string[]> =>
-      SessionLog.use((log) =>
-        Effect.map(log.last(runId, 'tools.offered'), (row) =>
-          row?.type === 'tools.offered' ? row.payload.skills : [],
-        ),
-      ),
-    /** The latest activation's terminal result, absent before its end. */
-    readRunEnd: () =>
-      Effect.map(readActivationResult(runId), (result) => result?.end ?? null),
-  };
-}
-
 /** The committed end and its position for the requested activation, or
  * the latest activation while reading a run's records. */
 export const readActivationResult = Effect.fn('readActivationResult')(
-  function* (runId: RunId, after?: CommitOrdinal) {
-    const log = yield* SessionLog;
-    const held = yield* log.facts(runId);
+  function* (held: RunRows | null, after?: CommitOrdinal) {
     if (!held) return null;
+    const log = yield* SessionLog;
     // Collect each child before its parent. Add a child's total after the
     // parent's calls and title, newest child first, to preserve rounding.
     const charges: {
@@ -196,3 +170,9 @@ export const readActivationResult = Effect.fn('readActivationResult')(
     };
   },
 );
+
+/** The latest activation's terminal result, absent before its end. */
+export const readRunEnd = (facts: RunRows | null) =>
+  facts?.end
+    ? Effect.map(readActivationResult(facts), (result) => result?.end ?? null)
+    : Effect.succeed(null);

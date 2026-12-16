@@ -80,7 +80,7 @@ const runHistoryShow = Effect.fn('runHistoryShow')(function* (
   const conversation =
     scope === 'preview' && context.outputFormat === 'text' && details.report
       ? null
-      : yield* historyConversation(session.records(id), scope);
+      : yield* historyConversation(session.records, id, scope);
   yield* emitCliResult(
     cliResult(
       'history-detail',

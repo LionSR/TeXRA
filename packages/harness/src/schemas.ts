@@ -175,8 +175,15 @@ export {
   type RuntimeCommand,
 } from '@shared/session/runtimeRequest';
 // What a session's store reads answer with: each member of
-// `Session.records(runId)`, and what `Session.deleteRuns` did.
-export { RUN_RECORDS, RunDeletionSchema } from '@shared/session/storeReads';
+// `Session.records`, a page of messages and what `Session.deleteRuns` did.
+export {
+  RUN_RECORDS,
+  RunReferenceSchema,
+  SelectedRunSchema,
+  MessagePageQuerySchema,
+  MessagePageSchema,
+  RunDeletionSchema,
+} from '@shared/session/storeReads';
 // A model's display name, and a selection's with its effort and mode.
 export {
   getModelLabel,
@@ -191,7 +198,7 @@ export {
   formatError,
   toErrorMessage,
 } from '@utils/errors/errorMessage';
-// One node of a stored conversation, as `records(runId).readConversation`
+// One node of a stored conversation, as `records.readConversation(runId)`
 // answers it and an export's format reads it.
 export type { ExportNode } from '@shared/schemas/exportNode';
 // A trace event by its row type: the members of the root's `AgentEvent`.

@@ -203,7 +203,7 @@ const resumeProgram = Effect.gen(function* () {
   const children = [
     ...HashMap.values(session.view.current().listing.runs),
   ].filter((run) => run.parentId === runId);
-  const conversation = yield* session.records(runId).readConversation;
+  const conversation = yield* session.records.readConversation(runId);
   // The first script's result says its outcome is unknown; the second's
   // carries its return.
   const scriptResults = conversation.flatMap((node, index) => {
