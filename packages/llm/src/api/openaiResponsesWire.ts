@@ -174,28 +174,24 @@ export const EventSchema = Schema.Struct({
   type: Schema.String,
   sequence_number: CountSchema,
 });
-/** An event carrying the whole response snapshot. */
+/** A response snapshot may also arrive alone on a background submission. */
 export const ResponseEventSchema = EventSchema.mapFields(
   Struct.assign({
     response: ResponseSchema,
   }),
 );
-/** An event carrying one output item. */
-export const ItemEventSchema = EventSchema.mapFields(
-  Struct.assign({
-    output_index: CountSchema,
-    item: OutputItemSchema,
-  }),
-);
-/** An event carrying a text delta for one item's content. */
-export const DeltaEventSchema = EventSchema.mapFields(
-  Struct.assign({
-    item_id: Schema.NonEmptyString,
-    output_index: CountSchema,
-    delta: Schema.String,
-    logprobs: Schema.optional(Schema.NullOr(Schema.Array(Schema.Never))),
-  }),
-);
+/** One output item after the event header. */
+export const ItemEventSchema = Schema.Struct({
+  output_index: CountSchema,
+  item: OutputItemSchema,
+});
+/** One text delta after the event header. */
+export const DeltaEventSchema = Schema.Struct({
+  item_id: Schema.NonEmptyString,
+  output_index: CountSchema,
+  delta: Schema.String,
+  logprobs: Schema.optional(Schema.NullOr(Schema.Array(Schema.Never))),
+});
 
 /** What every socket frame carries: its event type and lane. */
 export const WebSocketEnvelopeSchema = Schema.Struct({

@@ -9,7 +9,7 @@ import { TurnResultSchema, type TurnEvent, type TurnResult } from '../turn.js';
 import { ModelError } from '../errors.js';
 import { parseInboundToolArguments } from './transport.js';
 import {
-  grown,
+  appendToSlot,
   keyOf,
   restates,
   sameIdentity,
@@ -23,16 +23,14 @@ export interface AssemblyOptions {
   readonly origin: TurnResult['requestedOrigin'];
   /** Names the provider in failures: "Anthropic", "The model". */
   readonly provider: string;
-  /** Known before any event: a header, or the remote operation observed. */
-  readonly responseId?: string;
   /** A stateless Google stream may announce a response without a stored ID. */
   readonly allowMissingResponseId?: boolean;
   /**
-   * The stream may begin mid-response (a resumed observation): progress on
-   * a position it never saw open is shown, not kept, and the terminal
-   * snapshot supplies the items it did not see close.
+   * The id of a response whose observation may begin after it started.
+   * Deltas on a position never seen open are displayed. The snapshot
+   * supplies the items the stream did not see close.
    */
-  readonly partial?: boolean;
+  readonly observedResponseId?: string;
   /** What the codec adds to a completed turn: its continuation anchor. */
   readonly finalize?: (
     result: TurnResult,
@@ -50,8 +48,8 @@ interface Assembly {
   readonly slots: Map<number, Slot>;
 }
 type Of<K extends PartEvent['kind']> = Extract<PartEvent, { kind: K }>;
-/** The events one part event emits. */
-type StepEvents = Effect.Effect<readonly TurnEvent[], ModelError>;
+/** One part emits at most one identity or delta. */
+type Step = Effect.Effect<TurnEvent | void, ModelError>;
 
 const fail = (turn: Assembly, what: string) =>
   Effect.fail(
@@ -60,14 +58,13 @@ const fail = (turn: Assembly, what: string) =>
       message: `${turn.options.provider} ${what}.`,
     }),
   );
-const none: StepEvents = Effect.succeed([]);
 
 /**
  * The id and model each fill once and never change. An empty
  * id or model is observed, so it cannot follow a real one, but identifies
  * nothing; only `null` means the event did not report the field.
  */
-function identify(turn: Assembly, event: Of<'identity'>): StepEvents {
+function identify(turn: Assembly, event: Of<'identity'>): Step {
   const pairs = [
     [turn.id, event.id],
     [turn.model, event.model],
@@ -81,35 +78,21 @@ function identify(turn: Assembly, event: Of<'identity'>): StepEvents {
   turn.id ||=
     event.id || (turn.options.allowMissingResponseId ? null : undefined);
   turn.model ||= event.model || undefined;
-  if (turn.announced || turn.id == null) return none;
+  if (turn.announced || turn.id == null) return Effect.void;
   turn.announced = true;
-  return Effect.succeed([
-    {
-      kind: 'identified',
-      providerResponseId: turn.id,
-      requestedOrigin: turn.options.origin,
-      returnedModel: turn.model ?? null,
-    },
-  ]);
+  return Effect.succeed({
+    kind: 'identified',
+    providerResponseId: turn.id,
+    requestedOrigin: turn.options.origin,
+    returnedModel: turn.model ?? null,
+  });
 }
 
-/** Content needs an identity, and only a close follows the finish. */
-function checkOrder(
-  turn: Assembly,
-  closing = false,
-): Effect.Effect<void, ModelError> {
-  if (turn.id === undefined)
-    return fail(turn, 'emitted content before its identity');
-  if (turn.finish !== undefined && !closing)
-    return fail(turn, 'emitted content after its terminal result');
-  return Effect.void;
-}
-
-function open(turn: Assembly, { index, part }: Of<'open'>): StepEvents {
+function open(turn: Assembly, { index, part }: Of<'open'>): Step {
   const slot = turn.slots.get(index);
   if (slot === undefined) {
     turn.slots.set(index, { part, closed: false, streamedArguments: false });
-    return none;
+    return Effect.void;
   }
   const known = slot.part;
   if (slot.closed || known?.kind !== 'local-call' || part.kind !== 'local-call')
@@ -121,32 +104,27 @@ function open(turn: Assembly, { index, part }: Of<'open'>): StepEvents {
   if (providerCallId === undefined || name === undefined)
     return fail(turn, 'changed a local tool-call identity');
   slot.part = { ...known, providerCallId, name };
-  return none;
+  return Effect.void;
 }
 
-function append(turn: Assembly, event: Of<'append'>): StepEvents {
-  const { channel, text, item } = event;
-  const delta: readonly TurnEvent[] =
-    channel === 'arguments'
-      ? []
-      : [
-          {
-            kind: 'delta',
-            part: channel === 'summary' ? 'reasoning' : channel,
-            text,
-          },
-        ];
+function append(turn: Assembly, event: Of<'append'>): Step {
+  const { channel, text } = event;
   const slot = turn.slots.get(event.index);
-  if (slot === undefined && turn.options.partial && channel !== 'arguments')
-    return Effect.succeed(delta);
-  const part = slot && grown(slot, channel, text);
-  if (!slot || !part || (item !== undefined && keyOf(part) !== item))
+  const accepted = slot
+    ? appendToSlot(slot, event)
+    : turn.options.observedResponseId !== undefined && channel !== 'arguments';
+  if (!accepted)
     return fail(turn, 'emitted progress outside an open output item');
-  slot.part = part;
-  return Effect.succeed(delta);
+  return channel === 'arguments'
+    ? Effect.void
+    : Effect.succeed({
+        kind: 'delta',
+        part: channel === 'summary' ? 'reasoning' : channel,
+        text,
+      });
 }
 
-function evidence(turn: Assembly, event: Of<'evidence'>): StepEvents {
+function evidence(turn: Assembly, event: Of<'evidence'>): Step {
   const slot = turn.slots.get(event.index);
   const part = slot?.part;
   if (
@@ -156,11 +134,11 @@ function evidence(turn: Assembly, event: Of<'evidence'>): StepEvents {
   )
     return fail(turn, 'changed or misplaced reasoning evidence');
   slot.part = { ...part, evidence: event.evidence };
-  return none;
+  return Effect.void;
 }
 
 /** A completed item names itself, so its close may open its position. */
-function close(turn: Assembly, { index, content }: Of<'close'>): StepEvents {
+function close(turn: Assembly, { index, content }: Of<'close'>): Step {
   const slot =
     turn.slots.get(index) ??
     (content
@@ -173,47 +151,52 @@ function close(turn: Assembly, { index, content }: Of<'close'>): StepEvents {
   // A repeated completion may restate its item, never change it.
   if (slot.closed)
     return content && part && restates(part, content)
-      ? none
+      ? Effect.void
       : fail(turn, 'changed completed output content');
   if (content && part && !sameIdentity(part, content))
     return fail(turn, 'changed an output item identity');
   slot.part = content === undefined ? part : content;
   slot.closed = true;
-  if (content !== undefined || part?.kind !== 'local-call') return none;
-  return Effect.as(
+  if (content !== undefined || part?.kind !== 'local-call') return Effect.void;
+  return Effect.asVoid(
     parseInboundToolArguments(part.argumentsText, turn.options.provider),
-    [],
   );
 }
 
-function finish(turn: Assembly, event: Of<'finish'>): StepEvents {
+function finish(turn: Assembly, event: Of<'finish'>): Step {
   if (
     turn.finish !== undefined &&
     turn.finish.finishReason !== event.finishReason
   )
     return fail(turn, 'changed the finish reason');
   turn.finish = event;
-  return none;
+  return Effect.void;
 }
 
-/** One part applied to the assembly, with the turn events it emits. */
-function step(turn: Assembly, event: PartEvent): StepEvents {
+/** Content needs an identity, and only a close follows the finish. */
+function step(turn: Assembly, event: PartEvent): Step {
   switch (event.kind) {
     case 'identity':
       return identify(turn, event);
-    case 'open':
-      return Effect.andThen(checkOrder(turn), () => open(turn, event));
-    case 'append':
-      return Effect.andThen(checkOrder(turn), () => append(turn, event));
-    case 'evidence':
-      return Effect.andThen(checkOrder(turn), () => evidence(turn, event));
-    case 'close':
-      return Effect.andThen(checkOrder(turn, true), () => close(turn, event));
     case 'usage':
       turn.usage = event.usage;
-      return none;
+      return Effect.void;
     case 'finish':
       return finish(turn, event);
+  }
+  if (turn.id === undefined)
+    return fail(turn, 'emitted content before its identity');
+  if (turn.finish !== undefined && event.kind !== 'close')
+    return fail(turn, 'emitted content after its terminal result');
+  switch (event.kind) {
+    case 'open':
+      return open(turn, event);
+    case 'append':
+      return append(turn, event);
+    case 'evidence':
+      return evidence(turn, event);
+    case 'close':
+      return close(turn, event);
   }
 }
 
@@ -229,7 +212,7 @@ const finishedContent = Effect.fn('llm.finishedContent')(function* (
   turn: Assembly,
   snapshot: readonly Part[] | undefined,
 ) {
-  const partial = turn.options.partial ?? false;
+  const partial = turn.options.observedResponseId !== undefined;
   const streamed = [...turn.slots].toSorted(([left], [right]) => left - right);
   if (!partial && streamed.some(([index], ordinal) => index !== ordinal))
     return yield* fail(turn, 'omitted an output position');
@@ -289,45 +272,41 @@ const complete = Effect.fn('llm.completeTurn')(function* (turn: Assembly) {
   return result.success;
 });
 
-/**
- * The assembly every codec feeds, for one response. It owns the response
- * identity, the parts by position, delta emission, call argument assembly,
- * finish and tool-call agreement, and terminal validation.
- */
-export function turnAssembly(options: AssemblyOptions): {
-  readonly step: (event: PartEvent) => StepEvents;
-  readonly complete: Effect.Effect<TurnResult, ModelError>;
-} {
-  const turn: Assembly = {
-    options,
-    id: options.responseId,
-    model: undefined,
-    announced: false,
-    usage: null,
-    finish: undefined,
-    slots: new Map(),
-  };
-  return {
-    step: (event) => step(turn, event),
-    complete: Effect.suspend(() => complete(turn)),
-  };
-}
-
-/** A stream of part batches as turn events, ending in the completed turn. */
+/** One assembly per subscription, ending in the validated completed turn. */
 export const assembleTurn = (
   batches: Stream.Stream<readonly PartEvent[], ModelError>,
   options: AssemblyOptions,
 ): Stream.Stream<TurnEvent, ModelError> =>
   Stream.suspend(() => {
-    const turn = turnAssembly(options);
-    return Stream.concat(
-      batches.pipe(
-        Stream.mapEffect((parts) => Effect.forEach(parts, turn.step)),
-        Stream.flattenIterable,
-        Stream.flattenIterable,
+    const turn: Assembly = {
+      options,
+      id: options.observedResponseId,
+      model: undefined,
+      announced: false,
+      usage: null,
+      finish: undefined,
+      slots: new Map(),
+    };
+    const progress = batches.pipe(
+      Stream.mapEffect(
+        Effect.fnUntraced(function* (parts) {
+          const events: TurnEvent[] = [];
+          for (const part of parts) {
+            const event = yield* step(turn, part);
+            if (event) events.push(event);
+          }
+          // Only the completion reports an observation's terminal snapshot.
+          return options.observedResponseId !== undefined && turn.finish
+            ? []
+            : events;
+        }),
       ),
+      Stream.flattenIterable,
+    );
+    return Stream.concat(
+      progress,
       Stream.fromEffect(
-        Effect.flatMap(turn.complete, options.finalize ?? Effect.succeed).pipe(
+        Effect.flatMap(complete(turn), options.finalize ?? Effect.succeed).pipe(
           Effect.map((result): TurnEvent => ({ kind: 'completed', result })),
         ),
       ),

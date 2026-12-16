@@ -192,7 +192,7 @@ const connect = Effect.fnUntraced(function* (
     }),
     Effect.interruptible,
   );
-  const pull = Queue.takeBetween(events, 1, Number.MAX_SAFE_INTEGER);
+  const pull = Queue.takeAll(events);
 
   // Between turns one read waits on the socket. A frame or a close it gets
   // before a turn claims it makes the connection unusable; a turn that
@@ -235,7 +235,7 @@ const connect = Effect.fnUntraced(function* (
   const send = (input: Parameters<Model['streamTurn']>[0]) => {
     let completed = false;
     // The frames a read returned that the turn has not decoded yet.
-    const frames: unknown[] = [];
+    let frames: unknown[] = [];
     let claimed: typeof waiting | undefined;
     return Effect.gen(function* () {
       const { turn, parameters } = yield* responseParameters(
@@ -267,7 +267,7 @@ const connect = Effect.fnUntraced(function* (
           if (frames.length === 0) {
             const read = claimed === undefined ? pull : Fiber.join(claimed);
             claimed = undefined;
-            frames.push(...(yield* read));
+            frames = yield* read;
           }
           const raw = frames.shift();
           const envelope = yield* decodeWireOrFail(
@@ -290,9 +290,10 @@ const connect = Effect.fnUntraced(function* (
           return raw;
         }),
       );
-      return responseEvents(chunks, origin, (result) =>
-        Effect.succeed(finishResponsesTurn(config, turn, result)),
-      ).pipe(
+      return responseEvents(chunks, origin, {
+        finalize: (result) =>
+          Effect.succeed(finishResponsesTurn(config, turn, result)),
+      }).pipe(
         Stream.mapEffect(
           Effect.fnUntraced(function* (event) {
             if (event.kind === 'identified') {

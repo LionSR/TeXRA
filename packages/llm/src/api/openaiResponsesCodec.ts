@@ -1,5 +1,5 @@
 // Third-party imports
-import { Effect, Result, Schema, Stream } from 'effect';
+import { Effect, Schema, Stream } from 'effect';
 import OpenAI from 'openai';
 
 // Local imports - canonical model contract
@@ -374,74 +374,73 @@ const FRAMING_EVENTS = new Set<string>([
   'keepalive',
 ] satisfies (StreamEventType | 'response.metadata' | 'keepalive')[]);
 
+const hasEventHeader = Schema.is(EventSchema);
+
 /**
  * The one Responses event decoder, for HTTP and WebSocket streams and for
  * observation: each event, in strictly rising sequence order, as parts.
  */
-export function responsesWire() {
+function responsesWire() {
   let sequence = -1;
-  return (raw: unknown): Effect.Effect<readonly PartEvent[], ModelError> =>
-    Effect.gen(function* () {
-      const header = Schema.decodeUnknownResult(EventSchema)(raw);
-      if (
-        !Result.isSuccess(header) ||
-        header.success.sequence_number <= sequence
-      )
-        return yield* fail('The model emitted invalid or out-of-order events.');
-      sequence = header.success.sequence_number;
-      const type = header.success.type;
-      if (SNAPSHOT_EVENTS.has(type)) {
-        const { response } = yield* decodeWireOrFail(
-          ResponseEventSchema,
-          'The response snapshot is malformed or unsupported.',
-          raw,
-        );
-        if (!TERMINAL_EVENTS.has(type))
-          return [{ kind: 'identity', id: response.id, model: response.model }];
-        return yield* terminalParts(response, type);
-      }
-      if (
-        type === 'response.output_item.added' ||
-        type === 'response.output_item.done'
-      ) {
-        const { output_index: index, item } = yield* decodeWireOrFail(
-          ItemEventSchema,
-          'The model returned unsupported output content.',
-          raw,
-        );
-        return [
-          type === 'response.output_item.added'
-            ? { kind: 'open', index, part: itemPart(item) }
-            : { kind: 'close', index, content: yield* normalizeItem(item) },
-        ];
-      }
-      const channel = DELTA_CHANNELS.get(type);
-      if (channel !== undefined) {
-        const delta = yield* decodeWireOrFail(
-          DeltaEventSchema,
-          'The model returned malformed progress content.',
-          raw,
-        );
-        return [
-          {
-            kind: 'append',
-            index: delta.output_index,
-            channel,
-            text: delta.delta,
-            item: delta.item_id,
-          },
-        ];
-      }
-      if (FRAMING_EVENTS.has(type)) return [];
-      return yield* unsupportedStreamEvent('OpenAI', type);
-    });
+  return Effect.fnUntraced(function* (
+    raw: unknown,
+  ): Effect.fn.Return<readonly PartEvent[], ModelError> {
+    if (!hasEventHeader(raw) || raw.sequence_number <= sequence)
+      return yield* fail('The model emitted invalid or out-of-order events.');
+    sequence = raw.sequence_number;
+    const { type } = raw;
+    if (SNAPSHOT_EVENTS.has(type)) {
+      const { response } = yield* decodeWireOrFail(
+        ResponseEventSchema,
+        'The response snapshot is malformed or unsupported.',
+        raw,
+      );
+      if (!TERMINAL_EVENTS.has(type))
+        return [{ kind: 'identity', id: response.id, model: response.model }];
+      return yield* terminalParts(response, type);
+    }
+    if (
+      type === 'response.output_item.added' ||
+      type === 'response.output_item.done'
+    ) {
+      const { output_index: index, item } = yield* decodeWireOrFail(
+        ItemEventSchema,
+        'The model returned unsupported output content.',
+        raw,
+      );
+      return [
+        type === 'response.output_item.added'
+          ? { kind: 'open', index, part: itemPart(item) }
+          : { kind: 'close', index, content: yield* normalizeItem(item) },
+      ];
+    }
+    const channel = DELTA_CHANNELS.get(type);
+    if (channel !== undefined) {
+      const delta = yield* decodeWireOrFail(
+        DeltaEventSchema,
+        'The model returned malformed progress content.',
+        raw,
+      );
+      return [
+        {
+          kind: 'append',
+          index: delta.output_index,
+          channel,
+          text: delta.delta,
+          item: delta.item_id,
+        },
+      ];
+    }
+    if (FRAMING_EVENTS.has(type)) return [];
+    return yield* unsupportedStreamEvent('OpenAI', type);
+  });
 }
 
-/** A foreground Responses stream, HTTP or WebSocket, as turn events. */
+/** A Responses stream from HTTP, WebSocket or a resumed observation. */
 export const responseEvents = (
   chunks: Stream.Stream<unknown, ModelError>,
   origin: ResponseOrigin,
-  finalize?: AssemblyOptions['finalize'],
+  options: Pick<AssemblyOptions, 'finalize' | 'observedResponseId'>,
 ): Stream.Stream<TurnEvent, ModelError> =>
   Stream.suspend(() =>
     assembleTurn(
@@ -450,7 +449,7 @@ export const responseEvents = (
         // The terminal snapshot finishes the response; HTTP EOF is not a condition.
         Stream.takeUntil(finishes),
       ),
-      { origin, provider: 'The model', finalize },
+      { origin, provider: 'The model', ...options },
     ),
   );
 

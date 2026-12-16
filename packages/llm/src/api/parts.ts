@@ -39,9 +39,14 @@ export type PartEvent =
       readonly kind: 'append';
       readonly index: number;
       /** `arguments` is a call's argument bytes; the rest are displayed. */
-      readonly channel: keyof typeof GROW;
+      readonly channel:
+        | 'text'
+        | 'refusal'
+        | 'summary'
+        | 'reasoning'
+        | 'arguments';
       readonly text: string;
-      /** The provider item the text extends, when the wire names it. */
+      /** A named item supplies its own content at close. Its deltas are for display. */
       readonly item?: string;
     }
   | {
@@ -81,19 +86,19 @@ export type Slot = {
   streamedArguments: boolean;
 };
 
-const callOf = (part: Part) =>
-  part.kind === 'local-call' ? [part.providerCallId, part.name] : [];
-
 /** How a provider names a part: its item id, else its call id. */
 export const keyOf = (part: Part): string | undefined =>
-  responseItemId(part) ?? callOf(part)[0];
+  responseItemId(part) ??
+  (part.kind === 'local-call' ? part.providerCallId : undefined);
 
 /** The same provider item: its kind, item id and call identity agree. */
 export const sameIdentity = (left: Part, right: Part): boolean =>
-  isDeepStrictEqual(
-    [left.kind, responseItemId(left), ...callOf(left)],
-    [right.kind, responseItemId(right), ...callOf(right)],
-  );
+  left.kind === right.kind &&
+  responseItemId(left) === responseItemId(right) &&
+  (left.kind !== 'local-call' ||
+    (right.kind === 'local-call' &&
+      left.providerCallId === right.providerCallId &&
+      left.name === right.name));
 
 /**
  * A restatement may omit what it repeats but never change it. Reasoning's
@@ -119,48 +124,48 @@ const coalesce = <K extends string>(
 ) => {
   const last = list.at(-1);
   return last?.kind === kind
-    ? [...list.slice(0, -1), { kind, text: last.text + text }]
+    ? list.with(-1, { kind, text: last.text + text })
     : [...list, { kind, text }];
 };
 
-/** How each channel grows the one part kind it belongs to. */
-const GROW = {
-  text: (part: Part, text: string) =>
-    part.kind === 'message'
-      ? { ...part, content: coalesce(part.content, 'text', text) }
-      : undefined,
-  refusal: (part: Part, text: string) =>
-    part.kind === 'message'
-      ? { ...part, content: coalesce(part.content, 'refusal', text) }
-      : undefined,
-  summary: (part: Part, text: string) =>
-    part.kind === 'reasoning'
-      ? { ...part, summary: coalesce(part.summary, 'text', text) }
-      : undefined,
-  reasoning: (part: Part, text: string) =>
-    part.kind === 'reasoning'
-      ? { ...part, content: coalesce(part.content ?? [], 'text', text) }
-      : undefined,
-  arguments: (part: Part, text: string, streamed: boolean) =>
-    part.kind === 'local-call'
-      ? {
-          ...part,
-          argumentsText: (streamed ? part.argumentsText : '') + text,
-        }
-      : undefined,
-} satisfies Record<
-  string,
-  (part: Part, text: string, streamed: boolean) => Part | undefined
->;
-
-/** A slot's part grown by one append, or `undefined` when not its channel. */
-export function grown(
+/**
+ * Check an append against its open item. Responses supplies the entire item
+ * at close. Only the other protocols need the text assembled here.
+ */
+export function appendToSlot(
   slot: Slot,
-  channel: keyof typeof GROW,
-  text: string,
-): Part | undefined {
-  if (slot.part === null || slot.closed) return undefined;
-  const part = GROW[channel](slot.part, text, slot.streamedArguments);
-  slot.streamedArguments ||= channel === 'arguments' && part !== undefined;
-  return part;
+  { channel, item, text }: Extract<PartEvent, { kind: 'append' }>,
+): boolean {
+  const part = slot.part;
+  if (!part || slot.closed || (item !== undefined && keyOf(part) !== item))
+    return false;
+  switch (channel) {
+    case 'text':
+    case 'refusal':
+      if (part.kind !== 'message') return false;
+      if (item === undefined)
+        slot.part = { ...part, content: coalesce(part.content, channel, text) };
+      break;
+    case 'summary':
+    case 'reasoning':
+      if (part.kind !== 'reasoning') return false;
+      if (item === undefined) {
+        const field = channel === 'summary' ? 'summary' : 'content';
+        slot.part = {
+          ...part,
+          [field]: coalesce(part[field] ?? [], 'text', text),
+        };
+      }
+      break;
+    case 'arguments':
+      if (part.kind !== 'local-call') return false;
+      slot.part = {
+        ...part,
+        argumentsText:
+          (slot.streamedArguments ? part.argumentsText : '') + text,
+      };
+      slot.streamedArguments = true;
+      break;
+  }
+  return true;
 }
