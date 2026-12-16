@@ -1,4 +1,4 @@
-/** The command or plan, transcript and available actions for one selected run. */
+/** The command, transcript and available actions for one selected run. */
 // Third-party imports
 import { html, LitElement, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
@@ -13,7 +13,6 @@ import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { runNoticeText, runStatus } from '@ui/copy/runStatus';
 import {
   acceptsFollowUp,
-  planOf,
   runViewOf,
   runNoun,
 } from '@texra-ai/worldline/schemas';
@@ -25,7 +24,6 @@ import type { RunView, SessionView } from '@texra-ai/worldline/schemas';
 import type { ForkFromHere } from './UserMessage';
 import { focusRingStyles } from '@ui/styles/controlStyles';
 import { conversationContentStyles } from './ConversationContent.styles';
-import './PlanView';
 import './SessionComposer';
 import './RequestPanels';
 import './StageList';
@@ -76,11 +74,6 @@ export class RunConversation extends LitElement {
           chat
             ? html`<div class="conversation-column conversation-prelude">
                 ${this.renderForkedFrom(run)}
-                <plan-view
-                  .plan=${planOf(run)}
-                  .runId=${run.id}
-                  .controls=${surface.runs}
-                ></plan-view>
                 <slot></slot>
               </div>`
             : nothing
