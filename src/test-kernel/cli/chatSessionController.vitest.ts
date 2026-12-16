@@ -5,6 +5,7 @@
  * Failure modes:
  * - a resume of a run that does not exist exits as a success;
  * - a root the view no longer holds exits as a success;
+ * - a background task resumed beside an empty chat becomes its conversation;
  * - an older root's failed result takes the chat's root from a newer launch.
  */
 import { layer } from '@effect/vitest';
@@ -23,7 +24,14 @@ import {
 } from '@cli/chat/tui/state/cliState';
 import { bindSessionView } from '@cli/chat/tui/state/sessionView';
 import { TuiSession } from '@cli/chat/tui/state/sessionRunState';
-import { FakeHost, SessionGraph, TestSession } from '@test/support/testKernel';
+import { runStart } from '@test/support/sessionRows';
+import { holdTestRun, publishTestRows } from '@test/support/sessionTestUtils';
+import {
+  FakeHost,
+  SessionGraph,
+  TestSession,
+  sessionHandleOf,
+} from '@test/support/testKernel';
 import { TEXRA_APP, texraHosted } from '@test/support/texraApp';
 import { entryAgent } from '@texra/agent/entryAgent';
 
@@ -77,7 +85,7 @@ const openChat = () =>
       draft: yield* SubscriptionRef.make(EMPTY_DRAFT),
       modelConnection: { connected: Effect.void, open: Effect.succeed(false) },
     });
-    return { tui, ctrl };
+    return { tui, ctrl, session };
   });
 
 const decodeRunId = Schema.decodeUnknownSync(RunIdSchema);
@@ -87,6 +95,21 @@ describe('createChatSessionController', () => {
     it.layer(FakeHost.layer({ app: TEXRA_APP }), {
       buildPerTest: true,
     })((it) => {
+      it.effect(
+        'keeps a program running beside the chat out of the conversation',
+        () =>
+          Effect.gen(function* () {
+            const { session } = yield* openChat();
+            const handle = yield* sessionHandleOf(session);
+            const id = decodeRunId('d11111');
+            yield* publishTestRows(handle, [
+              runStart(id, { identity: { kind: 'script', title: 'Checks' } }),
+            ]);
+            yield* holdTestRun(handle, id);
+            expect(rootRunId.get()).toBeUndefined();
+          }),
+      );
+
       it.effect(
         'exits as a usage error when the task to resume is not found',
         () =>

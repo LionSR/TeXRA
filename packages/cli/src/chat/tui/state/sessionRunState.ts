@@ -138,8 +138,8 @@ export class TuiSession {
 
   /**
    * Claim the root launch: the check that no root run is in flight and the
-   * claim are one synchronous step, so no other launch, resume or taken-up
-   * root lands between them, and a message typed while the claimant still
+   * claim are one synchronous step, so no other launch or resume
+   * lands between them, and a message typed while the claimant still
    * chooses its model already sees it. Undefined when a root run is in
    * flight. The claimant ends it with {@link endLaunch}.
    */
@@ -175,18 +175,12 @@ export class TuiSession {
     rootLaunch.set({ exitCode: CliExitCode.AgentError });
   }
 
-  /** A root the session resumed on its own becomes the chat's, unless a
-   *  launch is on its way or another root of the chat is live here: either
-   *  is newer than the resume and keeps the chat. Taken up, it replaces the
-   *  latest launch, whose end no longer decides the exit. Answers whether it
-   *  was taken up. */
-  takeUpRoot(runId: RunId): boolean {
-    if (launchInFlight() !== undefined) return false;
-    const root = rootRun();
-    if (root !== undefined && root.id !== runId && root.holder === 'here')
+  /** A message continuing the current conversation supersedes the
+   *  previous exit code. A later launch keeps the chat. */
+  continueRoot(runId: RunId): boolean {
+    if (launchInFlight() !== undefined || rootRunId.get() !== runId)
       return false;
     rootLaunch.set(undefined);
-    rootRunId.set(runId);
     return true;
   }
 
