@@ -6,7 +6,7 @@ import type { Session } from '@texra-ai/worldline';
 
 type DesktopTitleProject = {
   readonly session: {
-    readonly view: Pick<Session['view'], 'current' | 'listings'>;
+    readonly view: Pick<Session['view'], 'current' | 'activity'>;
   };
   /** No workspace for the no-workspace session, whose title names no
    *  project. */
@@ -59,7 +59,7 @@ export const installDesktopWindowTitle = Effect.fn('installDesktopWindowTitle')(
     );
     // Registered last, so the scope interrupts and joins this follower before
     // releasing the renderer-title listener.
-    yield* project.session.view.listings.pipe(
+    yield* project.session.view.activity.pipe(
       Stream.map(() => getDesktopWindowTitle(project)),
       Stream.changes,
       Stream.runForEach((title) =>

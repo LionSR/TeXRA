@@ -74,9 +74,9 @@ export const stopRunsAtCap: Effect.Effect<
   never,
   RunRegistry | SessionViewAccess
 > = Effect.gen(function* () {
-  const { listings } = yield* SessionViewAccess;
+  const { capped } = yield* SessionViewAccess;
   const runs = yield* RunRegistry;
-  yield* Stream.runForEach(listings, (view) =>
+  yield* Stream.runForEach(capped, (view) =>
     Effect.forEach(
       new Set(toStop(view)),
       (runId) =>

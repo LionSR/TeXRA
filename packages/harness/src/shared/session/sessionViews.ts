@@ -167,6 +167,9 @@ export interface LiveSessionView {
   readonly listingsFor: (
     ids: readonly RunId[],
   ) => Stream.Stream<SessionListing>;
+  /** The initial listing and its commit, then changes to holders, requests,
+   *  held runs and their trees' spending. A holder can precede its start. */
+  readonly activity: Stream.Stream<Pick<SessionView, 'listing' | 'cursor'>>;
   /** All currently answerable requests, including the initial empty list. */
   readonly requests: Stream.Stream<SessionListing['requests']>;
   /** The first listing without announcements, then changes to answerable
@@ -181,6 +184,8 @@ export interface LiveSessionView {
 
 /** The local reader can also wait for a particular write and access its stored records. */
 export interface SessionViewAccessShape extends LiveSessionView {
+  /** Listings with a reached cap and open work under it. */
+  readonly capped: Stream.Stream<SessionListing>;
   /** Stop before the first snapshot outside a run's activation. */
   readonly whileCurrent: (
     id: RunId,
@@ -308,7 +313,13 @@ export const observeSession = Effect.fn('observeSession')(function* (
   const consume = (batch: readonly SessionViewInput[]) =>
     Effect.sync(() => {
       const previous = current();
-      const { view: value, changed, transcripts, turns: ids } = apply(batch);
+      const {
+        view: value,
+        changed,
+        transcripts,
+        turns: ids,
+        activity,
+      } = apply(batch);
       if (value === previous) return;
       if (ids) turns = { ids, prior: turns?.ids };
       const before = previous.listing;
@@ -322,6 +333,10 @@ export const observeSession = Effect.fn('observeSession')(function* (
         if (ids) keys.push('turns');
         if (listing !== before) {
           keys.push('listing');
+          if (activity) keys.push('activity');
+          // A capped parent can end with open children. When the last
+          // cap clears, replace any snapshot a slow reader has yet to take.
+          if (listing.atCap.size || before.atCap.size) keys.push('caps');
           if (changed) for (const id of changed) keys.push(summary(id));
           if (before.requests !== listing.requests) keys.push('requests');
         }
@@ -387,6 +402,10 @@ export const observeSession = Effect.fn('observeSession')(function* (
     changes: snapshots(['view'], (view) => view),
     listings: snapshots(['listing'], (view) => view.listing),
     listingsFor: (ids) => snapshots(ids.map(summary), (view) => view.listing),
+    activity: snapshots(['activity'], ({ listing, cursor }) => ({
+      listing,
+      cursor,
+    })),
     requests: snapshots(['requests'], (view) => view.listing.requests),
     attention: snapshots(['turns', 'requests'], boundary).pipe(
       Stream.zipWithPrevious,
@@ -425,5 +444,8 @@ export const observeSession = Effect.fn('observeSession')(function* (
   };
   const applied = (commit: CommitOrdinal) =>
     Effect.map(commits.through(commit), current);
-  return { reader, applied, whileCurrent, ...queries };
+  const capped = snapshots(['caps'], (view) => view.listing).pipe(
+    Stream.filter((view) => view.atCap.size > 0),
+  );
+  return { reader, applied, whileCurrent, capped, ...queries };
 });

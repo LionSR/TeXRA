@@ -52,18 +52,6 @@ function taskStatus(view: SessionListing): TaskStatus {
   };
 }
 
-/** The token rows the tooltip lists, so a repaint follows exactly them. */
-const tokenRows = (usage: TaskStatus['usage']): string =>
-  visibleTokenStats(usage)
-    .map(({ key, value }) => `${key}=${value}`)
-    .join();
-
-const sameTaskStatus = (a: TaskStatus, b: TaskStatus): boolean =>
-  a.activity === b.activity &&
-  a.working === b.working &&
-  a.usage.cost === b.usage.cost &&
-  tokenRows(a.usage) === tokenRows(b.usage);
-
 function paint(
   item: vscode.StatusBarItem,
   config: WorkspaceRoots['config'],
@@ -116,13 +104,9 @@ function paint(
  * scope lasts (activation's, in the extension). The item itself is owned by
  * `context.subscriptions`, like the setup pill.
  *
- * It reads the session's view as a level stream (`Session.view.listings`),
- * which carries the local facts no row records too (an owner proved dead
- * reclassifies its runs as interrupted with nothing committed). The stream
- * replays the current view on subscribe, and that first status always
- * paints; after it, a view that leaves the status where it was paints
- * nothing. The item stays hidden until that first paint, so no tooltip is
- * set before it. An approval-policy change repaints the policy line.
+ * The first activity snapshot paints the item. A holder can leave without
+ * writing a row. Later snapshots repaint only when the status changes.
+ * A policy change also updates the tooltip.
  */
 export const taskStatusBar = Effect.fn('taskStatusBar')(function* (
   context: vscode.ExtensionContext,
@@ -138,9 +122,9 @@ export const taskStatusBar = Effect.fn('taskStatusBar')(function* (
   context.subscriptions.push(item);
   yield* Effect.forkScoped(
     Stream.merge(
-      session.view.listings.pipe(
-        Stream.map(taskStatus),
-        Stream.changesWith(sameTaskStatus),
+      session.view.activity.pipe(
+        Stream.map(({ listing }) => taskStatus(listing)),
+        Stream.changes,
       ),
       appSignalStream('approvalPolicyChanged').pipe(
         Stream.map(() => taskStatus(session.view.current().listing)),

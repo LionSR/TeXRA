@@ -98,6 +98,7 @@ export interface SessionViewUpdater {
     readonly view: SessionView;
     readonly changed?: Iterable<RunId>;
     readonly transcripts?: ReadonlySet<RunId>;
+    readonly activity?: boolean;
     readonly turns?: ReadonlySet<RunId>;
   };
 }
@@ -222,6 +223,10 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
       return {
         view,
         changed: u.local ? Iterable.appendAll(u.changed, u.local) : u.changed,
+        activity:
+          u.local !== undefined ||
+          (view.listing.local.size > 0 &&
+            (u.liveActivity || membershipChanged)),
         transcripts: u.transcripts,
         // A replay of every turn needs no second copy of the session's ids.
         turns: u.finished
@@ -367,7 +372,11 @@ function updateTotals(u: Update, previous: SessionListing): void {
       }
       if (!Equal.equals(treeUsage, run.treeUsage)) {
         next = { ...next, treeUsage };
+        // A child can outlive its parent. While held, it contributes
+        // the whole tree's spending, even charges to finished siblings.
         if (parentId !== null) spend.add(parentId);
+        else if (next.holder === 'here' || next.rollup.open > 0)
+          u.liveActivity = true;
       }
     }
     setCap(
@@ -467,6 +476,7 @@ interface Update {
   transcripts?: Set<RunId>;
   /** The two independent totals that can change in a batch. */
   readonly activity: Set<RunId>;
+  liveActivity?: boolean;
   finished?: boolean;
   readonly spend: Set<RunId>;
   /** A turn can consume the whole queue. Publish one list per changed run. */
@@ -643,9 +653,16 @@ const turnIsOver = (run: RunView): boolean =>
 /** Apply the holder and turn boundary in input order: a subsequent
  *  transcript row must already know whether the run is interrupted. */
 function updateRun(u: Update, run: RunView, before: RunView | undefined): void {
-  const holder =
-    run.outcome === null && u.view.listing.local.has(run.id) ? 'here' : 'none';
+  const heldHere = u.view.listing.local.has(run.id);
+  const holder = run.outcome === null && heldHere ? 'here' : 'none';
   const next: RunView = run.holder === holder ? run : { ...run, holder };
+  // An interrupted run can restart under the same id between two local
+  // snapshots. Its position and holder can both remain unchanged.
+  u.liveActivity ||=
+    heldHere &&
+    (before?.holder !== holder ||
+      before.position !== run.position ||
+      before.activation !== run.activation);
   u.activity.add(run.id);
   // The next end after leaving a wait belongs to a different turn, even
   // if the run has no further wait before it ends.

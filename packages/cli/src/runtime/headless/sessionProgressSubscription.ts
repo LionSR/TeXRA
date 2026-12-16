@@ -1,11 +1,4 @@
-import {
-  Effect,
-  Equal,
-  Fiber,
-  Iterable,
-  Stream,
-  SubscriptionRef,
-} from 'effect';
+import { Effect, Equal, Fiber, Stream, SubscriptionRef } from 'effect';
 
 import {
   isChildRun,
@@ -16,7 +9,6 @@ import {
   type SessionListing,
   heldRuns,
   isLive,
-  changedRunIds,
   runViewOf,
 } from '@texra-ai/worldline/schemas';
 import { compareByNewestCreationTime } from '@texra-ai/worldline/transcript';
@@ -131,31 +123,12 @@ export const attachCliSessionProgressProjection = Effect.fn(
   // one empty list. A child created before it is held produces none.
   const written = new Map<RunId, ReturnType<typeof childRow>[]>();
   let compared: SessionListing | undefined;
-  const emitChildren = (
-    { listing: view, cursor }: SessionView,
-    to: number,
-  ): void => {
-    if (cursor > to || view === compared) return;
-    const previous = compared;
+  const emitChildren = ({
+    listing: view,
+    cursor,
+  }: Pick<SessionView, 'listing' | 'cursor'>): void => {
+    if (cursor > stopAt || view === compared) return;
     compared = view;
-    const changes = changedRunIds(previous, view);
-    if (
-      previous &&
-      changes &&
-      previous.local === view.local &&
-      !Iterable.some(changes, (id) => {
-        if (!view.local.has(id)) return false;
-        const child = runViewOf(view, id);
-        const before = runViewOf(previous, id);
-        return (
-          isChildRun(child) &&
-          (child.position !== before?.position ||
-            child.identity !== before.identity ||
-            child.holder !== before.holder)
-        );
-      })
-    )
-      return;
     const groups = Map.groupBy(heldChildren(view), (child) => child.parentId);
     for (const id of written.keys()) {
       if (!groups.has(id)) groups.set(id, []);
@@ -172,7 +145,7 @@ export const attachCliSessionProgressProjection = Effect.fn(
   };
   // Seed from the session view as it stands at attach, before any fiber can see a
   // later level: the store's head bounds the session view, so this writes nothing.
-  emitChildren(session.view.current(), attachedAt);
+  emitChildren(session.view.current());
 
   const fork = Effect.forkScoped({ startImmediately: true });
   // A store read that fails ends the tail: no further line can be written
@@ -191,39 +164,31 @@ export const attachCliSessionProgressProjection = Effect.fn(
       ),
     ),
   );
-  // The child list's source: every view level, against the tail's
-  // coordinate, so a level ahead of the tail waits for its lines.
+  // The tail can pass many rows without any change to a child.
+  // Subscribe to its position only while a particular write is pending.
+  const writtenThrough = (at: number) =>
+    Effect.suspend(() =>
+      SubscriptionRef.getUnsafe(drainedTo) >= at
+        ? Effect.void
+        : SubscriptionRef.changes(drainedTo).pipe(
+            Stream.filter((to) => to >= at),
+            Stream.runHead,
+            Effect.asVoid,
+          ),
+    );
   yield* fork(
-    Stream.runForEach(
-      Stream.zipLatest(
-        session.view.changes.pipe(
-          Stream.changesWith((a, b) => a.listing === b.listing),
-        ),
-        SubscriptionRef.changes(drainedTo),
-      ),
-      ([view, to]) => Effect.sync(() => emitChildren(view, to)),
+    Stream.runForEach(session.view.activity, (snapshot) =>
+      Effect.map(writtenThrough(snapshot.cursor), () => {
+        if (stopAt === Infinity) emitChildren(snapshot);
+      }),
     ),
   );
 
-  // The detach: cut at the store's head, wait for the tail's coordinate to
-  // reach it (at once when it already has), derive the child list once more
-  // from the drained view, and stop. A cut that names a pruned row, or a tail
-  // already past the head, is reached through the coordinate, not an event.
-  // A tail that ended (its read failed) reaches no coordinate, and the lines
-  // it did not write get no child list after them.
   const detach = Effect.gen(function* () {
     stopAt = session.view.head();
-    yield* Effect.raceFirst(
-      SubscriptionRef.changes(drainedTo).pipe(
-        Stream.filter((to) => to >= stopAt),
-        Stream.runHead,
-      ),
-      Fiber.await(tail),
-    );
-    // `stopAt` is the store's head, which no view level can be past, so the
-    // child list gate is open here and the last one goes out with the drain.
-    if ((yield* SubscriptionRef.get(drainedTo)) >= stopAt)
-      emitChildren(session.view.current(), stopAt);
+    yield* Effect.raceFirst(writtenThrough(stopAt), Fiber.await(tail));
+    if (SubscriptionRef.getUnsafe(drainedTo) >= stopAt)
+      emitChildren(yield* session.view.applied(stopAt));
   });
   yield* Effect.addFinalizer(() => detach);
 });
