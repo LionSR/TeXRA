@@ -14,7 +14,7 @@ import {
   GLM_CODING_PLAN_SETTING,
   KIMI_CODE_PREFER_SETTING,
 } from '@texra-ai/worldline/schemas';
-import { readModelOptions } from '@texra-ai/worldline/host';
+import { modelOptionsFor } from '@texra-ai/worldline/host';
 import { Secrets } from '@texra-ai/worldline/plugins';
 import { readModelSettings } from '@model/modelSettings';
 import { FakeHost } from '@test/support/testKernel';
@@ -103,7 +103,8 @@ layer(
           ...(usageRoute && { usageRoute }),
         });
         expect(
-          (yield* readModelOptions(roots, ['glm/glm-5.3']).pipe(
+          (yield* modelOptionsFor(roots).pipe(
+            Effect.flatMap((read) => read.named(['glm/glm-5.3'])),
             withHostSecrets,
             Effect.provide(noHttpClientLayer),
           ))[0]?.usageRoute,

@@ -79,7 +79,7 @@ export {
   enableableModels,
   getEnabledModels,
   modelPickerChanges,
-  readModelOptions,
+  modelOptionsFor,
   setModelEnabled,
   subscribeModelAccessChanges,
   type ModelVerdict,

@@ -194,17 +194,15 @@ interface AppSignalPayloads {
   credentialChanged: { key: string };
 
   /**
-   * A model route or the set of enabled models may have changed.
+   * A model route may have changed.
    * Each listener re-reads the routes it shows.
    *
    * `Secrets.announcing` reports account changes, including sign-out in
    * another process. The app announces sign-in, sign-out, subscription
    * preferences, coding plan toggles and writes to settings marked
-   * `invalidatesModelOptions`. The enabled-model write is announced by
-   * the settings view. Consumed by: the CLI chat TUI's status bar,
-   * which re-reads the route and quota it shows, and the extension's and
-   * desktop's launchers, which re-read their credential check and model
-   * catalog.
+   * `invalidatesModelOptions`. The terminal rechecks route and quota.
+   * The desktop and extension recheck credentials and the catalog.
+   * Changes to the picker selection travel through `modelPickerChanges`.
    */
   modelAccessChanged: undefined;
 

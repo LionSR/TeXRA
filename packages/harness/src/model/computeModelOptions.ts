@@ -1,5 +1,6 @@
 import {
   Array as Arr,
+  Cache,
   Effect,
   Result,
   Schema,
@@ -20,19 +21,17 @@ import {
   type PlanRoute,
   providerDisplayName,
   type ReasoningEffort,
-  type ReasoningRequest,
   resolveModelSource,
   routeConfig,
   routedApiKeyProvider,
-  type RouteFacts,
   selectModel,
+  type SelectedModel,
 } from '@texra-ai/llm';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 import { RouteUnavailable } from '@common/errors/agentErrors';
 import { type AppSignals, subscribeAppSignal } from '@platform/appSignals';
 import { AppState } from '@platform/interfaces';
-import { readSubscriptionStatus, Secrets } from '@platform/secrets';
-import type { SessionPlanRoute } from '@shared/model/subscriptionAuth';
+import { Secrets } from '@platform/secrets';
 import { Settings, StateWriteFailed } from '@shared/config/settings';
 import type { SettingsStores } from '@shared/config/settings';
 import {
@@ -117,188 +116,6 @@ export const unservedModelSentence = (
  *  read, which is not an absent key. */
 type KeyStatus = boolean | 'unreadable';
 
-/** What stage 1 decided for one model, which stage 2 gives its verdict. */
-interface RoutedModel {
-  /** The registry config as published: the row's hint describes the model. */
-  readonly rawConfig: ModelConfig;
-  /** The effort, thinking and mode the model string asks for. */
-  readonly request: ReasoningRequest;
-  readonly route: ModelRoute;
-}
-
-/**
- * Stage 1's decisions, keyed by model. A visible model absent from the map is
- * one the registry does not describe; nothing else is missing from it.
- */
-type RoutedModels = ReadonlyMap<string, RoutedModel>;
-
-const billsChatgpt = ({ route }: RoutedModel) =>
-  route.kind === 'session' && route.plan === 'chatgpt-subscription';
-
-/**
- * Stage 1: decide every model's route once, and keep the decision, so
- * stages 2 and 3 finish these decisions rather than re-deciding over inputs that
- * may have moved while the key read was in flight.
- */
-function routeModels(
-  models: readonly string[],
-  facts: RouteFacts,
-): RoutedModels {
-  const routed = new Map<string, RoutedModel>();
-  for (const model of models) {
-    if (routed.has(model)) continue;
-    const selected = selectModel(model);
-    if (!selected) continue;
-    const rawConfig = selected.config;
-    routed.set(model, {
-      rawConfig,
-      request: selected.request,
-      route: decideModelRoute(rawConfig, {
-        ...facts,
-        mode: selected.request.mode,
-      }),
-    });
-  }
-  return routed;
-}
-
-/** One routed model with its verdict and the config that route serves. */
-interface DecidedModel {
-  readonly decision: RoutedModel & { readonly config: ModelConfig };
-  readonly verdict: ModelAvailabilityStatus;
-}
-
-/**
- * Stage 2: check each required key or account status once. A preference chooses
- * the billing route even when the session is missing. Only a signed-in
- * ChatGPT account can narrow the bundled catalog.
- */
-const decideVerdicts = Effect.fn('decideVerdicts')(function* (
-  routed: RoutedModels,
-  kimiCodeKey: boolean,
-) {
-  const providers = new Set<ApiKeyProviderId>();
-  const plans = new Set<SessionPlanRoute>();
-  for (const { route } of routed.values()) {
-    if (route.kind === 'api-key') providers.add(route.provider);
-    if (route.kind === 'session') plans.add(route.plan);
-  }
-
-  const secrets = yield* Secrets;
-  const accounts = yield* SubscriptionAccounts;
-  // The settings read already checked Kimi Code to decide its route.
-  const keyStatus = (provider: ApiKeyProviderId) =>
-    provider === 'kimiCode'
-      ? Effect.succeed(kimiCodeKey)
-      : hasUsableApiKey(secrets, provider).pipe(
-          Effect.catchTag('SecretsFailed', (failure) =>
-            Effect.logWarning(
-              `Failed to read ${providerDisplayName(provider)} API key status.`,
-            ).pipe(
-              Effect.annotateLogs({ data: failure.cause }),
-              Effect.as<KeyStatus>('unreadable'),
-            ),
-          ),
-        );
-  const [keys, sessions] = yield* Effect.all(
-    [
-      Effect.forEach(
-        providers,
-        (provider) =>
-          Effect.map(
-            keyStatus(provider),
-            (status) => [provider, status] as const,
-          ),
-        { concurrency: 'unbounded' },
-      ),
-      Effect.forEach(plans, (plan) =>
-        Effect.map(
-          readSubscriptionStatus(accounts, plan),
-          // Usable when its active account is signed in.
-          (status) =>
-            [plan, status && status.active?.signedIn === true] as const,
-        ),
-      ),
-    ],
-    { concurrency: 'unbounded' },
-  );
-
-  const keyStatuses = new Map(keys);
-  const signedIn = new Map(sessions);
-  const catalog = signedIn.get('chatgpt-subscription')
-    ? yield* accounts.chatgptModels.pipe(
-        Effect.mapError((error) =>
-          RouteUnavailable.ofSession('chatgpt-subscription', error),
-        ),
-      )
-    : undefined;
-  const accountModels =
-    catalog && new Map(catalog.map(({ slug, label }) => [slug, label]));
-
-  const decided = new Map<string, DecidedModel>();
-  for (const [model, selected] of routed) {
-    const { rawConfig, request } = selected;
-    const checkingPlan = accountModels !== undefined && billsChatgpt(selected);
-    const label = checkingPlan
-      ? accountModels.get(codexBackendModelId(rawConfig))
-      : undefined;
-    const route: ModelRoute =
-      checkingPlan && label === undefined
-        ? {
-            kind: 'unserved',
-            reason: 'is not listed for the signed-in ChatGPT account',
-          }
-        : selected.route;
-    const config = routeConfig(rawConfig, route);
-    let verdict: ModelAvailabilityStatus;
-    switch (route.kind) {
-      case 'session': {
-        const status = signedIn.get(route.plan);
-        verdict = {
-          kind:
-            status === undefined
-              ? 'session-unreadable'
-              : status
-                ? 'subscription-access'
-                : 'needs-sign-in',
-        };
-        break;
-      }
-      case 'no-api-key':
-        verdict = { kind: 'missing-key' };
-        break;
-      case 'unserved':
-        verdict = {
-          kind: rawConfig.retired === true ? 'retired' : 'unserved',
-          reason: route.reason,
-        };
-        break;
-      case 'api-key': {
-        const status = keyStatuses.get(route.provider);
-        verdict = {
-          kind:
-            status === 'unreadable'
-              ? 'key-unreadable'
-              : status
-                ? 'provider-key'
-                : 'missing-key',
-        };
-        break;
-      }
-    }
-    decided.set(model, {
-      decision: {
-        rawConfig,
-        request,
-        route,
-        config: label === undefined ? config : { ...config, label },
-      },
-      verdict,
-    });
-  }
-  return decided;
-});
-
 /**
  * The user's picker choices as a delta over the catalog's curated models
  * (`SettingsCatalog.curatedModels`), so a change
@@ -319,25 +136,22 @@ export const MODEL_SELECTION_KEY = {
 } as const satisfies StateKey<ModelSelection>;
 
 /**
- * Notifies a host on subscription and when the enabled models may have
- * changed. A picker showing reasoning levels follows those writes too.
- * Re-read the view on each notification. A store without a change feed
- * emits only on subscription.
+ * Notify a host on subscription and when a picker field it displays may
+ * have changed. A store without a change feed emits only on subscription.
  */
 export function modelPickerChanges(
-  fields: 'enabled' | 'enabled-and-reasoning',
+  ...fields: readonly ('enabled' | 'reasoning')[]
 ): Stream.Stream<void, never, AppState> {
-  const keys =
-    fields === 'enabled'
-      ? [MODEL_SELECTION_KEY.key]
-      : [MODEL_SELECTION_KEY.key, REASONING_LEVELS_KEY.key];
+  const keys = fields.map((field) =>
+    field === 'enabled' ? MODEL_SELECTION_KEY.key : REASONING_LEVELS_KEY.key,
+  );
   return Stream.unwrap(Effect.map(AppState, (state) => state.changes(keys)));
 }
 
 /**
  * Subscribes now to each change in this process to what routes a model: a
- * provider's API key written (`credentialChanged`), or a changed account,
- * model-access preference or enabled-model write (`modelAccessChanged`).
+ * provider's API key written (`credentialChanged`), or a changed account
+ * or model-access preference (`modelAccessChanged`).
  * Token rotation alone changes none of them. A caller that loads before
  * reading the stream misses no notification.
  */
@@ -545,97 +359,204 @@ export type ModelVerdict =
     };
 
 /**
- * Stage 3 for one model, pure: the verdict stage 2 decided, and the reason
- * a run would fail with when it cannot run.
+ * Read the facts for one model selection or refresh. The picker, the setup
+ * providers and explicit candidates in that decision share each credential
+ * and the account catalog. A later refresh starts a new read.
+ *
+ * `enabled` follows the picker order and the signed-in ChatGPT catalog.
+ * `named` returns one verdict per name, including those the account cannot
+ * serve. `plans` lists the plans in use for these decisions. A provider
+ * failure affects only its models. A catalog failure reaches the caller.
  */
-function optionOf(
-  model: string,
-  decided: DecidedModel | undefined,
-  reasoningLevels: Readonly<Record<string, ReasoningEffort>>,
-): ModelVerdict {
-  if (!decided) {
-    return {
-      model,
-      availability: 'unknown-model',
-      unavailableReason: unknownModelSentence(model),
-    };
-  }
-  const { decision, verdict } = decided;
-  const { route, config } = decision;
-  // The source a row is grouped and worded under: the key its route bills.
-  const source =
-    route.kind === 'api-key' ? route.provider : resolveModelSource(config);
-  // The plan the route pays through, when the verdict says it can run.
-  const usageRoute: PlanRoute | undefined =
-    route.kind === 'session' && verdict.kind === 'subscription-access'
-      ? route.plan
-      : route.kind === 'api-key' && verdict.kind === 'provider-key'
-        ? (route.plan ?? undefined)
-        : undefined;
-  const unavailableReason =
-    'reason' in verdict
-      ? unservedModelSentence(config, verdict.reason)
-      : UNAVAILABLE_REASON_BUILDERS[verdict.kind]?.({ model, source });
-  const savedEffort = reasoningLevels[config.ref];
-  return {
-    model,
-    availability: verdict.kind,
-    ...(unavailableReason === undefined ? {} : { unavailableReason }),
-    ...(usageRoute === undefined ? {} : { usageRoute }),
-    published: decision.rawConfig,
-    config,
-    source,
-    savedEffort,
-    // The bind's own decision over the bind's inputs (`binding.ts`
-    // `reasoningOf`): the routed config, the model string's request, the
-    // saved level and the route. A model no backend serves has none to show.
-    reasoning:
-      servingBackend(config) === undefined
-        ? undefined
-        : routeReasoningOf({
-            config,
-            request: decision.request,
-            saved: savedEffort,
-            route,
-          }),
-  };
-}
-
-/**
- * Every visible model's option, in the order they are shown — the one read
- * behind every model picker, run-model check and prospective route. The
- * settings every model shares are read once (the Kimi Code key status among
- * them, a route fact), each model is routed once, then one status is
- * read per other key or session the routes consult; each option is finished
- * purely over them, so the settings pass over every enableable model costs
- * no per-model awaits. An unreadable key or session affects only its own
- * models. Settings failures propagate, as do account catalog authentication
- * failures (`RouteUnavailable`). `models`, when given, is honored
- * verbatim, one option each, in order. The current ChatGPT account supplies
- * the list of models served by its plan. `stores` are the caller's setting slots (a
- * session's `roots`); provider keys and sign-ins come from the process
- * {@link Secrets} service.
- */
-export const readModelOptions = Effect.fn('readModelOptions')(function* (
+export const modelOptionsFor = Effect.fn('modelOptionsFor')(function* (
   stores: SettingsStores,
-  models?: readonly string[],
 ) {
   const settings = yield* readModelSettings(stores);
-  const visible = models ?? (yield* getEnabledModels(stores));
-  const requested = routeModels(visible, settings.route);
-  const decided = yield* decideVerdicts(requested, settings.kimiCodeKey);
-  // Account discovery narrows the picker. Explicit requests still need a
-  // verdict for each model, including those missing from the account.
-  return visible.flatMap((model) => {
-    const selected = requested.get(model);
-    const result = decided.get(model);
-    if (
-      models === undefined &&
-      selected &&
-      billsChatgpt(selected) &&
-      result?.verdict.kind === 'unserved'
-    )
-      return [];
-    return [optionOf(model, result, settings.reasoningLevels)];
+  const secrets = yield* Secrets;
+  const accounts = yield* SubscriptionAccounts;
+  const keyStatus = yield* Cache.make({
+    capacity: Infinity,
+    lookup: (provider: ApiKeyProviderId) =>
+      provider === 'kimiCode'
+        ? Effect.succeed(settings.kimiCodeKey)
+        : hasUsableApiKey(secrets, provider).pipe(
+            Effect.catchTag('SecretsFailed', (failure) =>
+              Effect.logWarning(
+                `Failed to read ${providerDisplayName(provider)} API key status.`,
+              ).pipe(
+                Effect.annotateLogs({ data: failure.cause }),
+                Effect.as<KeyStatus>('unreadable'),
+              ),
+            ),
+          ),
   });
+  const catalog = yield* Effect.cached(
+    Effect.suspend(() => accounts.chatgptModels).pipe(
+      Effect.map(
+        (models) =>
+          models && new Map(models.map(({ slug, label }) => [slug, label])),
+      ),
+      Effect.mapError((error) =>
+        RouteUnavailable.ofSession('chatgpt-subscription', error),
+      ),
+    ),
+  );
+  // Overlapping lists can ask for the same model while the first caller
+  // is reading its key. Record the route before yielding, then replace it
+  // with the verdict as soon as the required credentials are available.
+  type Choice = ModelVerdict | { selected: SelectedModel; route: ModelRoute };
+  const options = new Map<string, Choice>();
+  const choiceOf = (model: string): Choice => {
+    const known = options.get(model);
+    if (known) return known;
+    const selected = selectModel(model);
+    const entry: Choice = selected
+      ? {
+          selected,
+          route: decideModelRoute(selected.config, {
+            ...settings.route,
+            mode: selected.request.mode,
+          }),
+        }
+      : {
+          model,
+          availability: 'unknown-model',
+          unavailableReason: unknownModelSentence(model),
+        };
+    options.set(model, entry);
+    return entry;
+  };
+  const unlisted = new Set<string>();
+  const resolve = Effect.fnUntraced(function* (visible: readonly string[]) {
+    const providers = new Set<ApiKeyProviderId>();
+    let needsCatalog = false;
+    for (const model of visible) {
+      const entry = choiceOf(model);
+      if ('availability' in entry) continue;
+      const { route } = entry;
+      if (route.kind === 'api-key') providers.add(route.provider);
+      if (route.kind === 'session' && route.plan === 'chatgpt-subscription')
+        needsCatalog = settings.signedIn[route.plan] === true;
+    }
+    const keys = new Map(
+      yield* Effect.forEach(
+        providers,
+        (provider) =>
+          Effect.map(
+            Cache.get(keyStatus, provider),
+            (status) => [provider, status] as const,
+          ),
+        { concurrency: 'unbounded' },
+      ),
+    );
+    const labels = needsCatalog ? yield* catalog : undefined;
+    return visible.map((model): ModelVerdict => {
+      const entry = choiceOf(model);
+      if ('availability' in entry) return entry;
+      const { config: rawConfig, request } = entry.selected;
+      let route: ModelRoute = entry.route;
+      let label: string | undefined;
+      if (
+        labels &&
+        route.kind === 'session' &&
+        route.plan === 'chatgpt-subscription'
+      ) {
+        label = labels.get(codexBackendModelId(rawConfig));
+        if (label === undefined) {
+          if (!rawConfig.retired) unlisted.add(model);
+          route = {
+            kind: 'unserved',
+            reason: 'is not listed for the signed-in ChatGPT account',
+          };
+        }
+      }
+      const routedConfig = routeConfig(rawConfig, route);
+      const config =
+        label === undefined ? routedConfig : { ...routedConfig, label };
+      let verdict: ModelAvailabilityStatus;
+      switch (route.kind) {
+        case 'session': {
+          const status = settings.signedIn[route.plan];
+          verdict = {
+            kind:
+              status === undefined
+                ? 'session-unreadable'
+                : status
+                  ? 'subscription-access'
+                  : 'needs-sign-in',
+          };
+          break;
+        }
+        case 'no-api-key':
+          verdict = { kind: 'missing-key' };
+          break;
+        case 'unserved':
+          verdict = {
+            kind: rawConfig.retired === true ? 'retired' : 'unserved',
+            reason: route.reason,
+          };
+          break;
+        case 'api-key': {
+          const status = keys.get(route.provider);
+          verdict = {
+            kind:
+              status === 'unreadable'
+                ? 'key-unreadable'
+                : status
+                  ? 'provider-key'
+                  : 'missing-key',
+          };
+          break;
+        }
+      }
+
+      const source =
+        route.kind === 'api-key' ? route.provider : resolveModelSource(config);
+      // The plan the route pays through, when the verdict says it can run.
+      const usageRoute: PlanRoute | undefined =
+        route.kind === 'session' && verdict.kind === 'subscription-access'
+          ? route.plan
+          : route.kind === 'api-key' && verdict.kind === 'provider-key'
+            ? (route.plan ?? undefined)
+            : undefined;
+      const unavailableReason =
+        'reason' in verdict
+          ? unservedModelSentence(config, verdict.reason)
+          : UNAVAILABLE_REASON_BUILDERS[verdict.kind]?.({ model, source });
+      const savedEffort = settings.reasoningLevels[config.ref];
+      const option: ModelVerdict = {
+        model,
+        availability: verdict.kind,
+        ...(unavailableReason === undefined ? {} : { unavailableReason }),
+        ...(usageRoute === undefined ? {} : { usageRoute }),
+        published: rawConfig,
+        config,
+        source,
+        savedEffort,
+        // The bind's own decision over the bind's inputs (`binding.ts`
+        // `reasoningOf`): the routed config, the model string's request, the
+        // saved level and the route. A model no backend serves has none to show.
+        reasoning:
+          servingBackend(config) === undefined
+            ? undefined
+            : routeReasoningOf({
+                config,
+                request,
+                saved: savedEffort,
+                route,
+              }),
+      };
+      options.set(model, option);
+      return option;
+    });
+  });
+  const enabled = yield* Effect.cached(
+    getEnabledModels(stores).pipe(
+      Effect.flatMap(resolve),
+      Effect.map((choices) =>
+        choices.filter(({ model }) => !unlisted.has(model)),
+      ),
+    ),
+  );
+  return { enabled, named: resolve, plans: settings.route.plans };
 });

@@ -3,12 +3,13 @@ import * as path from 'node:path';
 
 // Third-party imports
 import * as os from 'node:os';
-import { Effect, Predicate, Schema } from 'effect';
+import { Effect, Predicate, Result, Schema } from 'effect';
 
 // Local imports
 import { API_KEY_PROVIDER_IDS, apiKeyEntry, apiKey } from '@texra-ai/llm';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
+import { modelOptionsFor } from '@texra-ai/worldline/host';
 import { ToolContext } from '@texra-ai/worldline/plugins';
 import {
   CommandDirs,
@@ -26,8 +27,8 @@ import {
 import { probeLatexTools } from '@texra/latex/latexToolchain';
 import { EditorIntegration } from '@texra/hosts/editorIntegration';
 import {
-  hasUsableSetupCredential,
   readSetupModels,
+  setupLaunchModelOf,
 } from '@texra/model/setupCredentialAccess';
 import {
   IMAGE_LATEX_TOOLS,
@@ -41,65 +42,11 @@ import {
 import { findCommand } from '@texra/utils/system/binaryResolver';
 import { detectPackageManager } from '@texra/utils/system/toolChecks';
 
-import type { HttpClient } from 'effect/http';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 // Local file imports
 
 import { SetupHost } from './platform';
-
-/**
- * The ChatGPT subscription routing probe could not answer. It reads the
- * routing built from the stored OAuth session; it never reports "no
- * subscription" this way, which is a value.
- */
-class SubscriptionProbeFailed extends Schema.TaggedError<SubscriptionProbeFailed>()(
-  'SubscriptionProbeFailed',
-  {
-    message: Schema.String,
-    cause: Schema.Defect(),
-  },
-) {}
-
-/** Subscription access reported separately from provider API keys. */
-export const getChatGptSubscriptionStatus = Effect.fn(
-  'getChatGptSubscriptionStatus',
-)(function* (
-  stores: SettingsStores,
-): Effect.fn.Return<
-  { signedIn: boolean; enabled: boolean },
-  SubscriptionProbeFailed,
-  Secrets | SubscriptionAccounts | HttpClient.HttpClient
-> {
-  const accounts = yield* SubscriptionAccounts;
-  const status = yield* accounts['chatgpt-subscription'].getStatus().pipe(
-    Effect.mapError(
-      (cause) =>
-        new SubscriptionProbeFailed({
-          message: 'The ChatGPT subscription session could not be read.',
-          cause,
-        }),
-    ),
-  );
-  // Routing is consulted only when the active account is signed in.
-  if (status.active?.signedIn !== true)
-    return { signedIn: false, enabled: false };
-  const options = yield* readSetupModels(stores).pipe(
-    Effect.mapError(
-      (cause) =>
-        new SubscriptionProbeFailed({
-          message: 'ChatGPT subscription routing could not be resolved.',
-          cause,
-        }),
-    ),
-  );
-  return {
-    signedIn: true,
-    enabled: options.some(
-      ({ option }) => option.usageRoute === 'chatgpt-subscription',
-    ),
-  };
-});
 
 const CHANNEL = 'Setup Credentials';
 /**
@@ -184,6 +131,56 @@ const probeFallback =
       Effect.as(value),
     );
 
+/**
+ * The setup launch and its subscription report use the same model choices.
+ * Only account state that the choices leave open needs a separate lookup.
+ * No account identifier belongs in the report.
+ */
+export const setupCredentialReport = Effect.fn('setupCredentialReport')(
+  function* (stores: SettingsStores) {
+    const models = yield* Effect.result(
+      modelOptionsFor(stores).pipe(Effect.flatMap(readSetupModels)),
+    );
+    const hasAnyUsableCredential = yield* Effect.fromResult(models).pipe(
+      Effect.flatMap(setupLaunchModelOf),
+      Effect.map((model) => model !== null),
+      Effect.catch(
+        probeFallback('Setup credential check failed', 'unknown' as const),
+      ),
+    );
+    if (
+      Result.isSuccess(models) &&
+      models.success.some(
+        ({ option }) => option.usageRoute === 'chatgpt-subscription',
+      )
+    )
+      return {
+        hasAnyUsableCredential,
+        chatGptSubscription: { signedIn: true, enabled: true },
+      };
+
+    // A signed-in account can be switched off. Even if routing failed,
+    // the account can still tell us that the user is signed out.
+    const accounts = yield* SubscriptionAccounts;
+    const chatGptSubscription = yield* accounts['chatgpt-subscription']
+      .getStatus()
+      .pipe(
+        Effect.map(({ active }) => {
+          const signedIn = active?.signedIn === true;
+          return signedIn && Result.isFailure(models)
+            ? ('unknown' as const)
+            : { signedIn, enabled: false };
+        }),
+        Effect.catch((failure) =>
+          Effect.logWarning(
+            `ChatGPT subscription probe failed (${failure._tag}).`,
+          ).pipe(withLogChannel(CHANNEL), Effect.as('unknown' as const)),
+        ),
+      );
+    return { hasAnyUsableCredential, chatGptSubscription };
+  },
+);
+
 const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
   input: ProbeInput,
 ) {
@@ -223,59 +220,39 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
   const extendedPath = commandPath(appDirs);
   const pm = detectPackageManager(appDirs);
   const shell = (yield* userShell) ?? 'unknown';
-  const [
-    coreTools,
-    optionalTools,
-    apiKeys,
-    hasAnyUsableCredential,
-    chatGptStatus,
-    storedKeys,
-  ] = yield* Effect.all(
-    [
-      Effect.map(probeLatexTools(PROBED_LATEX_TOOLS), ({ tools }) => tools),
-      Effect.forEach(OPTIONAL_TOOLS, locateTool, { concurrency: 'unbounded' }),
-      Effect.all(
-        API_KEY_PROVIDER_IDS.map((provider) =>
-          apiKey(secrets, provider).pipe(
-            Effect.map((key) => key.origin),
-            Effect.catchTag('SecretsFailed', () =>
-              Effect.succeed('unknown' as const),
+  const [coreTools, optionalTools, apiKeys, setup, storedKeys] =
+    yield* Effect.all(
+      [
+        Effect.map(probeLatexTools(PROBED_LATEX_TOOLS), ({ tools }) => tools),
+        Effect.forEach(OPTIONAL_TOOLS, locateTool, {
+          concurrency: 'unbounded',
+        }),
+        Effect.all(
+          API_KEY_PROVIDER_IDS.map((provider) =>
+            apiKey(secrets, provider).pipe(
+              Effect.map((key) => key.origin),
+              Effect.catchTag('SecretsFailed', () =>
+                Effect.succeed('unknown' as const),
+              ),
+              Effect.map((origin) => ({ provider, origin })),
             ),
-            Effect.map((origin) => ({ provider, origin })),
+          ),
+          { concurrency: 'unbounded' },
+        ),
+        setupCredentialReport(roots),
+        secrets.listStoredKeys().pipe(
+          // An unreadable store is not an empty one: the report names it
+          // unavailable rather than listing no stored secrets.
+          Effect.catch(
+            probeFallback(
+              'Credential store listing failed; reporting it unavailable',
+              'unavailable' as const,
+            ),
           ),
         ),
-        { concurrency: 'unbounded' },
-      ),
-      hasUsableSetupCredential(roots).pipe(
-        // A check that cannot be answered is not "no credential"; advice
-        // built on it would send a configured user to sign in again.
-        Effect.catch(
-          probeFallback('Setup credential check failed', 'unknown' as const),
-        ),
-      ),
-      getChatGptSubscriptionStatus(roots).pipe(
-        // A probe that fails is not the fact "signed out"; setup advice built
-        // on it would tell a signed-in user to sign in.
-        Effect.catch(
-          probeFallback(
-            'ChatGPT subscription probe failed',
-            'unknown' as const,
-          ),
-        ),
-      ),
-      secrets.listStoredKeys().pipe(
-        // An unreadable store is not an empty one: the report names it
-        // unavailable rather than listing no stored secrets.
-        Effect.catch(
-          probeFallback(
-            'Credential store listing failed; reporting it unavailable',
-            'unavailable' as const,
-          ),
-        ),
-      ),
-    ],
-    { concurrency: 'unbounded' },
-  );
+      ],
+      { concurrency: 'unbounded' },
+    );
 
   const missingCore = reportedNames(missingLatexTools(coreTools));
   const latexWorkshopInstalled = editor?.installed(LATEX_WORKSHOP_EXT_ID);
@@ -310,9 +287,8 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
       // model right now" signal — direct key or provider subscription.
       // Kept as a separate field so the agent can reason about API keys
       // separately.
-      hasAnyUsableCredential,
+      ...setup,
       apiKeys,
-      chatGptSubscription: chatGptStatus,
       // Stored entries the fields above do not name. `staleSecrets` lists,
       // by raw key name, every stored credential entry that is not counted as
       // a saved credential: an `apiKey.*` entry for no known provider, or a

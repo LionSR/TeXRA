@@ -1,5 +1,5 @@
 /**
- * The model picker's rows: each model's option (`readModelOptions`, the
+ * The model picker's rows: each model's option (`modelOptionsFor`, the
  * harness's), worded for display — label, source, context window, prices,
  * tooltip, reasoning column and route badge — the live read of them every
  * host's picker takes, and the launch model chosen over them.
@@ -21,7 +21,7 @@ import {
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
 import {
   decideRunModel,
-  readModelOptions,
+  modelOptionsFor,
   type ModelVerdict,
   type RunModelCandidate,
 } from '@texra-ai/worldline/host';
@@ -186,7 +186,13 @@ export function modelOptionsFrom(
 export const loadModelOptions = (
   stores: SettingsStores,
   models?: readonly string[],
-) => readModelOptions(stores, models).pipe(Effect.map(modelOptionsFrom));
+) =>
+  modelOptionsFor(stores).pipe(
+    Effect.flatMap((read) =>
+      models === undefined ? read.enabled : read.named(models),
+    ),
+    Effect.map(modelOptionsFrom),
+  );
 
 /**
  * The model a launch takes from its candidates, over what this user can run
@@ -205,7 +211,8 @@ export const chooseLaunchModel = Effect.fn('chooseLaunchModel')(function* (
   stores: SettingsStores,
   candidates: readonly RunModelCandidate[],
 ) {
-  const listed = yield* loadModelOptions(stores);
+  const read = yield* modelOptionsFor(stores);
+  const listed = modelOptionsFrom(yield* read.enabled);
   const unlisted = [
     ...new Set(
       candidates.flatMap(({ model }) => {
@@ -221,7 +228,8 @@ export const chooseLaunchModel = Effect.fn('chooseLaunchModel')(function* (
   const [readable, failures] = yield* Effect.partition(
     unlisted,
     (id) =>
-      loadModelOptions(stores, [id]).pipe(
+      read.named([id]).pipe(
+        Effect.map(modelOptionsFrom),
         Effect.mapError((failure) => [id, failure] as const),
       ),
     { concurrency: 'unbounded' },

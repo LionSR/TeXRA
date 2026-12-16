@@ -25,7 +25,8 @@ Exports: 81
 - `listRunGeneratedFiles` — `const listRunGeneratedFiles: (runId: RunId, storage: string) => Effect<RunFileEntry[], PlatformError, FileSystem>`
 - `mcpConfigPathOf` — `function mcpConfigPathOf: (storageRoot: string) => string`
 - `McpServerConfig` — `interface McpServerConfig { readonly name: string; readonly command: string; readonly args: readonly string[]; readonly env: Readonly<Record<string, string>>; readonly cwd?: string; }`
-- `modelPickerChanges` — `function modelPickerChanges: (fields: "enabled" | "enabled-and-reasoning") => Stream<void, never, AppState>`
+- `modelOptionsFor` — `const modelOptionsFor: (stores: SettingsStores) => Effect<{ enabled: Effect<ModelVerdict[], RouteUnavailable | StateReadFailed, HttpClient>; named: (visible: readonly string[]) => Effect<ModelVerdict[], RouteUnavailable, HttpClient>; plans: readonly (PlanRoute)[]; }, SecretsFailed | StateReadFailed, Secrets | SubscriptionAccounts>`
+- `modelPickerChanges` — `function modelPickerChanges: (...fields: readonly ("enabled" | "reasoning")[]) => Stream<void, never, AppState>`
 - `ModelVerdict` — `type ModelVerdict = { readonly model: string; readonly availability: 'unknown-model'; readonly unavailableReason: string; readonly usageRoute?: undefined; } | { readonly model: string; readonly availability: ModelAvailabilityKind; readonly unavailableReason?: string; readonly usageRoute?: PlanRoute; readonly published: ModelConfig; readonly config: ModelConfig; readonly source: string; readonly savedEffort: ReasoningEffort | undefined; readonly reasoning: RouteReasoning | undefined; }; ≡ ModelVerdict`
 - `NativeEntry` — `interface NativeEntry { readonly file: string; readonly description: string; readonly provides: readonly string[]; }`
 - `normalizeProviderError` — `function normalizeProviderError: (err: unknown) => ProviderError`
@@ -53,7 +54,6 @@ Exports: 81
 - `programLaunch` — `const programLaunch: (name: string, args: Readonly<Record<string, Json>>, roots: Pick<WorkspaceRoots, "storage">) => Effect<{ label: string; script: { args: Readonly<Record<string, Json>>; kind: "program"; name: string; }; }, LaunchRefused, AppState | FileSystem | ToolRegistry>`
 - `ProviderError` — `interface ProviderError { readonly message: string; readonly rawErrorBody?: unknown; }`
 - `readMcpConfig` — `const readMcpConfig: (file: string) => Effect<null | { servers: McpServerConfig[]; warnings: string[]; }, never, FileSystem>`
-- `readModelOptions` — `const readModelOptions: (stores: SettingsStores, models?: readonly string[] | undefined) => Effect<ModelVerdict[], RouteUnavailable | SecretsFailed | StateReadFailed, HttpClient | Secrets | SubscriptionAccounts>`
 - `readStorageInventory` — `const readStorageInventory: (storageRoot: string) => Effect<StorageInventory, DatabaseReadFailed | PlatformError, AppNamespace | FileSystem | GlobalValues>`
 - `redactDiagnostics` — `function redactDiagnostics: (text: string, paths: { readonly home: string | undefined; readonly workspace: string | undefined; }) => string`
 - `redactSecrets` — `function redactSecrets: (text: string) => string`
@@ -67,7 +67,7 @@ Exports: 81
 - `SentReasoning` — `type SentReasoning = { readonly effort: ReasoningEffort | undefined; readonly note?: string; } | { readonly refused: string; }; ≡ SentReasoning`
 - `sessionFsLayer` — `function sessionFsLayer: (roots: Pick<WorkspaceRoots, "storage" | "workspace">) => Layer<StorageFs | WorkspaceFs, never, FileSystem | Path>`
 - `setModelEnabled` — `function setModelEnabled: (input: { readonly enabled: boolean; readonly model: string; readonly stores: Pick<SettingsStores, "config" | "globalState">; }) => Effect<readonly string[], StateWriteFailed, never>`
-- `setReasoningLevel` — `const setReasoningLevel: (globalState: StateStore, input: { level: ReasoningEffort; modelName: string; }) => Effect<void, StateWriteFailed, AppSignals>`
+- `setReasoningLevel` — `const setReasoningLevel: (globalState: StateStore, input: { level: ReasoningEffort; modelName: string; }) => Effect<void, StateWriteFailed, never>`
 - `SkillIssueCode` — `type SkillIssueCode = 'source_error' | 'read_error'; ≡ SkillIssueCode`
 - `SkillIssueSeverity` — `type SkillIssueSeverity = 'error' | 'warning'; ≡ SkillIssueSeverity`
 - `SkillLoadIssue` — `interface SkillLoadIssue { severity: SkillIssueSeverity; code?: SkillIssueCode; message: string; path?: string; name?: string; }`

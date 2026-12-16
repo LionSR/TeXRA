@@ -17,6 +17,7 @@ import { SubscriptionAccounts } from '@texra-ai/llm/node';
 import { readSubscriptionStatus, Secrets } from '@platform/secrets';
 import {
   SUBSCRIPTION_ROUTES,
+  type SessionPlanRoute,
   type SubscriptionAuthProvider,
 } from '@shared/model/subscriptionAuth';
 import {
@@ -63,6 +64,8 @@ type _RegionRowsCoverTheCatalog = AssertNever<
 export interface ModelSettings {
   /** The host half of the route facts, before a run declines any route. */
   readonly route: RouteFacts;
+  /** Whether the selected account is signed in, or undefined if unreadable. */
+  readonly signedIn: Readonly<Record<SessionPlanRoute, boolean | undefined>>;
   /** A Kimi Code console key is stored. */
   readonly kimiCodeKey: boolean;
   /** The user's saved reasoning effort per model reference. */
@@ -154,15 +157,12 @@ export const readModelSettings = Effect.fn('readModelSettings')(function* (
 > {
   const secrets = yield* Secrets;
   const accounts = yield* SubscriptionAccounts;
-  const subscriptionOn = (provider: SubscriptionAuthProvider) =>
+  const account = (provider: SubscriptionAuthProvider) =>
     SubscriptionPreference.get(provider, stores)
-      ? Effect.map(
-          readSubscriptionStatus(accounts, SUBSCRIPTION_ROUTES[provider]),
-          (status) => status === undefined || status.active !== undefined,
-        )
-      : Effect.succeed(false);
-  const chatgpt = yield* subscriptionOn('chatgpt');
-  const grok = yield* subscriptionOn('grok');
+      ? readSubscriptionStatus(accounts, SUBSCRIPTION_ROUTES[provider])
+      : Effect.succeed({ active: undefined });
+  const chatgpt = yield* account('chatgpt');
+  const grok = yield* account('grok');
   // One read decides both the route and how an unreadable key fails.
   const preferKimiCode = yield* Settings.get(stores, KIMI_CODE_PREFER_SETTING);
   const [{ glm, kimiCodeKey, endpoints, ...route }, rest, wire] =
@@ -216,8 +216,9 @@ export const readModelSettings = Effect.fn('readModelSettings')(function* (
       { concurrency: 'unbounded' },
     );
   const on = {
-    'chatgpt-subscription': chatgpt,
-    'xai-subscription': grok,
+    'chatgpt-subscription':
+      chatgpt === undefined || chatgpt.active !== undefined,
+    'xai-subscription': grok === undefined || grok.active !== undefined,
     'kimi-code-subscription': preferKimiCode && kimiCodeKey,
     'glm-coding-plan-subscription': glm,
   } satisfies Record<PlanRoute, boolean>;
@@ -226,6 +227,10 @@ export const readModelSettings = Effect.fn('readModelSettings')(function* (
       ...route,
       ...endpoints,
       plans: Struct.keys(on).filter((plan) => on[plan]),
+    },
+    signedIn: {
+      'chatgpt-subscription': chatgpt && chatgpt.active?.signedIn === true,
+      'xai-subscription': grok && grok.active?.signedIn === true,
     },
     kimiCodeKey,
     wire,

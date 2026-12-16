@@ -12,10 +12,7 @@ import { modelRefOf } from '@texra-ai/llm';
 import type { StepTools } from '@agent/runtime/loop/step';
 import type { LoadablePlugin } from '@common/plugins/pluginTrust';
 import { withLogChannel } from '@logger/effectLog';
-import {
-  readModelOptions,
-  type ModelVerdict,
-} from '@model/computeModelOptions';
+import { modelOptionsFor, type ModelVerdict } from '@model/computeModelOptions';
 import { decideRunModel } from '@model/runModelDecision';
 import { pluginAgentsOf } from './pluginAgents';
 import {
@@ -59,7 +56,8 @@ export const readDelegationTargets = Effect.fn('readDelegationTargets')(
       description: collapseWhitespace(entry.description || 'No description'),
       tools: [...(entry.tools ?? [])],
     }));
-    const models = yield* readModelOptions(stores).pipe(
+    const models = yield* modelOptionsFor(stores).pipe(
+      Effect.flatMap((options) => options.enabled),
       Effect.map(availableModelNames),
       // A failed read (an unreadable store, a host call that rejected) tells
       // the model the list is unknown rather than failing the step, and is
@@ -106,13 +104,14 @@ export const selectAvailableDelegationModel = Effect.fn(
   readonly settings: SettingsStores;
 }) {
   // Availability belongs to the model; an `@effort` suffix does not change it.
-  const enabled = yield* readModelOptions(input.settings);
+  const options = yield* modelOptionsFor(input.settings);
+  const enabled = yield* options.enabled;
   const parent = input.parentModel.trim() || undefined;
   const parentOptions =
     parent === undefined ||
     enabled.some(({ model }) => model === modelRefOf(parent))
       ? []
-      : yield* readModelOptions(input.settings, [modelRefOf(parent)]);
+      : yield* options.named([modelRefOf(parent)]);
   const availableModels = [
     ...new Set(
       availableModelNames([...enabled, ...parentOptions])

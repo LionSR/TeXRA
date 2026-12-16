@@ -1,7 +1,7 @@
 import { Effect } from 'effect';
 import { modelRefOf } from '@texra-ai/llm';
 import { withLogChannel } from '@logger/effectLog';
-import { getEnabledModels, readModelOptions } from '@model/computeModelOptions';
+import { getEnabledModels, modelOptionsFor } from '@model/computeModelOptions';
 import { Settings } from '@shared/config/settings';
 import type { SettingsStores } from '@shared/config/settings';
 import { HELPER_MODEL_SETTING } from '@shared/state/stateSettings';
@@ -58,7 +58,8 @@ export const servableHelperModel = Effect.fn('servableHelperModel')(function* (
   const helperModel = yield* getHelperModelName(stores);
   if (helperModel === undefined) return fallback;
   if (fallback === undefined || fallback === helperModel) return helperModel;
-  const [option] = yield* readModelOptions(stores, [helperModel]);
+  const options = yield* modelOptionsFor(stores);
+  const [option] = yield* options.named([helperModel]);
   const unavailable = option?.unavailableReason;
   if (!unavailable) return helperModel;
   yield* Effect.logWarning(
