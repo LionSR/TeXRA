@@ -12,7 +12,7 @@
 import * as nodePath from 'node:path';
 
 // Third-party imports
-import { HashMap, Duration, Effect, FileSystem, Schema, Stream } from 'effect';
+import { Duration, Effect, FileSystem, Schema, Stream } from 'effect';
 
 // Local imports
 import { getRunRecords } from '@agent/storage/runOwnership';
@@ -24,7 +24,6 @@ import {
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
-import type { RunsShape } from '@agent/runtime/runs';
 import {
   HISTORY_QUERY_PAGE_LIMIT_BYTES,
   HISTORY_QUERY_ROW_CAP,
@@ -416,33 +415,9 @@ const readRun = Effect.fn('ExecutionsTool.readRun')(function* (runId: RunId) {
   return yield* runNotFound(runId);
 });
 
-/** Whether a wait on `runId` is over: no launch of it is in flight here
- *  (`RunsShape.get`), or it left the in-flight phases on `view`. A run
- *  launched here whose start has not been applied yet is running. */
-const waitOver = (
-  runs: RunsShape,
-  view: SessionListing,
-  runId: RunId,
-): boolean => {
-  if (runs.get(runId) === undefined) return true;
-  const run = runViewOf(view, runId);
-  return run !== undefined && run.outcome !== null;
-};
-
-/**
- * Block until one of `ids` (every run launched here when it names none; an
- * id no run answers to is rejected) changes status, every one of them is over, the caller's run is sent a
- * follow-up (a child's report, a peer's reply, the user breaking the wait),
- * or `timeout` seconds elapse — whichever comes first. All are read off the
- * session's view stream against the view the wait started from: a status as
- * the phases, a follow-up as a `queuedFollowUps` id the caller did not hold.
- * The caller is inside this tool call, so nothing it is sent is taken before
- * the wait sees it, whoever sent it; a change landing after `initial` (the
- * view the runs waited on were chosen on) still wakes it, since the stream's
- * first element is the view as it stands. The view stream ends with the
- * session, which ends the wait too, and a failed view update fails the wait
- * at once instead of at the deadline.
- */
+/** Wait for a change to any requested run, a new message to the caller
+ *  or the end of all local launches. An empty selection means all runs
+ *  held here at the start of the wait. */
 const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
   caller: RunId,
   timeout: number,
@@ -451,35 +426,43 @@ const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
   const runs = yield* RunRegistry;
   const views = yield* SessionViewAccess;
   const initial = yield* views.latest;
-  if (ids?.length) {
-    // An id no run answers to, in the log or launched here, would read as
-    // over and end the wait at once.
-    const unknown = ids.find(
-      (id) => !HashMap.has(initial.runs, id) && runs.get(id) === undefined,
-    );
-    if (unknown !== undefined) return yield* runNotFound(unknown);
+  const pending = new Map<RunId, RunView | undefined>();
+  for (const id of ids?.length ? ids : runs.heldIds()) {
+    const run = runViewOf(initial, id);
+    if (runs.get(id) === undefined) {
+      if (!run) return yield* runNotFound(id);
+    } else if (run?.outcome == null) {
+      // A local launch may not have published its first row yet.
+      pending.set(id, run);
+    }
   }
-  const candidates = ids?.length ? [...new Set(ids)] : runs.heldIds();
-  const pendingIds = candidates.filter((id) => !waitOver(runs, initial, id));
-  if (pendingIds.length === 0) return;
+  if (!pending.size) return;
 
-  const phase = (view: SessionListing, id: RunId) => {
-    const run = runViewOf(view, id);
-    return run?.outcome ?? run?.position;
-  };
+  // The caller cannot consume messages while it is in this tool call.
   const followUps = (view: SessionListing) =>
     runViewOf(view, caller)?.queuedFollowUps ?? [];
-  const started = pendingIds.map((id) => phase(initial, id));
   const held = new Set(followUps(initial).map(({ followUpId }) => followUpId));
-  // The stream starts with the current view, so a wait that is already
-  // over, or ends with no change of phase, is seen as soon as a view says so.
   yield* views.listings.pipe(
-    Stream.filter(
-      (view) =>
-        pendingIds.some((id, index) => phase(view, id) !== started[index]) ||
-        followUps(view).some(({ followUpId }) => !held.has(followUpId)) ||
-        pendingIds.every((id) => waitOver(runs, view, id)),
-    ),
+    Stream.filter((view) => {
+      if (followUps(view).some(({ followUpId }) => !held.has(followUpId)))
+        return true;
+      let active = false;
+      for (const [id, before] of pending) {
+        const after = runViewOf(view, id);
+        // A run can finish and resume, or pass through a wait for input,
+        // between two reads that both show it running.
+        if (
+          before !== after &&
+          (before?.activation !== after?.activation ||
+            before?.forkPoint !== after?.forkPoint ||
+            before?.position !== after?.position ||
+            before?.outcome !== after?.outcome)
+        )
+          return true;
+        active ||= runs.get(id) !== undefined;
+      }
+      return !active;
+    }),
     Stream.runHead,
     Effect.timeoutOption(Duration.seconds(timeout)),
   );
