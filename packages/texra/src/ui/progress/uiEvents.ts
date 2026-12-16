@@ -1,6 +1,6 @@
 /**
  * The events a shell component dispatches. Three carry one case of the
- * record they change, unchanged, as their `detail`: a `RuntimeCommand` for
+ * record they change, unchanged, as their `detail`: a `SurfaceCommand` for
  * the session runtime, a `HostCommand` for a host capability, and a
  * `SurfaceAction` for the surface the root owns. The fourth, `submit`, is
  * the composer's Send: the surfaces resolve what it sends (a follow-up to
@@ -10,8 +10,10 @@
  * assigns fixtures simply ignores them.
  */
 import type { HostCommand } from '@texra/shared/session/hostRequest';
-import type { SurfaceAction } from '@texra/shared/session/surface';
-import type { RuntimeCommand } from '@texra-ai/worldline/schemas';
+import type {
+  SurfaceAction,
+  SurfaceCommand,
+} from '@texra/shared/session/surface';
 
 const SESSION_UI_EVENT = {
   runtime: 'runtime-request',
@@ -25,7 +27,7 @@ function uiEvent<T>(type: string, detail: T): CustomEvent<T> {
 }
 
 export const SessionUiEvents = {
-  runtime: (detail: RuntimeCommand) =>
+  runtime: (detail: SurfaceCommand) =>
     uiEvent(SESSION_UI_EVENT.runtime, detail),
   host: (detail: HostCommand) => uiEvent(SESSION_UI_EVENT.host, detail),
   surface: (detail: SurfaceAction) => uiEvent(SESSION_UI_EVENT.surface, detail),
@@ -34,7 +36,7 @@ export const SessionUiEvents = {
 
 declare global {
   interface HTMLElementEventMap {
-    'runtime-request': CustomEvent<RuntimeCommand>;
+    'runtime-request': CustomEvent<SurfaceCommand>;
     'host-request': CustomEvent<HostCommand>;
     'surface-action': CustomEvent<SurfaceAction>;
     'composer-submit': CustomEvent<undefined>;

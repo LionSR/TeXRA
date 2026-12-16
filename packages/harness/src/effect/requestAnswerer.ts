@@ -28,7 +28,8 @@ import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { answerMismatch, type RequestDecision } from '@shared/schemas';
-import type { PendingRequest, SessionView } from '@shared/session/sessionView';
+import type { PendingRequest } from '@shared/session/sessionView';
+import type { LiveSessionView } from '@shared/session/sessionViews';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
 import type { ApprovalHandler, SessionHost } from './sessions.js';
@@ -81,19 +82,16 @@ const decisionOf = (
  */
 export const followPendingRequests = Effect.fn('followPendingRequests')(
   function* <R>(
-    view: { readonly changes: Stream.Stream<SessionView> },
+    view: Pick<LiveSessionView, 'requests'>,
     program: (
       request: PendingRequest,
     ) => Effect.Effect<void, never, R> | undefined,
   ): Effect.fn.Return<void, never, R | Scope.Scope> {
     const fibers = yield* FiberMap.make<string>();
-    const levels = view.changes.pipe(
-      Stream.map((level) => level.requests),
-      Stream.changesWith((a, b) => a === b),
+    const levels = view.requests.pipe(
       Stream.map((requests) => {
         const byId = new Map<string, PendingRequest>();
-        for (const request of requests)
-          byId.set(`${request.runId}\0${request.requestId}`, request);
+        for (const request of requests) byId.set(request.requestId, request);
         return byId;
       }),
       Stream.zipWithPrevious,

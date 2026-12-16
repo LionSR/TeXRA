@@ -133,21 +133,19 @@ request the host does not handle. The request keeps its own scope until
 it leaves the view, even after its program returns.
 
 ```ts
-const followPendingRequests: <R>(view: { readonly changes: Stream<SessionView, never, never>; }, program: (request: PendingRequest) => Effect<void, never, R> | undefined) => Effect<void, never, R | Scope>
+const followPendingRequests: <R>(view: Pick<LiveSessionView, "requests">, program: (request: PendingRequest) => Effect<void, never, R> | undefined) => Effect<void, never, R | Scope>
 ```
 
 ## formatConversationMessage
 
-Render one conversation node as the role and text a person reading a
-host's history sees: every text whole, provider reasoning hidden, tool
-results shown, and a tool call by its name when `markToolCalls`, else as
-nothing.
+Show a message as it appears in the host's history. A tool call shows its
+name and a result shows its text. Provider reasoning stays hidden.
 
 ```ts
-function formatConversationMessage(
-  node: ExportNode,
-  options: { readonly markToolCalls: boolean },
-): { role: 'user' | 'assistant'; content: string }
+function formatConversationMessage(node: ExportNode): {
+  role: 'user' | 'assistant';
+  content: string;
+}
 ```
 
 ## formatFatalErrorDetail
@@ -667,7 +665,7 @@ place; a prefixed text says more than the failure, so it is shown as
 written. A host that throws on the notice shows that text as an error
 instead. It presents whatever it is given, so each failure has one
 presenter: a launch that failed before its run opened is its caller's,
-and a run's end is the session's ({@link presentTerminalResult}).
+and a run's end is the session's.
 
 ```ts
 function presentRunFailure(

@@ -4,7 +4,7 @@
 import path from 'node:path';
 
 import { useMemo, useState } from 'react';
-import { Result } from 'effect';
+import { Chunk, Result } from 'effect';
 import { Box, Static, Text } from 'ink';
 
 import { COLOR_HINT } from '@cli/tui/ui/colors';
@@ -13,7 +13,7 @@ import {
   sessionMeta as sessionMetaSignal,
   type SessionMeta,
 } from '../state/cliState';
-import { runLabelOf } from '../state/sessionView';
+import { runLabelOf, useRun } from '../state/sessionView';
 import type { ConversationRows } from '../state/transcript';
 import { useSignal } from '../state/useSignal';
 import { EntryErrorBoundary } from './EntryErrorBoundary';
@@ -25,8 +25,8 @@ import {
 import { TranscriptEntry } from './TranscriptEntry';
 import { transcriptColumns } from './transcriptEntryLayout';
 import {
-  runViewOf,
-  type SessionView,
+  isChildRun,
+  type RunView,
   type RunId,
 } from '@texra-ai/worldline/schemas';
 import {
@@ -54,12 +54,11 @@ function shortenCwd(cwd: string): string {
  *  agent identity carries a model (the view's `run.config` rule), so a
  *  process or workflow child paints at once. */
 function headerIdentityLine(
-  view: SessionView,
-  runId: RunId | undefined,
+  child: RunView | undefined,
+  parent: RunView | undefined,
   meta: SessionMeta,
 ): string | undefined {
-  const child = runViewOf(view, runId);
-  if (!child?.parentId) {
+  if (!isChildRun(child)) {
     const model = meta.model ? modelSelectionLabel(meta.model) : '-';
     return joinFacts([
       `agent: ${meta.chat.label || 'chat'}`,
@@ -67,7 +66,6 @@ function headerIdentityLine(
     ]);
   }
   if (child.identity.kind === 'agent' && child.model === null) return undefined;
-  const parent = runViewOf(view, child.parentId);
   // A child the view gives no model (a process) names none: the session's
   // model is another run's.
   return joinFacts([
@@ -138,24 +136,24 @@ export function StaticConversationTranscript({
   processFacts,
   scrollbackRunId,
   transcript,
-  view,
   width,
 }: {
   readonly maxRows?: number;
   readonly processFacts: ChatProcessFacts;
   readonly scrollbackRunId: RunId | undefined;
   readonly transcript: ConversationRows;
-  readonly view: SessionView;
   readonly width: number;
 }): React.JSX.Element {
   const normalizedWidth = transcriptColumns(width);
   const sessionMeta = useSignal(sessionMetaSignal);
+  const run = useRun(scrollbackRunId);
+  const parent = useRun(run?.parentId ?? undefined);
   const [current, setCurrent] = useState(EMPTY_SCROLLBACK);
   const next = advanceScrollback(current, {
     maxRows,
     processFacts,
     source: transcript,
-    identityLine: headerIdentityLine(view, scrollbackRunId, sessionMeta),
+    identityLine: headerIdentityLine(run, parent, sessionMeta),
     width: normalizedWidth,
   });
   // Ink must see only the new rows. Adjust state before React commits the
@@ -180,7 +178,7 @@ export function StaticConversationTranscript({
             </EntryErrorBoundary>
           );
         // A pre-agent local row keeps its id when it joins the real stream.
-        const entry = transcript.rows[item.index];
+        const entry = Chunk.getUnsafe(transcript.rows, item.index);
         return (
           <EntryErrorBoundary key={entry.id} label={entry.kind}>
             <TranscriptEntry

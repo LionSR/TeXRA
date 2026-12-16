@@ -51,8 +51,8 @@ const InvocationRefSchema = Schema.Struct({
 });
 export type InvocationRef = typeof InvocationRefSchema.Type;
 
-/** The context blob selected for this send. After a lost continuation
- *  the provider gets the full history even when the blob is unchanged. */
+/** The context blob selected for this send. Without a continuation the
+ *  provider gets the full history even when the blob is unchanged. */
 const SentRequestSchema = Schema.Struct({
   request: Sha256Schema,
   unchained: Schema.optionalKey(Schema.Literal(true)),

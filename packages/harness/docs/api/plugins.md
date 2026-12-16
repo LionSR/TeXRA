@@ -358,11 +358,9 @@ function buildDiffHunks(oldText: string, newText: string): DiffHunks
 
 ## CallRequests
 
-The requests one tool call raises, opened through its run's loop, each
-under an id the call derives (`<responseId>/<callId>:<n>`). A request
-waits in the session's memory, is listed only while its call waits, and
-leaves with it: nothing answers it once the call stops waiting, and an
-answer for it then is rejected.
+The requests one tool call raises. Each request that waits for a person
+gets a fresh id. The session lists it while the call waits and rejects
+late answers, even if the same call asks again.
 
 ```ts
 interface CallRequests {
@@ -1800,8 +1798,8 @@ class RunHistoryInconsistent extends Schema.TaggedError<RunHistoryInconsistent>(
 
 ## RunInbox
 
-One run's input, as a plugin reaches it: what it sends the run (routed,
-accepted and woken as {@link submitFollowUp} does).
+A plugin submits input to one run. The session queues the message and
+starts the run if it needs to read it.
 
 ```ts
 interface RunInbox {

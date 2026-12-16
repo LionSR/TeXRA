@@ -17,7 +17,7 @@ import { Effect, Result, Schema, ScopedRef } from 'effect';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { programLaunch } from '@agent/runtime/programRun';
 import { unfinishedChildMessage } from '@agent/runtime/childDelivery';
-import { getRunRecords } from '@agent/storage/runOwnership';
+import { readRunReport } from '@agent/storage/runOwnership';
 import { inRunSession, noLaterTurn } from '@agent/runtime/RunCall';
 import type { RunToolCall, ScriptScope } from '@agent/runtime/RunCall';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
@@ -34,7 +34,8 @@ import {
   SKIPPED_RESULT_NAME,
 } from '@shared/schemas';
 import { childOf } from '@shared/session/runFacts';
-import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
+import { SessionViewAccess } from '@shared/session/runHistory';
+import { requireRun } from '@shared/session/sessionView';
 import { deriveToolInputPreview } from '@shared/tools/toolInputPreview';
 import { defineTool, type DefinedTool } from '@tools/core/definition';
 import { optionalInput } from '@tools/core/inputSchema';
@@ -52,7 +53,6 @@ import {
   fingerprint,
   printSubagentProgress,
   reusable,
-  treeCostOf,
   withinTime,
 } from './agentChild';
 import { selectAvailableDelegationModel } from './delegationAvailability';
@@ -184,12 +184,15 @@ export const childResult = Effect.fn('AgentTool.childResult')(function* (
   { runId, result }: ChildRunEnd,
   key: string | undefined,
 ) {
+  const views = yield* SessionViewAccess;
+  const view = yield* views.latest;
+  const facts = views.record(runId) ?? null;
   if (result.outcome !== RUN_OUTCOME.COMPLETED) {
     const message = yield* unfinishedChildMessage(
       runId,
       agentName,
       result,
-      (yield* (yield* SessionLog).facts(runId))?.stop?.reason,
+      facts?.stop?.reason,
     );
     if (message === null)
       return errorResult(
@@ -209,23 +212,21 @@ export const childResult = Effect.fn('AgentTool.childResult')(function* (
           summary: `'${agentName}' failed`,
         });
   }
-  const records = getRunRecords(runId);
   // A child's end commits its report with its `run.end`: a completed child
   // with none is a defect.
-  const report = yield* records.readReport();
+  const report = yield* readRunReport(facts);
   if (report === null)
     return yield* Effect.die(
       new Error(`The agent run ${runId} completed without a report.`),
     );
-  const view = yield* (yield* SessionViewAccess).latest;
   return {
     ...executed(report, `Completed '${agentName}'`),
     value: {
       ...result.output,
       runId,
       outcome: result.outcome,
-      cost: treeCostOf(view, runId),
-      spent: treeCostOf(view, call.run.runId),
+      cost: requireRun(view, runId).treeUsage.cost,
+      spent: requireRun(view, call.run.runId).treeUsage.cost,
     },
     ...(key !== undefined && { reuseKey: key }),
   };

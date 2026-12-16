@@ -11,16 +11,16 @@ import '@awesome.me/webawesome/dist/components/divider/divider.js';
 import { html, nothing, type TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 
-import type { SessionView } from '@texra-ai/worldline/schemas';
+import type { SessionListing } from '@texra-ai/worldline/schemas';
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import {
   projectName,
   type ProjectDisplay,
 } from '@texra/shared/session/hostSnapshot';
-import type { Surface } from '@texra/shared/session/surface';
+import { shownRun, type Surface } from '@texra/shared/session/surface';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import type { IconName } from '@ui/wa/iconNames';
-import { runStatusLabel, runStatusLook } from '@ui/copy/runStatus';
+import { runStatusLook } from '@ui/copy/runStatus';
 import {
   renderIconActionButton,
   renderLabeledActionButton,
@@ -38,7 +38,7 @@ import type { Shell } from './shell';
  *  its surface. */
 export interface RailProject {
   readonly display: ProjectDisplay;
-  readonly view: SessionView;
+  readonly view: SessionListing;
   readonly surface: Surface;
 }
 
@@ -107,7 +107,7 @@ export function revealButton(
 ): TemplateResult {
   const waiting = runStatusLook('waitingOnUser');
   const named = hidesRequest
-    ? `${label} (${runStatusLabel('waitingOnUser').toLowerCase()})`
+    ? `${label} (${waiting.word.toLowerCase()})`
     : label;
   return html`<span class="shell-status-button">
     ${button(named)}
@@ -208,7 +208,9 @@ function projectSection(
           >
             <run-tabs
               .view=${project.view}
-              .surface=${project.surface}
+              .runs=${project.surface.runs}
+              .selected=${shownRun(project.surface)}
+              .search=${project.surface.search}
               projectRail
             ></run-tabs>
           </div>`

@@ -12,24 +12,26 @@ import {
   type CommitOrdinal,
   type LogLevel,
   type Stage,
-  type ToolCallLog,
 } from '@shared/schemas';
-import type { CompactionActivityProjection } from '@shared/runs/compactionActivityProjection';
 import type { RunLookup } from '@shared/tools/executionsDisplay';
+import {
+  toolRow,
+  type ToolSlot,
+  type LiveOutput,
+} from '@shared/transcript/toolRowModel';
 import type { TranscriptText } from '@shared/transcript/transcriptText';
 import {
   compactionActivityRow,
   isFinishedTool,
   type StreamingTextRow,
+  type CompactionActivityBlock,
   type TranscriptRow,
   type TranscriptRowBase,
 } from '@shared/transcript/transcriptRow';
 import {
   logPayloadRow,
   shownText,
-  toolRow,
   type LogRowPayload,
-  type ToolCallFacts,
 } from '@shared/transcript/projectTranscriptRow';
 
 import { ownCopy } from './runRows';
@@ -39,27 +41,26 @@ import type { TranscriptView } from './sessionView';
 // Working state (never on the view)
 // ---------------------------------------------------------------------------
 
-/** The current state of one row id (a text stream, a tool card or a log
- *  row): what a later event for the same id updates, and what `paint` turns
- *  into the row. A stream is open until its row is final (`finalSeqNo`), a
- *  card while its `log` status is in progress. */
-export type RowState =
+export type TranscriptSlot =
   | {
       readonly kind: 'text';
       base: TranscriptRowBase;
       readonly rowKind: StreamingTextRow['kind'];
-      /** The durable text; live text is held apart (`live`). */
-      text: string;
+      /** The final text. While open, only the live stream holds its text. */
+      text: string | undefined;
       /** The limit that ended an answer early, from its response. */
       cut?: StreamingTextRow['cut'];
     }
-  | {
+  | (ToolSlot & {
       readonly kind: 'tool';
-      base: TranscriptRowBase;
-      log: ToolCallLog;
-      /** What the row says of the call beyond its payload. */
-      call: ToolCallFacts;
-    }
+      /** The row that last supplied the input, even if a later update
+       *  supplied the name or result. */
+      inputCommit: number;
+    });
+
+/** A card or response can be updated by id. A log is written once. */
+export type RowState =
+  | TranscriptSlot
   | {
       readonly kind: 'log';
       readonly base: TranscriptRowBase;
@@ -71,36 +72,43 @@ export type RowState =
 
 /** Chunk offsets count every character, including leading lines that
  *  a model's row omits. A card uses its output as written. */
-interface LiveRow {
-  readonly raw: string;
+interface LiveRow extends LiveOutput {
   readonly shown: TranscriptText | undefined;
 }
 
+type CompactionStart = Pick<
+  CompactionActivityBlock,
+  'startPosition' | 'startedAt'
+>;
 export interface TranscriptIndexes {
   /** Row position by row id. */
   readonly rowIndex: Map<string, number>;
-  /** Last position by kind for activity and headlines. Absent until the
-   *  first such row, -1 if a replacement left none of that kind. */
-  readonly last: Partial<Record<TranscriptRow['kind'], number>>;
+  /** Last position by kind, and the newest message with a headline.
+   *  Absent until the first such row, -1 after the last is removed. */
+  readonly last: Partial<Record<TranscriptRow['kind'] | 'message', number>>;
   /** Completed or failed tool rows, including calls cut short by the run. */
   toolCalls: number;
   /** Stage position by stage id. */
   readonly stageIndex: Map<string, number>;
-  /** The compaction projection's working state. */
-  readonly compactionState: CompactionActivityProjection;
-  readonly slots: Map<string, RowState>;
-  /** Slots opened so far and slots finished so far: the last `seqNo` (first
-   *  appearance) and `finalSeqNo` (became printable) handed out. */
+  /** Only starts still awaiting an outcome. A later user message or
+   * tool can interrupt one provisionally. A wait or end makes it final. */
+  compactions?: {
+    readonly running: Map<string, CompactionStart>;
+    readonly interrupted: Map<string, CompactionStart>;
+    through: number;
+  };
+  readonly slots: Map<string, TranscriptSlot>;
+  /** The last first-appearance position assigned to a row or stage. */
   appended: number;
-  finalized: number;
+  /** Number of rows left by the previous activation. */
+  previousRows: number;
   /** The run is waiting or ended: cards and streams stay closed until it
    *  runs again. */
   closed: boolean;
-  /** Live text per row id, beside the rows rather than inside them: a chunk
-   *  can arrive before its row. A row paints its durable text joined with
-   *  this entry; the entry goes when the row finalizes or the run ends, and
-   *  with the whole state when the run is removed or unsubscribed. */
-  readonly live: Map<string, LiveRow>;
+  /** Open cards and streams, by id. A card can open before its first
+   *  chunk (undefined), or receive output before its first row. Closing
+   *  a slot removes its entry regardless of which arrived first. */
+  readonly live: Map<string, LiveRow | undefined>;
   /** The `seq` of the run's newest wait (a `run.position` at `waiting`):
    *  the point a user message that follows forks at. */
   lastWait: number | null;
@@ -113,14 +121,9 @@ export function emptyTranscriptIndexes(): TranscriptIndexes {
     last: {},
     toolCalls: 0,
     stageIndex: new Map(),
-    compactionState: {
-      blocks: [],
-      indexByOperationId: new Map(),
-      maxAppliedSeqNo: 0,
-    },
     slots: new Map(),
     appended: 0,
-    finalized: 0,
+    previousRows: 0,
     closed: false,
     live: new Map(),
     lastWait: null,
@@ -187,29 +190,77 @@ export function writableArray<K extends keyof DraftArrays>(
   return copy;
 }
 
-/** The one writer of `rows`: in place by id, else inserted in `seqNo` order. */
+// A message with only attachments is still a user row, but has no headline.
+// A live answer must not displace the last finished one.
+const hasMessageText = (row: TranscriptRow) =>
+  (row.kind === 'assistant' && !row.streaming) ||
+  (row.kind === 'user' && /\S/.test(row.text.full));
+
+// Each updater owns its sequence of arrays. Extending an array or
+// replacing its last row leaves every earlier position intact, even
+// across skipped frames. An insertion, deletion or older edit breaks
+// that guarantee. The symbol holds no earlier arrays alive.
+const sequences = new WeakMap<readonly TranscriptRow[], symbol>();
+
+export function continueRows(
+  before: readonly TranscriptRow[],
+  after: TranscriptRow[],
+): TranscriptRow[] {
+  if (before !== after) {
+    const sequence = sequences.get(before) ?? Symbol();
+    sequences.set(before, sequence);
+    sequences.set(after, sequence);
+  }
+  return after;
+}
+
+/** Number of leading rows known to be unchanged, or undefined if
+ * stages differ. A reader can resume there even if it missed frames.
+ * A new source or an edit farther back can give zero. */
+export function transcriptPrefix(
+  before: TranscriptView,
+  after: TranscriptView,
+): number | undefined {
+  if (before.stages !== after.stages) return undefined;
+  const previous = before.rows;
+  const next = after.rows;
+  const length = previous.length;
+  if (previous === next || length === 0) return length;
+  const sequence = sequences.get(previous);
+  if (!sequence || sequence !== sequences.get(next) || length > next.length)
+    return 0;
+  return previous[length - 1] === next[length - 1] ? length : length - 1;
+}
+
+/** Write a visible row in place by id, else insert it in sequence order. */
 export function upsertRow(
   work: TranscriptWork,
   transcript: TranscriptDraft,
   row: TranscriptRow,
 ): void {
+  const previousRows = transcript.rows;
   const rows = writableArray(work, transcript, 'rows');
   const { ix } = work;
   const { rowIndex, last } = ix;
   // A retry can reopen a finished card. Count what the replacement adds
   // and subtract what it replaced, even on a repeated close.
-  if (isFinishedTool(row)) ix.toolCalls += 1;
+  const finished = isFinishedTool(row);
+  if (finished) ix.toolCalls += 1;
   const at = rowIndex.get(row.id);
   if (at !== undefined) {
     const previous = rows[at];
-    if (isFinishedTool(previous)) ix.toolCalls -= 1;
+    if (isFinishedTool(previous)) {
+      ix.toolCalls -= 1;
+      if (!finished && at < transcript.finalRows) transcript.finalRows = at;
+    }
+    if (at === rows.length - 1) continueRows(previousRows, rows);
+    else sequences.delete(rows);
     rows[at] = row;
     if (previous.kind !== row.kind) {
-      last[previous.kind] = rows.findLastIndex(
-        (other) => other.kind === previous.kind,
-      );
+      forgetRow(last, transcript, at, previous.kind);
       last[row.kind] = Math.max(last[row.kind] ?? -1, at);
     }
+    if (hasMessageText(row)) last.message = Math.max(last.message ?? -1, at);
     return;
   }
   // Rows order by their slot's first appearance, a tie (a compaction row
@@ -218,22 +269,33 @@ export function upsertRow(
     (candidate.seqNo - row.seqNo || candidate.timestamp - row.timestamp) > 0;
   let position = rows.length;
   while (position > 0 && after(rows[position - 1])) position -= 1;
+  if (position === rows.length) continueRows(previousRows, rows);
+  else sequences.delete(rows);
   rows.splice(position, 0, row);
-  for (let i = position; i < rows.length; i += 1) {
-    rowIndex.set(rows[i].id, i);
-    last[rows[i].kind] = i;
-  }
+  indexRows(ix, transcript, position);
 }
 
-export function upsertCompactionRows(
+export function finishCompactions(
   work: TranscriptWork,
   transcript: TranscriptDraft,
-  changedIndices: readonly number[],
 ): void {
-  for (const blockIndex of changedIndices) {
-    const block = work.ix.compactionState.blocks[blockIndex];
-    if (block) upsertRow(work, transcript, compactionActivityRow(block));
+  const pending = work.ix.compactions;
+  if (!pending) return;
+  for (const group of [pending.interrupted, pending.running]) {
+    for (const [operationId, start] of group) {
+      upsertRow(
+        work,
+        transcript,
+        compactionActivityRow({
+          operationId,
+          ...start,
+          status: 'interrupted',
+          finalThroughSeqNo: pending.through,
+        }),
+      );
+    }
   }
+  work.ix.compactions = undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -244,18 +306,15 @@ export function upsertCompactionRows(
 export interface TranscriptUpdate extends TranscriptWork {
   readonly next: TranscriptDraft;
   readonly at: number;
-  /** The event's durable coordinates: the id of a row it appends. */
-  readonly stampId: string;
   readonly written: RowState[];
+  /** A change beyond the individual rows, such as a stage ending. */
   touched: boolean;
 }
 
-/** A new slot's envelope: the next first-appearance position, and the next
- *  result position when it is printable on arrival. */
+/** A row's first position stays fixed when its content changes. */
 export function open(
   d: Pick<TranscriptUpdate, 'ix' | 'at'>,
   id: string,
-  final: boolean,
   level: LogLevel = 'info',
 ): TranscriptRowBase {
   d.ix.appended += 1;
@@ -264,32 +323,37 @@ export function open(
     seqNo: d.ix.appended,
     timestamp: d.at,
     level,
-    ...(final ? { finalSeqNo: (d.ix.finalized += 1) } : {}),
   };
-}
-
-/** The envelope once the row became printable; finishes once. */
-export function markFinal(ix: TranscriptIndexes, base: TranscriptRowBase) {
-  return base.finalSeqNo === undefined
-    ? { ...base, finalSeqNo: (ix.finalized += 1) }
-    : base;
 }
 
 /** Whether `slot` still takes live text: a stream not yet final, or a card
  *  whose call is in progress. */
 export function takesLiveText(
-  slot: RowState | undefined,
-): slot is Exclude<RowState, { kind: 'log' }> {
+  slot: TranscriptSlot | undefined,
+): slot is TranscriptSlot {
   return (
-    (slot?.kind === 'text' && slot.base.finalSeqNo === undefined) ||
+    (slot?.kind === 'text' && slot.text === undefined) ||
     (slot?.kind === 'tool' && slot.log.status === TOOL_CALL_STATUS.IN_PROGRESS)
   );
 }
 
-export function write(d: TranscriptUpdate, slot: RowState): void {
-  d.ix.slots.set(slot.base.id, slot);
-  d.written.push(slot);
-  d.touched = true;
+/** Remember a new or restored slot and the text it can still receive. */
+export function rememberSlot(
+  ix: TranscriptIndexes,
+  slot: TranscriptSlot,
+): void {
+  const { id } = slot.base;
+  ix.slots.set(id, slot);
+  if (takesLiveText(slot)) {
+    if (!ix.live.has(id)) ix.live.set(id, undefined);
+  } else ix.live.delete(id);
+}
+
+/** Open calls and live responses. Output can arrive before its card. */
+export function openSlots(ix: TranscriptIndexes) {
+  return Array.from(ix.live.keys(), (id) => ix.slots.get(id)).filter(
+    takesLiveText,
+  );
 }
 
 /** The row a slot paints, over the live text held for it: a stream's text
@@ -302,24 +366,18 @@ export function slotRow(
   switch (slot.kind) {
     case 'text': {
       const live = work.ix.live.get(slot.base.id);
-      const text = live ? live.shown : shownText(slot.text);
+      const text = live ? live.shown : shownText(slot.text ?? '');
       if (!text) return undefined;
       return {
         ...slot.base,
         kind: slot.rowKind,
         text,
-        streaming: slot.base.finalSeqNo === undefined,
+        streaming: slot.text === undefined,
         ...(slot.cut === undefined ? {} : { cut: slot.cut }),
       };
     }
     case 'tool':
-      return toolRow(
-        slot.base,
-        slot.log,
-        work.ix.live.get(slot.base.id)?.raw,
-        work,
-        slot.call,
-      );
+      return toolRow(slot, work, work.ix.live.get(slot.base.id));
     case 'log':
       return logPayloadRow(
         slot.base,
@@ -333,13 +391,49 @@ export function slotRow(
 }
 
 /**
- * Paint one written slot. A row that takes live text joins its durable
- * fields with that text, which may have arrived first; a finalizing row
- * drops it.
+ * A replacement can consist entirely of whitespace. Keep the stream's
+ * position for any later text, but remove the previously visible row.
  */
-export function paint(d: TranscriptUpdate, slot: RowState): void {
-  const { ix, next } = d;
-  if (ix.live.size && !takesLiveText(slot)) ix.live.delete(slot.base.id);
-  const row = slotRow(slot, d);
-  if (row) upsertRow(d, next, row);
+export function hideStream(
+  work: TranscriptWork,
+  transcript: TranscriptDraft,
+  id: string,
+) {
+  const { rowIndex, last } = work.ix;
+  const index = rowIndex.get(id);
+  if (index === undefined) return;
+  const old = transcript.rows[index];
+  if ((old.kind !== 'assistant' && old.kind !== 'thinking') || !old.streaming)
+    return;
+  const rows = writableArray(work, transcript, 'rows');
+  sequences.delete(rows);
+  rows.splice(index, 1);
+  if (index < transcript.finalRows) transcript.finalRows--;
+  rowIndex.delete(id);
+  forgetRow(last, transcript, index, old.kind);
+  indexRows(work.ix, transcript, index);
+}
+
+function forgetRow(
+  last: TranscriptIndexes['last'],
+  { rows }: TranscriptView,
+  index: number,
+  kind: TranscriptRow['kind'],
+) {
+  if (last[kind] === index)
+    last[kind] = rows.findLastIndex((row) => row.kind === kind);
+  if (last.message === index) last.message = rows.findLastIndex(hasMessageText);
+}
+
+/** Restore positions after inserting or removing a row. */
+function indexRows(
+  { rowIndex, last }: TranscriptIndexes,
+  { rows }: TranscriptView,
+  index: number,
+) {
+  for (let i = index; i < rows.length; i++) {
+    rowIndex.set(rows[i].id, i);
+    last[rows[i].kind] = i;
+    if (hasMessageText(rows[i])) last.message = i;
+  }
 }

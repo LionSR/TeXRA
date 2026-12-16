@@ -32,7 +32,7 @@ import { ResumeListForm } from '../forms/ResumeListForm';
 import { TasksForm } from '../forms/TasksForm';
 import { SkillsListForm } from '../forms/SkillsListForm';
 import { selectedRunId } from '../state/cliState';
-import { currentView } from '../state/sessionView';
+import { listing } from '../state/sessionView';
 import { appendLocalNotice } from '../state/transcript';
 import {
   applyCliEffortSelection,
@@ -88,10 +88,10 @@ export function builtinSlashCommands(options: {
     // The grants of the run the status bar describes, offered for revoking
     // only while that run's `actions` takes a grant (the gate `policy.set`
     // is refused by).
-    const run = runViewOf(currentView(), selectedRunId.get());
+    const run = runViewOf(listing.get(), selectedRunId.get());
     const runId = run?.actions.includes('grant') === true ? run.id : undefined;
     const bypasses =
-      runId === undefined ? undefined : runBypasses(currentView(), runId);
+      runId === undefined ? undefined : runBypasses(listing.get(), runId);
     const grants = RUN_GRANT_ORDER.filter((kind) => bypasses?.[kind] === true);
     return (
       <ApprovalPolicyForm

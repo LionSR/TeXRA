@@ -9,6 +9,7 @@ import '@awesome.me/webawesome/dist/components/details/details.js';
 
 // Third-party imports - Lit utilities
 import { html, nothing, type TemplateResult } from 'lit';
+import { Directive, directive } from 'lit/directive.js';
 import { guard } from 'lit/directives/guard.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 
@@ -23,6 +24,30 @@ import type { StreamingTextRow } from '@texra-ai/worldline/transcript';
 
 /** Group short lines so even a long listing needs few elements. */
 const MIN_STREAM_BLOCK_CHARS = 2048;
+
+// Assigning Text.data drops a selection even when the new text only
+// appends to it. Keep the existing characters in the same DOM range.
+const liveBlock = directive(
+  class extends Directive {
+    private readonly text = document.createTextNode('');
+
+    render(value: string) {
+      const { data } = this.text;
+      if (value !== data) {
+        if (value.startsWith(data))
+          this.text.appendData(value.slice(data.length));
+        else {
+          // Closing a bold heading can rewrite the last line. Leave a
+          // selection in earlier text untouched.
+          let start = 0;
+          while (start < data.length && data[start] === value[start]) start++;
+          this.text.replaceData(start, data.length - start, value.slice(start));
+        }
+      }
+      return this.text;
+    }
+  },
+);
 
 /** What differs between the two streaming-text rows' content. */
 const CONTENT = {
@@ -72,9 +97,14 @@ export function formatBannerContentTemplate(
       const body =
         kind === 'thinking'
           ? guard([text], () =>
-              text.replace(/^([ \t]*)\*\*([^*\r\n]+)\*\*(?=[ \t]*$)/gm, '$1$2'),
+              liveBlock(
+                text.replace(
+                  /^([ \t]*)\*\*([^*\r\n]+)\*\*(?=[ \t]*$)/gm,
+                  '$1$2',
+                ),
+              ),
             )
-          : text;
+          : liveBlock(text);
       blocks.push(html`<span>${body}</span>`);
       start = end;
     }

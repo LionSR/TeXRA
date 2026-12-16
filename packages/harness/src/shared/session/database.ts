@@ -21,6 +21,7 @@ import type {
   RunRecord,
   CommitOrdinal,
   DisplayRow,
+  ExportNode,
   FinishedToolResult,
   ScriptCallPayload,
   SessionRow,
@@ -32,7 +33,13 @@ import type {
 } from '@shared/schemas';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import type { WithBlobs } from './historyTurns';
+import type { SessionBatch } from './sessionEvents';
 import type { ProjectRunQuery } from './sessionView';
+import type {
+  ConversationExcerpt,
+  MessagePageQuerySchema,
+  MessagePageSchema,
+} from './storeReads';
 import type { AskedBy } from './runRowReads';
 import type { DeliveryState, InboxState, RowOf, RunRows } from './runRowsShape';
 import type { ValueFamily, ValuesChange } from './valueFamily';
@@ -191,6 +198,14 @@ export type ScriptCallCard = Pick<
     | { readonly status: 'skipped' | 'failed'; readonly error: string }
   );
 
+/** A page's place in the complete conversation. A request past the
+ *  last message returns an empty page at the end. */
+export interface ConversationPage {
+  readonly count: number;
+  readonly offset: number;
+  readonly messages: readonly ExportNode[];
+}
+
 /** Reads shared by the database and the session log. Transactions, replay
  *  and reading uncommitted records belong to the database alone. */
 export interface RunReads {
@@ -226,41 +241,50 @@ export interface RunReads {
   /** The strings under `digests`, inflated and verified. A missing or
    *  unreadable blob fails the read. */
   readonly blobs: (digests: readonly string[]) => Read<StoredBlobs>;
-  /** The paths each finished call edited, in order of first edit. */
+  /** The sorted, distinct paths edited by a run that has not been removed. */
   readonly workspaceFiles: (id: RunId) => Read<readonly string[]>;
-  /** The last call with this reuse key in the script's scope. */
+  /** The last matching result of the launcher or one of its scripts. The
+   *  caller supplies the start commit of each run in its scope. */
   readonly reusable: (
-    ids: readonly RunId[],
     key: string,
+    launcher: RunId,
+    createdAt: (id: RunId) => CommitOrdinal | undefined,
   ) => Read<ToolResultPayload | undefined>;
   /** The complete config for the listed launch, absent after deletion. */
   readonly config: (row: RowOf<'run.config'>) => Read<RunRecord | null>;
   /** The complete result of the given end, absent after deletion. */
   readonly result: (end: RowOf<'run.end'>) => Read<RunEnd | null>;
-  /** Charges for responses and summaries in this inclusive sequence range.
-   *  The run's record holds its model-generated title and its charge. */
+  /** The record of an open run, from the latest rows of each record kind. */
+  readonly facts: (id: RunId) => Read<RunRows | null>;
+  /** Children started during this activation, newest first. */
+  readonly childRecords: (
+    parent: RunId,
+    after: CommitOrdinal,
+    through: CommitOrdinal,
+  ) => Read<readonly RunRows[]>;
+  /** Charges in order for each activation. Its end commit identifies the
+   *  same run even if a later launch reuses its id. A removed run has no
+   *  entry, an activation with no charges an empty array. */
   readonly spend: (
-    id: RunId,
-    fromSeq: number,
-    through: number,
-  ) => Read<TokenUsageStats[]>;
+    ranges: readonly (readonly [fromSeq: number, endCommit: CommitOrdinal])[],
+  ) => Read<(TokenUsageStats[] | undefined)[]>;
   /** The senders whose work the next end reports. */
   readonly asking: (id: RunId) => Read<AskedBy>;
   /** A run's pending messages and the lifecycle that governs them, from
    *  the listing in the reader's transaction. */
   readonly inbox: (id: RunId) => Read<InboxState>;
   /** Whether the sender already delivered this message, in the same
-   *  transaction that would queue it. */
+   *  transaction that would queue it. Null if the selected run is gone. */
   readonly delivery: (
     id: RunId,
     deliveryId: string | undefined,
-  ) => Read<DeliveryState>;
+    expectedStart: CommitOrdinal | undefined,
+  ) => Read<DeliveryState | null>;
   /** Latest readable row through a fork's cut, or through the current
-   *  head. A binding is a run.config with an explicit backend. A reply
-   *  is a response with answer text or an external agent's answer log. */
+   *  head. A binding is a run.config with an explicit backend. */
   readonly last: (
     id: RunId,
-    type: 'run.report' | 'tools.offered' | 'run.config' | 'binding' | 'reply',
+    type: 'run.report' | 'tools.offered' | 'run.config' | 'binding',
     through?: number,
   ) => Read<SessionRow | null>;
   /** The activation at or before `at` and the next lifecycle boundary,
@@ -274,8 +298,20 @@ export interface RunReads {
   }>;
   /** One run's whole display history, including its listing rows. */
   readonly display: (id: RunId) => Read<readonly DisplayRow[]>;
-  /** Rows that can contribute conversation messages, in transcript order. */
-  readonly conversationRows: (id: RunId) => Read<readonly DisplayRow[]>;
+  /** The ordered conversation, or a requested page with its full count. */
+  readonly conversation: (
+    id: RunId,
+    selection: 'all' | { readonly offset: number; readonly limit: number },
+  ) => Read<ConversationPage>;
+  /** A page of display text. Provider reasoning has no position here. */
+  readonly readMessages: (
+    id: RunId,
+    query: typeof MessagePageQuerySchema.Type,
+  ) => Read<typeof MessagePageSchema.Type>;
+  /** A numbered excerpt, counting hidden parts in the original sequence. */
+  readonly conversationPreview: (id: RunId) => Read<ConversationExcerpt | null>;
+  /** The most recent nonempty answer, without numbering. */
+  readonly latestReply: (id: RunId) => Read<string | null>;
   /** Transcript events and lifecycle boundaries through a commit, from the
    *  requested sequences on a first read or after a previous commit. */
   readonly transcripts: (
@@ -315,20 +351,25 @@ export class Database extends Context.Service<
     ) => Effect.Effect<A, E | DatabaseWriteFailed>;
     /** SQLite's committed high-water mark. */
     readonly currentCommit: Read<CommitOrdinal>;
+    /** Stable across reopens and repairs of this database. */
+    readonly historyId: string;
+    /** Identifies the history visible when this database was opened. */
+    readonly revision: string;
     /** The display rows a committed batch shows, as a display read of the
      *  same commits returns them (its display rows, each call row as its
      *  tool card, each priced row's `usage` row), from the rows in memory. */
     readonly displayRows: (
       rows: readonly SessionRow[],
     ) => readonly DisplayRow[];
-    /** The display rows from `fromCommit`, their kinds selected in SQL (a
-     *  tail decodes no private row but the ones it shows something of: a
-     *  call's rows as its tool card, a priced row as its `usage` row), a
-     *  page at a time; each page is its own snapshot, so a deletion marker
-     *  a page saw is delivered regardless. */
+    /** Display rows in (fromCommit, through], one snapshot per page.
+     * Each page reports the last commit examined even when the interval
+     * contained only private rows or rows already collected. Include the
+     * deletions observed by this reader while it was behind. */
     readonly readDisplay: (
       fromCommit: CommitOrdinal,
-    ) => Stream.Stream<DisplayRow, DatabaseReadFailed>;
+      through: CommitOrdinal,
+      deleted: readonly RowOf<'run.removed'>[],
+    ) => Stream.Stream<SessionBatch<DisplayRow>, DatabaseReadFailed>;
     /** The starts, titles and status rows for this project's matching roots. */
     readonly readProjectRuns: (
       query: Required<ProjectRunQuery>,
@@ -336,18 +377,17 @@ export class Database extends Context.Service<
     /** The listing and selected transcripts from one snapshot. Positions
      *  belong to the run at the subscription's cursor. A continuing reader
      *  has already received the selected transcripts through `previous`. */
-    readonly readReplay: (
+    readonly readReplay: <State>(
       subscription: SessionSubscription,
       previous: CommitOrdinal | undefined,
+      /** Capture the publisher's state under the same lock as the rows. */
+      sample: () => State,
     ) => Read<{
+      readonly state: State;
       readonly subscriptions: readonly TranscriptSubscription[];
       readonly listing: readonly DisplayRow[];
       readonly aggregateRows: readonly DisplayRow[];
     }>;
-    /** One open run's record (`recordAfter` over the newest row of each
-     *  record kind, which the listing indexes), null for a run never
-     *  started or removed. An unreadable row is skipped. */
-    readonly readRunRecord: (id: RunId) => Read<RunRows | null>;
     /** The root's current values: application state, not history. */
     readonly values: CurrentValues;
     /** The job that removes a run tree (`SessionEvents.removeRun`): reread

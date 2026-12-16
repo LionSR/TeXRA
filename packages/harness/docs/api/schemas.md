@@ -12,7 +12,7 @@ Browser-safe Effect Schemas, derived types, and pure read helpers for
 - **Session & run views**: [`SessionView`](#sessionview), [`RunView`](#runview),
   [`TranscriptView`](#transcriptview), [`PendingRequest`](#pendingrequest),
   and pure queries ([`acceptsFollowUp`](#acceptsfollowup),
-  [`attentionOf`](#attentionof), [`sessionActivity`](#sessionactivity),
+  [`sessionActivity`](#sessionactivity),
   [`descendantRuns`](#descendantruns), [`runActionRefusal`](#runactionrefusal)).
 - **Commands & approvals**: [`RuntimeCommandSchema`](#runtimecommandschema)
   ([`RuntimeCommand`](#runtimecommand)), [`RequestDecision`](#requestdecision),
@@ -127,6 +127,25 @@ list. The full configuration is available through `Session.records`.
 const AgentRunListingEntrySchema: Struct<{ readonly agentLabel: String; readonly approval: Literals<readonly ["none", "own", "descendant"]>; readonly continuation: Union<readonly [Struct<{ readonly kind: Literals<readonly ["continues", "finished"]>; }>, Struct<{ readonly cause: String; readonly kind: Literal<"blocked">; }>]>; readonly description: NullOr<String>; readonly forkPoint: NullOr<Int>; readonly holder: Literals<readonly ["here", "none"]>; readonly id: brand<String, "RunId">; readonly identity: Struct<{ readonly agent: NonEmptyString; readonly kind: Literal<"agent">; readonly tool: optional<NonEmptyString>; }>; readonly inputFiles: $Array<String>; readonly launchedAt: Int; readonly model: String; readonly outcome: NullOr<Enum<{ readonly CANCELLED: "cancelled"; readonly COMPLETED: "completed"; readonly FAILED: "failed"; }>>; readonly position: Literals<readonly ["ready", "running", "waiting"]>; readonly program: NullOr<String>; readonly title: String; readonly turn: NullOr<Int>; }>
 ```
 
+## AgentRunQuerySchema
+
+Select top-level agent runs in one project.
+
+```ts
+const AgentRunQuerySchema: Struct<{ readonly limit: optional<Union<readonly [Int, Struct<{ readonly blocked: Int; readonly continues: Int; }>]>>; readonly prefix: optional<String>; }>
+```
+
+## ancestorRuns
+
+The runs above a task, nearest first, in this listing.
+
+```ts
+function* ancestorRuns(
+  view: Pick<SessionListing, 'runs'>,
+  run: RunView,
+): Generator<RunView>
+```
+
 ## AnsweredBy
 
 Who answers a request ({@link AnsweredBySchema}).
@@ -238,26 +257,14 @@ type AssembleTraceResult = typeof AssembleTraceResultSchema.Type;
 
 ## Attention
 
-Changes since an earlier view that may call for a notification.
+One listing and the new requests and turn endings it can announce.
 
 ```ts
 interface Attention {
+  readonly listing: SessionListing;
   readonly arrived: readonly PendingRequest[];
   readonly finished: readonly RunView[];
 }
-```
-
-## attentionOf
-
-Newly answerable requests and runs whose turn finished since `previous`.
-Announce each wait once, even if the run then ends. A stop somebody
-asked for is not news. The first observation announces nothing.
-
-```ts
-function attentionOf(
-  view: SessionView,
-  previous: SessionView | undefined,
-): Attention
 ```
 
 ## BashRequest
@@ -306,19 +313,6 @@ predicates whose fact may sit at any depth of a wrapped error.
 
 ```ts
 function causeChain(err: unknown): unknown[]
-```
-
-## changedRunIds
-
-IDs whose run may have changed between two snapshots of the same view.
-An iterable guarantees unchanged membership and parentage. On the first
-read, a missed update or a change to the tree, rebuild from the view.
-
-```ts
-function changedRunIds(
-  previous: SessionView | undefined,
-  view: SessionView,
-): Iterable<RunId> | undefined
 ```
 
 ## CHATGPT_CODEX_CONTEXT_WINDOW_SETTING
@@ -484,7 +478,7 @@ An absent root has no descendants in this view.
 
 ```ts
 function descendantRuns(
-  view: Pick<SessionView, 'runs'>,
+  view: Pick<SessionListing, 'runs'>,
   rootRunId: RunId | undefined,
 ): ReadonlyMap<RunId, RunView>
 ```
@@ -679,19 +673,6 @@ A call's result as its `tool.result` row stores it.
 
 ```ts
 type FinishedToolResult = typeof FinishedToolResultSchema.Type;
-```
-
-## finishedTurns
-
-Runs at a wait or end whose status may have changed. A first observation
-or one that skipped finishes checks all runs. Adjacent observations read
-only the latest batch, even across intervening live text and activations.
-
-```ts
-function* finishedTurns(
-  view: SessionView,
-  previous?: SessionView['turnChanges'],
-): Generator<RunView>
 ```
 
 ## FollowUpContent
@@ -1067,7 +1048,7 @@ The runs held by this process whose starts are visible and whose ends
 have yet to arrive.
 
 ```ts
-function* heldRuns(view: SessionView): Generator<RunView>
+function* heldRuns(view: SessionListing): Generator<RunView>
 ```
 
 ## HELPER_MODEL_SETTING
@@ -1089,6 +1070,18 @@ keeps it.
 type InputHistoryRecord = typeof InputHistoryRecordSchema.Type;
 ```
 
+## inRunTree
+
+Whether `run` is `root` or is listed under it, even several levels down.
+
+```ts
+function inRunTree(
+  view: Pick<SessionListing, 'runs'>,
+  run: RunView | undefined,
+  root: RunId | undefined,
+): boolean
+```
+
 ## InstalledPluginSchema
 
 One installed plugin, persisted as a row of the `plugins.installed`
@@ -1108,6 +1101,15 @@ plugin is referenced in place and has none.
 
 ```ts
 const InstalledPluginSchema: Struct<{ readonly commit: optional<String>; readonly description: optional<String>; readonly enabled: Boolean; readonly name: decodeTo<String, String, never, never>; readonly path: NonEmptyString; readonly ref: optional<NonEmptyString>; readonly skills: optional<$Array<String>>; readonly source: NonEmptyString; readonly trust: optional<Struct<{ readonly digest: String; readonly version: NullOr<String>; }>>; readonly version: optional<String>; }>
+```
+
+## isChildRun
+
+A child belongs to a task in this listing. Once its parent is removed,
+a surviving child becomes a top-level task.
+
+```ts
+const isChildRun: (run: undefined | { readonly parentId: null | string; }) => run is { readonly parentId: string; }
 ```
 
 ## isEmptyUsage
@@ -1302,6 +1304,22 @@ What a trace row's message is, which decides how a transcript shows it.
 const MESSAGE_TYPES: { readonly CONTEXT_COMPACTION_ACTIVITY: "contextCompactionActivity"; readonly CONTEXT_MANAGEMENT: "contextManagement"; readonly DEFAULT: "default"; readonly ERROR: "error"; readonly MODEL_RESPONSE: "modelResponse"; readonly PROGRESS_STATUS: "progressStatus"; readonly THINKING: "thinking"; readonly TOOL_USE: "toolUse"; readonly USER_MESSAGE: "userMessage"; readonly WEB_SEARCH: "webSearch"; }
 ```
 
+## MessagePageQuerySchema
+
+A zero-based range of displayed messages and the character budget per message.
+
+```ts
+const MessagePageQuerySchema: Struct<{ readonly characters: Int; readonly limit: Int; readonly offset: Int; }>
+```
+
+## MessagePageSchema
+
+Provider reasoning has no position in a page of displayed messages.
+
+```ts
+const MessagePageSchema: Struct<{ readonly messages: $Array<Struct<{ readonly content: String; readonly role: Literals<readonly ["user", "assistant"]>; readonly truncated: Boolean; }>>; readonly total: Int; }>
+```
+
 ## MINIMAX_REGION_SETTING
 
 Use the China region endpoint instead of the international one. API keys are region-specific — you must obtain a key from the matching region.
@@ -1494,12 +1512,12 @@ function parseApprovalPolicy(input: string): ApprovalPolicy | undefined
 
 ## PendingRequest
 
-A request a run waits on a person for, as `SessionView` lists it:
+A request a run waits on a person for, as `SessionListing` lists it:
 which run asks, the request's id, and its payload (`payload.kind` is
 what is asked: a command, an edit, a plan, a question).
 
 ```ts
-type PendingRequest = SessionView['requests'][number];
+type PendingRequest = SessionListing['requests'][number];
 ```
 
 ## Plan
@@ -1680,7 +1698,7 @@ const ProjectRunQuerySchema: Struct<{ readonly limit: optional<Int>; readonly pr
 A top-level run in the task list across projects.
 
 ```ts
-const ProjectRunSchema: Struct<{ readonly label: String; readonly launchedAt: Int; readonly live: Boolean; readonly runId: brand<String, "RunId">; readonly statusKey: Union<readonly [Literals<readonly ["ready", "running", "waiting"]>, Enum<{ readonly CANCELLED: "cancelled"; readonly COMPLETED: "completed"; readonly FAILED: "failed"; }>, Literals<readonly ["starting", "resuming", "interrupted", "waitingOnUser"]>]>; readonly workspace: String; }>
+const ProjectRunSchema: Struct<{ readonly createdAt: Int; readonly historyId: NonEmptyString; readonly label: String; readonly launchedAt: Int; readonly live: Boolean; readonly runId: brand<String, "RunId">; readonly statusKey: Union<readonly [Literals<readonly ["ready", "running", "waiting"]>, Enum<{ readonly CANCELLED: "cancelled"; readonly COMPLETED: "completed"; readonly FAILED: "failed"; }>, Literals<readonly ["starting", "resuming", "interrupted", "waitingOnUser"]>]>; readonly workspace: String; }>
 ```
 
 ## ProposalEdit
@@ -1956,21 +1974,13 @@ function rollupOf(
 ): RunView['rollup']
 ```
 
-## rootIdOf
-
-A conversation belongs to the first run in the line of descent.
-
-```ts
-function rootIdOf(run: RunView): RunId
-```
-
 ## rootRunOf
 
 The run that owns the conversation's budget and follow-up policy.
 
 ```ts
 function rootRunOf(
-  view: Pick<SessionView, 'runs'>,
+  view: Pick<SessionListing, 'runs'>,
   run: RunView | undefined,
 ): RunView | undefined
 ```
@@ -2159,6 +2169,15 @@ out of any object.
 type RunRecord = typeof RunRecordFieldsSchema.Type;
 ```
 
+## RunReferenceSchema
+
+A bare id addresses its current owner. A selection made from a listing
+stays bound to the store and creation commit observed by the reader.
+
+```ts
+const RunReferenceSchema: Union<readonly [brand<String, "RunId">, Struct<{ readonly createdAt: Int; readonly historyId: NonEmptyString; readonly runId: brand<String, "RunId">; }>]>
+```
+
 ## RunSetup
 
 The saved setup of an existing run.
@@ -2230,12 +2249,12 @@ Every command a surface issues to its session's runtime, one case per
 `group.action` tag.
 
 ```ts
-const RuntimeCommandSchema: Union<readonly [Struct<{ readonly kind: Literal<"run.stop">; readonly reason: Literals<readonly ["user", "released", "cap"]>; readonly runId: brand<String, "RunId">; }>, Struct<{ readonly kind: Literal<"run.delete">; readonly runId: brand<String, "RunId">; }>, Struct<{ readonly kind: Literal<"run.compact">; readonly runId: brand<String, "RunId">; }>, Struct<{ readonly kind: Literal<"run.rename">; readonly runId: brand<String, "RunId">; readonly title: Trim; }>, Struct<{ readonly at: optional<Int>; readonly kind: Literal<"run.fork">; readonly runId: brand<String, "RunId">; }>, Struct<{ readonly kind: Literal<"run.model">; readonly model: NonEmptyString; readonly runId: brand<String, "RunId">; }>, Struct<{ readonly apiKeys: optional<$Record<String, String>>; readonly holdUntil: optional<Literal<"turn">>; readonly kind: Literal<"followUp.send">; readonly media: optional<$Array<Union<readonly [String, Struct<{ readonly digest: String; readonly mimeType: NonEmptyString; readonly name: NonEmptyString; }>]>>>; readonly runId: brand<String, "RunId">; readonly skills: optional<$Array<String>>; readonly text: NonEmptyString; }>, Struct<{ readonly decision: Union<readonly [Struct<{ readonly action: Literal<"approve">; readonly edit: optional<Union<readonly [Struct<{ readonly contextFiles: optional<$Array<String>>; readonly inputFiles: optional<$Array<String>>; readonly instruction: optional<String>; readonly kind: Literal<"proposal">; readonly mediaFiles: optional<$Array<String>>; readonly model: optional<String>; }>, Struct<{ readonly content: String; readonly kind: Literal<"toolEdit">; }>]>>; }>, Struct<{ readonly action: Literal<"approve_and_goal">; readonly autoApproveAll: optional<Literal<true>>; }>, Struct<{ readonly action: Literal<"submit">; readonly answers: $Record<String, Union<readonly [String, $Array<String>]>>; }>, Struct<{ readonly action: Literal<"skip">; readonly feedback: optional<String>; }>, Struct<{ readonly action: Literal<"reject">; readonly feedback: optional<String>; }>, Struct<{ readonly action: Literal<"deny">; readonly reason: String; }>, Struct<{ readonly action: Literal<"cancel">; readonly cause: optional<String>; }>]>; readonly grant: optional<Literals<readonly ["bash", "toolEdit", "superYolo"]>>; readonly kind: Literal<"request.decide">; readonly requestId: NonEmptyString; readonly runId: brand<String, "RunId">; }>, Struct<{ readonly kind: Literal<"request.preview">; readonly requestId: NonEmptyString; readonly runId: brand<String, "RunId">; }>, Struct<{ readonly change: Union<readonly [Struct<{ readonly bypass: Literals<readonly ["bash", "toolEdit", "superYolo"]>; readonly enabled: Boolean; readonly field: Literal<"bypass">; readonly runId: brand<String, "RunId">; }>, Struct<{ readonly field: Literal<"limit">; readonly limit: Literal<"ask">; readonly runId: brand<String, "RunId">; }>]>; readonly kind: Literal<"policy.set">; }>]>
+const RuntimeCommandSchema: Union<readonly [Struct<{ readonly kind: Literal<"run.stop">; readonly reason: Literals<readonly ["user", "released", "cap"]>; readonly runId: brand<String, "RunId">; readonly target: optional<Struct<{ readonly createdAt: Int; readonly historyId: NonEmptyString; }>>; }>, Struct<{ readonly kind: Literal<"run.delete">; readonly runId: brand<String, "RunId">; readonly target: optional<Struct<{ readonly createdAt: Int; readonly historyId: NonEmptyString; }>>; }>, Struct<{ readonly kind: Literal<"run.compact">; readonly runId: brand<String, "RunId">; }>, Struct<{ readonly kind: Literal<"run.rename">; readonly runId: brand<String, "RunId">; readonly title: Trim; }>, Struct<{ readonly at: optional<Int>; readonly kind: Literal<"run.fork">; readonly runId: brand<String, "RunId">; }>, Struct<{ readonly kind: Literal<"run.model">; readonly model: NonEmptyString; readonly runId: brand<String, "RunId">; }>, Struct<{ readonly apiKeys: optional<$Record<String, String>>; readonly holdUntil: optional<Literal<"turn">>; readonly kind: Literal<"followUp.send">; readonly media: optional<$Array<Union<readonly [String, Struct<{ readonly digest: String; readonly mimeType: NonEmptyString; readonly name: NonEmptyString; }>]>>>; readonly runId: brand<String, "RunId">; readonly skills: optional<$Array<String>>; readonly target: optional<Struct<{ readonly createdAt: Int; readonly historyId: NonEmptyString; }>>; readonly text: NonEmptyString; }>, Struct<{ readonly decision: Union<readonly [Struct<{ readonly action: Literal<"approve">; readonly edit: optional<Union<readonly [Struct<{ readonly contextFiles: optional<$Array<String>>; readonly inputFiles: optional<$Array<String>>; readonly instruction: optional<String>; readonly kind: Literal<"proposal">; readonly mediaFiles: optional<$Array<String>>; readonly model: optional<String>; }>, Struct<{ readonly content: String; readonly kind: Literal<"toolEdit">; }>]>>; }>, Struct<{ readonly action: Literal<"approve_and_goal">; readonly autoApproveAll: optional<Literal<true>>; }>, Struct<{ readonly action: Literal<"submit">; readonly answers: $Record<String, Union<readonly [String, $Array<String>]>>; }>, Struct<{ readonly action: Literal<"skip">; readonly feedback: optional<String>; }>, Struct<{ readonly action: Literal<"reject">; readonly feedback: optional<String>; }>, Struct<{ readonly action: Literal<"deny">; readonly reason: String; }>, Struct<{ readonly action: Literal<"cancel">; readonly cause: optional<String>; }>]>; readonly grant: optional<Literals<readonly ["bash", "toolEdit", "superYolo"]>>; readonly kind: Literal<"request.decide">; readonly requestId: NonEmptyString; readonly runId: brand<String, "RunId">; }>, Struct<{ readonly kind: Literal<"request.preview">; readonly requestId: NonEmptyString; readonly runId: brand<String, "RunId">; }>, Struct<{ readonly change: Union<readonly [Struct<{ readonly bypass: Literals<readonly ["bash", "toolEdit", "superYolo"]>; readonly enabled: Boolean; readonly field: Literal<"bypass">; readonly runId: brand<String, "RunId">; }>, Struct<{ readonly field: Literal<"limit">; readonly limit: Literal<"ask">; readonly runId: brand<String, "RunId">; }>]>; readonly kind: Literal<"policy.set">; }>]>
 ```
 
 ## RunView
 
-One stream of the {@link SessionView}.
+One stream of the {@link SessionListing}.
 
 ```ts
 type RunView = ReadonlyDeep<typeof RunViewSchema.Type>;
@@ -2253,17 +2272,6 @@ function runViewOf<Run extends RunView = RunView>(
 ): Run | undefined
 ```
 
-## sameRunListing
-
-Whether the two views have the same listing. Live text replaces a run
-and its transcript without changing its row in a task list. Commits,
-replay, local control and a transcript entering or leaving the view can
-all change what a list shows.
-
-```ts
-function sameRunListing(a: SessionView, b: SessionView): boolean
-```
-
 ## SAVE_MODEL_IO_SETTING
 
 Save raw model requests and responses (JSON) and final prompts (XML) for debugging.
@@ -2279,6 +2287,14 @@ files written and failure.
 
 ```ts
 type ScriptDeliverySummary = typeof ScriptDeliverySummarySchema.Type;
+```
+
+## SelectedRunSchema
+
+The run as it was selected from a listing.
+
+```ts
+const SelectedRunSchema: Struct<{ readonly createdAt: Int; readonly historyId: NonEmptyString; readonly runId: brand<String, "RunId">; }>
 ```
 
 ## serializeFilteredConfig
@@ -2300,7 +2316,16 @@ view and nothing else: a pending request outranks a run working right
 now; a conversation waiting on its user is idle.
 
 ```ts
-function sessionActivity(view: SessionView): SessionTitleState
+function sessionActivity(view: SessionListing): SessionTitleState
+```
+
+## SessionListing
+
+The summaries, controls and approvals shared by all readers of the list.
+An update to transcript text alone leaves this object unchanged.
+
+```ts
+type SessionListing = ReadonlyDeep<typeof SessionListingSchema.Type>;
 ```
 
 ## SessionRow
@@ -2345,7 +2370,8 @@ type SessionTitleState = 'idle' | 'running' | 'approval';
 
 ## SessionView
 
-One published level of the session's view: an immutable value.
+One immutable snapshot. The listing and selected transcripts include
+the same complete batch of inputs.
 
 ```ts
 type SessionView = ReadonlyDeep<typeof SessionViewSchema.Type>;
@@ -2642,6 +2668,17 @@ function sumUsageStats(
 ): TokenUsageStats
 ```
 
+## takeAgentRuns
+
+Apply a history limit to runs in newest-first order. A window that
+omits the open conversation can apply the same rule to the rest.
+
+```ts
+function* takeAgentRuns<
+  T extends Pick<AgentRunListingEntry, 'continuation'>,
+>(entries: Iterable<T>, limit: AgentRunQuery['limit']): Generator<T>
+```
+
 ## toErrorMessage
 
 Normalize any thrown value into a user-friendly error message string: the
@@ -2775,7 +2812,7 @@ type ToolUseLog = typeof ToolUseLogSchema.Type;
 The view's top-level runs, in its order.
 
 ```ts
-const topRuns: (view: Pick<SessionView, "order" | "runs">) => readonly RunView[]
+const topRuns: (view: Pick<SessionListing, "order" | "runs">) => readonly RunView[]
 ```
 
 ## TraceDocument
@@ -2820,6 +2857,17 @@ type TraceRow<T extends (typeof TRACE_ROW_TYPES)[number] | 'run.end'> =
   T extends unknown
     ? Omit<Extract<SessionRowDraft, { type: T }>, 'aggregateId'>
     : never;
+```
+
+## transcriptOf
+
+The selected transcript, absent when the reader has no subscription.
+
+```ts
+function transcriptOf(
+  view: SessionView,
+  id: RunId | null | undefined,
+): TranscriptView | undefined
 ```
 
 ## TranscriptView

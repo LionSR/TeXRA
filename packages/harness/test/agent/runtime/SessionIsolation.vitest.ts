@@ -72,10 +72,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                   return yield* Effect.never;
                 }).pipe(
                   Effect.onInterrupt(() =>
-                    endRunRows({ runId, outcome: RUN_OUTCOME.CANCELLED }).pipe(
-                      Effect.orDie,
-                      Effect.provide(session),
-                    ),
+                    endRunRows(runId, () => ({
+                      outcome: RUN_OUTCOME.CANCELLED,
+                    })).pipe(Effect.orDie, Effect.provide(session)),
                   ),
                 ),
                 (exit) => exit,
@@ -137,10 +136,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 runId,
                 Effect.never.pipe(
                   Effect.onInterrupt(() =>
-                    endRunRows({
-                      runId,
+                    endRunRows(runId, () => ({
                       outcome: RUN_OUTCOME.CANCELLED,
-                    }).pipe(Effect.orDie, Effect.provide(session)),
+                    })).pipe(Effect.orDie, Effect.provide(session)),
                   ),
                 ),
               ),

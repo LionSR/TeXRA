@@ -26,11 +26,12 @@ import {
 import {
   acceptsFollowUp,
   type RunView,
-  type SessionView,
+  type SessionListing,
   type TranscriptView,
   childRuns,
   requireRun,
 } from '@shared/session/sessionView';
+import { requestsForRun } from '@shared/session/sessionViewUpdate';
 import { compareByNewestCreationTime } from '@shared/runs/runOrdering';
 import { modelSelectionLabel } from '@shared/model/modelLabel';
 import type { ReadonlyDeep } from '@shared/session/readonlyDeep';
@@ -104,7 +105,11 @@ export interface ScriptCallView {
    *  shows the call as a summary of that run. A call with none (any other
    *  tool's, or a `subagent` call that launched nothing: rejected before its
    *  launch, reused, still queued) has only its own card to show. */
-  readonly childRunId?: RunId;
+  readonly child?: {
+    readonly id: RunId;
+    readonly createdAt: RunView['createdAt'];
+    readonly kind: RunView['identity']['kind'];
+  };
   /** The run under the call waiting on the user: Review opens it. */
   readonly askingRunId?: RunId;
   /** An agent row whose agent takes a message here now (`acceptsFollowUp`,
@@ -150,14 +155,13 @@ type ToolRow = ReadonlyDeep<AppliedToolRow>;
 // A run can be waiting in a different window. Only the client with
 // the request can offer to review it.
 function askingRequest(
-  view: Pick<SessionView, 'runs' | 'requests'>,
+  view: Pick<SessionListing, 'runs' | 'requests'>,
   run: RunView,
-): SessionView['requests'][number] | undefined {
+): SessionListing['requests'][number] | undefined {
   if (view.requests.length === 0 || run.approval === 'none') return undefined;
-  if (run.approval === 'own')
-    return view.requests.find((item) => item.runId === run.id);
-  for (const child of childRuns(view, run)) {
-    const request = askingRequest(view, child);
+  if (run.approval === 'own') return requestsForRun(view.requests, run.id)[0];
+  for (const id of run.childIds) {
+    const request = askingRequest(view, requireRun(view, id));
     if (request) return request;
   }
   return undefined;
@@ -207,7 +211,7 @@ function statusOf(
 function callView(
   row: ToolRow,
   child: RunView | undefined,
-  view: Pick<SessionView, 'runs' | 'requests'>,
+  view: Pick<SessionListing, 'runs' | 'requests'>,
 ): ScriptCallView {
   const toolName = row.log.toolName.trim();
   const agent = childRunOf(toolName) !== undefined;
@@ -264,7 +268,15 @@ function callView(
     section: row.section ?? null,
     facts,
     ...(detail !== undefined ? { detail } : {}),
-    ...(child !== undefined ? { childRunId: child.id } : {}),
+    ...(child !== undefined
+      ? {
+          child: {
+            id: child.id,
+            createdAt: child.createdAt,
+            kind: child.identity.kind,
+          },
+        }
+      : {}),
     ...(request !== undefined ? { askingRunId: request.runId } : {}),
     talkable:
       agent &&
@@ -303,7 +315,7 @@ const stageCalls = Function.memoize((rows: TranscriptView['rows']) =>
 interface Launches {
   readonly cards: Map<string, number[]>;
   readonly stages: Map<string | undefined, RunId[]>;
-  readonly initialChildren: WeakMap<SessionView['runs'], readonly RunView[]>;
+  readonly initialChildren: WeakMap<SessionListing['runs'], readonly RunView[]>;
 }
 
 function append<K, V>(groups: Map<K, V[]>, key: K, item: V): void {
@@ -320,7 +332,7 @@ const launches = new WeakMap<readonly RunId[], Launches>();
 
 function launchesOf(
   run: Pick<RunView, 'childIds'>,
-  view: Pick<SessionView, 'runs'>,
+  view: Pick<SessionListing, 'runs'>,
 ): Launches {
   const held = launches.get(run.childIds);
   if (held) return held;
@@ -344,7 +356,7 @@ function launchesOf(
  */
 export function stageChildIds(
   run: RunView,
-  view: Pick<SessionView, 'runs'>,
+  view: Pick<SessionListing, 'runs'>,
   stageId: string | undefined,
 ): readonly RunId[] {
   return run.childIds.length
@@ -362,7 +374,7 @@ export function scriptStages(
   run: Pick<RunView, 'childIds'> & {
     readonly transcript: Pick<TranscriptView, 'stages' | 'rows'>;
   },
-  view: Pick<SessionView, 'runs' | 'requests'>,
+  view: Pick<SessionListing, 'runs' | 'requests'>,
 ): ScriptStageView[] {
   const { stages } = run.transcript;
   if (stages.length === 0) return [];
@@ -373,14 +385,16 @@ export function scriptStages(
   return stages.flatMap((stage) => {
     const rows = stageRows.get(stage.id);
     if (!rows) return [];
-    // Show the last matching child but count every attempt. Calls are
+    // Show the newest matching child but count every attempt. Calls are
     // listed in issue order, charges in the view's child order.
     const attempts: RunView[] = [];
     const calls = rows.map((row) => {
       let child: RunView | undefined;
       for (const index of grouped?.cards.get(row.id) ?? []) {
-        child = children?.[index] ?? requireRun(view, run.childIds[index]);
-        attempts.push(child);
+        const attempt =
+          children?.[index] ?? requireRun(view, run.childIds[index]);
+        child ??= attempt;
+        attempts.push(attempt);
       }
       return callView(row, child, view);
     });

@@ -1,8 +1,9 @@
 import * as path from 'node:path';
 
-import { Effect } from 'effect';
+import { Effect, Iterable } from 'effect';
 
 import {
+  isChildRun,
   runStatusKey,
   runViewOf,
   type RunStatusKey,
@@ -16,6 +17,7 @@ import {
   type RunFileEntry,
   serializeFilteredConfig,
   type AgentRunListingEntry,
+  takeAgentRuns,
 } from '@texra-ai/worldline/schemas';
 import type {
   ConversationExcerpt,
@@ -87,36 +89,37 @@ export interface CliHistoryConversation extends ConversationExcerpt {
   readonly scope: 'transcript' | 'preview';
 }
 
-/** Rows the `/resume` form offers: the resumable runs, newest first, and
- *  beside them, with their cause, the runs this build cannot resume, so none
- *  vanishes unexplained. The cap is the resumable runs': a burst of blocked
- *  rows (say, after a format change) is bounded on its own and never pushes
- *  a selectable run off the list. Filtering and capping live together so a
- *  caller cannot honor one half of the rule. */
-const RESUME_LIST_LIMIT = 50;
-const BLOCKED_LIST_LIMIT = 10;
-
-export function listResumableCliHistoryEntries<
-  T extends Pick<CliHistoryEntry, 'continuation'>,
->(entries: readonly T[]): T[] {
-  const listed: T[] = [];
-  let continuable = 0;
-  let blocked = 0;
-  for (const entry of entries) {
-    if (continuable === RESUME_LIST_LIMIT) break;
-    if (entry.continuation.kind === 'continues') {
-      listed.push(entry);
-      continuable += 1;
-    } else if (
-      entry.continuation.kind === 'blocked' &&
-      blocked < BLOCKED_LIST_LIMIT
-    ) {
-      listed.push(entry);
-      blocked += 1;
-    }
-  }
-  return listed;
+function cliHistoryEntry(entry: AgentRunListingEntry): CliHistoryEntry {
+  const firstInputFile = entry.inputFiles.at(0);
+  return {
+    id: entry.id,
+    timestamp: new Date(entry.launchedAt).toISOString(),
+    agent: entry.agentLabel,
+    model: entry.model,
+    outcome: entry.outcome,
+    statusKey: runStatusKey(entry),
+    continuation: entry.continuation,
+    title: collapseWhitespace(entry.title),
+    inputBasename: firstInputFile ? path.basename(firstInputFile) : '-',
+    kind: runKindOf(entry.program),
+    description: entry.description ?? undefined,
+  };
 }
+
+/** Request one extra run of each kind. The chat can change while the
+ *  service answers. Exclude the open conversation when the answer arrives,
+ *  then apply the displayed limits to that same snapshot. */
+export const listResumableCliHistoryEntries = Effect.fn(
+  'cli.listResumableCliHistoryEntries',
+)(function* (session: SessionHistory, current: () => RunId | undefined) {
+  const limit = { continues: 50, blocked: 10 };
+  const entries = yield* session.listRuns({
+    limit: { continues: limit.continues + 1, blocked: limit.blocked + 1 },
+  });
+  const open = current();
+  const others = Iterable.filter(entries, (entry) => entry.id !== open);
+  return Array.from(takeAgentRuns(others, limit), cliHistoryEntry);
+});
 
 /** An exact id wins even if other tasks share its prefix. */
 export function taskFromMatches<T>(
@@ -151,9 +154,10 @@ export const resolveTaskId = Effect.fn('cli.resolveTaskId')(function* (
   // has no subscription and asks the service for just the matches.
   const id = isRunId(given) ? given : undefined;
   if (id !== undefined && 'view' in session) {
-    const run = runViewOf(session.view.current(), id);
+    const run = runViewOf(session.view.current().listing, id);
     if (
-      run?.parentId === null &&
+      run !== undefined &&
+      !isChildRun(run) &&
       run.identity.kind === 'agent' &&
       run.model !== null
     )
@@ -174,37 +178,22 @@ export const resolveTaskId = Effect.fn('cli.resolveTaskId')(function* (
 export const listCliHistoryEntries = Effect.fn('cli.listCliHistoryEntries')(
   function* (session: SessionHistory, limit?: number) {
     const entries = yield* session.listRuns({ limit });
-    return entries.map((entry): CliHistoryEntry => {
-      const firstInputFile = entry.inputFiles.at(0);
-      return {
-        id: entry.id,
-        timestamp: new Date(entry.launchedAt).toISOString(),
-        agent: entry.agentLabel,
-        model: entry.model,
-        outcome: entry.outcome,
-        statusKey: runStatusKey(entry),
-        continuation: entry.continuation,
-        title: collapseWhitespace(entry.title),
-        inputBasename: firstInputFile ? path.basename(firstInputFile) : '-',
-        kind: runKindOf(entry.program),
-        description: entry.description ?? undefined,
-      };
-    });
+    return entries.map(cliHistoryEntry);
   },
 );
 
 export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
   function* (session: SessionHistory, storage: string, id: RunId) {
-    const records = session.records(id);
-    const setup = yield* records.readSetup;
+    const { records } = session;
+    const setup = yield* records.readSetup(id);
     if (!setup) return null;
     const { config, model, launchedAt, parentId, description, outcome } = setup;
     const { result, report, workspaceFiles, generatedFiles } =
       yield* Effect.all(
         {
-          result: records.readRunEnd,
-          report: records.readReport,
-          workspaceFiles: records.readWorkspaceFiles,
+          result: records.readRunEnd(id),
+          report: records.readReport(id),
+          workspaceFiles: records.readWorkspaceFiles(id),
           generatedFiles: listRunGeneratedFiles(id, storage),
         },
         { concurrency: 'unbounded' },
@@ -331,7 +320,7 @@ export function formatCliHistoryDetailsText(
     lines.push(`Startup model: ${config.model}`);
   }
   if (config) lines.push(`Kind: ${runKindOf(programOf(config)?.name ?? null)}`);
-  if (run.parentId) lines.push(`Parent: ${run.parentId}`);
+  if (isChildRun(run)) lines.push(`Parent: ${run.parentId}`);
   if (run.description) lines.push(`Description: ${run.description}`);
   if (details.result) {
     lines.push(`Result: ${JSON.stringify(details.result)}`);

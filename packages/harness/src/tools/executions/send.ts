@@ -11,12 +11,13 @@
 import { Effect } from 'effect';
 
 // Local imports
-import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
+import { Inbox } from '@agent/followUp/Inbox';
 import { ToolError, type RunId } from '@shared/schemas';
+import { SessionViewAccess } from '@shared/session/runHistory';
 import {
   runViewOf,
   type RunView,
-  type SessionView,
+  type SessionListing,
 } from '@shared/session/sessionView';
 import { escapeAttr, escapeText } from '@shared/utils/xmlEscape';
 import { executed } from '@tools/core/result';
@@ -31,7 +32,7 @@ import { previewLabel } from '@utils/text/stringUtils';
  */
 export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
   caller: RunId,
-  { view, run: recipient }: { view: SessionView; run: RunView },
+  { view, run: recipient }: { view: SessionListing; run: RunView },
   message: string,
 ) {
   const target = recipient.id;
@@ -44,14 +45,15 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
     escapeText(message),
     '</run-message>',
   ].join('\n');
-  const result = yield* submitFollowUp(
+  const { historyId } = yield* SessionViewAccess;
+  const result = yield* (yield* Inbox).submit(
     target,
     {
       text,
       displayText: `Message from ${sender}: ${previewLabel(message)}`,
       from: { kind: 'run', runId: caller },
     },
-    {},
+    { target: { historyId, createdAt: recipient.createdAt } },
   );
   const name = `'${recipient.label}' (${target})`;
   if (result.status === 'failed') {

@@ -9,6 +9,7 @@ import { ReasoningEffort as E } from '@texra-ai/llm';
 
 import {
   runViewOf,
+  transcriptOf,
   MESSAGE_TYPES,
   RunIdSchema,
   type ApprovalGrants,
@@ -138,14 +139,17 @@ function surface(view: SessionView, ...actions: SurfaceAction[]): Surface {
 
 /** The view with two run grants on the child: the header's read-only chips. */
 function withChildGrants(view: SessionView): SessionView {
-  const child = runViewOf(view, CHILD);
+  const child = runViewOf(view.listing, CHILD);
   if (!child) return view;
   return {
     ...view,
-    runs: HashMap.set(view.runs, CHILD, {
-      ...child,
-      grants: { own: { toolEdit: 'on', bash: 'on' }, goal: [] },
-    }),
+    listing: {
+      ...view.listing,
+      runs: HashMap.set(view.listing.runs, CHILD, {
+        ...child,
+        grants: { own: { toolEdit: 'on', bash: 'on' }, goal: [] },
+      }),
+    },
   };
 }
 
@@ -634,7 +638,7 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
   // calls inside it opened to their own lines.
   'desktop-conversation-open': () => {
     const view = conversationView();
-    const rows = runViewOf(view, TALK)?.transcript.rows ?? [];
+    const rows = transcriptOf(view, TALK)?.rows ?? [];
     const first = (kind: string) => rows.find((row) => row.kind === kind)?.id;
     return desktopColumn(
       view,

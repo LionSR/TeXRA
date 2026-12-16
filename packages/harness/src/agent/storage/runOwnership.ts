@@ -1,88 +1,43 @@
 /** A run's records (its latest `run.config` and `run.report`) and its
  *  terminal result from committed rows. */
 
-import { Effect, Result } from 'effect';
+import { Effect } from 'effect';
 
-import { runViewOf } from '@shared/session/sessionView';
 import type { DatabaseReadFailed } from '@shared/session/database';
-import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
+import { SessionLog } from '@shared/session/runHistory';
+import type { SessionLogShape } from '@shared/session/sessionLog';
 import type { RunRows } from '@shared/session/runRowsShape';
 import {
   type CommitOrdinal,
   pricedUsage,
   sumUsageStats,
-  type RunEnd,
+  type TokenUsageStats,
   type RunId,
   type AgentConfig,
   isAgentRunRecord,
   type RunRecord,
 } from '@shared/schemas';
 
-/** A read of a run's records, over the session services `R`. */
-type RecordRead<A, R = SessionLog> = Effect.Effect<A, DatabaseReadFailed, R>;
+/** A read of a run's records, over its session log. */
+type RecordRead<A> = Effect.Effect<A, DatabaseReadFailed, SessionLog>;
 
-/** The outcome and spend of a handle's activation, or a program child's
- *  last activation as of the parent's end. */
-const runEndOf = Effect.fn('runEndOf')(function* (
-  runId: RunId,
-  held: RunRows,
-  when: { after: CommitOrdinal } | { through: CommitOrdinal } | undefined,
-): Effect.fn.Return<
-  { end: NonNullable<RunRows['end']>; usage: RunEnd['usage'] } | null,
-  DatabaseReadFailed,
-  SessionLog | SessionViewAccess
-> {
-  const log = yield* SessionLog;
-  let { activation: start, end } = held;
-  if (when) {
-    const cut = 'after' in when ? when.after : when.through;
-    // The run's record already holds the latest activation and its end.
-    if (start && start.commit > cut) {
-      const earlier = yield* log.lifecycle(runId, cut);
-      start = earlier.activation;
-      end = earlier.next?.type === 'run.end' ? earlier.next : null;
-    }
-  }
-  if (end === null) return null;
-  if (
-    when &&
-    ('after' in when ? end.commit <= when.after : end.commit > when.through)
-  )
-    return null;
-  const during = (commit: CommitOrdinal) =>
-    commit > (start?.commit ?? -1) && commit <= end.commit;
-  // The spend of the rows this activation wrote, and of its label's request.
-  const { label } = held;
-  const spent = yield* log.spend(runId, start?.seq ?? 1, end.seq);
-  const title = label && during(label.commit) ? pricedUsage(label) : null;
-  if (title) spent.push(title);
-  // Only the requested run needs its output. For a program add the
-  // charges of children this activation started, each as of this end.
-  const children =
-    held.launch &&
-    'program' in held.launch.config &&
-    held.launch.config.program !== null
-      ? yield* Effect.filterMapEffect(
-          runViewOf(yield* (yield* SessionViewAccess).latest, runId)
-            ?.childIds ?? [],
-          Effect.fnUntraced(function* (child) {
-            const facts = yield* log.facts(child);
-            if (facts === null || !during(facts.start?.commit ?? -1))
-              return Result.failVoid;
-            const ended = yield* runEndOf(child, facts, {
-              through: end.commit,
-            });
-            return Result.fromNullishOr(ended?.usage, () => undefined);
-          }),
-        )
-      : null;
-  const all = children === null ? spent : [...spent, ...children];
-  const usage = all.length === 0 ? undefined : sumUsageStats(all);
-  return { end, usage };
-});
+/** The listing holds the current activation and its end. Only a cut
+ *  preceding this activation needs a lookup in the stored boundaries. */
+export function lifecycleAt(
+  log: Pick<SessionLogShape, 'lifecycle'>,
+  held: RunRows | null,
+  through: CommitOrdinal | undefined,
+): ReturnType<SessionLogShape['lifecycle']> {
+  const activation = held?.activation ?? null;
+  return activation && through !== undefined && activation.commit > through
+    ? log.lifecycle(activation.aggregateId, through)
+    : Effect.succeed({ activation, next: held?.end ?? null });
+}
 
 /** The complete launch corresponding to the configuration in this view. */
-const recordOf = (facts: RunRows | null): RecordRead<RunRecord | null> => {
+export const readRunRecord = (
+  facts: RunRows | null,
+): RecordRead<RunRecord | null> => {
   const row = facts?.launch;
   if (!row) return Effect.succeed(null);
   return 'name' in row.config
@@ -94,9 +49,23 @@ const recordOf = (facts: RunRows | null): RecordRead<RunRecord | null> => {
 export const readAgentConfig = (
   facts: RunRows | null,
 ): RecordRead<AgentConfig | null> =>
-  Effect.map(recordOf(facts), (record) =>
+  Effect.map(readRunRecord(facts), (record) =>
     record && isAgentRunRecord(record) ? record : null,
   );
+
+/** Read the latest report only for a run with a readable start. A damaged
+ *  start can still have a sequence and a report in storage. */
+export const readRunReport = (
+  facts: RunRows | null,
+): RecordRead<string | null> => {
+  const start = facts?.start;
+  if (!start) return Effect.succeed(null);
+  return SessionLog.use((log) =>
+    Effect.map(log.last(start.aggregateId, 'run.report'), (row) =>
+      row?.type === 'run.report' ? row.report : null,
+    ),
+  );
+};
 
 /** A model-only switch keeps the last explicit backend. Start at the
  *  current launch if it is in range, or seek back to a fork's cut. */
@@ -125,52 +94,85 @@ export const readRunBinding = Effect.fn('readRunBinding')(function* (
   return { modelId, backend };
 });
 
-/** Reads of a run's named records from the session database. */
-export function getRunRecords(runId: RunId) {
-  const facts = SessionLog.use((log) => log.facts(runId));
-  return {
-    /** The run has a `run.start` the database still lists: absent, or
-     *  closed by its deletion marker, reads false. */
-    exists: (): RecordRead<boolean> =>
-      Effect.map(facts, (held) => held !== null),
-    readRunRecord: (): RecordRead<RunRecord | null> =>
-      Effect.flatMap(facts, recordOf),
-    readConfig: (): RecordRead<AgentConfig | null> =>
-      Effect.flatMap(facts, readAgentConfig),
-    readReport: (): RecordRead<string | null> =>
-      SessionLog.use((log) =>
-        Effect.gen(function* () {
-          if (!(yield* log.facts(runId))) return null;
-          const row = yield* log.last(runId, 'run.report');
-          return row?.type === 'run.report' ? row.report : null;
-        }),
-      ),
-    /** The skills the run's latest `tools.offered` row listed. */
-    readSkills: (): RecordRead<readonly string[]> =>
-      SessionLog.use((log) =>
-        Effect.map(log.last(runId, 'tools.offered'), (row) =>
-          row?.type === 'tools.offered' ? row.payload.skills : [],
-        ),
-      ),
-    /** The run's terminal result ({@link runEndOf}), or null while the
-     *  lifecycle it is in has not ended; `after` an activation's commit, the
-     *  end of that activation, whatever later ones wrote. */
-    readRunEnd: (
-      after?: CommitOrdinal,
-    ): RecordRead<RunEnd | null, SessionLog | SessionViewAccess> =>
-      Effect.gen(function* () {
-        const held = yield* facts;
-        if (!held) return null;
-        const found = yield* runEndOf(
-          runId,
-          held,
-          after === undefined ? undefined : { after },
+/** The committed end and its position for the requested activation, or
+ * the latest activation while reading a run's records. */
+export const readActivationResult = Effect.fn('readActivationResult')(
+  function* (held: RunRows | null, after?: CommitOrdinal) {
+    if (!held) return null;
+    const log = yield* SessionLog;
+    // Collect each child before its parent. Add a child's total after the
+    // parent's calls and title, newest child first, to preserve rounding.
+    const charges: {
+      range: [fromSeq: number, endCommit: CommitOrdinal];
+      additional: TokenUsageStats[];
+      parent: TokenUsageStats[];
+    }[] = [];
+    const collect = Effect.fnUntraced(function* (
+      facts: RunRows,
+      parent: TokenUsageStats[],
+      through?: CommitOrdinal,
+    ): Effect.fn.Return<RunRows['end'], DatabaseReadFailed> {
+      const { activation: start, next: end } = yield* lifecycleAt(
+        log,
+        facts,
+        through ?? after,
+      );
+      if (end?.type !== 'run.end') return null;
+      if (
+        through !== undefined
+          ? end.commit > through
+          : after !== undefined &&
+            (start?.commit !== after || end.commit <= after)
+      )
+        return null;
+      const from = start?.commit ?? 0;
+      const { launch, label } = facts;
+      const additional: TokenUsageStats[] = [];
+      if (label && label.commit > from && label.commit <= end.commit) {
+        const title = pricedUsage(label);
+        if (title) additional.push(title);
+      }
+      if (
+        launch &&
+        'program' in launch.config &&
+        launch.config.program !== null
+      ) {
+        const children = yield* log.childRecords(
+          end.aggregateId,
+          from,
+          end.commit,
         );
-        if (!found) return null;
-        const result = yield* (yield* SessionLog).result(found.end);
-        return result && found.usage
-          ? { ...result, usage: found.usage }
-          : result;
-      }),
-  };
-}
+        for (const child of children)
+          yield* collect(child, additional, end.commit);
+      }
+      charges.push({
+        range: [start?.seq ?? 1, end.commit],
+        additional,
+        parent,
+      });
+      return end;
+    });
+    const total: TokenUsageStats[] = [];
+    const end = yield* collect(held, total);
+    if (!end) return null;
+    const amounts = yield* log.spend(charges.map(({ range }) => range));
+    for (const [index, { additional, parent }] of charges.entries()) {
+      const own = amounts[index];
+      if (own && (own.length || additional.length))
+        parent.push(sumUsageStats(own.concat(additional)));
+    }
+    const [usage] = total;
+    const result = yield* log.result(end);
+    if (!result) return null;
+    return {
+      at: end.commit,
+      end: usage ? { ...result, usage } : result,
+    };
+  },
+);
+
+/** The latest activation's terminal result, absent before its end. */
+export const readRunEnd = (facts: RunRows | null) =>
+  facts?.end
+    ? Effect.map(readActivationResult(facts), (result) => result?.end ?? null)
+    : Effect.succeed(null);

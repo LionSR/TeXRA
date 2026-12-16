@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import { MESSAGE_TYPES, type RunId } from '@texra-ai/worldline/schemas';
 import { createTestRunTrace } from '@test/support/sessionTestUtils';
 import { scriptStages } from '@texra-ai/worldline/transcript';
-import type { RunView } from '@texra-ai/worldline/schemas';
 
 describe('createTestRunTrace undecodable compaction payload', () => {
   it('writes an error row naming the diagnostic instead of dropping it', () => {
@@ -101,11 +100,10 @@ describe('createTestRunTrace script stage call the dispatcher skipped', () => {
       skipped: true,
     });
 
-    // cast: the stage read takes the run's transcript and children alone.
     const run = {
       transcript: transcript(),
       childIds: [],
-    } as unknown as RunView;
+    };
     const stages = scriptStages(run, { runs: HashMap.empty(), requests: [] });
     expect(stages.flatMap((stage) => stage.calls)).toMatchObject([
       { id: 'call-1', status: 'skipped' },

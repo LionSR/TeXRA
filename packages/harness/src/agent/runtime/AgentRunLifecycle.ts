@@ -7,6 +7,7 @@
  */
 import { Cause, Clock, Effect, Exit } from 'effect';
 
+import { Inbox } from '@agent/followUp/Inbox';
 import { logSdkError } from '@agent/trace/traceLogs';
 import {
   endRunRows,
@@ -111,10 +112,10 @@ function emptyReport(outcome: RunOutcome): RunReport {
  * row, never inside.
  */
 export const commitEnd = Effect.fn('commitEnd')(function* (
+  runId: RunId,
   ending: RunEnding,
 ): Effect.fn.Return<void, EndError, AgentRunServices> {
-  const { runId } = ending;
-  const ended = yield* endRunRows(ending).pipe(
+  const ended = yield* endRunRows(runId, () => ending).pipe(
     Effect.tapError((unsaved) =>
       logFailure(
         RUN_LIFECYCLE_CHANNEL,
@@ -125,8 +126,7 @@ export const commitEnd = Effect.fn('commitEnd')(function* (
       }),
     ),
   );
-  if (ended?.delivered.length)
-    (yield* RunRegistry).wakeOnExit(runId, ended.delivered);
+  if (ended?.delivered.length) (yield* Inbox).delivered(runId, ended.delivered);
   const resolved = ended?.outcome ?? ending.outcome;
   yield* Effect.logDebug(`Task completed with outcome: ${resolved}`).pipe(
     withLogChannel(RUN_LIFECYCLE_CHANNEL),
@@ -141,7 +141,7 @@ export const commitEnd = Effect.fn('commitEnd')(function* (
  * with the delivery to the runs it worked for in the end's transaction
  * (`childEndReport`), whether the flow returned one or died. A root that
  * died is also logged here; the session's presenter shows its failure from the
- * `run.end` row (`presentTerminalResult`), and the fiber's exit does not
+ * `run.end` row, and the fiber's exit does not
  * restate it: nobody joins a run's fiber, and its failure means only that
  * the end was not saved. Uninterruptible, as that end is.
  */
@@ -204,8 +204,7 @@ export const endRun = Effect.fn('endRun')(function* <E>(
     outcome: verdict.outcome,
     ...(failure !== undefined && { failure }),
   };
-  yield* commitEnd({
-    runId,
+  yield* commitEnd(runId, {
     outcome: verdict.outcome,
     error: failure,
     output: carried?.output,
@@ -213,7 +212,9 @@ export const endRun = Effect.fn('endRun')(function* <E>(
     report: yield* childEndReport(
       ctx,
       report,
-      yield* (yield* SessionLog).facts(runId),
+      verdict.outcome === RUN_OUTCOME.CANCELLED
+        ? (yield* (yield* SessionLog).facts(runId))?.stop?.reason
+        : undefined,
       (yield* Clock.currentTimeMillis) - ctx.startedAt,
     ),
   });

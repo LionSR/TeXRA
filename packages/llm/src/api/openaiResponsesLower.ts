@@ -1,6 +1,3 @@
-// Node imports
-import { isDeepStrictEqual } from 'node:util';
-
 // Third-party imports
 import { Effect } from 'effect';
 import OpenAI from 'openai';
@@ -20,6 +17,7 @@ import {
   type VerifiedPrefix,
 } from './continuation.js';
 import { onOpenAiEndpoint } from './responsesConfiguration.js';
+import { replayPrefix } from './turnInput.js';
 import {
   responsesContent,
   type DocumentAccess,
@@ -29,22 +27,7 @@ import type {
   ResolvedTurn,
   TurnResult,
 } from '../turn.js';
-import type { UploadCache } from './uploadCache.js';
 import type { InputPart } from './parts.js';
-
-/**
- * Count the history entries covered by a continuation without reading
- * their attachments again. Each assistant part counts once, even when it
- * records an initial reasoning setting that produces no input item.
- */
-function coveredItemCount(messages: ResponsesTurn['messages']): number {
-  let total = 0;
-  for (const message of messages) {
-    if (message.role === 'tool') total += message.results.length;
-    else total += message.role === 'assistant' ? message.content.length : 1;
-  }
-  return total;
-}
 
 type ResponsesTurn = Extract<ResolvedTurn, { protocol: 'openai-responses' }>;
 type ReasoningSetting = typeof ResponsesReasoningSettingSchema.Type;
@@ -91,42 +74,73 @@ interface ReasoningSettings {
   readonly clock: boolean;
 }
 
-/** Recover the first setting and the last settings before and after the
- *  continuation boundary. An unsupported route sends only its current setting. */
-export function reasoningSettings(
+// An immutable prepared request fixes both its item count and the settings
+// the next request can inherit. No entry keeps a conversation alive.
+const histories = new WeakMap<
+  ResponsesTurn['messages'],
+  {
+    items: number;
+    first: ReasoningSetting | undefined;
+    last: ReasoningSetting | undefined;
+  }
+>();
+
+/** Count each assistant part, including a setting that produces no wire item.
+ *  Recover the settings and the count at the continuation boundary in the
+ *  same pass. A shorter continuation needs the earlier boundary again. */
+export function responseHistory(
   config: OpenAIResponsesConfiguration,
   turn: ResponsesTurn,
-): ReasoningSettings | null {
+  prefix?: ResponsesTurn['messages'],
+) {
   const reasoning = turn.controls.reasoning;
   const dialect = config.requestDialect;
-  if (
-    reasoning === null ||
-    reasoning.mode === 'pro' ||
-    dialect.kind !== 'openai' ||
-    dialect.reasoningUpdates === undefined
-  )
-    return null;
-  const current = { effort: reasoning.effort, mode: reasoning.mode };
-  let first: ReasoningSetting | undefined;
-  let previous: ReasoningSetting | undefined;
-  let covered: ReasoningSetting | undefined;
+  const updates =
+    reasoning !== null &&
+    reasoning.mode !== 'pro' &&
+    dialect.kind === 'openai' &&
+    dialect.reasoningUpdates !== undefined;
+  if (!updates && !turn.controls.store)
+    return { settings: null, items: 0, coveredItems: 0 };
   const from = turn.continuation?.coveredMessages ?? 0;
-  for (const [index, message] of turn.messages.entries()) {
-    if (message.role !== 'assistant' || !sameModelOrigin(message.origin, turn))
-      continue;
-    const setting = recordedSetting(message.content);
-    if (setting === undefined) continue;
-    first ??= setting;
-    previous = setting;
-    if (index < from) covered = setting;
+  const known =
+    prefix && (from === 0 || prefix.length <= from)
+      ? histories.get(prefix)
+      : undefined;
+  let first = known?.first;
+  let last = known?.last;
+  let items = known?.items ?? 0;
+  let covered = from === 0 ? undefined : last;
+  let coveredItems = from === 0 ? 0 : items;
+  const start = known && prefix ? prefix.length : 0;
+  for (let i = start; i < turn.messages.length; ++i) {
+    const message = turn.messages[i];
+    if (message.role === 'assistant') {
+      items += message.content.length;
+      if (sameModelOrigin(message.origin, turn))
+        last = recordedSetting(message.content) ?? last;
+      first ??= last;
+    } else items += message.role === 'tool' ? message.results.length : 1;
+    if (i + 1 === from) {
+      coveredItems = items;
+      covered = last;
+    }
   }
+  if (Object.isFrozen(turn.messages))
+    histories.set(turn.messages, { items, first, last });
+  if (!updates) return { settings: null, items, coveredItems };
+  const current = { effort: reasoning.effort, mode: reasoning.mode };
   const baseline = first ?? current;
   return {
-    baseline,
-    current,
-    previous,
-    inherited: covered ?? baseline,
-    clock: dialect.reasoningUpdates === 'persistent',
+    items,
+    coveredItems,
+    settings: {
+      baseline,
+      current,
+      previous: last,
+      inherited: covered ?? baseline,
+      clock: dialect.reasoningUpdates === 'persistent',
+    },
   };
 }
 
@@ -152,12 +166,13 @@ const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
   config: OpenAIResponsesConfiguration,
   documents: DocumentAccess,
   settings: ReasoningSettings | null,
+  prior?: OpenAI.Responses.ResponseInput,
 ) {
   const dialect = config.requestDialect;
   const content = (part: InputPart) => responsesContent(part, documents);
   const invalidRequest = (message: string) =>
     new ModelError({ kind: 'invalid-request', message });
-  const input: OpenAI.Responses.ResponseInput = [];
+  const input: OpenAI.Responses.ResponseInput = prior?.slice() ?? [];
   let inForce = settings?.inherited;
   // We learn of a past change from the assistant's reply, after reading
   // the user input it applied to. Keep its insertion point until then.
@@ -344,7 +359,7 @@ const RESPONSES_PREFIX_DOMAIN = 'texra-openai-responses-prefix-v1';
  * ended chainable.
  */
 export function finishResponsesTurn(
-  settings: ReasoningSettings | null,
+  { settings, items }: ReturnType<typeof responseHistory>,
   turn: ResponsesTurn,
   completed: TurnResult,
   previous?: VerifiedPrefix,
@@ -362,7 +377,7 @@ export function finishResponsesTurn(
               summary: [],
               evidence: {
                 kind: 'openai-responses-reasoning-setting',
-                setting: settings.current,
+                setting: { ...settings.current },
               },
             },
             ...completed.content,
@@ -373,27 +388,19 @@ export function finishResponsesTurn(
   const responseId = anchorResponseId(result);
   if (!turn.controls.store || responseId === null) return result;
   const origin = { ...result.requestedOrigin, protocol: turn.protocol };
-  // A continuation imported with extra origin fields can match this route
-  // but use different bytes. Its successor always uses the binding's origin.
-  const inherited =
-    previous &&
-    turn.continuation &&
-    isDeepStrictEqual(turn.continuation.origin, origin)
-      ? turn.continuation.anchor.coveredItems
-      : undefined;
-  const { added, ...covered } = anchoredPrefix(
+  const { reply, ...covered } = anchoredPrefix(
     RESPONSES_PREFIX_DOMAIN,
     origin,
     turn,
     result.content,
-    inherited === undefined ? undefined : previous,
+    previous,
   );
   const continuation: TurnResult['continuation'] = {
     origin,
     ...covered,
     anchor: {
       responseId,
-      coveredItems: (inherited ?? 0) + coveredItemCount(added),
+      coveredItems: items + reply.content.length,
     },
   };
   return { ...result, continuation };
@@ -402,31 +409,37 @@ export function finishResponsesTurn(
 export const responseInput = Effect.fn('llm.responses.input')(function* (
   turn: ResponsesTurn,
   config: OpenAIResponsesConfiguration,
-  uploads: UploadCache | null,
-  settings: ReasoningSettings | null,
+  fileIdFor: DocumentAccess['fileIdFor'],
+  { settings, coveredItems }: ReturnType<typeof responseHistory>,
+  previous?: ResponsesTurn['messages'],
+  encoded?: OpenAI.Responses.ResponseInput,
 ) {
   const documents: DocumentAccess = {
     accepted: config.supportsDocumentInput,
-    fileIdFor: uploads === null ? () => null : yield* uploads.fileIds,
+    fileIdFor,
   };
   const continuation = turn.continuation;
-  if (!continuation)
-    return {
-      wireInput: {
-        input: yield* lowerMessages(turn, 0, config, documents, settings),
-      },
-    };
+  if (!continuation) {
+    // A reply can put a reasoning update before an earlier user message.
+    const reusable = settings === null && !turn.controls.store;
+    const shared = reusable ? replayPrefix(turn, previous, encoded) : undefined;
+    const input = yield* lowerMessages(
+      turn,
+      shared?.length ?? 0,
+      config,
+      documents,
+      settings,
+      shared?.value,
+    );
+    return { wireInput: { input }, encoded: reusable ? input : undefined };
+  }
   const prefix = coveredPrefix(
     RESPONSES_PREFIX_DOMAIN,
     continuation.origin,
     turn,
     continuation,
   );
-  if (
-    prefix === undefined ||
-    !sameModelOrigin(turn, continuation.origin) ||
-    continuation.anchor.coveredItems !== coveredItemCount(prefix.messages)
-  )
+  if (prefix === undefined || continuation.anchor.coveredItems !== coveredItems)
     return yield* new ModelError({
       kind: 'invalid-request',
       message: 'Continuation does not cover the exact prefix the request sent.',

@@ -1,5 +1,6 @@
 /** The command, transcript and available actions for one selected run. */
 // Third-party imports
+import type { Signal } from '@lit-labs/signals';
 import { html, LitElement, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { keyed } from 'lit/directives/keyed.js';
@@ -9,19 +10,18 @@ import { styleMap } from 'lit/directives/style-map.js';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import type { SessionSurface } from '@ui/progress/sessionSurfaces';
 import type { Surface } from '@texra/shared/session/surface';
-import { childView } from '@ui/progress/sessionProperties';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { runNoticeText, runStatus } from '@ui/copy/runStatus';
-import {
-  acceptsFollowUp,
-  runViewOf,
-  runNoun,
-} from '@texra-ai/worldline/schemas';
+import { acceptsFollowUp, runNoun } from '@texra-ai/worldline/schemas';
 import { TASK_ACTIONS } from '@ui/copy/nestedRuns';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
-import type { RunView, SessionView } from '@texra-ai/worldline/schemas';
+import type {
+  RunView,
+  PendingRequest,
+  SessionView,
+} from '@texra-ai/worldline/schemas';
 import type { ForkFromHere } from './UserMessage';
 import { focusRingStyles } from '@ui/styles/controlStyles';
 import { conversationContentStyles } from './ConversationContent.styles';
@@ -39,12 +39,15 @@ export class RunConversation extends LitElement {
   /** The app mounts a conversation only for a selected run, once the
    *  first snapshot is in (`ProgressApp.render`). */
   @property({ attribute: false }) run!: RunView;
-  @property({ attribute: false }) view!: SessionView;
+  @property({ attribute: false }) source?: RunView;
+  @property({ attribute: false }) parent?: RunView;
+  @property({ attribute: false }) requests!: readonly PendingRequest[];
+  @property({ attribute: false }) snapshots!: Signal.State<SessionView | null>;
   @property({ attribute: false }) surface!: Surface;
   @property({ attribute: false }) host!: HostSnapshot;
 
   override render(): TemplateResult {
-    const { run, view, surface, host } = this;
+    const { run, surface, host } = this;
     const process = run.identity.kind === 'process';
     const command = process ? run.command?.trim() : undefined;
     const chat = !process && !run.program;
@@ -52,9 +55,6 @@ export class RunConversation extends LitElement {
     // explains who can continue it, as a chat would.
     const dock =
       !process && (chat || run.holder !== 'here' || run.controlledElsewhere);
-    const requests = process
-      ? []
-      : view.requests.filter((request) => request.runId === run.id);
 
     return html`
       <div class="conversation-content">
@@ -94,10 +94,10 @@ export class RunConversation extends LitElement {
               </div>`
         }
         ${
-          requests.length
+          !process && this.requests.length
             ? html`<div class="conversation-column conversation-approval-dock">
                 <request-panels
-                  .requests=${requests}
+                  .requests=${this.requests}
                   .drafts=${surface.requestDrafts}
                   .run=${run}
                 ></request-panels>
@@ -112,7 +112,8 @@ export class RunConversation extends LitElement {
                 ${
                   chat && acceptsFollowUp(run)
                     ? html`<session-composer
-                        .view=${view}
+                        .run=${run}
+                        .parent=${this.parent}
                         .surface=${surface}
                         .host=${host}
                       ></session-composer>`
@@ -146,11 +147,11 @@ export class RunConversation extends LitElement {
       }}
     >
       ${keyed(
-        this.run.id,
+        `${this.run.id}/${this.run.createdAt}`,
         html`<stage-list
           .run=${this.run}
           .readJobResult=${this.readJobResult}
-          .view=${childView(this.view, this.run.id)}
+          .snapshots=${this.snapshots}
           .controls=${this.surface.runs}
           .tools=${this.host.tools}
         ></stage-list>`,
@@ -223,9 +224,8 @@ export class RunConversation extends LitElement {
     const source = run.forkedFrom;
     if (source === null) return nothing;
     return html`<p class="forked-from-line">
-      ${waIcon(ACTION_ICON.fork)}
-      ${TASK_ACTIONS.forkedFromRun(runViewOf(this.view, source.id))} (step
-      ${source.at}).
+      ${waIcon(ACTION_ICON.fork)} ${TASK_ACTIONS.forkedFromRun(this.source)}
+      (step ${source.at}).
     </p>`;
   }
 }

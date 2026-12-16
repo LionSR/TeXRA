@@ -27,7 +27,7 @@ import type {
   StreamEndEvent,
   StreamStartEvent,
 } from './agentEvent';
-import { closesRunWindow } from './runRowReads';
+import { standingAfter } from './runRowReads';
 
 /** One append to a row's text and the appends before it. Successive values
  *  share the chain, so a reader's earlier value stays a position in it. */
@@ -81,38 +81,44 @@ export function withStreamEvent(
 
 /** `held` without the text the committed `rows` are done with: the streams a
  *  response fills, a card's output at its terminal result, and every row of
- *  a run at the change that rests or ends it, or at its removal. `held`
+ *  a run when it rests, ends, starts again or is removed. `held`
  *  itself when they close nothing. */
 export function withoutClosedText(
   held: LiveText,
   rows: readonly DisplayRow[],
 ): LiveText {
+  if (!held.size) return held;
   let next: Map<RunId, ReadonlyMap<string, TextNode>> | undefined;
+  const drop = (id: RunId) => {
+    if ((next ?? held).has(id)) (next ??= new Map(held)).delete(id);
+  };
   for (const row of rows) {
+    if (row.type === 'run.removed') {
+      for (const id of row.runIds) drop(id);
+      continue;
+    }
     const open = (next ?? held).get(row.aggregateId);
     if (open === undefined) continue;
-    let remaining: Map<string, TextNode>;
-    if (row.type === 'run.removed' || closesRunWindow(row))
-      remaining = new Map();
-    else {
-      let closed: readonly string[];
-      if (row.type === 'response')
-        closed = responseParts(row).map(([kind]) =>
-          responseStreamId(row.responseId, kind),
-        );
-      else if (
-        row.type === 'tool.end' &&
-        row.status !== TOOL_CALL_STATUS.IN_PROGRESS
-      )
-        closed = [row.logId];
-      else continue;
-      remaining = new Map(open);
-      for (const id of closed) remaining.delete(id);
-      if (remaining.size === open.size) continue;
+    if (standingAfter(row)?.closesWindow) {
+      drop(row.aggregateId);
+      continue;
     }
-    next ??= new Map(held);
-    if (remaining.size === 0) next.delete(row.aggregateId);
-    else next.set(row.aggregateId, remaining);
+    let closed: readonly string[];
+    if (row.type === 'response')
+      closed = responseParts(row).map(([kind]) =>
+        responseStreamId(row.responseId, kind),
+      );
+    else if (
+      row.type === 'tool.end' &&
+      row.status !== TOOL_CALL_STATUS.IN_PROGRESS
+    )
+      closed = [row.logId];
+    else continue;
+    const remaining = new Map(open);
+    for (const id of closed) remaining.delete(id);
+    if (remaining.size === open.size) continue;
+    if (remaining.size === 0) drop(row.aggregateId);
+    else (next ??= new Map(held)).set(row.aggregateId, remaining);
   }
   return next ?? held;
 }
@@ -128,8 +134,11 @@ export function textChunksSince(
 ): TextChunk[] {
   const chunks: TextChunk[] = [];
   if (next === held) return chunks;
-  for (const [runId, rows] of next) {
-    if (!subscribed.has(runId)) continue;
+  const fewer = subscribed.size < next.size;
+  for (const runId of fewer ? subscribed : next.keys()) {
+    if (!fewer && !subscribed.has(runId)) continue;
+    const rows = next.get(runId);
+    if (!rows) continue;
     const heldRows = held.get(runId);
     for (const [rowId, newest] of rows) {
       const read = heldRows?.get(rowId);

@@ -1,7 +1,6 @@
 /**
- * The TUI's read of the one session state: `Session.view` bridged into a Lit signal, so every Ink
- * component reads the session view with `useSignal(sessionView())` and derives
- * nothing the session view already states.
+ * Ink components read the run listing or the transcript they display
+ * from the same session snapshot.
  *
  * Bound once per chat session by `runChat` from the runtime session's
  * `view`; a component rendered before that is a programming error, not a
@@ -9,16 +8,19 @@
  */
 import { computed, signal, type Signal } from '@lit-labs/signals';
 import { Cause, type Fiber, Stream } from 'effect';
-import type { RunId } from '@texra-ai/worldline/schemas';
-import { sameRunListing } from '@texra-ai/worldline/schemas';
+import { useMemo } from 'react';
 import { readIntoSignal } from '@texra/shared/signals';
-import type {
-  RunView,
-  SessionView,
-  TranscriptView,
+import {
+  isChildRun,
+  runViewOf,
+  type RunId,
+  type RunView,
+  type SessionView,
+  type TranscriptView,
 } from '@texra-ai/worldline/schemas';
 import type { Session } from '@texra-ai/worldline';
 import type { ProcessRuntime } from '@texra-ai/worldline/host';
+import { useSignal } from './useSignal';
 
 /** A transcript row as the TUI reads it off the session view. */
 export type TranscriptRow = TranscriptView['rows'][number];
@@ -82,25 +84,23 @@ export function sessionView(): Signal.State<SessionView> {
 
 /** The run list, requests and controls stay put while text streams.
  * Read the transcript itself from `sessionView()`. */
-export const listing = computed(() => sessionView().get(), {
-  equals: sameRunListing,
-});
+export const listing = computed(() => sessionView().get().listing);
 
-/** Whether a run is the root of a conversation or belongs to it. */
-export function inConversation(run: RunView, root: RunId | undefined): boolean {
-  return run.id === root || run.ancestors.some(({ id }) => id === root);
+/** An unrelated listing change leaves this pane's run unchanged. */
+export function useRun(id: RunId | undefined) {
+  return useSignal(
+    useMemo(
+      () =>
+        computed(() =>
+          id === undefined ? undefined : runViewOf(listing.get(), id),
+        ),
+      [id],
+    ),
+  );
 }
 
-/** The current view, read outside a render (keystroke handlers, commands). */
-export function currentView(): SessionView {
-  return sessionView().get();
-}
-
-/** The child run a kill targets, while its `actions` offers a stop. */
-export function killableRunId(run: RunView | undefined): RunId | undefined {
-  return run && run.parentId !== null && run.actions.includes('stop')
-    ? run.id
-    : undefined;
+export function canStopChild(run: RunView | undefined): boolean {
+  return isChildRun(run) && run.actions.includes('stop');
 }
 
 /** The run a resume picks up, while its `actions` offers one. */
@@ -111,5 +111,5 @@ export function resumableRunId(run: RunView | undefined): RunId | undefined {
 /** The name a run goes by on this surface: `main` for a root, the
  *  session view's label below it. */
 export function runLabelOf(run: RunView): string {
-  return run.parentId === null ? 'main' : run.label;
+  return isChildRun(run) ? run.label : 'main';
 }

@@ -172,8 +172,7 @@ const endProcessChild = Effect.fnUntraced(
       error,
       exit: processExit,
     } = endingOf(turn, exit, verdict.thrown);
-    yield* commitEnd({
-      runId,
+    yield* commitEnd(runId, {
       outcome: verdict.outcome,
       error: error ?? verdict.lost,
       ...(processExit !== undefined && { exit: processExit }),
@@ -352,7 +351,7 @@ export const externalAgentRun = (
       const cell = yield* (yield* RunHistory).open(runId, {
         activation: () => Effect.void,
       });
-      activation = cell.opened.commit;
+      activation = cell.opened.activatedAt;
       // The messages leave the queue before the turn that answers them
       // starts: a crash mid-turn does not send them twice.
       const inbox = yield* Inbox;

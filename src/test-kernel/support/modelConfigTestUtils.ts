@@ -89,6 +89,7 @@ export function testBinding(
       plan: null,
     },
     forcedToolChoice: true,
+    acceptsContinuation: true,
     billing: 'api-key',
     maxOutputTokens: null,
     serviceTier: null,

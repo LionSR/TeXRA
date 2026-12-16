@@ -85,10 +85,13 @@ console.log(result.content);
 
 ## Why `@texra-ai/llm`
 
-- **Single streaming path, fail-fast prep:** `prepareTurn` rejects invalid
-  controls, history, or media before transport; `streamTurn` is the sole
-  execution method (`completedTurn` collects it), so streaming and non-streaming
-  never diverge.
+- **Prepared turns** are immutable snapshots. `prepareTurn` checks controls,
+  history and media before transport. For the next request, start a new array
+  with `...turn.messages` and append the answer, any required tool results
+  and new input. The binding can then check only the added messages. Copied
+  and restored histories still work and go through the full check.
+- **Foreground requests** use `streamTurn`. Call `completedTurn` on that
+  stream to collect its result.
 - **One typed error (`ModelError`):** Branch on `kind` (`invalid-request`,
   `authentication`, `context-overflow`, `continuation-gone`, `transport`,
   `provider-rejection`), `retryable`, `retryAfterMs`, and `quota` instead of

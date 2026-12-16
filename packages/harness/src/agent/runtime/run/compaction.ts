@@ -140,7 +140,7 @@ function rangeOf(
   // are in that count and not in the estimate, so a slice reads a little
   // large and the tail a little short of `tail`, never over it.
   const scale =
-    contextTokens(state) / Math.max(1, Math.ceil(state.messageSize.total));
+    contextTokens(state) / Math.max(1, Math.ceil(state.messageStats.total));
   const tokens = (slice: readonly HistoryMessage[]) =>
     scale * estimateMessageTokens(slice);
   const first = messages.findIndex(

@@ -15,19 +15,12 @@ import { logFailure, withLogChannel } from '@logger/effectLog';
 import {
   replayInputs,
   type CommitOrdinal,
-  type LocalSnapshot,
-  type SessionViewInput,
   type SessionSubscription,
 } from '@shared/schemas';
 import { Database, type DatabaseReadFailed } from '@shared/session/database';
-import {
-  emptyLiveText,
-  textChunksSince,
-  type LiveText,
-} from '@shared/session/liveText';
+import { emptyLiveText, textChunksSince } from '@shared/session/liveText';
 import { isListed, SessionEvents } from '@shared/session/sessionEvents';
 import { SessionViewAccess } from '@shared/session/runHistory';
-import { runViewOf } from '@shared/session/sessionView';
 import {
   type WatchSession,
   observeSession,
@@ -68,105 +61,125 @@ export const sessionViewLayer = Layer.effect(
   Effect.gen(function* () {
     const log = yield* Database;
     const events = yield* SessionEvents;
+    const sample = () => ({
+      cursor: events.head(),
+      text: events.liveText(),
+      local: events.local(),
+    });
     const readReplay = Effect.fnUntraced(function* (
-      local: LocalSnapshot,
       subscription: SessionSubscription,
       previous?: CommitOrdinal,
     ) {
-      const stored = yield* requiredRead(
-        log.readReplay(subscription, previous),
+      const { state, ...stored } = yield* requiredRead(
+        log.readReplay(subscription, previous, sample),
       );
-      return replayInputs({ local, ...stored });
+      return {
+        state,
+        batch: replayInputs({ local: state.local, ...stored }),
+      };
     });
-    const watch: WatchSession = (subscription) => {
-      const { aggregates, cursor: fromCommit } = subscription;
-      const subscribed = new Set(aggregates.map(({ id }) => id));
-      return events.changed({ transcripts: subscribed }).pipe(
-        Stream.mapAccumEffect(
-          ():
-            | { cursor: CommitOrdinal; text: LiveText; local: LocalSnapshot }
-            | undefined => undefined,
-          Effect.fnUntraced(function* (previous) {
-            // The first signal arrives after registration. Capture rows, text
-            // and local state together before yielding to a database read.
-            const cursor = events.head();
-            const text = events.liveText();
-            const local = events.local();
-            const from = previous?.cursor ?? fromCommit;
-            const cold = !previous && (from === 0 || from > cursor);
-            const recent =
-              !cold && from < cursor ? events.since(from) : undefined;
-            const missed = recent !== undefined && recent.from > from;
-            // A gap in transcript output alone cannot invalidate the listing.
-            const replay = cold || (missed && from < events.listingHead());
-            if (replay && previous)
-              yield* Effect.logWarning(
-                `A session view fell too far behind the publisher to be handed every batch; refreshing the listing and selected transcripts after commit ${from}.`,
-              ).pipe(withLogChannel('sessionInputs'));
+    // Local writes wait for every commit. A remote window needs a cursor
+    // with its data and the first replay, never a progress-only message.
+    const watch =
+      (follow: 'commits' | 'listing'): WatchSession =>
+      (requested) => {
+        // After a repair even the rows preceding the cursor can differ.
+        const subscription =
+          requested.revision === log.revision
+            ? requested
+            : {
+                cursor: 0,
+                aggregates: requested.aggregates.map(({ id }) => ({
+                  id,
+                  fromSeq: 0,
+                })),
+              };
+        const { aggregates, cursor: fromCommit } = subscription;
+        const subscribed = new Set(aggregates.map(({ id }) => id));
+        return events.changed({ transcripts: subscribed, follow }).pipe(
+          Stream.mapAccumEffect(
+            (): ReturnType<typeof sample> | undefined => undefined,
+            Effect.fnUntraced(function* (previous) {
+              const current = sample();
+              const from = previous?.cursor ?? fromCommit;
+              const cold = !previous && (from === 0 || from > current.cursor);
+              const recent = cold
+                ? undefined
+                : events.recentRows(from, current.cursor);
+              const missed = recent === undefined;
+              // A gap in transcript output alone cannot invalidate the listing.
+              const replay = cold || (missed && from < events.listingHead());
+              if (replay && previous)
+                yield* Effect.logWarning(
+                  `A session view fell too far behind the publisher to be handed every batch; refreshing the listing and selected transcripts after commit ${from}.`,
+                ).pipe(withLogChannel('sessionInputs'));
 
-            const batch: SessionViewInput[] = replay
-              ? yield* readReplay(local, subscription, previous?.cursor)
-              : [];
-            if (!replay) {
-              if (!previous || !isDeepStrictEqual(previous.local, local))
-                batch.push({ _tag: 'local', ...local });
-              if (!previous)
-                batch.push({ _tag: 'subscriptions', set: [...aggregates] });
-              if (!previous || missed) {
-                // Start each transcript at its requested sequence, or pick
-                // up after the last complete batch of an existing reader.
-                for (const event of yield* requiredRead(
-                  log.reads.transcripts(
-                    aggregates,
-                    previous?.cursor ?? 0,
-                    missed ? cursor : from,
-                  ),
-                ))
-                  batch.push({ _tag: 'event', read: 'aggregate', event });
+              // A replay can wait for a write. Mark the rows with the cursor
+              // and live state of their actual read, including that write.
+              const stored = replay
+                ? yield* readReplay(subscription, previous?.cursor)
+                : undefined;
+              const state = stored?.state ?? current;
+              const batch = stored?.batch ?? [];
+              const { cursor, text, local } = state;
+              if (!stored) {
+                if (!previous || !isDeepStrictEqual(previous.local, local))
+                  batch.push({ _tag: 'local', ...local });
+                if (!previous)
+                  batch.push({ _tag: 'subscriptions', set: [...aggregates] });
+                if (!previous || missed) {
+                  // Start each transcript at its requested sequence, or pick
+                  // up after the last complete batch of an existing reader.
+                  for (const event of yield* requiredRead(
+                    log.reads.transcripts(
+                      aggregates,
+                      previous?.cursor ?? 0,
+                      missed ? cursor : from,
+                    ),
+                  ))
+                    batch.push({ _tag: 'event', read: 'aggregate', event });
+                }
+                for (const event of recent ?? []) {
+                  if (isListed(event) || subscribed.has(event.aggregateId))
+                    batch.push({ _tag: 'event', read: 'all', event });
+                }
               }
-              for (const event of missed ? [] : (recent?.rows ?? [])) {
-                if (isListed(event) || subscribed.has(event.aggregateId))
-                  batch.push({ _tag: 'event', read: 'all', event });
-              }
-            }
-            for (const chunk of textChunksSince(
-              previous?.text ?? emptyLiveText(),
-              text,
-              subscribed,
-            ))
-              batch.push(chunk);
+              for (const chunk of textChunksSince(
+                previous?.text ?? emptyLiveText(),
+                text,
+                subscribed,
+              ))
+                batch.push(chunk);
 
-            // Publish the cursor with its data, including the first replay.
-            if (batch.length > 0 || cursor !== from)
-              batch.push({ _tag: 'drained', cursor });
-            return [
-              { cursor, text, local },
-              batch.length > 0 ? [batch] : [],
-            ] as const;
-          }),
-        ),
-      );
-    };
-    const { reader, applied, record } = yield* observeSession(
-      watch,
+              // Publish the cursor with its data, including the first replay.
+              if (batch.length > 0 || (follow === 'commits' && cursor !== from))
+                batch.push({ _tag: 'drained', cursor });
+              return [state, batch.length > 0 ? [batch] : []] as const;
+            }),
+          ),
+        );
+      };
+    const { reader, applied, runPage, ...queries } = yield* observeSession(
+      watch('commits'),
       events.closed,
     );
+    const listed = Effect.suspend(() => applied(events.listingHead()));
     return {
       ...reader,
-      watch,
-      listingHead: events.listingHead,
+      historyId: log.historyId,
+      watch: watch('listing'),
       applied,
-      record,
-      latest: Effect.suspend(() => applied(events.head())),
-      run: (id) => runViewOf(reader.current(), id),
+      ...queries,
+      latest: Effect.map(listed, (snapshot) => snapshot.listing),
+      runPage: (offset, limit) =>
+        Effect.map(listed, () => runPage(offset, limit)),
       read: Effect.fnUntraced(function* (ids) {
-        const cursor = events.head();
-        const replay = yield* readReplay(events.local(), {
+        const { state, batch } = yield* readReplay({
           cursor: 0,
           aggregates: ids.map((id) => ({ id, fromSeq: 0 })),
         });
-        replay.push({ _tag: 'drained', cursor });
-        return makeSessionViewUpdater().apply(replay);
+        batch.push({ _tag: 'drained', cursor: state.cursor });
+        return makeSessionViewUpdater().apply(batch).view;
       }),
     };
   }),

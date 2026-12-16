@@ -45,8 +45,8 @@ import {
   type CliGlobalArgs,
   type CliInvocation,
   readCliAmbientState,
-  readCliVersion,
 } from '@cli/runtime/platform/cliContext';
+import { readCliVersion } from '@cli/runtime/platform/cliManifest';
 import { CliExitCode } from '@cli/runtime/platform/exitCodes';
 import {
   makeCliProcessRuntime,
@@ -473,9 +473,9 @@ const selectCommandLine = Effect.fn('selectCommandLine')(function* <
   const colors =
     readCliAmbientState().stdoutColorEnabled === true &&
     !Arr.takeWhile(argv, (word) => word !== '--').includes('--no-color');
-  return yield* Command.runWith(command, { version: readCliVersion() })(
-    argv,
-  ).pipe(
+  return yield* Command.runWith(command, {
+    version: readCliVersion(),
+  })(argv).pipe(
     Effect.andThen(Ref.get(selection)),
     Effect.catch((error) => {
       // Help and the usage error are already printed: help is success, a

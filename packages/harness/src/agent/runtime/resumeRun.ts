@@ -1,31 +1,34 @@
 /**
- * The one resume path: a start from rows. A host continues a persisted run
- * through {@link resumeRun}, a wake (`wakeRun`) does the same with no
- * caller. The run is forked under its id (`RunRegistry.start`), and its
- * fiber decides the refusal from the run's records and opens it, which
- * answers the commit of its activation. A run a fiber here already drives
- * is answered as it runs.
+ * Session policy for resuming a stored run. A host wants a handle and
+ * joins an existing activation. Queued input needs only one reader.
  */
-import { Effect, Schema } from 'effect';
+// Third-party imports
+import { Cause, Effect, Exit, Schema } from 'effect';
 
+// Local imports
 import { Inbox } from '@agent/followUp/Inbox';
 import { continuationOf } from '@agent/storage/continuation';
-import { getRunRecords, readAgentConfig } from '@agent/storage/runOwnership';
-import { logFailure } from '@logger/effectLog';
+import { readAgentConfig, readRunReport } from '@agent/storage/runOwnership';
+import { logFailure, withLogChannel } from '@logger/effectLog';
 import {
   type CommitOrdinal,
+  describeRefusal,
   type ResumeRefusal,
   ResumeRefusalSchema,
   type RunId,
 } from '@shared/schemas';
-import { unusableRows, SessionLog } from '@shared/session/runHistory';
+import {
+  unusableRows,
+  SessionViewAccess,
+  SessionLog,
+} from '@shared/session/runHistory';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
 import {
   type AgentOpeningError,
   executeAgent,
   type ExecuteAgentOptions,
-} from './executeAgent'; // oxlint-disable-line import/no-cycle
+} from './executeAgent';
 import { externalAgentRun } from './processRun';
 import type { LogWriteError } from '@shared/session/sessionLog';
 import { type RunAdmissionClosed, RunRegistry } from './runRegistry';
@@ -43,13 +46,8 @@ const REFUSED: ResumeRefused = Object.freeze({
   failed: Object.freeze({ kind: 'notResumable' }),
 });
 
-/** What a resume's caller supplies: the run's extra tools, its progress
- *  callback, and whether a root stops after one cycle. It resumes in the
- *  caller's session, with the caller's `LaunchKeys`. */
-export type ResumeRunOptions = Pick<
-  ExecuteAgentOptions,
-  'tools' | 'onProgress' | 'stopAfterCycle'
->;
+/** A host may supply tools and choose whether the root waits for input. */
+type ResumeRunOptions = Pick<ExecuteAgentOptions, 'tools' | 'stopAfterCycle'>;
 
 const CHANNEL = 'ResumeRun';
 
@@ -62,10 +60,8 @@ class ResumeNotOpened extends Schema.TaggedError<ResumeNotOpened>()(
 ) {}
 
 /**
- * The one reading of a resume's failure, at each step that can fail (its
- * record read, its launch): stored rows this build cannot use refuse the
- * resume; any other failure, the disk's, fails it. A launch already here
- * is {@link joinOpening}'s, and one a stop cut is refused.
+ * Rows that this build cannot use prevent a resume. Other failures, such
+ * as a disk error, propagate to the caller.
  */
 function refusalFor<E extends Error>(
   error: E,
@@ -78,96 +74,115 @@ function refusalFor<E extends Error>(
   )(error).pipe(Effect.as({ failed: { kind: 'unusableCheckpoint' } } as const));
 }
 
-/**
- * Resume `runId`: on the run's own fiber, decide its refusal from its
- * records (gone, closed, nothing to continue from, an agent or plugin this
- * process cannot run), then open
- * it, a conversation under its stored configuration and a child under its
- * parent's edge. Answers once the activation committed. The whole of it is
- * the registry's launch (`RunRegistry.start`), on the session's context
- * whichever fiber asks (a host's, a wake's, a tool's): a run a fiber here
- * drives or opens is answered as it runs ({@link joinOpening}), one whose
- * end is stored is resumed once that fiber has left, and a stop that cuts
- * the decision or the opening refuses the resume.
- */
-export const resumeRun = (
-  runId: RunId,
-  options: ResumeRunOptions,
-): Effect.Effect<
-  ResumeHandOff,
-  AgentOpeningError | LogWriteError | RunAdmissionClosed,
-  RunRegistry
-> =>
-  Effect.flatMap(RunRegistry, (runs) =>
-    runs.start(runId, openResume(runId, options)).pipe(
-      Effect.map((activation): ResumeHandOff => ({ activation })),
-      Effect.catchTag('ResumeNotOpened', ({ failed }) =>
-        Effect.succeed<ResumeHandOff>({ failed }),
-      ),
-      Effect.catchTag('RunStopped', () =>
-        Effect.succeed<ResumeHandOff>(REFUSED),
-      ),
-      Effect.catch((error) => refusalFor(error, runId)),
-      // `refusalFor` passes a launch already here through unchanged.
-      Effect.catchTag('RunLive', () =>
-        Effect.flatMap(joinOpening(runs, runId), (joined) =>
-          joined === null ? resumeRun(runId, options) : Effect.succeed(joined),
-        ),
-      ),
-    ),
-  );
-
-/**
- * A resume of a run a fiber here drives: one still opening (a wake's resume
- * of the same input, a host's second resume) is joined, then the run is
- * answered as it runs here, by the activation it runs. One whose opening
- * failed is not resumable. One whose activation's end is
- * already stored, its fiber still leaving, runs here no more: once that
- * fiber has left this answers `null`, and the resume starts over.
- */
-const joinOpening = (
+/** Only one caller can open an activation under this id. */
+const activate = (
   runs: RunRegistry['Service'],
   runId: RunId,
-): Effect.Effect<ResumeHandOff | null> =>
-  Effect.suspend(() =>
-    // Once the opening has answered, whichever way: one that failed left no
-    // run here, which reads below as not resumable, and its launch reports
-    // the failure.
-    (runs.opened(runId) ?? Effect.void).pipe(
-      Effect.andThen(
-        runs.inSession(
-          Effect.gen(function* () {
-            const held = runs.get(runId);
-            if (held === undefined) return REFUSED;
-            const facts = yield* (yield* SessionLog).facts(runId);
-            if (facts?.activation == null) return REFUSED;
-            if (facts.end === null)
-              return { activation: facts.activation.commit };
-            yield* held.drained;
-            return null;
-          }),
-        ),
-      ),
-      // A run this resume cannot read is refused, and the read's failure
-      // is logged rather than read as an ordinary refusal.
-      Effect.catch((error) =>
-        logFailure(
-          CHANNEL,
-          `Could not read run ${runId} to join its opening; the resume is refused.`,
-        )(error).pipe(Effect.as(REFUSED)),
+  opening: ReturnType<typeof openResume>,
+) =>
+  runs.start(runId, opening).pipe(
+    Effect.map((activation): ResumeHandOff => ({ activation })),
+    Effect.catchTag('ResumeNotOpened', ({ failed }) =>
+      Effect.succeed<ResumeHandOff>({ failed }),
+    ),
+    Effect.catch((error) => refusalFor(error, runId)),
+  );
+
+/** Join a concurrent opening only while its activation remains current.
+ *  If its end committed before the fiber left, wait for that fiber before
+ *  trying to open a new activation. */
+export const resumeRun = Effect.fn('resumeRun')(function* (
+  runId: RunId,
+  options: ResumeRunOptions,
+): Effect.fn.Return<
+  ResumeHandOff,
+  AgentOpeningError | LogWriteError | RunAdmissionClosed,
+  RunRegistry | SessionViewAccess
+> {
+  const runs = yield* RunRegistry;
+  const view = yield* SessionViewAccess;
+  const opening = openResume(runId, options);
+  for (;;) {
+    const result = yield* activate(runs, runId, opening).pipe(
+      Effect.catchTag('RunStopped', () => Effect.succeed(REFUSED)),
+      Effect.catchTag('RunLive', () => Effect.succeed(null)),
+    );
+    if (result !== null) return result;
+    const live = runs.get(runId);
+    if (!live || !(yield* live.opened)) return REFUSED;
+    yield* view.latest;
+    const current = runs.get(runId);
+    if (!current) return REFUSED;
+    if (current !== live) continue;
+    const record = view.record(runId);
+    if (!record?.activation) return REFUSED;
+    if (record.end === null) return { activation: record.activation.commit };
+    yield* live.drained;
+  }
+});
+
+/** Wait only for a competing opening or stop. A successful opening reads
+ *  its own input and rechecks on exit. A failed launch leaves input queued. */
+export const resumeForInput = Effect.fn('resumeForInput')(function* (
+  runId: RunId,
+  keyOwner: CommitOrdinal | undefined,
+) {
+  const runs = yield* RunRegistry;
+  if (runs.closing || (yield* runs.opens(runId))) return;
+  const inbox = yield* Inbox;
+  const log = yield* SessionLog;
+  const through = log.now();
+  if (!(yield* inbox.owesResume(runId))) return;
+  const opening = Effect.gen(function* () {
+    // A stop or another activation can intervene while this wake waits
+    // for the id. Recheck under the hold only if a commit intervened.
+    if (log.now() !== through && !(yield* inbox.owesResume(runId)))
+      return yield* Effect.interrupt;
+    return yield* openResume(runId, {}, keyOwner);
+  });
+  const resumed = yield* Effect.exit(
+    activate(runs, runId, opening).pipe(
+      Effect.retry({
+        while: (error) =>
+          error._tag === 'RunLive' &&
+          Effect.map(runs.opens(runId), (opened) => !opened),
+      }),
+      Effect.catchTag(
+        ['RunLive', 'RunStopped', 'RunAdmissionClosed'],
+        () => Effect.void,
       ),
     ),
   );
+  if (Exit.isFailure(resumed)) {
+    if (!Cause.hasInterruptsOnly(resumed.cause))
+      yield* Effect.logError(`Failed to resume run ${runId}`).pipe(
+        Effect.annotateLogs({ data: resumed.cause }),
+        withLogChannel(CHANNEL),
+      );
+    return;
+  }
+  const answer = resumed.value;
+  if (answer && 'failed' in answer)
+    yield* Effect.logWarning(
+      `Run ${runId} was not resumed for its input: ${describeRefusal(answer.failed)}`,
+    ).pipe(withLogChannel(CHANNEL));
+});
 
 /** Read the stored launch once, after the registry holds the id. A
  *  concurrent resume joins that opening even while storage is loading. */
 const openResume = Effect.fn('resumeRun.open')(function* (
   runId: RunId,
   options: ResumeRunOptions,
+  keyOwner?: CommitOrdinal,
 ) {
   const refuse = ({ failed }: ResumeRefused) =>
     Effect.fail(new ResumeNotOpened({ failed }));
-  const facts = yield* (yield* SessionLog).facts(runId);
+  const view = yield* SessionViewAccess;
+  yield* view.latest;
+  const facts = view.record(runId) ?? null;
+  // The id may have been reused after delivery, while this wake waited.
+  if (keyOwner !== undefined && facts?.start?.commit !== keyOwner)
+    return yield* Effect.interrupt;
   if (facts?.inputClosed) return yield* refuse(REFUSED);
   const continuation = continuationOf(facts);
   if (continuation.failed) return yield* refuse(continuation);
@@ -181,20 +196,19 @@ const openResume = Effect.fn('resumeRun.open')(function* (
     stored.takesFollowUps &&
     stored.identity.tool !== undefined
   ) {
-    const input = yield* (yield* Inbox).read(runId);
-    if (!input.followUps.length) return yield* refuse(REFUSED);
+    if (!view.run(runId)?.queuedFollowUps.length) return yield* refuse(REFUSED);
     return yield* externalAgentRun(runId, {
       kind: 'resume',
       agent: stored.identity.tool,
       config,
-      previous: yield* getRunRecords(runId).readReport(),
+      previous: yield* readRunReport(facts),
     });
   }
   // Its parent, less one the store no longer lists: the run's edge for
   // this activation, taken from its rows, never from its caller.
   const edge = stored.parent?.id;
   const start =
-    edge === undefined || (yield* getRunRecords(edge).exists())
+    edge === undefined || view.record(edge)?.start
       ? stored
       : { ...stored, parent: null };
   return yield* executeAgent(runId, config, {

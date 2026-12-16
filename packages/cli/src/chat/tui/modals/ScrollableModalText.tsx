@@ -4,6 +4,7 @@
 // footer, and the rows its margins and hint row take from the `rows` it is
 // given.
 
+import { Chunk } from 'effect';
 import { useContext, useMemo } from 'react';
 import { Box, Text } from 'ink';
 
@@ -49,7 +50,7 @@ interface ScrollableModalTextProps {
   readonly scrollHint: string;
   /** A modal supplies prose to wrap. A growing transcript supplies
    * its display lines directly and opens at the bottom. */
-  readonly text: string | readonly string[];
+  readonly text: string | Chunk.Chunk<string>;
   readonly trimWrappedLeadingWhitespace?: boolean;
   /** Content width in columns (already inside the card decoration). */
   readonly width: number;
@@ -76,15 +77,17 @@ export function ScrollableModalText(
   const contentWidth = clampModalWidth(width, minContentWidth);
   const lines = useMemo(() => {
     if (typeof text !== 'string') return text;
-    return text.split('\n').flatMap((line, index) => {
-      const prefixed = `${index === 0 ? firstLinePrefix : continuationPrefix}${line}`;
-      if (!prefixed) return [''];
-      const wrapped = wrapAnsiToWidth(prefixed, contentWidth).split('\n');
-      // Keep spaces in commands, where quoted whitespace is meaningful.
-      return trimWrappedLeadingWhitespace
-        ? wrapped.map((part, i) => (i === 0 ? part : part.trimStart()))
-        : wrapped;
-    });
+    return Chunk.fromArrayUnsafe(
+      text.split('\n').flatMap((line, index) => {
+        const prefixed = `${index === 0 ? firstLinePrefix : continuationPrefix}${line}`;
+        if (!prefixed) return [''];
+        const wrapped = wrapAnsiToWidth(prefixed, contentWidth).split('\n');
+        // Keep spaces in commands, where quoted whitespace is meaningful.
+        return trimWrappedLeadingWhitespace
+          ? wrapped.map((part, i) => (i === 0 ? part : part.trimStart()))
+          : wrapped;
+      }),
+    );
   }, [
     text,
     contentWidth,

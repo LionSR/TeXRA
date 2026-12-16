@@ -9,7 +9,7 @@
  * - **Session & run views**: [`SessionView`](#sessionview), [`RunView`](#runview),
  *   [`TranscriptView`](#transcriptview), [`PendingRequest`](#pendingrequest),
  *   and pure queries ([`acceptsFollowUp`](#acceptsfollowup),
- *   [`attentionOf`](#attentionof), [`sessionActivity`](#sessionactivity),
+ *   [`sessionActivity`](#sessionactivity),
  *   [`descendantRuns`](#descendantruns), [`runActionRefusal`](#runactionrefusal)).
  * - **Commands & approvals**: [`RuntimeCommandSchema`](#runtimecommandschema)
  *   ([`RuntimeCommand`](#runtimecommand)), [`RequestDecision`](#requestdecision),
@@ -56,27 +56,28 @@ export {
   isInterrupted,
   isLive,
   isWorking,
-  attentionOf,
-  changedRunIds,
-  finishedTurns,
   descendantRuns,
   needsUser,
   childRuns,
   rollupOf,
   sessionActivity,
   heldRuns,
-  sameRunListing,
-  rootIdOf,
+  transcriptOf,
+  ancestorRuns,
+  inRunTree,
   rootRunOf,
   runViewOf,
   type RunSetup,
   AgentRunListingEntrySchema,
+  AgentRunQuerySchema,
+  takeAgentRuns,
   type AgentRunListingEntry,
   topRuns,
   type Attention,
   type PendingRequest,
   type RunView,
   type SessionTitleState,
+  type SessionListing,
   type SessionView,
   type TranscriptView,
 } from '@shared/session/sessionView';
@@ -174,8 +175,15 @@ export {
   type RuntimeCommand,
 } from '@shared/session/runtimeRequest';
 // What a session's store reads answer with: each member of
-// `Session.records(runId)`, and what `Session.deleteRuns` did.
-export { RUN_RECORDS, RunDeletionSchema } from '@shared/session/storeReads';
+// `Session.records`, a page of messages and what `Session.deleteRuns` did.
+export {
+  RUN_RECORDS,
+  RunReferenceSchema,
+  SelectedRunSchema,
+  MessagePageQuerySchema,
+  MessagePageSchema,
+  RunDeletionSchema,
+} from '@shared/session/storeReads';
 // A model's display name, and a selection's with its effort and mode.
 export {
   getModelLabel,
@@ -190,7 +198,7 @@ export {
   formatError,
   toErrorMessage,
 } from '@utils/errors/errorMessage';
-// One node of a stored conversation, as `records(runId).readConversation`
+// One node of a stored conversation, as `records.readConversation(runId)`
 // answers it and an export's format reads it.
 export type { ExportNode } from '@shared/schemas/exportNode';
 // A trace event by its row type: the members of the root's `AgentEvent`.
@@ -377,6 +385,7 @@ export {
   RUN_OUTCOME,
   RunEndSchema,
   runIdentityName,
+  isChildRun,
   runNoun,
   NESTED_NOUNS,
   RunIdSchema,

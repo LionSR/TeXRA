@@ -49,8 +49,8 @@ export type TextChunk = typeof TextChunkSchema.Type;
 /**
  * The aggregates whose transcripts the view holds, each with the seq its
  * history is read from, inclusive. Every value of the set is a view input: an
- * aggregate entering it gets its `transcriptSeq` entry, one leaving it loses
- * its transcript.
+ * aggregate entering it starts at `fromSeq`, one leaving it loses its
+ * transcript and its read position.
  */
 export const TranscriptSubscriptionSchema = Schema.Struct({
   id: RunIdSchema,
@@ -62,22 +62,25 @@ export type TranscriptSubscription =
   (typeof TranscriptSubscriptionSchema)['Type'];
 
 /** Where a view resumes reading. Each transcript has its own sequence
- *  position, independent of the session's commit cursor. */
+ *  position, independent of the session's commit cursor. Resume with
+ *  the revision from the local snapshot of the last complete batch. */
 export const SessionSubscriptionSchema = Schema.Struct({
   cursor: CommitOrdinalSchema,
+  revision: Schema.optional(Schema.NonEmptyString),
   aggregates: Schema.Array(TranscriptSubscriptionSchema),
 });
 /** The request a session, a service or a renderer makes for view inputs. */
 export type SessionSubscription = typeof SessionSubscriptionSchema.Type;
 
 /**
- * What the process that runs a session knows that the rows cannot say: the
- * runs a launch there holds, written by the session's run registry (a run
- * that has not ended and is not among them is interrupted), and the
- * requests their calls wait on a person for, written by the session's
- * approvals. Neither is stored.
+ * The history this process opened and the live facts absent from its rows.
+ * The registry names the runs a launch here holds. An unfinished run
+ * outside that set is interrupted. Approvals name requests awaiting a person.
  */
 const LocalInputSchema = Schema.TaggedStruct('local', {
+  /** A repair changes the revision, preserving the history. */
+  historyId: Schema.optional(Schema.NonEmptyString),
+  revision: SessionSubscriptionSchema.fields.revision,
   runsHere: Schema.Array(RunIdSchema),
   requests: Schema.Array(PendingRequestSchema),
   /** Roots whose conversations another connected client controls. */

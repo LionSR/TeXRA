@@ -19,7 +19,7 @@ import {
 import * as path from 'node:path';
 
 import { Inbox, SessionInbox } from '@agent/followUp/Inbox';
-import { wakeIfOwed } from '@agent/followUp/ToolUseFollowUp';
+import { resumeForInput } from '@agent/runtime/resumeRun';
 import { stopRunsAtCap } from '@agent/runtime/spendCap';
 import {
   ChildRunBudget,
@@ -27,7 +27,7 @@ import {
 } from '@agent/runtime/childRunBudget';
 import {
   Interactions,
-  presentTerminalResult,
+  presentAgentFailure,
 } from '@agent/runtime/HostInteractions';
 import { HistoryQuery } from '@agent/runtime/historyQuery/HistoryQuery';
 import { sessionApprovals } from '@agent/runtime/runGrants';
@@ -36,6 +36,7 @@ import { ProjectTools } from '@agent/runtime/loop/step';
 import { makeRunHistory } from '@agent/runtime/makeRunHistory';
 import {
   RunRegistry,
+  LaunchKeys,
   SessionRunRegistry,
   type AgentRunServices,
 } from '@agent/runtime/runRegistry';
@@ -112,7 +113,7 @@ export const sessionOwnersLayer = (
       const consumers = yield* Scope.fork(yield* Scope.Scope);
       // The session's one publisher, and the store: its doors past the log.
       const events = yield* SessionEvents;
-      const store = yield* makeSessionStore();
+      const { log, present } = yield* makeSessionStore();
       const deletions = yield* deletionCollector();
       const view = yield* SessionViewAccess;
       // The publisher closes after the runs' fibers published their last
@@ -124,7 +125,6 @@ export const sessionOwnersLayer = (
       // The project's side: its tools, its history store, its run history
       // over the log, and its roots with the rooted filesystems over them.
       const tools = yield* (yield* ToolCatalogOwner).session;
-      const log = store.log;
       const history = yield* HistoryQuery.make.pipe(
         Effect.provideService(SessionLog, log),
       );
@@ -147,8 +147,21 @@ export const sessionOwnersLayer = (
       const approvals = yield* sessionApprovals((requests) =>
         events.setLocal({ requests }),
       ).pipe(Effect.provide(project));
+      // A wake belongs to the session, even when a tool requested it. Carry
+      // only the keys supplied for this message into the new run.
+      const inbox = new SessionInbox(
+        log,
+        (id) => runs.get(id),
+        (id, keys) =>
+          fork(
+            resumeForInput(id, keys?.createdAt).pipe(
+              Effect.provideService(RunRegistry, runs),
+              Effect.provideService(LaunchKeys, keys?.values ?? {}),
+            ),
+          ),
+      );
       const withPolicy = project.pipe(
-        Context.add(Inbox, new SessionInbox(log)),
+        Context.add(Inbox, inbox),
         Context.add(Interactions, interactions),
         Context.add(Approvals, approvals),
       );
@@ -184,27 +197,19 @@ export const sessionOwnersLayer = (
       const fork = yield* FiberSet.runtime(fibers)<
         Exclude<AgentRunServices, RunRegistry>
       >().pipe(Effect.provide(services));
-      const runs = new SessionRunRegistry({
+      const runs: SessionRunRegistry = new SessionRunRegistry({
         log,
         // Hand the committed marker to the collector before an interrupt.
-        removeRun: (id, createdAt) =>
-          Effect.tap(store.removeRun(id, createdAt), deletions.removed).pipe(
-            Effect.uninterruptible,
-          ),
+        removeRun: (id, createdAt, noticesThrough) =>
+          Effect.tap(
+            events.removeRun(id, createdAt, noticesThrough),
+            (marker) => (marker ? deletions.removed(marker) : Effect.void),
+          ).pipe(Effect.uninterruptible),
         runsHere: (runIds) => events.setLocal({ runsHere: runIds }),
         inSession: (effect) => Effect.provide(effect, services),
         fork,
-        wake: Effect.fnUntraced(function* (id, delivered) {
-          // Check the parent even when it awaited the call. A report's
-          // other recipients are known from the transaction itself.
-          yield* view.latest;
-          const parent = view.record(id)?.start?.parent?.id;
-          yield* wakeIfOwed(id);
-          if (parent !== undefined) yield* wakeIfOwed(parent);
-          for (const recipient of delivered)
-            if (recipient !== parent && recipient !== id)
-              yield* wakeIfOwed(recipient);
-        }),
+        released: (id, run) =>
+          inbox.released(id, run, view.record(id)?.start?.parent?.id),
       });
       yield* Effect.addFinalizer(() => Effect.sync(() => runs.dispose()));
       const session: Context.Context<SessionServices> = withRequests.pipe(
@@ -215,42 +220,37 @@ export const sessionOwnersLayer = (
       // readers' scope), the leftover-run sweep, the deletion pass at open,
       // and the dependency probes, held for its life and probed beside the
       // open (the gate withholds nothing until they answer).
-      // The one reader of the rows the view has applied: the files a tool
-      // call edited are announced (`workspaceFilesWritten`), so a window
-      // hears a background service task's write as it hears its own, and a
-      // run's end is presented to the host, each once the view holds the
-      // row. `log.drained` waits for this reader. If it stops because it
-      // could not read rows it fell behind, the person is told: nothing
-      // else would say that ends are no longer announced.
-      yield* store
-        .present(
-          Effect.fnUntraced(function* (event) {
-            if (
-              event.type === 'tool.end' &&
-              event.result?.status === 'executed'
-            ) {
-              // An edit names its file as its call resolved it: relative to
-              // the run's working directory when it has one and to the project
-              // otherwise, absolute outside both.
-              const base =
-                view.run(event.aggregateId)?.workingDirectory ??
-                roots.workspace;
-              const absolutePaths = (event.result.edits ?? []).flatMap(
-                ({ path: edited }) =>
-                  path.isAbsolute(edited)
-                    ? [edited]
-                    : base === undefined
-                      ? []
-                      : [path.join(base, edited)],
-              );
-              if (absolutePaths.length > 0)
-                yield* emitAppSignal('workspaceFilesWritten', {
-                  absolutePaths,
-                });
-            }
-            if (events.closed()) return;
-            yield* presentTerminalResult(event).pipe(
-              Effect.provide(session),
+      // Workspace edits and failures of root runs are announced even
+      // when the task runs in the service and no window follows it.
+      yield* present(
+        Effect.fnUntraced(function* (notice) {
+          const { runId } = notice;
+          if (notice.edits) {
+            // An edit names its file as its call resolved it: relative to
+            // the run's working directory when it has one and to the project
+            // otherwise, absolute outside both.
+            const base = view.run(runId)?.workingDirectory ?? roots.workspace;
+            const absolutePaths = notice.edits.flatMap(({ path: edited }) =>
+              path.isAbsolute(edited)
+                ? [edited]
+                : base === undefined
+                  ? []
+                  : [path.join(base, edited)],
+            );
+            if (absolutePaths.length > 0)
+              yield* emitAppSignal('workspaceFilesWritten', {
+                absolutePaths,
+              });
+          } else if (
+            !events.closed() &&
+            // A child reports its failure to its launcher. The view already
+            // holds the launch edge for this batch.
+            view.run(runId)?.launch == null
+          ) {
+            const error = notice.error;
+            yield* Effect.suspend(() =>
+              presentAgentFailure(interactions, error),
+            ).pipe(
               Effect.catchCause((cause) =>
                 logFailure(
                   CHANNEL,
@@ -258,23 +258,23 @@ export const sessionOwnersLayer = (
                 )(Cause.squash(cause)),
               ),
             );
-          }),
-        )
-        .pipe(
-          Effect.catch((error) =>
-            logFailure(
-              CHANNEL,
-              'The presenter could not read the committed rows it fell behind; it stops',
-            )(error).pipe(
-              Effect.andThen(
-                interactions.emit('requestShowError', {
-                  message: `Could not read the rows this session wrote (${error.message}), so a finished run may not be announced and changed files may not refresh until the project is opened again.`,
-                }),
-              ),
+          }
+        }),
+      ).pipe(
+        Effect.catch((error) =>
+          logFailure(
+            CHANNEL,
+            'The presenter could not read the committed rows it fell behind; it stops',
+          )(error).pipe(
+            Effect.andThen(
+              interactions.emit('requestShowError', {
+                message: `Could not read the rows this session wrote (${error.message}), so a finished run may not be announced and changed files may not refresh until the project is opened again.`,
+              }),
             ),
           ),
-          Effect.forkIn(consumers),
-        );
+        ),
+        Effect.forkIn(consumers),
+      );
       yield* sweepLeftoverRuns.pipe(Effect.provide(session), Effect.forkScoped);
       yield* stopRunsAtCap.pipe(Effect.provide(session), Effect.forkScoped);
       yield* Effect.forkScoped(deletions.pending);

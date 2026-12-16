@@ -73,12 +73,12 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             const view = yield* Context.get(session, SessionViewAccess).read(
               [],
             );
-            expect(runBypasses(view, EXECUTION_ID)).toEqual({
+            expect(runBypasses(view.listing, EXECUTION_ID)).toEqual({
               bash: false,
               toolEdit: true,
               superYolo: false,
             });
-            expect(runViewOf(view, EXECUTION_ID)?.grants).toEqual({
+            expect(runViewOf(view.listing, EXECUTION_ID)?.grants).toEqual({
               own: { toolEdit: 'on' },
               goal: [],
             });

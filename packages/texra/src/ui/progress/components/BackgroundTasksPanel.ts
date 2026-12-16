@@ -29,13 +29,12 @@ import {
   truncateSummary,
 } from '@texra-ai/worldline/schemas';
 import { stageChildIds } from '@texra-ai/worldline/transcript';
-import { shownRun, type Surface } from '@texra/shared/session/surface';
+import type { RunSurface } from '@texra/shared/session/surface';
 import { desktopChildren } from '@ui/progress/desktopActivity';
-import { taskListProperty } from '@ui/progress/sessionProperties';
 import { ageOf } from '@ui/copy/format';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { TickerController } from '@ui/litControllers/TickerController';
-import { runStatus, runStatusLabel, runStatusLook } from '@ui/copy/runStatus';
+import { runStatus, runStatusLook } from '@ui/copy/runStatus';
 import { TexraElement } from '@ui/litBase';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
@@ -49,13 +48,19 @@ import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { dispatchSummary } from '@ui/copy/nestedRuns';
 import { relativeTimestamp, TIME_OF_DAY } from '../formatters/timestampUtils';
+import { childrenChanged } from '../sessionProperties';
 import { dispatchDisclosureToggle } from './disclosureToggle';
-import type { SessionView, RunView } from '@texra-ai/worldline/schemas';
+import type { SessionListing, RunView } from '@texra-ai/worldline/schemas';
 
 /** The card's key in `RunSurface.disclosures` for its run. */
 const DISPATCH_GROUP_KEY = 'dispatch';
 
 const WAITING = runStatusLook('waitingOnUser');
+
+interface Activity {
+  readonly owner: RunView;
+  readonly view: SessionListing;
+}
 
 @customElement('background-tasks-panel')
 export class BackgroundTasksPanel extends TexraElement {
@@ -210,20 +215,25 @@ export class BackgroundTasksPanel extends TexraElement {
   ];
 
   @property({ type: Boolean }) side = false;
-  @property({ attribute: false }) runId!: RunView['id'];
-  @property({ attribute: false }) view!: SessionView;
-  /** The card's open state lives here (`groups`, key `dispatch`). */
-  @property(taskListProperty) surface!: Surface;
+  @property({
+    attribute: false,
+    hasChanged: (next: Activity, before?: Activity) =>
+      next.owner.id !== before?.owner.id ||
+      childrenChanged(before.view, next.view, next.owner.id),
+  })
+  activity!: Activity;
+  @property({ attribute: false }) controls?: RunSurface;
+  @property({ attribute: false }) selected: RunView['id'] | null = null;
 
   /** The clock a running row's elapsed time ticks on. */
   private readonly _ticker = new TickerController(this, 1000);
 
-  private readonly rows: { id: RunView['id']; depth: number }[] = [];
+  private readonly rows: { child: RunView; depth: number }[] = [];
   private summary: TemplateResult | typeof nothing = nothing;
 
   override willUpdate(changed: PropertyValues<this>): void {
-    if (!changed.has('runId') && !changed.has('view') && !changed.has('side'))
-      return;
+    if (!changed.has('activity') && !changed.has('side')) return;
+    const { owner, view } = this.activity;
     this.rows.length = 0;
     // A descendant can still be running after its parent finishes.
     const outcomes = { completed: 0, failed: 0, cancelled: 0 };
@@ -232,12 +242,12 @@ export class BackgroundTasksPanel extends TexraElement {
     const visit = (parent: RunView, depth: number): RunView['rollup'] =>
       rollupOf(
         this.side
-          ? [...desktopChildren(this.view, parent)]
-          : stageChildIds(parent, this.view, undefined).map((id) =>
-              HashMap.getUnsafe(this.view.runs, id),
+          ? [...desktopChildren(view, parent)]
+          : stageChildIds(parent, view, undefined).map((id) =>
+              HashMap.getUnsafe(view.runs, id),
             ),
         (child) => {
-          this.rows.push({ id: child.id, depth });
+          this.rows.push({ child, depth });
           if (child.outcome !== null) outcomes[child.outcome] += 1;
           if (child.runStartedAt !== null)
             since = Math.min(since, child.runStartedAt);
@@ -247,12 +257,12 @@ export class BackgroundTasksPanel extends TexraElement {
             : visit(child, depth + 1);
         },
       );
-    const rollup = visit(HashMap.getUnsafe(this.view.runs, this.runId), 0);
+    const rollup = visit(owner, 0);
     this.summary = html`${waIcon('diagram-project', { className: 'dispatch-icon' })}
     ${dispatchSummary(rollup, outcomes)}${
       approval
         ? html`<span class="dispatch-waiting tone-${WAITING.tone}"
-            >${statusMark(WAITING)}${runStatusLabel('waitingOnUser')}</span
+            >${statusMark(WAITING)}${WAITING.word}</span
           >`
         : nothing
     }${
@@ -266,10 +276,7 @@ export class BackgroundTasksPanel extends TexraElement {
 
   override render(): TemplateResult | typeof nothing {
     if (!this.rows.length) return nothing;
-    const open =
-      this.surface.runs.get(this.runId)?.disclosures.get(DISPATCH_GROUP_KEY) !==
-      false;
-    const selected = shownRun(this.surface);
+    const open = this.controls?.disclosures.get(DISPATCH_GROUP_KEY) !== false;
 
     return html`
       <wa-details
@@ -284,10 +291,9 @@ export class BackgroundTasksPanel extends TexraElement {
             ? html`<div class="task-list" role="list">
                 ${repeat(
                   this.rows,
-                  ({ id }) => id,
-                  ({ id, depth }) => {
-                    const child = HashMap.getUnsafe(this.view.runs, id);
-                    const current = selected === id;
+                  ({ child }) => child.id,
+                  ({ child, depth }) => {
+                    const current = this.selected === child.id;
                     const now = this._ticker.now;
                     return guard([child, depth, current, now], () =>
                       this.renderChildRow(child, depth, current, now),
@@ -302,7 +308,12 @@ export class BackgroundTasksPanel extends TexraElement {
   }
 
   private handleToggle(event: Event): void {
-    dispatchDisclosureToggle(this, event, this.runId, DISPATCH_GROUP_KEY);
+    dispatchDisclosureToggle(
+      this,
+      event,
+      this.activity.owner.id,
+      DISPATCH_GROUP_KEY,
+    );
   }
 
   private renderChildRow(
@@ -345,6 +356,7 @@ export class BackgroundTasksPanel extends TexraElement {
                     SessionUiEvents.runtime({
                       kind: 'run.stop',
                       runId: child.id,
+                      createdAt: child.createdAt,
                       reason: 'user',
                     }),
                   ),

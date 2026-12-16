@@ -26,7 +26,6 @@ import {
   type RunId,
   type AgentConfig,
   type ApprovalPolicy,
-  attentionOf,
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
 import { isWorking, runStatusKey } from '@texra-ai/worldline/schemas';
@@ -78,7 +77,7 @@ import {
   sessionMeta as sessionMetaSignal,
   setTransientNotice,
 } from './state/cliState';
-import { bindSessionView, currentView, sessionView } from './state/sessionView';
+import { bindSessionView, listing } from './state/sessionView';
 import { discoverTerminalCapabilities } from './state/terminalCapabilities';
 import {
   appendLocalNotice,
@@ -254,7 +253,7 @@ export async function runChat(
   const setApprovalPolicy = (policy: ApprovalPolicy): Effect.Effect<void> => {
     const leaving = chatPolicy === 'yolo' && policy !== 'yolo';
     chatPolicy = policy;
-    const run = runViewOf(currentView(), rootRunId.get());
+    const run = runViewOf(listing.get(), rootRunId.get());
     if (run === undefined) return Effect.void;
     const bypass = (enabled: boolean): PolicyChange => ({
       field: 'bypass',
@@ -405,7 +404,7 @@ export async function runChat(
 
   const resetSessionForClear = (): boolean => {
     const currentRunId = rootRunId.get() ?? selectedRunIdSignal.get();
-    const activeRun = runViewOf(currentView(), currentRunId);
+    const activeRun = runViewOf(listing.get(), currentRunId);
     const isRunPending = !session.canStartRootRun();
 
     if (
@@ -556,19 +555,13 @@ export async function runChat(
     untilShutdown.fork(chatController.resume(initialResume.id));
   }
 
-  // The one turn-finished notification: the root run's turn finishes, as
-  // every host reads it (`attentionOf`), alongside the StatusBar pill.
-  let shownView = currentView();
-  onChatClose(
-    subscribeToSignalChanges([sessionView()], () => {
-      const previous = shownView;
-      shownView = currentView();
-      const root = attentionOf(shownView, previous).finished.find(
-        (run) => run.id === rootRunId.get(),
-      );
-      if (root !== undefined)
-        notify(runAttentionLine(root, runStatusKey(root)));
-    }),
+  chat.fork(
+    Stream.runForEach(runSession.view.attention, ({ finished }) =>
+      Effect.sync(() => {
+        const root = finished.find((run) => run.id === rootRunId.get());
+        if (root) notify(runAttentionLine(root, runStatusKey(root)));
+      }),
+    ),
   );
 
   // The code the exit's drain answers, read before the exit clears the

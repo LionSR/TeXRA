@@ -57,7 +57,7 @@ try {
       // Ship one React runtime, independent of the shell that runs texra.
       'process.env.NODE_ENV': JSON.stringify('production'),
       // What the bundle knows of its own layout and package
-      // (src/runtime/platform/cliContext.ts): every outfile sits one
+      // (cliContext.ts and cliManifest.ts): every outfile sits one
       // directory below its `resources/`, and the manifest facts ride in
       // the bundle, so nothing is looked up at run time.
       'process.env.TEXRA_CLI_RESOURCES': JSON.stringify('../resources'),

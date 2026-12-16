@@ -36,7 +36,7 @@ export const readRelaunchSetup = Effect.fn('readRelaunchSetup')(function* (
   session: Session,
   runId: RunId,
 ) {
-  const setup = yield* session.records(runId).readSetup.pipe(
+  const setup = yield* session.records.readSetup(runId).pipe(
     Effect.mapError(
       (cause) =>
         new Unavailable({
@@ -55,9 +55,8 @@ export const readRelaunchSetup = Effect.fn('readRelaunchSetup')(function* (
 });
 
 /**
- * Resume `runId` on `session`: the run that continues (the one asked for,
- * or the parent that owns it), or the rejection that says why it does not
- * continue, a missing agent or plugin included. A launch refused with a
+ * Resume the requested run, or explain why it cannot continue, including
+ * a missing agent or plugin. A launch refused with a
  * notice to show (an unknown model) is a `LaunchRefused`, and a run that
  * fails to start a `RunFailure`; neither is a request rejection.
  */

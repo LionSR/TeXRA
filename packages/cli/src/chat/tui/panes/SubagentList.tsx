@@ -1,11 +1,7 @@
 import { Box, Spacer, Text, useInput, useWindowSize } from 'ink';
-import { useEffect, useMemo } from 'react';
+import { useEffect } from 'react';
 
-import {
-  Select,
-  SelectGroupHeading,
-  type SelectItem,
-} from '@cli/tui/ui/Select';
+import { Select, SelectGroupHeading } from '@cli/tui/ui/Select';
 import { COLOR_HINT } from '@cli/tui/ui/colors';
 import { COLLAPSED, EXPANDED, TICK } from '@cli/tui/ui/glyphs';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
@@ -15,26 +11,27 @@ import { nestedRollupLabel } from '@ui/copy/nestedRuns';
 import { formatLoopPositionLabel, runStatus } from '@ui/copy/runStatus';
 
 import { useSlashContext } from '../commands/slashRegistry';
-import { killableRunId } from '../state/sessionView';
+import { canStopChild } from '../state/sessionView';
 import {
   CHILD_ROW_METADATA_MIN_COLUMNS,
   CHILD_STATUS_MARKER,
   childRowMetadataText,
-  pendingApprovalRowDisplay,
 } from './SubagentListDisplay';
 import {
   actOnSurface,
   childListHighlight,
   highlightChildListRun,
-  type SessionListRow,
+  type SessionList,
 } from '../state/cliState';
-import { pendingApprovalKindsByRun } from '../state/approvalQueue';
+import { requestsForRun } from '@texra-ai/worldline/transcript';
+import { REQUEST_NOUN } from '@ui/copy/requestCards';
 import { useSignal } from '../state/useSignal';
 import {
+  isChildRun,
   FACT_SEPARATOR,
   formatCompactDuration,
   formatResultCount,
-  type RequestKind,
+  type PendingRequest,
   type RunId,
   type RunView,
 } from '@texra-ai/worldline/schemas';
@@ -67,24 +64,25 @@ export function RowSegment({
 }
 
 function ApprovalSegments({
-  approval,
+  pending,
   bold,
   color,
 }: SegmentStyle & {
-  readonly approval: ReturnType<typeof pendingApprovalRowDisplay>;
+  readonly pending: readonly PendingRequest[];
 }): React.JSX.Element | null {
-  if (!approval) return null;
+  const first = pending[0];
+  if (!first) return null;
   return (
     <>
       <Box flexShrink={0}>
         <Text
           bold={bold}
           color={color}
-        >{`${FACT_SEPARATOR}${approval.label}`}</Text>
+        >{`${FACT_SEPARATOR}${REQUEST_NOUN[first.payload.kind]}`}</Text>
       </Box>
-      {approval.overflow ? (
+      {pending.length > 1 ? (
         <RowSegment bold={bold} color={color} flexShrink={3}>
-          {` ${approval.overflow}`}
+          {` +${pending.length - 1}`}
         </RowSegment>
       ) : null}
     </>
@@ -98,7 +96,7 @@ function SessionRow({
   depth,
   expanded,
   metadataColumn,
-  pendingKinds,
+  pending,
   run,
 }: {
   readonly active: boolean;
@@ -107,7 +105,7 @@ function SessionRow({
   readonly depth: number;
   readonly expanded: boolean;
   readonly metadataColumn: boolean;
-  readonly pendingKinds: readonly RequestKind[] | undefined;
+  readonly pending: readonly PendingRequest[];
   readonly run: RunView;
 }): React.JSX.Element {
   // The tool count comes from the transcript. Only visible rows with
@@ -128,9 +126,8 @@ function SessionRow({
     run.runStartedAt === null
       ? undefined
       : formatCompactDuration(nowMs - run.runStartedAt);
-  const approval = pendingApprovalRowDisplay(pendingKinds);
   const positionLabel = formatLoopPositionLabel(run.turn);
-  const modelLabel = run.parentId === null ? undefined : run.modelLabel;
+  const modelLabel = isChildRun(run) ? run.modelLabel : undefined;
   const metadataText = metadataColumn
     ? childRowMetadataText(run, elapsed)
     : undefined;
@@ -170,7 +167,7 @@ function SessionRow({
           {`${FACT_SEPARATOR}${truncateSummaryToWidth(summary, SUBAGENT_SUMMARY_MAX_COLUMNS)}`}
         </RowSegment>
       ) : null}
-      <ApprovalSegments approval={approval} />
+      <ApprovalSegments pending={pending} />
       {focused && hiddenRowSummary ? (
         <RowSegment dimColor flexShrink={4}>
           {`${FACT_SEPARATOR}${hiddenRowSummary}`}
@@ -190,50 +187,29 @@ function SessionRow({
 
 interface SubagentListProps {
   readonly activeRunId: RunId | undefined;
-  readonly keyboardActive: boolean;
-  readonly maxRows: number;
+  readonly contentRows: number;
   readonly onCancel: () => void;
   readonly onFocusRun: (runId: RunId) => void;
-  readonly onKillRun: (runId: RunId) => void;
-  readonly rows: readonly SessionListRow[];
+  readonly onKillRun: (run: RunView) => void;
+  readonly list: SessionList;
 }
 
-export function SubagentList(
-  props: SubagentListProps,
-): React.JSX.Element | null {
-  const rows = props.rows;
-  const pendingApprovals = useSignal(pendingApprovalKindsByRun);
+export function SubagentList(props: SubagentListProps): React.JSX.Element {
+  const { list, activeRunId, contentRows } = props;
   const highlighted = useSignal(childListHighlight);
-  const items = useMemo<SelectItem<SessionListRow>[]>(
-    () =>
-      rows.map((row) => ({
-        value: row,
-        label: row.kind === 'group' ? row.label : row.run.label,
-        disabled: row.kind === 'group',
-      })),
-    [rows],
-  );
-  const selectedRow = rows.find(
-    (row) => row.kind === 'run' && row.run.id === highlighted,
-  );
+  const selectedRow = highlighted && list.runs.get(highlighted);
   const { columns } = useWindowSize();
   const metadataColumn = columns >= CHILD_ROW_METADATA_MIN_COLUMNS;
-  const contentRows = Math.max(0, props.maxRows - 1);
-  useInput(
-    (input, key) => {
-      if (key.ctrl || key.meta || selectedRow?.kind !== 'run') return;
-      const { run, expanded } = selectedRow;
-      if (key.leftArrow || key.rightArrow || input === ' ') {
-        const next = key.rightArrow || (!key.leftArrow && !expanded);
-        actOnSurface({ kind: 'expand', runId: run.id, expanded: next });
-      } else if (input === 'x') {
-        const runId = killableRunId(run);
-        if (runId) props.onKillRun(runId);
-      }
-    },
-    { isActive: props.keyboardActive },
-  );
-  if (items.length === 0 || contentRows <= 0) return null;
+  useInput((input, key) => {
+    if (key.ctrl || key.meta || !selectedRow) return;
+    const { run, expanded } = selectedRow;
+    if (key.leftArrow || key.rightArrow || input === ' ') {
+      const next = key.rightArrow || (!key.leftArrow && !expanded);
+      actOnSurface({ kind: 'expand', runId: run.id, expanded: next });
+    } else if (input === 'x') {
+      if (canStopChild(run)) props.onKillRun(run);
+    }
+  });
   return (
     <Box
       flexDirection="column"
@@ -244,25 +220,22 @@ export function SubagentList(
       width={metadataColumn ? columns : undefined}
     >
       <Select
-        activeValue={rows.find(
-          (row) => row.kind === 'run' && row.run.id === props.activeRunId,
-        )}
+        activeValue={activeRunId && list.runs.get(activeRunId)}
         highlightedValue={selectedRow ?? null}
         hotkeys={false}
-        isActive={props.keyboardActive}
-        items={items}
+        items={list.items}
         maxVisibleItems={contentRows}
         onCancel={props.onCancel}
         wrap={false}
         onHighlightChange={(row) => {
-          if (row.kind === 'run') highlightChildListRun(row.run.id);
+          if (typeof row !== 'string') highlightChildListRun(row.run.id);
         }}
         onSelect={(row) => {
-          if (row.kind === 'run') props.onFocusRun(row.run.id);
+          if (typeof row !== 'string') props.onFocusRun(row.run.id);
         }}
         renderItem={({ value: row }, state) =>
-          row.kind === 'group' ? (
-            <SelectGroupHeading text={row.label} />
+          typeof row === 'string' ? (
+            <SelectGroupHeading text={row} />
           ) : (
             <SessionRow
               depth={row.depth}
@@ -275,7 +248,7 @@ export function SubagentList(
                   : undefined
               }
               metadataColumn={metadataColumn}
-              pendingKinds={pendingApprovals.get(row.run.id)}
+              pending={requestsForRun(list.requests, row.run.id)}
               run={row.run}
             />
           )

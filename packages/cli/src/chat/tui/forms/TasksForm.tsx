@@ -4,7 +4,7 @@
 // detaches; the task keeps running in the service.
 
 import { Box, Text, useInput, useWindowSize } from 'ink';
-import { HashMap, Effect } from 'effect';
+import { Chunk, HashMap, Effect } from 'effect';
 import { useEffect, useRef, useState } from 'react';
 
 import {
@@ -38,7 +38,8 @@ import {
   type AttachedTaskLevel,
   type ConnectService,
 } from '../state/attachedTask';
-import { transcriptToLines } from '../state/transcriptLines';
+import { useTranscriptRows } from '../state/transcript';
+import { useTranscriptLines } from '../state/transcriptLines';
 import { useChatProcess } from '../chatProcess';
 import { useMountScope } from '../state/useMountScope';
 import {
@@ -81,14 +82,16 @@ export function TasksForm(props: TasksFormProps): React.JSX.Element {
         )
       }
       list={(tasks) => ({
-        items: tasks.map((entry) => ({
-          value: entry,
-          label: `${entry.live ? '* ' : ''}${entry.label}`,
-          description: joinFacts([
-            runStatusLabel(entry.statusKey),
-            entry.workspace,
-          ]),
-        })),
+        items: {
+          values: tasks,
+          display: (entry) => ({
+            label: `${entry.live ? '* ' : ''}${entry.label}`,
+            description: joinFacts([
+              runStatusLabel(entry.statusKey),
+              entry.workspace,
+            ]),
+          }),
+        },
       })}
       availableRows={props.availableRows}
       description="Every project's tasks; * runs in the service. Choose one to attach."
@@ -115,6 +118,7 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
   const { columns } = useWindowSize();
   const [level, setLevel] = useState<AttachedTaskLevel>({
     run: undefined,
+    transcript: undefined,
     runs: HashMap.empty(),
     requests: [],
   });
@@ -259,9 +263,8 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
       : [{ key: 'Esc', action: 'detach (the task keeps running)' }]),
   ];
   const contentWidth = formFrameContentWidth(columns);
-  const lines = level.run
-    ? transcriptToLines(level.run.transcript.rows, contentWidth)
-    : [];
+  const transcript = useTranscriptRows(level.transcript);
+  const lines = useTranscriptLines(transcript, contentWidth);
   // The notice wraps, so it takes the rows its words need at this width.
   const noticeRows = notice
     ? wrappedRowCount(`${TONE_PAINT.warning.marker} ${notice}`, contentWidth)
@@ -277,7 +280,9 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
       (presentable ? REQUEST_CARD_ROWS : 0),
   );
   // The newest rows, under a marker counting the older ones they leave out.
-  const shown = lines.length > budget ? lines.slice(1 - budget) : lines;
+  const shown = Chunk.toReadonlyArray(
+    lines.length > budget ? Chunk.takeRight(lines, budget - 1) : lines,
+  );
   const hiddenRows = lines.length - shown.length;
 
   return (
@@ -310,6 +315,10 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
                     .request({
                       kind: 'followUp.send',
                       runId: task.runId,
+                      target: {
+                        historyId: task.historyId,
+                        createdAt: task.createdAt,
+                      },
                       text: message,
                     })
                     .pipe(Effect.asVoid),

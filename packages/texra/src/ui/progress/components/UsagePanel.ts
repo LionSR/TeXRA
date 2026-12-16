@@ -169,7 +169,7 @@ export class UsagePanel extends LitElement {
 
       /* Token counts and cost tick on every stream event inside a
          right-aligned strip, so proportional digits shifted the whole footer
-         on each update. Same treatment ToolTimer and WorktreeChip already use. */
+         on each update. */
       :is(.run-summary__value, .context-state__value) {
         color: var(--wa-color-text-normal);
         font-variant-numeric: tabular-nums;

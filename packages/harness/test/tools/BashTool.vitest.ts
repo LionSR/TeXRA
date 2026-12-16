@@ -5,15 +5,7 @@ import { strict as assert } from 'node:assert';
 import { layer } from '@effect/vitest';
 
 // Third-party imports
-import {
-  Context,
-  Deferred,
-  Effect,
-  Layer,
-  Schedule,
-  Schema,
-  Stream,
-} from 'effect';
+import { Context, Deferred, Effect, Layer, Schema, Stream } from 'effect';
 import { afterEach, vi } from 'vitest';
 
 // Local imports
@@ -24,11 +16,9 @@ import {
   type RunId,
   RunIdSchema,
 } from '@texra-ai/worldline/schemas';
-import * as resumeRunModule from '@agent/runtime/resumeRun';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { getRunRecords } from '@agent/storage/runOwnership';
-import { SessionViewAccess } from '@shared/session/runHistory';
+import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { outputOf } from '@test/support/toolResultFields';
 import { scriptedSpawnerLayer } from '@test/support/childProcessTestLayer';
 import {
@@ -141,44 +131,28 @@ layer(
           // Regression: a resumed parent that at once calls `executions`
           // with action=wait on this run must find it done, never still
           // held here, or it blocks on its own wake for the whole wait
-          // budget. The registry wakes the parent for the delivered result
-          // only once the run's fiber, which wrote the run's end, has left
-          // it: prove the order by reading, as the wake's resume begins,
-          // whether a wait would skip the run.
+          // budget. Capture the held ids when the session starts the parent,
+          // even if the child has not yet returned its id to the launcher.
           answer = { stdout: 'done\n' };
 
           const session = yield* testSessionHandle;
           const parentId = yield* publishTestRunStart(session);
-          let skippedAtResumeTime: boolean | undefined;
-          // cast: '' names no run until the launch reports its id.
-          let runId = '' as RunId;
-          const wakeReached = Deferred.makeUnsafe<void>();
-          // The parent's wake for the delivered result is its resume.
-          const resume = resumeRunModule.resumeRun;
-          vi.spyOn(resumeRunModule, 'resumeRun').mockImplementation(
-            (woken, options) => {
-              if (woken === parentId) {
-                // A wait is over once no launch of the run is held here.
-                skippedAtResumeTime ??=
-                  Context.get(session, RunRegistry).get(runId) === undefined;
-                Deferred.doneUnsafe(wakeReached, Effect.void);
-              }
-              return resume(woken, options);
-            },
-          );
+          const runs = Context.get(session, RunRegistry);
+          const heldAtWake = yield* Deferred.make<readonly RunId[]>();
+          const start = runs.start.bind(runs);
+          vi.spyOn(runs, 'start').mockImplementation((id, open, parent) => {
+            if (id === parentId)
+              Deferred.doneUnsafe(heldAtWake, Effect.succeed(runs.heldIds()));
+            return start(id, open, parent);
+          });
           yield* Effect.promise(() => parkRunWaiting(session, parentId));
 
           const launched = launchedRunId(
             yield* launchBackgroundBash(session, parentId),
           );
           assert.ok(launched, 'Launch output should report a run id');
-          runId = launched;
-
-          yield* Deferred.await(wakeReached);
-          // The wake was reached: this run has ended and is no longer held,
-          // so a resumed parent that waits on it right now resolves at once
-          // instead of racing its own wake.
-          assert.equal(skippedAtResumeTime, true);
+          const held = yield* Deferred.await(heldAtWake);
+          assert.equal(held.includes(launched), false);
         }),
     );
 
@@ -230,21 +204,13 @@ layer(
           // The user stop records its reason and interrupts the run's loop,
           // which ends the process; the run's outcome is the stop, not the
           // killed process's exit.
-          assert.equal(
-            yield* Context.get(session, RunRegistry).stop(runId, 'user'),
-            true,
-          );
-
-          yield* getRunRecords(runId)
-            .readRunEnd()
-            .pipe(
-              Effect.repeat({
-                while: (end) => end?.outcome !== RUN_OUTCOME.CANCELLED,
-                schedule: Schedule.spaced('10 millis'),
-              }),
-              Effect.timeout('1 second'),
-              Effect.provide(session),
-            );
+          const runs = Context.get(session, RunRegistry);
+          const run = runs.get(runId);
+          assert.ok(run);
+          assert.equal(yield* runs.stop(runId, 'user'), true);
+          yield* run.drained.pipe(Effect.timeout('1 second'));
+          const facts = yield* Context.get(session, SessionLog).facts(runId);
+          assert.equal(facts?.end?.outcome, RUN_OUTCOME.CANCELLED);
           assert.equal(scripted.killed.length, 1, 'The stop ends the process');
         }),
     );

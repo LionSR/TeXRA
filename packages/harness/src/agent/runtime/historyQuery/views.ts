@@ -9,14 +9,14 @@
 
 // Local imports
 import { HashMap } from 'effect';
-import { runIdentityName, type RunId } from '@shared/schemas';
+import { runIdentityName, type DisplayRow, type RunId } from '@shared/schemas';
 import {
   runStatusWord,
   runViewOf,
   type RunView,
   type SessionView,
+  type SessionListing,
 } from '@shared/session/sessionView';
-import type { CommittedRows } from '@shared/session/sessionEvents';
 import { headExcerpt } from '@utils/text/appendTail';
 
 /**
@@ -270,37 +270,33 @@ export type HistoryWrite = {
  *  issued call, so a provider's reused call id never shares one. */
 export interface CallPositions {
   last: number;
-  readonly byCard: Map<string, number>;
+  readonly byRun: Map<string, Map<string, number>>;
 }
 
 /** What the history process already holds. */
 export interface HistoryProjection {
-  view?: Pick<SessionView, 'cursor' | 'runs' | 'local'>;
+  view?: Pick<SessionView, 'cursor'> & Pick<SessionListing, 'runs' | 'local'>;
   readonly calls: CallPositions;
 }
 
-/** Read the view after all new calls have positions, even when a child
- *  precedes its parent in the view. Dropped runs take their calls with them. */
-export function* runWrites(
-  view: SessionView,
+/** Delete old runs before writing a replacement's calls. Read parent
+ * positions only after the new calls have been assigned theirs. */
+export function runWrites(
+  view: NonNullable<HistoryProjection['view']>,
   store: HistoryProjection,
-  previousPosition: number,
-  recent: CommittedRows | undefined,
-): Generator<HistoryWrite> {
+  recent: readonly DisplayRow[] | undefined,
+) {
   const previous = store.view;
+  const previousPosition = store.calls.last;
   const { runs, local } = view;
-  let candidates: Iterable<RunView> = HashMap.values(runs);
-  if (
-    previous &&
-    recent?.from === previous.cursor &&
-    recent.through >= view.cursor
-  ) {
+  const removals: HistoryWrite[] = [];
+  let touched: Set<RunId> | undefined;
+  if (previous && recent) {
     // The publisher still holds every change since this store's last read.
     // A card can reach a child whose start was already in the listing.
-    const touched = new Set<RunId>();
+    touched = new Set<RunId>();
     const parents = new Set<RunId>();
-    for (const row of recent.rows) {
-      if (row.commit > view.cursor) break;
+    for (const row of recent) {
       touched.add(row.aggregateId);
       if (row.type === 'run.removed') {
         for (const id of row.runIds) {
@@ -319,52 +315,60 @@ export function* runWrites(
       for (const id of previous.local.keys()) touched.add(id);
       for (const id of local.keys()) touched.add(id);
     }
-    const changed: RunView[] = [];
-    for (const id of touched) {
-      const current = runViewOf(view, id);
-      if (current) changed.push(current);
-      else if (HashMap.has(previous.runs, id))
-        yield { statement: 'removeRun', params: { run_id: id } };
-    }
-    candidates = changed;
-  } else if (previous) {
+  }
+  let candidates: Iterable<RunView> = HashMap.values(runs);
+  if (previous) {
     // A gap can contain a deletion the store has already collected.
-    for (const id of HashMap.keys(previous.runs))
-      if (!HashMap.has(runs, id))
-        yield { statement: 'removeRun', params: { run_id: id } };
+    const changed: RunView[] = [];
+    for (const id of touched ?? HashMap.keys(previous.runs)) {
+      const current = runViewOf(view, id);
+      const old = runViewOf(previous, id);
+      if (old && old.createdAt !== current?.createdAt) {
+        store.calls.byRun.delete(id);
+        removals.push({ statement: 'removeRun', params: { run_id: id } });
+      }
+      if (touched && current) changed.push(current);
+    }
+    if (touched) candidates = changed;
   }
-  for (const run of candidates) {
-    const parentPosition =
-      run.parentId === null || run.launch?.card == null
-        ? null
-        : (store.calls.byCard.get(run.launch.card) ?? null);
-    // Even an unchanged view may now name a call issued since the previous
-    // query.
-    if (
-      runViewOf(previous, run.id) === run &&
-      (parentPosition ?? 0) <= previousPosition
-    )
-      continue;
-    // Every cell is cut as the store holds it: a run's texts may be long.
-    const params: HistoryParams['run'] = {
-      id: cutText(run.id),
-      parent_id: cutText(run.parentId),
-      parent_call_position: parentPosition,
-      kind: cutText(run.identity.kind),
-      name: cutText(runIdentityName(run.identity)),
-      model: cutText(run.model),
-      description: cutText(run.description),
-      started_at: new Date(run.launchedAt).toISOString(),
-      status: cutText(runStatusWord(run)),
-      outcome: cutText(run.outcome),
-      cost: run.usage.cost,
-      input_tokens: run.usage.inputTokens,
-      output_tokens: run.usage.outputTokens,
-    };
-    yield { statement: 'run', params };
-  }
-  yield { statement: 'openTools', params: {} };
-  yield { statement: 'openModels', params: {} };
+  return {
+    removals,
+    *updates(): Generator<HistoryWrite> {
+      for (const run of candidates) {
+        const parentPosition =
+          run.parentId === null || run.launch?.card == null
+            ? null
+            : (store.calls.byRun.get(run.parentId)?.get(run.launch.card) ??
+              null);
+        // Even an unchanged view may now name a call issued since the previous
+        // query.
+        if (
+          runViewOf(previous, run.id) === run &&
+          (parentPosition ?? 0) <= previousPosition
+        )
+          continue;
+        // Every cell is cut as the store holds it: a run's texts may be long.
+        const params: HistoryParams['run'] = {
+          id: cutText(run.id),
+          parent_id: cutText(run.parentId),
+          parent_call_position: parentPosition,
+          kind: cutText(run.identity.kind),
+          name: cutText(runIdentityName(run.identity)),
+          model: cutText(run.model),
+          description: cutText(run.description),
+          started_at: new Date(run.launchedAt).toISOString(),
+          status: cutText(runStatusWord(run)),
+          outcome: cutText(run.outcome),
+          cost: run.usage.cost,
+          input_tokens: run.usage.inputTokens,
+          output_tokens: run.usage.outputTokens,
+        };
+        yield { statement: 'run', params };
+      }
+      yield { statement: 'openTools', params: {} };
+      yield { statement: 'openModels', params: {} };
+    },
+  };
 }
 
 /** What the tool description tells the model it can query. */

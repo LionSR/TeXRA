@@ -30,13 +30,6 @@ import {
   TestSession,
 } from '@test/support/testKernel';
 
-/** Let the session's fibers catch up with what was just published: a few
- *  turns of the event loop cover the stream pipeline. */
-async function catchUp(): Promise<void> {
-  for (let turn = 0; turn < 6; turn += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  }
-}
 /** A run on a real session: its `run.start`, the config the view reads the
  *  inputs from, and the RUNNING transition. */
 const publishRun = (
@@ -184,6 +177,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           Effect.gen(function* () {
             const parentId = decodeRunId('a1a1a1');
             const childRunId = decodeRunId('b1b1b1');
+            // Keep the child alive until the progress reader has drained.
+            // Releasing it first would also publish its departure.
+            const lifetime = yield* Effect.scope;
             const output = yield* captureStreamWrites(process.stdout, () =>
               Effect.gen(function* () {
                 const session = yield* TestSession;
@@ -200,8 +196,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                     parent: { id: parentId, call: null },
                   }),
                 ]);
-                yield* holdTestRun(handle, childRunId);
-                yield* Effect.promise(() => catchUp());
+                yield* holdTestRun(handle, childRunId).pipe(
+                  Scope.provide(lifetime),
+                );
               }).pipe(Effect.scoped),
             );
 
@@ -245,7 +242,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             const failing = {
               view: {
                 ...session.view,
-                events: () =>
+                eventBatches: () =>
                   Stream.fail(
                     new DatabaseReadFailed({
                       path: 'texra.project-v1.db',

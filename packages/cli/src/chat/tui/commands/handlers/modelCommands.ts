@@ -18,7 +18,7 @@ import {
   setTransientNotice,
   setCliSessionModelOverride,
 } from '@cli/chat/tui/state/cliState';
-import { currentView } from '@cli/chat/tui/state/sessionView';
+import { listing } from '@cli/chat/tui/state/sessionView';
 import {
   appendLocalNotice,
   appendLocalRequestRejection,
@@ -31,7 +31,7 @@ export function currentChatModel(
 ): string {
   if (session.canStartRootRun()) return sessionMeta.get().model;
   const runId = rootRunId.get();
-  const run = runViewOf(currentView(), runId);
+  const run = runViewOf(listing.get(), runId);
   return run?.model ?? sessionMeta.get().model;
 }
 
@@ -135,7 +135,7 @@ const commitChatModelChange = Effect.fn('commitChatModelChange')(function* (
   yield* remember;
   // A run no session holds runs on the switched model from its next resume,
   // whose bind may still refuse it.
-  if (runViewOf(currentView(), runId)?.holder !== 'here') {
+  if (runViewOf(listing.get(), runId)?.holder !== 'here') {
     appendLocalNotice(options.messages.queued(nextModel));
     return;
   }

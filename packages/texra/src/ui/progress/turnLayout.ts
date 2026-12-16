@@ -7,13 +7,15 @@
  */
 import {
   childRunOf,
+  transcriptPrefix,
+  transcriptTail,
   normalizeToolName,
   transcriptTimeline,
   type StreamingTextRow,
   type TimelineEntry,
   type TranscriptRow,
 } from '@texra-ai/worldline/transcript';
-import type { RunView } from '@texra-ai/worldline/schemas';
+import type { TranscriptView } from '@texra-ai/worldline/schemas';
 import type { ToolRunClause, ToolRunCounts } from '@ui/copy/toolRun';
 
 type DisplayRow = TranscriptRow & { readonly priorThoughts?: string };
@@ -126,7 +128,7 @@ const endOf = (entry: Entry): number =>
     : (entry.stage.end?.at ?? entry.stage.startTime);
 
 const isMessage = (
-  entry: Entry,
+  entry: LayoutItem,
 ): entry is { kind: 'row'; row: RowOf<'user'> } =>
   entry.kind === 'row' && entry.row.kind === 'user';
 /** What a turn ends on and keeps in view: its answer, or what stopped it. */
@@ -151,97 +153,123 @@ function joinedThought(
   };
 }
 
-/** An unfinished row stands alone, outside the groups on either side. */
-const isOpen = (row: TranscriptRow): boolean =>
-  ((row.kind === 'assistant' || row.kind === 'thinking') && row.streaming) ||
-  (row.kind === 'tool' && row.model.status === 'in_progress');
+interface LayoutSource {
+  readonly transcript: TranscriptView;
+  readonly running: boolean;
+}
 
-/** Update the list's own layout. A fragment of a trailing reply, thought
- *  or tool changes one line. Check the preceding rows by identity since
- *  a batch can also update an earlier card, even one that had finished. */
+/** Update the list in place. A later message closes the preceding turn
+ * for good, provided no earlier row or stage has changed. */
 export function updateTurnLayout(
   layout: LayoutItem[],
-  previous: RunView | undefined,
-  { transcript, position }: RunView,
+  previous: LayoutSource,
+  { transcript, running }: LayoutSource,
 ): void {
-  if (previous?.position === position) {
-    const before = previous.transcript;
-    if (before === transcript) return;
-    const tail = layout.at(-1);
-    const { rows, stages } = transcript;
-    const row = rows.at(-1);
+  const before = previous.transcript;
+  if (previous.running === running) {
+    if (transcript === before) return;
+    const { base, last: row } = transcriptTail(transcript);
+    const last = layout.at(-1);
     if (
-      stages === before.stages &&
-      rows.length === before.rows.length &&
-      tail?.kind === 'row' &&
-      tail.row.seqNo === before.rows.at(-1)?.seqNo &&
       row &&
-      row.kind === tail.row.kind &&
-      row.stageId === tail.row.stageId &&
-      row.seqNo === tail.row.seqNo &&
-      isOpen(tail.row) &&
-      isOpen(row)
+      last?.kind === 'row' &&
+      last.row.seqNo === row.seqNo &&
+      base === transcriptTail(before).base
     ) {
-      let i = 0;
-      while (i < rows.length - 1 && rows[i] === before.rows[i]) i++;
-      if (i === rows.length - 1) {
-        layout[layout.length - 1] = {
-          kind: 'row',
-          row:
-            row.kind === 'thinking' && tail.row.priorThoughts
-              ? joinedThought(
-                  row,
-                  tail.row.id,
-                  tail.row.priorThoughts,
-                  row.streaming,
-                )
-              : row,
-        };
-        return;
-      }
+      layout[layout.length - 1] = {
+        kind: 'row',
+        row:
+          row.kind === 'thinking' && last.row.priorThoughts
+            ? joinedThought(
+                row,
+                last.row.id,
+                last.row.priorThoughts,
+                row.streaming,
+              )
+            : row,
+      };
+      return;
     }
   }
+
+  const prefix = transcriptPrefix(before, transcript);
+  const { rows, stages } = transcript;
+  const stage = stages.at(-1);
+  // A loose log cannot join a group or change a turn's outcome.
+  if (prefix === before.rows.length && previous.running === running) {
+    const added = rows.slice(prefix);
+    if (
+      added.every(
+        (row) =>
+          row.kind === 'log' &&
+          row.stageId === undefined &&
+          (!stage || stage.seqNo <= row.seqNo),
+      )
+    ) {
+      for (const row of added) layout.push({ kind: 'row', row });
+      return;
+    }
+  }
+
+  // Every message has its own entry. Reopen just the last turn
+  // unless one of its rows can still belong to an earlier stage.
+  const start = prefix
+    ? before.rows.findLastIndex((row) => row.kind === 'user')
+    : -1;
+  const tail =
+    prefix && start > 0 && start < prefix ? rows.slice(start) : undefined;
+  const reuse =
+    tail &&
+    (!stage ||
+      (stage.seqNo < tail[0].seqNo &&
+        tail.every((row) => row.stageId === undefined)));
+  layout.length = reuse ? layout.findLastIndex(isMessage) : 0;
   // A repeated call can open a stage without adding a row. Walk the two
   // sequences once, before grouping calls or pulling out completed edits.
-  const { rows, stages } = transcript;
+  const { rows: turnRows, stages: turnStages } = reuse
+    ? { rows: tail, stages: [] }
+    : transcript;
   let grouped: DisplayRow[] | undefined;
   let stageIndex = 0;
-  for (let i = 0; i < rows.length; i++) {
-    const first = rows[i];
-    if (first.kind !== 'thinking' || rows[i + 1]?.kind !== 'thinking') {
+  for (let i = 0; i < turnRows.length; i++) {
+    const first = turnRows[i];
+    if (first.kind !== 'thinking' || turnRows[i + 1]?.kind !== 'thinking') {
       grouped?.push(first);
       continue;
     }
     while (
-      stageIndex < stages.length &&
-      stages[stageIndex].seqNo <= first.seqNo
+      stageIndex < turnStages.length &&
+      turnStages[stageIndex].seqNo <= first.seqNo
     )
       stageIndex++;
-    const boundary = stages[stageIndex]?.seqNo ?? Infinity;
-    const start = i;
-    let prefix = '';
+    const boundary = turnStages[stageIndex]?.seqNo ?? Infinity;
+    const groupStart = i;
+    let priorThoughts = '';
     let last = first;
     let streaming = first.streaming;
-    while (i + 1 < rows.length) {
-      const next = rows[i + 1];
+    while (i + 1 < turnRows.length) {
+      const next = turnRows[i + 1];
       if (
         next.kind !== 'thinking' ||
         next.stageId !== first.stageId ||
         next.seqNo > boundary
       )
         break;
-      prefix += last.text.full.trim() + '\n\n';
+      priorThoughts += last.text.full.trim() + '\n\n';
       streaming ||= next.streaming;
       last = next;
       i++;
     }
-    if (prefix) {
-      grouped ??= rows.slice(0, start);
-      grouped.push(joinedThought(last, first.id, prefix, streaming));
+    if (priorThoughts) {
+      grouped ??= turnRows.slice(0, groupStart);
+      grouped.push(joinedThought(last, first.id, priorThoughts, streaming));
     } else grouped?.push(first);
   }
-  const timeline = transcriptTimeline({ rows: grouped ?? rows, stages });
-  layout.length = 0;
+  const timeline = transcriptTimeline({
+    rows: grouped ?? turnRows,
+    stages: turnStages,
+  });
+
   let index = 0;
   while (index < timeline.length) {
     // What precedes the first message has no turn to stand behind.
@@ -268,8 +296,7 @@ export function updateTurnLayout(
     // The last turn stays open while running or cut short before an answer.
     if (
       message &&
-      (index < timeline.length ||
-        (position !== 'running' && outcome !== undefined))
+      (index < timeline.length || (!running && outcome !== undefined))
     ) {
       const edits: Entry[] = [];
       const behind: Entry[] = [];

@@ -72,7 +72,7 @@ export const registerRun = Effect.fn('registerRun')(function* (
   const cell = yield* (yield* RunHistory).open(runId, {
     registration: [...rows, configRow(runId, config)],
   });
-  return (yield* cell.append([])).commit;
+  return (yield* cell.append([])).activatedAt;
 });
 
 /** Prepare a start, activation and optional title. The caller commits
@@ -119,7 +119,6 @@ export const registrationRows = Effect.fn('registrationRows')(function* (
 
 /** What ends a run: its outcome and the facts its `run.end` carries. */
 export interface RunEnding {
-  readonly runId: RunId;
   readonly outcome: RunOutcome;
   /** The classified error behind a FAILED outcome, when the run has one. */
   readonly error?: RunEnd['error'];
@@ -134,8 +133,6 @@ export interface RunEnding {
    *  it (it reads the report itself). Null, or absent: nothing to report
    *  (a stop). */
   readonly report?: ChildRunDelivery | null;
-  /** Rows committed ahead of the end (a stop's `run.stop`). */
-  readonly leading?: readonly NonStateDraft[];
 }
 
 /** The committed outcome and the runs whose input the report reached. */
@@ -153,10 +150,10 @@ export type EndError = CellError | LogWriteError;
 /** The log channel of a run's end: its verdict, its report and its rows. */
 export const RUN_LIFECYCLE_CHANNEL = 'agentRunLifecycle';
 
-/** The caller's {@link EndServices}, for the end's transaction job. Picked
- *  when asked: the inbox's module and this one import each other. */
-const endServices = Effect.suspend(() =>
-  Effect.map(Effect.context<EndServices>(), Context.pick(SessionLog, Inbox)),
+/** The two services the end's transaction reads from the caller. */
+const endServices = Effect.map(
+  Effect.context<EndServices>(),
+  Context.pick(SessionLog, Inbox),
 );
 
 /**
@@ -202,18 +199,19 @@ const replyDelivery = Effect.fn('replyDelivery')(function* (
     from: { kind: 'run', runId } as const,
     deliveryId: deliveryId(runId, facts),
   };
-  const rows = yield* Effect.forEach(recipients, (recipient) =>
-    inbox.acceptance(recipient, item, {}).pipe(
+  const rows = yield* Effect.forEach(recipients, ({ id, current }) => {
+    if (!current) return undelivered(`run ${id} was removed`);
+    return inbox.acceptance(id, item, {}).pipe(
       Effect.matchEffect({
         onSuccess: ({ sent, rows }) =>
           sent.kind === 'refused'
-            ? undelivered(`the input of run ${recipient} is closed`)
+            ? undelivered(`the input of run ${id} is closed`)
             : Effect.succeed(rows),
         onFailure: (error) =>
-          undelivered(`run ${recipient} is closed or cannot be read`, error),
+          undelivered(`run ${id} is closed or cannot be read`, error),
       }),
-    ),
-  );
+    );
+  });
   return rows.flat();
 });
 
@@ -221,25 +219,23 @@ const replyDelivery = Effect.fn('replyDelivery')(function* (
  * A run's end in a transaction's job (its `append`), decided from what it reads under the lock
  * (its queued messages stay for its resume): its `run.end`, its report
  * with the delivery to the run it works for ({@link replyDelivery}), and
- * `leading` rows ahead of them (a stop's `run.stop`).
+ * a stop's rows ahead of them when the stop ends the run.
  * A run never created has nothing to end; one that ended in its current
  * lifecycle keeps that end.
  */
 const endIn = Effect.fn('endIn')(function* (
   append: Append,
+  runId: RunId,
+  facts: RunRows,
   input: RunEnding,
+  ahead: readonly NonStateDraft[] = [],
 ): Effect.fn.Return<EndedRun, EndError, EndServices> {
-  const { runId, outcome, error, exit } = input;
-  const log = yield* SessionLog;
-  const facts = yield* log.facts(runId);
-  if (facts === null) return null;
-  const ahead = input.leading ?? [];
+  const { outcome, error, exit } = input;
   if (facts.end !== null) {
     if (error !== undefined)
       yield* Effect.logWarning(
         `Run ${runId} had ended: ${runEndErrorMessage(error)}`,
       );
-    if (ahead.length > 0) yield* append(ahead);
     return { outcome: facts.end.outcome, delivered: [] };
   }
   // Why a cancelled run stopped is its `run.stop` row, not its end's.
@@ -275,18 +271,27 @@ const endIn = Effect.fn('endIn')(function* (
 
 /**
  * The one transaction of a run's end ({@link endIn}), run by the fiber
- * that drove the run as it exits, or by a stop for a run no fiber drives.
+ * that drove the run as it exits or by a parent on resume. The parent
+ * decides from the current rows and can leave a new activation alone.
  * A failed transaction fails the caller: the run then reads as interrupted
  * at its next open, which is the truth, since the process could not write
  * its end.
  */
 export const endRunRows = Effect.fn('endRunRows')(function* (
-  input: RunEnding,
+  runId: RunId,
+  decide: (facts: RunRows) => RunEnding | null,
 ): Effect.fn.Return<EndedRun, EndError, EndServices> {
   const log = yield* SessionLog;
   const services = yield* endServices;
   return yield* log.transact((append) =>
-    endIn(append, input).pipe(Effect.provide(services)),
+    Effect.gen(function* () {
+      const facts = yield* log.facts(runId);
+      if (facts === null) return null;
+      const ending = decide(facts);
+      return ending === null
+        ? null
+        : yield* endIn(append, runId, facts, ending);
+    }).pipe(Effect.provide(services)),
   );
 });
 
@@ -295,20 +300,26 @@ export const endRunRows = Effect.fn('endRunRows')(function* (
  * no fiber here drives (`end`), its CANCELLED end in the same batch, and
  * the drop of the wake notes it has pending. A run whose lifecycle ended
  * gets no stop row: only its pending wake notes are left to stop. The first stop
- * of a lifecycle stands, and a second ask adds no row. Answers whether the run has rows at all:
- * one that has none yet is a launch that has not registered.
+ * of a lifecycle stands, and a second ask adds no row. Answers whether
+ * the addressed run exists. A caller stopping an idle task checks its
+ * creation in the same transaction that would write the stop.
  */
 export const stopRun = Effect.fn('stopRun')(function* (
   runId: RunId,
   reason: RunStopReason,
   end: boolean,
+  expectedStart?: CommitOrdinal,
 ): Effect.fn.Return<boolean, EndError, EndServices> {
   const log = yield* SessionLog;
   const services = yield* endServices;
   return yield* log.transact((append) =>
     Effect.gen(function* () {
       const facts = yield* log.facts(runId);
-      if (facts === null) return false;
+      if (
+        !facts ||
+        (expectedStart !== undefined && facts.start?.commit !== expectedStart)
+      )
+        return false;
       // A stop also ends what the run arranged for itself: the wake notes
       // it has pending are dropped, so a stopped run does not continue on
       // its own later. One that had ended already has only those to stop.
@@ -335,11 +346,13 @@ export const stopRun = Effect.fn('stopRun')(function* (
         if (stop.length > 0) yield* append(stop);
         return true;
       }
-      yield* endIn(append, {
+      yield* endIn(
+        append,
         runId,
-        outcome: RUN_OUTCOME.CANCELLED,
-        leading: stop,
-      });
+        facts,
+        { outcome: RUN_OUTCOME.CANCELLED },
+        stop,
+      );
       return true;
     }).pipe(Effect.provide(services)),
   );

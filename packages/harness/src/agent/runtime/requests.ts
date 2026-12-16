@@ -279,7 +279,7 @@ export const liveToolGates = Effect.fn('liveToolGates')(function* ({
   SessionViewAccess | Approvals | Interactions
 > {
   const owners = yield* policyOwners;
-  const view = (yield* SessionViewAccess).current();
+  const view = (yield* SessionViewAccess).current().listing;
   const start = entry.opening.kind === 'register' ? entry.start : null;
   const line =
     start !== null && !HashMap.has(view.runs, runId)
@@ -351,7 +351,7 @@ interface RequestOpening {
 }
 
 /**
- * Ask `payload` on behalf of `runId` under `requestId`, naming who answers
+ * Ask `payload` on behalf of `runId`, naming who answers
  * it ({@link answererOf}): the policy's own answer when the policy answers
  * it, else a person's, waited for while the request is listed in the
  * session's memory (`SessionApprovals.ask`). The one door every asker opens
@@ -361,7 +361,6 @@ interface RequestOpening {
  */
 export const openRequest = <P extends RequestPayload>(
   runId: RunId,
-  requestId: string,
   payload: P,
   opening: RequestOpening = {},
 ): Effect.Effect<DecisionOf<P['kind']>, never, Approvals | Interactions> =>
@@ -375,12 +374,12 @@ export const openRequest = <P extends RequestPayload>(
     const answer = answerFor(owners, runId, payload, answeredBy, hook);
     if (answer?.action === 'deny')
       yield* Effect.logWarning(
-        `Request ${requestId} of run ${runId} denied: ${answer.reason}`,
+        `Denied ${payload.kind} request on run ${runId}. ${answer.reason}`,
       ).pipe(withLogChannel(CHANNEL));
     const decision =
       answer ??
       (yield* owners.approvals.ask(
-        { runId, requestId, payload, answeredBy },
+        { runId, payload, answeredBy },
         opening.preview,
       ));
     return yield* recordedDecision(payload, decision);

@@ -30,12 +30,12 @@ import {
   pruneSurface,
   reconcileLaunch,
   runDraft,
-  sameTaskList,
   shownRun,
   updateRun,
   type FollowUpDraft,
   type Surface,
   type SurfaceAction,
+  type SurfaceCommand,
 } from '@texra/shared/session/surface';
 import { requestErrorText } from '@ui/copy/requestErrors';
 import { readState, type KeyValueStore } from '@ui/progress/PersistedState';
@@ -51,9 +51,9 @@ import {
   type WireSurfaceAction,
 } from './sessionTransport';
 import {
-  sameRunListing,
   runViewOf,
-  type RunView,
+  transcriptOf,
+  type SelectedRunSchema,
   type OutcomeSchema,
   type RuntimeCommand,
   type RunId,
@@ -72,7 +72,7 @@ export interface SessionSurface extends Pick<
   readonly surface$: Signal.State<Surface>;
   /** A delivered job's answer. The disclosure alone holds its text. */
   readonly readJobResult: (
-    job: Pick<RunView, 'id' | 'createdAt'>,
+    job: typeof SelectedRunSchema.Type,
   ) => Signal.State<string>;
 }
 
@@ -169,7 +169,7 @@ export function createSessionSurfaces(
     // An input event or a delayed reply cannot restore a deleted draft.
     if (
       action.kind === 'draft' &&
-      !HashMap.has(entry.view$.get().runs, action.runId)
+      !HashMap.has(entry.view$.get().listing.runs, action.runId)
     )
       return;
     setSurface(entry, applySurfaceAction(entry.surface$.get(), action));
@@ -204,10 +204,10 @@ export function createSessionSurfaces(
       ...session,
       key,
       surface$,
-      readJobResult({ id: runId, createdAt }) {
+      readJobResult(run) {
         const text = signal('Loading result…');
         session.run(
-          session.hostRequest({ kind: 'readJobResult', runId, createdAt }).pipe(
+          session.hostRequest({ kind: 'readJobResult', run }).pipe(
             Effect.match({
               onFailure: (error) => text.set(requestErrorText(error)),
               onSuccess: (answer) =>
@@ -236,7 +236,7 @@ export function createSessionSurfaces(
     // The per-run maps drop what the view no longer holds, the
     // launcher's selections follow the host's catalogs, and the transcript
     // subscription follows the selection.
-    let listing = beforeReplay;
+    let previousView = beforeReplay;
     let host = session.host$.get();
     let surface = surface$.get();
     const unsubscribe = subscribeToSignalChanges(
@@ -245,26 +245,47 @@ export function createSessionSurfaces(
         const view = session.view$.get();
         const snapshot = session.host$.get();
         const current = surface$.get();
-        const changed = !sameRunListing(listing, view);
+        const changed = previousView.listing !== view.listing;
+        // A text fragment cannot change a draft, selection, or the set
+        // of tasks. Only the displayed transcript can need a frame.
+        if (
+          !changed &&
+          previousView !== beforeReplay &&
+          snapshot === host &&
+          current === surface &&
+          (current.arriving === null || view.cursor < current.arriving.cursor)
+        ) {
+          const selected = shownRun(current);
+          if (
+            selected !== null &&
+            transcriptOf(view, selected) !==
+              transcriptOf(previousView, selected)
+          )
+            notify?.(entry, false, false);
+          previousView = view;
+          return;
+        }
         let next = current;
         const checkedAt =
-          listing !== beforeReplay && surface.runs === current.runs
-            ? listing
+          previousView !== beforeReplay && surface.runs === current.runs
+            ? previousView
             : undefined;
         if (
           view !== beforeReplay &&
           (changed ||
             !checkedAt ||
             surface.shown !== current.shown ||
-            surface.arriving !== current.arriving)
+            surface.arriving !== current.arriving ||
+            (current.arriving !== null &&
+              view.cursor >= current.arriving.cursor))
         ) {
           next = pruneSurface(next, view, checkedAt);
           // On desktop, a restored or newly finished job belongs to its
           // nearest agent. Choose it before subscribing or revealing any pane.
           if (options.onDesktopSelect) {
-            const job = runViewOf(view, shownRun(next));
+            const job = runViewOf(view.listing, shownRun(next));
             if (job && job.identity.kind !== 'agent' && job.outcome !== null) {
-              const agent = agentAncestors(view, job).at(-1);
+              const agent = agentAncestors(view.listing, job).next().value;
               if (agent)
                 next = applySurfaceAction(next, {
                   kind: 'select',
@@ -287,8 +308,10 @@ export function createSessionSurfaces(
           changed ||
           host !== snapshot ||
           surface.projectName !== next.projectName ||
-          !sameTaskList(surface, next);
-        listing = view;
+          surface.runs !== next.runs ||
+          surface.search !== next.search ||
+          shownRun(surface) !== shownRun(next);
+        previousView = view;
         host = snapshot;
         surface = next;
         notify?.(entry, refresh, surfaceChanged);
@@ -464,7 +487,7 @@ export function createSessionSurfaces(
     entry.run(exchange);
   }
 
-  function runtimeRequestFor(entry: Held, request: RuntimeCommand): void {
+  function runtimeRequestFor(entry: Held, request: SurfaceCommand): void {
     const runId = 'runId' in request ? request.runId : null;
     if (
       (request.kind === 'followUp.send' &&
@@ -582,7 +605,7 @@ export function createSessionSurfaces(
    *  empty draft, like an empty launcher instruction, sends nothing. */
   function submit(entry: Held): void {
     const surface = entry.surface$.get();
-    const view = entry.view$.get();
+    const { listing: view, historyId } = entry.view$.get();
     const runId = shownRun(surface);
     if (runId !== null) {
       const run = runViewOf(view, runId);
@@ -590,7 +613,7 @@ export function createSessionSurfaces(
       // The same decision the composer's Send takes, from the same view
       // fields: a run that ended or that another process owns takes no
       // follow-up, however the send was reached.
-      if (!run || !canSendFollowUp(run, draft)) return;
+      if (!historyId || !run || !canSendFollowUp(run, draft)) return;
       const text = draft.text.trim();
       const media = draft.images.flatMap((image) =>
         image.media === null ? [] : [image.media],
@@ -598,6 +621,7 @@ export function createSessionSurfaces(
       runtimeRequestFor(entry, {
         kind: 'followUp.send',
         runId,
+        target: { historyId, createdAt: run.createdAt },
         text: text === '' ? '(image)' : text,
         ...(media.length > 0 && { media }),
       });
@@ -638,7 +662,8 @@ export function createSessionSurfaces(
     if (
       action.kind === 'select' &&
       action.createdAt !== undefined &&
-      runViewOf(entry.view$.get(), action.runId)?.createdAt !== action.createdAt
+      runViewOf(entry.view$.get().listing, action.runId)?.createdAt !==
+        action.createdAt
     ) {
       act(entry, {
         kind: 'reportError',
@@ -672,7 +697,7 @@ export function createSessionSurfaces(
   function seen(key: string | undefined): void {
     const entry = key === undefined ? undefined : held.get(key);
     if (entry && document.hasFocus())
-      act(entry, { kind: 'seen', view: entry.view$.get() });
+      act(entry, { kind: 'seen', view: entry.view$.get().listing });
   }
 
   return {
@@ -716,7 +741,7 @@ export function createSessionSurfaces(
         const key = sessionOf(event);
         return key === undefined ? undefined : held.get(key);
       };
-      const onRuntime = (event: CustomEvent<RuntimeCommand>) => {
+      const onRuntime = (event: CustomEvent<SurfaceCommand>) => {
         const entry = entryOf(event);
         if (entry) runtimeRequestFor(entry, event.detail);
       };

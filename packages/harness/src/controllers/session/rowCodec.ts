@@ -82,10 +82,10 @@ const EVENT_DATA = `CASE WHEN e.type IN ('run.config','run.end')
   ELSE e.data END`;
 export const EVENT_COLUMNS = `${EVENT_POSITION}, e.type, e.version, ${EVENT_DATA} AS data`;
 
-/** Only skip known log types. Leave unrecognized or unreadable rows for
- *  the row decoder to report. */
-export const LOG_MESSAGE_TYPE = `CASE WHEN e.version = ${ROW_KINDS.log.version}
-  AND json_valid(e.data) THEN e.data ->> '$.messageType' END`;
+/** A private message or context edit without a call or charge has
+ *  nothing to show. Skip it before reading its data or its blobs. */
+export const MODEL_ACTIVITY = `(e.type NOT IN ('model.message', 'context.edit')
+  OR e."commit" IN (SELECT "commit" FROM model_activity))`;
 
 /** The display reads only a compaction's charge. Like a listing total,
  * the charge has no row version and needs none of its source's blobs.
@@ -229,12 +229,13 @@ const RowSchema = Schema.Struct({
   seq: Schema.Int,
   type: Schema.String,
   version: Schema.NullOr(PositiveIntSchema),
+  parent: Schema.optionalKey(Schema.NullOr(Schema.Int)),
   at: Schema.Int,
   data: Schema.NullOr(Schema.String),
 });
 export const readSqlRow = Schema.decodeUnknownSync(RowSchema);
-/** A batch's blobs the reader fetched, by digest: each one's string,
- *  inflated and verified, or why it does not read. */
+/** Texts addressed by digest, verified on read. Each row sees only the
+ *  addresses its own links supplied. */
 export type Blobs = ReadonlyMap<string, Result.Result<string, string>>;
 
 /** The string stored under `digest`, or why there is none: the store does
@@ -303,7 +304,7 @@ export function decodeEnd(data: unknown, blobs: Blobs) {
 }
 
 /** A row this build does not read, and why. */
-export interface SkippedRow {
+interface SkippedRow {
   readonly type: string;
   readonly reason: string;
 }
@@ -311,11 +312,10 @@ export interface SkippedRow {
 /** A selected row as its event, or why it is skipped; a plugin fact of a
  *  plugin this process does not load reads as written (`unavailable`). */
 export function decodeRow(
-  input: SqlRow,
+  row: typeof RowSchema.Type,
   factKinds: FactKinds,
   blobs: Blobs,
 ): Result.Result<SessionRow, SkippedRow> {
-  const row = readSqlRow(input);
   const skip = (reason: string, type = row.type) =>
     Result.fail({ type, reason });
   const refused = skipReason(row);
@@ -326,8 +326,8 @@ export function decodeRow(
     const stored = jsonObject(parseData(row.data, blobs));
     data = stored;
     // Only a projection rebuild reads the original launch or end here.
-    if ('parent' in input) {
-      const child = input.parent !== null;
+    if (row.parent !== undefined) {
+      const child = row.parent !== null;
       if (row.type === 'run.config')
         data = {
           ...stored,

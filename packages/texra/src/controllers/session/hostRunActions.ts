@@ -102,7 +102,7 @@ export function createHostRunActions(
     action: RunAction,
   ): Effect.Effect<void, Rejected> =>
     Effect.suspend(() => {
-      const run = runViewOf(session.view.current(), runId);
+      const run = runViewOf(session.view.current().listing, runId);
       return run === undefined || run.actions.includes(action)
         ? Effect.void
         : Effect.fail(new Rejected({ reason: runActionRefusal(run, action) }));

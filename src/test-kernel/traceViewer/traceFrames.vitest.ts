@@ -26,8 +26,8 @@ function foldTrace(trace: TraceDocument) {
     aggregates: [{ id: AGGREGATE, fromSeq: 0 }],
   });
   // The frame is the reader's one batch, applied as the view takes it.
-  const view = makeSessionViewUpdater().apply(frame);
-  return runViewOf(view, trace.runId);
+  const { view } = makeSessionViewUpdater().apply(frame);
+  return runViewOf(view.listing, trace.runId);
 }
 
 /** The document as `assembleTrace` writes it: the run aggregate's display

@@ -166,7 +166,7 @@ export function runStatusLabel(key: RunStatusKey): string {
 
 /** How a status key is painted, for a row that reads as that status
  *  without being a run in it (a call or a parent a request waits under). */
-export function runStatusLook(key: RunStatusKey): StatusLook {
+export function runStatusLook(key: RunStatusKey): StatusWord {
   return RUN_STATUS[key];
 }
 

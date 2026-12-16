@@ -243,7 +243,7 @@ export const originOf = <P extends ModelOrigin['protocol']>(
   Object.freeze({
     protocol: config.protocol,
     requestedModel: config.requestedModel,
-    deployment: config.deployment,
+    deployment: Object.freeze({ ...config.deployment }),
     codecVersion: 1 as const,
   });
 

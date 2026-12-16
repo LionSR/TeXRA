@@ -12,7 +12,7 @@ describe('formatCrashReportLine', () => {
     vi.stubEnv('TEXRA_CLI_MANIFEST', '{"version":""}');
     vi.resetModules();
     const { formatCrashReportLine } =
-      await import('@cli/runtime/platform/cliContext');
-    expect(formatCrashReportLine(new Error('unexpected'))).toBeUndefined();
+      await import('@cli/runtime/platform/cliManifest');
+    expect(formatCrashReportLine()).toBeUndefined();
   });
 });

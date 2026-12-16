@@ -1,5 +1,5 @@
 // Third-party imports
-import { Effect, Stream, type Scope } from 'effect';
+import { Effect, HashMap, Iterable, Stream, type Scope } from 'effect';
 import * as vscode from 'vscode';
 
 // Local imports - session view
@@ -11,12 +11,10 @@ import {
   formatCount,
   sessionActivity,
   heldRuns,
-  rootIdOf,
-  runViewOf,
   sumUsageStats,
   type RunId,
   type SessionTitleState,
-  type SessionView,
+  type SessionListing,
   type TokenUsageStats,
 } from '@texra-ai/worldline/schemas';
 import { APPROVAL_POLICY_LINE } from '@ui/copy/approvalPolicy';
@@ -39,32 +37,20 @@ interface TaskStatus {
   readonly usage: TokenUsageStats;
 }
 
-function taskStatus(view: SessionView): TaskStatus {
+function taskStatus(view: SessionListing): TaskStatus {
   const liveRoots = new Set<RunId>();
-  for (const run of heldRuns(view)) liveRoots.add(rootIdOf(run));
-  const usage: TokenUsageStats[] = [];
-  for (const id of liveRoots) {
-    const root = runViewOf(view, id);
-    if (root?.parentId === null) usage.push(root.treeUsage);
-  }
+  for (const run of heldRuns(view)) liveRoots.add(run.rootId);
   return {
     activity: sessionActivity(view),
     working: view.rollup.running,
-    usage: sumUsageStats(usage),
+    usage: sumUsageStats(
+      Iterable.map(
+        liveRoots,
+        (id) => HashMap.getUnsafe(view.runs, id).treeUsage,
+      ),
+    ),
   };
 }
-
-/** The token rows the tooltip lists, so a repaint follows exactly them. */
-const tokenRows = (usage: TaskStatus['usage']): string =>
-  visibleTokenStats(usage)
-    .map(({ key, value }) => `${key}=${value}`)
-    .join();
-
-const sameTaskStatus = (a: TaskStatus, b: TaskStatus): boolean =>
-  a.activity === b.activity &&
-  a.working === b.working &&
-  a.usage.cost === b.usage.cost &&
-  tokenRows(a.usage) === tokenRows(b.usage);
 
 function paint(
   item: vscode.StatusBarItem,
@@ -118,13 +104,9 @@ function paint(
  * scope lasts (activation's, in the extension). The item itself is owned by
  * `context.subscriptions`, like the setup pill.
  *
- * It reads the session's view as a level stream (`Session.view.changes`),
- * which carries the local facts no row records too (an owner proved dead
- * reclassifies its runs as interrupted with nothing committed). The stream
- * replays the current view on subscribe, and that first status always
- * paints; after it, a view that leaves the status where it was paints
- * nothing. The item stays hidden until that first paint, so no tooltip is
- * set before it. An approval-policy change repaints the policy line.
+ * The first activity snapshot paints the item. A holder can leave without
+ * writing a row. Later snapshots repaint only when the status changes.
+ * A policy change also updates the tooltip.
  */
 export const taskStatusBar = Effect.fn('taskStatusBar')(function* (
   context: vscode.ExtensionContext,
@@ -140,12 +122,12 @@ export const taskStatusBar = Effect.fn('taskStatusBar')(function* (
   context.subscriptions.push(item);
   yield* Effect.forkScoped(
     Stream.merge(
-      session.view.changes.pipe(
-        Stream.map(taskStatus),
-        Stream.changesWith(sameTaskStatus),
+      session.view.activity.pipe(
+        Stream.map(({ listing }) => taskStatus(listing)),
+        Stream.changes,
       ),
       appSignalStream('approvalPolicyChanged').pipe(
-        Stream.map(() => taskStatus(session.view.current())),
+        Stream.map(() => taskStatus(session.view.current().listing)),
       ),
     ).pipe(
       Stream.runForEach((status) =>

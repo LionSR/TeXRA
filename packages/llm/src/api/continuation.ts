@@ -5,7 +5,7 @@
  * count and request field.
  */
 // Node imports
-import { createHash, hash } from 'node:crypto';
+import { createHash, type Hash } from 'node:crypto';
 
 // Third-party imports
 import { Predicate } from 'effect';
@@ -35,20 +35,62 @@ function ordered(value: unknown): unknown {
 export const sortedJson = (value: unknown): string =>
   JSON.stringify(ordered(value)) ?? 'null';
 
-/** The exact JSON envelope hashed by each provider's continuation. */
-function prefixText(
-  domain: string,
-  origin: ModelOrigin,
-  system: string | undefined,
-  messages: ResolvedTurn['messages'],
-): string {
-  return sortedJson([domain, origin, system ?? null, messages]);
+type Messages = ResolvedTurn['messages'];
+
+/** A checked prefix and its SHA-256 state before the closing brackets. */
+export interface VerifiedPrefix {
+  readonly length: number;
+  readonly domainAndOrigin: string;
+  readonly system: string | undefined;
+  readonly digest: Hash;
 }
 
-/** A checked history and its digest, kept only for the request using it. */
-export interface VerifiedPrefix {
-  readonly messages: ResolvedTurn['messages'];
-  readonly extend: (additional: ResolvedTurn['messages']) => string;
+// Only the decoder registers immutable messages. A restored request still
+// verifies its entire covered prefix and uses that work for the answer.
+const prefixes = new WeakMap<Messages, VerifiedPrefix | null>();
+
+/** Register a decoded history and the digest of its shared prefix. */
+export function carryPrefix(messages: Messages, previous?: Messages) {
+  prefixes.set(messages, previous ? (prefixes.get(previous) ?? null) : null);
+}
+
+function fingerprint(
+  domain: string,
+  origin: ModelOrigin,
+  turn: History,
+  length: number,
+  previous?: VerifiedPrefix,
+) {
+  const saved = prefixes.get(turn.messages);
+  const known = previous ?? saved;
+  const key = sortedJson([domain, origin]);
+  const prior =
+    known?.domainAndOrigin === key &&
+    known.system === turn.system &&
+    known.length <= length
+      ? known
+      : undefined;
+  const start = prior?.length ?? 0;
+  if (prior && start === length) return prior;
+  // Extend the canonical JSON array [domain, origin, system, messages].
+  // The key already holds its first two entries. Serialize the system text
+  // separately so a Unicode prompt need not widen a long ASCII history.
+  const digest = prior
+    ? prior.digest.copy().update(start > 0 ? ',' : '')
+    : createHash('sha256').update(
+        `${key.slice(0, -1)},${sortedJson(turn.system)},[`,
+      );
+  const added: unknown[] = [];
+  for (let i = start; i < length; ++i) added.push(ordered(turn.messages[i]));
+  digest.update(JSON.stringify(added).slice(1, -1));
+  const result = {
+    domainAndOrigin: key,
+    system: turn.system,
+    length,
+    digest,
+  };
+  if (saved !== undefined) prefixes.set(turn.messages, result);
+  return result;
 }
 
 /**
@@ -78,14 +120,23 @@ export function anchoredPrefix(
   >['content'],
   previous?: VerifiedPrefix,
 ) {
-  const added = turn.messages.slice(previous?.messages.length ?? 0);
-  added.push({ role: 'assistant', origin, content });
+  const reply = { role: 'assistant' as const, origin, content };
+  const { digest } = fingerprint(
+    domain,
+    origin,
+    turn,
+    turn.messages.length,
+    previous,
+  );
   return {
-    added,
+    reply,
     coveredMessages: turn.messages.length + 1,
-    prefixFingerprint: previous
-      ? previous.extend(added)
-      : hash('sha256', prefixText(domain, origin, turn.system, added), 'hex'),
+    prefixFingerprint: digest
+      .copy()
+      .update(turn.messages.length > 0 ? ',' : '')
+      .update(sortedJson(reply))
+      .update(']]')
+      .digest('hex'),
   };
 }
 
@@ -98,7 +149,7 @@ export function anchoredPrefix(
 export function coveredPrefix(
   domain: string,
   origin: ModelOrigin,
-  turn: History,
+  turn: ResolvedTurn,
   continuation: {
     readonly origin: ModelOrigin;
     readonly coveredMessages: number;
@@ -106,25 +157,15 @@ export function coveredPrefix(
   },
 ): VerifiedPrefix | undefined {
   const fits = continuation.coveredMessages <= turn.messages.length;
-  if (!fits || !sameModelOrigin(continuation.origin, origin)) return undefined;
-  const messages = turn.messages.slice(0, continuation.coveredMessages);
-  // Keep the verified SHA-256 state before the closing brackets of the
-  // messages and their envelope. The reply then extends the sent history
-  // without encoding those messages again.
-  const text = prefixText(domain, origin, turn.system, messages);
-  const digest = createHash('sha256').update(text.slice(0, -2));
-  if (
-    digest.copy().update(']]').digest('hex') !== continuation.prefixFingerprint
-  )
-    return undefined;
-  return {
-    messages,
-    extend: (suffix: ResolvedTurn['messages']) =>
-      digest
-        .copy()
-        .update(messages.length > 0 ? ',' : '')
-        .update(sortedJson(suffix).slice(1))
-        .update(']')
-        .digest('hex'),
-  };
+  if (!fits || !sameModelOrigin(continuation.origin, turn)) return undefined;
+  const prefix = fingerprint(
+    domain,
+    origin,
+    turn,
+    continuation.coveredMessages,
+  );
+  return prefix.digest.copy().update(']]').digest('hex') ===
+    continuation.prefixFingerprint
+    ? prefix
+    : undefined;
 }

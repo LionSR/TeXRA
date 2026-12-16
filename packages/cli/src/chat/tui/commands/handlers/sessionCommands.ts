@@ -21,7 +21,7 @@ import {
   sessionMeta,
   setTransientNotice,
 } from '@cli/chat/tui/state/cliState';
-import { currentView } from '@cli/chat/tui/state/sessionView';
+import { listing } from '@cli/chat/tui/state/sessionView';
 import { terminalCapabilities } from '@cli/chat/tui/state/terminalCapabilities';
 import {
   appendLocalErrorTranscript,
@@ -57,7 +57,7 @@ export function showCliWorkPlan(): void {
     return;
   }
   clearTransientNotice();
-  const run = runViewOf(currentView(), runId);
+  const run = runViewOf(listing.get(), runId);
   if (run && planOf(run) !== null) {
     openWorkPlanReader(runId);
   } else {
@@ -69,7 +69,7 @@ export function showCliWorkPlan(): void {
 export const showCliSessionStatus = Effect.fn('showCliSessionStatus')(
   function* (context: SlashCommandContext) {
     const meta = sessionMeta.get();
-    const view = currentView();
+    const view = listing.get();
     const activeRunId = selectedRunIdSignal.get();
     const run = runViewOf(view, activeRunId);
     const model = run?.model ?? meta.model;
@@ -77,7 +77,7 @@ export const showCliSessionStatus = Effect.fn('showCliSessionStatus')(
     const activeSkills =
       activeRunId === undefined
         ? []
-        : yield* context.runSession.records(activeRunId).readSkills;
+        : yield* context.runSession.records.readSkills(activeRunId);
     const [option] = yield* loadModelOptions(context.stores, [model]);
     appendLocalNotice(
       formatCliSessionStatus(view, run, {
@@ -120,7 +120,7 @@ function requestCliSessionCompaction(runSession: Session): Effect.Effect<void> {
 /** The root tasks this window can resume that no process holds and that
  *  did not end, newest first. */
 function interruptedTasks(): RunView[] {
-  return topRuns(currentView()).filter(
+  return topRuns(listing.get()).filter(
     (run) => isInterrupted(run) && run.actions.includes('resume'),
   );
 }
@@ -204,7 +204,7 @@ const forkCliTask: (context: SlashCommandContext) => SlashCommandEffect =
       setTransientNotice('No conversation to fork yet.');
       return;
     }
-    const source = runViewOf(currentView(), runId);
+    const source = runViewOf(listing.get(), runId);
     // Cut before this chat lets go of the source, so the fork reads it as
     // it stands now.
     const forked = yield* Effect.result(forkRun(context.runSession, runId));
@@ -224,7 +224,7 @@ const forkCliTask: (context: SlashCommandContext) => SlashCommandEffect =
       );
       return;
     }
-    const ended = yield* context.runSession.view.changes.pipe(
+    const ended = yield* context.runSession.view.listingsFor([runId]).pipe(
       Stream.takeUntil((view) => {
         const run = runViewOf(view, runId);
         return run === undefined || run.holder !== 'here';

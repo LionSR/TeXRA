@@ -36,7 +36,6 @@ import { previewLabel } from '@utils/text/stringUtils';
 import { Interactions } from '../HostInteractions';
 import { openRequest, operationPermission } from '../requests';
 import { RunCall } from '../RunCall';
-import type { AgentRunShape } from '../run/AgentRun';
 import type { SessionServices } from '../rootLaunch';
 import type { PluginToolServices } from '../ToolServices';
 import type { ToolCallHooks } from './hooks';
@@ -269,39 +268,21 @@ export const guardedToolCall = (
   }).pipe(Effect.updateService(RunCall, (call) => ({ ...call, hook })));
 };
 
-/**
- * One tool call's requests (`CallRequests`), each under the next id of the
- * call (`<responseId>/<callId>:<n>`), opened at the one door
- * (`openRequest`) on the session's services, with the hooks' answer of the
- * call it opens in. A request waits in the session's memory alone: a call
- * that runs again after its process exited asks again under the same ids.
- */
-export const callRequests = (call: {
-  readonly run: Pick<AgentRunShape, 'runId'>;
-  readonly session: Context.Context<SessionServices>;
-  readonly at: { readonly responseId: string; readonly callId: string };
-}): CallRequests => {
-  const { run, session, at } = call;
-  const interactions = Context.get(session, Interactions);
-  let opened = 0;
-  return {
-    open: (payload, opening) =>
-      Effect.suspend(() => {
-        opened += 1;
-        const requestId = `${at.responseId}/${at.callId}:${opened}`;
-        return Effect.gen(function* () {
-          // The hook of the call the request opens in, read from its
-          // fiber: `CallRequests` is public and requires nothing of its
-          // caller.
-          const call = yield* Effect.serviceOption(RunCall);
-          const hook = Option.isSome(call) ? call.value.hook : undefined;
-          return yield* openRequest(run.runId, requestId, payload, {
-            ...(opening?.preview && { preview: opening.preview }),
-            ...(opening?.operation && { operation: opening.operation }),
-            ...(hook && { hook }),
-          });
-        }).pipe(Effect.provide(session));
-      }),
-    present: interactions.emit,
-  };
-};
+/** Read the hook from the calling fiber. A plugin needs only the public
+ *  `CallRequests` supplied to its tool. */
+export const callRequests = (
+  runId: RunId,
+  session: Context.Context<SessionServices>,
+): CallRequests => ({
+  open: (payload, opening) =>
+    Effect.gen(function* () {
+      const call = yield* Effect.serviceOption(RunCall);
+      const hook = Option.isSome(call) ? call.value.hook : undefined;
+      return yield* openRequest(runId, payload, {
+        ...(opening?.preview && { preview: opening.preview }),
+        ...(opening?.operation && { operation: opening.operation }),
+        ...(hook && { hook }),
+      });
+    }).pipe(Effect.provide(session)),
+  present: Context.get(session, Interactions).emit,
+});

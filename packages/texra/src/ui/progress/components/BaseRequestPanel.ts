@@ -30,7 +30,7 @@ import WaTextarea from '@awesome.me/webawesome/dist/components/textarea/textarea
 
 // Local imports - shared schemas
 import {
-  approvalDecisionDelivery,
+  runDecisionRequest,
   APPROVE_SESSION_ACTION,
   declineDecision,
   REQUEST_ACTIONS,
@@ -54,7 +54,6 @@ import type {
   ApprovalBypassKind,
   PendingRequest,
   RequestPayload,
-  RuntimeCommand,
 } from '@texra-ai/worldline/schemas';
 import {
   DELEGATION_APPROVAL_COPY,
@@ -176,19 +175,37 @@ export abstract class BaseRequestPanel<
   /** Send a decision. The draft stays until the runtime accepts it
    *  (`applyRuntimeAnswer`), so a send that fails can be sent again. */
   protected emitAction(decision: SurfaceDecision): void {
-    const delivery = approvalDecisionDelivery(this.request, decision);
-    if ('host' in delivery)
-      this.dispatchEvent(SessionUiEvents.host(delivery.host));
-    else this.sendRuntimeDecision(delivery.runtime);
-  }
-
-  /**
-   * Send a decision's runtime request. A panel whose host answers it with a verb
-   * of its own (the tool-edit panel's approve) overrides this instead of
-   * re-implementing `emitAction`'s read-only check and host dispatch.
-   */
-  protected sendRuntimeDecision(runtime: RuntimeCommand): void {
-    this.dispatchEvent(SessionUiEvents.runtime(runtime));
+    const { request } = this;
+    const { requestId } = request;
+    switch (decision.action) {
+      case 'openDiff':
+      case 'showLatexdiff':
+      case 'previewProposed':
+        this.dispatchEvent(
+          SessionUiEvents.host({
+            kind: 'toolEdit',
+            requestId,
+            action: decision.action,
+          }),
+        );
+        return;
+    }
+    const runtime = runDecisionRequest(request, decision);
+    // A window can edit the proposal. The host reads the final contents
+    // and forwards the same approval and grant with that edit.
+    if (
+      request.payload.kind === 'toolEdit' &&
+      runtime.decision.action === 'approve'
+    )
+      this.dispatchEvent(
+        SessionUiEvents.host({
+          kind: 'toolEdit',
+          requestId,
+          action: 'approve',
+          grant: runtime.grant,
+        }),
+      );
+    else this.dispatchEvent(SessionUiEvents.runtime(runtime));
   }
 
   private sendDecline(): void {

@@ -34,6 +34,9 @@ export function subscribeToSignalChanges(
   signals: readonly WatchableSignal[],
   notify: () => void,
 ): () => void {
+  // A Watcher reports a dependency write even when a computed value
+  // stayed put. Read the whole selection together after the write.
+  const values = signals.map((signal) => signal.get());
   let disposed = false;
   const watcher = new Signal.subtle.Watcher(() => {
     queueMicrotask(() => {
@@ -44,11 +47,14 @@ export function subscribeToSignalChanges(
       // process. For a React subscriber that means a component frozen on stale
       // data with no error and no recovery.
       try {
-        // Read every pending computed so the watcher re-tracks its dependencies.
-        // A watched `Signal.State` never reports pending, so this is a no-op for
-        // subscribers that watch state signals directly.
-        for (const pending of watcher.getPending()) pending.get();
-        notify();
+        let changed = false;
+        for (const [i, signal] of signals.entries()) {
+          const value = signal.get();
+          if (Object.is(value, values[i])) continue;
+          values[i] = value;
+          changed = true;
+        }
+        if (changed) notify();
       } finally {
         watcher.watch();
       }

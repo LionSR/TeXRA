@@ -1,109 +1,33 @@
 /**
  * The {@link Run} of `@texra-ai/worldline`: one activation of a run, as a
- * view over its session's rows. It is `(session, runId, activation)`, the
- * activation's commit, and holds nothing: the run is its registry's, which
- * a launch or resume hands it to before this is built
- * (`sessionPrograms.ts`), so a reader that leaves, or a handle nobody reads,
- * changes nothing about the run.
+ * view over its session's rows. Its event and result readers share the
+ * committed result of this activation. An interrupted read leaves the
+ * session's own run alone.
  */
-import { HashMap, Context, Effect, Iterable, Stream } from 'effect';
+import { Context, Duration, Effect, Exit, Fiber, Stream } from 'effect';
 
 import { awaitRunEnd, type RunRegistry } from '@agent/runtime/runRegistry';
+import { lifecycleAt } from '@agent/storage/runOwnership';
 import { replayTrace } from '@controllers/session/runTrace';
-import {
-  type CommitOrdinal,
-  type RunId,
-  type SessionViewInput,
-} from '@shared/schemas';
+import type { CommitOrdinal, DisplayRow, RunId } from '@shared/schemas';
+import { emptyLiveText, textChunksSince } from '@shared/session/liveText';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
-import {
-  runViewOf,
-  descendantRuns,
-  changedRunIds,
-} from '@shared/session/sessionView';
-import type { SessionView } from '@shared/session/sessionView';
-import type { LiveSessionView } from '@shared/session/sessionViews';
+import { runViewOf, type SessionView } from '@shared/session/sessionView';
 
 import { RunFailure } from './errors.js';
 import type { Run } from './sessions.js';
 
-/**
- * `Run.view` of `runId`'s activation at `activation`, for every reader of
- * it: the levels from the first that holds the activation, the run and its
- * transcript, to the first that holds the activation's durable outcome, or
- * shows the run gone. The transcript tier folds only for subscribed
- * aggregates: while the view is read, on a subscription of its own, the run and its
- * descendants are subscribed, taken before the first level is, so even an
- * ended run's one level holds its transcript; descendants join as the view
- * gains them.
- */
-function activationView(
-  source: LiveSessionView,
-  runId: RunId,
-  activation: CommitOrdinal,
-): Stream.Stream<SessionView> {
-  return Stream.unwrap(
-    Effect.gen(function* () {
-      // The run itself even before the view holds it.
-      const idsOf = (level: SessionView) => {
-        const tree = descendantRuns(level, runId);
-        return tree.size ? [...tree.keys()] : [runId];
-      };
-      let previous = source.current();
-      let ids = idsOf(previous);
-      const held = yield* source.subscribe(ids);
-      let ready = ids.every((id) => previous.transcriptSeq.has(id));
-      return source.changes.pipe(
-        // A replay can still show the preceding activation. A removed run
-        // has no transcript to wait for once the view passes its activation.
-        Stream.dropWhile((level) => level.cursor < activation),
-        Stream.filterEffect((level) => {
-          if (!HashMap.has(level.runs, runId)) return Effect.succeed(true);
-          const before = previous;
-          previous = level;
-          const changes = changedRunIds(before, level);
-          // A previous reader's unsubscribe can still be in flight when
-          // this reader subscribes. It can drop a transcript without
-          // changing the tree, even in the batch that ends the run.
-          if (
-            changes &&
-            ready &&
-            (before.transcriptSeq === level.transcriptSeq ||
-              !Iterable.some(
-                changes,
-                (id) =>
-                  before.transcriptSeq.has(id) && !level.transcriptSeq.has(id),
-              ))
-          )
-            return Effect.succeed(true);
-          // Another reader may already hold just the parent. Even a finished
-          // run must wait for the full selection before its last publication.
-          if (!changes) ids = idsOf(level);
-          ready = ids.every((id) => level.transcriptSeq.has(id));
-          return !changes
-            ? Effect.as(held.set(ids), ready)
-            : Effect.succeed(ready);
-        }),
-        Stream.takeUntil((level) => {
-          const run = runViewOf(level, runId);
-          return run === undefined || run.outcome != null;
-        }),
-      );
-    }),
-  );
-}
+type RunSession = Context.Context<SessionLog | SessionViewAccess | RunRegistry>;
 
-/** The {@link Run} of `runId`'s activation at `activation` on `session`. */
-export function runView(
-  session: Context.Context<SessionLog | SessionViewAccess | RunRegistry>,
+/** Read one activation, including the exact commit a remote reader must see. */
+export function runResult(
+  session: RunSession,
   runId: RunId,
   activation: CommitOrdinal,
-): Run {
-  const log = Context.get(session, SessionLog);
-  const view = Context.get(session, SessionViewAccess);
+) {
   // A run with no end failed on what its fiber did (an end the store
   // refused), which the failure carries; one with none carries nothing.
-  const result = awaitRunEnd(runId, activation).pipe(
+  return awaitRunEnd(runId, activation).pipe(
     Effect.provide(session),
     Effect.mapError((error) =>
       error._tag === 'RunEndMissing'
@@ -114,47 +38,127 @@ export function runView(
           }),
     ),
   );
+}
+
+/** The event stream can finish before the caller reads the result or
+ * alongside that read. Share the work for this handle alone. A failed
+ * database read can be tried again. */
+export const runView = Effect.fnUntraced(function* (
+  session: RunSession,
+  runId: RunId,
+  activation: CommitOrdinal,
+): Effect.fn.Return<Run> {
+  const log = Context.get(session, SessionLog);
+  const view = Context.get(session, SessionViewAccess);
+  const result = yield* runResult(session, runId, activation).pipe(
+    Effect.map(({ end }) => end),
+    Effect.cachedWithTTL((exit) =>
+      Exit.isSuccess(exit) ? Duration.infinity : Duration.zero,
+    ),
+  );
   return {
     runId,
     activation,
     result,
-    view: activationView(view, runId, activation),
+    view: Stream.unwrap(
+      Effect.gen(function* () {
+        const current = (level: SessionView) =>
+          level.cursor < activation ||
+          runViewOf(level.listing, runId)?.activation === activation;
+        if (!current(view.current())) return Stream.empty;
+        // A child can start, finish and disappear between two reads.
+        // Its transcript cannot be a condition for seeing this run's end.
+        yield* view.subscribe([runId]);
+        return view.whileCurrent(runId, current).pipe(
+          Stream.filter(
+            (level) =>
+              level.cursor >= activation && level.subscriptions.has(runId),
+          ),
+          Stream.takeUntil(
+            (level) => runViewOf(level.listing, runId)?.outcome != null,
+          ),
+        );
+      }),
+    ),
     events: Stream.unwrap(
       Effect.gen(function* () {
-        const { activation: first, next } = yield* log.lifecycle(
-          runId,
-          activation,
+        const opened =
+          log.now() >= activation
+            ? yield* lifecycleAt(log, yield* log.facts(runId), activation)
+            : undefined;
+        if (opened && opened.activation?.commit !== activation)
+          return Stream.fromEffectDrain(result);
+        const selected = [
+          { id: runId, fromSeq: (opened?.activation?.seq ?? 0) + 1 },
+        ];
+        const retained = (
+          after: CommitOrdinal,
+          through: CommitOrdinal,
+        ): readonly DisplayRow[] | undefined =>
+          log
+            .recentRows(after, through)
+            ?.filter((row) =>
+              row.type === 'run.removed'
+                ? row.runIds.includes(runId)
+                : row.aggregateId === runId,
+            );
+        if (opened?.next) {
+          const rows =
+            retained(activation, opened.next.commit) ??
+            (yield* log.transcripts(selected, 0, opened.next.commit));
+          return replayTrace(
+            Stream.succeed({ rows, chunks: [] }),
+            activation,
+          ).pipe(Stream.onEnd(result));
+        }
+        // Subscribe before the first read. When the activation leaves
+        // without an end, take one last read and report its failure after
+        // delivering every event that reached storage.
+        const ending = yield* Effect.forkScoped(result);
+        const ids = new Set([runId]);
+        const inputs = log.changed({ runId, kind: 'transcript' }).pipe(
+          Stream.merge(Stream.fromEffect(Effect.as(Fiber.await(ending), null))),
+          Stream.takeUntil((signal) => signal === null),
+          Stream.mapAccumEffect(
+            () => ({ cursor: activation, text: emptyLiveText() }),
+            Effect.fnUntraced(function* (previous) {
+              const cursor = log.now();
+              if (cursor < activation) return [previous, []] as const;
+              const text = log.liveText();
+              let rows =
+                cursor === previous.cursor
+                  ? []
+                  : retained(previous.cursor, cursor);
+              if (!rows) {
+                // A deletion can replace this run while a reader is slow.
+                // The store then holds only the new run under this id.
+                const start = (yield* log.facts(runId))?.start;
+                if (!start || start.commit > activation)
+                  return [previous, []] as const;
+                rows = yield* log.transcripts(
+                  selected,
+                  previous.cursor,
+                  cursor,
+                );
+              }
+              const chunks = textChunksSince(previous.text, text, ids);
+              return [{ cursor, text }, [{ rows, chunks }]] as const;
+            }),
+          ),
         );
-        const fromSeq = first?.seq ?? 0;
-        // A finished activation has both bounds. Only an open one needs
-        // live text and a subscription to later commits.
-        const inputs =
-          next === null
-            ? view.watch({
-                aggregates: [{ id: runId, fromSeq }],
-                cursor: log.now(),
-              })
-            : Stream.make(
-                (yield* log.transcripts(
-                  [{ id: runId, fromSeq }],
-                  0,
-                  next.commit,
-                )).map((event): SessionViewInput => ({
-                  _tag: 'event',
-                  read: 'aggregate',
-                  event,
-                })),
-              );
-        return replayTrace({ inputs, log }, runId, activation, result);
-      }).pipe(
-        Effect.mapError(
-          (cause) =>
-            new RunFailure({
+        return replayTrace(inputs, activation).pipe(
+          Stream.onEnd(Fiber.join(ending)),
+        );
+      }),
+    ).pipe(
+      Stream.mapError((cause) =>
+        cause._tag === 'RunFailure'
+          ? cause
+          : new RunFailure({
               cause,
               message: `Run ${runId}'s trace could not be read: ${cause.message}`,
             }),
-        ),
       ),
     ),
   };
-}
+});

@@ -18,14 +18,9 @@ import {
   type TurnResult,
 } from '../turn.js';
 import { assembleTurn } from './assembleTurn.js';
-import { boundTurn, resolveTurn } from './turnInput.js';
+import { replayPrefix, turnInputs } from './turnInput.js';
 import { replayableHistory, systemUpdateText } from '../message.js';
-import {
-  ImageMimeTypeSchema,
-  originOf,
-  takesImageInput,
-  type ModelOrigin,
-} from '../protocol.js';
+import { ImageMimeTypeSchema, originOf, takesImageInput } from '../protocol.js';
 import { ModelError, sdkHttpFailure, sdkModelError } from '../errors.js';
 import {
   decodeStreamEvent,
@@ -37,7 +32,7 @@ import {
 import {
   filesApiUploads,
   uploadedFileSchema,
-  type UploadCache,
+  type FileIdFor,
 } from './uploadCache.js';
 import {
   BlockSchema,
@@ -70,7 +65,7 @@ function sdkFailure(cause: unknown): ModelError {
 const inputPart = Effect.fnUntraced(function* (
   part: InputPart,
   /** The live file id this binding holds for some bytes, or `null`. */
-  fileIdFor: (base64: string) => string | null,
+  fileIdFor: FileIdFor,
 ) {
   if (part.kind === 'text') return { type: 'text', text: part.text } as const;
   if (part.kind === 'image') {
@@ -88,7 +83,7 @@ const inputPart = Effect.fnUntraced(function* (
   }
   if (part.kind === 'document' && part.mimeType === 'application/pdf') {
     // Only this binding's own live upload stands in for the bytes.
-    const fileId = fileIdFor(part.base64);
+    const fileId = fileIdFor(part);
     return fileId !== null
       ? ({
           type: 'document',
@@ -163,12 +158,12 @@ const assistantMessage = Effect.fnUntraced(function* (
 });
 
 const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
-  input: ResolvedTurn,
-  origin: ModelOrigin & { readonly protocol: 'anthropic-messages' },
+  turn: Extract<ResolvedTurn, { protocol: 'anthropic-messages' }>,
   config: AnthropicMessagesConfiguration,
-  uploads: UploadCache,
+  fileIdFor: FileIdFor,
+  previous?: ResolvedTurn['messages'],
+  encoded?: MessageCreateParamsStreaming,
 ) {
-  const turn = yield* boundTurn(input, origin, 'foreground');
   const controls = turn.controls;
   if (
     controls.thinking.mode === 'enabled' &&
@@ -180,10 +175,10 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
         'Anthropic manual thinking requires a budget below the output limit.',
     });
   }
-  const fileIdFor = yield* uploads.fileIds;
+  const prefix = replayPrefix(turn, previous, encoded);
+  const messages: MessageParam[] = prefix?.value.messages.slice() ?? [];
+  const history = yield* replayableHistory(turn.messages, turn, prefix?.length);
   const lowerPart = (part: InputPart) => inputPart(part, fileIdFor);
-  const messages: MessageParam[] = [];
-  const history = yield* replayableHistory(turn.messages, origin);
   for (const [index, message] of history.entries()) {
     if (message.role === 'system') {
       // Native where the model takes it and the API accepts it: after a user
@@ -272,7 +267,7 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
       },
     ];
   }
-  return body;
+  return { encoded: body, prefix: prefix?.value };
 });
 
 const FINISH = {
@@ -568,30 +563,30 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
         ),
       remove: (fileId, signal) => client.files.delete(fileId, null, { signal }),
     });
-    const prepareTurn: Model['prepareTurn'] = (request) =>
-      resolveTurn(
-        request,
-        origin,
-        undefined,
-        (input) => {
-          // A manual thinking budget at or above a smaller requested limit (a
-          // summary sized to the context left) is left off that request
-          // rather than refused.
-          const maxOutputTokens =
-            input.maxOutputTokens ?? config.defaults.maxOutputTokens;
-          const { thinking } = config.defaults;
-          const fits =
-            thinking.mode !== 'enabled' ||
-            thinking.budgetTokens < maxOutputTokens;
-          return {
-            maxOutputTokens,
-            thinking: fits ? thinking : ({ mode: 'disabled' } as const),
-            effort: config.defaults.effort,
-            cache: config.defaults.cache,
-          };
-        },
-        (turn) => invocationBody(turn, origin, config, uploads),
-      );
+    const { prepareTurn, wire } = turnInputs(
+      origin,
+      false,
+      (input) => {
+        // A manual thinking budget at or above a smaller requested limit (a
+        // summary sized to the context left) is left off that request
+        // rather than refused.
+        const maxOutputTokens =
+          input.maxOutputTokens ?? config.defaults.maxOutputTokens;
+        const { thinking } = config.defaults;
+        const fits =
+          thinking.mode !== 'enabled' ||
+          thinking.budgetTokens < maxOutputTokens;
+        return {
+          maxOutputTokens,
+          thinking: fits ? thinking : ({ mode: 'disabled' } as const),
+          effort: config.defaults.effort,
+          cache: config.defaults.cache,
+        };
+      },
+      uploads,
+      (turn, fileIdFor, previous, encoded?: MessageCreateParamsStreaming) =>
+        invocationBody(turn, config, fileIdFor, previous, encoded),
+    );
 
     const send = messageThreads({
       endpoint: config.deployment.endpoint,
@@ -613,8 +608,8 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
     const streamTurn: Model['streamTurn'] = (input) =>
       Stream.unwrap(
         Effect.gen(function* () {
-          const body = yield* invocationBody(input, origin, config, uploads);
-          const { source, finalize } = yield* send(body);
+          const { encoded: body, prefix } = yield* wire(input, 'foreground');
+          const { source, finalize } = yield* send(body, prefix);
           const chunks = yield* sdkStream(source, sdkFailure);
           return assembleTurn(
             chunks.pipe(

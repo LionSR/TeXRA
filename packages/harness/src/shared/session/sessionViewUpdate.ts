@@ -7,7 +7,7 @@
  *   already applied for that run and type, whichever read delivered it.
  * - Builds transcripts only for open runs (those in the subscription set),
  *   and applies a sequence only when it is past the last complete read
- *   for that run (`view.transcriptSeq`).
+ *   for that run.
  * - A run exists from its `run.start` until its `run.removed`; a fact naming
  *   any other run changes nothing.
  * - After a full re-read (`replay.complete`), drops the runs the listing
@@ -20,14 +20,15 @@
  * the row writer. Live chunks repaint only their own rows.
  */
 
-import { Equal, HashMap, Struct, type Types } from 'effect';
+import { Equal, Function, HashMap, Struct, type Types } from 'effect';
 import {
   listingKeyOf,
   isTranscriptEvent,
   runIdentityName,
-  emptyUsageStats,
+  EMPTY_USAGE,
   sumUsageStats,
   type RunId,
+  type SessionSubscription,
   type SessionViewInput,
   type LocalSnapshot,
   type DisplayRow,
@@ -44,12 +45,13 @@ import { applyTranscriptEvent } from './transcriptUpdate';
 import {
   applyLiveText,
   refreshTranscript,
-  withTranscript,
+  publishTranscript,
+  transcriptTail,
+  type SelectedTranscript,
 } from './transcriptReads';
 import {
   emptyTranscript,
   emptyTranscriptIndexes,
-  type TranscriptIndexes,
   type TranscriptWork,
 } from './transcriptState';
 
@@ -60,20 +62,70 @@ import {
   isInterrupted,
   isLive,
   isWorking,
-  rootIdOf,
   runViewOf,
   emptyRollup,
   countChild,
 } from './sessionView';
 import type { RunRows } from './runRowsShape';
-import type { SessionView, RunView } from './sessionView';
+import type { SessionListing, SessionView, RunView } from './sessionView';
 
+type EventInput = Extract<SessionViewInput, { _tag: 'event' }>;
 type RunStartEvent = Extract<DisplayRow, { type: 'run.start' }>;
+
+const NO_REQUESTS = Object.freeze([]);
+const groupedRequests = Function.memoize(
+  (requests: SessionListing['requests']) => {
+    const groups = Map.groupBy(requests, (r) => r.runId);
+    for (const group of groups.values()) Object.freeze(group);
+    return groups;
+  },
+);
+
+/** One run's pending requests in their original order. Unchanged groups
+ *  keep their identity when another run receives a new request. */
+export function requestsForRun(
+  requests: SessionListing['requests'],
+  id: RunId,
+): SessionListing['requests'] {
+  return requests.length
+    ? (groupedRequests(requests).get(id) ?? NO_REQUESTS)
+    : NO_REQUESTS;
+}
+
+// A request can change while its task stays blocked on an answer.
+// Neither listing needs to retain the other to identify that edit.
+const edits = new WeakMap<
+  SessionListing,
+  WeakMap<SessionListing, ReadonlySet<RunId>>
+>();
+
+/**
+ * IDs whose run or pending requests may have changed between two listings.
+ * An iterable guarantees unchanged membership and parentage. On the first
+ * read, a missed update or a change to the tree, rebuild from the view.
+ */
+export function changedRunIds(
+  previous: SessionListing | undefined,
+  view: SessionListing,
+): Iterable<RunId> | undefined {
+  if (!previous) return undefined;
+  if (previous === view) return [];
+  return edits.get(view)?.get(previous);
+}
 
 /** One session's view, and the state its updates keep beside it. */
 export interface SessionViewUpdater {
+  /** The current summary, from the same index as its record. */
+  readonly run: (id: RunId) => RunView | undefined;
   /** The listing facts behind this view, including unavailable plugin facts. */
   readonly record: (id: RunId) => RunRows | undefined;
+  /** A page of all runs, newest first, with the listing it came from. */
+  readonly runPage: (
+    offset: number,
+    limit: number,
+  ) => { readonly view: SessionListing; readonly page: readonly RunView[] };
+  /** Restart a watch from the last complete read of each selected run. */
+  readonly subscription: (ids: Iterable<RunId>) => SessionSubscription;
   /** The view after every input applied so far. */
   readonly current: () => SessionView;
   /**
@@ -81,19 +133,63 @@ export interface SessionViewUpdater {
    * previous one when nothing changed. A throw leaves the updater's state
    * partly advanced, so its owner discards it.
    */
-  readonly apply: (
-    input: SessionViewInput | readonly SessionViewInput[],
-  ) => SessionView;
+  readonly apply: (input: SessionViewInput | readonly SessionViewInput[]) => {
+    readonly view: SessionView;
+    readonly reset?: boolean;
+    readonly changed?: Iterable<RunId>;
+    readonly transcripts?: Iterable<RunId>;
+    readonly activity?: boolean;
+    readonly turns?: ReadonlySet<RunId>;
+  };
 }
 
 /** An updater over an empty, quiet view. */
 export function makeSessionViewUpdater(): SessionViewUpdater {
   let view = emptySessionView();
-  const state = emptySessionState();
+  let state = emptySessionState();
+  // The execution list interleaves all tasks and their children. Order
+  // them on its first read; a later page reads each current summary.
+  let ordered: RunWork[] | undefined;
   return {
+    run: (id) => state.runs.get(id)?.run,
     record: (id) => state.runs.get(id)?.record,
+    runPage: (offset, limit) => {
+      if (offset >= state.runs.size) return { view: view.listing, page: [] };
+      ordered ??= [...state.runs.values()].sort((a, b) =>
+        compareByNewestCreationTime(a.run, b.run),
+      );
+      return {
+        view: view.listing,
+        page: ordered.slice(offset, offset + limit).map((work) => work.run),
+      };
+    },
+    subscription: (ids) => ({
+      cursor: view.cursor,
+      revision: state.local.revision,
+      aggregates: Array.from(ids, (id) => ({
+        id,
+        fromSeq: (state.transcripts.get(id)?.seq ?? -1) + 1,
+      })),
+    }),
     current: () => view,
     apply: (input) => {
+      const batch = '_tag' in input ? [input] : input;
+      const first = batch[0];
+      if (batch.length === 1 && first?._tag === 'drained' && !state.removed) {
+        view = { ...view, cursor: first.cursor };
+        return { view };
+      }
+      // A new history arrives as one complete replay. None of the old
+      // sequence numbers, listing keys or cached pages apply to it.
+      const reset =
+        state.hasListing &&
+        first?._tag === 'local' &&
+        first.revision !== state.local.revision;
+      if (reset) {
+        state = emptySessionState();
+        view = emptySessionView();
+        ordered = undefined;
+      }
       const u: Update = {
         view: { ...view },
         state,
@@ -103,31 +199,47 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
         spend: new Set(),
       };
       let changed = false;
-      for (const each of '_tag' in input ? [input] : input) {
+      for (const each of batch) {
         if (applyInput(u, each)) changed = true;
       }
-      if (!changed) return view;
+      if (!changed) return { view };
+      const previous = view.listing;
       if (u.queues)
         for (const [work, queue] of u.queues) {
           work.run = { ...work.run, queuedFollowUps: [...queue.values()] };
           if (!queue.size) work.queue = undefined;
         }
+      // Publish one transcript and one summary per affected run, even
+      // when the batch contains the entire conversation.
+      const { transcripts } = u;
+      if (transcripts) {
+        const entries = HashMap.beginMutation(view.transcripts);
+        for (const [id, change] of transcripts) {
+          const selected = state.transcripts.get(id);
+          if (!selected) {
+            HashMap.remove(entries, id);
+            continue;
+          }
+          const run = change === 'summary' && state.runs.get(id)?.run;
+          if (run) {
+            const next = publishTranscript(selected, run, turnIsOver(run));
+            if (next !== run) setRun(u, next);
+          }
+          HashMap.set(entries, id, selected.content);
+        }
+        u.view.transcripts = HashMap.endMutation(entries);
+      }
       placeRuns(u);
-      if (u.activity.size || u.spend.size) updateTotals(u, view);
-      if (u.finished)
-        u.view.turnChanges = {
-          previous: view.turnChanges?.current ?? null,
-          // A full replay needs no second copy of the session's ids.
-          current: u.activity.size < state.runs.size ? u.activity : new Set(),
-        };
+      if (u.activity.size || u.spend.size) updateTotals(u, previous);
       const membershipChanged =
         u.additions !== undefined ||
-        state.runs.size !== HashMap.size(view.runs);
+        state.runs.size !== HashMap.size(previous.runs);
+      if (membershipChanged) ordered = undefined;
       if (u.changed.size) {
         // When most of a project disappeared, publish the survivors.
         const rebuild = state.runs.size < u.changed.size;
-        u.view.runs = HashMap.mutate(
-          rebuild ? HashMap.empty<RunId, RunView>() : view.runs,
+        editListing(u).runs = HashMap.mutate(
+          rebuild ? HashMap.empty<RunId, RunView>() : previous.runs,
           (runs) => {
             for (const id of rebuild ? state.runs.keys() : u.changed) {
               const work = state.runs.get(id);
@@ -137,7 +249,7 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
               }
               const { run } = work;
               const controlledElsewhere = state.controlledElsewhere.has(
-                rootIdOf(run),
+                run.rootId,
               );
               if (controlledElsewhere !== run.controlledElsewhere) {
                 const next = { ...run, controlledElsewhere };
@@ -150,27 +262,51 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
             }
           },
         );
-        // A subscriber that missed a batch cannot use its changes. Retain
-        // only the two sets, never a reference to an earlier view.
-        u.view.runChanges = {
-          previous: membershipChanged ? null : view.runChanges.current,
-          current: membershipChanged ? new Set() : u.changed,
-        };
       }
       // Requests can arrive before their runs. Publish the ones this client
       // can answer once the batch has established each run's conversation.
       if (
-        (state.localRequests.length || view.requests.length) &&
-        (u.view.local !== view.local || membershipChanged)
+        (state.local.requests.length || previous.requests.length) &&
+        (u.view.listing.local !== previous.local || membershipChanged)
       ) {
-        const requests = state.localRequests.filter(({ runId }) => {
+        const requests = state.local.requests.filter(({ runId }) => {
           const run = state.runs.get(runId)?.run;
           return run && !run.controlledElsewhere;
         });
-        if (!Equal.equals(requests, view.requests)) u.view.requests = requests;
+        if (!Equal.equals(requests, previous.requests)) {
+          const before = groupedRequests(previous.requests);
+          const after = groupedRequests(requests);
+          // Keep the old groups intact for any readers of the previous view.
+          for (const [id, next] of after) {
+            const prior = before.get(id);
+            if (prior && Equal.equals(prior, next)) after.set(id, prior);
+            else (u.local ??= new Set()).add(id);
+          }
+          for (const id of before.keys())
+            if (!after.has(id)) (u.local ??= new Set()).add(id);
+          editListing(u).requests = requests;
+        }
       }
       view = u.view;
-      return view;
+      if (u.local) for (const id of u.local) u.changed.add(id);
+      if (!membershipChanged && view.listing !== previous)
+        edits.set(view.listing, new WeakMap([[previous, u.changed]]));
+      return {
+        view,
+        reset,
+        changed: u.changed,
+        activity:
+          u.local !== undefined ||
+          (view.listing.local.size > 0 &&
+            (u.liveActivity || membershipChanged)),
+        transcripts: transcripts?.keys(),
+        // A replay of every turn needs no second copy of the session's ids.
+        turns: u.finished
+          ? u.activity.size < state.runs.size
+            ? u.activity
+            : new Set<RunId>()
+          : undefined,
+      };
     },
   };
 }
@@ -178,22 +314,34 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
 function applyInput(u: Update, input: SessionViewInput): boolean {
   switch (input._tag) {
     case 'event':
-      return applyEvent(u, input.event, input.read);
+      return applyEvent(u, input);
     case 'chunk': {
       const run = u.state.runs.get(input.runId)?.run;
       if (!run) return false;
-      const next = applyLiveText(run, transcriptWork(u, run), input);
-      if (next === run) return false;
-      setRun(u, next);
+      const selected = u.state.transcripts.get(run.id);
+      if (!selected) return false;
+      const next = applyLiveText(
+        run,
+        transcriptWork(u, run, selected),
+        selected.content,
+        input,
+      );
+      if (!next) return false;
+      selected.content = next;
+      // Further text in the last open row leaves the summary intact.
+      // An earlier change in this batch may still require it.
+      const touched = (u.transcripts ??= new Map());
+      if (transcriptTail(next).base === next) touched.set(run.id, 'summary');
+      else if (!touched.has(run.id)) touched.set(run.id, 'text');
       return true;
     }
     case 'local':
-      applyLocal(u, input);
-      return true;
+      return applyLocal(u, input);
     case 'subscriptions':
       applySubscriptions(u, input.set);
       return true;
     case 'drained':
+      if (u.state.hasListing) u.state.removed = undefined;
       u.view.cursor = input.cursor;
       return true;
     case 'replay.complete': {
@@ -215,6 +363,7 @@ function applyInput(u: Update, input: SessionViewInput): boolean {
       }
       if (missing.size) removeRuns(u, missing);
       u.state.listed.clear();
+      u.state.hasListing = true;
       return true;
     }
   }
@@ -223,7 +372,7 @@ function applyInput(u: Update, input: SessionViewInput): boolean {
 /** Process children before parents. A charge changes spend, while a
  *  holder, a request or a turn changes activity. Only the corresponding
  *  calculation travels up the tree. */
-function updateTotals(u: Update, previous: SessionView): void {
+function updateTotals(u: Update, previous: SessionListing): void {
   const { view, activity, spend } = u;
   const rollup = { ...previous.rollup };
   const counts = new Map<RunId, ReturnType<typeof emptyRollup>>();
@@ -252,28 +401,32 @@ function updateTotals(u: Update, previous: SessionView): void {
     activity.add(id);
   };
   const setCap = (id: RunId, reached: boolean) => {
-    if (reached === view.atCap.has(id)) return;
-    const caps = ownCopy(u.owned, view.atCap, (held) => new Set(held));
+    if (reached === view.listing.atCap.has(id)) return;
+    const caps = ownCopy(u.owned, view.listing.atCap, (held) => new Set(held));
     if (reached) caps.add(id);
     else caps.delete(id);
-    view.atCap = caps;
+    editListing(u).atCap = caps;
   };
   const ids = new Set([...activity, ...spend]);
-  const changed: RunView[] = [];
+  const changed: RunWork[] = [];
   for (const id of ids) {
-    const run = u.state.runs.get(id)?.run;
-    if (!run) {
+    const work = u.state.runs.get(id);
+    if (!work || u.additions) {
+      // A replacement may be shallower than the parent that lost it.
+      // Remove the previous run before visiting any surviving parent.
       const removed = runViewOf(previous, id);
-      if (removed) count(removed, -1);
+      if (removed && removed.createdAt !== work?.run.createdAt)
+        count(removed, -1);
+    }
+    if (!work) {
       setCap(id, false);
       continue;
     }
-    changed.push(run);
-    if (run.parentId !== null) ids.add(run.parentId);
+    changed.push(work);
+    if (work.run.parentId !== null) ids.add(work.run.parentId);
   }
-  for (const run of changed.sort(
-    (a, b) => b.ancestors.length - a.ancestors.length,
-  )) {
+  for (const work of changed.sort((a, b) => b.depth - a.depth)) {
+    const { run } = work;
     const { id, parentId } = run;
     if (!activity.has(id) && !spend.has(id)) continue;
     let next = run;
@@ -281,27 +434,40 @@ function updateTotals(u: Update, previous: SessionView): void {
       const before = runViewOf(previous, id);
       next = withActivity(u, run, counts.get(id) ?? run.rollup);
       if (next !== before) {
-        if (before) count(before, -1);
+        if (before?.createdAt === run.createdAt) count(before, -1);
         count(next, 1);
       }
     }
     if (spend.has(id)) {
-      const treeUsage = run.childIds.length
-        ? sumUsageStats([
-            run.usage,
-            ...run.childIds.map((id) => runWork(u, id).run.treeUsage),
-          ])
-        : run.usage;
+      let treeUsage = run.usage;
+      if (run.childIds.length) {
+        const items = [run.usage];
+        work.children ??= run.childIds.map((id) => runWork(u, id));
+        for (const child of work.children) {
+          const usage = child.run.treeUsage;
+          if (usage !== EMPTY_USAGE) items.push(usage);
+        }
+        treeUsage = sumUsageStats(items);
+      }
       if (!Equal.equals(treeUsage, run.treeUsage)) {
         next = { ...next, treeUsage };
+        // A child can outlive its parent. While held, it contributes
+        // the whole tree's spending, even charges to finished siblings.
         if (parentId !== null) spend.add(parentId);
+        else if (next.holder === 'here' || next.rollup.open > 0)
+          u.liveActivity = true;
       }
     }
-    if (next.maxCostUsd !== null)
-      setCap(id, hasOpenWork(next) && next.treeUsage.cost >= next.maxCostUsd);
+    setCap(
+      id,
+      next.maxCostUsd !== null &&
+        hasOpenWork(next) &&
+        next.treeUsage.cost >= next.maxCostUsd,
+    );
     if (next !== run) setRun(u, next);
   }
-  if (!Equal.equals(rollup, view.rollup)) view.rollup = rollup;
+  if (!Equal.equals(rollup, view.listing.rollup))
+    editListing(u).rollup = rollup;
 }
 
 // ---------------------------------------------------------------------------
@@ -315,13 +481,18 @@ type PendingQueue = Map<string, RunView['queuedFollowUps'][number]>;
 interface RunWork {
   /** Latest version, published once after all rows of the batch. */
   run: RunView;
+  /** Totals visit the deepest runs first. */
+  depth: number;
+  /** Child references in childIds order. Their runs can change, so the
+   *  next charge reads the current amounts in the same order as a replay. */
+  children?: RunWork[];
   /** The run's record (`recordAfter`): its title, its attached parent and
    *  what its end left are read off it, so the view states none of those
    *  rules itself. */
   record: RunRows;
+  /** The newest commit of each listing fact in this run. */
+  latest?: Map<string, number>;
   queue?: PendingQueue;
-  /** Allocated on the first transcript input, released on unsubscribe. */
-  transcript: TranscriptIndexes | undefined;
   /** Number of children whose subtree has a pending approval. This
    *  survives a request on the parent that hides the child's request. */
   childApprovals: number;
@@ -332,32 +503,35 @@ interface RunWork {
 
 /** What one session's updates keep beside its view, never on it. */
 interface SessionState {
-  /** All requests in the local input, including those awaiting a run. */
-  localRequests: SessionView['requests'];
+  /** A new watch repeats the local snapshot, including requests awaiting a run. */
+  local: LocalSnapshot;
   /** The conversation roots another client controls. */
   controlledElsewhere: ReadonlySet<RunId>;
   /** Runs and pending deliveries named by this listing. */
   readonly listed: Set<string>;
   /** Each run the view holds, from its `run.start` to its removal. */
   readonly runs: Map<RunId, RunWork>;
+  /** A watch can subscribe before a run starts and outlive its removal. */
+  readonly transcripts: Map<RunId, SelectedTranscript>;
   readonly lookupRun: (id: string) => RunView | undefined;
-  /** One entry per `${aggregate}/${listing type}`: the commit of the newest
-   *  listing fact applied for it, so an older one a later read replays is
-   *  skipped. The lifecycle entry outlives its run: it keeps a replayed
-   *  `run.start` from bringing a removed run back. */
-  readonly latest: Map<string, number>;
+  /** A cursor covers the entire listing only after the first replay.
+   *  Until then a reader can still open an older task for the first time. */
+  hasListing: boolean;
+  /** Removals a partially read batch can repeat before the next cursor. */
+  removed?: Map<RunId, number>;
 }
 
 function emptySessionState(): SessionState {
   const runs = new Map<RunId, RunWork>();
   const byName: ReadonlyMap<string, RunWork> = runs;
   return {
-    localRequests: [],
+    local: { runsHere: [], requests: [] },
     controlledElsewhere: new Set(),
     listed: new Set(),
+    transcripts: new Map(),
     runs,
     lookupRun: (id) => byName.get(id)?.run,
-    latest: new Map(),
+    hasListing: false,
   };
 }
 
@@ -372,8 +546,14 @@ interface Update {
   state: SessionState;
   /** Each run to publish or remove at the end of the batch. */
   readonly changed: Set<RunId>;
+  /** Local holders can precede their run and requests can change while
+   *  the same run remains blocked on an answer. */
+  local?: Set<RunId>;
+  /** Text can change without changing the summary of the run. */
+  transcripts?: Map<RunId, 'summary' | 'text'>;
   /** The two independent totals that can change in a batch. */
   readonly activity: Set<RunId>;
+  liveActivity?: boolean;
   finished?: boolean;
   readonly spend: Set<RunId>;
   /** A turn can consume the whole queue. Publish one list per changed run. */
@@ -387,17 +567,16 @@ interface Update {
   readonly owned: WeakSet<object>;
 }
 
-function setTranscriptSeq(u: Update, id: RunId, seq: number): void {
-  const positions = ownCopy(
-    u.owned,
-    u.view.transcriptSeq,
-    (held) => new Map(held),
-  );
-  u.view.transcriptSeq = positions.set(id, seq);
+function editListing(u: Update): Types.Mutable<SessionListing> {
+  const listing = ownCopy(u.owned, u.view.listing, (held) => ({ ...held }));
+  u.view.listing = listing;
+  return listing;
 }
 
 function setRun(u: Update, run: RunView): void {
-  runWork(u, run.id).run = run;
+  const work = runWork(u, run.id);
+  if (work.run.childIds !== run.childIds) work.children = undefined;
+  work.run = run;
   u.changed.add(run.id);
 }
 
@@ -412,11 +591,13 @@ function runWork(u: Update, runId: RunId): RunWork {
  *  what its rows read of the view. A card can be open only while the run's
  *  rows say it is running, so a turn that is over with one open is a run
  *  nobody holds: interrupted. */
-function transcriptWork(u: Update, run: RunView): TranscriptWork {
-  const work = runWork(u, run.id);
-  work.transcript ??= emptyTranscriptIndexes();
+function transcriptWork(
+  u: Update,
+  run: RunView,
+  selected: SelectedTranscript,
+): TranscriptWork {
   return {
-    ix: work.transcript,
+    ix: (selected.ix ??= emptyTranscriptIndexes()),
     owned: u.owned,
     lookupRun: u.state.lookupRun,
     interrupted: turnIsOver(run),
@@ -430,15 +611,17 @@ function transcriptWork(u: Update, run: RunView): TranscriptWork {
 /** Fields that live only as long as the subscription. The latest line
  *  stays on the listing after the transcript closes. */
 const emptyRunTranscript = () => ({
-  transcript: emptyTranscript(),
   toolCalls: 0,
   thinkingActive: false,
   compactingActive: false,
 });
 
 /** The run as its `run.start` creates it, before the local snapshot applies. */
-function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
+function createRun(u: Update, event: RunStartEvent): RunWork {
+  const id = event.aggregateId;
   const label = runIdentityName(event.identity);
+  // A missing or self-referential launcher is absent before insertion.
+  const parent = event.parent ? u.state.runs.get(event.parent.id) : undefined;
   const run: RunView = {
     id,
     identity: event.identity,
@@ -458,6 +641,7 @@ function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
     controlledElsewhere: false,
     statusNotice: null,
     createdAt: event.commit,
+    activation: null,
     launchedAt: event.at,
     runStartedAt: null,
     lastTimestamp: event.at,
@@ -466,7 +650,8 @@ function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
     queuedFollowUps: [],
     grants: event.grants,
     context: null,
-    parentId: event.parent?.id ?? null,
+    parentId: parent?.run.id ?? null,
+    rootId: parent?.run.rootId ?? id,
     launch:
       event.parent === null
         ? null
@@ -480,26 +665,26 @@ function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
         ? null
         : { id: event.provenance.from.id, at: event.provenance.at },
     forkPoint: null,
-    ancestors: [],
     childIds: [],
     rollup: emptyRollup(),
     approval: 'none',
     actions: [],
-    usage: emptyUsageStats(),
-    treeUsage: emptyUsageStats(),
+    usage: EMPTY_USAGE,
+    treeUsage: EMPTY_USAGE,
     maxCostUsd: event.maxCostUsd,
     latestLine: null,
     resultPreview: null,
     ...emptyRunTranscript(),
   };
-  u.state.runs.set(id, {
+  const work: RunWork = {
     run,
+    depth: parent ? parent.depth + 1 : 0,
     record: NO_RUN_ROWS,
     childApprovals: 0,
-    transcript: undefined,
     turnStartedAt: null,
-  });
-  return run;
+  };
+  u.state.runs.set(id, work);
+  return work;
 }
 
 // ---------------------------------------------------------------------------
@@ -514,7 +699,9 @@ function placeRuns(u: Update): void {
     compareByNewestCreationTime(runWork(u, a).run, runWork(u, b).run);
   for (const [id, added] of u.additions) {
     const parent = id === null ? undefined : runWork(u, id).run;
-    const listed = added.reverse().concat(parent?.childIds ?? u.view.order);
+    const listed = added
+      .reverse()
+      .concat(parent?.childIds ?? u.view.listing.order);
     if (
       added.some((child, i) => {
         const after = listed[i + 1];
@@ -523,26 +710,9 @@ function placeRuns(u: Update): void {
     )
       listed.sort(compare);
     if (parent) setRun(u, { ...parent, childIds: listed });
-    else u.view.order = listed;
+    else editListing(u).order = listed;
   }
   u.additions.clear();
-}
-
-/** A moved subtree inherits its new parent's chain, root first. */
-function refreshAncestors(
-  u: Update,
-  run: RunView,
-  parent: RunView | undefined,
-): void {
-  const next = {
-    ...run,
-    parentId: parent?.id ?? null,
-    ancestors: parent
-      ? [...parent.ancestors, { id: parent.id, label: parent.label }]
-      : [],
-  };
-  setRun(u, next);
-  for (const id of run.childIds) refreshAncestors(u, runWork(u, id).run, next);
 }
 
 // ---------------------------------------------------------------------------
@@ -555,18 +725,39 @@ const turnIsOver = (run: RunView): boolean =>
 /** Apply the holder and turn boundary in input order: a subsequent
  *  transcript row must already know whether the run is interrupted. */
 function updateRun(u: Update, run: RunView, before: RunView | undefined): void {
-  const holder =
-    run.outcome === null && u.view.local.has(run.id) ? 'here' : 'none';
+  const heldHere = u.view.listing.local.has(run.id);
+  const holder = run.outcome === null && heldHere ? 'here' : 'none';
   const next: RunView = run.holder === holder ? run : { ...run, holder };
+  // An interrupted run can restart under the same id between two local
+  // snapshots. Its position and holder can both remain unchanged.
+  u.liveActivity ||=
+    heldHere &&
+    (before?.holder !== holder ||
+      before.position !== run.position ||
+      before.activation !== run.activation);
   u.activity.add(run.id);
-  if (run.position === 'waiting' || run.outcome !== null) u.finished = true;
+  // The next end after leaving a wait belongs to a different turn, even
+  // if the run has no further wait before it ends.
+  if (
+    run.position === 'waiting' ||
+    run.outcome !== null ||
+    before?.position === 'waiting' ||
+    before?.outcome != null
+  )
+    u.finished = true;
   if (next === before) return;
   if (!before) return link(u, next);
-  if (turnIsOver(before) === turnIsOver(next) || !runWork(u, run.id).transcript)
-    return setRun(u, next);
-  // A turn its rows ended closed its cards and finished its compactions.
-  // Losing the holder writes no row: open cards now read as interrupted.
-  setRun(u, refreshTranscript(next, transcriptWork(u, next)));
+  setRun(u, next);
+  if (turnIsOver(before) === turnIsOver(next)) return;
+  const selected = u.state.transcripts.get(run.id);
+  if (!selected?.ix?.live.size && !selected?.ix?.compactions) return;
+  // Losing the holder writes no row. Repaint any open cards and include
+  // an interrupted answer in the summary, even when its text did not change.
+  selected.content = refreshTranscript(
+    transcriptWork(u, next, selected),
+    selected.content,
+  );
+  (u.transcripts ??= new Map()).set(run.id, 'summary');
 }
 
 /** A run waits on a request only while held here: the process that
@@ -577,7 +768,7 @@ function withActivity(
   rollup: RunView['rollup'],
 ): RunView {
   const work = runWork(u, run.id);
-  const waiting = run.holder === 'here' && u.view.local.get(run.id);
+  const waiting = run.holder === 'here' && u.view.listing.local.get(run.id);
   let approval: RunView['approval'] = 'none';
   if (waiting) approval = 'own';
   else if (work.childApprovals > 0) approval = 'descendant';
@@ -611,10 +802,10 @@ function withActivity(
  *  (topology, session-level fields and the transcript are the caller's). */
 function applyRunEvent(
   u: Update,
-  run: RunView,
-  event: Exclude<DisplayRow, { type: 'usage' }>,
-  record: RunRows,
-): RunView {
+  work: RunWork,
+  { event, read }: EventInput,
+): Types.Mutable<RunView> {
+  const run = { ...work.run };
   switch (event.type) {
     case 'log':
     case 'process.output':
@@ -630,20 +821,27 @@ function applyRunEvent(
       // transcript or session-level fields, and a stop's interruption
       // reaches the view as the end it leads to.
       return run;
+    case 'usage':
+      // The listing supplies a total through its commit. A later row
+      // from any other read contributes one turn.
+      run.usage =
+        read === 'listing'
+          ? event.usage
+          : sumUsageStats([run.usage, event.usage]);
+      return run;
     case 'run.activate':
       // Every activation (the launch, a resume, a follow-up) sets the run
       // running (`applyEvent` puts it there), which clears its outcome; the
       // tool-call count carries over. Its turn starts here (`applyEvent`).
-      return { ...run, turn: null };
+      run.activation = event.commit;
+      run.turn = null;
+      return run;
     case 'run.position':
-      return {
-        ...run,
-        turn: event.payload.turn,
-        forkPoint: event.payload.at === 'waiting' ? event.seq : run.forkPoint,
-      };
+      run.turn = event.payload.turn;
+      if (event.payload.at === 'waiting') run.forkPoint = event.seq;
+      return run;
     case 'followup.queued':
     case 'followup.consumed': {
-      const work = runWork(u, run.id);
       const queue = (work.queue ??= new Map());
       const { followUpId } = event;
       if (event.type === 'followup.queued')
@@ -670,120 +868,110 @@ function applyRunEvent(
       const workingDirectory = config.workingDirectory?.trim();
       const kept = config.model ?? run.model;
       const model = run.identity.kind === 'process' ? null : kept;
-      return {
-        ...run,
-        title: run.description || assignment || run.label,
-        model,
-        modelLabel: model === null ? null : modelSelectionLabel(model),
-        command:
-          run.identity.kind === 'process' && 'instruction' in config
-            ? config.instruction
-            : null,
-        inputFiles: 'inputFiles' in config ? config.inputFiles : [],
-        workingDirectory: workingDirectory || null,
-        program: 'program' in config ? config.program : null,
-      };
+      run.title = run.description || assignment || run.label;
+      run.model = model;
+      run.modelLabel = model === null ? null : modelSelectionLabel(model);
+      run.command =
+        run.identity.kind === 'process' && 'instruction' in config
+          ? config.instruction
+          : null;
+      run.inputFiles = 'inputFiles' in config ? config.inputFiles : [];
+      run.workingDirectory = workingDirectory || null;
+      run.program = 'program' in config ? config.program : null;
+      return run;
     }
     case 'context.state':
-      return {
-        ...run,
-        context: {
-          inputTokens: event.inputTokens,
-          contextWindow: event.contextWindow,
-          utilizationPercent: roundedUtilizationPercent(
-            event.inputTokens,
-            event.contextWindow,
-          ),
-        },
+      run.context = {
+        inputTokens: event.inputTokens,
+        contextWindow: event.contextWindow,
+        utilizationPercent: roundedUtilizationPercent(
+          event.inputTokens,
+          event.contextWindow,
+        ),
       };
+      return run;
     case 'plugin.fact':
-      return {
-        ...run,
-        facts: { ...run.facts, [factName(event)]: event.value },
-      };
+      run.facts = { ...run.facts, [factName(event)]: event.value };
+      return run;
     case 'run.description':
-      // A title the record did not take (a model's, under a user's) changes
-      // nothing.
-      return record.title !== event
-        ? run
-        : {
-            ...run,
-            description: event.description,
-            title: event.description || run.label,
-          };
+      if (work.record.title !== event) return run;
+      run.description = event.description;
+      run.title = event.description || run.label;
+      return run;
   }
 }
 
-/** Place a run at creation or when its parent is removed. A new run
- *  is not in the view yet, so a trace naming itself as its parent also
- *  lands at the top level and cannot create a cycle. */
+/** Attach a new run or promote a surviving child of a removed parent. */
 function link(u: Update, run: RunView): void {
-  const parent =
-    run.parentId === null || run.parentId === run.id
-      ? undefined
-      : u.state.runs.get(run.parentId)?.run;
-  const id = parent?.id ?? null;
   const additions = (u.additions ??= new Map<RunId | null, RunId[]>());
-  const added = additions.get(id);
+  const added = additions.get(run.parentId);
   if (added) added.push(run.id);
-  else additions.set(id, [run.id]);
-  refreshAncestors(u, run, parent);
+  else additions.set(run.parentId, [run.id]);
+  setRun(u, run);
 }
 
 // A run id cannot contain a slash.
 const deliveryKey = (runId: RunId, id: string) => `${runId}/${id}`;
 
 /** Apply one durable event. Returns whether it changed anything. */
-function applyEvent(
-  u: Update,
-  event: DisplayRow,
-  read: Extract<SessionViewInput, { _tag: 'event' }>['read'],
-): boolean {
-  // Where a lifecycle row leaves its run, which moves its transcript too.
+function applyEvent(u: Update, input: EventInput): boolean {
+  const { event, read } = input;
+  const runId = event.aggregateId;
+  if (
+    read === 'all' &&
+    u.state.hasListing &&
+    event.commit <= u.view.cursor &&
+    (event.type === 'run.start' || event.type === 'run.removed')
+  )
+    return false;
+  if (event.type === 'run.removed') {
+    const removed = (u.state.removed ??= new Map());
+    const ids = new Set(event.runIds).add(runId);
+    for (const id of ids) {
+      const latest = u.state.runs.get(id)?.run.createdAt ?? removed.get(id);
+      if (latest !== undefined && event.commit <= latest) ids.delete(id);
+      else removed.set(id, event.commit);
+    }
+    if (!ids.size) return false;
+    removeRuns(u, ids);
+    return true;
+  }
+  const existing = u.state.runs.get(runId);
+  // A reused id begins a new sequence. An earlier run can have higher
+  // sequence numbers, but its commits all precede this start.
+  if (existing && event.commit < existing.run.createdAt) return false;
   const standing = standingAfter(event);
   const transcriptChanged =
-    read !== 'listing' && (isTranscriptEvent(event) || standing !== null)
-      ? applyTranscriptRow(u, event)
+    existing &&
+    read !== 'listing' &&
+    (isTranscriptEvent(event) || standing !== null)
+      ? applyTranscriptRow(u, existing.run, event)
       : false;
   const listingType = listingKeyOf(event);
   if (listingType === null) return transcriptChanged;
-  // Ordered by commit per (aggregate, listing key), whatever the read.
-  const listingKey = `${event.aggregateId}/${listingType}`;
-  const { latest, listed } = u.state;
-  const newest = latest.get(listingKey);
-  const runId = event.aggregateId;
+  const { listed } = u.state;
+  const starts = event.type === 'run.start';
+  const newest = starts
+    ? (existing?.run.createdAt ?? u.state.removed?.get(runId))
+    : existing?.latest?.get(listingType);
   if (read === 'listing') {
     if (event.type === 'run.start') listed.add(runId);
     if (event.type === 'followup.queued')
       listed.add(deliveryKey(runId, event.followUpId));
   }
-  let known = u.state.runs.get(runId)?.run;
   // The pending key names one delivery. Once seen, even a replay after
   // consumption cannot put it back in the queue.
   if (
     newest !== undefined &&
-    (event.commit <= newest ||
-      (event.type === 'followup.queued' && newest >= (known?.createdAt ?? 0)))
+    (event.commit <= newest || event.type === 'followup.queued')
   )
     return transcriptChanged;
 
-  if (event.type === 'run.start' && known) {
-    // A newer start under the same id belongs to a different run.
-    removeRuns(u, new Set([runId]));
-    known = undefined;
-  }
-  // Only `run.start` creates a run, once. A fact for a run without one
-  // changes nothing and leaves no entry (its publisher logs it).
-  let before: RunView;
-  if (known) before = known;
-  else if (event.type === 'run.start') before = createRun(u, event, runId);
-  else return false;
-  latest.set(listingKey, event.commit);
-  if (event.type === 'run.removed') {
-    removeRuns(u, new Set(event.runIds).add(runId));
-    return true;
-  }
-  const work = runWork(u, runId);
+  // A newer start under the same id belongs to a different run.
+  if (starts && existing) removeRuns(u, new Set([runId]));
+  const work = starts ? createRun(u, event) : existing;
+  if (!work) return false;
+  if (!starts) (work.latest ??= new Map()).set(listingType, event.commit);
   if (event.type === 'run.position') {
     const problem = turnRegression(
       work.record.position?.payload.turn ?? 0,
@@ -792,42 +980,22 @@ function applyEvent(
     if (problem !== null)
       throw new Error(`${event.type} on ${runId}: ${problem}`);
   }
-  const record = recordAfter(work.record, event);
-  work.record = record;
-
-  let own: RunView;
-  if (event.type === 'usage') {
-    // The listing's row is the run's spend through its commit; every other
-    // read's row is one priced turn. `latest` above is the run's high-water
-    // commit, so a turn one read already counted never counts twice.
-    own = {
-      ...before,
-      usage:
-        read === 'listing'
-          ? event.usage
-          : sumUsageStats([before.usage, event.usage]),
-    };
-  } else {
-    own = applyRunEvent(u, before, event, record);
-  }
-  // Where a lifecycle row leaves the run: the one standing writer. Inside a
-  // turn its clock keeps the turn's start, which an activation starts over
-  // (an interrupted run's old start would count the time nothing ran it);
-  // out of one it clears.
+  const before = work.run;
+  work.record = recordAfter(work.record, event);
+  const next = applyRunEvent(u, work, input);
+  // An activation starts its own clock even after an interrupted turn.
   if (event.type === 'run.activate') work.turnStartedAt = null;
   if (standing !== null) {
-    own = { ...own, position: standing.position, outcome: standing.outcome };
+    next.position = standing.position;
+    next.outcome = standing.outcome;
     work.turnStartedAt =
       standing.position === 'running' ? (work.turnStartedAt ?? event.at) : null;
   }
-  if (event.type === 'run.end') {
-    // A run can end with a row unfinalized: its end drops all live text.
-    work.transcript?.live.clear();
-  }
-  // Reads arrive in any order: older history never moves the clock back.
-  const lastTimestamp = Math.max(own.lastTimestamp, event.at);
-  const next = { ...own, lastTimestamp, grants: record.grants ?? own.grants };
-  if (!known || standing !== null) updateRun(u, next, known);
+  // A later read can repeat older rows without moving the clock back.
+  next.lastTimestamp = Math.max(before.lastTimestamp, event.at);
+  next.grants = work.record.grants ?? before.grants;
+  if (starts || standing !== null)
+    updateRun(u, next, starts ? undefined : before);
   else {
     if (next.usage !== before.usage) u.spend.add(runId);
     if (next.program !== before.program) u.activity.add(runId);
@@ -837,33 +1005,42 @@ function applyEvent(
 }
 
 /** One transcript or lifecycle row onto a subscribed run's transcript. */
-function applyTranscriptRow(u: Update, event: DisplayRow): boolean {
-  const applied = u.view.transcriptSeq.get(event.aggregateId);
+function applyTranscriptRow(
+  u: Update,
+  run: RunView,
+  event: DisplayRow,
+): boolean {
+  const id = event.aggregateId;
+  const selected = u.state.transcripts.get(id);
   if (
-    applied === undefined ||
-    (event.seq <= applied && event.commit !== u.transcriptCommit)
+    !selected ||
+    (event.seq <= selected.seq && event.commit !== u.transcriptCommit)
   )
     return false;
-  const run = u.state.runs.get(event.aggregateId)?.run;
-  if (!run) return false;
-  const work = transcriptWork(u, run);
-  const transcript = applyTranscriptEvent(run.transcript, work, event);
-  if (event.seq > applied) {
+  if (event.seq > selected.seq) {
     u.transcriptCommit = event.commit;
-    setTranscriptSeq(u, event.aggregateId, event.seq);
+    selected.seq = event.seq;
   }
-  // A filtered row still advances the run's seq. Keep the run and transcript
-  // references stable when that row showed nothing.
-  if (transcript === run.transcript) return true;
-  const lastTimestamp = Math.max(run.lastTimestamp, event.at);
-  setRun(u, withTranscript(work, { ...run, lastTimestamp }, transcript));
+  const next = applyTranscriptEvent(
+    selected.content,
+    transcriptWork(u, run, selected),
+    event,
+  );
+  // A filtered row advances the sequence without touching any visible state.
+  if (next === selected.content) return true;
+  selected.content = next;
+  (u.transcripts ??= new Map()).set(id, 'summary');
+  if (event.at > run.lastTimestamp) {
+    const changed = ownCopy(u.owned, run, (held) => ({ ...held }));
+    changed.lastTimestamp = event.at;
+    if (changed !== run) setRun(u, changed);
+  }
   return true;
 }
 
 /**
  * A deletion names the entire family. Remove it before updating any
  * surviving parent, so no child about to disappear is promoted to a root.
- * The lifecycle entry in `latest` still rejects a replayed start.
  */
 function removeRuns(u: Update, removed: ReadonlySet<RunId>): void {
   // Removals inspect children, including those just linked by this batch.
@@ -880,7 +1057,10 @@ function removeRuns(u: Update, removed: ReadonlySet<RunId>): void {
     u.activity.add(id);
     // The selection can outlive a run. Another start under this id
     // must read its own transcript from the beginning.
-    if (view.transcriptSeq.has(id)) setTranscriptSeq(u, id, 0);
+    if (state.transcripts.has(id)) {
+      state.transcripts.set(id, { seq: 0, content: emptyTranscript() });
+      (u.transcripts ??= new Map()).set(id, 'summary');
+    }
     if (run.parentId === null || !removed.has(run.parentId))
       parents.add(run.parentId);
     for (const child of run.childIds)
@@ -889,7 +1069,7 @@ function removeRuns(u: Update, removed: ReadonlySet<RunId>): void {
   const kept = (ids: readonly RunId[]) => ids.filter((id) => !removed.has(id));
   for (const id of parents) {
     if (id === null) {
-      view.order = kept(view.order);
+      editListing(u).order = kept(view.listing.order);
     } else {
       const parent = runWork(u, id).run;
       setRun(u, { ...parent, childIds: kept(parent.childIds) });
@@ -897,15 +1077,29 @@ function removeRuns(u: Update, removed: ReadonlySet<RunId>): void {
       u.spend.add(id);
     }
   }
-  for (const id of orphans) link(u, runWork(u, id).run);
+  for (const id of orphans) {
+    const root = runWork(u, id);
+    link(u, { ...root.run, parentId: null, rootId: id });
+    // Promotion shortens every path in the branch by the same amount.
+    const offset = root.depth;
+    root.depth = 0;
+    const children = [...root.run.childIds];
+    for (const child of children) {
+      const work = runWork(u, child);
+      setRun(u, { ...work.run, rootId: id });
+      work.depth -= offset;
+      for (const next of work.run.childIds) children.push(next);
+    }
+  }
 }
 
 /** Changes of holder and requests affect a run's ancestors. A change of
  *  control affects the root's descendants. */
-function applyLocal(
-  u: Update,
-  { runsHere, requests, controlledElsewhere = [] }: LocalSnapshot,
-): void {
+function applyLocal(u: Update, local: LocalSnapshot): boolean {
+  if (Equal.equals(local, u.state.local)) return false;
+  u.state.local = local;
+  u.view.historyId = local.historyId;
+  const { runsHere, requests, controlledElsewhere = [] } = local;
   if (controlledElsewhere.length || u.state.controlledElsewhere.size) {
     const next = new Set(controlledElsewhere);
     for (const id of u.state.controlledElsewhere)
@@ -914,50 +1108,57 @@ function applyLocal(
       if (!u.state.controlledElsewhere.has(id)) u.changed.add(id);
     u.state.controlledElsewhere = next;
   }
-  const previous = u.view.local;
+  const previous = u.view.listing.local;
   const held = new Map<RunId, boolean>();
   for (const id of runsHere) held.set(id, false);
   for (const { runId } of requests) if (held.has(runId)) held.set(runId, true);
-  u.view.local = held;
-  u.state.localRequests = requests;
+  editListing(u).local = held;
   for (const id of previous.keys()) {
     if (held.has(id)) continue;
     const run = u.state.runs.get(id)?.run;
+    (u.local ??= new Set()).add(id);
     if (run) updateRun(u, run, run);
   }
   for (const [id, waiting] of held) {
     if (waiting === previous.get(id)) continue;
     const run = u.state.runs.get(id)?.run;
+    (u.local ??= new Set()).add(id);
     if (run) updateRun(u, run, run);
   }
+  return true;
 }
 
-/**
- * The transcript subscription set: an aggregate entering it gets its
- * `transcriptSeq` entry just before its first requested row. A run leaving it
- * loses its transcript (rows, stages, compactions, live text) and its
- * entry, keeping every listing fact.
- */
+/** A subscription can precede the run. Closing it releases the transcript
+ * and its working state, keeping the last headline on the listing. */
 function applySubscriptions(
   u: Update,
   set: readonly TranscriptSubscription[],
 ): void {
-  const { view } = u;
-  const subscribed = new Map<RunId, number>();
-  let added = false;
+  const { view, state } = u;
+  const subscribed = new Set<RunId>();
   for (const { id, fromSeq } of set) {
-    const held = view.transcriptSeq.get(id);
-    if (held === undefined) added = true;
-    subscribed.set(id, held ?? Math.max(0, fromSeq - 1));
+    subscribed.add(id);
+    if (state.transcripts.has(id)) continue;
+    state.transcripts.set(id, {
+      seq: Math.max(0, fromSeq - 1),
+      content: emptyTranscript(),
+    });
+    (u.transcripts ??= new Map()).set(id, 'summary');
   }
-  if (!added && subscribed.size === view.transcriptSeq.size) return;
-  for (const id of view.transcriptSeq.keys()) {
+  for (const [id, selected] of state.transcripts) {
     if (subscribed.has(id)) continue;
-    const run = u.state.runs.get(id)?.run;
+    state.transcripts.delete(id);
+    (u.transcripts ??= new Map()).set(id, 'summary');
+    const run = state.runs.get(id)?.run;
     if (!run) continue;
-    runWork(u, run.id).transcript = undefined;
-    setRun(u, { ...run, ...emptyRunTranscript() });
+    const { latestLine } = publishTranscript(selected, run, turnIsOver(run));
+    if (
+      run.toolCalls ||
+      run.thinkingActive ||
+      run.compactingActive ||
+      latestLine !== run.latestLine
+    )
+      setRun(u, { ...run, latestLine, ...emptyRunTranscript() });
   }
-  u.owned.add(subscribed);
-  view.transcriptSeq = subscribed;
+  view.subscriptions = subscribed;
 }

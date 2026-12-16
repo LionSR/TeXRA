@@ -6,9 +6,8 @@
  * and response a bridge posts arrive with that bridge.
  *
  * Case tags are `group.action` throughout, so two groups cannot claim one
- * tag. Every run-scoped case names a bare `runId`: a `RunId` names one run
- * for its whole life, so a request that waits while its run is
- * deleted can only miss, never land on a different run.
+ * tag. A run id can be reused after deletion. A sender addressing a task
+ * it has already selected also names the store and the creation commit.
  * The union carries the cases the runtime answers today; a lane that routes
  * another retained command adds its case with its handler. A start is not a
  * request: it is `StartRequestSchema`, beside it.
@@ -24,6 +23,7 @@ import {
   ActivatedSkillsSchema,
   CommitOrdinalSchema,
   AgentConfigSchema,
+  PendingRequestSchema,
   RequestDecisionSchema,
   RunIdSchema,
   StoredMediaSchema,
@@ -32,18 +32,27 @@ import {
   PositiveIntSchema,
   SpendCapUsdSchema,
 } from '@shared/schemas';
+import { ProjectRunSchema } from './sessionView';
 
 const runScoped = { runId: RunIdSchema };
+const addressed = {
+  ...runScoped,
+  /** A task selected in a listing. A bare id addresses its current owner
+   *  and can stop a launch before its first row. */
+  target: Schema.optional(
+    ProjectRunSchema.mapFields(Struct.pick(['historyId', 'createdAt'])),
+  ),
+};
 
 /** Every command a surface issues to its session's runtime, one case per
  *  `group.action` tag. */
 export const RuntimeCommandSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('run.stop'),
-    ...runScoped,
+    ...addressed,
     reason: RunStopReasonSchema,
   }),
-  Schema.Struct({ kind: Schema.Literal('run.delete'), ...runScoped }),
+  Schema.Struct({ kind: Schema.Literal('run.delete'), ...addressed }),
   /** Compact a held run's history at its next request; a run waiting for
    *  input wakes for it. Held in its loop's memory, as a switch is. */
   Schema.Struct({ kind: Schema.Literal('run.compact'), ...runScoped }),
@@ -78,7 +87,7 @@ export const RuntimeCommandSchema = Schema.Union([
    *  sends again sends a second one. */
   Schema.Struct({
     kind: Schema.Literal('followUp.send'),
-    ...runScoped,
+    ...addressed,
     text: Schema.NonEmptyString,
     /** The skills the user activated for this message: the session puts
      *  their instructions before `text`, and the run records them. */
@@ -108,7 +117,7 @@ export const RuntimeCommandSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('request.decide'),
     ...runScoped,
-    requestId: Schema.NonEmptyString,
+    requestId: PendingRequestSchema.fields.requestId,
     decision: RequestDecisionSchema,
     grant: Schema.optional(Schema.Literals(APPROVAL_BYPASS_KINDS)),
   }),
@@ -117,7 +126,7 @@ export const RuntimeCommandSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('request.preview'),
     ...runScoped,
-    requestId: Schema.NonEmptyString,
+    requestId: PendingRequestSchema.fields.requestId,
   }),
   /** The field-level mutation, not a snapshot: the authority applies it and
    *  publishes the resulting `approval.policy`. */

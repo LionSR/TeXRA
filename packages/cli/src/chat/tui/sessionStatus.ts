@@ -22,7 +22,7 @@ import {
 import type {
   ApprovalPolicy,
   RunView,
-  SessionView,
+  SessionListing,
 } from '@texra-ai/worldline/schemas';
 
 const QUEUED_MESSAGE_STATUS_LENGTH = 160;
@@ -47,7 +47,7 @@ interface CliSessionStatusInput {
 }
 
 function costStatusLines(
-  view: SessionView,
+  view: SessionListing,
   run: RunView | undefined,
 ): string[] {
   const task = rootRunOf(view, run);
@@ -82,7 +82,7 @@ function queuedMessageStatusLines(messages: readonly string[]): string[] {
  *  before one starts. Its status, spend, grants, agents and queued messages
  *  are read off the view. */
 export function formatCliSessionStatus(
-  view: SessionView,
+  view: SessionListing,
   run: RunView | undefined,
   input: CliSessionStatusInput,
 ): string {

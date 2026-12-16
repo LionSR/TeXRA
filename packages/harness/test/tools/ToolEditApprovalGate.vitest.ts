@@ -7,7 +7,7 @@ import * as path from 'node:path';
 
 // Third-party imports
 import { layer } from '@effect/vitest';
-import { Deferred, Effect, Fiber, FileSystem, Layer, Context } from 'effect';
+import { Context, Effect, Exit, Fiber, FileSystem, Layer, Queue } from 'effect';
 
 // Local imports
 
@@ -144,6 +144,7 @@ const setUp = (
         }).pipe(
           Effect.provide(
             nativeToolTestLayer({
+              callId: 'write',
               workingDirectory: workspaceRoot,
               run: { runId, session, toolPolicy: {} },
             }),
@@ -187,29 +188,43 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
       }),
     );
 
-    it.effect("answers a pending edit's preview while its request waits", () =>
+    it.effect('keeps a late decision from approving a reopened edit', () =>
       Effect.gen(function* () {
-        // Left pending: a surface reads the diff through the session while
-        // the edit waits.
-        const editOpened = yield* Deferred.make<void>();
+        // The same call can ask again. An old window must never approve
+        // the next proposal, even on the same path under the same call id.
+        const edits = yield* Queue.unbounded<void>();
         const { session, runId, inRun, openedEdits } = yield* setUp(() => {
-          Deferred.doneUnsafe(editOpened, Effect.void);
+          Queue.offerUnsafe(edits, undefined);
           return null;
         });
-        const request = yield* Effect.forkChild(
-          inRun(
-            requestToolEditApproval({
-              path: 'draft.txt',
-              originalContent: 'alpha\n',
-              proposedContent: 'beta\n',
-              sourceTool: 'write_file',
-            }),
-          ),
-        );
-        yield* Deferred.await(editOpened);
-        const opened = openedEdits()[0];
-        assert.ok(opened, 'the edit waits on a person');
-        const { preview } = yield* Context.get(session, SessionRequests)
+        const ask = (proposedContent: string) =>
+          Effect.forkChild(
+            inRun(
+              requestToolEditApproval({
+                path: 'draft.txt',
+                originalContent: 'alpha\n',
+                proposedContent,
+                sourceTool: 'write_file',
+              }),
+            ),
+          );
+        const first = yield* ask('first\n');
+        yield* Queue.take(edits);
+        yield* Fiber.interrupt(first);
+        const request = yield* ask('beta\n');
+        yield* Queue.take(edits);
+        const [earlier, opened] = openedEdits();
+        const requests = Context.get(session, SessionRequests);
+        const late = yield* requests
+          .request({
+            kind: 'request.decide',
+            runId,
+            requestId: earlier.requestId,
+            decision: { action: 'approve' },
+          })
+          .pipe(Effect.provide(session), Effect.exit);
+        assert.ok(Exit.isFailure(late));
+        const { preview } = yield* requests
           .request({
             kind: 'request.preview',
             runId,

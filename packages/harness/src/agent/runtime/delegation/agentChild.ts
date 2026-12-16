@@ -34,12 +34,11 @@ import type { RunToolCall, ScriptScope } from '@agent/runtime/RunCall';
 import {
   RUN_OUTCOME,
   RunEndSchema,
-  type RunId,
   ToolError,
   type ToolResult,
 } from '@shared/schemas';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
-import { runViewOf, type SessionView } from '@shared/session/sessionView';
+import { requireRun, runViewOf } from '@shared/session/sessionView';
 import { errorResult, type ToolAnswer } from '@tools/core/result';
 import { normalizeStructuredOutputSchema } from '@tools/structuredOutput';
 import { toErrorMessage } from '@utils/errors/errorMessage';
@@ -193,16 +192,6 @@ export const fingerprint = Effect.fn('agent.fingerprint')(function* (
   return hash.digest('hex');
 });
 
-/** What `runId` and every run under it have spent. The view lists every
- *  run with a row, so a run missing from it is a broken invariant, never a
- *  spend of $0 that would let a script's cost cap pass. */
-export function treeCostOf(view: SessionView, runId: RunId): number {
-  const run = runViewOf(view, runId);
-  if (run === undefined)
-    throw new Error(`Run ${runId} is missing from its session's view.`);
-  return run.treeUsage.cost;
-}
-
 /** The key of the reuse keys a script's calls claimed
  *  (`ScriptScope.shared`). */
 const AgentKeys = Context.Service<Deferred.Deferred<Set<string>>>(
@@ -231,22 +220,21 @@ export const reusable = Effect.fn('agent.reusable')(function* (
       { name: 'DuplicateCall' },
     );
   claimed.add(key);
-  // A script can reuse calls of its launcher or another script it
-  // launched. If the launcher is gone, its children are top-level.
+  // A script shares calls with its current launcher and siblings. A saved
+  // launch id can name a different parent after deletion.
   const access = yield* SessionViewAccess;
   const view = yield* access.latest;
   const { runId } = call.run;
   const self = runViewOf(view, runId);
   const root =
-    self?.identity.kind === 'script' ? (self.launch?.id ?? runId) : runId;
-  const scope = [root];
-  for (const id of (root === runId ? self : runViewOf(view, root))?.childIds ??
-    view.order) {
+    self?.identity.kind === 'script' ? (self.parentId ?? runId) : runId;
+  const origin = yield* (yield* SessionLog).reusable(key, root, (id) => {
     const run = runViewOf(view, id);
-    if (run?.identity.kind === 'script' && run.launch?.id === root)
-      scope.push(id);
-  }
-  const origin = yield* (yield* SessionLog).reusable(scope, key);
+    if (id === root) return run?.createdAt;
+    return run?.identity.kind === 'script' && run.parentId === root
+      ? run.createdAt
+      : undefined;
+  });
   if (origin?.result.status !== 'executed') return null;
   const { result } = origin;
   const from = result.reusedFrom ?? origin.callId;
@@ -261,7 +249,7 @@ export const reusable = Effect.fn('agent.reusable')(function* (
       !Array.isArray(value) && {
         value: {
           ...value,
-          spent: treeCostOf(yield* access.latest, runId),
+          spent: requireRun(yield* access.latest, runId).treeUsage.cost,
         },
       }),
   } satisfies ToolResult;

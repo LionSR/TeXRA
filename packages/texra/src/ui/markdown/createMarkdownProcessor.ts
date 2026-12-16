@@ -1,9 +1,6 @@
 // Each renderer caches its own final output. HTML and terminal text at
 // different widths can all come from the same Markdown source.
 
-// Third-party imports
-import { LRUCache } from 'lru-cache';
-
 // Local imports - shared text
 import { escapeAttr, escapeText } from '@texra-ai/worldline/schemas';
 import { normalizeLineEndings } from '@texra/shared/utils/lineEndings';
@@ -23,9 +20,13 @@ import {
   selectPlaceholderTag,
 } from './latexPlaceholders';
 
-const MAX_CACHE_ENTRIES = 2000;
-const MAX_CACHE_ENTRY_CHARS = 200_000;
-const MAX_CACHE_TOTAL_CHARS = 2_000_000;
+/** Each renderer keys its output by the complete source. The character
+ *  budget includes both the source and the rendered text. */
+export const MARKDOWN_CACHE_LIMITS = Object.freeze({
+  max: 2000,
+  maxSize: 2_000_000,
+  maxEntrySize: 200_000,
+});
 
 interface LatexReferenceFormatter {
   /**
@@ -101,33 +102,6 @@ function protectLatexReferences(
     restoreSource: sources.length
       ? placeholderRestorer(tag, sources)
       : undefined,
-  };
-}
-
-/** Bound the final output of one renderer, including any terminal wrapping. */
-export function cacheMarkdown(render: MarkdownProcessor): MarkdownProcessor {
-  // Keyed by the source text itself: a digest key could render one message
-  // as another on a collision. The key counts toward the size bound.
-  const cache = new LRUCache<string, string>({
-    max: MAX_CACHE_ENTRIES,
-    maxSize: MAX_CACHE_TOTAL_CHARS,
-    sizeCalculation: (value, key) => value.length + key.length,
-  });
-  return (content) => {
-    const cached = cache.get(content);
-    if (cached !== undefined) return cached;
-
-    const result = render(content);
-    // lru-cache's `sizeCalculation` rejects zero, so skip caching the empty
-    // render (e.g. content that's only a link-reference definition).
-    if (
-      result.length > 0 &&
-      result.length + content.length <= MAX_CACHE_ENTRY_CHARS
-    ) {
-      cache.set(content, result);
-    }
-
-    return result;
   };
 }
 

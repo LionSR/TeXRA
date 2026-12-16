@@ -2,8 +2,8 @@
 import { HashMap } from 'effect';
 
 // Local imports - session
-import { runViewOf } from '@texra-ai/worldline/schemas';
-import type { RunView, SessionView } from '@texra-ai/worldline/schemas';
+import { ancestorRuns } from '@texra-ai/worldline/schemas';
+import type { RunView, SessionListing } from '@texra-ai/worldline/schemas';
 
 /** Finished scripts alone leave no rows in Activity. */
 export const hasDesktopChildren = (run: RunView): boolean =>
@@ -12,7 +12,7 @@ export const hasDesktopChildren = (run: RunView): boolean =>
 /** A desktop conversation owns work started through scripts as well as
  * its direct children. Only an agent starts another level in the tree. */
 export function* desktopChildren(
-  view: SessionView,
+  view: SessionListing,
   parent: RunView,
 ): Generator<RunView, void> {
   if (!hasDesktopChildren(parent)) return;
@@ -27,8 +27,8 @@ export function* desktopChildren(
   }
 }
 
-/** The conversations above a run, in root-first order. */
-export const agentAncestors = (view: SessionView, run: RunView) =>
-  run.ancestors.filter(
-    ({ id }) => runViewOf(view, id)?.identity.kind === 'agent',
-  );
+/** The conversations above a run, nearest first. */
+export function* agentAncestors(view: SessionListing, run: RunView) {
+  for (const parent of ancestorRuns(view, run))
+    if (parent.identity.kind === 'agent') yield parent;
+}

@@ -19,19 +19,16 @@ import {
   modelFailureMessage,
   reasonPhrase,
   type LogPayload,
-  type ToolCallLog,
 } from '@shared/schemas';
 import type { RunLookup } from '@shared/tools/executionsDisplay';
 import { formatCompactTokenCount } from '@utils/text/stringUtils';
 
-import { toolRowModel, type ToolRowModelContext } from './toolRowModel';
 import {
   paintsNothing,
   transcriptText,
   type TranscriptText,
 } from './transcriptText';
 import {
-  CUT_BY_RUN_END_NOTE,
   ERROR_DETAIL_KEYS,
   type ErrorDetailKey,
   type ErrorRow,
@@ -39,7 +36,6 @@ import {
   type LogRow,
   type MessageSender,
   type StatItem,
-  type ToolRow,
   type TranscriptRow,
   type TranscriptRowBase,
 } from './transcriptRow';
@@ -137,53 +133,18 @@ function errorRow(
 const MAX_TOKENS_REDUCED_DISPLAY_THRESHOLD = 32_768;
 
 // ---------------------------------------------------------------------------
-// Tool and script-call rows
-// ---------------------------------------------------------------------------
-
-/** What a tool row says of its call beyond its payload, as the transcript
- *  projection holds it: from the card's `tool.start`, a script's call's
- *  section; from the run, a cut by its end. */
-export type ToolCallFacts = Pick<ToolRow, 'section' | 'cutByRunEnd'>;
-
-/** A tool card from its decoded payload; `output` is the live text a running
- *  card printed, which paints in place of the durable output, `run` is what
- *  the card reads of its run, and `call` is what its slot holds beyond the
- *  payload, which every repaint carries. A call the run's end cut short
- *  reads {@link CUT_BY_RUN_END_NOTE} as its error. */
-export function toolRow(
-  base: TranscriptRowBase,
-  log: ToolCallLog,
-  output: string | undefined,
-  run: ToolRowModelContext,
-  call: ToolCallFacts,
-): ToolRow {
-  const { result: _result, ...stated } = log;
-  const shown: ToolCallLog = output === undefined ? log : { ...stated, output };
-  const model = toolRowModel(shown, run);
-  return {
-    ...base,
-    ...call,
-    kind: 'tool',
-    model:
-      call.cutByRunEnd === true
-        ? { ...model, errorPreview: transcriptText(CUT_BY_RUN_END_NOTE) }
-        : model,
-    log,
-  };
-}
-
-// ---------------------------------------------------------------------------
 // Log payload rows
 // ---------------------------------------------------------------------------
 
-/** The decoded `log` payloads the projection routes here: every one but the
- *  streaming text payloads, which it keeps open. */
+/** Payloads shown as individual logs. Text and compaction updates
+ *  have their own rows. */
 export type LogRowPayload = Exclude<
   LogPayload,
   {
     messageType:
       | typeof MESSAGE_TYPES.MODEL_RESPONSE
-      | typeof MESSAGE_TYPES.THINKING;
+      | typeof MESSAGE_TYPES.THINKING
+      | typeof MESSAGE_TYPES.CONTEXT_COMPACTION_ACTIVITY;
   }
 >;
 
@@ -283,13 +244,6 @@ export function logPayloadRow(
 
     case MESSAGE_TYPES.DEFAULT:
       return plainLogRow(base, text);
-
-    // ── No row ──────────────────────────────────────────────────────────
-    // A compaction lifecycle row is not a row of its own: the correlated
-    // block the projection builds from several of them is, via
-    // `compactionActivityRow`.
-    case MESSAGE_TYPES.CONTEXT_COMPACTION_ACTIVITY:
-      return undefined;
 
     default:
       // A persisted payload can carry a messageType this build does not

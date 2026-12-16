@@ -2,7 +2,11 @@
 // budgeting, static scrollback, and print-once full output.
 
 import stringWidth from 'string-width';
-import { wrapAnsiToWidth, wrappedRowCount } from '@cli/tui/ansiWrap';
+import {
+  fitsTerminalLine,
+  wrapAnsiToWidth,
+  wrappedRowCount,
+} from '@cli/tui/ansiWrap';
 import {
   ERROR_ENTRY_PREFIX,
   NOTICE_ENTRY_PREFIX,
@@ -15,9 +19,19 @@ import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 import { RESPONSE_CUT_NOTE } from '@ui/copy/responseCut';
 import { COMPACTION_ACTIVITY_TONE } from '@ui/copy/runStatus';
-import { renderAnsiMarkdown } from '../render/ansiMarkdown';
-import { transcriptRowBodyLines } from '../render/transcriptRowLines';
-import { transcriptRowHeadline } from './transcriptEntries';
+import {
+  plainParagraphLine,
+  renderAnsiMarkdown,
+  type DisplayLines,
+} from '../render/ansiMarkdown';
+import {
+  TOOL_OUTPUT_INDENT,
+  transcriptRowBodyLines,
+} from '../render/transcriptRowLines';
+import {
+  isRenderableTranscriptEntry,
+  transcriptRowHeadline,
+} from './transcriptEntries';
 import { toolUseDisplayLines, toolUseMarginBottomRows } from './toolRenderers';
 import type { TranscriptRowKind } from '@texra-ai/worldline/transcript';
 
@@ -45,14 +59,6 @@ interface RowGeometry {
   readonly marginTopRows: number;
 }
 
-const ACTIVITY_GEOMETRY: RowGeometry = {
-  firstPrefix: '',
-  continuationPrefix: '  ',
-  inset: 0,
-  marginBottomRows: 0,
-  marginTopRows: 0,
-};
-
 const PROSE_GEOMETRY: RowGeometry = {
   firstPrefix: '',
   continuationPrefix: '',
@@ -76,7 +82,13 @@ const DETAIL_GEOMETRY: RowGeometry = {
 /** Terminal geometry per row kind. Exhaustive by construction, so a new kind
  *  has to declare where it sits before it can be painted. */
 const ROW_GEOMETRY = {
-  compactionActivity: ACTIVITY_GEOMETRY,
+  compactionActivity: {
+    firstPrefix: '',
+    continuationPrefix: '  ',
+    inset: 0,
+    marginBottomRows: 0,
+    marginTopRows: 0,
+  },
   assistant: PROSE_GEOMETRY,
   log: PROSE_GEOMETRY,
   thinking: DETAIL_GEOMETRY,
@@ -129,10 +141,12 @@ function wrapWithPrefix(
   // Budget against the wider gutter: an activity row indents continuations
   // further than its first line, so wrapping to the first prefix alone would
   // push every wrapped row past `columns` and let the terminal re-wrap it.
-  const gutter = Math.max(
-    stringWidth(firstPrefix),
-    stringWidth(continuationPrefix),
-  );
+  // Distinct prefixes are the terminal's own one-column glyphs and
+  // spaces. A repeated indent can contain arbitrary Unicode whitespace.
+  const gutter =
+    firstPrefix === continuationPrefix
+      ? stringWidth(firstPrefix)
+      : Math.max(firstPrefix.length, continuationPrefix.length);
   const width = Math.max(1, columns - gutter);
   return wrapAnsiToWidth(body, width)
     .split('\n')
@@ -152,7 +166,7 @@ function wrapDisplayLine(line: string, columns: number): readonly string[] {
       line.slice(TOOL_OUTPUT_PREFIX.length),
       columns,
       TOOL_OUTPUT_PREFIX,
-      hangingIndent(TOOL_OUTPUT_PREFIX),
+      TOOL_OUTPUT_INDENT,
     );
   }
   const prefix = leadingWhitespacePrefix(line);
@@ -163,7 +177,16 @@ function wrapDisplayLines(
   lines: readonly string[],
   columns: number,
 ): readonly string[] {
-  return lines.flatMap((line) => wrapDisplayLine(line, columns));
+  let wrapped: string[] | undefined;
+  for (const [index, line] of lines.entries()) {
+    if (fitsTerminalLine(line, columns)) {
+      wrapped?.push(line);
+    } else {
+      wrapped ??= lines.slice(0, index);
+      for (const part of wrapDisplayLine(line, columns)) wrapped.push(part);
+    }
+  }
+  return wrapped ?? lines;
 }
 
 function liveAssistantDisplayLines(
@@ -202,57 +225,103 @@ function entryBodyLines(
   return wrapDisplayLines(lines, width).map((line) => `${gutter}${line}`);
 }
 
-function entryLines(
+function cutNote(row: TranscriptRow): string | undefined {
+  return row.kind === 'assistant' && row.cut !== undefined
+    ? RESPONSE_CUT_NOTE[row.cut]
+    : undefined;
+}
+
+/** Text at the content width. Readers do not need a card's preview
+ *  or its margins to paginate the full output. */
+function transcriptEntryLines(
   row: TranscriptRow,
   mode: TranscriptEntryLayoutMode,
   columns: number,
-): readonly string[] {
-  const body = entryBodyLines(row, mode, columns);
+  previous?: DisplayLines,
+): DisplayLines {
   const headline = transcriptRowHeadline(row);
   switch (row.kind) {
-    case 'compactionActivity':
-      return [
-        ...wrapWithPrefix(
-          headline,
-          columns,
-          `${TONE_PAINT[COMPACTION_ACTIVITY_TONE[row.block.status]].marker} `,
-          ACTIVITY_GEOMETRY.continuationPrefix,
-        ),
-        ...body,
-      ];
     case 'assistant':
     case 'log': {
       if (row.kind === 'log' && row.origin === 'local') {
-        return wrapWithPrefix(
-          headline,
+        return {
           columns,
-          NOTICE_ENTRY_PREFIX,
-          hangingIndent(NOTICE_ENTRY_PREFIX),
-        );
+          lines: wrapWithPrefix(
+            headline,
+            columns,
+            NOTICE_ENTRY_PREFIX,
+            hangingIndent(NOTICE_ENTRY_PREFIX),
+          ),
+        };
       }
-      return mode === 'live'
-        ? liveAssistantDisplayLines(headline, columns)
-        : renderAnsiMarkdown(headline, { width: columns }).split('\n');
+      const result =
+        mode === 'live'
+          ? { columns, lines: liveAssistantDisplayLines(headline, columns) }
+          : renderAnsiMarkdown(headline, columns, previous);
+      // The cut note prints separately in dim text in scrollback.
+      const note = mode === 'printed' ? undefined : cutNote(row);
+      return note
+        ? {
+            ...result,
+            lines: [
+              ...result.lines,
+              ...wrapAnsiToWidth(note, columns).split('\n'),
+            ],
+          }
+        : result;
     }
     case 'tool':
       // Rich rows keep each display line on one terminal row; the reader's
       // full output is plain text, wrapped here.
-      if (mode === 'reader')
-        return wrapDisplayLines(toolUseDisplayLines(row, { mode }), columns);
-      return toolUseDisplayLines(row, { width: columns });
+      return {
+        columns,
+        lines:
+          mode === 'reader'
+            ? wrapDisplayLines(toolUseDisplayLines(row, { mode }), columns)
+            : toolUseDisplayLines(row, { width: columns }),
+      };
     default: {
       const geometry = ROW_GEOMETRY[row.kind];
-      return [
-        ...wrapWithPrefix(
-          headline,
-          columns,
-          geometry.firstPrefix,
-          geometry.continuationPrefix,
-        ),
-        ...body,
-      ];
+      return {
+        columns,
+        lines: [
+          ...wrapWithPrefix(
+            headline,
+            columns,
+            row.kind === 'compactionActivity'
+              ? `${TONE_PAINT[COMPACTION_ACTIVITY_TONE[row.block.status]].marker} `
+              : geometry.firstPrefix,
+            geometry.continuationPrefix,
+          ),
+          ...entryBodyLines(row, mode, columns),
+        ],
+      };
     }
   }
+}
+
+// A replaced row takes its layout with it. Reopening at the same width
+// reuses the lines. A new width can still use the rendered Markdown body.
+const entryLinesCache = new WeakMap<TranscriptRow, DisplayLines>();
+
+/** One reader entry, including any cut note. Plain answers that already
+ *  fit need only the source string and never enter either layout cache. */
+export function readerEntryLines(
+  row: TranscriptRow,
+  columns: number,
+): readonly string[] {
+  if (row.kind === 'assistant' && row.cut === undefined) {
+    const plain = plainParagraphLine(row.text.full, columns);
+    if (plain !== undefined) return [plain];
+  }
+  let memo = entryLinesCache.get(row);
+  if (!memo || memo.columns !== columns) {
+    memo = isRenderableTranscriptEntry(row)
+      ? transcriptEntryLines(row, 'reader', columns, memo)
+      : { columns, lines: [] };
+    entryLinesCache.set(row, memo);
+  }
+  return memo.lines;
 }
 
 /** Separator rows an entry offers to the row below it. */
@@ -294,20 +363,10 @@ export function transcriptEntryLayout(
     row,
     mode === 'reader' ? undefined : columns,
   );
-  const lines = entryLines(row, mode, columns);
-  // A cut note is dim under the printed answer. In the live tail and the
-  // reader it participates in the same line slicing as the answer itself.
-  const note =
-    row.kind === 'assistant' && row.cut !== undefined
-      ? RESPONSE_CUT_NOTE[row.cut]
-      : undefined;
   return {
     columns,
-    lines:
-      note && mode !== 'printed'
-        ? [...lines, ...wrapAnsiToWidth(note, columns).split('\n')]
-        : lines,
-    note: mode === 'printed' ? note : undefined,
+    lines: transcriptEntryLines(row, mode, columns).lines,
+    note: mode === 'printed' ? cutNote(row) : undefined,
     inset,
     marginBottomRows,
     marginTopRows,

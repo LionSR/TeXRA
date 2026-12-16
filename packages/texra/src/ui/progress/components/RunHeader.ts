@@ -1,4 +1,6 @@
 import '@awesome.me/webawesome/dist/components/tag/tag.js';
+import WaDropdown from '@awesome.me/webawesome/dist/components/dropdown/dropdown.js';
+import { HashMap } from 'effect';
 import {
   html,
   css,
@@ -10,10 +12,16 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
 
-import { runViewOf, runBypasses, topRuns } from '@texra-ai/worldline/schemas';
+import {
+  isChildRun,
+  ancestorRuns,
+  runViewOf,
+  runBypasses,
+} from '@texra-ai/worldline/schemas';
+import type { HostCommand } from '@texra/shared/session/hostRequest';
+import { formatTaskDiagnostics } from '@ui/copy/taskDiagnostics';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { agentAncestors } from '@ui/progress/desktopActivity';
-import { runListingProperty } from '@ui/progress/sessionProperties';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { CopyButtonController } from '@ui/litControllers/CopyButtonController';
 import { runNoticeText, runStatus } from '@ui/copy/runStatus';
@@ -37,11 +45,10 @@ import '@awesome.me/webawesome/dist/components/badge/badge.js';
 import '@awesome.me/webawesome/dist/components/textarea/textarea.js';
 
 import { windowAction } from '../windowAction';
-import { RUN_MENU_ACTIONS, type RunMenuTarget } from '../constants';
 import { renderRunGrantChips, runGrantStyles } from './runGrantChips';
 import { renameRunField } from './runRename';
 import type {
-  SessionView,
+  SessionListing,
   RunView,
   ApprovalBypassKind,
   RunId,
@@ -193,7 +200,7 @@ export class RunHeader extends TexraElement {
     hasChanged: (next: RunView, previous?: RunView) => next.id !== previous?.id,
   })
   run!: RunView;
-  @property(runListingProperty) view!: SessionView;
+  @property({ attribute: false }) view!: SessionListing;
   @property() placement: 'sidebar' | 'editor' | 'embedded' = 'embedded';
 
   /** The title is a field while the user renames the run. */
@@ -201,22 +208,43 @@ export class RunHeader extends TexraElement {
 
   private readonly copyDiagnostics = new CopyButtonController(this);
 
-  /** What a run action reaches: this header's events and clipboard. */
-  private readonly menuTarget: RunMenuTarget = {
-    dispatchEvent: (event) => this.dispatchEvent(event),
-    copy: (text) => void this.copyDiagnostics.copy(text),
-  };
+  /** The open menu's fork destinations, in creation order for each source. */
+  @state() private forks?: ReadonlyMap<RunId, readonly RunId[]>;
 
-  /** The rename field belongs to the run it was opened on: showing another
-   *  run closes it. */
   protected override willUpdate(changed: PropertyValues<this>): void {
     const previous = changed.get('run');
     if (previous !== undefined && previous.id !== this.run.id)
       this.renaming = false;
+    // Only a new root list can change fork destinations. Even a replacement
+    // under the same id removes the old root and adds a new one.
+    if (
+      this.forks &&
+      changed.has('view') &&
+      changed.get('view')?.order !== this.view.order
+    )
+      this.forks = this.listForks();
   }
 
-  private startRename(): void {
-    this.renaming = true;
+  private listForks() {
+    // Every fork starts a root. Keep ids alone so renames use the current titles.
+    const forks = new Map<RunId, RunId[]>();
+    const { runs, order } = this.view;
+    for (let i = order.length - 1; i >= 0; --i) {
+      const id = order[i];
+      const origin = HashMap.getUnsafe(runs, id).forkedFrom;
+      if (!origin) continue;
+      const siblings = forks.get(origin.id);
+      if (siblings) siblings.push(id);
+      else forks.set(origin.id, [id]);
+    }
+    return forks;
+  }
+
+  private menuVisibility(event: Event): void {
+    const menu = event.target;
+    // The trigger's tooltip and the controls in the shell's slots also bubble.
+    if (menu instanceof WaDropdown && menu.getRootNode() === this.renderRoot)
+      this.forks = menu.open ? this.listForks() : undefined;
   }
 
   private renderTitle(run: RunView): TemplateResult {
@@ -266,7 +294,11 @@ export class RunHeader extends TexraElement {
     const canGrant = run.actions.includes('grant');
 
     return html`
-      <div class="log-header">
+      <div
+        class="log-header"
+        @wa-show=${this.menuVisibility}
+        @wa-after-hide=${this.menuVisibility}
+      >
         <slot name="start"></slot>
         ${this.renderAncestors(run)} ${this.renderTitle(run)}
         ${this.renderForkedFrom(run)}
@@ -305,6 +337,7 @@ export class RunHeader extends TexraElement {
                     SessionUiEvents.runtime({
                       kind: 'run.stop',
                       runId: run.id,
+                      createdAt: run.createdAt,
                       reason: 'user',
                     }),
                   ),
@@ -312,64 +345,84 @@ export class RunHeader extends TexraElement {
             : nothing
         }
         <slot name="end"></slot>
-        ${this.renderMenu(run, status.word)}
+        ${renderActionMenu({
+          trigger: {
+            id: 'headerMoreButton',
+            icon: ACTION_ICON.more,
+            label: 'Task actions',
+          },
+          items: this.forks
+            ? this.menuItems(run, this.forks.get(run.id) ?? [])
+            : [],
+          header: html`<div class="menu-status">${status.word}</div>`,
+        })}
       </div>
     `;
   }
 
-  private renderMenu(
-    run: RunView,
-    statusLabel: string,
-  ): TemplateResult | typeof nothing {
-    // Each entry is shown only while the run's `actions` holds it. The
-    // task's forks are listed after them.
-    const actions = RUN_MENU_ACTIONS.filter((action) =>
-      run.actions.includes(action.action),
-    );
-    const { copied } = this.copyDiagnostics;
-    // Every fork starts a root, even a fork of a child. The menu
-    // lists them in creation order, independent of the run index.
-    const forks = topRuns(this.view)
-      .filter((candidate) => candidate.forkedFrom?.id === run.id)
-      .reverse();
-    const items: ActionMenuItem[] = [
-      ...(this.placement !== 'embedded' && run.actions.includes('rename')
-        ? [
-            {
-              icon: ACTION_ICON.rename,
-              label: TASK_ACTIONS.rename,
-              focusesOwn: true,
-              activate: () => this.startRename(),
-            } as const,
-          ]
-        : []),
-      ...(run.actions.includes('fork')
-        ? [
-            {
-              icon: ACTION_ICON.fork,
-              label: TASK_ACTIONS.fork,
-              activate: () =>
-                this.dispatchEvent(
-                  SessionUiEvents.host({ kind: 'fork', runId: run.id }),
-                ),
-            } as const,
-          ]
-        : []),
-      ...forks.map((fork) => ({
+  private menuItems(run: RunView, forks: readonly RunId[]): ActionMenuItem[] {
+    const { actions, id: runId } = run;
+    const items: ActionMenuItem[] = [];
+    const host = (command: HostCommand) => () =>
+      this.dispatchEvent(SessionUiEvents.host(command));
+    if (this.placement !== 'embedded' && actions.includes('rename'))
+      items.push({
+        icon: ACTION_ICON.rename,
+        label: TASK_ACTIONS.rename,
+        focusesOwn: true,
+        activate: () => (this.renaming = true),
+      });
+    if (actions.includes('fork'))
+      items.push({
         icon: ACTION_ICON.fork,
-        label: TASK_ACTIONS.openFork(fork.title),
-        activate: () => this.navigateTo(fork.id),
-      })),
-      ...actions.map((action) => ({
-        icon: action.action === 'copy' && copied ? 'check' : action.icon,
-        label: action.label,
-        activate: () => action.activate(run, this.menuTarget),
-      })),
-      ...(this.placement === 'embedded'
-        ? []
-        : [windowAction(this.placement, this)]),
-    ];
-    if (run.actions.includes('delete'))
+        label: TASK_ACTIONS.fork,
+        activate: host({ kind: 'fork', runId }),
+      });
+    for (const id of forks)
+      items.push({
+        icon: ACTION_ICON.fork,
+        label: TASK_ACTIONS.openFork(
+          HashMap.getUnsafe(this.view.runs, id).title,
+        ),
+        activate: () => this.navigateTo(id),
+      });
+    if (actions.includes('compact'))
+      items.push({
+        icon: 'compress',
+        label: 'Compact conversation',
+        activate: () =>
+          this.dispatchEvent(
+            SessionUiEvents.runtime({ kind: 'run.compact', runId }),
+          ),
+      });
+    if (actions.includes('runAgain'))
+      items.push({
+        icon: 'play',
+        label: 'Run again…',
+        activate: host({ kind: 'runAgain', runId }),
+      });
+    if (actions.includes('openRunStorage'))
+      items.push({
+        icon: ACTION_ICON.openExternal,
+        label: TASK_ACTIONS.openFolder,
+        activate: host({ kind: 'openRunStorage', runId }),
+      });
+    if (actions.includes('export'))
+      items.push({
+        icon: ACTION_ICON.export,
+        label: 'Export conversation…',
+        activate: host({ kind: 'exportTranscript', runId }),
+      });
+    if (actions.includes('copy'))
+      items.push({
+        icon: this.copyDiagnostics.copied ? 'check' : ACTION_ICON.copy,
+        label: TASK_ACTIONS.copyDiagnostics,
+        activate: () =>
+          void this.copyDiagnostics.copy(formatTaskDiagnostics(run)),
+      });
+    if (this.placement !== 'embedded')
+      items.push(windowAction(this.placement, this));
+    if (actions.includes('delete'))
       items.push({
         icon: ACTION_ICON.delete,
         label: TASK_ACTIONS.delete(run),
@@ -377,19 +430,14 @@ export class RunHeader extends TexraElement {
         dividerBefore: items.length > 0,
         activate: () =>
           this.dispatchEvent(
-            SessionUiEvents.runtime({ kind: 'run.delete', runId: run.id }),
+            SessionUiEvents.runtime({
+              kind: 'run.delete',
+              runId,
+              createdAt: run.createdAt,
+            }),
           ),
       });
-    if (!items.length) return nothing;
-    return renderActionMenu({
-      trigger: {
-        id: 'headerMoreButton',
-        icon: ACTION_ICON.more,
-        label: 'Task actions',
-      },
-      items,
-      header: html`<div class="menu-status">${statusLabel}</div>`,
-    });
+    return items;
   }
 
   private renderRunElapsed(run: RunView): TemplateResult | typeof nothing {
@@ -402,16 +450,16 @@ export class RunHeader extends TexraElement {
   /** The path to this conversation, with a link to each ancestor.
    *  Desktop skips intermediate scripts and commands. Laid out nearest-first in the DOM (see the styles). */
   private renderAncestors(run: RunView): TemplateResult | typeof nothing {
-    const ancestors =
+    if (!isChildRun(run)) return nothing;
+    const parents =
       this.placement === 'embedded'
-        ? agentAncestors(this.view, run)
-        : run.ancestors;
-    if (ancestors.length === 0) return nothing;
-    const nearestFirst = ancestors.toReversed();
+        ? [...agentAncestors(this.view, run)]
+        : ancestorRuns(this.view, run);
+    if (Array.isArray(parents) && parents.length === 0) return nothing;
     return html`
       <nav class="ancestors" aria-label=${TASK_ACTIONS.ancestors}>
         ${repeat(
-          nearestFirst,
+          parents,
           (ancestor) => ancestor.id,
           (ancestor) => html`
             <span class="ancestor-separator" aria-hidden="true"

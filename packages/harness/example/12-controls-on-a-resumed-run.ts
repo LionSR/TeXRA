@@ -63,16 +63,10 @@ const inSession = <A, E>(
 /** The view once the run waits for input with `turn` turns behind it. */
 const waitsAtTurn = (session: LocalSession, runId: RunId, turn: number) =>
   Stream.runHead(
-    Stream.filter(
-      Stream.concat(
-        Stream.succeed(session.view.current()),
-        session.view.changes,
-      ),
-      (view) => {
-        const run = runViewOf(view, runId);
-        return run?.position === 'waiting' && (run.turn ?? 0) >= turn;
-      },
-    ),
+    Stream.filter(session.view.listingsFor([runId]), (view) => {
+      const run = runViewOf(view, runId);
+      return run?.position === 'waiting' && (run.turn ?? 0) >= turn;
+    }),
   ).pipe(Effect.map(Option.getOrThrow), Effect.timeout('10 seconds'));
 
 const runId = await inSession((session) =>
@@ -98,7 +92,7 @@ await inSession((session) =>
       runId,
       model: QUEUED,
     });
-    const stored = runViewOf(session.view.current(), runId)?.model;
+    const stored = runViewOf(session.view.current().listing, runId)?.model;
     if (queued.kind !== 'done' || stored !== QUEUED)
       throw new Error(
         `run.model before the resume: ${JSON.stringify({ queued, stored })}`,
@@ -115,7 +109,7 @@ await inSession((session) =>
     const compacted = yield* session
       .request({ kind: 'run.compact', runId })
       .pipe(Effect.result, Effect.timeout('5 seconds'));
-    const live = runViewOf(session.view.current(), runId);
+    const live = runViewOf(session.view.current().listing, runId);
     if (session.held(runId) === undefined || live?.outcome != null)
       throw new Error(
         `the controls were answered by the run's end: ${JSON.stringify(live?.outcome)}`,
@@ -135,7 +129,7 @@ await inSession((session) =>
     const models = requests.map((request) => request.model);
     // The turn a `/compact` is: the summary stands in for the earlier turns.
     const compact = JSON.stringify(requests[2]);
-    const viewed = runViewOf(session.view.current(), runId)?.model;
+    const viewed = runViewOf(session.view.current().listing, runId)?.model;
     if (
       models.join() !==
         'claude-sonnet-5-5,claude-opus-5-5,claude-opus-5-5,claude-opus-5-5' ||

@@ -1,6 +1,6 @@
 import { Predicate } from 'effect';
 import { runNoticeText, runStatus } from '@ui/copy/runStatus';
-import type { RunView } from '@texra-ai/worldline/schemas';
+import { isChildRun, type RunView } from '@texra-ai/worldline/schemas';
 
 /**
  * The plain-text facts of a task for a bug report or a new chat: the header
@@ -16,7 +16,7 @@ export function formatTaskDiagnostics(run: RunView): string {
     `Status: ${runStatus(run).word}`,
     runNoticeText(run) ?? undefined,
     `Id: ${run.id}`,
-    run.parentId === null ? undefined : `Started by: ${run.parentId}`,
+    isChildRun(run) ? `Started by: ${run.parentId}` : undefined,
   ];
 
   return lines.filter(Predicate.isNotNullish).join('\n');

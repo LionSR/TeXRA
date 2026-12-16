@@ -19,7 +19,6 @@ import {
   PendingRequestSchema,
   RunActionSchema,
   RunIdentitySchema,
-  RUN_OUTCOME,
   RunOutcomeSchema,
   RunPositionSchema,
   StageSchema,
@@ -61,7 +60,7 @@ const QueuedFollowUpsSchema = Schema.Array(
   Schema.Struct({ followUpId: Schema.String, text: Schema.String }),
 );
 
-/** One run as every renderer reads it; `SessionView.runs` holds them. */
+/** A task summary. A live text fragment leaves it in place. */
 const RunViewSchema = Schema.Struct({
   /** The run id: the aggregate's logical id, minted once at launch. */
   id: RunIdSchema,
@@ -108,6 +107,8 @@ const RunViewSchema = Schema.Struct({
   /** Immutable: the commit ordinal of this run's `run.start`; the
    *  ordering key. */
   createdAt: CommitOrdinalSchema,
+  /** Commit of the latest `run.activate`, shared by every handle on that activation. */
+  activation: Schema.NullOr(CommitOrdinalSchema),
   /** Wall-clock time of `run.start`, ms since the epoch: the launch time a
    *  host prints. `createdAt` orders; this never does. */
   launchedAt: PositiveIntSchema,
@@ -132,6 +133,8 @@ const RunViewSchema = Schema.Struct({
   /** The run it is listed under: its launcher, while the view lists
    *  that run. */
   parentId: Schema.NullOr(RunIdSchema),
+  /** The top-level task of this conversation, itself for a root. */
+  rootId: RunIdSchema,
   /** Its launch edge (`run.start.parent`), kept when its launcher is no
    *  longer listed: the run that launched it, and that run's tool card it
    *  was launched from (`parent.call.card`; null for a launch no call
@@ -153,10 +156,6 @@ const RunViewSchema = Schema.Struct({
    *  the point a whole-task fork cuts at; null before its first turn ends,
    *  when there is nothing to fork. */
   forkPoint: Schema.NullOr(PositiveIntSchema),
-  /** Root first. */
-  ancestors: Schema.Array(
-    Schema.Struct({ id: RunIdSchema, label: Schema.String }),
-  ),
   /** `runOrdering` rule. */
   childIds: Schema.Array(RunIdSchema),
   /** Descendants: `kinds` counts them by the kind of each one's run, the
@@ -202,16 +201,14 @@ const RunViewSchema = Schema.Struct({
   latestLine: Schema.NullOr(Schema.String),
   /** A finished child's answer preview, even without a transcript. */
   resultPreview: Schema.NullOr(Schema.String),
-  transcript: TranscriptViewSchema,
   /** The name of the registered program the run opened on
    *  (`script.name`); null otherwise. A program's run takes no messages. */
   program: Schema.NullOr(Schema.String),
 });
-/** One stream of the {@link SessionView}. */
+/** One stream of the {@link SessionListing}. */
 export type RunView = ReadonlyDeep<typeof RunViewSchema.Type>;
 
-/** Copy just the fields the read exposes. Visiting every property of
- *  each run would also enumerate transcript and live state for a list. */
+/** Copy only the launch and status fields a reader needs. */
 export function runFields<Key extends keyof RunView>(
   run: RunView,
   keys: readonly Key[],
@@ -272,10 +269,32 @@ export const ProjectRunQuerySchema = Schema.Struct({
  *  list across projects also keeps live matches beyond the limit. */
 export type ProjectRunQuery = typeof ProjectRunQuerySchema.Type;
 
+/** Select top-level agent runs in one project. */
+export const AgentRunQuerySchema = Schema.Struct({
+  prefix: ProjectRunQuerySchema.fields.prefix,
+  limit: Schema.optional(
+    Schema.Union([
+      NonNegativeIntSchema,
+      Schema.Struct({
+        continues: NonNegativeIntSchema,
+        blocked: NonNegativeIntSchema,
+      }),
+    ]),
+  ),
+});
+/** Match the same literal id prefix as {@link ProjectRunQuery}. A numeric
+ *  limit counts every match. With `{ continues, blocked }`, omit finished
+ *  programs, keep at most `blocked` explanations and stop once `continues`
+ *  resumable runs have been found. */
+export type AgentRunQuery = typeof AgentRunQuerySchema.Type;
+
 /** A top-level run in the task list across projects. */
 export const ProjectRunSchema = Schema.Struct({
   /** The project folder. */
   workspace: Schema.String,
+  /** The store and creation commit identify this task even if its id is reused. */
+  historyId: Schema.NonEmptyString,
+  createdAt: RunViewSchema.fields.createdAt,
   runId: RunViewSchema.fields.id,
   /** The title shown in the session. */
   label: RunViewSchema.fields.title,
@@ -318,6 +337,28 @@ export const AgentRunListingEntrySchema = Schema.Struct({
 });
 /** A top-level agent run as a history list shows it. */
 export type AgentRunListingEntry = typeof AgentRunListingEntrySchema.Type;
+
+/** Apply a history limit to runs in newest-first order. A window that
+ *  omits the open conversation can apply the same rule to the rest. */
+export function* takeAgentRuns<
+  T extends Pick<AgentRunListingEntry, 'continuation'>,
+>(entries: Iterable<T>, limit: AgentRunQuery['limit']): Generator<T> {
+  if (typeof limit !== 'object') {
+    yield* limit === undefined ? entries : Iterable.take(entries, limit);
+    return;
+  }
+  let { continues, blocked } = limit;
+  if (continues === 0) return;
+  for (const entry of entries) {
+    if (entry.continuation.kind === 'continues') {
+      yield entry;
+      if (--continues === 0) return;
+    } else if (entry.continuation.kind === 'blocked' && blocked > 0) {
+      blocked--;
+      yield entry;
+    }
+  }
+}
 
 /** The `rollup` of a run that started nothing, built fresh per run. */
 export const emptyRollup = () => ({
@@ -469,35 +510,16 @@ export function acceptsFollowUp(run: RunView): boolean {
   return run.identity.tool !== undefined || hasSavedSteps(run);
 }
 
-const RunBatch = Schema.Struct({
-  previous: Schema.NullOr(Schema.ReadonlySet(RunIdSchema)),
-  current: Schema.ReadonlySet(RunIdSchema),
-});
-
 /** One session's view at one moment: its runs and requests. */
-const SessionViewSchema = Schema.Struct({
+const SessionListingSchema = Schema.Struct({
   runs: Schema.HashMap(RunIdSchema, RunViewSchema),
   /** The process's latest list of holders, keyed by run. True while it
    *  asks for a decision. A holder can precede its start or outlive its end. */
   local: Schema.ReadonlyMap(RunIdSchema, Schema.Boolean),
   /** Runs at their spend cap with work left in their tree. */
   atCap: Schema.ReadonlySet(RunIdSchema),
-  /** The two latest batches with a wait, an end or a change of approval
-   *  at a wait. An empty set denotes a batch covering the whole session. */
-  turnChanges: Schema.NullOr(RunBatch),
-  /** Runs touched by the latest update. A change to the forest breaks
-   *  the link to the previous batch. Read through `changedRunIds`. */
-  runChanges: RunBatch,
   /** Top-level ids, `runOrdering` rule. */
   order: Schema.Array(RunIdSchema),
-  /** The drained tail position, including rows no longer materialized.
-   *  Listing and history rows never advance it. */
-  cursor: CommitOrdinalSchema,
-  /** One entry per subscribed aggregate: the highest seq its transcript has
-   *  applied (initially one before `fromSeq`, with zero as the floor). Created
-   *  when the aggregate enters the subscription set, deleted with its
-   *  transcript when it leaves; never a commit ordinal. */
-  transcriptSeq: Schema.ReadonlyMap(RunIdSchema, NonNegativeIntSchema),
   /** Project-level counts: runs `waiting` on the user here (interrupted,
    *  or asking), and the other `running` ones (`isLive`). Every surface that
    *  shows how many runs are running reads this and derives nothing. */
@@ -509,12 +531,41 @@ const SessionViewSchema = Schema.Struct({
    *  Each names a run in this view that no other client controls. */
   requests: Schema.Array(PendingRequestSchema),
 });
-/** One published level of the session's view: an immutable value. */
+/**
+ * The summaries, controls and approvals shared by all readers of the list.
+ * An update to transcript text alone leaves this object unchanged.
+ */
+export type SessionListing = ReadonlyDeep<typeof SessionListingSchema.Type>;
+
+const SessionViewSchema = Schema.Struct({
+  /** The history whose commits the cursor counts, once known. */
+  historyId: Schema.optional(Schema.NonEmptyString),
+  listing: SessionListingSchema,
+  /** The latest complete batch, including commits with no visible effect. */
+  cursor: CommitOrdinalSchema,
+  /** The selected run ids. Writing rows leaves the selection unchanged. */
+  subscriptions: Schema.ReadonlySet(RunIdSchema),
+  /** Content for the selected runs, including their unfinished text. */
+  transcripts: Schema.HashMap(RunIdSchema, TranscriptViewSchema),
+});
+/** One immutable snapshot. The listing and selected transcripts include
+ *  the same complete batch of inputs. */
 export type SessionView = ReadonlyDeep<typeof SessionViewSchema.Type>;
-/** A request a run waits on a person for, as `SessionView` lists it:
+
+/** The selected transcript, absent when the reader has no subscription. */
+export function transcriptOf(
+  view: SessionView,
+  id: RunId | null | undefined,
+): TranscriptView | undefined {
+  return id == null
+    ? undefined
+    : Option.getOrUndefined(HashMap.get(view.transcripts, id));
+}
+
+/** A request a run waits on a person for, as `SessionListing` lists it:
  *  which run asks, the request's id, and its payload (`payload.kind` is
  *  what is asked: a command, an edit, a plan, a question). */
-export type PendingRequest = SessionView['requests'][number];
+export type PendingRequest = SessionListing['requests'][number];
 
 /** Look up a run in this view. A selection can be absent or name a run
  *  removed since the user made it. */
@@ -527,17 +578,41 @@ export function runViewOf<Run extends RunView = RunView>(
     : Option.getOrUndefined(HashMap.get(view.runs, id));
 }
 
-/** A conversation belongs to the first run in the line of descent. */
-export function rootIdOf(run: RunView): RunId {
-  return run.ancestors[0]?.id ?? run.id;
+/** The runs above a task, nearest first, in this listing. */
+export function* ancestorRuns(
+  view: Pick<SessionListing, 'runs'>,
+  run: RunView,
+): Generator<RunView> {
+  // A path through N runs can have at most N - 1 edges.
+  let remaining = HashMap.size(view.runs);
+  while (run.parentId !== null) {
+    if (--remaining <= 0) throw new Error(`Parent cycle at run ${run.id}`);
+    run = requireRun(view, run.parentId);
+    yield run;
+  }
+}
+
+/** Whether `run` is `root` or is listed under it, even several levels down. */
+export function inRunTree(
+  view: Pick<SessionListing, 'runs'>,
+  run: RunView | undefined,
+  root: RunId | undefined,
+): boolean {
+  if (!run || root === undefined) return false;
+  if (run.id === root || run.parentId === root || run.rootId === root)
+    return true;
+  if (run.parentId === null || run.parentId === run.rootId) return false;
+  for (const parent of ancestorRuns(view, run))
+    if (parent.parentId === root) return true;
+  return false;
 }
 
 /** The run that owns the conversation's budget and follow-up policy. */
 export function rootRunOf(
-  view: Pick<SessionView, 'runs'>,
+  view: Pick<SessionListing, 'runs'>,
   run: RunView | undefined,
 ): RunView | undefined {
-  return run && run.parentId !== null ? runViewOf(view, rootIdOf(run)) : run;
+  return run && run.parentId !== null ? runViewOf(view, run.rootId) : run;
 }
 
 /** The run under `id`, which the view holds: an id in `order` or a run's
@@ -553,7 +628,7 @@ export function requireRun<Run extends RunView = RunView>(
 
 /** The runs held by this process whose starts are visible and whose ends
  *  have yet to arrive. */
-export function* heldRuns(view: SessionView): Generator<RunView> {
+export function* heldRuns(view: SessionListing): Generator<RunView> {
   for (const id of view.local.keys()) {
     const run = runViewOf(view, id);
     if (run?.holder === 'here') yield run;
@@ -562,7 +637,7 @@ export function* heldRuns(view: SessionView): Generator<RunView> {
 
 /** The view's top-level runs, in its order. */
 export const topRuns = (
-  view: Pick<SessionView, 'runs' | 'order'>,
+  view: Pick<SessionListing, 'runs' | 'order'>,
 ): readonly RunView[] => view.order.map((id) => requireRun(view, id));
 
 /** The runs `run` launched and the view holds under it, in launch order. */
@@ -571,80 +646,11 @@ export const childRuns = <Run extends RunView = RunView>(
   run: Pick<RunView, 'childIds'>,
 ): readonly Run[] => run.childIds.map((id) => requireRun(view, id));
 
-/**
- * IDs whose run may have changed between two snapshots of the same view.
- * An iterable guarantees unchanged membership and parentage. On the first
- * read, a missed update or a change to the tree, rebuild from the view.
- */
-export function changedRunIds(
-  previous: SessionView | undefined,
-  view: SessionView,
-): Iterable<RunId> | undefined {
-  if (!previous) return undefined;
-  if (previous.runChanges === view.runChanges) return [];
-  return previous.runChanges.current === view.runChanges.previous
-    ? view.runChanges.current
-    : undefined;
-}
-
-/**
- * Runs at a wait or end whose status may have changed. A first observation
- * or one that skipped finishes checks all runs. Adjacent observations read
- * only the latest batch, even across intervening live text and activations.
- */
-export function* finishedTurns(
-  view: SessionView,
-  previous?: SessionView['turnChanges'],
-): Generator<RunView> {
-  const { turnChanges } = view;
-  if (!turnChanges || turnChanges === previous) return;
-  const runs =
-    turnChanges.current.size && previous?.current === turnChanges.previous
-      ? Iterable.map(turnChanges.current, (id) => runViewOf(view, id))
-      : HashMap.values(view.runs);
-  for (const run of runs)
-    if (run && (run.position === 'waiting' || run.outcome !== null)) yield run;
-}
-
-/** Changes since an earlier view that may call for a notification. */
+/** One listing and the new requests and turn endings it can announce. */
 export interface Attention {
+  readonly listing: SessionListing;
   readonly arrived: readonly PendingRequest[];
   readonly finished: readonly RunView[];
-}
-
-/**
- * Newly answerable requests and runs whose turn finished since `previous`.
- * Announce each wait once, even if the run then ends. A stop somebody
- * asked for is not news. The first observation announces nothing.
- */
-export function attentionOf(
-  view: SessionView,
-  previous: SessionView | undefined,
-): Attention {
-  if (previous === undefined) return { arrived: [], finished: [] };
-  let arrived: readonly PendingRequest[] = [];
-  if (view.requests !== previous.requests && view.requests.length) {
-    const known = new Set(previous.requests.map((r) => r.requestId));
-    arrived = view.requests.filter((request) => !known.has(request.requestId));
-  }
-  const finished: RunView[] = [];
-  for (const run of finishedTurns(view, previous.turnChanges)) {
-    const before = runViewOf(previous, run.id);
-    // A single batch can cover another whole turn between two waits.
-    if (before?.position === 'waiting' && before.forkPoint === run.forkPoint)
-      continue;
-    if (
-      run.position === 'waiting' ||
-      (run.outcome !== null &&
-        run.outcome !== before?.outcome &&
-        run.outcome !== RUN_OUTCOME.CANCELLED)
-    )
-      finished.push(run);
-  }
-  return {
-    arrived,
-    finished: finished.sort((a, b) => a.createdAt - b.createdAt),
-  };
 }
 
 /** How busy a session reads in a title: idle, running, or awaiting approval. */
@@ -654,40 +660,25 @@ export type SessionTitleState = 'idle' | 'running' | 'approval';
  * view and nothing else: a pending request outranks a run working right
  * now; a conversation waiting on its user is idle.
  */
-export function sessionActivity(view: SessionView): SessionTitleState {
+export function sessionActivity(view: SessionListing): SessionTitleState {
   if (view.requests.length) return 'approval';
   return Iterable.some(heldRuns(view), isWorking) ? 'running' : 'idle';
 }
 
-/**
- * Whether the two views have the same listing. Live text replaces a run
- * and its transcript without changing its row in a task list. Commits,
- * replay, local control and a transcript entering or leaving the view can
- * all change what a list shows.
- */
-export function sameRunListing(a: SessionView, b: SessionView): boolean {
-  return (
-    a.cursor === b.cursor &&
-    a.order === b.order &&
-    a.local === b.local &&
-    a.requests === b.requests &&
-    a.transcriptSeq === b.transcriptSeq
-  );
-}
-
-/** The empty view an updater starts from: its cursor at zero. */
+/** The empty view an updater starts from, at cursor zero. */
 export function emptySessionView(): SessionView {
   return {
-    runs: HashMap.empty(),
-    local: new Map(),
-    atCap: new Set(),
-    turnChanges: null,
-    runChanges: { previous: null, current: new Set() },
-    order: [],
+    listing: {
+      runs: HashMap.empty(),
+      local: new Map(),
+      atCap: new Set(),
+      order: [],
+      rollup: { running: 0, waiting: 0 },
+      requests: [],
+    },
     cursor: 0,
-    transcriptSeq: new Map(),
-    rollup: { running: 0, waiting: 0 },
-    requests: [],
+    subscriptions: new Set(),
+    transcripts: HashMap.empty(),
   };
 }
 
@@ -696,7 +687,7 @@ export function emptySessionView(): SessionView {
  * An absent root has no descendants in this view.
  */
 export function descendantRuns(
-  view: Pick<SessionView, 'runs'>,
+  view: Pick<SessionListing, 'runs'>,
   rootRunId: RunId | undefined,
 ): ReadonlyMap<RunId, RunView> {
   const tree = new Map<RunId, RunView>();

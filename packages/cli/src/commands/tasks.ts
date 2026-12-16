@@ -9,7 +9,6 @@ import { Effect, Option, Schema } from 'effect';
 import { Argument, Command, Flag } from 'effect/cli';
 
 import {
-  type RunId,
   AgentConfigSchema,
   type AgentConfigPayload,
   type RequestError,
@@ -79,7 +78,7 @@ const serviceClient = cliPlatform.pipe(
 /** One request to the task `id` names, refused as a usage error. */
 function requestTask<R extends RuntimeCommand>(
   id: string,
-  request: (runId: RunId) => R,
+  request: (task: ProjectRun) => R,
 ) {
   return Effect.gen(function* () {
     const client = yield* serviceClient;
@@ -87,7 +86,7 @@ function requestTask<R extends RuntimeCommand>(
     const outcome = yield* requestOnService(
       client,
       task.workspace,
-      request(task.runId),
+      request(task),
     ).pipe(
       Effect.catchIf(
         (error): error is RequestError => error._tag !== 'RpcClientError',
@@ -227,9 +226,10 @@ const sendCommand = cliCommand('send', {
   platform: { startsService: true },
   catchExitCode: CliExitCode.AgentError,
   run: (_, input) =>
-    requestTask(input.id, (runId) => ({
+    requestTask(input.id, ({ runId, historyId, createdAt }) => ({
       kind: 'followUp.send',
       runId,
+      target: { historyId, createdAt },
       text: input.text,
     })).pipe(
       Effect.flatMap(({ task, outcome }) => {
@@ -251,9 +251,10 @@ const stopCommand = cliCommand('stop', {
   platform: { startsService: true },
   catchExitCode: CliExitCode.AgentError,
   run: (_, input) =>
-    requestTask(input.id, (runId) => ({
+    requestTask(input.id, ({ runId, historyId, createdAt }) => ({
       kind: 'run.stop',
       runId,
+      target: { historyId, createdAt },
       reason: 'user',
     })).pipe(
       Effect.flatMap(({ task }) =>

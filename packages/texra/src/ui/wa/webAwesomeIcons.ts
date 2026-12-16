@@ -114,16 +114,6 @@ interface FontAwesomeIconDefinition {
   ];
 }
 
-function iconSvg(iconDefinition: FontAwesomeIconDefinition): string {
-  const [width, height, , , svgPathData] = iconDefinition.icon;
-  const paths = Array.isArray(svgPathData)
-    ? svgPathData
-        .map((path) => `<path fill="currentColor" d="${path}"/>`)
-        .join('')
-    : `<path fill="currentColor" d="${svgPathData}"/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">${paths}</svg>`;
-}
-
 // Canonical Font Awesome names. Use these directly when adding new icons.
 const icons = {
   'arrow-down': faArrowDown,
@@ -228,32 +218,42 @@ const icons = {
 /** The icon names whose artwork is a maker's mark, not Font Awesome's. */
 type MakerMarkName = Extract<IconName, `brand-${string}`>;
 
-/** Each maker's mark by its icon name; a name without artwork, or artwork
- *  without a name, is a compile error. */
-const MAKER_MARK_BY_NAME: ReadonlyMap<string, string> = new Map(
-  Object.entries(MAKER_MARKS satisfies Record<MakerMarkName, string>),
-);
-
-/** The resolver's lookup: a name it is handed is any string. */
-const ICON_BY_NAME: ReadonlyMap<string, FontAwesomeIconDefinition> = new Map(
-  Object.entries(icons),
-);
+/** Both Web Awesome and standalone glyphs draw the same bundled artwork. */
+const ICON_BY_NAME = new Map<
+  string,
+  {
+    readonly viewBox: string;
+    readonly path: FontAwesomePathData;
+    readonly fillRule: 'nonzero' | 'evenodd';
+  }
+>();
+for (const [name, definition] of Object.entries(icons)) {
+  const [width, height, , , path] = definition.icon;
+  ICON_BY_NAME.set(name, {
+    viewBox: `0 0 ${width} ${height}`,
+    path,
+    fillRule: 'nonzero',
+  });
+}
+for (const [name, path] of Object.entries(
+  MAKER_MARKS satisfies Record<MakerMarkName, string>,
+)) {
+  ICON_BY_NAME.set(name, { viewBox: '0 0 24 24', path, fillRule: 'evenodd' });
+}
 
 let isRegistered = false;
 
-function makerMarkSvg(path: string): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="${path}"/></svg>`;
-}
-
 function texraIconResolver(name: string): string {
   const icon = ICON_BY_NAME.get(name);
-  const mark = MAKER_MARK_BY_NAME.get(name);
-  const svg = icon
-    ? iconSvg(icon)
-    : mark === undefined
-      ? ''
-      : makerMarkSvg(mark);
-  return svg && `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  if (!icon) return '';
+  const paths = (Array.isArray(icon.path) ? icon.path : [icon.path])
+    .map(
+      (path) =>
+        `<path fill="currentColor" fill-rule="${icon.fillRule}" d="${path}"/>`,
+    )
+    .join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${icon.viewBox}">${paths}</svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
 export function registerTeXRAWebAwesomeIcons(): void {
@@ -267,6 +267,28 @@ export function registerTeXRAWebAwesomeIcons(): void {
   // any icon, anywhere.
   registerIconLibrary('default', { resolver: texraIconResolver });
   isRegistered = true;
+}
+
+/** Decorative glyphs in repeated rows use the library's bundled paths
+ * directly. Keep the same square around the artwork as a Web Awesome icon. */
+export function iconGlyph(
+  name: IconName,
+  options: Pick<WaIconOptions, 'id' | 'className' | 'title'> = {},
+): TemplateResult {
+  const icon = ICON_BY_NAME.get(name);
+  if (!icon || Array.isArray(icon.path)) return waIcon(name, options);
+  return html`<span
+    id=${ifDefined(options.id)}
+    class="icon-glyph ${options.className ?? ''}"
+    aria-hidden="true"
+    title=${ifDefined(options.title)}
+    ><svg viewBox=${icon.viewBox}>
+      <path
+        fill="currentColor"
+        fill-rule=${icon.fillRule}
+        d=${icon.path}
+      ></path></svg
+  ></span>`;
 }
 
 interface WaIconOptions {

@@ -8,7 +8,7 @@
  * report when the child ends. An awaiting call reads that end directly.
  * Interrupting the wait stops the child, even if it is still opening.
  */
-import { Effect } from 'effect';
+import { Cause, Effect, Exit } from 'effect';
 
 import {
   type AgentOpeningError,
@@ -21,7 +21,6 @@ import {
   type AgentRunServices,
   type LaunchRejection,
 } from '@agent/runtime/runRegistry';
-import { logFailure } from '@logger/effectLog';
 import {
   ToolError,
   type RunEnd,
@@ -50,8 +49,6 @@ export const childLaunch = (
     entry: { kind: 'fresh', registration },
     onProgress,
   });
-
-const CHANNEL = 'childLaunch';
 
 /** What awaiting a child fails with: its launch, or its end not read or
  *  not recorded, as the call's error. */
@@ -83,34 +80,20 @@ export const executeSubagentInBand = (
   call.run.awaitedCalls.withPermits(1)(
     Effect.gen(function* () {
       const runs = yield* RunRegistry;
-      // The call let go, the child opening or running: the child's stop says
-      // so, unless a stop of it (its parent's cascade) already did. Nobody
-      // else reads an awaited child's end, so it does not run on unread. A
-      // child that never reached the registry has nothing to release.
-      const release = Effect.suspend(() =>
-        runs.get(runId) === undefined
-          ? Effect.void
-          : runs.stop(runId, 'released').pipe(
-              Effect.catchCause((cause) =>
-                logFailure(
-                  CHANNEL,
-                  `Subagent ${runId}: its release was not recorded`,
-                )(cause).pipe(
-                  Effect.andThen(Effect.sync(() => runs.interrupt(runId))),
-                ),
-              ),
-              Effect.andThen(runs.awaitDrained(runId)),
-            ),
-      );
       const launch = childLaunch(
         runId,
         config,
         { ...registration, parent: childOf(call, true) },
         notify,
       );
-      const result = yield* runs.start(runId, launch, call.run.runId).pipe(
-        Effect.flatMap((activation) => awaitRunEnd(runId, activation)),
-        Effect.onInterrupt(() => release),
+      const { end: result } = yield* Effect.acquireUseRelease(
+        runs.register(runId, launch, call.run.runId),
+        ({ answer }) => Effect.flatMap(answer, (at) => awaitRunEnd(runId, at)),
+        ({ release }, exit) =>
+          Exit.isFailure(exit) && Cause.hasInterrupts(exit.cause)
+            ? release()
+            : Effect.void,
+      ).pipe(
         Effect.catchTag('RunEndMissing', (missing) =>
           Effect.fail(new ToolError(missing.message, { cause: missing.cause })),
         ),

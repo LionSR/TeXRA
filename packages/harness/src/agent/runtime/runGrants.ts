@@ -109,9 +109,6 @@ interface Waiting {
   readonly answer: Deferred.Deferred<RequestDecision>;
 }
 
-const waitingKey = (runId: RunId, requestId: string): string =>
-  `${runId}\0${requestId}`;
-
 /** The session's approvals over its view, its record door and its
  *  config. `listed` is told the requests waiting here, whole, each time one
  *  starts or stops waiting: what the session's view lists. */
@@ -123,14 +120,16 @@ export const sessionApprovals = (
   SessionViewAccess | SessionLog | SessionRoots
 > =>
   Effect.gen(function* () {
-    const { current: view } = yield* SessionViewAccess;
+    const { current } = yield* SessionViewAccess;
     const log = yield* SessionLog;
     const roots = yield* SessionRoots;
     const bypass: SessionApprovals['bypass'] = (runId, kind) =>
-      resolveBypass(ancestry(view(), runId), kind);
+      resolveBypass(ancestry(current().listing, runId), kind);
     /** Whether a grant the run holds now answers `request`. */
-    const granted = (request: PendingRequest): boolean => {
-      const line = [...ancestry(view(), request.runId)];
+    const granted = (
+      request: Pick<PendingRequest, 'runId' | 'answeredBy'>,
+    ): boolean => {
+      const line = [...ancestry(current().listing, request.runId)];
       return grantAnswering(
         (kind) => resolveBypass(line, kind) !== null,
         request.answeredBy,
@@ -139,15 +138,18 @@ export const sessionApprovals = (
     // In the order they were asked; each one leaves as its asker stops
     // waiting.
     const waiting = new Map<string, Waiting>();
+    const forRun = (runId: RunId, requestId: string) => {
+      const held = waiting.get(requestId);
+      return held?.request.runId === runId ? held : undefined;
+    };
     const list = () =>
       listed([...waiting.values()].map(({ request }) => request));
     // An answered request stops waiting in the same step, before its asker
     // wakes: nothing lists or answers it twice.
     const answer: SessionApprovals['answer'] = (runId, requestId, decision) => {
-      const key = waitingKey(runId, requestId);
-      const held = waiting.get(key);
+      const held = forRun(runId, requestId);
       if (held === undefined) return false;
-      waiting.delete(key);
+      waiting.delete(requestId);
       list();
       return Deferred.doneUnsafe(held.answer, Exit.succeed(decision));
     };
@@ -156,12 +158,12 @@ export const sessionApprovals = (
       policy: (runId) =>
         runPolicy(
           Settings.getConfig(roots.config, APPROVAL_POLICY_SETTING),
-          ancestry(view(), runId),
+          ancestry(current().listing, runId),
         ),
       change: (runId, edit, except) => {
         // The view has applied every change by the time it returns, so a
         // change the view already shows writes nothing.
-        const shown = runViewOf(view(), runId)?.grants;
+        const shown = runViewOf(current().listing, runId)?.grants;
         if (shown !== undefined && sameGrants(shown, edit(shown)))
           return Effect.void;
         return log
@@ -180,12 +182,7 @@ export const sessionApprovals = (
             Effect.tap(() =>
               Effect.sync(() => {
                 for (const { request } of waiting.values())
-                  if (
-                    !(
-                      request.runId === runId && request.requestId === except
-                    ) &&
-                    granted(request)
-                  )
+                  if (request.requestId !== except && granted(request))
                     answer(request.runId, request.requestId, {
                       action: 'approve',
                     });
@@ -193,19 +190,20 @@ export const sessionApprovals = (
             ),
           );
       },
-      ask: (request, preview) => {
-        const key = waitingKey(request.runId, request.requestId);
-        return Effect.acquireUseRelease(
+      ask: (request, preview) =>
+        Effect.acquireUseRelease(
           // Listed in the same step that reads the grants: one recorded
           // since the asker read the policy answers it, unlisted.
           Effect.sync((): Waiting | null => {
             if (granted(request)) return null;
+            // A restarted call may ask again under the same call id.
+            // An answer from the previous window must reach only its own request.
             const held: Waiting = {
-              request,
+              request: { ...request, requestId: crypto.randomUUID() },
               preview,
               answer: Deferred.makeUnsafe<RequestDecision>(),
             };
-            waiting.set(key, held);
+            waiting.set(held.request.requestId, held);
             list();
             return held;
           }),
@@ -216,14 +214,11 @@ export const sessionApprovals = (
           (held) =>
             Effect.sync(() => {
               // An asker that stops unanswered leaves here.
-              if (held === null || waiting.get(key) !== held) return;
-              waiting.delete(key);
-              list();
+              if (held && waiting.delete(held.request.requestId)) list();
             }),
-        );
-      },
+        ),
       waiting: (runId, requestId) => {
-        const held = waiting.get(waitingKey(runId, requestId));
+        const held = forRun(runId, requestId);
         return held === undefined
           ? undefined
           : { request: held.request, preview: held.preview };

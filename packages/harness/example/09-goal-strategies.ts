@@ -224,7 +224,7 @@ const runGoal = (session: LocalSession, opening: string) =>
     });
     // Read the child from the snapshot that contains its delivered result.
     const goal = yield* conversation.view.pipe(
-      Stream.map((view) => {
+      Stream.map(({ listing: view }) => {
         const parent = runViewOf(view, conversation.runId);
         if (!parent?.queuedFollowUps.length) return undefined;
         return childRuns(view, parent).find((run) => run.outcome !== null);
@@ -239,7 +239,7 @@ const runGoal = (session: LocalSession, opening: string) =>
       reason: 'user',
     });
     const result = yield* Schema.decodeUnknownEffect(GoalResultSchema)(
-      (yield* session.records(goal.id).readRunEnd)?.output.structured,
+      (yield* session.records.readRunEnd(goal.id))?.output.structured,
     );
     return {
       result,
@@ -361,9 +361,10 @@ const program = Effect.gen(function* () {
   });
   const dEnd = yield* d.result;
   const returned = scriptReturnsOf(
-    yield* session.records(d.runId).readConversation,
+    yield* session.records.readConversation(d.runId),
   ).at(-1) as { agree: boolean; claims: unknown[] } | undefined;
-  const dChildren = runViewOf(session.view.current(), d.runId)?.childIds ?? [];
+  const dChildren =
+    runViewOf(session.view.current().listing, d.runId)?.childIds ?? [];
   if (
     dEnd.outcome !== 'completed' ||
     returned?.agree !== true ||

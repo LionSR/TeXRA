@@ -5,22 +5,22 @@
  * from the store what the publisher no longer keeps. What a reader is
  * handed beside the rows is held here too, written in the same turns: the
  * text its runs stream between those rows (`liveText.ts`) and what this
- * process knows of them. One signal says any of it changed.
+ * process knows of them. A reader is signalled only for the facts it follows.
  */
 // Third-party imports
 import {
-  Array as Arr,
   Cause,
   Effect,
   FiberSet,
-  Latch,
   Layer,
+  Option,
+  PubSub,
   Scheduler,
   Stream,
-  SubscriptionRef,
 } from 'effect';
 import * as Reactivity from 'effect/reactivity/Reactivity';
 
+import { watchLatest } from '@shared/session/sessionViews';
 import { boundsLifecycle } from '@shared/session/runFacts';
 import { withLogChannel } from '@logger/effectLog';
 import { writeLogLine } from '@logger/logSink';
@@ -30,11 +30,8 @@ import {
   type LocalSnapshot,
   type SessionRow,
 } from '@shared/schemas';
-import {
-  Database,
-  type DatabaseReadFailed,
-  type DatabaseWriteFailed,
-} from '@shared/session/database';
+import type { RowOf } from '@shared/session/runRowsShape';
+import { Database, type DatabaseWriteFailed } from '@shared/session/database';
 import {
   emptyLiveText,
   withStreamEvent,
@@ -43,9 +40,10 @@ import {
 import {
   InPublisherJob,
   isListed,
+  noticeOf,
   SessionEvents,
   type Append,
-  type CommittedRows,
+  type SessionNotice,
   type SessionEventsShape,
 } from '@shared/session/sessionEvents';
 
@@ -93,48 +91,44 @@ export const sessionEventsLayer = Layer.effect(
     const log = yield* Database;
     let head = yield* log.currentCommit;
     let listingHead = head;
+    let noticeHead = head;
     let closed = false;
     // What the newest jobs wrote, one entry per job, each following the one
     // before with no commit between.
-    const kept: CommittedRows[] = [];
+    const kept: {
+      readonly from: CommitOrdinal;
+      readonly through: CommitOrdinal;
+      readonly rows: readonly DisplayRow[];
+      readonly noticeBefore: CommitOrdinal;
+    }[] = [];
     // What a reader is handed beside the rows.
     let liveText = emptyLiveText();
-    let local: LocalSnapshot = { runsHere: [], requests: [] };
-    // One signal per reader. A reader can be arbitrarily far behind without
-    // retaining any rows or delaying another reader of the same changes.
+    let local: LocalSnapshot = {
+      runsHere: [],
+      requests: [],
+      historyId: log.historyId,
+      revision: log.revision,
+    };
+    // A deletion can be collected while a display reader is blocked.
+    // Share only the markers until each active reader has taken them.
+    const removals = yield* PubSub.unbounded<RowOf<'run.removed'>>();
+    // Ordinary changes need only one signal per reader.
     const changes = yield* Reactivity.make;
-    const changed: SessionEventsShape['changed'] = (interest) =>
-      Stream.unwrap(
-        Effect.gen(function* () {
-          const keys =
-            interest === 'commits'
-              ? ['commits']
-              : 'transcripts' in interest
-                ? [
-                    'commits',
-                    'local',
-                    ...Array.from(interest.transcripts, (id) => `text/${id}`),
-                  ]
-                : [`${interest.kind}/${interest.runId}`];
-          const ready = Latch.makeUnsafe(true);
-          yield* Effect.acquireRelease(
-            Effect.sync(() =>
-              changes.registerUnsafe([...keys, 'close'], () =>
-                Latch.openUnsafe(ready),
-              ),
-            ),
-            (remove) => Effect.sync(remove),
-          );
-          // Take the signal before reading the head, so a change between
-          // this read and the next wait will already have opened the latch.
-          return Stream.fromEffectRepeat(
-            Effect.map(ready.await, () => {
-              Latch.closeUnsafe(ready);
-              return head;
-            }),
-          ).pipe(Stream.takeUntil(() => closed));
-        }),
+    const changed: SessionEventsShape['changed'] = (interest) => {
+      const keys =
+        typeof interest === 'string'
+          ? [interest]
+          : 'transcripts' in interest
+            ? [
+                interest.follow,
+                'local',
+                ...Array.from(interest.transcripts, (id) => `transcript/${id}`),
+              ]
+            : [`${interest.kind}/${interest.runId}`];
+      return watchLatest(changes, [...keys, 'close'], () => head).pipe(
+        Stream.takeUntil(() => closed),
       );
+    };
     /** What a committed job wrote, kept in commit order. The live text
      *  those rows are done with goes in the same turn, so no reader is
      *  handed one without the other. */
@@ -144,12 +138,35 @@ export const sessionEventsLayer = Layer.effect(
         if (last === undefined) return;
         const display = log.displayRows(rows);
         if (kept.length === KEPT_COMMITS) kept.shift();
-        kept.push({ rows: display, from: head, through: last.commit });
+        kept.push({
+          rows: display,
+          from: head,
+          through: last.commit,
+          noticeBefore: noticeHead,
+        });
         head = last.commit;
-        if (display.some(isListed)) listingHead = head;
         liveText = withoutClosedText(liveText, display);
         const keys = ['commits'];
-        for (const row of rows) {
+        // Reactivity delivers at most one signal per reader, including
+        // readers that follow both the listing and this transcript.
+        for (const row of display) {
+          if (noticeHead !== head && noticeOf(row)) {
+            noticeHead = head;
+            keys.push('notices');
+          }
+          if (listingHead !== head && isListed(row)) {
+            listingHead = head;
+            keys.push('listing');
+          }
+          if (row.type === 'run.removed') {
+            PubSub.publishUnsafe(removals, row);
+            // A single deletion ends every reader of the removed family,
+            // including one waiting for an end that was never written.
+            for (const id of row.runIds)
+              keys.push(`transcript/${id}`, `lifecycle/${id}`);
+            continue;
+          }
+          keys.push(`transcript/${row.aggregateId}`);
           if (row.type === 'followup.queued')
             keys.push(`input/${row.aggregateId}`);
           else if (boundsLifecycle(row))
@@ -157,19 +174,22 @@ export const sessionEventsLayer = Layer.effect(
         }
         changes.invalidateUnsafe(keys);
       });
-    const since: SessionEventsShape['since'] = (cursor) => {
+    // Coverage comes from the commits of each job. Some jobs produce
+    // no display rows and one commit can produce several.
+    const oldest = () => kept[0]?.from ?? head;
+    const retained = (after: CommitOrdinal, through: CommitOrdinal) => {
       const latest = kept.at(-1);
-      if (latest?.from === cursor) return latest;
-      const held = kept.filter(({ through }) => through > cursor);
-      const from = Math.max(cursor, held.at(0)?.from ?? head);
-      return {
-        // Only the oldest kept job can start below the position asked.
-        rows: held.flatMap(({ rows }, index) =>
-          index === 0 ? rows.filter((row) => row.commit > from) : rows,
-        ),
-        from,
-        through: Math.max(cursor, head),
-      };
+      if (latest?.from === after && latest.through === through)
+        return latest.rows;
+      return kept
+        .filter((job) => job.through > after && job.from < through)
+        .flatMap((job) =>
+          job.from >= after && job.through <= through
+            ? job.rows
+            : job.rows.filter(
+                (row) => row.commit > after && row.commit <= through,
+              ),
+        );
     };
     /** One job: its transaction, then the publication of what it wrote, in
      *  one turn. A rolled-back job publishes nothing, and a commit is never
@@ -234,17 +254,19 @@ export const sessionEventsLayer = Layer.effect(
     const removeRun: SessionEventsShape['removeRun'] = (
       id,
       expectedStartCommit,
+      noticesThrough,
     ) =>
       awaited(
-        commit((_, appended) =>
-          Effect.map(log.runRemoval(id, expectedStartCommit), (rows) => {
+        commit((_, appended) => {
+          if (noticeHead > noticesThrough) return Effect.undefined;
+          return Effect.map(log.runRemoval(id, expectedStartCommit), (rows) => {
             const [marker] = rows;
             if (marker?.type !== 'run.removed')
               throw new Error(`The removal of ${id} wrote no deletion marker`);
             appended.push(...rows);
             return marker;
-          }),
-        ),
+          });
+        }),
       );
     const detach: SessionEventsShape['detach'] = (job, failed) => {
       // Direct sink write: `detach` is the synchronous door for producers
@@ -275,20 +297,43 @@ export const sessionEventsLayer = Layer.effect(
           'A detached session publication did not finish in its call; its row may land out of order',
         );
     };
-    const batches: SessionEventsShape['batches'] = (fromCommit) =>
-      changed('commits').pipe(
+    const batches = (
+      fromCommit: CommitOrdinal,
+      source: PubSub.Subscription<RowOf<'run.removed'>> | 'notices',
+    ) =>
+      changed(source === 'notices' ? 'notices' : 'commits').pipe(
         Stream.mapAccum(
           () => fromCommit,
           (at) => {
-            const { rows, from, through } = since(at);
-            if (through === at) return [at, []];
-            const live = Stream.succeed({ rows, through });
-            return [
+            if (source === 'notices' && noticeHead <= at) return [head, []];
+            const through = head;
+            if (through <= at) return [at, []];
+            const from = Math.max(at, oldest());
+            const live = Stream.succeed({
+              rows: retained(from, through),
               through,
-              from > at
-                ? [readThrough(log.readDisplay, at, from), live]
-                : [live],
-            ];
+            });
+            const deliver = (deleted: readonly RowOf<'run.removed'>[]) => {
+              // Missing rows need no read if every notice is still here.
+              if (
+                from === at ||
+                (source === 'notices' && (kept[0]?.noticeBefore ?? 0) <= at)
+              )
+                return live;
+              const earlier = log.readDisplay(at, from, deleted);
+              return from === through ? earlier : Stream.concat(earlier, live);
+            };
+            if (source !== 'notices') {
+              // Capture the count with the head. Markers arriving during
+              // a page read belong to the next interval.
+              const count = Option.getOrThrow(PubSub.remainingUnsafe(source));
+              if (count) {
+                const pending = PubSub.takeUpTo(source, count);
+                const read = Stream.unwrap(Effect.map(pending, deliver));
+                return [through, [read]];
+              }
+            }
+            return [through, [deliver([])]];
           },
         ),
         Stream.flatten,
@@ -300,7 +345,7 @@ export const sessionEventsLayer = Layer.effect(
         const next = withStreamEvent(liveText, runId, event);
         if (next === liveText) return;
         liveText = next;
-        changes.invalidateUnsafe([`text/${runId}`]);
+        changes.invalidateUnsafe([`transcript/${runId}`]);
       },
       liveText: () => liveText,
       local: () => local,
@@ -314,38 +359,30 @@ export const sessionEventsLayer = Layer.effect(
       closed: () => closed,
       head: () => head,
       listingHead: () => listingHead,
-      since,
-      batches,
-      all: (fromCommit, drained) =>
-        batches(fromCommit).pipe(
-          Stream.flatMap(({ rows, through }) => {
-            const display = Stream.fromIterable(rows);
-            return drained === undefined
-              ? display
-              : display.pipe(
-                  Stream.onEnd(SubscriptionRef.set(drained, through)),
-                );
+      recentRows: (after, through) => {
+        if (after === through) return [];
+        if (after < oldest() || through > head || after > through)
+          return undefined;
+        return retained(after, through);
+      },
+      noticeHead: () => noticeHead,
+      notices: (fromCommit) =>
+        batches(fromCommit, 'notices').pipe(
+          Stream.map(({ rows, through }) => {
+            const notices: SessionNotice[] = [];
+            for (const row of rows) {
+              const notice = noticeOf(row);
+              if (notice) notices.push(notice);
+            }
+            return { rows: notices, through };
           }),
+        ),
+      eventBatches: (fromCommit) =>
+        Stream.unwrap(
+          Effect.map(PubSub.subscribe(removals), (reader) =>
+            batches(fromCommit, reader),
+          ),
         ),
     };
   }),
 );
-
-/** Read through `upTo` one page at a time. The final batch marks that
- *  commit even if the store has already collected rows in the range. */
-const readThrough = (
-  read: (
-    fromCommit: CommitOrdinal,
-  ) => Stream.Stream<DisplayRow, DatabaseReadFailed>,
-  fromCommit: CommitOrdinal,
-  upTo: CommitOrdinal,
-) =>
-  Stream.concat(
-    read(fromCommit).pipe(
-      Stream.takeWhile((event) => event.commit <= upTo),
-      Stream.mapArray((rows) => [
-        { rows, through: Arr.lastNonEmpty(rows).commit },
-      ]),
-    ),
-    Stream.succeed({ rows: [], through: upTo }),
-  );

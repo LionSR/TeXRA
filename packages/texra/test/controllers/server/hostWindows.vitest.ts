@@ -41,7 +41,9 @@ it.effect(
       get view() {
         return unused();
       },
-      records: unused,
+      get records() {
+        return unused();
+      },
       get listRuns() {
         return unused();
       },

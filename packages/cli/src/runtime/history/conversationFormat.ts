@@ -1,23 +1,25 @@
 import { Effect } from 'effect';
 import type { RunRecords } from '@texra-ai/worldline';
-import { formatResultCount } from '@texra-ai/worldline/schemas';
+import { formatResultCount, type RunId } from '@texra-ai/worldline/schemas';
 import { formatConversationMessage } from '@texra-ai/worldline/host';
 
 import type { CliHistoryConversation } from '../history';
 
 /** Only the full transcript needs all the nodes and marks tool calls. */
 export const historyConversation = Effect.fn('cli.historyConversation')(
-  function* (records: RunRecords, scope: CliHistoryConversation['scope']) {
+  function* (
+    records: RunRecords,
+    id: RunId,
+    scope: CliHistoryConversation['scope'],
+  ) {
     if (scope === 'preview') {
-      const preview = yield* records.readConversationPreview;
+      const preview = yield* records.readConversationPreview(id);
       return preview && { scope, ...preview };
     }
-    const conversation = yield* records.readConversation;
+    const conversation = yield* records.readConversation(id);
     const messages: CliHistoryConversation['messages'][number][] = [];
     for (const [i, node] of conversation.entries()) {
-      const { role, content } = formatConversationMessage(node, {
-        markToolCalls: true,
-      });
+      const { role, content } = formatConversationMessage(node);
       if (content)
         messages.push({ index: i + 1, role, content, truncated: false });
     }

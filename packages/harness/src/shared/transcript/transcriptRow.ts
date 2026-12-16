@@ -12,20 +12,19 @@
 import { absurd } from 'effect';
 import {
   TOOL_CALL_STATUS,
+  isLoopDriven,
+  type RunIdentity,
   type ModelFailure,
   type MediaAttachmentKind,
   type LogLevel,
+  type CompactionActivityData,
+  type CompactionActivityOutcome,
   type ResponseCut,
   type CommitOrdinal,
   type RunId,
   type ToolCallLog,
   type StoredMedia,
 } from '@shared/schemas';
-import {
-  COMPACTION_ACTIVITY_LABEL,
-  isCompactionActivityFinal,
-  type CompactionActivityBlock,
-} from '@shared/runs/compactionActivityProjection';
 import type { ReadonlyDeep } from '@shared/session/readonlyDeep';
 import {
   formatCompactTokenCount,
@@ -54,8 +53,6 @@ export interface TranscriptRowBase {
    *  projection's slot counter. A host-local row carries the position it was
    *  written after (0: before every row), which places it in the merge. */
   readonly seqNo: number;
-  /** Order in which the source row became printable, when it has finished. */
-  readonly finalSeqNo?: number;
   readonly timestamp: number;
   readonly level: LogLevel;
   /** The stage the row belongs to (`Stage.id`), from its event's
@@ -204,6 +201,52 @@ export interface ProgressStatusRow extends TranscriptRowBase {
   readonly summary: TranscriptText;
 }
 
+/** Where a compaction stands: running, its outcome, or interrupted when
+ *  its run stopped before one. */
+export type CompactionActivityStatus =
+  | 'running'
+  | CompactionActivityOutcome
+  | 'interrupted';
+
+/** One stable transcript block projected from a correlated activity
+ *  lifecycle; its status says what else it carries. */
+export type CompactionActivityBlock = {
+  readonly operationId: string;
+  readonly startPosition: number;
+  readonly startedAt: number;
+} & (
+  | { readonly status: 'running' }
+  | {
+      readonly status: 'interrupted';
+      /** The result boundary that finalized an unmatched start; absent
+       *  while a later row only moved past it, when its outcome may still
+       *  replace the interruption. */
+      readonly finalThroughSeqNo?: number;
+    }
+  | {
+      readonly status: 'completed';
+      /** What the compaction freed. */
+      readonly freed: Extract<
+        CompactionActivityData,
+        { state: 'completed' }
+      >['freed'];
+      /** How many messages an edit the agent asked for replaced; absent
+       *  for a summary. */
+      readonly replaced?: number;
+    }
+  | { readonly status: 'failed' | 'cancelled' | 'skipped' }
+);
+
+const COMPACTION_ACTIVITY_LABEL: Record<CompactionActivityStatus, string> =
+  Object.freeze({
+    running: 'Compacting context…',
+    completed: 'Context compacted',
+    failed: 'Context compaction failed',
+    cancelled: 'Context compaction cancelled',
+    skipped: 'Context compaction was not needed',
+    interrupted: 'Context compaction interrupted',
+  });
+
 /** One compaction of the run's context, from its start to its outcome. */
 export interface CompactionActivityRow extends TranscriptRowBase {
   readonly kind: 'compactionActivity';
@@ -236,36 +279,32 @@ export type TranscriptRowKind = TranscriptRow['kind'];
 // Result
 // ---------------------------------------------------------------------------
 
-/** A tool card with a terminal status. A retry can reopen a card that
- *  already has a print order, so only its current status counts here. */
+/** A completed or failed tool, including one the end of its run cut short. */
 export const isFinishedTool = (row: TranscriptRow): boolean =>
   row.kind === 'tool' &&
   (row.model.status === TOOL_CALL_STATUS.COMPLETED ||
     row.model.status === TOOL_CALL_STATUS.FAILED);
 
 /**
- * Whether a row's content can no longer change, so it is safe to print once
- * into append-only scrollback: a compaction block once it reached a terminal
- * state; any other row once the recorder gave it a result order or a host
- * synthesized it, else by its kind. A user message, an error, a web search,
- * a context or status note and a log line are complete the moment they
- * appear; a tool call finishes on its terminal status.
- *
- * `hasLaterRow` is the one positional fact the projector cannot answer: a
- * streaming text block is frozen when the producer has moved on to something
- * else. Hosts with no append-only surface may pass `true`.
+ * An external agent starts a fresh set of cards each turn. The native
+ * loop keeps a pending response across activations and can still supply
+ * the result that replaces an interrupted card.
  */
-export function isFinalRow(row: TranscriptRow, hasLaterRow: boolean): boolean {
-  if (row.kind === 'compactionActivity')
-    return isCompactionActivityFinal(row.block);
-  if (row.finalSeqNo !== undefined || row.origin === 'local') return true;
+export function isFinalRow(row: TranscriptRow, identity: RunIdentity): boolean {
   switch (row.kind) {
+    case 'compactionActivity':
+      return (
+        row.block.status !== 'running' &&
+        (row.block.status !== 'interrupted' ||
+          row.block.finalThroughSeqNo !== undefined)
+      );
     case 'assistant':
-      return hasLaterRow;
     case 'thinking':
-      return !row.streaming && hasLaterRow;
+      return !row.streaming;
     case 'tool':
-      return isFinishedTool(row);
+      return (
+        isFinishedTool(row) && (!row.cutByRunEnd || !isLoopDriven(identity))
+      );
     case 'webSearch':
     case 'user':
     case 'error':

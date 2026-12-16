@@ -46,6 +46,8 @@ interface Binding {
   readonly serviceTier: 'fast' | null;
   /** The route takes a tool choice naming one function. */
   readonly forcedToolChoice: boolean;
+  /** The route accepts a stored continuation on the next request. */
+  readonly acceptsContinuation: boolean;
 }
 ```
 

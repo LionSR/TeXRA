@@ -51,6 +51,12 @@ export {
   type TranscriptInterest,
 } from '@shared/session/sessionViews';
 export {
+  changedRunIds,
+  requestsForRun,
+} from '@shared/session/sessionViewUpdate';
+export { transcriptPrefix } from '@shared/session/transcriptState';
+export { transcriptTail } from '@shared/session/transcriptReads';
+export {
   CommitOrdinalSchema,
   SessionSubscriptionSchema,
   SessionViewInputSchema,
@@ -70,7 +76,9 @@ export {
 // untruncated text a host elides to fit.
 export { rowHeadline } from '@shared/transcript/transcriptRow';
 export type {
+  CompactionActivityBlock,
   CompactionActivityRow,
+  CompactionActivityStatus,
   ContextManagementRow,
   ErrorDetailKey,
   ErrorRow,
@@ -138,9 +146,5 @@ export {
   transcriptTimeline,
   type TimelineEntry,
 } from '@shared/transcript/transcriptTimeline';
-// Run lists' order, and a compaction's status.
+// Run lists' order.
 export { compareByNewestCreationTime } from '@shared/runs/runOrdering';
-export type {
-  CompactionActivityBlock,
-  CompactionActivityStatus,
-} from '@shared/runs/compactionActivityProjection';

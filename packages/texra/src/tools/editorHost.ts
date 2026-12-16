@@ -9,7 +9,7 @@
  * for the capability and its code.
  */
 import { Context, type Effect, Schema } from 'effect';
-import { RunIdSchema } from '@texra-ai/worldline/schemas';
+import { MessagePageSchema, RunIdSchema } from '@texra-ai/worldline/schemas';
 
 import {
   CriticismConfidenceSchema,
@@ -132,13 +132,7 @@ export const ProjectExecutionsResult = Schema.Union([
   Schema.Struct({
     ...destination,
     ...paging,
-    messages: Schema.Array(
-      Schema.Struct({
-        role: Schema.String,
-        content: Schema.String,
-        truncated: Schema.Boolean,
-      }),
-    ),
+    messages: MessagePageSchema.fields.messages,
   }),
   Schema.Struct({
     ...destination,

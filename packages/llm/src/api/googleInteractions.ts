@@ -18,7 +18,7 @@ import {
   backgroundCapable,
 } from '../turn.js';
 import { assembleTurn } from './assembleTurn.js';
-import { boundTurn, resolveTurn } from './turnInput.js';
+import { turnInputs } from './turnInput.js';
 import {
   COMPLETED_STATUSES,
   CONTINUATION_STATUS,
@@ -103,8 +103,14 @@ const lowerMessages = Effect.fn('llm.google.lowerMessages')(function* (
   messages: ResolvedTurn['messages'],
   origin: ModelOrigin,
   from = 0,
+  prefix?: readonly Interactions.Step[],
 ) {
-  const steps: Interactions.Step[] = [];
+  const steps = prefix?.slice() ?? [];
+  // A following context update or user message can extend the last
+  // input. Keep the copy used by earlier requests unchanged.
+  const last = steps.at(-1);
+  if (last?.type === 'user_input')
+    steps[steps.length - 1] = { ...last, content: last.content?.slice() };
   for (const message of yield* replayableHistory(messages, origin, from)) {
     if (message.role === 'system' || message.role === 'user') {
       // A context update and the user turns beside it form one input.
@@ -488,6 +494,8 @@ function googleHistory(origin: ModelOrigin) {
 
   const invocationInput = Effect.fn('llm.google.invocationInput')(function* (
     turn: GoogleTurn,
+    earlier?: GoogleTurn['messages'],
+    encoded?: readonly Interactions.Step[],
   ) {
     const continuation = turn.continuation;
     let previous: typeof known;
@@ -497,7 +505,10 @@ function googleHistory(origin: ModelOrigin) {
       if (prefix && turn.controls.store) {
         const fingerprint = continuation.prefixFingerprint;
         if (known?.fingerprint !== fingerprint) {
-          const steps = yield* lowerMessages(prefix.messages, origin);
+          const steps = yield* lowerMessages(
+            turn.messages.slice(0, prefix.length),
+            origin,
+          );
           known = {
             fingerprint,
             length: steps.length,
@@ -521,10 +532,12 @@ function googleHistory(origin: ModelOrigin) {
     const steps = yield* lowerMessages(
       turn.messages,
       origin,
-      continuation?.coveredMessages,
+      encoded ? earlier?.length : continuation?.coveredMessages,
+      encoded,
     );
     return {
-      steps,
+      turn,
+      encoded: steps,
       prefix,
       // An imported prefix ending in user input may join the next step.
       sent: previous?.endsInInput
@@ -541,7 +554,7 @@ function googleHistory(origin: ModelOrigin) {
     const interactionId = anchorResponseId(result);
     if (!turn.controls.store || interactionId === null) return result;
     const sent = result.content.length > 0 ? input?.sent : undefined;
-    const { added, ...covered } = anchoredPrefix(
+    const { reply, ...covered } = anchoredPrefix(
       GOOGLE_PREFIX_DOMAIN,
       origin,
       turn,
@@ -555,7 +568,7 @@ function googleHistory(origin: ModelOrigin) {
     } else {
       // A background observation may start after the request was sent.
       // With no output, the last input may still join the next turn.
-      const steps = yield* lowerMessages(added, origin);
+      const steps = yield* lowerMessages([...turn.messages, reply], origin);
       if (steps.length === 0 || steps.at(-1)?.type === 'user_input')
         return result;
       coveredSteps = steps.length;
@@ -597,30 +610,30 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
     },
   });
 
-  const prepareTurn: Model['prepareTurn'] = (request) =>
-    resolveTurn(
-      request,
-      origin,
-      background,
-      // A background turn on a binding that does not store is refused
-      // before this: such a binding has no `background` member.
-      (input) => ({
-        maxOutputTokens:
-          input.maxOutputTokens ?? config.defaults.maxOutputTokens,
-        store: config.defaults.store,
-        thinkingLevel: config.defaults.thinkingLevel,
-      }),
-      (turn) =>
-        Effect.flatMap(boundTurn(turn, origin, turn.mode), (bound) =>
-          invocationInput(bound),
-        ),
-    );
+  const supportsBackground = backgroundCapable(config);
+  const { prepareTurn, wire, preparedInput } = turnInputs(
+    origin,
+    supportsBackground,
+    // A background turn on a binding that does not store is refused
+    // before this: such a binding has no `background` member.
+    (input) => ({
+      maxOutputTokens: input.maxOutputTokens ?? config.defaults.maxOutputTokens,
+      store: config.defaults.store,
+      thinkingLevel: config.defaults.thinkingLevel,
+    }),
+    null,
+    (turn, _files, earlier, encoded?: readonly Interactions.Step[]) =>
+      invocationInput(turn, earlier, encoded),
+  );
 
   const streamTurn: Model['streamTurn'] = (input) =>
     Stream.unwrap(
       Effect.gen(function* () {
-        const turn = yield* boundTurn(input, origin, 'foreground');
-        const { steps: inputSteps, ...history } = yield* invocationInput(turn);
+        const {
+          turn,
+          encoded: inputSteps,
+          ...history
+        } = yield* wire(input, 'foreground');
         let reader: ReadableStreamDefaultReader<unknown> | undefined =
           undefined;
         const signal = yield* readerAbortSignal(() => reader);
@@ -700,7 +713,7 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
           message:
             'Google background execution requires an enabled route and store:true.',
         });
-      const { steps: inputSteps } = yield* invocationInput(turn);
+      const { encoded: inputSteps } = yield* wire(turn, 'background');
       const raw = yield* googleRequest((options) =>
         client.interactions.create(
           { ...createInput(turn, inputSteps), background: true, stream: false },
@@ -753,9 +766,10 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
         Effect.flatMap((raw) => snapshot(raw, operation)),
         Effect.map((interaction) => interaction.status),
       ),
-    finalize: withContinuation,
+    finalize: (turn, result) =>
+      withContinuation(turn, result, preparedInput(turn)),
   });
-  const background = backgroundCapable(config) ? lifecycle : undefined;
+  const background = supportsBackground ? lifecycle : undefined;
   return Object.freeze({
     prepareTurn,
     streamTurn,

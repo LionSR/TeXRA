@@ -65,7 +65,9 @@ const program = Effect.gen(function* () {
     session.request({ kind: 'followUp.send', runId: run.runId, text });
   /** The run's rows up to its wait after turn `turn`. */
   const rowsToWaitAfter = (turn: number) =>
-    session.view.events(from).pipe(
+    session.view.eventBatches(from).pipe(
+      Stream.map((batch) => batch.rows),
+      Stream.flattenIterable,
       Stream.takeUntil(
         (row) =>
           row.type === 'run.position' &&
@@ -89,9 +91,9 @@ const program = Effect.gen(function* () {
   const failures = rows.flatMap((row) =>
     row.type === 'log' && row.level === 'error' ? [row.data] : [],
   );
-  const refused = yield* session.records(run.runId).readConversation;
+  const refused = yield* session.records.readConversation(run.runId);
   yield* session.drained;
-  const waiting = runViewOf(session.view.current(), run.runId);
+  const waiting = runViewOf(session.view.current().listing, run.runId);
   if (
     taken !== 2 ||
     failures.length !== 1 ||
@@ -113,7 +115,7 @@ const program = Effect.gen(function* () {
   // 3. The next turn carries them once each, and is answered.
   yield* send('Go on.');
   yield* rowsToWaitAfter(3);
-  const answered = yield* session.records(run.runId).readConversation;
+  const answered = yield* session.records.readConversation(run.runId);
   if (
     asked() !== 3 ||
     count(requests[2], FIRST) !== 1 ||

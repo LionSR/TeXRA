@@ -27,7 +27,7 @@ function watchBashRequests(session: Context.Context<SessionServices>) {
     const seen = new Set<string>();
     yield* Effect.forkScoped(
       Stream.runForEach(
-        Context.get(session, SessionViewAccess).changes,
+        Context.get(session, SessionViewAccess).listings,
         (view) =>
           Effect.gen(function* () {
             for (const { requestId, payload } of view.requests) {

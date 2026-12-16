@@ -63,8 +63,10 @@ const forkLoop = Effect.fn('test.forkLoop')(function* (init: LoopInit) {
   const run = init.runId;
   const park = (n: number) =>
     Context.get(init.session, SessionLog)
-      .tail(from)
+      .eventBatches(from)
       .pipe(
+        Stream.map((batch) => batch.rows),
+        Stream.flattenIterable,
         Stream.filter(
           (row) =>
             row.aggregateId === run &&

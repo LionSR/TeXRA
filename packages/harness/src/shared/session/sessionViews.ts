@@ -4,50 +4,205 @@ import {
   Deferred,
   Effect,
   Exit,
+  HashMap,
   Iterable,
+  Latch,
+  Option,
   Queue,
   type Scope,
   Stream,
-  SubscriptionRef,
 } from 'effect';
+import * as Reactivity from 'effect/reactivity/Reactivity';
 
 // Local imports - session
-import type {
-  CommitOrdinal,
-  RunId,
-  SessionSubscription,
-  SessionViewInput,
+import {
+  type CommitOrdinal,
+  type RunId,
+  RUN_OUTCOME,
+  type SessionSubscription,
+  type SessionViewInput,
 } from '@shared/schemas';
-import type { RunView, SessionView } from './sessionView';
+import {
+  runViewOf,
+  type Attention,
+  type PendingRequest,
+  type RunView,
+  type SessionListing,
+  type SessionView,
+} from './sessionView';
 import {
   makeSessionViewUpdater,
   type SessionViewUpdater,
 } from './sessionViewUpdate';
+
+/**
+ * Read once at subscription and again after any matching change. A reader
+ * consumes the latest value, even if a hundred writes came while it was
+ * busy. Returning undefined ends the stream after that last value.
+ */
+export function watchLatest<A>(
+  changes: Reactivity.Reactivity,
+  keys: readonly string[],
+  read: () => A | undefined,
+) {
+  return Stream.unwrap(
+    Effect.gen(function* () {
+      const ready = Latch.makeUnsafe();
+      let next: A | undefined;
+      let done = false;
+      const publish = () => {
+        if (done) return;
+        const value = read();
+        if (value === undefined) done = true;
+        else next = value;
+        Latch.openUnsafe(ready);
+      };
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          publish();
+          return changes.registerUnsafe(keys, publish);
+        }),
+        (remove) => Effect.sync(remove),
+      );
+      return Stream.fromEffectRepeat(
+        Effect.andThen(ready.await, () => {
+          if (next === undefined) return Effect.fail(Cause.Done());
+          const value = next;
+          next = undefined;
+          if (!done) Latch.closeUnsafe(ready);
+          return Effect.succeed(value);
+        }),
+      );
+    }),
+  );
+}
 
 /** An initial replay followed by complete batches in commit order. */
 export type WatchSession = (
   subscription: SessionSubscription,
 ) => Stream.Stream<readonly SessionViewInput[]>;
 
+// Hold only the last two sets of affected ids. A reader that missed a
+// boundary looks at all current runs once. Streaming text cannot break
+// the link between two successive ends.
+interface TurnBatch {
+  readonly ids: ReadonlySet<RunId>;
+  readonly prior: ReadonlySet<RunId> | undefined;
+}
+
+interface TurnRead {
+  readonly listing: SessionListing;
+  readonly turns: TurnBatch | undefined;
+}
+
+function* turnEnds(
+  { listing, turns }: TurnRead,
+  previous?: TurnRead,
+): Generator<RunView> {
+  if (!turns || previous?.turns === turns) return;
+  const runs =
+    previous && turns.ids.size && previous.turns?.ids === turns.prior
+      ? Iterable.map(turns.ids, (id) => runViewOf(listing, id))
+      : HashMap.values(listing.runs);
+  for (const run of runs)
+    if (run && (run.position === 'waiting' || run.outcome !== null)) yield run;
+}
+
+function attention([prior, next]: readonly [
+  Option.Option<TurnRead>,
+  TurnRead,
+]): Attention | undefined {
+  const previous = Option.getOrUndefined(prior);
+  const view = next.listing;
+  if (!previous) return { listing: view, arrived: [], finished: [] };
+  const beforeListing = previous.listing;
+  let arrived: readonly PendingRequest[] = [];
+  if (view.requests !== beforeListing.requests && view.requests.length) {
+    const known = new Set(beforeListing.requests.map((r) => r.requestId));
+    arrived = view.requests.filter((request) => !known.has(request.requestId));
+  }
+  const finished: RunView[] = [];
+  for (const run of turnEnds(next, previous)) {
+    const before = runViewOf(beforeListing, run.id);
+    // A single batch can cover another whole turn between two waits.
+    const sameActivation =
+      before?.activation === run.activation &&
+      before.createdAt === run.createdAt;
+    if (
+      sameActivation &&
+      before.position === 'waiting' &&
+      before.forkPoint === run.forkPoint
+    )
+      continue;
+    if (
+      run.position === 'waiting' ||
+      (run.outcome !== null &&
+        (!sameActivation || run.outcome !== before.outcome) &&
+        run.outcome !== RUN_OUTCOME.CANCELLED)
+    )
+      finished.push(run);
+  }
+  if (view.requests === beforeListing.requests && !finished.length)
+    return undefined;
+  return {
+    listing: view,
+    arrived,
+    finished: finished.sort((a, b) => a.createdAt - b.createdAt),
+  };
+}
+
 /** One session's live view. Readers share the union of their transcript sets. */
 export interface LiveSessionView {
   /** The latest snapshot published here. */
   readonly current: () => SessionView;
-  /** The first complete snapshot, then every change until the session closes. */
+  /** The first complete snapshot, then changes to the listing or the
+   *  selected transcripts. A slow reader receives the latest complete
+   *  change. A cursor advance alone wakes only its waiters. */
   readonly changes: Stream.Stream<SessionView>;
+  /** The initial task list, then the latest summaries, control and approvals
+   *  when these change. Text alone and unrelated writes leave it undisturbed. */
+  readonly listings: Stream.Stream<SessionListing>;
+  /** A complete listing on entry, then when one of the named summaries,
+   *  local holders or their requests changes. Includes creation and removal. */
+  readonly listingsFor: (
+    ids: readonly RunId[],
+  ) => Stream.Stream<SessionListing>;
+  /** The initial listing and its commit, then changes to holders, requests,
+   *  held runs and their trees' spending. A holder can precede its start. */
+  readonly activity: Stream.Stream<Pick<SessionView, 'listing' | 'cursor'>>;
+  /** All currently answerable requests, including the initial empty list. */
+  readonly requests: Stream.Stream<SessionListing['requests']>;
+  /** The first listing without announcements, then changes to answerable
+   *  requests and to runs finishing a turn. A cancelled turn is silent. */
+  readonly attention: Stream.Stream<Attention>;
+  /** Runs at a wait or end on entry, then those that reach or change at
+   *  such a boundary. A run can appear again when its last approval closes. */
+  readonly turnEnds: Stream.Stream<RunView>;
   /** Subscribe for the caller's scope. The handle replaces just this caller's set. */
   readonly subscribe: SubscribeTranscripts;
 }
 
 /** The local reader can also wait for a particular write and access its stored records. */
 export interface SessionViewAccessShape extends LiveSessionView {
+  readonly historyId: string;
+  /** Listings with a reached cap and open work under it. */
+  readonly capped: Stream.Stream<SessionListing>;
+  /** Stop before the first snapshot outside a run's activation. */
+  readonly whileCurrent: (
+    id: RunId,
+    belongs: (view: SessionView) => boolean,
+  ) => Stream.Stream<SessionView>;
   readonly watch: WatchSession;
-  readonly listingHead: () => CommitOrdinal;
   readonly applied: (commit: CommitOrdinal) => Effect.Effect<SessionView>;
-  readonly latest: Effect.Effect<SessionView>;
+  readonly latest: Effect.Effect<SessionListing>;
   run(runId: RunId): RunView | undefined;
   read(runIds: readonly RunId[]): Effect.Effect<SessionView>;
   readonly record: SessionViewUpdater['record'];
+  /** Select the page and its surrounding listing at the same commit. */
+  runPage(
+    offset: number,
+    limit: number,
+  ): Effect.Effect<ReturnType<SessionViewUpdater['runPage']>>;
 }
 
 /** One subscriber's transcript set, held for the scope that subscribed it. */
@@ -64,22 +219,35 @@ export type SubscribeTranscripts = (
   ids: readonly RunId[],
 ) => Effect.Effect<TranscriptInterest, never, Scope.Scope>;
 
-/** Build one view per complete read. Each consumer starts with a fresh
+/** Pair each complete read with the view it produced. Each consumer starts with a fresh
  *  updater, so a replay cannot share state with an earlier subscription. */
 export const sessionViews = <E, R>(
   reads: Stream.Stream<readonly SessionViewInput[], E, R>,
-): Stream.Stream<SessionView, E, R> =>
-  Stream.suspend(() => Stream.map(reads, makeSessionViewUpdater().apply));
+): Stream.Stream<
+  { readonly view: SessionView; readonly inputs: readonly SessionViewInput[] },
+  E,
+  R
+> =>
+  Stream.suspend(() => {
+    const { apply } = makeSessionViewUpdater();
+    return Stream.map(reads, (inputs) => ({
+      view: apply(inputs).view,
+      inputs,
+    }));
+  });
 
 /**
  * Open a live view over a transport for the caller's scope. Changing the
  * selected transcripts restarts the watch from the last complete batch.
  * Each call owns an independent view, even on the same connection.
+ * `applied` waits for a position that this reader will receive, for example
+ * the listing position of a completed task. An unrelated store commit can
+ * be absent from this watch. A wait bound to a history counts only its commits.
  */
 export const openSessionView = (watch: WatchSession) =>
   Effect.map(
     observeSession(watch, () => false),
-    ({ reader }) => reader,
+    ({ reader, applied }) => ({ ...reader, applied }),
   );
 
 /**
@@ -90,15 +258,20 @@ export const openSessionView = (watch: WatchSession) =>
  */
 export function commitWaiter(
   name: string,
-  cursor: () => CommitOrdinal | undefined,
+  cursor: (historyId?: string) => CommitOrdinal | undefined,
 ) {
   let pending: Deferred.Deferred<void> | undefined;
-  const through = (commit: CommitOrdinal): Effect.Effect<void> =>
+  const through = (
+    commit: CommitOrdinal,
+    historyId?: string,
+  ): Effect.Effect<void> =>
     Effect.suspend(() => {
-      const current = cursor();
+      const current = cursor(historyId);
       if (current !== undefined && current >= commit) return Effect.void;
       pending ??= Deferred.makeUnsafe();
-      return Effect.andThen(Deferred.await(pending), () => through(commit));
+      return Effect.andThen(Deferred.await(pending), () =>
+        through(commit, historyId),
+      );
     });
   return {
     through,
@@ -136,44 +309,72 @@ export const observeSession = Effect.fn('observeSession')(function* (
     if (!closed()) Queue.offerUnsafe(changed, undefined);
   };
   yield* Queue.offer(changed, undefined);
-  const updater = makeSessionViewUpdater();
-  const initial = updater.current();
-  const views = yield* SubscriptionRef.make(initial);
-  const current = () => SubscriptionRef.getUnsafe(views);
-  const commits = commitWaiter('view', () => {
+  const { current, apply, subscription, ...queries } = makeSessionViewUpdater();
+  const initial = current();
+  const views = yield* Reactivity.make;
+  const commits = commitWaiter('view', (historyId) => {
     const view = current();
+    if (historyId !== undefined && view.historyId !== historyId)
+      return undefined;
     return view === initial ? undefined : view.cursor;
   });
-  const stopped = yield* Deferred.make<void>();
+  let stopped: Exit.Exit<void> | undefined;
+  let turns: TurnBatch | undefined;
+  const summary = (id: RunId) => 'run/' + id;
+  const transcript = (id: RunId) => 'text/' + id;
+  // Apply each complete batch inside its watch. A batch queued across
+  // switchMap could remove a transcript after the next watch had already
+  // used its sequence to skip the rows needed to rebuild it.
+  const consume = (batch: readonly SessionViewInput[]) =>
+    Effect.sync(() => {
+      const previous = current();
+      const {
+        view: value,
+        reset,
+        changed,
+        transcripts,
+        turns: ids,
+        activity,
+      } = apply(batch);
+      if (value === previous) return;
+      if (ids) turns = { ids, prior: turns?.ids };
+      const before = previous.listing;
+      const { listing } = value;
+      // The first complete batch of a history releases every reader,
+      // including an observer of a run absent from the new history.
+      // Later batches name the facts they changed.
+      if (previous === initial || reset) views.invalidateUnsafe(['initial']);
+      else if (listing !== before || transcripts) {
+        const keys = ['view'];
+        if (ids) keys.push('turns');
+        if (listing !== before) {
+          keys.push('listing');
+          if (activity) keys.push('activity');
+          // A capped parent can end with open children. When the last
+          // cap clears, replace any snapshot a slow reader has yet to take.
+          if (listing.atCap.size || before.atCap.size) keys.push('caps');
+          if (changed) for (const id of changed) keys.push(summary(id));
+          if (before.requests !== listing.requests) keys.push('requests');
+        }
+        if (transcripts)
+          for (const id of transcripts) keys.push(transcript(id));
+        views.invalidateUnsafe(keys);
+      }
+      if (previous === initial || reset || previous.cursor !== value.cursor)
+        commits.advance();
+    });
   const updating = yield* Effect.forkScoped(
     Stream.fromQueue(changed).pipe(
       Stream.map(() => new Set(Iterable.flatMap(selections, (s) => s.ids))),
       Stream.changes,
       Stream.switchMap((ids) =>
-        Stream.suspend(() => {
-          const view = current();
-          return watch({
-            aggregates: Array.from(ids, (id) => ({
-              id,
-              fromSeq: (view.transcriptSeq.get(id) ?? -1) + 1,
-            })),
-            cursor: view.cursor,
-          });
-        }),
+        Stream.suspend(() =>
+          Stream.fromEffectDrain(
+            Stream.runForEach(watch(subscription(ids)), consume),
+          ),
+        ),
       ),
-      // Replay arrives as one batch, so an incomplete or superseded read
-      // never reaches the updater.
-      Stream.runForEach(
-        Effect.fnUntraced(function* (batch: readonly SessionViewInput[]) {
-          const previous = current();
-          const value = yield* SubscriptionRef.updateAndGet(views, () =>
-            updater.apply(batch),
-          );
-          // A waiter can immediately subscribe. Publish before waking it.
-          if (previous === initial || previous.cursor !== value.cursor)
-            commits.advance();
-        }, Effect.uninterruptible),
-      ),
+      Stream.runDrain,
       Effect.tapDefect((defect) =>
         Effect.logError('Session view stopped updating').pipe(
           Effect.annotateLogs({ data: defect }),
@@ -184,20 +385,55 @@ export const observeSession = Effect.fn('observeSession')(function* (
   // A defect reaches every reader. Closing the scope ends streams normally
   // but cannot satisfy an outstanding commit.
   updating.addObserver((exit) => {
-    const end =
+    stopped =
       Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)
         ? exit
         : Exit.void;
-    Deferred.doneUnsafe(stopped, end);
-    commits.stop(end);
+    commits.stop(stopped);
+    views.invalidateUnsafe(['stopped']);
   });
 
+  // A slow reader needs just the latest complete snapshot. Test the end of
+  // an activation here, before replacing the pending snapshot, so a resume
+  // cannot displace the outcome the reader has yet to take.
+  const snapshots = <A extends object>(
+    keys: readonly string[],
+    select: (view: SessionView) => A | undefined,
+  ) =>
+    watchLatest(views, [...keys, 'initial', 'stopped'], () => {
+      if (stopped) return undefined;
+      const view = current();
+      return view === initial ? null : select(view);
+    }).pipe(
+      Stream.filter((value): value is A => value !== null),
+      Stream.onEnd(Effect.suspend(() => stopped ?? Effect.void)),
+    );
+  const whileCurrent: SessionViewAccessShape['whileCurrent'] = (id, belongs) =>
+    snapshots([summary(id), transcript(id)], (view) =>
+      belongs(view) ? view : undefined,
+    );
+  const boundary = (view: SessionView) => ({ listing: view.listing, turns });
   const reader: LiveSessionView = {
     current,
-    changes: SubscriptionRef.changes(views).pipe(
-      // A replay, even an empty listing, is the first complete view.
-      Stream.dropWhile((view) => view === initial),
-      Stream.interruptWhen(Deferred.await(stopped)),
+    changes: snapshots(['view'], (view) => view),
+    listings: snapshots(['listing'], (view) => view.listing),
+    listingsFor: (ids) => snapshots(ids.map(summary), (view) => view.listing),
+    activity: snapshots(['activity'], ({ listing, cursor }) => ({
+      listing,
+      cursor,
+    })),
+    requests: snapshots(['requests'], (view) => view.listing.requests),
+    attention: snapshots(['turns', 'requests'], boundary).pipe(
+      Stream.zipWithPrevious,
+      Stream.map(attention),
+      Stream.filter((change) => change !== undefined),
+    ),
+    turnEnds: snapshots(['turns'], boundary).pipe(
+      Stream.zipWithPrevious,
+      Stream.map(([previous, next]) =>
+        turnEnds(next, Option.getOrUndefined(previous)),
+      ),
+      Stream.flattenIterable,
     ),
     subscribe: Effect.fnUntraced(function* (ids) {
       const selection = { ids };
@@ -222,7 +458,10 @@ export const observeSession = Effect.fn('observeSession')(function* (
       };
     }),
   };
-  const applied = (commit: CommitOrdinal) =>
-    Effect.map(commits.through(commit), current);
-  return { reader, applied, record: updater.record };
+  const applied = (commit: CommitOrdinal, historyId?: string) =>
+    Effect.map(commits.through(commit, historyId), current);
+  const capped = snapshots(['caps'], (view) => view.listing).pipe(
+    Stream.filter((view) => view.atCap.size > 0),
+  );
+  return { reader, applied, whileCurrent, capped, ...queries };
 });

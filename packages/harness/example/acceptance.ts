@@ -79,7 +79,7 @@ The bound is sharp for constant functions.
 const TITLES = ['Setup', 'Main bound', 'Discussion'];
 
 const childrenOf = (session: LocalSession, runId: RunId) =>
-  [...HashMap.values(session.view.current().runs)].filter(
+  [...HashMap.values(session.view.current().listing.runs)].filter(
     (run) => run.parentId === runId,
   );
 
@@ -213,7 +213,7 @@ const codemode = (dir: string) =>
       for (const child of children)
         if (child.outcome === 'completed')
           verdicts.push(
-            (yield* session.records(child.id).readRunEnd)?.output.structured,
+            (yield* session.records.readRunEnd(child.id))?.output.structured,
           );
       const ok = (tool: string, input?: (input: unknown) => boolean) =>
         evidence.calls.some(
@@ -310,7 +310,7 @@ const plugin = (dir: string) =>
       });
       const outcome = yield* endOf(session, run);
       const evidence = yield* writeEvidence(dir, session, run.runId, workspace);
-      const exported = yield* session.records(run.runId).readTrace;
+      const exported = yield* session.records.readTrace(run.runId);
       const facts =
         exported.status === 'ok'
           ? exported.trace.events.flatMap((event) =>
@@ -475,27 +475,32 @@ const crashResume = (dir: string) =>
       let selfEnded = 0;
       let signoffStarted = false;
       const killPoint = yield* Stream.runHead(
-        Stream.filter(session.view.events(from), (event) => {
-          if (event.aggregateId !== own) return false;
-          if (event.type === 'tool.start' && event.toolName === 'script') {
-            script = event.logId;
-            selfCards.clear();
-            selfEnded = 0;
-            signoffStarted = false;
-          }
-          if (event.type === 'tool.start' && event.toolName === 'self')
-            selfCards.add(event.logId);
-          // A `self()` call that failed (its input refused) committed no round.
-          if (
-            event.type === 'tool.end' &&
-            selfCards.has(event.logId) &&
-            event.status === 'completed'
-          )
-            selfEnded += 1;
-          if (event.type === 'tool.start' && event.toolName === 'await_signoff')
-            signoffStarted = true;
-          return selfEnded > 0 && signoffStarted;
-        }),
+        Stream.filter(session.view.eventBatches(from), ({ rows }) =>
+          rows.some((event) => {
+            if (event.aggregateId !== own) return false;
+            if (event.type === 'tool.start' && event.toolName === 'script') {
+              script = event.logId;
+              selfCards.clear();
+              selfEnded = 0;
+              signoffStarted = false;
+            }
+            if (event.type === 'tool.start' && event.toolName === 'self')
+              selfCards.add(event.logId);
+            // A `self()` call that failed (its input refused) committed no round.
+            if (
+              event.type === 'tool.end' &&
+              selfCards.has(event.logId) &&
+              event.status === 'completed'
+            )
+              selfEnded += 1;
+            if (
+              event.type === 'tool.start' &&
+              event.toolName === 'await_signoff'
+            )
+              signoffStarted = true;
+            return selfEnded > 0 && signoffStarted;
+          }),
+        ),
       ).pipe(
         // The other process may end first: its run failed or finished.
         Effect.raceFirst(
@@ -523,15 +528,10 @@ const crashResume = (dir: string) =>
 
       // The view applies the other process's commits on its next poll.
       const finished = yield* Stream.runHead(
-        Stream.filter(
-          Stream.concat(
-            Stream.succeed(session.view.current()),
-            session.view.changes,
+        Stream.filter(session.view.listings, (view) =>
+          [...HashMap.values(view.runs)].some(
+            (run) => run.parentId === runId && run.outcome !== null,
           ),
-          (view) =>
-            [...HashMap.values(view.runs)].some(
-              (run) => run.parentId === runId && run.outcome !== null,
-            ),
         ),
       ).pipe(Effect.timeoutOption('10 seconds'));
       const before = new Map<string, number>();
@@ -539,7 +539,7 @@ const crashResume = (dir: string) =>
         if (run.outcome !== null)
           before.set(
             run.id,
-            (yield* session.records(run.id).readConversation).length,
+            (yield* session.records.readConversation(run.id)).length,
           );
 
       const resumed = yield* session.resume(runId);
@@ -548,7 +548,7 @@ const crashResume = (dir: string) =>
       const children = childrenOf(session, runId);
       const unchanged: string[] = [];
       for (const [id, length] of before) {
-        const after = (yield* session.records(id as RunId).readConversation)
+        const after = (yield* session.records.readConversation(id as RunId))
           .length;
         if (after === length) unchanged.push(id);
       }

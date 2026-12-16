@@ -150,7 +150,7 @@ const program = Effect.gen(function* () {
 
   // 1. The run recorded what it is, and the model was told and offered
   // exactly what the first run was.
-  const config = (yield* session.records(run.runId).readSetup)?.config;
+  const config = (yield* session.records.readSetup(run.runId))?.config;
   const second = shape(requests[1]);
   if (
     config?.label !== RUN.label ||
@@ -169,7 +169,7 @@ const program = Effect.gen(function* () {
 
   // 2-4. What the script returned, read back from the stored conversation.
   // The script's return is its result node's structured `value`.
-  const conversation = yield* session.records(run.runId).readConversation;
+  const conversation = yield* session.records.readConversation(run.runId);
   const returned = scriptReturnsOf(conversation).at(-1) as {
     titles: string[];
     verdicts: string[];

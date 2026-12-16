@@ -64,18 +64,17 @@ packages/harness/src/agent/trace/        ← agent-general (no TeXRA)
 ├── TraceEmitter.ts    ← the implementation, and runEventDraft
 └── traceLogs.ts       ← shared helpers as functions over AgentTrace
 
-packages/harness/src/controllers/session/runTrace.ts
-                       ← each run's trace sink: rows in publisher order,
-                         transient streamed text
+packages/harness/src/controllers/session/
+├── runTrace.ts        ← each run's trace sink, with transient streamed text
+└── conversation.ts    ← message order and source commits for exports and pages
 
 packages/harness/src/logger/             ← host diagnostics, not the trace
 ├── logSink.ts         ← the host sink: entry shape, rendering, writeLogEntry
 ├── effectLog.ts       ← withLogChannel for Effect.log*
 └── redaction.ts       ← provider-key redaction for logged text
 
-packages/harness/src/agent/storage/      ← run transcripts read from rows
-├── completedRunArchive.ts ← a run's conversation, rebuilt from its committed rows
-└── traceAssembler.ts  ← a static trace document from the run's rows
+packages/harness/src/agent/storage/traceAssembler.ts
+                       ← a static trace document from the run's rows
 
 packages/texra/src/telemetry/
 └── UsageLogService.ts ← usage write path, fed per priced call by

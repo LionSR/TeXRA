@@ -15,10 +15,12 @@ import { stripVTControlCharacters } from 'node:util';
 
 import { Effect, Option, Stream } from 'effect';
 
-import { type RunOutcome } from '@texra-ai/worldline/schemas';
+import {
+  type RunOutcome,
+  type TranscriptView,
+} from '@texra-ai/worldline/schemas';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 import { isRenderableTranscriptEntry } from '@cli/chat/tui/panes/transcriptEntries';
-import { fullTranscriptEntryLayout } from '@cli/chat/tui/panes/transcriptEntryLayout';
 import type { ProjectRun } from '@texra-ai/worldline';
 import type {
   ServiceClient,
@@ -28,7 +30,6 @@ import { watchTask } from '@texra/controllers/server/serviceSession';
 
 import { writeTextStdout } from '../platform/logSinks';
 import { writeProgressRow } from './sessionProgressSubscription';
-import type { RunView } from '@texra-ai/worldline/schemas';
 
 /** How the attached task is printed. */
 interface TaskAttachOutput {
@@ -51,17 +52,22 @@ export const attachTask = Effect.fn('attachTask')(function* (
   task: ProjectRun,
   output: TaskAttachOutput,
 ): Effect.fn.Return<RunOutcome | null, ServiceUnavailable> {
-  const aggregate = task.runId;
+  // Text layout loads Ink and the syntax highlighter. Even an NDJSON
+  // attachment can forward events without initializing either.
+  const fullTranscriptEntryLayout =
+    output.format === 'text'
+      ? (yield* Effect.promise(
+          () => import('@cli/chat/tui/panes/transcriptEntryLayout'),
+        )).fullTranscriptEntryLayout
+      : undefined;
   let printed = 0;
   // The row printed last: the next one's top margin collapses against its
   // bottom one, as in the scrollback.
   let above: TranscriptRow | undefined;
-  const printFinal = (run: RunView): void => {
-    if (output.format !== 'text') return;
-    const { rows, finalRows } = run.transcript;
-    const end = Math.min(rows.length, finalRows);
+  const printRows = (transcript: TranscriptView, end: number): void => {
+    if (!fullTranscriptEntryLayout) return;
     while (printed < end) {
-      const row = rows[printed++];
+      const row = transcript.rows[printed++];
       if (!isRenderableTranscriptEntry(row)) continue;
       const layout = fullTranscriptEntryLayout(row, output.columns, above);
       above = row;
@@ -75,24 +81,35 @@ export const attachTask = Effect.fn('attachTask')(function* (
       );
     }
   };
-  const last = yield* watchTask(client, task, (input) => {
-    // The listing repeats a run's newest rows. Its history and tail
-    // carry each row once.
-    if (
-      output.format === 'ndjson' &&
-      input._tag === 'event' &&
-      input.read !== 'listing' &&
-      input.event.aggregateId === aggregate
-    )
-      writeProgressRow(input.event);
-  }).pipe(
-    Stream.map(({ run }) => run),
-    Stream.takeUntil((run) => run.outcome !== null || run.holder === 'none'),
-    Stream.tap((run) => Effect.sync(() => printFinal(run))),
+  const last = yield* watchTask(client, task).pipe(
+    Stream.takeUntil(
+      ({ run }) => run.outcome !== null || run.holder === 'none',
+    ),
+    Stream.tap(({ transcript, inputs }) =>
+      Effect.sync(() => {
+        if (output.format === 'text')
+          return printRows(transcript, transcript.finalRows);
+        // The listing repeats a run's newest rows. Its history and tail
+        // carry each row once.
+        if (output.format === 'ndjson')
+          for (const input of inputs)
+            if (
+              input._tag === 'event' &&
+              input.read !== 'listing' &&
+              input.event.aggregateId === task.runId
+            )
+              writeProgressRow(input.event);
+      }),
+    ),
     Stream.runLast,
   );
   return Option.match(last, {
     onNone: () => null,
-    onSome: (run) => run.outcome,
+    onSome: ({ run, transcript }) => {
+      // The attachment ends here, even if a future activation resumes
+      // an interrupted tool or a partial response.
+      printRows(transcript, transcript.rows.length);
+      return run.outcome;
+    },
   });
 });

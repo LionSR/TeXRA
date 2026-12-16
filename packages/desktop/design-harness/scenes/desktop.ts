@@ -1,6 +1,7 @@
 // Desktop scenes: the real rail, workbench, and pane templates over folded
 // SessionViews (one per project), never hand-built run fixtures. Screenshots
 // of these are the verification for the desktop boards.
+import { signal } from '@lit-labs/signals';
 import { html, nothing, render, type TemplateResult } from 'lit';
 import { ref } from 'lit/directives/ref.js';
 import { createDockview, type DockviewApi } from 'dockview';
@@ -121,7 +122,7 @@ function project(
   displayRecord: ProjectDisplay,
   view: SessionView,
   selected: RunId | null = null,
-): RailProject {
+) {
   const surface: Surface = {
     ...emptySurface(displayRecord.key),
     shown:
@@ -129,7 +130,9 @@ function project(
   };
   return {
     display: displayRecord,
-    view,
+    view: view.listing,
+    run: runViewOf(view.listing, selected),
+    snapshots: signal(view),
     surface,
   };
 }
@@ -185,7 +188,7 @@ const iconBtn = (name: Parameters<typeof waIcon>[0], label: string) =>
  *  run's own stop and menu live in its run header), then the conversation
  *  shell's pieces for the selected run. */
 const conversationPane = (
-  active: RailProject,
+  active: ReturnType<typeof project>,
   body: TemplateResult | typeof nothing,
 ) =>
   html`<main class="shell-conversation" aria-label="Task conversation">
@@ -200,7 +203,8 @@ const conversationPane = (
         <div class="h-conv-col">${body}</div>
         <div class="h-dock">
           <session-composer
-            .view=${active.view}
+            .run=${active.run ?? null}
+            .parent=${runViewOf(active.view, active.run?.parentId)}
             .surface=${active.surface}
           ></session-composer>
         </div>
@@ -210,12 +214,15 @@ const conversationPane = (
 
 /** What `progress-app` puts in the column for a selected run: its header
  *  (label, ancestors path, status) over its transcript. */
-const transcriptBody = (project: RailProject, run: RunView) =>
-  html`<run-header .run=${run} .view=${project.view}></run-header>
+const transcriptBody = (
+  { view, snapshots, surface }: ReturnType<typeof project>,
+  run: RunView,
+) =>
+  html`<run-header .run=${run} .view=${view}></run-header>
     <stage-list
       .run=${run}
-      .view=${project.view}
-      .controls=${project.surface.runs}
+      .snapshots=${snapshots}
+      .controls=${surface.runs}
       .tools=${{ icons: {}, terminalOutput: [] }}
     ></stage-list>`;
 
@@ -306,7 +313,7 @@ function sceneDesktopProjects(): TemplateResult {
     project(CT, runningOnlyView()),
     project(TN, fanOutView()),
   ];
-  const run = runViewOf(lp.view, CHILD);
+  const { run } = lp;
   const pdf = {
     id: 'workbench:pdf:file:///paper/main.pdf',
     kind: 'pdf',
@@ -343,7 +350,7 @@ function sceneDesktopProjects(): TemplateResult {
 function sceneDesktopOneProject(): TemplateResult {
   const lp = project(LP, withConversation(), CHILD);
   const projects = [lp];
-  const run = runViewOf(lp.view, CHILD);
+  const { run } = lp;
   return desktopFrame(
     '288px minmax(0,1fr)',
     rail(projects, shellOf('LP', ['LP'])),
@@ -379,7 +386,7 @@ function sceneDesktopNarrow(): TemplateResult {
     project(CT, runningOnlyView()),
     project(TN, fanOutView()),
   ];
-  const run = runViewOf(lp.view, CHILD);
+  const { run } = lp;
   return html`<div
     class="h-desktop"
     id="frame"

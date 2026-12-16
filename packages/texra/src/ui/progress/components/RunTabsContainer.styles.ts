@@ -4,6 +4,7 @@ import { css } from 'lit';
 /** Styles for the <run-tabs> list container. */
 export const runTabsContainerStyles = css`
   :host {
+    contain: layout style paint;
     display: flex;
     flex-direction: column;
     flex: 1;

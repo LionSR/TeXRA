@@ -5,13 +5,20 @@ import { Effect } from 'effect';
 import type { Session } from '@texra-ai/worldline';
 import {
   type RunId,
-  changedRunIds,
+  ancestorRuns,
   collapseWhitespace,
   descendantRuns,
   runViewOf,
+  transcriptOf,
   type SessionView,
 } from '@texra-ai/worldline/schemas';
-import { isScriptCall, scriptStages } from '@texra-ai/worldline/transcript';
+import {
+  changedRunIds,
+  requestsForRun,
+  transcriptPrefix,
+  isScriptCall,
+  scriptStages,
+} from '@texra-ai/worldline/transcript';
 import { STATUS_DIAMOND } from '@cli/tui/ui/glyphs';
 import { safeTerminalText } from '../terminal/terminalText';
 import { runStatus } from '@ui/copy/runStatus';
@@ -32,13 +39,21 @@ export const scriptPlainOutput = Effect.fn('scriptPlainOutput')(function* (
   type Lines = Map<string, string>;
   const printed = new Map<RunId, Lines>();
   let ids: readonly RunId[] = [];
-  return Effect.fnUntraced(function* (
-    previous: SessionView | undefined,
-    view: SessionView,
-  ) {
+  let last: SessionView | undefined;
+  return Effect.fnUntraced(function* (snapshot: SessionView) {
+    const { listing: view } = snapshot;
+    const priorSnapshot = last;
+    const previous = priorSnapshot?.listing;
+    if (
+      previous === view &&
+      priorSnapshot?.subscriptions === snapshot.subscriptions &&
+      priorSnapshot.cursor === snapshot.cursor
+    )
+      return;
+    last = snapshot;
     const changes = changedRunIds(previous, view);
-    const touched = new Set<RunId>();
-    const cards = new Set<string>();
+    const touched = new Set(changes);
+    const calls = new Map<RunId, Set<string>>();
     if (!changes) {
       const hadChildren = ids.length > 1;
       ids = [...descendantRuns(view, runId).values()]
@@ -51,23 +66,47 @@ export const scriptPlainOutput = Effect.fn('scriptPlainOutput')(function* (
       if (hadChildren || ids.length > 1)
         yield* interest.set(ids.length ? ids : [runId]);
     } else {
-      for (const id of changes) {
-        const launch = runViewOf(view, id)?.launch;
-        if (launch?.card != null) {
-          cards.add(launch.card);
-          touched.add(launch.id);
+      // Each enclosing call can display a descendant's approval. A parent
+      // already touched by a position change still needs its ancestors.
+      const ancestors = new Set<RunId>();
+      for (const id of touched) {
+        const run = runViewOf(view, id);
+        if (run?.parentId == null || id === runId) continue;
+        if (
+          previous &&
+          previous.requests !== view.requests &&
+          requestsForRun(previous.requests, id) !==
+            requestsForRun(view.requests, id)
+        ) {
+          for (const parent of ancestorRuns(view, run)) {
+            if (parent.id === runId || ancestors.has(parent.id)) break;
+            ancestors.add(parent.id);
+            touched.add(parent.id);
+          }
         }
-        touched.add(id);
+        const { parentId, launch } = run;
+        if (launch?.card == null) continue;
+        const cards = calls.get(parentId);
+        if (cards) cards.add(launch.card);
+        else calls.set(parentId, new Set([launch.card]));
       }
     }
     for (const id of ids) {
-      if (changes && !touched.has(id) && previous?.requests === view.requests)
+      const transcript = transcriptOf(snapshot, id);
+      const priorTranscript = priorSnapshot && transcriptOf(priorSnapshot, id);
+      if (
+        !transcript ||
+        (changes &&
+          !touched.has(id) &&
+          !calls.has(id) &&
+          priorTranscript === transcript)
+      )
         continue;
       const run = runViewOf(view, id);
       if (!run) continue;
       const before = runViewOf(previous, id);
       const old = printed.get(id);
-      const { rows, stages } = run.transcript;
+      const { rows, stages } = transcript;
       // Only open stages have independent lines. A new stage or a close
       // needs all attempts for its totals. Reordering also changes headings.
       let update: Parameters<typeof scriptStages>[0] | undefined;
@@ -75,19 +114,22 @@ export const scriptPlainOutput = Effect.fn('scriptPlainOutput')(function* (
         changes &&
         old &&
         before &&
-        previous?.requests === view.requests &&
-        before.transcript.stages === stages &&
+        priorTranscript?.stages === stages &&
         before.outcome === run.outcome &&
-        rows.length >= before.transcript.rows.length
+        rows.length >= priorTranscript.rows.length
       ) {
-        const prior = before.transcript.rows;
+        const prior = priorTranscript.rows;
         const changed = [];
         const affected = new Set<string>();
         let complete = false;
-        for (let i = 0; i < rows.length; ++i) {
+        const cards = calls.get(id);
+        const from = cards
+          ? 0
+          : (transcriptPrefix(priorTranscript, transcript) ?? 0);
+        for (let i = from; i < rows.length; ++i) {
           const row = rows[i];
           const last = prior[i];
-          if (last === row && !cards.has(row.id)) continue;
+          if (last === row && !cards?.has(row.id)) continue;
           if (
             last &&
             isScriptCall(last) &&
@@ -120,7 +162,10 @@ export const scriptPlainOutput = Effect.fn('scriptPlainOutput')(function* (
           writeLine(collapseWhitespace(safeTerminalText(line)));
         lines.set(key, line);
       };
-      for (const stage of scriptStages(update ?? run, view)) {
+      for (const stage of scriptStages(
+        update ?? { childIds: run.childIds, transcript },
+        view,
+      )) {
         for (const call of stage.calls) {
           if (call.section !== null)
             print(

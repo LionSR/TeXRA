@@ -1,9 +1,8 @@
 /**
  * The one transcript reducer: session events straight to a run's
  * `TranscriptView` (rows, stages, compaction blocks) and the run model's
- * inputs. The session view's updater runs it for every subscribed run, and
- * `buildRunTranscript` runs the same reducer over one aggregate's committed
- * rows where no view holds the run, so live and cold reads cannot drift.
+ * inputs. The session view paints the rows of each subscribed run. The
+ * conversation index uses the same slot assignments before painting.
  *
  * The caller supplies each event's clock and id, and the reducer owns no
  * clock, timer, IO, or durable write. Each event type writes the value the
@@ -25,32 +24,24 @@ import {
   type SessionRow,
   type Stage,
   type ToolCallStatus,
-  type ToolUseLog,
   type TranscriptEvent,
 } from '@shared/schemas';
-import {
-  applyCompactionActivityEvent,
-  finalizeCompactionActivities,
-} from '@shared/runs/compactionActivityProjection';
+import { compactionActivityRow } from '@shared/transcript/transcriptRow';
 import { scriptTitle } from '@shared/tools/toolInputPreview';
 
+import { logRow, STREAMING_TEXT_ROW_KIND } from './transcriptLogRows';
 import {
-  recordLogRow,
-  recordProcessOutputRow,
-  STREAMING_TEXT_ROW_KIND,
-} from './transcriptLogRows';
-import {
-  emptyTranscript,
   emptyTranscriptIndexes,
   open,
-  paint,
-  markFinal,
-  takesLiveText,
-  upsertCompactionRows,
+  hideStream,
+  slotRow,
+  upsertRow,
+  openSlots,
+  finishCompactions,
   writableArray,
-  write,
+  rememberSlot,
   type TranscriptUpdate,
-  type RowState,
+  type TranscriptSlot,
   type TranscriptWork,
 } from './transcriptState';
 import { standingAfter, type RunStanding } from './runRowReads';
@@ -110,58 +101,63 @@ function closeCardStage(
   d.touched = true;
 }
 
+function write(d: TranscriptUpdate, slot: TranscriptSlot): void {
+  rememberSlot(d.ix, slot);
+  d.written.push(slot);
+}
+
 // A card closes on its own result, or is cut when its run waits or ends. A second
 // start restates an open card or reopens a cut one, and is a no-op on one
 // its own result closed;
 // progress after the close and a close without an open are dropped. Under
 // the one publisher those rows cannot arrive out of order, so nothing here
 // compensates for a race; the shape is the card's definition.
-function record(d: TranscriptUpdate, event: TranscriptEvent): void {
+function record(
+  d: TranscriptUpdate,
+  event: TranscriptEvent & Pick<SessionRow, 'commit' | 'aggregateId' | 'seq'>,
+): void {
   const { ix } = d;
   switch (event.type) {
     case 'log':
-      recordLogRow(d, event);
+    case 'process.output': {
+      const row = logRow(
+        d,
+        event,
+        JSON.stringify([event.aggregateId, event.seq]),
+      );
+      if (row) d.written.push(row);
       return;
-    case 'process.output':
-      recordProcessOutputRow(d, event);
-      return;
+    }
 
     case 'tool.start': {
       if (ix.closed) return;
-      // event.logId is the canonical id: SDK consumers correlate
-      // tool.start/end by it, and the row shares it.
-      const log = {
-        toolName: event.toolName,
-        input: event.input,
-        ...(event.card ? { card: event.card } : {}),
-        status: TOOL_CALL_STATUS.IN_PROGRESS,
-      } satisfies ToolUseLog;
-      const call =
-        event.section !== undefined ? { section: event.section } : {};
       // A card starting under a stage opens it, or reopens it after the
       // run's end closed it.
       if (event.stageId !== undefined) openCardStage(d, event.stageId);
       const slot = ix.slots.get(event.logId);
-      if (slot) {
-        if (
-          slot.kind === 'tool' &&
-          (slot.log.status === TOOL_CALL_STATUS.IN_PROGRESS ||
-            slot.call.cutByRunEnd === true)
-        ) {
-          slot.log = log;
-          slot.call = call;
-          write(d, slot);
-        }
+      if (
+        slot &&
+        (slot.kind !== 'tool' ||
+          (slot.log.status !== TOOL_CALL_STATUS.IN_PROGRESS &&
+            !slot.call.cutByRunEnd))
+      )
         return;
-      }
+      // A retry keeps its position but states the entire call anew.
       write(d, {
         kind: 'tool',
-        base: {
-          ...open(d, event.logId, false),
+        base: slot?.base ?? {
+          ...open(d, event.logId),
           ...(event.stageId !== undefined && { stageId: event.stageId }),
         },
-        log,
-        call,
+        log: {
+          toolName: event.toolName,
+          input: event.input,
+          ...(event.card ? { card: event.card } : {}),
+          status: TOOL_CALL_STATUS.IN_PROGRESS,
+        },
+        inputCommit: event.commit,
+        call: event.section === undefined ? {} : { section: event.section },
+        prepared: undefined,
       });
       return;
     }
@@ -176,6 +172,13 @@ function record(d: TranscriptUpdate, event: TranscriptEvent): void {
       // A call with a run history ends with its stored result; a card
       // without one with what its tool last stated, which may restate its
       // name, input and card over the ones its `tool.start` opened.
+      if (
+        event.log &&
+        (event.log.toolName !== slot.log.toolName ||
+          'input' in event.log ||
+          'card' in event.log)
+      )
+        slot.prepared = undefined;
       slot.log = {
         toolName: slot.log.toolName,
         input: slot.log.input,
@@ -185,13 +188,11 @@ function record(d: TranscriptUpdate, event: TranscriptEvent): void {
         ...(event.skipped === true ? { skipped: true } : {}),
         status: event.status,
       };
+      if (event.log?.input !== undefined) slot.inputCommit = event.commit;
       // The call's own end replaces a cut by the run's end.
       const { cutByRunEnd: _cut, ...call } = slot.call;
       slot.call = call;
-      if (!inProgress) {
-        slot.base = markFinal(ix, slot.base);
-        closeCardStage(d, event.logId, event.status);
-      }
+      if (!inProgress) closeCardStage(d, event.logId, event.status);
       write(d, slot);
       return;
     }
@@ -219,7 +220,7 @@ function record(d: TranscriptUpdate, event: TranscriptEvent): void {
         } else if (text !== undefined)
           write(d, {
             kind: 'text',
-            base: open(d, id, true),
+            base: open(d, id),
             rowKind: STREAMING_TEXT_ROW_KIND[kind],
             text,
             ...(cut === undefined ? {} : { cut }),
@@ -235,49 +236,39 @@ function record(d: TranscriptUpdate, event: TranscriptEvent): void {
  *  streamed live, which nothing stores. */
 function closeText(
   d: TranscriptUpdate,
-  slot: Extract<RowState, { kind: 'text' }>,
+  slot: Extract<TranscriptSlot, { kind: 'text' }>,
   text: string | undefined,
 ): void {
-  slot.base = markFinal(d.ix, slot.base);
-  slot.text = text ?? d.ix.live.get(slot.base.id)?.raw ?? slot.text;
+  slot.text = text ?? d.ix.live.get(slot.base.id)?.raw ?? slot.text ?? '';
   write(d, slot);
 }
 
-/** Where a lifecycle row leaves its run ({@link standingAfter}) moves the
- *  transcript boundary: a waiting or ended run closes every open stream on
- *  the text it streamed (no response filled it), fails every open card as cut by the run's end (`ToolRow.cutByRunEnd`)
- *  and finishes every open compaction as interrupted; an ended one also
- *  closes every open stage on its outcome, as the drain that ends a
- *  run no driver holds does. */
-function applyStandingToTranscript(
+/**
+ * A wait, an end or a new owner closes streams on their last text and
+ * interrupts open cards and compactions. A resumed model response has
+ * new streams but may still supply a tool result for an interrupted call.
+ */
+function closeWindow(
   d: TranscriptUpdate,
-  standing: RunStanding,
+  outcome: RunStanding['outcome'],
 ): void {
   const { ix } = d;
-  if (standing.position === 'running') {
-    ix.closed = false;
-    return;
-  }
-  ix.closed = true;
-  // Normally every row has already finished. On interruption, close the
-  // rest in first-appearance order, even when a retry reopened an old id.
-  for (const slot of ix.slots.values()) {
-    if (!takesLiveText(slot)) continue;
+  for (const slot of openSlots(ix)) {
     if (slot.kind === 'text') {
       closeText(d, slot, undefined);
       continue;
     }
-    slot.base = markFinal(ix, slot.base);
     slot.log = { ...slot.log, status: TOOL_CALL_STATUS.FAILED };
     slot.call = { ...slot.call, cutByRunEnd: true };
     write(d, slot);
   }
-  const compactions = finalizeCompactionActivities(ix.compactionState);
-  if (compactions.length > 0) {
-    upsertCompactionRows(d, d.next, compactions);
+  if (ix.compactions) {
+    finishCompactions(d, d.next);
     d.touched = true;
   }
-  const { outcome } = standing;
+  // Output can arrive before its card. A card opened after a wait or
+  // a restart cannot claim text from the previous turn.
+  ix.live.clear();
   if (outcome === null || !d.next.stages.some(isOpenStage)) return;
   d.next.stages = d.next.stages.map((stage) =>
     isOpenStage(stage) ? { ...stage, end: { outcome, at: d.at } } : stage,
@@ -286,6 +277,70 @@ function applyStandingToTranscript(
 }
 
 const isOpenStage = (stage: Stage): boolean => stage.end === null;
+
+/** Update the slots a committed row touches. A session paints them onto
+ * its view. The conversation index needs the same boundaries and positions
+ * before rendering any tool output. */
+export function recordTranscriptEvent(
+  transcript: TranscriptView,
+  work: TranscriptWork,
+  event: SessionRow,
+): TranscriptUpdate {
+  const d: TranscriptUpdate = {
+    ...work,
+    next: { ...transcript },
+    at: event.at,
+    commit: event.commit,
+    written: [],
+    touched: false,
+  };
+  const standing = standingAfter(event);
+  if (standing !== null) {
+    d.ix.closed = standing.position !== 'running';
+    if (standing.closesWindow) closeWindow(d, standing.outcome);
+    if (standing.position === 'waiting') {
+      d.ix.lastWait = event.seq;
+      // The loop has delivered the previous activation's pending calls.
+      // A plugin in this activation can still update its own card next turn.
+      if (d.next.finalRows < d.ix.previousRows) {
+        d.next.finalRows = d.ix.previousRows;
+        d.touched = true;
+      }
+    }
+  } else if (isTranscriptEvent(event)) {
+    record(d, event);
+    const pending = d.ix.compactions;
+    if (!pending || !d.written.length) return d;
+    // A later tool result keeps its call's original position. It cannot
+    // interrupt a compaction that began after the call.
+    const position = d.written[0].base.seqNo;
+    pending.through = Math.max(pending.through, position);
+    if (
+      event.type === 'tool.start' ||
+      event.type === 'tool.end' ||
+      (event.type === 'log' &&
+        (event.messageType === MESSAGE_TYPES.USER_MESSAGE ||
+          event.messageType === MESSAGE_TYPES.ERROR))
+    ) {
+      // Starts enter the map in increasing order of position.
+      for (const [id, start] of pending.running) {
+        if (position <= start.startPosition) break;
+        pending.running.delete(id);
+        pending.interrupted.set(id, start);
+        upsertRow(
+          d,
+          d.next,
+          compactionActivityRow({
+            operationId: id,
+            status: 'interrupted',
+            ...start,
+          }),
+        );
+      }
+    }
+  }
+  return d;
+}
 
 /**
  * Apply one session event to a run's transcript, advancing the run's working
@@ -297,66 +352,21 @@ export function applyTranscriptEvent(
   work: TranscriptWork,
   event: SessionRow,
 ): TranscriptView {
-  const d: TranscriptUpdate = {
-    ...work,
-    next: { ...transcript },
-    at: event.at,
-    commit: event.commit,
-    stampId: JSON.stringify([event.aggregateId, event.seq]),
-    written: [],
-    touched: false,
-  };
-  if (event.type === 'run.position' && event.payload.at === 'waiting')
-    d.ix.lastWait = event.seq;
-  const standing = standingAfter(event);
-  if (standing !== null) applyStandingToTranscript(d, standing);
-  else if (isTranscriptEvent(event)) {
-    record(d, event);
-    // A transcript event's position is the first slot it writes (a
-    // response writes two): the row's first appearance (a tool's first-seen
-    // one), so a tool that started before a compaction and ended after it
-    // never interrupts it.
-    const position = d.written[0]?.base.seqNo;
-    if (position !== undefined) {
-      const changed = applyCompactionActivityEvent(
-        d.ix.compactionState,
-        event,
-        position,
-        event.at,
-      );
-      if (changed.length > 0) {
-        upsertCompactionRows(d, d.next, changed);
-        d.touched = true;
-      }
-    }
+  const d = recordTranscriptEvent(transcript, work, event);
+  for (const slot of d.written) {
+    const row = slotRow(slot, d);
+    if (row) upsertRow(d, d.next, row);
+    else if (slot.kind === 'text') hideStream(d, d.next, slot.base.id);
   }
-  for (const slot of d.written) paint(d, slot);
-  return d.touched ? d.next : transcript;
+  if (event.type === 'run.activate') d.ix.previousRows = d.next.rows.length;
+  return d.written.length || d.touched ? d.next : transcript;
 }
 
-/**
- * One aggregate's transcript, built cold from its committed rows by the same
- * reducer the session view runs: where no view holds the run (export, the
- * conversation reads). Empty when the run has no rows. `finalRows` stays 0:
- * only the session view advances that prefix, so a cold read uses `rows`,
- * never `finalRows`.
- */
-export function buildRunTranscript(
-  events: readonly SessionRow[],
-): TranscriptView {
-  const work: TranscriptWork = {
+/** A cold read has neither a live stream nor a local run owner. */
+export function coldTranscriptWork(): TranscriptWork {
+  return {
     ix: emptyTranscriptIndexes(),
     owned: new WeakSet(),
     interrupted: false,
   };
-  let transcript = emptyTranscript();
-  const start = events[0];
-  if (start === undefined) return transcript;
-  if (start.type !== 'run.start' || start.seq !== 1) {
-    throw new Error('A transcript read must begin with its creation row.');
-  }
-  for (const event of events) {
-    transcript = applyTranscriptEvent(transcript, work, event);
-  }
-  return transcript;
 }

@@ -3,7 +3,7 @@
  *
  * Every fact about a run — what it is, what it is called, how far it got, whose
  * child it is, what it still has to do — is read off the session view
- * (`SessionView`), and whether it is live here off the `RunRegistry`. The view
+ * (`SessionListing`), and whether it is live here off the `RunRegistry`. The view
  * is the one reading of the durable rows, so this surface never resolves
  * parentage or a task list a second time.
  */
@@ -12,10 +12,14 @@
 import * as nodePath from 'node:path';
 
 // Third-party imports
-import { HashMap, Duration, Effect, FileSystem, Schema, Stream } from 'effect';
+import { Duration, Effect, FileSystem, Schema, Stream } from 'effect';
 
 // Local imports
-import { getRunRecords } from '@agent/storage/runOwnership';
+import {
+  readRunRecord,
+  readRunReport,
+  readRunEnd,
+} from '@agent/storage/runOwnership';
 import {
   listRunWorkspaceFiles,
   readRecordedWorkspaceFiles,
@@ -24,7 +28,6 @@ import {
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
-import type { RunsShape } from '@agent/runtime/runs';
 import {
   HISTORY_QUERY_PAGE_LIMIT_BYTES,
   HISTORY_QUERY_ROW_CAP,
@@ -42,12 +45,13 @@ import {
   serializeFilteredConfig,
 } from '@shared/schemas';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
+import type { RunRows } from '@shared/session/runRowsShape';
 import { EXECUTIONS_CURRENT_RUN, type ExecutionsPath } from '@shared/toolUse';
 import {
   runViewOf,
   childRuns,
   type RunView,
-  type SessionView,
+  type SessionListing,
 } from '@shared/session/sessionView';
 import { formatConversation } from '@shared/transcript/conversationFormat';
 import { assertNoParentTraversal } from '@tools/pathResolution';
@@ -57,7 +61,6 @@ import {
   ToolOutputSchema,
   type ToolAnswer,
 } from '@tools/core/result';
-import { readCompletedRunConversation } from '@agent/storage/completedRunArchive';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { getPathSegments } from '@utils/core/pathCore';
 import {
@@ -110,8 +113,9 @@ interface RouteRequest<A extends ExecutionsAction> {
 }
 /** What a path with an `{id}` segment is handed besides the request. */
 interface RunTarget {
-  /** The view as the log held it at this call, with the run's history. */
-  readonly view: SessionView;
+  /** The listing and run facts read together at this call. */
+  readonly view: SessionListing;
+  readonly facts: RunRows | null;
   /** The `{id}` segment's run, in `view`. */
   readonly run: RunView;
   /** The `{path}` segment, `/`-joined. */
@@ -172,15 +176,15 @@ const RUN_ROUTES: readonly RunRoute[] = [
     actions: {
       view: (target) => showSummary(target),
       // Dispatch has waited already: the run is as the wait left it.
-      wait: Effect.fn('wait')(function* ({ caller, ...target }) {
-        const runId = target.run.id;
+      wait: Effect.fn('wait')(function* (target) {
+        const { caller, run } = target;
         // The child's report still queued on the caller: this result
         // answers it, and its result consumes it with it.
         const { followUps } = yield* (yield* SessionLog).inbox(caller);
         const answered = followUps.flatMap(({ followUpId, content }) =>
           'delivery' in content &&
           content.from.kind === 'run' &&
-          content.from.runId === runId
+          content.from.runId === run.id
             ? [followUpId]
             : [],
         );
@@ -196,7 +200,17 @@ const RUN_ROUTES: readonly RunRoute[] = [
     path: '/executions/{id}/config',
     summary: 'Agent configuration JSON',
     kinds: ALL_KINDS,
-    actions: { view: ({ run }) => showConfig(run.id) },
+    actions: {
+      view: Effect.fn('ExecutionsTool.showConfig')(function* ({ run, facts }) {
+        const record = yield* readRunRecord(facts);
+
+        if (!record) {
+          return yield* new ToolError(`Config not found for run: ${run.id}.`);
+        }
+
+        return executed(serializeFilteredConfig(record));
+      }),
+    },
   },
   {
     path: '/executions/{id}/conversation',
@@ -217,14 +231,37 @@ const RUN_ROUTES: readonly RunRoute[] = [
     path: '/executions/{id}/report',
     summary: 'Result report (persists after context compaction)',
     kinds: ALL_KINDS,
-    actions: { view: ({ run }) => showReport(run.id) },
+    actions: {
+      view: Effect.fn('ExecutionsTool.showReport')(function* ({ run, facts }) {
+        const report = yield* readRunReport(facts);
+        if (!report) {
+          return executed(
+            `No report found for run ${run.id}. Reports are persisted when subagents or background processes complete.`,
+          );
+        }
+        return executed(report);
+      }),
+    },
   },
   {
     path: '/executions/{id}/result',
     summary:
       'Final result envelope (JSON) for chaining; process result for background commands',
     kinds: ALL_KINDS,
-    actions: { view: ({ run }) => showResultMeta(run.id) },
+    actions: {
+      view: Effect.fn('ExecutionsTool.showResultMeta')(function* ({
+        run,
+        facts,
+      }) {
+        const result = yield* readRunEnd(facts);
+        if (!result) {
+          return executed(
+            `No structured result recorded for ${run.id} yet. It is written when the run completes.`,
+          );
+        }
+        return executed(JSON.stringify(result, null, 2));
+      }),
+    },
   },
   {
     path: '/executions/{id}/output',
@@ -255,7 +292,7 @@ const RUN_ROUTES: readonly RunRoute[] = [
     summary: 'Workspace files edited by tool-use runs',
     kinds: CALLING_KINDS,
     actions: {
-      view: ({ run }) => listWorkspaceFiles(run.id),
+      view: ({ run, facts }) => listWorkspaceFiles(run.id, facts),
     },
   },
   {
@@ -263,8 +300,8 @@ const RUN_ROUTES: readonly RunRoute[] = [
     summary: 'Read a workspace file edited by a tool-use run',
     kinds: CALLING_KINDS,
     actions: {
-      view: ({ input, run, rest }) =>
-        readWorkspaceFile(run.id, rest, input.view_range ?? undefined),
+      view: ({ input, run, facts, rest }) =>
+        readWorkspaceFile(run.id, facts, rest, input.view_range ?? undefined),
     },
   },
 ];
@@ -406,9 +443,10 @@ const runNotFound = (runId: RunId) =>
  * has no rows, but it is no unknown run).
  */
 const readRun = Effect.fn('ExecutionsTool.readRun')(function* (runId: RunId) {
-  const view = yield* (yield* SessionViewAccess).latest;
+  const views = yield* SessionViewAccess;
+  const view = yield* views.latest;
   const run = runViewOf(view, runId);
-  if (run) return { view, run };
+  if (run) return { view, run, facts: views.record(runId) ?? null };
   if ((yield* RunRegistry).get(runId) !== undefined) {
     return yield* new ToolError(
       `Run '${runId}' has not started yet; retry in a moment.`,
@@ -417,33 +455,9 @@ const readRun = Effect.fn('ExecutionsTool.readRun')(function* (runId: RunId) {
   return yield* runNotFound(runId);
 });
 
-/** Whether a wait on `runId` is over: no launch of it is in flight here
- *  (`RunsShape.get`), or it left the in-flight phases on `view`. A run
- *  launched here whose start has not been applied yet is running. */
-const waitOver = (
-  runs: RunsShape,
-  view: SessionView,
-  runId: RunId,
-): boolean => {
-  if (runs.get(runId) === undefined) return true;
-  const run = runViewOf(view, runId);
-  return run !== undefined && run.outcome !== null;
-};
-
-/**
- * Block until one of `ids` (every run launched here when it names none; an
- * id no run answers to is rejected) changes status, every one of them is over, the caller's run is sent a
- * follow-up (a child's report, a peer's reply, the user breaking the wait),
- * or `timeout` seconds elapse — whichever comes first. All are read off the
- * session's view stream against the view the wait started from: a status as
- * the phases, a follow-up as a `queuedFollowUps` id the caller did not hold.
- * The caller is inside this tool call, so nothing it is sent is taken before
- * the wait sees it, whoever sent it; a change landing after `initial` (the
- * view the runs waited on were chosen on) still wakes it, since the stream's
- * first element is the view as it stands. The view stream ends with the
- * session, which ends the wait too, and a failed view update fails the wait
- * at once instead of at the deadline.
- */
+/** Wait for a change to any requested run, a new message to the caller
+ *  or the end of all local launches. An empty selection means all runs
+ *  held here at the start of the wait. */
 const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
   caller: RunId,
   timeout: number,
@@ -452,35 +466,43 @@ const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
   const runs = yield* RunRegistry;
   const views = yield* SessionViewAccess;
   const initial = yield* views.latest;
-  if (ids?.length) {
-    // An id no run answers to, in the log or launched here, would read as
-    // over and end the wait at once.
-    const unknown = ids.find(
-      (id) => !HashMap.has(initial.runs, id) && runs.get(id) === undefined,
-    );
-    if (unknown !== undefined) return yield* runNotFound(unknown);
+  const pending = new Map<RunId, RunView | undefined>();
+  for (const id of ids?.length ? ids : runs.heldIds()) {
+    const run = runViewOf(initial, id);
+    if (runs.get(id) === undefined) {
+      if (!run) return yield* runNotFound(id);
+    } else if (run?.outcome == null) {
+      // A local launch may not have published its first row yet.
+      pending.set(id, run);
+    }
   }
-  const candidates = ids?.length ? [...new Set(ids)] : runs.heldIds();
-  const pendingIds = candidates.filter((id) => !waitOver(runs, initial, id));
-  if (pendingIds.length === 0) return;
+  if (!pending.size) return;
 
-  const phase = (view: SessionView, id: RunId) => {
-    const run = runViewOf(view, id);
-    return run?.outcome ?? run?.position;
-  };
-  const followUps = (view: SessionView) =>
+  // The caller cannot consume messages while it is in this tool call.
+  const followUps = (view: SessionListing) =>
     runViewOf(view, caller)?.queuedFollowUps ?? [];
-  const started = pendingIds.map((id) => phase(initial, id));
   const held = new Set(followUps(initial).map(({ followUpId }) => followUpId));
-  // The stream starts with the current view, so a wait that is already
-  // over, or ends with no change of phase, is seen as soon as a view says so.
-  yield* views.changes.pipe(
-    Stream.filter(
-      (view) =>
-        pendingIds.some((id, index) => phase(view, id) !== started[index]) ||
-        followUps(view).some(({ followUpId }) => !held.has(followUpId)) ||
-        pendingIds.every((id) => waitOver(runs, view, id)),
-    ),
+  yield* views.listingsFor([caller, ...pending.keys()]).pipe(
+    Stream.filter((view) => {
+      if (followUps(view).some(({ followUpId }) => !held.has(followUpId)))
+        return true;
+      let active = false;
+      for (const [id, before] of pending) {
+        const after = runViewOf(view, id);
+        // A run can finish and resume, or pass through a wait for input,
+        // between two reads that both show it running.
+        if (
+          before !== after &&
+          (before?.activation !== after?.activation ||
+            before?.forkPoint !== after?.forkPoint ||
+            before?.position !== after?.position ||
+            before?.outcome !== after?.outcome)
+        )
+          return true;
+        active ||= runs.get(id) !== undefined;
+      }
+      return !active;
+    }),
     Stream.runHead,
     Effect.timeoutOption(Duration.seconds(timeout)),
   );
@@ -493,13 +515,11 @@ const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
 const showSummary = Effect.fn('ExecutionsTool.showSummary')(function* ({
   view,
   run,
-}: {
-  view: SessionView;
-  run: RunView;
-}) {
+  facts,
+}: RunTarget) {
   const runId = run.id;
   // The report is a private record row, never part of the session view.
-  const report = yield* getRunRecords(runId).readReport();
+  const report = yield* readRunReport(facts);
   const category = runDisplayCategory(run);
   // One line set for every run, running or finished, because one view
   // answers for both.
@@ -565,56 +585,18 @@ const handleKill = Effect.fn('ExecutionsTool.handleKill')(function* (
   }
 
   // Its children follow the session's stop policy (`RunRegistry.stop`).
-  const success = yield* runs.stop(runId, 'user').pipe(Effect.uninterruptible);
+  const success = yield* runs.stop(run, 'user').pipe(Effect.uninterruptible);
   if (success) return executed(`Run ${runId} terminated.`);
   return yield* new ToolError(`Run ${runId} could not be terminated.`);
 });
 
-const showReport = Effect.fn('ExecutionsTool.showReport')(function* (
-  runId: RunId,
-) {
-  const report = yield* getRunRecords(runId).readReport();
-  if (!report) {
-    return executed(
-      `No report found for run ${runId}. Reports are persisted when subagents or background processes complete.`,
-    );
-  }
-  return executed(report);
-});
-
-/**
- * Machine-readable final result for chaining a completed run into a
- * later stage without parsing the prose report.
- */
-const showResultMeta = Effect.fn('ExecutionsTool.showResultMeta')(function* (
-  runId: RunId,
-) {
-  const result = yield* getRunRecords(runId).readRunEnd();
-  if (!result) {
-    return executed(
-      `No structured result recorded for ${runId} yet. It is written when the run completes.`,
-    );
-  }
-  return executed(JSON.stringify(result, null, 2));
-});
-
-const showConfig = Effect.fn('ExecutionsTool.showConfig')(function* (
-  runId: RunId,
-) {
-  const records = getRunRecords(runId);
-  const record = yield* records.readRunRecord();
-
-  if (!record) {
-    return yield* new ToolError(`Config not found for run: ${runId}.`);
-  }
-
-  return executed(serializeFilteredConfig(record));
-});
-
 const showConversation = Effect.fn('ExecutionsTool.showConversation')(
   function* (runId: RunId, offset: number, limit: number) {
-    const conversation = yield* readCompletedRunConversation(runId);
-    return executed(formatConversation(conversation, offset, limit));
+    const page = yield* (yield* SessionLog).conversation(runId, {
+      offset,
+      limit,
+    });
+    return executed(formatConversation(page));
   },
 );
 
@@ -659,8 +641,8 @@ const readFile = Effect.fn('ExecutionsTool.readFile')(function* (
 });
 
 const listWorkspaceFiles = Effect.fn('ExecutionsTool.listWorkspaceFiles')(
-  function* (runId: RunId) {
-    const [root, paths] = yield* readRecordedWorkspaceFiles(runId);
+  function* (runId: RunId, facts: RunRows | null) {
+    const [root, paths] = yield* readRecordedWorkspaceFiles(runId, facts);
     const entries = yield* listRunWorkspaceFiles(root, paths);
 
     if (entries.length === 0) {
@@ -677,8 +659,13 @@ const listWorkspaceFiles = Effect.fn('ExecutionsTool.listWorkspaceFiles')(
 );
 
 const readWorkspaceFile = Effect.fn('ExecutionsTool.readWorkspaceFile')(
-  function* (runId: RunId, filePath: string, viewRange?: LineRange) {
-    const [root, paths] = yield* readRecordedWorkspaceFiles(runId);
+  function* (
+    runId: RunId,
+    facts: RunRows | null,
+    filePath: string,
+    viewRange?: LineRange,
+  ) {
+    const [root, paths] = yield* readRecordedWorkspaceFiles(runId, facts);
     const recordedPaths = new Set(
       paths.flatMap((candidate) => {
         const resolvedCandidate = resolveRunWorkspaceFilePath(root, candidate);

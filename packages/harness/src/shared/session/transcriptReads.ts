@@ -4,21 +4,27 @@
  */
 import type { TextChunk } from '@shared/schemas';
 import { toolCallTexts } from '@shared/toolUse';
-import { isFinalRow, rowHeadline } from '@shared/transcript/transcriptRow';
+import {
+  isFinalRow,
+  rowHeadline,
+  type TranscriptRow,
+} from '@shared/transcript/transcriptRow';
 import { shownText } from '@shared/transcript/projectTranscriptRow';
 import {
   transcriptText,
   type TranscriptText,
 } from '@shared/transcript/transcriptText';
-import { finalizeCompactionActivities } from '@shared/runs/compactionActivityProjection';
 
 import { STREAMING_TEXT_ROW_KIND } from './transcriptLogRows';
 import {
-  markFinal,
+  continueRows,
+  hideStream,
+  openSlots,
+  rememberSlot,
   open,
   slotRow,
   takesLiveText,
-  upsertCompactionRows,
+  finishCompactions,
   upsertRow,
   type TranscriptDraft,
   type TranscriptIndexes,
@@ -35,23 +41,18 @@ function nonEmpty(text: string | undefined): string | undefined {
 }
 
 /** The newest user instruction or finished reply, falling back to the
- *  newest operational summary for a run without conversation. */
+ * newest operational summary. While nobody is driving the turn, its
+ * partial answer can describe it without becoming permanent. */
 function latestLine(
-  { rows, finalRows }: TranscriptView,
+  { rows }: TranscriptView,
   last: TranscriptIndexes['last'],
-): string | undefined {
-  const conversation = Math.max(last.user ?? -1, last.assistant ?? -1);
-  for (let i = conversation; i >= 0; i -= 1) {
-    const row = rows[i];
-    if (
-      row.kind === 'user' ||
-      (row.kind === 'assistant' &&
-        (i < finalRows || isFinalRow(row, i < rows.length - 1)))
-    ) {
-      const line = nonEmpty(rowHeadline(row));
-      if (line) return line;
-    }
-  }
+  interrupted: boolean,
+): string | null {
+  const message = Math.max(
+    last.message ?? -1,
+    interrupted ? (last.assistant ?? -1) : -1,
+  );
+  if (message >= 0) return rowHeadline(rows[message]);
   const operational = Math.max(
     last.tool ?? -1,
     last.log ?? -1,
@@ -69,7 +70,15 @@ function latestLine(
       if (line) return line;
     }
   }
-  return undefined;
+  return null;
+}
+
+/** One subscription, including the last sequence read for it. It can
+ * exist before the run starts or after its removal. */
+export interface SelectedTranscript {
+  seq: number;
+  content: TranscriptView;
+  ix?: TranscriptIndexes;
 }
 
 /**
@@ -77,39 +86,77 @@ function latestLine(
  * Advance `finalRows`, the contiguous leading prefix of finished rows: an
  * append-only scrollback prints rows in order, so a row is finished for
  * printing only once every row before it is. Only the tail past the previous
- * frontier is walked. A run whose turn is over finishes every open row
- * except a compaction block, which cleanup can still replace.
+ * frontier is walked. A row that can change on resume stays live.
  */
-export function withTranscript(
-  { ix, interrupted: turnOver }: TranscriptWork,
+export function publishTranscript(
+  selected: SelectedTranscript,
   run: RunView,
-  transcript: TranscriptView,
+  turnOver: boolean,
 ): RunView {
+  const { ix, content } = selected;
+  if (!ix) return run;
+  // Until a turn ends, further text in an open last row changes
+  // neither its headline nor its printable prefix.
+  const transcript = turnOver
+    ? content
+    : (continuations.get(content)?.base ?? content);
   const { rows, finalRows } = transcript;
   let index = finalRows;
+  let stop: number | undefined;
   while (index < rows.length) {
     const row = rows[index];
-    if (!isFinalRow(row, index < rows.length - 1)) {
-      // Bridge cleanup can still replace a planned/running compaction after
-      // a cancellation, so it finishes only on its own typed terminal state,
-      // never on the final stream status.
-      if (row.kind === 'compactionActivity' || !turnOver) break;
+    if (!isFinalRow(row, run.identity)) break;
+    // A stream beginning with whitespace already has a position. A later
+    // row cannot print before it just because its text is still invisible.
+    if (ix.live.size) {
+      if (stop === undefined) {
+        stop = Infinity;
+        for (const [id, text] of ix.live) {
+          if (!text || text.shown) continue;
+          const slot = ix.slots.get(id);
+          if (slot?.kind === 'text') stop = Math.min(stop, slot.base.seqNo);
+        }
+      }
+      if (row.seqNo >= stop) break;
     }
     index += 1;
   }
-  if (index !== finalRows) transcript = { ...transcript, finalRows: index };
+  if (index !== finalRows) selected.content = { ...content, finalRows: index };
   const thinking = rows[ix.last.thinking ?? -1];
-  return {
-    ...run,
-    transcript,
-    toolCalls: ix.toolCalls,
-    thinkingActive:
-      !turnOver && thinking?.kind === 'thinking' && thinking.streaming,
-    compactingActive:
-      !turnOver &&
-      ix.compactionState.blocks.some((block) => block.status === 'running'),
-    latestLine: latestLine(transcript, ix.last) ?? run.latestLine,
-  };
+  const thinkingActive =
+    !turnOver && thinking?.kind === 'thinking' && thinking.streaming;
+  const compactingActive = !turnOver && !!ix.compactions?.running.size;
+  const line = latestLine(transcript, ix.last, turnOver);
+  return run.toolCalls === ix.toolCalls &&
+    run.thinkingActive === thinkingActive &&
+    run.compactingActive === compactingActive &&
+    run.latestLine === line
+    ? run
+    : {
+        ...run,
+        toolCalls: ix.toolCalls,
+        thinkingActive,
+        compactingActive,
+        latestLine: line,
+      };
+}
+
+// Consecutive fragments share the same starting snapshot. Keep only the
+// initial row array and the newest row, even when a reader skips frames.
+const continuations = new WeakMap<
+  TranscriptView,
+  { readonly base: TranscriptView; readonly last: TranscriptRow }
+>();
+
+/** Read the last row without copying the conversation. Two snapshots
+ * with the same base differ at most in the last open row's text.
+ * The row's id and position, stages and printable prefix stay
+ * fixed even when a reader skips intermediate updates. */
+export function transcriptTail(view: TranscriptView): {
+  readonly base: TranscriptView;
+  readonly last: TranscriptRow | undefined;
+} {
+  return continuations.get(view) ?? { base: view, last: view.rows.at(-1) };
 }
 
 /**
@@ -117,18 +164,19 @@ export function withTranscript(
  * Ignore an earlier delivery or a chunk for an already finished row. The
  * first model chunk opens a row at the run's latest time. A response sets
  * its durable time and text, or `ended` closes it on the text received.
- * Return the same run while the update has no visible row.
+ * A chunk with no visible row produces no update.
  */
 export function applyLiveText(
   run: RunView,
   work: TranscriptWork,
+  transcript: TranscriptView,
   chunk: TextChunk,
-): RunView {
-  const { transcript } = run;
+): TranscriptView | undefined {
   const { ix } = work;
+  if (ix.closed) return undefined;
   const id = chunk.rowId;
   let slot = ix.slots.get(id);
-  if (slot && !takesLiveText(slot)) return run;
+  if (slot && !takesLiveText(slot)) return undefined;
   const previous = ix.live.get(id);
   const held = previous?.raw ?? '';
   const grows = chunk.to > held.length;
@@ -138,72 +186,97 @@ export function applyLiveText(
     );
   }
   if (slot === undefined && chunk.kind !== undefined) {
-    if (ix.closed) return run;
     slot = {
       kind: 'text',
-      base: open({ ix, at: run.lastTimestamp }, id, false),
+      base: open({ ix, at: run.lastTimestamp }, id),
       rowKind: STREAMING_TEXT_ROW_KIND[chunk.kind],
-      text: '',
+      text: undefined,
     };
-    ix.slots.set(id, slot);
-  } else if (!grows && chunk.ended === undefined) return run;
+    rememberSlot(ix, slot);
+  } else if (!grows && chunk.ended === undefined) return undefined;
   const raw = grows ? held.slice(0, chunk.from) + chunk.text : held;
   if (slot?.kind === 'text' && chunk.ended) {
-    slot.base = markFinal(ix, slot.base);
     slot.text = raw;
     ix.live.delete(id);
   } else {
     // Once the first visible character arrived, an append cannot change
     // which leading lines the row hides. A replacement can.
-    let shown: TranscriptText | undefined;
     if (slot?.kind === 'text') {
+      let shown: TranscriptText | undefined;
       const before = previous?.shown?.full;
       if (before && grows && chunk.from === held.length) {
         const full = before.length === held.length ? raw : before + chunk.text;
         shown = transcriptText(full);
       } else shown = shownText(raw);
+      ix.live.set(id, { raw, shown });
+    } else {
+      let distinct =
+        chunk.from === held.length ? previous?.distinct : undefined;
+      if (distinct === 'blank' && /\S/.test(chunk.text)) distinct = undefined;
+      ix.live.set(id, { raw, shown: undefined, distinct });
     }
-    ix.live.set(id, { raw, shown });
   }
   // Output can precede its card. A blank stream has no row yet.
-  if (!slot) return run;
+  if (!slot) return undefined;
   const row = slotRow(slot, work);
-  if (!row) return run;
-  const tail = transcript.rows.at(-1);
-  const next: TranscriptDraft = { ...transcript };
-  upsertRow(work, next, row);
-  // A fragment in the still-open last reply or thought changes no
-  // headline, activity flag or printable prefix.
+  if (!row) {
+    if (!ix.rowIndex.has(id) && !chunk.ended) return undefined;
+    const next = { ...transcript };
+    hideStream(work, next, id);
+    return next;
+  }
+  const { base, last } = transcriptTail(transcript);
+  // Text in the still-open last row leaves the
+  // headline, activity and printable prefix unchanged. Only a reader
+  // asking for all the rows needs an array with the replacement in it.
   if (
     !work.interrupted &&
-    slot.kind === 'text' &&
     !chunk.ended &&
-    tail?.id === id &&
-    tail.kind === slot.rowKind &&
-    transcript.finalRows < transcript.rows.length
-  )
-    return { ...run, transcript: next };
-  return withTranscript(work, run, next);
+    last?.id === id &&
+    last.kind === row.kind &&
+    last.seqNo === row.seqNo &&
+    (row.kind !== 'tool' ||
+      (last.kind === 'tool' &&
+        last.log === row.log &&
+        last.model.status === 'in_progress' &&
+        row.model.status === 'in_progress')) &&
+    base.finalRows < base.rows.length &&
+    !work.owned.has(base.rows)
+  ) {
+    let rows: TranscriptView['rows'] | undefined;
+    const content: TranscriptView = {
+      get rows() {
+        return (rows ??= continueRows(base.rows, base.rows.with(-1, row)));
+      },
+      stages: base.stages,
+      finalRows: base.finalRows,
+    };
+    continuations.set(content, { base, last: row });
+    return content;
+  }
+  const next: TranscriptDraft = { ...transcript };
+  upsertRow(work, next, row);
+  return next;
 }
 
 /** A change of holder repaints open cards. Losing the holder also
  *  interrupts any compaction left open. */
-export function refreshTranscript(run: RunView, work: TranscriptWork): RunView {
+export function refreshTranscript(
+  work: TranscriptWork,
+  transcript: TranscriptView,
+): TranscriptView {
   const { ix } = work;
   let next: TranscriptDraft | undefined;
-  for (const slot of ix.slots.values()) {
-    if (slot.kind !== 'tool' || !takesLiveText(slot)) continue;
+  for (const slot of openSlots(ix)) {
+    if (slot.kind !== 'tool') continue;
     const row = slotRow(slot, work);
     if (!row) continue;
-    next ??= { ...run.transcript };
+    next ??= { ...transcript };
     upsertRow(work, next, row);
   }
-  if (work.interrupted) {
-    const changed = finalizeCompactionActivities(ix.compactionState);
-    if (changed.length) {
-      next ??= { ...run.transcript };
-      upsertCompactionRows(work, next, changed);
-    }
+  if (work.interrupted && ix.compactions) {
+    next ??= { ...transcript };
+    finishCompactions(work, next);
   }
-  return withTranscript(work, run, next ?? run.transcript);
+  return next ?? transcript;
 }

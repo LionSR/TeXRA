@@ -1,13 +1,7 @@
-import {
-  Context,
-  Effect,
-  Schema,
-  type Scope,
-  Stream,
-  SubscriptionRef,
-} from 'effect';
+import { Context, Effect, Schema, type Scope, Stream } from 'effect';
 
 // Local imports
+import { followPendingRequests } from '@texra-ai/worldline/host';
 import { defineTool } from '@texra-ai/worldline/plugins';
 import {
   type DisplayRow,
@@ -46,22 +40,17 @@ const readSessionEvents = (
   fromCommit: number,
 ): Effect.Effect<DisplayRow[]> =>
   Effect.suspend(() => {
-    const through = Context.get(session, SessionLog).now();
+    const log = Context.get(session, SessionLog);
+    const through = log.now();
     if (through <= fromCommit) return Effect.succeed([]);
-    return Effect.gen(function* () {
-      const drained = yield* SubscriptionRef.make(fromCommit);
-      return yield* Context.get(session, SessionLog)
-        .tail(fromCommit, drained)
-        .pipe(
-          Stream.interruptWhen(
-            SubscriptionRef.changes(drained).pipe(
-              Stream.filter((cursor) => cursor >= through),
-              Stream.runHead,
-            ),
-          ),
-          Stream.runCollect,
-        );
-    }).pipe(Effect.orDie);
+    return log.eventBatches(fromCommit).pipe(
+      Stream.takeUntil((batch) => batch.through >= through),
+      Stream.map((batch) => batch.rows),
+      Stream.flattenIterable,
+      Stream.takeWhile((row) => row.commit <= through),
+      Stream.runCollect,
+      Effect.orDie,
+    );
   });
 
 /**
@@ -138,37 +127,17 @@ export const autoDecideRequests = (
 ): Effect.Effect<{ readonly opened: PendingRequest[] }, never, Scope.Scope> =>
   Effect.suspend(() => {
     const opened: PendingRequest[] = [];
-    // The requests the last view listed: one listed again after it left
-    // (a call asking again under the same id) is asked again.
-    let listed = new Set<string>();
-    return Stream.runForEach(
-      Context.get(session, SessionViewAccess).changes,
-      (view) =>
-        Effect.forEach(
-          view.requests.filter((request) => {
-            const key = `${request.runId}\0${request.requestId}`;
-            return !listed.has(key);
-          }),
-          (request) => {
-            opened.push(request);
-            const decision = decide(request);
-            return decision === null
-              ? Effect.void
-              : decideRequest(session, request, decision);
-          },
-          { discard: true },
-        ).pipe(
-          Effect.ensuring(
-            Effect.sync(() => {
-              listed = new Set(
-                view.requests.map(
-                  (request) => `${request.runId}\0${request.requestId}`,
-                ),
-              );
-            }),
-          ),
-        ),
+    return followPendingRequests(
+      Context.get(session, SessionViewAccess),
+      (request) => {
+        opened.push(request);
+        const decision = decide(request);
+        return decision === null
+          ? undefined
+          : decideRequest(session, request, decision);
+      },
     ).pipe(
+      Effect.scoped,
       Effect.forkScoped({ startImmediately: true }),
       Effect.as({ opened }),
     );

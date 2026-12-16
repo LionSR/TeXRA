@@ -34,6 +34,22 @@ export interface SelectItem<T> {
   readonly disabled?: boolean;
 }
 
+/** Either a menu with its enabled and disabled items, or a list of
+ *  selectable values whose labels are needed only on screen. */
+export type SelectItems<T> =
+  | readonly SelectItem<T>[]
+  | {
+      readonly values: readonly T[];
+      readonly display: (
+        value: T,
+      ) => Pick<SelectItem<T>, 'label' | 'description'>;
+    };
+
+/** The total, including any disabled headings in the list. */
+export function selectItemCount<T>(items: SelectItems<T>): number {
+  return 'display' in items ? items.values.length : items.length;
+}
+
 /** A group's heading among a list's rows: what `renderItem` returns for
  *  the disabled item that names the group. One row, clipped to the list. */
 export function SelectGroupHeading(props: {
@@ -49,7 +65,7 @@ export function SelectGroupHeading(props: {
 }
 
 interface SelectProps<T> {
-  readonly items: ReadonlyArray<SelectItem<T>>;
+  readonly items: SelectItems<T>;
   /** Value currently active in the system (rendered with a tick). */
   readonly activeValue?: T;
   readonly onSelect: (value: T) => void;
@@ -89,41 +105,26 @@ interface SelectProps<T> {
   ) => ReactNode;
 }
 
-function firstEnabledSelectIndex<T>(
-  items: ReadonlyArray<SelectItem<T>>,
+function selectValueIndex<T>(
+  items: SelectItems<T>,
+  value: T | null | undefined,
 ): number {
-  const index = items.findIndex((item) => !item.disabled);
-  return index >= 0 ? index : 0;
+  if ('display' in items)
+    return value == null ? -1 : items.values.indexOf(value);
+  return items.findIndex((item) => item.value === value);
 }
 
-function selectInitialHighlightIndex<T>({
-  activeValue,
-  items,
-}: {
-  readonly activeValue?: T;
-  readonly items: ReadonlyArray<SelectItem<T>>;
-}): number {
-  if (items.length === 0) return 0;
-  const activeIndex = items.findIndex((it) => it.value === activeValue);
-  if (activeIndex >= 0 && !items[activeIndex]?.disabled) return activeIndex;
-  return firstEnabledSelectIndex(items);
-}
-
-function selectControlledHighlightIndex<T>({
-  highlightedValue,
-  items,
-  previousIndex,
-}: {
-  readonly highlightedValue?: T | null;
-  readonly items: ReadonlyArray<SelectItem<T>>;
-  readonly previousIndex: number;
-}): number {
-  const controlledIndex = items.findIndex(
-    (item) => item.value === highlightedValue,
+function selectInitialHighlightIndex<T>(
+  items: SelectItems<T>,
+  active: T | undefined,
+): number {
+  const index = selectValueIndex(items, active);
+  if ('display' in items) return Math.max(0, index);
+  if (index >= 0 && !items[index].disabled) return index;
+  return Math.max(
+    0,
+    items.findIndex((item) => !item.disabled),
   );
-  return controlledIndex >= 0
-    ? controlledIndex
-    : clampListIndex(previousIndex, items.length);
 }
 
 function nextSelectHighlightIndex<T>({
@@ -134,36 +135,25 @@ function nextSelectHighlightIndex<T>({
 }: {
   readonly direction: -1 | 1;
   readonly highlight: number;
-  readonly items: ReadonlyArray<SelectItem<T>>;
+  readonly items: SelectItems<T>;
   readonly wrap?: boolean;
 }): number {
-  if (items.length === 0) return 0;
-
-  const clampedHighlight = clampListIndex(highlight, items.length);
-  // Ordinary movement stops at its first enabled neighbor. Only at an
-  // edge does wrapping depend on whether the whole list is uniform.
-  for (
-    let next = clampedHighlight + direction;
-    next >= 0 && next < items.length;
-    next += direction
-  ) {
-    if (!items[next]?.disabled) return next;
-  }
-  if (
-    items.every((item) => item.disabled) ||
-    items.every((item) => !item.disabled)
-  ) {
-    if (!wrap) {
-      return clampListIndex(clampedHighlight + direction, items.length);
+  const count = selectItemCount(items);
+  if (count === 0) return 0;
+  const current = clampListIndex(highlight, count);
+  if (!('display' in items)) {
+    // Stop at the next enabled neighbor. A menu with disabled headings
+    // and enabled choices stops at the last choice in either direction.
+    for (let i = current + direction; i >= 0 && i < count; i += direction) {
+      if (!items[i].disabled) return i;
     }
-    return nextListIndex(
-      direction === 1 ? 'next' : 'previous',
-      clampedHighlight,
-      items.length,
-    );
+    const disabled = items[current].disabled ?? false;
+    if (items.some((item) => (item.disabled ?? false) !== disabled))
+      return current;
   }
-
-  return clampedHighlight;
+  return wrap
+    ? nextListIndex(direction === 1 ? 'next' : 'previous', current, count)
+    : clampListIndex(current + direction, count);
 }
 
 function visibleSelectRange({
@@ -247,12 +237,12 @@ function selectIndexForHotkeyInput(input: string): number | undefined {
 }
 
 export function Select<T>(props: SelectProps<T>): React.JSX.Element {
-  const initial = selectInitialHighlightIndex({
-    activeValue: props.activeValue,
-    items: props.items,
-  });
-  const [highlight, setHighlight] = useState(initial);
-  const highlightRef = useRef(initial);
+  const { items } = props;
+  const itemCount = selectItemCount(items);
+  const [highlight, setHighlight] = useState(() =>
+    selectInitialHighlightIndex(items, props.activeValue),
+  );
+  const highlightRef = useRef(highlight);
   const { columns } = useWindowSize();
   // A label takes 40% of the row, never under 24 columns; the rest is its
   // description.
@@ -268,34 +258,40 @@ export function Select<T>(props: SelectProps<T>): React.JSX.Element {
   }
 
   useEffect(() => {
-    const next = selectControlledHighlightIndex({
-      highlightedValue: props.highlightedValue,
-      items: props.items,
-      previousIndex: highlightRef.current,
-    });
+    const index = selectValueIndex(items, props.highlightedValue);
+    const next =
+      index >= 0 ? index : clampListIndex(highlightRef.current, itemCount);
     highlightRef.current = next;
     setHighlight(next);
     // Item identity is intentional: a same-length reorder must relocate a
     // controlled highlighted value. Callers stabilize unchanged item arrays.
-  }, [props.highlightedValue, props.items]);
+  }, [props.highlightedValue, items, itemCount]);
 
   useEffect(() => {
     cancelledRef.current = false;
   });
 
   const visibleRange = visibleSelectRange({
-    itemCount: props.items.length,
+    itemCount,
     highlight,
     maxVisibleItems: props.maxVisibleItems,
   });
   const hiddenBefore = visibleRange.start;
-  const hiddenAfter = props.items.length - visibleRange.end;
-  const visibleItems = props.items.slice(visibleRange.start, visibleRange.end);
+  const hiddenAfter = itemCount - visibleRange.end;
+  // Key presses can name a row outside the window. Only rendering needs
+  // a formatted label, even when a shortcut jumps straight to another row.
+  const choiceAt = (
+    index: number,
+  ): Pick<SelectItem<T>, 'value' | 'disabled'> | undefined => {
+    if (index >= itemCount) return;
+    return 'display' in items ? { value: items.values[index] } : items[index];
+  };
+  const visibleItemCount = visibleRange.end - visibleRange.start;
   const inlineOverflowText = selectVisibleInlineOverflowText({
     hiddenAfter,
     hiddenBefore,
     showOverflow: props.showOverflow,
-    visibleItemCount: visibleItems.length,
+    visibleItemCount,
   });
 
   const moveHighlight = (direction: -1 | 1): void => {
@@ -303,7 +299,7 @@ export function Select<T>(props: SelectProps<T>): React.JSX.Element {
     const next = nextSelectHighlightIndex({
       direction,
       highlight: current,
-      items: props.items,
+      items,
       wrap: props.wrap,
     });
     if (props.wrap === false && next === current) {
@@ -311,7 +307,7 @@ export function Select<T>(props: SelectProps<T>): React.JSX.Element {
     }
     highlightRef.current = next;
     setHighlight(next);
-    const item = props.items[next];
+    const item = choiceAt(next);
     if (item) props.onHighlightChange?.(item.value);
   };
 
@@ -333,12 +329,12 @@ export function Select<T>(props: SelectProps<T>): React.JSX.Element {
         return;
       }
       if (props.multi !== undefined && input === ' ') {
-        const choice = props.items[highlightRef.current];
+        const choice = choiceAt(highlightRef.current);
         if (choice && !choice.disabled) props.multi.onToggle(choice.value);
         return;
       }
       if (isPlainReturnInput(input, key)) {
-        const choice = props.items[highlightRef.current];
+        const choice = choiceAt(highlightRef.current);
         if (choice && !choice.disabled) props.onSelect(choice.value);
         return;
       }
@@ -352,8 +348,8 @@ export function Select<T>(props: SelectProps<T>): React.JSX.Element {
       // meant as row hotkeys.
       if (!key.ctrl && props.hotkeys !== false) {
         const idx = selectIndexForHotkeyInput(input);
-        if (idx != null && idx < props.items.length) {
-          const choice = props.items[idx];
+        if (idx != null) {
+          const choice = choiceAt(idx);
           if (choice && !choice.disabled) {
             highlightRef.current = idx;
             props.onHighlightChange?.(choice.value);
@@ -380,8 +376,13 @@ export function Select<T>(props: SelectProps<T>): React.JSX.Element {
           {previousRowsText(hiddenBefore)}
         </Text>
       ) : null}
-      {visibleItems.map((item, offset) => {
+      {Array.from({ length: visibleItemCount }, (_, offset) => {
         const i = visibleRange.start + offset;
+        let item: SelectItem<T>;
+        if ('display' in items) {
+          const value = items.values[i];
+          item = { value, ...items.display(value) };
+        } else item = items[i];
         const focused = props.highlightedValue !== null && i === highlight;
         const active =
           props.multi !== undefined

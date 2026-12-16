@@ -1,6 +1,7 @@
 // Ink root: conversation and optional panels above stable status, approval, and input chrome.
 
 // Third-party imports
+import { computed } from '@lit-labs/signals';
 import { Effect, FiberHandle, SubscriptionRef } from 'effect';
 import { useInput, useWindowSize, type Key } from 'ink';
 import {
@@ -14,16 +15,19 @@ import {
 
 // Local imports - shared runtime
 import {
+  isChildRun,
   runViewOf,
   type RunId,
+  type RunView,
   acceptsFollowUp,
+  Rejected,
 } from '@texra-ai/worldline/schemas';
+import { commandFromView } from '@texra/shared/session/surface';
 import { isCtrlInput, metaChordInput } from '@cli/tui/inputKeys';
 import { defaultShortcutModifierLabel } from '@cli/runtime/terminal/shortcutLabels';
 import { AGENT_LIST } from '@ui/copy/nestedRuns';
 import {
   APPROVAL_FOREGROUND_MAX_ROWS,
-  approvalVisibleForSelection,
   chordTextInput,
   ESC_META_CHORD_INTERRUPT_DELAY_MS,
   FORM_FOREGROUND_MAX_ROWS,
@@ -35,11 +39,17 @@ import { InfoPane } from './panes/InfoPane';
 import { TranscriptReader, WorkPlanReader } from './panes/ReaderPane';
 import { ScriptStagePopup } from './panes/ScriptStagePopup';
 import { InputBar, type InputBarHandle } from './panes/InputBar';
-import { ConversationRegion } from './panes/ConversationRegion';
+import {
+  ConversationRegion,
+  type ForegroundSurface,
+} from './panes/ConversationRegion';
 import type { ChatScrollback } from './panes/staticTranscriptRing';
 import { useMountScope } from './state/useMountScope';
 import { StatusBar } from './panes/StatusBar';
-import { currentApproval, promoteApprovalsForRun } from './state/approvalQueue';
+import {
+  foregroundApproval,
+  promoteApprovalsForRun,
+} from './state/approvalQueue';
 import {
   ActiveDraftScope,
   createActiveDraftRegistry,
@@ -60,7 +70,8 @@ import {
   updateScriptPopupView,
   reverseSearchOpen as reverseSearchOpenSignal,
   slashPaletteOpen as slashPaletteOpenSignal,
-  sessionListRunIds,
+  sessionListAvailable,
+  sessionShortcut,
   focusRun,
   childListFocused as childListFocusedSignal,
   focusChildList,
@@ -69,16 +80,11 @@ import {
 import {
   appendLocalNotice,
   appendLocalRequestRejection,
+  scriptAvailable,
 } from './state/transcript';
-import {
-  currentView,
-  resumableRunId,
-  listing,
-  runLabelOf,
-} from './state/sessionView';
+import { resumableRunId, listing, runLabelOf } from './state/sessionView';
 import { useSignal } from './state/useSignal';
 import type { Session } from '@texra-ai/worldline';
-import type { RuntimeCommand } from '@texra-ai/worldline/schemas';
 import type { InputHistory } from './history/inputHistory';
 import {
   EMPTY_DRAFT,
@@ -87,6 +93,16 @@ import {
   type SubmittedDraft,
 } from './input/draftAttachments';
 import { useChatProcess } from './chatProcess';
+
+const hidesInput = computed(() => {
+  const selected = runViewOf(listing.get(), selectedRunIdSignal.get());
+  return isChildRun(selected) && !acceptsFollowUp(selected);
+});
+const readerLabel = computed(() => {
+  const reader = foregroundReaderSignal.get();
+  const run = reader && runViewOf(listing.get(), reader.runId);
+  return run && runLabelOf(run);
+});
 
 // Jump-to-waiting: surface the newly focused run's pending approval right
 // away instead of leaving it queued behind other runs' items.
@@ -118,8 +134,8 @@ export function App(props: AppProps): React.JSX.Element {
   const { chat } = useChatProcess();
   const requests = props.session;
   // The root owns shortcuts and selection. The transcript panes follow live text.
-  const view = useSignal(listing);
-  const pending = useSignal(currentApproval);
+  const pending = useSignal(foregroundApproval);
+  const readerName = useSignal(readerLabel);
   // The selection and the reader arrive already resolved against the view
   // (their signals own that rule), so render derives from finished values.
   const activeRunId = useSignal(selectedRunIdSignal);
@@ -135,12 +151,6 @@ export function App(props: AppProps): React.JSX.Element {
   const childListFocused = useSignal(childListFocusedSignal);
   const { columns, rows } = useWindowSize();
   const activeDraftRegistry = useMemo(() => createActiveDraftRegistry(), []);
-  const activeRun = runViewOf(view, activeRunId);
-  const activeApprovalVisible = approvalVisibleForSelection({
-    pending,
-    selectedRunId: activeRunId,
-    view,
-  });
   // One owner of "a foreground surface is up": the surface kind itself.
   // `undefined` is exactly the no-surface case (every reader target carries a
   // `kind`), so nothing derives that fact a second time and the two can never
@@ -149,14 +159,11 @@ export function App(props: AppProps): React.JSX.Element {
     activeFormOpen: foregroundForm !== undefined,
     formBusy,
     infoPaneOpen: infoPane !== undefined,
-    pendingApproval: activeApprovalVisible,
+    pendingApproval: pending !== undefined,
     readerOpen: foregroundReader !== undefined,
   });
   const foregroundOpen = foregroundKind !== undefined;
-  const childInputHidden =
-    activeRun !== undefined &&
-    activeRun.parentId !== null &&
-    !acceptsFollowUp(activeRun);
+  const childInputHidden = useSignal(hidesInput);
   const unavailableDetail = sessionViewFailure ?? outage ?? undefined;
   const appInputDisabled = foregroundOpen || childListFocused;
   const inputDisabledMessage = childListFocused
@@ -178,12 +185,15 @@ export function App(props: AppProps): React.JSX.Element {
     !foregroundOpen &&
     (!childInputHidden || childListFocused || unavailableDetail !== undefined);
 
-  const sessions = useSignal(sessionListRunIds);
   const scriptPopup = useSignal(scriptPopupViewSignal);
-  // The active run's transcript holds a script's calls: Ctrl-O shows them.
-  const scriptAvailable = Boolean(activeRun?.transcript.stages.length);
-  // Kill, skip and retry; a rejection (a finished call) reads into the transcript.
-  const request = (req: RuntimeCommand): void => {
+  const stopChild = (run: Pick<RunView, 'id' | 'createdAt'>): void => {
+    const req = commandFromView(requests.view.current(), {
+      kind: 'run.stop',
+      runId: run.id,
+      createdAt: run.createdAt,
+      reason: 'user',
+    });
+    if (req instanceof Rejected) return appendLocalRequestRejection(req);
     chat.fork(
       Effect.catch(requests.request(req), (error) =>
         Effect.sync(() => appendLocalRequestRejection(error)),
@@ -193,7 +203,7 @@ export function App(props: AppProps): React.JSX.Element {
   const focusSession = (runId: RunId): void => {
     highlightChildListRun(runId);
     focusChildList(false);
-    if (resumableRunId(runViewOf(view, runId))) {
+    if (resumableRunId(runViewOf(listing.get(), runId))) {
       props.onSubmit(
         resolveDraft({ ...EMPTY_DRAFT, text: `/resume ${runId}` }).message,
       );
@@ -210,8 +220,7 @@ export function App(props: AppProps): React.JSX.Element {
     reader: NonNullable<typeof foregroundReader>,
     availableRows: number,
   ): React.ReactNode {
-    const run = runViewOf(view, reader.runId);
-    const label = run ? runLabelOf(run) : reader.runId;
+    const label = readerName ?? reader.runId;
     switch (reader.kind) {
       case 'transcript':
         return (
@@ -232,7 +241,7 @@ export function App(props: AppProps): React.JSX.Element {
               focusRunAndPromoteApprovals(runId);
             }}
             onOpenTranscript={openTranscriptReader}
-            onRequest={request}
+            onStop={stopChild}
             onViewChange={updateScriptPopupView}
             runId={reader.runId}
             view={scriptPopup}
@@ -252,13 +261,7 @@ export function App(props: AppProps): React.JSX.Element {
   // One row per foreground surface: its row cap and how it renders. Which
   // surface is up is `foregroundSurfaceKind`'s precedence. A reader, like the
   // info pane, takes every row the layout can spare.
-  const foregroundSurfaces: Record<
-    ForegroundSurfaceKind,
-    {
-      readonly maxRows: number | undefined;
-      readonly render: (availableRows: number) => React.ReactNode;
-    }
-  > = {
+  const foregroundSurfaces: Record<ForegroundSurfaceKind, ForegroundSurface> = {
     form: {
       maxRows: FORM_FOREGROUND_MAX_ROWS,
       render: (availableRows) =>
@@ -349,7 +352,7 @@ export function App(props: AppProps): React.JSX.Element {
 
   const handleMetaShortcut = (value: string): boolean => {
     if (!/^[1-9]$/.test(value)) return false;
-    const target = sessionListRunIds.get()[Number(value) - 1];
+    const target = sessionShortcut(Number(value));
     if (!target) return false;
     focusRunAndPromoteApprovals(target);
     return true;
@@ -358,7 +361,7 @@ export function App(props: AppProps): React.JSX.Element {
   const appOwnsEscape = (): boolean => focusShortcutsActiveRef.current;
 
   const parentIdOf = (runId: RunId): RunId | undefined =>
-    runViewOf(currentView(), runId)?.parentId ?? undefined;
+    runViewOf(listing.get(), runId)?.parentId ?? undefined;
   // Bare Escape only navigates: it never stops a run (Ctrl-C does), so an
   // extra Escape after closing a panel cannot cost the user their turn.
   const bareEscapeActive = (runId: RunId): boolean =>
@@ -408,7 +411,10 @@ export function App(props: AppProps): React.JSX.Element {
   // platforms are unaffected, since their Esc+key sequences arrive as one
   // burst, resolved synchronously by `metaChordInput`.
   const deferOrHandleBareEscape = (runId: RunId): void => {
-    if (defaultShortcutModifierLabel() === 'Esc' && sessions.length > 0) {
+    if (
+      defaultShortcutModifierLabel() === 'Esc' &&
+      sessionListAvailable.get()
+    ) {
       scheduleBareEscape(runId);
     } else {
       handleBareEscape(runId);
@@ -499,7 +505,7 @@ export function App(props: AppProps): React.JSX.Element {
     }
 
     if (isCtrlInput(input, key, 'o')) {
-      if (activeRunId && scriptAvailable) openScriptPopup(activeRunId);
+      if (activeRunId && scriptAvailable.get()) openScriptPopup(activeRunId);
       return;
     }
 
@@ -551,22 +557,13 @@ export function App(props: AppProps): React.JSX.Element {
               foregroundInputActive={
                 foregroundOpen || reverseSearchOpen || slashPaletteOpen
               }
-              scriptAvailable={scriptAvailable}
             />
           </>
         }
-        renderForegroundSurface={(availableRows) =>
-          foregroundSurface?.render(availableRows)
-        }
+        foreground={foregroundSurface}
         rows={rows}
-        snapshot={{
-          foregroundMaxRows: foregroundSurface?.maxRows,
-          foregroundKind,
-        }}
         onFocusSession={focusSession}
-        onKillRun={(runId) =>
-          request({ kind: 'run.stop', runId, reason: 'user' })
-        }
+        onKillRun={stopChild}
       />
     </ActiveDraftScope>
   );

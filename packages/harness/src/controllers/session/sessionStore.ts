@@ -4,65 +4,39 @@
  *
  *  "Published" means applied: a transaction returns once the session's view
  *  has applied every commit it made, so a caller that reads the view next
- *  sees what it wrote. The view and the presenter take the publisher's
- *  batches, published from what each job wrote; nothing here reads the store
- *  back. "Finished" waits further, for the presenter to run over a commit. */
+ *  sees what it wrote. "Finished" also waits for any edits and failures
+ *  up to that commit to reach the host. */
 import { Effect, Exit, Stream } from 'effect';
 
-import type { DisplayRow } from '@shared/schemas';
+import type { CommitOrdinal } from '@shared/schemas';
 import {
   Database,
   type DatabaseAggregateClosed,
-  type DatabaseReadFailed,
   type DatabaseWriteFailed,
 } from '@shared/session/database';
 import {
   InPublisherJob,
   SessionEvents,
   type Append,
-  type SessionEventsShape,
+  type SessionNotice,
   type NonStateDraft,
 } from '@shared/session/sessionEvents';
+import { inRunTree, runViewOf } from '@shared/session/sessionView';
 import { commitWaiter } from '@shared/session/sessionViews';
+import type { RunRows } from '@shared/session/runRowsShape';
 import type { SessionLogShape } from '@shared/session/sessionLog';
 
 import { makeRunTrace } from './runTrace';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { SessionWorkspace } from './sessionWorkspace';
 
-/** What the session layer composes a session from, beside the handle. The
- *  store is the one owner of the session's publisher: nothing else reaches
- *  its transactions. */
-interface SessionStore {
-  readonly log: SessionLogShape;
-  /** Remove a run and its dependents, as the publisher's next job. */
-  readonly removeRun: SessionEventsShape['removeRun'];
-  /** Run `each` over every committed display row, in commit order, each
-   *  batch once the view has applied it: the session's one presenter, which
-   *  `log.drained` waits for, so `each` never waits on `drained`. It ends
-   *  with the session's publisher, and fails if it could not read from the
-   *  store a stretch it fell too far behind to be handed: rows nobody was
-   *  shown must not pass for shown, so it stops there and `drained` fails
-   *  from then on. */
-  readonly present: <R>(
-    each: (row: DisplayRow) => Effect.Effect<void, never, R>,
-  ) => Effect.Effect<void, DatabaseReadFailed, R>;
-}
-
-/** Build the session's {@link SessionStore} in its scope, over the root's
- *  graph. */
+/** Open the log and its one presenter at the same commit. */
 export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
-  function* (): Effect.fn.Return<
-    SessionStore,
-    never,
-    SessionEvents | Database | SessionViewAccess | SessionWorkspace
-  > {
+  function* () {
     const { storage } = yield* SessionWorkspace;
     const events = yield* SessionEvents;
     const database = yield* Database;
     const view = yield* SessionViewAccess;
-    // The presenter starts from the head as of now, before anything can
-    // publish: every batch.
     const opened = events.head();
     let presented = opened;
     const presenter = commitWaiter('presenter', () => presented);
@@ -77,9 +51,16 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
           ? Effect.succeed(value)
           : Effect.as(view.applied(through), value),
       );
-    /** The presenter ran past every job committed so far; its end fails
-     *  only this. */
-    const drained = Effect.suspend(() => presenter.through(events.head()));
+    // With no further notice pending, the view alone determines readiness.
+    const shown = (commit: CommitOrdinal) =>
+      Effect.andThen(view.applied(commit), () =>
+        presenter.through(Math.min(commit, events.noticeHead())),
+      );
+    const advance = (through: CommitOrdinal) => {
+      if (through <= presented) return;
+      presented = through;
+      presenter.advance();
+    };
     const trace = makeRunTrace(storage, events);
     const log: SessionLogShape = {
       ...database.reads,
@@ -95,27 +76,65 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       },
       publish: trace.publish,
       lost: trace.lost,
-      drained,
+      drained: Effect.suspend(() => shown(events.head())),
+      presented: shown,
+      beforeRemoval: Effect.fnUntraced(function* (id) {
+        const from = presented;
+        const through = events.noticeHead();
+        if (from >= through) return through;
+        // The presenter still needs the old working directory and launch
+        // edge. Only notices for this tree can lose them in the deletion.
+        const { listing } = yield* view.applied(through);
+        const last = yield* events.notices(from).pipe(
+          Stream.takeUntil((batch) => batch.through >= through),
+          Stream.runFold(
+            () => from,
+            (latest, { rows }) =>
+              rows.findLast(
+                ({ runId, commit }) =>
+                  commit <= through &&
+                  inRunTree(listing, runViewOf(listing, runId), id),
+              )?.commit ?? latest,
+          ),
+        );
+        yield* presenter.through(last);
+        return through;
+      }),
       now: events.head,
       // A transaction must see its own uncommitted writes. Outside a job
       // the view already keeps this record, including each plugin fact.
       facts: (id) =>
         Effect.flatMap(InPublisherJob, (writing) =>
           writing
-            ? database.readRunRecord(id)
+            ? database.reads.facts(id)
             : Effect.map(view.latest, () => {
                 const record = view.record(id);
                 return record?.start ? record : null;
               }),
         ),
+      childRecords: (id, after, through) =>
+        Effect.flatMap(InPublisherJob, (writing) => {
+          if (writing) return database.reads.childRecords(id, after, through);
+          // Read the siblings from one listing. They are ordered by start commit.
+          return Effect.map(view.latest, () => {
+            const children: RunRows[] = [];
+            for (const child of view.run(id)?.childIds ?? []) {
+              const facts = view.record(child);
+              if (!facts?.start) continue;
+              if (facts.start.commit <= after) break;
+              if (facts.start.commit <= through) children.push(facts);
+            }
+            return children;
+          });
+        }),
       // The listing already includes every pending delivery. Only use it
-      // at the publisher's head, never in a job that can have uncommitted
+      // at the latest listing, never in a job that can have uncommitted
       // input. A nonempty queue needs the messages behind the previews.
       inbox: (id) =>
         Effect.flatMap(InPublisherJob, (writing) => {
           if (
             !writing &&
-            view.current().cursor === events.head() &&
+            view.current().cursor >= events.listingHead() &&
             view.run(id)?.queuedFollowUps.length === 0
           ) {
             const recorded = view.record(id);
@@ -130,22 +149,26 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
           return database.reads.inbox(id);
         }),
       changed: events.changed,
-      since: events.since,
-      tail: events.all,
+      liveText: events.liveText,
+      recentRows: events.recentRows,
+      eventBatches: events.eventBatches,
     };
     return {
       log,
-      removeRun: events.removeRun,
-      present: (each) =>
-        events.batches(opened).pipe(
-          Stream.runForEach(({ rows, through }) =>
-            view.applied(through).pipe(
-              Effect.andThen(Effect.forEach(rows, each, { discard: true })),
-              Effect.map(() => {
-                presented = through;
-                presenter.advance();
-              }),
-            ),
+      present: <R>(
+        show: (notice: SessionNotice) => Effect.Effect<void, never, R>,
+      ) =>
+        events.notices(opened).pipe(
+          Stream.runForEach(
+            Effect.fnUntraced(function* ({ rows, through }) {
+              for (const notice of rows) {
+                // A slow host must not hold up the result of an earlier run.
+                advance(notice.commit - 1);
+                yield* view.applied(notice.commit);
+                yield* show(notice);
+              }
+              advance(through);
+            }),
           ),
           Effect.ensuring(Effect.sync(() => presenter.stop(Exit.void))),
         ),

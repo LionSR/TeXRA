@@ -223,7 +223,7 @@ describe('session events and view', () => {
       const states = yield* Effect.forkScoped(
         view.changes.pipe(
           Stream.filterMap((level) => {
-            const run = runViewOf(level, RUN);
+            const run = runViewOf(level.listing, RUN);
             return run === undefined
               ? Result.failVoid
               : Result.succeed({
@@ -237,7 +237,7 @@ describe('session events and view', () => {
       );
       // The marker is out before the tail rows below are published, so
       // they reach the view as the tail and not as part of its cold read.
-      yield* viewReaches(view.changes, (v) => HashMap.has(v.runs, RUN));
+      yield* viewReaches(view.changes, (v) => HashMap.has(v.listing.runs, RUN));
       yield* events.transact((append) => runStateAppend(append)([begun]));
       const shown = yield* Fiber.join(states);
       expect(shown[0]).toMatchObject({ status: 'waiting' });
@@ -252,8 +252,8 @@ describe('session events and view', () => {
   it.effect('keeps the fork point of a run read cold in a later turn', () =>
     Effect.gen(function* () {
       const view = yield* SessionViewAccess;
-      yield* viewReaches(view.changes, (v) => HashMap.has(v.runs, RUN));
-      const run = runViewOf(view.current(), RUN);
+      yield* viewReaches(view.changes, (v) => HashMap.has(v.listing.runs, RUN));
+      const run = runViewOf(view.current().listing, RUN);
       expect(run).toMatchObject({ position: 'running', forkPoint: 2 });
     }).pipe(
       Effect.provide(
@@ -275,9 +275,9 @@ describe('session events and view', () => {
   it.effect('reads a priced row back with its usage row, cold', () =>
     Effect.gen(function* () {
       const db = yield* Database;
-      const rows = yield* db.readDisplay(0).pipe(
+      const rows = yield* db.readDisplay(0, yield* db.currentCommit, []).pipe(
         Stream.runCollect,
-        Effect.map((pages) => [...pages].flat()),
+        Effect.map((pages) => pages.flatMap((page) => page.rows)),
       );
       expect(rows.map((row) => [row.type, row.commit])).toEqual([
         ['run.start', 1],
@@ -289,8 +289,8 @@ describe('session events and view', () => {
       });
       expect(rows.at(-1)).not.toHaveProperty('usage.provider');
       const view = yield* SessionViewAccess;
-      yield* viewReaches(view.changes, (v) => HashMap.has(v.runs, RUN));
-      expect(runViewOf(view.current(), RUN)?.usage.cost).toBe(0.5);
+      yield* viewReaches(view.changes, (v) => HashMap.has(v.listing.runs, RUN));
+      expect(runViewOf(view.current().listing, RUN)?.usage.cost).toBe(0.5);
     }).pipe(
       Effect.provide(
         graph([
@@ -336,7 +336,7 @@ describe('session events and view', () => {
       const events = yield* SessionEvents;
       yield* Effect.forkScoped(
         events
-          .changed({ transcripts: new Set() })
+          .changed({ transcripts: new Set(), follow: 'listing' })
           .pipe(Stream.runForEach(() => Effect.never)),
       );
       const steps = [
@@ -345,7 +345,7 @@ describe('session events and view', () => {
         yield* Deferred.make<void>(),
       ];
       yield* Effect.forkScoped(
-        events.changed({ transcripts: new Set() }).pipe(
+        events.changed({ transcripts: new Set(), follow: 'listing' }).pipe(
           Stream.zipWithIndex,
           Stream.runForEach(([, step]) => {
             const reached = steps[step];
@@ -370,8 +370,11 @@ describe('session events and view', () => {
       Effect.gen(function* () {
         const events = yield* SessionEvents;
         const view = yield* SessionViewAccess;
+        const database = yield* Database;
         // The view is following before the jobs, so it falls behind too.
-        yield* viewReaches(view.changes, (v) => HashMap.has(v.runs, RUN));
+        yield* viewReaches(view.changes, (v) =>
+          HashMap.has(v.listing.runs, RUN),
+        );
         const position = (turn: number) => (append: Append) =>
           runStateAppend(append)([
             {
@@ -385,9 +388,19 @@ describe('session events and view', () => {
         const jobs = 1500;
         const start = events.head() + 1;
         const following = yield* Deferred.make<void>();
+        const resume = yield* Deferred.make<void>();
         const tail = yield* Effect.forkScoped(
-          events.all(start - 1).pipe(
-            Stream.tap(() => Deferred.succeed(following, undefined)),
+          events.eventBatches(start - 1).pipe(
+            Stream.map((batch) => batch.rows),
+            Stream.flattenIterable,
+            Stream.tap((event) =>
+              event.commit === start
+                ? Effect.andThen(
+                    Deferred.succeed(following, undefined),
+                    Deferred.await(resume),
+                  )
+                : Effect.void,
+            ),
             Stream.map((row) => row.commit),
             Stream.takeUntil((commit) => commit >= start + jobs),
             Stream.runCollect,
@@ -395,20 +408,30 @@ describe('session events and view', () => {
         );
         yield* events.transact(position(0));
         yield* Deferred.await(following);
-        for (let turn = 1; turn <= jobs; turn++) events.detach(position(turn));
+        // A deletion can leave both SQLite and the recent rows while
+        // the reader is still busy with the first event.
+        const removed = yield* events.removeRun(
+          NEWER,
+          start - 1,
+          events.noticeHead(),
+        );
+        assert(removed);
+        yield* database.deletions.collect(removed, () => Effect.void);
+        for (let turn = 1; turn < jobs; turn++) events.detach(position(turn));
+        yield* Deferred.succeed(resume, undefined);
         expect(events.head()).toBe(start + jobs);
-        // The publisher kept a bounded number of commits, and says how far
-        // back a reader's gap starts.
-        const kept = events.since(start);
-        expect(kept.from).toBeGreaterThan(start);
-        expect(kept.rows.at(0)?.commit).toBe(kept.from + 1);
-        expect(kept.through).toBe(start + jobs);
+        // A missing prefix means a gap, even if the latest row is held.
+        const last = start + jobs;
+        expect(events.recentRows(start, last)).toBeUndefined();
+        expect(
+          events.recentRows(last - 1, last)?.map((row) => row.commit),
+        ).toEqual([last]);
         // Every row, once, in order.
         expect(yield* Fiber.join(tail)).toEqual(
           Array.from({ length: jobs + 1 }, (_, index) => start + index),
         );
         yield* viewReaches(view.changes, (v) => v.cursor >= start + jobs);
-      }).pipe(Effect.provide(graph([runStartRow]))),
+      }).pipe(Effect.provide(graph([runStartRow, runStart(NEWER)]))),
   );
 
   it.effect('runs no job that reached the publisher after it closed', () =>
@@ -588,7 +611,7 @@ describe('the session event table and its one publisher', () => {
         yield* corrupt(4, '{');
         expect(
           yield* Effect.flatMap(Database, (db) =>
-            db.readRunRecord(runStartRow.aggregateId),
+            db.reads.facts(runStartRow.aggregateId),
           ).pipe(Effect.provide(substrate(storage))),
         ).not.toBeNull();
         // So does the run's history: every row but the one skipped.
@@ -607,9 +630,11 @@ describe('the session event table and its one publisher', () => {
           const view = yield* SessionViewAccess;
           yield* viewReaches(
             view.changes,
-            (v) => HashMap.has(v.runs, OLDER) && HashMap.has(v.runs, RUN),
+            (v) =>
+              HashMap.has(v.listing.runs, OLDER) &&
+              HashMap.has(v.listing.runs, RUN),
           );
-          const run = runViewOf(view.current(), RUN);
+          const run = runViewOf(view.current().listing, RUN);
           expect(run?.statusNotice).toBeNull();
           expect(run?.actions).toContain('rename');
         }).pipe(
@@ -622,12 +647,14 @@ describe('the session event table and its one publisher', () => {
         yield* corrupt(1, '{}');
         expect(
           yield* Effect.flatMap(Database, (db) =>
-            db.readRunRecord(runStartRow.aggregateId),
+            db.reads.facts(runStartRow.aggregateId),
           ).pipe(Effect.provide(substrate(storage))),
         ).toBeNull();
         yield* Effect.gen(function* () {
           const view = yield* SessionViewAccess;
-          yield* viewReaches(view.changes, (v) => HashMap.has(v.runs, RUN));
+          yield* viewReaches(view.changes, (v) =>
+            HashMap.has(v.listing.runs, RUN),
+          );
         }).pipe(
           Effect.provide(graph([], substrate(storage).pipe(Layer.orDie))),
           Effect.scoped,

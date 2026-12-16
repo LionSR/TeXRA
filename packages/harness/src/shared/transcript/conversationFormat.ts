@@ -1,6 +1,6 @@
 /**
  * Plain-text rendering of a completed run's conversation nodes
- * (`readCompletedRunConversation` in `completedRunArchive.ts`).
+ * in the order of the stored transcript.
  *
  * Used by:
  *  - `ExecutionsTool`'s `/executions/{id}/conversation` endpoint
@@ -14,7 +14,7 @@
  */
 import { absurd } from 'effect';
 import type { ExportNode } from '@shared/schemas';
-import type { ConversationExcerpt } from '@shared/session/storeReads';
+import type { ConversationPage } from '@shared/session/database';
 import { headExcerpt } from '@utils/text/appendTail';
 import { formatResultCount } from '@utils/text/stringUtils';
 
@@ -24,18 +24,16 @@ const HIDDEN_PROVIDER_REASONING_MARKER = '[provider reasoning hidden]';
  *  text, and of tool-call, tool-result and thinking text. */
 const PAGE_TEXT_LIMIT = 500;
 const PAGE_TOOL_BLOCK_LIMIT = 100;
-const PREVIEW_MESSAGE_LIMIT = 3;
-const PREVIEW_TEXT_LIMIT = 4000;
+export const PREVIEW_MESSAGE_LIMIT = 3;
+export const PREVIEW_TEXT_LIMIT = 4000;
 
 /**
  * Whom the text is for. The model paging a run through the executions
  * endpoint reads tool inputs and reasoning, cut to the page's limits; a
  * person reading a host's history reads every text whole, provider
- * reasoning hidden, and a tool call at most by its name.
+ * reasoning hidden, and a tool call by its name.
  */
-type Reader =
-  | { readonly kind: 'model' }
-  | { readonly kind: 'person'; readonly markToolCalls: boolean };
+type Reader = 'model' | 'person';
 
 /** `JSON.stringify` returns `undefined` for undefined/symbol/function values; fall back to `''` so truncation never sees a non-string. */
 export function stringifyConversationValue(value: unknown): string {
@@ -48,8 +46,7 @@ export function stringifyConversationValue(value: unknown): string {
 }
 
 function toolUseMarker(name: string, input: unknown, reader: Reader): string {
-  if (reader.kind === 'person')
-    return reader.markToolCalls ? `[tool_use: ${name}]` : '';
+  if (reader === 'person') return `[tool_use: ${name}]`;
   const inputJson = headExcerpt(
     typeof input === 'string' ? input : stringifyConversationValue(input),
     PAGE_TOOL_BLOCK_LIMIT,
@@ -58,7 +55,7 @@ function toolUseMarker(name: string, input: unknown, reader: Reader): string {
 }
 
 function formatNodeContent(node: ExportNode, reader: Reader): string {
-  const forModel = reader.kind === 'model';
+  const forModel = reader === 'model';
   const text = (raw: string) =>
     forModel ? headExcerpt(raw, PAGE_TEXT_LIMIT) : raw;
   const block = (raw: string) =>
@@ -110,73 +107,39 @@ function formatMessage(
 }
 
 /**
- * Render one conversation node as the role and text a person reading a
- * host's history sees: every text whole, provider reasoning hidden, tool
- * results shown, and a tool call by its name when `markToolCalls`, else as
- * nothing.
+ * Show a message as it appears in the host's history. A tool call shows its
+ * name and a result shows its text. Provider reasoning stays hidden.
  */
-export function formatConversationMessage(
-  node: ExportNode,
-  options: { readonly markToolCalls: boolean },
-): { role: 'user' | 'assistant'; content: string } {
-  return formatMessage(node, { kind: 'person', ...options });
+export function formatConversationMessage(node: ExportNode): {
+  role: 'user' | 'assistant';
+  content: string;
+} {
+  return formatMessage(node, 'person');
 }
 
-/** The most recent answer, or the last few readable messages when there
- *  is no answer. A hidden reasoning marker is never a reply. Keep the
- *  original count and positions, even for nodes the preview skips. */
-export function previewConversation(
-  conversation: readonly ExportNode[],
-): ConversationExcerpt | null {
-  const messageCount = conversation.length;
-  const messages: ConversationExcerpt['messages'][number][] = [];
-  for (let i = messageCount - 1; i >= 0; i--) {
-    const node = conversation[i];
-    if (
-      node.kind === 'thinking' ||
-      (messages.length === PREVIEW_MESSAGE_LIMIT &&
-        node.kind !== 'assistant-text')
-    )
-      continue;
-    const { role, content } = formatConversationMessage(node, {
-      markToolCalls: false,
-    });
-    if (!content) continue;
-    const shown = headExcerpt(content, PREVIEW_TEXT_LIMIT);
-    const message = {
-      index: i + 1,
-      role,
-      content: shown,
-      truncated: shown !== content,
-    };
-    if (role === 'assistant') return { messageCount, messages: [message] };
-    messages.unshift(message);
-  }
-  return messages.length ? { messageCount, messages } : null;
+/** Shorten the text before sending it to the reader. */
+export function messageExcerpt(node: ExportNode, characters: number) {
+  const { role, content } = formatConversationMessage(node);
+  const shown = headExcerpt(content, characters);
+  return { role, content: shown, truncated: shown !== content };
 }
 
-/**
- * Render one page of a stored conversation as numbered <message> blocks:
- * up to `limit` messages from the zero-based `offset`, under the archive's
- * size, the interval returned and the offset of the next page.
- */
-export function formatConversation(
-  conversation: readonly ExportNode[],
-  offset: number,
-  limit: number,
-): string {
-  const start = Math.min(offset, conversation.length);
-  const page = conversation.slice(start, start + limit);
+/** Number a selected page and report its interval and continuation offset. */
+export function formatConversation({
+  count,
+  offset: start,
+  messages: page,
+}: ConversationPage): string {
   const end = start + page.length;
   const messages = page.map((msg, i) => {
-    const { role, content } = formatMessage(msg, { kind: 'model' });
+    const { role, content } = formatMessage(msg, 'model');
     return `<message index="${start + i + 1}" role="${role}">\n${content}\n</message>`;
   });
 
   return [
-    `Conversation (${formatResultCount(conversation.length, 'message')}):`,
+    `Conversation (${formatResultCount(count, 'message')}):`,
     `Returned message interval: [${start}, ${end})`,
-    `Next offset: ${end < conversation.length ? end : 'none'}`,
+    `Next offset: ${end < count ? end : 'none'}`,
     '',
     messages.join('\n\n'),
   ].join('\n');

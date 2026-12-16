@@ -1,20 +1,24 @@
 /**
- * Local CLI rows: notices the TUI itself prints into a conversation (a model
- * fallback, a skill activation, a slash-command result). They are not
- * events and never part of the session view; they are one list of
- * `{ runId, row }`, joined into the run's rows by the notice row's `seqNo`
- * (the position it was written after) in {@link conversationRows}: a join of
- * two inputs ordered by the same transcript seq, so a row the session view's
- * residency cap drops never shifts a notice.
+ * Notices from the terminal (a model fallback, a skill activation, a slash
+ * command) belong to the conversation at the transcript position where
+ * they were written. They are not events in the stored session.
  */
 
+import { useMemo } from 'react';
 import { computed } from '@lit-labs/signals';
-import { Array as Arr, Cause, Effect } from 'effect';
+import { Array as Arr, Cause, Chunk, Effect } from 'effect';
 
+import type { RunHandle } from '@texra-ai/worldline';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
-import { stageChildIds, transcriptText } from '@texra-ai/worldline/transcript';
+import {
+  transcriptPrefix,
+  transcriptTail,
+  stageChildIds,
+  transcriptText,
+} from '@texra-ai/worldline/transcript';
 import {
   isWorking,
+  transcriptOf,
   runViewOf,
   toErrorMessage,
   type RequestError,
@@ -32,8 +36,36 @@ import {
   chatField,
   chatRequests,
 } from './cliState';
-import { currentView, listing } from './sessionView';
-import type { RunView, RunId } from '@texra-ai/worldline/schemas';
+import { sessionView, listing, useRun } from './sessionView';
+import { useSignal } from './useSignal';
+import type { RunId, TranscriptView } from '@texra-ai/worldline/schemas';
+
+const selectedTranscript = computed(() =>
+  transcriptOf(sessionView().get(), selectedRunId.get()),
+);
+
+export const scriptAvailable = computed(() =>
+  Boolean(selectedTranscript.get()?.stages.length),
+);
+export const transcriptAvailable = computed(() => {
+  const view = selectedTranscript.get();
+  return view !== undefined && transcriptTail(view).last !== undefined;
+});
+
+/** Follow only the run whose text the reader shows. */
+export function useTranscript(runId: RunId | undefined) {
+  return useSignal(
+    useMemo(
+      () =>
+        computed(() =>
+          runId === undefined
+            ? undefined
+            : transcriptOf(sessionView().get(), runId),
+        ),
+      [runId],
+    ),
+  );
+}
 
 // Moving the highlight between calls keeps the same child subscriptions.
 const chosenStageId = computed(() => scriptPopupView.get().stageId);
@@ -43,36 +75,38 @@ const chosenStageId = computed(() => scriptPopupView.get().stageId);
  * and any open reader. Only the displayed script needs its calls' previews.
  * A pending decision can leave a local notice in the asking run.
  */
-export const paintedRunIds = computed((): readonly RunId[] => {
-  const view = listing.get();
-  const ids = new Set<RunId>();
-  for (const { runId } of chatRequests.get()) ids.add(runId);
-  const root = rootRunId.get();
-  const selected = selectedRunId.get();
-  const reader = foregroundReader.get();
-  if (root !== undefined) ids.add(root);
-  if (selected !== undefined && selected !== CLI_LOCAL_RUN_ID)
-    ids.add(selected);
-  if (reader) ids.add(reader.runId);
-  if (reader?.kind === 'script') {
-    const parent = runViewOf(view, reader.runId);
-    const stages = parent?.transcript.stages ?? [];
-    const stage = stages[scriptStageIndex(stages, chosenStageId.get())];
-    if (parent && stage)
-      for (const id of stageChildIds(parent, view, stage.id)) ids.add(id);
-  }
-  return [...ids];
-});
+export const paintedRunIds = computed(
+  (): readonly RunId[] => {
+    const ids = new Set<RunId>();
+    for (const { runId } of chatRequests.get()) ids.add(runId);
+    const root = rootRunId.get();
+    const selected = selectedRunId.get();
+    const reader = foregroundReader.get();
+    if (root !== undefined) ids.add(root);
+    if (selected !== undefined && selected !== CLI_LOCAL_RUN_ID)
+      ids.add(selected);
+    if (reader) ids.add(reader.runId);
+    if (reader?.kind === 'script') {
+      const view = listing.get();
+      const parent = runViewOf(view, reader.runId);
+      const stages =
+        transcriptOf(sessionView().get(), reader.runId)?.stages ?? [];
+      const stage = stages[scriptStageIndex(stages, chosenStageId.get())];
+      if (parent && stage)
+        for (const id of stageChildIds(parent, view, stage.id)) ids.add(id);
+    }
+    return [...ids];
+  },
+  { equals: Arr.makeEquivalence(Object.is) },
+);
 
 export interface LocalNotice {
   readonly runId: RunId;
+  /** The commit visible when this notice was written or assigned.
+   * A later run under the same id must not inherit it. */
+  readonly through: RunHandle['activation'];
   /** Its `seqNo` is the transcript seq of the row it follows; 0 before any. */
   readonly row: TranscriptRow;
-}
-
-/** The transcript seq a row finishes at, for the notice join. */
-function rowSeq(row: TranscriptRow): number {
-  return row.finalSeqNo ?? row.seqNo;
 }
 
 export const notices = chatField('localNotices');
@@ -129,7 +163,7 @@ function appendLocalTranscriptEntry(
 ): void {
   const normalized = text.trim();
   if (!normalized) return;
-  const view = currentView();
+  const view = listing.get();
   const active = selectedRunId.get();
   // A local row lands on the root run once one exists, else on the active
   // run's parent (or the active run itself), else on the pre-run transcript.
@@ -140,15 +174,18 @@ function appendLocalTranscriptEntry(
       ? CLI_LOCAL_RUN_ID
       : (runViewOf(view, active)?.parentId ?? active));
   focusRun(runId, { when: 'unset' });
-  const last = runViewOf(view, runId)?.transcript.rows.at(-1);
+  const snapshot = sessionView().get();
+  const transcript = transcriptOf(snapshot, runId);
+  const last = transcript && transcriptTail(transcript).last;
   notices.set([
     ...notices.get(),
     {
       runId,
+      through: snapshot.cursor,
       row: localTranscriptRow(
         kind,
         `local:${crypto.randomUUID()}`,
-        last === undefined ? 0 : rowSeq(last),
+        last?.seqNo ?? 0,
         normalized,
       ),
     },
@@ -156,7 +193,10 @@ function appendLocalTranscriptEntry(
 }
 
 /** The pre-run notices become the root's opening rows once it exists. */
-export function moveLocalTranscriptToRun(runId: RunId): void {
+export function moveLocalTranscriptToRun({
+  runId,
+  activation,
+}: RunHandle): void {
   if (runId === CLI_LOCAL_RUN_ID) return;
   const current = notices.get();
   if (!current.some((notice) => notice.runId === CLI_LOCAL_RUN_ID)) {
@@ -165,7 +205,7 @@ export function moveLocalTranscriptToRun(runId: RunId): void {
   notices.set(
     current.map((notice) =>
       notice.runId === CLI_LOCAL_RUN_ID
-        ? { runId, row: { ...notice.row, seqNo: 0 } }
+        ? { runId, through: activation, row: notice.row }
         : notice,
     ),
   );
@@ -179,56 +219,127 @@ export function clearLocalTranscript(): void {
   focusRun(null, { when: 'local' });
 }
 
-/** The conversation shared by the finalized and live panes. */
-export interface ConversationRows {
-  readonly rows: readonly TranscriptRow[];
+/** The last transcript row can still be changing. Notices after it
+ *  stay in the tail so a fragment updates the right row. */
+export interface TranscriptRows {
+  /** The source of the unchanged rows, including their notice positions. */
+  readonly base: TranscriptView | undefined;
+  readonly notices: readonly LocalNotice[] | undefined;
+  readonly before: Chunk.Chunk<TranscriptRow>;
+  readonly tail: Chunk.Chunk<TranscriptRow>;
   readonly finalRows: number;
+}
+
+/** Can the reader keep this many rows? A change to the live tail
+ * leaves the printed rows and the lines preceding that tail intact.
+ * A new row can precede a notice with the same sequence number. */
+export function keepsTranscriptRows(
+  previous: TranscriptRows,
+  current: TranscriptRows,
+  count: number,
+): boolean {
+  if (previous.notices !== current.notices) return false;
+  const before = previous.base;
+  const after = current.base;
+  if (before?.rows === after?.rows) return true;
+  if (!before || !after) return false;
+  const prefix = transcriptPrefix(before, after);
+  if (prefix === undefined) return false;
+  if (prefix >= count) return true;
+  // The merged prefix can also include notices. The last one needed
+  // must precede the first unverified row on both sides, strictly
+  // because transcript rows come first at the same sequence number.
+  const notice = previous.notices?.[count - prefix - 1];
+  return (
+    notice !== undefined &&
+    notice.row.seqNo < (before.rows[prefix]?.seqNo ?? Infinity) &&
+    notice.row.seqNo < (after.rows[prefix]?.seqNo ?? Infinity)
+  );
+}
+
+/** Local notices keep their positions as the last row grows. */
+export function useTranscriptRows(
+  transcript: TranscriptView | undefined,
+  runNotices?: readonly LocalNotice[],
+): TranscriptRows {
+  const tail = transcript && transcriptTail(transcript);
+  const source = tail?.base;
+  const last = source === transcript ? undefined : tail?.last;
+
+  const base = useMemo(() => {
+    const rows = source?.rows ?? [];
+    let finalRows = source?.finalRows ?? 0;
+    const through = finalRows === 0 ? 0 : rows[finalRows - 1].seqNo;
+    let rest = Chunk.fromArrayUnsafe(rows);
+    let joined = Chunk.empty<TranscriptRow>();
+    let next = 0;
+    let lastIndex = rows.length - 1;
+    // A notice follows the rows already in view, even when parallel
+    // calls finish out of order. A stream temporarily hidden by a
+    // whitespace replacement can still return before its notice.
+    for (const { row } of runNotices ?? []) {
+      const first = next;
+      let end = rows.length;
+      while (next < end) {
+        const mid = Math.floor((next + end) / 2);
+        if (rows[mid].seqNo <= row.seqNo) next = mid + 1;
+        else end = mid;
+      }
+      const [before, after] = Chunk.splitAt(rest, next - first);
+      joined = Chunk.append(Chunk.appendAll(joined, before), row);
+      rest = after;
+      if (next < rows.length) lastIndex++;
+      if (row.seqNo <= through) finalRows++;
+    }
+    const [before, tail] = Chunk.splitAt(
+      Chunk.appendAll(joined, rest),
+      Math.max(0, lastIndex),
+    );
+    return { base: source, notices: runNotices, before, tail, finalRows };
+  }, [source, runNotices]);
+  return useMemo(
+    () =>
+      last
+        ? { ...base, tail: Chunk.prepend(Chunk.drop(base.tail, 1), last) }
+        : base,
+    [base, last],
+  );
+}
+
+/** The conversation shared by the finalized and live panes. */
+export interface ConversationRows extends TranscriptRows {
+  readonly rows: Chunk.Chunk<TranscriptRow>;
   readonly working: boolean;
 }
 
-/**
- * A run's rows as the conversation paints them: its transcript with this
- * TUI's notices for it inserted after the last row whose seq is at or below
- * their own `seqNo`, in notice order, so the merged index is the print
- * order. A notice written before the run's first row goes ahead of it. The
- * merged `finalRows` is the finished prefix plus every notice anchored
- * inside it (a notice is immutable the moment it is written, and keeps its
- * identity across merges). Both conversation panes read this one join.
- */
-export function conversationRows(
-  run: RunView | undefined,
-  all: readonly LocalNotice[],
+export function useConversationRows(
   runId: RunId | undefined,
 ): ConversationRows {
+  const run = useRun(runId);
+  const transcript = useTranscript(runId);
+  const all = useSignal(notices);
   const working = run !== undefined && isWorking(run);
-  const rows = run?.transcript.rows ?? [];
-  const finalRows = run?.transcript.finalRows ?? 0;
-  const runNotices =
-    runId === undefined ? [] : all.filter((notice) => notice.runId === runId);
-  if (runNotices.length === 0) return { rows, finalRows, working };
-  const finalSeq = finalRows === 0 ? 0 : rowSeq(rows[finalRows - 1]);
-  const out: TranscriptRow[] = [];
-  let next = 0;
-  const flushThrough = (seq: number): void => {
-    while (next < rows.length && rowSeq(rows[next]) <= seq) {
-      out.push(rows[next]);
-      next += 1;
-    }
-  };
-  for (const { row } of runNotices.toSorted(
-    (a, b) => a.row.seqNo - b.row.seqNo,
-  )) {
-    flushThrough(row.seqNo);
-    out.push(row);
-  }
-  for (; next < rows.length; next += 1) out.push(rows[next]);
-  return {
-    rows: out,
-    working,
-    finalRows:
-      finalRows +
-      Arr.countBy(runNotices, (notice) => notice.row.seqNo <= finalSeq),
-  };
+  const createdAt = run?.createdAt;
+  const runNotices = useMemo(
+    () =>
+      all
+        .filter(
+          (notice) =>
+            notice.runId === runId &&
+            (createdAt === undefined || notice.through >= createdAt),
+        )
+        .sort((a, b) => a.row.seqNo - b.row.seqNo),
+    [runId, createdAt, all],
+  );
+  const source = useTranscriptRows(transcript, runNotices);
+  return useMemo(
+    () => ({
+      ...source,
+      rows: Chunk.appendAll(source.before, source.tail),
+      working,
+    }),
+    [source, working],
+  );
 }
 
 /** A refused runtime request, worded into the run it named. The user's own

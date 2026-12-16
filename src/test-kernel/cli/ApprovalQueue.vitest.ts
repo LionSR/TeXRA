@@ -16,7 +16,7 @@ import {
 import {
   startChat,
   rootRunId,
-  sessionListRunIds,
+  sessionShortcut,
 } from '@cli/chat/tui/state/cliState';
 import { SessionGraph } from '@test/support/testKernel';
 import {
@@ -68,20 +68,20 @@ layer(Layer.provideMerge(boundTestSessionView, SessionGraph.hosted), {
       RUN_A,
     ]);
     // The child's request holds its parent open.
-    expect(sessionListRunIds.get()).toEqual([ROOT, RUN_A]);
+    expect([1, 2, 3].map(sessionShortcut)).toEqual([ROOT, RUN_A, undefined]);
 
     // A background child still owned by this terminal keeps its approval
     // path even after the root conversation has been cleared.
     rootRunId.set(undefined);
     const detachedView = viewWith([{ id: RUN_A }, { id: RUN_B, held: false }], {
-      requests: view.requests,
+      requests: view.listing.requests,
     });
     seedView(detachedView);
     expect(currentApproval.get()?.runId).toBe(RUN_A);
     expect(attentionRequests.get().map((request) => request.runId)).toEqual([
       RUN_A,
     ]);
-    expect(sessionListRunIds.get()).toEqual([RUN_A]);
+    expect([1, 2].map(sessionShortcut)).toEqual([RUN_A, undefined]);
   });
 
   // Failure mode: `/clear` emptied the staged previews with the chat's

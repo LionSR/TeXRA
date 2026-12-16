@@ -24,13 +24,17 @@ import {
 } from 'effect';
 import type { RpcGroup } from 'effect/rpc';
 
-import { type LocalSession, type Run, Sessions } from '@texra-ai/worldline';
 import {
-  rootIdOf,
+  type RunReference,
+  type LocalSession,
+  type Run,
+  Sessions,
+} from '@texra-ai/worldline';
+import {
   runViewOf,
   RUN_RECORDS,
   type RunId,
-  type SessionView,
+  type SessionListing,
   toErrorMessage,
   Rejected,
 } from '@texra-ai/worldline/schemas';
@@ -42,6 +46,7 @@ import { writeFileIfUnchanged } from '@texra/controllers/session/projectFileWrit
 import {
   BUILD_VERSION,
   PROTOCOL,
+  HISTORY_REPLACED,
   TaskFailed,
   TexraRpcs,
   type RecordRpc,
@@ -100,7 +105,7 @@ export interface ServiceControl {
 /** A project holds its lease while any run is at work. A launch counts
  * even before the view shows it. Only service.hello needs the full count. */
 export const runsAtWork = (session: LocalSession) => {
-  const view = session.view.current();
+  const view = session.view.current().listing;
   return Iterable.filter(
     session.heldIds(),
     (id) => runViewOf(view, id)?.position !== 'waiting',
@@ -150,15 +155,13 @@ export const serviceHandlers = (
             Effect.mapError(failed),
           ),
         );
-      const rootOf = (view: SessionView, id: RunId) => {
-        const run = runViewOf(view, id);
-        return run ? rootIdOf(run) : id;
-      };
+      const rootOf = (view: SessionListing, id: RunId) =>
+        runViewOf(view, id)?.rootId ?? id;
       // A child can resume after its parent ends. Control covers the
       // conversation while any of its runs is held, even before the view
       // has applied the latest change of holder.
       const liveRoots = (session: LocalSession) => {
-        const view = session.view.current();
+        const view = session.view.current().listing;
         return new Set(
           Iterable.map(session.heldIds(), (id) => rootOf(view, id)),
         );
@@ -168,7 +171,7 @@ export const serviceHandlers = (
         client: number,
         id: RunId,
       ) => {
-        const view = session.view.current();
+        const view = session.view.current().listing;
         const root = rootOf(view, id);
         const owner = SubscriptionRef.getUnsafe(owners).get(root);
         return (
@@ -198,7 +201,7 @@ export const serviceHandlers = (
         SubscriptionRef.updateSomeEffect(owners, (current) =>
           Effect.map(control.clients, (connected) => {
             if (!connected.has(client)) return Option.none();
-            const root = rootOf(session.view.current(), id);
+            const root = rootOf(session.view.current().listing, id);
             if (current.get(root) === client) return Option.none();
             const live = liveRoots(session);
             const next = new Map(
@@ -244,21 +247,19 @@ export const serviceHandlers = (
                 ),
               );
               yield* claim(project, client, runId);
-              return { runId, activation };
+              return { historyId: held.view.historyId, runId, activation };
             }).pipe(commands.withPermit);
           }),
         );
       const sessions = yield* Sessions;
       // cast: each member's handler answers that member of the project's
-      // `Session.records(runId)`, which `RUN_RECORDS` types its procedure by.
+      // `Session.records`, which `RUN_RECORDS` types its procedure by.
       const records = Object.fromEntries(
         Struct.keys(RUN_RECORDS).map((member) => [
           `records.${member}`,
-          ({ workspace, runId }: { workspace: string; runId: RunId }) =>
-            session(
-              workspace,
-              (held): Effect.Effect<unknown, Error> =>
-                held.records(runId)[member],
+          ({ workspace, run }: { workspace: string; run: RunReference }) =>
+            session(workspace, (held): Effect.Effect<unknown, Error> =>
+              held.records[member](run),
             ),
         ]),
       ) as unknown as RpcGroup.HandlersFrom<RecordRpc>;
@@ -339,16 +340,26 @@ export const serviceHandlers = (
               );
             }),
           ),
-        'task.result': ({ workspace, runId, activation }) =>
+        'task.result': ({ workspace, historyId, runId, activation }) =>
           session(workspace, (held) =>
-            Effect.map(held.run(runId, activation).result, (end) =>
-              // Every reader sees run.end in the listing. A later write to
-              // an unrelated transcript may never reach this window.
-              ({ ...end, at: held.view.listingHead() }),
-            ),
+            held.view.historyId === historyId
+              ? Effect.map(
+                  held.runResult(runId, activation),
+                  ({ at, end }) => ({
+                    ...end,
+                    at,
+                  }),
+                )
+              : Effect.fail(
+                  new TaskFailed({
+                    message: HISTORY_REPLACED,
+                  }),
+                ),
           ),
         'session.listRuns': ({ workspace, query }) =>
           session(workspace, (held) => held.listRuns(query)),
+        'records.readMessages': ({ workspace, run, query }) =>
+          session(workspace, (held) => held.records.readMessages(run, query)),
         'session.deleteRuns': ({ workspace, target }) =>
           session(workspace, (held) => held.deleteRuns(target)),
         ...records,

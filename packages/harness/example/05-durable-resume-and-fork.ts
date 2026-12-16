@@ -4,7 +4,7 @@
  * 1. Opens a persistent SQLite session (`{ persistent: true }`).
  * 2. Starts an interactive run (`run1`) that completes its first cycle and
  *    stops it so its checkpoint sits in SQLite.
- * 3. Inspects `session.listRuns()` and `session.records(run1.runId)`.
+ * 3. Inspects `session.listRuns()` and `session.records.readConversation(run1.runId)`.
  * 4. Forks the conversation (`session.request({ kind: 'run.fork' })`) into a
  *    new run id, resumes the fork (`session.resume`), sends a follow-up on the
  *    fork, and verifies that both branches are persisted independently.
@@ -41,7 +41,7 @@ const program = Effect.gen(function* () {
   yield* Stream.runHead(
     Stream.filter(
       run1.view,
-      (view) => runViewOf(view, run1.runId)?.position === 'waiting',
+      (view) => runViewOf(view.listing, run1.runId)?.position === 'waiting',
     ),
   );
 
@@ -69,7 +69,10 @@ const program = Effect.gen(function* () {
   // ended once the fork waits again: its `forkPoint`, the seq of its newest
   // wait, moves on.
   yield* session.drained;
-  const forkedAt = runViewOf(session.view.current(), forkedRunId)?.forkPoint;
+  const forkedAt = runViewOf(
+    session.view.current().listing,
+    forkedRunId,
+  )?.forkPoint;
   const sendOutcome = yield* session.request({
     kind: 'followUp.send',
     runId: forkedRunId,
@@ -77,7 +80,7 @@ const program = Effect.gen(function* () {
   });
   console.log('[05] fork followUp:', sendOutcome.status);
   yield* Stream.runHead(
-    Stream.filter(session.view.changes, (view) => {
+    Stream.filter(session.view.listingsFor([forkedRunId]), (view) => {
       const fork = runViewOf(view, forkedRunId);
       return fork?.position === 'waiting' && fork.forkPoint !== forkedAt;
     }),
@@ -94,7 +97,7 @@ const program = Effect.gen(function* () {
   yield* Stream.runHead(
     Stream.filter(
       resumed.view,
-      (view) => runViewOf(view, run1.runId)?.position === 'waiting',
+      (view) => runViewOf(view.listing, run1.runId)?.position === 'waiting',
     ),
   );
   // The first handle still reads its own activation, and its read ends
@@ -112,10 +115,11 @@ const program = Effect.gen(function* () {
   yield* session.drained;
 
   const listed = yield* session.listRuns();
-  const originalConversation = yield* session.records(run1.runId)
-    .readConversation;
+  const originalConversation = yield* session.records.readConversation(
+    run1.runId,
+  );
   const forkedConversation =
-    yield* session.records(forkedRunId).readConversation;
+    yield* session.records.readConversation(forkedRunId);
   console.log(
     `[05] persisted runs=${listed.length} originalNodes=${originalConversation.length} forkedNodes=${forkedConversation.length}`,
   );

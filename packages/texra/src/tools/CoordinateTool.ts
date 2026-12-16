@@ -3,6 +3,7 @@ import {
   Effect,
   Equal,
   FileSystem,
+  Function,
   HashMap,
   Iterable,
   Path,
@@ -11,15 +12,18 @@ import {
 import { canonicalizeWorkspaceRoot } from '@texra-ai/worldline/node';
 import {
   acceptsFollowUp,
+  heldRuns,
+  isChildRun,
   isPlainAgentIdentity,
   toErrorMessage,
   runViewOf,
   runStatusKey,
   headExcerpt,
   Rejected,
+  topRuns,
   type RunView,
+  type SessionListing,
 } from '@texra-ai/worldline/schemas';
-import { formatConversationMessage } from '@texra-ai/worldline/host';
 import type { Session } from '@texra-ai/worldline';
 import {
   defineTool,
@@ -105,6 +109,22 @@ const activeRun = (run: RunView) => {
 };
 const recentFirst = (a: RunView, b: RunView) =>
   b.lastTimestamp - a.lastTimestamp || a.createdAt - b.createdAt;
+// Pages share an order only while they read the same immutable run map.
+const recentRuns = Function.memoize((runs: SessionListing['runs']) =>
+  HashMap.toValues(runs).sort(recentFirst),
+);
+const projectTasks = Function.memoize((listing: SessionListing) => {
+  // Only a locally held subtask can be active. A project with many finished
+  // subtasks need only visit its top-level tasks and current holders.
+  const children = [...heldRuns(listing)].filter(
+    (run) => isChildRun(run) && activeRun(run),
+  );
+  const all =
+    listing.order.length + children.length === HashMap.size(listing.runs)
+      ? recentRuns(listing.runs)
+      : topRuns(listing).concat(children).sort(recentFirst);
+  return { all, recent: all.filter((run, i) => i < 20 || activeRun(run)) };
+});
 const summary = (run: RunView) => ({
   task: run.id,
   title: headExcerpt(run.title, 160),
@@ -125,25 +145,21 @@ const readExecutions = Effect.fn('coordinate.readExecutions')(function* (
     | typeof ProjectExecutionsInput.Type
     | Extract<typeof TaskInput.Type, { action: 'result' }>,
   run: RunView | undefined,
+  historyId: string,
 ) {
   const { project } = input;
-  const page = <T>(rows: readonly T[]) => {
-    const offset = 'offset' in input ? (input.offset ?? 0) : 0;
-    const end = offset + ('limit' in input ? (input.limit ?? 20) : 20);
-    return {
-      rows: rows.slice(offset, end),
-      total: rows.length,
-      next: end < rows.length ? end : null,
-    };
-  };
+  const offset = 'offset' in input ? (input.offset ?? 0) : 0;
+  const limit = 'limit' in input ? (input.limit ?? 20) : 20;
+  const end = offset + limit;
+  const paging = (total: number) => ({ total, next: end < total ? end : null });
   if (input.action === 'list') {
-    const { rows, ...paging } = page(
-      [...HashMap.values(session.view.current().runs)].sort(recentFirst),
-    );
+    const { runs } = session.view.current().listing;
+    const total = HashMap.size(runs);
+    const page = offset < total ? recentRuns(runs).slice(offset, end) : [];
     return {
       project,
-      ...paging,
-      runs: rows.map((run) => ({
+      ...paging(total),
+      runs: page.map((run) => ({
         ...summary(run),
         kind: run.identity.kind,
         parent: run.parentId,
@@ -156,10 +172,21 @@ const readExecutions = Effect.fn('coordinate.readExecutions')(function* (
     return yield* new Rejected({
       reason: 'Choose a task in the selected project.',
     });
-  const records = session.records(task);
+  const { records } = session;
+  const selected = { runId: task, historyId, createdAt: run.createdAt };
+  if (input.action === 'conversation') {
+    const { total, messages } = yield* records.readMessages(selected, {
+      offset,
+      limit,
+      characters: 2000,
+    });
+    return { project, task, ...paging(total), messages };
+  }
   if (input.action === 'result') {
-    const end = run.outcome === null ? null : yield* records.readRunEnd;
-    const reply = end?.output.response || (yield* records.readLatestReply);
+    const end =
+      run.outcome === null ? null : yield* records.readRunEnd(selected);
+    const reply =
+      end?.output.response || (yield* records.readLatestReply(selected));
     const excerpt = reply ? headExcerpt(reply, 12000) : null;
     return {
       project,
@@ -171,30 +198,16 @@ const readExecutions = Effect.fn('coordinate.readExecutions')(function* (
     };
   }
   if (input.action === 'report') {
-    const full = yield* records.readReport;
+    const full = yield* records.readReport(selected);
     const report = full === null ? null : headExcerpt(full, 12000);
     return { project, task, report, truncated: report !== full };
   }
-  if (input.action === 'files') {
-    const { rows, ...paging } = page(yield* records.readWorkspaceFiles);
-    return { project, task, ...paging, files: rows };
-  }
-  const { rows, ...paging } = page(
-    (yield* records.readConversation).filter(
-      (node) => node.kind !== 'thinking',
-    ),
-  );
+  const rows = yield* records.readWorkspaceFiles(selected);
   return {
     project,
     task,
-    ...paging,
-    messages: rows.map((node) => {
-      const { role, content } = formatConversationMessage(node, {
-        markToolCalls: true,
-      });
-      const excerpt = headExcerpt(content, 2000);
-      return { role, content: excerpt, truncated: excerpt !== content };
-    }),
+    ...paging(rows.length),
+    files: rows.slice(offset, end),
   };
 });
 
@@ -218,9 +231,12 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
   { runId, input }: typeof CoordinateRequestSchema.Type,
 ) {
   const { sessions } = host;
+  const sourceId = source.view.current().historyId;
   const coordinator = () => {
     if (!sessions().includes(source)) return;
-    const run = runViewOf(source.view.current(), runId);
+    const view = source.view.current();
+    if (!sourceId || sourceId !== view.historyId) return;
+    const run = runViewOf(view.listing, runId);
     // Launch keeps the child's origin even if its parent is no longer listed.
     return run?.holder === 'here' &&
       !run.controlledElsewhere &&
@@ -271,7 +287,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
       if (!session) return yield* notOpen();
       const safe = () => {
         if (!stillHere() || find(project) !== session) return false;
-        const view = session.view.current();
+        const view = session.view.current().listing;
         if (view.requests.length) return false;
         // A holder can appear before run.start. Only holders known to be
         // between turns with no outstanding question are safe to close.
@@ -367,17 +383,11 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
     });
     if (input.project != null && !open.length) return yield* notOpen();
     return open.map(({ project, session }) => {
-      const { runs } = session.view.current();
-      // Keep active subtasks visible even outside the recent list.
-      const tasks = [...HashMap.values(runs)]
-        .filter((run) => run.ancestors.length === 0 || activeRun(run))
-        .sort(recentFirst);
+      const { all, recent } = projectTasks(session.view.current().listing);
       return {
         project,
-        total: tasks.length,
-        tasks: tasks
-          .filter((run, i) => input.project || i < 20 || activeRun(run))
-          .map(summary),
+        total: all.length,
+        tasks: (input.project ? all : recent).map(summary),
       };
     });
   }
@@ -385,15 +395,16 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
   const { project } = action;
   const session = find(project);
   if (!session) return yield* notOpen();
-  const run =
-    'task' in action
-      ? runViewOf(session.view.current(), action.task)
-      : undefined;
+  const { historyId, listing } = session.view.current();
+  if (!historyId) return yield* changed();
+  const run = 'task' in action ? runViewOf(listing, action.task) : undefined;
   // A read from a service and a confirmation can both outlive a session.
   const current = Effect.gen(function* () {
     if (!stillHere() || find(project) !== session) return yield* changed();
+    const currentView = session.view.current();
+    if (historyId !== currentView.historyId) return yield* changed();
     if (!run) return;
-    const latest = runViewOf(session.view.current(), run.id);
+    const latest = runViewOf(currentView.listing, run.id);
     if (latest?.createdAt !== run.createdAt)
       return yield* new Rejected({
         reason: 'The selected task changed during the request.',
@@ -401,7 +412,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
     return latest;
   });
   if (action.action !== 'start' && action.action !== 'send')
-    return yield* readExecutions(session, action, run).pipe(
+    return yield* readExecutions(session, action, run, historyId).pipe(
       Effect.tap(current),
     );
 
@@ -443,6 +454,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
   const { status } = yield* session.request({
     kind: 'followUp.send',
     runId: target.id,
+    target: { historyId, createdAt: target.createdAt },
     text: instruction,
   });
   return { project, task: target.id, status };

@@ -20,7 +20,7 @@ import {
   type ScriptCallPayload,
   type ToolResultPayload,
   responseCalls,
-  toJsonValue,
+  isDisplayRow,
   type DisplayRow,
   type SessionRow,
   type ToolCard,
@@ -52,6 +52,8 @@ import {
 import { StoreCheckFailed } from './storeAside';
 import type { StoreConnection } from './storeConnection';
 
+/** The maximum number of stored rows decoded at once by a paged read. */
+export const PAGE_ROWS = 2000;
 /** One aggregate's surrogate, from its two columns. */
 export const AGGREGATE =
   '(SELECT id FROM event_sequence WHERE kind = ? AND logical_id = ?)';
@@ -61,6 +63,13 @@ export const CARD_ROW_TYPES = Object.freeze([
   'model.message',
   'script.call',
   'tool.result',
+] as const satisfies readonly SessionRow['type'][]);
+// A wait, a resume or an end changes whether a tool card can be open.
+export const CARD_HISTORY_TYPES = Object.freeze([
+  ...CARD_ROW_TYPES,
+  'run.activate',
+  'run.position',
+  'run.end',
 ] as const satisfies readonly SessionRow['type'][]);
 /** Both the listing and the inbox read just the open deliveries. */
 const PENDING = `follow_up f INDEXED BY follow_up_pending
@@ -91,7 +100,8 @@ export const READ_LISTING = `SELECT * FROM (
   WHERE s.closed_by IS NULL
 ) ORDER BY "commit"`;
 
-const OPEN_RUN = `(SELECT id FROM event_sequence
+/** A run with a recorded start that has not been removed. */
+export const OPEN_RUN = `(SELECT id FROM event_sequence
   WHERE kind = ? AND logical_id = ? AND closed_by IS NULL
     AND start_commit IS NOT NULL)`;
 
@@ -106,27 +116,6 @@ export const READ_BINDING = `SELECT * FROM (${LAST_OF_TYPE})
   WHERE CASE WHEN json_valid(data) THEN json_type(data, '$.binding') IS NOT NULL ELSE 1 END
   ORDER BY seq DESC LIMIT 1`;
 
-/** A committed assistant message comes from a model response or an
- *  external agent's text log. Walk the run's sequence backwards, skipping
- *  private messages and calls without an answer. Pass invalid JSON or a part of
- *  unknown shape to the row decoder. */
-export const READ_REPLY = `SELECT ${EVENT_COLUMNS} FROM event e ${EVENT_JOINS}
-  WHERE e.aggregate = ${OPEN_RUN} AND CASE e.type
-    WHEN 'model.message' THEN CASE
-      WHEN e."commit" NOT IN (SELECT "commit" FROM model_activity) THEN 0
-      WHEN NOT json_valid(e.data) THEN 1
-      WHEN json_type(e.data, '$.payload.turn.content') IS NOT 'array' THEN 1
-      ELSE EXISTS (
-        SELECT 1 FROM json_each(e.data, '$.payload.turn.content') part
-        WHERE CASE WHEN part.type = 'object'
-          THEN coalesce(part.value ->> '$.kind', '') NOT IN ('local-call', 'reasoning') ELSE 1 END
-      ) END
-    WHEN 'log' THEN CASE WHEN json_valid(e.data)
-      THEN e.data ->> '$.messageType' = ?
-      ELSE 1 END
-    ELSE 0 END
-    AND e.seq <= ? ORDER BY e.seq DESC LIMIT 1`;
-
 // A background child may finish opening after the parent resumes. Locate
 // the call by its card and, for a script's call, its enclosing card.
 const READ_LAUNCHING_CALL = `SELECT ${EVENT_COLUMNS} FROM event_sequence s
@@ -136,15 +125,18 @@ const READ_LAUNCHING_CALL = `SELECT ${EVENT_COLUMNS} FROM event_sequence s
     AND e.aggregate = s.id AND e."commit" < ?
   ORDER BY e.seq`;
 
-/** The rows one open run's record is read from, in commit order: the newest
- *  row of each record kind bound as a `json_each` array (each plugin fact,
- *  each title's author), as the listing indexes them. None for a run never
- *  started or closed by its deletion marker. */
-export const READ_RUN_RECORD = `SELECT ${EVENT_COLUMNS}
+/** Read each record in commit order, grouping siblings newest first. */
+const records = (where: string) => `SELECT ${EVENT_COLUMNS}
   FROM ${LISTED}
-  WHERE l.aggregate = ${OPEN_RUN}
+  WHERE l.aggregate ${where}
     AND e.type IN (SELECT value FROM json_each(?))
-  ORDER BY e."commit"`;
+  ORDER BY s.start_commit DESC, e."commit"`;
+
+export const READ_RUN_RECORD = records(`= ${OPEN_RUN}`);
+export const READ_CHILD_RECORDS = records(`IN (
+  SELECT id FROM event_sequence WHERE parent_id = ${OPEN_RUN}
+    AND closed_by IS NULL AND start_commit > ? AND start_commit <= ?
+)`);
 /** The latest lifecycle rows that govern input. */
 export const READ_INPUT_STATUS = `WITH target(id) AS (SELECT ${AGGREGATE})
   SELECT ${EVENT_COLUMNS} FROM ${LISTED}
@@ -160,10 +152,12 @@ export const READ_INBOX = `${READ_INPUT_STATUS}
 const READ_BLOBS = `SELECT digest, value FROM blob
   WHERE digest IN (SELECT value FROM json_each(?))`;
 /** One stored blob, as `READ_BLOBS` selects it. */
-const BlobRowSchema = Schema.Struct({
-  digest: Schema.String,
-  value: Schema.instanceOf(Uint8Array),
-});
+const readBlob = Schema.decodeUnknownSync(
+  Schema.Struct({
+    digest: Schema.String,
+    value: Schema.instanceOf(Uint8Array),
+  }),
+);
 const decodeBlobText = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.String),
 );
@@ -174,14 +168,13 @@ function inflateBlob(value: Uint8Array, digest: string): string {
     throw new Error('its text does not hash to its digest');
   return decodeBlobText(text);
 }
-/** The blobs a batch of rows inflates, by the rows' commits: the strings
- *  the codec moved out of them (`event_blob.inline`). A media address is
- *  linked too, but its bytes are never fetched. Deduplicate addresses
- *  first, so SQLite never indexes the compressed values to compare them. */
-const INLINE_BLOBS = `SELECT digest, value FROM blob WHERE digest IN (
-  SELECT digest FROM event_blob
-  WHERE inline = 1 AND "commit" IN (SELECT value FROM json_each(?))
-)`;
+/** Fetch each link before reading the distinct addresses. A shared
+ * string is decoded once, and only its own rows may use it. */
+const INLINE_LINKS = `SELECT "commit", digest FROM event_blob
+  WHERE inline = 1 AND "commit" IN (SELECT value FROM json_each(?))`;
+const readLinks = Schema.decodeUnknownSync(
+  Schema.Array(Schema.Struct({ commit: Schema.Int, digest: Schema.String })),
+);
 const decodeCommit = Schema.decodeUnknownSync(Schema.Int);
 const decodeRunId = Schema.decodeUnknownSync(RunIdSchema);
 const readStages = Schema.decodeUnknownSync(
@@ -195,6 +188,10 @@ const envelopeFiles = Schema.decodeUnknownResult(
 
 /** A selected row's reader. */
 export interface RowReader {
+  /** A later write supplied bytes missing at open. Older references can
+   * only take effect together, when the next session reads from zero. */
+  readonly deferRestored: (digest: string) => Effect.Effect<void, SqlError>;
+  readonly hasDeferred: boolean;
   /** The full contents this connection can read by address. */
   readonly reads: Pick<
     RunReads,
@@ -221,6 +218,7 @@ export function rowReader(
   { exec, path, query }: Pick<StoreConnection, 'exec' | 'path' | 'query'>,
   factKinds: FactKinds,
 ): RowReader {
+  const deferred = new Set<number>();
   const warned = new Set<string>();
   const warnOnce = (key: string, message: string) =>
     Effect.suspend(() => {
@@ -228,17 +226,16 @@ export function rowReader(
       warned.add(key);
       return Effect.logWarning(message).pipe(withLogChannel('sessionDatabase'));
     });
-  /** The blobs `statement` selects by the keys it is given, inflated. */
-  const inflated = (statement: string, keys: readonly unknown[]) =>
+  const empty: Blobs = new Map();
+  const inflated = (keys: readonly string[]) =>
     keys.length === 0
-      ? Effect.succeed<Blobs>(new Map())
-      : Effect.map(exec(statement, [JSON.stringify(keys)]), (rows): Blobs => {
+      ? Effect.succeed(empty)
+      : Effect.map(exec(READ_BLOBS, [JSON.stringify(keys)]), (rows): Blobs => {
           // A damaged blob is kept with why it does not read: the row naming
           // it reads as damaged, a strict read of it fails, each saying why.
           const texts = new Map<string, Result.Result<string, string>>();
           for (const row of rows) {
-            const { digest, value } =
-              Schema.decodeUnknownSync(BlobRowSchema)(row);
+            const { digest, value } = readBlob(row);
             texts.set(
               digest,
               Result.try({
@@ -253,7 +250,7 @@ export function rowReader(
   /** A blob a row names that the store no longer holds readable fails the
    *  read, typed, saying why. */
   const blobs = (digests: readonly string[]) =>
-    Effect.flatMap(inflated(READ_BLOBS, digests), (texts) => {
+    Effect.flatMap(inflated(digests), (texts) => {
       const unread = digests.flatMap((digest) => {
         const text = blobText(texts, digest);
         return Result.isFailure(text) ? [text.failure] : [];
@@ -269,15 +266,28 @@ export function rowReader(
         return text.success;
       });
     });
-  const inlineTexts = (rows: readonly SqlRow[]) => {
+  const inlineTexts = Effect.fnUntraced(function* (rows: readonly SqlRow[]) {
     // Only the codec writes a literal "$b" key. User keys have an
     // extra "$", and a quote inside a string is escaped.
     const commits: number[] = [];
     for (const { data, commit } of rows)
       if (typeof data === 'string' && data.includes('"$b":'))
         commits.push(decodeCommit(commit));
-    return inflated(INLINE_BLOBS, commits);
-  };
+    if (!commits.length) return () => empty;
+    const links = readLinks(
+      yield* exec(INLINE_LINKS, [JSON.stringify(commits)]),
+    );
+    const texts = yield* inflated([
+      ...new Set(links.map((link) => link.digest)),
+    ]);
+    const linked = Map.groupBy(links, ({ commit }) => commit);
+    return (at: number): Blobs => {
+      const row = linked.get(at);
+      return row
+        ? new Map(row.map(({ digest }) => [digest, blobText(texts, digest)]))
+        : empty;
+    };
+  });
   // The same lookup serves a cold listing and a batch of new children.
   // Match by parent incarnation and card. A provider can reuse a call id.
   const withStages = Effect.fnUntraced(function* (events: SessionRow[]) {
@@ -305,8 +315,14 @@ export function rowReader(
   ) {
     const texts = yield* inlineTexts(rows);
     const events: SessionRow[] = [];
-    for (const row of rows) {
-      const decoded = decodeRow(row, factKinds, texts);
+    for (const raw of rows) {
+      const row = readSqlRow(raw);
+      const decoded = deferred.has(row.commit)
+        ? Result.fail({
+            type: row.type,
+            reason: 'restored bytes take effect on reopen',
+          })
+        : decodeRow(row, factKinds, texts(row.commit));
       if (Result.isSuccess(decoded)) {
         events.push(decoded.success);
         continue;
@@ -316,7 +332,7 @@ export function rowReader(
         `${type}: ${reason}`,
         `${path}: skipped ${type} rows this build cannot read (${reason}); their runs read and resume from the rest.`,
       );
-      const start = listed ? bareStart(readSqlRow(row)) : null;
+      const start = listed ? bareStart(row) : null;
       if (start !== null) events.push(start);
     }
     return yield* withStages(events);
@@ -327,11 +343,15 @@ export function rowReader(
   ) =>
     Effect.gen(function* () {
       const { aggregateId, seq, commit, type } = row;
+      if (deferred.has(commit))
+        return yield* new StoreCheckFailed({
+          message: `${path}: reopen the project to read the restored ${type} for ${aggregateId} at ${commit}`,
+        });
       const rows = yield* exec(READ_BODY, [commit, seq, type, aggregateId]);
       if (!rows.length) return null;
       const texts = yield* inlineTexts(rows);
       return yield* Effect.try({
-        try: () => read(rows[0].data, texts),
+        try: () => read(rows[0].data, texts(commit)),
         catch: (reason) =>
           new StoreCheckFailed({
             message: `${path}: unreadable ${type} for ${aggregateId} at ${commit}: ${causeOf(reason)}`,
@@ -339,6 +359,22 @@ export function rowReader(
       });
     });
   return {
+    get hasDeferred() {
+      return deferred.size > 0;
+    },
+    deferRestored: Effect.fnUntraced(function* (digest) {
+      // The writer has not linked the new row yet. Only the earlier
+      // unreadable rows must stay out of this session's prefix.
+      const refs = yield* exec(
+        'SELECT "commit" FROM event_blob WHERE digest = ? AND inline = 1',
+        [digest],
+      );
+      for (const row of refs) deferred.add(decodeCommit(row.commit));
+      yield* warnOnce(
+        'restored',
+        `${path}: missing text restored. Reopen the project to include previously skipped rows.`,
+      );
+    }),
     reads: {
       scriptCalls: Effect.fnUntraced(function* (id) {
         const rows = yield* exec(READ_SCRIPT_CALLS, [
@@ -450,13 +486,24 @@ function bareStart(
   };
 }
 
-/** The card a tool states for a call's input (`ToolDefinition.card`), as
- *  the table this process loaded reads it; none for a tool that states
- *  none, one the table lacks, or an input its schema refuses. */
-export type StatedCard = (
+/**
+ * A display reader needs the arguments and any card the tool states for
+ * them. An indexer needs only the id and name. Reading the input lazily
+ * also lets a page select one of several calls in a single response.
+ */
+export type CardInput = (
+  logId: string,
   toolName: string,
-  input: unknown,
-) => ToolCard | undefined;
+  read: () => unknown,
+) => { readonly input: Schema.Json; readonly card?: ToolCard } | undefined;
+
+const cards = new Set<SessionRow['type']>(CARD_ROW_TYPES);
+/** The display events behind one stored row, before usage is added. */
+export function displayParts(row: SessionRow, input: CardInput): DisplayRow[] {
+  if (isDisplayRow(row)) return [row];
+  if (!cards.has(row.type)) return [];
+  return [...responseRow(row), ...callCard(row, input)];
+}
 
 /** The calls a row issues, each as its card opens: a response's local
  *  calls with their dispatch facts (the schema binds them one to one, in
@@ -464,21 +511,23 @@ export type StatedCard = (
 function issuedCalls(row: SessionRow): readonly {
   readonly logId: string | null;
   readonly toolName: string;
-  readonly input: unknown;
+  readonly read: () => unknown;
   readonly section?: string | null;
 }[] {
-  if (row.type === 'script.call') return [row.payload];
+  if (row.type === 'script.call')
+    return [{ ...row.payload, read: () => row.payload.input }];
   if (row.type !== 'model.message') return [];
   const p = row.payload;
   if (p.kind === 'handed-down')
-    return [{ ...p.call, input: parseCallArguments(p.argumentsText) }];
+    return [{ ...p.call, read: () => parseCallArguments(p.argumentsText) }];
   if (p.kind !== 'response') return [];
   return Arr.zipWith(
-    responseCalls(p),
+    p.calls,
     p.turn.content.filter((part) => part.kind === 'local-call'),
-    (fact, { argumentsText }) => ({
-      ...fact,
-      input: parseCallArguments(argumentsText),
+    ({ logId }, { name, argumentsText }) => ({
+      logId,
+      toolName: name,
+      read: () => parseCallArguments(argumentsText),
     }),
   );
 }
@@ -492,10 +541,7 @@ function issuedCalls(row: SessionRow): readonly {
  * display read returns them in the call row's place, so a card is never
  * stored beside the calls it shows.
  */
-export function callCard(
-  row: SessionRow,
-  statedCard: StatedCard,
-): readonly DisplayRow[] {
+function callCard(row: SessionRow, input: CardInput): readonly DisplayRow[] {
   const { aggregateId, seq, commit, at } = row;
   const stageId =
     row.type === 'script.call' || row.type === 'tool.result'
@@ -525,18 +571,18 @@ export function callCard(
       },
     ];
   }
-  return issuedCalls(row).flatMap(({ logId, toolName, input, section }) => {
+  return issuedCalls(row).flatMap(({ logId, toolName, read, section }) => {
     if (logId === null) return [];
-    const card = statedCard(toolName, input);
+    const shown = input(logId, toolName, read);
+    if (!shown) return [];
     return [
       {
         ...envelope,
         type: 'tool.start',
         logId,
         toolName,
-        input: toJsonValue(input),
+        ...shown,
         ...(section == null ? {} : { section }),
-        ...(card === undefined ? {} : { card }),
       },
     ];
   });
@@ -549,7 +595,7 @@ export function callCard(
  * model's text is stored once, in its response, and a response with neither
  * shows nothing.
  */
-export function responseRow(row: SessionRow): readonly DisplayRow[] {
+function responseRow(row: SessionRow): readonly DisplayRow[] {
   if (row.type !== 'model.message' || row.payload.kind !== 'response')
     return [];
   const { aggregateId, seq, commit, at } = row;

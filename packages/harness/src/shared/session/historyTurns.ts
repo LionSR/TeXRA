@@ -51,22 +51,30 @@ const MEDIA_PART_TOKENS = 1_600;
 
 /** Keep quarter tokens until the whole range has been counted. Rounding
  *  per message would make an estimate depend on how the input was split. */
-interface MessageSize {
+interface MessageStats {
   readonly total: number;
   readonly afterAssistant: number;
+  /** Media addresses in first-use order, for model calls and forks. */
+  readonly media: readonly string[];
 }
 
 /** Measure the messages being appended. If a provider omits usage, the
  *  full estimate is needed again, even if the previous turn had a count. */
 export function measureMessages(
   messages: readonly HistoryMessage[],
-  previous?: MessageSize,
-): MessageSize {
+  previous?: MessageStats,
+): MessageStats {
   let total = previous?.total ?? 0;
   let afterAssistant = previous?.afterAssistant ?? 0;
+  let media: Set<string> | undefined;
   const inputs = (parts: readonly StoredInputPart[]) => {
-    for (const part of parts)
-      total += part.kind === 'text' ? part.text.length / 4 : MEDIA_PART_TOKENS;
+    for (const part of parts) {
+      if (part.kind === 'text') total += part.text.length / 4;
+      else {
+        total += MEDIA_PART_TOKENS;
+        (media ??= new Set(previous?.media)).add(part.digest);
+      }
+    }
   };
   for (const message of messages) {
     const before = total;
@@ -93,7 +101,11 @@ export function measureMessages(
     }
     afterAssistant += total - before;
   }
-  return { total, afterAssistant };
+  return {
+    total,
+    afterAssistant,
+    media: media ? [...media] : (previous?.media ?? []),
+  };
 }
 
 /** The base64 text of a media part or attachment. Its address is the

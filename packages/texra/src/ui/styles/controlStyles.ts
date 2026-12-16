@@ -386,6 +386,19 @@ export const buttonStyles: CSSResult = css`
     height: var(--control-size);
   }
 
+  /* Keep the hint anchor the size of the icon button and its hidden
+     label out of text selected across messages. */
+  copy-button > span.action-icon-button {
+    user-select: none;
+    display: inline-block;
+    box-sizing: border-box;
+  }
+
+  button.action-icon-button {
+    ${buttonResetDeclarations}
+  }
+
+  button.action-icon-button,
   .action-icon-button::part(base) {
     display: flex;
     align-items: center;
@@ -413,12 +426,14 @@ export const buttonStyles: CSSResult = css`
     height: 100%;
   }
 
+  button.action-icon-button:hover,
   .action-icon-button::part(base):hover {
     background: var(--surface-hover);
     color: var(--wa-color-text-normal);
   }
 
   /* Pressed and toggled-on are the shared overlays, like every state. */
+  button.action-icon-button:active,
   .action-icon-button::part(base):active {
     background: var(--surface-active);
   }
@@ -428,6 +443,7 @@ export const buttonStyles: CSSResult = css`
     color: var(--wa-color-text-normal);
   }
 
+  .action-icon-button .icon-glyph,
   .action-icon-button wa-icon {
     font-size: var(--font-size-icon-sm);
   }
@@ -506,6 +522,7 @@ export const buttonStyles: CSSResult = css`
   }
 
   /* A copy button's confirmation, wherever it sits. */
+  .copy-success > button,
   .copy-success::part(base) {
     color: var(--color-success);
   }

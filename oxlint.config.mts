@@ -306,7 +306,14 @@ const PROPERTY_ZONES: Zone<PropertyBan>[] = [
     except: RUNTIME_ENTRIES,
   },
   { bans: THEN, in: CORE, except: REALM },
-  { bans: PROCESS_INPUT, in: ['packages/cli/src'], except: CLI_READERS },
+  {
+    bans: PROCESS_INPUT,
+    in: ['packages/cli/src'],
+    except: [
+      ...CLI_READERS,
+      'packages/cli/src/runtime/platform/cliManifest.ts',
+    ],
+  },
   { bans: OUTPUT, in: ['packages/cli/src'], except: CLI_WRITERS },
   {
     bans: STREAMS,

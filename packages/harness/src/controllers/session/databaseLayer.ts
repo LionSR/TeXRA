@@ -31,14 +31,15 @@ import { SessionWorkspace } from './sessionWorkspace';
 import {
   DISPLAY_ROW_TYPES,
   isDisplayRow,
+  toJsonValue,
   PRICED_ROW_TYPES,
   pricedUsage,
   TRACE_ROW_TYPES,
-  MESSAGE_TYPES,
   type TranscriptSubscription,
   RunIdSchema,
   RunWorkspaceFilesSchema,
   type RunId,
+  type TokenUsageStats,
   type DisplayRow,
   type RunParent,
   type SessionRow,
@@ -64,11 +65,12 @@ import { ToolRegistry, type ToolTable } from '@tools/toolTable';
 import { readCallInput } from '@agent/runtime/loop/toolGuard';
 import { AppNamespace } from '@utils/system/appNamespace';
 import { currentValues } from './currentValues';
+import { conversationReads } from './conversation';
 import { decodeStoredUsage, projectionUpkeep } from './projections';
 import {
   DISPLAY_COLUMNS,
+  MODEL_ACTIVITY,
   EVENT_COLUMNS,
-  LOG_MESSAGE_TYPE,
   EVENT_FROM,
   EVENT_JOINS,
   aggregateColumns,
@@ -81,24 +83,27 @@ import {
 } from './rowCodec';
 import {
   AGGREGATE,
-  callCard,
+  OPEN_RUN,
+  displayParts,
+  CARD_HISTORY_TYPES,
+  PAGE_ROWS,
   CARD_ROW_TYPES,
   LISTED,
   READ_INBOX,
   READ_INPUT_STATUS,
   READ_LISTING,
   READ_LAST,
-  READ_REPLY,
   READ_BINDING,
   READ_RUN_RECORD,
-  responseRow,
+  READ_CHILD_RECORDS,
   rowReader,
-  type StatedCard,
+  type CardInput,
 } from './rowReader';
 import { isBusy, isDamaged, mapDatabaseFailure } from './storeAside';
 import { storeConnection } from './storeConnection';
 import {
   IN_MEMORY_STORE,
+  LIFECYCLE_ROWS,
   openStore,
   PROJECT_SCHEMA,
   reclaimFreePages,
@@ -133,8 +138,11 @@ VALUES (?, ?, ?, ?, ?, ?)
 RETURNING "commit" AS "commit"
 `;
 /** A fork often links a whole history of existing strings. Only a
- *  missing digest needs compression and insertion. */
-const MISSING_BLOBS = `SELECT j.value ->> 0 AS digest FROM json_each(?) j
+ *  missing digest needs compression and insertion. An existing reference
+ *  to that digest means the write restores an older row too. */
+const MISSING_BLOBS = `SELECT j.value ->> 0 AS digest,
+    EXISTS (SELECT 1 FROM event_blob r WHERE r.digest = j.value ->> 0 AND r.inline = 1) AS linked
+  FROM json_each(?) j
   WHERE NOT EXISTS (SELECT 1 FROM blob b WHERE b.digest = j.value ->> 0)`;
 /** Link a row to its blobs, bound as one `json_each(?)` array of
  *  `[digest, inline]` pairs. */
@@ -155,8 +163,6 @@ SELECT s.logical_id AS aggregateId, s.uid,
 FROM event_sequence s LEFT JOIN event_sequence p ON p.id = s.parent_id
 WHERE s.id IN (${AGGREGATE_LIST})`;
 
-/** The maximum number of stored rows decoded at once by a paged read. */
-const PAGE_ROWS = 2000;
 /** The kinds a run's record reads, as the JSON list its read binds. */
 const RECORD_TYPES = JSON.stringify(RECORD_ROW_TYPES);
 const inputStatus = (rows: readonly SessionRow[]) => {
@@ -165,6 +171,9 @@ const inputStatus = (rows: readonly SessionRow[]) => {
 };
 /** A run's aggregate `logical_id` column as the `RunId` it is. */
 const runIdOf = Schema.decodeUnknownSync(RunIdSchema);
+const editedPaths = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Array(Schema.String)),
+);
 /** The `event` table's autoincrement sequence: a non-negative integer. */
 const EventSeqSchema = NonNegativeIntSchema;
 /** Where a display page after a commit ends: at the last of the stored rows
@@ -172,7 +181,7 @@ const EventSeqSchema = NonNegativeIntSchema;
  *  one stored row. No row: the page runs to the end. Counted in rows, so a
  *  stretch of collected commits bounds nothing. */
 const DISPLAY_PAGE_END = `SELECT "commit" AS through FROM event
-  WHERE "commit" > ? ORDER BY "commit" LIMIT 1 OFFSET ${PAGE_ROWS - 1}`;
+  WHERE "commit" > ? AND "commit" <= ? ORDER BY "commit" LIMIT 1 OFFSET ${PAGE_ROWS - 1}`;
 
 /** What a display read shows of one decoded row: a display row itself, a
  *  response's text, a call row's tool cards (the stated card of each read
@@ -181,16 +190,19 @@ const DISPLAY_PAGE_END = `SELECT "commit" AS through FROM event
  *  every cold read are this function over their rows. */
 function shownOver(table: ToolTable) {
   // A card states the input as its tool's schema read it.
-  const statedCard: StatedCard = (toolName, input) => {
+  const statedCard: CardInput = (_, toolName, read) => {
+    const raw = read();
+    const input = toJsonValue(raw);
     const definition = table.get(toolName)?.definition;
-    if (definition?.card === undefined) return undefined;
-    const { decoded } = readCallInput(definition, input);
-    return Exit.isSuccess(decoded) ? definition.card(decoded.value) : undefined;
+    if (definition?.card === undefined) return { input };
+    const { decoded } = readCallInput(definition, raw);
+    const card = Exit.isSuccess(decoded)
+      ? definition.card(decoded.value)
+      : undefined;
+    return card === undefined ? { input } : { input, card };
   };
   return (row: SessionRow): readonly DisplayRow[] => {
-    const display = isDisplayRow(row)
-      ? [row]
-      : [...responseRow(row), ...callCard(row, statedCard)];
+    const display = displayParts(row, statedCard);
     const usage = pricedUsage(row);
     if (usage !== null) {
       const { aggregateId, seq, commit, at } = row;
@@ -207,13 +219,6 @@ const DISPLAY_READ_TYPES = JSON.stringify([
   ...CARD_ROW_TYPES,
   ...PRICED_ROW_TYPES,
 ]);
-// A wait, a resume or an end changes whether a tool card can be open.
-const CARD_HISTORY_TYPES = [
-  ...CARD_ROW_TYPES,
-  'run.activate',
-  'run.position',
-  'run.end',
-] as const satisfies readonly SessionRow['type'][];
 /** Alongside the listing a view needs only the transcript and its
  *  boundaries. In particular it need not fetch past deliveries, settings
  *  or plugin facts. A full history still includes every display kind. */
@@ -222,33 +227,10 @@ const TRANSCRIPT_READ_TYPES = JSON.stringify([
   ...CARD_HISTORY_TYPES,
   ...PRICED_ROW_TYPES,
 ] satisfies SessionRow['type'][]);
-/** Conversation nodes come from messages and calls. The transcript
- *  reducer still decides which rows are visible and their order. */
-const CONVERSATION_TYPES = JSON.stringify([
-  'run.start',
-  'tool.start',
-  'tool.end',
-  ...CARD_HISTORY_TYPES,
-] satisfies SessionRow['type'][]);
-const DIAGNOSTIC_LOGS = JSON.stringify([
-  MESSAGE_TYPES.DEFAULT,
-  MESSAGE_TYPES.PROGRESS_STATUS,
-  MESSAGE_TYPES.CONTEXT_COMPACTION_ACTIVITY,
-  MESSAGE_TYPES.CONTEXT_MANAGEMENT,
-  MESSAGE_TYPES.ERROR,
-]);
+// The end itself distinguishes an uncharged activation from a removed one.
+const SPEND_TYPES = JSON.stringify([...PRICED_ROW_TYPES, 'run.end']);
+const partNumber = Schema.decodeUnknownSync(NonNegativeIntSchema);
 const CALL_READ_TYPES = JSON.stringify([...CARD_ROW_TYPES, 'tool.intent']);
-/** A private message or context edit without a call or charge has
- *  nothing to show. Skip it before reading its data or its blobs. */
-const MODEL_ACTIVITY = `(e.type NOT IN ('model.message', 'context.edit')
-  OR e."commit" IN (SELECT "commit" FROM model_activity))`;
-const READ_CONVERSATION = `SELECT ${EVENT_COLUMNS} FROM event_sequence s
-  CROSS JOIN event e ON e.aggregate = s.id
-  WHERE s.kind = ? AND s.logical_id = ? AND s.closed_by IS NULL
-    AND ${MODEL_ACTIVITY} AND CASE WHEN e.type = 'log'
-      THEN (${LOG_MESSAGE_TYPE} IN (SELECT value FROM json_each(?))) IS NOT TRUE
-      ELSE e.type IN (SELECT value FROM json_each(?)) END
-  ORDER BY e.seq`;
 /** Walk the commit index once. Sorting the matching rows of each type
  *  before applying LIMIT would sort the unread suffix on every page. */
 const RANGE = `SELECT ${DISPLAY_COLUMNS} FROM event e NOT INDEXED ${EVENT_JOINS}
@@ -380,56 +362,61 @@ export const databaseLayer = (
         INDEXED BY event_aggregate_type ${EVENT_JOINS}
         WHERE s.kind = ? AND s.logical_id = ? AND e.seq <= ?
           AND e.type IN (SELECT value FROM json_each(?)) ORDER BY e.seq`;
-      // Seek to the activation in the run's sequence, then read at most
-      // two boundaries. A run can have rows before its first activation.
-      const lifecycle = `SELECT ${EVENT_COLUMNS} FROM event_sequence s
-        CROSS JOIN event e ON e.aggregate = s.id
+      // Seek backwards to the activation, then forwards to its next
+      // boundary. A run can have rows before its first activation.
+      const lifecycle = `WITH boundary AS NOT MATERIALIZED (
+          SELECT * FROM event INDEXED BY event_lifecycle WHERE ${LIFECYCLE_ROWS}
+        )
+        SELECT ${EVENT_COLUMNS} FROM event_sequence s
+        CROSS JOIN boundary e ON e.aggregate = s.id
         WHERE s.kind = ? AND s.logical_id = ? AND s.closed_by IS NULL
-          AND e.seq >= coalesce((
-            SELECT a.seq FROM event a
+          AND e."commit" >= coalesce((
+            SELECT a."commit" FROM boundary a
             WHERE a.aggregate = s.id AND a.type = 'run.activate' AND a."commit" <= ?
-            ORDER BY a.seq DESC LIMIT 1
+            ORDER BY a."commit" DESC LIMIT 1
           ), 1)
-          AND e.type IN ('run.activate', 'run.end')
-        ORDER BY e.seq LIMIT 2`;
+        ORDER BY e."commit" LIMIT 2`;
       // A deletion marker closes its run and stays its last row until collected.
       const pendingDeletions = `SELECT ${EVENT_COLUMNS} FROM ${EVENT_FROM}
-        WHERE e.type = 'run.removed' ORDER BY e."commit"`;
+        WHERE e.type = 'run.removed'`;
       // The third column of each named aggregate is its first wanted seq.
       // A run can have gained at most as many rows as the entire store.
       // Seek at most that far back on its sequence index, then check
       // the exact commit boundary. Read both counts in this snapshot.
-      const displayAggregates = `SELECT ${DISPLAY_COLUMNS} FROM ${NAMED_AGGREGATES}
+      const displayAggregates = `SELECT l.key AS selection, ${DISPLAY_COLUMNS} FROM ${NAMED_AGGREGATES}
         CROSS JOIN event e ON e.aggregate = s.id
           AND e.seq >= max(l.value ->> 2, s.seq - ((${highWater}) - ?) + 1)
         WHERE s.closed_by IS NULL AND e."commit" > ? AND e."commit" <= ? AND ${MODEL_ACTIVITY}
-          AND e.type IN (SELECT value FROM json_each(?))
-        ORDER BY l.key, e.seq`;
-      const readByRun = (
+          AND e.type IN (SELECT value FROM json_each(?))`;
+      const readByRun = Effect.fnUntraced(function* (
         subscriptions: readonly TranscriptSubscription[],
         types: string,
         after: number,
         through = Number.MAX_SAFE_INTEGER,
-      ) =>
-        subscriptions.length === 0
-          ? Effect.succeed([])
-          : Effect.map(
-              decodedRows(displayAggregates, [
-                JSON.stringify(
-                  subscriptions.map(({ id, fromSeq }) => [
-                    ...aggregateColumns(id),
-                    // Past the initial read, commits identify the gap even
-                    // if a new run has started under the same id.
-                    after === 0 ? fromSeq : 0,
-                  ]),
-                ),
-                after,
-                after,
-                through,
-                types,
-              ]),
-              (rows) => rows.flatMap(shown),
-            );
+      ) {
+        if (!subscriptions.length) return [];
+        const selected = subscriptions.map(({ id, fromSeq }) => [
+          ...aggregateColumns(id),
+          // Past the initial read, commits identify the gap even
+          // if a new run has started under the same id.
+          after === 0 ? fromSeq : 0,
+        ]);
+        const rows = yield* exec(displayAggregates, [
+          JSON.stringify(selected),
+          after,
+          after,
+          through,
+          types,
+        ]);
+        // The type index skips private rows. Sort references here so SQLite
+        // need not copy entire message bodies into a temporary sort table.
+        const ordered = rows.toSorted(
+          (a, b) =>
+            Number(a.selection) - Number(b.selection) ||
+            Number(a.seq) - Number(b.seq),
+        );
+        return (yield* reader.read(ordered)).flatMap(shown);
+      });
       // A closed aggregate's sequence row, collected with its dependents
       // and rows by the foreign keys' cascade, and the blobs no other row
       // links by the schema's `event_blob_collect`.
@@ -443,7 +430,8 @@ export const databaseLayer = (
             Schema.decodeUnknownSync(AggregateStateSchema)(row),
           ),
         );
-      const upkeep = projectionUpkeep(store, reader.readListed);
+      const upkeep = projectionUpkeep(store, reader);
+      const catchUp = Effect.flatMap(currentCommit, upkeep.catchUp);
       const appendRows = Effect.fn('appendRows')(function* (
         prepared: readonly ReturnType<typeof prepareEventDraft>[],
         at: number,
@@ -510,13 +498,16 @@ export const databaseLayer = (
           if (encoded.links.size > 0) {
             const links = JSON.stringify([...encoded.links]);
             if (encoded.blobs.size > 0) {
-              for (const { digest } of yield* exec(MISSING_BLOBS, [links])) {
+              for (const { digest, linked } of yield* exec(MISSING_BLOBS, [
+                links,
+              ])) {
                 const compress = encoded.blobs.get(String(digest));
-                if (compress)
-                  yield* exec(
-                    'INSERT INTO blob (digest, value) VALUES (?, ?)',
-                    [digest, compress()],
-                  );
+                if (!compress) continue;
+                if (linked === 1) yield* reader.deferRestored(String(digest));
+                yield* exec('INSERT INTO blob (digest, value) VALUES (?, ?)', [
+                  digest,
+                  compress(),
+                ]);
               }
             }
             // The foreign key refuses a reference whose bytes are missing.
@@ -555,10 +546,9 @@ export const databaseLayer = (
       // Every projection is caught up here, before the first read: from then
       // on this process is the store's one writer, and each append keeps
       // them current (`follow`).
-      yield* transaction(
-        Effect.flatMap(currentCommit, upkeep.catchUp),
-        openFailed,
-      ).pipe(Effect.repeat({ until: (done) => done }));
+      yield* transaction(catchUp, openFailed).pipe(
+        Effect.repeat({ until: (done) => done }),
+      );
       const reads: RunReads = {
         movedAside,
         calls: (from, through) =>
@@ -599,34 +589,35 @@ export const databaseLayer = (
           query(
             Effect.map(
               exec(
-                `SELECT p.value AS path FROM event e
+                `SELECT t.paths FROM event e
                  CROSS JOIN tool_effect t ON t."commit" = e."commit"
-                 CROSS JOIN json_each(t.paths) p
-                 WHERE e.aggregate = ${AGGREGATE} AND e.type = 'tool.result'
-                   AND t.paths IS NOT NULL
-                 ORDER BY e.seq, p.key`,
+                 WHERE e.aggregate = ${OPEN_RUN} AND e.type = 'tool.result'
+                   AND t.paths IS NOT NULL`,
                 aggregateColumns(id),
               ),
               (rows) =>
                 Schema.decodeUnknownSync(RunWorkspaceFilesSchema)(
-                  rows.map(({ path }) => path),
+                  rows.flatMap(({ paths }) => editedPaths(paths)),
                 ),
             ),
           ),
-        reusable: (ids, key) =>
+        reusable: (key, launcher, createdAt) =>
           query(
             Effect.gen(function* () {
               // Try scripts in reverse launch order, then their parent. A
               // key can recur on every retry. Decode only the last readable
               // result, never the output of each previous copy.
               const matches = yield* exec(
-                `SELECT t."commit" FROM tool_effect t
+                `SELECT t."commit", s.logical_id AS id, s.start_commit AS start
+                 FROM tool_effect t
                  CROSS JOIN event e ON e."commit" = t."commit" ${EVENT_JOINS}
-                 WHERE t.reuse_key = ? AND e.aggregate IN (${AGGREGATE_LIST})
+                 WHERE t.reuse_key = ? AND s.kind = 'run' AND s.closed_by IS NULL
+                   AND (s.logical_id = ? OR s.parent_id IS ${AGGREGATE})
                  ORDER BY s.start_commit DESC, e.seq DESC`,
-                [key, aggregateList(ids)],
+                [key, launcher, ...aggregateColumns(launcher)],
               );
-              for (const { commit } of matches) {
+              for (const { commit, id, start } of matches) {
+                if (createdAt(runIdOf(id)) !== start) continue;
                 const [row] = yield* decodedRows(
                   `SELECT ${EVENT_COLUMNS} FROM ${EVENT_FROM} WHERE e."commit" = ?`,
                   [commit],
@@ -635,17 +626,59 @@ export const databaseLayer = (
               }
             }),
           ),
-        spend: (id, fromSeq, through) =>
+        facts: (id) =>
+          query(
+            Effect.map(
+              decodedRows(READ_RUN_RECORD, [
+                ...aggregateColumns(id),
+                RECORD_TYPES,
+              ]),
+              // A run whose start has not committed has no record.
+              (rows) => {
+                const record = rows.reduce(recordAfter, NO_RUN_ROWS);
+                return record.start === null ? null : record;
+              },
+            ),
+          ),
+        childRecords: (id, after, through) =>
+          query(
+            Effect.map(
+              decodedRows(READ_CHILD_RECORDS, [
+                ...aggregateColumns(id),
+                after,
+                through,
+                RECORD_TYPES,
+              ]),
+              (rows) =>
+                Array.from(
+                  Map.groupBy(rows, (row) => row.aggregateId).values(),
+                  (group) => group.reduce(recordAfter, NO_RUN_ROWS),
+                ).filter((record) => record.start !== null),
+            ),
+          ),
+        spend: (ranges) =>
           query(
             Effect.map(
               exec(
-                `SELECT m.usage FROM event e
-                 CROSS JOIN model_activity m ON m."commit" = e."commit"
-                 WHERE e.aggregate = ${AGGREGATE} AND e.seq BETWEEN ? AND ?
-                   AND m.usage IS NOT NULL ORDER BY e.seq`,
-                [...aggregateColumns(id), fromSeq, through],
+                `SELECT part.key AS part, m.usage FROM json_each(?) part
+                 CROSS JOIN event endpoint ON endpoint."commit" = part.value ->> 1
+                 CROSS JOIN event_sequence owner ON owner.id = endpoint.aggregate AND owner.closed_by IS NULL
+                 CROSS JOIN event e INDEXED BY event_aggregate_type ON e.aggregate = endpoint.aggregate
+                   AND e.type IN (SELECT value FROM json_each(?))
+                   AND e.seq BETWEEN (part.value ->> 0) AND endpoint.seq
+                 LEFT JOIN model_activity m ON m."commit" = e."commit"
+                 WHERE m.usage IS NOT NULL OR e.seq = endpoint.seq
+                 ORDER BY part.key, e.seq`,
+                [JSON.stringify(ranges), SPEND_TYPES],
               ),
-              (rows) => rows.map(({ usage }) => decodeStoredUsage(usage).usage),
+              (rows) => {
+                const totals: (TokenUsageStats[] | undefined)[] = [];
+                for (const { part, usage } of rows) {
+                  const list = (totals[partNumber(part)] ??= []);
+                  if (usage !== null) list.push(decodeStoredUsage(usage).usage);
+                }
+                return totals;
+              },
             ),
           ),
         asking: (id) =>
@@ -658,14 +691,23 @@ export const databaseLayer = (
                  AND type = 'run.end' ORDER BY seq DESC LIMIT 1`,
                 aggregate,
               );
+              // A new run can reuse a deleted sender's id. It earns a report
+              // only if work from that run was consumed in this activation.
               const senders = yield* exec(
-                `SELECT sender FROM follow_up
+                `SELECT sender, MAX(queued) > (
+                   SELECT start_commit FROM event_sequence
+                   WHERE kind = 'run' AND logical_id = sender AND closed_by IS NULL
+                 ) AS current
+                 FROM follow_up
                  WHERE aggregate = ${AGGREGATE} AND sender IS NOT NULL AND consumed > ?
                  GROUP BY sender ORDER BY MIN(consumed)`,
                 [...aggregate, last?.commit ?? 0],
               );
               return {
-                since: senders.map(({ sender }) => runIdOf(sender)),
+                since: senders.map(({ sender, current }) => ({
+                  id: runIdOf(sender),
+                  current: current === 1,
+                })),
                 firstEnd: last === undefined,
               };
             }),
@@ -680,10 +722,17 @@ export const databaseLayer = (
               }),
             ),
           ),
-        delivery: (id, deliveryId) =>
+        delivery: (id, deliveryId, expectedStart) =>
           query(
             Effect.gen(function* () {
               const aggregate = aggregateColumns(id);
+              if (expectedStart !== undefined) {
+                const recipient = yield* execOne(
+                  'SELECT start_commit FROM event_sequence WHERE kind = ? AND logical_id = ? AND closed_by IS NULL',
+                  aggregate,
+                );
+                if (recipient?.start_commit !== expectedStart) return null;
+              }
               const rows = yield* decodedRows(
                 `${READ_INPUT_STATUS} ORDER BY "commit"`,
                 aggregate,
@@ -707,9 +756,7 @@ export const databaseLayer = (
               const [statement, kind] =
                 type === 'binding'
                   ? [READ_BINDING, 'run.config']
-                  : type === 'reply'
-                    ? [READ_REPLY, MESSAGE_TYPES.MODEL_RESPONSE]
-                    : [READ_LAST, type];
+                  : [READ_LAST, type];
               let at = through;
               for (;;) {
                 const rows = yield* exec(statement, [
@@ -720,12 +767,7 @@ export const databaseLayer = (
                 const [last] = rows;
                 if (!last) return null;
                 const [event] = yield* reader.read(rows);
-                if (event) {
-                  if (type !== 'reply' || event.type !== 'model.message')
-                    return event;
-                  const [reply] = responseRow(event);
-                  if (reply) return reply;
-                }
+                if (event) return event;
                 at = Schema.decodeUnknownSync(EventSeqSchema)(last.seq) - 1;
               }
             }),
@@ -752,17 +794,7 @@ export const databaseLayer = (
           ),
         display: (id) =>
           query(readByRun([{ id, fromSeq: 1 }], DISPLAY_READ_TYPES, 0)),
-        conversationRows: (id) =>
-          query(
-            Effect.map(
-              decodedRows(READ_CONVERSATION, [
-                ...aggregateColumns(id),
-                DIAGNOSTIC_LOGS,
-                CONVERSATION_TYPES,
-              ]),
-              (rows) => rows.flatMap(shown),
-            ),
-          ),
+        ...conversationReads(store, reader.read),
         transcripts: (subscriptions, after, through) =>
           query(
             readByRun(subscriptions, TRANSCRIPT_READ_TYPES, after, through),
@@ -783,39 +815,64 @@ export const databaseLayer = (
             ),
           ),
       };
+      // Bytes restored by a later write stay deferred for this connection.
+      // A session borrowing it again must still advertise the old revision.
+      const source = yield* execOne(
+        'SELECT history_id AS historyId, revision FROM history_revision',
+      ).pipe(mapDatabaseFailure(openFailed));
       return {
         reads,
+        ...Schema.decodeUnknownSync(
+          Schema.Struct({
+            historyId: Schema.NonEmptyString,
+            revision: Schema.NonEmptyString,
+          }),
+        )(source),
         currentCommit: query(currentCommit),
         displayRows: (rows) => rows.flatMap(shown),
-        readDisplay: (fromCommit) =>
+        readDisplay: (fromCommit, top, deleted) =>
           Stream.suspend(() => {
-            // A reader keeps deletion markers across its page snapshots.
             const removals = new Map<number, SessionRow>();
+            for (const row of deleted) {
+              if (row.commit > fromCommit && row.commit <= top)
+                removals.set(row.commit, row);
+            }
             return Stream.paginate(fromCommit, (from) =>
               snapshot(
                 Effect.gen(function* () {
-                  const top = yield* currentCommit;
                   const end = yield* top - from > PAGE_ROWS
-                    ? execOne(DISPLAY_PAGE_END, [from])
+                    ? execOne(DISPLAY_PAGE_END, [from, top])
                     : Effect.undefined;
-                  const through = Math.min(top, Number(end?.through ?? top));
+                  const through = Number(end?.through ?? top);
                   const rows = yield* decodedRows(BY_TYPE, [
                     from,
                     through,
                     DISPLAY_READ_TYPES,
                   ]);
-                  if (through < top)
-                    for (const row of yield* decodedRows(pendingDeletions, []))
+                  // No new marker can enter this interval. Keep the later
+                  // ones once in case they are collected between pages.
+                  if (from === fromCommit && through < top)
+                    for (const row of yield* decodedRows(
+                      `${pendingDeletions} AND e."commit" > ? AND e."commit" <= ?`,
+                      [through, top],
+                    ))
                       removals.set(row.commit, row);
-                  const read = new Set(rows.map((row) => row.commit));
-                  const kept = [...removals.values()].filter(
-                    ({ commit }) =>
-                      commit > from && commit <= through && !read.has(commit),
-                  );
+                  const missing: SessionRow[] = [];
+                  if (removals.size) {
+                    for (const row of rows)
+                      if (row.type === 'run.removed')
+                        removals.delete(row.commit);
+                    for (const [commit, row] of removals) {
+                      if (commit > through) continue;
+                      removals.delete(commit);
+                      missing.push(row);
+                    }
+                  }
+                  const page = missing.length
+                    ? [...rows, ...missing].sort((a, b) => a.commit - b.commit)
+                    : rows;
                   return [
-                    [...rows, ...kept]
-                      .toSorted((x, y) => x.commit - y.commit)
-                      .flatMap(shown),
+                    [{ rows: page.flatMap(shown), through }],
                     through < top ? Option.some(through) : Option.none(),
                   ] as const;
                 }),
@@ -860,7 +917,7 @@ export const databaseLayer = (
               return [...roots, ...details].filter(isDisplayRow);
             }),
           ),
-        readReplay: ({ cursor, aggregates }, previous) =>
+        readReplay: ({ cursor, aggregates }, previous, sample) =>
           snapshot(
             Effect.gen(function* () {
               const after = previous ?? cursor;
@@ -884,6 +941,7 @@ export const databaseLayer = (
                 subscriptions = [...selected.values()];
               }
               return {
+                state: sample(),
                 subscriptions,
                 listing,
                 aggregateRows: yield* readByRun(
@@ -893,20 +951,6 @@ export const databaseLayer = (
                 ),
               };
             }),
-          ),
-        readRunRecord: (id) =>
-          query(
-            Effect.map(
-              decodedRows(READ_RUN_RECORD, [
-                ...aggregateColumns(id),
-                RECORD_TYPES,
-              ]),
-              // A run whose start has not committed has no record.
-              (rows) => {
-                const record = rows.reduce(recordAfter, NO_RUN_ROWS);
-                return record.start === null ? null : record;
-              },
-            ),
           ),
         values: yield* currentValues(store),
         aggregateState: (ids) => query(readState(ids)),
@@ -930,7 +974,8 @@ export const databaseLayer = (
                 : writeFailed(cause),
           ),
         deletions: {
-          pending: () => query(decodedRows(pendingDeletions, [])),
+          pending: () =>
+            query(decodedRows(`${pendingDeletions} ORDER BY e."commit"`, [])),
           collect: Effect.fn('collect')(function* (removal, cleanup) {
             const columns = aggregateColumns(removal.aggregateId);
             // Already collected: the open's pass and the collector can both

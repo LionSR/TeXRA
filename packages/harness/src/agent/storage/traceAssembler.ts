@@ -7,21 +7,21 @@
  * would be a dead control against a read-only bridge).
  */
 import { Effect } from 'effect';
-import { getRunRecords } from '@agent/storage/runOwnership';
+import { readRunRecord } from '@agent/storage/runOwnership';
 
-import type { RunId, AssembleTraceResult } from '@shared/schemas';
+import type { AssembleTraceResult } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionLog } from '@shared/session/runHistory';
+import type { RunRows } from '@shared/session/runRowsShape';
 
 export const assembleTrace = Effect.fn('assembleTrace')(function* (
-  runId: RunId,
+  facts: RunRows | null,
 ): Effect.fn.Return<AssembleTraceResult, DatabaseReadFailed, SessionLog> {
-  const log = yield* SessionLog;
-  const [record, events] = yield* Effect.all(
-    [getRunRecords(runId).readRunRecord(), log.display(runId)],
-    { concurrency: 2 },
-  );
+  if (!facts?.start) return { status: 'no_record' };
+  const record = yield* readRunRecord(facts);
   if (!record) return { status: 'no_record' };
+  const runId = facts.start.aggregateId;
+  const events = yield* (yield* SessionLog).display(runId);
   // The display read already excludes private rows and adds the response
   // text that the store keeps inside each model message.
   if (events.length === 0) return { status: 'no_rows' };

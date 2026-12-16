@@ -45,7 +45,7 @@ const clip = (text: string, limit = 4000) =>
 /** The tool calls a run's trace records, each with how it ended. */
 const callsOf = (session: LocalSession, runId: RunId) =>
   Effect.gen(function* () {
-    const exported = yield* session.records(runId).readTrace;
+    const exported = yield* session.records.readTrace(runId);
     if (exported.status !== 'ok') return [];
     const ends = new Map<string, { status: string; result?: unknown }>();
     for (const event of exported.trace.events)
@@ -88,15 +88,15 @@ export const writeEvidence = (
   workspace: string,
 ) =>
   Effect.gen(function* () {
-    const records = session.records(runId);
-    const conversation = yield* records.readConversation;
-    const runs = [...HashMap.values(session.view.current().runs)];
+    const { records } = session;
+    const conversation = yield* records.readConversation(runId);
+    const runs = [...HashMap.values(session.view.current().listing.runs)];
     const children: Record<string, readonly ExportNode[]> = {};
     for (const run of runs)
       if (run.id !== runId)
-        children[run.id] = yield* session.records(run.id).readConversation;
+        children[run.id] = yield* session.records.readConversation(run.id);
     const scripts = scriptsOf(conversation);
-    const end = yield* records.readRunEnd;
+    const end = yield* records.readRunEnd(runId);
     yield* Effect.promise(async () => {
       await mkdir(join(dir, 'scripts'), { recursive: true });
       await mkdir(join(dir, 'outputs'), { recursive: true });
@@ -128,7 +128,7 @@ export const writeEvidence = (
         `${end?.output.response ?? ''}\n`,
       );
     });
-    const config = (yield* records.readSetup)?.config ?? null;
+    const config = (yield* records.readSetup(runId))?.config ?? null;
     yield* Effect.promise(() =>
       writeFile(join(dir, 'config.json'), json(config)),
     );
@@ -161,7 +161,7 @@ export const writeEvidence = (
 
 /** Sums what every run of the session spent. */
 const spendOf = (session: LocalSession) =>
-  [...HashMap.values(session.view.current().runs)].reduce(
+  [...HashMap.values(session.view.current().listing.runs)].reduce(
     (sum, run) => ({
       costUsd: sum.costUsd + run.usage.cost,
       inputTokens: sum.inputTokens + run.usage.inputTokens,

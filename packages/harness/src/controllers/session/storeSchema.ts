@@ -13,7 +13,8 @@
  * (there is no migration), a later one is a newer build's. A file SQLite
  * reports damaged is renamed aside and a fresh store opened. A file an
  * earlier build made may hold a `stored_kind` table, which nothing reads.
- * This module knows no row kind or payload field.
+ * The activation index selects two row kinds by name. Only the codec
+ * interprets their versions and payloads.
  */
 import { Clock, Effect, Exit, FileSystem, Scope } from 'effect';
 import { logFailure, withLogChannel } from '@logger/effectLog';
@@ -134,6 +135,22 @@ const PROJECT_TABLES = [
   CURRENT_VALUE,
 ];
 
+/** The two bounds of a run activation, shared by the partial index and
+ * the query that reads it. */
+export const LIFECYCLE_ROWS = "type IN ('run.activate', 'run.end')";
+
+/** A reasoning message has a position only in the full export. */
+export const THINKING_ROLE = 3;
+
+/** The tables covered by each projection checkpoint. */
+export const PROJECTION_TABLES = Object.freeze({
+  listing: Object.freeze(['listing_entry', 'follow_up', 'run_display']),
+  usage: Object.freeze(['run_usage', 'model_activity']),
+  cards: Object.freeze(['call_card']),
+  conversation: Object.freeze(['conversation_part', 'conversation_counts']),
+  results: Object.freeze(['tool_effect']),
+});
+
 /**
  * What a project store adds without a bump: the projection tables, which
  * carry their own versions in `projection_state` (`projections.ts`), the
@@ -146,6 +163,22 @@ const PROJECT_ADDITIVE = [
     version        INTEGER NOT NULL,
     through_commit INTEGER NOT NULL
   ) STRICT, WITHOUT ROWID`,
+  // Replacing a database invalidates task handles as well as read positions.
+  // Repairing this one invalidates only the positions.
+  `CREATE TABLE IF NOT EXISTS history_revision (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    history_id TEXT NOT NULL DEFAULT (hex(randomblob(16))),
+    revision TEXT NOT NULL DEFAULT (hex(randomblob(16)))
+  ) STRICT`,
+  `INSERT INTO history_revision(id) SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM history_revision)`,
+  `CREATE TRIGGER IF NOT EXISTS history_repaired AFTER DELETE ON projection_state
+    WHEN OLD.name = 'listing'
+    BEGIN UPDATE history_revision SET revision=hex(randomblob(16)); END`,
+  // A checkpoint cannot cover a table the open is about to recreate.
+  `DELETE FROM projection_state WHERE name IN (
+    SELECT p.key FROM json_each('${JSON.stringify(PROJECTION_TABLES)}') p, json_each(p.value) t
+    WHERE t.value NOT IN (SELECT name FROM sqlite_schema WHERE type='table')
+  )`,
   `CREATE TABLE IF NOT EXISTS listing_entry (
     aggregate INTEGER NOT NULL REFERENCES event_sequence(id) ON DELETE CASCADE,
     key       TEXT NOT NULL,
@@ -186,6 +219,98 @@ const PROJECT_ADDITIVE = [
     "commit"  INTEGER NOT NULL,
     PRIMARY KEY (aggregate, card)
   ) STRICT, WITHOUT ROWID`,
+  // Conversation entries are in order of first appearance. A result
+  // immediately follows its call even when other calls finished first.
+  `CREATE TABLE IF NOT EXISTS conversation_part (
+    aggregate INTEGER NOT NULL REFERENCES event_sequence(id) ON DELETE CASCADE,
+    slot      TEXT,
+    part      INTEGER NOT NULL,
+    first     INTEGER NOT NULL,
+    ordinal   INTEGER NOT NULL,
+    source    INTEGER,
+    role      INTEGER,
+    status    TEXT,
+    name      TEXT,
+    PRIMARY KEY (aggregate, first, ordinal, part)
+  ) STRICT, WITHOUT ROWID`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS conversation_slots
+    ON conversation_part(aggregate, slot, part) WHERE slot IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS conversation_replies
+    ON conversation_part(aggregate, role) WHERE role IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS conversation_open
+    ON conversation_part(aggregate) WHERE status = 'in_progress'`,
+  // The superseded single count has triggers on conversation_part.
+  // Stop maintaining it when this projection is rebuilt.
+  `DROP TRIGGER IF EXISTS conversation_append`,
+  `DROP TRIGGER IF EXISTS conversation_visibility`,
+  `DROP TABLE IF EXISTS conversation_block`,
+  // The full export and display pages number different messages. At
+  // each boundary, count both in one scan of the preceding block.
+  `CREATE TABLE IF NOT EXISTS conversation_counts (
+    aggregate INTEGER NOT NULL REFERENCES event_sequence(id) ON DELETE CASCADE,
+    start     INTEGER NOT NULL,
+    skipped   INTEGER NOT NULL,
+    shown     INTEGER NOT NULL,
+    delta     INTEGER NOT NULL DEFAULT 0,
+    shown_delta INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (aggregate, start)
+  ) STRICT, WITHOUT ROWID`,
+  `CREATE INDEX IF NOT EXISTS conversation_positions
+    ON conversation_counts(aggregate, skipped)`,
+  `CREATE INDEX IF NOT EXISTS conversation_shown
+    ON conversation_counts(aggregate, shown)`,
+  `CREATE TRIGGER IF NOT EXISTS conversation_counts_append AFTER INSERT ON conversation_part
+    WHEN NEW.first >= coalesce((SELECT max(start) + 128 FROM conversation_counts
+      WHERE aggregate=NEW.aggregate), 0)
+    BEGIN
+      INSERT INTO conversation_counts (aggregate, start, skipped, shown)
+      SELECT NEW.aggregate, NEW.first, coalesce(max(b.skipped), 0) + count(p.role),
+        coalesce(max(b.shown), 0) + count(*) FILTER (WHERE p.role <> ${THINKING_ROLE})
+      FROM (SELECT * FROM conversation_counts WHERE aggregate=NEW.aggregate
+        ORDER BY start DESC LIMIT 1) b
+      LEFT JOIN conversation_part p ON p.aggregate=b.aggregate
+        AND p.first>=b.start AND p.first<NEW.first;
+    END`,
+  `CREATE INDEX IF NOT EXISTS conversation_counts_deltas
+    ON conversation_counts(aggregate, start) WHERE delta<>0 OR shown_delta<>0`,
+  // A result appearing or disappearing shifts subsequent counts.
+  // Record the change at the next boundary. A block opened later
+  // already counts any changes in the preceding block.
+  `CREATE TRIGGER IF NOT EXISTS conversation_counts_change AFTER UPDATE OF role ON conversation_part
+    WHEN OLD.role IS NOT NEW.role
+    BEGIN
+      UPDATE conversation_counts SET
+        delta = delta + (NEW.role IS NOT NULL) - (OLD.role IS NOT NULL),
+        shown_delta = shown_delta + coalesce(NEW.role <> ${THINKING_ROLE}, 0)
+                                  - coalesce(OLD.role <> ${THINKING_ROLE}, 0)
+      WHERE aggregate=NEW.aggregate AND start=(
+        SELECT min(start) FROM conversation_counts
+        WHERE aggregate=NEW.aggregate AND start>NEW.first);
+    END`,
+  // The writer only appends. After a repair all projections must read
+  // the original events again. Otherwise an old model_activity entry or
+  // run_display body can hide the repaired row from another projection.
+  // Normal deletion collects the whole aggregate, including its indexes.
+  // An ordinary insert is past every checkpoint. A new blob is written
+  // before its links, so any existing link belongs to an older row.
+  ...[
+    ['event', 'event_sequence WHERE id = OLD.aggregate'],
+    ['event_blob', 'event WHERE "commit" = OLD."commit"'],
+    ['blob', 'event_blob WHERE digest = OLD.digest'],
+  ].flatMap(([table, owner]) => [
+    `CREATE TRIGGER IF NOT EXISTS projection_recheck_${table} AFTER UPDATE ON ${table}
+       BEGIN DELETE FROM projection_state; END`,
+    `CREATE TRIGGER IF NOT EXISTS projection_remove_${table} AFTER DELETE ON ${table}
+       WHEN EXISTS (SELECT 1 FROM ${owner})
+       BEGIN DELETE FROM projection_state; END`,
+    `CREATE TRIGGER IF NOT EXISTS projection_restore_${table} AFTER INSERT ON ${table}
+       WHEN EXISTS (SELECT 1 FROM ${
+         table === 'blob'
+           ? 'event_blob WHERE digest = NEW.digest AND inline = 1'
+           : 'projection_state WHERE through_commit >= NEW."commit"'
+       })
+       BEGIN DELETE FROM projection_state; END`,
+  ]),
   `CREATE TABLE IF NOT EXISTS tool_effect (
     "commit"  INTEGER PRIMARY KEY REFERENCES event("commit") ON DELETE CASCADE,
     reuse_key TEXT,
@@ -196,6 +321,8 @@ const PROJECT_ADDITIVE = [
   `CREATE INDEX IF NOT EXISTS event_sequence_parent
     ON event_sequence(parent_id) WHERE parent_id IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS event_aggregate_type ON event(aggregate, type, seq)`,
+  // The commit is the rowid. SQLite orders entries of one aggregate by it.
+  `CREATE INDEX IF NOT EXISTS event_lifecycle ON event(aggregate) WHERE ${LIFECYCLE_ROWS}`,
   `CREATE INDEX IF NOT EXISTS event_type_commit ON event(type, "commit")`,
   `CREATE INDEX IF NOT EXISTS event_blob_digest ON event_blob(digest)`,
   CURRENT_VALUE_AT,

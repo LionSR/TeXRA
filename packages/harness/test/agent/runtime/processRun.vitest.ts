@@ -14,12 +14,13 @@ import { expect } from 'vitest';
 
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { ChildRuns } from '@agent/runtime/ToolServices';
-import { getRunRecords } from '@agent/storage/runOwnership';
+import { readRunReport, readRunEnd } from '@agent/storage/runOwnership';
+import { SessionLog } from '@shared/session/runHistory';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import {
   persistentTestSession,
-  sessionStoreFaults,
+  failNextAppend,
 } from '@test/support/storeFaults';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
 
@@ -32,8 +33,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const { roots } = yield* FakeHost;
           const session = yield* persistentTestSession();
           const parentId = yield* publishTestRunStart(session);
-          const faults = yield* sessionStoreFaults(roots.storage);
-          yield* faults.failNext('appendAll', 'process.output');
+          yield* failNextAppend(roots.storage, 'process.output');
           const runId = yield* Effect.flatMap(ChildRuns, (children) =>
             children.launchProcess({
               identity: { kind: 'process', tool: 'echo' },
@@ -68,8 +68,11 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             Context.get(session, RunRegistry).get(runId)?.drained ?? Effect.void
           );
 
-          const records = getRunRecords(runId);
-          const end = yield* records.readRunEnd().pipe(Effect.provide(session));
+          const facts = yield* Context.get(session, SessionLog).facts(runId);
+          const [end, report] = yield* Effect.all([
+            readRunEnd(facts),
+            readRunReport(facts),
+          ]).pipe(Effect.provide(session));
           expect(end).toMatchObject({
             outcome: 'failed',
             error: {
@@ -81,9 +84,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           });
           // Its parent reads the same end: the delivery is an error, not
           // the turn's clean result.
-          const report = yield* records
-            .readReport()
-            .pipe(Effect.provide(session));
           expect(report).toContain('<background-error');
           expect(report).toContain('Rows this run published were not written');
         }),

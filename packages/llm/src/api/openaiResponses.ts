@@ -39,7 +39,7 @@ import {
 import { filesApiUploads } from './uploadCache.js';
 import {
   finishResponsesTurn,
-  reasoningSettings,
+  responseHistory,
 } from './openaiResponsesLower.js';
 import {
   openaiFailure,
@@ -58,9 +58,8 @@ import {
   authorized,
   bearerHeaders,
   openaiClient,
-  prepareResponsesTurn,
+  responseRequests,
   refuseAmbientOpenAiHeaders,
-  responseParameters,
 } from './openaiResponsesRequest.js';
 import type { SessionToken } from '../node.js';
 
@@ -116,20 +115,19 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
           client.files.delete(fileId, { signal, headers }),
       })
     : null;
-  const prepareTurn: Model['prepareTurn'] = (request) =>
-    prepareResponsesTurn(config, origin, request, uploads, background);
+  const supportsBackground = backgroundCapable(config);
+  const { prepareTurn, wire, preparedInput } = responseRequests(
+    config,
+    origin,
+    uploads,
+    supportsBackground,
+  );
 
   const createResponse = Effect.fn('llm.responses.create')(function* (
     input: ResolvedTurn,
     mode: ResolvedTurn['mode'],
   ) {
-    const { finalize, parameters } = yield* responseParameters(
-      config,
-      origin,
-      input,
-      mode,
-      uploads,
-    );
+    const { finalize, parameters } = yield* wire(input, mode);
     const signal = yield* Effect.abortSignal;
     const opened = yield* authorized(bearer, (token) =>
       Effect.tryPromise({
@@ -317,11 +315,12 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
     // The same anchor the foreground completion builds: an observed or
     // submitted turn chains on `previous_response_id` too.
     finalize: (turn, result) =>
+      preparedInput(turn)?.finalize(result) ??
       Effect.succeed(
-        finishResponsesTurn(reasoningSettings(config, turn), turn, result),
+        finishResponsesTurn(responseHistory(config, turn), turn, result),
       ),
   });
-  const background = backgroundCapable(config) ? lifecycle : undefined;
+  const background = supportsBackground ? lifecycle : undefined;
 
   return Object.freeze({
     prepareTurn,

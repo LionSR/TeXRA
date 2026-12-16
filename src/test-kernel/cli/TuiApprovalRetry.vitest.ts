@@ -53,7 +53,7 @@ import {
 const cancelOpenRequests = Effect.gen(function* () {
   const session = yield* testSessionHandle;
   for (const request of Context.get(session, SessionViewAccess).current()
-    .requests) {
+    .listing.requests) {
     yield* (yield* TestSession)
       .request({
         kind: 'request.decide',
@@ -124,12 +124,9 @@ function openRequest(runId: RunId, payload: RequestPayload) {
   return Effect.gen(function* () {
     yield* ensureRun(runId);
     const session = yield* testSessionHandle;
-    return yield* openRunRequest(
-      runId,
-      `${payload.kind}-${crypto.randomUUID()}`,
-      payload,
-      { ...(payload.kind === 'bash' && { operation: 'bash' }) },
-    ).pipe(Effect.provide(session));
+    return yield* openRunRequest(runId, payload, {
+      ...(payload.kind === 'bash' && { operation: 'bash' }),
+    }).pipe(Effect.provide(session));
   });
 }
 

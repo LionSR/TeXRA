@@ -6,7 +6,9 @@ A run's state in [`@texra-ai/worldline`](./harness/) is the reduction of the app
 
 ### Attaching an approval handler and resuming interrupted runs
 
-Attach a [`SessionHost`](./harness/#sessionhost) with [`session.attach({ approve })`](./harness/#session) to answer pending requests (`bash`, `toolEdit`, `pluginTrust`, `proposal`, `planApproval`, `userQuestion`: a closed set; a plugin opens none of its own), and call [`session.resume(runId)`](./harness/#session) to continue an interrupted run (see [`04-approvals-and-requests.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/04-approvals-and-requests.ts) and [`05-durable-resume-and-fork.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/05-durable-resume-and-fork.ts)):
+Attach a [`SessionHost`](./harness/#sessionhost) with `session.attach({ approve })` to answer pending requests. Use [`session.resume(runId)`](./harness/#session) to continue an interrupted run. See the runnable examples for [approvals](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/04-approvals-and-requests.ts) and [resume](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/05-durable-resume-and-fork.ts).
+
+Each request awaiting a person has an opaque `requestId`. A reconnect sees the same id while the request is pending. A call that asks again receives a new id, even if its text is identical. Send back the original `runId` and `requestId` with each decision. Once the request has closed, its preview is unavailable and a late decision is rejected.
 
 ```ts
 import { Effect, HashMap } from 'effect';
@@ -34,7 +36,7 @@ const resumeInterruptedRuns = Effect.gen(function* () {
   });
 
   const view = session.view.current();
-  for (const runView of HashMap.values(view.runs)) {
+  for (const runView of HashMap.values(view.listing.runs)) {
     if (isInterrupted(runView)) {
       const resumed = yield* session.resume(runView.id);
       const end = yield* resumed.result;
@@ -53,40 +55,45 @@ the total over budget.
 
 ### Sending runtime commands (`session.request`)
 
-Host commands go through [`session.request(runtimeCommand)`](./harness/#session) (validated by [`RuntimeCommandSchema`](./harness/schemas#runtimecommandschema)) so each decision commits to SQLite before taking effect:
+The host sends a [runtime command](./harness/schemas#runtimecommandschema) through [`session.request`](./harness/#session). When a person selects a task from a project listing, keep its `runId`, `historyId` and `createdAt` together. A deleted task can leave its id available to a new task.
+
+For `followUp.send`, `run.stop` and `run.delete`, pass `target: { historyId, createdAt }` alongside `runId`. The session checks that it still holds the selected task. For example, if the task disappears while an attachment is being read, the message cannot reach its replacement. A caller that has just allocated an id can still stop the launch by that id before its first record exists.
 
 ```ts
-const manageRun = Effect.gen(function* () {
-  // Send a follow-up message to a waiting or stopped run:
-  yield* session.request({
+import type { ProjectRun, Session } from '@texra-ai/worldline';
+
+function sendMessage(session: Session, run: ProjectRun, text: string) {
+  const { runId, historyId, createdAt } = run;
+  return session.request({
     kind: 'followUp.send',
-    runId: run.runId,
-    text: 'Check Lemma 2 and update the appendix.',
+    runId,
+    target: { historyId, createdAt },
+    text,
   });
+}
 
-  // Answer a pending request by id, while the process that runs it waits:
-  yield* session.request({
-    kind: 'request.decide',
-    runId: run.runId,
-    requestId: pendingRequest.requestId,
-    decision: { action: 'approve' },
-  });
-
-  // Fork a conversation at a settled step `at` (or the latest settled step):
-  const forked = yield* session.request({
-    kind: 'run.fork',
-    runId: run.runId,
-  });
-
-  // Stop a running or waiting turn:
-  yield* session.request({
+function stopTask(session: Session, run: ProjectRun) {
+  const { runId, historyId, createdAt } = run;
+  return session.request({
     kind: 'run.stop',
-    runId: run.runId,
+    runId,
+    target: { historyId, createdAt },
     reason: 'user',
   });
+}
+```
 
-  return forked;
+An approval belongs to a particular pending request. A fork starts a new task at a completed step. Omit `at` to use the latest such step.
+
+```ts
+const approve = session.request({
+  kind: 'request.decide',
+  runId: pendingRequest.runId,
+  requestId: pendingRequest.requestId,
+  decision: { action: 'approve' },
 });
+
+const fork = session.request({ kind: 'run.fork', runId: run.runId });
 ```
 
 ## Storage model and single-process locking

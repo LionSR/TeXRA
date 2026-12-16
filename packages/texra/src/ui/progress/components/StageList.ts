@@ -1,7 +1,7 @@
 /** Declarative stage list — renders stages, headers, and log entries inline. */
 
 // Third-party imports
-import { watch } from '@lit-labs/signals';
+import { SignalWatcher, watch, type Signal } from '@lit-labs/signals';
 import { String as Str } from 'effect';
 import {
   LitElement,
@@ -18,7 +18,6 @@ import { repeat } from 'lit/directives/repeat.js';
 // Local imports - shared schemas
 import {
   isWorking,
-  runViewOf,
   formatCompactDuration,
   pluralize,
   runNoun,
@@ -26,6 +25,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import {
   isScriptCall,
+  transcriptTail,
   scriptStages,
   type ScriptStageView,
   type TimelineEntry,
@@ -60,6 +60,7 @@ import { logStyles } from '../styles/logStyles';
 // Local imports - formatters
 import { formatLogEntry } from '../formatters';
 import { TIME_OF_DAY } from '../formatters/timestampUtils';
+import { childrenChanged } from '../sessionProperties';
 import { dispatchDisclosureToggle } from './disclosureToggle';
 import {
   groupToolRuns,
@@ -68,7 +69,14 @@ import {
   type ToolRunItem,
   type WorkItem,
 } from '../turnLayout';
-import type { RunView, SessionView } from '@texra-ai/worldline/schemas';
+import {
+  runViewOf,
+  transcriptOf,
+  type RunView,
+  type SessionListing,
+  type SessionView,
+  type TranscriptView,
+} from '@texra-ai/worldline/schemas';
 
 // Local imports - sibling helpers
 // Side-effect import: registers <terminal-output>, which the terminal-stream
@@ -100,18 +108,27 @@ type Entry = TimelineEntry<TranscriptRow>;
 type StageEntry = Extract<Entry, { kind: 'stage' }>;
 
 @customElement('stage-list')
-class StageList extends LitElement {
+class StageList extends SignalWatcher(LitElement) {
   static override styles = [designTokens, ...logStyles, stageListStyles];
 
   @property({ attribute: false })
   readJobResult?: SessionSurface['readJobResult'];
   @property({ attribute: false }) run!: RunView;
-  @property({ attribute: false }) view!: SessionView;
+  @property({ attribute: false }) snapshots!: Signal.State<SessionView | null>;
   @property({ attribute: false }) controls!: Surface['runs'];
   @property({ attribute: false }) tools!: HostSnapshot['tools'];
 
+  private readonly empty: TranscriptView = {
+    rows: [],
+    stages: [],
+    finalRows: 0,
+  };
+  private listing!: SessionListing;
+  private scriptInputs?: symbol;
+  private source = { transcript: this.empty, running: false };
+
   private get rows() {
-    return this.run.transcript.rows;
+    return this.source.transcript.rows;
   }
 
   private get terminal(): boolean {
@@ -123,12 +140,39 @@ class StageList extends LitElement {
   /** The top-level list (undefined) and each disclosure grow independently. */
   @state() private windows = new Map<string | undefined, number>();
 
-  override willUpdate(changed: PropertyValues<this>): void {
-    if (this.terminal || !changed.has('run')) return;
-    const previous = changed.get('run');
-    updateTurnLayout(this.layout, previous, this.run);
-    if (previous && this.rows.length < previous.transcript.rows.length)
-      this.windows = new Map();
+  protected override shouldUpdate(changed: PropertyValues<this>): boolean {
+    const snapshot = this.snapshots.get();
+    // The parent supplies the run. Wait for it before pairing a new
+    // transcript with the run's status, even on a disclosure change.
+    if (!snapshot || runViewOf(snapshot.listing, this.run.id) !== this.run)
+      return false;
+    const previous = this.listing;
+    const { listing } = snapshot;
+    this.listing = listing;
+    const transcript = transcriptOf(snapshot, this.run.id) ?? this.empty;
+    // Compare adjacent listings even when there was nothing to render.
+    // The guard remembers only whether a script input changed, so it
+    // need not keep a previous copy of the project alive.
+    if (
+      (this.readJobResult || transcript.stages.length) &&
+      previous !== listing &&
+      childrenChanged(previous, listing, this.run.id)
+    )
+      this.scriptInputs = Symbol();
+    else if (!changed.size && transcript === this.source.transcript)
+      return false;
+
+    const before = this.source;
+    this.source = { transcript, running: this.run.position === 'running' };
+    if (!this.terminal) {
+      updateTurnLayout(this.layout, before, this.source);
+      if (
+        transcriptTail(transcript).base.rows.length <
+        transcriptTail(before.transcript).base.rows.length
+      )
+        this.windows = new Map();
+    }
+    return true;
   }
 
   /** Show the recent entries first. Slotted script calls have an exact
@@ -196,7 +240,7 @@ class StageList extends LitElement {
     const read = this.readJobResult;
     if (row.kind === 'user' && row.sender?.kind === 'run') {
       const { sender } = row;
-      const job = runViewOf(this.view, sender.runId);
+      const job = runViewOf(this.listing, sender.runId);
       if (!job || job.createdAt !== sender.createdAt)
         return guard([row, false], () =>
           formatReceivedMessageTemplate(row, sender, null),
@@ -210,13 +254,19 @@ class StageList extends LitElement {
           job.outcome !== null &&
           (row.scriptDelivery || identity.kind === 'process');
         const preview = delivered && !job.resultPreview && job.latestLine;
-        const full = delivered && !!job.resultPreview;
-        return guard([row, read, full, preview], () =>
+        const historyId =
+          delivered && job.resultPreview
+            ? this.snapshots.get()?.historyId
+            : undefined;
+        return guard([row, read, historyId, preview], () =>
           formatReceivedMessageTemplate(
             row,
             sender,
-            full
-              ? () => html`<pre>${watch(read({ id, createdAt }))}</pre>`
+            historyId
+              ? () => {
+                  const result = read({ runId: id, historyId, createdAt });
+                  return html`<pre>${watch(result)}</pre>`;
+                }
               : preview && !row.text.full.includes(preview)
                 ? () => html`<pre>${preview}</pre>`
                 : null,
@@ -252,7 +302,7 @@ class StageList extends LitElement {
             item,
             this.windows,
             controls,
-            script && this.view,
+            script && this.scriptInputs,
             script && isInterrupted(this.run),
           ],
           () =>
@@ -362,10 +412,10 @@ class StageList extends LitElement {
       script.calls
         .filter(
           (call) =>
-            call.childRunId !== undefined &&
+            call.child !== undefined &&
             (!this.readJobResult ||
               call.askingRunId !== undefined ||
-              runViewOf(this.view, call.childRunId)?.identity.kind === 'agent'),
+              call.child.kind === 'agent'),
         )
         .map((call) => call.id),
     );
@@ -413,7 +463,7 @@ class StageList extends LitElement {
         childIds: this.run.childIds,
         transcript: { stages: [stage], rows: node.rows },
       },
-      this.view,
+      this.listing,
     );
 
     if (script)
@@ -493,7 +543,7 @@ class StageList extends LitElement {
     // Pre-output placeholder, including terminal-mode (process-agent) runs:
     // with no output the terminal buffer is empty and would render a blank
     // pane, so show the same "Task is starting" / idle text instead.
-    if (this.rows.length === 0 && this.run.transcript.stages.length === 0) {
+    if (this.terminal ? this.rows.length === 0 : this.layout.length === 0) {
       const active = isWorking(this.run);
       const noun = runNoun(this.run);
       return renderEmptyMessage(

@@ -64,11 +64,15 @@ function hiddenLinesMarker(count: number): string {
   return `${hiddenRowsText(count, 'line')} (Ctrl-T to view full output)`;
 }
 
+/** Align the body of a tool block under its first line. */
+export const TOOL_OUTPUT_INDENT = hangingIndent(TOOL_OUTPUT_PREFIX);
+
 /** Open a block with the corner glyph and indent its continuation rows. */
-function cornerBlock(lines: readonly string[]): string[] {
-  const indent = hangingIndent(TOOL_OUTPUT_PREFIX);
+export function cornerBlock(lines: readonly string[]): string[] {
   return lines.map((line, index) =>
-    index === 0 ? `${TOOL_OUTPUT_PREFIX}${line}` : `${indent}${line}`,
+    index === 0
+      ? `${TOOL_OUTPUT_PREFIX}${line}`
+      : `${TOOL_OUTPUT_INDENT}${line}`,
   );
 }
 

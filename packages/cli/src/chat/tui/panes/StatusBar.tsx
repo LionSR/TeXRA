@@ -25,13 +25,10 @@ import {
   sessionMeta as sessionMetaSignal,
   childListFocused as childListFocusedSignal,
   childListHighlight,
-  sessionListRunIds,
+  sessionListAvailable,
 } from '../state/cliState';
-import {
-  killableRunId,
-  resumableRunId,
-  sessionView,
-} from '../state/sessionView';
+import { canStopChild, resumableRunId, listing } from '../state/sessionView';
+import { scriptAvailable, transcriptAvailable } from '../state/transcript';
 import { canStopRootRun as canStopRootRunSignal } from '../state/sessionRunState';
 import { attentionRequests as attentionRequestsSignal } from '../state/approvalQueue';
 import { modelConnectionNeeded as modelConnectionNeededSignal } from '../modelConnection';
@@ -59,8 +56,6 @@ interface StatusBarProps {
   /** True when the focused stream has a composer for slash commands and text. */
   readonly chatInputAvailable: boolean;
   readonly foregroundInputActive: boolean;
-  /** The active run's transcript holds a script's calls (Ctrl-O). */
-  readonly scriptAvailable: boolean;
 }
 
 /**
@@ -100,14 +95,14 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
   const mount = useMountScope();
   const { write: writeStderr } = useStderr();
   const activeRunId = useSignal(selectedRunIdSignal);
-  const view = useSignal(sessionView());
+  const view = useSignal(listing);
   const sessionMeta = useSignal(sessionMetaSignal);
   const transientNotice = useSignal(transientNoticeSignal);
   const outage = useSignal(serviceOutage);
   const modelConnectionNeeded = useSignal(modelConnectionNeededSignal);
   const childListFocused = useSignal(childListFocusedSignal);
   const highlightedChild = runViewOf(view, useSignal(childListHighlight));
-  const listedRuns = useSignal(sessionListRunIds);
+  const childNavigationAvailable = useSignal(sessionListAvailable);
   const { columns } = useWindowSize();
   // The Ctrl-C stop/exit hint derives from a signal, never from impure
   // session closures: memoized renders cache a closure's result on the
@@ -207,13 +202,14 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
     foregroundInputActive: props.foregroundInputActive,
     childList: {
       focused: childListFocused,
-      selectionKillable: killableRunId(highlightedChild) !== undefined,
+      selectionKillable: canStopChild(highlightedChild),
       selectionResumable: resumableRunId(highlightedChild) !== undefined,
     },
     shortcuts: {
       chatInputAvailable: props.chatInputAvailable,
-      childNavigationAvailable: listedRuns.length > 0,
-      scriptAvailable: props.scriptAvailable,
+      childNavigationAvailable,
+      scriptAvailable: useSignal(scriptAvailable),
+      transcriptAvailable: useSignal(transcriptAvailable),
     },
   });
 

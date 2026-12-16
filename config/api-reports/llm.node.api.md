@@ -4,7 +4,7 @@ Generated from `packages/llm/src/node.ts` by `npm run docgen`; do not edit. A di
 
 Exports: 29
 
-- `Binding` — `interface Binding { readonly model: Model; readonly origin: ModelOrigin; readonly config: ModelConfig; readonly billing: BillingRoute; readonly maxOutputTokens: number | null; readonly serviceTier: 'fast' | null; readonly forcedToolChoice: boolean; }`
+- `Binding` — `interface Binding { readonly model: Model; readonly origin: ModelOrigin; readonly config: ModelConfig; readonly billing: BillingRoute; readonly maxOutputTokens: number | null; readonly serviceTier: 'fast' | null; readonly forcedToolChoice: boolean; readonly acceptsContinuation: boolean; }`
 - `bindModel` — `const bindModel: (spec: BindSpec) => Effect<Binding, ModelError, Scope>`
 - `BindSpec` — `interface BindSpec { readonly model: ModelConfig; readonly route: CredentialRoute; readonly bearer: string | SessionToken; readonly client: ClientIdentity; readonly options?: { readonly maxOutputTokens?: number; readonly temperature?: number; readonly reasoning?: ReasoningChoice; readonly serverState?: boolean; readonly fastTier?: boolean; readonly webSocket?: boolean; readonly background?: boolean; readonly fetch?: typeof fetch; }; }`
 - `ChatgptModel` — `interface ChatgptModel { readonly slug: string; readonly label: string; }`

@@ -46,8 +46,10 @@ layer(
         expect(facts?.start?.parent?.id).toBe('aaa0ff');
         const view = yield* Context.get(session, SessionViewAccess).read([]);
         expect(
-          runViewOf(view, Schema.decodeUnknownSync(RunIdSchema)('aaa010'))
-            ?.parentId,
+          runViewOf(
+            view.listing,
+            Schema.decodeUnknownSync(RunIdSchema)('aaa010'),
+          )?.parentId,
         ).toBe('aaa0ff');
       }),
   );

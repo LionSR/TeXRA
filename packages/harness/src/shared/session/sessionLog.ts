@@ -14,7 +14,6 @@ import type {
   DatabaseWriteFailed,
   RunReads,
 } from './database';
-import type { RunRows } from './runRowsShape';
 import type {
   Append,
   NonStateDraft,
@@ -31,7 +30,9 @@ export type LogWriteError = DatabaseAggregateClosed | DatabaseWriteFailed;
  * {@link publish}.
  */
 export interface SessionLogShape
-  extends RunReads, Pick<SessionEventsShape, 'changed' | 'since'> {
+  extends
+    RunReads,
+    Pick<SessionEventsShape, 'changed' | 'recentRows' | 'liveText'> {
   /** One transaction on the session's publisher, returned once the view
    *  applied it: a batch of rows, or a job that reads
    *  committed rows and appends what depends on them with no other write
@@ -55,11 +56,15 @@ export interface SessionLogShape
   /** The view applied every row committed so far, and the terminal-result
    *  presenter read the view's tail past it. */
   readonly drained: Effect.Effect<void>;
-  /** The current commit ordinal: where a new reader starts its {@link tail}. */
+  /** Wait only for this activation's end and the notices preceding it. */
+  readonly presented: (commit: CommitOrdinal) => Effect.Effect<void>;
+  /** Wait for this tree's edits and failures before deleting it. Returns
+   * the last batch checked for notices, including those in other trees. */
+  readonly beforeRemoval: (
+    runId: RunId,
+  ) => Effect.Effect<CommitOrdinal, DatabaseReadFailed>;
+  /** The current commit ordinal: where a new reader starts its {@link eventBatches}. */
   now(): CommitOrdinal;
-  /** A run's record, from the newest row of each record kind;
-   *  null while the store holds no open run under the id. */
-  facts(runId: RunId): Effect.Effect<RunRows | null, DatabaseReadFailed>;
   /** Every display row above the requested commit, then the live tail. */
-  readonly tail: SessionEventsShape['all'];
+  readonly eventBatches: SessionEventsShape['eventBatches'];
 }

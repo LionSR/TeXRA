@@ -20,7 +20,7 @@
  * - `task.start` / `task.resume`: launch or continue a task in the service,
  *   answered with the run and the activation the window's handle is for;
  *   `task.result`: that activation's stored end (`Run.result`).
- * - `session.listRuns` / `session.deleteRuns` and the
+ * - `session.listRuns` / `records.readMessages` / `session.deleteRuns` and the
  *   `records.*` procedures ({@link RUN_RECORDS}): `Session`'s store reads and
  *   deletion, one procedure per member, answered from the service's own
  *   session.
@@ -47,9 +47,12 @@ import {
 import {
   PROJECT_STORE_FORMAT,
   AgentRunListingEntrySchema,
-  ProjectRunQuerySchema,
+  AgentRunQuerySchema,
   ProjectRunSchema,
   RUN_RECORDS,
+  RunReferenceSchema,
+  MessagePageQuerySchema,
+  MessagePageSchema,
   RunDeletionSchema,
   RunEndSchema,
   RunIdSchema,
@@ -88,6 +91,11 @@ import type { ValueFamily } from '@texra-ai/worldline/plugins';
 export const BUILD_VERSION: string =
   process.env.TEXRA_BUILD_VERSION || 'unknown';
 
+/** The service gives clients this long to receive final rows before
+ * closing the socket. A client seeing an interrupted read allows the
+ * same interval for the disconnect to confirm a service shutdown. */
+export const WATCH_END_DEADLINE = '5 seconds';
+
 /** What `service.hello` and `texra service status` report. */
 export const ServiceInfoSchema = Schema.Struct({
   /** The protocol the service speaks: {@link PROTOCOL}'s digest. */
@@ -125,9 +133,16 @@ export const TEXRA_SERVICE: ValueFamily<ServiceRecord> = Object.freeze({
  *  activation it reached (`Run.activation`): a window's handle is for that
  *  activation, whatever later activation the run has by then. */
 const TaskStarted = Schema.Struct({
+  historyId: ProjectRunSchema.fields.historyId,
   runId: RunIdSchema,
   activation: CommitOrdinalSchema,
 });
+/** The address of an activation across service connections. */
+export type TaskStarted = typeof TaskStarted.Type;
+
+/** A stored result and the watch confirming it must name the same history. */
+export const HISTORY_REPLACED =
+  'The project history containing this task has been replaced.';
 
 /** Why the service could not answer about a task for a reason of its own:
  *  it is shutting down, could not open the project, or its store refused a
@@ -171,8 +186,8 @@ const workspace = Schema.String;
 const ServiceStartSchema = StartRequestSchema.members[1];
 
 type RecordMember = keyof typeof RUN_RECORDS;
-const recordPayload = { workspace, runId: RunIdSchema };
-/** `Session.records(runId)`, one procedure per member of
+const recordPayload = { workspace, run: RunReferenceSchema };
+/** `Session.records`, one procedure per member of
  *  {@link RUN_RECORDS} named `records.<member>` (`records.readSetup`). A
  *  run the store does not hold reads as absent, as it does there. */
 export type RecordRpc = {
@@ -233,13 +248,13 @@ export const TexraRpcs = RpcGroup.make(
       runId: RunIdSchema,
       apiKeys: ServiceStartSchema.fields.apiKeys,
     },
-    /** The run that resumed: the asked one, or the parent that owns it. */
+    /** The run that resumed: the requested id and its activation. */
     success: TaskStarted,
     error: TaskResumeFailed,
   }),
   /** What the task's activation at `activation` ends with, once it ends:
    *  its stored end (`Run.result`, which fails when none was stored or it
-   *  cannot be read) and `at`, the listing position when it answered.
+   *  cannot be read) and `at`, the commit of that end.
    *  A window at or past that position has seen the end or the removal. */
   Rpc.make('task.result', {
     payload: TaskStarted.mapFields(Struct.assign({ workspace })),
@@ -249,8 +264,13 @@ export const TexraRpcs = RpcGroup.make(
   /** `Session.listRuns`: the runs a person started in the project, newest
    *  first. */
   Rpc.make('session.listRuns', {
-    payload: { workspace, query: ProjectRunQuerySchema },
+    payload: { workspace, query: AgentRunQuerySchema },
     success: Schema.Array(AgentRunListingEntrySchema),
+    error: TaskFailed,
+  }),
+  Rpc.make('records.readMessages', {
+    payload: { ...recordPayload, query: MessagePageQuerySchema },
+    success: MessagePageSchema,
     error: TaskFailed,
   }),
   /** `Session.deleteRuns`: delete one stored run, or every one; a run the

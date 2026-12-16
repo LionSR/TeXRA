@@ -302,7 +302,10 @@ export function makeRunHistory(
             const written = yield* runStateAppend(append)(rows);
             return yield* loaded(
               run,
-              applyStored(before, written.filter(isRunStateRow)),
+              applyStored(
+                before ?? freshRunState(0),
+                written.filter(isRunStateRow),
+              ),
               false,
             );
           }),

@@ -13,7 +13,7 @@
  */
 import { HashMap, Schema, Struct } from 'effect';
 import {
-  changedRunIds,
+  isChildRun,
   runViewOf,
   AgentConfigSchema,
   type AgentConfig,
@@ -25,8 +25,10 @@ import {
   acceptsFollowUp,
   needsUser,
   Rejected,
+  type SessionListing,
   type SessionView,
   type RunView,
+  type RuntimeCommand,
   type StoredMediaSchema,
 } from '@texra-ai/worldline/schemas';
 
@@ -35,7 +37,10 @@ import { DEFAULT_AGENT_MODEL } from '@texra/model/curatedModels';
 
 import type { BridgeError } from './bridgeErrors';
 import { UserQuestionEntrySchema } from './userQuestionAnswer';
-import type { CommitOrdinal } from '@texra-ai/worldline/transcript';
+import {
+  changedRunIds,
+  type CommitOrdinal,
+} from '@texra-ai/worldline/transcript';
 import type { HostSnapshot } from './hostSnapshot';
 
 /** The fields of a run's config that say what chat it is. */
@@ -166,16 +171,36 @@ export interface RunSurface {
   readonly rejected: SurfaceRejection | undefined;
 }
 
+type TaskCommand = Extract<RuntimeCommand, { kind: 'run.stop' | 'run.delete' }>;
+/** A menu can outlive the task it was rendered for. */
+export type SurfaceCommand =
+  | Exclude<RuntimeCommand, TaskCommand>
+  | (TaskCommand & { readonly createdAt: CommitOrdinal });
+
+/** Bind a listed task before the request leaves the window. An absent
+ *  selection must never become a stop for a future launch under its id. */
+export function commandFromView(
+  view: SessionView,
+  command: SurfaceCommand,
+): RuntimeCommand | Rejected {
+  if (
+    (command.kind !== 'run.stop' && command.kind !== 'run.delete') ||
+    command.target
+  )
+    return command;
+  const { createdAt, ...request } = command;
+  const { listing, historyId } = view;
+  const run = runViewOf(listing, command.runId);
+  if (!run || !historyId || createdAt !== run.createdAt)
+    return new Rejected({
+      reason: 'The selected task is no longer available.',
+    });
+  return { ...request, target: { historyId, createdAt: run.createdAt } };
+}
+
 /** A draft exists only while it has text or attachments. */
 export function runDraft(surface: Surface, runId: RunId): FollowUpDraft {
   return surface.drafts.get(runId) ?? EMPTY_DRAFT;
-}
-
-/** The task list reads expansion, disclosures, search and selection. */
-export function sameTaskList(a: Surface, b: Surface): boolean {
-  return (
-    a.runs === b.runs && a.search === b.search && shownRun(a) === shownRun(b)
-  );
 }
 
 /** Use the user's choice. With no choice yet, open the tree when the run
@@ -367,7 +392,7 @@ function retainedRuns<T extends RunSurface | FollowUpDraft>(
 ): ReadonlyMap<RunId, T> {
   let retained: Map<RunId, T> | undefined;
   for (const [id, record] of records) {
-    if (HashMap.has(view.runs, id)) continue;
+    if (HashMap.has(view.listing.runs, id)) continue;
     if (
       'created' in record &&
       record.created !== undefined &&
@@ -390,7 +415,7 @@ export function pruneSurface(
 ): Surface {
   let surface = current;
   const { arriving } = current;
-  if (arriving !== null && HashMap.has(view.runs, arriving.runId)) {
+  if (arriving !== null && HashMap.has(view.listing.runs, arriving.runId)) {
     surface = applySurfaceAction(current, {
       kind: 'select',
       runId: arriving.runId,
@@ -400,7 +425,7 @@ export function pruneSurface(
     surface = { ...current, arriving: null };
   }
   const runs =
-    changedRunIds(checkedAt, view) === undefined
+    changedRunIds(checkedAt?.listing, view.listing) === undefined
       ? retainedRuns(surface.runs, view)
       : surface.runs;
   const drafts = retainedRuns(surface.drafts, view);
@@ -409,15 +434,18 @@ export function pruneSurface(
   if (shown._tag === 'Proposal') {
     // The form closes once the request is no longer pending.
     if (
-      !view.requests.some(
+      !view.listing.requests.some(
         (request) =>
           request.runId === shown.runId &&
           request.requestId === shown.requestId,
       )
     )
       next = SHOWN_NEW;
-  } else if (shown._tag === 'Run' && !HashMap.has(view.runs, shown.runId)) {
-    next = shownOf(view.order.at(0) ?? null);
+  } else if (
+    shown._tag === 'Run' &&
+    !HashMap.has(view.listing.runs, shown.runId)
+  ) {
+    next = shownOf(view.listing.order.at(0) ?? null);
   }
   if (next === shown && runs === surface.runs && drafts === surface.drafts)
     return surface;
@@ -533,7 +561,7 @@ export type SurfaceAction =
       readonly key: string;
       readonly expanded: boolean;
     }
-  | { readonly kind: 'seen'; readonly view: SessionView };
+  | { readonly kind: 'seen'; readonly view: SessionListing };
 
 function withEntry<K, V>(map: ReadonlyMap<K, V>, key: K, value: V | null) {
   const next = new Map(map);
@@ -562,8 +590,11 @@ export function updateRun(
  * run it never recorded was never shown here (it predates the record, or
  * another host launched it), so it is not news either.
  */
-export function isRunUnseen(surface: Surface, run: RunView): boolean {
-  if (run.parentId !== null || run.outcome === null) return false;
+export function isRunUnseen(
+  surface: Pick<Surface, 'runs'>,
+  run: RunView,
+): boolean {
+  if (isChildRun(run) || run.outcome === null) return false;
   const seen = surface.runs.get(run.id)?.seen;
   return seen !== undefined && seen < run.lastTimestamp;
 }
@@ -652,7 +683,7 @@ export function applySurfaceAction(
     case 'seen': {
       const shown = shownRun(surface);
       const run = runViewOf(action.view, shown);
-      if (!run || run.parentId !== null) return surface;
+      if (!run || isChildRun(run)) return surface;
       // Remember the first visit so a later offscreen finish counts. Live
       // progress between visits has no badge and needs no persisted write.
       if (

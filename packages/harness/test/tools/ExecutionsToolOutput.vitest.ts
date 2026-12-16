@@ -14,7 +14,6 @@ import {
   Schema,
   Stream,
 } from 'effect';
-import { afterEach, vi } from 'vitest';
 
 // Local imports
 
@@ -23,7 +22,6 @@ import {
   type RunId,
   RunIdSchema,
 } from '@texra-ai/worldline/schemas';
-import * as toolUseFollowUp from '@agent/followUp/ToolUseFollowUp';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { SessionLog } from '@shared/session/runHistory';
@@ -96,16 +94,8 @@ function launchBackgroundRun(
       ),
       exitCode: Deferred.await(exit),
     };
-    // The completion commits on the parent's input; its wake follows.
-    const followUp = vi
-      .spyOn(toolUseFollowUp, 'wakeIfOwed')
-      .mockReturnValue(Effect.succeed(true));
-
-    // Queued, not committed, when the launch reads: the publication runs to
-    // its enqueue and is joined after the launch. No settle before the launch. `registerRun` opens the parent check with an
-    // empty batch on the session's publisher, so the child's admission read
-    // runs after the parent's queued `run.start`. Settling here instead would
-    // make this suite pass whether or not that barrier exists.
+    // Join the parent's publication only after the child launches. Its
+    // registration must already see the queued parent start.
     const published = yield* Effect.forkChild(
       publishTestRunStart(session, PARENT_RUN_ID),
       { startImmediately: true },
@@ -124,15 +114,20 @@ function launchBackgroundRun(
 
     return {
       runId,
-      finish: async () => {
-        Deferred.doneUnsafe(exit, Effect.succeed(0));
-        await vi.waitFor(() => {
-          assert.ok(
-            followUp.mock.calls.length > 0,
-            'Background run should deliver a completion follow-up',
-          );
-        });
-      },
+      finish: Effect.gen(function* () {
+        yield* Deferred.succeed(exit, 0);
+        yield* Context.get(session, RunRegistry).awaitDrained(runId);
+        const { followUps } = yield* Context.get(session, SessionLog).inbox(
+          PARENT_RUN_ID,
+        );
+        assert.ok(
+          followUps.some(
+            ({ content }) =>
+              'delivery' in content && content.delivery.runId === runId,
+          ),
+          'The child report should be on its parent’s input.',
+        );
+      }),
     };
   });
 }
@@ -151,7 +146,6 @@ function readOutput(
   });
 }
 
-/** The test's session over the host's roots, as the harness holds it. */
 /** A fresh host per test, and a session over its roots whose requests a
  *  person answers from the view. */
 const perTest = Layer.provideMerge(
@@ -162,17 +156,12 @@ const perTest = Layer.provideMerge(
   }),
 );
 
-// Live clock: the background run settles on real turns.
 layer(
   SessionGraph.with({
     platform: Layer.provideMerge(scripted.layer, nodeFileServices),
   }).pipe(Layer.provideMerge(FakeHost.layer())),
   { excludeTestServices: true },
 )('ExecutionsTool /executions/{id}/output', (it) => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it.layer(perTest, { buildPerTest: true })((it) => {
     it.effect(
       'returns a running background command output so far, with stderr marked',
@@ -204,7 +193,7 @@ layer(
             'stdout/stderr interleaving must survive the projection',
           );
 
-          yield* Effect.promise(() => run.finish());
+          yield* run.finish;
         }),
     );
 

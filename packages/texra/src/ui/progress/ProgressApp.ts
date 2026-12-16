@@ -18,7 +18,9 @@
  */
 
 // Third-party imports
+import { signal } from '@lit-labs/signals';
 import { runViewOf, getBasename, planOf } from '@texra-ai/worldline/schemas';
+import { requestsForRun } from '@texra-ai/worldline/transcript';
 import { String as Str } from 'effect';
 import { html, LitElement, noChange, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -55,7 +57,6 @@ import { statusGlyph } from '@ui/copy/runStatus';
 
 // Local imports - progress view frontend
 import { agentAncestors, hasDesktopChildren } from './desktopActivity';
-import { childView } from './sessionProperties';
 import { progressAppStyles } from './progressAppStyles';
 import './components/RunTabs';
 import './components/RunConversation';
@@ -74,7 +75,11 @@ import { editedProposal } from './proposalEdit';
 import type { SessionSurface } from './sessionSurfaces';
 import { windowAction } from './windowAction';
 import { renderActionMenu } from '@ui/wa/actionMenu';
-import type { SessionView, RunView } from '@texra-ai/worldline/schemas';
+import type {
+  SessionListing,
+  SessionView,
+  RunView,
+} from '@texra-ai/worldline/schemas';
 
 registerTeXRAWebAwesomeIcons();
 
@@ -82,7 +87,16 @@ registerTeXRAWebAwesomeIcons();
 export class ProgressApp extends LitElement {
   static override styles = [designTokens, progressAppStyles];
 
-  @property({ attribute: false }) view: SessionView | null = null;
+  // Only the transcript follows live text. The shell reads the stable
+  // listing from the same complete batch.
+  @state() private listing: SessionListing | null = null;
+  private readonly snapshots = signal<SessionView | null>(null);
+
+  set view(snapshot: SessionView | null) {
+    this.listing = snapshot?.listing ?? null;
+    this.snapshots.set(snapshot);
+  }
+
   @property({ attribute: false }) surface: Surface | null = null;
   @property({ attribute: false }) host: HostSnapshot | null = null;
   /** Fixed by the document hosting this surface: the VS Code sidebar, its
@@ -128,7 +142,7 @@ export class ProgressApp extends LitElement {
   };
 
   override render(): TemplateResult | typeof nothing {
-    const { view, surface, host } = this;
+    const { listing: view, surface, host } = this;
     if (!view || !surface || !host) return nothing;
     const selected = shownRun(surface);
     const run = selected === null ? null : (runViewOf(view, selected) ?? null);
@@ -138,9 +152,9 @@ export class ProgressApp extends LitElement {
     const tasks = layout === 'dock' || surface.drawerOpen ? layout : undefined;
     const ancestor =
       desktop && run && run.identity.kind !== 'agent'
-        ? agentAncestors(view, run).at(-1)
+        ? agentAncestors(view, run).next().value
         : undefined;
-    const owner = ancestor ? runViewOf(view, ancestor.id) : run;
+    const owner = ancestor ?? run;
     const plan =
       owner && !owner.program && owner.identity.kind !== 'process'
         ? planOf(owner)
@@ -164,9 +178,9 @@ export class ProgressApp extends LitElement {
             ${
               children
                 ? html`<background-tasks-panel
-                    .runId=${owner.id}
-                    .view=${childView(view, owner.id)}
-                    .surface=${surface}
+                    .activity=${{ owner, view }}
+                    .controls=${surface.runs.get(owner.id)}
+                    .selected=${selected}
                     ?side=${desktop}
                   ></background-tasks-panel>`
                 : nothing
@@ -197,9 +211,12 @@ export class ProgressApp extends LitElement {
             ${
               run
                 ? html`<run-conversation
+                    .snapshots=${this.snapshots}
                     .readJobResult=${desktop ? this.readJobResult : undefined}
                     .run=${run}
-                    .view=${view}
+                    .requests=${requestsForRun(view.requests, run.id)}
+                    .source=${runViewOf(view, run.forkedFrom?.id)}
+                    .parent=${runViewOf(view, run.parentId)}
                     .surface=${surface}
                     .host=${host}
                     >${desktop ? nothing : activity}</run-conversation
@@ -250,7 +267,7 @@ export class ProgressApp extends LitElement {
     run: RunView | null,
     host: HostSnapshot,
     surface: Surface,
-    view: SessionView,
+    view: SessionListing,
     hasActivity: boolean,
   ): TemplateResult | typeof nothing {
     const embedded = this.placement === 'embedded';
@@ -339,7 +356,10 @@ export class ProgressApp extends LitElement {
   /** The editor keeps one list in place across resizes. Until first
    * shown, noChange leaves it empty. While hidden, it keeps its scroll
    * position without following changes to the task list. */
-  private renderTaskList(view: SessionView, surface: Surface): TemplateResult {
+  private renderTaskList(
+    view: SessionListing,
+    surface: Surface,
+  ): TemplateResult {
     return html`
       <div class="task-filter">
         ${renderFilterField({
@@ -352,7 +372,13 @@ export class ProgressApp extends LitElement {
             ),
         })}
       </div>
-      <run-tabs sections .view=${view} .surface=${surface}></run-tabs>
+      <run-tabs
+        sections
+        .view=${view}
+        .runs=${surface.runs}
+        .selected=${shownRun(surface)}
+        .search=${surface.search}
+      ></run-tabs>
     `;
   }
 
@@ -374,7 +400,7 @@ export class ProgressApp extends LitElement {
   /** The hero while the form is open on an agent's proposal: whose launch
    *  it is, and the way back to the run that asked. */
   private renderEditingHero(
-    view: SessionView,
+    view: SessionListing,
     surface: Surface,
   ): TemplateResult | null {
     const edited = editedProposal(surface, view);
@@ -405,7 +431,7 @@ export class ProgressApp extends LitElement {
   }
 
   private renderEmptyState(
-    view: SessionView,
+    view: SessionListing,
     surface: Surface,
     host: HostSnapshot,
   ): TemplateResult {
@@ -473,7 +499,8 @@ export class ProgressApp extends LitElement {
                   activeOnly
                   topLevelOnly
                   .view=${view}
-                  .surface=${surface}
+                  .runs=${surface.runs}
+                  .search=${surface.search}
                 ></run-tabs>
               </section>`
             : nothing
@@ -484,7 +511,6 @@ export class ProgressApp extends LitElement {
         <launch-attachments .files=${documentPass ? [] : launch.mediaFiles}
           ><session-composer
             class="launch-composer"
-            .view=${view}
             .surface=${surface}
             .host=${host}
           ></session-composer

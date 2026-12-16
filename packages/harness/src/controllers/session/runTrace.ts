@@ -5,7 +5,7 @@
  * (`lost`), never another writer's. The trace's one read side is those rows
  * and that text read back (`replayTrace`).
  */
-import { Effect, Fiber, Stream, Struct } from 'effect';
+import { Effect, Stream, Struct } from 'effect';
 
 import { runEventDraft } from '@agent/trace/TraceEmitter';
 import { writeLogLine } from '@logger/logSink';
@@ -14,10 +14,9 @@ import {
   TOOL_CALL_STATUS,
   responseParts,
   responseStreamId,
-  type RunId,
   type CommitOrdinal,
+  type RunId,
   type DisplayRow,
-  type SessionViewInput,
   type TextChunk,
   TRACE_ROW_TYPES,
 } from '@shared/schemas';
@@ -94,58 +93,34 @@ const STORED_TRACE: ReadonlySet<string> = new Set(TRACE_ROW_TYPES);
 const ENVELOPE = ['aggregateId', 'seq', 'commit', 'at'] as const;
 
 /**
- * A run's trace read back from its session's view inputs, for every reader
- * of `Run.events`: the rows of the reader's activation, then each as it
- * commits with the text streamed between them, until its `run.end` (or,
- * with none stored, every row committed when the run was over);
- * then `result`'s failure. A model's streams are read off the live text and
- * the response that fills them: one that ended before the reader came
- * arrives as one chunk of its response's text, so a reader's chunks always
- * add up to each response's text.
+ * Turn one activation's rows and intervening live text into its trace.
+ * A completed response supplies any text the reader did not see live.
+ * A removal belongs to its whole family, but its sequence belongs only
+ * to its root. Commits order all rows, including a child's earlier events.
+ * Every display row of one commit arrives in the same batch.
  */
 export function replayTrace<E>(
-  session: {
-    /** The reader of this run's own history. */
-    readonly inputs: Stream.Stream<readonly SessionViewInput[]>;
-    /** `drained`: the view applied every write committed so far; `now()`:
-     *  the head. */
-    readonly log: {
-      readonly drained: Effect.Effect<void>;
-      readonly now: () => CommitOrdinal;
-    };
-  },
-  runId: RunId,
-  /** A commit in the reader's activation. */
+  inputs: Stream.Stream<
+    {
+      readonly rows: readonly DisplayRow[];
+      readonly chunks: readonly TextChunk[];
+    },
+    E
+  >,
   activation: CommitOrdinal,
-  result: Effect.Effect<unknown, E>,
 ): Stream.Stream<AgentEvent, E> {
-  const id = runId;
-  /** A row of this run; the listing is a summary of every run, not history. */
-  const own = (
-    input: SessionViewInput,
-  ): input is Extract<SessionViewInput, { _tag: 'event' }> =>
-    input._tag === 'event' &&
-    input.read !== 'listing' &&
-    input.event.aggregateId === id;
   interface Reading {
-    /** The last sequence delivered by a complete read. */
-    seq: number;
-    /** Open streams' and cards' text. Null marks one that ended. */
+    commit: CommitOrdinal;
     readonly text: Map<string, string | null>;
-    drainedTo: CommitOrdinal;
-    /** The store's head once the run was over, its end stored or not. */
-    endAt: CommitOrdinal | null;
     ended: boolean;
   }
-  const done = ({ ended, endAt, drainedTo }: Reading) =>
-    ended || (endAt !== null && drainedTo >= endAt);
   /** A live text input as the events of its stream: its start when a
    *  model's stream first shows, the chunk it extends it with, and its end
    *  when it ended. */
   const chunkOf = ({ text }: Reading, input: TextChunk): AgentEvent[] => {
     const { rowId: id, kind, ended } = input;
     const held = text.get(id);
-    if (input.runId !== runId || held === null) return [];
+    if (held === null) return [];
     const at = held?.length ?? 0;
     const events: AgentEvent[] =
       held === undefined && kind !== undefined
@@ -190,7 +165,7 @@ export function replayTrace<E>(
   /** A row of the run as the trace events it stands for. */
   const eventsOf = (reading: Reading, row: DisplayRow): AgentEvent[] => {
     const { text } = reading;
-    reading.seq = row.seq;
+    reading.commit = row.commit;
     // Its end, the next activation, or the run's removal ends the read.
     reading.ended ||= row.type === 'run.removed' || boundsLifecycle(row);
     if (row.type === 'response') return responseOf(reading, row);
@@ -201,67 +176,22 @@ export function replayTrace<E>(
     // cast: a stored trace row is its trace event plus the envelope the store and `runEventDraft` add.
     return [Struct.omit(row, ENVELOPE) as AgentEvent];
   };
-  /** One batch of inputs, or the store's head once the run is over. */
-  const take = (
-    reading: Reading,
-    next: readonly SessionViewInput[] | CommitOrdinal,
-  ): AgentEvent[] => {
-    if (typeof next === 'number') {
-      reading.endAt = next;
-      return [];
-    }
-    // Every input batch is a complete read. A remote watch can include
-    // earlier activations, whereas a local read starts at this one.
-    if (reading.seq < 0) {
-      const first = next.findLast(
-        (input) =>
-          own(input) &&
-          input.event.type === 'run.activate' &&
-          input.event.commit <= activation,
-      );
-      if (first?._tag === 'event') reading.seq = first.event.seq;
-    }
-    // One response can contribute text, several calls and usage. They
-    // arrive together, so skip only sequences read in an earlier batch.
-    const through = reading.seq;
-    const readInput = (input: SessionViewInput): AgentEvent[] => {
-      if (done(reading)) return [];
-      if (input._tag === 'chunk') return chunkOf(reading, input);
-      if (input._tag === 'drained') reading.drainedTo = input.cursor;
-      return own(input) && input.event.seq > through
-        ? eventsOf(reading, input.event)
-        : [];
-    };
-    return next.flatMap(readInput);
-  };
-  return Stream.unwrap(
-    Effect.gen(function* () {
-      // Wait once. A missing end stops the read at the last commit and
-      // reports the same failure after the reader has seen those rows.
-      const ending = yield* Effect.forkScoped(result);
-      const over = Fiber.await(ending).pipe(
-        Effect.andThen(session.log.drained),
-        Effect.andThen(Effect.sync(session.log.now)),
-      );
-      return session.inputs.pipe(
-        Stream.merge(Stream.fromEffect(over)),
-        Stream.mapAccum(
-          (): Reading => ({
-            seq: -1,
-            text: new Map(),
-            drainedTo: -1,
-            endAt: null,
-            ended: false,
-          }),
-          (reading, next) => {
-            const events = take(reading, next);
-            return [reading, [{ events, last: done(reading) }]] as const;
-          },
-        ),
-        Stream.takeUntil((read) => read.last),
-        Stream.flatMap((read) => Stream.fromIterable(read.events)),
-        Stream.onEnd(Fiber.join(ending)),
-      );
-    }),
+  return inputs.pipe(
+    Stream.mapAccum(
+      (): Reading => ({ commit: activation, text: new Map(), ended: false }),
+      (reading, { rows, chunks }) => {
+        const through = reading.commit;
+        const events: AgentEvent[] = [];
+        for (const row of rows) {
+          if (reading.ended) break;
+          if (row.commit > through) events.push(...eventsOf(reading, row));
+        }
+        if (!reading.ended)
+          for (const chunk of chunks) events.push(...chunkOf(reading, chunk));
+        return [reading, [{ events, last: reading.ended }]] as const;
+      },
+    ),
+    Stream.takeUntil((read) => read.last),
+    Stream.flatMap((read) => Stream.fromIterable(read.events)),
   );
 }

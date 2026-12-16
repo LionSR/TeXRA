@@ -192,11 +192,17 @@ for a reader: it keeps a bounded number of commits
 when the facts it reads change. A view reads local state and the live text
 of its selected runs. A reader of committed rows wakes only on a commit
 (`agent/runtime/sessionEventsLayer.ts#changed`).
-A reader MUST NOT lose a row to that bound: what the publisher answers for a
-position says where its kept rows start
-(`agent/runtime/sessionEventsLayer.ts#since`), and the reader reads the commits
-between from the store. A reader takes the rows, the live text and the local
-facts in one step, so they agree.
+Readers MUST still receive the rows preceding that bound. The publisher
+supplies a complete interval from memory when it can. A reader fills any
+gap from storage (`agent/runtime/sessionEventsLayer.ts#recentRows`,
+`#batches`). A reader takes the rows, the live text and the local facts
+in one step, so they agree.
+
+A live view applies a whole batch before publishing its listing and the
+selected transcripts. A slow consumer of snapshots may skip intermediate
+states. A change to the cursor alone wakes commit waiters. A transcript
+change leaves the listing intact unless a summary changes too
+(`shared/session/sessionViews.ts#observeSession`).
 A view switching transcripts at a retained commit first reads the selected
 transcripts through that commit. It then applies all later changes from the
 publisher, in order. A new view starts with the listing. After a gap in
@@ -221,9 +227,37 @@ the same two functions (`controllers/session/rowCodec.ts#listedConfig`,
 event by its run, commit, sequence and kind.
 The usage projection indexes requests, calls and charges by commit in
 `model_activity`. A trace skips messages added only to the model's context.
-An activation's result reads just its charges in sequence order and the
-charge for its title, if any. Resuming the run still reads the full history
-(`controllers/session/databaseLayer.ts#MODEL_ACTIVITY`, `#spend`).
+An activation's result counts its calls in sequence order, then its title
+if priced. A program also counts the children it started during that
+activation, newest first, through the program's end. The order fixes
+floating-point rounding. Each charge interval ends at a particular
+`run.end` commit so a reused id cannot bring in another run's charges
+(`agent/storage/runOwnership.ts#readActivationResult`,
+`controllers/session/databaseLayer.ts#spend`).
+The conversation projection records each message's position and source
+commit in `conversation_part`. The transcript reducer decides which slots a
+row changes. A tool keeps its first position, with room for its result
+immediately after it, even when calls finish in the opposite order. A wait
+or an end can cut the call, and a resume can reopen it. The full export,
+a page and a history preview use this same order. Only the selected
+commits supply message bodies (`controllers/session/conversation.ts`).
+A position counts once it has a role. For each run, `conversation_counts`
+records two totals before each block of at most 128 commits. Exports and
+numbered previews count all messages. Display pages (`session.readMessages`)
+exclude provider reasoning from both the total and the offset. SQLite counts
+both in one pass over the preceding block.
+A page starts in the block containing its first message. A preview counts
+from the start of the selected message's block, and the total count uses
+the last block. If an earlier result appears or disappears, only the counts
+for later blocks change.
+When several projections need the same interval on open, they read and
+decode its events together. Repairing an event or its linked data
+invalidates the projection checkpoints. If a new write restores text
+missing from an older row, the new row is readable at once. The older row
+rejoins the history on the next open, when all readers start together.
+This keeps a running session's usage, inbox and transcript consistent
+with its previously observed events. Ordinary deletion removes the
+aggregate and its derived records together (`controllers/session/storeSchema.ts`).
 The results projection indexes only calls with a reuse key or edited files.
 A script looks up prior answers by key within its launch group. Listing
 edited files reads their paths without fetching tool output
@@ -236,10 +270,12 @@ A trace row emitted on its own reaches the publisher through
 `SessionLog.publish` (`shared/session/sessionLog.ts#SessionLogShape`). A call's
 card is no row of its own: a display read shows the row that issued the call
 and its `tool.result` as it (`controllers/session/rowReader.ts#callCard`), and a
-model's text is its `response` (`controllers/session/rowReader.ts#responseRow`). `SessionLog.drained` returns
-once the terminal-result presenter has run over the view's rows past every
-commit made so far
-(`controllers/session/sessionStore.ts#drained`).
+model's text is its `response` (`controllers/session/rowReader.ts#responseRow`).
+The host receives file edits and run failures in commit order
+(`shared/session/sessionEvents.ts#noticeOf`). A result waits until the
+view has applied its end and the host has handled the notices through
+that commit. `SessionLog.drained` waits through the latest write at the
+time of the call (`controllers/session/sessionStore.ts#shown`).
 
 ### 2.4 Row versions
 
@@ -356,10 +392,11 @@ configuration or does not continue from its rows
 (`agent/storage/continuation.ts#continuationOf`).
 A run's record (`SessionLog.facts`) consists of the newest rows of its record
 kinds, applied in commit order (`shared/session/runRowReads.ts#recordAfter`).
-After publication the session view already holds this record. Inside a
-transaction the reader uses the listing index to see its own writes
-(`controllers/session/sessionStore.ts#facts`,
-`controllers/session/rowReader.ts#READ_RUN_RECORD`). A damaged start can
+After publication the session view already holds this record. A program's
+children are read from the same listing. Inside a transaction the reader
+uses the listing index for both reads so it sees its own writes, including
+children created by the transaction (`controllers/session/sessionStore.ts#facts`,
+`controllers/session/rowReader.ts#READ_RUN_RECORD`, `#READ_CHILD_RECORDS`). A damaged start can
 identify a run in history but cannot authorize a resume. A missing or
 unreadable record row otherwise leaves the run readable from the remaining
 rows (section 2.4).
@@ -393,7 +430,11 @@ also read by `applyRunRows`.
 
 - `run.start` (folded: no): The run's existence: identity, parent edge,
   provenance, launch approval policy.
-- `run.activate` (folded: yes): One activation: the first launch or a resume.
+- `run.activate` begins a launch or a resume. Its commit identifies the
+  activation for the launcher and every caller that joins it. The opening
+  transaction can also write a configuration, prompt and position, each
+  with its own later commit. A view of an activation ends before a later
+  activation or a new run under the same id.
 - `run.config` records a launch and its model binding. A listing shows
   the label, model, input files, working directory, program name and a
   delegated task's short assignment. For a process it shows the command.
@@ -407,8 +448,8 @@ also read by `applyRunRows`.
 - `run.end` records the outcome, any classified error and process exit,
   and the full output. The display and listing retain only a short
   preview of a child's reply alongside its status.
-  `readRunEnd` reads and validates the complete result at that commit,
-  including when a later activation of the same run has already ended.
+  `readRunEnd` reads the latest result. A handle reads the complete result
+  of its own activation, including when a later activation has ended.
 - `run.removed` (folded: no): The deletion marker: last row of its aggregate, final.
 - `run.description` (folded: no): A title, by `model` or `user`.
 - `plugin.fact` (folded: no): A plugin's own kind about its run; core never reads `value`.
@@ -503,7 +544,8 @@ MUST record the selected context digest as `request` under `sent` on the
 `response` row. The turn carries its `requestedOrigin`. An observed job
 uses the `accepted` row with the same invocation id and attempt, including
 after a restart. In either case `unchained: true` beside the digest means
-the retry dropped the previous continuation. The preceding rows supply
+the request omitted a matching continuation. This happens after the provider
+loses it or a resume disables provider storage. The preceding rows supply
 the history, the offered plugin revisions and any matching continuation.
 
 The response carries one dispatch fact per local call
@@ -567,6 +609,11 @@ end queues its report in the same transaction, under
 took as work since its last end; until its first end also its parent,
 unless the parent's call awaits it; and after that its parent when no run
 asked (`shared/session/runRowReads.ts#reportRecipients`).
+A message belongs to the task that sent it. A later task with the same id
+can receive a report only if the child has taken work queued since that
+task started. After the first end, work from a deleted requester still counts
+as a request. The report stays with the child and does not go to the parent
+in place of the missing requester.
 
 **W6.** An accepted operation MUST be retired by a `retired` row when a user
 stop's cancel is confirmed or when observing it fails, so a resume submits the
@@ -762,27 +809,43 @@ updates activity and spending independently, from children to parents
 
 ### 7.2 Resume
 
-A resume is one launch of the run on the session's registry
-(`agent/runtime/resumeRun.ts#resumeRun`, `agent/runtime/runRegistry.ts#start`),
-on the run's own fiber: its opening reads the run's records, its queued input
-and whether its rows can be continued, then commits the run's activation
-(`agent/runtime/resumeRun.ts#openResume`). A run whose records are gone, or
-deleted or whose input closed while those reads ran, is refused, as the
-opening's failure, and the fiber ends with nothing opened
-(`agent/runtime/resumeRun.ts#openResume`). The registry holds the run from the
-fiber's first step: a second resume, or any launch, of the run meanwhile is
-refused (`agent/runtime/runRegistry.ts#RunLive`), and a stop meanwhile writes
-its row, interrupts the fiber and refuses the resume
-(`agent/runtime/runRegistry.ts#RunStopped`); rows of the run with no end,
-the previous process's or the activation that was committing as the stop
-landed, end cancelled with the stop's reason
-(`agent/runtime/runRegistry.ts#endUnopened`). A child resumes as itself,
+A tool submits its message to the session inbox. The session commits sends
+in order for each run. After an opened run releases its id, the session
+checks the run's pending input, its parent and each recipient of its report.
+The check survives a failure during cleanup
+(`agent/followUp/Inbox.ts#released`).
+
+A host request and an automatic wake use the same opening
+(`agent/runtime/resumeRun.ts#openResume`). The registry holds the id
+before the fiber reads the stored configuration. A missing record or
+closed input prevents activation. An automatic wake waits for any competing
+opening or stop to finish. A successful opening reads its own input. If
+the claim was rejected and no reader opened, the session checks again.
+A failed launch leaves the input queued
+(`agent/runtime/resumeRun.ts#resumeForInput`).
+
+The caller awaiting a child holds a claim on that fiber
+(`agent/runtime/runRegistry.ts#register`). Interrupting the caller can
+release that fiber only. A later activation under the same id continues.
+
+A concurrent host request waits for the opening and joins the same
+activation. If the end has already committed, the resume waits for the
+fiber to exit and tries again (`agent/runtime/resumeRun.ts#resumeRun`).
+A fresh launch under the same id is refused
+(`agent/runtime/runRegistry.ts#RunLive`).
+A stop during opening writes its row, interrupts the fiber and refuses
+the resume (`agent/runtime/runRegistry.ts#RunStopped`). Unfinished rows,
+including any the opening committed while the stop was in progress, end
+cancelled with the stop's reason (`agent/runtime/runRegistry.ts#endUnopened`).
+
+A child resumes as itself,
 whoever asks. A resumed run first ends each run below it (a child, or a
 child's child) that a dead process left with no end and no fiber here
 drives, deepest first, failed, with a notice that its outcome is unknown,
 which its end delivers
-(`agent/runtime/leftoverChildren.ts#endLeftoverChildren`): no child is
-resumed or reattached by its parent.
+(`agent/runtime/leftoverChildren.ts#endLeftoverChildren`). Other recipients
+of these reports can resume immediately. Interrupted descendants retain
+their messages for a later resume.
 
 The activation is one transaction: it folds the stored rows and commits the
 activation rows (`agent/runtime/makeRunHistory.ts#activate`). A request the
@@ -832,10 +895,12 @@ A decision is one of `approve`, `approve_and_goal`, `submit`, `skip`,
 
 ### 8.3 Protocol
 
-- A request's id is the asking call's, `<responseId>/<callId>:<n>` for its
-  n-th request, named beside its payload where it opens
-  (`agent/runtime/loop/toolGuard.ts#callRequests`); the payload holds only
-  what is asked.
+- Each request that waits for a person gets a fresh, opaque `requestId`
+  (`agent/runtime/runGrants.ts#sessionApprovals`). Every window sees that
+  same id for as long as the request waits. A window uses it with the
+  `runId` to read the preview or send a decision. If the same call asks
+  again, even about identical content, an answer to the earlier request
+  cannot approve the new one.
 - A request lives in the memory of the process whose run asks it, for as
   long as its asker waits (`agent/runtime/runGrants.ts#sessionApprovals`),
   as in Codex and opencode. It is listed in the session view's local

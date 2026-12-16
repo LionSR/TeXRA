@@ -2,7 +2,7 @@
 // render line by line as full-width added/removed bands with dim context rows
 // (see DIFF_LINE_STYLE for the color rationale).
 
-import { Number as Num } from 'effect';
+import { Chunk, Number as Num } from 'effect';
 import { Box, Text } from 'ink';
 
 import {
@@ -159,7 +159,7 @@ export function DiffView({
   const maxDisplayLines = limit ?? 0;
   const width = clampModalWidth(columns);
   const visible = boundedScrollableLines({
-    lines,
+    lines: Chunk.fromArrayUnsafe(lines),
     maxDisplayLines,
     scrollOffset:
       scrollOffset ??

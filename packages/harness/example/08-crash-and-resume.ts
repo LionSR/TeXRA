@@ -29,7 +29,11 @@ import {
   executed,
   defineTool,
 } from '@texra-ai/worldline/plugins';
-import { type RunId, RunIdSchema } from '@texra-ai/worldline/schemas';
+import {
+  type RunId,
+  RunIdSchema,
+  type SessionListing,
+} from '@texra-ai/worldline/schemas';
 
 import {
   EXAMPLE_CLIENT,
@@ -136,11 +140,13 @@ const crashProgram = Effect.gen(function* () {
   // parent kills this process there, while the script still awaits `hold`.
   const selfCards = new Set<string>();
   yield* Stream.runHead(
-    Stream.filter(session.view.events(from), (event) => {
-      if (event.type === 'tool.start' && event.toolName === 'self')
-        selfCards.add(event.logId);
-      return event.type === 'tool.end' && selfCards.has(event.logId);
-    }),
+    Stream.filter(session.view.eventBatches(from), ({ rows }) =>
+      rows.some((event) => {
+        if (event.type === 'tool.start' && event.toolName === 'self')
+          selfCards.add(event.logId);
+        return event.type === 'tool.end' && selfCards.has(event.logId);
+      }),
+    ),
   );
   process.stdout.write('committed\n');
   const end = yield* run.result;
@@ -179,15 +185,11 @@ const resumeProgram = Effect.gen(function* () {
   const session = yield* (yield* Sessions).open(platform.roots, {
     persistent: true,
   });
-  const childrenOf = (view: ReturnType<typeof session.view.current>) =>
+  const childrenOf = (view: SessionListing) =>
     [...HashMap.values(view.runs)].filter((run) => run.parentId === runId);
   const finished = yield* Stream.runHead(
-    Stream.filter(
-      Stream.concat(
-        Stream.succeed(session.view.current()),
-        session.view.changes,
-      ),
-      (view) => childrenOf(view).some((run) => run.outcome !== null),
+    Stream.filter(session.view.listings, (view) =>
+      childrenOf(view).some((run) => run.outcome !== null),
     ),
   ).pipe(Effect.timeout('5 seconds'));
   const committed = childrenOf(Option.getOrThrow(finished));
@@ -198,10 +200,10 @@ const resumeProgram = Effect.gen(function* () {
 
   const resumed = yield* session.resume(runId);
   const end = yield* resumed.result;
-  const children = [...HashMap.values(session.view.current().runs)].filter(
-    (run) => run.parentId === runId,
-  );
-  const conversation = yield* session.records(runId).readConversation;
+  const children = [
+    ...HashMap.values(session.view.current().listing.runs),
+  ].filter((run) => run.parentId === runId);
+  const conversation = yield* session.records.readConversation(runId);
   // The first script's result says its outcome is unknown; the second's
   // carries its return.
   const scriptResults = conversation.flatMap((node, index) => {

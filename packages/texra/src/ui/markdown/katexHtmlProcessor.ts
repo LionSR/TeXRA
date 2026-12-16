@@ -10,6 +10,7 @@
  */
 
 import katex, { type KatexOptions } from 'katex';
+import { LRUCache } from 'lru-cache';
 import type { Token } from 'markdown-it';
 import texmath from 'markdown-it-texmath';
 
@@ -17,7 +18,7 @@ import { escapeAttr } from '@texra-ai/worldline/schemas';
 import { highlightCode } from '@ui/highlighting/highlightCode';
 
 import {
-  cacheMarkdown,
+  MARKDOWN_CACHE_LIMITS,
   createMarkdownProcessor,
   type MarkdownProcessor,
 } from './createMarkdownProcessor';
@@ -119,5 +120,13 @@ export function createKatexHtmlProcessor(): MarkdownProcessor {
       return configured;
     },
   });
-  return cacheMarkdown(createMarkdownProcessor({ renderer }));
+  const render = createMarkdownProcessor({ renderer });
+  const cache = new LRUCache<string, string>(MARKDOWN_CACHE_LIMITS);
+  return (source) => {
+    const cached = cache.get(source);
+    if (cached !== undefined) return cached;
+    const html = render(source);
+    if (html) cache.set(source, html, { size: source.length + html.length });
+    return html;
+  };
 }

@@ -903,15 +903,15 @@
     },
     {
       "id": "DISPATCH-output-policy-resolver",
-      "candidate": "Hang a per-row output-policy resolver on each SECTION_BUILDERS row and delete the isMcpToolName / toolDisplayKind==='script' / DELEGATION_TOOLS.has re-derivation in dispatchSections (holdsOutput), folding fileLinkKind into it",
-      "why": "The holdsOutput re-check is not a redundant second run of the match loop; it is a cross-cutting precedence the match does not capture, so the fold is not behavior-preserving. isEditLikeToolName and isMcpToolName overlap: a delegated agent's MCP editor tool reaches the transcript as `mcp:<server>/<tool>` (buildMcpToolName, produced by the Codex agent CLI, packages/texra/src/tools/agentCli/codex.ts), and an MCP editor tool whose name both isMcpToolName and isEditLikeToolName accept -- e.g. `mcp:server/edit`, whose tool segment normalizes to `edit` -- matches the edit builder first and, given old_str/new_str input, builds a diff. (This is an existence case, not the full overlap set: which names satisfy both follows from the two predicates -- isMcpToolName on the name shape, isEditLikeToolName on the normalized name. isEditLikeToolName's match alone, e.g. `foo_str_replace`, is edit-like but not an MCP call.) Today holdsOutput tags that call `rendered-by-sections` (rowOutput -> repeated); a per-row edit resolver returning diffStandsIn?'replaced-by-diff':undefined tags it `replaced-by-diff` (rowOutput -> withheld), an observable change to the output row. The fold is also net-element-neutral by the audit mappers' own accounting (-1 fileLinkKind field, +1 resolver field), below the audit PR bar. The load-bearing reason is now stated in a comment at the holdsOutput site so it is not re-proposed.",
+      "candidate": "Let each case of inputSections decide by itself when the transcript should suppress a second copy of the output.",
+      "why": "The input shape and the output rule can depend on different facts. For example, an MCP editor tool called `mcp:server/edit` produces a diff for old_str and new_str. The editor decides how to present the input. MCP still determines that the output is already present, even if the edit fails. Using only the edit rule would change a repeated output to a withheld or visible one. dispatchSections therefore takes the MCP classification from the call and applies it across the relevant input kinds.",
       "ruling": "825b3ab:.agents/docs/proposed/simplification/2026-12-15-ad-hoc-implementation-scan.md#candidate-b--dispatchsections-output-policy--refused-on-new-evidence",
-      "reopenWhen": "no MCP tool name can match any earlier SECTION_BUILDERS matcher (edit, read, write or script) -- not only the edit matcher, since toolDisplayKind normalizes the last name segment and an MCP name can land on any of them -- so the matched builder alone fixes the output policy and the MCP output-suppression check is no longer load-bearing",
+      "reopenWhen": "The name of an MCP tool can no longer also select an edit, read, write or script case. At present the last segment of the name can match any of them.",
       "symbols": [
         {
           "file": "packages/harness/src/shared/transcript/toolRowSections.ts",
           "symbol": "dispatchSections",
-          "signature": "export function dispatchSections(ctx: SectionContext): { sections: ToolSection[]; output?: SectionsOutput; }"
+          "signature": "export function dispatchSections(input: InputSections, result: ToolOutput, failed: boolean, mcp: boolean): { sections: readonly ToolSection[]; output?: SectionsOutput; }"
         }
       ]
     }

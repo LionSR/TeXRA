@@ -14,11 +14,12 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { Effect, Layer } from 'effect';
+import { Effect, Layer, Option, Stream } from 'effect';
 import { Sessions } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
 import {
   runViewOf,
+  transcriptOf,
   acceptsFollowUp,
   generateRunId,
   sessionActivity,
@@ -73,17 +74,22 @@ const program = Effect.gen(function* () {
   });
 
   yield* run.result;
-  yield* session.drained;
 
-  const view = session.view.current();
-  const runView = runViewOf(view, run.runId);
-  if (!runView) throw new Error('Missing RunView after settlement.');
+  const view = yield* session.view.changes.pipe(
+    Stream.filter((snapshot) => snapshot.subscriptions.has(run.runId)),
+    Stream.runHead,
+    Effect.map(Option.getOrThrow),
+  );
+  const runView = runViewOf(view.listing, run.runId);
+  const transcript = transcriptOf(view, run.runId);
+  if (!runView || !transcript)
+    throw new Error('Missing run or transcript after the run finished.');
 
   console.log(
-    `[06] activity=${sessionActivity(view)} attention=${view.requests.length} acceptsFollowUp=${acceptsFollowUp(runView)}`,
+    `[06] activity=${sessionActivity(view.listing)} attention=${view.listing.requests.length} acceptsFollowUp=${acceptsFollowUp(runView)}`,
   );
 
-  for (const row of runView.transcript.rows) {
+  for (const row of transcript.rows) {
     const headline = rowHeadline(row) ?? row.kind;
     if (row.kind === 'tool') {
       const sectionKinds = row.model.sections.map((s) => s.kind).join(',');

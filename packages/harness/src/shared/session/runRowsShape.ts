@@ -19,7 +19,7 @@ export type InboxState = InputStatus & {
 /** A sender needs only its own delivery and the run's stop and end. */
 export type DeliveryState = InputStatus & {
   /** Absent on the first send. */
-  readonly previous: { readonly queued: boolean } | undefined;
+  readonly previous?: { readonly queued: boolean };
 };
 
 /**

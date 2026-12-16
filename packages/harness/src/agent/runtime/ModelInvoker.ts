@@ -51,7 +51,10 @@ import {
   type StreamKind,
 } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
-import type { HistoryMessage } from '@shared/session/historyTurns';
+import {
+  measureMessages,
+  type HistoryMessage,
+} from '@shared/session/historyTurns';
 import type { AcceptedOperation } from '@shared/session/inFlight';
 import { readCause } from './causeReading';
 import {
@@ -88,6 +91,15 @@ const CHANNEL = 'ModelInvoker';
 
 const EMPTY_RESPONSE_ERROR_MESSAGE =
   'Model response was empty or aborted; this may indicate a server issue or network problem.';
+
+// Between edits a cell only appends, so the model's immutable messages
+// remain a prefix. A run waiting for input need not retain the media bytes.
+// If the prefix was collected, the next request rebuilds it from the rows.
+interface PreparedMessages {
+  readonly editedAt: RunState['messagesEditedAt'];
+  readonly count: number;
+  readonly messages: WeakRef<TurnRequest['messages']>;
+}
 
 interface InvocationResponse {
   readonly kind: 'response';
@@ -163,6 +175,7 @@ export const modelInvokerLayer = (): Layer.Layer<
       const run = yield* AgentRun;
       const { runId, logger } = run;
       const recordRequest = requestContext(run);
+      const prepared = new WeakMap<RunCell, PreparedMessages>();
       const log = yield* SessionLog;
       const roots = yield* SessionRoots;
       const aggregateId = runId;
@@ -308,16 +321,16 @@ export const modelInvokerLayer = (): Layer.Layer<
       /**
        * One billed attempt: prepare, commit the context blobs it sends that
        * the rows do not hold yet, stream or submit-and-observe, commit the
-       * `response` row. `chained` is false for the resend after a lost
-       * chain, which carries no continuation. Preparation and the events run
-       * interruptible; every append is the cell's, masked.
+       * `response` row. A resend after a lost chain omits its continuation.
+       * Preparation and the events run interruptible. The cell masks
+       * every append.
        */
       const attemptOnce = Effect.fn('ModelInvoker.attempt')(function* (
         cell: RunCell,
         invocation: InvocationRef,
         request: InvokeRequest,
         bound: BoundModel,
-        chained: boolean,
+        allowContinuation: boolean,
       ): Effect.fn.Return<
         InvocationResponse,
         ModelError | InvokeError,
@@ -365,19 +378,38 @@ export const modelInvokerLayer = (): Layer.Layer<
         // The request an attempt accepts: the applied history with its media
         // resolved (the one read of media bytes), the caller's system and
         // tools, the run as its cache key, and the last response's
-        // continuation while the binding matches its whole origin. A resume
-        // rebuilds it from the same inputs; no row copies history.
+        // continuation when its origin matches and the route accepts it.
+        // A resume rebuilds the request from the same inputs.
+        const previous = prepared.get(cell);
+        const history = previous?.messages.deref();
+        const prefix =
+          previous &&
+          previous.editedAt === state.messagesEditedAt &&
+          history?.length === previous.count &&
+          previous.count <= state.messages.length
+            ? history
+            : undefined;
+        // A resume can keep its origin but turn off server storage. Record
+        // an omitted continuation only when the history actually has one.
+        const inherited = chainedContinuation(state, bound.origin);
+        const chained =
+          allowContinuation || inherited.continuation === undefined;
         const resolved = yield* bound.model.prepareTurn({
           mode,
           ...(request.system !== undefined ? { system: request.system } : {}),
-          messages: yield* providerMessages(state.messages, log.blobs),
+          messages: yield* providerMessages(state, log.blobs, prefix),
           ...(request.tools !== undefined ? { tools: request.tools } : {}),
           ...(request.toolChoice !== undefined
             ? { toolChoice: request.toolChoice }
             : {}),
           ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
-          ...(chained ? chainedContinuation(state, bound.origin) : {}),
+          ...(chained ? inherited : {}),
           cacheKey: run.runId,
+        });
+        prepared.set(cell, {
+          editedAt: state.messagesEditedAt,
+          count: state.messages.length,
+          messages: new WeakRef(resolved.messages),
         });
         // The context the request sends, which the rows alone must rebuild:
         // the blobs they do not hold yet, before it goes out.
@@ -446,13 +478,13 @@ export const modelInvokerLayer = (): Layer.Layer<
         let ref = observing
           ? request.invocation
           : { invocationId: crypto.randomUUID(), attempt: 1 };
-        let chained = true;
+        let allowContinuation = bound.acceptsContinuation;
         let retried = 0;
         for (;;) {
           const tried = yield* Effect.exit(
             observing
               ? observeAccepted(cell, bound, request)
-              : attemptOnce(cell, ref, request, bound, chained),
+              : attemptOnce(cell, ref, request, bound, allowContinuation),
           );
           if (Exit.isSuccess(tried)) return tried.value;
           const failed = readCause(runId, tried.cause);
@@ -477,7 +509,7 @@ export const modelInvokerLayer = (): Layer.Layer<
           // lasts. A failed observation always ends the turn.
           const canResend = !accepted && error instanceof ModelError;
           const next: StepAfterFailure =
-            canResend && chained && error.kind === 'continuation-gone'
+            canResend && allowContinuation && error.kind === 'continuation-gone'
               ? 'unchain'
               : canResend && error.retryable && retried < bound.automaticRetries
                 ? 'retry'
@@ -505,7 +537,7 @@ export const modelInvokerLayer = (): Layer.Layer<
             // For this turn only: a turn that fails after it leaves the lost
             // continuation on the rows, and the next turn's first send finds
             // it gone again and unchains, as this one did.
-            chained = false;
+            allowContinuation = false;
             logger.warn(
               `Chained response gone (${error.message}); retrying once with the full transcript.`,
             );
@@ -524,7 +556,13 @@ export const modelInvokerLayer = (): Layer.Layer<
       /** A compaction summary on the run's binding; its caller lands it. */
       const call: ModelInvoker['Service']['call'] = (request) =>
         Effect.flatMap(
-          providerMessages(request.messages, log.blobs),
+          providerMessages(
+            {
+              messages: request.messages,
+              messageStats: measureMessages(request.messages),
+            },
+            log.blobs,
+          ),
           (messages) =>
             Effect.flatMap(ScopedRef.get(run.model), (bound) =>
               callModel({

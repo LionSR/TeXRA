@@ -174,13 +174,6 @@ class ScriptStage extends LitElement {
     this.dispatchEvent(SessionUiEvents.surface({ kind: 'select', runId }));
   }
 
-  /** Stop the call's child run; the call answers `Skipped`. */
-  private stop(runId: RunId): void {
-    this.dispatchEvent(
-      SessionUiEvents.runtime({ kind: 'run.stop', runId, reason: 'user' }),
-    );
-  }
-
   private renderActions(call: ScriptCallView): TemplateResult | typeof nothing {
     if (call.askingRunId !== undefined) {
       const asking = call.askingRunId;
@@ -195,14 +188,14 @@ class ScriptStage extends LitElement {
         })}</span
       >`;
     }
-    const childId = call.childRunId;
-    if (!call.stoppable || childId === undefined) return nothing;
+    const { child } = call;
+    if (!call.stoppable || child === undefined) return nothing;
     return html`<span
       class="row-actions"
       @click=${(event: Event) => event.stopPropagation()}
       >${renderActionMenu({
         trigger: {
-          id: `more-${childId}`,
+          id: `more-${child.id}`,
           icon: ACTION_ICON.more,
           label: 'More',
         },
@@ -210,7 +203,15 @@ class ScriptStage extends LitElement {
           {
             icon: ACTION_ICON.stop,
             label: 'Stop this agent',
-            activate: () => this.stop(childId),
+            activate: () =>
+              this.dispatchEvent(
+                SessionUiEvents.runtime({
+                  kind: 'run.stop',
+                  runId: child.id,
+                  createdAt: child.createdAt,
+                  reason: 'user',
+                }),
+              ),
           },
         ],
       })}</span
@@ -218,14 +219,14 @@ class ScriptStage extends LitElement {
   }
 
   private renderCall(call: ScriptCallView): TemplateResult {
-    if (call.childRunId === undefined || !this.linkedCalls.has(call.id))
+    if (call.child === undefined || !this.linkedCalls.has(call.id))
       return html`<div role="listitem"><slot name=${call.id}></slot></div>`;
     // A row opens the run that is asking, else its child: for an agent,
     // its conversation, where the composer talks to it.
-    const target = call.askingRunId ?? call.childRunId;
+    const target = call.askingRunId ?? call.child.id;
     const talk = call.talkable;
     const last = scriptCallSummary(call) ?? '';
-    const rejected = this.controls.get(call.childRunId)?.rejected;
+    const rejected = this.controls.get(call.child.id)?.rejected;
     const look = scriptCallLook(call);
     return html`<div
       class="row tone-${look.tone}"

@@ -5,7 +5,7 @@
  * the user's run listing and its deletion, and the notices it presents. No
  * row type the run history keeps private and no store facet leaves here.
  */
-import { Context, Effect, Result, Stream } from 'effect';
+import { Context, Effect, Result, Schema } from 'effect';
 
 import { Interactions } from '@agent/runtime/HostInteractions';
 import { RunRegistry } from '@agent/runtime/runRegistry';
@@ -13,25 +13,29 @@ import type { RouteUnavailable } from '@common/errors/agentErrors';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { continuationOf } from '@agent/storage/continuation';
 import { listRuns } from '@agent/storage/runListing';
-import { getRunRecords, readAgentConfig } from '@agent/storage/runOwnership';
+import {
+  readRunReport,
+  readRunEnd,
+  readAgentConfig,
+} from '@agent/storage/runOwnership';
 import {
   listRunWorkspaceFiles,
   readRecordedWorkspaceFiles,
 } from '@agent/storage/runWorkspaceFiles';
 import type { RunId } from '@shared/schemas';
-import type { RunDeletion } from '@shared/session/storeReads';
+import { Unavailable } from '@shared/session/runtimeRequest';
+import {
+  MessagePageQuerySchema,
+  type RunDeletion,
+  type RunReference,
+} from '@shared/session/storeReads';
 import {
   RUN_SETUP_FIELDS,
   runFields,
   runViewOf,
 } from '@shared/session/sessionView';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
-import {
-  readCompletedRunConversation,
-  readLatestReply,
-} from '@agent/storage/completedRunArchive';
 import { assembleTrace } from '@agent/storage/traceAssembler';
-import { previewConversation } from '@shared/transcript/conversationFormat';
 
 import type { LocalSession } from './sessions.js';
 
@@ -103,58 +107,115 @@ export function sessionReads(
   /** Reads over this session's services. */
   const read = <A, E>(effect: Effect.Effect<A, E, SessionServices>) =>
     Effect.provide(effect, session);
+  // The reader can be a window behind on notifications. Check its
+  // selection here, where the database and listing share an owner. If
+  // a write crossed the read, check again before returning the answer.
+  const record = <A, E>(
+    run: RunReference,
+    query: (
+      id: RunId,
+      facts: ReturnType<typeof log.facts>,
+    ) => Effect.Effect<A, E, SessionServices>,
+  ) => {
+    if (typeof run === 'string') return read(query(run, log.facts(run)));
+    const { runId, historyId, createdAt } = run;
+    // Keep the facts that identified the selection. A damaged start can
+    // still identify a listed run, but cannot supply its records.
+    const current = Effect.filterOrFail(
+      log.facts(runId),
+      (facts) =>
+        historyId === view.historyId &&
+        (facts?.start?.commit ?? view.run(runId)?.createdAt) === createdAt,
+      () =>
+        new Unavailable({
+          runId,
+          reason: 'The selected task changed during the request.',
+        }),
+    );
+    return Effect.gen(function* () {
+      const through = log.now();
+      const facts = yield* current;
+      const result = yield* read(query(runId, Effect.succeed(facts)));
+      if (through !== log.now()) yield* current;
+      return result;
+    });
+  };
   return {
     storeMovedAside: log.movedAside,
     view: {
+      historyId: view.historyId,
       current: view.current,
       changes: view.changes,
+      listings: view.listings,
+      listingsFor: view.listingsFor,
+      activity: view.activity,
+      requests: view.requests,
+      attention: view.attention,
+      turnEnds: view.turnEnds,
       subscribe: view.subscribe,
-      // Only local writers wait for every commit. An external reader needs
-      // a cursor with its data, including the first selection and replay.
-      watch: (subscription) =>
-        view
-          .watch(subscription)
-          .pipe(Stream.filter((batch) => batch[0]?._tag !== 'drained')),
-      listingHead: view.listingHead,
+      watch: view.watch,
       read: view.read,
       head: log.now,
-      events: log.tail,
+      applied: view.applied,
+      eventBatches: log.eventBatches,
     },
-    records: (runId) => {
-      const stored = getRunRecords(runId);
-      const readConversation = read(readCompletedRunConversation(runId));
-      return {
-        readSetup: read(
+    records: {
+      readSetup: (run) =>
+        record(run, (runId, source) =>
           Effect.gen(function* () {
-            yield* view.latest;
-            const run = view.run(runId);
-            const facts = view.record(runId);
-            if (!run || !facts?.start) return null;
+            const facts = yield* source;
+            const listed = view.run(runId);
+            if (!listed || !facts?.start) return null;
             const launch = continuationOf(facts);
             const config = yield* readAgentConfig(facts);
             if (launch.config && !config) return null;
             return {
-              ...runFields(run, RUN_SETUP_FIELDS),
+              ...runFields(listed, RUN_SETUP_FIELDS),
               config,
               continues: launch.failed === undefined,
             };
           }),
         ),
-        readReport: read(stored.readReport()),
-        readRunEnd: read(stored.readRunEnd()),
-        readWorkspaceFiles: readRecordedWorkspaceFiles(runId).pipe(
-          Effect.flatMap(([root, paths]) => listRunWorkspaceFiles(root, paths)),
-          read,
+      readReport: (run) =>
+        record(run, (_, facts) => Effect.flatMap(facts, readRunReport)),
+      readRunEnd: (run) =>
+        record(run, (_, facts) => Effect.flatMap(facts, readRunEnd)),
+      readWorkspaceFiles: (run) =>
+        record(run, (id, source) =>
+          Effect.gen(function* () {
+            const [root, paths] = yield* readRecordedWorkspaceFiles(
+              id,
+              yield* source,
+            );
+            return yield* listRunWorkspaceFiles(root, paths);
+          }),
         ),
-        readSkills: read(stored.readSkills()),
-        readConversation,
-        readConversationPreview: Effect.map(
-          readConversation,
-          previewConversation,
+      readSkills: (run) =>
+        record(run, (id) =>
+          Effect.map(log.last(id, 'tools.offered'), (row) =>
+            row?.type === 'tools.offered' ? row.payload.skills : [],
+          ),
         ),
-        readLatestReply: read(readLatestReply(runId)),
-        readTrace: read(assembleTrace(runId)),
-      };
+      readConversation: (run) =>
+        record(run, (id) =>
+          Effect.map(log.conversation(id, 'all'), (page) => page.messages),
+        ),
+      readConversationPreview: (run) => record(run, log.conversationPreview),
+      readLatestReply: (run) =>
+        record(run, (id, source) =>
+          Effect.flatMap(source, (facts) =>
+            facts ? log.latestReply(id) : Effect.succeed(null),
+          ),
+        ),
+      readTrace: (run) =>
+        record(run, (_, facts) => Effect.flatMap(facts, assembleTrace)),
+      readMessages: (run, query) =>
+        record(run, (id) =>
+          Effect.flatMap(
+            Schema.decodeUnknownEffect(MessagePageQuerySchema)(query),
+            (page) => log.readMessages(id, page),
+          ),
+        ),
     },
     listRuns: (query) => read(listRuns(query)),
     heldIds: runs.heldIds,

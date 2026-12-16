@@ -1,18 +1,9 @@
 /** Pure foreground-surface and keyboard interaction policy for the root TUI. */
 
-import { isUnhandledControlInput } from '@cli/tui/inputKeys';
-import {
-  runViewOf,
-  type RequestKind,
-  type RunId,
-  type SessionView,
-} from '@texra-ai/worldline/schemas';
-// Local imports - shared schemas and utilities
 import type { Key } from 'ink';
 
-// Local imports - TUI state
-import { inConversation } from './state/sessionView';
-import type { PendingApproval } from './state/approvalQueue';
+import { isUnhandledControlInput } from '@cli/tui/inputKeys';
+import type { RequestKind } from '@texra-ai/worldline/schemas';
 
 export const FORM_FOREGROUND_MAX_ROWS = 18;
 // Match form sizing for approval modals that already budget or scroll their
@@ -72,28 +63,4 @@ export function foregroundSurfaceKind({
   // Lowest precedence: the reader is a passive view, so anything that needs an
   // answer from the user takes the foreground away from it.
   return readerOpen ? 'reader' : undefined;
-}
-
-/**
- * Whether the pending request shows on the selected stream: a stream's own
- * request on that stream and on every ancestor. A descendant's decision is taken from the parent the user is on,
- * so presenting one never moves the selection (the session view's
- * `approval: 'descendant'`); a request outside the selected subtree
- * waits behind the status bar's count and the session list's marker until
- * the user goes to it.
- */
-export function approvalVisibleForSelection({
-  pending,
-  selectedRunId,
-  view,
-}: {
-  readonly pending: PendingApproval | undefined;
-  readonly selectedRunId: RunId | undefined;
-  readonly view: SessionView;
-}): boolean {
-  if (!pending) return false;
-  const { runId } = pending;
-  if (runId === selectedRunId) return true;
-  const asking = runViewOf(view, runId);
-  return asking !== undefined && inConversation(asking, selectedRunId);
 }

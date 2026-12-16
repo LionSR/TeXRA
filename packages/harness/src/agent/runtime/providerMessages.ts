@@ -40,6 +40,7 @@ import type {
 import {
   RunHistoryInconsistent,
   type RunHistoryDraft,
+  type RunState,
 } from '@shared/session/runState';
 import type { StoredBlobs } from '@shared/session/database';
 import { rowBlobs } from '@common/storage/textBlob';
@@ -265,41 +266,33 @@ type InputMessage<Part> =
 function mapInputs<A, B>(
   messages: readonly InputMessage<A>[],
   convert: (part: A) => B,
+  prefix: readonly InputMessage<B>[] = [],
 ): InputMessage<B>[] {
-  return messages.map((message) => {
+  const mapped = [...prefix];
+  for (let i = prefix.length; i < messages.length; i++) {
+    const message = messages[i];
     switch (message.role) {
       case 'user':
-        return { role: 'user', content: message.content.map(convert) };
+        mapped.push({ role: 'user', content: message.content.map(convert) });
+        break;
       case 'tool':
-        return {
+        mapped.push({
           role: 'tool',
           results: message.results.map((entry) => ({
             ...entry,
             content: entry.content.map(convert),
           })),
-        };
+        });
+        break;
       case 'assistant':
       case 'system':
-        return message;
+        mapped.push(message);
+        break;
       default:
         return absurd(message);
     }
-  });
-}
-
-/** The addresses a fork links and a request resolves, in first-use order. */
-export function mediaDigests(messages: readonly HistoryMessage[]): string[] {
-  const digests = new Set<string>();
-  const collect = (parts: readonly StoredInputPart[]) => {
-    for (const part of parts)
-      if (part.kind !== 'text') digests.add(part.digest);
-  };
-  for (const message of messages) {
-    if (message.role === 'user') collect(message.content);
-    if (message.role === 'tool')
-      for (const entry of message.results) collect(entry.content);
   }
-  return [...digests];
+  return mapped;
 }
 
 /** `messages` with each media part's bytes replaced by their address, and
@@ -325,22 +318,28 @@ export function addressedMessages(messages: readonly AppendedMessage[]): {
 }
 
 /**
- * The history's messages as the package sends them: each media part's
- * address resolved to its base64 through `read`, the session log's blob
- * read. The one place media bytes enter a request.
+ * Resolve every media address through the log on every attempt. Each read
+ * checks the actual bytes against the digest, even for an unchanged prefix.
+ * Appending preserves the history entries, so the model can take its own
+ * immutable input again and only the new entries need converting.
  */
 export const providerMessages = <E>(
-  messages: readonly HistoryMessage[],
+  { messages, messageStats }: Pick<RunState, 'messages' | 'messageStats'>,
   read: (digests: readonly string[]) => Effect.Effect<StoredBlobs, E>,
+  prefix?: readonly ProviderMessage[],
 ): Effect.Effect<readonly ProviderMessage[], E> =>
-  Effect.map(read(mediaDigests(messages)), (texts) =>
-    mapInputs(messages, (part) =>
-      part.kind === 'text'
-        ? part
-        : {
-            kind: part.kind,
-            mimeType: part.mimeType,
-            base64: texts(part.digest),
-          },
-    ),
-  );
+  Effect.map(read(messageStats.media), (texts) => {
+    if (prefix?.length === messages.length) return prefix;
+    return mapInputs(
+      messages,
+      (part) =>
+        part.kind === 'text'
+          ? part
+          : {
+              kind: part.kind,
+              mimeType: part.mimeType,
+              base64: texts(part.digest),
+            },
+      prefix,
+    );
+  });

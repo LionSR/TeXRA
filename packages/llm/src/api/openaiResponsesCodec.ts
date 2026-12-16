@@ -25,6 +25,7 @@ import {
   type ResponseValue,
 } from './openaiResponsesWire.js';
 import { assembleTurn, type AssemblyOptions } from './assembleTurn.js';
+import type { FileIdFor } from './uploadCache.js';
 import type { TurnEvent, TurnResult } from '../turn.js';
 import { takesImageInput } from '../protocol.js';
 import {
@@ -293,7 +294,7 @@ export const responsesContent = Effect.fnUntraced(function* (
           message:
             'This Responses route takes no input files, so the document cannot be sent.',
         });
-      const fileId = documents.fileIdFor(part.base64);
+      const fileId = documents.fileIdFor(part);
       if (fileId !== null) return { type: 'input_file', file_id: fileId };
       return {
         type: 'input_file',
@@ -324,7 +325,7 @@ export const responsesContent = Effect.fnUntraced(function* (
  */
 export interface DocumentAccess {
   readonly accepted: boolean;
-  readonly fileIdFor: (base64: string) => string | null;
+  readonly fileIdFor: FileIdFor;
 }
 
 // The event names are checked against the SDK's stream events, so an SDK

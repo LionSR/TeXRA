@@ -1,5 +1,5 @@
 // Node imports
-import { createHash } from 'node:crypto';
+import { createHash, type Hash } from 'node:crypto';
 
 // Third-party imports
 import { APIError } from '@anthropic-ai/sdk';
@@ -106,24 +106,42 @@ export function messageThreads(options: {
     for (const [key, stored] of live)
       if (stored.expiresAtMs <= nowMs) live.delete(key);
   };
-  const take = (body: MessageCreateParamsStreaming, nowMs: number) => {
+  const fingerprints = new WeakMap<
+    MessageCreateParamsStreaming,
+    { fixed: string; digest: Hash }
+  >();
+  const take = (
+    body: MessageCreateParamsStreaming,
+    prefix: MessageCreateParamsStreaming | undefined,
+    nowMs: number,
+  ) => {
     prune(nowMs);
     // Each fixed body and each message is a JSON object. Take a digest at
     // every live prefix length in one pass, leaving the full request ready
     // to extend with the answer. Only the output limit and stops may vary.
-    const fixed = {
+    const fixed = JSON.stringify({
       ...body,
       max_tokens: null,
       stop_sequences: null,
       messages: null,
-    };
-    const digest = createHash('sha256').update(JSON.stringify(fixed));
+    });
     const prefixes = new Map<number, string | undefined>();
     for (const { length } of live.values()) prefixes.set(length, undefined);
-    for (const [index, message] of body.messages.entries()) {
+    // An earlier live thread must still get the first chance to match.
+    const prior = prefix && fingerprints.get(prefix);
+    const start = prefix?.messages.length ?? 0;
+    const reuse =
+      prior &&
+      prior.fixed === fixed &&
+      [...prefixes.keys()].every((length) => length >= start);
+    const digest = reuse
+      ? prior.digest.copy()
+      : createHash('sha256').update(fixed);
+    for (let index = reuse ? start : 0; index < body.messages.length; index++) {
       if (prefixes.has(index)) prefixes.set(index, digest.copy().digest('hex'));
-      digest.update(JSON.stringify(message));
+      digest.update(JSON.stringify(body.messages[index]));
     }
+    fingerprints.set(body, { fixed, digest: digest.copy() });
     const length = body.messages.length + 1;
     // Keep the first matching thread, even when two prefix lengths match.
     for (const [key, stored] of live) {
@@ -160,7 +178,10 @@ export function messageThreads(options: {
     return result;
   });
 
-  return Effect.fnUntraced(function* (body: MessageCreateParamsStreaming) {
+  return Effect.fnUntraced(function* (
+    body: MessageCreateParamsStreaming,
+    prefix: MessageCreateParamsStreaming | undefined,
+  ) {
     const attempt = (
       request: MessageCreateParamsStreaming,
       mode: Mode,
@@ -174,7 +195,7 @@ export function messageThreads(options: {
     const create = (replayed: boolean) =>
       attempt(body, { threaded: true, replayed }, { type: 'create' });
     const request = supported
-      ? take(body, yield* Clock.currentTimeMillis)
+      ? take(body, prefix, yield* Clock.currentTimeMillis)
       : undefined;
     const stored = request?.stored;
     // A new conversation creates a thread; a stored one continues it with

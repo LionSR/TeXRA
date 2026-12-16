@@ -35,7 +35,7 @@ export function EnabledModelsForm(
 ): React.JSX.Element {
   const { roots } = useChatProcess();
   return (
-    <AsyncListForm<readonly EnableableModelRow[], string>
+    <AsyncListForm<readonly EnableableModelRow[], EnableableModelRow>
       title="/models"
       compactTitle={joinFacts([
         '/models',
@@ -46,19 +46,20 @@ export function EnabledModelsForm(
         Effect.map(listCliEnabledModelCatalog(roots), ({ rows }) => rows)
       }
       list={(models) => ({
-        items: models.map((model) => ({
-          value: model.ref,
-          label: model.label,
-          description: formatEnabledModelDescription(model),
-        })),
+        items: {
+          values: models,
+          display: (model) => ({
+            label: model.label,
+            description: formatEnabledModelDescription(model),
+          }),
+        },
       })}
       availableRows={props.availableRows}
       description="Enable models for /model pickers. Does not change API keys or subscriptions."
       action="toggle"
-      onSelect={(id, { data: models, update }) => {
-        const row = models.find((candidate) => candidate.ref === id);
-        if (row && !row.locked)
-          update(setCliModelEnabled(roots, id, !row.enabled));
+      onSelect={(row, { update }) => {
+        if (!row.locked)
+          update(setCliModelEnabled(roots, row.ref, !row.enabled));
       }}
       onCancel={props.onClose}
     />

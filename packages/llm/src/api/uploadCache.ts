@@ -65,6 +65,12 @@ export const uploadedFileSchema = <S extends Schema.Top>(
     }),
   );
 
+/** A document part or upload with its original bytes. */
+export type FileSource = Pick<FileUpload, 'base64'>;
+
+/** A binding's current file id for a document, or null to send its bytes. */
+export type FileIdFor = (file: FileSource) => string | null;
+
 /**
  * One binding's uploads, held in memory and nowhere else. The key is a
  * SHA-256 digest of the bytes, so a document sent again in a later round
@@ -76,33 +82,9 @@ export interface UploadCache {
    * The lookup one lowering consults, read against one clock reading: the
    * live file id for some bytes, or `null` to send the bytes.
    */
-  readonly fileIds: Effect.Effect<(base64: string) => string | null>;
+  readonly fileIds: Effect.Effect<FileIdFor>;
   readonly uploadFile: (file: FileUpload) => Effect.Effect<void, ModelError>;
 }
-
-/** Digests one binding keeps, so a document lowered on every turn (and
- *  twice in one, to check then to send) is hashed once. */
-const DIGEST_MEMO_SIZE = 64;
-
-/**
- * A binding's SHA-256 of base64 bytes, memoized by the string itself: the
- * history holds the same string turn after turn, and comparing it is far
- * cheaper than hashing it. The memo belongs to the binding, so the strings
- * it holds go when the binding does, not with the process.
- */
-const digestMemo = (): ((base64: string) => string) => {
-  const digests = new Map<string, string>();
-  return (base64) => {
-    const known = digests.get(base64);
-    if (known !== undefined) return known;
-    const digest = hash('sha256', base64, 'hex');
-    const [oldest] = digests.keys();
-    if (digests.size >= DIGEST_MEMO_SIZE && oldest !== undefined)
-      digests.delete(oldest);
-    digests.set(base64, digest);
-    return digest;
-  };
-};
 
 /** What a binding supplies of its provider's Files API. */
 interface FilesApi {
@@ -173,7 +155,17 @@ export const filesApiUploads = Effect.fn('llm.uploads')(function* (
         ),
       );
 
-  const digestOf = digestMemo();
+  // Retain a digest only while a request still holds its document. A
+  // restored caller-owned part can change between uses.
+  const digests = new WeakMap<FileSource, { base64: string; digest: string }>();
+  function digestOf(file: FileSource) {
+    const { base64 } = file;
+    const known = digests.get(file);
+    if (known && known.base64 === base64) return known.digest;
+    const digest = hash('sha256', base64, 'hex');
+    digests.set(file, { base64, digest });
+    return digest;
+  }
   /** Each digest's upload: its file once the provider answered, or
    *  `uploading` while one fiber's request for it is out. */
   const uploads = new Map<string, Uploaded | 'uploading'>();
@@ -182,8 +174,9 @@ export const filesApiUploads = Effect.fn('llm.uploads')(function* (
   const fileIds = Effect.map(
     Clock.currentTimeMillis,
     (nowMs) =>
-      (base64: string): string | null => {
-        const entry = uploads.get(digestOf(base64));
+      (file: FileSource): string | null => {
+        if (uploads.size === 0) return null;
+        const entry = uploads.get(digestOf(file));
         if (entry === undefined || entry === 'uploading') return null;
         return entry.expiresAtMs === null ||
           entry.expiresAtMs - EXPIRY_MARGIN_MS > nowMs
@@ -204,7 +197,7 @@ export const filesApiUploads = Effect.fn('llm.uploads')(function* (
           cause,
         }),
     );
-    const digest = digestOf(upload.base64);
+    const digest = digestOf(upload);
     // Only the request is interruptible: once it answers, the id has one
     // owner at every instant: the cache, or this fiber after scope close.
     yield* Effect.uninterruptibleMask((restore) => {

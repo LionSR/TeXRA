@@ -369,7 +369,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   // while the first is resolving credentials or already running.
   const setupLane = yield* Semaphore.make(1);
   const runSetup = Effect.gen(function* () {
-    for (const live of heldRuns(session.view.current())) {
+    for (const live of heldRuns(session.view.current().listing)) {
       if (
         live.identity.kind !== 'agent' ||
         live.identity.agent !== SETUP_AGENT_NAME
@@ -434,17 +434,15 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
       );
     if (request.kind === 'readJobResult')
       return Effect.gen(function* () {
-        const { runId, createdAt } = request;
-        const end = yield* session
-          .records(runId)
-          .readRunEnd.pipe(
+        const { run } = request;
+        const end = yield* session.records
+          .readRunEnd(run)
+          .pipe(
             Effect.mapError((cause) => hostFailure('readJobResult', cause)),
           );
-        // A deletion or replacement can race an open disclosure.
-        const job = runViewOf(session.view.current(), runId);
-        if (!end || job?.createdAt !== createdAt || job.outcome === null)
+        if (!end)
           return yield* new Unavailable({
-            runId,
+            runId: run.runId,
             reason: 'This result is no longer available.',
           });
         return {
@@ -633,7 +631,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           yield* toolEditApprovals.handleAction(request);
           return done;
         case 'exportTranscript':
-          if (!runViewOf(session.view.current(), request.runId))
+          if (!runViewOf(session.view.current().listing, request.runId))
             return yield* new Unavailable({
               runId: request.runId,
               reason: 'The run is no longer open.',
