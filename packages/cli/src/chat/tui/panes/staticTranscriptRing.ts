@@ -5,7 +5,7 @@ import { Chunk } from 'effect';
 import type { Signal } from '@lit-labs/signals';
 
 import {
-  extendsTranscriptRows,
+  keepsTranscriptRows,
   type ConversationRows,
 } from '../state/transcript';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
@@ -197,7 +197,8 @@ export function advanceScrollback(
   // a replacement deep in a group can leave the last row unchanged.
   const samePrefix =
     current.printedThrough === 0 ||
-    (checked !== undefined && extendsTranscriptRows(checked, source));
+    (checked !== undefined &&
+      keepsTranscriptRows(checked, source, current.printedThrough));
   let fresh = source.finalRows < current.printedThrough;
   if (!fresh && !samePrefix) {
     // Even a row skipped for being invisible can become visible.

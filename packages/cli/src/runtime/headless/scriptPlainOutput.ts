@@ -13,7 +13,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import {
   changedRunIds,
-  extendsTranscript,
+  transcriptPrefix,
   isScriptCall,
   scriptStages,
 } from '@texra-ai/worldline/transcript';
@@ -105,10 +105,9 @@ export const scriptPlainOutput = Effect.fn('scriptPlainOutput')(function* (
         const changed = [];
         const affected = new Set<string>();
         let complete = false;
-        const from =
-          !cards.size && extendsTranscript(priorTranscript, transcript)
-            ? prior.length
-            : 0;
+        const from = cards.size
+          ? 0
+          : (transcriptPrefix(priorTranscript, transcript) ?? 0);
         for (let i = from; i < rows.length; ++i) {
           const row = rows[i];
           const last = prior[i];

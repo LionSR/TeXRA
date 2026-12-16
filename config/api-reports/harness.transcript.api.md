@@ -19,7 +19,6 @@ Exports: 74
 - `ErrorDetailKey` — `type ErrorDetailKey = (typeof ERROR_DETAIL_KEYS)[number]; ≡ "message" | "operation" | "provider" | "requestId" | "statusCode" | "statusText"`
 - `ErrorRow` — `interface ErrorRow extends TranscriptRowBase { readonly kind: 'error'; readonly summary: TranscriptText; readonly details: readonly ErrorRowDetail[]; readonly failure?: ModelFailure; }`
 - `ErrorRowDetail` — `interface ErrorRowDetail { readonly key: ErrorDetailKey; readonly value: string; }`
-- `extendsTranscript` — `function extendsTranscript: (before: TranscriptView, after: TranscriptView) => boolean`
 - `isScriptCall` — `function isScriptCall: (row: ReadonlyDeep<TranscriptRow>) => row is ToolRow & { readonly stageId: string; }`
 - `LiveSessionView` — `interface LiveSessionView { readonly current: () => SessionView; readonly changes: Stream.Stream<SessionView>; readonly listings: Stream.Stream<SessionListing>; readonly listingsFor: (ids: readonly RunId[]) => Stream.Stream<SessionListing>; readonly activity: Stream.Stream<Pick<SessionView, 'listing' | 'cursor'>>; readonly requests: Stream.Stream<SessionListing['requests']>; readonly attention: Stream.Stream<Attention>; readonly turnEnds: Stream.Stream<RunView>; readonly subscribe: SubscribeTranscripts; }`
 - `LogRow` — `interface LogRow extends TranscriptRowBase { readonly kind: 'log'; readonly text: TranscriptText; }`
@@ -65,6 +64,7 @@ Exports: 74
 - `ToolStatusSection` — `interface ToolStatusSection extends ToolSectionBase { readonly kind: 'status'; readonly status: ToolCallStatus; }`
 - `ToolTextSection` — `interface ToolTextSection extends ToolSectionBase { readonly kind: 'text'; readonly text: TranscriptText; }`
 - `TranscriptInterest` — `interface TranscriptInterest { readonly set: (next: readonly RunId[]) => Effect.Effect<void>; }`
+- `transcriptPrefix` — `function transcriptPrefix: (before: TranscriptView, after: TranscriptView) => number | undefined`
 - `TranscriptRow` — `type TranscriptRow = StreamingTextRow | UserRow | ErrorRow | ToolRow | WebSearchRow | ContextManagementRow | ProgressStatusRow | CompactionActivityRow | LogRow; ≡ TranscriptRow`
 - `TranscriptRowBase` — `interface TranscriptRowBase { readonly id: string; readonly seqNo: number; readonly timestamp: number; readonly level: LogLevel; readonly stageId?: string; readonly origin?: 'local'; }`
 - `TranscriptRowKind` — `type TranscriptRowKind = TranscriptRow['kind']; ≡ "assistant" | "compactionActivity" | "contextManagement" | "error" | "log" | "progressStatus" | "thinking" | "tool" | "user" | "webSearch"`

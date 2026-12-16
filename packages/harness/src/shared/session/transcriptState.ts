@@ -185,30 +185,40 @@ const hasMessageText = (row: TranscriptRow) =>
   (row.kind === 'assistant' && !row.streaming) ||
   (row.kind === 'user' && /\S/.test(row.text.full));
 
-// One updater writes each row array. Copies made by appending share an
-// identity until an insertion, replacement or removal breaks the sequence.
-// The identity retains neither earlier arrays nor the updater itself.
-const extensions = new WeakMap<readonly TranscriptRow[], symbol>();
+// Each updater owns its sequence of arrays. Extending an array or
+// replacing its last row leaves every earlier position intact, even
+// across skipped frames. An insertion, deletion or older edit breaks
+// that guarantee. The symbol holds no earlier arrays alive.
+const sequences = new WeakMap<readonly TranscriptRow[], symbol>();
 
-/**
- * Whether the second snapshot is the first with rows appended. This
- * proof survives skipped snapshots. A change to a stage requires a fresh
- * layout, even if its rows have stayed the same.
- */
-export function extendsTranscript(
+export function continueRows(
+  before: readonly TranscriptRow[],
+  after: TranscriptRow[],
+): TranscriptRow[] {
+  if (before !== after) {
+    const sequence = sequences.get(before) ?? Symbol();
+    sequences.set(before, sequence);
+    sequences.set(after, sequence);
+  }
+  return after;
+}
+
+/** Number of leading rows known to be unchanged, or undefined if
+ * stages differ. A reader can resume there even if it missed frames.
+ * A new source or an edit farther back can give zero. */
+export function transcriptPrefix(
   before: TranscriptView,
   after: TranscriptView,
-): boolean {
-  if (before.stages !== after.stages) return false;
+): number | undefined {
+  if (before.stages !== after.stages) return undefined;
   const previous = before.rows;
   const next = after.rows;
-  if (next === previous) return true;
-  const sequence = extensions.get(previous);
-  return (
-    sequence !== undefined &&
-    sequence === extensions.get(next) &&
-    previous.length <= next.length
-  );
+  const length = previous.length;
+  if (previous === next || length === 0) return length;
+  const sequence = sequences.get(previous);
+  if (!sequence || sequence !== sequences.get(next) || length > next.length)
+    return 0;
+  return previous[length - 1] === next[length - 1] ? length : length - 1;
 }
 
 /** Write a visible row in place by id, else insert it in sequence order. */
@@ -232,7 +242,8 @@ export function upsertRow(
       ix.toolCalls -= 1;
       if (!finished && at < transcript.finalRows) transcript.finalRows = at;
     }
-    extensions.delete(rows);
+    if (at === rows.length - 1) continueRows(previousRows, rows);
+    else sequences.delete(rows);
     rows[at] = row;
     if (previous.kind !== row.kind) {
       forgetRow(last, transcript, at, previous.kind);
@@ -247,12 +258,8 @@ export function upsertRow(
     (candidate.seqNo - row.seqNo || candidate.timestamp - row.timestamp) > 0;
   let position = rows.length;
   while (position > 0 && after(rows[position - 1])) position -= 1;
-  if (position !== rows.length) extensions.delete(rows);
-  else if (previousRows !== rows) {
-    const sequence = extensions.get(previousRows) ?? Symbol();
-    extensions.set(previousRows, sequence);
-    extensions.set(rows, sequence);
-  }
+  if (position === rows.length) continueRows(previousRows, rows);
+  else sequences.delete(rows);
   rows.splice(position, 0, row);
   indexRows(ix, transcript, position);
 }
@@ -375,7 +382,7 @@ export function hideStream(
   if ((old.kind !== 'assistant' && old.kind !== 'thinking') || !old.streaming)
     return;
   const rows = writableArray(work, transcript, 'rows');
-  extensions.delete(rows);
+  sequences.delete(rows);
   rows.splice(index, 1);
   if (index < transcript.finalRows) transcript.finalRows--;
   rowIndex.delete(id);

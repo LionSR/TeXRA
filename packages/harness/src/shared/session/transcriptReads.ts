@@ -18,6 +18,7 @@ import { finalizeCompactionActivities } from '@shared/runs/compactionActivityPro
 
 import { STREAMING_TEXT_ROW_KIND } from './transcriptLogRows';
 import {
+  continueRows,
   hideStream,
   openSlots,
   rememberSlot,
@@ -239,7 +240,7 @@ export function applyLiveText(
     let rows: TranscriptView['rows'] | undefined;
     const content: TranscriptView = {
       get rows() {
-        return (rows ??= base.rows.with(-1, row));
+        return (rows ??= continueRows(base.rows, base.rows.with(-1, row)));
       },
       stages: base.stages,
       finalRows: base.finalRows,

@@ -239,19 +239,6 @@ interface ErrorRowDetail {
 }
 ```
 
-## extendsTranscript
-
-Whether the second snapshot is the first with rows appended. This
-proof survives skipped snapshots. A change to a stage requires a fresh
-layout, even if its rows have stayed the same.
-
-```ts
-function extendsTranscript(
-  before: TranscriptView,
-  after: TranscriptView,
-): boolean
-```
-
 ## isScriptCall
 
 Whether a row is a script's call: a tool card under a stage. Only the
@@ -898,6 +885,19 @@ interface TranscriptInterest {
   /** Replace the set. */
   readonly set: (next: readonly RunId[]) => Effect.Effect<void>;
 }
+```
+
+## transcriptPrefix
+
+Number of leading rows known to be unchanged, or undefined if
+stages differ. A reader can resume there even if it missed frames.
+A new source or an edit farther back can give zero.
+
+```ts
+function transcriptPrefix(
+  before: TranscriptView,
+  after: TranscriptView,
+): number | undefined
 ```
 
 ## TranscriptRow

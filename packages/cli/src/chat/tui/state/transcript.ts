@@ -11,7 +11,7 @@ import { Array as Arr, Cause, Chunk, Effect } from 'effect';
 import type { RunHandle } from '@texra-ai/worldline';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import {
-  extendsTranscript,
+  transcriptPrefix,
   transcriptTail,
   stageChildIds,
   transcriptText,
@@ -230,18 +230,24 @@ export interface TranscriptRows {
   readonly finalRows: number;
 }
 
-/** An append leaves the old prefix intact unless it precedes a notice.
- * A compaction and the row that opened it can share a sequence number. */
-export function extendsTranscriptRows(
+/** Can the reader keep this many rows? A change to the live tail
+ * leaves the printed rows and the lines preceding that tail intact.
+ * A new row can precede a notice with the same sequence number. */
+export function keepsTranscriptRows(
   previous: TranscriptRows,
   current: TranscriptRows,
+  count: number,
 ): boolean {
   if (previous.notices !== current.notices) return false;
   const before = previous.base;
   const after = current.base;
   if (before?.rows === after?.rows) return true;
-  if (!before || !after || !extendsTranscript(before, after)) return false;
-  const next = after.rows[before.rows.length];
+  if (!before || !after) return false;
+  const prefix = transcriptPrefix(before, after);
+  if (prefix === undefined) return false;
+  if (prefix >= count) return true;
+  if (prefix !== before.rows.length) return false;
+  const next = after.rows[prefix];
   const last = previous.notices?.at(-1);
   return !next || !last || next.seqNo > last.row.seqNo;
 }

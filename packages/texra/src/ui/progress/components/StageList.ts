@@ -25,6 +25,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import {
   isScriptCall,
+  transcriptTail,
   scriptStages,
   type ScriptStageView,
   type TimelineEntry,
@@ -61,7 +62,7 @@ import { childrenChanged } from '../sessionProperties';
 import { dispatchDisclosureToggle } from './disclosureToggle';
 import {
   groupToolRuns,
-  turnLayout,
+  updateTurnLayout,
   type LayoutItem,
   type ToolRunItem,
   type WorkItem,
@@ -120,18 +121,17 @@ class StageList extends SignalWatcher(LitElement) {
   };
   private listing!: SessionListing;
   private scriptInputs?: symbol;
-  private transcript: TranscriptView = this.empty;
-  private layoutPosition?: RunView['position'];
+  private source = { transcript: this.empty, running: false };
 
   private get rows() {
-    return this.transcript.rows;
+    return this.source.transcript.rows;
   }
 
   private get terminal(): boolean {
     return this.run.identity.kind === 'process';
   }
 
-  private layout: LayoutItem[] = [];
+  private readonly layout: LayoutItem[] = [];
 
   /** The top-level list (undefined) and each disclosure grow independently. */
   @state() private windows = new Map<string | undefined, number>();
@@ -156,20 +156,18 @@ class StageList extends SignalWatcher(LitElement) {
         childrenChanged(previous, listing, this.run.id))
     )
       this.scriptInputs = Symbol();
-    else if (!changed.size && transcript === this.transcript) return false;
+    else if (!changed.size && transcript === this.source.transcript)
+      return false;
 
-    const before = this.transcript;
-    this.transcript = transcript;
+    const before = this.source;
+    this.source = { transcript, running: this.run.position === 'running' };
     if (!this.terminal) {
-      const { position } = this.run;
-      this.layout = turnLayout(
-        transcript,
-        position,
-        this.layoutPosition === position ? before : undefined,
-        this.layout,
-      );
-      this.layoutPosition = position;
-      if (transcript.rows.length < before.rows.length) this.windows = new Map();
+      updateTurnLayout(this.layout, before, this.source);
+      if (
+        transcriptTail(transcript).base.rows.length <
+        transcriptTail(before.transcript).base.rows.length
+      )
+        this.windows = new Map();
     }
     return true;
   }

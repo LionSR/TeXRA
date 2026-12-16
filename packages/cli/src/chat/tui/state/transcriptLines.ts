@@ -3,7 +3,7 @@
 import { Chunk } from 'effect';
 import { useMemo, useState } from 'react';
 
-import { extendsTranscriptRows, type TranscriptRows } from './transcript';
+import { keepsTranscriptRows, type TranscriptRows } from './transcript';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 import { readerEntryLines } from '../panes/transcriptEntryLayout';
 
@@ -64,7 +64,7 @@ export function useTranscriptLines(
     if (held?.cols === cols) {
       const earlier = held.source.before;
       if (
-        extendsTranscriptRows(held.source, source) ||
+        keepsTranscriptRows(held.source, source, earlier.length) ||
         sameEntries(earlier, Chunk.take(before, earlier.length))
       ) {
         if (earlier.length === before.length) return held;

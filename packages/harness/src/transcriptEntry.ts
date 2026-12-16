@@ -51,7 +51,7 @@ export {
   type TranscriptInterest,
 } from '@shared/session/sessionViews';
 export { changedRunIds } from '@shared/session/sessionViewUpdate';
-export { extendsTranscript } from '@shared/session/transcriptState';
+export { transcriptPrefix } from '@shared/session/transcriptState';
 export { transcriptTail } from '@shared/session/transcriptReads';
 export {
   CommitOrdinalSchema,

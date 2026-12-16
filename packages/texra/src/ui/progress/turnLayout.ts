@@ -7,14 +7,14 @@
  */
 import {
   childRunOf,
-  extendsTranscript,
+  transcriptPrefix,
   transcriptTail,
   normalizeToolName,
   transcriptTimeline,
   type TimelineEntry,
   type TranscriptRow,
 } from '@texra-ai/worldline/transcript';
-import type { RunView, TranscriptView } from '@texra-ai/worldline/schemas';
+import type { TranscriptView } from '@texra-ai/worldline/schemas';
 import type { ToolRunClause, ToolRunCounts } from '@ui/copy/toolRun';
 
 type Entry = TimelineEntry<TranscriptRow>;
@@ -126,7 +126,7 @@ const endOf = (entry: Entry): number =>
     : (entry.stage.end?.at ?? entry.stage.startTime);
 
 const isMessage = (
-  entry: Entry,
+  entry: LayoutItem,
 ): entry is { kind: 'row'; row: RowOf<'user'> } =>
   entry.kind === 'row' && entry.row.kind === 'user';
 /** What a turn ends on and keeps in view: its answer, or what stopped it. */
@@ -135,47 +135,69 @@ const isOutcome = (entry: Entry): boolean =>
   ((entry.row.kind === 'assistant' && !entry.row.streaming) ||
     entry.row.kind === 'error');
 
-/** Reuse the list's own layout while only an open row grows or new
- *  logs follow it. A change of position can regroup the last turn. */
-export function turnLayout(
-  transcript: TranscriptView,
-  position: RunView['position'],
-  previous: TranscriptView | undefined,
-  previousLayout: LayoutItem[],
-): LayoutItem[] {
-  if (previous) {
-    if (transcript === previous) return previousLayout;
+interface LayoutSource {
+  readonly transcript: TranscriptView;
+  readonly running: boolean;
+}
+
+/** Update the list in place. A later message closes the preceding turn
+ * for good, provided no earlier row or stage has changed. */
+export function updateTurnLayout(
+  layout: LayoutItem[],
+  previous: LayoutSource,
+  { transcript, running }: LayoutSource,
+): void {
+  const before = previous.transcript;
+  if (previous.running === running) {
+    if (transcript === before) return;
     const { base, last: row } = transcriptTail(transcript);
-    const last = previousLayout.at(-1);
+    const last = layout.at(-1);
     if (
       row &&
       last?.kind === 'row' &&
       last.row.id === row.id &&
-      base === transcriptTail(previous).base
+      base === transcriptTail(before).base
     ) {
-      previousLayout[previousLayout.length - 1] = { kind: 'row', row };
-      return previousLayout;
-    }
-    // A loose log cannot start a turn, replace its answer or join a
-    // run of tools. Earlier groups keep their positions and durations.
-    if (extendsTranscript(previous, transcript)) {
-      const added = transcript.rows.slice(previous.rows.length);
-      const stage = previous.stages.at(-1);
-      if (
-        added.every(
-          (entry) =>
-            entry.kind === 'log' &&
-            entry.stageId === undefined &&
-            (!stage || stage.seqNo <= entry.seqNo),
-        )
-      ) {
-        for (const row of added) previousLayout.push({ kind: 'row', row });
-        return previousLayout;
-      }
+      layout[layout.length - 1] = { kind: 'row', row };
+      return;
     }
   }
-  const layout: LayoutItem[] = [];
-  const timeline = transcriptTimeline(transcript);
+
+  const prefix = transcriptPrefix(before, transcript);
+  const { rows, stages } = transcript;
+  const stage = stages.at(-1);
+  // A loose log cannot join a group or change a turn's outcome.
+  if (prefix === before.rows.length && previous.running === running) {
+    const added = rows.slice(prefix);
+    if (
+      added.every(
+        (row) =>
+          row.kind === 'log' &&
+          row.stageId === undefined &&
+          (!stage || stage.seqNo <= row.seqNo),
+      )
+    ) {
+      for (const row of added) layout.push({ kind: 'row', row });
+      return;
+    }
+  }
+
+  // Every message has its own entry. Reopen just the last turn
+  // unless one of its rows can still belong to an earlier stage.
+  const start = prefix
+    ? before.rows.findLastIndex((row) => row.kind === 'user')
+    : -1;
+  const tail =
+    prefix && start > 0 && start < prefix ? rows.slice(start) : undefined;
+  const reuse =
+    tail &&
+    (!stage ||
+      (stage.seqNo < tail[0].seqNo &&
+        tail.every((row) => row.stageId === undefined)));
+  layout.length = reuse ? layout.findLastIndex(isMessage) : 0;
+  const timeline = transcriptTimeline(
+    reuse ? { rows: tail, stages: [] } : transcript,
+  );
   let index = 0;
   while (index < timeline.length) {
     // What precedes the first message has no turn to stand behind.
@@ -202,8 +224,7 @@ export function turnLayout(
     // The last turn stays open while running or cut short before an answer.
     if (
       message &&
-      (index < timeline.length ||
-        (position !== 'running' && outcome !== undefined))
+      (index < timeline.length || (!running && outcome !== undefined))
     ) {
       const edits: Entry[] = [];
       const behind: Entry[] = [];
@@ -236,5 +257,4 @@ export function turnLayout(
     }
     for (let i = end; i < index; i++) layout.push(timeline[i]);
   }
-  return layout;
 }
