@@ -1,5 +1,5 @@
 import { layer } from '@effect/vitest';
-import { Effect, Schema, Context } from 'effect';
+import { Effect, Schema, Context, Result } from 'effect';
 import { assert, expect } from 'vitest';
 
 import {
@@ -10,7 +10,9 @@ import {
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { emptyRunEndOutput, LOG_LEVELS } from '@shared/schemas';
 import { SessionLog } from '@shared/session/runHistory';
-import { publishTestRunStart } from '@test/support/sessionTestUtils';
+import { publishTestRunStart, seedRows } from '@test/support/sessionTestUtils';
+import { toolUseTurn } from '@test/support/sessionRows';
+import { storedDraft } from '@agent/runtime/providerMessages';
 import { seedRunRecord } from '@test/support/runRecordSeeds';
 import {
   SessionGraph,
@@ -52,6 +54,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             workingDirectory: '/workspace',
           }),
         );
+        yield* seedRows(Context.get(session, SessionLog))([
+          Result.getOrThrow(storedDraft(toolUseTurn(runId).response)),
+        ]);
         // The terminal fact is `run.end`; the view's outcome comes from it.
         yield* Context.get(session, SessionLog).transact([
           {
@@ -97,6 +102,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           provenance: null,
           takesFollowUps: false,
         });
+        expect(trace.events).toContainEqual(
+          expect.objectContaining({ type: 'response', text: 'running ls' }),
+        );
         expect(trace.events).toContainEqual(
           expect.objectContaining({ type: 'log', message: 'hello' }),
         );
