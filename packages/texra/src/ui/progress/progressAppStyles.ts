@@ -12,9 +12,7 @@ import { heroStyles } from './components/NewTaskHero';
 
 /**
  * Layout for the `<progress-app>` shell: the 38px header, the body, the
- * docked list of the wide editor tab, and the empty state. The docking is
- * a container query on the host at 720px, active only in the editor
- * placement; below it the tab behaves like the sidebar (the drawer).
+ * docked task list of the wide editor tab, and the empty state.
  */
 export const progressAppStyles = css`
   ${noticeStyles}
@@ -101,8 +99,6 @@ export const progressAppStyles = css`
     margin-top: 0;
   }
 
-  /* The dock cell of the header exists only docked wide (see the container
-     query); until then the header is one cell. */
   .header-dock {
     display: none;
     align-items: center;
@@ -182,48 +178,30 @@ export const progressAppStyles = css`
     min-width: 0;
   }
 
-  /* The docked list exists only in the wide editor tab (see the container
-     query); the sidebar and the narrow tab use the drawer. */
-  .dock {
+  .task-filter {
+    flex: 0 0 auto;
+    padding: var(--wa-space-2xs) var(--wa-space-xs);
+    border-bottom: var(--border-thin) solid var(--color-border);
+  }
+
+  .shell.is-docked .shell-header {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+  .shell.is-docked .header-dock {
+    display: flex;
+  }
+  /* The dock names the project and replaces the Tasks button. */
+  .shell.is-docked .sessions-button,
+  .shell.is-docked .header-main-title {
     display: none;
-    flex-direction: column;
-    flex: 0 0 300px;
-    min-height: 0;
-    border-inline-end: var(--border-thin) solid var(--color-border);
-    background: var(--color-bg-secondary);
   }
-
-  .dock run-tabs {
-    flex: 1;
-    min-height: 0;
-    padding: var(--wa-space-3xs) var(--wa-space-2xs);
+  .shell.is-docked .reading {
+    align-items: stretch;
   }
-
-  @container (min-width: 720px) {
-    .shell.is-editor .shell-header {
-      display: grid;
-      grid-template-columns: 300px minmax(0, 1fr);
-    }
-    .shell.is-editor .header-dock {
-      display: flex;
-    }
-    .shell.is-editor .dock {
-      display: flex;
-    }
-    /* The dock cell names the project and the docked list replaces the
-       drawer; New task and Settings stay at the main cell's end. */
-    .shell.is-editor .sessions-button,
-    .shell.is-editor .header-main-title,
-    .shell.is-editor session-drawer {
-      display: none;
-    }
-    .shell.is-editor .reading {
-      align-items: stretch;
-    }
-    .shell.is-editor .reading > .empty {
-      width: min(760px, 100%);
-      margin: 0 auto;
-    }
+  .shell.is-docked .reading > .empty {
+    width: min(760px, 100%);
+    margin: 0 auto;
   }
 
   /* Empty state: hero, context disclosure, Active now, the expanded composer. */

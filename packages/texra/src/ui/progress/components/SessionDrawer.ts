@@ -1,28 +1,19 @@
 /**
- * The Sessions drawer: a `wa-drawer` from the start edge, headed by the
- * project name with close (Escape and a click outside close it too), then
- * search, the real `<run-tabs>` in group
- * sections as its body, and "Open Tasks in Editor" as its footer. New
- * task has one home, the shell header; the drawer carries no second one.
- *
- * `Surface.drawerOpen` opens it and `Surface.search` filters it; both reach
- * the root as `surface-action` events. The docked list of the wide editor
- * tab is the same body inside `<progress-app>`, never this element.
+ * The task list slots into the editor's left column or the Tasks drawer.
+ * Only the surrounding controls change when the editor resizes. An editor
+ * with no list on screen leaves the slot out.
  */
-import { css, html, type TemplateResult } from 'lit';
+
+// Third-party imports
+import { css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, query } from 'lit/decorators.js';
 
 import '@awesome.me/webawesome/dist/components/drawer/drawer.js';
 import type WaDrawer from '@awesome.me/webawesome/dist/components/drawer/drawer.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
-import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
-import type { Surface } from '@texra/shared/session/surface';
+// Local imports
 import { ACTION_ICON } from '@ui/copy/actionIcons';
-import {
-  runListingProperty,
-  taskListProperty,
-} from '@ui/progress/sessionProperties';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { overlaySurfaceStyles } from '@ui/styles/overlaySurfaceStyles';
 import { TexraElement } from '@ui/litBase';
@@ -31,9 +22,6 @@ import {
   renderIconActionButton,
   renderLabeledActionButton,
 } from '@ui/wa/actionButtons';
-import type { SessionView } from '@texra-ai/worldline/schemas';
-import './RunTabs';
-import { renderTaskFilter, taskFilterStyles } from './taskFilter';
 import { windowAction } from '../windowAction';
 
 @customElement('session-drawer')
@@ -41,10 +29,22 @@ export class SessionDrawer extends TexraElement {
   static override styles = [
     TexraElement.styles,
     overlaySurfaceStyles,
-    taskFilterStyles,
     css`
       wa-drawer {
         --size: 320px;
+      }
+
+      .dock {
+        display: flex;
+        flex-direction: column;
+        flex: 0 0 300px;
+        min-height: 0;
+        border-inline-end: var(--border-thin) solid var(--color-border);
+        background: var(--color-bg-secondary);
+      }
+
+      .dock ::slotted(run-tabs) {
+        padding: var(--wa-space-3xs) var(--wa-space-2xs);
       }
 
       .overlay-title {
@@ -52,12 +52,8 @@ export class SessionDrawer extends TexraElement {
         ${truncateDeclarations}
       }
 
-      .drawer-body {
-        flex: 1 1 auto;
-        min-height: 0;
-        display: flex;
-        flex-direction: column;
-        overflow: hidden;
+      wa-drawer ::slotted(run-tabs) {
+        box-sizing: border-box;
         padding: var(--wa-space-3xs);
       }
 
@@ -68,19 +64,12 @@ export class SessionDrawer extends TexraElement {
     `,
   ];
 
-  @property(runListingProperty) view!: SessionView;
-  @property(taskListProperty) surface!: Surface;
-  @property({ attribute: false }) host!: HostSnapshot;
+  @property({ attribute: false }) project!: string;
+  @property({ attribute: false }) layout?: 'dock' | 'drawer';
   /** The desktop renders no drawer. */
   @property() placement: 'sidebar' | 'editor' = 'sidebar';
 
   @query('wa-drawer') private drawer!: WaDrawer;
-
-  /** Opening after the first render lets the drawer animate in and note the
-   *  focus it returns to on close. */
-  override firstUpdated(): void {
-    this.drawer.open = true;
-  }
 
   /** Every way out (the button, Escape, a click outside) runs the drawer's
    *  close; the surface forgets it once that has finished. */
@@ -91,10 +80,14 @@ export class SessionDrawer extends TexraElement {
     );
   };
 
-  override render(): TemplateResult {
+  override render(): TemplateResult | typeof nothing {
+    if (!this.layout) return nothing;
+    if (this.layout === 'dock')
+      return html`<aside class="dock" aria-label="Tasks"><slot></slot></aside>`;
     const item = windowAction(this.placement, this);
     return html`
       <wa-drawer
+        open
         label="Tasks"
         placement="start"
         without-header
@@ -102,7 +95,9 @@ export class SessionDrawer extends TexraElement {
         @wa-after-hide=${this.handleAfterHide}
       >
         <div class="overlay-header">
-          <span class="overlay-title">${this.host.project.name}</span>
+          <span class="overlay-title" tabindex="-1" autofocus
+            >${this.project}</span
+          >
           ${renderIconActionButton({
             id: 'drawer-close',
             icon: ACTION_ICON.dismiss,
@@ -112,14 +107,7 @@ export class SessionDrawer extends TexraElement {
             },
           })}
         </div>
-        ${renderTaskFilter(this, this.surface.search)}
-        <div class="drawer-body">
-          <run-tabs
-            sections
-            .view=${this.view}
-            .surface=${this.surface}
-          ></run-tabs>
-        </div>
+        <slot></slot>
         <div class="drawer-footer">
           ${renderLabeledActionButton({
             icon: item.icon,
