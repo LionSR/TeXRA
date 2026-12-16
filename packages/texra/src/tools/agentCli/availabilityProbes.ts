@@ -8,10 +8,13 @@
 import { Effect, type FileSystem } from 'effect';
 
 // Local imports
-import { IS_WINDOWS, runsInWsl } from '@texra-ai/worldline/node';
+import {
+  IS_WINDOWS,
+  runsInWsl,
+  whichOnExtendedPath,
+} from '@texra-ai/worldline/node';
 import { toErrorMessage, causeChain } from '@texra-ai/worldline/schemas';
 import { ToolProbeFailed } from '@texra-ai/worldline/plugins';
-import { hasPackageManager } from '@texra/utils/system/toolChecks';
 import { commandDirs } from '@texra/platform/defaults/commandDirs';
 import { isModuleNotFoundError } from './vendorPackages';
 
@@ -131,7 +134,7 @@ export const probeSdkBinaryStatus = Effect.fn('probeSdkBinaryStatus')(
 export function preferredInstallCommand(commands: InstallCommands): string {
   if (IS_WINDOWS) return commands.win32;
   // A getter holds no runtime to read `CommandDirs` from.
-  return hasPackageManager('brew', commandDirs())
+  return whichOnExtendedPath('brew', commandDirs()) !== null
     ? commands.brew
     : commands.default;
 }
