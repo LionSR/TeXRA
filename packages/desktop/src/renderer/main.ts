@@ -291,36 +291,25 @@ function visibleConversation(): string | undefined {
 // The session whose approval cards the shell last showed. Dockview can
 // change this without an update to any conversation.
 let displayed: string | undefined;
-let nextPaint: (() => void) | undefined;
+let nextPaint: number | undefined;
 projectSessions.follow(visibleConversation, (session, listingChanged) => {
   if (applyingProjectList) return;
   const app =
     session.key === shell.active
       ? projectWorkbenches.get(session.key)?.conversationView
       : undefined;
-  // The next input event needs the current draft, including a pasted
-  // image whose stored path arrived since the last paint.
-  if (app?.surface && app.surface !== session.surface$.get()) {
+  // Drafts and selections need to reach the composer before the next
+  // input event, even when the rail will also update at the next paint.
+  if (
+    app?.surface &&
+    (!listingChanged || app.surface !== session.surface$.get())
+  )
     app.showSession(session);
-    if (!listingChanged) return;
-  }
-  // A listing change includes the conversation. A fragment alone can
-  // only change the visible conversation of the project it belongs to.
-  if (listingChanged) schedulePaint(rerenderShell);
-  else if (app?.surface) schedulePaint(() => app.showSession(session));
+  if (listingChanged) schedulePaint();
 });
 
-function schedulePaint(paint: () => void): void {
-  if (nextPaint) {
-    if (paint === rerenderShell) nextPaint = paint;
-    return;
-  }
-  nextPaint = paint;
-  requestAnimationFrame(() => {
-    const pending = nextPaint;
-    nextPaint = undefined;
-    pending?.();
-  });
+function schedulePaint(): void {
+  nextPaint ??= requestAnimationFrame(rerenderShell);
 }
 const selectProject = projectRail.selectProject;
 
@@ -347,7 +336,7 @@ function layoutChanged(session: string, previous: DesktopShellState): void {
     previous.sidebarWidth !== next.sidebarWidth ||
     visibleConversation() !== displayed
   )
-    schedulePaint(rerenderShell);
+    schedulePaint();
 }
 
 function showTerminalView(): void {
@@ -634,6 +623,7 @@ function shellTemplate(projects: readonly RailProject[]): TemplateResult {
 }
 
 function rerenderShell(): void {
+  if (nextPaint !== undefined) cancelAnimationFrame(nextPaint);
   nextPaint = undefined;
   if (applyingProjectList) return;
   const project = projectWorkbenches.get(shell.active);

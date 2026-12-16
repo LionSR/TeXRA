@@ -1,6 +1,6 @@
 /**
- * The progress webview's root wiring: the one session of this webview, opened through the shared session
- * surfaces, assigned to the `<progress-app>` element on every change, the
+ * The progress webview opens one session through the shared session
+ * surfaces. Its root owns the `<progress-app>` element, the
  * window's one message listener, and the shell's events sent to the
  * surfaces. The sidebar port also reports which state it shows, so the
  * view-title menus can differ between the New-task state and a

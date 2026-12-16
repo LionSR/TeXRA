@@ -92,8 +92,8 @@ export interface SessionSurfaces {
   /** A conversation became visible without a session change. */
   markSeen(key: string | undefined): void;
   /** Follow each open session and mark the visible run as seen while
-   *  the window has focus. A transcript fragment affects only its own
-   *  conversation, never the project list. Returns the unsubscribe. */
+   *  the window has focus. Only live text waits for the next paint.
+   *  Selections, drafts and requests reach the next input event. */
   follow(
     shown: () => string | undefined,
     onChange: (session: SessionSurface, listingChanged: boolean) => void,
@@ -126,7 +126,9 @@ export function createSessionSurfaces(options: {
     close(): void;
   }
   const held = new Map<string, Held>();
-  let notify: ((entry: Held, listingChanged: boolean) => void) | undefined;
+  let notify:
+    | ((entry: Held, listingChanged: boolean, surfaceChanged: boolean) => void)
+    | undefined;
 
   function setSurface(entry: Held, next: Surface): void {
     const previous = entry.surface$.get();
@@ -240,8 +242,8 @@ export function createSessionSurfaces(options: {
         )
           next = reconcileLaunch(next, snapshot);
         setSurface(entry, next);
-        if (subscribed !== undefined && next !== surface)
-          entry.followSelection();
+        const surfaceChanged = next !== surface;
+        if (subscribed !== undefined && surfaceChanged) entry.followSelection();
         const refresh =
           changed ||
           host !== snapshot ||
@@ -250,7 +252,7 @@ export function createSessionSurfaces(options: {
         listing = view;
         host = snapshot;
         surface = next;
-        notify?.(entry, refresh);
+        notify?.(entry, refresh, surfaceChanged);
       },
     );
     held.set(key, entry);
@@ -690,12 +692,25 @@ export function createSessionSurfaces(options: {
     markSeen: seen,
     follow(shown, onChange) {
       const markSeen = () => seen(shown());
-      notify = (entry, listingChanged) => {
+      let textFrame: number | undefined;
+      notify = (entry, listingChanged, surfaceChanged) => {
         if (listingChanged) markSeen();
-        onChange(entry, listingChanged);
+        if (listingChanged || surfaceChanged) {
+          onChange(entry, listingChanged);
+        } else if (textFrame === undefined && shown() === entry.key) {
+          // A frame can wait while hidden. Read the current session on
+          // paint, since the user can switch or reopen a project meanwhile.
+          textFrame = requestAnimationFrame(() => {
+            textFrame = undefined;
+            const key = shown();
+            const visible = key === undefined ? undefined : held.get(key);
+            if (visible) onChange(visible, false);
+          });
+        }
       };
       window.addEventListener('focus', markSeen);
       return () => {
+        if (textFrame !== undefined) cancelAnimationFrame(textFrame);
         notify = undefined;
         window.removeEventListener('focus', markSeen);
       };

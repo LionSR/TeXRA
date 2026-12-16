@@ -36,14 +36,18 @@ class ChildViewDirective extends Directive {
     this.previous = view;
     this.owner = owner;
     if (!previous || previous.requests !== view.requests) return view;
-    const changes = changedRunIds(previous, view);
+    // A paint can skip several text updates. The host only streams text
+    // for the subscribed transcripts, and changing that set changes the listing.
+    const listed = !sameRunListing(previous, view);
+    const changes =
+      changedRunIds(previous, view) ??
+      (listed ? undefined : view.transcriptSeq.keys());
     if (!changes) return view;
     for (const id of changes) {
       const run = runViewOf(view, id);
       if (
         run?.ancestors.some((ancestor) => ancestor.id === owner) &&
-        (!sameRunListing(previous, view) ||
-          run.latestLine !== runViewOf(previous, id)?.latestLine)
+        (listed || run.latestLine !== runViewOf(previous, id)?.latestLine)
       )
         return view;
     }
@@ -52,5 +56,5 @@ class ChildViewDirective extends Directive {
 }
 
 /** Deliver a view for child summaries when their status, headline or
- * answerable requests may have changed. A missed update reads the full view. */
+ * answerable requests may have changed. A missed listing reads the full view. */
 export const childView = directive(ChildViewDirective);
