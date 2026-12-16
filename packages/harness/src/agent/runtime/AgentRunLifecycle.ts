@@ -111,10 +111,10 @@ function emptyReport(outcome: RunOutcome): RunReport {
  * row, never inside.
  */
 export const commitEnd = Effect.fn('commitEnd')(function* (
+  runId: RunId,
   ending: RunEnding,
 ): Effect.fn.Return<void, EndError, AgentRunServices> {
-  const { runId } = ending;
-  const ended = yield* endRunRows(ending).pipe(
+  const ended = yield* endRunRows(runId, () => ending).pipe(
     Effect.tapError((unsaved) =>
       logFailure(
         RUN_LIFECYCLE_CHANNEL,
@@ -204,8 +204,7 @@ export const endRun = Effect.fn('endRun')(function* <E>(
     outcome: verdict.outcome,
     ...(failure !== undefined && { failure }),
   };
-  yield* commitEnd({
-    runId,
+  yield* commitEnd(runId, {
     outcome: verdict.outcome,
     error: failure,
     output: carried?.output,
@@ -213,7 +212,9 @@ export const endRun = Effect.fn('endRun')(function* <E>(
     report: yield* childEndReport(
       ctx,
       report,
-      yield* (yield* SessionLog).facts(runId),
+      verdict.outcome === RUN_OUTCOME.CANCELLED
+        ? (yield* (yield* SessionLog).facts(runId))?.stop?.reason
+        : undefined,
       (yield* Clock.currentTimeMillis) - ctx.startedAt,
     ),
   });

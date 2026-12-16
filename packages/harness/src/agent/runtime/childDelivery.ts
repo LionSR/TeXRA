@@ -29,7 +29,6 @@ import { escapeText } from '@shared/utils/xmlEscape';
 import type { ToolRegistry } from '@tools/toolTable';
 import { SessionViewAccess, SessionLog } from '@shared/session/runHistory';
 import type { DatabaseReadFailed } from '@shared/session/database';
-import type { RunRows } from '@shared/session/runRowsShape';
 
 import { capReached } from './spendCap';
 import type { RunLaunch } from './run/AgentRun';
@@ -73,16 +72,13 @@ export const unfinishedChildMessage = Effect.fn('unfinishedChildMessage')(
 /**
  * The delivery a run's end makes, or null when it delivers nothing
  * (a stopped agent run, a script its awaiting call released).
- * `report` is the run's own, with the outcome its end commits; `record` is
- * what its rows say about a stop before the end. A
- * report that cannot be built is delivered as that failure, in the run's
- * family, rather than lost.
+ * If the report cannot be built, its recipient learns why.
  */
 export const childEndReport = Effect.fn('childEndReport')(
   function* (
     ctx: RunLaunch,
     report: RunReport,
-    record: RunRows | null,
+    stop: RunStopReason | undefined,
     wallTimeMs: number,
   ): Effect.fn.Return<
     ChildRunDelivery | null,
@@ -99,7 +95,7 @@ export const childEndReport = Effect.fn('childEndReport')(
         report.failure === undefined
           ? null
           : runEndErrorMessage(report.failure),
-        record?.stop?.reason,
+        stop,
         ctx.startedAt,
       );
     const delivery = {
@@ -116,7 +112,7 @@ export const childEndReport = Effect.fn('childEndReport')(
           runId,
           config.label,
           { outcome: report.outcome, error: report.failure },
-          record?.stop?.reason,
+          stop,
         );
         return message === null
           ? null

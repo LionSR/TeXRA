@@ -172,8 +172,7 @@ const endProcessChild = Effect.fnUntraced(
       error,
       exit: processExit,
     } = endingOf(turn, exit, verdict.thrown);
-    yield* commitEnd({
-      runId,
+    yield* commitEnd(runId, {
       outcome: verdict.outcome,
       error: error ?? verdict.lost,
       ...(processExit !== undefined && { exit: processExit }),

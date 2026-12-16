@@ -42,10 +42,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                     description: 'A described session',
                   },
                 ]),
-                endRunRows({
-                  runId: id,
+                endRunRows(id, () => ({
                   outcome: 'completed',
-                }).pipe(Effect.provide(session)),
+                })).pipe(Effect.provide(session)),
               ],
               { concurrency: 'unbounded' },
             );

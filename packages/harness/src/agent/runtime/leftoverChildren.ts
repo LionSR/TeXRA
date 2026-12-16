@@ -9,13 +9,13 @@ import { Effect } from 'effect';
 
 import { endRunRows } from '@agent/storage/runLifecycle';
 import { DELIVERY_ATTRIBUTE, DELIVERY_FAMILY } from '@shared/deliveryTags';
-import { NESTED_NOUNS, RUN_OUTCOME, type RunId } from '@shared/schemas';
+import { NESTED_NOUNS, RUN_OUTCOME } from '@shared/schemas';
 import {
+  requireRun,
   runViewOf,
-  childRuns,
   type RunView,
 } from '@shared/session/sessionView';
-import { SessionViewAccess, SessionLog } from '@shared/session/runHistory';
+import { SessionViewAccess } from '@shared/session/runHistory';
 
 import { AgentRun } from './run/AgentRun';
 import { RunRegistry } from './runRegistry';
@@ -27,66 +27,53 @@ const FAMILY_OF = {
   agent: DELIVERY_FAMILY.subagent,
 } as const;
 
-/**
- * Tell its parent that `child`'s work was interrupted and its outcome is
- * unknown: the child ends failed with the notice as its report, which its
- * end delivers.
- */
-const reportInterrupted = Effect.fn('reportInterrupted')(function* (
-  child: RunView,
-) {
-  const noun = NESTED_NOUNS[child.identity.kind];
-  const message = `The process running this ${noun} stopped before it finished, so its outcome is unknown. Check what it changed before running it again.`;
-  const delivery = {
-    family: FAMILY_OF[child.identity.kind],
-    runId: child.id,
-    attributes:
-      child.command === null
-        ? []
-        : [{ name: DELIVERY_ATTRIBUTE.command, value: child.command }],
-    message,
-  };
-  yield* endRunRows({
-    runId: child.id,
-    outcome: RUN_OUTCOME.FAILED,
-    error: { kind: 'unexpected', message },
-    report: delivery,
-  });
-});
-
-/** The one closer of what a process that exited left of `run`, a run
- *  below the resuming one: one with no end, and no fiber here driving it,
- *  is reported interrupted. */
-const closeLeftoverRun = Effect.fn('closeLeftoverRun')(function* (
-  run: RunView,
-) {
-  if ((yield* RunRegistry).get(run.id) !== undefined) return;
-  const facts = yield* (yield* SessionLog).facts(run.id);
-  if (facts === null || facts.end !== null) return;
-  yield* reportInterrupted(run);
-});
-
-/** {@link closeLeftoverRun} of every run below the resuming one
- *  (`AgentRun`), each after the runs below it, so a child the dead process
- *  left takes its own children's ends with it. A run a fiber here holds is
- *  left with what is below it: its own activation ended those. */
+/** End each interrupted child after its descendants, oldest sibling
+ *  first. A run still held here resumes its own children. */
 export const endLeftoverChildren = Effect.fn('endLeftoverChildren')(
   function* () {
     const parent = yield* AgentRun;
     const registry = yield* RunRegistry;
-    // The listing with this run's activation applied.
     const view = yield* (yield* SessionViewAccess).latest;
+    const root = runViewOf(view, parent.runId);
+    if (!root?.rollup.open) return;
     const below: RunView[] = [];
-    const visit = (id: RunId): void => {
-      const run = runViewOf(view, id);
-      if (!run) return;
-      for (const child of childRuns(view, run).toReversed()) {
-        if (registry.get(child.id) !== undefined) continue;
-        visit(child.id);
-        if (child.outcome === null) below.push(child);
-      }
-    };
-    visit(parent.runId);
-    for (const run of below) yield* closeLeftoverRun(run);
+    // Reversing this newest-first visit puts every child before its parent.
+    const pending = root.childIds.toReversed();
+    for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
+      if (registry.get(id) !== undefined) continue;
+      const child = requireRun(view, id);
+      if (child.outcome === null) below.push(child);
+      if (!child.rollup.open) continue;
+      for (const next of child.childIds.toReversed()) pending.push(next);
+    }
+
+    for (const child of below.reverse()) {
+      yield* endRunRows(child.id, (facts) => {
+        // A report may wake a parent. An id may also have been reused.
+        if (
+          registry.get(child.id) !== undefined ||
+          facts.end !== null ||
+          (facts.activation?.commit ?? facts.start?.commit) !==
+            (child.activation ?? child.createdAt)
+        )
+          return null;
+        const noun = NESTED_NOUNS[child.identity.kind];
+        const message = `The process running this ${noun} stopped before it finished, so its outcome is unknown. Check what it changed before running it again.`;
+        const delivery = {
+          family: FAMILY_OF[child.identity.kind],
+          runId: child.id,
+          attributes:
+            child.command === null
+              ? []
+              : [{ name: DELIVERY_ATTRIBUTE.command, value: child.command }],
+          message,
+        };
+        return {
+          outcome: RUN_OUTCOME.FAILED,
+          error: { kind: 'unexpected', message },
+          report: delivery,
+        };
+      });
+    }
   },
 );
