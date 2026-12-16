@@ -28,6 +28,7 @@ const COMMENT_PATTERN =
  * remains compiles as the source does.
  */
 export function stripLatexComments(content: string): string {
+  if (!content.includes('%')) return content;
   return content.replaceAll(
     COMMENT_PATTERN,
     (_match, url: string | undefined) => url ?? '',
@@ -35,20 +36,43 @@ export function stripLatexComments(content: string): string {
 }
 
 /**
- * Whether the text at `index` of `content` is inside a comment, by the rule
- * {@link stripLatexComments} removes one by. For a reader that reports
- * where something is in the source, which stripped text no longer says.
+ * Positions of a scanner's matches in source order, omitting comments.
+ * Read only as far as the last line the caller asks about. Matches on one
+ * line share the same comment boundary, even when there is no comment.
+ * Lines and UTF-16 columns are zero-based.
  */
-export function isInLatexComment(content: string, index: number): boolean {
-  const lineStart = content.lastIndexOf('\n', index - 1) + 1;
-  // A comment starts on the line it is on, so the lines above say nothing.
-  for (const match of content.slice(lineStart).matchAll(COMMENT_PATTERN)) {
-    const start = lineStart + match.index;
-    if (start > index) return false;
-    // A URL argument is kept whole, so a `%` inside it starts no comment.
-    if (match[1] === undefined) return true;
+export function* locateLatexMatches<T extends { index: number }>(
+  source: string,
+  matches: Iterable<T>,
+) {
+  let line = -1;
+  let start = 0;
+  let end = -1;
+  let comment = Infinity;
+  for (const match of matches) {
+    if (match.index > end) {
+      do {
+        start = end + 1;
+        const newline = source.indexOf('\n', start);
+        end = newline === -1 ? Infinity : newline;
+        line++;
+      } while (match.index > end);
+
+      comment = Infinity;
+      const text = source.slice(start, end);
+      if (text.includes('%')) {
+        for (const token of text.matchAll(COMMENT_PATTERN)) {
+          // A URL argument is kept whole, including any percent escapes.
+          if (token[1] !== undefined) continue;
+          comment = start + token.index;
+          break;
+        }
+      }
+    }
+    if (match.index < comment) {
+      yield { match, line, column: match.index - start };
+    }
   }
-  return false;
 }
 
 /** The text of the LaTeX file at `absolutePath` without its comments. */

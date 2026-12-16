@@ -8,7 +8,7 @@ import {
   sortedPaths,
   workspaceFiles,
 } from '@texra/common/files/workspaceFileListing';
-import { isInLatexComment } from '@texra/latex/latexParsingUtils';
+import { locateLatexMatches } from '@texra/latex/latexParsingUtils';
 
 /**
  * Reveal the first input or context file of the workspace that defines
@@ -65,12 +65,9 @@ export const findLabelInWorkspace = Effect.fn(
     }
     const text = content.success;
     // A commented-out `\label` is not a definition.
-    const match = [...text.matchAll(pattern)].find(
-      ({ index }) => !isInLatexComment(text, index),
-    );
-    if (!match) continue;
-    const line = text.slice(0, match.index).split('\n').length;
-    const opened = yield* Effect.result(openAt(file, line));
+    const [definition] = locateLatexMatches(text, text.matchAll(pattern));
+    if (!definition) continue;
+    const opened = yield* Effect.result(openAt(file, definition.line + 1));
     if (Result.isSuccess(opened)) return true;
     yield* Effect.logWarning(
       `The match for ${label} in ${file} could not be opened`,
