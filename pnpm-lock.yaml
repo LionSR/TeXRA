@@ -98,7 +98,7 @@ catalogs:
       version: 2.9.1
 
 patchedDependencies:
-  ink@8.0.0: 723a2ecf28eb59ed3c1147ca95f902240055b522b79a5c83f53b4ed3441a5d0d
+  ink@8.0.0: 8049f4e7b48c4263c7ac7f5e882dca003604d5af7a4cf84920c597ecb4e558d7
 
 importers:
 
@@ -220,7 +220,7 @@ importers:
         version: 0.28.2
       ink:
         specifier: ^8.0.0
-        version: 8.0.0(patch_hash=723a2ecf28eb59ed3c1147ca95f902240055b522b79a5c83f53b4ed3441a5d0d)(@types/react@19.3.3)(react@19.3.1)
+        version: 8.0.0(patch_hash=8049f4e7b48c4263c7ac7f5e882dca003604d5af7a4cf84920c597ecb4e558d7)(@types/react@19.3.3)(react@19.3.1)
       lru-cache:
         specifier: ^11.6.0
         version: 11.6.0
@@ -6810,7 +6810,7 @@ snapshots:
 
   inherits@2.0.4: {}
 
-  ink@8.0.0(patch_hash=723a2ecf28eb59ed3c1147ca95f902240055b522b79a5c83f53b4ed3441a5d0d)(@types/react@19.3.3)(react@19.3.1):
+  ink@8.0.0(patch_hash=8049f4e7b48c4263c7ac7f5e882dca003604d5af7a4cf84920c597ecb4e558d7)(@types/react@19.3.3)(react@19.3.1):
     dependencies:
       '@alcalzone/ansi-tokenize': 0.3.1
       ansi-escapes: 7.3.0
