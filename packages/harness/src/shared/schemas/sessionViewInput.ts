@@ -49,8 +49,8 @@ export type TextChunk = typeof TextChunkSchema.Type;
 /**
  * The aggregates whose transcripts the view holds, each with the seq its
  * history is read from, inclusive. Every value of the set is a view input: an
- * aggregate entering it gets its `transcriptSeq` entry, one leaving it loses
- * its transcript.
+ * aggregate entering it starts at `fromSeq`, one leaving it loses its
+ * transcript and its read position.
  */
 export const TranscriptSubscriptionSchema = Schema.Struct({
   id: RunIdSchema,

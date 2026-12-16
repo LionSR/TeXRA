@@ -7,7 +7,7 @@
  *   already applied for that run and type, whichever read delivered it.
  * - Builds transcripts only for open runs (those in the subscription set),
  *   and applies a sequence only when it is past the last complete read
- *   for that run (`view.transcripts`).
+ *   for that run.
  * - A run exists from its `run.start` until its `run.removed`; a fact naming
  *   any other run changes nothing.
  * - After a full re-read (`replay.complete`), drops the runs the listing
@@ -28,6 +28,7 @@ import {
   emptyUsageStats,
   sumUsageStats,
   type RunId,
+  type SessionSubscription,
   type SessionViewInput,
   type LocalSnapshot,
   type DisplayRow,
@@ -79,6 +80,8 @@ type RunStartEvent = Extract<DisplayRow, { type: 'run.start' }>;
 export interface SessionViewUpdater {
   /** The listing facts behind this view, including unavailable plugin facts. */
   readonly record: (id: RunId) => RunRows | undefined;
+  /** Restart a watch from the last complete read of each selected run. */
+  readonly subscription: (ids: Iterable<RunId>) => SessionSubscription;
   /** The view after every input applied so far. */
   readonly current: () => SessionView;
   /**
@@ -97,6 +100,13 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
   const state = emptySessionState();
   return {
     record: (id) => state.runs.get(id)?.record,
+    subscription: (ids) => ({
+      cursor: view.cursor,
+      aggregates: Array.from(ids, (id) => ({
+        id,
+        fromSeq: (state.transcriptSeq.get(id) ?? -1) + 1,
+      })),
+    }),
     current: () => view,
     apply: (input) => {
       const first =
@@ -172,18 +182,16 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
       // Requests can arrive before their runs. Publish the ones this client
       // can answer once the batch has established each run's conversation.
       if (
-        (state.localRequests.length || previous.requests.length) &&
+        (state.local.requests.length || previous.requests.length) &&
         (u.view.listing.local !== previous.local || membershipChanged)
       ) {
-        const requests = state.localRequests.filter(({ runId }) => {
+        const requests = state.local.requests.filter(({ runId }) => {
           const run = state.runs.get(runId)?.run;
           return run && !run.controlledElsewhere;
         });
         if (!Equal.equals(requests, previous.requests))
           editListing(u).requests = requests;
       }
-      if (u.view.transcriptSeq !== view.transcriptSeq)
-        HashMap.endMutation(u.view.transcriptSeq);
       if (u.view.transcripts !== view.transcripts)
         HashMap.endMutation(u.view.transcripts);
       view = u.view;
@@ -210,8 +218,7 @@ function applyInput(u: Update, input: SessionViewInput): boolean {
       return true;
     }
     case 'local':
-      applyLocal(u, input);
-      return true;
+      return applyLocal(u, input);
     case 'subscriptions':
       applySubscriptions(u, input.set);
       return true;
@@ -359,14 +366,16 @@ interface RunWork {
 
 /** What one session's updates keep beside its view, never on it. */
 interface SessionState {
-  /** All requests in the local input, including those awaiting a run. */
-  localRequests: SessionListing['requests'];
+  /** A new watch repeats the local snapshot, including requests awaiting a run. */
+  local: LocalSnapshot;
   /** The conversation roots another client controls. */
   controlledElsewhere: ReadonlySet<RunId>;
   /** Runs and pending deliveries named by this listing. */
   readonly listed: Set<string>;
   /** Each run the view holds, from its `run.start` to its removal. */
   readonly runs: Map<RunId, RunWork>;
+  /** A watch can subscribe before a run starts and outlive its removal. */
+  readonly transcriptSeq: Map<RunId, number>;
   readonly label: (id: string) => string | undefined;
   /** One entry per `${aggregate}/${listing type}`: the commit of the newest
    *  listing fact applied for it, so an older one a later read replays is
@@ -379,9 +388,10 @@ function emptySessionState(): SessionState {
   const runs = new Map<RunId, RunWork>();
   const byName: ReadonlyMap<string, RunWork> = runs;
   return {
-    localRequests: [],
+    local: { runsHere: [], requests: [] },
     controlledElsewhere: new Set(),
     listed: new Set(),
+    transcriptSeq: new Map(),
     runs,
     label: (id) => byName.get(id)?.run.label,
     latest: new Map(),
@@ -423,15 +433,6 @@ function editListing(u: Update): Types.Mutable<SessionListing> {
 function setTranscript(u: Update, id: RunId, content: TranscriptView): void {
   const entries = ownCopy(u.owned, u.view.transcripts, HashMap.beginMutation);
   u.view.transcripts = HashMap.set(entries, id, content);
-}
-
-function setTranscriptSeq(u: Update, id: RunId, seq: number): void {
-  const positions = ownCopy(
-    u.owned,
-    u.view.transcriptSeq,
-    HashMap.beginMutation,
-  );
-  u.view.transcriptSeq = HashMap.set(positions, id, seq);
 }
 
 function setRun(u: Update, run: RunView): void {
@@ -887,7 +888,7 @@ function applyTranscriptRow(
   event: DisplayRow,
 ): boolean {
   const id = event.aggregateId;
-  const seq = Option.getOrUndefined(HashMap.get(u.view.transcriptSeq, id));
+  const seq = u.state.transcriptSeq.get(id);
   if (
     seq === undefined ||
     (event.seq <= seq && event.commit !== u.transcriptCommit)
@@ -895,7 +896,7 @@ function applyTranscriptRow(
     return false;
   if (event.seq > seq) {
     u.transcriptCommit = event.commit;
-    setTranscriptSeq(u, id, event.seq);
+    u.state.transcriptSeq.set(id, event.seq);
   }
   const work = transcriptWork(u, run);
   const held = HashMap.getUnsafe(u.view.transcripts, id);
@@ -931,8 +932,8 @@ function removeRuns(u: Update, removed: ReadonlySet<RunId>): void {
     u.activity.add(id);
     // The selection can outlive a run. Another start under this id
     // must read its own transcript from the beginning.
-    if (HashMap.has(view.transcriptSeq, id)) {
-      setTranscriptSeq(u, id, 0);
+    if (state.transcriptSeq.has(id)) {
+      state.transcriptSeq.set(id, 0);
       setTranscript(u, id, emptyTranscript());
     }
     if (run.parentId === null || !removed.has(run.parentId))
@@ -956,10 +957,10 @@ function removeRuns(u: Update, removed: ReadonlySet<RunId>): void {
 
 /** Changes of holder and requests affect a run's ancestors. A change of
  *  control affects the root's descendants. */
-function applyLocal(
-  u: Update,
-  { runsHere, requests, controlledElsewhere = [] }: LocalSnapshot,
-): void {
+function applyLocal(u: Update, local: LocalSnapshot): boolean {
+  if (Equal.equals(local, u.state.local)) return false;
+  u.state.local = local;
+  const { runsHere, requests, controlledElsewhere = [] } = local;
   if (controlledElsewhere.length || u.state.controlledElsewhere.size) {
     const next = new Set(controlledElsewhere);
     for (const id of u.state.controlledElsewhere)
@@ -973,7 +974,6 @@ function applyLocal(
   for (const id of runsHere) held.set(id, false);
   for (const { runId } of requests) if (held.has(runId)) held.set(runId, true);
   editListing(u).local = held;
-  u.state.localRequests = requests;
   for (const id of previous.keys()) {
     if (held.has(id)) continue;
     const run = u.state.runs.get(id)?.run;
@@ -984,6 +984,7 @@ function applyLocal(
     const run = u.state.runs.get(id)?.run;
     if (run) updateRun(u, run, run);
   }
+  return true;
 }
 
 /** A subscription can precede the run. Closing it releases the transcript
@@ -992,28 +993,25 @@ function applySubscriptions(
   u: Update,
   set: readonly TranscriptSubscription[],
 ): void {
-  const { view } = u;
-  const subscribed = new Set(set.map(({ id }) => id));
-  for (const id of Array.from(HashMap.keys(view.transcriptSeq))) {
+  const { view, state } = u;
+  const subscribed = new Set<RunId>();
+  for (const { id, fromSeq } of set) {
+    subscribed.add(id);
+    if (state.transcriptSeq.has(id)) continue;
+    state.transcriptSeq.set(id, Math.max(0, fromSeq - 1));
+    setTranscript(u, id, emptyTranscript());
+  }
+  for (const id of view.subscriptions) {
     if (subscribed.has(id)) continue;
-    const positions = ownCopy(
-      u.owned,
-      view.transcriptSeq,
-      HashMap.beginMutation,
-    );
-    view.transcriptSeq = HashMap.remove(positions, id);
+    state.transcriptSeq.delete(id);
     const entries = ownCopy(u.owned, view.transcripts, HashMap.beginMutation);
     view.transcripts = HashMap.remove(entries, id);
-    const work = u.state.runs.get(id);
+    const work = state.runs.get(id);
     if (!work) continue;
     work.transcript = undefined;
     const { run } = work;
     if (run.toolCalls || run.thinkingActive || run.compactingActive)
       setRun(u, { ...run, ...emptyRunTranscript() });
   }
-  for (const { id, fromSeq } of set) {
-    if (HashMap.has(view.transcriptSeq, id)) continue;
-    setTranscriptSeq(u, id, Math.max(0, fromSeq - 1));
-    setTranscript(u, id, emptyTranscript());
-  }
+  view.subscriptions = subscribed;
 }

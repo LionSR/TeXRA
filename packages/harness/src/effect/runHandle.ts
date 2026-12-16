@@ -53,7 +53,7 @@ function activationView(
       if (!current(previous)) return Stream.empty;
       let ids = idsOf(previous);
       const held = yield* source.subscribe(ids);
-      let ready = false;
+      let ready: boolean | undefined;
 
       return source.changes.pipe(
         // A replay can still show the preceding activation. A removed run
@@ -68,10 +68,14 @@ function activationView(
           const changes = changedRunIds(before.listing, level.listing);
           // An earlier reader may have unsubscribed while this subscription
           // was opening. Even an ended run needs the complete selection.
-          if (changes && ready && before.transcriptSeq === level.transcriptSeq)
-            return Effect.succeed(true);
+          if (
+            changes &&
+            ready !== undefined &&
+            before.subscriptions === level.subscriptions
+          )
+            return Effect.succeed(ready);
           if (!changes) ids = idsOf(level);
-          ready = ids.every((id) => HashMap.has(level.transcriptSeq, id));
+          ready = ids.every((id) => level.subscriptions.has(id));
           return changes
             ? Effect.succeed(ready)
             : Effect.as(held.set(ids), ready);

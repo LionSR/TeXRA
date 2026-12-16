@@ -5,8 +5,6 @@ import {
   Effect,
   Exit,
   Iterable,
-  HashMap,
-  Option,
   PubSub,
   Queue,
   type Scope,
@@ -165,11 +163,7 @@ export const observeSession = Effect.fn('observeSession')(function* (
       // The sole writer publishes both views of this batch before a
       // waiter can subscribe, including the first empty listing.
       const listed = previous === initial || value.listing !== previous.listing;
-      if (
-        listed ||
-        previous.transcripts !== value.transcripts ||
-        previous.transcriptSeq !== value.transcriptSeq
-      )
+      if (listed || previous.transcripts !== value.transcripts)
         PubSub.publishUnsafe(views, value);
       if (listed) PubSub.publishUnsafe(listings, value.listing);
       if (previous === initial || previous.cursor !== value.cursor)
@@ -180,24 +174,11 @@ export const observeSession = Effect.fn('observeSession')(function* (
       Stream.map(() => new Set(Iterable.flatMap(selections, (s) => s.ids))),
       Stream.changes,
       Stream.switchMap((ids) =>
-        Stream.suspend(() => {
-          const view = current();
-          return Stream.fromEffectDrain(
-            Stream.runForEach(
-              watch({
-                aggregates: Array.from(ids, (id) => ({
-                  id,
-                  fromSeq:
-                    (Option.getOrUndefined(
-                      HashMap.get(view.transcriptSeq, id),
-                    ) ?? -1) + 1,
-                })),
-                cursor: view.cursor,
-              }),
-              consume,
-            ),
-          );
-        }),
+        Stream.suspend(() =>
+          Stream.fromEffectDrain(
+            Stream.runForEach(watch(updater.subscription(ids)), consume),
+          ),
+        ),
       ),
       Stream.runDrain,
       Effect.tapDefect((defect) =>

@@ -511,9 +511,8 @@ const SessionViewSchema = Schema.Struct({
   listing: SessionListingSchema,
   /** The latest complete batch, including commits with no visible effect. */
   cursor: CommitOrdinalSchema,
-  /** The last stored row read for each subscription. Growing text leaves
-   *  these positions unchanged. */
-  transcriptSeq: Schema.HashMap(RunIdSchema, NonNegativeIntSchema),
+  /** The selected run ids. Writing rows leaves the selection unchanged. */
+  subscriptions: Schema.ReadonlySet(RunIdSchema),
   /** Content for the selected runs, including their unfinished text. */
   transcripts: Schema.HashMap(RunIdSchema, TranscriptViewSchema),
 });
@@ -693,7 +692,7 @@ export function emptySessionView(): SessionView {
       requests: [],
     },
     cursor: 0,
-    transcriptSeq: HashMap.empty(),
+    subscriptions: new Set(),
     transcripts: HashMap.empty(),
   };
 }

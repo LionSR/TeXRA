@@ -40,7 +40,8 @@ export const scriptPlainOutput = Effect.fn('scriptPlainOutput')(function* (
     const previous = priorSnapshot?.listing;
     if (
       previous === view &&
-      priorSnapshot?.transcriptSeq === snapshot.transcriptSeq
+      priorSnapshot?.subscriptions === snapshot.subscriptions &&
+      priorSnapshot.cursor === snapshot.cursor
     )
       return;
     last = snapshot;

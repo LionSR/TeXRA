@@ -116,7 +116,7 @@ A command that needs only the stored runs can accept [`SessionHistory`](./harnes
 
 ## Cross-process synchronization
 
-Use `session.view.subscribe(runIds)` to keep transcripts in the current view. The returned handle replaces its selection with `handle.set(runIds)`. Readers of a run share one transcript. Releasing a reader’s scope leaves the other selections intact.
+Use `session.view.subscribe(runIds)` to keep transcripts in the current view. The returned handle replaces its selection with `handle.set(runIds)`. Readers of a run share one transcript. Releasing a reader’s scope leaves the other selections intact. `view.subscriptions` contains the selected run ids. Writing rows and streaming text leave this set unchanged. The reader keeps its position in each transcript privately.
 
 To forward inputs to another view, stream `session.view.watch({ aggregates, cursor })`. Each [subscription](./harness/transcript#sessionsubscription) has a session commit cursor and a [starting sequence per transcript](./harness/transcript#transcriptsubscription). The sequence is inclusive. A reader that has applied sequence 12 asks for sequence 13. The host’s own set stays unchanged.
 
