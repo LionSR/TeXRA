@@ -10,8 +10,8 @@ describe('findBraceBalancedMacroCalls', () => {
       2,
     );
 
-    expect(calls).toEqual([
-      { args: ['\\sqrt{\\frac{a}{b}}', '2'], start: 0, end: 27 },
+    expect([...calls]).toEqual([
+      { args: ['\\sqrt{\\frac{a}{b}}', '2'], index: 0, end: 27 },
     ]);
   });
 });

@@ -11,7 +11,7 @@ interface BraceMacroCall {
   /** Each argument's raw text (delimiting braces stripped). */
   readonly args: string[];
   /** Index of the macro's leading backslash. */
-  readonly start: number;
+  readonly index: number;
   /** Index just past the last argument's closing brace. */
   readonly end: number;
 }
@@ -56,12 +56,11 @@ function skipWhitespace(source: string, index: number): number {
  * by another letter (e.g. `\criticizeFoo` when scanning for `\criticize`) is
  * skipped as a partial match rather than a call.
  */
-export function findBraceBalancedMacroCalls(
+export function* findBraceBalancedMacroCalls(
   source: string,
   macroName: string,
   argCount: number,
-): BraceMacroCall[] {
-  const out: BraceMacroCall[] = [];
+): IterableIterator<BraceMacroCall> {
   let searchFrom = 0;
   while (searchFrom < source.length) {
     const macroAt = source.indexOf(macroName, searchFrom);
@@ -85,9 +84,8 @@ export function findBraceBalancedMacroCalls(
     // A call is only recognized when all argCount groups were present; either
     // way, scanning resumes past the last consumed group.
     if (args.length === argCount) {
-      out.push({ args, start: macroAt, end: cursor });
+      yield { args, index: macroAt, end: cursor };
     }
     searchFrom = cursor;
   }
-  return out;
 }

@@ -8,7 +8,7 @@
 import { Schema } from 'effect';
 
 import { findBraceBalancedMacroCalls } from '@texra/latex/braceBalancedMacro';
-import { isInLatexComment } from '@texra/latex/latexParsingUtils';
+import { locateLatexMatches } from '@texra/latex/latexParsingUtils';
 
 /**
  * The `\\criticize` scale, which the `CRITICIZE` text of
@@ -44,55 +44,23 @@ function parseIntegerOrNaN(text: string): number {
   return INTEGER.test(text) ? Number.parseInt(text, 10) : NaN;
 }
 
-/**
- * Running line/column cursor: advances forward through `source` so the total
- * cost of converting many offsets stays O(N) instead of O(N × matches).
- */
-class LineColCursor {
-  private offset = 0;
-  private line = 0;
-  private lineStart = 0;
-  private readonly source: string;
-  constructor(source: string) {
-    this.source = source;
-  }
-
-  advanceTo(target: number): { line: number; column: number } {
-    while (this.offset < target) {
-      if (this.source[this.offset] === '\n') {
-        this.line++;
-        this.lineStart = this.offset + 1;
-      }
-      this.offset++;
-    }
-    return { line: this.line, column: this.offset - this.lineStart };
-  }
-}
-
 export function parseCriticismAnnotations(
   source: string,
 ): CriticismAnnotation[] {
   const out: CriticismAnnotation[] = [];
-  const cursor = new LineColCursor(source);
-  for (const call of findBraceBalancedMacroCalls(source, '\\criticize', 3)) {
-    const [message, severityText, confidenceText] = call.args;
+  const calls = findBraceBalancedMacroCalls(source, '\\criticize', 3);
+  for (const { match, line, column } of locateLatexMatches(source, calls)) {
+    const [message, severityText, confidenceText] = match.args;
     const severity = parseIntegerOrNaN(severityText.trim());
     const confidence = parseIntegerOrNaN(confidenceText.trim());
-    // A call outside the scale is not decorated, and neither is one the
-    // author commented out.
-    if (
-      isSeverity(severity) &&
-      isConfidence(confidence) &&
-      !isInLatexComment(source, call.start)
-    ) {
-      const { line, column } = cursor.advanceTo(call.start);
+    if (isSeverity(severity) && isConfidence(confidence)) {
       out.push({
         message,
         severity,
         confidence,
         line,
         column,
-        length: call.end - call.start,
+        length: match.end - match.index,
       });
     }
   }
