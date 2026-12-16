@@ -275,7 +275,7 @@ describe('session events and view', () => {
   it.effect('reads a priced row back with its usage row, cold', () =>
     Effect.gen(function* () {
       const db = yield* Database;
-      const rows = yield* db.readDisplay(0, yield* db.currentCommit).pipe(
+      const rows = yield* db.readDisplay(0, yield* db.currentCommit, []).pipe(
         Stream.runCollect,
         Effect.map((pages) => pages.flatMap((page) => page.rows)),
       );
@@ -370,6 +370,7 @@ describe('session events and view', () => {
       Effect.gen(function* () {
         const events = yield* SessionEvents;
         const view = yield* SessionViewAccess;
+        const database = yield* Database;
         // The view is following before the jobs, so it falls behind too.
         yield* viewReaches(view.changes, (v) =>
           HashMap.has(v.listing.runs, RUN),
@@ -387,11 +388,19 @@ describe('session events and view', () => {
         const jobs = 1500;
         const start = events.head() + 1;
         const following = yield* Deferred.make<void>();
+        const resume = yield* Deferred.make<void>();
         const tail = yield* Effect.forkScoped(
           events.eventBatches(start - 1).pipe(
             Stream.map((batch) => batch.rows),
             Stream.flattenIterable,
-            Stream.tap(() => Deferred.succeed(following, undefined)),
+            Stream.tap((event) =>
+              event.commit === start
+                ? Effect.andThen(
+                    Deferred.succeed(following, undefined),
+                    Deferred.await(resume),
+                  )
+                : Effect.void,
+            ),
             Stream.map((row) => row.commit),
             Stream.takeUntil((commit) => commit >= start + jobs),
             Stream.runCollect,
@@ -399,7 +408,17 @@ describe('session events and view', () => {
         );
         yield* events.transact(position(0));
         yield* Deferred.await(following);
-        for (let turn = 1; turn <= jobs; turn++) events.detach(position(turn));
+        // A deletion can leave both SQLite and the recent rows while
+        // the reader is still busy with the first event.
+        const removed = yield* events.removeRun(
+          NEWER,
+          start - 1,
+          events.noticeHead(),
+        );
+        assert(removed);
+        yield* database.deletions.collect(removed, () => Effect.void);
+        for (let turn = 1; turn < jobs; turn++) events.detach(position(turn));
+        yield* Deferred.succeed(resume, undefined);
         expect(events.head()).toBe(start + jobs);
         // A missing prefix means a gap, even if the latest row is held.
         const last = start + jobs;
@@ -412,7 +431,7 @@ describe('session events and view', () => {
           Array.from({ length: jobs + 1 }, (_, index) => start + index),
         );
         yield* viewReaches(view.changes, (v) => v.cursor >= start + jobs);
-      }).pipe(Effect.provide(graph([runStartRow]))),
+      }).pipe(Effect.provide(graph([runStartRow, runStart(NEWER)]))),
   );
 
   it.effect('runs no job that reached the publisher after it closed', () =>

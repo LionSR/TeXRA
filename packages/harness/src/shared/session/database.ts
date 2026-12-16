@@ -351,10 +351,12 @@ export class Database extends Context.Service<
     ) => readonly DisplayRow[];
     /** Display rows in (fromCommit, through], one snapshot per page.
      * Each page reports the last commit examined even when the interval
-     * contained only private rows or rows already collected. */
+     * contained only private rows or rows already collected. Include the
+     * deletions observed by this reader while it was behind. */
     readonly readDisplay: (
       fromCommit: CommitOrdinal,
       through: CommitOrdinal,
+      deleted: readonly RowOf<'run.removed'>[],
     ) => Stream.Stream<SessionBatch<DisplayRow>, DatabaseReadFailed>;
     /** The starts, titles and status rows for this project's matching roots. */
     readonly readProjectRuns: (

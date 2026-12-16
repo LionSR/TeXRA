@@ -811,9 +811,13 @@ export const databaseLayer = (
         ),
         currentCommit: query(currentCommit),
         displayRows: (rows) => rows.flatMap(shown),
-        readDisplay: (fromCommit, top) =>
+        readDisplay: (fromCommit, top, deleted) =>
           Stream.suspend(() => {
-            let removals: readonly SessionRow[] = [];
+            const removals = new Map<number, SessionRow>();
+            for (const row of deleted) {
+              if (row.commit > fromCommit && row.commit <= top)
+                removals.set(row.commit, row);
+            }
             return Stream.paginate(fromCommit, (from) =>
               snapshot(
                 Effect.gen(function* () {
@@ -829,18 +833,24 @@ export const databaseLayer = (
                   // No new marker can enter this interval. Keep the later
                   // ones once in case they are collected between pages.
                   if (from === fromCommit && through < top)
-                    removals = yield* decodedRows(
+                    for (const row of yield* decodedRows(
                       `${pendingDeletions} AND e."commit" > ? AND e."commit" <= ?`,
                       [through, top],
-                    );
-                  const kept = removals.filter(
-                    ({ commit }) => commit > from && commit <= through,
-                  );
-                  const page = kept.length
-                    ? [
-                        ...rows.filter((row) => row.type !== 'run.removed'),
-                        ...kept,
-                      ].sort((a, b) => a.commit - b.commit)
+                    ))
+                      removals.set(row.commit, row);
+                  const missing: SessionRow[] = [];
+                  if (removals.size) {
+                    for (const row of rows)
+                      if (row.type === 'run.removed')
+                        removals.delete(row.commit);
+                    for (const [commit, row] of removals) {
+                      if (commit > through) continue;
+                      removals.delete(commit);
+                      missing.push(row);
+                    }
+                  }
+                  const page = missing.length
+                    ? [...rows, ...missing].sort((a, b) => a.commit - b.commit)
                     : rows;
                   return [
                     [{ rows: page.flatMap(shown), through }],

@@ -336,9 +336,10 @@ interface LocalSession extends Session<Run> {
      *  that changed no visible data. */
     readonly applied: (commit: CommitOrdinal) => Effect.Effect<SessionView>;
     /**
-     * All display rows after `from` in commit order, followed by new
-     * writes. Each batch reports the last commit read in `through`.
-     * Even an empty batch can advance it, for instance after deletion.
+     * Available display rows after `from` in commit order, followed by
+     * new writes. Each batch reports the last commit read in `through`.
+     * Deletion can leave an empty interval. Active readers still receive
+     * the deletion itself, even when cleanup finishes before they read.
      *
      * The view applies writes on a separate fiber. Use `applied(through)`
      * when the next operation needs a snapshot that includes these writes.

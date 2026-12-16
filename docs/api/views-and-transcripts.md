@@ -17,7 +17,7 @@ Every [`Session`](./harness/#session) publishes a live view. A single call to `s
 
 The listing and transcript streams start with the latest complete snapshot available to the reader. A slow reader can skip intermediate snapshots. A cursor advance alone leaves both streams quiet.
 
-To follow every committed display event, use the local session's `view.eventBatches(from)`. Each batch gives the `rows` in order and the last commit read in `through`. A read can advance past deleted records even when `rows` is empty. To wait for the corresponding snapshot, use `view.applied(through)`. To replay a single activation, read [`run.events`](./harness/#run). The boundaries between streaming chunks can differ on replay.
+To follow committed display events in order, use the local session's `view.eventBatches(from)`. Each batch gives the `rows` in order and the last commit read in `through`. Deletion removes the stored events of a run. A read can advance past them even when `rows` is empty. A reader active at the time of deletion receives the deletion itself, even if cleanup finishes before the reader catches up. To wait for the corresponding snapshot, use `view.applied(through)`. To replay a single activation, read [`run.events`](./harness/#run). The boundaries between streaming chunks can differ on replay.
 
 Reading `run.view` selects the run's own transcript through its outcome. Child summaries remain in `view.listing`. To read a child's conversation as well, keep a subscription to its id in the same scope. The handle follows one activation. Once a later activation has taken its place, a new reader of the old handle's `view` receives no snapshots.
 

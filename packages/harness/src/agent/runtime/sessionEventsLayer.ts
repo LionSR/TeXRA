@@ -8,7 +8,16 @@
  * process knows of them. A reader is signalled only for the facts it follows.
  */
 // Third-party imports
-import { Cause, Effect, FiberSet, Layer, Scheduler, Stream } from 'effect';
+import {
+  Cause,
+  Effect,
+  FiberSet,
+  Layer,
+  Option,
+  PubSub,
+  Scheduler,
+  Stream,
+} from 'effect';
 import * as Reactivity from 'effect/reactivity/Reactivity';
 
 import { watchLatest } from '@shared/session/sessionViews';
@@ -21,6 +30,7 @@ import {
   type LocalSnapshot,
   type SessionRow,
 } from '@shared/schemas';
+import type { RowOf } from '@shared/session/runRowsShape';
 import { Database, type DatabaseWriteFailed } from '@shared/session/database';
 import {
   emptyLiveText,
@@ -98,8 +108,10 @@ export const sessionEventsLayer = Layer.effect(
       requests: [],
       revision: log.revision,
     };
-    // One signal per reader. A reader can be arbitrarily far behind without
-    // retaining any rows or delaying another reader of the same changes.
+    // A deletion can be collected while a display reader is blocked.
+    // Share only the markers until each active reader has taken them.
+    const removals = yield* PubSub.unbounded<RowOf<'run.removed'>>();
+    // Ordinary changes need only one signal per reader.
     const changes = yield* Reactivity.make;
     const changed: SessionEventsShape['changed'] = (interest) => {
       const keys =
@@ -146,6 +158,7 @@ export const sessionEventsLayer = Layer.effect(
             keys.push('listing');
           }
           if (row.type === 'run.removed') {
+            PubSub.publishUnsafe(removals, row);
             // A single deletion ends every reader of the removed family,
             // including one waiting for an end that was never written.
             for (const id of row.runIds)
@@ -285,9 +298,9 @@ export const sessionEventsLayer = Layer.effect(
     };
     const batches = (
       fromCommit: CommitOrdinal,
-      source: 'commits' | 'notices',
+      source: PubSub.Subscription<RowOf<'run.removed'>> | 'notices',
     ) =>
-      changed(source).pipe(
+      changed(source === 'notices' ? 'notices' : 'commits').pipe(
         Stream.mapAccum(
           () => fromCommit,
           (at) => {
@@ -299,15 +312,27 @@ export const sessionEventsLayer = Layer.effect(
               rows: retained(from, through),
               through,
             });
-            // Missing rows need no read if every notice is still here.
-            if (
-              from > at &&
-              (source === 'commits' || (kept[0]?.noticeBefore ?? 0) > at)
-            ) {
-              const earlier = log.readDisplay(at, from);
-              return [through, from === through ? [earlier] : [earlier, live]];
+            const deliver = (deleted: readonly RowOf<'run.removed'>[]) => {
+              // Missing rows need no read if every notice is still here.
+              if (
+                from === at ||
+                (source === 'notices' && (kept[0]?.noticeBefore ?? 0) <= at)
+              )
+                return live;
+              const earlier = log.readDisplay(at, from, deleted);
+              return from === through ? earlier : Stream.concat(earlier, live);
+            };
+            if (source !== 'notices') {
+              // Capture the count with the head. Markers arriving during
+              // a page read belong to the next interval.
+              const count = Option.getOrThrow(PubSub.remainingUnsafe(source));
+              if (count) {
+                const pending = PubSub.takeUpTo(source, count);
+                const read = Stream.unwrap(Effect.map(pending, deliver));
+                return [through, [read]];
+              }
             }
-            return [through, [live]];
+            return [through, [deliver([])]];
           },
         ),
         Stream.flatten,
@@ -351,7 +376,12 @@ export const sessionEventsLayer = Layer.effect(
             return { rows: notices, through };
           }),
         ),
-      eventBatches: (fromCommit) => batches(fromCommit, 'commits'),
+      eventBatches: (fromCommit) =>
+        Stream.unwrap(
+          Effect.map(PubSub.subscribe(removals), (reader) =>
+            batches(fromCommit, reader),
+          ),
+        ),
     };
   }),
 );
