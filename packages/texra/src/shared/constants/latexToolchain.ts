@@ -197,13 +197,9 @@ interface LatexToolEntry {
 /**
  * The one catalog of external LaTeX and image dependencies TeXRA runs, how
  * each is probed and installed, and what each one means to each consumer that
- * probes it. The runner (`@texra/utils/system/toolChecks`) and the one probe
- * (`probeLatexTools` in `@texra/latex/latexToolchain`) read it, and so do the four
- * surfaces that report from that probe, none restating a name: the health
- * report (`latexToolchainHealth`, beside the probe), the setup assistant
- * (`probe_environment`), the settings view's LaTeX status
- * (`@texra/controllers/settingsView/settingsToolCommands`), and the
- * dependency banner (`missingDependencyTools`, beside the probe).
+ * probes it. The runner and `probeTool` in `@texra/utils/system/toolChecks`
+ * use this catalog for the health report, the setup assistant, the settings
+ * view and the dependency banner.
  *
  * The order is the health report's row order, which `texra doctor` prints.
  *
