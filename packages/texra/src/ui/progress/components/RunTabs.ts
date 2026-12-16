@@ -15,11 +15,9 @@ import { when } from 'lit/directives/when.js';
 // Local imports
 import {
   runExpanded,
-  shownRun,
   isRunUnseen,
   type Surface,
 } from '@texra/shared/session/surface';
-import { taskListProperty } from '@ui/progress/sessionProperties';
 import { TickerController } from '@ui/litControllers/TickerController';
 import { ageOf } from '@ui/copy/format';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
@@ -40,7 +38,6 @@ import {
   type SessionListing,
   type RunView,
   type RunId,
-  topRuns,
 } from '@texra-ai/worldline/schemas';
 
 /** Give each section a slot. A task can move to another section without
@@ -102,7 +99,9 @@ export class RunTabs extends TexraElement {
   static override styles = [TexraElement.styles, runTabsContainerStyles];
 
   @property({ attribute: false }) view!: SessionListing;
-  @property(taskListProperty) surface!: Surface;
+  @property({ attribute: false }) runs!: Surface['runs'];
+  @property({ attribute: false }) selected: RunId | null = null;
+  @property() search = '';
   /** Only top-level rows, no tree, for the Active-now strip. */
   @property({ type: Boolean }) topLevelOnly = false;
   /** Streams that need the user or are still running; `recent` is left
@@ -180,18 +179,18 @@ export class RunTabs extends TexraElement {
     }
   }
 
-  private renderNode(run: RunView, selected: RunId | null): TemplateResult {
+  private renderNode(run: RunView): TemplateResult {
     // A collapsed branch needs only the first visible child for its
     // chevron. If expanded, let Lit consume the rest in order.
     const children = this.listedChildren(run);
     const first = children.next();
-    const expanded = !first.done && runExpanded(this.surface, run);
+    const expanded = !first.done && runExpanded(this, run);
     return html`
       <run-tab
         .age=${ageOf(run.lastTimestamp, this.ticker.now)}
         .run=${run}
-        ?active=${run.id === selected}
-        ?unseen=${isRunUnseen(this.surface, run)}
+        ?active=${run.id === this.selected}
+        ?unseen=${isRunUnseen(this, run)}
         ?expandable=${!first.done}
         ?expanded=${expanded}
         ?projectRail=${this.projectRail}
@@ -202,7 +201,7 @@ export class RunTabs extends TexraElement {
               ${repeat(
                 Iterable.prepend(children, first.value),
                 (child) => child.id,
-                (child) => this.renderNode(child, selected),
+                (child) => this.renderNode(child),
               )}
             </div>`
           : nothing
@@ -211,9 +210,7 @@ export class RunTabs extends TexraElement {
   }
 
   override render(): TemplateResult {
-    const view = this.view;
-    const surface = this.surface;
-    const selected = shownRun(surface);
+    const { view, selected, search } = this;
     // Only the selected row's ancestors can hold it. A collapsed branch
     // still counts, but a branch excluded from this list does not.
     let shown = runViewOf(view, selected);
@@ -235,27 +232,23 @@ export class RunTabs extends TexraElement {
               'holds-shown': run.id === shown?.id,
             })}
           >
-            ${this.renderNode(run, selected)}
+            ${this.renderNode(run)}
           </div>`,
       )}`;
 
-    const query = surface.search;
-    const top = topRuns(view).filter(
-      (run) =>
-        (!this.activeOnly || runSection(run) !== 'recent') &&
-        (query === '' || this.matchesSearch(run, query)),
-    );
-
-    let body: TemplateResult;
-    if (!this.sections) {
-      // Check each tree once and preserve the view's order in each group.
-      const attention: RunView[] = [];
-      const rest: RunView[] = [];
-      for (const run of top) (needsUser(run) ? attention : rest).push(run);
-      body = renderRows([...attention, ...rest]);
-    } else {
-      body = html`<run-sections>${renderRows(top)}</run-sections>`;
+    // A project groups requests first. Section slots keep their input order.
+    const top: RunView[] = [];
+    const rest: RunView[] = [];
+    for (const id of view.order) {
+      const run = HashMap.getUnsafe(view.runs, id);
+      if (this.activeOnly && runSection(run) === 'recent') continue;
+      if (search && !this.matchesSearch(run, search)) continue;
+      if (this.sections || needsUser(run)) top.push(run);
+      else rest.push(run);
     }
+    const body = this.sections
+      ? html`<run-sections>${renderRows(top)}</run-sections>`
+      : renderRows(rest.length ? top.concat(rest) : top);
 
     return html`
       <div class="tabs">

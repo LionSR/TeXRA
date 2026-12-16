@@ -183,7 +183,8 @@ export class ProgressApp extends LitElement {
                 ? html`<background-tasks-panel
                     .runId=${owner.id}
                     .view=${childView(view, owner.id)}
-                    .surface=${surface}
+                    .controls=${surface.runs.get(owner.id)}
+                    .selected=${selected}
                     ?side=${desktop}
                   ></background-tasks-panel>`
                 : nothing
@@ -374,7 +375,13 @@ export class ProgressApp extends LitElement {
             ),
         })}
       </div>
-      <run-tabs sections .view=${view} .surface=${surface}></run-tabs>
+      <run-tabs
+        sections
+        .view=${view}
+        .runs=${surface.runs}
+        .selected=${shownRun(surface)}
+        .search=${surface.search}
+      ></run-tabs>
     `;
   }
 
@@ -495,7 +502,8 @@ export class ProgressApp extends LitElement {
                   activeOnly
                   topLevelOnly
                   .view=${view}
-                  .surface=${surface}
+                  .runs=${surface.runs}
+                  .search=${surface.search}
                 ></run-tabs>
               </section>`
             : nothing

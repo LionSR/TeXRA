@@ -10,14 +10,6 @@ import {
   type RunId,
   type SessionListing,
 } from '@texra-ai/worldline/schemas';
-import { sameTaskList, type Surface } from '@texra/shared/session/surface';
-
-/** A task list reads selection, filters and run controls, never drafts. */
-export const taskListProperty = Object.freeze({
-  attribute: false,
-  hasChanged: (next: Surface, previous?: Surface) =>
-    !previous || !sameTaskList(next, previous),
-});
 
 class ChildViewDirective extends Directive {
   private previous?: SessionListing;

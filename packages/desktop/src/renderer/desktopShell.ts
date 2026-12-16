@@ -17,7 +17,7 @@ import {
   projectName,
   type ProjectDisplay,
 } from '@texra/shared/session/hostSnapshot';
-import type { Surface } from '@texra/shared/session/surface';
+import { shownRun, type Surface } from '@texra/shared/session/surface';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import type { IconName } from '@ui/wa/iconNames';
 import { runStatusLook } from '@ui/copy/runStatus';
@@ -250,7 +250,9 @@ function projectSection(
           >
             <run-tabs
               .view=${project.view}
-              .surface=${project.surface}
+              .runs=${project.surface.runs}
+              .selected=${shownRun(project.surface)}
+              .search=${project.surface.search}
               projectRail
             ></run-tabs>
           </div>`

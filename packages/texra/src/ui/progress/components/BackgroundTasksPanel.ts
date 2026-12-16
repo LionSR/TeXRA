@@ -29,8 +29,7 @@ import {
   truncateSummary,
 } from '@texra-ai/worldline/schemas';
 import { stageChildIds } from '@texra-ai/worldline/transcript';
-import { shownRun, type Surface } from '@texra/shared/session/surface';
-import { taskListProperty } from '@ui/progress/sessionProperties';
+import type { RunSurface } from '@texra/shared/session/surface';
 import { ageOf } from '@ui/copy/format';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { TickerController } from '@ui/litControllers/TickerController';
@@ -206,8 +205,8 @@ export class BackgroundTasksPanel extends TexraElement {
   @property({ type: Boolean }) side = false;
   @property({ attribute: false }) runId!: RunView['id'];
   @property({ attribute: false }) view!: SessionListing;
-  /** The card's open state lives here (`groups`, key `dispatch`). */
-  @property(taskListProperty) surface!: Surface;
+  @property({ attribute: false }) controls?: RunSurface;
+  @property({ attribute: false }) selected: RunView['id'] | null = null;
 
   /** The clock a running row's elapsed time ticks on. */
   private readonly _ticker = new TickerController(this, 1000);
@@ -258,10 +257,7 @@ export class BackgroundTasksPanel extends TexraElement {
 
   override render(): TemplateResult | typeof nothing {
     if (!this.rows.length) return nothing;
-    const open =
-      this.surface.runs.get(this.runId)?.disclosures.get(DISPATCH_GROUP_KEY) !==
-      false;
-    const selected = shownRun(this.surface);
+    const open = this.controls?.disclosures.get(DISPATCH_GROUP_KEY) !== false;
 
     return html`
       <wa-details
@@ -279,7 +275,7 @@ export class BackgroundTasksPanel extends TexraElement {
                   ({ id }) => id,
                   ({ id, depth }) => {
                     const child = HashMap.getUnsafe(this.view.runs, id);
-                    const current = selected === id;
+                    const current = this.selected === id;
                     const now = this._ticker.now;
                     return guard([child, depth, current, now], () =>
                       this.renderChildRow(child, depth, current, now),

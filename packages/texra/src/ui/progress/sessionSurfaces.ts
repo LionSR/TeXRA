@@ -30,7 +30,6 @@ import {
   pruneSurface,
   reconcileLaunch,
   runDraft,
-  sameTaskList,
   shownRun,
   updateRun,
   type FollowUpDraft,
@@ -270,7 +269,9 @@ export function createSessionSurfaces(
           changed ||
           host !== snapshot ||
           surface.projectName !== next.projectName ||
-          !sameTaskList(surface, next);
+          surface.runs !== next.runs ||
+          surface.search !== next.search ||
+          shownRun(surface) !== shownRun(next);
         previousView = view;
         host = snapshot;
         surface = next;

@@ -173,13 +173,6 @@ export function runDraft(surface: Surface, runId: RunId): FollowUpDraft {
   return surface.drafts.get(runId) ?? EMPTY_DRAFT;
 }
 
-/** The task list reads expansion, disclosures, search and selection. */
-export function sameTaskList(a: Surface, b: Surface): boolean {
-  return (
-    a.runs === b.runs && a.search === b.search && shownRun(a) === shownRun(b)
-  );
-}
-
 /** Use the user's choice. With no choice yet, open the tree when the run
  *  or a descendant needs attention. */
 export function runExpanded(
@@ -563,7 +556,10 @@ export function updateRun(
  * run it never recorded was never shown here (it predates the record, or
  * another host launched it), so it is not news either.
  */
-export function isRunUnseen(surface: Surface, run: RunView): boolean {
+export function isRunUnseen(
+  surface: Pick<Surface, 'runs'>,
+  run: RunView,
+): boolean {
   if (isChildRun(run) || run.outcome === null) return false;
   const seen = surface.runs.get(run.id)?.seen;
   return seen !== undefined && seen < run.lastTimestamp;
