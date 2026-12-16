@@ -1,20 +1,20 @@
 /**
- * What the model saw, recorded: every model request is rebuilt
- * from the run's durable rows alone. The content a request carries besides
+ * A completed answer or an accepted job identifies its request in the
+ * run's rows. The content a request carries besides
  * its history (each tool declaration, the system text, the resolved agent
  * definition) is stored once per run as a `context.blob` row under the
  * sha256 of its canonical JSON, written before the first request that sends
- * it; a step's `tools.offered` row names its declarations and system text by
- * address, and an `accepted` row names a background request's recorded
- * context, itself a blob. No row records a request itself.
+ * it. A step's `tools.offered` row names its declarations and system text
+ * by address. The `accepted` row, or the `response` for a direct answer,
+ * selects the context blob and says whether the send dropped a continuation.
  *
  * What is recorded is the turn the bound model prepared, the provider's own
  * input, so no adapter normalization falls between the record and the wire.
  * `recordedTurn` is the one reading of that record: a resumed background
  * observation rebuilds the turn it resolved from it, never from what
  * current code would render, and in development and CI the invoker checks,
- * before a request leaves the process, that the rows it just committed,
- * read back from the store, rebuild that turn exactly.
+ * before a request leaves the process, that the selected address and the
+ * rows read back from the store rebuild that turn exactly.
  */
 import { Effect, Result, Schema } from 'effect';
 import stableStringify from 'safe-stable-stringify';
@@ -33,9 +33,10 @@ import {
   Sha256Schema,
   type PromptSections,
   type RunId,
+  type SentRequest,
 } from '@shared/schemas';
 import type { DatabaseReadFailed, StoredBlobs } from '@shared/session/database';
-import type { SentRequest } from '@shared/session/inFlight';
+import type { AcceptedOperation } from '@shared/session/inFlight';
 import { RunHistory } from '@shared/session/runHistory';
 import type { RunHistoryDraft, RunState } from '@shared/session/runState';
 import { sha256, sha256Hex } from '@utils/core/idHash';
@@ -48,8 +49,8 @@ import type { AgentRunShape } from './AgentRun';
  * The recorded context of one request: the turn the bound model prepared,
  * which is what the provider receives (the adapter owns normalization, such
  * as a Responses route trimming its instructions or filling required blank
- * ones), less its history and continuation, which the rows below its
- * attempt hold. Its shape, the controls of each protocol's prepared turn
+ * ones), less its history and continuation, which the preceding rows
+ * hold. Its shape, the controls of each protocol's prepared turn
  * included, is the `context.blob` kind's: a change to it is that kind's
  * new version.
  */
@@ -57,8 +58,7 @@ const RecordedRequestSchema = Schema.Struct({
   mode: Schema.Literals(['foreground', 'background']),
   system: Schema.NullOr(Sha256Schema),
   tools: Schema.Array(Sha256Schema),
-  /** The resolved controls: tool choice, output limit, storage and every
-   *  other parameter the binding (the attempt's `origin`) sent. */
+  /** Tool choice, output limit, storage and the other resolved controls. */
   controls: Schema.Json,
   /** The run's label, system text and declared tools, as it launched. */
   agent: Sha256Schema,
@@ -105,8 +105,8 @@ export function contextBlobs(runId: RunId, state: RunState) {
 
 /**
  * A launch's label, system text and declared tools stay fixed. Each step
- * records its system text and declarations by address. Each attempt still
- * records its resolved controls and whether it used the continuation.
+ * records its system text and declarations by address. Each attempt
+ * selects its own controls and decides whether to use the continuation.
  */
 export function requestContext(run: Pick<AgentRunShape, 'runId' | 'config'>) {
   const { label, system, tools } = run.config;
@@ -114,7 +114,6 @@ export function requestContext(run: Pick<AgentRunShape, 'runId' | 'config'>) {
   const agentDigest = sha256(agent);
   return (
     state: RunState,
-    origin: ModelOrigin,
     resolved: ResolvedTurn,
     chained: boolean,
   ): {
@@ -133,7 +132,7 @@ export function requestContext(run: Pick<AgentRunShape, 'runId' | 'config'>) {
       agent: include(agentDigest, () => agent),
     });
     return {
-      sent: { request, origin, ...(!chained && { unchained: true as const }) },
+      sent: { request, ...(!chained && { unchained: true as const }) },
       rows,
     };
   };
@@ -193,19 +192,21 @@ function blob(state: RunState, digest: string): unknown {
 }
 
 /**
- * What a request at `state` sent (`open`), rebuilt from the rows and their
- * blobs alone: its recorded context, the history the rows fold to, and the
- * continuation it carried when the binding it recorded still matched and it
- * was not sent unchained. Throws on a record that cannot rebuild it.
+ * The request at `state`, before its acceptance or direct answer. The
+ * preceding rows supply its history and any continuation on this origin.
+ * Throws on a record that cannot rebuild it.
  */
-function recordedTurn(state: RunState, open: SentRequest) {
+function recordedTurn(
+  state: RunState,
+  { request, unchained }: SentRequest,
+  origin: ModelOrigin,
+) {
   const recorded = Schema.decodeUnknownSync(RecordedRequestSchema)(
-    blob(state, open.request),
+    blob(state, request),
   );
   blob(state, recorded.agent);
   return {
     recorded,
-    origin: open.origin,
     turn: {
       mode: recorded.mode,
       ...(recorded.system === null
@@ -216,7 +217,7 @@ function recordedTurn(state: RunState, open: SentRequest) {
         Schema.decodeUnknownSync(DeclarationSchema)(blob(state, digest)),
       ),
       controls: recorded.controls,
-      ...(open.unchained ? {} : chainedContinuation(state, open.origin)),
+      ...(unchained ? {} : chainedContinuation(state, origin)),
     },
   };
 }
@@ -235,7 +236,7 @@ export interface InvokeRequest {
 }
 
 /**
- * The background turn the open attempt resolved, rebuilt from its rows on
+ * The background turn the provider accepted, rebuilt from its rows on
  * the binding origin it recorded, never prepared again: what current code or
  * settings would render plays no part, so the observed completion anchors
  * the next round exactly as a live submission does. Dies on a record that
@@ -243,32 +244,32 @@ export interface InvokeRequest {
  */
 export const acceptedTurn = (
   state: RunState,
-  sent: SentRequest,
+  accepted: AcceptedOperation,
   blobs: ReadBlobs,
 ): Effect.Effect<
   Extract<ResolvedTurn, { mode: 'background' }>,
   DatabaseReadFailed
 > =>
   Effect.map(providerMessages(state.messages, blobs), (messages) => {
-    const { origin, turn } = recordedTurn(state, sent);
+    const { turn } = recordedTurn(state, accepted, accepted.origin);
     const resolved = Schema.decodeUnknownSync(ResolvedTurnSchema)({
-      ...origin,
+      ...accepted.origin,
       ...turn,
       messages,
     });
     if (resolved.mode !== 'background')
-      throw new Error('the open attempt resolved to no background turn');
+      throw new Error('the accepted request was not a background turn');
     return resolved;
   });
 
-/** Why the rows at `state` do not rebuild `sent`, which went out as `open`,
- *  or null when they do. */
+/** Why the selected context and the preceding rows do not rebuild the
+ *  prepared turn, or null when they do. */
 function mismatch(
   state: RunState,
   sent: ResolvedTurn,
-  open: SentRequest,
+  selected: SentRequest,
 ): string | null {
-  const { recorded, turn } = recordedTurn(state, open);
+  const { recorded, turn } = recordedTurn(state, selected, sent);
   // A tool-use request sends the declarations its step recorded as sent:
   // no adapter rewrites them on the way out.
   if (
@@ -311,16 +312,14 @@ function mismatch(
 }
 
 /**
- * When `HARNESS_INTERNAL_VALIDATE_REQUEST_CONTEXT` is on (the CLI validation
- * scripts set it, and the Vitest config sets it for the test suites): read
- * the run back from the store and die, before the prepared turn `sent` goes
- * to the provider, unless its rows rebuild it exactly.
+ * With `HARNESS_INTERNAL_VALIDATE_REQUEST_CONTEXT` on, read the run back
+ * before dispatch. The selected context must rebuild the prepared turn.
  */
 export const checkRecordedRequest = Effect.fn('recordedRequest.check')(
   function* (
     run: Pick<AgentRunShape, 'runId'>,
     sent: ResolvedTurn,
-    open: SentRequest,
+    selected: SentRequest,
   ) {
     if (!(yield* envFlag('HARNESS_INTERNAL_VALIDATE_REQUEST_CONTEXT'))) return;
     const runHistory = yield* RunHistory;
@@ -328,7 +327,9 @@ export const checkRecordedRequest = Effect.fn('recordedRequest.check')(
     const problem = Result.merge(
       Result.try({
         try: () =>
-          state === null ? 'the run has no rows' : mismatch(state, sent, open),
+          state === null
+            ? 'the run has no rows'
+            : mismatch(state, sent, selected),
         catch: toErrorMessage,
       }),
     );

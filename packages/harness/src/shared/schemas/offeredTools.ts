@@ -2,7 +2,7 @@
  * The payload of a run history's `tools.offered` row (`sessionEvent.ts`):
  * what one step of a run offered the model and each tool's identity; and
  * the `context.blob` row, the one store of the model-facing content those
- * rows and every `attempt` row name by digest.
+ * rows, accepted operations and direct answers name by digest.
  */
 import { Schema } from 'effect';
 

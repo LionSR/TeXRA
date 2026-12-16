@@ -1,23 +1,16 @@
 /**
- * What a run has in flight between asking and delivering. First the model
- * invocation: the accepted background operation a resume observes, the one
- * part of a request its rows hold (an attempt and its failure are the
- * invoker's, in memory, as Codex and opencode keep them). Then the response
- * it stands on until
- * its calls finish: a model's `response`, or the `handed-down` call a
- * script's run opens on, which no model made, so its assistant message has
- * a null origin.
+ * A resume observes an accepted background operation or finishes the
+ * pending calls of a response. A script starts with a `handed-down` call
+ * that no model made, so its assistant message has a null origin.
  */
 import type {
   CommitOrdinal,
   DispatchFacts,
-  InvocationRef,
   ToolResultPayload,
 } from '@shared/schemas';
 import { HashMap, Option, Result } from 'effect';
 
-import type { ModelOrigin, RemoteOperation } from '@texra-ai/llm';
-import type { HistoryMessage } from './historyTurns';
+import type { HistoryMessage, ModelMessagePayload } from './historyTurns';
 import type { RowOf } from './runRowsShape';
 import type { RowRejection, RunState } from './runState';
 
@@ -27,24 +20,12 @@ export const outOfOrder = (
 ): Result.Result<never, RowRejection> =>
   Result.fail({ reason: 'out-of-order', detail });
 
-/** What a request sent, by address: its recorded context, the binding's
- *  origin (`recordedRequest.ts`), and whether it went without the
- *  continuation the vendor had lost. */
-export type SentRequest = {
-  readonly request: string;
-  readonly origin: ModelOrigin;
-  readonly unchained?: true;
-};
-
-/** An accepted background operation, as its `accepted` row left it: a
- *  resume observes it under the request it was submitted as, never
- *  resubmits it, until its response or a `retired` row. */
-export type AcceptedOperation = {
-  readonly ref: InvocationRef;
-  readonly sent: SentRequest;
-  readonly operation: RemoteOperation;
-  readonly deadlineAtMs: number;
-};
+/** A resume observes the accepted operation under its recorded request
+ *  until its response or a `retired` row. */
+export type AcceptedOperation = Extract<
+  ModelMessagePayload,
+  { kind: 'accepted' }
+>;
 
 /** A call's result, as its `tool.result` row records it. */
 export type ToolCallResult = Pick<

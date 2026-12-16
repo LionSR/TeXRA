@@ -47,6 +47,7 @@ import {
   responseStreamId,
   type InvocationRef,
   type ModelFailure,
+  type SentRequest,
   type StreamKind,
 } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
@@ -128,9 +129,9 @@ export class ModelInvoker extends Context.Service<
      * A failed attempt is resent automatically, under a backoff the turn
      * counts for itself, while its budget lasts, then the turn ends;
      * the attempts and their failures are kept in memory, as Codex and
-     * opencode keep them, so a resume sends the turn anew. An accepted
-     * background operation is the one part the rows hold: a resume observes
-     * it, never resubmits it.
+     * opencode keep them, so a resume sends the turn anew unless the
+     * provider accepted a background operation. A resume observes that
+     * operation, never resubmits it.
      */
     readonly invoke: (
       cell: RunCell,
@@ -199,6 +200,7 @@ export const modelInvokerLayer = (): Layer.Layer<
         cell: RunCell,
         invocation: InvocationRef,
         bound: BoundModel,
+        sent: SentRequest,
         events: Stream.Stream<TurnEvent, ModelError | InvokeError, SessionLog>,
       ): Effect.fn.Return<
         InvocationResponse,
@@ -222,8 +224,7 @@ export const modelInvokerLayer = (): Layer.Layer<
         const onEvent = (event: TurnEvent) =>
           Effect.sync(() => {
             switch (event.kind) {
-              // The provider's name for the response: no row records it, an
-              // accepted background operation carries its own.
+              // The completed turn or accepted operation carries the id.
               case 'identified':
                 return;
               case 'delta':
@@ -275,9 +276,9 @@ export const modelInvokerLayer = (): Layer.Layer<
         const calls = localCallsOf(turn.content).map((call) =>
           dispatchFact(call.name, registry),
         );
-        // The completed turn, committed once before any local tool runs; it
-        // ends an accepted background operation in the run state.
-        const next = yield* cell.append([
+        // Even a background submission can complete without an acceptance
+        // row. Record the request once, with the first durable result.
+        const next = yield* cell.append(({ accepted }) => [
           {
             type: 'model.message',
             aggregateId,
@@ -285,6 +286,7 @@ export const modelInvokerLayer = (): Layer.Layer<
               kind: 'response',
               responseId,
               invocation,
+              ...(accepted === null && { sent }),
               turn,
               calls,
               usage,
@@ -379,18 +381,14 @@ export const modelInvokerLayer = (): Layer.Layer<
         });
         // The context the request sends, which the rows alone must rebuild:
         // the blobs they do not hold yet, before it goes out.
-        const { sent, rows } = recordRequest(
-          state,
-          bound.origin,
-          resolved,
-          chained,
-        );
+        const { sent, rows } = recordRequest(state, resolved, chained);
         if (rows.length > 0) yield* cell.append(rows);
         yield* checkRecordedRequest(run, resolved, sent);
         return yield* consume(
           cell,
           invocation,
           bound,
+          sent,
           resolved.mode === 'foreground'
             ? bound.model.streamTurn(resolved)
             : submitAndObserve(run, cell, resolved, invocation, bound, sent),
@@ -405,7 +403,7 @@ export const modelInvokerLayer = (): Layer.Layer<
         function* (
           cell: RunCell,
           bound: BoundModel,
-          { ref, sent, operation, deadlineAtMs }: AcceptedOperation,
+          accepted: AcceptedOperation,
         ): Effect.fn.Return<
           InvocationResponse,
           ModelError | InvokeError,
@@ -419,17 +417,15 @@ export const modelInvokerLayer = (): Layer.Layer<
             );
           const resolved = yield* acceptedTurn(
             yield* cell.current,
-            sent,
+            accepted,
             log.blobs,
           );
           return yield* consume(
             cell,
-            ref,
+            accepted.invocation,
             bound,
-            observeBackground(run, cell, background, resolved, ref, {
-              operation,
-              deadlineAtMs,
-            }),
+            accepted,
+            observeBackground(run, cell, background, resolved, accepted),
           );
         },
       );
@@ -448,7 +444,7 @@ export const modelInvokerLayer = (): Layer.Layer<
         const bound = yield* ScopedRef.get(run.model);
         const observing = 'operation' in request;
         let ref = observing
-          ? request.ref
+          ? request.invocation
           : { invocationId: crypto.randomUUID(), attempt: 1 };
         let chained = true;
         let retried = 0;
@@ -475,7 +471,7 @@ export const modelInvokerLayer = (): Layer.Layer<
           // A send can commit acceptance before retrieval fails. Row decoding
           // copies the ref, so match the invocation and attempt by value.
           const state = yield* cell.current;
-          const accepted = Equal.equals(state.accepted?.ref, ref);
+          const accepted = Equal.equals(state.accepted?.invocation, ref);
           // A lost chain is resent once without its continuation, outside
           // the budget; a failure llm says may pass is resent while the budget
           // lasts. A failed observation always ends the turn.
