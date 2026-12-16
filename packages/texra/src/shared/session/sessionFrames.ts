@@ -6,8 +6,8 @@
  * `SessionRpcs` are the procedures a host's bridge serves per port
  * (`SessionBridge`) and a frontend calls (`sessionTransport.ts`):
  *
- * - `session.frames`: one complete read per result. The host forwards
- *   `Session.view.watch` directly. A new transcript set replaces the call.
+ * - `session.frames`: one complete read per visible update. The host omits
+ *   cursor-only reads. A new transcript set replaces the call.
  * - `session.host`: what the host renders but does not own, each time its
  *   producers write it.
  * - `session.actions`: the host acting on state the surface owns (the
