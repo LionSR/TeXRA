@@ -4,7 +4,7 @@
 // usePaste auto-enables bracketed paste mode so multi-line pastes arrive as
 // a single string and never trigger `onSubmit` on the first embedded `\n`.
 
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Box, Text, useInput, usePaste, type Key } from 'ink';
 import { Cause, Effect } from 'effect';
 import stringWidth from 'string-width';
@@ -92,6 +92,19 @@ const PROMPT_PREFIX = `${POINTER} `;
  *  wrap width leaves out. */
 export const PROMPT_PREFIX_COLUMNS = stringWidth(PROMPT_PREFIX);
 
+/** Only the draft and available space determine its line breaks. */
+export function useTextInputLayout(
+  value: string,
+  width: number | undefined,
+  maxRows: number,
+) {
+  return useMemo(
+    () =>
+      width === undefined ? undefined : textInputLayout(value, width, maxRows),
+    [value, width, maxRows],
+  );
+}
+
 export function PromptInput({
   marginTop,
   displayWidth,
@@ -100,17 +113,15 @@ export function PromptInput({
   readonly marginTop?: number;
   readonly displayWidth?: number;
 }): React.JSX.Element {
+  const layout = useTextInputLayout(props.value, displayWidth, 1);
   return (
     <Box marginTop={marginTop ?? 0}>
       <Text>{PROMPT_PREFIX}</Text>
-      {displayWidth === undefined ? (
+      {layout === undefined ? (
         <TextInput {...props} />
       ) : (
         <Box flexGrow={1} flexShrink={1} height={1} overflowY="hidden">
-          <TextInput
-            {...props}
-            layout={textInputLayout(props.value, displayWidth, 1)}
-          />
+          <TextInput {...props} layout={layout} />
         </Box>
       )}
     </Box>
@@ -122,6 +133,10 @@ export function TextInput(props: TextInputProps): React.JSX.Element {
   const focus = props.focus ?? true;
   const [internalCursor, setInternalCursor] = useState(value.length);
   const cursor = restingCursor(value, internalCursor);
+  const display = useMemo(
+    () => textInputDisplayWindow(value, cursor, props.layout),
+    [value, cursor, props.layout],
+  );
 
   // Edits update the ref synchronously, so batched keys and async image
   // pastes always see the latest caret. A replacement from the parent
@@ -323,7 +338,6 @@ export function TextInput(props: TextInputProps): React.JSX.Element {
     );
   }
 
-  const display = textInputDisplayWindow(value, cursor, props.layout);
   // Mask only at the render layer. maskDisplayValue preserves length, so the
   // caret index from textInputDisplayWindow stays valid against the masked text.
   const shownValue = props.masked

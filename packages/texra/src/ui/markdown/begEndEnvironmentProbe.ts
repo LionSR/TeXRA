@@ -5,8 +5,6 @@
 // Third-party imports
 import MarkdownIt, { type StateBlock } from 'markdown-it';
 
-// Local imports - utilities
-
 // Local imports - markdown pipeline
 import { MARKDOWN_PARSER_OPTIONS } from './createMarkdownRenderer';
 import {
@@ -28,10 +26,7 @@ interface SourceRange {
 }
 
 export interface BegEndEnvironmentProbe {
-  collect(
-    content: string,
-    excludedRanges: readonly SourceRange[],
-  ): readonly BegEndEnvironmentMatch[];
+  collect(content: string): readonly BegEndEnvironmentMatch[];
 }
 
 // Binary search over a non-decreasing `valueAt(index)`: the first index whose
@@ -62,31 +57,17 @@ function upperBoundIndex(
 // token, so the recorded match set follows texmath's parse exactly.
 export function createBegEndEnvironmentProbe(): BegEndEnvironmentProbe {
   const probe = new MarkdownIt({ ...MARKDOWN_PARSER_OPTIONS });
-  probe.linkify.set({ fuzzyLink: true, urlAuth: true });
-  let active = false;
-  let matches: BegEndEnvironmentMatch[] = [];
-  let closersByEnv = new Map<string, number[]>();
-  let excludedRanges: readonly SourceRange[] = [];
+  // The probe only needs block boundaries. Leave inline parsing, links
+  // and typography to the renderer that will actually use them.
+  probe.core.ruler.enableOnly(['normalize', 'block']);
   const beginEnvPattern = /\\begin\{([a-z]+)\}/y;
-
-  const isInsideExcludedRange = (position: number): boolean => {
-    const after = upperBoundIndex(
-      excludedRanges.length,
-      position,
-      (index) => excludedRanges[index].start,
-    );
-    const range = excludedRanges[after - 1];
-    return range !== undefined && position < range.end;
-  };
-
-  const firstCloserAfter = (closers: readonly number[], openEnd: number) => {
-    const after = upperBoundIndex(
-      closers.length,
-      openEnd,
-      (index) => closers[index],
-    );
-    return after < closers.length ? closers[after] : undefined;
-  };
+  let active:
+    | {
+        readonly matches: BegEndEnvironmentMatch[];
+        readonly closersByEnv: ReadonlyMap<string, readonly number[]>;
+        readonly excludedRanges: readonly SourceRange[];
+      }
+    | undefined;
 
   const rule = (
     state: StateBlock,
@@ -96,17 +77,28 @@ export function createBegEndEnvironmentProbe(): BegEndEnvironmentProbe {
   ): boolean => {
     if (!active) return false;
     const pos = state.bMarks[startLine] + state.tShift[startLine];
-    if (isInsideExcludedRange(pos)) return false;
     const source = state.src;
     if (source.charCodeAt(pos) !== 0x5c) return false;
     beginEnvPattern.lastIndex = pos;
     const opener = beginEnvPattern.exec(source);
     if (opener === null) return false;
+    const { closersByEnv, excludedRanges, matches } = active;
+    const after = upperBoundIndex(
+      excludedRanges.length,
+      pos,
+      (index) => excludedRanges[index].start,
+    );
+    const range = excludedRanges[after - 1];
+    if (range && pos < range.end) return false;
+
     const name = opener[1];
     const openEnd = beginEnvPattern.lastIndex;
     const closers = closersByEnv.get(name);
     if (closers === undefined) return false;
-    const closeStart = firstCloserAfter(closers, openEnd);
+    const closeStart =
+      closers[
+        upperBoundIndex(closers.length, openEnd, (index) => closers[index])
+      ];
     if (closeStart === undefined) return false;
     const closeEnd = closeStart + 4 + name.length + 2; // \end{name}
     // Last line whose block starts at or before the closer (bMarks[0] is 0).
@@ -139,12 +131,8 @@ export function createBegEndEnvironmentProbe(): BegEndEnvironmentProbe {
   });
 
   return {
-    collect(
-      content: string,
-      ranges: readonly SourceRange[],
-    ): readonly BegEndEnvironmentMatch[] {
-      matches = [];
-      excludedRanges = ranges;
+    collect(content: string): readonly BegEndEnvironmentMatch[] {
+      const matches: BegEndEnvironmentMatch[] = [];
       // Most messages have no environment delimiters; skip both markdown
       // parses entirely in that case.
       if (!content.includes('\\begin{') || !content.includes('\\end{')) {
@@ -159,31 +147,34 @@ export function createBegEndEnvironmentProbe(): BegEndEnvironmentProbe {
       }
       if (openerNames.size === 0) return matches;
 
-      closersByEnv = new Map(
-        Array.from(
-          Map.groupBy(
-            content.matchAll(/\\end\{([a-z]+)\}/g),
-            (closer) => closer[1],
-          ),
-          ([name, closers]) => [name, closers.map((closer) => closer.index)],
-        ),
-      );
-      if (![...openerNames].some((name) => closersByEnv.has(name))) {
-        return matches;
+      const closersByEnv = new Map<string, number[]>();
+      for (const closer of content.matchAll(/\\end\{([a-z]+)\}/g)) {
+        const name = closer[1];
+        if (!openerNames.has(name)) continue;
+        const positions = closersByEnv.get(name);
+        if (positions) positions.push(closer.index);
+        else closersByEnv.set(name, [closer.index]);
       }
+      if (closersByEnv.size === 0) return matches;
 
-      active = true;
+      active = {
+        matches,
+        closersByEnv,
+        excludedRanges: findDisplayMathRanges(content),
+      };
       try {
         probe.parse(content, {});
       } finally {
-        active = false;
+        active = undefined;
       }
-      if (matches.length === 0) return matches;
 
-      // Only pay for a second (plain) parse when a candidate match could cross
-      // a fence; the probe parse consumed math blocks, so it cannot enumerate
-      // fences for the decline check. (The finally block above already
-      // deactivated the probe rule.)
+      // An environment can hide a fence. Only parse again without the
+      // probe if both a match and a possible fence were present.
+      if (
+        matches.length === 0 ||
+        (!content.includes('```') && !content.includes('~~~'))
+      )
+        return matches;
       const fenceTokens = probe.parse(content, {});
       const fenceRanges: Array<readonly [number, number]> = [];
       for (const token of fenceTokens) {
@@ -280,7 +271,7 @@ export function applyEnvironmentShields(
 // runs. The render/normalize shields apply these same display patterns after
 // environment shielding, so an environment opener inside one of these ranges
 // must not be shielded first.
-export function findDisplayMathRanges(content: string): SourceRange[] {
+function findDisplayMathRanges(content: string): SourceRange[] {
   const ranges: SourceRange[] = [];
   for (const pattern of DISPLAY_MATH_SPAN_PATTERNS) {
     for (const match of content.matchAll(pattern)) {

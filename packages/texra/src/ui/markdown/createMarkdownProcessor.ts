@@ -1,20 +1,19 @@
-// Cached markdown processor: protects LaTeX references from markdown parsing,
-// renders through the supplied `MarkdownIt`, and memoises the output keyed
-// by the source text.
-//
-// Each host (webview HTML, CLI ANSI) builds its own processor so caches stay
-// isolated — the cached values are not interchangeable between renderers.
+// Each renderer caches its own final output. HTML and terminal text at
+// different widths can all come from the same Markdown source.
 
+// Third-party imports
 import { LRUCache } from 'lru-cache';
 
+// Local imports - shared text
 import { escapeAttr, escapeText } from '@texra-ai/worldline/schemas';
 import { normalizeLineEndings } from '@texra/shared/utils/lineEndings';
 
+// Local imports - Markdown
 import {
   createBegEndEnvironmentProbe,
   type BegEndEnvironmentProbe,
 } from './begEndEnvironmentProbe';
-import { type MarkdownItInstance } from './createMarkdownRenderer';
+import type { MarkdownItInstance } from './createMarkdownRenderer';
 import { protectLatexMathSpansWithEnvironment } from './latexMathShield';
 import {
   LATEX_MACRO,
@@ -83,7 +82,7 @@ function protectLatexReferences(
 ): {
   content: string;
   restore: (value: string) => string;
-  restoreSource: (value: string) => string;
+  restoreSource: ((value: string) => string) | undefined;
 } {
   const formatted: string[] = [];
   const sources: string[] = [];
@@ -97,14 +96,16 @@ function protectLatexReferences(
       },
     ),
     restore: placeholderRestorer(tag, formatted),
-    restoreSource: placeholderRestorer(tag, sources),
+    // The HTML renderer only walks the token tree to restore references
+    // when at least one command was set aside.
+    restoreSource: sources.length
+      ? placeholderRestorer(tag, sources)
+      : undefined,
   };
 }
 
-export function createMarkdownProcessor(
-  config: MarkdownProcessorConfig,
-): MarkdownProcessor {
-  const format = config.formatLatexReference ?? defaultFormatLatexReference;
+/** Bound the final output of one renderer, including any terminal wrapping. */
+export function cacheMarkdown(render: MarkdownProcessor): MarkdownProcessor {
   // Keyed by the source text itself: a digest key could render one message
   // as another on a collision. The key counts toward the size bound.
   const cache = new LRUCache<string, string>({
@@ -112,18 +113,42 @@ export function createMarkdownProcessor(
     maxSize: MAX_CACHE_TOTAL_CHARS,
     sizeCalculation: (value, key) => value.length + key.length,
   });
-  let environmentProbe: BegEndEnvironmentProbe | undefined;
-
-  return (content: string): string => {
+  return (content) => {
     const cached = cache.get(content);
     if (cached !== undefined) return cached;
 
+    const result = render(content);
+    // lru-cache's `sizeCalculation` rejects zero, so skip caching the empty
+    // render (e.g. content that's only a link-reference definition).
+    if (
+      result.length > 0 &&
+      result.length + content.length <= MAX_CACHE_ENTRY_CHARS
+    ) {
+      cache.set(content, result);
+    }
+
+    return result;
+  };
+}
+
+export function createMarkdownProcessor(
+  config: MarkdownProcessorConfig,
+): MarkdownProcessor {
+  const format = config.formatLatexReference ?? defaultFormatLatexReference;
+  let environmentProbe: BegEndEnvironmentProbe | undefined;
+
+  return (content: string): string => {
     // The CLI shield records offsets against the string markdown-it parses.
     // markdown-it core normalizes CRLF / bare CR to LF before block rules run,
     // so normalize once here and let the whole render pipeline operate on LF.
     const source = config.protectLatexMath
       ? normalizeLineEndings(content)
       : content;
+    if (
+      !source.includes('\\') &&
+      !(config.protectLatexMath && source.includes('$'))
+    )
+      return config.renderer.render(source);
 
     // Protect in widening order (refs → math spans → stray macros); restore in
     // reverse so a ref placeholder revealed inside a restored span is still
@@ -154,17 +179,6 @@ export function createMarkdownProcessor(
       restoreProtectedLatex,
       restoreLatexReferenceSources,
     });
-    const result = restoreProtectedLatex(rendered);
-
-    // lru-cache's `sizeCalculation` rejects zero, so skip caching the empty
-    // render (e.g. content that's only a link-reference definition).
-    if (
-      result.length > 0 &&
-      result.length + content.length <= MAX_CACHE_ENTRY_CHARS
-    ) {
-      cache.set(content, result);
-    }
-
-    return result;
+    return restoreProtectedLatex(rendered);
   };
 }

@@ -121,12 +121,15 @@ export function wrapAnsiToWidth(
   if (width == null || !Number.isFinite(width)) return text;
   const columns = Math.max(MIN_WRAP_WIDTH, Math.floor(width));
 
-  return text
-    .split('\n')
-    .map((line) =>
-      preserveMarkdownPrefix
-        ? wrapMarkdownPrefixedLine(line, columns)
-        : wrapLine(line, columns),
-    )
-    .join('\n');
+  // Printable ASCII already fits one column per character and needs no
+  // Unicode normalization, tab expansion or terminal escape handling.
+  const wrap = (line: string) => {
+    if (line.length <= columns && !/[^ -~]/.test(line)) return line;
+    return preserveMarkdownPrefix
+      ? wrapMarkdownPrefixedLine(line, columns)
+      : wrapLine(line, columns);
+  };
+  return text.includes('\n')
+    ? text.split('\n').map(wrap).join('\n')
+    : wrap(text);
 }
