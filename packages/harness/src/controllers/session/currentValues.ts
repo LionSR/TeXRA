@@ -3,9 +3,8 @@
  * writer of `current_value`. Each family's row is replaced in place in one
  * `BEGIN IMMEDIATE`, and decodes with its family's
  * schema where it is read; a row that no longer decodes fails that read.
- * The store (a project's `Database`, or the global one) hands it its
- * connection and the counter of value writes its change feed wakes on: this module moves it for its own writes, the
- * global store's poll for another process's.
+ * Local writes notify readers of the affected keys after commit. On a
+ * change by another process, SQLite identifies only the database.
  */
 import {
   Clock,
@@ -14,8 +13,10 @@ import {
   Schedule,
   Schema,
   Stream,
-  SubscriptionRef,
+  RcMap,
+  type Scope,
 } from 'effect';
+import * as Reactivity from 'effect/reactivity/Reactivity';
 import { logFailure } from '@logger/effectLog';
 import { cappedBackoff } from '@utils/core/backoffSchedule';
 import type { CurrentValues } from '@shared/session/database';
@@ -115,14 +116,44 @@ const encodeValue = <T>(family: ValueFamily<T>, key: string, value: T) =>
     ),
   );
 
-export function currentValues(
-  { exec, execOne, transact, query, afterCommit }: StoreConnection,
-  /** Moved once per committed value write. */
-  written: SubscriptionRef.SubscriptionRef<number>,
-): CurrentValues {
-  const notifyWritten = afterCommit(
-    SubscriptionRef.update(written, (count) => count + 1),
-  );
+export const currentValues = Effect.fnUntraced(function* ({
+  path,
+  exec,
+  execOne,
+  transact,
+  query,
+  afterCommit,
+}: StoreConnection): Effect.fn.Return<
+  CurrentValues,
+  never,
+  Reactivity.Reactivity | Scope.Scope
+> {
+  const changes = yield* Reactivity.Reactivity;
+  const rowKey = (family: string, key: string) => [
+    path,
+    family,
+    key.toWellFormed(),
+  ];
+  // Every project watches the same model and onboarding settings. Take one
+  // snapshot per set of keys while anyone is watching. Only the signal is
+  // broadcast, so a busy window never queues old copies of the settings.
+  const readers = yield* RcMap.make({
+    lookup: ([family, keys]: readonly [string, readonly string[]]) => {
+      const read = changeRead(
+        execOne(SNAPSHOT, [family, requestedKeys(keys)]).pipe(
+          Effect.map((row) => row?.snapshot),
+        ),
+        `Could not read whether ${keys.join(', ')} changed`,
+      );
+      return changes
+        .stream([path, ...keys.map((key) => rowKey(family, key))], read)
+        .pipe(
+          Stream.changes,
+          Stream.as(undefined),
+          Stream.broadcast({ capacity: 'unbounded', replay: 1 }),
+        );
+    },
+  });
   const valueRow = (family: string, key: string) =>
     execOne(
       'SELECT key, value FROM current_value WHERE family = ? AND key = ?',
@@ -159,8 +190,7 @@ export function currentValues(
           if (Result.isFailure(result) || result.success.length === 1)
             return result;
           const next = result.success[1];
-          let deleted = false;
-          let upserted = false;
+          const changed: string[][] = [];
           for (const [position, key] of keys.entries()) {
             const row = rows[position];
             const nextValue = next[key];
@@ -170,20 +200,19 @@ export function currentValues(
                 'DELETE FROM current_value WHERE family = ? AND key = ?',
                 [family.name, key],
               );
-              deleted = true;
-              continue;
+            } else {
+              const value = yield* encodeValue(family, key, nextValue);
+              if (row?.value === value) continue;
+              yield* exec(UPSERT_VALUE, [
+                family.name,
+                key,
+                value,
+                yield* Clock.currentTimeMillis,
+              ]);
             }
-            const value = yield* encodeValue(family, key, nextValue);
-            if (row?.value === value) continue;
-            yield* exec(UPSERT_VALUE, [
-              family.name,
-              key,
-              value,
-              yield* Clock.currentTimeMillis,
-            ]);
-            upserted = true;
+            changed.push(rowKey(family.name, key));
           }
-          if (upserted || deleted) yield* notifyWritten;
+          if (changed.length) yield* afterCommit(changes.invalidate(changed));
           return result;
         }),
       ).pipe(
@@ -206,20 +235,9 @@ export function currentValues(
           ),
         ),
       ),
-    /** Each wake reads the keys' rows, and only a changed snapshot emits; a
-     *  snapshot that cannot be read emits ({@link changeRead}). */
     changes: (family, keys) =>
-      SubscriptionRef.changes(written).pipe(
-        Stream.mapEffect(() =>
-          changeRead(
-            execOne(SNAPSHOT, [family.name, requestedKeys(keys)]).pipe(
-              Effect.map((row) => row?.snapshot),
-            ),
-            `Could not read whether ${keys.join(', ')} changed`,
-          ),
-        ),
-        Stream.changes,
-        Stream.as(undefined),
+      Stream.unwrap(
+        RcMap.get(readers, [family.name, [...new Set(keys)].sort()]),
       ),
   };
-}
+});

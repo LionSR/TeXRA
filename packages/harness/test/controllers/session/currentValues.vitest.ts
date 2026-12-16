@@ -9,16 +9,7 @@ import { it } from '@effect/vitest';
 import * as SqliteClient from '@effect/sql-sqlite-node/SqliteClient';
 import * as Reactivity from 'effect/reactivity/Reactivity';
 import * as SqlClient from 'effect/sql/SqlClient';
-import {
-  Deferred,
-  Effect,
-  Exit,
-  Fiber,
-  Result,
-  Schema,
-  Stream,
-  SubscriptionRef,
-} from 'effect';
+import { Deferred, Effect, Exit, Fiber, Result, Schema, Stream } from 'effect';
 import { TestClock } from 'effect/testing';
 import { expect } from 'vitest';
 
@@ -81,18 +72,23 @@ it.live(
             ),
           ),
       });
-      const written = yield* SubscriptionRef.make(0);
+      let commits = 0;
       // The connection over the held commit above.
       const store = storeConnection(
         {
           unsafe: (statement, params) => sql.unsafe(statement, params),
           withTransaction: transaction,
-          afterCommit: sql.afterCommit,
+          afterCommit: (notify) =>
+            sql.afterCommit(
+              Effect.map(notify, () => {
+                commits++;
+              }),
+            ),
         },
         ':memory:',
         { shared: false },
       );
-      const values = currentValues(store, written);
+      const values = yield* currentValues(store);
       const family = { name: 'settings', schema: Schema.Boolean };
       const ready = yield* Deferred.make<void>();
       const changed = yield* Deferred.make<boolean>();
@@ -122,7 +118,7 @@ it.live(
 
       expect(Exit.hasInterrupts(yield* Fiber.await(writer))).toBe(true);
       expect(yield* values.get(family, 'enabled')).toBe(true);
-      expect(yield* SubscriptionRef.get(written)).toBe(1);
+      expect(commits).toBe(1);
       expect(yield* Deferred.await(changed)).toBe(true);
 
       const rolledBack = yield* transaction(
@@ -134,7 +130,7 @@ it.live(
       ).pipe(Effect.exit);
       expect(Exit.isFailure(rolledBack)).toBe(true);
       expect(yield* values.get(family, 'enabled')).toBe(true);
-      expect(yield* SubscriptionRef.get(written)).toBe(1);
+      expect(commits).toBe(1);
     }).pipe(Effect.provide(Reactivity.layer)),
 );
 
@@ -145,9 +141,8 @@ it.effect('reports a change when it cannot read whether one happened', () =>
       disableWAL: true,
     });
     // No `current_value` table: every snapshot read fails.
-    const values = currentValues(
+    const values = yield* currentValues(
       storeConnection(sql, ':memory:', { shared: false }),
-      yield* SubscriptionRef.make(0),
     );
     const woken = yield* Deferred.make<void>();
     yield* values.changes({ name: 'settings' }, ['enabled']).pipe(
