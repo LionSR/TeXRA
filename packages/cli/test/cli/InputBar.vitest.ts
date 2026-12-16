@@ -2,7 +2,7 @@ import { layer } from '@effect/vitest';
 import { Layer } from 'effect';
 import { expect, it as test } from 'vitest';
 
-import { textInputCappedRowCount } from '@cli/chat/tui/input/textInputDisplay';
+import { textInputLayout } from '@cli/chat/tui/input/textInputDisplay';
 import {
   deleteBeforeCursor,
   insertText,
@@ -75,5 +75,5 @@ test('the input edits and measures an emoji sequence as one character', () => {
   expect(applyTerminalInputChunk('👩', 0, '👨‍👧').value).toBe('👨‍👧👩');
   // Two columns wide, so two of them fill a four-column row; the caret
   // takes the second row.
-  expect(textInputCappedRowCount(family + family, 4, 8)).toBe(2);
+  expect(textInputLayout(family + family, 4, 8).height).toBe(2);
 });

@@ -16,7 +16,7 @@ import { BORDERED_PANEL_CHROME_COLUMNS } from '@cli/tui/ui/BorderedPanel';
 import { COLOR_BORDER, COLOR_HINT } from '@cli/tui/ui/colors';
 import { POINTER } from '@cli/tui/ui/glyphs';
 import { PROMPT_PREFIX_COLUMNS, TextInput } from '../input/TextInput';
-import { textInputCappedRowCount } from '../input/textInputDisplay';
+import { textInputLayout } from '../input/textInputDisplay';
 import {
   EMPTY_DRAFT,
   expandText,
@@ -49,7 +49,6 @@ import {
 import { useSignal } from '../state/useSignal';
 import { useMountScope } from '../state/useMountScope';
 import { useSubscriptionRef } from '../state/useSubscriptionRef';
-import type { CursorEdit } from '../input/textInputEditing';
 import type { InputHistory } from '../history/inputHistory';
 import { useChatProcess } from '../chatProcess';
 
@@ -99,9 +98,7 @@ function slashSubmitText(
   return `/${commandName}${separator}${suffix}`;
 }
 
-/** Cap on visible draft rows: a huge paste windows instead of consuming the
- *  transcript. Must match `maxDisplayRows` so Box height and the caret-aware
- *  window share one budget (see textInputCappedRowCount). */
+/** Cap visible rows so a long draft leaves room for the transcript. */
 const INPUT_BAR_MAX_CONTENT_ROWS = 5;
 /** The round border and paddingX, plus the pointer prompt `› `. Must match
  *  the rendered chrome exactly: telling the window a wider width than Ink
@@ -144,23 +141,20 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
     },
     [readDraft, writeDraft],
   );
-  const historyRef = useRef(history);
-  historyRef.current = history;
   const browseHistory = useCallback(
     (direction: -1 | 1) => {
-      const entries = historyRef.current;
       const browse = historyBrowseRef.current;
       if (!browse && direction === 1) return;
-      const index = (browse?.index ?? entries.length()) + direction;
+      const index = (browse?.index ?? history.length()) + direction;
       if (index < 0) return;
       const savedDraft = browse?.savedDraft ?? readDraft().text;
       // Walking ↓ past the newest entry restores the pre-browse draft.
-      const entry = entries.at(index);
+      const entry = history.at(index);
       historyBrowseRef.current =
         entry === undefined ? undefined : { index, savedDraft, applied: entry };
       writeDraft(withText(readDraft(), entry ?? savedDraft));
     },
-    [readDraft, writeDraft],
+    [history, readDraft, writeDraft],
   );
   const imagePasteQueue = useImagePastes(mount);
 
@@ -168,10 +162,6 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
     imagePasteQueue.discardPending();
     setValue('');
   }, [imagePasteQueue, setValue]);
-  const clearDraftEdit = useCallback<CursorEdit>(() => {
-    clearDraft();
-    return { value: '', cursor: 0 };
-  }, [clearDraft]);
   const appendInput = useCallback(
     (input: string): void => setValue(`${readDraft().text}${input}`),
     [readDraft, setValue],
@@ -185,11 +175,6 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
       return undefined;
     },
     [],
-  );
-  const dropHeldKeystroke = useCallback(
-    (input: string, _value: string, _cursor: number, key: Key) =>
-      holdsKeystroke(input, key),
-    [holdsKeystroke],
   );
   const replaceDraft = useCallback(
     (next: string) =>
@@ -254,12 +239,12 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
       // it never holds the submit; a failed store is reported on stderr.
       const historyPersist =
         historyText.length > 0 && !commands.shouldRedact(historyText)
-          ? historyRef.current.push(historyText)
+          ? history.push(historyText)
           : undefined;
       if (historyPersist) chat.fork(historyPersist);
       onSubmit(message, holdUntil);
     },
-    [chat, clearDraft, commands, onSubmit, readDraft],
+    [chat, clearDraft, commands, history, onSubmit, readDraft],
   );
 
   const acceptSlashCommand = useCallback(
@@ -368,22 +353,24 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
   // live frame past the terminal (per-keystroke scrollback churn). One frame
   // of lag (signal set post-render) beats a whole draft-lifetime of overflow.
   const inputDisplayWidth = Math.max(1, columns - INPUT_BAR_DECORATION_COLUMNS);
-  const disabledDisplayText = props.disabledMessage
-    ? wrapAnsiToWidth(props.disabledMessage, inputDisplayWidth)
-    : undefined;
-  const disabledContentRows = disabledDisplayText
+  const disabledDisplayText =
+    disabled && props.disabledMessage
+      ? wrapAnsiToWidth(props.disabledMessage, inputDisplayWidth)
+      : undefined;
+  const layout =
+    disabledDisplayText || (disabled && props.collapseWhenDisabled)
+      ? undefined
+      : textInputLayout(
+          value,
+          inputDisplayWidth,
+          disabled ? 1 : INPUT_BAR_MAX_CONTENT_ROWS,
+        );
+  const draftContentRows = disabledDisplayText
     ? Math.min(
         INPUT_BAR_MAX_CONTENT_ROWS,
         disabledDisplayText.split('\n').length,
       )
-    : 1;
-  const draftContentRows = disabled
-    ? disabledContentRows
-    : textInputCappedRowCount(
-        value,
-        inputDisplayWidth,
-        INPUT_BAR_MAX_CONTENT_ROWS,
-      );
+    : (layout?.height ?? 1);
   useEffect(() => {
     inputBarContentRows.set(draftContentRows);
   }, [draftContentRows]);
@@ -403,7 +390,7 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
       ) : null}
       {reverseSearchOpen ? (
         <ReverseSearch
-          history={historyRef.current}
+          history={history}
           onCommit={(line) => {
             replaceDraft(line);
             reverseSearchOpenSignal.set(false);
@@ -434,8 +421,7 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
               value={value}
               focus={keyboardActive && !disabled && !reverseSearchOpen}
               onChange={setValue}
-              displayWidth={inputDisplayWidth}
-              maxDisplayRows={draftContentRows}
+              layout={layout}
               // While the palette shows multiple rows it owns ↑/↓ for row
               // selection; history recall would clobber the draft mid-navigation.
               onHistoryUp={
@@ -448,9 +434,9 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
               prepareInputChunk={
                 showPalette ? replaceSlashTriggerInput : undefined
               }
-              shouldDropInputChunk={dropHeldKeystroke}
+              shouldDropInputChunk={holdsKeystroke}
               // Esc clears the slash, closing the palette; typing reopens it.
-              escapeEdit={showPalette ? clearDraftEdit : undefined}
+              onEscape={showPalette ? clearDraft : undefined}
               transformPaste={transformPaste}
               onImagePaste={onImagePaste}
               onInputChunkSubmit={handleInputChunkSubmit}

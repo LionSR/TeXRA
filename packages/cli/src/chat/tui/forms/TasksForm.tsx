@@ -299,7 +299,6 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
             marginTop={1}
             // One row, as the budget counts it: a long draft scrolls.
             displayWidth={Math.max(1, contentWidth - PROMPT_PREFIX_COLUMNS)}
-            maxDisplayRows={1}
             value={draft}
             placeholder="Message this task"
             onChange={setDraft}

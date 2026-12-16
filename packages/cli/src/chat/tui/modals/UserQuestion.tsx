@@ -417,7 +417,6 @@ function FreeTextQuestion(props: QuestionVariantProps): React.JSX.Element {
       <PromptInput
         marginTop={optionRows > 0 ? 1 : 0}
         displayWidth={Math.max(1, contentWidth - PROMPT_PREFIX_COLUMNS)}
-        maxDisplayRows={1}
         value={answer}
         onChange={setAnswer}
         // Esc cancels; App clears a non-empty answer before applying its

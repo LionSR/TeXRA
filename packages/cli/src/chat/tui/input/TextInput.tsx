@@ -1,10 +1,10 @@
-// Native Ink 7 text input.
+// Native Ink text input.
 //
 // Built directly on `useInput` + `usePaste` — no `ink-text-input` dependency.
 // usePaste auto-enables bracketed paste mode so multi-line pastes arrive as
 // a single string and never trigger `onSubmit` on the first embedded `\n`.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Box, Text, useInput, usePaste, type Key } from 'ink';
 import { Cause, Effect } from 'effect';
 import stringWidth from 'string-width';
@@ -22,14 +22,12 @@ import {
   insertText,
   maskDisplayValue,
   verticalCursorMove,
-  type CursorEdit,
   type TextEdit,
 } from './textInputEditing';
-import { textInputDisplayWindow } from './textInputDisplay';
+import { textInputDisplayWindow, textInputLayout } from './textInputDisplay';
 import {
   applyTerminalInputChunk,
   matchTextInputBinding,
-  type TextInputChunkEdit,
 } from './textInputBindings';
 import { NO_IMAGE_PASTES, type ImagePastes } from './imagePasteQueue';
 import { useActiveDraft } from './activeDraft';
@@ -43,10 +41,8 @@ interface TextInputProps {
   readonly value: string;
   readonly placeholder?: string;
   readonly focus?: boolean;
-  /** Clamp the rendered value to this many terminal rows while preserving
-   *  the full editable value passed to onChange/onSubmit. */
-  readonly maxDisplayRows?: number;
-  readonly displayWidth?: number;
+  /** The same measured rows that size the surrounding box. */
+  readonly layout?: ReturnType<typeof textInputLayout>;
   readonly onSubmit: (value: string) => void;
   /** Shift-Tab submits through this instead of `onSubmit` (the chat's
    *  composer: a message held until the agent's turn ends). */
@@ -81,16 +77,8 @@ interface TextInputProps {
     value: string,
     cursor: number,
   ) => TextEdit | undefined;
-  readonly shouldDropInputChunk?: (
-    input: string,
-    value: string,
-    cursor: number,
-    key: Key,
-  ) => boolean;
-  /** Apply an edit when Escape is received before normal text handling. */
-  readonly escapeEdit?: CursorEdit;
-  /** Esc pressed while this input owns the keyboard (after `escapeEdit`):
-   *  the owner backs out, so no sibling handler has to catch Esc. */
+  readonly shouldDropInputChunk?: (input: string, key: Key) => boolean;
+  /** Esc pressed while this input owns the keyboard. */
   readonly onEscape?: () => void;
   /** Render the value as bullets (secret entry, e.g. an API key). Display-only:
    *  the captured value, edits, and paste are unaffected. */
@@ -105,23 +93,24 @@ const PROMPT_PREFIX = `${POINTER} `;
 export const PROMPT_PREFIX_COLUMNS = stringWidth(PROMPT_PREFIX);
 
 export function PromptInput({
-  marginTop = 0,
+  marginTop,
+  displayWidth,
   ...props
-}: TextInputProps & { readonly marginTop?: number }): React.JSX.Element {
+}: Omit<TextInputProps, 'layout'> & {
+  readonly marginTop?: number;
+  readonly displayWidth?: number;
+}): React.JSX.Element {
   return (
-    <Box marginTop={marginTop}>
+    <Box marginTop={marginTop ?? 0}>
       <Text>{PROMPT_PREFIX}</Text>
-      {props.maxDisplayRows === undefined ? (
+      {displayWidth === undefined ? (
         <TextInput {...props} />
       ) : (
-        // A bounded input is clipped to its rows beside the prefix.
-        <Box
-          flexGrow={1}
-          flexShrink={1}
-          height={props.maxDisplayRows}
-          overflowY="hidden"
-        >
-          <TextInput {...props} />
+        <Box flexGrow={1} flexShrink={1} height={1} overflowY="hidden">
+          <TextInput
+            {...props}
+            layout={textInputLayout(props.value, displayWidth, 1)}
+          />
         </Box>
       )}
     </Box>
@@ -129,123 +118,54 @@ export function PromptInput({
 }
 
 export function TextInput(props: TextInputProps): React.JSX.Element {
-  const {
-    displayWidth,
-    value,
-    maxDisplayRows,
-    placeholder,
-    focus = true,
-    onChange,
-    onInputChunkSubmit,
-    onSubmit,
-  } = props;
-
-  const [internalCursor, setInternalCursor] = useState<number>(value.length);
+  const { value, placeholder, onChange, onInputChunkSubmit, onSubmit } = props;
+  const focus = props.focus ?? true;
+  const [internalCursor, setInternalCursor] = useState(value.length);
   const cursor = restingCursor(value, internalCursor);
 
-  // Mirror the latest value/cursor for async handlers (image paste): a
-  // clipboard probe that resolves after the user keeps typing must insert at
-  // the current caret, not a stale keypress-time snapshot.
+  // Edits update the ref synchronously, so batched keys and async image
+  // pastes always see the latest caret. A replacement from the parent
+  // (history, a slash pick, a clear) puts the caret at the end.
   const latestStateRef = useRef({ value, cursor });
-  latestStateRef.current = { value, cursor };
+  useLayoutEffect(() => {
+    if (latestStateRef.current.value !== value) {
+      latestStateRef.current = { value, cursor: value.length };
+      setInternalCursor(value.length);
+    }
+  }, [value]);
   const imagePasteQueue = props.onImagePaste?.pastes ?? NO_IMAGE_PASTES;
 
-  // Track the last value we ourselves emitted via onChange. If the prop's
-  // `value` diverges from this, the parent swapped the text out from under
-  // us (slash-palette accept, reverse-search recall, programmatic clear) —
-  // snap the caret to the end so the next keystroke lands at the intuitive
-  // spot, not whatever cursor index happened to be valid before.
-  const lastEmittedValueRef = useRef<string>(value);
-  useEffect(() => {
-    if (lastEmittedValueRef.current === value) return;
-    lastEmittedValueRef.current = value;
-    setInternalCursor(value.length);
-  }, [value]);
-
-  const moveCursor = useCallback((next: number) => {
-    const latest = latestStateRef.current;
-    const c = restingCursor(latest.value, next);
-    latestStateRef.current = { value: latest.value, cursor: c };
-    setInternalCursor(c);
-  }, []);
-
-  const moveCursorTo = useCallback(
-    (target: (value: string, cursor: number) => number) => {
-      const { value: v, cursor: c } = latestStateRef.current;
-      moveCursor(target(v, c));
-    },
-    [moveCursor],
-  );
-
-  const applyEdit = useCallback(
-    (edit: TextEdit) => {
-      const c = restingCursor(edit.value, edit.cursor);
-      latestStateRef.current = { value: edit.value, cursor: c };
-      lastEmittedValueRef.current = edit.value;
-      onChange(edit.value);
-      setInternalCursor(c);
-    },
-    [onChange],
-  );
-
-  const syncLatestExternalValue = useCallback((): TextEdit => {
-    const externalValue = props.readLatestValue?.();
-    const latest = latestStateRef.current;
-    if (externalValue === undefined || externalValue === latest.value) {
-      return latest;
-    }
-    const cursor = restingCursor(externalValue, latest.cursor);
-    const next = { value: externalValue, cursor };
-    latestStateRef.current = next;
+  function moveCursor(next: number) {
+    const { value } = latestStateRef.current;
+    const cursor = restingCursor(value, next);
+    latestStateRef.current = { value, cursor };
     setInternalCursor(cursor);
-    return next;
-  }, [props.readLatestValue]);
+  }
 
-  // Adopt an edit as the latest state without emitting it; the input chunk
-  // applied on top of it is what commitInputChunkEdit emits.
-  const adoptEdit = useCallback((edit: TextEdit): TextEdit => {
-    const next = {
-      value: edit.value,
-      cursor: restingCursor(edit.value, edit.cursor),
-    };
-    latestStateRef.current = next;
-    lastEmittedValueRef.current = next.value;
-    return next;
-  }, []);
+  function applyEdit(edit: TextEdit) {
+    const cursor = restingCursor(edit.value, edit.cursor);
+    latestStateRef.current = { value: edit.value, cursor };
+    onChange(edit.value);
+    setInternalCursor(cursor);
+  }
 
-  const prepareInputChunkState = useCallback(
-    (input: string): TextEdit => {
-      const latest = syncLatestExternalValue();
-      const prepared = props.prepareInputChunk?.(
-        input,
-        latest.value,
-        latest.cursor,
-      );
-      return prepared === undefined ? latest : adoptEdit(prepared);
-    },
-    [adoptEdit, props.prepareInputChunk, syncLatestExternalValue],
-  );
+  function latestDraft(): TextEdit {
+    const external = props.readLatestValue?.();
+    if (external !== undefined && external !== latestStateRef.current.value) {
+      latestStateRef.current = { value: external, cursor: external.length };
+      setInternalCursor(external.length);
+    }
+    return latestStateRef.current;
+  }
 
-  const insertIntoLatestDraft = useCallback(
-    (text: string) => {
-      const { value: v, cursor: c } = latestStateRef.current;
-      applyEdit(insertText(v, c, text));
-    },
-    [applyEdit],
-  );
+  function insertIntoLatestDraft(text: string) {
+    const { value, cursor } = latestDraft();
+    applyEdit(insertText(value, cursor, text));
+  }
 
-  const applyLatestEdit = useCallback(
-    (edit: CursorEdit) => {
-      const { value: v, cursor: c } = latestStateRef.current;
-      applyEdit(edit(v, c));
-    },
-    [applyEdit],
-  );
-
-  const discardDraft = useCallback((): boolean => {
-    const latest = syncLatestExternalValue();
+  useActiveDraft(() => {
     if (
-      latest.value.length === 0 &&
+      latestDraft().value.length === 0 &&
       !imagePasteQueue.hasPending() &&
       !imagePasteQueue.hasDeferredAction()
     ) {
@@ -254,43 +174,21 @@ export function TextInput(props: TextInputProps): React.JSX.Element {
     imagePasteQueue.discardPending();
     applyEdit({ value: '', cursor: 0 });
     return true;
-  }, [applyEdit, imagePasteQueue, syncLatestExternalValue]);
-  useActiveDraft(discardDraft, focus);
+  }, focus);
 
-  const submitAfterImagePastes = useCallback(
-    (handler: (value: string) => void, submitted: string): void => {
-      if (
-        !imagePasteQueue.deferUntilIdle(() =>
-          handler(latestStateRef.current.value),
-        )
-      ) {
-        handler(submitted);
-      }
-    },
-    [imagePasteQueue],
-  );
-
-  const commitInputChunkEdit = useCallback(
-    (edit: TextInputChunkEdit, previous: TextEdit) => {
-      if (edit.submit) {
-        submitAfterImagePastes(onInputChunkSubmit ?? onSubmit, edit.value);
-        return;
-      }
-      if (edit.value === previous.value && edit.cursor === previous.cursor) {
-        return;
-      }
-      applyEdit(edit);
-    },
-    [applyEdit, onInputChunkSubmit, onSubmit, submitAfterImagePastes],
-  );
+  function submitAfterImagePastes(
+    handler: (value: string) => void,
+    submitted: string,
+  ) {
+    if (!imagePasteQueue.deferUntilIdle(() => handler(latestDraft().value))) {
+      handler(submitted);
+    }
+  }
 
   useInput(
     (input, key) => {
       if (key.escape) {
         imagePasteQueue.cancelDeferredAction();
-        if (props.escapeEdit) {
-          applyLatestEdit(props.escapeEdit);
-        }
         props.onEscape?.();
         return;
       }
@@ -300,38 +198,29 @@ export function TextInput(props: TextInputProps): React.JSX.Element {
         // overwritten nor allowed to clear a newer draft.
         return;
       }
-      const latestBeforeInput = syncLatestExternalValue();
-      if (
-        props.shouldDropInputChunk?.(
-          input,
-          latestBeforeInput.value,
-          latestBeforeInput.cursor,
-          key,
-        ) === true
-      ) {
-        return;
-      }
+      if (props.shouldDropInputChunk?.(input, key)) return;
+      const latest = latestDraft();
 
       if (isTextInputNewlineInput(input, key)) {
         // Ctrl-J (universal) or Shift+Enter (Kitty-protocol terminals) →
         // literal newline. Kills the legacy `/multi` ceremony.
-        insertIntoLatestDraft('\n');
+        applyEdit(insertText(latest.value, latest.cursor, '\n'));
         return;
       }
       if (isPlainReturnInput(input, key)) {
-        submitAfterImagePastes(onSubmit, latestStateRef.current.value);
+        submitAfterImagePastes(onSubmit, latest.value);
         return;
       }
       if (key.tab && key.shift && props.onSubmitHeld) {
-        submitAfterImagePastes(
-          props.onSubmitHeld,
-          latestStateRef.current.value,
-        );
+        submitAfterImagePastes(props.onSubmitHeld, latest.value);
         return;
       }
       if (key.upArrow || key.downArrow) {
-        const { value: v, cursor: c } = latestStateRef.current;
-        const moved = verticalCursorMove(v, c, key.upArrow ? -1 : 1);
+        const moved = verticalCursorMove(
+          latest.value,
+          latest.cursor,
+          key.upArrow ? -1 : 1,
+        );
         if (moved !== undefined) {
           moveCursor(moved);
         } else {
@@ -343,8 +232,9 @@ export function TextInput(props: TextInputProps): React.JSX.Element {
       // unmatched meta/ctrl combos fall through to the drop branch below.
       const binding = matchTextInputBinding(input, key);
       if (binding) {
-        if ('edit' in binding) applyLatestEdit(binding.edit);
-        else moveCursorTo(binding.move);
+        if ('edit' in binding)
+          applyEdit(binding.edit(latest.value, latest.cursor));
+        else moveCursor(binding.move(latest.value, latest.cursor));
         return;
       }
       const imagePaste = props.onImagePaste;
@@ -385,12 +275,14 @@ export function TextInput(props: TextInputProps): React.JSX.Element {
       ) {
         return;
       }
-      const { value: latestValue, cursor: latestCursor } =
-        prepareInputChunkState(input);
-      commitInputChunkEdit(
-        applyTerminalInputChunk(latestValue, latestCursor, input),
-        { value: latestValue, cursor: latestCursor },
-      );
+      const draft =
+        props.prepareInputChunk?.(input, latest.value, latest.cursor) ?? latest;
+      const edit = applyTerminalInputChunk(draft.value, draft.cursor, input);
+      if (edit.submit) {
+        submitAfterImagePastes(onInputChunkSubmit ?? onSubmit, edit.value);
+      } else if (edit.value !== latest.value || edit.cursor !== latest.cursor) {
+        applyEdit(edit);
+      }
     },
     { isActive: focus },
   );
@@ -431,12 +323,7 @@ export function TextInput(props: TextInputProps): React.JSX.Element {
     );
   }
 
-  const display = textInputDisplayWindow({
-    cursor,
-    maxDisplayRows,
-    value,
-    width: displayWidth,
-  });
+  const display = textInputDisplayWindow(value, cursor, props.layout);
   // Mask only at the render layer. maskDisplayValue preserves length, so the
   // caret index from textInputDisplayWindow stays valid against the masked text.
   const shownValue = props.masked
