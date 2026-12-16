@@ -1,21 +1,18 @@
 // Node imports
-import { hash } from 'node:crypto';
+import { createHash } from 'node:crypto';
 
 // Third-party imports
 import { APIError } from '@anthropic-ai/sdk';
 import { Clock, Effect, type Scope } from 'effect';
 
 // Local imports - canonical model contract
-import {
-  assistantMessageFromResult,
-  type ResolvedTurn,
-  type TurnResult,
-} from '../turn.js';
+import type { TurnResult } from '../turn.js';
 import type { ModelError } from '../errors.js';
 import { anchorResponseId } from './continuation.js';
 import type { Stream } from '@anthropic-ai/sdk/core/streaming';
 import type {
   MessageCreateParamsStreaming,
+  MessageParam,
   RawMessageStreamEvent,
 } from '@anthropic-ai/sdk/resources/messages';
 import type {
@@ -35,24 +32,6 @@ const THREAD_LIFETIME_MS = 270_000;
 // Each entry is one live conversation on this binding (a run and its
 // concurrent turns), so a handful is the working set.
 const MAX_THREADS = 16;
-
-/**
- * The key of a request prefix: the messages sent and every field a continue
- * must repeat. `system` and `tools` are left out of a continue, so they are
- * part of the key too; the output limit and stop sequences may change.
- */
-function threadKey(
-  body: MessageCreateParamsStreaming,
-  messages: MessageCreateParamsStreaming['messages'],
-): string {
-  const fixed = {
-    ...body,
-    max_tokens: null,
-    stop_sequences: null,
-    messages: null,
-  };
-  return hash('sha256', JSON.stringify([fixed, messages]), 'hex');
-}
 
 /**
  * How a rejected threaded request recovers, from the API error's code:
@@ -103,28 +82,6 @@ export type SdkSource =
   | Stream<RawMessageStreamEvent>
   | Stream<BetaRawMessageStreamEvent>;
 
-/** What a binding sends its requests through. */
-interface MessageThreads {
-  /**
-   * Opens the turn's request, continuing the thread its messages extend
-   * where one is live, and the completion step that stores the response's
-   * thread for the next turn.
-   */
-  readonly send: (
-    turn: ResolvedTurn,
-    body: MessageCreateParamsStreaming,
-  ) => Effect.Effect<
-    {
-      readonly source: SdkSource;
-      readonly finalize: (
-        result: TurnResult,
-      ) => Effect.Effect<TurnResult, ModelError>;
-    },
-    ModelError,
-    Scope.Scope
-  >;
-}
-
 /**
  * The threads one binding holds. Only Anthropic's own API takes them: a
  * compatible endpoint that ignored the thread would answer a continue
@@ -138,11 +95,11 @@ export function messageThreads(options: {
     body: MessageCreateParamsStreaming,
     thread?: BetaMessageThreadParam,
   ) => Effect.Effect<SdkSource, ModelError, Scope.Scope>;
-  /** The request body a turn lowers to. */
-  readonly lower: (
-    turn: ResolvedTurn,
-  ) => Effect.Effect<MessageCreateParamsStreaming, ModelError>;
-}): MessageThreads {
+  /** Lower only the assistant's reply, exactly as a later request will send it. */
+  readonly assistantMessage: (
+    content: TurnResult['content'],
+  ) => Effect.Effect<MessageParam, ModelError>;
+}) {
   const live = new Map<string, StoredThread>();
   let supported = URL.parse(options.endpoint)?.hostname === 'api.anthropic.com';
   const prune = (nowMs: number) => {
@@ -151,36 +108,48 @@ export function messageThreads(options: {
   };
   const take = (body: MessageCreateParamsStreaming, nowMs: number) => {
     prune(nowMs);
-    for (const [key, stored] of live) {
-      if (
-        stored.length >= body.messages.length ||
-        threadKey(body, body.messages.slice(0, stored.length)) !== key
-      )
-        continue;
-      live.delete(key);
-      return stored;
+    // Each fixed body and each message is a JSON object. Take a digest at
+    // every live prefix length in one pass, leaving the full request ready
+    // to extend with the answer. Only the output limit and stops may vary.
+    const fixed = {
+      ...body,
+      max_tokens: null,
+      stop_sequences: null,
+      messages: null,
+    };
+    const digest = createHash('sha256').update(JSON.stringify(fixed));
+    const prefixes = new Map<number, string | undefined>();
+    for (const { length } of live.values()) prefixes.set(length, undefined);
+    for (const [index, message] of body.messages.entries()) {
+      if (prefixes.has(index)) prefixes.set(index, digest.copy().digest('hex'));
+      digest.update(JSON.stringify(message));
     }
-    return null;
+    const length = body.messages.length + 1;
+    // Keep the first matching thread, even when two prefix lengths match.
+    for (const [key, stored] of live) {
+      if (prefixes.get(stored.length) !== key) continue;
+      live.delete(key);
+      return { digest, length, stored };
+    }
+    return { digest, length, stored: undefined };
   };
   const store = Effect.fnUntraced(function* (
-    turn: ResolvedTurn,
+    request: ReturnType<typeof take> | undefined,
     result: TurnResult,
     mode: Mode,
   ) {
     const responseId = anchorResponseId(result);
-    if (!supported || responseId === null) return result;
-    // The full request with the response lowered as its last message.
-    const held = yield* options.lower({
-      ...turn,
-      messages: [...turn.messages, assistantMessageFromResult(result)],
-    });
+    if (!supported || !request || responseId === null) return result;
+    // An upload may have changed a file id while the request was in flight.
+    // Continue the digest of the bytes actually sent.
+    const reply = yield* options.assistantMessage(result.content);
+    const key = request.digest.update(JSON.stringify(reply)).digest('hex');
     const nowMs = yield* Clock.currentTimeMillis;
     prune(nowMs);
-    const key = threadKey(held, held.messages);
     live.set(key, {
       responseId,
       mode,
-      length: held.messages.length,
+      length: request.length,
       expiresAtMs: nowMs + THREAD_LIFETIME_MS,
     });
     // Insertion order is age order: drop the oldest past the cap.
@@ -191,67 +160,66 @@ export function messageThreads(options: {
     return result;
   });
 
-  const send: MessageThreads['send'] = (turn, body) =>
-    Effect.gen(function* () {
-      const attempt = (
-        request: MessageCreateParamsStreaming,
-        mode: Mode,
-        thread?: BetaMessageThreadParam,
-      ) =>
-        Effect.map(options.open(request, thread), (source) => ({
-          source,
-          mode,
-        }));
-      const whole = attempt(body, { threaded: false });
-      const create = (replayed: boolean) =>
-        attempt(body, { threaded: true, replayed }, { type: 'create' });
-      const stored = supported
-        ? take(body, yield* Clock.currentTimeMillis)
-        : null;
-      // A new conversation creates a thread; a stored one continues it with
-      // only the new messages, or goes out whole if the API cannot hold it.
-      const first = () => {
-        if (!supported || stored?.mode.threaded === false) return whole;
-        if (stored === null) return create(false);
-        return attempt(
-          {
-            ...body,
-            // Undefined fields are not serialized; an explicit null is refused.
-            system: undefined,
-            tools: undefined,
-            messages: body.messages.slice(stored.length),
-          },
-          { threaded: true, replayed: false },
-          { type: 'continue', previous_message_id: stored.responseId },
-        );
-      };
-      const { source, mode } = yield* first().pipe(
-        Effect.catch((error) => {
-          const rejection = threadRejection(error);
-          if (rejection === 'unsupported') {
-            supported = false;
-            live.clear();
-            return Effect.logWarning(
-              `Anthropic refused message threads; sending whole conversations: ${error.message}`,
-            ).pipe(Effect.andThen(whole));
-          }
-          if (rejection === null || stored?.mode.threaded !== true)
-            return Effect.fail(error);
-          // Lost again right after a replay: the API cannot store this
-          // conversation, so it goes out whole from now on.
-          if (rejection === 'not-found' && stored.mode.replayed)
-            return Effect.logDebug(
-              `Anthropic cannot hold this conversation's thread; sending it whole: ${error.message}`,
-            ).pipe(Effect.andThen(whole));
-          return Effect.logDebug(
-            `Anthropic thread not continued; resending the conversation: ${error.message}`,
-          ).pipe(Effect.andThen(create(true)));
-        }),
-      );
-      return {
+  return Effect.fnUntraced(function* (body: MessageCreateParamsStreaming) {
+    const attempt = (
+      request: MessageCreateParamsStreaming,
+      mode: Mode,
+      thread?: BetaMessageThreadParam,
+    ) =>
+      Effect.map(options.open(request, thread), (source) => ({
         source,
-        finalize: (result: TurnResult) => store(turn, result, mode),
-      };
-    });
-  return { send };
+        mode,
+      }));
+    const whole = attempt(body, { threaded: false });
+    const create = (replayed: boolean) =>
+      attempt(body, { threaded: true, replayed }, { type: 'create' });
+    const request = supported
+      ? take(body, yield* Clock.currentTimeMillis)
+      : undefined;
+    const stored = request?.stored;
+    // A new conversation creates a thread; a stored one continues it with
+    // only the new messages, or goes out whole if the API cannot hold it.
+    const first = () => {
+      if (!supported || stored?.mode.threaded === false) return whole;
+      if (stored === undefined) return create(false);
+      return attempt(
+        {
+          ...body,
+          // Undefined fields are not serialized; an explicit null is refused.
+          system: undefined,
+          tools: undefined,
+          messages: body.messages.slice(stored.length),
+        },
+        { threaded: true, replayed: false },
+        { type: 'continue', previous_message_id: stored.responseId },
+      );
+    };
+    const { source, mode } = yield* first().pipe(
+      Effect.catch((error) => {
+        const rejection = threadRejection(error);
+        if (rejection === 'unsupported') {
+          supported = false;
+          live.clear();
+          return Effect.logWarning(
+            `Anthropic refused message threads; sending whole conversations: ${error.message}`,
+          ).pipe(Effect.andThen(whole));
+        }
+        if (rejection === null || stored?.mode.threaded !== true)
+          return Effect.fail(error);
+        // Lost again right after a replay: the API cannot store this
+        // conversation, so it goes out whole from now on.
+        if (rejection === 'not-found' && stored.mode.replayed)
+          return Effect.logDebug(
+            `Anthropic cannot hold this conversation's thread; sending it whole: ${error.message}`,
+          ).pipe(Effect.andThen(whole));
+        return Effect.logDebug(
+          `Anthropic thread not continued; resending the conversation: ${error.message}`,
+        ).pipe(Effect.andThen(create(true)));
+      }),
+    );
+    return {
+      source,
+      finalize: (result: TurnResult) => store(request, result, mode),
+    };
+  });
 }

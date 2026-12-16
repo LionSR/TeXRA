@@ -581,6 +581,8 @@ describe('canonical Anthropic Messages protocol', () => {
  * Message threads. Failure modes:
  * - a turn that extends the stored response resends the whole history, or
  *   sends system/tools a continue must leave out;
+ * - an upload finishes during a turn and changes the thread's account of
+ *   which document source the request sent;
  * - the server no longer holds the thread (expired, already continued) and
  *   the turn fails instead of resending the conversation;
  * - the account cannot use threads and every turn keeps failing;
@@ -675,6 +677,50 @@ describe('Anthropic message threads', () => {
       expect(next.body).not.toHaveProperty('tools');
       expect(next.body.messages).toStrictEqual(toolResults);
     }),
+  );
+
+  it.effect(
+    'keys a thread by the document source sent before an upload finished',
+    () =>
+      Effect.gen(function* () {
+        const bound = yield* model();
+        const upload = bound.uploadFile;
+        assert(upload);
+        fetchModel.mockImplementation(async (url) =>
+          String(url).includes('/files')
+            ? Response.json({ id: 'doc_1' })
+            : response([initial(), ...terminal()]),
+        );
+        const file = { mimeType: 'application/pdf', base64: 'YQ==' };
+        const first = yield* bound.prepareTurn({
+          messages: [
+            { role: 'user', content: [{ kind: 'document', ...file }] },
+          ],
+        });
+        assert(first.mode === 'foreground');
+        const sendFile = upload({ ...file, filename: 'paper.pdf' });
+        const result = yield* completedTurn(
+          Stream.tap(bound.streamTurn(first), (event) =>
+            event.kind === 'identified' ? sendFile : Effect.void,
+          ),
+        );
+        const next = yield* bound.prepareTurn({
+          messages: [
+            ...first.messages,
+            assistantMessageFromResult(result),
+            ...REQUEST.messages,
+          ],
+        });
+        assert(next.mode === 'foreground');
+        yield* completedTurn(bound.streamTurn(next));
+        expect(sent(0).body.messages[0].content[0].source.type).toBe('base64');
+        const request = sent(fetchModel.mock.calls.length - 1).body;
+        expect(request.thread).toStrictEqual({ type: 'create' });
+        expect(request.messages[0].content[0].source).toStrictEqual({
+          type: 'file',
+          file_id: 'doc_1',
+        });
+      }),
   );
 
   it.effect('resends the whole conversation when the thread is gone', () =>
