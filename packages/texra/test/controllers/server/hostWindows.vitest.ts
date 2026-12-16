@@ -69,7 +69,7 @@ it.effect(
                 calls += 1;
                 // The first call waits for its cancellation; a later one
                 // answers at once.
-                if (calls > 1) return Effect.succeed([]);
+                if (calls > 1) return Effect.succeed('No issues');
                 return Deferred.succeed(received, undefined).pipe(
                   Effect.andThen(Effect.never),
                   Effect.onInterrupt(() =>
@@ -82,11 +82,15 @@ it.effect(
               session.roots.storage,
             ).readDiagnostics;
             assert(read !== undefined);
+            const request = {
+              path: '/host-call-project/test.tex',
+              command: 'count',
+            } as const;
             const requester = yield* Effect.forkScoped(
               Effect.gen(function* () {
                 for (let index = 0; index < padding; index++)
                   yield* Effect.sync(() => {});
-                return yield* read('/host-call-project/test.tex');
+                return yield* read(request);
               }).pipe(Effect.provideService(Scheduler.MaxOpsBeforeYield, 32)),
             );
             yield* Deferred.await(received);
@@ -95,7 +99,7 @@ it.effect(
             assert(Exit.isFailure(interrupted));
             expect(Cause.hasInterruptsOnly(interrupted.cause)).toBe(true);
             expect(yield* Deferred.await(ended)).toBe('interrupted');
-            expect(yield* read('/host-call-project/test.tex')).toEqual([]);
+            expect(yield* read(request)).toBe('No issues');
           }),
         );
       }

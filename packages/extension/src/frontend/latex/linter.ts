@@ -8,26 +8,31 @@ import { invokeLatexWorkshopBuild } from '@frontend/latex/openBuild';
 import { openFileInEditor } from '@frontend/vscode/vscodeEditor';
 import { waitForDiagnosticsChange } from '@frontend/vscode/vscodeDiagnostics';
 import { isLatexFile } from '@texra/shared/latexFileTypes';
-import { DiagnosticsReadFailed } from '@texra/tools/editorHost';
+import {
+  diagnosticReport,
+  DiagnosticSeveritySchema,
+} from '@texra/tools/diagnosticFormatting';
+import {
+  type DiagnosticRead,
+  DiagnosticsReadFailed,
+} from '@texra/tools/editorHost';
 
 const CHANNEL = 'LinterUtils';
 const DIAGNOSTIC_UPDATE_TIMEOUT_MS = 7500;
 
 /**
- * Retrieve linter diagnostics for a file, triggering a LaTeX build first for
- * LaTeX files (`isLatexFile`) so the diagnostics are current.
- *
- * `filePath` is already absolute: the diagnostics tool resolves the model's
- * input against its tool root before calling.
+ * Prepare the requested report here so a count never sends messages or
+ * source ranges to the service. For LaTeX, build first to refresh diagnostics.
  *
  * Each of the two stages fails as a `DiagnosticsReadFailed` worded for that
  * stage, so the diagnostics tool can tell the agent which one gave out
  * instead of reporting an unknown rejection.
  */
 export const getLinterMessages = Effect.fn('linter.getLinterMessages')(
-  function* (
-    filePath: string,
-  ): Effect.fn.Return<vscode.Diagnostic[], DiagnosticsReadFailed> {
+  function* ({
+    path: filePath,
+    command,
+  }: DiagnosticRead): Effect.fn.Return<string, DiagnosticsReadFailed> {
     const fileUri = vscode.Uri.file(filePath);
 
     if (isLatexFile(filePath)) {
@@ -44,14 +49,23 @@ export const getLinterMessages = Effect.fn('linter.getLinterMessages')(
     });
     // Another extension wrote these, and nothing checks the number it gave:
     // the formatter indexes its labels by the four severities VS Code defines.
-    const stray = diagnostics.find(
-      ({ severity }) => ![0, 1, 2, 3].includes(severity),
-    );
-    if (stray !== undefined)
-      return yield* new DiagnosticsReadFailed({
-        message: `A diagnostic for this file has severity ${String(stray.severity)}, which VS Code does not define.`,
-      });
-    return diagnostics;
+    for (const diagnostic of diagnostics) {
+      if (!DiagnosticSeveritySchema.literals.includes(diagnostic.severity))
+        return yield* new DiagnosticsReadFailed({
+          message: `A diagnostic for this file has severity ${String(diagnostic.severity)}, which VS Code does not define.`,
+        });
+      if (
+        command === 'list' &&
+        (typeof diagnostic.message !== 'string' ||
+          !Number.isInteger(diagnostic.range?.start?.line))
+      )
+        return yield* new DiagnosticsReadFailed({
+          message:
+            'A diagnostic for this file has an invalid message or line number.',
+        });
+    }
+    const { summary, details } = diagnosticReport(command, diagnostics);
+    return summary + details;
   },
 );
 

@@ -25,11 +25,6 @@ import {
   type ToolResult,
   withLogChannel,
 } from '@texra-ai/worldline/plugins';
-import {
-  countBySeverity,
-  formatCounts,
-  withMessageList,
-} from '@texra/tools/diagnosticFormatting';
 
 // Local file imports
 import {
@@ -102,7 +97,7 @@ const readDiagnostics = Effect.fn('DiagnosticsTool.readDiagnostics')(function* (
   // The host's own failure, matched by tag: its message says whether the
   // refresh build faulted or the collection itself threw, and the agent is
   // told which.
-  const messages = yield* linter(diagnosticsPath).pipe(
+  const report = yield* linter({ path: diagnosticsPath, command }).pipe(
     Effect.catchTag('DiagnosticsReadFailed', (error) =>
       Effect.logError(
         `Failed to collect diagnostics for ${diagnosticsPath}: ${error.message}`,
@@ -116,14 +111,9 @@ const readDiagnostics = Effect.fn('DiagnosticsTool.readDiagnostics')(function* (
       ),
     ),
   );
-  const counts = countBySeverity(messages);
-  // Use the same display path as the file tools.
-  const header = `${display}: ${formatCounts(counts)}`;
-  const summary = `Diagnostics ${command} for ${display}`;
-
   return executed(
-    command === 'count' ? header : withMessageList(header, messages),
-    summary,
+    `${display}: ${report}`,
+    `Diagnostics ${command} for ${display}`,
   );
 });
 

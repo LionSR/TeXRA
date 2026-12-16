@@ -16,9 +16,8 @@ import {
   OneBasedLineSchema,
 } from '@texra-ai/worldline/schemas';
 import {
-  countBySeverity,
-  formatCounts,
-  withMessageList,
+  DiagnosticCommandSchema,
+  diagnosticReport,
 } from '@texra/tools/diagnosticFormatting';
 import {
   LEAN_INSPECTIONS,
@@ -55,7 +54,7 @@ const PROJECT_COMMAND_GROUP_INDEX = [...PROJECT_COMMAND_GROUPS]
 const LeanDiagnosticsInputSchema = Schema.Struct({
   /** Command: list for full messages, count for summary */
   command: nullishWithDefault(
-    Schema.Literals(['list', 'count']),
+    DiagnosticCommandSchema,
     'list',
     'Use "list" (default) for full messages or "count" for summary counts only.',
   ),
@@ -220,7 +219,7 @@ const diagnose = Effect.fn('LeanDiagnosticsTool.execute')(function* (
     diagnostics,
     text: source,
   } = yield* forCallerRun(services.fetchDiagnosticsForFile(absolute));
-  const counts = countBySeverity(diagnostics);
+  const report = diagnosticReport(command, diagnostics);
   const output = (text: string, summary: string): LeanDiagnosticsAnswer => ({
     ...executed(text, summary),
     // A script reads the verdict, not the prose.
@@ -228,8 +227,7 @@ const diagnose = Effect.fn('LeanDiagnosticsTool.execute')(function* (
       output: text,
       summary,
       complete,
-      // Index 0 is the error severity.
-      errors: counts[0],
+      errors: report.errors,
       sorries: diagnostics.filter(({ message }) => message.includes(SORRY))
         .length,
       axioms: declaredAxioms(source),
@@ -240,20 +238,15 @@ const diagnose = Effect.fn('LeanDiagnosticsTool.execute')(function* (
     // Diagnostics so far are not the file's verdict: an empty list must not
     // read as a clean file, nor a partial one as all its errors.
     const pending = `Lean has not finished elaborating ${display} yet (${formatResultCount(diagnostics.length, 'diagnostic')} so far); call again to get the complete result.`;
-    return output(
-      command === 'list' ? withMessageList(pending, diagnostics) : pending,
-      'Still elaborating',
-    );
+    return output(pending + report.details, 'Still elaborating');
   }
 
   if (diagnostics.length === 0)
     return output(NO_DIAGNOSTICS_HELP, '✓ No diagnostics');
 
-  const countsStr = formatCounts(counts);
-  const header = `${display}: ${countsStr}`;
   return output(
-    command === 'count' ? header : withMessageList(header, diagnostics),
-    countsStr,
+    `${display}: ${report.summary}${report.details}`,
+    report.summary,
   );
 });
 
