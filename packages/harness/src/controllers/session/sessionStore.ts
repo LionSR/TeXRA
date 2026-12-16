@@ -4,23 +4,21 @@
  *
  *  "Published" means applied: a transaction returns once the session's view
  *  has applied every commit it made, so a caller that reads the view next
- *  sees what it wrote. The view and the presenter take the publisher's
- *  batches, published from what each job wrote; nothing here reads the store
- *  back. "Finished" waits further, for the presenter to run over a commit. */
+ *  sees what it wrote. "Finished" also waits for any edits and failures
+ *  up to that commit to reach the host. */
 import { Effect, Exit, Stream } from 'effect';
 
-import type { DisplayRow } from '@shared/schemas';
+import type { CommitOrdinal } from '@shared/schemas';
 import {
   Database,
   type DatabaseAggregateClosed,
-  type DatabaseReadFailed,
   type DatabaseWriteFailed,
 } from '@shared/session/database';
 import {
   InPublisherJob,
   SessionEvents,
   type Append,
-  type SessionEventsShape,
+  type SessionNotice,
   type NonStateDraft,
 } from '@shared/session/sessionEvents';
 import { commitWaiter } from '@shared/session/sessionViews';
@@ -30,39 +28,13 @@ import { makeRunTrace } from './runTrace';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { SessionWorkspace } from './sessionWorkspace';
 
-/** What the session layer composes a session from, beside the handle. The
- *  store is the one owner of the session's publisher: nothing else reaches
- *  its transactions. */
-interface SessionStore {
-  readonly log: SessionLogShape;
-  /** Remove a run and its dependents, as the publisher's next job. */
-  readonly removeRun: SessionEventsShape['removeRun'];
-  /** Run the presenter once the view has applied each batch, in
-   *  commit order. The presenter is the reader that
-   *  `log.drained` waits for, so it never waits on `drained`. It ends
-   *  with the session's publisher, and fails if it could not read from the
-   *  store a stretch it fell too far behind to be handed: rows nobody was
-   *  shown must not pass for shown, so it stops there and `drained` fails
-   *  from then on. */
-  readonly present: <R>(
-    show: (rows: readonly DisplayRow[]) => Effect.Effect<void, never, R>,
-  ) => Effect.Effect<void, DatabaseReadFailed, R>;
-}
-
-/** Build the session's {@link SessionStore} in its scope, over the root's
- *  graph. */
+/** Open the log and its one presenter at the same commit. */
 export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
-  function* (): Effect.fn.Return<
-    SessionStore,
-    never,
-    SessionEvents | Database | SessionViewAccess | SessionWorkspace
-  > {
+  function* () {
     const { storage } = yield* SessionWorkspace;
     const events = yield* SessionEvents;
     const database = yield* Database;
     const view = yield* SessionViewAccess;
-    // The presenter starts from the head as of now, before anything can
-    // publish: every batch.
     const opened = events.head();
     let presented = opened;
     const presenter = commitWaiter('presenter', () => presented);
@@ -77,9 +49,16 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
           ? Effect.succeed(value)
           : Effect.as(view.applied(through), value),
       );
-    /** The presenter ran past every job committed so far; its end fails
-     *  only this. */
-    const drained = Effect.suspend(() => presenter.through(events.head()));
+    // With no further notice pending, the view alone determines readiness.
+    const shown = (commit: CommitOrdinal) =>
+      Effect.andThen(view.applied(commit), () =>
+        presenter.through(Math.min(commit, events.noticeHead())),
+      );
+    const advance = (through: CommitOrdinal) => {
+      if (through <= presented) return;
+      presented = through;
+      presenter.advance();
+    };
     const trace = makeRunTrace(storage, events);
     const log: SessionLogShape = {
       ...database.reads,
@@ -95,8 +74,8 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       },
       publish: trace.publish,
       lost: trace.lost,
-      drained,
-      presented: presenter.through,
+      drained: Effect.suspend(() => shown(events.head())),
+      presented: shown,
       now: events.head,
       // A transaction must see its own uncommitted writes. Outside a job
       // the view already keeps this record, including each plugin fact.
@@ -137,17 +116,20 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
     };
     return {
       log,
-      removeRun: events.removeRun,
-      present: (show) =>
-        events.batches(opened).pipe(
-          Stream.runForEach(({ rows, through }) =>
-            view.applied(through).pipe(
-              Effect.andThen(() => show(rows)),
-              Effect.map(() => {
-                presented = through;
-                presenter.advance();
-              }),
-            ),
+      present: <R>(
+        show: (notice: SessionNotice) => Effect.Effect<void, never, R>,
+      ) =>
+        events.notices(opened).pipe(
+          Stream.runForEach(
+            Effect.fnUntraced(function* ({ rows, through }) {
+              for (const notice of rows) {
+                // A slow host must not hold up the result of an earlier run.
+                advance(notice.commit - 1);
+                yield* view.applied(notice.commit);
+                yield* show(notice);
+              }
+              advance(through);
+            }),
           ),
           Effect.ensuring(Effect.sync(() => presenter.stop(Exit.void))),
         ),

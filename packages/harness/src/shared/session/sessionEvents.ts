@@ -43,6 +43,25 @@ export function isListed(row: DisplayRow): boolean {
   return row.type === 'usage' || listingTypeOf(row) !== null;
 }
 
+/** The two changes the host must hear about even when no window is
+ * following the run. Leave tool output and the run's reply behind. */
+export function noticeOf(row: DisplayRow) {
+  if (row.type === 'run.end' && row.error)
+    return { commit: row.commit, runId: row.aggregateId, error: row.error };
+  if (
+    row.type === 'tool.end' &&
+    row.result?.status === 'executed' &&
+    row.result.edits?.length
+  )
+    return {
+      commit: row.commit,
+      runId: row.aggregateId,
+      edits: row.result.edits,
+    };
+}
+
+export type SessionNotice = NonNullable<ReturnType<typeof noticeOf>>;
+
 /** Committed display rows, as a display read of the store returns them, and
  *  the commits they cover: every one above `from` through `through`. */
 export interface CommittedRows {
@@ -161,6 +180,7 @@ export class SessionEvents extends Context.Service<
     readonly changed: (
       interest:
         | 'commits'
+        | 'notices'
         | {
             readonly transcripts: ReadonlySet<RunId>;
             readonly follow: 'commits' | 'listing';
@@ -181,7 +201,7 @@ export class SessionEvents extends Context.Service<
       DatabaseAggregateClosed | RunChanged | DatabaseWriteFailed
     >;
     /** Close the session events: no publication is taken after it, and
-     *  each reader of {@link changed} and {@link batches} ends after one
+     *  each reader of {@link changed} and {@link all} ends after one
      *  more step. Nothing is left to wait for, every job having finished in
      *  its own call. Idempotent; the publisher's scope closes it too. */
     readonly close: Effect.Effect<void>;
@@ -203,16 +223,20 @@ export class SessionEvents extends Context.Service<
      *  `cursor` says the commits between are not among `rows`, and the
      *  caller reads those from the store. */
     readonly since: (cursor: CommitOrdinal) => CommittedRows;
-    /** Every commit above `fromCommit` as batches in commit order, none
-     *  missed and none twice, then the tail, which ends when the session
-     *  closes: {@link since} at each {@link changed}, and from the store
-     *  the commits the publisher no longer keeps. */
-    readonly batches: (
-      fromCommit: CommitOrdinal,
-    ) => Stream.Stream<Omit<CommittedRows, 'from'>, DatabaseReadFailed>;
+    /** The last commit of the latest batch with an edit or a failure. */
+    readonly noticeHead: () => CommitOrdinal;
+    /** Edits and failures in commit order, with the position each read
+     * covered even if rows have been collected in the meantime. */
+    readonly notices: (fromCommit: CommitOrdinal) => Stream.Stream<
+      {
+        readonly rows: readonly SessionNotice[];
+        readonly through: CommitOrdinal;
+      },
+      DatabaseReadFailed
+    >;
     /** Every event with commit above `fromCommit`, in commit order across
-     *  aggregates, then the tail, which ends when the session closes: the
-     *  rows of {@link batches}. Transcript rows of unsubscribed
+     *  aggregates, then the tail, which ends when the session closes.
+     *  Transcript rows of unsubscribed
      *  aggregates included: the live tail and the frozen NDJSON projection
      *  read it.
      *  `drained`, when given, receives the commit each read or batch

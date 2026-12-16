@@ -43,9 +43,11 @@ import {
 import {
   InPublisherJob,
   isListed,
+  noticeOf,
   SessionEvents,
   type Append,
   type CommittedRows,
+  type SessionNotice,
   type SessionEventsShape,
 } from '@shared/session/sessionEvents';
 
@@ -93,10 +95,11 @@ export const sessionEventsLayer = Layer.effect(
     const log = yield* Database;
     let head = yield* log.currentCommit;
     let listingHead = head;
+    let noticeHead = head;
     let closed = false;
     // What the newest jobs wrote, one entry per job, each following the one
     // before with no commit between.
-    const kept: CommittedRows[] = [];
+    const kept: (CommittedRows & { noticeBefore: CommitOrdinal })[] = [];
     // What a reader is handed beside the rows.
     let liveText = emptyLiveText();
     let local: LocalSnapshot = { runsHere: [], requests: [] };
@@ -107,8 +110,8 @@ export const sessionEventsLayer = Layer.effect(
       Stream.unwrap(
         Effect.gen(function* () {
           const keys =
-            interest === 'commits'
-              ? ['commits']
+            typeof interest === 'string'
+              ? [interest]
               : 'transcripts' in interest
                 ? [
                     interest.follow,
@@ -147,13 +150,22 @@ export const sessionEventsLayer = Layer.effect(
         if (last === undefined) return;
         const display = log.displayRows(rows);
         if (kept.length === KEPT_COMMITS) kept.shift();
-        kept.push({ rows: display, from: head, through: last.commit });
+        kept.push({
+          rows: display,
+          from: head,
+          through: last.commit,
+          noticeBefore: noticeHead,
+        });
         head = last.commit;
         liveText = withoutClosedText(liveText, display);
         const keys = ['commits'];
         // Reactivity delivers at most one signal per reader, including
         // readers that follow both the listing and this transcript.
         for (const row of display) {
+          if (noticeHead !== head && noticeOf(row)) {
+            noticeHead = head;
+            keys.push('notices');
+          }
           if (listingHead !== head && isListed(row)) {
             listingHead = head;
             keys.push('listing');
@@ -284,17 +296,23 @@ export const sessionEventsLayer = Layer.effect(
           'A detached session publication did not finish in its call; its row may land out of order',
         );
     };
-    const batches: SessionEventsShape['batches'] = (fromCommit) =>
-      changed('commits').pipe(
+    const batches = (
+      fromCommit: CommitOrdinal,
+      source: 'commits' | 'notices',
+    ) =>
+      changed(source).pipe(
         Stream.mapAccum(
           () => fromCommit,
           (at) => {
+            if (source === 'notices' && noticeHead <= at) return [head, []];
             const { rows, from, through } = since(at);
             if (through === at) return [at, []];
             const live = Stream.succeed({ rows, through });
             return [
               through,
-              from > at
+              // Missing rows need no read if every notice is still here.
+              from > at &&
+              (source === 'commits' || (kept[0]?.noticeBefore ?? 0) > at)
                 ? [readThrough(log.readDisplay, at, from), live]
                 : [live],
             ];
@@ -324,9 +342,20 @@ export const sessionEventsLayer = Layer.effect(
       head: () => head,
       listingHead: () => listingHead,
       since,
-      batches,
+      noticeHead: () => noticeHead,
+      notices: (fromCommit) =>
+        batches(fromCommit, 'notices').pipe(
+          Stream.map(({ rows, through }) => {
+            const notices: SessionNotice[] = [];
+            for (const row of rows) {
+              const notice = noticeOf(row);
+              if (notice) notices.push(notice);
+            }
+            return { rows: notices, through };
+          }),
+        ),
       all: (fromCommit, drained) =>
-        batches(fromCommit).pipe(
+        batches(fromCommit, 'commits').pipe(
           Stream.flatMap(({ rows, through }) => {
             const display = Stream.fromIterable(rows);
             return drained === undefined
