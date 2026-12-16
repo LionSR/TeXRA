@@ -41,11 +41,15 @@ export const OWN_PROGRAMS_LISTED = 20;
  *  name. */
 export const readOwnPrograms = (
   storage: string,
+  name?: string,
 ): Effect.Effect<PluginPrograms, never, FileSystem.FileSystem> => {
   const root = path.join(projectMemoryDir(storage), PROGRAMS_DIRECTORY);
-  return readPrograms({
-    root,
-    prefix: OWN_PROGRAM_PREFIX,
-    named: (entry) => path.join(root, entry),
-  });
+  return readPrograms(
+    {
+      root,
+      prefix: OWN_PROGRAM_PREFIX,
+      named: (entry) => path.join(root, entry),
+    },
+    name,
+  );
 };
