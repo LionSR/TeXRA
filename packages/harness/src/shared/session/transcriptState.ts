@@ -86,6 +86,8 @@ export interface TranscriptIndexes {
   readonly slots: Map<string, TranscriptSlot>;
   /** The last first-appearance position assigned to a row or stage. */
   appended: number;
+  /** Number of rows left by the previous activation. */
+  previousRows: number;
   /** The run is waiting or ended: cards and streams stay closed until it
    *  runs again. */
   closed: boolean;
@@ -112,6 +114,7 @@ export function emptyTranscriptIndexes(): TranscriptIndexes {
     },
     slots: new Map(),
     appended: 0,
+    previousRows: 0,
     closed: false,
     live: new Map(),
     lastWait: null,
@@ -220,11 +223,15 @@ export function upsertRow(
   const { rowIndex, last } = ix;
   // A retry can reopen a finished card. Count what the replacement adds
   // and subtract what it replaced, even on a repeated close.
-  if (isFinishedTool(row)) ix.toolCalls += 1;
+  const finished = isFinishedTool(row);
+  if (finished) ix.toolCalls += 1;
   const at = rowIndex.get(row.id);
   if (at !== undefined) {
     const previous = rows[at];
-    if (isFinishedTool(previous)) ix.toolCalls -= 1;
+    if (isFinishedTool(previous)) {
+      ix.toolCalls -= 1;
+      if (!finished && at < transcript.finalRows) transcript.finalRows = at;
+    }
     extensions.delete(rows);
     rows[at] = row;
     if (previous.kind !== row.kind) {

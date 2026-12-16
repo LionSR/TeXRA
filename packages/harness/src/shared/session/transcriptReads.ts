@@ -95,7 +95,7 @@ export function withTranscript(
   let stop: number | undefined;
   while (index < rows.length) {
     const row = rows[index];
-    if (!isFinalRow(row)) break;
+    if (!isFinalRow(row, run.identity)) break;
     // A stream beginning with whitespace already has a position. A later
     // row cannot print before it just because its text is still invisible.
     if (ix.live.size) {

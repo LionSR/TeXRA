@@ -76,7 +76,8 @@ const PROJECTORS = {
   },
   conversation: {
     // v2: every numbered message has a role, including those omitted from previews.
-    version: 2,
+    // v3: a new activation closes calls left by an interrupted owner.
+    version: 3,
     inputs: CONVERSATION_TYPES,
   },
   results: {

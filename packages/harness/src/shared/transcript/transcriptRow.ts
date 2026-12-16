@@ -12,6 +12,8 @@
 import { absurd } from 'effect';
 import {
   TOOL_CALL_STATUS,
+  isLoopDriven,
+  type RunIdentity,
   type ModelFailure,
   type MediaAttachmentKind,
   type LogLevel,
@@ -239,10 +241,12 @@ export const isFinishedTool = (row: TranscriptRow): boolean =>
   (row.model.status === TOOL_CALL_STATUS.COMPLETED ||
     row.model.status === TOOL_CALL_STATUS.FAILED);
 
-/** Whether an append-only scrollback can print this row. An interruption
- * can end an attempt without supplying the tool's answer. A retry or a
- * later result then replaces the same card. */
-export function isFinalRow(row: TranscriptRow): boolean {
+/**
+ * An external agent starts a fresh set of cards each turn. The native
+ * loop keeps a pending response across activations and can still supply
+ * the result that replaces an interrupted card.
+ */
+export function isFinalRow(row: TranscriptRow, identity: RunIdentity): boolean {
   if (row.kind === 'compactionActivity')
     return isCompactionActivityFinal(row.block);
   switch (row.kind) {
@@ -250,7 +254,9 @@ export function isFinalRow(row: TranscriptRow): boolean {
     case 'thinking':
       return !row.streaming;
     case 'tool':
-      return !row.cutByRunEnd && isFinishedTool(row);
+      return (
+        isFinishedTool(row) && (!row.cutByRunEnd || !isLoopDriven(identity))
+      );
     case 'webSearch':
     case 'user':
     case 'error':

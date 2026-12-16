@@ -18,7 +18,7 @@ import {
   type ToolCallLog,
 } from '@shared/schemas';
 import type { RunReads } from '@shared/session/database';
-import { closesRunWindow } from '@shared/session/runRowReads';
+import { standingAfter } from '@shared/session/runRowReads';
 import {
   emptyTranscript,
   open,
@@ -239,7 +239,8 @@ export const indexConversation = Effect.fnUntraced(function* (
     for (const e of events)
       if (e.type === 'tool.start' || e.type === 'tool.end') cards.add(e.logId);
     for (const key of cards) touched.push([batch, key, MESSAGE]);
-    if (events.some(closesRunWindow)) closing.push([batch]);
+    if (events.some((event) => standingAfter(event)?.closesWindow))
+      closing.push([batch]);
   }
   const held = touched.length
     ? yield* exec(

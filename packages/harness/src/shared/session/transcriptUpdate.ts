@@ -242,22 +242,16 @@ function closeText(
   write(d, slot);
 }
 
-/** Where a lifecycle row leaves its run ({@link standingAfter}) moves the
- *  transcript boundary: a waiting or ended run closes every open stream on
- *  the text it streamed (no response filled it), fails every open card as cut by the run's end (`ToolRow.cutByRunEnd`)
- *  and finishes every open compaction as interrupted; an ended one also
- *  closes every open stage on its outcome, as the drain that ends a
- *  run no driver holds does. */
-function applyStandingToTranscript(
+/**
+ * A wait, an end or a new owner closes streams on their last text and
+ * interrupts open cards and compactions. A resumed model response has
+ * new streams but may still supply a tool result for an interrupted call.
+ */
+function closeWindow(
   d: TranscriptUpdate,
-  standing: RunStanding,
+  outcome: RunStanding['outcome'],
 ): void {
   const { ix } = d;
-  if (standing.position === 'running') {
-    ix.closed = false;
-    return;
-  }
-  ix.closed = true;
   for (const slot of openSlots(ix)) {
     if (slot.kind === 'text') {
       closeText(d, slot, undefined);
@@ -275,7 +269,6 @@ function applyStandingToTranscript(
   // Output can arrive before its card. A card opened after a wait or
   // a restart cannot claim text from the previous turn.
   ix.live.clear();
-  const { outcome } = standing;
   if (outcome === null || !d.next.stages.some(isOpenStage)) return;
   d.next.stages = d.next.stages.map((stage) =>
     isOpenStage(stage) ? { ...stage, end: { outcome, at: d.at } } : stage,
@@ -300,11 +293,20 @@ export function recordTranscriptEvent(
     written: [],
     touched: false,
   };
-  if (event.type === 'run.position' && event.payload.at === 'waiting')
-    d.ix.lastWait = event.seq;
   const standing = standingAfter(event);
-  if (standing !== null) applyStandingToTranscript(d, standing);
-  else if (isTranscriptEvent(event)) {
+  if (standing !== null) {
+    d.ix.closed = standing.position !== 'running';
+    if (standing.closesWindow) closeWindow(d, standing.outcome);
+    if (standing.position === 'waiting') {
+      d.ix.lastWait = event.seq;
+      // The loop has delivered the previous activation's pending calls.
+      // A plugin in this activation can still update its own card next turn.
+      if (d.next.finalRows < d.ix.previousRows) {
+        d.next.finalRows = d.ix.previousRows;
+        d.touched = true;
+      }
+    }
+  } else if (isTranscriptEvent(event)) {
     record(d, event);
     // A transcript event's position is the first slot it writes (a
     // response writes two): the row's first appearance (a tool's first-seen
@@ -343,6 +345,7 @@ export function applyTranscriptEvent(
     if (row) upsertRow(d, d.next, row);
     else if (slot.kind === 'text') hideStream(d, d.next, slot.base.id);
   }
+  if (event.type === 'run.activate') d.ix.previousRows = d.next.rows.length;
   return d.written.length || d.touched ? d.next : transcript;
 }
 

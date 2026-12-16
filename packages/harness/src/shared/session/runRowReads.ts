@@ -139,25 +139,26 @@ export interface RunStanding {
  * view's position and outcome, the transcript boundary and the held chunk
  * text all follow it.
  */
-export function standingAfter(row: SessionRow): RunStanding | null {
+export function standingAfter(row: SessionRow):
+  | (RunStanding & {
+      /** An activation closes any streams and calls left by the previous owner. */
+      readonly closesWindow: boolean;
+    })
+  | null {
   switch (row.type) {
     case 'run.activate':
-      return { position: 'running', outcome: null };
-    case 'run.position':
+      return { position: 'running', outcome: null, closesWindow: true };
+    case 'run.position': {
+      const waiting = row.payload.at === 'waiting';
       return {
-        position: row.payload.at === 'waiting' ? 'waiting' : 'running',
+        position: waiting ? 'waiting' : 'running',
         outcome: null,
+        closesWindow: waiting,
       };
+    }
     case 'run.end':
-      return { position: 'ready', outcome: row.outcome };
+      return { position: 'ready', outcome: row.outcome, closesWindow: true };
     default:
       return null;
   }
-}
-
-/** Whether the row rests or ends the run: the change that closes its run
- *  window, every open stream and every held chunk with it. */
-export function closesRunWindow(row: SessionRow): boolean {
-  const standing = standingAfter(row);
-  return standing !== null && standing.position !== 'running';
 }

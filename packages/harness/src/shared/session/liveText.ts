@@ -27,7 +27,7 @@ import type {
   StreamEndEvent,
   StreamStartEvent,
 } from './agentEvent';
-import { closesRunWindow } from './runRowReads';
+import { standingAfter } from './runRowReads';
 
 /** One append to a row's text and the appends before it. Successive values
  *  share the chain, so a reader's earlier value stays a position in it. */
@@ -99,7 +99,7 @@ export function withoutClosedText(
     }
     const open = (next ?? held).get(row.aggregateId);
     if (open === undefined) continue;
-    if (row.type === 'run.activate' || closesRunWindow(row)) {
+    if (standingAfter(row)?.closesWindow) {
       drop(row.aggregateId);
       continue;
     }
