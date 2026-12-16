@@ -385,14 +385,16 @@ export function scriptStages(
   return stages.flatMap((stage) => {
     const rows = stageRows.get(stage.id);
     if (!rows) return [];
-    // Show the last matching child but count every attempt. Calls are
+    // Show the newest matching child but count every attempt. Calls are
     // listed in issue order, charges in the view's child order.
     const attempts: RunView[] = [];
     const calls = rows.map((row) => {
       let child: RunView | undefined;
       for (const index of grouped?.cards.get(row.id) ?? []) {
-        child = children?.[index] ?? requireRun(view, run.childIds[index]);
-        attempts.push(child);
+        const attempt =
+          children?.[index] ?? requireRun(view, run.childIds[index]);
+        child ??= attempt;
+        attempts.push(attempt);
       }
       return callView(row, child, view);
     });
