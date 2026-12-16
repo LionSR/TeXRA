@@ -2,6 +2,7 @@ import { Effect, Fiber, FiberSet, type Scope } from 'effect';
 import { RpcClient } from 'effect/rpc';
 
 import { withLogChannel } from '@texra-ai/worldline/plugins';
+import { Rejected } from '@texra-ai/worldline/schemas';
 import type { InputField } from '@texra/hosts/uiHosts';
 import { callOverMessages } from '@texra/shared/rpcOverMessages';
 import {
@@ -24,6 +25,7 @@ export const makeDesktopPrompts = Effect.fnUntraced(function* (
   {
     readonly routes: DesktopCommandRoutes;
     readonly request: (field: InputField) => Effect.Effect<string | undefined>;
+    checkProjectClean(key: string): Effect.Effect<void, Rejected>;
     readonly reset: Effect.Effect<void>;
   },
   never,
@@ -35,7 +37,13 @@ export const makeDesktopPrompts = Effect.fnUntraced(function* (
   const client = yield* RpcClient.make(DesktopPromptRpcs).pipe(
     Effect.provideService(RpcClient.Protocol, protocol),
   );
-  const asking = yield* FiberSet.make<string | null, unknown>();
+  const asking = yield* FiberSet.make();
+  const ask = <A, E>(request: Effect.Effect<A, E>) =>
+    Effect.acquireUseRelease(
+      FiberSet.run(asking, request),
+      Fiber.join,
+      Fiber.interrupt,
+    );
   return {
     routes: {
       [DESKTOP_PROMPT_COMMANDS.ANSWER]: parsedRoute(
@@ -46,14 +54,7 @@ export const makeDesktopPrompts = Effect.fnUntraced(function* (
       ),
     },
     request: ({ prompt, secret }) =>
-      Effect.acquireUseRelease(
-        FiberSet.run(
-          asking,
-          client.prompt({ prompt, password: secret ?? false }),
-        ),
-        Fiber.join,
-        Fiber.interrupt,
-      ).pipe(
+      ask(client.prompt({ prompt, password: secret ?? false })).pipe(
         Effect.map((value) => value ?? undefined),
         // Ended by a reset or the window's close (or a renderer that could
         // not answer): no answer.
@@ -65,6 +66,27 @@ export const makeDesktopPrompts = Effect.fnUntraced(function* (
           ),
         ),
       ),
+    checkProjectClean: Effect.fn('desktop.checkProjectClean')(function* (
+      key: string,
+    ) {
+      const dirty = yield* ask(client.hasUnsavedChanges({ key })).pipe(
+        Effect.timeout('5 seconds'),
+        Effect.mapError(
+          () =>
+            new Rejected({
+              reason:
+                'Could not verify unsaved changes. The project was not closed.',
+            }),
+        ),
+      );
+      if (dirty !== false)
+        return yield* new Rejected({
+          reason:
+            dirty === true
+              ? 'Save or discard unsaved changes in the project before closing it.'
+              : 'The project is not loaded. Check the Projects list and try again.',
+        });
+    }),
     reset: FiberSet.clear(asking),
   };
 });

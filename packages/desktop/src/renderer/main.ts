@@ -422,6 +422,14 @@ const logsPane = logsController.element;
 const promptOverlay = createDesktopPromptOverlay(
   appRoot,
   projectSessions.runtime,
+  (key) => {
+    if (
+      !shell.open.includes(key) ||
+      projectSessions.get(key)?.host$.get()?.project.key !== key
+    )
+      return null;
+    return projectWorkbenches.get(key)?.hasUnsavedChanges() ?? null;
+  },
 );
 const confirmDiscard = createDiscardChangesDialog(appRoot);
 applyTheme();
@@ -893,8 +901,8 @@ appRoot.addEventListener('click', (event) => {
 // window shows.
 postToMain({ command: DESKTOP_PROJECT_COMMANDS.REQUEST_PROJECTS });
 
-// Sole owner of "the workspace has unsaved editor changes": the main process
-// keeps no copy and learns of it only when this veto raises will-prevent-unload.
+// The renderer owns editor dirtiness. The window-wide veto covers all projects,
+// not just the one a project-close request asks about.
 window.addEventListener('beforeunload', (event) => {
   const dirty = [...projectWorkbenches.values()].some((project) =>
     project.hasUnsavedChanges(),

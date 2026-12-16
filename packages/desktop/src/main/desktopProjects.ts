@@ -122,6 +122,8 @@ export interface DesktopProjectRegistry {
     FileSystem.FileSystem | Path.Path | ChildProcessSpawner
   >;
   readonly state: DesktopProjectsState;
+  /** Folders saved for next launch, not necessarily running sessions. */
+  readonly remembered: Effect.Effect<readonly string[], Error>;
   /** The no-workspace session, open for the process lifetime. */
   readonly fallback: DesktopProject;
   /** Follow each open and close in order, for the caller's scope. */
@@ -136,7 +138,10 @@ export interface DesktopProjectRegistry {
    * finished under the shutdown deadline), and show the most recently shown remaining
    * project if it was the active one. The other projects' runs are untouched.
    */
-  close(root: string): Effect.Effect<void, Error>;
+  close(
+    root: string,
+    beforeClose?: (project: DesktopProject) => Effect.Effect<void, Error>,
+  ): Effect.Effect<void, Error>;
   /** Empty File > Open Recent. */
   clearRecent(): Effect.Effect<void, Error>;
   /** Close every session, the most recently opened first, then the
@@ -332,6 +337,7 @@ export const openDesktopProjectRegistry = Effect.fn(
     },
     fallback,
     coordinatorRoot,
+    remembered: Effect.map(records.read, ({ remembered }) => remembered),
     withSelection: selectionLane.withPermit,
     observe: (observer) =>
       Effect.acquireRelease(
@@ -371,10 +377,12 @@ export const openDesktopProjectRegistry = Effect.fn(
       ).pipe(withPerKeyLane(lanes, root));
     },
     activate,
-    close(root) {
+    close(root, beforeClose) {
       return Effect.gen(function* () {
         const project = byRoot(root);
         if (!project) return;
+        // Under the root lane, never close a replacement session using an old confirmation.
+        if (beforeClose) yield* beforeClose(project);
         // A failed persistence operation leaves the project with the host;
         // the session's own close, run by the project's scope, stops its
         // runs.
