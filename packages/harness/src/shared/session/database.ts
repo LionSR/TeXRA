@@ -21,6 +21,8 @@ import type {
   RunRecord,
   CommitOrdinal,
   DisplayRow,
+  FinishedToolResult,
+  ScriptCallPayload,
   SessionRow,
   SessionRowDraft,
   SessionSubscription,
@@ -177,6 +179,18 @@ export type SessionOpenError =
   | DatabaseReadFailed
   | SessionOptionsConflict;
 
+/** A script's visible call in issue order, with its latest outcome.
+ *  Unfinished calls are running or interrupted according to the run. */
+export type ScriptCallCard = Pick<
+  ScriptCallPayload,
+  'seq' | 'toolName' | 'section'
+> &
+  (
+    | { readonly status: 'unfinished' }
+    | { readonly status: 'completed'; readonly reusedFrom?: string }
+    | { readonly status: 'skipped' | 'failed'; readonly error: string }
+  );
+
 /** Reads shared by the database and the session log. Transactions, replay
  *  and reading uncommitted records belong to the database alone. */
 export interface RunReads {
@@ -188,6 +202,13 @@ export interface RunReads {
     readonly toolName: string;
     readonly seq: number;
   } | null>;
+  /** A background script's own result, the cards it opened and the files
+   *  its children returned, in first occurrence order. */
+  readonly scriptCalls: (id: RunId) => Read<{
+    readonly script: FinishedToolResult | undefined;
+    readonly calls: readonly ScriptCallCard[];
+    readonly files: readonly string[];
+  }>;
   /** Rows that issue or update model and tool calls across all runs,
    *  in commit order, after `from` and through `through`. */
   readonly calls: (

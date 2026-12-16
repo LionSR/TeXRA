@@ -5,14 +5,14 @@
  */
 
 // Local imports
-import type { ScriptCallCard } from '@agent/runtime/scriptRun';
+import type { ScriptCallCard } from '@shared/session/database';
 import { appendHead } from '@utils/text/appendTail';
 
 const MAX_ENTRIES = 8;
 const TEXT_LENGTH = 160;
 
-function compactText(value: string | undefined): string | undefined {
-  return value === undefined ? undefined : appendHead('', value, TEXT_LENGTH);
+function compactText(value: string): string {
+  return appendHead('', value, TEXT_LENGTH);
 }
 
 /** A background script's calls by section, bounded for a model's context:
@@ -35,22 +35,18 @@ export function scriptCallsView(
   ].map(([title, members]) => ({
     title,
     members,
-    rank: Math.min(...members.map(rank)),
+    rank: members.reduce((best, member) => Math.min(best, rank(member)), 2),
   }));
   const shown = sections
     .toSorted((left, right) => left.rank - right.rank)
     .slice(0, MAX_ENTRIES);
-  const callView = (call: ScriptCallCard) => {
-    const result = call.result?.result;
-    return {
-      seq: call.seq,
-      tool: call.toolName,
-      status: status(call),
-      ...(result?.status === 'executed' &&
-        result.reusedFrom !== undefined && { reusedFrom: result.reusedFrom }),
-      ...(result?.status === 'error' && { error: compactText(result.error) }),
-    };
-  };
+  const callView = (call: ScriptCallCard) => ({
+    seq: call.seq,
+    tool: call.toolName,
+    status: status(call),
+    ...('reusedFrom' in call && { reusedFrom: call.reusedFrom }),
+    ...('error' in call && { error: compactText(call.error) }),
+  });
   return {
     calls: calls.length,
     sections: shown.map(({ title, members }) => {
