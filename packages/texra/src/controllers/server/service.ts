@@ -346,8 +346,8 @@ export const serviceHandlers = (
               ({ ...end, at: held.view.head() }),
             ),
           ),
-        'session.listRuns': ({ workspace, prefix }) =>
-          session(workspace, (held) => held.listRuns(prefix)),
+        'session.listRuns': ({ workspace, query }) =>
+          session(workspace, (held) => held.listRuns(query)),
         'session.deleteRuns': ({ workspace, target }) =>
           session(workspace, (held) => held.deleteRuns(target)),
         ...records,

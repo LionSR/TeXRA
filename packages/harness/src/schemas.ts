@@ -51,6 +51,7 @@ export {
   acceptsFollowUp,
   runStatusKey,
   type RunStatusKey,
+  ProjectRunQuerySchema,
   ProjectRunSchema,
   isInterrupted,
   isLive,

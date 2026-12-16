@@ -291,8 +291,8 @@ export function serviceHistory(
           ),
         ]),
       ) as unknown as RunRecords,
-    listRuns: (prefix = '') =>
-      read((client) => client['session.listRuns']({ workspace, prefix })),
+    listRuns: (query = {}) =>
+      read((client) => client['session.listRuns']({ workspace, query })),
     deleteRuns: (target) =>
       read((client) => client['session.deleteRuns']({ workspace, target })),
   };

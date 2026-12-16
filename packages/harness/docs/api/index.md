@@ -460,15 +460,12 @@ type ProjectRun = typeof ProjectRunSchema.Type;
 
 ## ProjectRunQuery
 
-Select top-level runs by the beginning of their id, newest first.
+Select ids beginning with a literal, case-sensitive `prefix` and take
+the newest `limit` matches. Omit either for no restriction. The task
+list across projects also keeps live matches beyond the limit.
 
 ```ts
-interface ProjectRunQuery {
-  /** A case-sensitive literal prefix. Omit for all ids. */
-  readonly prefix?: string;
-  /** Keep this many entries, including every live match even if there are more. */
-  readonly limit?: number;
-}
+type ProjectRunQuery = typeof ProjectRunQuerySchema.Type;
 ```
 
 ## responseText
@@ -730,10 +727,10 @@ interface SessionHistory {
   /** One run's stored records. */
   readonly records: (runId: RunId) => RunRecords;
   /** Top-level agent runs, newest first, with their title, status and
-   *  continuation. A prefix restricts the result to matching ids.
-   *  Read one run's full setup through `records`. */
+   *  continuation. The limit counts only listed entries whose ids match
+   *  the prefix. Read one run's full setup through `records`. */
   readonly listRuns: (
-    prefix?: string,
+    query?: ProjectRunQuery,
   ) => Effect.Effect<readonly AgentRunListingEntry[], Error>;
   /**
    * Delete one run, or every stored run (`'all'`), each as a `run.delete`

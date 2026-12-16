@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/schemas.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 282
+Exports: 283
 
 - `acceptsFollowUp` — `function acceptsFollowUp: (run: RunView) => boolean`
 - `ACTIVATED_SKILLS_MAX` — `const ACTIVATED_SKILLS_MAX: 20`
@@ -169,6 +169,7 @@ Exports: 282
 - `programOrigin` — `const programOrigin: (name: string) => ProgramOrigin`
 - `ProgramOrigin` — `type ProgramOrigin = 'listed' | 'installed' | 'own'; ≡ ProgramOrigin`
 - `PROJECT_STORE_FORMAT` — `const PROJECT_STORE_FORMAT: "project-v1"`
+- `ProjectRunQuerySchema` — `const ProjectRunQuerySchema: Struct<{ readonly limit: optional<Int>; readonly prefix: optional<String>; }>`
 - `ProjectRunSchema` — `const ProjectRunSchema: Struct<{ readonly label: String; readonly launchedAt: Int; readonly live: Boolean; readonly runId: brand<String, "RunId">; readonly statusKey: Union<readonly [Literals<readonly ["ready", "running", "waiting"]>, Enum<{ readonly CANCELLED: "cancelled"; readonly COMPLETED: "completed"; readonly FAILED: "failed"; }>, Literals<readonly ["starting", "resuming", "interrupted", "waitingOnUser"]>]>; readonly workspace: String; }>`
 - `ProposalEdit` — `type ProposalEdit = typeof ProposalEditSchema.Type; ≡ { readonly contextFiles?: readonly string[] | undefined; readonly inputFiles?: readonly string[] | undefined; readonly instruction?: string | undefined; readonly kind: "proposal"; readonly mediaFiles?: readonly string[] | undefined; readonly model?: string | undefined; }`
 - `ProposalFileFields` — `interface ProposalFileFields { readonly inputFiles?: readonly string[]; readonly contextFiles?: readonly string[]; readonly mediaFiles?: readonly string[]; }`

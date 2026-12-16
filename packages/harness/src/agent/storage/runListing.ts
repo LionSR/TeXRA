@@ -1,11 +1,13 @@
 /** Run history derived from committed session events. */
-import { Effect } from 'effect';
+import { Effect, Schema } from 'effect';
 
 import { withLogChannel } from '@logger/effectLog';
 import { type RunId } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import {
   LISTED_RUN_FIELDS,
+  ProjectRunQuerySchema,
+  type ProjectRunQuery,
   requireRun,
   runFields,
   type AgentRunListingEntry,
@@ -14,7 +16,12 @@ import { continuationOf } from './continuation';
 
 /** The runs a person started, newest first. The view has already read
  *  each run's configuration, lifecycle and plugin facts. */
-export const listRuns = Effect.fn('listRuns')(function* (prefix = '') {
+export const listRuns = Effect.fn('listRuns')(function* (
+  query: ProjectRunQuery = {},
+) {
+  const { prefix = '', limit } = yield* Schema.decodeUnknownEffect(
+    ProjectRunQuerySchema,
+  )(query);
   const view = yield* SessionViewAccess;
   yield* view.latest;
   // Read each run and its record together before logging can yield.
@@ -22,6 +29,7 @@ export const listRuns = Effect.fn('listRuns')(function* (prefix = '') {
   const entries: AgentRunListingEntry[] = [];
   const corrupt: RunId[] = [];
   for (const id of current.order) {
+    if (entries.length === limit) break;
     if (!id.startsWith(prefix)) continue;
     const run = requireRun(current, id);
     const { identity } = run;

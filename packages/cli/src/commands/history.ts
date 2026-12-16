@@ -49,18 +49,16 @@ const runHistoryList = Effect.fn('runHistoryList')(function* (
   limit: Option.Option<number>,
 ) {
   const stores = yield* cliPlatform;
-  const entries = yield* listCliHistoryEntries(yield* stores.history);
-  const visibleEntries = Option.isSome(limit)
-    ? entries.slice(0, limit.value)
-    : entries;
+  const entries = yield* listCliHistoryEntries(
+    yield* stores.history,
+    Option.getOrUndefined(limit),
+  );
 
   yield* emitPagedCliResult(
     cliResult(
       'history-entry',
-      visibleEntries,
-      visibleEntries.length
-        ? formatCliHistoryText(visibleEntries)
-        : EMPTY_TASK_LIST.line,
+      entries,
+      entries.length ? formatCliHistoryText(entries) : EMPTY_TASK_LIST.line,
     ),
   );
 });
