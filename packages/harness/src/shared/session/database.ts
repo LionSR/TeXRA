@@ -236,7 +236,7 @@ export interface RunReads {
   /** The strings under `digests`, inflated and verified. A missing or
    *  unreadable blob fails the read. */
   readonly blobs: (digests: readonly string[]) => Read<StoredBlobs>;
-  /** The paths each finished call edited, in order of first edit. */
+  /** The sorted, distinct paths edited by a run that has not been removed. */
   readonly workspaceFiles: (id: RunId) => Read<readonly string[]>;
   /** The last matching result of the launcher or one of its scripts. The
    *  caller supplies the start commit of each run in its scope. */

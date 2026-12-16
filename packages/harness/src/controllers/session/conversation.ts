@@ -171,6 +171,9 @@ interface Location {
   readonly status?: ToolCallStatus | 'cut' | 'closed' | 'running';
   readonly name?: string;
 }
+// Keep arbitrary plugin identifiers and names in their JSON spelling.
+// SQLite's ->> decodes escapes through UTF-8 before JavaScript can read them.
+const IndexedString = Schema.fromJsonString(Schema.String);
 const priorSlots = Schema.decodeUnknownSync(
   Schema.Array(
     Schema.Union([
@@ -180,14 +183,14 @@ const priorSlots = Schema.decodeUnknownSync(
       }),
       Schema.Struct({
         batch: Schema.Int,
-        slot: Schema.String,
+        slot: IndexedString,
         source: Schema.Int,
         at: Schema.Int,
         status: Schema.Literals([
           ...Object.values(TOOL_CALL_STATUS),
           'cut',
         ] as const),
-        name: Schema.String,
+        name: IndexedString,
       }),
     ]),
   ),
@@ -200,8 +203,8 @@ const previous = (
   CROSS JOIN conversation_part c INDEXED BY ${index} ON c.aggregate=a.aggregate
   CROSS JOIN event e ON e."commit"=c.first`;
 const SAVE = `INSERT INTO conversation_part (aggregate, first, ordinal, slot, part, source, role, status, name)
-  SELECT e.aggregate, e."commit", j.value ->> 'ordinal', j.value ->> 'slot',
-    j.value ->> 'part', j.value ->> 'source', j.value ->> 'role', j.value ->> 'status', j.value ->> 'name'
+  SELECT e.aggregate, e."commit", j.value ->> 'ordinal', j.value -> 'slot',
+    j.value ->> 'part', j.value ->> 'source', j.value ->> 'role', j.value ->> 'status', j.value -> 'name'
   FROM json_each(?) j CROSS JOIN event e ON e."commit" = j.value ->> 'commit'
   ON CONFLICT(aggregate, slot, part) WHERE slot IS NOT NULL DO UPDATE SET
     source = excluded.source, role = excluded.role, status = excluded.status, name = excluded.name
@@ -244,7 +247,7 @@ export const indexConversation = Effect.fnUntraced(function* (
   }
   const held = touched.length
     ? yield* exec(
-        `${previous('conversation_slots')} WHERE c.slot=j.value ->> 1 AND c.part=j.value ->> 2 AND c.status IS NOT NULL
+        `${previous('conversation_slots')} WHERE c.slot=j.value -> 1 AND c.part=j.value ->> 2 AND c.status IS NOT NULL
      UNION ALL ${previous('conversation_open')} WHERE c.status='in_progress'`,
         [JSON.stringify(touched), JSON.stringify(closing)],
       )
@@ -348,9 +351,9 @@ export const indexConversation = Effect.fnUntraced(function* (
 
 const decodeCount = Schema.decodeUnknownSync(Schema.Int);
 const MessageSource = Schema.Struct({
-  slot: Schema.NullOr(Schema.String),
+  slot: Schema.NullOr(IndexedString),
   source: Schema.NullOr(Schema.Int),
-  name: Schema.NullOr(Schema.String),
+  name: Schema.NullOr(IndexedString),
 });
 type SelectedMessage = typeof MessageSource.Type & { node?: ExportNode };
 const selected = Schema.decodeUnknownSync(Schema.Array(MessageSource));

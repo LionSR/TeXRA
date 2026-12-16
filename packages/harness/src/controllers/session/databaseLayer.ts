@@ -83,6 +83,7 @@ import {
 } from './rowCodec';
 import {
   AGGREGATE,
+  OPEN_RUN,
   displayParts,
   CARD_HISTORY_TYPES,
   PAGE_ROWS,
@@ -169,6 +170,9 @@ const inputStatus = (rows: readonly SessionRow[]) => {
 };
 /** A run's aggregate `logical_id` column as the `RunId` it is. */
 const runIdOf = Schema.decodeUnknownSync(RunIdSchema);
+const editedPaths = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Array(Schema.String)),
+);
 /** The `event` table's autoincrement sequence: a non-negative integer. */
 const EventSeqSchema = NonNegativeIntSchema;
 /** Where a display page after a commit ends: at the last of the stored rows
@@ -585,17 +589,15 @@ export const databaseLayer = (
           query(
             Effect.map(
               exec(
-                `SELECT p.value AS path FROM event e
+                `SELECT t.paths FROM event e
                  CROSS JOIN tool_effect t ON t."commit" = e."commit"
-                 CROSS JOIN json_each(t.paths) p
-                 WHERE e.aggregate = ${AGGREGATE} AND e.type = 'tool.result'
-                   AND t.paths IS NOT NULL
-                 ORDER BY e.seq, p.key`,
+                 WHERE e.aggregate = ${OPEN_RUN} AND e.type = 'tool.result'
+                   AND t.paths IS NOT NULL`,
                 aggregateColumns(id),
               ),
               (rows) =>
                 Schema.decodeUnknownSync(RunWorkspaceFilesSchema)(
-                  rows.map(({ path }) => path),
+                  rows.flatMap(({ paths }) => editedPaths(paths)),
                 ),
             ),
           ),

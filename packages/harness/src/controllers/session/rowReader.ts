@@ -100,7 +100,8 @@ export const READ_LISTING = `SELECT * FROM (
   WHERE s.closed_by IS NULL
 ) ORDER BY "commit"`;
 
-const OPEN_RUN = `(SELECT id FROM event_sequence
+/** A run with a recorded start that has not been removed. */
+export const OPEN_RUN = `(SELECT id FROM event_sequence
   WHERE kind = ? AND logical_id = ? AND closed_by IS NULL
     AND start_commit IS NOT NULL)`;
 
