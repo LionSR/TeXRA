@@ -2,12 +2,13 @@
 
 Generated from `packages/harness/src/node.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 71
+Exports: 72
 
 - `AppNamespace` — `class AppNamespace extends Context.Service<AppNamespace, string>()("@texra-ai/worldline/AppNamespace") { constructor: new (_: never) => AppNamespace; static: ; instance:  }`
 - `approvalPolicyEnv` — `const approvalPolicyEnv: (namespace: string) => string`
 - `canonicalizeWorkspaceRoot` — `function canonicalizeWorkspaceRoot: (workspaceRoot: string) => string`
 - `CommandDirs` — `const CommandDirs: Reference<() => readonly string[]>`
+- `CommandOutput` — `interface CommandOutput { readonly stdout?: (chunk: string) => void; readonly stderr?: (chunk: string) => void; readonly maxChars?: number; }`
 - `commandPath` — `const commandPath: (appDirs: readonly string[]) => string`
 - `ConfigStore` — `interface ConfigStore { get(key: string): unknown; set(key: string, value: unknown): Effect.Effect<void, Error>; }`
 - `currentBranch` — `function currentBranch: (cwd: string) => Effect<null | string, never, ChildProcessSpawner>`
@@ -19,7 +20,7 @@ Exports: 71
 - `ExecEnd` — `type ExecEnd = { readonly _tag: 'Exited'; readonly code: number; } | { readonly _tag: 'TimedOut'; } | { readonly _tag: 'LimitExceeded'; readonly stream: 'stdout' | 'stderr'; } | { readonly _tag: 'NotStarted'; } | { readonly _tag: 'NoExit'; }; ≡ ExecEnd`
 - `ExecResult` — `interface ExecResult { readonly success: boolean; readonly stdout: string; readonly stderr: string; readonly end: ExecEnd; }`
 - `executeCommand` — `const executeCommand: (command: string | string[], options: ExecuteCommandBaseOptions) => Effect<ExecResult, never, ChildProcessSpawner>`
-- `ExecuteCommandBaseOptions` — `interface ExecuteCommandBaseOptions { readonly env?: Record<string, string>; readonly timeout?: number; readonly cwd: string | undefined; readonly onOutput?: (stream: 'stdout' | 'stderr', chunk: string) => void; readonly quiet?: boolean; readonly killProcessTree?: boolean; }`
+- `ExecuteCommandBaseOptions` — `interface ExecuteCommandBaseOptions { readonly env?: Record<string, string>; readonly timeout?: number; readonly cwd: string | undefined; readonly output?: CommandOutput; readonly quiet?: boolean; readonly killProcessTree?: boolean; }`
 - `executeOutsideProject` — `const executeOutsideProject: (command: string | string[], options: Omit<ExecuteCommandBaseOptions, "cwd">) => Effect<ExecResult, never, ChildProcessSpawner>`
 - `existsAtAbsolute` — `function existsAtAbsolute: (target: string) => boolean`
 - `expandHome` — `function expandHome: (input: string, home: string | undefined) => string | undefined`

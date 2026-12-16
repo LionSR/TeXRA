@@ -215,7 +215,11 @@ function backgroundBashTurn(params: {
       timeout: params.timeoutMs,
       // A stop interrupts this call: its release signals the shell's whole
       // process group, so no backgrounded job or piped child is left.
-      onOutput: record,
+      output: {
+        stdout: (chunk) => record('stdout', chunk),
+        stderr: (chunk) => record('stderr', chunk),
+        maxChars: Infinity,
+      },
     }).pipe(Effect.ensuring(Effect.sync(recordTails)));
     const wallTimeMs = (yield* Clock.currentTimeMillis) - startedAt;
     // `executeCommand` never fails on a non-zero exit: it answers how the
@@ -268,6 +272,11 @@ const executeForeground = Effect.fn('BashTool.executeForeground')(function* (
 ): Effect.fn.Return<ToolResult, Error, Scope.Scope | ChildProcessSpawner> {
   const stdout = boundedOutput('stdout');
   const stderr = boundedOutput('stderr');
+  const shown =
+    (window: ReturnType<typeof boundedOutput>) => (chunk: string) => {
+      window.append(chunk);
+      toolCall.emit(chunk);
+    };
   const startedAt = yield* Clock.currentTimeMillis;
   const result = yield* executeCommand(command, {
     cwd: toolCall.env.cwd,
@@ -276,9 +285,10 @@ const executeForeground = Effect.fn('BashTool.executeForeground')(function* (
     // The string command form gets shell teardown: interruption and
     // timeout signal the whole process group so piped children and
     // backgrounded jobs are torn down.
-    onOutput: (stream, chunk) => {
-      (stream === 'stdout' ? stdout : stderr).append(chunk);
-      toolCall.emit(chunk);
+    output: {
+      stdout: shown(stdout),
+      stderr: shown(stderr),
+      maxChars: Infinity,
     },
   });
   // Spawn/cancellation diagnostics can come from executeCommand itself

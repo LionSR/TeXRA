@@ -147,13 +147,8 @@ export interface ExecuteCommandBaseOptions {
    * {@link executeOutsideProject} instead.
    */
   readonly cwd: string | undefined;
-  /**
-   * Called with each decoded chunk of either stream as it arrives. A caller
-   * that streams the output keeps what it needs itself: the result's
-   * `stdout` and `stderr` then retain nothing, and the output ceiling stops
-   * nothing.
-   */
-  readonly onOutput?: (stream: 'stdout' | 'stderr', chunk: string) => void;
+  /** Where each output stream goes; absent, both are retained. */
+  readonly output?: CommandOutput;
   /** Skip wrapper logging (pre-platform CLI callers whose sink is the console). */
   readonly quiet?: boolean;
   /**
@@ -200,11 +195,16 @@ interface ProcessRun {
   readonly stderr: string;
 }
 
-/** The command retains a stream only when the caller has no consumer for it. */
-interface CommandOutput {
+/**
+ * A consumer for each output stream, called with each decoded chunk as it
+ * arrives. The command retains a stream only when the caller has no consumer
+ * for it: the result's `stdout` or `stderr` is then empty.
+ */
+export interface CommandOutput {
   readonly stdout?: (chunk: string) => void;
   readonly stderr?: (chunk: string) => void;
-  /** Decoded character ceiling on each stream, even when consumed. */
+  /** Decoded character ceiling on each stream, even when consumed; absent,
+   *  the shared ceiling of 100,000,000. */
   readonly maxChars?: number;
 }
 
@@ -469,13 +469,12 @@ export const runProcess = Effect.fn('runProcess')(function* (
   return { end, ...captured } satisfies ProcessRun;
 }, Effect.scoped);
 
-/** Run a command with an independent destination for each output stream.
- *  A command outside any project has its own cwd and a null project. */
-export const runCommand = Effect.fn('executeCommand')(function* (
+/** {@link executeCommand}'s body, with the project its child sees: a command
+ *  outside any project has its own cwd and a null project. */
+const runCommand = Effect.fn('executeCommand')(function* (
   command: string | string[],
-  options: Omit<ExecuteCommandBaseOptions, 'onOutput'>,
-  output: CommandOutput,
-  project: string | null | undefined = options.cwd,
+  options: ExecuteCommandBaseOptions,
+  project: string | null,
 ): Effect.fn.Return<ExecResult, never, ChildProcessSpawner> {
   if (!options.cwd) {
     if (!options.quiet)
@@ -484,11 +483,7 @@ export const runCommand = Effect.fn('executeCommand')(function* (
       );
     return execResult('', 'No workspace path found', { _tag: 'NotStarted' });
   }
-  const env = yield* commandEnv(
-    yield* inheritedEnv(),
-    project ?? null,
-    options.env,
-  );
+  const env = yield* commandEnv(yield* inheritedEnv(), project, options.env);
   if (!options.quiet) {
     yield* Effect.logDebug(`Running command: ${displayCommand(command)}`);
   }
@@ -496,7 +491,7 @@ export const runCommand = Effect.fn('executeCommand')(function* (
   const timeout = options.timeout ?? 0;
   const run = yield* runProcess(buildCommand(command, options, env), {
     ...(timeout > 0 && { timeout: timeout }),
-    ...output,
+    ...options.output,
   });
   const result = resultFromOutcome(run, command, options);
   if (run.end._tag === 'SpawnFailed') {
@@ -507,19 +502,6 @@ export const runCommand = Effect.fn('executeCommand')(function* (
   }
   return result;
 });
-
-/** Streaming callers own both streams and set their own bounds. */
-function commandOutput(
-  onOutput: ExecuteCommandBaseOptions['onOutput'],
-): CommandOutput {
-  return onOutput === undefined
-    ? {}
-    : {
-        stdout: (text) => onOutput('stdout', text),
-        stderr: (text) => onOutput('stderr', text),
-        maxChars: Infinity,
-      };
-}
 
 /**
  * Execute an external command in `cwd` with the workspace env, over the
@@ -543,7 +525,7 @@ export const executeCommand = (
   command: string | string[],
   options: ExecuteCommandBaseOptions,
 ): Effect.Effect<ExecResult, never, ChildProcessSpawner> =>
-  runCommand(command, options, commandOutput(options.onOutput));
+  runCommand(command, options, options.cwd ?? null);
 
 /**
  * {@link executeCommand} for a command that belongs to no project: a version
@@ -557,12 +539,7 @@ export const executeOutsideProject = Effect.fn('executeOutsideProject')(
     command: string | string[],
     options: Omit<ExecuteCommandBaseOptions, 'cwd'>,
   ): Effect.fn.Return<ExecResult, never, ChildProcessSpawner> {
-    return yield* runCommand(
-      command,
-      { ...options, cwd: os.tmpdir() },
-      commandOutput(options.onOutput),
-      null,
-    );
+    return yield* runCommand(command, { ...options, cwd: os.tmpdir() }, null);
   },
 );
 
