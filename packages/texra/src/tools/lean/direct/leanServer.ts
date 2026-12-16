@@ -55,6 +55,7 @@ import {
 import type { GenericDiagnostic } from '@texra/tools/diagnosticFormatting';
 import type { LeanServerInfo } from '../leanServerInfo';
 import {
+  declaredAxioms,
   LeanFailed,
   LspRangeSchema,
   type FetchDiagnosticsResult,
@@ -169,8 +170,8 @@ export class LeanServer extends Context.Service<
 /** What Lean has said about the open version of a file. */
 interface FileState {
   readonly version: number;
-  /** The file's text as this version was opened with it. */
-  readonly text: string;
+  /** Only the declarations are needed after Lean receives the full text. */
+  readonly axioms: readonly string[];
   /** Absent until Lean publishes diagnostics for this version. */
   readonly diagnostics?: GenericDiagnostic[];
   /** Lean's last `$/lean/fileProgress` for this version, if it sent one. */
@@ -258,11 +259,13 @@ const make = (
         const absolute = yield* fileUriToPath(params.uri);
         const file = absolute && openFiles.get(absolute);
         if (!file) return;
-        const diagnostics = params.diagnostics.map(toLeanDiagnostic);
         // A report that omits its version still applies to the open file.
         yield* SubscriptionRef.updateSome(file, (state) =>
           params.version == null || state.version === params.version
-            ? Option.some({ ...state, diagnostics })
+            ? Option.some({
+                ...state,
+                diagnostics: params.diagnostics.map(toLeanDiagnostic),
+              })
             : Option.none(),
         );
       },
@@ -280,8 +283,10 @@ const make = (
         ? 'processing'
         : 'elaborated';
       yield* SubscriptionRef.updateSome(file, (state) =>
-        // A report on an old version must not restart the quiet window.
-        state.version === params.textDocument.version
+        // Neither another range still being processed nor a report on an
+        // old version changes what a waiter is waiting for.
+        state.version === params.textDocument.version &&
+        state.progress !== progress
           ? Option.some({ ...state, progress })
           : Option.none(),
       );
@@ -468,7 +473,11 @@ const make = (
       const version = reopened
         ? (yield* SubscriptionRef.get(reopened)).version + 1
         : 1;
-      const state: FileState = { version, text, progress: 'unreported' };
+      const state: FileState = {
+        version,
+        axioms: declaredAxioms(text),
+        progress: 'unreported',
+      };
       const file = reopened ?? (yield* SubscriptionRef.make(state));
       if (reopened) yield* SubscriptionRef.set(reopened, state);
       else openFiles.set(absolute, file);
@@ -495,58 +504,44 @@ const make = (
     );
 
     /**
-     * Wait until Lean reports the file's current version elaborated, and say
-     * whether it did. A server that has reported no progress for the version
-     * finishes once its diagnostics have been quiet for a window instead, and
-     * the overall wait bounds both; either of those ends the wait
-     * unelaborated (`false`). A reopen sets the state to the new version, so
-     * a wait already running waits for that one.
+     * Read progress and diagnostics from one version. A completed file
+     * needs no subscription. Otherwise each update, including a reopen,
+     * cancels the previous wait for a quiet interval. Only a server that
+     * reports diagnostics without progress can finish by being quiet.
      */
-    const waitForElaboration = (
-      file: SubscriptionRef.SubscriptionRef<FileState>,
-    ) => {
-      const elaborated = SubscriptionRef.changes(file).pipe(
-        Stream.filter((state) => state.progress === 'elaborated'),
-        Stream.runHead,
-        Effect.as(true),
-      );
-      const quiet = SubscriptionRef.changes(file).pipe(
-        Stream.debounce(DIAGNOSTICS_QUIET_WINDOW),
-        Stream.filter(
-          (state) =>
-            state.progress === 'unreported' && state.diagnostics !== undefined,
-        ),
-        Stream.runHead,
-        Effect.as(false),
-      );
-      return Effect.race(elaborated, quiet).pipe(
-        Effect.raceFirst(serverEnded),
-        Effect.timeoutOrElse({
-          duration: DIAGNOSTICS_WAIT,
-          orElse: () => Effect.succeed(false),
-        }),
-        Effect.withSpan('LeanServer.waitForElaboration'),
-      );
-    };
-
     const openElaborated = Effect.fn('LeanServer.openElaborated')(function* (
       filePath: string,
     ) {
       const absolute = path.resolve(filePath);
       const file = yield* ensureFileOpen(absolute);
-      const complete = yield* waitForElaboration(file);
-      return { absolute, file, complete };
+      let state = yield* SubscriptionRef.get(file);
+      if (state.progress !== 'elaborated') {
+        yield* SubscriptionRef.changes(file).pipe(
+          Stream.switchMap(({ progress, diagnostics }) => {
+            if (progress === 'elaborated') return Stream.succeed(undefined);
+            if (progress === 'unreported' && diagnostics !== undefined)
+              return Stream.fromEffect(Effect.sleep(DIAGNOSTICS_QUIET_WINDOW));
+            return Stream.empty;
+          }),
+          Stream.runHead,
+          Effect.raceFirst(serverEnded),
+          Effect.timeoutOption(DIAGNOSTICS_WAIT),
+          Effect.withSpan('LeanServer.waitForElaboration'),
+        );
+        state = yield* SubscriptionRef.get(file);
+      }
+      const live = yield* requireRpc;
+      return { absolute, state, live };
     });
 
     const diagnostics = Effect.fn('LeanServer.diagnostics')(function* (
       filePath: string,
     ) {
-      const { file, complete } = yield* openElaborated(filePath);
-      const state = yield* SubscriptionRef.get(file);
+      const { state } = yield* openElaborated(filePath);
       return {
         diagnostics: state.diagnostics ?? [],
-        complete,
-        text: state.text,
+        complete: state.progress === 'elaborated',
+        axioms: state.axioms,
       };
     });
 
@@ -557,8 +552,7 @@ const make = (
         column: number,
         method: string,
       ) {
-        const { absolute } = yield* openElaborated(filePath);
-        const live = yield* requireRpc;
+        const { absolute, live } = yield* openElaborated(filePath);
         return yield* live.request(method, {
           textDocument: { uri: pathToUri(absolute) },
           position: { line, character: column },

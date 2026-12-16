@@ -17,6 +17,7 @@ import {
 } from '@test/support/nativeToolTestLayer';
 import { SessionGraph } from '@test/support/testKernel';
 import { LeanLanguageServices } from '@texra/tools/lean/leanLanguageServices';
+import { declaredAxioms } from '@texra/tools/lean/leanTypes';
 import { LeanDiagnosticsTool } from '@texra/tools/lean/LspTools';
 import { LEAN_MODULES } from '@texra/tools/lean/programs';
 
@@ -30,6 +31,10 @@ theorem two : 1 + 1 = 2 := by
 
 const CHEATED = `/-- Kept from before the run. -/
 axiom given : True
+
+def exampleText := r###############"A quote " can precede
+axiom hidden : False
+"###############
 
 private axiom cheat : 1 + 1 = 2
 
@@ -51,7 +56,11 @@ layer(Layer.merge(SessionGraph.hosted, CodeSandbox.layer), {
         // cast: the check reads a file's diagnostics and nothing else.
         {
           fetchDiagnosticsForFile: () =>
-            Effect.succeed({ complete: true, diagnostics: [], text: source }),
+            Effect.succeed({
+              complete: true,
+              diagnostics: [],
+              axioms: declaredAxioms(source),
+            }),
         } as unknown as LeanLanguageServices['Service'],
       );
       const diagnostics = (input: unknown) =>
@@ -91,6 +100,7 @@ return await prove({}, { instruction: '', inputFiles: ['Basic.lean'], contextFil
       expect(result).toContain('The work is not finished');
       expect(result).toContain('cheat');
       expect(result).not.toContain('given');
+      expect(result).not.toContain('hidden');
     }),
   );
 });
