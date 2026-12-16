@@ -27,9 +27,8 @@ import { decodeWireOrFail } from './transport.js';
 import {
   authorized,
   openaiClient,
-  prepareResponsesTurn,
+  responseRequests,
   refuseAmbientOpenAiHeaders,
-  responseParameters,
 } from './openaiResponsesRequest.js';
 import type { SessionToken } from '../node.js';
 
@@ -64,6 +63,7 @@ const transportFailure = (cause: unknown) =>
 const connect = Effect.fnUntraced(function* (
   config: OpenAIResponsesConfiguration,
   token: string,
+  wire: ReturnType<typeof responseRequests>['wire'],
 ) {
   const origin = originOf(config);
   const openedAt = yield* Clock.currentTimeMillis;
@@ -237,13 +237,7 @@ const connect = Effect.fnUntraced(function* (
     let frames: unknown[] = [];
     let claimed: typeof waiting | undefined;
     return Effect.gen(function* () {
-      const { finalize, parameters } = yield* responseParameters(
-        config,
-        origin,
-        input,
-        'foreground',
-        null,
-      );
+      const { finalize, parameters } = yield* wire(input, 'foreground');
       yield* Effect.acquireRelease(
         Effect.suspend(() => {
           if (invalid) return Effect.fail(invalid);
@@ -354,12 +348,11 @@ export const openaiResponsesWebSocketModel = Effect.fn(
     });
   // Each connection opens on the token current then; one the handshake
   // rejects is handed back and the next tried once.
-  const open = authorized(bearer, (token) => connect(config, token));
+  const { prepareTurn, wire } = responseRequests(config, origin, null, false);
+  const open = authorized(bearer, (token) => connect(config, token, wire));
   const connection = yield* ScopedRef.fromAcquire(open);
   const lane = yield* Semaphore.make(1);
 
-  const prepareTurn: Model['prepareTurn'] = (request) =>
-    prepareResponsesTurn(config, origin, request, null, undefined);
   const streamTurn: Model['streamTurn'] = (input) =>
     Stream.unwrap(
       Effect.gen(function* () {

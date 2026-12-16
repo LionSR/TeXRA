@@ -1,71 +1,198 @@
 // Third-party imports
-import { Effect, Schema } from 'effect';
+import { Effect, Predicate, Record, Schema, Struct } from 'effect';
 
 // Local imports - canonical model contract
 import {
   TurnControlsSchema,
   TurnRequestSchema,
-  type Model,
   type ModelConfiguration,
   type ResolvedTurn,
   type TurnRequest,
 } from '../turn.js';
+import { PreparedHistorySchema } from '../message.js';
+import { carryPrefix } from './continuation.js';
+import type { FileIdFor, UploadCache } from './uploadCache.js';
 import { ModelError } from '../errors.js';
 import { sameModelOrigin, type ModelOrigin } from '../protocol.js';
 
 const invalidRequest = (message: string, cause?: Schema.SchemaError) =>
   new ModelError({ kind: 'invalid-request', message, ...(cause && { cause }) });
 
-/**
- * Check the caller's request and the controls the binding resolves for it.
- * A request the protocol cannot represent fails here, before transport.
- */
-export const resolveTurn = Effect.fn('llm.resolveTurn')(function* (
-  request: TurnRequest,
-  origin: ModelOrigin,
-  background: Model['background'],
+type Messages = ResolvedTurn['messages'];
+type BoundTurn<
+  P extends ResolvedTurn['protocol'],
+  M extends ResolvedTurn['mode'] = ResolvedTurn['mode'],
+> = Extract<ResolvedTurn, { protocol: P; mode: M }>;
+
+function freeze(value: unknown): void {
+  if (typeof value !== 'object' || value === null) return;
+  if (Array.isArray(value)) {
+    for (const item of value) freeze(item);
+  } else if (Predicate.isObject(value)) {
+    for (const key in value) if (Object.hasOwn(value, key)) freeze(value[key]);
+  }
+  Object.freeze(value);
+}
+
+// Tool parameters can contain nested JSON owned by the caller. Copy and
+// freeze them in one pass so they cannot change between checking and use.
+const jsonArray: (input: Schema.Json) => input is Schema.JsonArray =
+  Array.isArray;
+function immutableJson<T extends Schema.Json>(value: T): T;
+function immutableJson(value: Schema.Json): Schema.Json {
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.freeze(
+    jsonArray(value)
+      ? value.map(immutableJson)
+      : Record.map(value, immutableJson),
+  );
+}
+
+const decode = Schema.decodeUnknownEffect(TurnRequestSchema);
+const fullRequest = (request: TurnRequest) =>
+  Effect.map(decode(request), (input) => {
+    freeze(input.messages);
+    carryPrefix(input.messages);
+    return { input, prefix: undefined };
+  });
+const decodeOptions = Schema.decodeUnknownEffect(
+  TurnRequestSchema.mapFields(Struct.omit(['messages'])),
+);
+const decodeHistory = Schema.decodeUnknownEffect(PreparedHistorySchema);
+
+/** Prepare a binding's semantic input and the exact protocol request it
+ *  has to accept before transport. Only the binding that made the request
+ *  can send it directly. Restored turns lower from their recorded input. */
+export function turnInputs<P extends ResolvedTurn['protocol'], Wire>(
+  origin: ModelOrigin & { readonly protocol: P },
+  background: boolean,
   controls: (input: TurnRequest) => ModelConfiguration['defaults'],
-  lower: (turn: ResolvedTurn) => Effect.Effect<unknown, ModelError>,
+  uploads: UploadCache | null,
+  lower: (
+    turn: BoundTurn<P>,
+    fileIdFor: FileIdFor,
+    previous?: Messages,
+  ) => Effect.Effect<Wire, ModelError>,
 ) {
-  const input = yield* Effect.mapError(
-    Schema.decodeUnknownEffect(TurnRequestSchema)(request),
-    (cause) => invalidRequest('The turn request is invalid.', cause),
-  );
-  if (
-    input.continuation !== undefined &&
-    input.continuation.origin.protocol !== origin.protocol
-  )
-    return yield* invalidRequest(
-      'The continuation belongs to another protocol.',
+  const prepared = new WeakMap<
+    ResolvedTurn,
+    { value: Wire; files: Map<string, string | null> }
+  >();
+  const fileIds = uploads?.fileIds ?? Effect.succeed(() => null);
+  // A binding may outlive the caller's conversation.
+  let last: WeakRef<Messages> | undefined;
+  const prepareTurn = Effect.fn('llm.resolveTurn')(function* (
+    request: TurnRequest,
+  ) {
+    const previous = last?.deref();
+    const history = request?.messages;
+    // A prepared history has no unanswered tool calls. An extension is
+    // therefore valid exactly when the added group is valid on its own.
+    // Only reuse this binding's own immutable prefix, in the same order.
+    const reuse =
+      previous &&
+      Array.isArray(history) &&
+      Object.hasOwn(request, 'messages') &&
+      previous.length <= history.length &&
+      previous.every((message, index) => history[index] === message);
+    const { input, prefix } = yield* Effect.mapError(
+      reuse
+        ? Effect.gen(function* () {
+            const options = yield* decodeOptions(request);
+            let messages = previous;
+            if (previous.length !== history.length) {
+              const added = yield* decodeHistory(
+                Array.from(
+                  { length: history.length - previous.length },
+                  (_, i) => history[previous.length + i],
+                ),
+              );
+              freeze(added);
+              messages = Object.freeze(previous.concat(added));
+              carryPrefix(messages, previous);
+            }
+            return { input: { ...options, messages }, prefix: previous };
+          }).pipe(
+            // Report errors at the original request's message indices.
+            Effect.catch(() => fullRequest(request)),
+          )
+        : fullRequest(request),
+      (cause) => invalidRequest('The turn request is invalid.', cause),
     );
-  if (input.mode === 'background' && background === undefined)
-    return yield* invalidRequest('The model does not run background turns.');
-  const toolChoice = input.toolChoice ?? 'auto';
-  const tools = input.tools ?? [];
-  if (toolChoice !== 'auto' && !tools.some((t) => t.name === toolChoice.name))
-    return yield* invalidRequest(
-      'The required tool must be present in the supplied definitions.',
+    if (
+      input.continuation !== undefined &&
+      input.continuation.origin.protocol !== origin.protocol
+    )
+      return yield* invalidRequest(
+        'The continuation belongs to another protocol.',
+      );
+    if (input.mode === 'background' && !background)
+      return yield* invalidRequest('The model does not run background turns.');
+    const toolChoice = input.toolChoice ?? 'auto';
+    const tools = input.tools ?? [];
+    if (toolChoice !== 'auto' && !tools.some((t) => t.name === toolChoice.name))
+      return yield* invalidRequest(
+        'The required tool must be present in the supplied definitions.',
+      );
+    // A protocol without continuations drops the field as undeclared.
+    const resolved = yield* Schema.decodeUnknownEffect(TurnControlsSchema)({
+      ...origin,
+      mode: input.mode ?? 'foreground',
+      continuation: input.continuation,
+      controls: { toolChoice, ...controls(input) },
+    }).pipe(
+      Effect.mapError((cause) =>
+        invalidRequest('The request resolves to no supported turn.', cause),
+      ),
     );
-  // A protocol without continuations drops the field as undeclared.
-  const resolved = yield* Schema.decodeUnknownEffect(TurnControlsSchema)({
-    ...origin,
-    mode: input.mode ?? 'foreground',
-    continuation: input.continuation,
-    controls: { toolChoice, ...controls(input) },
-  }).pipe(
-    Effect.mapError((cause) =>
-      invalidRequest('The request resolves to no supported turn.', cause),
-    ),
-  );
-  const turn = {
-    ...resolved,
-    system: input.system,
-    messages: input.messages,
-    tools,
+    freeze(resolved);
+    const turn = yield* boundTurn(
+      Object.freeze({
+        ...resolved,
+        system: input.system,
+        messages: input.messages,
+        tools: immutableJson(tools),
+      }),
+      origin,
+      resolved.mode,
+    );
+    const files = new Map<string, string | null>();
+    const lookup = yield* fileIds;
+    const value = yield* lower(
+      turn,
+      (base64) => {
+        const fileId = lookup(base64);
+        files.set(base64, fileId);
+        return fileId;
+      },
+      prefix,
+    );
+    prepared.set(turn, { value, files });
+    last = new WeakRef(turn.messages);
+    return turn;
+  });
+  const wire = Effect.fnUntraced(function* (
+    input: ResolvedTurn,
+    mode: ResolvedTurn['mode'],
+  ) {
+    const turn = yield* boundTurn(input, origin, mode);
+    const lookup = yield* fileIds;
+    const ready = prepared.get(turn);
+    if (!ready) return yield* lower(turn, lookup);
+    // A background response can be observed separately from submission.
+    // It uses the checked prefix until the caller releases this turn.
+    if (mode === 'foreground') prepared.delete(turn);
+    // An upload may have finished, or its id expired, since preparation.
+    for (const [base64, id] of ready.files)
+      if (lookup(base64) !== id) return yield* lower(turn, lookup);
+    return ready.value;
+  });
+  return {
+    prepareTurn,
+    wire,
+    preparedInput: (turn: ResolvedTurn) => prepared.get(turn)?.value,
   };
-  yield* lower(turn);
-  return turn;
-});
+}
 
 /**
  * `turn`, provided the `origin` binding prepared it for `mode`. The origin
@@ -78,10 +205,8 @@ export function boundTurn<
   turn: ResolvedTurn,
   origin: ModelOrigin & { readonly protocol: P },
   mode: M,
-): Effect.Effect<Extract<ResolvedTurn, { protocol: P; mode: M }>, ModelError> {
-  const bound = (
-    candidate: ResolvedTurn,
-  ): candidate is Extract<ResolvedTurn, { protocol: P; mode: M }> =>
+): Effect.Effect<BoundTurn<P, M>, ModelError> {
+  const bound = (candidate: ResolvedTurn): candidate is BoundTurn<P, M> =>
     candidate.mode === mode && sameModelOrigin(candidate, origin);
   return bound(turn)
     ? Effect.succeed(turn)

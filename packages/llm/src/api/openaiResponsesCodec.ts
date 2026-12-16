@@ -25,6 +25,7 @@ import {
   type ResponseValue,
 } from './openaiResponsesWire.js';
 import { assembleTurn, type AssemblyOptions } from './assembleTurn.js';
+import type { FileIdFor } from './uploadCache.js';
 import type { TurnEvent, TurnResult } from '../turn.js';
 import { takesImageInput } from '../protocol.js';
 import {
@@ -324,7 +325,7 @@ export const responsesContent = Effect.fnUntraced(function* (
  */
 export interface DocumentAccess {
   readonly accepted: boolean;
-  readonly fileIdFor: (base64: string) => string | null;
+  readonly fileIdFor: FileIdFor;
 }
 
 // The event names are checked against the SDK's stream events, so an SDK

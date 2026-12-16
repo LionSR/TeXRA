@@ -79,7 +79,7 @@ import {
   requestContext,
   type InvokeRequest,
 } from './run/recordedRequest';
-import { providerMessages } from './providerMessages';
+import { providerMessages, type PreparedMessages } from './providerMessages';
 import { dispatchFact, localCallsOf } from './run/tools';
 import type { SessionServices } from './rootLaunch';
 
@@ -162,6 +162,7 @@ export const modelInvokerLayer = (): Layer.Layer<
       const run = yield* AgentRun;
       const { runId, logger } = run;
       const recordRequest = requestContext(run);
+      let previous: PreparedMessages | undefined;
       const log = yield* SessionLog;
       const roots = yield* SessionRoots;
       const aggregateId = runId;
@@ -368,7 +369,11 @@ export const modelInvokerLayer = (): Layer.Layer<
         const resolved = yield* bound.model.prepareTurn({
           mode,
           ...(request.system !== undefined ? { system: request.system } : {}),
-          messages: yield* providerMessages(state.messages, log.blobs),
+          messages: yield* providerMessages(
+            state.messages,
+            log.blobs,
+            previous,
+          ),
           ...(request.tools !== undefined ? { tools: request.tools } : {}),
           ...(request.toolChoice !== undefined
             ? { toolChoice: request.toolChoice }
@@ -377,6 +382,7 @@ export const modelInvokerLayer = (): Layer.Layer<
           ...(chained ? chainedContinuation(state, bound.origin) : {}),
           cacheKey: run.runId,
         });
+        previous = { history: state.messages, messages: resolved.messages };
         // The context the request sends, which the rows alone must rebuild:
         // the blobs they do not hold yet, before it goes out.
         const { sent, rows } = recordRequest(

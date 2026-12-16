@@ -29,7 +29,6 @@ import type {
   ResolvedTurn,
   TurnResult,
 } from '../turn.js';
-import type { UploadCache } from './uploadCache.js';
 import type { InputPart } from './parts.js';
 
 /**
@@ -402,12 +401,12 @@ export function finishResponsesTurn(
 export const responseInput = Effect.fn('llm.responses.input')(function* (
   turn: ResponsesTurn,
   config: OpenAIResponsesConfiguration,
-  uploads: UploadCache | null,
+  fileIdFor: DocumentAccess['fileIdFor'],
   settings: ReasoningSettings | null,
 ) {
   const documents: DocumentAccess = {
     accepted: config.supportsDocumentInput,
-    fileIdFor: uploads === null ? () => null : yield* uploads.fileIds,
+    fileIdFor,
   };
   const continuation = turn.continuation;
   if (!continuation)

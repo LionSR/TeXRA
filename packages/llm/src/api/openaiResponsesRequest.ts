@@ -4,13 +4,11 @@ import OpenAI from 'openai';
 
 // Local imports - canonical model contract
 import {
-  type Model,
   type OpenAIResponsesConfiguration,
   type ResolvedTurn,
-  type TurnRequest,
   type TurnResult,
 } from '../turn.js';
-import { boundTurn, resolveTurn } from './turnInput.js';
+import { turnInputs } from './turnInput.js';
 import { onOpenAiEndpoint } from './responsesConfiguration.js';
 import { ModelError } from '../errors.js';
 import {
@@ -20,7 +18,7 @@ import {
 } from './openaiResponsesLower.js';
 import { refuseAmbientHeaders } from './transport.js';
 import type { ResponseOrigin } from './openaiResponsesCodec.js';
-import type { UploadCache } from './uploadCache.js';
+import type { FileIdFor, UploadCache } from './uploadCache.js';
 import type { SessionToken } from '../node.js';
 import type { ResponseCreateParamsBase } from 'openai/resources/responses/responses';
 
@@ -33,15 +31,13 @@ export const refuseAmbientOpenAiHeaders = refuseAmbientHeaders(
 /** Resolves controls before the request is built; a route with no output limit
  *  ignores the request's, and the lowering refuses a continuation on a
  *  route that does not store. No transport request is made here. */
-export const prepareResponsesTurn = (
+export const responseRequests = (
   config: OpenAIResponsesConfiguration,
   origin: ResponseOrigin,
-  request: TurnRequest,
   uploads: UploadCache | null,
-  background: Model['background'],
-): Effect.Effect<ResolvedTurn, ModelError> =>
-  resolveTurn(
-    request,
+  background: boolean,
+) =>
+  turnInputs(
     origin,
     background,
     (author) => ({
@@ -57,19 +53,16 @@ export const prepareResponsesTurn = (
         ? { promptCacheKey: author.cacheKey }
         : {}),
     }),
-    (turn) => responseParameters(config, origin, turn, turn.mode, uploads),
+    uploads,
+    (turn, fileIdFor) => responseRequestParameters(config, turn, fileIdFor),
   );
 
-/** Validates the prepared turn against its binding and lowers one request without transport flags. */
-export const responseParameters = Effect.fn('llm.responses.parameters')(
+const responseRequestParameters = Effect.fn('llm.responses.parameters')(
   function* (
     config: OpenAIResponsesConfiguration,
-    origin: ResponseOrigin,
-    input: ResolvedTurn,
-    mode: ResolvedTurn['mode'],
-    uploads: UploadCache | null,
+    turn: Extract<ResolvedTurn, { protocol: 'openai-responses' }>,
+    fileIdFor: FileIdFor,
   ) {
-    const turn = yield* boundTurn(input, origin, mode);
     const reasoning = turn.controls.reasoning;
     const persistent = reasoning?.mode === 'persistent';
     if (
@@ -94,7 +87,7 @@ export const responseParameters = Effect.fn('llm.responses.parameters')(
     const { wireInput, prefix } = yield* responseInput(
       turn,
       config,
-      uploads,
+      fileIdFor,
       settings,
     );
     // The request carries the conversation's first setting; the input

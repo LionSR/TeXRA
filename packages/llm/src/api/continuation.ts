@@ -5,7 +5,7 @@
  * count and request field.
  */
 // Node imports
-import { createHash, hash } from 'node:crypto';
+import { createHash, type Hash } from 'node:crypto';
 
 // Third-party imports
 import { Predicate } from 'effect';
@@ -35,20 +35,65 @@ function ordered(value: unknown): unknown {
 export const sortedJson = (value: unknown): string =>
   JSON.stringify(ordered(value)) ?? 'null';
 
-/** The exact JSON envelope hashed by each provider's continuation. */
-function prefixText(
-  domain: string,
-  origin: ModelOrigin,
-  system: string | undefined,
-  messages: ResolvedTurn['messages'],
-): string {
-  return sortedJson([domain, origin, system ?? null, messages]);
+type Messages = ResolvedTurn['messages'];
+
+/** A checked prefix and its SHA-256 state before the closing brackets. */
+export interface VerifiedPrefix {
+  readonly messages: Messages;
+  readonly domainAndOrigin: string;
+  readonly system: string | undefined;
+  readonly digest: Hash;
 }
 
-/** A checked history and its digest, kept only for the request using it. */
-export interface VerifiedPrefix {
-  readonly messages: ResolvedTurn['messages'];
-  readonly extend: (additional: ResolvedTurn['messages']) => string;
+// Only the decoder registers immutable messages. A restored request still
+// verifies its entire covered prefix and uses that work for the answer.
+const prefixes = new WeakMap<Messages, VerifiedPrefix | null>();
+
+/** Register a decoded history and the digest of its shared prefix. */
+export function carryPrefix(messages: Messages, previous?: Messages) {
+  prefixes.set(messages, previous ? (prefixes.get(previous) ?? null) : null);
+}
+
+function fingerprint(
+  domain: string,
+  origin: ModelOrigin,
+  turn: History,
+  messages: Messages,
+  previous?: VerifiedPrefix,
+) {
+  const saved = prefixes.get(turn.messages);
+  const known = previous ?? saved;
+  const key = sortedJson([domain, origin]);
+  const prior =
+    known?.domainAndOrigin === key &&
+    known.system === turn.system &&
+    known.messages.length <= messages.length
+      ? known
+      : undefined;
+  const start = prior?.messages.length ?? 0;
+  if (prior && start === messages.length) return prior;
+  // Extend the canonical JSON array [domain, origin, system, messages].
+  // A single digest can serve concurrent requests, so only update copies.
+  const digest = prior
+    ? prior.digest.copy()
+    : createHash('sha256').update(
+        sortedJson([domain, origin, turn.system ?? null, messages]).slice(
+          0,
+          -2,
+        ),
+      );
+  if (prior)
+    digest
+      .update(start > 0 ? ',' : '')
+      .update(sortedJson(messages.slice(start)).slice(1, -1));
+  const result = {
+    domainAndOrigin: key,
+    system: turn.system,
+    messages,
+    digest,
+  };
+  if (saved !== undefined) prefixes.set(turn.messages, result);
+  return result;
 }
 
 /**
@@ -79,13 +124,18 @@ export function anchoredPrefix(
   previous?: VerifiedPrefix,
 ) {
   const added = turn.messages.slice(previous?.messages.length ?? 0);
-  added.push({ role: 'assistant', origin, content });
+  const reply = { role: 'assistant' as const, origin, content };
+  added.push(reply);
+  const { digest } = fingerprint(domain, origin, turn, turn.messages, previous);
   return {
     added,
     coveredMessages: turn.messages.length + 1,
-    prefixFingerprint: previous
-      ? previous.extend(added)
-      : hash('sha256', prefixText(domain, origin, turn.system, added), 'hex'),
+    prefixFingerprint: digest
+      .copy()
+      .update(turn.messages.length > 0 ? ',' : '')
+      .update(sortedJson(reply))
+      .update(']]')
+      .digest('hex'),
   };
 }
 
@@ -108,23 +158,9 @@ export function coveredPrefix(
   const fits = continuation.coveredMessages <= turn.messages.length;
   if (!fits || !sameModelOrigin(continuation.origin, origin)) return undefined;
   const messages = turn.messages.slice(0, continuation.coveredMessages);
-  // Keep the verified SHA-256 state before the closing brackets of the
-  // messages and their envelope. The reply then extends the sent history
-  // without encoding those messages again.
-  const text = prefixText(domain, origin, turn.system, messages);
-  const digest = createHash('sha256').update(text.slice(0, -2));
-  if (
-    digest.copy().update(']]').digest('hex') !== continuation.prefixFingerprint
-  )
-    return undefined;
-  return {
-    messages,
-    extend: (suffix: ResolvedTurn['messages']) =>
-      digest
-        .copy()
-        .update(messages.length > 0 ? ',' : '')
-        .update(sortedJson(suffix).slice(1))
-        .update(']')
-        .digest('hex'),
-  };
+  const prefix = fingerprint(domain, origin, turn, messages);
+  return prefix.digest.copy().update(']]').digest('hex') ===
+    continuation.prefixFingerprint
+    ? prefix
+    : undefined;
 }

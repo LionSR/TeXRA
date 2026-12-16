@@ -65,6 +65,9 @@ export const uploadedFileSchema = <S extends Schema.Top>(
     }),
   );
 
+/** A binding's current file id for a document, or null to send its bytes. */
+export type FileIdFor = (base64: string) => string | null;
+
 /**
  * One binding's uploads, held in memory and nowhere else. The key is a
  * SHA-256 digest of the bytes, so a document sent again in a later round
@@ -76,7 +79,7 @@ export interface UploadCache {
    * The lookup one lowering consults, read against one clock reading: the
    * live file id for some bytes, or `null` to send the bytes.
    */
-  readonly fileIds: Effect.Effect<(base64: string) => string | null>;
+  readonly fileIds: Effect.Effect<FileIdFor>;
   readonly uploadFile: (file: FileUpload) => Effect.Effect<void, ModelError>;
 }
 

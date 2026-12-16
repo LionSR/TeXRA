@@ -324,23 +324,41 @@ export function addressedMessages(messages: readonly AppendedMessage[]): {
   };
 }
 
+/** A prepared request and the committed history it represents. */
+export interface PreparedMessages {
+  readonly history: readonly HistoryMessage[];
+  readonly messages: readonly ProviderMessage[];
+}
+
 /**
- * The history's messages as the package sends them: each media part's
- * address resolved to its base64 through `read`, the session log's blob
- * read. The one place media bytes enter a request.
+ * Resolve every media address through the log on every attempt. Each read
+ * checks the actual bytes against the digest, even for an unchanged prefix.
+ * Appending preserves the history entries, so the model can take its own
+ * immutable input again and only the new entries need converting.
  */
 export const providerMessages = <E>(
   messages: readonly HistoryMessage[],
   read: (digests: readonly string[]) => Effect.Effect<StoredBlobs, E>,
+  previous?: PreparedMessages,
 ): Effect.Effect<readonly ProviderMessage[], E> =>
-  Effect.map(read(mediaDigests(messages)), (texts) =>
-    mapInputs(messages, (part) =>
-      part.kind === 'text'
-        ? part
-        : {
-            kind: part.kind,
-            mimeType: part.mimeType,
-            base64: texts(part.digest),
-          },
-    ),
-  );
+  Effect.map(read(mediaDigests(messages)), (texts) => {
+    const prefix =
+      previous &&
+      previous.history.length === previous.messages.length &&
+      previous.history.every((entry, index) => entry === messages[index])
+        ? previous.messages
+        : undefined;
+    if (prefix?.length === messages.length) return prefix;
+    const added = mapInputs(
+      prefix ? messages.slice(prefix.length) : messages,
+      (part) =>
+        part.kind === 'text'
+          ? part
+          : {
+              kind: part.kind,
+              mimeType: part.mimeType,
+              base64: texts(part.digest),
+            },
+    );
+    return prefix ? prefix.concat(added) : added;
+  });
