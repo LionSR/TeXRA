@@ -119,12 +119,10 @@ export type RunState = RunFacts & {
   readonly messageSize: ReturnType<typeof measureMessages>;
   readonly reportedTokens: number | null;
   readonly pendingResponse: PendingResponse | null;
-  /** The `seq` of the latest `run.activate`, when a process last took
-   *  the run. Null before the first activation. */
-  readonly activatedAt: number | null;
-  /** The `seq` of the latest `run.position`: a position before the
-   *  activation leaves the loop resuming ({@link isResuming}). */
-  readonly steppedAt: number | null;
+  /** The latest activation and position commits. Zero precedes every row.
+   *  The opening batch can write several more rows after `run.activate`. */
+  readonly activatedAt: CommitOrdinal;
+  readonly steppedAt: CommitOrdinal;
   /** The turn compacted for a request the window could not hold. */
   readonly overflowCompacted: boolean;
   /** The latest `tools.offered` row's set; `null` before the first. */
@@ -177,8 +175,8 @@ export const freshRunState = (commit: CommitOrdinal): RunState => ({
   messageSize: measureMessages([]),
   reportedTokens: null,
   pendingResponse: null,
-  activatedAt: null,
-  steppedAt: null,
+  activatedAt: 0,
+  steppedAt: 0,
   ...NO_FACTS,
   overflowCompacted: false,
   offeredTools: null,
@@ -234,7 +232,7 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
           turnStartedAt: row.at,
           overflowCompacted: false,
         }),
-        steppedAt: row.seq,
+        steppedAt: row.commit,
       });
     },
   },
@@ -244,7 +242,8 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
   'run.end': { requires: 'existing', apply: (state) => Result.succeed(state) },
   'run.activate': {
     requires: 'existing',
-    apply: (state, row) => Result.succeed({ ...state, activatedAt: row.seq }),
+    apply: (state, row) =>
+      Result.succeed({ ...state, activatedAt: row.commit }),
   },
   'run.config': {
     // What the run runs on: its model, and once it binds, its backend. The
@@ -451,5 +450,4 @@ export function applyRunRows(
  *  a process took the run and has not stepped it yet. */
 export const isResuming = (
   state: Pick<RunState, 'activatedAt' | 'steppedAt'>,
-): boolean =>
-  state.activatedAt !== null && (state.steppedAt ?? -1) < state.activatedAt;
+): boolean => state.steppedAt < state.activatedAt;

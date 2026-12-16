@@ -399,7 +399,11 @@ also read by `applyRunRows`.
 
 - `run.start` (folded: no): The run's existence: identity, parent edge,
   provenance, launch approval policy.
-- `run.activate` (folded: yes): One activation: the first launch or a resume.
+- `run.activate` begins a launch or a resume. Its commit identifies the
+  activation for the launcher and every caller that joins it. The opening
+  transaction can also write a configuration, prompt and position, each
+  with its own later commit. A view of an activation ends before a later
+  activation or a new run under the same id.
 - `run.config` records a launch and its model binding. A listing shows
   the label, model, input files, working directory, program name and a
   delegated task's short assignment. For a process it shows the command.

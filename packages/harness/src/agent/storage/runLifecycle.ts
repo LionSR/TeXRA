@@ -72,7 +72,7 @@ export const registerRun = Effect.fn('registerRun')(function* (
   const cell = yield* (yield* RunHistory).open(runId, {
     registration: [...rows, configRow(runId, config)],
   });
-  return (yield* cell.append([])).commit;
+  return (yield* cell.append([])).activatedAt;
 });
 
 /** Prepare a start, activation and optional title. The caller commits

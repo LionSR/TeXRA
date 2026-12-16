@@ -43,6 +43,7 @@ const runEndOf = Effect.fn('runEndOf')(function* (
       end = earlier.next?.type === 'run.end' ? earlier.next : null;
     }
   }
+  if (when && 'after' in when && start?.commit !== when.after) return null;
   if (end === null) return null;
   if (
     when &&

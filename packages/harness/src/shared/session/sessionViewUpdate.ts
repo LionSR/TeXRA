@@ -319,8 +319,12 @@ function updateTotals(u: Update, previous: SessionListing): void {
         if (parentId !== null) spend.add(parentId);
       }
     }
-    if (next.maxCostUsd !== null)
-      setCap(id, hasOpenWork(next) && next.treeUsage.cost >= next.maxCostUsd);
+    setCap(
+      id,
+      next.maxCostUsd !== null &&
+        hasOpenWork(next) &&
+        next.treeUsage.cost >= next.maxCostUsd,
+    );
     if (next !== run) setRun(u, next);
   }
   if (!Equal.equals(rollup, view.listing.rollup))
@@ -491,6 +495,7 @@ function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
     controlledElsewhere: false,
     statusNotice: null,
     createdAt: event.commit,
+    activation: null,
     launchedAt: event.at,
     runStartedAt: null,
     lastTimestamp: event.at,
@@ -672,7 +677,7 @@ function applyRunEvent(
       // Every activation (the launch, a resume, a follow-up) sets the run
       // running (`applyEvent` puts it there), which clears its outcome; the
       // tool-call count carries over. Its turn starts here (`applyEvent`).
-      return { ...run, turn: null };
+      return { ...run, activation: event.commit, turn: null };
     case 'run.position':
       return {
         ...run,
@@ -777,11 +782,17 @@ function applyEvent(
   event: DisplayRow,
   read: Extract<SessionViewInput, { _tag: 'event' }>['read'],
 ): boolean {
-  // Where a lifecycle row leaves its run, which moves its transcript too.
+  const runId = event.aggregateId;
+  const existing = u.state.runs.get(runId);
+  // A reused id begins a new sequence. An earlier run can have higher
+  // sequence numbers, but its commits all precede this start.
+  if (existing && event.commit < existing.run.createdAt) return false;
   const standing = standingAfter(event);
   const transcriptChanged =
-    read !== 'listing' && (isTranscriptEvent(event) || standing !== null)
-      ? applyTranscriptRow(u, event)
+    existing &&
+    read !== 'listing' &&
+    (isTranscriptEvent(event) || standing !== null)
+      ? applyTranscriptRow(u, existing.run, event)
       : false;
   const listingType = listingKeyOf(event);
   if (listingType === null) return transcriptChanged;
@@ -789,13 +800,12 @@ function applyEvent(
   const listingKey = `${event.aggregateId}/${listingType}`;
   const { latest, listed } = u.state;
   const newest = latest.get(listingKey);
-  const runId = event.aggregateId;
   if (read === 'listing') {
     if (event.type === 'run.start') listed.add(runId);
     if (event.type === 'followup.queued')
       listed.add(deliveryKey(runId, event.followUpId));
   }
-  let known = u.state.runs.get(runId)?.run;
+  let known = existing?.run;
   // The pending key names one delivery. Once seen, even a replay after
   // consumption cannot put it back in the queue.
   if (
@@ -875,7 +885,11 @@ function applyEvent(
 }
 
 /** One transcript or lifecycle row onto a subscribed run's transcript. */
-function applyTranscriptRow(u: Update, event: DisplayRow): boolean {
+function applyTranscriptRow(
+  u: Update,
+  run: RunView,
+  event: DisplayRow,
+): boolean {
   const id = event.aggregateId;
   const seq = Option.getOrUndefined(HashMap.get(u.view.transcriptSeq, id));
   if (
@@ -883,8 +897,6 @@ function applyTranscriptRow(u: Update, event: DisplayRow): boolean {
     (event.seq <= seq && event.commit !== u.transcriptCommit)
   )
     return false;
-  const run = u.state.runs.get(id)?.run;
-  if (!run) return false;
   if (event.seq > seq) {
     u.transcriptCommit = event.commit;
     setTranscriptSeq(u, id, event.seq);

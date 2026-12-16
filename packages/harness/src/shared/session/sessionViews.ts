@@ -154,6 +154,27 @@ export const observeSession = Effect.fn('observeSession')(function* (
     return view === initial ? undefined : view.cursor;
   });
   const stopped = yield* Deferred.make<void>();
+  // Apply each complete batch inside its watch. A batch queued across
+  // switchMap could remove a transcript after the next watch had already
+  // used its sequence to skip the rows needed to rebuild it.
+  const consume = (batch: readonly SessionViewInput[]) =>
+    Effect.sync(() => {
+      const previous = current();
+      const value = updater.apply(batch);
+      if (value === previous) return;
+      // The sole writer publishes both views of this batch before a
+      // waiter can subscribe, including the first empty listing.
+      const listed = previous === initial || value.listing !== previous.listing;
+      if (
+        listed ||
+        previous.transcripts !== value.transcripts ||
+        previous.transcriptSeq !== value.transcriptSeq
+      )
+        PubSub.publishUnsafe(views, value);
+      if (listed) PubSub.publishUnsafe(listings, value.listing);
+      if (previous === initial || previous.cursor !== value.cursor)
+        commits.advance();
+    });
   const updating = yield* Effect.forkScoped(
     Stream.fromQueue(changed).pipe(
       Stream.map(() => new Set(Iterable.flatMap(selections, (s) => s.ids))),
@@ -161,39 +182,24 @@ export const observeSession = Effect.fn('observeSession')(function* (
       Stream.switchMap((ids) =>
         Stream.suspend(() => {
           const view = current();
-          return watch({
-            aggregates: Array.from(ids, (id) => ({
-              id,
-              fromSeq:
-                (Option.getOrUndefined(HashMap.get(view.transcriptSeq, id)) ??
-                  -1) + 1,
-            })),
-            cursor: view.cursor,
-          });
+          return Stream.fromEffectDrain(
+            Stream.runForEach(
+              watch({
+                aggregates: Array.from(ids, (id) => ({
+                  id,
+                  fromSeq:
+                    (Option.getOrUndefined(
+                      HashMap.get(view.transcriptSeq, id),
+                    ) ?? -1) + 1,
+                })),
+                cursor: view.cursor,
+              }),
+              consume,
+            ),
+          );
         }),
       ),
-      // Replay arrives as one batch, so an incomplete or superseded read
-      // never reaches the updater.
-      Stream.runForEach((batch) =>
-        Effect.sync(() => {
-          const previous = current();
-          const value = updater.apply(batch);
-          if (value === previous) return;
-          // The sole writer publishes both views of this batch before a
-          // waiter can subscribe, including the first empty listing.
-          const listed =
-            previous === initial || value.listing !== previous.listing;
-          if (
-            listed ||
-            previous.transcripts !== value.transcripts ||
-            previous.transcriptSeq !== value.transcriptSeq
-          )
-            PubSub.publishUnsafe(views, value);
-          if (listed) PubSub.publishUnsafe(listings, value.listing);
-          if (previous === initial || previous.cursor !== value.cursor)
-            commits.advance();
-        }),
-      ),
+      Stream.runDrain,
       Effect.tapDefect((defect) =>
         Effect.logError('Session view stopped updating').pipe(
           Effect.annotateLogs({ data: defect }),

@@ -238,7 +238,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
       yield* Effect.logDebug(`Resuming run ${runId} from its history.`).pipe(
         withLogChannel('runLoop'),
       );
-      return { cell, followUps, activation: cell.opened.commit };
+      return { cell, followUps, activation: cell.opened.activatedAt };
     }
     // A fresh run enters with its opening batch below; a stop lands before
     // or after.
@@ -361,7 +361,7 @@ export const openToolUse = Effect.fn('toolUse.open')(
       cell.append(rows, alongside),
     );
     run.onProgress?.('started');
-    return { cell, followUps, activation: state.commit };
+    return { cell, followUps, activation: state.activatedAt };
   },
 );
 

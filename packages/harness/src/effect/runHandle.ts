@@ -30,16 +30,9 @@ import type { LiveSessionView } from '@shared/session/sessionViews';
 import { RunFailure } from './errors.js';
 import type { Run } from './sessions.js';
 
-/**
- * `Run.view` of `runId`'s activation at `activation`, for every reader of
- * it: the levels from the first that holds the activation, the run and its
- * transcript, to the first that holds the activation's durable outcome, or
- * shows the run gone. The transcript tier folds only for subscribed
- * aggregates: while the view is read, on a subscription of its own, the run and its
- * descendants are subscribed, taken before the first level is, so even an
- * ended run's one level holds its transcript; descendants join as the view
- * gains them.
- */
+/** Subscribe to the activation and its descendants while a reader is
+ * present. A late reader can still see the outcome until the id belongs
+ * to a new activation or a new run. */
 function activationView(
   source: LiveSessionView,
   runId: RunId,
@@ -53,6 +46,11 @@ function activationView(
         return tree.size ? [...tree.keys()] : [runId];
       };
       let previous = source.current();
+      const current = (level: SessionView) => {
+        const run = runViewOf(level.listing, runId);
+        return !run || (run.activation ?? run.createdAt) <= activation;
+      };
+      if (!current(previous)) return Stream.empty;
       let ids = idsOf(previous);
       const held = yield* source.subscribe(ids);
       let ready = false;
@@ -61,6 +59,7 @@ function activationView(
         // A replay can still show the preceding activation. A removed run
         // has no transcript to wait for once the view passes its activation.
         Stream.dropWhile((level) => level.cursor < activation),
+        Stream.takeWhile(current),
         Stream.filterEffect((level) => {
           if (!HashMap.has(level.listing.runs, runId))
             return Effect.succeed(true);

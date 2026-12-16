@@ -352,7 +352,7 @@ export const externalAgentRun = (
       const cell = yield* (yield* RunHistory).open(runId, {
         activation: () => Effect.void,
       });
-      activation = cell.opened.commit;
+      activation = cell.opened.activatedAt;
       // The messages leave the queue before the turn that answers them
       // starts: a crash mid-turn does not send them twice.
       const inbox = yield* Inbox;

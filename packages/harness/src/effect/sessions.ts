@@ -128,9 +128,9 @@ export interface RunHandle {
 /** An activation in the session that owns its history. */
 export interface Run extends RunHandle {
   /**
-   * The session view while this run lasts: from the first snapshot that
-   * shows the run to the first that shows its stored outcome. It cannot
-   * fail; if the code that maintains the view crashes, that is a defect.
+   * The live session view through this activation’s outcome. After another
+   * activation or a new run takes this id, a late reader sees no snapshots.
+   * Use `events` to replay an earlier activation.
    */
   readonly view: Stream.Stream<SessionView>;
   /**

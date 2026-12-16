@@ -22,13 +22,13 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { runHistoryRows, storedDraft } from '@agent/runtime/providerMessages';
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
-import { SessionRowSchema } from '@shared/schemas';
+import { emptyUsageStats, SessionRowSchema } from '@shared/schemas';
 import { makeSessionViewUpdater } from '@shared/session/sessionViewUpdate';
 
 import type { RunHistoryRow } from '@shared/session/historyTurns';
 import { applyRunRows, type RunHistoryDraft } from '@shared/session/runState';
 
-import { toolUseTurn } from '@test/support/sessionRows';
+import { runStart, toolUseTurn } from '@test/support/sessionRows';
 import {
   CHILD,
   Log,
@@ -54,6 +54,26 @@ const nobody = local([]);
 
 describe('session view update', () => {
   const scenario = buildScenario();
+
+  it('keeps the previous run’s spending and late events out of its replacement', () => {
+    const log = new Log();
+    const updater = makeSessionViewUpdater();
+    const start = { ...runStart(ROOT), parent: null };
+    const first = log.emit(ROOT, 1, { ...start, maxCostUsd: 1 });
+    const usage = log.emit(ROOT, 2, {
+      type: 'usage',
+      usage: { ...emptyUsageStats(), cost: 1 },
+    });
+    const old = updater.apply([tail(first), tail(usage)]);
+    expect(old.listing.atCap.has(ROOT)).toBe(true);
+    const ended = log.emit(ROOT, 3, { type: 'run.end', outcome: 'completed' });
+    const removed = log.emit(ROOT, 4, { type: 'run.removed', runIds: [ROOT] });
+    const replacement = log.emit(ROOT, 5, start);
+    const latest = updater.apply([tail(removed), tail(replacement)]);
+    expect(latest.listing.atCap.has(ROOT)).toBe(false);
+    expect(runView(updater.apply(tail(ended)), ROOT).outcome).toBeNull();
+    expect(old.listing.atCap.has(ROOT)).toBe(true);
+  });
 
   it('reads a pending approval as waiting only with a held owner', () => {
     const withOwner = viewOf([

@@ -108,6 +108,8 @@ const RunViewSchema = Schema.Struct({
   /** Immutable: the commit ordinal of this run's `run.start`; the
    *  ordering key. */
   createdAt: CommitOrdinalSchema,
+  /** Commit of the latest `run.activate`, shared by every handle on that activation. */
+  activation: Schema.NullOr(CommitOrdinalSchema),
   /** Wall-clock time of `run.start`, ms since the epoch: the launch time a
    *  host prints. `createdAt` orders; this never does. */
   launchedAt: PositiveIntSchema,
@@ -209,8 +211,7 @@ const RunViewSchema = Schema.Struct({
 /** One stream of the {@link SessionListing}. */
 export type RunView = ReadonlyDeep<typeof RunViewSchema.Type>;
 
-/** Copy just the fields the read exposes. Visiting every property of
- *  each run would also enumerate transcript and live state for a list. */
+/** Copy only the launch and status fields a reader needs. */
 export function runFields<Key extends keyof RunView>(
   run: RunView,
   keys: readonly Key[],
