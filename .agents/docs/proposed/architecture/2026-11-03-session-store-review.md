@@ -2,7 +2,7 @@
 
 Date: 2026-11-03
 Status: proposed — a read-only review of the storage layer against the 1.0
-design (`.agents/docs/implemented/architecture/2026-09-28-storage-v1-design.md`),
+design (the storage v1 design note, landed and since deleted),
 with the post-1.0 compatibility policy stated as rules and the pre-freeze
 changes those rules need. Baseline: `main` at `bc690f4` (first read at `b411a6d`, re-checked at `9062f1b`; the 2026-11-04 rulings reconciled in §5).
 

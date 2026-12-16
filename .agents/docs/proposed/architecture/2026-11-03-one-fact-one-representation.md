@@ -359,8 +359,9 @@ attempts (`STATE_CHANGE_ATTEMPTS`, `serviceSession.ts`), so the first row
 below is open for those two. Checked on 2026-11-19, the CLI cannot take
 `openProjectRoots` / `openProjectSession` as they are: its config stores are
 open before its runtime exists, and it needs the local and the service
-session both, each opened lazily. The reasons are item 1 of
-`.agents/docs/proposed/simplification/2026-11-15-host-rules-and-app-facts-with-two-owners.md`.
+session both, each opened lazily. The responsibility audit's open-items note
+(`.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md`)
+lists it under "Checked and left".
 The CLI's copy of the decision ends when the dual does.
 
 | Fact                          | Keep                                                              | Delete                                                                                                                                                                                                                                          | Files |

@@ -26,11 +26,6 @@ only what that pass left open; the rest of its text is in git history.
 
 ## Checked and left
 
-- **`cliErrorMessage`** (`packages/cli/src/runtime/platform/logSinks.ts`)
-  only returns `toErrorMessage(error)`, but inlining its calls adds files
-  to `toErrorMessage`'s count in the fact-spread check. The alias is the
-  CLI's one owner of how a caught failure prints; the CLI files that call
-  `toErrorMessage` directly are the ones to move onto it.
 - **`renderIconActionButton` and its three siblings**
   (`packages/texra/src/ui/wa/actionButtons.ts`) each forward to one base
   function, but each narrows the options type (icon-only or labelled), so

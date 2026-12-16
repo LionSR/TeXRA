@@ -711,9 +711,6 @@ come first.
 - **`turnText` in the history query**: the query reads a looser decoded row
   type than `TurnResult`, so calling the owner needs a wider parameter for
   one caller.
-- **`toErrorMessage` in `packages/llm/src/node.ts`**: the hand-written line
-  agrees with the owner, and the fact-spread count rejects one more file
-  naming the predicate.
 - **A user's own MCP server named `_db`**: `mcp___db__tool` splits at the
   right `__`, so `ServerNameSchema` keeps allowing a leading `_`; only a
   plugin's composed name was wrong, and that is fixed.
