@@ -141,22 +141,13 @@ const MESSAGE_HANDLERS: {
   accepted: (state, p) =>
     Result.succeed({
       ...state,
-      accepted: {
-        ref: p.invocation,
-        sent: {
-          request: p.request,
-          origin: p.origin,
-          ...(p.unchained && { unchained: p.unchained }),
-        },
-        operation: p.operation,
-        deadlineAtMs: p.deadlineAtMs,
-      },
+      accepted: p,
     }),
   // A retirement of an operation the state does not hold (its `accepted`
   // row skipped as an earlier build's) retires nothing.
   retired: (state, p) =>
     Result.succeed(
-      state.accepted?.ref.invocationId === p.invocation.invocationId
+      state.accepted?.invocation.invocationId === p.invocation.invocationId
         ? { ...state, accepted: null }
         : state,
     ),

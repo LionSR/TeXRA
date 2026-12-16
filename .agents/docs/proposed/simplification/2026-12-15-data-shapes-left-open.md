@@ -23,6 +23,9 @@ and a `TranscriptRow.attempt` behind it.
 Not taken here: the open storage PR (#15548, "no record copies another")
 already deletes it. Check after that PR merges that nothing of it is left.
 
+Checked 2026-12-16: #15548 merged and left nothing of it; the `attempt`
+left in the run history is the model invocation's (`InvocationRef`).
+
 ## 2. `RunParent.call.callId` has five producers and no reader in the product
 
 `packages/harness/src/shared/schemas/sessionEvent.ts`: `childOf`
@@ -48,6 +51,10 @@ row's payload field by field, renaming `invocation` to `ref` and grouping
 run state could hold the payload as written. About twenty lines.
 
 Held back: #15548 edits both files; take it after that PR merges.
+
+Landed 2026-12-16: `AcceptedOperation` is the `accepted` payload as
+written; the handler stores it, and `ModelInvoker` reads `invocation` and
+hands the payload itself as the `SentRequest` and the operation to observe.
 
 ## 4. `CallStatus.finished.at` has no reader
 

@@ -11,13 +11,12 @@
 import type {
   CommitOrdinal,
   DispatchFacts,
-  InvocationRef,
   ToolResultPayload,
 } from '@shared/schemas';
 import { HashMap, Option, Result } from 'effect';
 
-import type { ModelOrigin, RemoteOperation } from '@texra-ai/llm';
-import type { HistoryMessage } from './historyTurns';
+import type { ModelOrigin } from '@texra-ai/llm';
+import type { HistoryMessage, ModelMessagePayload } from './historyTurns';
 import type { RowOf } from './runRowsShape';
 import type { RowRejection, RunState } from './runState';
 
@@ -36,15 +35,14 @@ export type SentRequest = {
   readonly unchained?: true;
 };
 
-/** An accepted background operation, as its `accepted` row left it: a
- *  resume observes it under the request it was submitted as, never
- *  resubmits it, until its response or a `retired` row. */
-export type AcceptedOperation = {
-  readonly ref: InvocationRef;
-  readonly sent: SentRequest;
-  readonly operation: RemoteOperation;
-  readonly deadlineAtMs: number;
-};
+/** An accepted background operation, its `accepted` row's payload as
+ *  written: a resume observes it under the request it was submitted as
+ *  (the payload is that {@link SentRequest}), never resubmits it, until its
+ *  response or a `retired` row. */
+export type AcceptedOperation = Extract<
+  ModelMessagePayload,
+  { readonly kind: 'accepted' }
+>;
 
 /** A call's result, as its `tool.result` row records it. */
 export type ToolCallResult = Pick<
