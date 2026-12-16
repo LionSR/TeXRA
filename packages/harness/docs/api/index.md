@@ -561,9 +561,10 @@ An activation in the session that owns its history.
 ```ts
 interface Run extends RunHandle {
   /**
-   * The live session view through this activation’s outcome. After another
-   * activation or a new run takes this id, a late reader sees no snapshots.
-   * Use `events` to replay an earlier activation.
+   * The session listing and this run's transcript through its outcome.
+   * Reading the stream selects this run. Select any other transcripts
+   * with `session.view.subscribe`. Once another activation takes this id,
+   * a new reader sees no snapshots. Use `events` to replay this activation.
    */
   readonly view: Stream.Stream<SessionView>;
   /**

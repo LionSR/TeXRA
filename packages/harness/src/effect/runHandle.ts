@@ -12,73 +12,10 @@ import { replayTrace } from '@controllers/session/runTrace';
 import type { CommitOrdinal, DisplayRow, RunId } from '@shared/schemas';
 import { emptyLiveText, textChunksSince } from '@shared/session/liveText';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
-import {
-  runViewOf,
-  descendantRuns,
-  changedRunIds,
-} from '@shared/session/sessionView';
-import type { SessionView } from '@shared/session/sessionView';
-import type { SessionViewAccessShape } from '@shared/session/sessionViews';
+import { runViewOf, type SessionView } from '@shared/session/sessionView';
 
 import { RunFailure } from './errors.js';
 import type { Run } from './sessions.js';
-
-/** Subscribe to the activation and its descendants while a reader is
- * present. A late reader can still see the outcome until the id belongs
- * to a new activation or a new run. */
-function activationView(
-  source: SessionViewAccessShape,
-  runId: RunId,
-  activation: CommitOrdinal,
-): Stream.Stream<SessionView> {
-  return Stream.unwrap(
-    Effect.gen(function* () {
-      // The run itself even before the view holds it.
-      const idsOf = (level: SessionView) => {
-        const tree = descendantRuns(level.listing, runId);
-        return tree.size ? [...tree.keys()] : [runId];
-      };
-      let previous = source.current();
-      const current = (level: SessionView) => {
-        const run = runViewOf(level.listing, runId);
-        return run
-          ? (run.activation ?? run.createdAt) <= activation
-          : level.cursor < activation;
-      };
-      if (!current(previous)) return Stream.empty;
-      let ids = idsOf(previous);
-      const held = yield* source.subscribe(ids);
-      let ready: boolean | undefined;
-
-      return source.whileCurrent(current).pipe(
-        // A replay can still show the preceding activation. A removed run
-        // has no transcript to wait for once the view passes its activation.
-        Stream.dropWhile((level) => level.cursor < activation),
-        Stream.filterEffect((level) => {
-          const before = previous;
-          previous = level;
-          const changes = changedRunIds(before.listing, level.listing);
-          // An earlier reader may have unsubscribed while this subscription
-          // was opening. Even an ended run needs the complete selection.
-          if (
-            changes &&
-            ready !== undefined &&
-            before.subscriptions === level.subscriptions
-          )
-            return Effect.succeed(ready);
-          if (!changes) ids = idsOf(level);
-          ready = ids.every((id) => level.subscriptions.has(id));
-          return changes
-            ? Effect.succeed(ready)
-            : Effect.as(held.set(ids), ready);
-        }),
-        Stream.takeUntil(
-          (level) => runViewOf(level.listing, runId)?.outcome != null,
-        ),
-      );
-    }),
-  );
-}
 
 type RunSession = Context.Context<SessionLog | SessionViewAccess | RunRegistry>;
 
@@ -123,7 +60,26 @@ export const runView = Effect.fnUntraced(function* (
     runId,
     activation,
     result,
-    view: activationView(view, runId, activation),
+    view: Stream.unwrap(
+      Effect.gen(function* () {
+        const current = (level: SessionView) =>
+          level.cursor < activation ||
+          runViewOf(level.listing, runId)?.activation === activation;
+        if (!current(view.current())) return Stream.empty;
+        // A child can start, finish and disappear between two reads.
+        // Its transcript cannot be a condition for seeing this run's end.
+        yield* view.subscribe([runId]);
+        return view.whileCurrent(current).pipe(
+          Stream.filter(
+            (level) =>
+              level.cursor >= activation && level.subscriptions.has(runId),
+          ),
+          Stream.takeUntil(
+            (level) => runViewOf(level.listing, runId)?.outcome != null,
+          ),
+        );
+      }),
+    ),
     events: Stream.unwrap(
       Effect.gen(function* () {
         const opened =
