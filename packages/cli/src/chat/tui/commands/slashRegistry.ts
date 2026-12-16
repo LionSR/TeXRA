@@ -1,10 +1,9 @@
 // A chat's slash command table, built from its commands' list.
 
-import { Array as Arr, Order } from 'effect';
 import { createContext, useContext } from 'react';
 
 import { API_KEY_PATTERN_SOURCE } from '@texra-ai/llm';
-import { editDistance, typoSuggestionThreshold } from './editDistance';
+import { typoDistance } from './editDistance';
 
 import type {
   SlashCommandContext,
@@ -111,68 +110,56 @@ export interface SlashCommands {
   readonly shouldRedact: (text: string) => boolean;
 }
 
-interface NearCandidate {
-  readonly command: SlashCommand;
-  readonly candidate: string;
-  readonly distance: number;
-}
-
-/** A typo's candidates, nearest first; among equally near ones the name
- *  that sorts first. */
-const NEAREST_CANDIDATE = Order.combine(
-  Order.mapInput(Order.Number, (near: NearCandidate) => near.distance),
-  Order.mapInput(Order.String, (near: NearCandidate) => near.candidate),
-);
-
 /**
  * The slash commands of `list`, in its order. A name or alias claimed twice
  * is a wiring bug and throws.
  */
 export function slashCommands(list: readonly SlashCommand[]): SlashCommands {
-  const claimed = new Map<string, string>();
+  const claimed = new Map<string, SlashCommand>();
   for (const command of list) {
     // A command may repeat its own name as an alias (case aside); only a
     // second command addressing the same token is a collision.
-    for (const candidate of new Set(commandCandidates(command))) {
+    const names = [command.name, ...(command.aliases ?? [])];
+    for (const candidate of new Set(names.map((name) => name.toLowerCase()))) {
       const owner = claimed.get(candidate);
       if (owner !== undefined) {
         throw new Error(
-          `Slash command /${candidate} is claimed by both /${owner} and /${command.name}`,
+          `Slash command /${candidate} is claimed by both /${owner.name} and /${command.name}`,
         );
       }
-      claimed.set(candidate, command.name);
+      claimed.set(candidate, command);
     }
   }
 
-  const find = (nameOrAlias: string): SlashCommand | undefined => {
-    const lower = nameOrAlias.toLowerCase();
-    return list.find((cmd) => commandCandidates(cmd).includes(lower));
+  const find = (nameOrAlias: string) => claimed.get(nameOrAlias.toLowerCase());
+  const matching = (accept: (name: string) => boolean) => {
+    const matches = new Set<SlashCommand>();
+    for (const [name, command] of claimed) {
+      if (accept(name)) matches.add(command);
+    }
+    return [...matches];
   };
-
-  const prefix = (query: string): readonly SlashCommand[] => {
+  const prefix = (query: string) => {
     const lower = query.toLowerCase();
-    return list.filter((cmd) =>
-      commandCandidates(cmd).some((candidate) => candidate.startsWith(lower)),
-    );
+    return matching((name) => name.startsWith(lower));
   };
 
   const suggest = (nameOrAlias: string): SlashCommand | undefined => {
     const token = nameOrAlias.toLowerCase();
-    const near = list.flatMap((command) =>
-      commandCandidates(command)
-        .map((candidate) => ({
-          command,
-          candidate,
-          distance: editDistance(token, candidate),
-        }))
-        .filter(
-          ({ candidate, distance }) =>
-            distance <= typoSuggestionThreshold(token, candidate),
-        ),
-    );
-    return Arr.isArrayNonEmpty(near)
-      ? Arr.min(near, NEAREST_CANDIDATE).command
-      : undefined;
+    let best: string | undefined;
+    let nearest = Infinity;
+    for (const candidate of claimed.keys()) {
+      const distance = typoDistance(token, candidate);
+      if (
+        distance !== undefined &&
+        (distance < nearest ||
+          (distance === nearest && best !== undefined && candidate < best))
+      ) {
+        best = candidate;
+        nearest = distance;
+      }
+    }
+    return best === undefined ? undefined : claimed.get(best);
   };
 
   const redactedCommandForToken = (token: string): SlashCommand | undefined => {
@@ -185,18 +172,19 @@ export function slashCommands(list: readonly SlashCommand[]): SlashCommands {
 
     const normalized = token.replace(/^(?:api|set)-?/u, '');
     const variants = normalized === token ? [token] : [token, normalized];
-    return list.find(
-      (command) =>
-        command.redactInput === true &&
-        commandCandidates(command).some((candidate) =>
-          variants.some(
-            (variant) =>
-              variant === candidate ||
-              isAdjacentTransposition(variant, candidate) ||
-              hasConcatenatedCredentialPrefix(variant, candidate),
-          ),
-        ),
-    );
+    for (const [candidate, command] of claimed) {
+      if (
+        command.redactInput &&
+        variants.some(
+          (variant) =>
+            variant === candidate ||
+            isAdjacentTransposition(variant, candidate) ||
+            hasConcatenatedCredentialPrefix(variant, candidate),
+        )
+      )
+        return command;
+    }
+    return undefined;
   };
 
   const findRedacted = (text: string): SlashCommand | undefined => {
@@ -213,9 +201,7 @@ export function slashCommands(list: readonly SlashCommand[]): SlashCommands {
       const prefixMatches = prefix(query);
       if (prefixMatches.length > 0 || !lower) return prefixMatches;
 
-      const substringMatches = list.filter((cmd) =>
-        commandCandidates(cmd).some((candidate) => candidate.includes(lower)),
-      );
+      const substringMatches = matching((name) => name.includes(lower));
       if (substringMatches.length > 0) return substringMatches;
 
       const suggestion = suggest(lower);
@@ -232,24 +218,18 @@ export function slashCommands(list: readonly SlashCommand[]): SlashCommands {
       const registered = find(parsed.name);
       if (registered !== undefined) return registered.redactInput === true;
       if (parsed.remainder.trim().length > 0) return true;
-      return list.some(
-        (command) =>
-          command.redactInput === true &&
-          commandCandidates(command).some(
-            (candidate) =>
-              parsed.name.length > candidate.length &&
-              parsed.name.toLowerCase().startsWith(candidate),
-          ),
-      );
+      const lower = parsed.name.toLowerCase();
+      for (const [name, command] of claimed) {
+        if (
+          command.redactInput &&
+          lower.length > name.length &&
+          lower.startsWith(name)
+        )
+          return true;
+      }
+      return false;
     },
   };
-}
-
-/** Lowercased name + aliases a command can be addressed by. */
-function commandCandidates(command: SlashCommand): string[] {
-  return [command.name, ...(command.aliases ?? [])].map((name) =>
-    name.toLowerCase(),
-  );
 }
 
 function isAdjacentTransposition(left: string, right: string): boolean {
@@ -285,8 +265,8 @@ function hasConcatenatedCredentialPrefix(
 
 const SlashContext = createContext<SlashCommandContext | undefined>(undefined);
 
-/** Hands the chat's slash context, its commands among it, to the input bar,
- *  its palette and the commands' forms. */
+/** Hands the chat's slash context, its commands among it, to the input bar
+ * and the commands' forms. */
 export const SlashContextProvider = SlashContext.Provider;
 
 /** The slash context of the chat this component renders in. */

@@ -80,18 +80,24 @@ export interface InputBarHandle {
   readonly appendInput: (input: string) => void;
 }
 
+/** Show suggestions only while the whole draft is a slash name. */
+function slashQuery(text: string): string | undefined {
+  const parsed = parseSlashInput(text);
+  return parsed && parsed.name.length + 1 === text.length
+    ? parsed.name
+    : undefined;
+}
+
 function slashSubmitText(
   current: string,
   commandName: string,
-  remainder: string,
-  typedName?: string,
+  typedName: string,
 ): string {
-  const parsedName = parseSlashInput(current)?.name;
   const nameToReplace =
-    typedName && current.startsWith(`/${typedName}`) ? typedName : parsedName;
-  if (!nameToReplace) {
-    return `/${commandName}${remainder ? ` ${remainder.trimStart()}` : ''}`;
-  }
+    typedName && current.startsWith(`/${typedName}`)
+      ? typedName
+      : parseSlashInput(current)?.name;
+  if (!nameToReplace) return `/${commandName}`;
   const suffix = current.slice(nameToReplace.length + 1);
   const separator = /^\S/.test(suffix) ? ' ' : '';
   return `/${commandName}${separator}${suffix}`;
@@ -243,17 +249,11 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
   );
 
   const acceptSlashCommand = useCallback(
-    (
-      cmd: SlashCommand,
-      intent: SlashPickIntent,
-      typedName: string,
-      remainder: string,
-    ): void => {
+    (cmd: SlashCommand, intent: SlashPickIntent, typedName: string): void => {
       if (cmd.formComponent) {
         const commandLine = slashSubmitText(
           readDraft().text,
           cmd.name,
-          remainder,
           typedName,
         );
         // Structured forms own the screen — clear the input and let
@@ -266,15 +266,11 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
       }
       if (intent === 'submit') {
         imagePasteQueue.runWhenIdle(() => {
-          handleSubmit(
-            slashSubmitText(readDraft().text, cmd.name, remainder, typedName),
-          );
+          handleSubmit(slashSubmitText(readDraft().text, cmd.name, typedName));
         });
         return;
       }
-      replaceDraft(
-        `/${cmd.name}${remainder ? ` ${remainder.trimStart()}` : ' '}`,
-      );
+      replaceDraft(`/${cmd.name} `);
     },
     [
       clearDraft,
@@ -288,15 +284,15 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
 
   const handleInputChunkSubmit = useCallback(
     (submitted: string) => {
-      const slash = parseSlashInput(submitted);
-      if (slash !== undefined && !/\s/.test(submitted.slice(1))) {
+      const query = slashQuery(submitted);
+      if (query !== undefined) {
         // Batched chunks (e.g. a paste ending in a newline) never showed the
         // palette, so only auto-run prefix matches here — the substring/typo
         // fallbacks are palette-only, where the user previews the match.
         // Unmatched input falls through to the unknown-command suggestion.
-        const chosen = commands.prefix(slash.name)[0];
+        const chosen = commands.prefix(query)[0];
         if (chosen !== undefined) {
-          acceptSlashCommand(chosen, 'submit', slash.name, slash.remainder);
+          acceptSlashCommand(chosen, 'submit', query);
           return;
         }
       }
@@ -306,21 +302,16 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
   );
 
   // Slash palette pops up while typing /…
-  const parsed = parseSlashInput(value);
-  const paletteMatchCount =
-    parsed !== undefined ? commands.match(parsed.name).length : 0;
-  const showPalette =
-    parsed !== undefined &&
-    !/\s/.test(value.slice(1)) &&
-    paletteMatchCount > 0 &&
-    !reverseSearchOpen &&
-    !disabled &&
-    keyboardActive;
+  const query =
+    keyboardActive && !disabled && !reverseSearchOpen
+      ? slashQuery(value)
+      : undefined;
+  const matches = query === undefined ? [] : commands.match(query);
+  const showPalette = query !== undefined && matches.length > 0;
   // The palette owns ↑/↓ only while it presents a real choice (2+ matches);
   // with a single match — e.g. a fully typed command name — the arrows keep
   // recalling input history.
-  const paletteOwnsArrows =
-    showPalette && slashPaletteOwnsArrows(paletteMatchCount);
+  const paletteOwnsArrows = slashPaletteOwnsArrows(matches.length);
 
   useEffect(() => {
     // Auto-close the reverse-search overlay when the input is disabled —
@@ -377,9 +368,9 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
     <Box flexDirection="column">
       {showPalette ? (
         <SlashPalette
-          query={parsed.name}
+          matches={matches}
           onPick={(cmd, intent) => {
-            acceptSlashCommand(cmd, intent, parsed.name, parsed.remainder);
+            acceptSlashCommand(cmd, intent, query);
           }}
         />
       ) : null}

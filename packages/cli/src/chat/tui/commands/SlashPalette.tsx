@@ -1,5 +1,5 @@
 // Slash command palette: pick with arrow keys + Enter or Tab. Esc reaches the
-// input bar's text input, whose escape edit clears the slash and closes it.
+// input bar's text input, which clears the slash and closes it.
 
 import { Number as Num } from 'effect';
 import { Box, Text, useInput } from 'ink';
@@ -15,15 +15,10 @@ import { CLOSE_HINT, KeyHints, NAVIGATE_HINT } from '@cli/tui/ui/KeyHints';
 import { COLOR_HINT } from '@cli/tui/ui/colors';
 import { POINTER } from '@cli/tui/ui/glyphs';
 import { clampListIndex, nextListIndex } from '@ui/wa/listInteraction';
-import {
-  useSlashContext,
-  type SlashCommand,
-  type SlashPickIntent,
-} from './slashRegistry';
+import type { SlashCommand, SlashPickIntent } from './slashRegistry';
 
 interface SlashPaletteProps {
-  /** The current input value (excluding the leading `/`, after the slash). */
-  readonly query: string;
+  readonly matches: readonly SlashCommand[];
   /** Accepted: caller should replace the input with the chosen command name. */
   readonly onPick: (command: SlashCommand, intent: SlashPickIntent) => void;
 }
@@ -131,7 +126,7 @@ function slashPaletteCommandLabelWidth(
 export function SlashPalette(
   props: SlashPaletteProps,
 ): React.JSX.Element | null {
-  const matches = useSlashContext().commands.match(props.query);
+  const { matches } = props;
   const [highlight, setHighlight] = useState(0);
   const matchCount = matches.length;
 

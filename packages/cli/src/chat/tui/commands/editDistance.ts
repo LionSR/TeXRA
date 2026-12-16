@@ -1,11 +1,12 @@
 /**
  * Edit distance between two strings where an adjacent transposition counts as
- * one edit (optimal string alignment), so `lsit` is one typo away from `list`
- * rather than two. The slash palette compares short command names against a
- * handful of candidates, so the straightforward O(n·m) matrix is the whole
- * cost.
+ * one edit (optimal string alignment). A plausible typo is at most a third
+ * of the longer name away, with at least one edit allowed. Length alone
+ * rules out a long pasted token before allocating a matrix for it.
  */
-export function editDistance(a: string, b: string): number {
+export function typoDistance(a: string, b: string): number | undefined {
+  const limit = Math.max(1, Math.floor(Math.max(a.length, b.length) / 3));
+  if (Math.abs(a.length - b.length) > limit) return undefined;
   if (a === b) return 0;
   if (a.length === 0) return b.length;
   if (b.length === 0) return a.length;
@@ -26,17 +27,6 @@ export function editDistance(a: string, b: string): number {
       }
     }
   }
-  return d[a.length][b.length];
-}
-
-/**
- * Maximum edit distance at which `candidate` still counts as a plausible typo
- * of `token` — a third of the longer string, but at least 1: the slash
- * command "did you mean" suggestion.
- */
-export function typoSuggestionThreshold(
-  token: string,
-  candidate: string,
-): number {
-  return Math.max(1, Math.floor(Math.max(token.length, candidate.length) / 3));
+  const distance = d[a.length][b.length];
+  return distance <= limit ? distance : undefined;
 }
