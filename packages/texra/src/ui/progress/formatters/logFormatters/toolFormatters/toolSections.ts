@@ -1,19 +1,13 @@
 /**
- * Painter for the structured tool sections a `ToolRowModel` carries.
- *
- * Which sections a call produces — its file links, diffs, agent identifiers,
- * MCP structured content, and the generic input fallback — is decided once in
- * `@texra-ai/worldline/transcript` (`toolRowModel`). This module only turns those data
- * sections into Lit templates, and picks the two presentation details the
- * model deliberately leaves to a host: the highlight language behind the
- * `file`/`shell` hints, and the glyph on a badge. The code and terminal
- * section builders here are also what the tool-use formatter paints its
- * input and output with.
+ * The body of a tool card, from the structured sections and output
+ * the shared tool row model selected.
  */
 
+// Third-party imports
 import { absurd } from 'effect';
 import { html, nothing, type TemplateResult } from 'lit';
 
+// Local imports - transcript and presentation
 import { countLines, getBasename } from '@texra-ai/worldline/schemas';
 import {
   buildToolUseSection,
@@ -26,7 +20,7 @@ import {
 } from '@ui/progress/formatters/htmlBuilders';
 import { formatLineRange } from '@ui/copy/format';
 import { highlightLanguageForPath } from '@ui/highlighting/languageForPath';
-import { TOOL_STATUS } from '@ui/copy/runStatus';
+import { TOOL_STATUS, TOOL_USER_FEEDBACK_LABEL } from '@ui/copy/runStatus';
 import { renderStatusBadge } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
@@ -35,45 +29,12 @@ import type {
   ToolFileListSection,
   ToolFileSection,
   ToolSection,
+  ToolRowModel,
 } from '@texra-ai/worldline/transcript';
 
-// Side-effect import to register <terminal-output> custom element
+// Side-effect imports - register the output elements
+import '@awesome.me/webawesome/dist/components/badge/badge.js';
 import '@ui/progress/components/TerminalOutput';
-
-type ToolSectionOptions = {
-  language?: string;
-  extraClass?: string;
-};
-
-/** Build a tool section, highlighted in `language` unless it is plaintext. */
-export function buildToolSection(
-  label: string,
-  text: string,
-  options: ToolSectionOptions = {},
-): TemplateResult {
-  const { language = 'plaintext', extraClass = '' } = options;
-  const shouldHighlight = language !== 'plaintext';
-
-  const content = shouldHighlight
-    ? buildCodeBlock(text, language, extraClass)
-    : wrapInPre(text, extraClass);
-
-  return buildToolUseSection(label, content);
-}
-
-/** Build a read-only terminal section for shell output. */
-export function buildTerminalSection(
-  label: string,
-  text: string,
-): TemplateResult {
-  return buildToolUseSection(
-    label,
-    html`<terminal-output
-      class="tool-output-terminal"
-      .text=${text}
-    ></terminal-output>`,
-  );
-}
 
 /** Line count past which a text section becomes a fixed-height scroll box. */
 const TEXT_SECTION_SCROLL_LINES = 20;
@@ -168,13 +129,19 @@ function renderToolSection(
             : '',
         ),
       );
-    case 'code':
-      return buildToolSection(section.label, section.text.full, {
-        language: codeLanguage(section.language, filePath),
-        ...(isCommandInput(section.language)
-          ? { extraClass: 'tool-command-input' }
-          : {}),
-      });
+    case 'code': {
+      const language = codeLanguage(section.language, filePath);
+      const extraClass = isCommandInput(section.language)
+        ? 'tool-command-input'
+        : '';
+      const text = section.text.full;
+      return buildToolUseSection(
+        section.label,
+        language === 'plaintext'
+          ? wrapInPre(text, extraClass)
+          : buildCodeBlock(text, language, extraClass),
+      );
+    }
     case 'identifier': {
       // prettier-ignore
       const note = section.note ? html` <span class="file-source">(<bdi dir="auto">${section.note}</bdi>)</span>` : nothing;
@@ -215,11 +182,12 @@ function renderToolSection(
  *  only names `said`, the path the row's own line already shows, is not
  *  drawn again. */
 export function renderToolSections(
-  sections: readonly ToolSection[],
-  said: string,
-): TemplateResult[] {
+  model: ToolRowModel,
+  terminal: boolean,
+): TemplateResult {
+  const said = model.headerPreview;
   let filePath = '';
-  return sections.flatMap((section) => {
+  const sections = model.sections.flatMap((section) => {
     if (section.kind === 'file') {
       filePath = section.path;
       if (section.path === said) return [];
@@ -235,4 +203,48 @@ export function renderToolSections(
       return [];
     return [renderToolSection(section, filePath)];
   });
+
+  if (model.output.kind === 'shown') {
+    const text = model.output.text.full;
+    sections.push(
+      buildToolUseSection(
+        '',
+        terminal
+          ? html`<terminal-output
+              class="tool-output-terminal"
+              .text=${text}
+            ></terminal-output>`
+          : wrapInPre(text, 'tool-output-full'),
+      ),
+    );
+  }
+
+  // The shell exit status a failed call reported.
+  if (model.exitCode !== undefined) {
+    // prettier-ignore
+    sections.push(html`<div class="tool-use-section tool-exit-code" dir="ltr">exit ${model.exitCode}</div>`);
+  }
+
+  const errorText = model.errorPreview?.full;
+  if (errorText !== undefined) {
+    sections.push(
+      buildToolUseSection('Error:', wrapInPre(errorText, 'tool-error-content')),
+    );
+  }
+
+  if (model.userInstruction) {
+    sections.push(
+      buildToolUseSection(
+        TOOL_USER_FEEDBACK_LABEL,
+        wrapInPre(model.userInstruction.full, 'tool-user-feedback'),
+      ),
+    );
+  }
+
+  if (model.showsNoOutputMarker) {
+    // prettier-ignore
+    sections.push(html`<div class="tool-use-section tool-no-output">(no output)</div>`);
+  }
+
+  return html`<div class="banner-content log-entry-content">${sections}</div>`;
 }

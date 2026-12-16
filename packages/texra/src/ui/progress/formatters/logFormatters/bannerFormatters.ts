@@ -32,10 +32,7 @@ const CONTENT = {
   },
 } as const satisfies Record<StreamingTextRow['kind'], object>;
 
-/**
- * Format thinking or model-response banner content as a
- * TemplateResult.
- */
+/** A thought or a model response. */
 export function formatBannerContentTemplate(
   row: StreamingTextRow,
 ): TemplateResult {
@@ -51,11 +48,11 @@ export function formatBannerContentTemplate(
       ? `${config.className} message-${level}`
       : config.className;
   // While still streaming in, skip the markdown parse on every chunk and
-  // show the raw text; the content upgrades to rendered markdown once
-  // the stream finalizes. banner-content--streaming preserves newlines
+  // show the raw text. Only a finished answer or an opened thought needs
+  // its Markdown. banner-content--streaming preserves newlines
   // (raw text has no <p>/<br> tags to do it for us, unlike markdown HTML).
   // prettier-ignore
-  const contentTemplate = isRunning
+  const contentTemplate = () => isRunning
     ? html`<div class="banner-content banner-content--streaming log-entry-content ${contentClass}" aria-busy="true">${trimmedContent}</div>`
     : html`<div class="banner-content markdown-content log-entry-content ${contentClass}">${unsafeHTML(renderMarkdownHtml(trimmedContent))}</div>`;
 
@@ -72,7 +69,7 @@ export function formatBannerContentTemplate(
     // prettier-ignore
     const meta = isRunning ? nothing : html`<div class="message-meta"><copy-button .text=${trimmedContent} .label=${config.copyTitle}></copy-button>${messageTimestamp(timestamp)}</div>`;
     return html`<div class="assistant-message">
-      ${contentTemplate}${cutNote}${meta}
+      ${contentTemplate()}${cutNote}${meta}
     </div>`;
   }
 

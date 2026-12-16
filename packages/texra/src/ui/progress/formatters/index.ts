@@ -8,16 +8,14 @@
  * row that silently never paints.
  */
 
-// Third-party imports - Lit template utilities
-import { html, type TemplateResult } from 'lit';
+// Third-party imports
+import type { TemplateResult } from 'lit';
 
 // Local imports - shared transcript model
-import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
-import { waIcon } from '@ui/wa/webAwesomeIcons';
-import { statusGlyph } from '@ui/copy/runStatus';
 
 // Local imports - formatter helpers
+import { formatRenderError } from './htmlBuilders';
 import { formatBannerContentTemplate } from './logFormatters/bannerFormatters';
 import { formatCompactionActivityTemplate } from './logFormatters/compactionActivityFormatter';
 import { formatContextManagementTemplate } from './logFormatters/contextManagementFormatters';
@@ -28,7 +26,6 @@ import {
   formatUserMessageTemplate,
 } from './logFormatters/messageFormatters';
 import { formatToolUseTemplate } from './logFormatters/toolFormatters';
-import { formatWebSearchTemplate } from './logFormatters/toolFormatters/webFormatters';
 import type {
   TranscriptRow,
   TranscriptRowKind,
@@ -52,7 +49,7 @@ const ROW_FORMATTERS: RowFormatters = {
   user: formatUserMessageTemplate,
   error: formatErrorTemplate,
   tool: formatToolUseTemplate,
-  webSearch: formatWebSearchTemplate,
+  webSearch: formatToolUseTemplate,
   contextManagement: formatContextManagementTemplate,
   progressStatus: formatProgressStatusTemplate,
   compactionActivity: formatCompactionActivityTemplate,
@@ -66,13 +63,7 @@ function renderLabel(row: TranscriptRow): string {
   return toolName ? `tool use (${toolName})` : 'tool use';
 }
 
-/** Create an error fallback template when formatting fails. */
-function formatRenderError(label: string, errorMsg: string): TemplateResult {
-  // prettier-ignore
-  return html`<div class="log-line log-line--render-error"><span class="render-error-icon">${waIcon(statusGlyph({ tone: 'warning' }))}</span><span class="render-error-text">Failed to render ${label}: ${errorMsg}</span></div>`;
-}
-
-/** Format a transcript row as a TemplateResult for direct Lit rendering. */
+/** Format a transcript row for direct Lit rendering. */
 export function formatLogEntry(
   row: TranscriptRow,
   tools: HostSnapshot['tools'],
@@ -83,8 +74,6 @@ export function formatLogEntry(
       ROW_FORMATTERS[kind](of, tools);
     return paint(row.kind, row);
   } catch (e) {
-    const label = renderLabel(row);
-    console.error(`Error rendering ${label}:`, e);
-    return formatRenderError(label, toErrorMessage(e));
+    return formatRenderError(renderLabel(row), e);
   }
 }
