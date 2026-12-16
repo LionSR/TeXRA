@@ -31,6 +31,7 @@ import { applyRunRows, type RunHistoryDraft } from '@shared/session/runState';
 import { runStart, toolUseTurn } from '@test/support/sessionRows';
 import {
   CHILD,
+  GRANDCHILD,
   Log,
   ALL_RUNS,
   PROCESS,
@@ -55,24 +56,41 @@ const nobody = local([]);
 describe('session view update', () => {
   const scenario = buildScenario();
 
-  it('keeps the previous run’s spending and late events out of its replacement', () => {
+  it('keeps the previous run’s ancestry, spending and late events out of its replacement', () => {
     const log = new Log();
     const updater = makeSessionViewUpdater();
-    const start = { ...runStart(ROOT), parent: null };
-    const first = log.emit(ROOT, 1, { ...start, maxCostUsd: 1 });
-    const usage = log.emit(ROOT, 2, {
+    log.emit(ROOT, 0, { ...runStart(ROOT), parent: null });
+    log.emit(CHILD, 1, { ...runStart(CHILD), parent: log.parent(ROOT) });
+    log.emit(GRANDCHILD, 2, {
+      ...runStart(GRANDCHILD),
+      parent: log.parent(CHILD),
+      maxCostUsd: 1,
+    });
+    log.emit(GRANDCHILD, 3, {
       type: 'usage',
       usage: { ...EMPTY_USAGE, cost: 1 },
     });
-    const old = updater.apply([tail(first), tail(usage)]);
-    expect(old.listing.atCap.has(ROOT)).toBe(true);
-    const ended = log.emit(ROOT, 3, { type: 'run.end', outcome: 'completed' });
-    const removed = log.emit(ROOT, 4, { type: 'run.removed', runIds: [ROOT] });
-    const replacement = log.emit(ROOT, 5, start);
+    const old = updater.apply(log.events.map(tail));
+    expect(old.listing.atCap.has(GRANDCHILD)).toBe(true);
+    const ended = log.emit(GRANDCHILD, 4, {
+      type: 'run.end',
+      outcome: 'completed',
+    });
+    const removed = log.emit(GRANDCHILD, 5, {
+      type: 'run.removed',
+      runIds: [GRANDCHILD],
+    });
+    const replacement = log.emit(GRANDCHILD, 6, {
+      ...runStart(GRANDCHILD),
+      parent: null,
+    });
     const latest = updater.apply([tail(removed), tail(replacement)]);
-    expect(latest.listing.atCap.has(ROOT)).toBe(false);
-    expect(runView(updater.apply(tail(ended)), ROOT).outcome).toBeNull();
-    expect(old.listing.atCap.has(ROOT)).toBe(true);
+    expect(runView(latest, ROOT).rollup.open).toBe(1);
+    expect(runView(latest, CHILD).rollup.open).toBe(0);
+    expect(runView(old, ROOT).rollup.open).toBe(2);
+    expect(latest.listing.atCap.has(GRANDCHILD)).toBe(false);
+    expect(runView(updater.apply(tail(ended)), GRANDCHILD).outcome).toBeNull();
+    expect(old.listing.atCap.has(GRANDCHILD)).toBe(true);
   });
 
   it('reads a pending approval as waiting only with a held owner', () => {

@@ -310,9 +310,14 @@ function updateTotals(u: Update, previous: SessionListing): void {
   const changed: RunWork[] = [];
   for (const id of ids) {
     const work = u.state.runs.get(id);
-    if (!work) {
+    if (!work || u.additions) {
+      // A replacement may be shallower than the parent that lost it.
+      // Remove the previous run before visiting any surviving parent.
       const removed = runViewOf(previous, id);
-      if (removed) count(removed, -1);
+      if (removed && removed.createdAt !== work?.run.createdAt)
+        count(removed, -1);
+    }
+    if (!work) {
       setCap(id, false);
       continue;
     }
@@ -328,7 +333,7 @@ function updateTotals(u: Update, previous: SessionListing): void {
       const before = runViewOf(previous, id);
       next = withActivity(u, run, counts.get(id) ?? run.rollup);
       if (next !== before) {
-        if (before) count(before, -1);
+        if (before?.createdAt === run.createdAt) count(before, -1);
         count(next, 1);
       }
     }
