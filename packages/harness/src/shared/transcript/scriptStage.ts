@@ -330,10 +330,9 @@ function launchesOf(
     stages: new Map(),
     initialChildren: new WeakMap([[view.runs, children]]),
   };
-  for (let i = 0; i < children.length; i++) {
-    const { id, launch } = children[i];
+  for (const [index, { id, launch }] of children.entries()) {
     append(groups.stages, launch?.stageId, id);
-    if (launch?.card != null) append(groups.cards, launch.card, i);
+    if (launch?.card != null) append(groups.cards, launch.card, index);
   }
   launches.set(run.childIds, groups);
   return groups;
