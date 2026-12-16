@@ -31,6 +31,7 @@ import {
   readLatestReply,
 } from '@agent/storage/completedRunArchive';
 import { assembleTrace } from '@agent/storage/traceAssembler';
+import { previewConversation } from '@shared/transcript/conversationFormat';
 
 import type { LocalSession } from './sessions.js';
 
@@ -121,6 +122,7 @@ export function sessionReads(
     },
     records: (runId) => {
       const stored = getRunRecords(runId);
+      const readConversation = read(readCompletedRunConversation(runId));
       return {
         readSetup: read(
           Effect.gen(function* () {
@@ -145,7 +147,11 @@ export function sessionReads(
           read,
         ),
         readSkills: read(stored.readSkills()),
-        readConversation: read(readCompletedRunConversation(runId)),
+        readConversation,
+        readConversationPreview: Effect.map(
+          readConversation,
+          previewConversation,
+        ),
         readLatestReply: read(readLatestReply(runId)),
         readTrace: read(assembleTrace(runId)),
       };

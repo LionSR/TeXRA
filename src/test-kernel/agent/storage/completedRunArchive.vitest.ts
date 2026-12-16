@@ -80,12 +80,11 @@ layer(texraHosted, { excludeTestServices: true })(
             const config = runConfig('assistant');
 
             // The session over the host's roots, on its persistent store.
-            const session = yield* sessionHandleOf(
-              yield* TestSession.open((yield* FakeHost).roots, {
-                persistent: true,
-                answeredFromView: true,
-              }),
-            );
+            const stored = yield* TestSession.open((yield* FakeHost).roots, {
+              persistent: true,
+              answeredFromView: true,
+            });
+            const session = yield* sessionHandleOf(stored);
             yield* publishTestRunStart(session, runId);
             yield* seedRunRecord(session, runId, config);
             yield* publishTestRows(session, [
@@ -200,6 +199,19 @@ layer(texraHosted, { excludeTestServices: true })(
             expect(
               yield* readLatestReply(runId).pipe(Effect.provide(session)),
             ).toBe('Second proof.');
+            expect(
+              yield* stored.records(runId).readConversationPreview,
+            ).toEqual({
+              messageCount: 5,
+              messages: [
+                {
+                  index: 4,
+                  role: 'assistant',
+                  content: 'Second proof.',
+                  truncated: false,
+                },
+              ],
+            });
           }),
       );
     });

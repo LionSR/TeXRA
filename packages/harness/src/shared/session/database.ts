@@ -253,6 +253,8 @@ export interface RunReads {
   }>;
   /** One run's whole display history, including its listing rows. */
   readonly display: (id: RunId) => Read<readonly DisplayRow[]>;
+  /** Rows that can contribute conversation messages, in transcript order. */
+  readonly conversationRows: (id: RunId) => Read<readonly DisplayRow[]>;
   /** Transcript events and lifecycle boundaries through a commit, from the
    *  requested sequences on a first read or after a previous commit. */
   readonly transcripts: (

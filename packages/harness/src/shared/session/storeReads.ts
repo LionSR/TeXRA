@@ -10,12 +10,29 @@ import { type Effect, Schema } from 'effect';
 import {
   AssembleTraceResultSchema,
   ExportNodeSchema,
+  PositiveIntSchema,
   RunEndSchema,
   RunIdSchema,
   RunFileEntrySchema,
 } from '@shared/schemas';
 import { RequestErrorSchema } from './runtimeRequest';
 import { RunSetupSchema } from './sessionView';
+
+/** Messages in conversation order, numbered from one in the complete
+ *  export. The count includes omitted nodes such as provider reasoning. */
+const ConversationExcerptSchema = Schema.Struct({
+  messageCount: PositiveIntSchema,
+  messages: Schema.Array(
+    Schema.Struct({
+      index: PositiveIntSchema,
+      role: Schema.Literals(['user', 'assistant']),
+      content: Schema.String,
+      truncated: Schema.Boolean,
+    }),
+  ),
+});
+/** Numbered messages and the size of the conversation they came from. */
+export type ConversationExcerpt = typeof ConversationExcerptSchema.Type;
 
 /**
  * One run's committed records (`Session.records`), by member: what each
@@ -38,6 +55,10 @@ export const RUN_RECORDS = Object.freeze({
   readSkills: Schema.Array(Schema.String),
   /** Its conversation as every conversation view renders it. */
   readConversation: Schema.Array(ExportNodeSchema),
+  /** The latest assistant answer or up to three recent messages if there
+   *  is no answer. Longer messages show their first 4,000 characters and
+   *  an omission notice. Null for no text. */
+  readConversationPreview: Schema.NullOr(ConversationExcerptSchema),
   /** The latest nonempty assistant answer, skipping tool calls and
    *  provider reasoning, or null if the run has no such answer. */
   readLatestReply: Schema.NullOr(Schema.String),

@@ -105,7 +105,11 @@ export type { RunEnd } from '@shared/schemas';
 
 // A session's stored runs: their listing, records, and deletion.
 export type { HeldRun } from './effect/sessionReads.js';
-export type { RunDeletion, RunRecords } from '@shared/session/storeReads';
+export type {
+  ConversationExcerpt,
+  RunDeletion,
+  RunRecords,
+} from '@shared/session/storeReads';
 // Why a held run would refuse to switch its running loop to a model
 // (`HeldRun.modelSwitchDisabledReason`).
 export { RouteUnavailable } from '@common/errors/agentErrors';

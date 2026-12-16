@@ -2,13 +2,14 @@
 
 Generated from `packages/harness/src/index.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 49
+Exports: 50
 
 - `AgentEvent` — `type AgentEvent = TraceRow<(typeof TRACE_ROW_TYPES)[number]> | StreamStartEvent | StreamChunkEvent | StreamEndEvent; ≡ AgentEvent`
 - `AgentPlatform` — `interface AgentPlatform { readonly roots: WorkspaceRoots; readonly secrets: CredentialStore; }`
 - `AgentRuntimeEmitOptions` — `interface AgentRuntimeEmitOptions { readonly fallbackMessage?: string; }`
 - `ApprovalHandler` — `type ApprovalHandler = (request: PendingRequest) => Effect.Effect<RequestDecision, Error>; ≡ ApprovalHandler`
 - `Composition` — `interface Composition { readonly platform: AgentPlatform; readonly plugins: readonly Plugin[]; readonly client: ClientIdentity; readonly skills?: HostSkillOptions; }`
+- `ConversationExcerpt` — `type ConversationExcerpt = typeof ConversationExcerptSchema.Type; ≡ { readonly messageCount: number; readonly messages: readonly { readonly content: string; readonly index: number; readonly role: "assistant" | "user"; readonly truncated: boolean; }[]; }`
 - `DatabaseOpenFailed` — `class DatabaseOpenFailed extends Schema.TaggedError<DatabaseOpenFailed>()("DatabaseOpenFailed", storeFailure) { constructor: new (props: { readonly _tag?: "DatabaseOpenFailed" | undefined; readonly cause: unknown; readonly path: string; }, options?: MakeOptions | undefined) => DatabaseOpenFailed; static: ; instance: cause: unknown; message: string; path: string }`
 - `DatabaseReadFailed` — `class DatabaseReadFailed extends Schema.TaggedError<DatabaseReadFailed>()("DatabaseReadFailed", storeFailure) { constructor: new (props: { readonly _tag?: "DatabaseReadFailed" | undefined; readonly cause: unknown; readonly path: string; }, options?: MakeOptions | undefined) => DatabaseReadFailed; static: ; instance: cause: unknown; message: string; path: string }`
 - `DatabaseWriteFailed` — `class DatabaseWriteFailed extends Schema.TaggedError<DatabaseWriteFailed>()("DatabaseWriteFailed", storeFailure) { constructor: new (props: { readonly _tag?: "DatabaseWriteFailed" | undefined; readonly cause: unknown; readonly path: string; }, options?: MakeOptions | undefined) => DatabaseWriteFailed; static: ; instance: cause: unknown; message: string; path: string }`

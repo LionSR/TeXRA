@@ -115,7 +115,7 @@ export const readCompletedRunConversation = Effect.fn(
   // reducer the session view runs; empty when the run never existed or was
   // removed.
   const transcript = buildRunTranscript(
-    yield* (yield* SessionLog).display(runId),
+    yield* (yield* SessionLog).conversationRows(runId),
   );
   return transcript.rows.flatMap(conversationNodesForRow);
 });

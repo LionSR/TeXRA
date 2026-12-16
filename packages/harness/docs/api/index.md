@@ -124,6 +124,14 @@ interface Composition {
 }
 ```
 
+## ConversationExcerpt
+
+Numbered messages and the size of the conversation they came from.
+
+```ts
+type ConversationExcerpt = typeof ConversationExcerptSchema.Type;
+```
+
 ## DatabaseOpenFailed
 
 The database could not be opened, or its schema could not be applied.

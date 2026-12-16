@@ -14,6 +14,7 @@
  */
 import { absurd } from 'effect';
 import type { ExportNode } from '@shared/schemas';
+import type { ConversationExcerpt } from '@shared/session/storeReads';
 import { headExcerpt } from '@utils/text/appendTail';
 import { formatResultCount } from '@utils/text/stringUtils';
 
@@ -23,6 +24,8 @@ const HIDDEN_PROVIDER_REASONING_MARKER = '[provider reasoning hidden]';
  *  text, and of tool-call, tool-result and thinking text. */
 const PAGE_TEXT_LIMIT = 500;
 const PAGE_TOOL_BLOCK_LIMIT = 100;
+const PREVIEW_MESSAGE_LIMIT = 3;
+const PREVIEW_TEXT_LIMIT = 4000;
 
 /**
  * Whom the text is for. The model paging a run through the executions
@@ -117,6 +120,39 @@ export function formatConversationMessage(
   options: { readonly markToolCalls: boolean },
 ): { role: 'user' | 'assistant'; content: string } {
   return formatMessage(node, { kind: 'person', ...options });
+}
+
+/** The most recent answer, or the last few readable messages when there
+ *  is no answer. A hidden reasoning marker is never a reply. Keep the
+ *  original count and positions, even for nodes the preview skips. */
+export function previewConversation(
+  conversation: readonly ExportNode[],
+): ConversationExcerpt | null {
+  const messageCount = conversation.length;
+  const messages: ConversationExcerpt['messages'][number][] = [];
+  for (let i = messageCount - 1; i >= 0; i--) {
+    const node = conversation[i];
+    if (
+      node.kind === 'thinking' ||
+      (messages.length === PREVIEW_MESSAGE_LIMIT &&
+        node.kind !== 'assistant-text')
+    )
+      continue;
+    const { role, content } = formatConversationMessage(node, {
+      markToolCalls: false,
+    });
+    if (!content) continue;
+    const shown = headExcerpt(content, PREVIEW_TEXT_LIMIT);
+    const message = {
+      index: i + 1,
+      role,
+      content: shown,
+      truncated: shown !== content,
+    };
+    if (role === 'assistant') return { messageCount, messages: [message] };
+    messages.unshift(message);
+  }
+  return messages.length ? { messageCount, messages } : null;
 }
 
 /**
