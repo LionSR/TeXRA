@@ -275,9 +275,9 @@ describe('session events and view', () => {
   it.effect('reads a priced row back with its usage row, cold', () =>
     Effect.gen(function* () {
       const db = yield* Database;
-      const rows = yield* db.readDisplay(0).pipe(
+      const rows = yield* db.readDisplay(0, yield* db.currentCommit).pipe(
         Stream.runCollect,
-        Effect.map((pages) => [...pages].flat()),
+        Effect.map((pages) => pages.flatMap((page) => page.rows)),
       );
       expect(rows.map((row) => [row.type, row.commit])).toEqual([
         ['run.start', 1],

@@ -181,7 +181,7 @@ const EventSeqSchema = NonNegativeIntSchema;
  *  one stored row. No row: the page runs to the end. Counted in rows, so a
  *  stretch of collected commits bounds nothing. */
 const DISPLAY_PAGE_END = `SELECT "commit" AS through FROM event
-  WHERE "commit" > ? ORDER BY "commit" LIMIT 1 OFFSET ${PAGE_ROWS - 1}`;
+  WHERE "commit" > ? AND "commit" <= ? ORDER BY "commit" LIMIT 1 OFFSET ${PAGE_ROWS - 1}`;
 
 /** What a display read shows of one decoded row: a display row itself, a
  *  response's text, a call row's tool cards (the stated card of each read
@@ -378,7 +378,7 @@ export const databaseLayer = (
         ORDER BY e."commit" LIMIT 2`;
       // A deletion marker closes its run and stays its last row until collected.
       const pendingDeletions = `SELECT ${EVENT_COLUMNS} FROM ${EVENT_FROM}
-        WHERE e.type = 'run.removed' ORDER BY e."commit"`;
+        WHERE e.type = 'run.removed'`;
       // The third column of each named aggregate is its first wanted seq.
       // A run can have gained at most as many rows as the entire store.
       // Seek at most that far back on its sequence index, then check
@@ -811,35 +811,39 @@ export const databaseLayer = (
         ),
         currentCommit: query(currentCommit),
         displayRows: (rows) => rows.flatMap(shown),
-        readDisplay: (fromCommit) =>
+        readDisplay: (fromCommit, top) =>
           Stream.suspend(() => {
-            // A reader keeps deletion markers across its page snapshots.
-            const removals = new Map<number, SessionRow>();
+            let removals: readonly SessionRow[] = [];
             return Stream.paginate(fromCommit, (from) =>
               snapshot(
                 Effect.gen(function* () {
-                  const top = yield* currentCommit;
                   const end = yield* top - from > PAGE_ROWS
-                    ? execOne(DISPLAY_PAGE_END, [from])
+                    ? execOne(DISPLAY_PAGE_END, [from, top])
                     : Effect.undefined;
-                  const through = Math.min(top, Number(end?.through ?? top));
+                  const through = Number(end?.through ?? top);
                   const rows = yield* decodedRows(BY_TYPE, [
                     from,
                     through,
                     DISPLAY_READ_TYPES,
                   ]);
-                  if (through < top)
-                    for (const row of yield* decodedRows(pendingDeletions, []))
-                      removals.set(row.commit, row);
-                  const read = new Set(rows.map((row) => row.commit));
-                  const kept = [...removals.values()].filter(
-                    ({ commit }) =>
-                      commit > from && commit <= through && !read.has(commit),
+                  // No new marker can enter this interval. Keep the later
+                  // ones once in case they are collected between pages.
+                  if (from === fromCommit && through < top)
+                    removals = yield* decodedRows(
+                      `${pendingDeletions} AND e."commit" > ? AND e."commit" <= ?`,
+                      [through, top],
+                    );
+                  const kept = removals.filter(
+                    ({ commit }) => commit > from && commit <= through,
                   );
+                  const page = kept.length
+                    ? [
+                        ...rows.filter((row) => row.type !== 'run.removed'),
+                        ...kept,
+                      ].sort((a, b) => a.commit - b.commit)
+                    : rows;
                   return [
-                    [...rows, ...kept]
-                      .toSorted((x, y) => x.commit - y.commit)
-                      .flatMap(shown),
+                    [{ rows: page.flatMap(shown), through }],
                     through < top ? Option.some(through) : Option.none(),
                   ] as const;
                 }),
@@ -941,7 +945,8 @@ export const databaseLayer = (
                 : writeFailed(cause),
           ),
         deletions: {
-          pending: () => query(decodedRows(pendingDeletions, [])),
+          pending: () =>
+            query(decodedRows(`${pendingDeletions} ORDER BY e."commit"`, [])),
           collect: Effect.fn('collect')(function* (removal, cleanup) {
             const columns = aggregateColumns(removal.aggregateId);
             // Already collected: the open's pass and the collector can both

@@ -33,6 +33,7 @@ import type {
 } from '@shared/schemas';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import type { WithBlobs } from './historyTurns';
+import type { SessionBatch } from './sessionEvents';
 import type { ProjectRunQuery } from './sessionView';
 import type { ConversationExcerpt } from './storeReads';
 import type { AskedBy } from './runRowReads';
@@ -348,14 +349,13 @@ export class Database extends Context.Service<
     readonly displayRows: (
       rows: readonly SessionRow[],
     ) => readonly DisplayRow[];
-    /** The display rows from `fromCommit`, their kinds selected in SQL (a
-     *  tail decodes no private row but the ones it shows something of: a
-     *  call's rows as its tool card, a priced row as its `usage` row), a
-     *  page at a time; each page is its own snapshot, so a deletion marker
-     *  a page saw is delivered regardless. */
+    /** Display rows in (fromCommit, through], one snapshot per page.
+     * Each page reports the last commit examined even when the interval
+     * contained only private rows or rows already collected. */
     readonly readDisplay: (
       fromCommit: CommitOrdinal,
-    ) => Stream.Stream<DisplayRow, DatabaseReadFailed>;
+      through: CommitOrdinal,
+    ) => Stream.Stream<SessionBatch<DisplayRow>, DatabaseReadFailed>;
     /** The starts, titles and status rows for this project's matching roots. */
     readonly readProjectRuns: (
       query: Required<ProjectRunQuery>,

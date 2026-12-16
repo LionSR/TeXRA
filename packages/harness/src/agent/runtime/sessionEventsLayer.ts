@@ -8,15 +8,7 @@
  * process knows of them. A reader is signalled only for the facts it follows.
  */
 // Third-party imports
-import {
-  Array as Arr,
-  Cause,
-  Effect,
-  FiberSet,
-  Layer,
-  Scheduler,
-  Stream,
-} from 'effect';
+import { Cause, Effect, FiberSet, Layer, Scheduler, Stream } from 'effect';
 import * as Reactivity from 'effect/reactivity/Reactivity';
 
 import { watchLatest } from '@shared/session/sessionViews';
@@ -29,11 +21,7 @@ import {
   type LocalSnapshot,
   type SessionRow,
 } from '@shared/schemas';
-import {
-  Database,
-  type DatabaseReadFailed,
-  type DatabaseWriteFailed,
-} from '@shared/session/database';
+import { Database, type DatabaseWriteFailed } from '@shared/session/database';
 import {
   emptyLiveText,
   withStreamEvent,
@@ -311,14 +299,15 @@ export const sessionEventsLayer = Layer.effect(
               rows: retained(from, through),
               through,
             });
-            return [
-              through,
-              // Missing rows need no read if every notice is still here.
+            // Missing rows need no read if every notice is still here.
+            if (
               from > at &&
               (source === 'commits' || (kept[0]?.noticeBefore ?? 0) > at)
-                ? [readThrough(log.readDisplay, at, from), live]
-                : [live],
-            ];
+            ) {
+              const earlier = log.readDisplay(at, from);
+              return [through, from === through ? [earlier] : [earlier, live]];
+            }
+            return [through, [live]];
           },
         ),
         Stream.flatten,
@@ -366,22 +355,3 @@ export const sessionEventsLayer = Layer.effect(
     };
   }),
 );
-
-/** Read through `upTo` one page at a time. The final batch marks that
- *  commit even if the store has already collected rows in the range. */
-const readThrough = (
-  read: (
-    fromCommit: CommitOrdinal,
-  ) => Stream.Stream<DisplayRow, DatabaseReadFailed>,
-  fromCommit: CommitOrdinal,
-  upTo: CommitOrdinal,
-) =>
-  Stream.concat(
-    read(fromCommit).pipe(
-      Stream.takeWhile((event) => event.commit <= upTo),
-      Stream.mapArray((rows) => [
-        { rows, through: Arr.lastNonEmpty(rows).commit },
-      ]),
-    ),
-    Stream.succeed({ rows: [], through: upTo }),
-  );
