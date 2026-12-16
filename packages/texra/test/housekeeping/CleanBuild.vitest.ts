@@ -58,9 +58,9 @@ describe('auxFilesOf', () => {
           );
         });
 
-        const found = yield* auxFilesOf(
+        const found = yield* auxFilesOf([
           path.join(workspace, 'rebuild', 'paper.tex'),
-        ).pipe(Effect.provide(nodePlatformLayer));
+        ]).pipe(Effect.provide(nodePlatformLayer));
 
         expect([...found]).toEqual([
           path.join(workspace, 'rebuild', 'build', 'paper.aux'),

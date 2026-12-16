@@ -2,9 +2,7 @@
  * LaTeX preview and diff operations for tool edit approval.
  * Handles creating temp files, running latexdiff, and building PDFs.
  *
- * Both previews are Effect programs the approval controller composes into its
- * own; the fiber they run on is the one a host gave that controller, and
- * nothing here runs one.
+ * The approval controller runs the preview in the scope of the request.
  */
 
 import path from 'node:path';
@@ -123,11 +121,7 @@ export interface LatexPreviewEntry {
       readonly proposedContent: string;
     };
   };
-  /**
-   * Where the temp files the previews write are removed: each removal is a
-   * finalizer of this scope, which closes once the request's previews have
-   * stopped (a removal added after it closed runs at once).
-   */
+  /** Each preview removes its files together after its builds have stopped. */
   readonly files: Scope.Scope;
   /** One LaTeX operation at a time: one started while another runs does
    *  nothing. */
@@ -150,209 +144,108 @@ export type PreviewServices =
   | Path.Path
   | ChildProcessSpawner;
 
-/**
- * Delete a file and the LaTeX auxiliary files its build wrote, beside it or
- * in its `build/` folder. A listing that fails is logged and deletes only
- * the file.
- */
-const deleteWithAuxFiles = Effect.fn('latexPreview.deleteWithAuxFiles')(
+/** Both previews keep the staged files until their builds have stopped. */
+export const previewLatex = Effect.fn('latexPreview.previewLatex')(
   function* (
-    filePath: string,
-  ): Effect.fn.Return<void, never, FileSystem.FileSystem> {
-    const auxFiles = yield* auxFilesOf(filePath).pipe(
-      Effect.catch((error) =>
-        logFailure(
-          CHANNEL,
-          `Failed to list the build files of ${filePath}`,
-        )(error).pipe(Effect.as(new Set<string>())),
-      ),
-    );
-    yield* removeBestEffort(
-      yield* FileSystem.FileSystem,
-      [filePath, ...auxFiles],
-      'temp file',
-    );
-  },
-  withLogChannel(CHANNEL),
-);
-
-/** Remove `filePath` and its LaTeX auxiliary files when the entry's files
- *  scope closes. */
-const removeWithEntry = Effect.fn('latexPreview.removeWithEntry')(function* (
-  entry: LatexPreviewEntry,
-  filePath: string,
-): Effect.fn.Return<void, never, FileSystem.FileSystem> {
-  const fs = yield* FileSystem.FileSystem;
-  yield* Scope.addFinalizer(
-    entry.files,
-    deleteWithAuxFiles(filePath).pipe(
-      Effect.provideService(FileSystem.FileSystem, fs),
-    ),
-  );
-});
-
-/**
- * Run a LaTeX operation, reporting its failure through the entry. It runs
- * on a fiber in the request's scope, so the request finishing interrupts it.
- */
-const withLatexOperation = (
-  entry: LatexPreviewEntry,
-  operationName: string,
-  operation: Effect.Effect<void, Error, PreviewServices>,
-): Effect.Effect<void, never, PreviewServices> =>
-  operation.pipe(
-    Effect.catchCause((cause) =>
-      Cause.hasInterruptsOnly(cause)
-        ? Effect.interrupt
-        : entry.onError(`${operationName} failed: ${toErrorMessage(cause)}`),
-    ),
-    entry.operation.withPermitsIfAvailable(1),
-    Effect.asVoid,
-  );
-
-/** Read file content with fallback to provided default. The disk read exists
- *  to pick up the user's saved hand edits to the approval temp file; a
- *  missing file (entry finished/cleaned up racing the preview) is genuinely
- *  benign, so only that case falls back silently. Any other failure still
- *  falls back — the held in-memory content keeps the preview usable — but
- *  warns, because the preview would silently drop the user's saved edits. */
-const readFileWithFallback = Effect.fn('latexPreview.readFileWithFallback')(
-  function* (
-    filePath: string,
-    fallback: string,
-  ): Effect.fn.Return<string, never, PreviewServices> {
-    const fs = yield* FileSystem.FileSystem;
-    // The raw bytes decoded as-is, line endings included.
-    return yield* fs.readFile(filePath).pipe(
-      Effect.map((bytes) => Buffer.from(bytes).toString('utf8')),
-      Effect.catch((error) =>
-        meansAbsent(error)
-          ? Effect.succeed(fallback)
-          : Effect.logWarning(
-              `Failed to read ${filePath}; previewing held content (saved hand edits may be missing): ${toErrorMessage(error)}`,
-            ).pipe(Effect.annotateLogs({ data: error }), Effect.as(fallback)),
-      ),
-    );
-  },
-  withLogChannel(CHANNEL),
-);
-
-/**
- * Create a temporary file and register its cleanup with the entry.
- * Returns the temp file path for further operations.
- */
-const createTempFileWithCleanup = Effect.fn('createTempFileWithCleanup')(
-  function* (entry: LatexPreviewEntry, content: string, suffix: string) {
+    entry: LatexPreviewEntry,
+    action: 'previewProposed' | 'showLatexdiff',
+    openBuildDisplay: BuildDisplayFn,
+  ) {
     const workspaceRoot = entry.roots.workspace;
     if (!workspaceRoot) {
       return yield* new PreviewWorkspaceMissing({
         message: 'No project folder open',
       });
     }
-
-    const originalPath = entry.preview.request.path;
-    const ext = path.extname(originalPath);
-    const basename = path.basename(originalPath, ext);
-    const tempFileName = `${basename}${suffix}-${crypto.randomUUID().slice(0, TEMP_ID_LENGTH)}${ext}`;
-
-    // Beside the file it stands in for, where its relative inputs resolve.
-    const tempDir = path.dirname(
-      path.isAbsolute(originalPath)
-        ? originalPath
-        : path.join(workspaceRoot, originalPath),
-    );
-    const tempPath = path.join(tempDir, tempFileName);
-
-    // The removal is registered however the write ends: a failed or
-    // interrupted write can still leave a partial file behind.
     const fs = yield* FileSystem.FileSystem;
-    yield* fs
-      .writeFileString(tempPath, content)
-      .pipe(Effect.onExit(() => removeWithEntry(entry, tempPath)));
-
-    return tempPath;
-  },
-);
-/** Preview the proposed LaTeX document by creating a temp file and building it */
-export const previewProposedLatex = (
-  entry: LatexPreviewEntry,
-  openBuildDisplay: BuildDisplayFn,
-): Effect.Effect<void, never, PreviewServices> =>
-  withLatexOperation(
-    entry,
-    'Preview',
-    Effect.gen(function* () {
-      const content = yield* readFileWithFallback(
-        entry.preview.proposedPath,
-        entry.preview.request.proposedContent,
+    const { request, originalPath, proposedPath } = entry.preview;
+    // Keep the copies beside the source so relative inputs resolve there.
+    const { dir, name, ext } = path.parse(
+      path.isAbsolute(request.path)
+        ? request.path
+        : path.join(workspaceRoot, request.path),
+    );
+    const paths: string[] = [];
+    const stage = Effect.fn('latexPreview.stage')(function* (
+      side: 'original' | 'proposed' | 'preview',
+    ) {
+      const [filePath, fallback] =
+        side === 'original'
+          ? [originalPath, request.originalContent]
+          : [proposedPath, request.proposedContent];
+      // Preserve the saved line endings and BOM. A missing copy is expected
+      // during cleanup. Other failures may hide saved edits, so warn.
+      const content = yield* fs.readFile(filePath).pipe(
+        Effect.map((bytes) =>
+          Buffer.from(
+            bytes.buffer,
+            bytes.byteOffset,
+            bytes.byteLength,
+          ).toString('utf8'),
+        ),
+        Effect.catch((error) =>
+          meansAbsent(error)
+            ? Effect.succeed(fallback)
+            : Effect.logWarning(
+                `Failed to read ${filePath}; previewing held content (saved hand edits may be missing): ${toErrorMessage(error)}`,
+              ).pipe(Effect.annotateLogs({ data: error }), Effect.as(fallback)),
+        ),
       );
-      const tempPath = yield* createTempFileWithCleanup(
-        entry,
-        content,
-        '_preview',
-      );
+      const id = crypto.randomUUID().slice(0, TEMP_ID_LENGTH);
+      const absolutePath = path.join(dir, `${name}_${side}-${id}${ext}`);
+      paths.push(absolutePath);
+      yield* fs.writeFileString(absolutePath, content);
+      return { absolutePath, content };
+    }, withLogChannel(CHANNEL));
 
-      yield* openBuildDisplay(
-        pathToLocationIn(entry.roots.workspace, tempPath),
-      );
-    }),
-  );
-
-/**
- * Run latexdiff on the original and proposed content, marked up as the
- * workspace's latexdiff settings say.
- */
-export const runLatexdiff = (
-  entry: LatexPreviewEntry,
-  openBuildDisplay: BuildDisplayFn,
-): Effect.Effect<void, never, PreviewServices> =>
-  withLatexOperation(
-    entry,
-    'latexdiff',
-    Effect.gen(function* () {
-      const [originalContent, proposedContent] = yield* Effect.all(
-        [
-          readFileWithFallback(
-            entry.preview.originalPath,
-            entry.preview.request.originalContent,
-          ),
-          readFileWithFallback(
-            entry.preview.proposedPath,
-            entry.preview.request.proposedContent,
-          ),
-        ],
+    const prepare = Effect.gen(function* () {
+      if (action === 'previewProposed') {
+        return (yield* stage('preview')).absolutePath;
+      }
+      const [base, edited] = yield* Effect.all(
+        [stage('original'), stage('proposed')],
         { concurrency: 2 },
       );
-
-      const originalPath = yield* createTempFileWithCleanup(
-        entry,
-        originalContent,
-        '_original',
+      const stem = path.parse(edited.absolutePath).name;
+      const output = path.join(dir, `${stem}${WORKSPACE_DIFF_SUFFIX}.tex`);
+      paths.push(output);
+      yield* latexdiff(base, edited, entry.roots, output).pipe(
+        withLogChannel('ToolEditApproval'),
       );
-      const proposedPath = yield* createTempFileWithCleanup(
-        entry,
-        proposedContent,
-        '_proposed',
+      return output;
+    });
+
+    // A failed or interrupted write can still leave partial files behind.
+    // Wait until all writes end, then register one cleanup for this preview.
+    const cleanup = Effect.gen(function* () {
+      const aux = yield* auxFilesOf(paths).pipe(
+        Effect.catch((error) =>
+          logFailure(
+            CHANNEL,
+            `Failed to list the build files in ${dir}`,
+          )(error).pipe(Effect.as([])),
+        ),
       );
-
-      // The diff lands beside the original copy under the proposed copy's
-      // stem. Its removal is registered before latexdiff starts, so a
-      // request finishing mid-diff, which interrupts the diff after its
-      // output may already be written, still has it deleted.
-      const outputPath = path.join(
-        path.dirname(originalPath),
-        `${path.parse(proposedPath).name}${WORKSPACE_DIFF_SUFFIX}.tex`,
-      );
-      yield* removeWithEntry(entry, outputPath);
-
-      const { workspace } = entry.roots;
-      yield* latexdiff(
-        pathToLocationIn(workspace, originalPath),
-        pathToLocationIn(workspace, proposedPath),
-        entry.roots,
-        outputPath,
-      ).pipe(withLogChannel('ToolEditApproval'));
-
-      yield* openBuildDisplay(pathToLocationIn(workspace, outputPath));
-    }),
-  );
+      yield* removeBestEffort(fs, [...paths, ...aux], 'temp file');
+    }).pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+      withLogChannel(CHANNEL),
+    );
+    const display = yield* prepare.pipe(
+      Effect.onExit(() => Scope.addFinalizer(entry.files, cleanup)),
+    );
+    yield* openBuildDisplay(pathToLocationIn(workspaceRoot, display));
+  },
+  (operation, entry, action) =>
+    operation.pipe(
+      Effect.catchCause((cause) =>
+        Cause.hasInterruptsOnly(cause)
+          ? Effect.interrupt
+          : entry.onError(
+              `${action === 'previewProposed' ? 'Preview' : 'latexdiff'} failed: ${toErrorMessage(cause)}`,
+            ),
+      ),
+      entry.operation.withPermitsIfAvailable(1),
+      Effect.asVoid,
+    ),
+);

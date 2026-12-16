@@ -46,8 +46,7 @@ import { HostFailed, type Dialogs } from '@texra/hosts/uiHosts';
 import { isLatexFile } from '@texra/shared/latexFileTypes';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import {
-  previewProposedLatex,
-  runLatexdiff,
+  previewLatex,
   type BuildDisplayFn,
   type LatexPreviewEntry,
   type PreviewServices,
@@ -281,13 +280,20 @@ export class ToolEditApprovalController {
               this.options.host.showDiff(entry.preview),
             );
           case 'previewProposed':
-            return isLatexFile(entry.preview.request.path)
-              ? previewProposedLatex(entry, this.buildDisplayFor(entry))
-              : Effect.uninterruptible(
-                  this.options.host.openProposed(entry.preview),
-                );
           case 'showLatexdiff':
-            return runLatexdiff(entry, this.buildDisplayFor(entry));
+            if (
+              payload.action === 'previewProposed' &&
+              !isLatexFile(entry.preview.request.path)
+            ) {
+              return Effect.uninterruptible(
+                this.options.host.openProposed(entry.preview),
+              );
+            }
+            return previewLatex(
+              entry,
+              payload.action,
+              this.buildDisplayFor(entry),
+            );
         }
       };
       const program = Effect.suspend(action).pipe(
