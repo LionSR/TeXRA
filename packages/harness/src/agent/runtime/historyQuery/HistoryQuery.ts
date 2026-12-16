@@ -176,7 +176,14 @@ function toolCall(
   >,
 ): HistoryWrite {
   calls.last += 1;
-  if (card !== null) calls.byCard.set(card, calls.last);
+  if (card !== null) {
+    let cards = calls.byRun.get(call.run_id);
+    if (!cards) {
+      cards = new Map();
+      calls.byRun.set(call.run_id, cards);
+    }
+    cards.set(card, calls.last);
+  }
   return { statement: 'toolCall', params: { position: calls.last, ...call } };
 }
 
@@ -291,25 +298,20 @@ export class HistoryQuery extends Context.Service<
       // goes. Streaming text and transcript selections have no SQL column.
       const previous = store.view;
       if (!previous || cursor !== previous.cursor || local !== previous.local) {
-        const previousPosition = store.calls.last;
-        // One session cursor covers every run, including calls of a running
-        // session whose listing did not change. Removed runs leave no calls.
+        const next = { runs, local, cursor };
         const from = previous?.cursor ?? 0;
+        const changes = runWrites(
+          next,
+          store,
+          previous && log.recentRows(from, cursor),
+        );
         const calls = from === cursor ? Stream.empty : log.calls(from, cursor);
         yield* calls.pipe(
           Stream.filter((row) => HashMap.has(runs, row.aggregateId)),
           Stream.map((row) => callWrites(store.calls, row)),
           Stream.flattenIterable,
-          Stream.concat(
-            Stream.fromIterable(
-              runWrites(
-                { runs, local, cursor },
-                store,
-                previousPosition,
-                previous && log.recentRows(from, cursor),
-              ),
-            ),
-          ),
+          Stream.prepend(changes.removals),
+          Stream.concat(Stream.fromIterable(changes.updates())),
           Stream.rechunk(APPEND_OPS),
           Stream.runForEachArray((ops) =>
             request(store, { kind: 'append', ops }).pipe(
@@ -317,7 +319,7 @@ export class HistoryQuery extends Context.Service<
             ),
           ),
         );
-        store.view = { runs, cursor, local };
+        store.view = next;
       }
       const reply = yield* request(store, {
         kind: 'query',
