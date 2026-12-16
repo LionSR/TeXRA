@@ -1,10 +1,8 @@
-import { Cause, Context, Effect, Exit } from 'effect';
-/** Tool-use follow-up routing and continuation ownership. */
+/** Ordered submission to a run's durable inbox. */
+import { Effect } from 'effect';
 
 import { continuationOf } from '@agent/storage/continuation';
-import { resumeRun } from '@agent/runtime/resumeRun'; // oxlint-disable-line import/no-cycle
-import { LaunchKeys, RunRegistry } from '@agent/runtime/runRegistry';
-import { withLogChannel } from '@logger/effectLog';
+import { RunRegistry } from '@agent/runtime/runRegistry';
 import { describeRefusal, type RunId } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
@@ -51,34 +49,6 @@ interface SubmitFollowUpOptions<E> {
   readonly skills?: readonly string[];
 }
 
-const CHANNEL = 'ToolUseFollowUp';
-
-/**
- * Resume `runId` for the input it holds (a wake, an interrupted task), with
- * no caller to hand the run to: a refused wake is logged, and the queued
- * row waits for the next explicit resume; a run the store no longer holds
- * is not resumed. Never fails.
- */
-const wakeRun = Effect.fn('wakeRun')(function* (
-  runId: RunId,
-): Effect.fn.Return<void, never, RunRegistry> {
-  const resumed = yield* Effect.exit(resumeRun(runId, {}));
-  if (Exit.isFailure(resumed)) {
-    if (Cause.hasInterruptsOnly(resumed.cause)) return;
-    yield* Effect.logError(`Failed to resume run ${runId}`).pipe(
-      Effect.annotateLogs({ data: resumed.cause }),
-      withLogChannel(CHANNEL),
-    );
-    return;
-  }
-  const answer = resumed.value;
-  // A run a launch here holds reads its input itself: nothing to say.
-  if ('failed' in answer && (yield* RunRegistry).get(runId) === undefined)
-    yield* Effect.logWarning(
-      `Run ${runId} was not resumed for its input: ${describeRefusal(answer.failed)}`,
-    ).pipe(withLogChannel(CHANNEL));
-});
-
 /** What a run's input rows refused a send for, as its sender is told. */
 const REFUSED_SEND = {
   closed: describeRefusal({ kind: 'notResumable' }),
@@ -89,35 +59,13 @@ const REFUSED_SEND = {
   string
 >;
 
-/** Resume the run if its input obliges one (`SessionInbox.owesResume`) and
- *  no fiber here drives it (one that does reads its input itself, and is
- *  woken as it leaves), on the session's own fibers: the sender hears
- *  nothing of the resume, and a resume asked meanwhile joins it. */
-export const wakeIfOwed = Effect.fn('wakeIfOwed')(function* (
-  runId: RunId,
-  apiKeys: Readonly<Record<string, string>> = {},
-): Effect.fn.Return<void, never, Inbox | RunRegistry> {
-  const runs = yield* RunRegistry;
-  // A live run checks its input again as it leaves. A new one can also
-  // start during the read, so check the holder again before waking.
-  if (runs.get(runId) !== undefined) return;
-  const owed = yield* (yield* Inbox).owesResume(runId);
-  if (owed !== true || runs.get(runId) !== undefined) return;
-  // The wake's own keys, never the fiber's: the sender may be another
-  // client's run, whose keys this run must never take.
-  runs.background(
-    wakeRun(runId).pipe(Effect.provideService(LaunchKeys, apiKeys)),
-  );
-});
-
 /**
  * The one acceptance of a message to a run: every host and tool sends
  * through here. The run's input rows decide the send in the job that
  * commits it (`sendVerdict`), so the row is durable before anything is
  * acknowledged or woken; then the run is woken if the row obliges it and
- * no fiber here drives it (`wakeIfOwed`). A run's own note for a later time
- * is read by its own reader when that time comes, while a fiber here drives
- * it, or else at its next resume.
+ * no fiber here drives it (`RunRegistry.wakeIfOwed`). A run reads its own
+ * delayed note when it comes due while running, or at its next resume.
  *
  * A run a fiber here drives reads the row itself, at its next request or
  * turn boundary; a child that ends with it queued is resumed for it. With
@@ -180,7 +128,7 @@ export const submitFollowUp = Effect.fn('submitFollowUp')(function* <E = never>(
   // After the commit: a run a fiber drove a moment ago may have left
   // meanwhile.
   if (sent.status === 'failed') return sent;
-  yield* wakeIfOwed(runId, apiKeys);
+  yield* runs.wakeIfOwed(runId, apiKeys);
   return sent;
 });
 
@@ -194,12 +142,3 @@ export interface RunInbox {
     item: InboxItem,
   ) => Effect.Effect<SubmitFollowUpResult, Error>;
 }
-
-/** `runId`'s input on the session whose services are `session`
- *  ({@link FollowUpServices}). */
-export const runInbox = (
-  runId: RunId,
-  session: Context.Context<FollowUpServices>,
-): RunInbox => ({
-  send: (item) => submitFollowUp(runId, item, {}).pipe(Effect.provide(session)),
-});

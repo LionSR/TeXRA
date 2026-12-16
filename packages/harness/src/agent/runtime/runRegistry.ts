@@ -31,6 +31,7 @@ import {
   Stream,
 } from 'effect';
 
+import { Inbox } from '@agent/followUp/Inbox';
 import { type EndError, stopRun } from '@agent/storage/runLifecycle';
 import { getRunRecords } from '@agent/storage/runOwnership';
 import { logFailure } from '@logger/effectLog';
@@ -52,7 +53,7 @@ import {
   Unavailable,
   type RequestError,
 } from '@shared/session/runtimeRequest';
-import { SessionLog } from '@shared/session/runHistory';
+import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { ensureError } from '@utils/errors/errorMessage';
 import { type PerKeyLane, withPerKeyLane } from '@utils/core/perKeyQueue';
 
@@ -63,8 +64,8 @@ import type { SessionServices } from './rootLaunch';
 const CHANNEL = 'RunRegistry';
 
 /** A launch already has the run here: the one rejection for that fact. Hosts
- *  word it from `message`; a resume reads the tag to report the run
- *  unresumable, not failed. */
+ *  word it from `message`; a resume joins the launch through
+ *  {@link SessionRunRegistry.startOrJoin} when it can. */
 export class RunLive extends Schema.TaggedError<RunLive>()('RunLive', {
   runId: Schema.String,
 }) {
@@ -124,11 +125,10 @@ interface RunRegistryInit {
     effect: Effect.Effect<A, E, CapturedServices>,
     options?: Effect.RunOptions,
   ) => Fiber.Fiber<A, E>;
-  /** Check the run and its recipients for input after its fiber leaves. */
-  readonly wake: (
+  /** The session's launch for committed input on an idle run. */
+  readonly resumeForInput: (
     runId: RunId,
-    delivered: readonly RunId[],
-  ) => Effect.Effect<void, never, AgentRunServices>;
+  ) => Effect.Effect<void, never, RunRegistry>;
 }
 
 type AnyFiber = Fiber.Fiber<unknown, unknown>;
@@ -286,12 +286,6 @@ export class SessionRunRegistry implements RunsShape {
     return this.init.inSession(this.provided(effect));
   }
 
-  /** Run `effect` on the session's own fibers, on its context: nobody
-   *  waits for it, and the session's close interrupts it. */
-  background(effect: Effect.Effect<void, never, AgentRunServices>): void {
-    this.init.fork(this.provided(effect));
-  }
-
   /** `effect` with this registry as its session's runs. */
   private provided<A, E>(
     effect: Effect.Effect<A, E, AgentRunServices>,
@@ -443,15 +437,6 @@ export class SessionRunRegistry implements RunsShape {
     return { kind: 'held', busy };
   }
 
-  /** Resolves once the opening of the run driven here answered its
-   *  launcher, whichever way; `undefined` for a run no fiber here drives. A
-   *  launch refused because the run is here joins it through this (a
-   *  resume answers the activation that opening committed). */
-  opened(runId: RunId): Effect.Effect<void> | undefined {
-    const entry = this.entries.get(runId);
-    return entry?.kind === 'live' ? entry.opened : undefined;
-  }
-
   // -------------------------------------------------------------- launches
 
   /** Why this registry takes no run work, or `undefined` while it does. */
@@ -565,6 +550,64 @@ export class SessionRunRegistry implements RunsShape {
     );
   }
 
+  /**
+   * A concurrent resume joins the opening that won this id. If that run
+   * already committed its end, wait for the fiber to leave and try again.
+   * A stop, a failed opening or an unreadable activation cannot be joined.
+   */
+  startOrJoin<O, E>(
+    runId: RunId,
+    launch: Launch<CommitOrdinal, O, E>,
+  ): Effect.Effect<CommitOrdinal, O | LaunchRejection> {
+    return Effect.gen({ self: this }, function* () {
+      for (;;) {
+        const answer = yield* this.start(runId, launch).pipe(
+          Effect.catchIf(
+            (error): error is RunLive => error instanceof RunLive,
+            Effect.succeed,
+          ),
+        );
+        if (!(answer instanceof RunLive)) return answer;
+        const entry = this.entries.get(runId);
+        if (entry?.kind !== 'live') return yield* answer;
+        yield* entry.opened;
+        const held = this.get(runId);
+        if (!held) return yield* answer;
+        if (held !== entry) continue;
+        const facts = yield* this.inSession(this.init.log.facts(runId)).pipe(
+          Effect.catch((error) =>
+            logFailure(
+              CHANNEL,
+              `Could not read run ${runId} to join its opening; the resume is refused.`,
+            )(error).pipe(Effect.as(null)),
+          ),
+        );
+        if (!facts?.activation) return yield* answer;
+        if (facts.end === null) return facts.activation.commit;
+        yield* held.drained;
+      }
+    });
+  }
+
+  /**
+   * A live run checks its input again as it leaves. Recheck the holder
+   * after the read, since another caller can resume it meanwhile. The
+   * wake belongs to this session and takes only the sending client's
+   * keys, never those of another run that happened to send the message.
+   */
+  wakeIfOwed(runId: RunId, keys: Readonly<Record<string, string>> = {}) {
+    return Effect.gen({ self: this }, function* () {
+      if (this.get(runId) !== undefined) return;
+      const owed = yield* (yield* Inbox).owesResume(runId);
+      if (!owed || this.get(runId) !== undefined) return;
+      this.init.fork(
+        this.provided(this.init.resumeForInput(runId)).pipe(
+          Effect.provideService(LaunchKeys, keys),
+        ),
+      );
+    });
+  }
+
   /** Wake the recipients of this end only after its run leaves. */
   wakeOnExit(runId: RunId, recipients: readonly RunId[]): void {
     const entry = this.entries.get(runId);
@@ -592,7 +635,21 @@ export class SessionRunRegistry implements RunsShape {
       const remaining = [...this.held];
       remaining.splice(remaining.indexOf(runId), 1);
       this.publishHeld(remaining);
-      if (opened) this.background(this.init.wake(runId, live.delivered ?? []));
+      if (opened)
+        this.init.fork(
+          Effect.gen({ self: this }, function* () {
+            // Check the parent even if it awaited the call. The end's
+            // transaction names the other recipients of its report.
+            const view = yield* SessionViewAccess;
+            yield* view.latest;
+            const parent = view.record(runId)?.start?.parent?.id;
+            yield* this.wakeIfOwed(runId);
+            if (parent !== undefined) yield* this.wakeIfOwed(parent);
+            for (const recipient of live.delivered ?? [])
+              if (recipient !== parent && recipient !== runId)
+                yield* this.wakeIfOwed(recipient);
+          }),
+        );
     }
     // Once the run has left: a launcher told the run did not open finds
     // the id free.

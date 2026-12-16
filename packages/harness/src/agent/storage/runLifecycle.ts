@@ -153,10 +153,10 @@ export type EndError = CellError | LogWriteError;
 /** The log channel of a run's end: its verdict, its report and its rows. */
 export const RUN_LIFECYCLE_CHANNEL = 'agentRunLifecycle';
 
-/** The caller's {@link EndServices}, for the end's transaction job. Picked
- *  when asked: the inbox's module and this one import each other. */
-const endServices = Effect.suspend(() =>
-  Effect.map(Effect.context<EndServices>(), Context.pick(SessionLog, Inbox)),
+/** The two services the end's transaction reads from the caller. */
+const endServices = Effect.map(
+  Effect.context<EndServices>(),
+  Context.pick(SessionLog, Inbox),
 );
 
 /**

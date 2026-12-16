@@ -1,6 +1,6 @@
 import { Context, Effect, type Scope } from 'effect';
 import { ToolContext } from '@tools/core/ToolTypes';
-import { runInbox, type RunInbox } from '@agent/followUp/ToolUseFollowUp'; // oxlint-disable-line import/no-cycle
+import { submitFollowUp, type RunInbox } from '@agent/followUp/ToolUseFollowUp';
 import { Inbox } from '@agent/followUp/Inbox';
 import { getRunRecords } from '@agent/storage/runOwnership';
 import {
@@ -129,7 +129,10 @@ export const childRuns = (
           launchProcessChild(childOf({ ...call, callId }, false), launch),
         ),
       ),
-    inbox: (id) => Effect.succeed(runInbox(id, session)),
+    inbox: (id) =>
+      Effect.succeed<RunInbox>({
+        send: (item) => inSession(submitFollowUp(id, item, {})),
+      }),
     records: (id) => ({
       exists: inSession(getRunRecords(id).exists()),
       end: inSession(getRunRecords(id).readRunEnd()),

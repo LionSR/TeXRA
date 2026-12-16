@@ -66,13 +66,12 @@ file, so `npm run gate:docs` fails when one moves.
   end both run programs commit with that verdict, through
   `agent/storage/runLifecycle`'s `endRunRows`);
   [`runReport`](runReport.ts) (a run's unclassified report to its
-  terminal); [`resumeRun`](resumeRun.ts) (the cross-host resume entry, root
-  or recovered child: the run's activation from the call, joined by a
-  second resume); [`forkRun`](forkRun.ts) (a new root seeded from another
-  run's view).
-- **Registry**: [`runRegistry`](runRegistry.ts) (one entry per run: fiber,
-  loop controls, activation, serial lane; the one in-process answer to which
-  runs are launched here, published to the view as `runsHere`, with
+  terminal); [`resumeRun`](resumeRun.ts) (how a session opens a stored
+  run for its caller or for queued input); [`forkRun`](forkRun.ts) (a new
+  root seeded from another run's view).
+- **Registry**: [`runRegistry`](runRegistry.ts) (one entry per run, its
+  fiber and controls, the join of concurrent resumes and the handoff of
+  queued input once a run exits. The registry publishes `runsHere` and owns
   admission, lookup and stop); [`runs`](runs.ts) (what tools and reads
   see of the registry, and a loop's `RunControls`).
 - **Session**: [`SessionHandle`](SessionHandle.ts) (what opening a session

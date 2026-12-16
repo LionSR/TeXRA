@@ -76,7 +76,7 @@ import { claimFollowUps } from '../FollowUps';
 import { ModelInvoker } from '../ModelInvoker';
 import { endLeftoverChildren } from '../leftoverChildren';
 import { appendRow, handedDown, positionRow } from './rows';
-import { dispatchPendingResponse } from './toolUseDispatch'; // oxlint-disable-line import/no-cycle
+import { dispatchPendingResponse } from './toolUseDispatch';
 import { hooksOf } from './hooks';
 import { activatedSkills, dispatchTools, stepFor } from './step';
 import { applyPendingModelSwitch } from './modelSwitch';

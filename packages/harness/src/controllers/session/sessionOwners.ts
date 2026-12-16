@@ -11,6 +11,7 @@ import {
   Cause,
   Context,
   Effect,
+  Exit,
   FiberSet,
   Layer,
   Scope,
@@ -19,7 +20,7 @@ import {
 import * as path from 'node:path';
 
 import { Inbox, SessionInbox } from '@agent/followUp/Inbox';
-import { wakeIfOwed } from '@agent/followUp/ToolUseFollowUp';
+import { resumeRun } from '@agent/runtime/resumeRun';
 import { stopRunsAtCap } from '@agent/runtime/spendCap';
 import {
   ChildRunBudget,
@@ -43,10 +44,10 @@ import type { SessionServices } from '@agent/runtime/rootLaunch';
 import type { SessionHandleInit } from '@agent/runtime/SessionHandle';
 import type { RunServices } from '@agent/runtime/ToolServices';
 import { SESSION_CLOSE_DEADLINE_MS } from '@agent/runtime/sessionEventsLayer';
-import { logFailure } from '@logger/effectLog';
+import { logFailure, withLogChannel } from '@logger/effectLog';
 import { emitAppSignal } from '@platform/appSignals';
 import { SessionRoots, sessionFsLayer } from '@platform/rootedFs';
-import type { RunId } from '@shared/schemas';
+import { describeRefusal, type RunId } from '@shared/schemas';
 import { Database, type DatabaseReadFailed } from '@shared/session/database';
 import {
   Approvals,
@@ -194,16 +195,23 @@ export const sessionOwnersLayer = (
         runsHere: (runIds) => events.setLocal({ runsHere: runIds }),
         inSession: (effect) => Effect.provide(effect, services),
         fork,
-        wake: Effect.fnUntraced(function* (id, delivered) {
-          // Check the parent even when it awaited the call. A report's
-          // other recipients are known from the transaction itself.
-          yield* view.latest;
-          const parent = view.record(id)?.start?.parent?.id;
-          yield* wakeIfOwed(id);
-          if (parent !== undefined) yield* wakeIfOwed(parent);
-          for (const recipient of delivered)
-            if (recipient !== parent && recipient !== id)
-              yield* wakeIfOwed(recipient);
+        // No caller awaits an automatic resume. Report a failure here.
+        // The committed input remains queued for the next explicit resume.
+        resumeForInput: Effect.fn('resumeForInput')(function* (id) {
+          const resumed = yield* Effect.exit(resumeRun(id, {}));
+          if (Exit.isFailure(resumed)) {
+            if (Cause.hasInterruptsOnly(resumed.cause)) return;
+            yield* Effect.logError(`Failed to resume run ${id}`).pipe(
+              Effect.annotateLogs({ data: resumed.cause }),
+              withLogChannel(CHANNEL),
+            );
+            return;
+          }
+          const answer = resumed.value;
+          if ('failed' in answer && (yield* RunRegistry).get(id) === undefined)
+            yield* Effect.logWarning(
+              `Run ${id} was not resumed for its input: ${describeRefusal(answer.failed)}`,
+            ).pipe(withLogChannel(CHANNEL));
         }),
       });
       yield* Effect.addFinalizer(() => Effect.sync(() => runs.dispose()));

@@ -77,14 +77,15 @@ migrated tree and runs on all harness tool source files in the lint gate.
 
 ## Resume ownership
 
-The resume module owns the common refusal answer and follows a child run's
-open call to the parent that can resume it. The follow-up sender and the
-request controller both use that operation. This removes the direct import
-from the resume implementation back to follow-up delivery. The refusal value,
-activation decision, effect context and ordering of wake operations are
-unchanged. The background-process wake regression observes the owner-resume
-entry to assert that the child has already left the registry before its parent
-wakes. Its assertion and the call through to actual recovery are preserved.
+A host request and a wake for committed input both call `resumeRun`.
+The session supplies the wake when it builds the registry. A tool can
+therefore submit input without importing the code that launches the loop
+executing that tool. `SessionInbox` decides whether pending rows warrant
+a wake. `RunRegistry.startOrJoin` serializes activation under the run id,
+including the interval between a committed end and the fiber's exit.
+It carries only the keys supplied for that launch into the session's
+scope. A report wakes its recipients after the child has left the
+registry, so its parent can wait for that child immediately.
 
 ## Verification through the resume migration
 
@@ -186,12 +187,11 @@ previously accepted cross-package imports now fail, and fourteen legal
 reverse or same-package references pass, including a nested directory
 with a host package's name. Six unresolved forbidden aliases still fail.
 
-The runtime cycle rule also covers every package's source directory.
-Before extending it, an unrestricted run reported eight imports in the
-seven agent modules involved in resume. Only those eight lines have a
-lint exemption. Adding a cyclic import between two of those same files
-still fails. The gate rejects an unused exemption when an import stops
-forming a cycle. The outstanding design decision is recorded below.
+The runtime cycle rule covers every package's source directory.
+The first scan found eight cyclic imports in seven agent modules. After
+child recovery stopped calling resume, six imports still formed a cycle
+through tool input. The [session's ownership of automatic resume](#resume-ownership)
+removed the final cycle and its six line-level exemptions.
 
 ## CLI validation workspace identity
 
@@ -307,12 +307,6 @@ rows.
 
 ## Open work
 
-- The seven agent modules still form a runtime component. The two remaining
-  paths return to resume through child recovery and through a tool call's
-  inbox. Breaking both at session construction would change the run registry's
-  responsibilities. Before that change, decide whether resume belongs on the
-  registry that manages live fibers or on the session that owns persisted runs.
-  Preserve launch keys, per-run serialization and scope on both paths.
 - The opening message stores images sized for its first model. Follow-ups
   can be replayed to other models and store images sized across protocols.
   A common representation requires a decision about image resolution and

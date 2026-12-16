@@ -750,21 +750,22 @@ updates activity and spending independently, from children to parents
 
 ### 7.2 Resume
 
-A resume is one launch of the run on the session's registry
-(`agent/runtime/resumeRun.ts#resumeRun`, `agent/runtime/runRegistry.ts#start`),
-on the run's own fiber: its opening reads the run's records, its queued input
-and whether its rows can be continued, then commits the run's activation
-(`agent/runtime/resumeRun.ts#openResume`). A run whose records are gone, or
-deleted or whose input closed while those reads ran, is refused, as the
-opening's failure, and the fiber ends with nothing opened
-(`agent/runtime/resumeRun.ts#openResume`). The registry holds the run from the
-fiber's first step: a second resume, or any launch, of the run meanwhile is
-refused (`agent/runtime/runRegistry.ts#RunLive`), and a stop meanwhile writes
-its row, interrupts the fiber and refuses the resume
-(`agent/runtime/runRegistry.ts#RunStopped`); rows of the run with no end,
-the previous process's or the activation that was committing as the stop
-landed, end cancelled with the stop's reason
-(`agent/runtime/runRegistry.ts#endUnopened`). A child resumes as itself,
+A host request and a wake for queued input use the same resume
+(`agent/runtime/resumeRun.ts#resumeRun`). The session's registry holds the
+run id before the fiber starts reading its stored configuration and input.
+An opening that can continue commits an activation. Missing records or
+closed input prevent it from opening (`agent/runtime/resumeRun.ts#openResume`).
+
+A concurrent resume waits for the opening and joins the same activation.
+If the end has already committed, the resume waits for the fiber to exit
+and tries again (`agent/runtime/runRegistry.ts#startOrJoin`). A fresh launch
+under the same id is refused (`agent/runtime/runRegistry.ts#RunLive`).
+A stop during opening writes its row, interrupts the fiber and refuses
+the resume (`agent/runtime/runRegistry.ts#RunStopped`). Unfinished rows,
+including any the opening committed while the stop was in progress, end
+cancelled with the stop's reason (`agent/runtime/runRegistry.ts#endUnopened`).
+
+A child resumes as itself,
 whoever asks. A resumed run first ends each run below it (a child, or a
 child's child) that a dead process left with no end and no fiber here
 drives, deepest first, failed, with a notice that its outcome is unknown,

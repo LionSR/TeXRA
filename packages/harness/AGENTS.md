@@ -26,13 +26,12 @@ skill discovery. The run runtime and tool engine use each other (`agent/`
 and `tools/` are the single cross-directory exception). Controllers compose
 the session stores and the SDK exposes `Sessions` and `processLayer`.
 
-The lint gate checks runtime import cycles in all packages' source files.
-Six imports in the existing agent resume loop have line-level exemptions.
-The rest of those modules are checked, including new imports between them.
-The [governance record](../../docs/architecture/2026-11-29-governance-progress.md)
-tracks the unresolved ownership of resume. Keep the plugin-facing catalog
-service with the table contracts so loading the authoring surface does not
-load its native loader.
+The lint gate checks all source packages for runtime import cycles.
+The session supplies the automatic resume at construction. A sender
+commits the message and asks the registry to wake its run, so no tool or
+follow-up module needs the resume implementation. Keep the plugin-facing
+catalog service with the table contracts so loading the authoring surface
+does not load its native loader.
 
 ## Configuration, storage, and workspace files
 

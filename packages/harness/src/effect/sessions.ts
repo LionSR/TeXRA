@@ -197,10 +197,8 @@ export interface Session<
   /**
    * Continue a stored run from where its history stops, with the same kind
    * of handle {@link start} gives. Pass the custom `runTools` it was started
-   * with. A run already running or resuming here is not started again: the
-   * handle of its running activation is answered, and `input` is not read.
-   * A child an open call of its parent owns resumes the parent: the
-   * handle is the parent's, so its `runId` is not the one asked for. A run
+   * with. Tools are checked before the session opens or joins the requested
+   * run. Concurrent callers receive handles for the same activation. A run
    * that cannot continue fails with {@link ResumeRefused}, whose `reason`
    * says why.
    */
