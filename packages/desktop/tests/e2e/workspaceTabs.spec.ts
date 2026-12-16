@@ -161,7 +161,7 @@ beforeAllWithApp(
     );
     writeFileSync(
       join(workspaceRoot, 'second.ts'),
-      'export const secondDocument = true;\n',
+      '\uFEFFexport const secondDocument = true;\n',
     );
     for (const name of ['third', 'fourth'])
       writeFileSync(
@@ -198,6 +198,13 @@ test('splits in both directions, keeps the explorer and agent, and restores the 
   await expect(panel('editor').locator('.view-lines')).toContainText(
     'secondDocument',
   );
+  // Monaco consumes the byte order mark. The clean document still
+  // represents the same file when this tab opens again.
+  const selection = panel('editor').locator('.selected-text').first();
+  await panel('editor').locator('.view-line').first().click();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect(selection).toBeVisible();
   // Main's file-refresh fix must survive the dock migration: reactivating a
   // cached clean document reads external edits into the existing model.
   writeFileSync(
@@ -209,6 +216,10 @@ test('splits in both directions, keeps the explorer and agent, and restores the 
     'external update',
   );
   await openFile('second.ts');
+  await expect(panel('editor').locator('.view-lines')).toContainText(
+    'secondDocument',
+  );
+  await expect(selection).toBeVisible();
   expect(await panel('files').boundingBox()).toEqual(treeBounds);
   const second = page.locator(
     '.shell-dock-tab[data-tab-id="workbench:editor:second.ts"]',
