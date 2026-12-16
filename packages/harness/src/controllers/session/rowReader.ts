@@ -102,7 +102,7 @@ export const READ_BINDING = `SELECT * FROM (${LAST_OF_TYPE})
 
 /** A committed assistant message comes from a model response or an
  *  external agent's text log. Walk the run's sequence backwards, skipping
- *  private messages and tool-only turns. Pass invalid JSON or a part of
+ *  private messages and calls without an answer. Pass invalid JSON or a part of
  *  unknown shape to the row decoder. */
 export const READ_REPLY = `SELECT ${EVENT_COLUMNS} FROM event e ${EVENT_JOINS}
   WHERE e.aggregate = ${OPEN_RUN} AND CASE e.type
@@ -113,10 +113,10 @@ export const READ_REPLY = `SELECT ${EVENT_COLUMNS} FROM event e ${EVENT_JOINS}
       ELSE EXISTS (
         SELECT 1 FROM json_each(e.data, '$.payload.turn.content') part
         WHERE CASE WHEN part.type = 'object'
-          THEN part.value ->> '$.kind' IS NOT 'local-call' ELSE 1 END
+          THEN coalesce(part.value ->> '$.kind', '') NOT IN ('local-call', 'reasoning') ELSE 1 END
       ) END
     WHEN 'log' THEN CASE WHEN json_valid(e.data)
-      THEN e.data ->> '$.messageType' IN (SELECT value FROM json_each(?))
+      THEN e.data ->> '$.messageType' = ?
       ELSE 1 END
     ELSE 0 END
     AND e.seq <= ? ORDER BY e.seq DESC LIMIT 1`;

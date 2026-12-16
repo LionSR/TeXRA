@@ -38,8 +38,8 @@ export const RUN_RECORDS = Object.freeze({
   readSkills: Schema.Array(Schema.String),
   /** Its conversation as every conversation view renders it. */
   readConversation: Schema.Array(ExportNodeSchema),
-  /** The latest nonempty assistant message as a person reads it, with
-   *  provider reasoning hidden and tool calls omitted, or null. */
+  /** The latest nonempty assistant answer, skipping tool calls and
+   *  provider reasoning, or null if the run has no such answer. */
   readLatestReply: Schema.NullOr(Schema.String),
   /** Its exported trace: its display rows and its record
    *  (`assembleTrace`), or why it has none. */

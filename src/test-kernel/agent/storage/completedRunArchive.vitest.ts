@@ -34,7 +34,10 @@ import {
 } from '@test/support/testKernel';
 import { TEXRA_APP, texraHosted } from '@test/support/texraApp';
 import { ExecutionsTool } from '@tools/ExecutionsTool';
-import { readCompletedRunConversation as readCompletedRunConversationEffect } from '@agent/storage/completedRunArchive';
+import {
+  readCompletedRunConversation,
+  readLatestReply,
+} from '@agent/storage/completedRunArchive';
 
 const tempDirs = useTempDirs();
 
@@ -137,9 +140,9 @@ layer(texraHosted, { excludeTestServices: true })(
               )).message,
             ).toContain('Missing API key');
 
-            const archived = yield* readCompletedRunConversationEffect(
-              runId,
-            ).pipe(Effect.provide(session));
+            const archived = yield* readCompletedRunConversation(runId).pipe(
+              Effect.provide(session),
+            );
             expect(archived).toEqual([
               {
                 kind: 'user-message',
@@ -182,6 +185,21 @@ layer(texraHosted, { excludeTestServices: true })(
             expect(outputOf(secondPage)).not.toContain(
               'Prove the first lemma.',
             );
+
+            // A later thought is private. Its placeholder cannot replace
+            // the answer returned to a coordinating project.
+            yield* publishTestRows(session, [
+              {
+                type: 'log',
+                aggregateId: runId,
+                level: 'info',
+                messageType: MESSAGE_TYPES.THINKING,
+                message: 'Consider another proof.',
+              },
+            ]);
+            expect(
+              yield* readLatestReply(runId).pipe(Effect.provide(session)),
+            ).toBe('Second proof.');
           }),
       );
     });

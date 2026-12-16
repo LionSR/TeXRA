@@ -243,7 +243,7 @@ export interface RunReads {
   ) => Read<DeliveryState>;
   /** Latest readable row through a fork's cut, or through the current
    *  head. A binding is a run.config with an explicit backend. A reply
-   *  is a response with text or reasoning, or an external agent's text log. */
+   *  is a response with answer text or an external agent's answer log. */
   readonly last: (
     id: RunId,
     type: 'run.report' | 'tools.offered' | 'run.config' | 'binding' | 'reply',

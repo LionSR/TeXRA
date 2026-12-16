@@ -1,10 +1,7 @@
 /** Completed-run display reads, keyed by run id. */
 import { Effect, absurd } from 'effect';
 import { formatToolResultAsText } from '@tools/core/toolResultText';
-import {
-  formatConversationMessage,
-  stringifyConversationValue,
-} from '@shared/transcript/conversationFormat';
+import { stringifyConversationValue } from '@shared/transcript/conversationFormat';
 
 import type { RunId, ToolCallLog, ExportNode } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
@@ -137,11 +134,10 @@ export const readLatestReply = Effect.fn('readLatestReply')(function* (
     const row = yield* log.last(runId, 'reply', through);
     if (!row) return null;
     const { rows } = buildRunTranscript([start, row]);
-    for (const node of rows.flatMap(conversationNodesForRow).toReversed()) {
-      const { role, content } = formatConversationMessage(node, {
-        markToolCalls: false,
-      });
-      if (role === 'assistant' && content) return content;
+    for (const part of rows) {
+      if (part.kind !== 'assistant') continue;
+      const reply = part.text.full.trim();
+      if (reply) return reply;
     }
     through = row.seq - 1;
   }

@@ -34,7 +34,7 @@ import {
   PRICED_ROW_TYPES,
   pricedUsage,
   TRACE_ROW_TYPES,
-  StreamKindSchema,
+  MESSAGE_TYPES,
   type TranscriptSubscription,
   RunIdSchema,
   RunWorkspaceFilesSchema,
@@ -158,7 +158,6 @@ WHERE s.id IN (${AGGREGATE_LIST})`;
 const PAGE_ROWS = 2000;
 /** The kinds a run's record reads, as the JSON list its read binds. */
 const RECORD_TYPES = JSON.stringify(RECORD_ROW_TYPES);
-const REPLY_LOG_TYPES = JSON.stringify(StreamKindSchema.literals);
 const inputStatus = (rows: readonly SessionRow[]) => {
   const { end, stop, inputClosed } = rows.reduce(recordAfter, NO_RUN_ROWS);
   return { end, stop, inputClosed };
@@ -680,7 +679,7 @@ export const databaseLayer = (
                 type === 'binding'
                   ? [READ_BINDING, 'run.config']
                   : type === 'reply'
-                    ? [READ_REPLY, REPLY_LOG_TYPES]
+                    ? [READ_REPLY, MESSAGE_TYPES.MODEL_RESPONSE]
                     : [READ_LAST, type];
               let at = through;
               for (;;) {
