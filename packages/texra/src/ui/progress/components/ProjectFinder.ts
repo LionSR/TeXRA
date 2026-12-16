@@ -144,35 +144,26 @@ export class ProjectFinder extends TexraSignalElement {
       onClick: () => this.scan(),
     });
   }
-  /** The checked folders among `projects`. */
-  private pickedAmong(projects: readonly FoundProject[]): readonly string[] {
-    const paths = projects.map(({ path }) => path);
-    if (this.picked !== undefined) {
-      const { picked } = this;
-      return paths.filter((path) => picked.has(path));
-    }
-    const suggested = projects
-      .filter((project) => project.suggested)
-      .map(({ path }) => path);
-    return suggested.length > 0 ? suggested : paths;
-  }
-
   private renderFound(projects: readonly FoundProject[]): TemplateResult {
-    const picked = this.pickedAmong(projects);
-    const pick = (paths: Iterable<string>) => {
-      this.picked = new Set(paths);
-    };
+    // Limit a previous selection to the current search, in display order.
+    const suggestedOnly =
+      this.picked === undefined &&
+      projects.some((project) => project.suggested);
+    const picked = new Set<string>();
+    for (const { path, suggested } of projects)
+      if (this.picked?.has(path) ?? (!suggestedOnly || suggested))
+        picked.add(path);
     return html`<div class="row">
         <wa-checkbox
           id="selectProjects"
-          .checked=${live(picked.length > 0)}
+          .checked=${live(picked.size > 0)}
           .indeterminate=${live(
-            picked.length > 0 && picked.length < projects.length,
+            picked.size > 0 && picked.size < projects.length,
           )}
           @change=${(event: Event) => {
             // cast: the listener is on the `wa-checkbox` this template
             // renders.
-            pick(
+            this.picked = new Set(
               (event.target as HTMLInputElement).checked
                 ? projects.map(({ path }) => path)
                 : [],
@@ -180,7 +171,7 @@ export class ProjectFinder extends TexraSignalElement {
           }}
         >
           <span class="row-name">
-            ${picked.length} of ${projects.length} selected
+            ${picked.size} of ${projects.length} selected
           </span>
         </wa-checkbox>
         <span class="row-text"></span>
@@ -191,17 +182,18 @@ export class ProjectFinder extends TexraSignalElement {
             icon: 'folder-open',
             text: 'Open',
             label:
-              picked.length > 0
-                ? `Open ${formatResultCount(picked.length, 'project')}`
+              picked.size > 0
+                ? `Open ${formatResultCount(picked.size, 'project')}`
                 : 'Open projects',
             kind: 'secondary',
-            disabled: picked.length === 0,
+            disabled: picked.size === 0,
             onClick: () => {
-              if (Arr.isReadonlyArrayNonEmpty(picked))
+              const paths = [...picked];
+              if (Arr.isReadonlyArrayNonEmpty(paths))
                 this.dispatchEvent(
                   SessionUiEvents.host({
                     kind: 'openFoundProjects',
-                    paths: picked,
+                    paths,
                   }),
                 );
             },
@@ -215,14 +207,15 @@ export class ProjectFinder extends TexraSignalElement {
           (project) =>
             html`<li class="project">
               <wa-checkbox
-                .checked=${live(picked.includes(project.path))}
-                @change=${(event: Event) =>
+                .checked=${live(picked.has(project.path))}
+                @change=${(event: Event) => {
+                  const next = new Set(picked);
                   // cast: the listener is on this `wa-checkbox`.
-                  pick(
-                    (event.target as HTMLInputElement).checked
-                      ? [...picked, project.path]
-                      : picked.filter((path) => path !== project.path),
-                  )}
+                  if ((event.target as HTMLInputElement).checked)
+                    next.add(project.path);
+                  else next.delete(project.path);
+                  this.picked = next;
+                }}
               >
                 <span class="project-name">${project.name}</span>
                 <span class="project-facts"

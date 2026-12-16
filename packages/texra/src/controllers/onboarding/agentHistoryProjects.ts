@@ -11,6 +11,7 @@ import {
   Path,
   Result,
   Schema,
+  Sink,
   Stream,
   Struct,
 } from 'effect';
@@ -75,20 +76,6 @@ const decodeRecord = Schema.decodeUnknownOption(SessionRecordSchema);
 
 const nonEmpty = (folder: string | undefined): string | undefined =>
   folder === undefined || folder.trim() === '' ? undefined : folder;
-
-/** Where a Claude Code session ran: the first record that says. */
-function claudeFolder(records: readonly SessionRecord[]): string | undefined {
-  return records.map(({ cwd }) => nonEmpty(cwd)).find((cwd) => cwd != null);
-}
-
-/** Where a Codex session ran, or nothing for a subagent's session: its
- *  folder is the session's that started it, which is counted itself. */
-function codexFolder(records: readonly SessionRecord[]): string | undefined {
-  const meta = records.find(({ type }) => type === 'session_meta');
-  const source = meta?.payload?.source;
-  if (typeof source === 'object' && source !== null) return undefined;
-  return nonEmpty(meta?.payload?.cwd);
-}
 
 interface Session {
   readonly file: string;
@@ -215,17 +202,23 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
           found.flat().toSorted((a, b) => b.modifiedMs - a.modifiedMs),
         ),
       );
-    /** A session file's first records. */
-    const head = (file: string) =>
-      fs.stream(file, { bytesToRead: HEAD_BYTES }).pipe(
+    /** Stop at the first record that decides the folder. Count even malformed
+     *  lines against the limit, but decode only one at a time so a single
+     *  filesystem read need not parse any later messages in the same block. */
+    const head = (file: string, matches: (record: SessionRecord) => boolean) =>
+      fs.stream(file, { bytesToRead: HEAD_BYTES, chunkSize: 32 * 1024 }).pipe(
         Stream.decodeText(),
         Stream.splitLines,
         Stream.take(HEAD_RECORDS),
-        Stream.runCollect,
-        Effect.map((lines) =>
-          lines.flatMap((line) => Option.toArray(decodeRecord(line))),
+        Stream.run(
+          Sink.reduceWhile<Option.Option<SessionRecord>, string>(
+            Option.none,
+            Option.isNone,
+            (_, line) => Option.filter(decodeRecord(line), matches),
+          ),
         ),
-        Effect.catchIf(meansAbsent, () => Effect.succeed<SessionRecord[]>([])),
+        Effect.map(Option.getOrUndefined),
+        Effect.catchIf(meansAbsent, () => Effect.undefined),
       );
 
     // Claude Code keeps one folder of sessions per directory they started
@@ -247,12 +240,10 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
           const folder = yield* Effect.findFirstFilter(
             sessions.slice(0, MAX_FOLDER_TRIES),
             ({ file }) =>
-              Effect.map(head(file), (records) => {
-                const found = claudeFolder(records);
-                return found === undefined
-                  ? Result.fail(undefined)
-                  : Result.succeed(found);
-              }),
+              Effect.map(
+                head(file, ({ cwd }) => nonEmpty(cwd) !== undefined),
+                (record) => Result.fromNullishOr(record?.cwd, () => undefined),
+              ),
           );
           return Option.match(folder, {
             onNone: (): FolderUse[] => [],
@@ -302,19 +293,26 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
       const uses = yield* Effect.forEach(
         sessions,
         ({ file, modifiedMs }) =>
-          Effect.map(head(file), (records): FolderUse[] => {
-            const folder = codexFolder(records);
-            return folder === undefined
-              ? []
-              : [
-                  {
-                    folder,
-                    source: 'codex',
-                    sessions: 1,
-                    lastActiveMs: modifiedMs,
-                  },
-                ];
-          }),
+          Effect.map(
+            head(file, ({ type }) => type === 'session_meta'),
+            (record): FolderUse[] => {
+              // A subagent's session belongs to its parent, even if a later
+              // record in the file names a different folder.
+              const source = record?.payload?.source;
+              if (typeof source === 'object' && source !== null) return [];
+              const folder = nonEmpty(record?.payload?.cwd);
+              return folder === undefined
+                ? []
+                : [
+                    {
+                      folder,
+                      source: 'codex',
+                      sessions: 1,
+                      lastActiveMs: modifiedMs,
+                    },
+                  ];
+            },
+          ),
         { concurrency: READ_CONCURRENCY },
       );
       return uses.flat();
@@ -466,6 +464,13 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
     for (const use of uses.flat()) {
       if (!path.isAbsolute(use.folder)) continue;
       const folder = path.resolve(use.folder);
+      const seen = byFolder.get(folder);
+      if (seen !== undefined) {
+        seen.sources.add(use.source);
+        seen.sessions += use.sessions;
+        seen.lastActiveMs = Math.max(seen.lastActiveMs, use.lastActiveMs);
+        continue;
+      }
       // The home directory and an agent's own files (a worktree it made for
       // itself among them) are where a session ran, not a project.
       if (
@@ -476,18 +481,11 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
         folder.split(path.sep).includes('.claude')
       )
         continue;
-      const seen = byFolder.get(folder);
-      if (seen === undefined) {
-        byFolder.set(folder, {
-          sources: new Set([use.source]),
-          sessions: use.sessions,
-          lastActiveMs: use.lastActiveMs,
-        });
-        continue;
-      }
-      seen.sources.add(use.source);
-      seen.sessions += use.sessions;
-      seen.lastActiveMs = Math.max(seen.lastActiveMs, use.lastActiveMs);
+      byFolder.set(folder, {
+        sources: new Set([use.source]),
+        sessions: use.sessions,
+        lastActiveMs: use.lastActiveMs,
+      });
     }
 
     const now = yield* Clock.currentTimeMillis;
@@ -497,14 +495,13 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
     // A folder since deleted or moved is not offered. One that cannot be
     // looked at (no permission) could not be opened either: it is left out,
     // and the log says why.
-    const existing = yield* Effect.forEach(
-      mostRecentFirst,
-      ([folder, use]) =>
-        statIfPresent(fs, folder).pipe(
-          Effect.map((info): FoundProject[] =>
-            info?.type === 'Directory'
-              ? [
-                  {
+    const projects = yield* Stream.fromIterable(mostRecentFirst).pipe(
+      Stream.mapEffect(
+        ([folder, use]) =>
+          statIfPresent(fs, folder).pipe(
+            Effect.map((info): FoundProject | undefined =>
+              info?.type === 'Directory'
+                ? {
                     path: folder,
                     name: projectName(folder),
                     sources: [...use.sources].toSorted(),
@@ -515,21 +512,23 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
                     suggested:
                       now - use.lastActiveMs <= SUGGESTED_WITHIN_MS &&
                       use.sessions >= SUGGESTED_MIN_SESSIONS,
-                  },
-                ]
-              : [],
+                  }
+                : undefined,
+            ),
+            Effect.catch((cause) =>
+              logFailure(
+                CHANNEL,
+                `Leaving ${folder} out of the found projects: it could not be read`,
+              )(cause).pipe(Effect.as(undefined)),
+            ),
           ),
-          Effect.catch((cause) =>
-            logFailure(
-              CHANNEL,
-              `Leaving ${folder} out of the found projects: it could not be read`,
-            )(cause).pipe(Effect.as<FoundProject[]>([])),
-          ),
-        ),
-      { concurrency: READ_CONCURRENCY },
+        { concurrency: READ_CONCURRENCY },
+      ),
+      Stream.filter((project) => project !== undefined),
+      // Stop after enough folders still exist to fill the list.
+      Stream.take(MAX_LISTED),
+      Stream.runCollect,
     );
-    // Cut to the list's length only now, so folders that are gone never
-    // take the place of older ones that are still there.
-    return { projects: existing.flat().slice(0, MAX_LISTED), unavailable };
+    return { projects, unavailable };
   },
 );
