@@ -139,7 +139,23 @@ async function writeCanonicalRunFixtures(
           },
         ]);
       }
-      // A delegated review and its finished script, with no helper-generated title.
+      // A script delegates the review. The review runs its own background script.
+      yield* database.appendAll([
+        {
+          type: 'script.call',
+          aggregateId: WAITING_RUN,
+          stageId: 'review-stage',
+          payload: {
+            scriptCallId: 'delegate',
+            seq: 0,
+            callId: 'delegate/0',
+            toolName: 'subagent',
+            input: {},
+            logId: 'review-card',
+            section: null,
+          },
+        },
+      ]);
       for (const id of [REVIEW, CHECK]) {
         const review = id === REVIEW;
         yield* database.appendAll([
@@ -151,7 +167,16 @@ async function writeCanonicalRunFixtures(
               ? { kind: 'agent', agent: 'agent' }
               : { kind: 'script', title: 'Check signs' },
             takesFollowUps: review,
-            parent: { id: review ? WAITING_RUN : REVIEW, call: null },
+            parent: review
+              ? {
+                  id: WAITING_RUN,
+                  call: {
+                    callId: 'delegate/0',
+                    card: 'review-card',
+                    awaited: false,
+                  },
+                }
+              : { id: REVIEW, call: null },
             provenance: null,
             grants: { own: {}, goal: [] },
           },
@@ -290,12 +315,16 @@ test('a new desktop process loads waiting and orphaned histories without rewriti
     'Review the derivation',
   );
   await expect(review.locator('.tab-expand')).toHaveCount(0);
-  await review.locator('.tab-title').click();
+  await railRow(launched, WAITING_RUN).locator('.tab-title').click();
   const activity = launched.page.getByRole('complementary', {
     name: 'Activity',
   });
   await launched.page.locator('#shell-activity').click();
+  await expect(activity.locator('.task-row')).toHaveCount(2);
   await expect(activity).toContainText('Both signs agree.');
+  await activity
+    .getByRole('listitem', { name: /Review the derivation/ })
+    .click();
   await expect(activity.locator('.plan-document')).toHaveText(
     'Check the sign of each term.',
   );

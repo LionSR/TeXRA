@@ -18,7 +18,6 @@
  */
 
 // Third-party imports
-import { stageChildIds } from '@texra-ai/worldline/transcript';
 import { runViewOf, getBasename, planOf } from '@texra-ai/worldline/schemas';
 import { String as Str } from 'effect';
 import { html, LitElement, noChange, nothing, type TemplateResult } from 'lit';
@@ -42,6 +41,7 @@ import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { LAUNCH_FILE_LISTS } from '@ui/copy/fileSelectConfigs';
 import { DocumentFileTypeSchema } from '@texra/shared/launcher/fileTypes';
 import { designTokens } from '@ui/styles';
+import { renderEmptyMessage } from '@ui/wa/emptyState';
 import { renderFilterField } from '@ui/wa/filterField';
 import {
   renderIconActionButton,
@@ -144,7 +144,7 @@ export class ProgressApp extends LitElement {
       owner && !owner.program && owner.identity.kind !== 'process'
         ? planOf(owner)
         : null;
-    const children = owner && stageChildIds(owner, view, undefined).length > 0;
+    const children = owner && owner.childIds.length > 0;
     const activity =
       owner && (plan || children)
         ? html`
@@ -169,7 +169,9 @@ export class ProgressApp extends LitElement {
                 : nothing
             }
           `
-        : nothing;
+        : desktop && owner?.identity.kind === 'agent'
+          ? renderEmptyMessage('No plan, subagents or scripts yet.')
+          : nothing;
 
     const shell = html`
       <div class=${classMap({ shell: true, 'is-docked': tasks === 'dock' })}>
