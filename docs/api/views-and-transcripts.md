@@ -6,15 +6,18 @@
 
 Every [`Session`](./harness/#session) publishes a live view. A single call to `session.view.current()` returns the [listing](./harness/schemas#sessionlisting) and all subscribed transcripts at the same instant.
 
-- For the task list and activity indicators, read `session.view.listings`. A new fragment of text leaves the listing unchanged unless it also changes a summary.
+- For the task list, read `session.view.listings`. A new fragment of text leaves the listing unchanged unless it also changes a summary.
 - To wait on particular runs, use `session.view.listingsFor([runId])`. It supplies the complete listing on entry, even if the run has yet to start. Changes to other runs reach this reader only if they affect the selected summaries, holders or requests.
+- For live status, follow `session.view.activity`. It reports the listing and its commit together when local holders, held runs, their spending or their requests change. A holder can appear before its run starts.
 - To follow approvals, read `session.view.requests`. It supplies the initial list of answerable requests and a new list whenever that set changes.
 - To show notifications, follow `session.view.attention`. The first update carries the current listing and announces nothing. Later updates name newly answerable requests in `arrived` and runs that just finished a turn in `finished`, omitting cancellations. Each update includes the listing from the same observation.
 - To find an existing or future run at a wait or end, read `session.view.turnEnds`. A later change of approval at the same wait can update that run.
 - For a conversation, call `session.view.subscribe([runId])` in a scope and read `session.view.changes`. Use [`transcriptOf(view, runId)`](./harness/schemas#transcriptof) on each snapshot. An absent transcript and a subscribed transcript with no rows are distinct.
 - For a single snapshot, the session that owns the store also provides `session.view.read([runId])`. The read leaves the current selection unchanged.
 
-The two live streams start with the latest complete snapshot available to the reader. A slow reader can skip intermediate snapshots. A cursor advance alone leaves both streams quiet. To follow every committed display event, use the local session's `view.events(from)`. To replay a single activation, read [`run.events`](./harness/#run). The boundaries between streaming chunks can differ on replay.
+The listing and transcript streams start with the latest complete snapshot available to the reader. A slow reader can skip intermediate snapshots. A cursor advance alone leaves both streams quiet.
+
+To follow every committed display event, use the local session's `view.eventBatches(from)`. Each batch gives the `rows` in order and the last commit read in `through`. A read can advance past deleted records even when `rows` is empty. To wait for the corresponding snapshot, use `view.applied(through)`. To replay a single activation, read [`run.events`](./harness/#run). The boundaries between streaming chunks can differ on replay.
 
 Reading `run.view` selects the run's own transcript through its outcome. Child summaries remain in `view.listing`. To read a child's conversation as well, keep a subscription to its id in the same scope. The handle follows one activation. Once a later activation has taken its place, a new reader of the old handle's `view` receives no snapshots.
 

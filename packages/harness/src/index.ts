@@ -48,6 +48,7 @@
 
 // Building the process and opening sessions.
 export { Sessions } from './effect/processLayer.js';
+export type { SessionBatch } from './shared/session/sessionEvents.js';
 export type {
   AgentRunQuery,
   ProjectRun,

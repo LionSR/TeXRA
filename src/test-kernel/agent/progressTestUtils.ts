@@ -1,11 +1,4 @@
-import {
-  Context,
-  Effect,
-  Schema,
-  type Scope,
-  Stream,
-  SubscriptionRef,
-} from 'effect';
+import { Context, Effect, Schema, type Scope, Stream } from 'effect';
 
 // Local imports
 import { followPendingRequests } from '@texra-ai/worldline/host';
@@ -47,22 +40,17 @@ const readSessionEvents = (
   fromCommit: number,
 ): Effect.Effect<DisplayRow[]> =>
   Effect.suspend(() => {
-    const through = Context.get(session, SessionLog).now();
+    const log = Context.get(session, SessionLog);
+    const through = log.now();
     if (through <= fromCommit) return Effect.succeed([]);
-    return Effect.gen(function* () {
-      const drained = yield* SubscriptionRef.make(fromCommit);
-      return yield* Context.get(session, SessionLog)
-        .tail(fromCommit, drained)
-        .pipe(
-          Stream.interruptWhen(
-            SubscriptionRef.changes(drained).pipe(
-              Stream.filter((cursor) => cursor >= through),
-              Stream.runHead,
-            ),
-          ),
-          Stream.runCollect,
-        );
-    }).pipe(Effect.orDie);
+    return log.eventBatches(fromCommit).pipe(
+      Stream.takeUntil((batch) => batch.through >= through),
+      Stream.map((batch) => batch.rows),
+      Stream.flattenIterable,
+      Stream.takeWhile((row) => row.commit <= through),
+      Stream.runCollect,
+      Effect.orDie,
+    );
   });
 
 /**

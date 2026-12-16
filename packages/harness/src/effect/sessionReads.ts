@@ -114,7 +114,7 @@ export function sessionReads(
       read: view.read,
       head: log.now,
       applied: view.applied,
-      events: log.tail,
+      eventBatches: log.eventBatches,
     },
     records: (runId) => {
       const stored = getRunRecords(runId);

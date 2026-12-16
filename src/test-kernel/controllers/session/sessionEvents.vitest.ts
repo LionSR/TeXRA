@@ -388,7 +388,9 @@ describe('session events and view', () => {
         const start = events.head() + 1;
         const following = yield* Deferred.make<void>();
         const tail = yield* Effect.forkScoped(
-          events.all(start - 1).pipe(
+          events.eventBatches(start - 1).pipe(
+            Stream.map((batch) => batch.rows),
+            Stream.flattenIterable,
             Stream.tap(() => Deferred.succeed(following, undefined)),
             Stream.map((row) => row.commit),
             Stream.takeUntil((commit) => commit >= start + jobs),

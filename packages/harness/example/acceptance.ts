@@ -475,27 +475,32 @@ const crashResume = (dir: string) =>
       let selfEnded = 0;
       let signoffStarted = false;
       const killPoint = yield* Stream.runHead(
-        Stream.filter(session.view.events(from), (event) => {
-          if (event.aggregateId !== own) return false;
-          if (event.type === 'tool.start' && event.toolName === 'script') {
-            script = event.logId;
-            selfCards.clear();
-            selfEnded = 0;
-            signoffStarted = false;
-          }
-          if (event.type === 'tool.start' && event.toolName === 'self')
-            selfCards.add(event.logId);
-          // A `self()` call that failed (its input refused) committed no round.
-          if (
-            event.type === 'tool.end' &&
-            selfCards.has(event.logId) &&
-            event.status === 'completed'
-          )
-            selfEnded += 1;
-          if (event.type === 'tool.start' && event.toolName === 'await_signoff')
-            signoffStarted = true;
-          return selfEnded > 0 && signoffStarted;
-        }),
+        Stream.filter(session.view.eventBatches(from), ({ rows }) =>
+          rows.some((event) => {
+            if (event.aggregateId !== own) return false;
+            if (event.type === 'tool.start' && event.toolName === 'script') {
+              script = event.logId;
+              selfCards.clear();
+              selfEnded = 0;
+              signoffStarted = false;
+            }
+            if (event.type === 'tool.start' && event.toolName === 'self')
+              selfCards.add(event.logId);
+            // A `self()` call that failed (its input refused) committed no round.
+            if (
+              event.type === 'tool.end' &&
+              selfCards.has(event.logId) &&
+              event.status === 'completed'
+            )
+              selfEnded += 1;
+            if (
+              event.type === 'tool.start' &&
+              event.toolName === 'await_signoff'
+            )
+              signoffStarted = true;
+            return selfEnded > 0 && signoffStarted;
+          }),
+        ),
       ).pipe(
         // The other process may end first: its run failed or finished.
         Effect.raceFirst(

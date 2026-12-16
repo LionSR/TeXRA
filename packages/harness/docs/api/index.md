@@ -330,26 +330,22 @@ interface LocalSession extends Session<Run> {
       runIds: readonly RunId[],
     ) => Effect.Effect<SessionView, Error>;
     /** The position of the store's latest write. Pass it to
-     *  {@link events} to see only what is written from now on. */
+     *  {@link eventBatches} to see only what is written from now on. */
     readonly head: () => CommitOrdinal;
     /** Wait until the local view has applied a commit, including a write
      *  that changed no visible data. */
     readonly applied: (commit: CommitOrdinal) => Effect.Effect<SessionView>;
     /**
-     * Every displayable event of every run written after `from` (from
-     * {@link head}, or a snapshot's `cursor`), in write order, then each
-     * new one as it is written. `drained`, if given, is updated to the
-     * position each read reached.
+     * All display rows after `from` in commit order, followed by new
+     * writes. Each batch reports the last commit read in `through`.
+     * Even an empty batch can advance it, for instance after deletion.
      *
-     * The view applies published commits on its own fiber. Reading
-     * `current` right after an event here can still
-     * be the snapshot before it. A caller that acts on an event and then
-     * needs its snapshot can wait on `applied(event.commit)`.
+     * The view applies writes on a separate fiber. Use `applied(through)`
+     * when the next operation needs a snapshot that includes these writes.
      */
-    readonly events: (
+    readonly eventBatches: (
       from: CommitOrdinal,
-      drained?: SubscriptionRef.SubscriptionRef<CommitOrdinal>,
-    ) => Stream.Stream<DisplayRow, DatabaseReadFailed>;
+    ) => Stream.Stream<SessionBatch<DisplayRow>, DatabaseReadFailed>;
   };
   /** The result of an activation identified across a process boundary.
    *  A remote view has seen this end once its cursor reaches `at`.
@@ -746,6 +742,18 @@ interface Session<
   readonly attach: (
     host: SessionHost,
   ) => Effect.Effect<void, never, Scope.Scope>;
+}
+```
+
+## SessionBatch
+
+Display rows or notices in commit order. `through` is the last commit
+examined, even if the interval contains no visible rows.
+
+```ts
+interface SessionBatch<Row> {
+  readonly rows: readonly Row[];
+  readonly through: CommitOrdinal;
 }
 ```
 

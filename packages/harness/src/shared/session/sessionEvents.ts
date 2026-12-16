@@ -5,13 +5,7 @@
  * exhaustive event readers, including the NDJSON projection. Renderers read
  * the session view, which reads that state and the rows in one step.
  */
-import {
-  Context,
-  type Effect,
-  type Scope,
-  type Stream,
-  type SubscriptionRef,
-} from 'effect';
+import { Context, type Effect, type Scope, type Stream } from 'effect';
 
 import {
   listingTypeOf,
@@ -58,6 +52,13 @@ export function noticeOf(row: DisplayRow) {
       runId: row.aggregateId,
       edits: row.result.edits,
     };
+}
+
+/** Display rows or notices in commit order. `through` is the last commit
+ * examined, even if the interval contains no visible rows. */
+export interface SessionBatch<Row> {
+  readonly rows: readonly Row[];
+  readonly through: CommitOrdinal;
 }
 
 export type SessionNotice = NonNullable<ReturnType<typeof noticeOf>>;
@@ -193,7 +194,7 @@ export class SessionEvents extends Context.Service<
       DatabaseAggregateClosed | RunChanged | DatabaseWriteFailed
     >;
     /** Close the session events: no publication is taken after it, and
-     *  each reader of {@link changed} and {@link all} ends after one
+     *  each reader of {@link changed} and {@link eventBatches} ends after one
      *  more step. Nothing is left to wait for, every job having finished in
      *  its own call. Idempotent; the publisher's scope closes it too. */
     readonly close: Effect.Effect<void>;
@@ -218,25 +219,14 @@ export class SessionEvents extends Context.Service<
     readonly noticeHead: () => CommitOrdinal;
     /** Edits and failures in commit order, with the position each read
      * covered even if rows have been collected in the meantime. */
-    readonly notices: (fromCommit: CommitOrdinal) => Stream.Stream<
-      {
-        readonly rows: readonly SessionNotice[];
-        readonly through: CommitOrdinal;
-      },
-      DatabaseReadFailed
-    >;
-    /** Every event with commit above `fromCommit`, in commit order across
-     *  aggregates, then the tail, which ends when the session closes.
-     *  Transcript rows of unsubscribed
-     *  aggregates included: the live tail and the frozen NDJSON projection
-     *  read it.
-     *  `drained`, when given, receives the commit each read or batch
-     *  covered, rows it could not materialize included, once every row of
-     *  it has reached the reader; the transport layer never sets it. */
-    readonly all: (
+    readonly notices: (
       fromCommit: CommitOrdinal,
-      drained?: SubscriptionRef.SubscriptionRef<CommitOrdinal>,
-    ) => Stream.Stream<DisplayRow, DatabaseReadFailed>;
+    ) => Stream.Stream<SessionBatch<SessionNotice>, DatabaseReadFailed>;
+    /** All display rows after `fromCommit`, including the transcripts of
+     *  runs with no subscribers. The stream ends when the session closes. */
+    readonly eventBatches: (
+      fromCommit: CommitOrdinal,
+    ) => Stream.Stream<SessionBatch<DisplayRow>, DatabaseReadFailed>;
   }
 >()('@texra-ai/worldline/session/SessionEvents') {}
 

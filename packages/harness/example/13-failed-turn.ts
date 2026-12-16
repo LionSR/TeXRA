@@ -65,7 +65,9 @@ const program = Effect.gen(function* () {
     session.request({ kind: 'followUp.send', runId: run.runId, text });
   /** The run's rows up to its wait after turn `turn`. */
   const rowsToWaitAfter = (turn: number) =>
-    session.view.events(from).pipe(
+    session.view.eventBatches(from).pipe(
+      Stream.map((batch) => batch.rows),
+      Stream.flattenIterable,
       Stream.takeUntil(
         (row) =>
           row.type === 'run.position' &&

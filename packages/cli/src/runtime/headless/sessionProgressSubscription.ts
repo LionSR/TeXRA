@@ -1,4 +1,4 @@
-import { Effect, Equal, Fiber, Stream, SubscriptionRef } from 'effect';
+import { Effect, Equal, Fiber, Stream } from 'effect';
 
 import {
   isChildRun,
@@ -76,58 +76,35 @@ export function writeProgressRow(row: { readonly type: string }): void {
 }
 
 /**
- * Headless CLI progress output. Every display row the session commits goes
- * out as one `kind: "progress"` record whose `event` is the row's `type` and
- * whose `payload` is the rest of the row, field names untouched: the CLI
- * contract is a versioned projection of `DisplayRow`, not a second
- * vocabulary (`CLI_NDJSON_CONTRACT`, stamped by the NDJSON sink).
+ * Write every committed display row in order, even for runs with no
+ * transcript subscribers. Each `run.children` record describes the latest
+ * held children of a parent and follows the rows it depends on.
  *
- * It reads `view.events(view.head())` directly: every event
- * above the store's head in commit order, never the view, so a
- * `log` no surface subscribed to still becomes its line and two
- * same-type updates never collapse.
- *
- * The one record that is not an event is `run.children`, a parent's live
- * child list. Only locally held children contribute. A change to this
- * list follows the row it describes. A view that
- * has advanced past the tail's last written row waits for the tail, so a
- * child list never precedes a row it already reports. Like the tail, it is scoped
- * to the attach boundary: the child lists the session view holds at attach seed the
- * comparison without being written, so a resumed session does not replay
- * its earlier parents.
- *
- * Detaching drains: the tail runs to the head captured at detach, so the
- * last line published before the run finished is on the wire before the
- * caller writes its result record, and the child list is derived once more
- * from the drained view. The drain waits on the tail's own coordinate
- * (`view.events`'s `drained`), not on the events: a transcript row the
- * store no longer holds emits nothing, and the ordinal captured at detach may
- * be exactly that row's.
- *
- * The tail and child-list listeners start before attach returns so the first
- * subsequent commit is read. Their scope drains the projection before
- * interrupting the listeners.
+ * The enclosing scope drains all writes through the head at detach before
+ * the caller writes its result. A read with no surviving rows still counts.
  */
 export const attachCliSessionProgressProjection = Effect.fn(
   'attachCliSessionProgressProjection',
 )(function* (session: Pick<LocalSession, 'view'>) {
-  /** The tail's coordinate: the commit each forward read covered, set once
-   *  that read's events have all been written below, so it never runs ahead
-   *  of an event this fiber has yet to write. */
-  const drainedTo = yield* SubscriptionRef.make(session.view.head());
-  /** The ordinal the projection attached at: the tail's own boundary. */
-  const attachedAt = SubscriptionRef.getUnsafe(drainedTo);
-  /** The ordinal detach cut at; nothing above it is written. */
+  const attachedAt = session.view.head();
+  let through = attachedAt;
   let stopAt = Infinity;
+  // A slow writer only needs the most recent list that it has yet to report.
+  type Activity = Pick<SessionView, 'listing' | 'cursor'>;
+  let pending: Activity | undefined;
   // Keep only parents with live children. The last departure produces
   // one empty list. A child created before it is held produces none.
   const written = new Map<RunId, ReturnType<typeof childRow>[]>();
   let compared: SessionListing | undefined;
-  const emitChildren = ({
-    listing: view,
-    cursor,
-  }: Pick<SessionView, 'listing' | 'cursor'>): void => {
-    if (cursor > stopAt || view === compared) return;
+  const emitChildren = (snapshot: Activity): void => {
+    const { listing: view, cursor } = snapshot;
+    if (cursor > stopAt) return;
+    if (cursor > through) {
+      pending = snapshot;
+      return;
+    }
+    pending = undefined;
+    if (view === compared) return;
     compared = view;
     const groups = Map.groupBy(heldChildren(view), (child) => child.parentId);
     for (const id of written.keys()) {
@@ -143,20 +120,23 @@ export const attachCliSessionProgressProjection = Effect.fn(
         writeProgressRecord('run.children', { runId, children });
     }
   };
-  // Seed from the session view as it stands at attach, before any fiber can see a
-  // later level: the store's head bounds the session view, so this writes nothing.
+  // Children already present at attach seed the comparison silently.
   emitChildren(session.view.current());
 
   const fork = Effect.forkScoped({ startImmediately: true });
-  // A store read that fails ends the tail: no further line can be written
-  // in order, so the records stop there and stderr says why.
   const tail = yield* fork(
-    Stream.runForEach(session.view.events(attachedAt, drainedTo), (event) =>
-      Effect.sync(() => {
-        if (event.commit > stopAt) return;
-        writeProgressRow(event);
-      }),
-    ).pipe(
+    session.view.eventBatches(attachedAt).pipe(
+      Stream.runForEachWhile((batch) =>
+        Effect.sync(() => {
+          for (const row of batch.rows) {
+            if (row.commit > stopAt) break;
+            writeProgressRow(row);
+          }
+          through = batch.through;
+          if (pending) emitChildren(pending);
+          return through < stopAt;
+        }),
+      ),
       Effect.tapError((failure) =>
         Effect.logWarning(
           `Progress records stopped: the session's rows could not be read: ${failure.message}`,
@@ -164,31 +144,21 @@ export const attachCliSessionProgressProjection = Effect.fn(
       ),
     ),
   );
-  // The tail can pass many rows without any change to a child.
-  // Subscribe to its position only while a particular write is pending.
-  const writtenThrough = (at: number) =>
-    Effect.suspend(() =>
-      SubscriptionRef.getUnsafe(drainedTo) >= at
-        ? Effect.void
-        : SubscriptionRef.changes(drainedTo).pipe(
-            Stream.filter((to) => to >= at),
-            Stream.runHead,
-            Effect.asVoid,
-          ),
-    );
   yield* fork(
     Stream.runForEach(session.view.activity, (snapshot) =>
-      Effect.map(writtenThrough(snapshot.cursor), () => {
+      Effect.sync(() => {
         if (stopAt === Infinity) emitChildren(snapshot);
       }),
     ),
   );
 
-  const detach = Effect.gen(function* () {
-    stopAt = session.view.head();
-    yield* Effect.raceFirst(writtenThrough(stopAt), Fiber.await(tail));
-    if (SubscriptionRef.getUnsafe(drainedTo) >= stopAt)
-      emitChildren(yield* session.view.applied(stopAt));
-  });
-  yield* Effect.addFinalizer(() => detach);
+  yield* Effect.addFinalizer(() =>
+    Effect.gen(function* () {
+      stopAt = session.view.head();
+      // A failed reader has already reported its error. Its fiber ends
+      // without advancing through the missing rows.
+      if (through < stopAt) yield* Fiber.await(tail);
+      if (through >= stopAt) emitChildren(yield* session.view.applied(stopAt));
+    }),
+  );
 });

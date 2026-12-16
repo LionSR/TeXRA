@@ -140,11 +140,13 @@ const crashProgram = Effect.gen(function* () {
   // parent kills this process there, while the script still awaits `hold`.
   const selfCards = new Set<string>();
   yield* Stream.runHead(
-    Stream.filter(session.view.events(from), (event) => {
-      if (event.type === 'tool.start' && event.toolName === 'self')
-        selfCards.add(event.logId);
-      return event.type === 'tool.end' && selfCards.has(event.logId);
-    }),
+    Stream.filter(session.view.eventBatches(from), ({ rows }) =>
+      rows.some((event) => {
+        if (event.type === 'tool.start' && event.toolName === 'self')
+          selfCards.add(event.logId);
+        return event.type === 'tool.end' && selfCards.has(event.logId);
+      }),
+    ),
   );
   process.stdout.write('committed\n');
   const end = yield* run.result;

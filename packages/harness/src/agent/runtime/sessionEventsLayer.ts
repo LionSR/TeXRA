@@ -16,7 +16,6 @@ import {
   Layer,
   Scheduler,
   Stream,
-  SubscriptionRef,
 } from 'effect';
 import * as Reactivity from 'effect/reactivity/Reactivity';
 
@@ -359,17 +358,7 @@ export const sessionEventsLayer = Layer.effect(
             return { rows: notices, through };
           }),
         ),
-      all: (fromCommit, drained) =>
-        batches(fromCommit, 'commits').pipe(
-          Stream.flatMap(({ rows, through }) => {
-            const display = Stream.fromIterable(rows);
-            return drained === undefined
-              ? display
-              : display.pipe(
-                  Stream.onEnd(SubscriptionRef.set(drained, through)),
-                );
-          }),
-        ),
+      eventBatches: (fromCommit) => batches(fromCommit, 'commits'),
     };
   }),
 );

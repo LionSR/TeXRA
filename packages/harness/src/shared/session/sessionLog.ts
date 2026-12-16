@@ -63,8 +63,8 @@ export interface SessionLogShape
   readonly beforeRemoval: (
     runId: RunId,
   ) => Effect.Effect<CommitOrdinal, DatabaseReadFailed>;
-  /** The current commit ordinal: where a new reader starts its {@link tail}. */
+  /** The current commit ordinal: where a new reader starts its {@link eventBatches}. */
   now(): CommitOrdinal;
   /** Every display row above the requested commit, then the live tail. */
-  readonly tail: SessionEventsShape['all'];
+  readonly eventBatches: SessionEventsShape['eventBatches'];
 }

@@ -242,7 +242,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             const failing = {
               view: {
                 ...session.view,
-                events: () =>
+                eventBatches: () =>
                   Stream.fail(
                     new DatabaseReadFailed({
                       path: 'texra.project-v1.db',
