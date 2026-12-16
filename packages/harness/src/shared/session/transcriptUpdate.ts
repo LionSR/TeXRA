@@ -39,7 +39,6 @@ import {
   hideStream,
   slotRow,
   upsertRow,
-  markFinal,
   openSlots,
   upsertCompactionRows,
   writableArray,
@@ -146,7 +145,7 @@ function record(
       write(d, {
         kind: 'tool',
         base: slot?.base ?? {
-          ...open(d, event.logId, false),
+          ...open(d, event.logId),
           ...(event.stageId !== undefined && { stageId: event.stageId }),
         },
         log: {
@@ -192,10 +191,7 @@ function record(
       // The call's own end replaces a cut by the run's end.
       const { cutByRunEnd: _cut, ...call } = slot.call;
       slot.call = call;
-      if (!inProgress) {
-        slot.base = markFinal(ix, slot.base);
-        closeCardStage(d, event.logId, event.status);
-      }
+      if (!inProgress) closeCardStage(d, event.logId, event.status);
       write(d, slot);
       return;
     }
@@ -223,7 +219,7 @@ function record(
         } else if (text !== undefined)
           write(d, {
             kind: 'text',
-            base: open(d, id, true),
+            base: open(d, id),
             rowKind: STREAMING_TEXT_ROW_KIND[kind],
             text,
             ...(cut === undefined ? {} : { cut }),
@@ -242,8 +238,7 @@ function closeText(
   slot: Extract<TranscriptSlot, { kind: 'text' }>,
   text: string | undefined,
 ): void {
-  slot.base = markFinal(d.ix, slot.base);
-  slot.text = text ?? d.ix.live.get(slot.base.id)?.raw ?? slot.text;
+  slot.text = text ?? d.ix.live.get(slot.base.id)?.raw ?? slot.text ?? '';
   write(d, slot);
 }
 
@@ -268,7 +263,6 @@ function applyStandingToTranscript(
       closeText(d, slot, undefined);
       continue;
     }
-    slot.base = markFinal(ix, slot.base);
     slot.log = { ...slot.log, status: TOOL_CALL_STATUS.FAILED };
     slot.call = { ...slot.call, cutByRunEnd: true };
     write(d, slot);

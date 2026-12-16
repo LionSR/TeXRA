@@ -38,7 +38,7 @@ export function logRow(
     const level = event.stream === 'stderr' ? 'warn' : 'info';
     return {
       kind: 'log',
-      base: open(d, id, true, level),
+      base: open(d, id, level),
       text:
         event.elided === undefined
           ? event.text
@@ -52,7 +52,7 @@ export function logRow(
   if ('issue' in decoded) {
     return {
       kind: 'log',
-      base: open(d, id, true, 'error'),
+      base: open(d, id, 'error'),
       text: `Malformed ${messageType} payload`,
       payload: {
         messageType: MESSAGE_TYPES.ERROR,
@@ -60,7 +60,7 @@ export function logRow(
       },
     };
   }
-  const base = open(d, id, true, event.level);
+  const base = open(d, id, event.level);
   const { payload } = decoded;
   switch (payload.messageType) {
     case MESSAGE_TYPES.MODEL_RESPONSE:

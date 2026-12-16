@@ -58,12 +58,10 @@ export const attachTask = Effect.fn('attachTask')(function* (
   // The row printed last: the next one's top margin collapses against its
   // bottom one, as in the scrollback.
   let above: TranscriptRow | undefined;
-  const printFinal = (transcript: TranscriptView): void => {
+  const printRows = (transcript: TranscriptView, end: number): void => {
     if (output.format !== 'text') return;
-    const { rows, finalRows } = transcript;
-    const end = Math.min(rows.length, finalRows);
     while (printed < end) {
-      const row = rows[printed++];
+      const row = transcript.rows[printed++];
       if (!isRenderableTranscriptEntry(row)) continue;
       const layout = fullTranscriptEntryLayout(row, output.columns, above);
       above = row;
@@ -91,11 +89,18 @@ export const attachTask = Effect.fn('attachTask')(function* (
     Stream.takeUntil(
       ({ run }) => run.outcome !== null || run.holder === 'none',
     ),
-    Stream.tap(({ transcript }) => Effect.sync(() => printFinal(transcript))),
+    Stream.tap(({ transcript }) =>
+      Effect.sync(() => printRows(transcript, transcript.finalRows)),
+    ),
     Stream.runLast,
   );
   return Option.match(last, {
     onNone: () => null,
-    onSome: ({ run }) => run.outcome,
+    onSome: ({ run, transcript }) => {
+      // The attachment ends here, even if a future activation resumes
+      // an interrupted tool or a partial response.
+      printRows(transcript, transcript.rows.length);
+      return run.outcome;
+    },
   });
 });

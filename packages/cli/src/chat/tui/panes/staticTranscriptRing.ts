@@ -4,7 +4,10 @@
 import { Chunk } from 'effect';
 import type { Signal } from '@lit-labs/signals';
 
-import type { ConversationRows } from '../state/transcript';
+import {
+  extendsTranscriptRows,
+  type ConversationRows,
+} from '../state/transcript';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 
 import {
@@ -34,6 +37,7 @@ type StaticTranscriptItem =
       readonly kind: 'entry';
       /** The full row belongs to the source. Keep just its visible layout. */
       readonly index: number;
+      readonly row: WeakRef<TranscriptRow>;
       readonly layout: TranscriptEntryLayout;
     };
 
@@ -45,11 +49,10 @@ interface Scrollback extends Tail {
   readonly origin: number;
   /** The layout width `totals` were measured under. */
   readonly layoutWidth: number | undefined;
-  /** How many leading source rows are printed or passed over, and the last
-   *  of them: a source whose row there differs is not an extension of what
-   *  was printed. The source owns the row, including any hidden output. */
+  /** The source rows printed or passed over. A new tail leaves the
+   * already checked prefix in place. */
   readonly printedThrough: number;
-  readonly lastRow: WeakRef<TranscriptRow> | undefined;
+  readonly checked: WeakRef<ConversationRows> | undefined;
 }
 
 /** Above either limit, return to three quarters of both. Keep the header
@@ -70,6 +73,8 @@ type Measured = StaticTranscriptItem &
   };
 
 interface Tail {
+  /** Rows before this position fell outside the terminal's budget. */
+  readonly firstRow: number;
   readonly items: readonly Measured[];
   readonly totals: Size;
 }
@@ -96,7 +101,7 @@ function appendRows(
   from: number,
   through: number,
   width: number,
-): Tail & { readonly trimmed: boolean } {
+): Tail {
   const newest: Measured[] = [];
   let rows = 0;
   let bytes = 0;
@@ -109,6 +114,7 @@ function appendRows(
     const item: Measured = {
       kind: 'entry',
       index: i,
+      row: new WeakRef(entry),
       layout,
       rows: transcriptEntryLayoutRows(layout),
       bytes: size,
@@ -141,21 +147,23 @@ function appendRows(
       bytes -= dropped.bytes;
     }
   }
+  const removed = items[keep - 1];
   return {
+    firstRow: removed?.kind === 'entry' ? removed.index + 1 : held.firstRow,
     items:
       keep === start ? items : [...items.slice(0, start), ...items.slice(keep)],
     totals: { rows, bytes },
-    trimmed: keep > start,
   };
 }
 
 export const EMPTY_SCROLLBACK: Scrollback = Object.freeze({
   origin: 0,
+  firstRow: 0,
   items: Object.freeze([]),
   totals: EMPTY_TOTALS,
   layoutWidth: undefined,
   printedThrough: 0,
-  lastRow: undefined,
+  checked: undefined,
 });
 
 /** A new revision remounts the transcript after /clear or terminal resume. */
@@ -183,11 +191,27 @@ export function advanceScrollback(
   { identityLine, maxRows, processFacts, source, width }: ScrollbackInput,
 ): Scrollback {
   const { rows: entries } = source;
-  const fresh =
-    entries.length < current.printedThrough ||
-    (current.printedThrough > 0 &&
-      Chunk.getUnsafe(entries, current.printedThrough - 1) !==
-        current.lastRow?.deref());
+  const checked = current.checked?.deref();
+  // Streaming changes the tail. An append preserves the earlier entries
+  // if the notices did not move. Otherwise check the retained rows: even
+  // a replacement deep in a group can leave the last row unchanged.
+  const samePrefix =
+    current.printedThrough === 0 ||
+    (checked !== undefined && extendsTranscriptRows(checked, source));
+  let fresh = source.finalRows < current.printedThrough;
+  if (!fresh && !samePrefix) {
+    // Even a row skipped for being invisible can become visible.
+    let at = current.items[0]?.kind === 'header' ? 1 : 0;
+    for (let i = current.firstRow; i < current.printedThrough; i++) {
+      const row = Chunk.getUnsafe(entries, i);
+      const item = current.items[at];
+      if (item?.kind === 'entry' && item.index === i) {
+        fresh = item.row.deref() !== row;
+        at++;
+      } else fresh = isRenderableTranscriptEntry(row);
+      if (fresh) break;
+    }
+  }
   const prior = fresh ? EMPTY_SCROLLBACK : current;
   let origin = current.origin + (fresh ? 1 : 0);
   let tail: Tail = prior;
@@ -198,7 +222,11 @@ export function advanceScrollback(
   const first = prior.items[header ? 1 : 0];
   if (first?.kind === 'entry' && width !== prior.layoutWidth) {
     tail = appendRows(
-      header ? { items: [header], totals: header } : EMPTY_SCROLLBACK,
+      {
+        firstRow: prior.firstRow,
+        items: header ? [header] : [],
+        totals: header ?? EMPTY_TOTALS,
+      },
       entries,
       first.index,
       prior.printedThrough,
@@ -219,6 +247,7 @@ export function advanceScrollback(
         Buffer.byteLength(processFacts.version) +
         64;
       tail = {
+        firstRow: tail.firstRow,
         items: [
           {
             kind: 'header',
@@ -249,12 +278,12 @@ export function advanceScrollback(
     source.working,
   );
   if (through > from || (!header && tail.items[0]?.kind === 'header')) {
-    const appended = appendRows(tail, entries, from, through, width);
-    tail = appended;
-    if (!fresh && appended.trimmed) origin += 1;
+    tail = appendRows(tail, entries, from, through, width);
+    if (!fresh && tail.firstRow !== prior.firstRow) origin += 1;
   }
   if (
     !fresh &&
+    samePrefix &&
     tail.items === current.items &&
     width === current.layoutWidth &&
     through === current.printedThrough
@@ -262,13 +291,11 @@ export function advanceScrollback(
     return current;
   return {
     origin,
+    firstRow: tail.firstRow,
     items: tail.items,
     totals: tail.totals,
     layoutWidth: width,
     printedThrough: through,
-    lastRow:
-      through > 0
-        ? new WeakRef(Chunk.getUnsafe(entries, through - 1))
-        : undefined,
+    checked: new WeakRef(source),
   };
 }

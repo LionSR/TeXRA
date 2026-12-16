@@ -148,6 +148,11 @@ Each read is an ordered batch of [view inputs](./harness/transcript#sessionviewi
 
 A subscribed [`TranscriptView`](./harness/schemas#transcriptview) from `transcriptOf(view, runId)` holds `rows` (`readonly TranscriptRow[]`), `stages` (`readonly Stage[]`), and `finalRows` (the count of leading rows that an append-only terminal scrollback can print permanently).
 
+When a run stops with a tool still in progress, the card shows the interruption.
+A later activation can finish the same call. Keep the card and the rows after
+it in the live display until the tool returns. A reader that exits at the end
+of the activation can print the remaining visible rows as they stand.
+
 | `TranscriptRow['kind']`      | Interface                                                                                               | Payload fields                                                                                                                         |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `'user'`                     | [`UserRow`](./harness/transcript#userrow)                                                               | `text` (`TranscriptText`), `sender`, `scriptDelivery`, `attachments`, `media`, `forkAt`                                                |

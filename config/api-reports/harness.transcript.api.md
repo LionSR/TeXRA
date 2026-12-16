@@ -65,7 +65,7 @@ Exports: 73
 - `ToolTextSection` — `interface ToolTextSection extends ToolSectionBase { readonly kind: 'text'; readonly text: TranscriptText; }`
 - `TranscriptInterest` — `interface TranscriptInterest { readonly set: (next: readonly RunId[]) => Effect.Effect<void>; }`
 - `TranscriptRow` — `type TranscriptRow = StreamingTextRow | UserRow | ErrorRow | ToolRow | WebSearchRow | ContextManagementRow | ProgressStatusRow | CompactionActivityRow | LogRow; ≡ TranscriptRow`
-- `TranscriptRowBase` — `interface TranscriptRowBase { readonly id: string; readonly seqNo: number; readonly finalSeqNo?: number; readonly timestamp: number; readonly level: LogLevel; readonly stageId?: string; readonly origin?: 'local'; }`
+- `TranscriptRowBase` — `interface TranscriptRowBase { readonly id: string; readonly seqNo: number; readonly timestamp: number; readonly level: LogLevel; readonly stageId?: string; readonly origin?: 'local'; }`
 - `TranscriptRowKind` — `type TranscriptRowKind = TranscriptRow['kind']; ≡ "assistant" | "compactionActivity" | "contextManagement" | "error" | "log" | "progressStatus" | "thinking" | "tool" | "user" | "webSearch"`
 - `TranscriptSubscription` — `type TranscriptSubscription = (typeof TranscriptSubscriptionSchema)['Type']; ≡ { readonly fromSeq: number; readonly id: RunId; }`
 - `transcriptTail` — `function transcriptTail: (view: TranscriptView) => { readonly base: TranscriptView; readonly last: TranscriptRow | undefined; }`

@@ -904,8 +904,6 @@ interface TranscriptRowBase {
    *  projection's slot counter. A host-local row carries the position it was
    *  written after (0: before every row), which places it in the merge. */
   readonly seqNo: number;
-  /** Order in which the source row became printable, when it has finished. */
-  readonly finalSeqNo?: number;
   readonly timestamp: number;
   readonly level: LogLevel;
   /** The stage the row belongs to (`Stage.id`), from its event's
@@ -941,7 +939,7 @@ type TranscriptSubscription =
 
 Read the last row without copying the conversation. Two snapshots
 with the same base differ at most in the last open row's text.
-The row's id and sequence numbers, stages and printable prefix stay
+The row's id and position, stages and printable prefix stay
 fixed even when a reader skips intermediate updates.
 
 ```ts

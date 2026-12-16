@@ -261,7 +261,7 @@ export const indexConversation = Effect.fnUntraced(function* (
         rememberSlot(ix, {
           kind: 'tool',
           inputCommit: source,
-          base: open({ ix, at }, slot, status !== TOOL_CALL_STATUS.IN_PROGRESS),
+          base: open({ ix, at }, slot),
           log: {
             toolName: name,
             status: status === 'cut' ? TOOL_CALL_STATUS.FAILED : status,

@@ -19,7 +19,6 @@ import { finalizeCompactionActivities } from '@shared/runs/compactionActivityPro
 import { STREAMING_TEXT_ROW_KIND } from './transcriptLogRows';
 import {
   hideStream,
-  markFinal,
   openSlots,
   rememberSlot,
   open,
@@ -42,12 +41,17 @@ function nonEmpty(text: string | undefined): string | undefined {
 }
 
 /** The newest user instruction or finished reply, falling back to the
- *  newest operational summary for a run without conversation. */
+ * newest operational summary. While nobody is driving the turn, its
+ * partial answer can describe it without becoming permanent. */
 function latestLine(
   { rows }: TranscriptView,
   last: TranscriptIndexes['last'],
-): string | undefined {
-  const message = last.message ?? -1;
+  interrupted: boolean,
+): string | null {
+  const message = Math.max(
+    last.message ?? -1,
+    interrupted ? (last.assistant ?? -1) : -1,
+  );
   if (message >= 0) return rowHeadline(rows[message]);
   const operational = Math.max(
     last.tool ?? -1,
@@ -66,7 +70,7 @@ function latestLine(
       if (line) return line;
     }
   }
-  return undefined;
+  return null;
 }
 
 interface TranscriptUpdate {
@@ -79,8 +83,7 @@ interface TranscriptUpdate {
  * Advance `finalRows`, the contiguous leading prefix of finished rows: an
  * append-only scrollback prints rows in order, so a row is finished for
  * printing only once every row before it is. Only the tail past the previous
- * frontier is walked. A run whose turn is over finishes every open row
- * except a compaction block, which cleanup can still replace.
+ * frontier is walked. A row that can change on resume stays live.
  */
 export function withTranscript(
   { ix, interrupted: turnOver }: TranscriptWork,
@@ -92,13 +95,10 @@ export function withTranscript(
   let stop: number | undefined;
   while (index < rows.length) {
     const row = rows[index];
-    if (!isFinalRow(row)) {
-      // A cancellation can still replace a running compaction afterwards.
-      if (row.kind === 'compactionActivity' || !turnOver) break;
-    }
+    if (!isFinalRow(row)) break;
     // A stream beginning with whitespace already has a position. A later
     // row cannot print before it just because its text is still invisible.
-    if (!turnOver && ix.live.size) {
+    if (ix.live.size) {
       if (stop === undefined) {
         stop = Infinity;
         for (const [id, text] of ix.live) {
@@ -109,9 +109,6 @@ export function withTranscript(
       }
       if (row.seqNo >= stop) break;
     }
-    // Interruption can make a streaming answer printable without a response.
-    if (row.kind === 'assistant' && row.streaming)
-      ix.last.message = Math.max(ix.last.message ?? -1, index);
     index += 1;
   }
   if (index !== finalRows) transcript = { ...transcript, finalRows: index };
@@ -121,7 +118,7 @@ export function withTranscript(
   const compactingActive =
     !turnOver &&
     ix.compactionState.blocks.some((block) => block.status === 'running');
-  const line = latestLine(transcript, ix.last) ?? run.latestLine;
+  const line = latestLine(transcript, ix.last, turnOver);
   const summary =
     run.toolCalls === ix.toolCalls &&
     run.thinkingActive === thinkingActive &&
@@ -147,7 +144,7 @@ const continuations = new WeakMap<
 
 /** Read the last row without copying the conversation. Two snapshots
  * with the same base differ at most in the last open row's text.
- * The row's id and sequence numbers, stages and printable prefix stay
+ * The row's id and position, stages and printable prefix stay
  * fixed even when a reader skips intermediate updates. */
 export function transcriptTail(view: TranscriptView): {
   readonly base: TranscriptView;
@@ -185,15 +182,14 @@ export function applyLiveText(
   if (slot === undefined && chunk.kind !== undefined) {
     slot = {
       kind: 'text',
-      base: open({ ix, at: run.lastTimestamp }, id, false),
+      base: open({ ix, at: run.lastTimestamp }, id),
       rowKind: STREAMING_TEXT_ROW_KIND[chunk.kind],
-      text: '',
+      text: undefined,
     };
     rememberSlot(ix, slot);
   } else if (!grows && chunk.ended === undefined) return undefined;
   const raw = grows ? held.slice(0, chunk.from) + chunk.text : held;
   if (slot?.kind === 'text' && chunk.ended) {
-    slot.base = markFinal(ix, slot.base);
     slot.text = raw;
     ix.live.delete(id);
   } else {
@@ -233,7 +229,6 @@ export function applyLiveText(
     last?.id === id &&
     last.kind === row.kind &&
     last.seqNo === row.seqNo &&
-    last.finalSeqNo === row.finalSeqNo &&
     (row.kind !== 'tool' ||
       (last.kind === 'tool' &&
         last.log === row.log &&

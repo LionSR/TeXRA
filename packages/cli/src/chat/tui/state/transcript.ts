@@ -8,8 +8,10 @@ import { useMemo } from 'react';
 import { computed } from '@lit-labs/signals';
 import { Cause, Chunk, Effect } from 'effect';
 
+import type { RunHandle } from '@texra-ai/worldline';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import {
+  extendsTranscript,
   transcriptTail,
   stageChildIds,
   transcriptText,
@@ -97,13 +99,11 @@ export const paintedRunIds = computed((): readonly RunId[] => {
 
 export interface LocalNotice {
   readonly runId: RunId;
+  /** The commit visible when this notice was written or assigned.
+   * A later run under the same id must not inherit it. */
+  readonly through: RunHandle['activation'];
   /** Its `seqNo` is the transcript seq of the row it follows; 0 before any. */
   readonly row: TranscriptRow;
-}
-
-/** The transcript seq a row finishes at, for the notice join. */
-function rowSeq(row: TranscriptRow): number {
-  return row.finalSeqNo ?? row.seqNo;
 }
 
 export const notices = chatField('localNotices');
@@ -171,16 +171,18 @@ function appendLocalTranscriptEntry(
       ? CLI_LOCAL_RUN_ID
       : (runViewOf(view, active)?.parentId ?? active));
   focusRun(runId, { when: 'unset' });
-  const transcript = transcriptOf(sessionView().get(), runId);
+  const snapshot = sessionView().get();
+  const transcript = transcriptOf(snapshot, runId);
   const last = transcript && transcriptTail(transcript).last;
   notices.set([
     ...notices.get(),
     {
       runId,
+      through: snapshot.cursor,
       row: localTranscriptRow(
         kind,
         `local:${crypto.randomUUID()}`,
-        last === undefined ? 0 : rowSeq(last),
+        last?.seqNo ?? 0,
         normalized,
       ),
     },
@@ -188,7 +190,10 @@ function appendLocalTranscriptEntry(
 }
 
 /** The pre-run notices become the root's opening rows once it exists. */
-export function moveLocalTranscriptToRun(runId: RunId): void {
+export function moveLocalTranscriptToRun({
+  runId,
+  activation,
+}: RunHandle): void {
   if (runId === CLI_LOCAL_RUN_ID) return;
   const current = notices.get();
   if (!current.some((notice) => notice.runId === CLI_LOCAL_RUN_ID)) {
@@ -197,7 +202,7 @@ export function moveLocalTranscriptToRun(runId: RunId): void {
   notices.set(
     current.map((notice) =>
       notice.runId === CLI_LOCAL_RUN_ID
-        ? { runId, row: { ...notice.row, seqNo: 0 } }
+        ? { runId, through: activation, row: notice.row }
         : notice,
     ),
   );
@@ -214,9 +219,28 @@ export function clearLocalTranscript(): void {
 /** The last transcript row can still be changing. Notices after it
  *  stay in the tail so a fragment updates the right row. */
 export interface TranscriptRows {
+  /** The source of the unchanged rows, including their notice positions. */
+  readonly base: TranscriptView | undefined;
+  readonly notices: readonly LocalNotice[] | undefined;
   readonly before: Chunk.Chunk<TranscriptRow>;
   readonly tail: Chunk.Chunk<TranscriptRow>;
   readonly finalRows: number;
+}
+
+/** An append leaves the old prefix intact unless it precedes a notice.
+ * A compaction and the row that opened it can share a sequence number. */
+export function extendsTranscriptRows(
+  previous: TranscriptRows,
+  current: TranscriptRows,
+): boolean {
+  if (previous.notices !== current.notices) return false;
+  const before = previous.base;
+  const after = current.base;
+  if (before?.rows === after?.rows) return true;
+  if (!before || !after || !extendsTranscript(before, after)) return false;
+  const next = after.rows[before.rows.length];
+  const last = previous.notices?.at(-1);
+  return !next || !last || next.seqNo > last.row.seqNo;
 }
 
 /** Local notices keep their positions as the last row grows. */
@@ -231,27 +255,33 @@ export function useTranscriptRows(
   const base = useMemo(() => {
     const rows = source?.rows ?? [];
     let finalRows = source?.finalRows ?? 0;
-    const finalSeq = finalRows === 0 ? 0 : rowSeq(rows[finalRows - 1]);
+    const through = finalRows === 0 ? 0 : rows[finalRows - 1].seqNo;
     let rest = Chunk.fromArrayUnsafe(rows);
     let joined = Chunk.empty<TranscriptRow>();
     let next = 0;
     let lastIndex = rows.length - 1;
-    // Completion can arrive out of order. A notice follows the contiguous
-    // prefix through its anchor. Share the untouched slices between notices.
+    // A notice follows the rows already in view, even when parallel
+    // calls finish out of order. A stream temporarily hidden by a
+    // whitespace replacement can still return before its notice.
     for (const { row } of runNotices ?? []) {
       const first = next;
-      while (next < rows.length && rowSeq(rows[next]) <= row.seqNo) next++;
+      let end = rows.length;
+      while (next < end) {
+        const mid = Math.floor((next + end) / 2);
+        if (rows[mid].seqNo <= row.seqNo) next = mid + 1;
+        else end = mid;
+      }
       const [before, after] = Chunk.splitAt(rest, next - first);
       joined = Chunk.append(Chunk.appendAll(joined, before), row);
       rest = after;
       if (next < rows.length) lastIndex++;
-      if (row.seqNo <= finalSeq) finalRows++;
+      if (row.seqNo <= through) finalRows++;
     }
     const [before, tail] = Chunk.splitAt(
       Chunk.appendAll(joined, rest),
       Math.max(0, lastIndex),
     );
-    return { before, tail, finalRows };
+    return { base: source, notices: runNotices, before, tail, finalRows };
   }, [source, runNotices]);
   return useMemo(
     () =>
@@ -275,12 +305,17 @@ export function useConversationRows(
   const transcript = useTranscript(runId);
   const all = useSignal(notices);
   const working = run !== undefined && isWorking(run);
+  const createdAt = run?.createdAt;
   const runNotices = useMemo(
     () =>
       all
-        .filter((notice) => notice.runId === runId)
+        .filter(
+          (notice) =>
+            notice.runId === runId &&
+            (createdAt === undefined || notice.through >= createdAt),
+        )
         .sort((a, b) => a.row.seqNo - b.row.seqNo),
-    [runId, all],
+    [runId, createdAt, all],
   );
   const source = useTranscriptRows(transcript, runNotices);
   return useMemo(

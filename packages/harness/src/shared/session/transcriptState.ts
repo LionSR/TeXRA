@@ -36,15 +36,13 @@ import type { TranscriptView } from './sessionView';
 // Working state (never on the view)
 // ---------------------------------------------------------------------------
 
-/** A stream is open until its row is final (`finalSeqNo`), a card while
- *  its `log` status is in progress. */
 export type TranscriptSlot =
   | {
       readonly kind: 'text';
       base: TranscriptRowBase;
       readonly rowKind: StreamingTextRow['kind'];
-      /** The durable text; live text is held apart (`live`). */
-      text: string;
+      /** The final text. While open, only the live stream holds its text. */
+      text: string | undefined;
       /** The limit that ended an answer early, from its response. */
       cut?: StreamingTextRow['cut'];
     }
@@ -86,10 +84,8 @@ export interface TranscriptIndexes {
   /** The compaction projection's working state. */
   readonly compactionState: CompactionActivityProjection;
   readonly slots: Map<string, TranscriptSlot>;
-  /** Slots opened so far and slots finished so far: the last `seqNo` (first
-   *  appearance) and `finalSeqNo` (became printable) handed out. */
+  /** The last first-appearance position assigned to a row or stage. */
   appended: number;
-  finalized: number;
   /** The run is waiting or ended: cards and streams stay closed until it
    *  runs again. */
   closed: boolean;
@@ -116,7 +112,6 @@ export function emptyTranscriptIndexes(): TranscriptIndexes {
     },
     slots: new Map(),
     appended: 0,
-    finalized: 0,
     closed: false,
     live: new Map(),
     lastWait: null,
@@ -183,8 +178,8 @@ export function writableArray<K extends keyof DraftArrays>(
 
 // A message with only attachments is still a user row, but has no headline.
 // A live answer must not displace the last finished one.
-const hasMessageText = (row: TranscriptRow, index: number, finalRows: number) =>
-  (row.kind === 'assistant' && (!row.streaming || index < finalRows)) ||
+const hasMessageText = (row: TranscriptRow) =>
+  (row.kind === 'assistant' && !row.streaming) ||
   (row.kind === 'user' && /\S/.test(row.text.full));
 
 // One updater writes each row array. Copies made by appending share an
@@ -236,8 +231,7 @@ export function upsertRow(
       forgetRow(last, transcript, at, previous.kind);
       last[row.kind] = Math.max(last[row.kind] ?? -1, at);
     }
-    if (hasMessageText(row, at, transcript.finalRows))
-      last.message = Math.max(last.message ?? -1, at);
+    if (hasMessageText(row)) last.message = Math.max(last.message ?? -1, at);
     return;
   }
   // Rows order by their slot's first appearance, a tie (a compaction row
@@ -280,12 +274,10 @@ export interface TranscriptUpdate extends TranscriptWork {
   touched: boolean;
 }
 
-/** A new slot's envelope: the next first-appearance position, and the next
- *  result position when it is printable on arrival. */
+/** A row's first position stays fixed when its content changes. */
 export function open(
   d: Pick<TranscriptUpdate, 'ix' | 'at'>,
   id: string,
-  final: boolean,
   level: LogLevel = 'info',
 ): TranscriptRowBase {
   d.ix.appended += 1;
@@ -294,15 +286,7 @@ export function open(
     seqNo: d.ix.appended,
     timestamp: d.at,
     level,
-    ...(final ? { finalSeqNo: (d.ix.finalized += 1) } : {}),
   };
-}
-
-/** The envelope once the row became printable; finishes once. */
-export function markFinal(ix: TranscriptIndexes, base: TranscriptRowBase) {
-  return base.finalSeqNo === undefined
-    ? { ...base, finalSeqNo: (ix.finalized += 1) }
-    : base;
 }
 
 /** Whether `slot` still takes live text: a stream not yet final, or a card
@@ -311,7 +295,7 @@ export function takesLiveText(
   slot: TranscriptSlot | undefined,
 ): slot is TranscriptSlot {
   return (
-    (slot?.kind === 'text' && slot.base.finalSeqNo === undefined) ||
+    (slot?.kind === 'text' && slot.text === undefined) ||
     (slot?.kind === 'tool' && slot.log.status === TOOL_CALL_STATUS.IN_PROGRESS)
   );
 }
@@ -328,12 +312,11 @@ export function rememberSlot(
   } else ix.live.delete(id);
 }
 
-/** A retry can reopen an earlier card. Number simultaneous closures
- *  in first-appearance order, even after such a retry. */
+/** Open calls and live responses. Output can arrive before its card. */
 export function openSlots(ix: TranscriptIndexes) {
-  return Array.from(ix.live.keys(), (id) => ix.slots.get(id))
-    .filter(takesLiveText)
-    .sort((a, b) => a.base.seqNo - b.base.seqNo);
+  return Array.from(ix.live.keys(), (id) => ix.slots.get(id)).filter(
+    takesLiveText,
+  );
 }
 
 /** The row a slot paints, over the live text held for it: a stream's text
@@ -346,13 +329,13 @@ export function slotRow(
   switch (slot.kind) {
     case 'text': {
       const live = work.ix.live.get(slot.base.id);
-      const text = live ? live.shown : shownText(slot.text);
+      const text = live ? live.shown : shownText(slot.text ?? '');
       if (!text) return undefined;
       return {
         ...slot.base,
         kind: slot.rowKind,
         text,
-        streaming: slot.base.finalSeqNo === undefined,
+        streaming: slot.text === undefined,
         ...(slot.cut === undefined ? {} : { cut: slot.cut }),
       };
     }
@@ -395,27 +378,24 @@ export function hideStream(
 
 function forgetRow(
   last: TranscriptIndexes['last'],
-  { rows, finalRows }: TranscriptView,
+  { rows }: TranscriptView,
   index: number,
   kind: TranscriptRow['kind'],
 ) {
   if (last[kind] === index)
     last[kind] = rows.findLastIndex((row) => row.kind === kind);
-  if (last.message === index)
-    last.message = rows.findLastIndex((row, i) =>
-      hasMessageText(row, i, finalRows),
-    );
+  if (last.message === index) last.message = rows.findLastIndex(hasMessageText);
 }
 
 /** Restore positions after inserting or removing a row. */
 function indexRows(
   { rowIndex, last }: TranscriptIndexes,
-  { rows, finalRows }: TranscriptView,
+  { rows }: TranscriptView,
   index: number,
 ) {
   for (let i = index; i < rows.length; i++) {
     rowIndex.set(rows[i].id, i);
     last[rows[i].kind] = i;
-    if (hasMessageText(rows[i], i, finalRows)) last.message = i;
+    if (hasMessageText(rows[i])) last.message = i;
   }
 }

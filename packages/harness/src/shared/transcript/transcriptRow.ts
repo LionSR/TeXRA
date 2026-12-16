@@ -53,8 +53,6 @@ export interface TranscriptRowBase {
    *  projection's slot counter. A host-local row carries the position it was
    *  written after (0: before every row), which places it in the merge. */
   readonly seqNo: number;
-  /** Order in which the source row became printable, when it has finished. */
-  readonly finalSeqNo?: number;
   readonly timestamp: number;
   readonly level: LogLevel;
   /** The stage the row belongs to (`Stage.id`), from its event's
@@ -235,34 +233,24 @@ export type TranscriptRowKind = TranscriptRow['kind'];
 // Result
 // ---------------------------------------------------------------------------
 
-/** A tool card with a terminal status. A retry can reopen a card that
- *  already has a print order, so only its current status counts here. */
+/** A completed or failed tool, including one the end of its run cut short. */
 export const isFinishedTool = (row: TranscriptRow): boolean =>
   row.kind === 'tool' &&
   (row.model.status === TOOL_CALL_STATUS.COMPLETED ||
     row.model.status === TOOL_CALL_STATUS.FAILED);
 
-/**
- * Whether a row's content can no longer change, so it is safe to print once
- * into append-only scrollback: a compaction block once it reached a terminal
- * state; any other row once the recorder gave it a result order or a host
- * synthesized it, else by its kind. A user message, an error, a web search,
- * a context or status note and a log line are complete the moment they
- * appear; a tool call finishes on its terminal status.
- *
- * Text stays open until the producer closes it. An unrelated log or
- * tool row can arrive between two pieces of the same response.
- */
+/** Whether an append-only scrollback can print this row. An interruption
+ * can end an attempt without supplying the tool's answer. A retry or a
+ * later result then replaces the same card. */
 export function isFinalRow(row: TranscriptRow): boolean {
   if (row.kind === 'compactionActivity')
     return isCompactionActivityFinal(row.block);
-  if (row.finalSeqNo !== undefined || row.origin === 'local') return true;
   switch (row.kind) {
     case 'assistant':
     case 'thinking':
       return !row.streaming;
     case 'tool':
-      return isFinishedTool(row);
+      return !row.cutByRunEnd && isFinishedTool(row);
     case 'webSearch':
     case 'user':
     case 'error':

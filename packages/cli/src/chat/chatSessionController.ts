@@ -414,7 +414,7 @@ export function createChatSessionController(
             approval: launchApproval(init.approvalPolicy()),
           });
           held = true;
-          moveLocalTranscriptToRun(run.runId);
+          moveLocalTranscriptToRun(run);
           focusRun(run.runId);
           yield* handOver(launched, run);
         });

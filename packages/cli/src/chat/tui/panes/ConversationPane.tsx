@@ -32,8 +32,6 @@ export const ConversationPane = memo(function ConversationPane({
   let remaining = Number.isFinite(maxRows) ? maxRows : 0;
   for (let i = rows.length - 1; i >= from && remaining > 0; i -= 1) {
     const entry = Chunk.getUnsafe(rows, i);
-    if (!working && (entry.kind === 'assistant' || entry.kind === 'log'))
-      continue;
     if (!isRenderableTranscriptEntry(entry)) continue;
     // A failed layout uses the one line its boundary will print. Unwrap
     // inside the boundary so it reports the original error.
