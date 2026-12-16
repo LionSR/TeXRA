@@ -413,11 +413,10 @@ class StageList extends SignalWatcher(LitElement) {
       script.calls
         .filter(
           (call) =>
-            call.childRunId !== undefined &&
+            call.child !== undefined &&
             (!this.readJobResult ||
               call.askingRunId !== undefined ||
-              runViewOf(this.listing, call.childRunId)?.identity.kind ===
-                'agent'),
+              call.child.kind === 'agent'),
         )
         .map((call) => call.id),
     );

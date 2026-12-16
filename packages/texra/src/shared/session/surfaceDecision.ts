@@ -1,7 +1,7 @@
 /**
  * What a surface offers and sends for a pending request: the answers each
- * kind offers ({@link REQUEST_ACTIONS}) and the `request.decide` or
- * `host.request` case one decision names. The progress view's request
+ * kind offers ({@link REQUEST_ACTIONS}) and the runtime request a
+ * decision produces. The progress view's request
  * panels, the TUI's approval modal and the headless prompt read here, so one
  * answer means one thing on all of them.
  *
@@ -22,14 +22,12 @@ import type { HostCommand } from './hostRequest';
 /**
  * Surface-only approval action emitted by the run-grant item and `a` key on
  * the command, edit and agent-proposal prompts. It never becomes a durable
- * decision: {@link approvalDecisionDelivery} sends it as a plain approve that
+ * decision: {@link runDecisionRequest} sends it as a plain approve that
  * turns on, for the run, the grant that answers the request.
  */
 export const APPROVE_SESSION_ACTION = 'approveSession';
 
-/** A tool-edit prompt's verbs over the preview the host staged; they leave
- *  the request pending. Its approval is the host's `toolEdit` verb too, but
- *  the panel sends that one itself. */
+/** A preview action leaves the request pending. Approval applies the edit. */
 type ToolEditPreviewAction = Exclude<
   Extract<HostCommand, { kind: 'toolEdit' }>['action'],
   'approve'
@@ -110,7 +108,7 @@ export function declineDecision(
 export function runDecisionRequest(
   request: PendingRequest,
   decision: RunDecision,
-): RuntimeCommand {
+): Extract<RuntimeCommand, { kind: 'request.decide' }> {
   const { runId, requestId } = request;
   if (decision.action !== APPROVE_SESSION_ACTION)
     return { kind: 'request.decide', runId, requestId, decision };
@@ -128,30 +126,4 @@ export function runDecisionRequest(
     decision: { action: 'approve' },
     grant,
   };
-}
-
-/**
- * The wire case a decision names: a request to the run's runtime
- * ({@link runDecisionRequest}), or a capability only the host can perform.
- * A tool edit's preview verbs act on the preview the host staged and leave
- * the request pending, so they are the only ones that name a host case.
- */
-export function approvalDecisionDelivery(
-  request: PendingRequest,
-  decision: SurfaceDecision,
-): { readonly runtime: RuntimeCommand } | { readonly host: HostCommand } {
-  switch (decision.action) {
-    case 'openDiff':
-    case 'showLatexdiff':
-    case 'previewProposed':
-      return {
-        host: {
-          kind: 'toolEdit',
-          requestId: request.requestId,
-          action: decision.action,
-        },
-      };
-    default:
-      return { runtime: runDecisionRequest(request, decision) };
-  }
 }

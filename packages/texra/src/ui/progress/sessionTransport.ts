@@ -19,7 +19,6 @@ import {
   Rejected,
   toErrorMessage,
   type RunId,
-  type RuntimeCommand,
 } from '@texra-ai/worldline/schemas';
 import { openSessionView } from '@texra-ai/worldline/transcript';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
@@ -30,7 +29,11 @@ import {
   type LocalSessionClient,
   type SessionWire,
 } from '@texra/shared/session/sessionFrames';
-import type { SurfaceAction } from '@texra/shared/session/surface';
+import {
+  commandFromView,
+  type SurfaceAction,
+  type SurfaceCommand,
+} from '@texra/shared/session/surface';
 import { readIntoSignal } from '@texra/shared/signals';
 import { callOverMessages } from '@texra/shared/rpcOverMessages';
 import { Invalid, type BridgeError } from '@texra/shared/session/bridgeErrors';
@@ -142,8 +145,12 @@ export function connectSession(
         disconnect() {
           runtime.runFork(Scope.close(scope, Exit.void));
         },
-        runtimeRequest: (request: RuntimeCommand) =>
-          call(client['session.request']({ request })),
+        runtimeRequest: (command: SurfaceCommand) => {
+          const request = commandFromView(view$.get(), command);
+          return request instanceof Rejected
+            ? Effect.fail(request)
+            : call(client['session.request']({ request }));
+        },
         hostRequest(request: HostCommand, timeoutMs?: number) {
           const asked = call(client['host.request']({ request }));
           return timeoutMs === undefined

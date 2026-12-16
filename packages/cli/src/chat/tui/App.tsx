@@ -18,8 +18,11 @@ import {
   isChildRun,
   runViewOf,
   type RunId,
+  type RunView,
   acceptsFollowUp,
+  Rejected,
 } from '@texra-ai/worldline/schemas';
+import { commandFromView } from '@texra/shared/session/surface';
 import { isCtrlInput, metaChordInput } from '@cli/tui/inputKeys';
 import { defaultShortcutModifierLabel } from '@cli/runtime/terminal/shortcutLabels';
 import { AGENT_LIST } from '@ui/copy/nestedRuns';
@@ -82,7 +85,6 @@ import {
 import { resumableRunId, listing, runLabelOf } from './state/sessionView';
 import { useSignal } from './state/useSignal';
 import type { Session } from '@texra-ai/worldline';
-import type { RuntimeCommand } from '@texra-ai/worldline/schemas';
 import type { InputHistory } from './history/inputHistory';
 import {
   EMPTY_DRAFT,
@@ -184,8 +186,14 @@ export function App(props: AppProps): React.JSX.Element {
     (!childInputHidden || childListFocused || unavailableDetail !== undefined);
 
   const scriptPopup = useSignal(scriptPopupViewSignal);
-  // Kill, skip and retry; a rejection (a finished call) reads into the transcript.
-  const request = (req: RuntimeCommand): void => {
+  const stopChild = (run: Pick<RunView, 'id' | 'createdAt'>): void => {
+    const req = commandFromView(requests.view.current(), {
+      kind: 'run.stop',
+      runId: run.id,
+      createdAt: run.createdAt,
+      reason: 'user',
+    });
+    if (req instanceof Rejected) return appendLocalRequestRejection(req);
     chat.fork(
       Effect.catch(requests.request(req), (error) =>
         Effect.sync(() => appendLocalRequestRejection(error)),
@@ -233,7 +241,7 @@ export function App(props: AppProps): React.JSX.Element {
               focusRunAndPromoteApprovals(runId);
             }}
             onOpenTranscript={openTranscriptReader}
-            onRequest={request}
+            onStop={stopChild}
             onViewChange={updateScriptPopupView}
             runId={reader.runId}
             view={scriptPopup}
@@ -555,9 +563,7 @@ export function App(props: AppProps): React.JSX.Element {
         foreground={foregroundSurface}
         rows={rows}
         onFocusSession={focusSession}
-        onKillRun={(runId) =>
-          request({ kind: 'run.stop', runId, reason: 'user' })
-        }
+        onKillRun={stopChild}
       />
     </ActiveDraftScope>
   );

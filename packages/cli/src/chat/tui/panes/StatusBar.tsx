@@ -27,7 +27,7 @@ import {
   childListHighlight,
   sessionListAvailable,
 } from '../state/cliState';
-import { killableRunId, resumableRunId, listing } from '../state/sessionView';
+import { canStopChild, resumableRunId, listing } from '../state/sessionView';
 import { scriptAvailable, transcriptAvailable } from '../state/transcript';
 import { canStopRootRun as canStopRootRunSignal } from '../state/sessionRunState';
 import { attentionRequests as attentionRequestsSignal } from '../state/approvalQueue';
@@ -202,7 +202,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
     foregroundInputActive: props.foregroundInputActive,
     childList: {
       focused: childListFocused,
-      selectionKillable: killableRunId(highlightedChild) !== undefined,
+      selectionKillable: canStopChild(highlightedChild),
       selectionResumable: resumableRunId(highlightedChild) !== undefined,
     },
     shortcuts: {

@@ -585,7 +585,7 @@ const handleKill = Effect.fn('ExecutionsTool.handleKill')(function* (
   }
 
   // Its children follow the session's stop policy (`RunRegistry.stop`).
-  const success = yield* runs.stop(runId, 'user').pipe(Effect.uninterruptible);
+  const success = yield* runs.stop(run, 'user').pipe(Effect.uninterruptible);
   if (success) return executed(`Run ${runId} terminated.`);
   return yield* new ToolError(`Run ${runId} could not be terminated.`);
 });

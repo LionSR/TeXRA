@@ -31,9 +31,9 @@ const CHANNEL = 'spendCap';
 
 /** The runs still open at or under `run`: itself, or under an ended run
  *  the runs it left running. */
-function* openUnder(view: SessionListing, run: RunView): Generator<RunId> {
+function* openUnder(view: SessionListing, run: RunView): Generator<RunView> {
   if (run.outcome === null) {
-    yield run.id;
+    yield run;
     return;
   }
   if (run.rollup.open > 0)
@@ -42,7 +42,7 @@ function* openUnder(view: SessionListing, run: RunView): Generator<RunId> {
 
 /** The open runs a reached cap stops. A stop covers the runs under the one
  *  it names, so each capped tree is named once, at its top open runs. */
-function* toStop(view: SessionListing): Generator<RunId> {
+function* toStop(view: SessionListing): Generator<RunView> {
   for (const id of view.atCap) yield* openUnder(view, requireRun(view, id));
 }
 
@@ -79,14 +79,14 @@ export const stopRunsAtCap: Effect.Effect<
   yield* Stream.runForEach(capped, (view) =>
     Effect.forEach(
       new Set(toStop(view)),
-      (runId) =>
+      (run) =>
         runs
-          .stop(runId, 'cap')
+          .stop(run, 'cap')
           .pipe(
             Effect.catch(
               logFailure(
                 CHANNEL,
-                `Run ${runId}: its stop at its spend cap was not recorded`,
+                `Run ${run.id}: its stop at its spend cap was not recorded`,
               ),
             ),
           ),

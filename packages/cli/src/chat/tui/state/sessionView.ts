@@ -99,9 +99,8 @@ export function useRun(id: RunId | undefined) {
   );
 }
 
-/** The child run a kill targets, while its `actions` offers a stop. */
-export function killableRunId(run: RunView | undefined): RunId | undefined {
-  return isChildRun(run) && run.actions.includes('stop') ? run.id : undefined;
+export function canStopChild(run: RunView | undefined): boolean {
+  return isChildRun(run) && run.actions.includes('stop');
 }
 
 /** The run a resume picks up, while its `actions` offers one. */

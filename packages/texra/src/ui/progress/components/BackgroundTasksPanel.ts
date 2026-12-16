@@ -356,6 +356,7 @@ export class BackgroundTasksPanel extends TexraElement {
                     SessionUiEvents.runtime({
                       kind: 'run.stop',
                       runId: child.id,
+                      createdAt: child.createdAt,
                       reason: 'user',
                     }),
                   ),

@@ -300,20 +300,26 @@ export const endRunRows = Effect.fn('endRunRows')(function* (
  * no fiber here drives (`end`), its CANCELLED end in the same batch, and
  * the drop of the wake notes it has pending. A run whose lifecycle ended
  * gets no stop row: only its pending wake notes are left to stop. The first stop
- * of a lifecycle stands, and a second ask adds no row. Answers whether the run has rows at all:
- * one that has none yet is a launch that has not registered.
+ * of a lifecycle stands, and a second ask adds no row. Answers whether
+ * the addressed run exists. A caller stopping an idle task checks its
+ * creation in the same transaction that would write the stop.
  */
 export const stopRun = Effect.fn('stopRun')(function* (
   runId: RunId,
   reason: RunStopReason,
   end: boolean,
+  expectedStart?: CommitOrdinal,
 ): Effect.fn.Return<boolean, EndError, EndServices> {
   const log = yield* SessionLog;
   const services = yield* endServices;
   return yield* log.transact((append) =>
     Effect.gen(function* () {
       const facts = yield* log.facts(runId);
-      if (facts === null) return false;
+      if (
+        !facts ||
+        (expectedStart !== undefined && facts.start?.commit !== expectedStart)
+      )
+        return false;
       // A stop also ends what the run arranged for itself: the wake notes
       // it has pending are dropped, so a stopped run does not continue on
       // its own later. One that had ended already has only those to stop.

@@ -35,6 +35,7 @@ import {
   type FollowUpDraft,
   type Surface,
   type SurfaceAction,
+  type SurfaceCommand,
 } from '@texra/shared/session/surface';
 import { requestErrorText } from '@ui/copy/requestErrors';
 import { readState, type KeyValueStore } from '@ui/progress/PersistedState';
@@ -486,7 +487,7 @@ export function createSessionSurfaces(
     entry.run(exchange);
   }
 
-  function runtimeRequestFor(entry: Held, request: RuntimeCommand): void {
+  function runtimeRequestFor(entry: Held, request: SurfaceCommand): void {
     const runId = 'runId' in request ? request.runId : null;
     if (
       (request.kind === 'followUp.send' &&
@@ -740,7 +741,7 @@ export function createSessionSurfaces(
         const key = sessionOf(event);
         return key === undefined ? undefined : held.get(key);
       };
-      const onRuntime = (event: CustomEvent<RuntimeCommand>) => {
+      const onRuntime = (event: CustomEvent<SurfaceCommand>) => {
         const entry = entryOf(event);
         if (entry) runtimeRequestFor(entry, event.detail);
       };

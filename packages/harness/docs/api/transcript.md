@@ -429,7 +429,11 @@ interface ScriptCallView {
    *  shows the call as a summary of that run. A call with none (any other
    *  tool's, or a `subagent` call that launched nothing: rejected before its
    *  launch, reused, still queued) has only its own card to show. */
-  readonly childRunId?: RunId;
+  readonly child?: {
+    readonly id: RunId;
+    readonly createdAt: RunView['createdAt'];
+    readonly kind: RunView['identity']['kind'];
+  };
   /** The run under the call waiting on the user: Review opens it. */
   readonly askingRunId?: RunId;
   /** An agent row whose agent takes a message here now (`acceptsFollowUp`,

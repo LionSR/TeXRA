@@ -10,7 +10,6 @@ import '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js';
 
 // Local imports - shared styles
 import { isLatexFile } from '@texra/shared/latexFileTypes';
-import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { buildLineChangeStats } from '@ui/progress/formatters/htmlBuilders';
 import { REQUEST_ASK } from '@ui/copy/requestCards';
 
@@ -23,7 +22,6 @@ import { BaseRequestPanel } from './BaseRequestPanel';
 
 // Local imports - styles
 import { lineChangeStatsStyles } from '@ui/styles/surfaceStyles';
-import type { RuntimeCommand } from '@texra-ai/worldline/schemas';
 
 @customElement('tool-edit-request-panel')
 export class ToolEditRequestPanel extends BaseRequestPanel<'toolEdit'> {
@@ -33,32 +31,6 @@ export class ToolEditRequestPanel extends BaseRequestPanel<'toolEdit'> {
     const { relativePath, path } = this.permission.data;
     // prettier-ignore
     return html`${REQUEST_ASK.edit} <code dir="ltr">${relativePath || path}</code>`;
-  }
-
-  /**
-   * A windowed host applies the proposed file as the user left it in its
-   * diff view, so this panel's approve is the host's `toolEdit` verb: the
-   * tool-edit controller reads the edited content back and sends the
-   * `request.decide` itself, with the approval's session `grant`. A reject
-   * stays the runtime request it is; a host without a diff view (the TUI)
-   * decides from the payload alone and never reaches this override.
-   */
-  protected override sendRuntimeDecision(runtime: RuntimeCommand): void {
-    if (
-      runtime.kind === 'request.decide' &&
-      runtime.decision.action === 'approve'
-    ) {
-      this.dispatchEvent(
-        SessionUiEvents.host({
-          kind: 'toolEdit',
-          requestId: runtime.requestId,
-          action: 'approve',
-          grant: runtime.grant,
-        }),
-      );
-      return;
-    }
-    super.sendRuntimeDecision(runtime);
   }
 
   protected override handleExtraKey(key: string): boolean {

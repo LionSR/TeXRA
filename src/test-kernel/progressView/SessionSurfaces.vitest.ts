@@ -22,6 +22,7 @@ import {
 import { type HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import {
   PersistedSurfaceSchema,
+  type SurfaceCommand,
   runExpanded,
   runDraft,
 } from '@texra/shared/session/surface';
@@ -94,7 +95,7 @@ beforeEach(() => {
 });
 
 const submit = () => root.dispatchEvent(SessionUiEvents.submit());
-const runtimeRequest = (request: RuntimeCommand) =>
+const runtimeRequest = (request: SurfaceCommand) =>
   root.dispatchEvent(SessionUiEvents.runtime(request));
 
 afterEach(() => surfaces.dispose());

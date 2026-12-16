@@ -531,30 +531,25 @@ export function createChatSessionController(
   // stop
   // -----------------------------------------------------------------------
 
-  /** The chat's root as the session holds it now. */
-  const heldRoot = (): RunView | undefined => {
-    const run = runViewOf(runSession.view.current().listing, rootRunId.get());
-    return run?.holder === 'here' ? run : undefined;
+  /** A launch hands over once its holder is visible or the run has
+   *  already ended. Only the former needs a stop. */
+  const stopRoot = (runId: RunId | null) => {
+    const { listing, historyId } = runSession.view.current();
+    const run = runViewOf(listing, runId);
+    if (!historyId || run?.holder !== 'here') return Effect.void;
+    return request({
+      kind: 'run.stop',
+      runId: run.id,
+      target: { historyId, createdAt: run.createdAt },
+      reason: 'user',
+    });
   };
-
-  /** A stop lands on the root the session holds. One asked while a launch
-   *  is still entering the session waits for it, then lands on the run that
-   *  launch reached (a stop of a run that already ended is a no-op). It
-   *  is the person's stop: leaving the chat stops nothing. */
   const stop = (): void => {
     const launched = session.launched;
-    if (launched === undefined && heldRoot() === undefined) return;
     runtime.runFork(
-      (launched === undefined
-        ? Effect.sync((): RunId | null => heldRoot()?.id ?? null)
-        : Deferred.await(launched)
-      ).pipe(
-        Effect.flatMap((runId) =>
-          runId == null
-            ? Effect.void
-            : request({ kind: 'run.stop', runId, reason: 'user' }),
-        ),
-      ),
+      launched === undefined
+        ? stopRoot(rootRunId.get() ?? null)
+        : Effect.flatMap(Deferred.await(launched), stopRoot),
     );
   };
 

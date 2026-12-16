@@ -12,6 +12,7 @@ import {
   planOf,
   planSummaryLine,
   type RunId,
+  type RunView,
 } from '@texra-ai/worldline/schemas';
 import { clampModalWidth } from '@cli/tui/ui/theme';
 
@@ -60,7 +61,7 @@ interface ConversationRegionProps {
   readonly scrollback: ChatScrollback;
   readonly foreground: ForegroundSurface | undefined;
   readonly onFocusSession: (runId: RunId) => void;
-  readonly onKillRun: (runId: RunId) => void;
+  readonly onKillRun: (run: RunView) => void;
 }
 
 export function ConversationRegion({

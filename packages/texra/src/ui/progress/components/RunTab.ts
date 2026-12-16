@@ -265,7 +265,11 @@ export class RunTab extends LitElement {
         variant: 'danger',
         activate: () =>
           this.dispatchEvent(
-            SessionUiEvents.runtime({ kind: 'run.delete', runId: run.id }),
+            SessionUiEvents.runtime({
+              kind: 'run.delete',
+              runId: run.id,
+              createdAt: run.createdAt,
+            }),
           ),
       });
     }

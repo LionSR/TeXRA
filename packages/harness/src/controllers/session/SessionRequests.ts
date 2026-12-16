@@ -378,21 +378,33 @@ export function sessionRequests(
     }
     const runs = yield* RunRegistry;
     if (req.kind === 'run.delete') {
-      const view = yield* (yield* SessionViewAccess).latest;
-      const run = runViewOf(view, req.runId);
-      if (!run) return yield* noLongerOpen(req.runId);
+      const view = yield* SessionViewAccess;
+      const run = runViewOf(yield* view.latest, req.runId);
+      if (
+        !run ||
+        (req.target &&
+          (req.target.historyId !== view.historyId ||
+            req.target.createdAt !== run.createdAt))
+      )
+        return yield* noLongerOpen(req.runId);
       yield* runs.remove(run);
       return done;
     }
     if (req.kind === 'run.stop') {
-      // Refused for a closed run no fiber here drives. An id with no rows
-      // yet is a launch its caller minted and has not registered: the
-      // registry keeps the stop for its start.
-      if (runs.get(req.runId) === undefined) {
-        const state = yield* storedState(deps, req.runId);
-        if (state?.closed) return yield* noLongerOpen(req.runId);
+      const { runId, target } = req;
+      // Only a bare id can stop a launch without rows. Once a run is
+      // identified, keep its creation commit across any registry wait.
+      let createdAt = target?.createdAt;
+      if (target) {
+        if (target.historyId !== (yield* SessionViewAccess).historyId)
+          return yield* noLongerOpen(runId);
+      } else if (runs.get(runId) === undefined) {
+        const state = yield* storedState(deps, runId);
+        if (state?.closed) return yield* noLongerOpen(runId);
+        createdAt = state?.startCommit ?? undefined;
       }
-      return yield* runs.stop(req.runId, req.reason).pipe(
+      const run = createdAt === undefined ? runId : { id: runId, createdAt };
+      return yield* runs.stop(run, req.reason).pipe(
         // An unread setting or a refused row: the run is still in flight.
         Effect.catch((error) =>
           Effect.flatMap(nounOf(req.runId), (noun) =>

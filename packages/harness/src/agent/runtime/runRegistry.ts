@@ -197,6 +197,7 @@ type StopClaim =
 /** How a stop went: a fiber here took it, none did, or none did and the
  *  run had no rows to record it on. */
 type StopResult = 'took' | 'none' | 'no-rows';
+type StopError = EndError | Unavailable;
 
 /** Opening a run on its own fiber produces just the answer for its
  *  caller and the work the session keeps after the caller leaves. */
@@ -301,28 +302,32 @@ export class SessionRunRegistry {
 
   /** The live descendants of `runId`, through any ended runs. If a
    *  launch or exit races the read, check the new set. */
-  private heldUnder(runId: RunId): Effect.Effect<readonly RunId[]> {
+  private heldUnder(runId: RunId): Effect.Effect<readonly Live[]> {
     return Effect.suspend(() => {
       const held = this.held;
-      // A child opening when this read starts may register meanwhile.
-      // Its parent names the same branch on either side of that commit.
-      const branches = held.map((id) => {
-        if (id === runId) return id;
+      // Keep the fibers themselves. A later stop in the same cascade
+      // must not interrupt a new holder that reused a child's id.
+      const children: Live[] = [];
+      const branches: RunId[] = [];
+      for (const id of held) {
+        if (id === runId) continue;
         const entry = this.entries.get(id);
-        return entry?.kind === 'live' ? (entry.openingParent ?? id) : id;
-      });
+        if (entry?.kind !== 'live') continue;
+        children.push(entry);
+        // An opening child may register while its branch is being read.
+        branches.push(entry.openingParent ?? id);
+      }
       const candidates = new Set(branches);
       candidates.delete(runId);
-      if (!candidates.size)
-        return Effect.succeed(held.filter((id) => id !== runId));
+      if (!candidates.size) return Effect.succeed(children);
       return this.init.log.descendants(runId, [...candidates]).pipe(
         Effect.orDie,
         Effect.flatMap((below) => {
           if (this.held !== held) return this.heldUnder(runId);
           const under = new Set([runId, ...below]);
           return Effect.succeed(
-            held.filter(
-              (id, index) => id !== runId && under.has(branches[index] ?? id),
+            children.filter((child, index) =>
+              under.has(branches[index] ?? child.runId),
             ),
           );
         }),
@@ -731,12 +736,15 @@ export class SessionRunRegistry {
    * closing session records no stop: the fiber is interrupted and the run
    * left as its rows stand.
    */
-  stop(runId: RunId, reason: RunStopReason): Effect.Effect<boolean, EndError> {
-    return Effect.suspend(() =>
-      this.closing
-        ? Effect.succeed(this.interrupt(runId))
-        : this.stopping(runId, reason, true),
-    );
+  stop(
+    run: RunId | Pick<RunView, 'id' | 'createdAt'>,
+    reason: RunStopReason,
+  ): Effect.Effect<boolean, StopError> {
+    const target =
+      typeof run === 'string'
+        ? run
+        : { runId: run.id, createdAt: run.createdAt };
+    return this.stopping(target, reason, true);
   }
 
   /**
@@ -748,19 +756,44 @@ export class SessionRunRegistry {
    * took the stop.
    */
   private stopping(
-    target: RunId | Live,
+    target:
+      | RunId
+      | Live
+      | { readonly runId: RunId; readonly createdAt: CommitOrdinal },
     reason: RunStopReason,
     cascade: boolean,
-  ): Effect.Effect<boolean, EndError> {
+  ): Effect.Effect<boolean, StopError> {
     const runId = typeof target === 'string' ? target : target.runId;
+    const expectedStart =
+      typeof target !== 'string' && 'createdAt' in target
+        ? target.createdAt
+        : undefined;
+    const changed = () =>
+      new Unavailable({
+        runId,
+        reason: 'The selected task changed before it could be stopped.',
+      });
     const under = cascade ? this.stopUnder(runId, reason) : Effect.void;
     return Effect.acquireUseRelease(
-      Effect.sync((): StopClaim =>
-        typeof target !== 'string' && this.entries.get(runId) !== target
-          ? { kind: 'done', took: false }
-          : this.claimStop(runId, reason, cascade),
-      ),
-      (claim): Effect.Effect<StopResult, EndError> => {
+      Effect.gen({ self: this }, function* (): Effect.fn.Return<
+        StopClaim,
+        StopError
+      > {
+        const holder = this.entries.get(runId);
+        if (typeof target !== 'string' && 'kind' in target && holder !== target)
+          return { kind: 'done', took: false };
+        // A busy operation will retry and an idle run is checked in
+        // stopRun's transaction. Check a holder before marking its fiber.
+        if (expectedStart !== undefined && holder && holder.kind !== 'busy') {
+          const facts = yield* this.init.log.facts(runId);
+          if (this.entries.get(runId) !== holder)
+            return { kind: 'again', after: Effect.void };
+          if (facts?.start?.commit !== expectedStart) return yield* changed();
+        }
+        if (this.closing) return { kind: 'done', took: this.interrupt(runId) };
+        return this.claimStop(runId, reason, cascade);
+      }),
+      (claim): Effect.Effect<StopResult, StopError> => {
         switch (claim.kind) {
           case 'done':
             return Effect.succeed(claim.took ? 'took' : 'none');
@@ -791,9 +824,15 @@ export class SessionRunRegistry {
           // No fiber here drives it: its end commits with its stop. No
           // rows: the launch has not registered yet.
           case 'ending':
-            return this.inSession(stopRun(runId, reason, true)).pipe(
-              Effect.tap((known) => (known ? under : Effect.void)),
-              Effect.map((known) => (known ? 'none' : 'no-rows')),
+            return this.inSession(
+              stopRun(runId, reason, true, expectedStart),
+            ).pipe(
+              Effect.flatMap((known): Effect.Effect<StopResult, StopError> => {
+                if (known) return Effect.as(under, 'none');
+                return expectedStart === undefined
+                  ? Effect.succeed('no-rows')
+                  : Effect.fail(changed());
+              }),
             );
         }
       },
@@ -863,14 +902,18 @@ export class SessionRunRegistry {
   private stopUnder(
     runId: RunId,
     reason: RunStopReason,
-  ): Effect.Effect<void, EndError> {
+  ): Effect.Effect<void, StopError> {
     return Effect.suspend(() => {
       const before = this.held;
       return Effect.flatMap(this.heldUnder(runId), (held) => {
         if (!held.length) return Effect.void;
-        return Effect.forEach(held, (id) => this.stopping(id, reason, false), {
-          discard: true,
-        }).pipe(
+        return Effect.forEach(
+          held,
+          (child) => this.stopping(child, reason, false),
+          {
+            discard: true,
+          },
+        ).pipe(
           // A later child can start work while an earlier one is stopping.
           Effect.andThen(() =>
             before === this.held ? Effect.void : this.stopUnder(runId, reason),
@@ -884,7 +927,7 @@ export class SessionRunRegistry {
    *  stop whose row the store refused. */
   private interruptUnder(runId: RunId): Effect.Effect<void> {
     return Effect.map(this.heldUnder(runId), (held) => {
-      for (const id of held) this.interrupt(id);
+      for (const child of held) child.fiber.interruptUnsafe();
     });
   }
 

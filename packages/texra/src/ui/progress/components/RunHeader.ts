@@ -337,6 +337,7 @@ export class RunHeader extends TexraElement {
                     SessionUiEvents.runtime({
                       kind: 'run.stop',
                       runId: run.id,
+                      createdAt: run.createdAt,
                       reason: 'user',
                     }),
                   ),
@@ -429,7 +430,11 @@ export class RunHeader extends TexraElement {
         dividerBefore: items.length > 0,
         activate: () =>
           this.dispatchEvent(
-            SessionUiEvents.runtime({ kind: 'run.delete', runId }),
+            SessionUiEvents.runtime({
+              kind: 'run.delete',
+              runId,
+              createdAt: run.createdAt,
+            }),
           ),
       });
     return items;

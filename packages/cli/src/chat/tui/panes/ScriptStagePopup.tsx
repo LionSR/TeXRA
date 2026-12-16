@@ -55,7 +55,7 @@ import { listing } from '../state/sessionView';
 import { useTranscript } from '../state/transcript';
 import { useSignal } from '../state/useSignal';
 import { RowSegment } from './SubagentList';
-import type { RuntimeCommand, RunId } from '@texra-ai/worldline/schemas';
+import type { RunId, RunView } from '@texra-ai/worldline/schemas';
 
 /** Rows the popup paints besides its list: the focused call's facts. */
 const POPUP_EXTRA_ROWS = 1;
@@ -109,7 +109,7 @@ interface ScriptStagePopupProps {
   readonly onClose: () => void;
   readonly onFocusRun: (runId: RunId) => void;
   /** Stop a call's agent (`run.stop` of the call's child). */
-  readonly onRequest: (request: RuntimeCommand) => void;
+  readonly onStop: (child: Pick<RunView, 'id' | 'createdAt'>) => void;
   readonly onOpenTranscript: (runId: RunId) => void;
   readonly onViewChange: (patch: Partial<ScriptPopupView>) => void;
 }
@@ -119,7 +119,7 @@ export function ScriptStagePopup({
   onClose,
   onFocusRun,
   onOpenTranscript,
-  onRequest,
+  onStop,
   onViewChange,
   runId,
   view,
@@ -165,7 +165,7 @@ export function ScriptStagePopup({
       : stage?.calls.find((candidate) => candidate.id === view.selectedId);
   const call = remembered ?? stage?.calls[0];
   const stoppable = call?.stoppable === true;
-  const target = call?.askingRunId ?? call?.childRunId;
+  const target = call?.askingRunId ?? call?.child?.id;
 
   // Enter focuses the run: the one asking, else an agent's own stream,
   // where the input talks to it.
@@ -220,9 +220,7 @@ export function ScriptStagePopup({
       onViewChange({ stageId: stages[next]?.id, selectedId: undefined });
       return;
     }
-    if (input === 's' && stoppable && call?.childRunId !== undefined) {
-      onRequest({ kind: 'run.stop', runId: call.childRunId, reason: 'user' });
-    }
+    if (input === 's' && stoppable && call?.child) onStop(call.child);
   });
 
   return (
@@ -243,7 +241,7 @@ export function ScriptStagePopup({
             onCancel={onClose}
             onHighlightChange={(next) => onViewChange({ selectedId: next?.id })}
             onSelect={(next) => {
-              const open = next?.askingRunId ?? next?.childRunId;
+              const open = next?.askingRunId ?? next?.child?.id;
               if (open !== undefined) onFocusRun(open);
             }}
             renderItem={({ value, label }) =>

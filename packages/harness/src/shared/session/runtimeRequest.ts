@@ -35,16 +35,24 @@ import {
 import { ProjectRunSchema } from './sessionView';
 
 const runScoped = { runId: RunIdSchema };
+const addressed = {
+  ...runScoped,
+  /** A task selected in a listing. A bare id addresses its current owner
+   *  and can stop a launch before its first row. */
+  target: Schema.optional(
+    ProjectRunSchema.mapFields(Struct.pick(['historyId', 'createdAt'])),
+  ),
+};
 
 /** Every command a surface issues to its session's runtime, one case per
  *  `group.action` tag. */
 export const RuntimeCommandSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('run.stop'),
-    ...runScoped,
+    ...addressed,
     reason: RunStopReasonSchema,
   }),
-  Schema.Struct({ kind: Schema.Literal('run.delete'), ...runScoped }),
+  Schema.Struct({ kind: Schema.Literal('run.delete'), ...addressed }),
   /** Compact a held run's history at its next request; a run waiting for
    *  input wakes for it. Held in its loop's memory, as a switch is. */
   Schema.Struct({ kind: Schema.Literal('run.compact'), ...runScoped }),
@@ -79,12 +87,7 @@ export const RuntimeCommandSchema = Schema.Union([
    *  sends again sends a second one. */
   Schema.Struct({
     kind: Schema.Literal('followUp.send'),
-    ...runScoped,
-    /** Send only to this selected task. An id alone addresses the run
-     *  that holds it when the session receives the message. */
-    target: Schema.optional(
-      ProjectRunSchema.mapFields(Struct.pick(['historyId', 'createdAt'])),
-    ),
+    ...addressed,
     text: Schema.NonEmptyString,
     /** The skills the user activated for this message: the session puts
      *  their instructions before `text`, and the run records them. */

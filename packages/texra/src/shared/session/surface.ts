@@ -28,6 +28,7 @@ import {
   type SessionListing,
   type SessionView,
   type RunView,
+  type RuntimeCommand,
   type StoredMediaSchema,
 } from '@texra-ai/worldline/schemas';
 
@@ -168,6 +169,33 @@ export interface RunSurface {
   /** The error the runtime answered this surface's last request on the run
    *  with, until the next request on it. Never persisted. */
   readonly rejected: SurfaceRejection | undefined;
+}
+
+type TaskCommand = Extract<RuntimeCommand, { kind: 'run.stop' | 'run.delete' }>;
+/** A menu can outlive the task it was rendered for. */
+export type SurfaceCommand =
+  | Exclude<RuntimeCommand, TaskCommand>
+  | (TaskCommand & { readonly createdAt: CommitOrdinal });
+
+/** Bind a listed task before the request leaves the window. An absent
+ *  selection must never become a stop for a future launch under its id. */
+export function commandFromView(
+  view: SessionView,
+  command: SurfaceCommand,
+): RuntimeCommand | Rejected {
+  if (
+    (command.kind !== 'run.stop' && command.kind !== 'run.delete') ||
+    command.target
+  )
+    return command;
+  const { createdAt, ...request } = command;
+  const { listing, historyId } = view;
+  const run = runViewOf(listing, command.runId);
+  if (!run || !historyId || createdAt !== run.createdAt)
+    return new Rejected({
+      reason: 'The selected task is no longer available.',
+    });
+  return { ...request, target: { historyId, createdAt: run.createdAt } };
 }
 
 /** A draft exists only while it has text or attachments. */

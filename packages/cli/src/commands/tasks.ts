@@ -251,9 +251,10 @@ const stopCommand = cliCommand('stop', {
   platform: { startsService: true },
   catchExitCode: CliExitCode.AgentError,
   run: (_, input) =>
-    requestTask(input.id, ({ runId }) => ({
+    requestTask(input.id, ({ runId, historyId, createdAt }) => ({
       kind: 'run.stop',
       runId,
+      target: { historyId, createdAt },
       reason: 'user',
     })).pipe(
       Effect.flatMap(({ task }) =>

@@ -609,6 +609,11 @@ end queues its report in the same transaction, under
 took as work since its last end; until its first end also its parent,
 unless the parent's call awaits it; and after that its parent when no run
 asked (`shared/session/runRowReads.ts#reportRecipients`).
+A message belongs to the task that sent it. A later task with the same id
+can receive a report only if the child has taken work queued since that
+task started. After the first end, work from a deleted requester still counts
+as a request. The report stays with the child and does not go to the parent
+in place of the missing requester.
 
 **W6.** An accepted operation MUST be retired by a `retired` row when a user
 stop's cancel is confirmed or when observing it fails, so a resume submits the

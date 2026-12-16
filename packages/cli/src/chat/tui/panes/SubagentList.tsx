@@ -11,7 +11,7 @@ import { nestedRollupLabel } from '@ui/copy/nestedRuns';
 import { formatLoopPositionLabel, runStatus } from '@ui/copy/runStatus';
 
 import { useSlashContext } from '../commands/slashRegistry';
-import { killableRunId } from '../state/sessionView';
+import { canStopChild } from '../state/sessionView';
 import {
   CHILD_ROW_METADATA_MIN_COLUMNS,
   CHILD_STATUS_MARKER,
@@ -190,7 +190,7 @@ interface SubagentListProps {
   readonly contentRows: number;
   readonly onCancel: () => void;
   readonly onFocusRun: (runId: RunId) => void;
-  readonly onKillRun: (runId: RunId) => void;
+  readonly onKillRun: (run: RunView) => void;
   readonly list: SessionList;
 }
 
@@ -208,8 +208,7 @@ export function SubagentList(props: SubagentListProps): React.JSX.Element {
       const next = key.rightArrow || (!key.leftArrow && !expanded);
       actOnSurface({ kind: 'expand', runId: run.id, expanded: next });
     } else if (input === 'x') {
-      const runId = killableRunId(run);
-      if (runId) props.onKillRun(runId);
+      if (canStopChild(run)) props.onKillRun(run);
     }
   });
   return (
