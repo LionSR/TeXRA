@@ -25,7 +25,7 @@ import {
   sessionMeta as sessionMetaSignal,
   childListFocused as childListFocusedSignal,
   childListHighlight,
-  sessionListRunIds,
+  sessionListAvailable,
 } from '../state/cliState';
 import { killableRunId, resumableRunId, listing } from '../state/sessionView';
 import { scriptAvailable, transcriptAvailable } from '../state/transcript';
@@ -102,7 +102,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
   const modelConnectionNeeded = useSignal(modelConnectionNeededSignal);
   const childListFocused = useSignal(childListFocusedSignal);
   const highlightedChild = runViewOf(view, useSignal(childListHighlight));
-  const listedRuns = useSignal(sessionListRunIds);
+  const childNavigationAvailable = useSignal(sessionListAvailable);
   const { columns } = useWindowSize();
   // The Ctrl-C stop/exit hint derives from a signal, never from impure
   // session closures: memoized renders cache a closure's result on the
@@ -207,7 +207,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
     },
     shortcuts: {
       chatInputAvailable: props.chatInputAvailable,
-      childNavigationAvailable: listedRuns.length > 0,
+      childNavigationAvailable,
       scriptAvailable: useSignal(scriptAvailable),
       transcriptAvailable: useSignal(transcriptAvailable),
     },

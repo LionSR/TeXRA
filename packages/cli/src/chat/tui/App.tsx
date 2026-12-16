@@ -36,7 +36,10 @@ import { InfoPane } from './panes/InfoPane';
 import { TranscriptReader, WorkPlanReader } from './panes/ReaderPane';
 import { ScriptStagePopup } from './panes/ScriptStagePopup';
 import { InputBar, type InputBarHandle } from './panes/InputBar';
-import { ConversationRegion } from './panes/ConversationRegion';
+import {
+  ConversationRegion,
+  type ForegroundSurface,
+} from './panes/ConversationRegion';
 import type { ChatScrollback } from './panes/staticTranscriptRing';
 import { useMountScope } from './state/useMountScope';
 import { StatusBar } from './panes/StatusBar';
@@ -61,7 +64,8 @@ import {
   updateScriptPopupView,
   reverseSearchOpen as reverseSearchOpenSignal,
   slashPaletteOpen as slashPaletteOpenSignal,
-  sessionListRunIds,
+  sessionListAvailable,
+  sessionShortcut,
   focusRun,
   childListFocused as childListFocusedSignal,
   focusChildList,
@@ -172,7 +176,6 @@ export function App(props: AppProps): React.JSX.Element {
     !foregroundOpen &&
     (!childInputHidden || childListFocused || unavailableDetail !== undefined);
 
-  const sessions = useSignal(sessionListRunIds);
   const scriptPopup = useSignal(scriptPopupViewSignal);
   // Kill, skip and retry; a rejection (a finished call) reads into the transcript.
   const request = (req: RuntimeCommand): void => {
@@ -244,13 +247,7 @@ export function App(props: AppProps): React.JSX.Element {
   // One row per foreground surface: its row cap and how it renders. Which
   // surface is up is `foregroundSurfaceKind`'s precedence. A reader, like the
   // info pane, takes every row the layout can spare.
-  const foregroundSurfaces: Record<
-    ForegroundSurfaceKind,
-    {
-      readonly maxRows: number | undefined;
-      readonly render: (availableRows: number) => React.ReactNode;
-    }
-  > = {
+  const foregroundSurfaces: Record<ForegroundSurfaceKind, ForegroundSurface> = {
     form: {
       maxRows: FORM_FOREGROUND_MAX_ROWS,
       render: (availableRows) =>
@@ -341,7 +338,7 @@ export function App(props: AppProps): React.JSX.Element {
 
   const handleMetaShortcut = (value: string): boolean => {
     if (!/^[1-9]$/.test(value)) return false;
-    const target = sessionListRunIds.get()[Number(value) - 1];
+    const target = sessionShortcut(Number(value));
     if (!target) return false;
     focusRunAndPromoteApprovals(target);
     return true;
@@ -400,7 +397,10 @@ export function App(props: AppProps): React.JSX.Element {
   // platforms are unaffected, since their Esc+key sequences arrive as one
   // burst, resolved synchronously by `metaChordInput`.
   const deferOrHandleBareEscape = (runId: RunId): void => {
-    if (defaultShortcutModifierLabel() === 'Esc' && sessions.length > 0) {
+    if (
+      defaultShortcutModifierLabel() === 'Esc' &&
+      sessionListAvailable.get()
+    ) {
       scheduleBareEscape(runId);
     } else {
       handleBareEscape(runId);
@@ -546,14 +546,8 @@ export function App(props: AppProps): React.JSX.Element {
             />
           </>
         }
-        renderForegroundSurface={(availableRows) =>
-          foregroundSurface?.render(availableRows)
-        }
+        foreground={foregroundSurface}
         rows={rows}
-        snapshot={{
-          foregroundMaxRows: foregroundSurface?.maxRows,
-          foregroundKind,
-        }}
         onFocusSession={focusSession}
         onKillRun={(runId) =>
           request({ kind: 'run.stop', runId, reason: 'user' })

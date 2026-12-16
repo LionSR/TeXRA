@@ -3,8 +3,7 @@
 // panels below it.
 
 // Third-party imports
-import { Number as Num } from 'effect';
-import { Box } from 'ink';
+import { Box, Text } from 'ink';
 import { useLayoutEffect, useMemo, type ReactNode } from 'react';
 
 // Local imports - shared constants and schemas
@@ -12,17 +11,14 @@ import {
   isChildRun,
   runViewOf,
   planOf,
+  planSummaryLine,
   type RunId,
 } from '@texra-ai/worldline/schemas';
 import { clampModalWidth } from '@cli/tui/ui/theme';
 
 // Local imports - conversation panes and layout
-import {
-  allocateConversationPanelRows,
-  allocateMiddleRows,
-  PINNED_CHROME_ROWS,
-  staticTranscriptRowBudget,
-} from '../appLayout';
+import { SLASH_PALETTE_ROWS } from '../commands/SlashPalette';
+import { REVERSE_SEARCH_ROWS } from '../input/ReverseSearch';
 import { ConversationPane } from './ConversationPane';
 import {
   QueuedFollowUpsPanel,
@@ -31,40 +27,39 @@ import {
 import { StaticConversationTranscript } from './StaticConversationTranscript';
 import type { ChatScrollback } from './staticTranscriptRing';
 import { SubagentList } from './SubagentList';
-import { PlanPanel } from './PlanPanel';
 import {
   inputBarContentRows,
   reverseSearchOpen as reverseSearchOpenSignal,
   rootRunId as rootRunIdSignal,
   selectedRunId as selectedRunIdSignal,
-  sessionListRows,
+  openChildList,
   slashPaletteOpen as slashPaletteOpenSignal,
-  childListFocused as childListFocusedSignal,
   focusChildList,
 } from '../state/cliState';
 import { listing } from '../state/sessionView';
 import { useConversationRows } from '../state/transcript';
 import { useSignal } from '../state/useSignal';
-import type { ForegroundSurfaceKind } from '../appInteractionPolicy';
 
-// Cap the bottom subagent/plan panels so they never crowd out the
-// conversation, even though they now render below the input bar.
+const STATUS_ROWS = 2;
+const INPUT_BORDER_ROWS = 2;
+const MIN_FOREGROUND_ROWS_WITH_TRANSCRIPT = 6;
+const COMPACT_STATIC_TRANSCRIPT_MAX_ROWS = 14;
+const COMPACT_LIVE_TRANSCRIPT_RESERVE_ROWS = 2;
 const BOTTOM_PANEL_MAX_ROWS = 10;
-/** The App-owned facts: its layout decisions. Everything else the region
- *  reads from its signals. */
-interface ConversationRegionSnapshot {
-  readonly foregroundMaxRows: number | undefined;
-  readonly foregroundKind: ForegroundSurfaceKind | undefined;
+
+/** A form or reader above the conversation and the space it can use. */
+export interface ForegroundSurface {
+  readonly maxRows: number | undefined;
+  readonly render: (availableRows: number) => ReactNode;
 }
 
 interface ConversationRegionProps {
   readonly columns: number;
   readonly inputBarVisible: boolean;
-  readonly renderForegroundSurface: (availableRows: number) => ReactNode;
   readonly footer: ReactNode;
   readonly rows: number;
   readonly scrollback: ChatScrollback;
-  readonly snapshot: ConversationRegionSnapshot;
+  readonly foreground: ForegroundSurface | undefined;
   readonly onFocusSession: (runId: RunId) => void;
   readonly onKillRun: (runId: RunId) => void;
 }
@@ -75,19 +70,18 @@ export function ConversationRegion({
   onFocusSession,
   onKillRun,
   footer,
-  renderForegroundSurface,
+  foreground,
   rows,
   scrollback,
-  snapshot,
 }: ConversationRegionProps): React.JSX.Element {
-  const foregroundOpen = snapshot.foregroundKind !== undefined;
+  const foregroundOpen = foreground !== undefined;
   const activeRunId = useSignal(selectedRunIdSignal);
   const rootRunId = useSignal(rootRunIdSignal);
   const reverseSearchOpen = useSignal(reverseSearchOpenSignal);
   const slashPaletteOpen = useSignal(slashPaletteOpenSignal);
-  const sessionRows = useSignal(sessionListRows);
+  const list = useSignal(openChildList);
   const view = useSignal(listing);
-  const childListFocused = useSignal(childListFocusedSignal);
+  const childListFocused = list !== undefined;
   const activeRun = runViewOf(view, activeRunId);
   // Ink appends to the root's scrollback before the root id is known.
   // Keep its key stable when the id arrives. A focused child owns its own.
@@ -97,79 +91,71 @@ export function ConversationRegion({
   const historyId = scopedTranscript ? activeRunId : (rootRunId ?? activeRunId);
   const history = useConversationRows(historyId);
 
-  const activePlan = activeRun ? planOf(activeRun) : null;
+  const activePlan =
+    activeRun && !childListFocused && !foregroundOpen
+      ? planOf(activeRun)
+      : null;
   const queuedFollowUps = activeRun?.queuedFollowUps ?? [];
-  const queuedFollowUpPanelWanted =
-    !foregroundOpen && queuedFollowUps.length > 0;
-  // InputBar publishes the live content height so multi-line drafts shrink
-  // the transcript instead of pushing pinned chrome off-screen.
-  const inputRows =
-    PINNED_CHROME_ROWS.inputBorder + useSignal(inputBarContentRows);
+  // Multi-line drafts and their border stay above the two status rows.
+  const inputRows = useSignal(inputBarContentRows);
   const footerRows =
-    PINNED_CHROME_ROWS.status + (inputBarVisible ? inputRows : 0);
-  const requestedQueuedFollowUpPanelRows = queuedFollowUpPanelWanted
-    ? queuedFollowUpPanelRowCount(queuedFollowUps)
-    : 0;
-  const queuedFollowUpPanelRows = queuedFollowUpPanelWanted
-    ? Num.clamp(requestedQueuedFollowUpPanelRows, {
-        minimum: 0,
-        maximum: Math.max(0, rows - footerRows),
-      })
-    : 0;
-  const queuedFollowUpPanelVisible = queuedFollowUpPanelRows > 0;
-  const aboveFooterRows = queuedFollowUpPanelRows;
-  const staticTranscriptRows = scopedTranscript
-    ? undefined
-    : staticTranscriptRowBudget({
-        footerRows,
-        foregroundOpen,
-        queuedFollowUpPanelRows: aboveFooterRows,
-        rows,
-      });
+    STATUS_ROWS + (inputBarVisible ? inputRows + INPUT_BORDER_ROWS : 0);
+  const remaining = Math.max(0, rows - footerRows);
+  const queuedFollowUpPanelRows = foregroundOpen
+    ? 0
+    : Math.min(remaining, queuedFollowUpPanelRowCount(queuedFollowUps));
+  const aboveQueue = remaining - queuedFollowUpPanelRows;
+  // In a short terminal the root's scrollback leaves two rows for live text.
+  // A foreground form keeps one transcript row when the terminal is tall enough.
+  const staticTranscriptRows =
+    scopedTranscript ||
+    foregroundOpen ||
+    rows > COMPACT_STATIC_TRANSCRIPT_MAX_ROWS
+      ? undefined
+      : Math.max(0, aboveQueue - COMPACT_LIVE_TRANSCRIPT_RESERVE_ROWS);
+  const middleRows = Math.max(
+    0,
+    aboveQueue -
+      (staticTranscriptRows ?? 0) -
+      (slashPaletteOpen ? SLASH_PALETTE_ROWS : 0) -
+      (reverseSearchOpen ? REVERSE_SEARCH_ROWS : 0),
+  );
+  const transcriptRows = !foregroundOpen
+    ? middleRows
+    : middleRows >= MIN_FOREGROUND_ROWS_WITH_TRANSCRIPT
+      ? 1
+      : 0;
+  const foregroundRows = Math.min(
+    middleRows - transcriptRows,
+    Math.max(1, foreground?.maxRows ?? middleRows),
+  );
   const transcriptWidth = clampModalWidth(columns);
-  const { foregroundRows, transcriptRows } = allocateMiddleRows({
-    footerRows,
-    foregroundMaxRows: snapshot.foregroundMaxRows,
-    foregroundOpen,
-    queuedFollowUpPanelRows: aboveFooterRows,
-    reverseSearchOpen,
-    rows,
-    slashPaletteOpen,
-    staticTranscriptRows: staticTranscriptRows ?? 0,
-  });
-  // One bottom panel at a time in the same vertical column: the child list
-  // while it has focus, otherwise the plan panel's one summary row.
-  const planContentRows =
-    activePlan !== null && !foregroundOpen && !childListFocused ? 1 : 0;
-  const {
-    conversationRows: liveRows,
-    sessionPanelRows: subagentRows,
-    planRows,
-  } = allocateConversationPanelRows({
-    maxRows: BOTTOM_PANEL_MAX_ROWS,
-    sessionCount: foregroundOpen ? 0 : sessionRows.length,
-    childListFocused,
-    planContentRows,
-    transcriptRows,
-  });
+  // Keep the last transcript row. The focused list can take the rest,
+  // the plan summary at most half. Both need a blank separator above.
+  const available = transcriptRows - 1;
+  const requested = list ? list.items.length : activePlan ? 1 : 0;
+  const room = list ? available : Math.floor(available / 2);
+  const panelRows =
+    !foregroundOpen && requested > 0 && room >= 2
+      ? Math.min(BOTTOM_PANEL_MAX_ROWS, requested + 1, room)
+      : 0;
+  const liveRows = transcriptRows - panelRows;
   const separateLive = liveRows > 0 && activeRunId !== historyId;
   const liveTranscript = useConversationRows(
     separateLive ? activeRunId : undefined,
   );
-  const bottomPanelRows = subagentRows + planRows;
-  const childListVisible = subagentRows > 0;
   // The list's rows are a layout fact: a focused list the layout leaves no
   // row for hands the keys back to the input.
   useLayoutEffect(() => {
-    if (childListFocused && !foregroundOpen && !childListVisible) {
+    if (childListFocused && !foregroundOpen && panelRows === 0) {
       focusChildList(false);
     }
-  }, [childListVisible, foregroundOpen, childListFocused]);
+  }, [panelRows, foregroundOpen, childListFocused]);
   // Text fragments update only the conversation. The parent
   // follows the listing, so its render function stays put between commits.
   const foregroundSurface = useMemo(
-    () => renderForegroundSurface(foregroundRows),
-    [renderForegroundSurface, foregroundRows],
+    () => foreground?.render(foregroundRows),
+    [foreground, foregroundRows],
   );
 
   return (
@@ -206,7 +192,7 @@ export function ConversationRegion({
             </Box>
           ) : null}
         </Box>
-        {queuedFollowUpPanelVisible ? (
+        {queuedFollowUpPanelRows > 0 ? (
           <QueuedFollowUpsPanel
             maxRows={queuedFollowUpPanelRows}
             followUps={queuedFollowUps}
@@ -214,18 +200,24 @@ export function ConversationRegion({
           />
         ) : null}
         {footer}
-        {bottomPanelRows > 0 ? (
+        {panelRows > 0 ? (
           <Box flexDirection="column" overflowY="hidden">
-            <SubagentList
-              keyboardActive={childListFocused && childListVisible}
-              maxRows={subagentRows}
-              onCancel={() => focusChildList(false)}
-              onFocusRun={onFocusSession}
-              onKillRun={onKillRun}
-              rows={sessionRows}
-              activeRunId={activeRunId}
-            />
-            <PlanPanel maxRows={planRows} plan={activePlan} />
+            {list ? (
+              <SubagentList
+                contentRows={panelRows - 1}
+                onCancel={() => focusChildList(false)}
+                onFocusRun={onFocusSession}
+                onKillRun={onKillRun}
+                list={list}
+                activeRunId={activeRunId}
+              />
+            ) : activePlan ? (
+              <Box marginTop={1} minWidth={0} overflowY="hidden" paddingX={1}>
+                <Text dimColor wrap="truncate-end">
+                  {planSummaryLine(activePlan.objective)}
+                </Text>
+              </Box>
+            ) : null}
           </Box>
         ) : null}
       </Box>

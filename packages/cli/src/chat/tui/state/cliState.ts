@@ -11,12 +11,12 @@ import {
   runViewOf,
   type PendingRequest,
   FACT_SEPARATOR,
-  childRuns,
   inRunTree,
   type SessionListing,
   heldRuns,
 } from '@texra-ai/worldline/schemas';
 import { compareByNewestCreationTime } from '@texra-ai/worldline/transcript';
+import type { SelectItem } from '@cli/tui/ui/Select';
 import type { ChatLaunch } from '@texra/shared/session/surface';
 import { normalizeLineEndings } from '@texra/shared/utils/lineEndings';
 import {
@@ -206,35 +206,49 @@ export function focusRun(
   actOnSurface({ kind: 'select', runId });
 }
 
-export type SessionListRow =
-  | {
-      readonly kind: 'group';
-      readonly label: string;
-    }
-  | {
-      readonly kind: 'run';
-      readonly run: RunView;
-      readonly depth: number;
-      readonly expanded: boolean;
-    };
+interface SessionListRow {
+  readonly run: RunView;
+  readonly depth: number;
+  readonly expanded: boolean;
+}
+
+/** The choices in the terminal's open list, in shortcut order. */
+export interface SessionList {
+  /** A string is a section heading. The selectable values are the runs. */
+  readonly items: readonly SelectItem<SessionListRow | string>[];
+  readonly runs: ReadonlyMap<RunId, SessionListRow>;
+}
 
 // Moving the selection leaves the visible rows and their shortcuts alone.
 const treeControls = computed(() => surfaceChoice.get().runs);
 
-/** The visible tree, including section headings, shared by the list and its shortcuts. */
-export const sessionListRows = computed<readonly SessionListRow[]>(() => {
+/** A chat root or any run still held here gives the terminal a row. Tab
+ * and Escape work even while the list is closed, without building it. */
+export const sessionListAvailable = computed(() => {
+  const view = listing.get();
+  return (
+    runViewOf(view, rootRunId.get()) !== undefined ||
+    !heldRuns(view).next().done
+  );
+});
+
+function listSessions(): SessionList {
   const view = listing.get();
   const rootId = rootRunId.get();
   const root = runViewOf(view, rootId);
   const shown = { runs: treeControls.get() };
-  const rows: SessionListRow[] = [];
+  const items: SelectItem<SessionListRow | string>[] = [];
+  const runs = new Map<RunId, SessionListRow>();
   // The terminal's roots, followed by any children it still holds under
   // parents outside this conversation. Each group is newest first.
   const roots: RunView[] = [];
   const detached: RunView[] = [];
   const start = (run: RunView) => {
     if (!isChildRun(run)) roots.push(run);
-    else if (!inChat(view, rootId, runViewOf(view, run.parentId)))
+    else if (
+      run.rootId !== rootId &&
+      !inChat(view, rootId, runViewOf(view, run.parentId))
+    )
       detached.push(run);
   };
   if (root && root.holder !== 'here') start(root);
@@ -242,30 +256,24 @@ export const sessionListRows = computed<readonly SessionListRow[]>(() => {
   roots.sort(compareByNewestCreationTime);
   roots.push(...detached.sort(compareByNewestCreationTime));
   const append = (run: RunView, depth: number): void => {
-    const open = runExpanded(shown, run);
-    rows.push({ kind: 'run', run, depth, expanded: open });
-    if (open) {
-      for (const child of childRuns(view, run)) {
-        if (inChat(view, rootId, child)) append(child, depth + 1);
-      }
+    const row = { run, depth, expanded: runExpanded(shown, run) };
+    items.push({ value: row, label: run.label });
+    runs.set(run.id, row);
+    if (!row.expanded) return;
+    for (const id of run.childIds) {
+      const child = HashMap.getUnsafe(view.runs, id);
+      if (inChat(view, rootId, child)) append(child, depth + 1);
     }
   };
   const groups = Map.groupBy(roots, runSection);
   for (const { section, word } of RUN_LIST_SECTIONS) {
-    const runs = groups.get(section);
-    if (!runs) continue;
-    rows.push({ kind: 'group', label: word });
-    for (const run of runs) append(run, 0);
+    const group = groups.get(section);
+    if (!group) continue;
+    items.push({ value: word, label: word, disabled: true });
+    for (const run of group) append(run, 0);
   }
-  return rows;
-});
-
-/** Run shortcuts follow the visible tree and skip section headings. */
-export const sessionListRunIds = computed(() =>
-  sessionListRows
-    .get()
-    .flatMap((row) => (row.kind === 'run' ? [row.run.id] : [])),
-);
+  return { items, runs };
+}
 
 /** The child list's keyboard ownership and the row the user moved to, with
  *  the run that was active when they did: a later change of the active run
@@ -276,32 +284,38 @@ interface ChildListFocus {
 }
 const CHILD_LIST = chatField('childList');
 
-/**
- * The child list's highlighted row: the row the user moved to while the
- * active run has not changed since, else the active run when it is listed,
- * else (with none active) the first row. Resolved against the list on every
- * read, so a run leaving the list moves it.
- */
-export const childListHighlight = computed((): RunId | undefined => {
-  const listed = sessionListRunIds.get();
+export const childListFocused = computed(
+  () => CHILD_LIST.get().focused && sessionListAvailable.get(),
+);
+
+/** A closed panel neither follows the listing nor retains the rows. */
+export const openChildList = computed(() =>
+  childListFocused.get() ? listSessions() : undefined,
+);
+
+/** Numbered shortcuts follow the visible tree and skip section headings. */
+export function sessionShortcut(number: number): RunId | undefined {
+  for (const id of (openChildList.get() ?? listSessions()).runs.keys())
+    if (--number === 0) return id;
+  return undefined;
+}
+
+/** Highlight the chosen row until the active run changes or that row
+ * disappears. With no active run, use the first row. */
+export const childListHighlight = computed(() => {
+  const runs = openChildList.get()?.runs;
+  if (!runs) return;
   const active = selectedRunId.get();
   const chosen = CHILD_LIST.get().chosen;
   if (
-    chosen !== undefined &&
-    listed.includes(chosen.runId) &&
+    chosen &&
+    runs.has(chosen.runId) &&
     (active === undefined || active === chosen.whileActive)
-  ) {
+  )
     return chosen.runId;
-  }
-  if (active !== undefined) return listed.includes(active) ? active : undefined;
-  return listed[0];
+  if (active !== undefined) return runs.has(active) ? active : undefined;
+  return runs.keys().next().value;
 });
-
-/** Whether the child list owns the keys: it was given them and still lists
- *  a run. Otherwise the input does. */
-export const childListFocused = computed(
-  () => CHILD_LIST.get().focused && sessionListRunIds.get().length > 0,
-);
 
 /** Move the child list's highlight to `runId`. */
 export function highlightChildListRun(runId: RunId): void {
@@ -311,19 +325,15 @@ export function highlightChildListRun(runId: RunId): void {
   });
 }
 
-/** Give the child list the keys (its highlight, or its first row, stays
- *  highlighted), or hand them back to the input. */
+/** Give the child list the keys, or hand them back to the input. */
 export function focusChildList(focused: boolean): void {
-  if (!focused) {
-    if (CHILD_LIST.get().focused) {
-      CHILD_LIST.set({ ...CHILD_LIST.get(), focused: false });
-    }
-    return;
-  }
-  const first = childListHighlight.get() ?? sessionListRunIds.get()[0];
-  if (first === undefined) return;
-  highlightChildListRun(first);
-  CHILD_LIST.set({ ...CHILD_LIST.get(), focused: true });
+  if (focused && !sessionListAvailable.get()) return;
+  if (focused !== CHILD_LIST.get().focused)
+    CHILD_LIST.set({ ...CHILD_LIST.get(), focused });
+  if (!focused) return;
+  const first =
+    childListHighlight.get() ?? openChildList.get()?.runs.keys().next().value;
+  if (first) highlightChildListRun(first);
 }
 
 /** The top-level run the current session rooted at. */
