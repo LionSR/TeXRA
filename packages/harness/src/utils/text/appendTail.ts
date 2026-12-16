@@ -62,11 +62,10 @@ interface HeadTailText {
 
 /**
  * A stream's first `head` and last `tail` characters, kept as it arrives so
- * a long output needs no buffer of its whole text. The head fills first and
- * then freezes; every later character passes through the rolling tail, and
- * what the tail lets go is counted as elided. `skip(n)` records `n`
- * characters that arrived but are not known (a gap a capped log already
- * left): they end the head and drop the tail before them.
+ * a long output needs no buffer of its whole text. Each append returns
+ * the part of its chunk kept in the head. After the head fills the rest
+ * passes through the rolling tail. A skip counts characters omitted from
+ * the input and starts a fresh tail.
  */
 export function headTail(budget: {
   readonly head: number;
@@ -75,29 +74,34 @@ export function headTail(budget: {
   let head = '';
   let headOpen = true;
   let tail = '';
-  let elided = 0;
+  let length = 0;
   return {
-    append(chunk: string): void {
-      let rest = chunk;
+    append(chunk: string): string {
+      length += chunk.length;
+      const before = head.length;
       if (headOpen) {
-        const grown = appendHead(head, rest, budget.head);
-        rest = rest.slice(grown.length - head.length);
-        head = grown;
-        // A cut can stop the head one short of its budget (before a split
-        // surrogate pair); the head ends where its first cut fell.
-        if (rest) headOpen = false;
+        head = appendHead(head, chunk, budget.head);
+        // A cut just before a surrogate pair can leave one position free.
+        // Leave it free so no later chunk can move the cut.
+        if (head.length < length) headOpen = false;
       }
-      if (!rest) return;
-      const kept = appendTail(tail, rest, budget.tail);
-      elided += tail.length + rest.length - kept.length;
-      tail = kept;
+      const added = head.length - before;
+      tail += chunk.slice(added);
+      // Trim in batches. With a stream of small writes, trimming on every
+      // write would copy up to a whole window for each character.
+      if (tail.length > 2 * budget.tail)
+        tail = appendTail('', tail, budget.tail);
+      return chunk.slice(0, added);
     },
     skip(chars: number): void {
       headOpen = false;
-      elided += tail.length + chars;
+      length += chars;
       tail = '';
     },
-    read: (): HeadTailText => ({ head, tail, elided }),
+    read(): HeadTailText {
+      tail = appendTail('', tail, budget.tail);
+      return { head, tail, elided: length - head.length - tail.length };
+    },
   };
 }
 
