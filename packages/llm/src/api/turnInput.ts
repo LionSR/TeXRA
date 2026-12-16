@@ -15,14 +15,18 @@ import type { FileIdFor, FileSource, UploadCache } from './uploadCache.js';
 import { ModelError } from '../errors.js';
 import { sameModelOrigin, type ModelOrigin } from '../protocol.js';
 
-const invalidRequest = (message: string, cause?: Schema.SchemaError) =>
-  new ModelError({ kind: 'invalid-request', message, ...(cause && { cause }) });
+const invalidRequest = (message: string, cause?: unknown) =>
+  new ModelError({ kind: 'invalid-request', message, cause });
 
 type Messages = ResolvedTurn['messages'];
 type BoundTurn<
   P extends ResolvedTurn['protocol'],
   M extends ResolvedTurn['mode'] = ResolvedTurn['mode'],
 > = Extract<ResolvedTurn, { protocol: P; mode: M }>;
+
+// Only preparation and restoration own their inputs. A caller may edit parts
+// of a restored turn while its request or background observation is pending.
+const snapshots = new WeakSet<ResolvedTurn>();
 
 function freeze(value: unknown): void {
   if (typeof value !== 'object' || value === null) return;
@@ -148,16 +152,14 @@ export function turnInputs<P extends ResolvedTurn['protocol'], Wire>(
       ),
     );
     freeze(resolved);
-    const turn = yield* boundTurn(
-      Object.freeze({
-        ...resolved,
-        system: input.system,
-        messages: input.messages,
-        tools: immutableJson(tools),
-      }),
-      origin,
-      resolved.mode,
-    );
+    const snapshot = Object.freeze({
+      ...resolved,
+      system: input.system,
+      messages: input.messages,
+      tools: immutableJson(tools),
+    });
+    snapshots.add(snapshot);
+    const turn = yield* boundTurn(snapshot, origin, resolved.mode);
     const files = new Map<FileSource, string | null>();
     const lookup = yield* fileIds;
     const value = yield* lower(
@@ -197,24 +199,33 @@ export function turnInputs<P extends ResolvedTurn['protocol'], Wire>(
 }
 
 /**
- * `turn`, provided the `origin` binding prepared it for `mode`. The origin
- * comparison includes the protocol.
+ * Capture the turn once for both the request and its continuation. Prepared
+ * turns and the private copy made on restoration are already safe to reuse.
  */
-export function boundTurn<
+export const boundTurn = Effect.fnUntraced(function* <
   P extends ResolvedTurn['protocol'],
   M extends ResolvedTurn['mode'],
 >(
-  turn: ResolvedTurn,
+  input: ResolvedTurn,
   origin: ModelOrigin & { readonly protocol: P },
   mode: M,
-): Effect.Effect<BoundTurn<P, M>, ModelError> {
+): Effect.fn.Return<BoundTurn<P, M>, ModelError> {
+  const turn = snapshots.has(input)
+    ? input
+    : yield* Effect.try({
+        try: () => {
+          const snapshot = structuredClone(input);
+          snapshots.add(snapshot);
+          return snapshot;
+        },
+        catch: (cause) =>
+          invalidRequest('The restored turn cannot be copied.', cause),
+      });
   const bound = (candidate: ResolvedTurn): candidate is BoundTurn<P, M> =>
     candidate.mode === mode && sameModelOrigin(candidate, origin);
-  return bound(turn)
-    ? Effect.succeed(turn)
-    : Effect.fail(
-        invalidRequest(
-          'The prepared turn belongs to another model binding or execution mode.',
-        ),
-      );
-}
+  if (!bound(turn))
+    return yield* invalidRequest(
+      'The prepared turn belongs to another model binding or execution mode.',
+    );
+  return turn;
+});

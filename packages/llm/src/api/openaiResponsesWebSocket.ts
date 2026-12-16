@@ -28,6 +28,7 @@ import {
   authorized,
   openaiClient,
   responseRequests,
+  type ResponseRequest,
   refuseAmbientOpenAiHeaders,
 } from './openaiResponsesRequest.js';
 import type { SessionToken } from '../node.js';
@@ -63,7 +64,6 @@ const transportFailure = (cause: unknown) =>
 const connect = Effect.fnUntraced(function* (
   config: OpenAIResponsesConfiguration,
   token: string,
-  wire: ReturnType<typeof responseRequests>['wire'],
 ) {
   const origin = originOf(config);
   const openedAt = yield* Clock.currentTimeMillis;
@@ -231,13 +231,12 @@ const connect = Effect.fnUntraced(function* (
   );
 
   /** Send one turn and stream its events; the caller's scope holds the turn. */
-  const send = (input: Parameters<Model['streamTurn']>[0]) => {
+  const send = ({ finalize, parameters }: ResponseRequest) => {
     let completed = false;
     // The frames a read returned that the turn has not decoded yet.
     let frames: unknown[] = [];
     let claimed: typeof waiting | undefined;
     return Effect.gen(function* () {
-      const { finalize, parameters } = yield* wire(input, 'foreground');
       yield* Effect.acquireRelease(
         Effect.suspend(() => {
           if (invalid) return Effect.fail(invalid);
@@ -349,18 +348,19 @@ export const openaiResponsesWebSocketModel = Effect.fn(
   // Each connection opens on the token current then; one the handshake
   // rejects is handed back and the next tried once.
   const { prepareTurn, wire } = responseRequests(config, origin, null, false);
-  const open = authorized(bearer, (token) => connect(config, token, wire));
+  const open = authorized(bearer, (token) => connect(config, token));
   const connection = yield* ScopedRef.fromAcquire(open);
   const lane = yield* Semaphore.make(1);
 
   const streamTurn: Model['streamTurn'] = (input) =>
     Stream.unwrap(
       Effect.gen(function* () {
+        const request = yield* wire(input, 'foreground');
         yield* Semaphore.takeScoped(lane, 1);
         if (!(yield* (yield* ScopedRef.get(connection)).usable))
           yield* ScopedRef.set(connection, open);
         const current = yield* ScopedRef.get(connection);
-        const turn = yield* current.send(input);
+        const turn = yield* current.send(request);
         if (typeof bearer === 'string') return turn;
         // A session token the provider rejects on an open connection, before
         // the turn streamed anything, is handed back once and the turn sent
@@ -379,7 +379,9 @@ export const openaiResponsesWebSocketModel = Effect.fn(
                 Effect.gen(function* () {
                   yield* bearer.rejected(current.token);
                   yield* ScopedRef.set(connection, open);
-                  return yield* (yield* ScopedRef.get(connection)).send(input);
+                  return yield* (yield* ScopedRef.get(connection)).send(
+                    request,
+                  );
                 }),
               ),
           ),

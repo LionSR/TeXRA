@@ -184,6 +184,11 @@ const responseRequestParameters = Effect.fn('llm.responses.parameters')(
   },
 );
 
+// A renewed credential retries the same request on a new connection.
+export type ResponseRequest = Effect.Success<
+  ReturnType<typeof responseRequestParameters>
+>;
+
 /** The function tools, inside the route's one namespace when it requires one. */
 const groupedTools = (
   dialect: OpenAIResponsesConfiguration['requestDialect'],
