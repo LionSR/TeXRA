@@ -22,6 +22,7 @@ import {
   type NonStateDraft,
 } from '@shared/session/sessionEvents';
 import { commitWaiter } from '@shared/session/sessionViews';
+import type { RunRows } from '@shared/session/runRowsShape';
 import type { SessionLogShape } from '@shared/session/sessionLog';
 
 import { makeRunTrace } from './runTrace';
@@ -82,12 +83,27 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       facts: (id) =>
         Effect.flatMap(InPublisherJob, (writing) =>
           writing
-            ? database.readRunRecord(id)
+            ? database.reads.facts(id)
             : Effect.map(view.latest, () => {
                 const record = view.record(id);
                 return record?.start ? record : null;
               }),
         ),
+      childRecords: (id, after, through) =>
+        Effect.flatMap(InPublisherJob, (writing) => {
+          if (writing) return database.reads.childRecords(id, after, through);
+          // Read the siblings from one listing. They are ordered by start commit.
+          return Effect.map(view.latest, () => {
+            const children: RunRows[] = [];
+            for (const child of view.run(id)?.childIds ?? []) {
+              const facts = view.record(child);
+              if (!facts?.start) continue;
+              if (facts.start.commit <= after) break;
+              if (facts.start.commit <= through) children.push(facts);
+            }
+            return children;
+          });
+        }),
       // The listing already includes every pending delivery. Only use it
       // at the latest listing, never in a job that can have uncommitted
       // input. A nonempty queue needs the messages behind the previews.

@@ -590,7 +590,7 @@ describe('the session event table and its one publisher', () => {
         yield* corrupt(4, '{');
         expect(
           yield* Effect.flatMap(Database, (db) =>
-            db.readRunRecord(runStartRow.aggregateId),
+            db.reads.facts(runStartRow.aggregateId),
           ).pipe(Effect.provide(substrate(storage))),
         ).not.toBeNull();
         // So does the run's history: every row but the one skipped.
@@ -626,7 +626,7 @@ describe('the session event table and its one publisher', () => {
         yield* corrupt(1, '{}');
         expect(
           yield* Effect.flatMap(Database, (db) =>
-            db.readRunRecord(runStartRow.aggregateId),
+            db.reads.facts(runStartRow.aggregateId),
           ).pipe(Effect.provide(substrate(storage))),
         ).toBeNull();
         yield* Effect.gen(function* () {

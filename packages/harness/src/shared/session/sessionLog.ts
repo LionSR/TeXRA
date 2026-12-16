@@ -10,11 +10,9 @@ import type { Effect } from 'effect';
 import type { AgentEvent } from './agentEvent';
 import type {
   DatabaseAggregateClosed,
-  DatabaseReadFailed,
   DatabaseWriteFailed,
   RunReads,
 } from './database';
-import type { RunRows } from './runRowsShape';
 import type {
   Append,
   NonStateDraft,
@@ -61,9 +59,6 @@ export interface SessionLogShape
   readonly presented: (commit: CommitOrdinal) => Effect.Effect<void>;
   /** The current commit ordinal: where a new reader starts its {@link tail}. */
   now(): CommitOrdinal;
-  /** A run's record, from the newest row of each record kind;
-   *  null while the store holds no open run under the id. */
-  facts(runId: RunId): Effect.Effect<RunRows | null, DatabaseReadFailed>;
   /** Every display row above the requested commit, then the live tail. */
   readonly tail: SessionEventsShape['all'];
 }

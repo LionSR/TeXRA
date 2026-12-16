@@ -124,15 +124,18 @@ const READ_LAUNCHING_CALL = `SELECT ${EVENT_COLUMNS} FROM event_sequence s
     AND e.aggregate = s.id AND e."commit" < ?
   ORDER BY e.seq`;
 
-/** The rows one open run's record is read from, in commit order: the newest
- *  row of each record kind bound as a `json_each` array (each plugin fact,
- *  each title's author), as the listing indexes them. None for a run never
- *  started or closed by its deletion marker. */
-export const READ_RUN_RECORD = `SELECT ${EVENT_COLUMNS}
+/** Read each record in commit order, grouping siblings newest first. */
+const records = (where: string) => `SELECT ${EVENT_COLUMNS}
   FROM ${LISTED}
-  WHERE l.aggregate = ${OPEN_RUN}
+  WHERE l.aggregate ${where}
     AND e.type IN (SELECT value FROM json_each(?))
-  ORDER BY e."commit"`;
+  ORDER BY s.start_commit DESC, e."commit"`;
+
+export const READ_RUN_RECORD = records(`= ${OPEN_RUN}`);
+export const READ_CHILD_RECORDS = records(`IN (
+  SELECT id FROM event_sequence WHERE parent_id = ${OPEN_RUN}
+    AND closed_by IS NULL AND start_commit > ? AND start_commit <= ?
+)`);
 /** The latest lifecycle rows that govern input. */
 export const READ_INPUT_STATUS = `WITH target(id) AS (SELECT ${AGGREGATE})
   SELECT ${EVENT_COLUMNS} FROM ${LISTED}

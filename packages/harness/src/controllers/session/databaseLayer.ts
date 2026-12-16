@@ -39,6 +39,7 @@ import {
   RunIdSchema,
   RunWorkspaceFilesSchema,
   type RunId,
+  type TokenUsageStats,
   type DisplayRow,
   type RunParent,
   type SessionRow,
@@ -93,6 +94,7 @@ import {
   READ_LAST,
   READ_BINDING,
   READ_RUN_RECORD,
+  READ_CHILD_RECORDS,
   rowReader,
   type CardInput,
 } from './rowReader';
@@ -217,6 +219,9 @@ const TRANSCRIPT_READ_TYPES = JSON.stringify([
   ...CARD_HISTORY_TYPES,
   ...PRICED_ROW_TYPES,
 ] satisfies SessionRow['type'][]);
+// The end itself distinguishes an uncharged activation from a removed one.
+const SPEND_TYPES = JSON.stringify([...PRICED_ROW_TYPES, 'run.end']);
+const partNumber = Schema.decodeUnknownSync(NonNegativeIntSchema);
 const CALL_READ_TYPES = JSON.stringify([...CARD_ROW_TYPES, 'tool.intent']);
 /** Walk the commit index once. Sorting the matching rows of each type
  *  before applying LIMIT would sort the unread suffix on every page. */
@@ -604,17 +609,59 @@ export const databaseLayer = (
               }
             }),
           ),
-        spend: (id, fromSeq, through) =>
+        facts: (id) =>
+          query(
+            Effect.map(
+              decodedRows(READ_RUN_RECORD, [
+                ...aggregateColumns(id),
+                RECORD_TYPES,
+              ]),
+              // A run whose start has not committed has no record.
+              (rows) => {
+                const record = rows.reduce(recordAfter, NO_RUN_ROWS);
+                return record.start === null ? null : record;
+              },
+            ),
+          ),
+        childRecords: (id, after, through) =>
+          query(
+            Effect.map(
+              decodedRows(READ_CHILD_RECORDS, [
+                ...aggregateColumns(id),
+                after,
+                through,
+                RECORD_TYPES,
+              ]),
+              (rows) =>
+                Array.from(
+                  Map.groupBy(rows, (row) => row.aggregateId).values(),
+                  (group) => group.reduce(recordAfter, NO_RUN_ROWS),
+                ).filter((record) => record.start !== null),
+            ),
+          ),
+        spend: (ranges) =>
           query(
             Effect.map(
               exec(
-                `SELECT m.usage FROM event e
-                 CROSS JOIN model_activity m ON m."commit" = e."commit"
-                 WHERE e.aggregate = ${AGGREGATE} AND e.seq BETWEEN ? AND ?
-                   AND m.usage IS NOT NULL ORDER BY e.seq`,
-                [...aggregateColumns(id), fromSeq, through],
+                `SELECT part.key AS part, m.usage FROM json_each(?) part
+                 CROSS JOIN event endpoint ON endpoint."commit" = part.value ->> 1
+                 CROSS JOIN event_sequence owner ON owner.id = endpoint.aggregate AND owner.closed_by IS NULL
+                 CROSS JOIN event e INDEXED BY event_aggregate_type ON e.aggregate = endpoint.aggregate
+                   AND e.type IN (SELECT value FROM json_each(?))
+                   AND e.seq BETWEEN (part.value ->> 0) AND endpoint.seq
+                 LEFT JOIN model_activity m ON m."commit" = e."commit"
+                 WHERE m.usage IS NOT NULL OR e.seq = endpoint.seq
+                 ORDER BY part.key, e.seq`,
+                [JSON.stringify(ranges), SPEND_TYPES],
               ),
-              (rows) => rows.map(({ usage }) => decodeStoredUsage(usage).usage),
+              (rows) => {
+                const totals: (TokenUsageStats[] | undefined)[] = [];
+                for (const { part, usage } of rows) {
+                  const list = (totals[partNumber(part)] ??= []);
+                  if (usage !== null) list.push(decodeStoredUsage(usage).usage);
+                }
+                return totals;
+              },
             ),
           ),
         asking: (id) =>
@@ -845,20 +892,6 @@ export const databaseLayer = (
                 ),
               };
             }),
-          ),
-        readRunRecord: (id) =>
-          query(
-            Effect.map(
-              decodedRows(READ_RUN_RECORD, [
-                ...aggregateColumns(id),
-                RECORD_TYPES,
-              ]),
-              // A run whose start has not committed has no record.
-              (rows) => {
-                const record = rows.reduce(recordAfter, NO_RUN_ROWS);
-                return record.start === null ? null : record;
-              },
-            ),
           ),
         values: yield* currentValues(store),
         aggregateState: (ids) => query(readState(ids)),

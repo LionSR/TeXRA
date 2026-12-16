@@ -13,7 +13,7 @@ import { AgentConfigSchema, generateRunId } from '@texra-ai/worldline/schemas';
 import { rootRun } from '@agent/runtime/rootLaunch';
 import {
   persistentTestSession,
-  sessionStoreFaults,
+  failNextAppend,
   storedRows,
 } from '@test/support/storeFaults';
 import { FakeHost } from '@test/support/testKernel';
@@ -45,8 +45,7 @@ describe('root launch run ownership', () => {
             const { roots } = yield* FakeHost;
             const session = yield* persistentTestSession();
             const runId = generateRunId();
-            const faults = yield* sessionStoreFaults(roots.storage);
-            yield* faults.failNext('appendAll', 'run.start');
+            yield* failNextAppend(roots.storage, 'run.start');
 
             const error = yield* Effect.flip(
               rootRun({ config: CONFIG, runId, interactive: true }).pipe(

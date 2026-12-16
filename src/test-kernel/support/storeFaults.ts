@@ -1,46 +1,21 @@
-/**
- * Faults injected into the real store, never a mocked one: the run engine's
- * suites drive real sessions over a real SQLite file, and fail, hold or
- * crash that store where a case needs a race. Each
- * takes what it runs on from the calling block (`SessionGraph`): the
- * sessions and the store handles are the block's.
- *
- * - {@link sessionStoreFaults} arms faults on the `Database` the block's
- *   process holds for a persistent session's root, the instance its
- *   sessions borrow from `ProjectDatabases` (which has no other test hook):
- *   the next call of a named operation fails as the store fails
- *   (`DatabaseWriteFailed` or `DatabaseReadFailed`, nothing written), or
- *   waits, before it starts, until the case releases or fails it.
- *   `appendAll` may be narrowed to a batch holding one row type; a held
- *   `appendAll` or `job` holds the session's one publisher, as a slow commit
- *   does. Every operation runs the real store's code unless a fault is
- *   armed, and the faults go with the caller's scope.
- * - {@link crashAt} rebuilds a copy of a store as a process killed after
- *   one of its commits left it.
- */
+/** Persistent test sessions and faults in their SQLite stores. */
+
+// Node.js imports
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-import {
-  type Context,
-  Deferred,
-  Effect,
-  RcMap,
-  Ref,
-  Schema,
-  type Scope,
-} from 'effect';
+// Third-party imports
+import { type Context, Effect, RcMap, Schema, type Scope } from 'effect';
 
+// Local imports - session
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import type { SessionRowDraft } from '@shared/schemas';
 import {
-  DatabaseReadFailed,
   DatabaseWriteFailed,
   ProjectDatabases,
-  type DatabaseOpenFailed,
   type SessionOpenError,
 } from '@shared/session/database';
 
@@ -48,156 +23,29 @@ import type { SessionMap } from '@controllers/session/sessionLayer';
 import { type FakeHost, sessionHandleOf, TestSession } from './testKernel';
 import type { Sessions } from '@texra-ai/worldline';
 
-const WRITES = ['appendAll', 'job'] as const;
-const READS = ['readRunRecord', 'readReplay', 'aggregateState'] as const;
-/** The store operations a fault can be armed on. */
-type StoreOperation = (typeof WRITES)[number] | (typeof READS)[number];
-
-/** A held operation: `reached` once a call is waiting; `release` lets it
- *  run, `fail` fails it as `failNext` would. */
-interface StoreHold {
-  readonly reached: Effect.Effect<void>;
-  readonly release: Effect.Effect<void>;
-  readonly fail: Effect.Effect<void>;
-}
-
-interface Armed {
-  readonly operation: StoreOperation;
-  readonly rowType: SessionRowDraft['type'] | undefined;
-  readonly fault:
-    | { readonly kind: 'fail' }
-    | {
-        readonly kind: 'hold';
-        readonly reached: Deferred.Deferred<void>;
-        /** True to run the call, false to fail it. */
-        readonly released: Deferred.Deferred<boolean>;
-      };
-}
-
-/** The faults a case arms on one store. */
-interface StoreFaults {
-  /** The next matching call fails as the store would: rolled back, nothing
-   *  written. `rowType` narrows `appendAll` to a batch holding that row and
-   *  is named in the error (`injected appendAll fault (run.end)`). */
-  readonly failNext: (
-    operation: StoreOperation,
-    rowType?: SessionRowDraft['type'],
-  ) => Effect.Effect<void>;
-  /** The next matching call waits, before it starts, until the hold is
-   *  released or failed; the faults' scope releases any hold left. */
-  readonly holdNext: (
-    operation: StoreOperation,
-    rowType?: SessionRowDraft['type'],
-  ) => Effect.Effect<StoreHold>;
-}
-
-/**
- * {@link StoreFaults} on the `Database` the calling block's process holds
- * for the persistent session root `storage`: the instance the sessions
- * opened there borrow, so their readers and their publisher see the
- * faults. The store is borrowed, and its operations wrapped, for the
- * caller's scope.
- */
-export const sessionStoreFaults = (
+/** Fail the next append containing this kind of row. All other batches
+ *  reach the session's real store. The caller's scope restores it even
+ *  if the test exits before the matching write. */
+export const failNextAppend = Effect.fnUntraced(function* (
   storage: string,
-): Effect.Effect<
-  StoreFaults,
-  DatabaseOpenFailed,
-  ProjectDatabases | Scope.Scope
-> =>
-  Effect.gen(function* () {
-    const database = yield* RcMap.get(yield* ProjectDatabases, storage);
-    const armed = yield* Ref.make<readonly Armed[]>([]);
-    const matches = (entry: Armed, operation: string, args: unknown[]) =>
-      entry.operation === operation &&
-      (entry.rowType === undefined ||
-        operation !== 'appendAll' ||
-        // cast: appendAll's first argument is the batch of drafts it commits.
-        (args[0] as readonly SessionRowDraft[]).some(
-          (draft) => draft.type === entry.rowType,
-        ));
-    /** The first fault matching this call, disarmed as it is taken. */
-    const take = (operation: string, args: unknown[]) =>
-      Ref.modify(armed, (entries) => {
-        const index = entries.findIndex((entry) =>
-          matches(entry, operation, args),
-        );
-        return index < 0
-          ? [undefined, entries]
-          : [entries[index], entries.toSpliced(index, 1)];
-      });
-    // The message names the row type a fault was narrowed to, so a case
-    // with two faults can tell which one an error carries.
-    const failure = ({ operation, rowType }: Armed) => {
-      const cause = new Error(
-        `injected ${operation} fault${rowType ? ` (${rowType})` : ''}`,
-      );
-      return WRITES.some((write) => write === operation)
-        ? new DatabaseWriteFailed({ path: storage, cause })
-        : new DatabaseReadFailed({ path: storage, cause });
-    };
-    // The wrapper forwards each operation's arguments and result untouched.
-    type Operation = (...args: unknown[]) => Effect.Effect<unknown, unknown>;
-    const originals = Object.fromEntries(
-      [...WRITES, ...READS].map((operation) => [
-        operation,
-        // cast: each named operation is a function returning an Effect.
-        database[operation] as Operation,
-      ]),
-    );
-    const faulty = Object.fromEntries(
-      Object.entries(originals).map(([operation, original]) => [
-        operation,
-        (...args: unknown[]) =>
-          Effect.flatMap(take(operation, args), (entry) => {
-            if (entry === undefined) return original(...args);
-            if (entry.fault.kind === 'fail') return Effect.fail(failure(entry));
-            return Deferred.succeed(entry.fault.reached, undefined).pipe(
-              Effect.andThen(Deferred.await(entry.fault.released)),
-              Effect.flatMap((run) =>
-                run ? original(...args) : Effect.fail(failure(entry)),
-              ),
-            );
-          }),
-      ]),
-    );
-    yield* Effect.acquireRelease(
-      Effect.sync(() => Object.assign(database, faulty)),
-      () => Effect.sync(() => Object.assign(database, originals)),
-    );
-    // A case that fails while a call is held leaves the publisher blocked:
-    // the scope lets every hold run, so closing the session never hangs.
-    const holds = yield* Ref.make<readonly Deferred.Deferred<boolean>[]>([]);
-    yield* Effect.addFinalizer(() =>
-      Effect.flatMap(Ref.get(holds), (released) =>
-        Effect.forEach(released, (hold) => Deferred.succeed(hold, true), {
-          discard: true,
-        }),
-      ),
-    );
-    const arm = (entry: Armed) =>
-      Ref.update(armed, (entries) => [...entries, entry]);
-    return {
-      failNext: (operation, rowType) =>
-        arm({ operation, rowType, fault: { kind: 'fail' } }),
-      holdNext: (operation, rowType) =>
-        Effect.gen(function* () {
-          const reached = yield* Deferred.make<void>();
-          const released = yield* Deferred.make<boolean>();
-          yield* Ref.update(holds, (all) => [...all, released]);
-          yield* arm({
-            operation,
-            rowType,
-            fault: { kind: 'hold', reached, released },
-          });
-          return {
-            reached: Deferred.await(reached),
-            release: Effect.asVoid(Deferred.succeed(released, true)),
-            fail: Effect.asVoid(Deferred.succeed(released, false)),
-          };
-        }),
-    };
-  });
+  type: SessionRowDraft['type'],
+) {
+  const database = yield* RcMap.get(yield* ProjectDatabases, storage);
+  const original = database.appendAll;
+  let pending = true;
+  const appendAll: typeof original = (drafts) =>
+    Effect.suspend(() => {
+      if (!pending || !drafts.some((row) => row.type === type))
+        return original(drafts);
+      pending = false;
+      const cause = new Error(`injected appendAll fault (${type})`);
+      return Effect.fail(new DatabaseWriteFailed({ path: storage, cause }));
+    });
+  yield* Effect.acquireRelease(
+    Effect.sync(() => Object.assign(database, { appendAll })),
+    () => Effect.sync(() => Object.assign(database, { appendAll: original })),
+  );
+});
 
 /** The store's file in a session root. */
 const storeFile = (storage: string) => join(storage, 'texra.project-v1.db');

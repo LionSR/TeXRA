@@ -24,7 +24,7 @@ import { runStart } from '@test/support/sessionRows';
 import { holdTestRun, publishTestRows } from '@test/support/sessionTestUtils';
 import {
   persistentTestSession,
-  sessionStoreFaults,
+  failNextAppend,
 } from '@test/support/storeFaults';
 import {
   FakeHost,
@@ -210,10 +210,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
         Effect.gen(function* () {
           const { roots } = yield* FakeHost;
           const session = yield* persistentTestSession();
-          const faults = yield* sessionStoreFaults(roots.storage);
           const inbox = Context.get(session, Inbox);
           const id = yield* startedRun(session);
-          yield* faults.failNext('appendAll', 'followup.queued');
+          yield* failNextAppend(roots.storage, 'followup.queued');
           const delivery = childResult('exec-2:turn:1:delivery');
 
           const [first, second] = yield* Effect.all(

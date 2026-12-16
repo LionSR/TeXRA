@@ -247,13 +247,20 @@ export interface RunReads {
   readonly config: (row: RowOf<'run.config'>) => Read<RunRecord | null>;
   /** The complete result of the given end, absent after deletion. */
   readonly result: (end: RowOf<'run.end'>) => Read<RunEnd | null>;
-  /** Charges for responses and summaries in this inclusive sequence range.
-   *  The run's record holds its model-generated title and its charge. */
+  /** The record of an open run, from the latest rows of each record kind. */
+  readonly facts: (id: RunId) => Read<RunRows | null>;
+  /** Children started during this activation, newest first. */
+  readonly childRecords: (
+    parent: RunId,
+    after: CommitOrdinal,
+    through: CommitOrdinal,
+  ) => Read<readonly RunRows[]>;
+  /** Charges in order for each activation. Its end commit identifies the
+   *  same run even if a later launch reuses its id. A removed run has no
+   *  entry, an activation with no charges an empty array. */
   readonly spend: (
-    id: RunId,
-    fromSeq: number,
-    through: number,
-  ) => Read<TokenUsageStats[]>;
+    ranges: readonly (readonly [fromSeq: number, endCommit: CommitOrdinal])[],
+  ) => Read<(TokenUsageStats[] | undefined)[]>;
   /** The senders whose work the next end reports. */
   readonly asking: (id: RunId) => Read<AskedBy>;
   /** A run's pending messages and the lifecycle that governs them, from
@@ -360,10 +367,6 @@ export class Database extends Context.Service<
       readonly listing: readonly DisplayRow[];
       readonly aggregateRows: readonly DisplayRow[];
     }>;
-    /** One open run's record (`recordAfter` over the newest row of each
-     *  record kind, which the listing indexes), null for a run never
-     *  started or removed. An unreadable row is skipped. */
-    readonly readRunRecord: (id: RunId) => Read<RunRows | null>;
     /** The root's current values: application state, not history. */
     readonly values: CurrentValues;
     /** The job that removes a run tree (`SessionEvents.removeRun`): reread
