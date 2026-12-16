@@ -19,6 +19,11 @@ import {
  */
 
 const FAKE_AGY = `#!/usr/bin/env node
+if (process.argv[2] === 'models') {
+  console.log('sample-high\\tSample (High)\\nsample-low\\tSample (Low)');
+  process.exit(0);
+}
+let model;
 const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\\n');
 let session = 'new session';
 require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
@@ -26,9 +31,10 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
   if (m.method === 'initialize') send({ id: m.id, result: { protocolVersion: 1 } });
   else if (m.method === 'session/new') send({ id: m.id, result: { sessionId: 's-1' } });
   else if (m.method === 'session/resume') { session = 'resumed ' + m.params.sessionId; send({ id: m.id, result: {} }); }
+  else if (m.method === 'session/set_model') { model = m.params.modelId; send({ id: m.id, result: {} }); }
   else if (m.method === 'session/set_mode') send({ id: m.id, result: {} });
   else if (m.method === 'session/prompt') {
-    send({ method: 'session/update', params: { sessionId: 's-1', update: { sessionUpdate: 'agent_message_chunk', messageId: 'm-1', content: { type: 'text', text: 'agy heard: ' + m.params.prompt[0].text + ' (' + session + ')' } } } });
+    send({ method: 'session/update', params: { sessionId: 's-1', update: { sessionUpdate: 'agent_message_chunk', messageId: 'm-1', content: { type: 'text', text: 'agy heard: ' + m.params.prompt[0].text + ' (' + session + ', ' + model + ')' } } } });
     send({ id: m.id, result: { stopReason: 'end_turn' } });
   }
 });
@@ -65,17 +71,49 @@ test('starts a task on a coding agent from the form, and a message continues its
   await form
     .getByRole('menuitemcheckbox', { name: 'Google Antigravity CLI' })
     .click();
+  await form.locator('#composer-model').click();
+  await form.getByRole('option', { name: 'Sample', exact: true }).click();
+  await expect(form.locator('model-picker [role=listbox]')).toBeHidden();
+  await form.locator('#composer-model').click();
+  await form.getByRole('radio', { name: 'Low', exact: true }).click();
+  await expect(form.locator('#composer-model')).toContainText('Low');
+  await page.screenshot({
+    path: test.info().outputPath('agent-model.png'),
+    animations: 'disabled',
+  });
+  await page.keyboard.press('Escape');
+  await form.locator('#composer-agent').click();
+  await form
+    .getByRole('menuitemcheckbox', { name: 'TeXRA', exact: true })
+    .click();
+  await expect(form.locator('#composer-model')).not.toContainText('Sample');
+  await form.locator('#composer-agent').click();
+  await form
+    .getByRole('menuitemcheckbox', { name: 'Google Antigravity CLI' })
+    .click();
+  await expect(form.locator('#composer-model')).toContainText('Low');
   await form.locator('#composer-text').fill('First question');
   await form.getByRole('button', { name: 'Start task' }).click();
   const app = page.locator('progress-app');
-  await expect(app).toContainText('agy heard: First question (new session)', {
-    timeout: 30_000,
-  });
+  await expect(app).toContainText(
+    'agy heard: First question (new session, sample-low)',
+    {
+      timeout: 30_000,
+    },
+  );
 
   const followUp = app.locator('session-composer:not(.launch-composer)');
+  await expect(followUp.locator('#composer-model')).toContainText('Low');
+  await followUp.locator('#composer-model').click();
+  await followUp.getByRole('radio', { name: 'High', exact: true }).click();
+  await expect(followUp.locator('#composer-model')).toContainText('High');
+  await page.keyboard.press('Escape');
   await followUp.locator('#composer-text').fill('Second question');
   await followUp.getByRole('button', { name: 'Send follow-up' }).click();
-  await expect(app).toContainText('agy heard: Second question (resumed s-1)', {
-    timeout: 30_000,
-  });
+  await expect(app).toContainText(
+    'agy heard: Second question (resumed s-1, sample-high)',
+    {
+      timeout: 30_000,
+    },
+  );
 });

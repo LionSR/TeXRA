@@ -13,7 +13,10 @@ import {
   ModelAvailabilityKindSchema,
 } from '@texra-ai/worldline/schemas';
 import { PlanUsageSchema } from '@texra/shared/model/subscriptionUsage';
-import { ModelOptionDataSchema } from '@texra/shared/pickerOptions';
+import {
+  AgentModelOptionSchema,
+  ModelOptionDataSchema,
+} from '@texra/shared/pickerOptions';
 
 /** Open workspace folder offered as a run working directory. */
 const WorkspaceRootOptionDataSchema = Schema.Struct({
@@ -142,7 +145,13 @@ export const HostSnapshotSchema = Schema.Struct({
    *  agent, as the process's plugins register them: the name a launch
    *  sends and the plugin's name as the settings show it. */
   agents: Schema.Array(
-    Schema.Struct({ name: Schema.String, label: Schema.String }),
+    Schema.Struct({
+      name: Schema.String,
+      label: Schema.String,
+      defaultModel: Schema.String,
+      models: Schema.optional(Schema.Array(AgentModelOptionSchema)),
+      error: Schema.optional(Schema.String),
+    }),
   ),
   workspaceRoots: Schema.Array(WorkspaceRootOptionDataSchema),
   /** The run or launch composer receiving dictation in this project. */

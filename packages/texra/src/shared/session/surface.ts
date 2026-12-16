@@ -65,6 +65,11 @@ export const LaunchSurfaceSchema = FileFieldsSchema.mapFields(
     /** The coding agent that answers the task in place of TeXRA's own
      *  agent (`HostSnapshot.agents`), on its own model; empty, TeXRA's. */
     agent: decodingDefault(Schema.String, ''),
+    /** Last choice per CLI, separate from the native model and its settings. */
+    agentModels: decodingDefault(
+      Schema.Record(Schema.String, Schema.NonEmptyString),
+      {},
+    ),
     instruction: decodingDefault(Schema.String, ''),
     /** The skills of the run Run again… opened the form on, which its
      *  launch activates again; a new task clears them. */

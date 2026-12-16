@@ -23,6 +23,7 @@ import {
 } from '@shared/approvalBypassKind';
 import {
   answerMismatch,
+  isLoopDriven,
   type RunAction,
   type RunId,
   runNoun,
@@ -238,8 +239,6 @@ const control = Effect.fn('SessionRequests.control')(function* (
     controls.switchModel(model);
     return done;
   }
-  if (selectModel(model) === undefined)
-    return yield* unavailable(`Model ${model} is not registered`);
   // No loop owns the run until the switch commits. Its next resume reads
   // the new configuration and applies the switch to its conversation.
   const log = yield* SessionLog;
@@ -248,6 +247,9 @@ const control = Effect.fn('SessionRequests.control')(function* (
     if (facts?.start?.commit !== accepted.startCommit)
       return yield* noLongerOpen(runId);
     const continuation = continuationOf(facts);
+    // A CLI validates its own model ids, just as on its first turn.
+    if (isLoopDriven(facts.start.identity) && selectModel(model) === undefined)
+      return yield* unavailable(`Model ${model} is not registered`);
     if (!continuation.failed && continuation.config.model === model) return;
     const config = continuation.failed ? null : yield* readAgentConfig(facts);
     if (!config)
