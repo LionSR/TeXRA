@@ -1017,8 +1017,14 @@ export const awaitRunEnd = Effect.fn('awaitRunEnd')(function* (
   const unsaved = live
     ? yield* Effect.raceFirst(
         log.changed({ runId, kind: 'lifecycle' }).pipe(
-          Stream.mapEffect(() => log.lifecycle(runId, activation)),
-          Stream.filter(({ next }) => next !== null),
+          // After the opening commit, a missing activation cannot be
+          // supplied by a later run reusing the same id.
+          Stream.filter((head) => head >= activation),
+          Stream.mapEffect(() => log.facts(runId)),
+          Stream.filter(
+            (held) =>
+              held?.activation?.commit !== activation || held.end !== null,
+          ),
           Stream.runHead,
           Effect.as(undefined),
         ),

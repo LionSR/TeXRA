@@ -9,7 +9,7 @@
 
 // Local imports
 import { HashMap } from 'effect';
-import { runIdentityName, type RunId } from '@shared/schemas';
+import { runIdentityName, type DisplayRow, type RunId } from '@shared/schemas';
 import {
   runStatusWord,
   runViewOf,
@@ -17,7 +17,6 @@ import {
   type SessionView,
   type SessionListing,
 } from '@shared/session/sessionView';
-import type { CommittedRows } from '@shared/session/sessionEvents';
 import { headExcerpt } from '@utils/text/appendTail';
 
 /**
@@ -286,22 +285,17 @@ export function* runWrites(
   view: NonNullable<HistoryProjection['view']>,
   store: HistoryProjection,
   previousPosition: number,
-  recent: CommittedRows | undefined,
+  recent: readonly DisplayRow[] | undefined,
 ): Generator<HistoryWrite> {
   const previous = store.view;
   const { runs, local } = view;
   let candidates: Iterable<RunView> = HashMap.values(runs);
-  if (
-    previous &&
-    recent?.from === previous.cursor &&
-    recent.through >= view.cursor
-  ) {
+  if (previous && recent) {
     // The publisher still holds every change since this store's last read.
     // A card can reach a child whose start was already in the listing.
     const touched = new Set<RunId>();
     const parents = new Set<RunId>();
-    for (const row of recent.rows) {
-      if (row.commit > view.cursor) break;
+    for (const row of recent) {
       touched.add(row.aggregateId);
       if (row.type === 'run.removed') {
         for (const id of row.runIds) {

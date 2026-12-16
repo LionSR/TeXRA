@@ -14,6 +14,7 @@ import {
   TOOL_CALL_STATUS,
   responseParts,
   responseStreamId,
+  type CommitOrdinal,
   type RunId,
   type DisplayRow,
   type TextChunk,
@@ -94,7 +95,9 @@ const ENVELOPE = ['aggregateId', 'seq', 'commit', 'at'] as const;
 /**
  * Turn one activation's rows and intervening live text into its trace.
  * A completed response supplies any text the reader did not see live.
- * Rows sharing a sequence always arrive in the same batch.
+ * A removal belongs to its whole family, but its sequence belongs only
+ * to its root. Commits order all rows, including a child's earlier events.
+ * Every display row of one commit arrives in the same batch.
  */
 export function replayTrace<E>(
   inputs: Stream.Stream<
@@ -104,10 +107,10 @@ export function replayTrace<E>(
     },
     E
   >,
-  activationSeq: number,
+  activation: CommitOrdinal,
 ): Stream.Stream<AgentEvent, E> {
   interface Reading {
-    seq: number;
+    commit: CommitOrdinal;
     readonly text: Map<string, string | null>;
     ended: boolean;
   }
@@ -162,7 +165,7 @@ export function replayTrace<E>(
   /** A row of the run as the trace events it stands for. */
   const eventsOf = (reading: Reading, row: DisplayRow): AgentEvent[] => {
     const { text } = reading;
-    reading.seq = row.seq;
+    reading.commit = row.commit;
     // Its end, the next activation, or the run's removal ends the read.
     reading.ended ||= row.type === 'run.removed' || boundsLifecycle(row);
     if (row.type === 'response') return responseOf(reading, row);
@@ -175,13 +178,13 @@ export function replayTrace<E>(
   };
   return inputs.pipe(
     Stream.mapAccum(
-      (): Reading => ({ seq: activationSeq, text: new Map(), ended: false }),
+      (): Reading => ({ commit: activation, text: new Map(), ended: false }),
       (reading, { rows, chunks }) => {
-        const through = reading.seq;
+        const through = reading.commit;
         const events: AgentEvent[] = [];
         for (const row of rows) {
           if (reading.ended) break;
-          if (row.seq > through) events.push(...eventsOf(reading, row));
+          if (row.commit > through) events.push(...eventsOf(reading, row));
         }
         if (!reading.ended)
           for (const chunk of chunks) events.push(...chunkOf(reading, chunk));

@@ -15,8 +15,9 @@ import {
 } from 'effect';
 
 import { awaitRunEnd, type RunRegistry } from '@agent/runtime/runRegistry';
+import { lifecycleAt } from '@agent/storage/runOwnership';
 import { replayTrace } from '@controllers/session/runTrace';
-import { type CommitOrdinal, type RunId } from '@shared/schemas';
+import type { CommitOrdinal, DisplayRow, RunId } from '@shared/schemas';
 import { emptyLiveText, textChunksSince } from '@shared/session/liveText';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import {
@@ -135,17 +136,33 @@ export const runView = Effect.fnUntraced(function* (
     view: activationView(view, runId, activation),
     events: Stream.unwrap(
       Effect.gen(function* () {
-        const { activation: first, next } = yield* log.lifecycle(
-          runId,
-          activation,
-        );
-        const activationSeq = first?.seq ?? 0;
-        const selected = [{ id: runId, fromSeq: activationSeq + 1 }];
-        if (next !== null) {
-          const rows = yield* log.transcripts(selected, 0, next.commit);
+        const opened =
+          log.now() >= activation
+            ? yield* lifecycleAt(log, yield* log.facts(runId), activation)
+            : undefined;
+        if (opened && opened.activation?.commit !== activation)
+          return Stream.fromEffectDrain(result);
+        const selected = [
+          { id: runId, fromSeq: (opened?.activation?.seq ?? 0) + 1 },
+        ];
+        const retained = (
+          after: CommitOrdinal,
+          through: CommitOrdinal,
+        ): readonly DisplayRow[] | undefined =>
+          log
+            .recentRows(after, through)
+            ?.filter((row) =>
+              row.type === 'run.removed'
+                ? row.runIds.includes(runId)
+                : row.aggregateId === runId,
+            );
+        if (opened?.next) {
+          const rows =
+            retained(activation, opened.next.commit) ??
+            (yield* log.transcripts(selected, 0, opened.next.commit));
           return replayTrace(
             Stream.succeed({ rows, chunks: [] }),
-            activationSeq,
+            activation,
           ).pipe(Stream.onEnd(result));
         }
         // Subscribe before the first read. When the activation leaves
@@ -157,26 +174,33 @@ export const runView = Effect.fnUntraced(function* (
           Stream.merge(Stream.fromEffect(Effect.as(Fiber.await(ending), null))),
           Stream.takeUntil((signal) => signal === null),
           Stream.mapAccumEffect(
-            () => ({ cursor: 0, text: emptyLiveText() }),
+            () => ({ cursor: activation, text: emptyLiveText() }),
             Effect.fnUntraced(function* (previous) {
               const cursor = log.now();
+              if (cursor < activation) return [previous, []] as const;
               const text = log.liveText();
-              const recent =
-                previous.cursor !== 0 && cursor > previous.cursor
-                  ? log.since(previous.cursor)
-                  : undefined;
-              const rows =
+              let rows =
                 cursor === previous.cursor
                   ? []
-                  : recent && recent.from === previous.cursor
-                    ? recent.rows.filter((row) => row.aggregateId === runId)
-                    : yield* log.transcripts(selected, previous.cursor, cursor);
+                  : retained(previous.cursor, cursor);
+              if (!rows) {
+                // A deletion can replace this run while a reader is slow.
+                // The store then holds only the new run under this id.
+                const start = (yield* log.facts(runId))?.start;
+                if (!start || start.commit > activation)
+                  return [previous, []] as const;
+                rows = yield* log.transcripts(
+                  selected,
+                  previous.cursor,
+                  cursor,
+                );
+              }
               const chunks = textChunksSince(previous.text, text, ids);
               return [{ cursor, text }, [{ rows, chunks }]] as const;
             }),
           ),
         );
-        return replayTrace(inputs, activationSeq).pipe(
+        return replayTrace(inputs, activation).pipe(
           Stream.onEnd(Fiber.join(ending)),
         );
       }),

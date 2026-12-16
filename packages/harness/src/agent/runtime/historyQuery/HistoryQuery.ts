@@ -306,7 +306,7 @@ export class HistoryQuery extends Context.Service<
                 { runs, local, cursor },
                 store,
                 previousPosition,
-                previous && log.since(from),
+                previous && log.recentRows(from, cursor),
               ),
             ),
           ),

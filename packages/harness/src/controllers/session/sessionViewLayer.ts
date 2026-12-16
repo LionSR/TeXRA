@@ -98,9 +98,8 @@ export const sessionViewLayer = Layer.effect(
               const local = events.local();
               const from = previous?.cursor ?? fromCommit;
               const cold = !previous && (from === 0 || from > cursor);
-              const recent =
-                !cold && from < cursor ? events.since(from) : undefined;
-              const missed = recent !== undefined && recent.from > from;
+              const recent = cold ? undefined : events.recentRows(from, cursor);
+              const missed = recent === undefined;
               // A gap in transcript output alone cannot invalidate the listing.
               const replay = cold || (missed && from < events.listingHead());
               if (replay && previous)
@@ -128,7 +127,7 @@ export const sessionViewLayer = Layer.effect(
                   ))
                     batch.push({ _tag: 'event', read: 'aggregate', event });
                 }
-                for (const event of missed ? [] : (recent?.rows ?? [])) {
+                for (const event of recent ?? []) {
                   if (isListed(event) || subscribed.has(event.aggregateId))
                     batch.push({ _tag: 'event', read: 'all', event });
                 }

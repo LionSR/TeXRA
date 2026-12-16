@@ -62,14 +62,6 @@ export function noticeOf(row: DisplayRow) {
 
 export type SessionNotice = NonNullable<ReturnType<typeof noticeOf>>;
 
-/** Committed display rows, as a display read of the store returns them, and
- *  the commits they cover: every one above `from` through `through`. */
-export interface CommittedRows {
-  readonly rows: readonly DisplayRow[];
-  readonly from: CommitOrdinal;
-  readonly through: CommitOrdinal;
-}
-
 /** Whether this fiber runs a publisher job: one that opened another would
  *  publish the inner job's rows before its own transaction committed. */
 export const InPublisherJob = Context.Reference<boolean>(
@@ -161,7 +153,7 @@ export class SessionEvents extends Context.Service<
       event: StreamStartEvent | StreamChunkEvent | StreamEndEvent,
     ) => void;
     /** The live text as of now: the text of every row still open. A reader
-     *  reads it in the step that reads {@link since}, so the rows it is
+     *  reads it in the step that reads {@link recentRows}, so the rows it is
      *  handed are the ones that text already left. */
     readonly liveText: () => LiveText;
     /** What this process knows that no row says, as of now: the runs a
@@ -215,14 +207,13 @@ export class SessionEvents extends Context.Service<
     /** A view at or past this commit has the current listing. Before the
      *  first listing change, only commits since opening are known. */
     readonly listingHead: () => CommitOrdinal;
-    /** The rows committed above `cursor` through {@link head}, as the
-     *  publisher holds them from the jobs that wrote them (nothing is read
-     *  back). Read in the caller's own step, with {@link liveText} and
-     *  {@link local}, it is one reading of the session: no job runs in
-     *  between. The publisher keeps the newest commits only: a `from` above
-     *  `cursor` says the commits between are not among `rows`, and the
-     *  caller reads those from the store. */
-    readonly since: (cursor: CommitOrdinal) => CommittedRows;
+    /** All display rows above `after` through `through`, or undefined
+     *  if the publisher no longer holds the complete interval. Read in
+     *  the same step as the head, live text and local facts. */
+    readonly recentRows: (
+      after: CommitOrdinal,
+      through: CommitOrdinal,
+    ) => readonly DisplayRow[] | undefined;
     /** The last commit of the latest batch with an edit or a failure. */
     readonly noticeHead: () => CommitOrdinal;
     /** Edits and failures in commit order, with the position each read

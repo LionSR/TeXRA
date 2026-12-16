@@ -6,6 +6,7 @@ import { Effect, Result } from 'effect';
 import { runViewOf } from '@shared/session/sessionView';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
+import type { SessionLogShape } from '@shared/session/sessionLog';
 import type { RunRows } from '@shared/session/runRowsShape';
 import {
   type CommitOrdinal,
@@ -21,6 +22,19 @@ import {
 /** A read of a run's records, over the session services `R`. */
 type RecordRead<A, R = SessionLog> = Effect.Effect<A, DatabaseReadFailed, R>;
 
+/** The listing holds the current activation and its end. Only a cut
+ *  preceding this activation needs a lookup in the stored boundaries. */
+export function lifecycleAt(
+  log: Pick<SessionLogShape, 'lifecycle'>,
+  held: RunRows | null,
+  through: CommitOrdinal | undefined,
+): ReturnType<SessionLogShape['lifecycle']> {
+  const activation = held?.activation ?? null;
+  return activation && through !== undefined && activation.commit > through
+    ? log.lifecycle(activation.aggregateId, through)
+    : Effect.succeed({ activation, next: held?.end ?? null });
+}
+
 /** The outcome and spend of a handle's activation, or a program child's
  *  last activation as of the parent's end. */
 const runEndOf = Effect.fn('runEndOf')(function* (
@@ -33,18 +47,13 @@ const runEndOf = Effect.fn('runEndOf')(function* (
   SessionLog | SessionViewAccess
 > {
   const log = yield* SessionLog;
-  let { activation: start, end } = held;
-  if (when) {
-    const cut = 'after' in when ? when.after : when.through;
-    // The run's record already holds the latest activation and its end.
-    if (start && start.commit > cut) {
-      const earlier = yield* log.lifecycle(runId, cut);
-      start = earlier.activation;
-      end = earlier.next?.type === 'run.end' ? earlier.next : null;
-    }
-  }
+  const { activation: start, next: end } = yield* lifecycleAt(
+    log,
+    held,
+    when && ('after' in when ? when.after : when.through),
+  );
   if (when && 'after' in when && start?.commit !== when.after) return null;
-  if (end === null) return null;
+  if (end?.type !== 'run.end') return null;
   if (
     when &&
     ('after' in when ? end.commit <= when.after : end.commit > when.through)

@@ -111,7 +111,7 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
         }),
       changed: events.changed,
       liveText: events.liveText,
-      since: events.since,
+      recentRows: events.recentRows,
       tail: events.all,
     };
     return {

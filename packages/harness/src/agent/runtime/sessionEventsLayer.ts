@@ -46,7 +46,6 @@ import {
   noticeOf,
   SessionEvents,
   type Append,
-  type CommittedRows,
   type SessionNotice,
   type SessionEventsShape,
 } from '@shared/session/sessionEvents';
@@ -99,7 +98,12 @@ export const sessionEventsLayer = Layer.effect(
     let closed = false;
     // What the newest jobs wrote, one entry per job, each following the one
     // before with no commit between.
-    const kept: (CommittedRows & { noticeBefore: CommitOrdinal })[] = [];
+    const kept: {
+      readonly from: CommitOrdinal;
+      readonly through: CommitOrdinal;
+      readonly rows: readonly DisplayRow[];
+      readonly noticeBefore: CommitOrdinal;
+    }[] = [];
     // What a reader is handed beside the rows.
     let liveText = emptyLiveText();
     let local: LocalSnapshot = { runsHere: [], requests: [] };
@@ -170,6 +174,13 @@ export const sessionEventsLayer = Layer.effect(
             listingHead = head;
             keys.push('listing');
           }
+          if (row.type === 'run.removed') {
+            // A single deletion ends every reader of the removed family,
+            // including one waiting for an end that was never written.
+            for (const id of row.runIds)
+              keys.push(`transcript/${id}`, `lifecycle/${id}`);
+            continue;
+          }
           keys.push(`transcript/${row.aggregateId}`);
           if (row.type === 'followup.queued')
             keys.push(`input/${row.aggregateId}`);
@@ -178,19 +189,22 @@ export const sessionEventsLayer = Layer.effect(
         }
         changes.invalidateUnsafe(keys);
       });
-    const since: SessionEventsShape['since'] = (cursor) => {
+    // Coverage comes from the commits of each job. Some jobs produce
+    // no display rows and one commit can produce several.
+    const oldest = () => kept[0]?.from ?? head;
+    const retained = (after: CommitOrdinal, through: CommitOrdinal) => {
       const latest = kept.at(-1);
-      if (latest?.from === cursor) return latest;
-      const held = kept.filter(({ through }) => through > cursor);
-      const from = Math.max(cursor, held.at(0)?.from ?? head);
-      return {
-        // Only the oldest kept job can start below the position asked.
-        rows: held.flatMap(({ rows }, index) =>
-          index === 0 ? rows.filter((row) => row.commit > from) : rows,
-        ),
-        from,
-        through: Math.max(cursor, head),
-      };
+      if (latest?.from === after && latest.through === through)
+        return latest.rows;
+      return kept
+        .filter((job) => job.through > after && job.from < through)
+        .flatMap((job) =>
+          job.from >= after && job.through <= through
+            ? job.rows
+            : job.rows.filter(
+                (row) => row.commit > after && row.commit <= through,
+              ),
+        );
     };
     /** One job: its transaction, then the publication of what it wrote, in
      *  one turn. A rolled-back job publishes nothing, and a commit is never
@@ -305,9 +319,13 @@ export const sessionEventsLayer = Layer.effect(
           () => fromCommit,
           (at) => {
             if (source === 'notices' && noticeHead <= at) return [head, []];
-            const { rows, from, through } = since(at);
-            if (through === at) return [at, []];
-            const live = Stream.succeed({ rows, through });
+            const through = head;
+            if (through <= at) return [at, []];
+            const from = Math.max(at, oldest());
+            const live = Stream.succeed({
+              rows: retained(from, through),
+              through,
+            });
             return [
               through,
               // Missing rows need no read if every notice is still here.
@@ -341,7 +359,12 @@ export const sessionEventsLayer = Layer.effect(
       closed: () => closed,
       head: () => head,
       listingHead: () => listingHead,
-      since,
+      recentRows: (after, through) => {
+        if (after === through) return [];
+        if (after < oldest() || through > head || after > through)
+          return undefined;
+        return retained(after, through);
+      },
       noticeHead: () => noticeHead,
       notices: (fromCommit) =>
         batches(fromCommit, 'notices').pipe(

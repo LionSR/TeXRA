@@ -399,12 +399,12 @@ describe('session events and view', () => {
         yield* Deferred.await(following);
         for (let turn = 1; turn <= jobs; turn++) events.detach(position(turn));
         expect(events.head()).toBe(start + jobs);
-        // The publisher kept a bounded number of commits, and says how far
-        // back a reader's gap starts.
-        const kept = events.since(start);
-        expect(kept.from).toBeGreaterThan(start);
-        expect(kept.rows.at(0)?.commit).toBe(kept.from + 1);
-        expect(kept.through).toBe(start + jobs);
+        // A missing prefix means a gap, even if the latest row is held.
+        const last = start + jobs;
+        expect(events.recentRows(start, last)).toBeUndefined();
+        expect(
+          events.recentRows(last - 1, last)?.map((row) => row.commit),
+        ).toEqual([last]);
         // Every row, once, in order.
         expect(yield* Fiber.join(tail)).toEqual(
           Array.from({ length: jobs + 1 }, (_, index) => start + index),

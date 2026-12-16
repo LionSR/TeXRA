@@ -31,7 +31,9 @@ export type LogWriteError = DatabaseAggregateClosed | DatabaseWriteFailed;
  * {@link publish}.
  */
 export interface SessionLogShape
-  extends RunReads, Pick<SessionEventsShape, 'changed' | 'since' | 'liveText'> {
+  extends
+    RunReads,
+    Pick<SessionEventsShape, 'changed' | 'recentRows' | 'liveText'> {
   /** One transaction on the session's publisher, returned once the view
    *  applied it: a batch of rows, or a job that reads
    *  committed rows and appends what depends on them with no other write
