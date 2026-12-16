@@ -137,6 +137,7 @@ export function runView(
             : Stream.make(
                 (yield* log.transcripts(
                   [{ id: runId, fromSeq }],
+                  0,
                   next.commit,
                 )).map((event): SessionViewInput => ({
                   _tag: 'event',

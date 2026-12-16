@@ -288,9 +288,14 @@ export class SessionBridge {
     const { session, host, handleHostCommand } = this.options;
     return {
       'session.frames': (subscribe: SessionSubscription) =>
-        session.view
-          .watch(subscribe)
-          .pipe(endLogged(`Transcript frames for port ${port} stopped`)),
+        session.view.watch(subscribe).pipe(
+          // A renderer resumes at its last visible change. Readers waiting
+          // for a commit still receive every cursor from the session.
+          Stream.filter((batch) =>
+            batch.some((input) => input._tag !== 'drained'),
+          ),
+          endLogged(`Transcript frames for port ${port} stopped`),
+        ),
       'session.host': () =>
         host.pipe(endLogged(`The host snapshot for port ${port} stopped`)),
       'session.actions': () => Stream.fromQueue(actions),

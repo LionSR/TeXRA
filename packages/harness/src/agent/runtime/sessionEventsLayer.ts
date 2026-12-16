@@ -42,6 +42,7 @@ import {
 } from '@shared/session/liveText';
 import {
   InPublisherJob,
+  isListed,
   SessionEvents,
   type Append,
   type CommittedRows,
@@ -91,10 +92,11 @@ export const sessionEventsLayer = Layer.effect(
   Effect.gen(function* () {
     const log = yield* Database;
     let head = yield* log.currentCommit;
+    let listingHead = head;
     let closed = false;
     // What the newest jobs wrote, one entry per job, each following the one
     // before with no commit between.
-    let kept: readonly CommittedRows[] = [];
+    const kept: CommittedRows[] = [];
     // What a reader is handed beside the rows.
     let liveText = emptyLiveText();
     let local: LocalSnapshot = { runsHere: [], requests: [] };
@@ -141,11 +143,10 @@ export const sessionEventsLayer = Layer.effect(
         const last = rows.at(-1);
         if (last === undefined) return;
         const display = log.displayRows(rows);
-        kept = [
-          ...kept.slice(1 - KEPT_COMMITS),
-          { rows: display, from: head, through: last.commit },
-        ];
+        if (kept.length === KEPT_COMMITS) kept.shift();
+        kept.push({ rows: display, from: head, through: last.commit });
         head = last.commit;
+        if (display.some(isListed)) listingHead = head;
         liveText = withoutClosedText(liveText, display);
         const keys = ['commits'];
         for (const row of rows) {
@@ -157,6 +158,8 @@ export const sessionEventsLayer = Layer.effect(
         changes.invalidateUnsafe(keys);
       });
     const since: SessionEventsShape['since'] = (cursor) => {
+      const latest = kept.at(-1);
+      if (latest?.from === cursor) return latest;
       const held = kept.filter(({ through }) => through > cursor);
       const from = Math.max(cursor, held.at(0)?.from ?? head);
       return {
@@ -310,6 +313,7 @@ export const sessionEventsLayer = Layer.effect(
       close,
       closed: () => closed,
       head: () => head,
+      listingHead: () => listingHead,
       since,
       batches,
       all: (fromCommit, drained) =>

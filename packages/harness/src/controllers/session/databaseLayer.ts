@@ -389,7 +389,9 @@ export const databaseLayer = (
                 JSON.stringify(
                   subscriptions.map(({ id, fromSeq }) => [
                     ...aggregateColumns(id),
-                    fromSeq,
+                    // Past the initial read, commits identify the gap even
+                    // if a new run has started under the same id.
+                    after === 0 ? fromSeq : 0,
                   ]),
                 ),
                 after,
@@ -712,8 +714,10 @@ export const databaseLayer = (
           ),
         display: (id) =>
           query(readByRun([{ id, fromSeq: 1 }], DISPLAY_READ_TYPES, 0)),
-        transcripts: (subscriptions, through) =>
-          query(readByRun(subscriptions, TRANSCRIPT_READ_TYPES, 0, through)),
+        transcripts: (subscriptions, after, through) =>
+          query(
+            readByRun(subscriptions, TRANSCRIPT_READ_TYPES, after, through),
+          ),
         descendants: (id, candidates) =>
           query(
             Effect.map(

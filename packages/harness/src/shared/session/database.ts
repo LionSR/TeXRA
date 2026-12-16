@@ -259,10 +259,11 @@ export interface RunReads {
   }>;
   /** One run's whole display history, including its listing rows. */
   readonly display: (id: RunId) => Read<readonly DisplayRow[]>;
-  /** Transcript events and lifecycle boundaries through the given commit,
-   *  in subscription order and then by sequence. */
+  /** Transcript events and lifecycle boundaries through a commit, from the
+   *  requested sequences on a first read or after a previous commit. */
   readonly transcripts: (
     subscriptions: readonly TranscriptSubscription[],
+    after: CommitOrdinal,
     through: CommitOrdinal,
   ) => Read<readonly DisplayRow[]>;
   /** The candidates under this run in the stored tree, in candidate

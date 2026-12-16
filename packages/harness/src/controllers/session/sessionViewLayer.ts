@@ -25,7 +25,7 @@ import {
   textChunksSince,
   type LiveText,
 } from '@shared/session/liveText';
-import { SessionEvents } from '@shared/session/sessionEvents';
+import { isListed, SessionEvents } from '@shared/session/sessionEvents';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { runViewOf } from '@shared/session/sessionView';
 import {
@@ -33,7 +33,6 @@ import {
   observeSession,
 } from '@shared/session/sessionViews';
 import { makeSessionViewUpdater } from '@shared/session/sessionViewUpdate';
-import { LISTED_KINDS } from './projections';
 
 /**
  * A read the view cannot continue without. A failure is logged and retried
@@ -98,31 +97,35 @@ export const sessionViewLayer = Layer.effect(
             const recent =
               !cold && from < cursor ? events.since(from) : undefined;
             const missed = recent !== undefined && recent.from > from;
-            if (missed && previous)
+            // A gap in transcript output alone cannot invalidate the listing.
+            const replay = cold || (missed && from < events.listingHead());
+            if (replay && previous)
               yield* Effect.logWarning(
                 `A session view fell too far behind the publisher to be handed every batch; refreshing the listing and selected transcripts after commit ${from}.`,
               ).pipe(withLogChannel('sessionInputs'));
 
-            const batch: SessionViewInput[] =
-              cold || missed
-                ? yield* readReplay(local, subscription, previous?.cursor)
-                : [];
-            if (!cold && !missed) {
+            const batch: SessionViewInput[] = replay
+              ? yield* readReplay(local, subscription, previous?.cursor)
+              : [];
+            if (!replay) {
               if (!previous || !isDeepStrictEqual(previous.local, local))
                 batch.push({ _tag: 'local', ...local });
-              if (!previous) {
-                // The reader has the listing through its own cursor.
+              if (!previous)
                 batch.push({ _tag: 'subscriptions', set: [...aggregates] });
+              if (!previous || missed) {
+                // Start each transcript at its requested sequence, or pick
+                // up after the last complete batch of an existing reader.
                 for (const event of yield* requiredRead(
-                  log.reads.transcripts(aggregates, from),
+                  log.reads.transcripts(
+                    aggregates,
+                    previous?.cursor ?? 0,
+                    missed ? cursor : from,
+                  ),
                 ))
                   batch.push({ _tag: 'event', read: 'aggregate', event });
               }
-              for (const event of recent?.rows ?? []) {
-                if (
-                  LISTED_KINDS.has(event.type) ||
-                  subscribed.has(event.aggregateId)
-                )
+              for (const event of missed ? [] : (recent?.rows ?? [])) {
+                if (isListed(event) || subscribed.has(event.aggregateId))
                   batch.push({ _tag: 'event', read: 'all', event });
               }
             }
