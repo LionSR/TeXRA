@@ -16,10 +16,22 @@ const TextPartSchema = Schema.Struct({
   kind: Schema.Literal('text'),
   text: Schema.String,
 });
+
+/** Media inputs and uploads accept the same padded base64. After an '='
+ * only one optional final '=' is allowed. Look for violations without
+ * decoding the bytes, keeping Effect's diagnostics and JSON Schema. */
+export const MediaBase64Schema = Schema.String.check(
+  Schema.makeFilter(
+    (text: string) =>
+      text.length % 4 === 0 && !/[^A-Za-z0-9+/=]|=(?!=?$)/.test(text),
+    Schema.isBase64().annotations,
+  ),
+);
+
 const MediaFields = {
   mimeType: Schema.NonEmptyString,
   // Encoding validity is distinct from a provider accepting the captured bytes.
-  base64: Schema.String.check(Schema.isBase64()),
+  base64: MediaBase64Schema,
 };
 // One literal per member lets Effect select the branch by kind, even
 // for text. Invalid text then reports only the error in the text part.

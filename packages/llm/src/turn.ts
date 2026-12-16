@@ -24,6 +24,7 @@ import {
   ContentSchema,
   ContinuationSchema,
   GoogleContinuationSchema,
+  MediaBase64Schema,
   PreparedHistorySchema,
   ReasoningEffortLevelSchema,
   ResponsesContinuationSchema,
@@ -403,7 +404,7 @@ export type BackgroundSubmission = typeof BackgroundSubmissionSchema.Type;
 export const FileUploadSchema = Schema.Struct({
   mimeType: Schema.NonEmptyString,
   filename: Schema.NonEmptyString,
-  base64: Schema.String.check(Schema.isBase64()),
+  base64: MediaBase64Schema,
 });
 /** {@link FileUploadSchema}'s value. */
 export type FileUpload = typeof FileUploadSchema.Type;
