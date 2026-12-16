@@ -266,26 +266,33 @@ type InputMessage<Part> =
 function mapInputs<A, B>(
   messages: readonly InputMessage<A>[],
   convert: (part: A) => B,
+  prefix: readonly InputMessage<B>[] = [],
 ): InputMessage<B>[] {
-  return messages.map((message) => {
+  const mapped = [...prefix];
+  for (let i = prefix.length; i < messages.length; i++) {
+    const message = messages[i];
     switch (message.role) {
       case 'user':
-        return { role: 'user', content: message.content.map(convert) };
+        mapped.push({ role: 'user', content: message.content.map(convert) });
+        break;
       case 'tool':
-        return {
+        mapped.push({
           role: 'tool',
           results: message.results.map((entry) => ({
             ...entry,
             content: entry.content.map(convert),
           })),
-        };
+        });
+        break;
       case 'assistant':
       case 'system':
-        return message;
+        mapped.push(message);
+        break;
       default:
         return absurd(message);
     }
-  });
+  }
+  return mapped;
 }
 
 /** `messages` with each media part's bytes replaced by their address, and
@@ -310,12 +317,6 @@ export function addressedMessages(messages: readonly AppendedMessage[]): {
   };
 }
 
-/** A prepared request and the committed history it represents. */
-export interface PreparedMessages {
-  readonly history: readonly HistoryMessage[];
-  readonly messages: readonly ProviderMessage[];
-}
-
 /**
  * Resolve every media address through the log on every attempt. Each read
  * checks the actual bytes against the digest, even for an unchanged prefix.
@@ -325,19 +326,12 @@ export interface PreparedMessages {
 export const providerMessages = <E>(
   { messages, messageStats }: Pick<RunState, 'messages' | 'messageStats'>,
   read: (digests: readonly string[]) => Effect.Effect<StoredBlobs, E>,
-  previous?: PreparedMessages,
+  prefix?: readonly ProviderMessage[],
 ): Effect.Effect<readonly ProviderMessage[], E> =>
   Effect.map(read(messageStats.media), (texts) => {
-    const prefix =
-      previous &&
-      previous.history.length === previous.messages.length &&
-      (previous.history === messages ||
-        previous.history.every((entry, index) => entry === messages[index]))
-        ? previous.messages
-        : undefined;
     if (prefix?.length === messages.length) return prefix;
-    const added = mapInputs(
-      prefix ? messages.slice(prefix.length) : messages,
+    return mapInputs(
+      messages,
       (part) =>
         part.kind === 'text'
           ? part
@@ -346,6 +340,6 @@ export const providerMessages = <E>(
               mimeType: part.mimeType,
               base64: texts(part.digest),
             },
+      prefix,
     );
-    return prefix ? prefix.concat(added) : added;
   });

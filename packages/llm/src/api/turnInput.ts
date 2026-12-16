@@ -88,42 +88,49 @@ export function turnInputs<P extends ResolvedTurn['protocol'], Wire>(
   const prepareTurn = Effect.fn('llm.resolveTurn')(function* (
     request: TurnRequest,
   ) {
-    const previous = last?.deref();
-    const history = request?.messages;
-    // A prepared history has no unanswered tool calls. An extension is
-    // therefore valid exactly when the added group is valid on its own.
-    // Only reuse this binding's own immutable prefix, in the same order.
-    const reuse =
-      previous &&
-      Array.isArray(history) &&
-      Object.hasOwn(request, 'messages') &&
-      (previous === history ||
-        (previous.length <= history.length &&
-          previous.every((message, index) => history[index] === message)));
-    const { input, prefix } = yield* Effect.mapError(
-      reuse
-        ? Effect.gen(function* () {
-            const options = yield* decodeOptions(request);
-            let messages = previous;
-            if (previous.length !== history.length) {
-              const added = yield* Effect.result(
-                decodeHistory(
-                  Array.from(
-                    { length: history.length - previous.length },
-                    (_, i) => history[previous.length + i],
-                  ),
-                ),
-              );
-              // Only an invalid suffix needs the original message indices.
-              if (Result.isFailure(added)) return yield* fullRequest(request);
-              freeze(added.success);
-              messages = Object.freeze(previous.concat(added.success));
-              carryPrefix(messages, previous);
-            }
-            return { input: { ...options, messages }, prefix: previous };
-          })
-        : fullRequest(request),
-      (cause) => invalidRequest('The turn request is invalid.', cause),
+    const { input, prefix } = yield* Effect.gen(function* () {
+      const previous = last?.deref();
+      const history = request?.messages;
+      if (
+        !previous ||
+        !Array.isArray(history) ||
+        !Object.hasOwn(request, 'messages') ||
+        previous.length > history.length
+      )
+        return yield* fullRequest(request);
+      // A caller can replace any entry. Compare against the private copy
+      // that will become the next snapshot, then append only validated input.
+      const copy = previous === history ? undefined : [...previous];
+      if (copy && !copy.every((message, index) => history[index] === message))
+        return yield* fullRequest(request);
+
+      const options = yield* decodeOptions(request);
+      let messages = previous;
+      if (copy && previous.length !== history.length) {
+        // A prepared history has no unanswered tool calls. An extension is
+        // therefore valid exactly when the added group is valid on its own.
+        const added = yield* Effect.result(
+          decodeHistory(
+            Array.from(
+              { length: history.length - previous.length },
+              (_, i) => history[previous.length + i],
+            ),
+          ),
+        );
+        // Only an invalid suffix needs the original message indices.
+        if (Result.isFailure(added)) return yield* fullRequest(request);
+        for (const message of added.success) {
+          freeze(message);
+          copy.push(message);
+        }
+        messages = Object.freeze(copy);
+        carryPrefix(messages, previous);
+      }
+      return { input: { ...options, messages }, prefix: previous };
+    }).pipe(
+      Effect.mapError((cause) =>
+        invalidRequest('The turn request is invalid.', cause),
+      ),
     );
     if (
       input.continuation !== undefined &&

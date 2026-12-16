@@ -82,7 +82,7 @@ import {
   requestContext,
   type InvokeRequest,
 } from './run/recordedRequest';
-import { providerMessages, type PreparedMessages } from './providerMessages';
+import { providerMessages } from './providerMessages';
 import { dispatchFact, localCallsOf } from './run/tools';
 import type { SessionServices } from './rootLaunch';
 
@@ -90,6 +90,15 @@ const CHANNEL = 'ModelInvoker';
 
 const EMPTY_RESPONSE_ERROR_MESSAGE =
   'Model response was empty or aborted; this may indicate a server issue or network problem.';
+
+// A cell appends between edits. Its last prepared request remains a prefix
+// without keeping a second copy of the run's history for comparison.
+interface PreparedMessages {
+  readonly cell: RunCell;
+  readonly editedAt: RunState['messagesEditedAt'];
+  readonly count: number;
+  readonly messages: TurnRequest['messages'];
+}
 
 interface InvocationResponse {
   readonly kind: 'response';
@@ -369,10 +378,17 @@ export const modelInvokerLayer = (): Layer.Layer<
         // tools, the run as its cache key, and the last response's
         // continuation while the binding matches its whole origin. A resume
         // rebuilds it from the same inputs; no row copies history.
+        const prefix =
+          previous?.cell === cell &&
+          previous.editedAt === state.messagesEditedAt &&
+          previous.messages.length === previous.count &&
+          previous.count <= state.messages.length
+            ? previous.messages
+            : undefined;
         const resolved = yield* bound.model.prepareTurn({
           mode,
           ...(request.system !== undefined ? { system: request.system } : {}),
-          messages: yield* providerMessages(state, log.blobs, previous),
+          messages: yield* providerMessages(state, log.blobs, prefix),
           ...(request.tools !== undefined ? { tools: request.tools } : {}),
           ...(request.toolChoice !== undefined
             ? { toolChoice: request.toolChoice }
@@ -381,7 +397,12 @@ export const modelInvokerLayer = (): Layer.Layer<
           ...(chained ? chainedContinuation(state, bound.origin) : {}),
           cacheKey: run.runId,
         });
-        previous = { history: state.messages, messages: resolved.messages };
+        previous = {
+          cell,
+          editedAt: state.messagesEditedAt,
+          count: state.messages.length,
+          messages: resolved.messages,
+        };
         // The context the request sends, which the rows alone must rebuild:
         // the blobs they do not hold yet, before it goes out.
         const { sent, rows } = recordRequest(

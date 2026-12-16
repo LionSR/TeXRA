@@ -72,24 +72,17 @@ function fingerprint(
       : undefined;
   const start = prior?.length ?? 0;
   if (prior && start === length) return prior;
-  const messages =
-    start === 0 && length === turn.messages.length
-      ? turn.messages
-      : turn.messages.slice(start, length);
   // Extend the canonical JSON array [domain, origin, system, messages].
-  // A single digest can serve concurrent requests, so only update copies.
+  // The key already holds its first two entries. Serialize the system text
+  // separately so a Unicode prompt need not widen a long ASCII history.
   const digest = prior
-    ? prior.digest.copy()
+    ? prior.digest.copy().update(start > 0 ? ',' : '')
     : createHash('sha256').update(
-        sortedJson([domain, origin, turn.system ?? null, messages]).slice(
-          0,
-          -2,
-        ),
+        `${key.slice(0, -1)},${sortedJson(turn.system)},[`,
       );
-  if (prior)
-    digest
-      .update(start > 0 ? ',' : '')
-      .update(sortedJson(messages).slice(1, -1));
+  const added: unknown[] = [];
+  for (let i = start; i < length; ++i) added.push(ordered(turn.messages[i]));
+  digest.update(JSON.stringify(added).slice(1, -1));
   const result = {
     domainAndOrigin: key,
     system: turn.system,

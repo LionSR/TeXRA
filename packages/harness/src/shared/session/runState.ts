@@ -110,6 +110,8 @@ export type RunState = RunFacts & {
   /** Canonical provider history, in order. The pending response's assistant
    *  message enters only with the `append` that delivers its results. */
   readonly messages: readonly HistoryMessage[];
+  /** Between edits the cell only appends to its history. */
+  readonly messagesEditedAt: CommitOrdinal;
   readonly continuation: Continuation | null;
   /** The turn's accepted background operation, from its `accepted` row
    *  until its response, a `retired` row or the next turn's input. */
@@ -170,6 +172,7 @@ export const freshRunState = (commit: CommitOrdinal): RunState => ({
   modelId: null,
   backend: null,
   messages: [],
+  messagesEditedAt: 0,
   continuation: null,
   accepted: null,
   messageStats: measureMessages([]),
@@ -280,6 +283,7 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
         return Result.succeed({
           ...state,
           messages: p.messages,
+          messagesEditedAt: row.commit,
           messageStats: measureMessages(p.messages),
           input: withInput(state.input, p.input),
         });
@@ -315,6 +319,7 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
       return Result.succeed({
         ...state,
         messages,
+        messagesEditedAt: changed ? row.commit : state.messagesEditedAt,
         overflowCompacted:
           state.overflowCompacted || compaction?.trigger === 'overflow',
         continuation: null,

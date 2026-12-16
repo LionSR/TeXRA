@@ -13,7 +13,7 @@ import { onOpenAiEndpoint } from './responsesConfiguration.js';
 import { ModelError } from '../errors.js';
 import {
   finishResponsesTurn,
-  reasoningSettings,
+  responseHistory,
   responseInput,
 } from './openaiResponsesLower.js';
 import { refuseAmbientHeaders } from './transport.js';
@@ -54,7 +54,8 @@ export const responseRequests = (
         : {}),
     }),
     uploads,
-    (turn, fileIdFor) => responseRequestParameters(config, turn, fileIdFor),
+    (turn, fileIdFor, previous) =>
+      responseRequestParameters(config, turn, fileIdFor, previous),
   );
 
 const responseRequestParameters = Effect.fn('llm.responses.parameters')(
@@ -62,6 +63,7 @@ const responseRequestParameters = Effect.fn('llm.responses.parameters')(
     config: OpenAIResponsesConfiguration,
     turn: Extract<ResolvedTurn, { protocol: 'openai-responses' }>,
     fileIdFor: FileIdFor,
+    previous?: ResolvedTurn['messages'],
   ) {
     const reasoning = turn.controls.reasoning;
     const persistent = reasoning?.mode === 'persistent';
@@ -83,12 +85,13 @@ const responseRequestParameters = Effect.fn('llm.responses.parameters')(
         kind: 'invalid-request',
         message: 'The prepared controls are unsupported by the selected route.',
       });
-    const settings = reasoningSettings(config, turn);
+    const history = responseHistory(config, turn, previous);
+    const { settings } = history;
     const { wireInput, prefix } = yield* responseInput(
       turn,
       config,
       fileIdFor,
-      settings,
+      history,
     );
     // The request carries the conversation's first setting; the input
     // carries every change since as an update.
@@ -179,7 +182,7 @@ const responseRequestParameters = Effect.fn('llm.responses.parameters')(
     return {
       parameters,
       finalize: (result: TurnResult) =>
-        Effect.succeed(finishResponsesTurn(settings, turn, result, prefix)),
+        Effect.succeed(finishResponsesTurn(history, turn, result, prefix)),
     };
   },
 );

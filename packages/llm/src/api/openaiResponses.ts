@@ -39,7 +39,7 @@ import {
 import { filesApiUploads } from './uploadCache.js';
 import {
   finishResponsesTurn,
-  reasoningSettings,
+  responseHistory,
 } from './openaiResponsesLower.js';
 import {
   openaiFailure,
@@ -317,7 +317,7 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
     finalize: (turn, result) =>
       preparedInput(turn)?.finalize(result) ??
       Effect.succeed(
-        finishResponsesTurn(reasoningSettings(config, turn), turn, result),
+        finishResponsesTurn(responseHistory(config, turn), turn, result),
       ),
   });
   const background = supportsBackground ? lifecycle : undefined;
