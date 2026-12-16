@@ -1,11 +1,10 @@
 // Third-party imports
 import {
   Cause,
+  Deferred,
   Effect,
   Exit,
-  Fiber,
   Iterable,
-  Option,
   Queue,
   type Scope,
   Stream,
@@ -82,6 +81,45 @@ export const openSessionView = (watch: WatchSession) =>
     ({ reader }) => reader,
   );
 
+/**
+ * Writers and the presenter often await the same commit. All waiters share
+ * a signal until the cursor advances. A waiting fiber takes its reference
+ * to the signal in the same step as the cursor check, so a change between
+ * the check and the wait cannot be missed.
+ */
+export function commitWaiter(
+  name: string,
+  cursor: () => CommitOrdinal | undefined,
+) {
+  let pending: Deferred.Deferred<void> | undefined;
+  const through = (commit: CommitOrdinal): Effect.Effect<void> =>
+    Effect.suspend(() => {
+      const current = cursor();
+      if (current !== undefined && current >= commit) return Effect.void;
+      pending ??= Deferred.makeUnsafe();
+      return Effect.andThen(Deferred.await(pending), () => through(commit));
+    });
+  return {
+    through,
+    advance: () => {
+      if (!pending) return;
+      const signal = pending;
+      pending = undefined;
+      Deferred.doneUnsafe(signal, Effect.void);
+    },
+    stop: (end: Exit.Exit<void>) => {
+      pending ??= Deferred.makeUnsafe();
+      const stopped = new Error(
+        `Session ${name} stopped before applying a commit`,
+      );
+      Deferred.doneUnsafe(
+        pending,
+        Exit.isFailure(end) ? end : Effect.die(stopped),
+      );
+    },
+  };
+}
+
 /** Local writers also need to know when their commit is visible. The
  * publisher closes before the last readers leave, so a change of selection
  * after that point must not start another read. */
@@ -99,8 +137,13 @@ export const observeSession = Effect.fn('observeSession')(function* (
   yield* Queue.offer(changed, undefined);
   const updater = makeSessionViewUpdater();
   const initial = updater.current();
-  const ref = yield* SubscriptionRef.make(initial);
-  const current = () => SubscriptionRef.getUnsafe(ref);
+  const views = yield* SubscriptionRef.make(initial);
+  const current = () => SubscriptionRef.getUnsafe(views);
+  const commits = commitWaiter('view', () => {
+    const view = current();
+    return view === initial ? undefined : view.cursor;
+  });
+  const stopped = yield* Deferred.make<void>();
   const updating = yield* Effect.forkScoped(
     Stream.fromQueue(changed).pipe(
       Stream.map(() => new Set(Iterable.flatMap(selections, (s) => s.ids))),
@@ -119,8 +162,16 @@ export const observeSession = Effect.fn('observeSession')(function* (
       ),
       // Replay arrives as one batch, so an incomplete or superseded read
       // never reaches the updater.
-      Stream.runForEach((batch) =>
-        SubscriptionRef.update(ref, () => updater.apply(batch)),
+      Stream.runForEach(
+        Effect.fnUntraced(function* (batch: readonly SessionViewInput[]) {
+          const previous = current();
+          const value = yield* SubscriptionRef.updateAndGet(views, () =>
+            updater.apply(batch),
+          );
+          // A waiter can immediately subscribe. Publish before waking it.
+          if (previous === initial || previous.cursor !== value.cursor)
+            commits.advance();
+        }, Effect.uninterruptible),
       ),
       Effect.tapDefect((defect) =>
         Effect.logError('Session view stopped updating').pipe(
@@ -129,25 +180,24 @@ export const observeSession = Effect.fn('observeSession')(function* (
       ),
     ),
   );
-  // The update fiber's own exit ends the level stream: a defect fails
-  // every reader of `changes` at the boundary that named it once above;
-  // the graph closing, an interrupt, ends them cleanly.
-  const changes = SubscriptionRef.changes(ref).pipe(
-    // The first complete replay is the baseline. Comparing it to the
-    // empty placeholder would announce every past completion as new.
-    Stream.dropWhile((view) => view === initial),
-    Stream.interruptWhen(
-      Effect.flatMap(Fiber.await(updating), (exit) =>
-        Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)
-          ? Effect.failCause(exit.cause)
-          : Effect.void,
-      ),
-    ),
-  );
+  // A defect reaches every reader. Closing the scope ends streams normally
+  // but cannot satisfy an outstanding commit.
+  updating.addObserver((exit) => {
+    const end =
+      Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)
+        ? exit
+        : Exit.void;
+    Deferred.doneUnsafe(stopped, end);
+    commits.stop(end);
+  });
 
   const reader: LiveSessionView = {
     current,
-    changes,
+    changes: SubscriptionRef.changes(views).pipe(
+      // A replay, even an empty listing, is the first complete view.
+      Stream.dropWhile((view) => view === initial),
+      Stream.interruptWhen(Deferred.await(stopped)),
+    ),
     subscribe: Effect.fnUntraced(function* (ids) {
       const selection = { ids };
       yield* Effect.acquireRelease(
@@ -172,19 +222,6 @@ export const observeSession = Effect.fn('observeSession')(function* (
     }),
   };
   const applied = (commit: CommitOrdinal) =>
-    Effect.suspend(() => {
-      const view = current();
-      if (view !== initial && view.cursor >= commit)
-        return Effect.succeed(view);
-      return changes.pipe(
-        Stream.filter(({ cursor }) => cursor >= commit),
-        Stream.runHead,
-        Effect.map(
-          Option.getOrThrowWith(
-            () => new Error('Session view stopped before applying a commit'),
-          ),
-        ),
-      );
-    });
+    Effect.map(commits.through(commit), current);
   return { reader, applied, record: updater.record };
 });

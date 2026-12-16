@@ -7,7 +7,7 @@
  *  sees what it wrote. The view and the presenter take the publisher's
  *  batches, published from what each job wrote; nothing here reads the store
  *  back. "Finished" waits further, for the presenter to run over a commit. */
-import { Deferred, Effect, Option, Stream, SubscriptionRef } from 'effect';
+import { Effect, Exit, Stream } from 'effect';
 
 import type { DisplayRow } from '@shared/schemas';
 import {
@@ -23,6 +23,7 @@ import {
   type SessionEventsShape,
   type NonStateDraft,
 } from '@shared/session/sessionEvents';
+import { commitWaiter } from '@shared/session/sessionViews';
 import type { SessionLogShape } from '@shared/session/sessionLog';
 
 import { makeRunTrace } from './runTrace';
@@ -63,8 +64,8 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
     // The presenter starts from the head as of now, before anything can
     // publish: every batch.
     const opened = events.head();
-    const presented = yield* SubscriptionRef.make(opened);
-    const presenterEnded = yield* Deferred.make<void>();
+    let presented = opened;
+    const presenter = commitWaiter('presenter', () => presented);
     /** One transaction on the publisher, returned once the view applied its
      *  own last commit, never another job's: one that appended nothing
      *  returns at once. */
@@ -78,22 +79,7 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       );
     /** The presenter ran past every job committed so far; its end fails
      *  only this. */
-    const drained = Effect.suspend(() => {
-      const commit = events.head();
-      if (SubscriptionRef.getUnsafe(presented) >= commit) return Effect.void;
-      return SubscriptionRef.changes(presented).pipe(
-        Stream.interruptWhen(Deferred.await(presenterEnded)),
-        Stream.filter((at) => at >= commit),
-        Stream.runHead,
-        Effect.flatMap((at) =>
-          Option.isSome(at)
-            ? Effect.void
-            : Effect.die(
-                new Error('Session presenter stopped before applying a commit'),
-              ),
-        ),
-      );
-    });
+    const drained = Effect.suspend(() => presenter.through(events.head()));
     const trace = makeRunTrace(storage, events);
     const log: SessionLogShape = {
       ...database.reads,
@@ -153,14 +139,15 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       present: (each) =>
         events.batches(opened).pipe(
           Stream.runForEach(({ rows, through }) =>
-            view
-              .applied(through)
-              .pipe(
-                Effect.andThen(Effect.forEach(rows, each, { discard: true })),
-                Effect.andThen(SubscriptionRef.set(presented, through)),
-              ),
+            view.applied(through).pipe(
+              Effect.andThen(Effect.forEach(rows, each, { discard: true })),
+              Effect.map(() => {
+                presented = through;
+                presenter.advance();
+              }),
+            ),
           ),
-          Effect.ensuring(Deferred.succeed(presenterEnded, undefined)),
+          Effect.ensuring(Effect.sync(() => presenter.stop(Exit.void))),
         ),
     };
   },
