@@ -225,6 +225,14 @@ export const logEntryStyles = css`
     overflow-wrap: break-word;
   }
 
+  /* Each block retains its final newline. Inline blocks give the browser
+     independent lines to lay out without adding breaks to the copied text. */
+  .banner-content--streaming > span {
+    display: inline-block;
+    width: 100%;
+    vertical-align: top;
+  }
+
   .banner-details:not([open]) .banner-content {
     display: none;
   }

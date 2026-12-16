@@ -20,6 +20,9 @@ import { renderMarkdownHtml } from '../markdownRenderer';
 import { buildDetailsCard } from '../htmlBuilders';
 import type { StreamingTextRow } from '@texra-ai/worldline/transcript';
 
+/** Group short lines so even a long listing needs few elements. */
+const MIN_STREAM_BLOCK_CHARS = 2048;
+
 /** What differs between the two streaming-text rows' content. */
 const CONTENT = {
   thinking: {
@@ -47,14 +50,29 @@ export function formatBannerContentTemplate(
     kind === 'assistant'
       ? `${config.className} message-${level}`
       : config.className;
-  // While still streaming in, skip the markdown parse on every chunk and
-  // show the raw text. Only a finished answer or an opened thought needs
-  // its Markdown. banner-content--streaming preserves newlines
-  // (raw text has no <p>/<br> tags to do it for us, unlike markdown HTML).
-  // prettier-ignore
-  const contentTemplate = () => isRunning
-    ? html`<div class="banner-content banner-content--streaming log-entry-content ${contentClass}" aria-busy="true">${trimmedContent}</div>`
-    : html`<div class="banner-content markdown-content log-entry-content ${contentClass}">${unsafeHTML(renderMarkdownHtml(trimmedContent))}</div>`;
+  const contentTemplate = () => {
+    // A later line can change earlier Markdown. Parse the whole reply once it ends.
+    if (!isRunning) {
+      // prettier-ignore
+      return html`<div class="banner-content markdown-content log-entry-content ${contentClass}">${unsafeHTML(renderMarkdownHtml(trimmedContent))}</div>`;
+    }
+
+    // Lit leaves equal strings alone. End each block at a real line break
+    // so appending text only changes the layout of the last block.
+    const blocks: TemplateResult[] = [];
+    let start = 0;
+    while (start < trimmedContent.length) {
+      const newline = trimmedContent.indexOf(
+        '\n',
+        start + MIN_STREAM_BLOCK_CHARS,
+      );
+      const end = newline < 0 ? trimmedContent.length : newline + 1;
+      blocks.push(html`<span>${trimmedContent.slice(start, end)}</span>`);
+      start = end;
+    }
+    // prettier-ignore
+    return html`<div class="banner-content banner-content--streaming log-entry-content ${contentClass}" aria-busy="true">${blocks}</div>`;
+  };
 
   if (kind === 'assistant') {
     // An answer its model ended early says so under its text.
