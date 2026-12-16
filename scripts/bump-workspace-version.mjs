@@ -7,6 +7,7 @@ import { parseArgs as parseNodeArgs } from 'node:util';
 import { readJson } from './extension-package-utils.mjs';
 import {
   formatVersion,
+  marketplaceVersion,
   nextTrainMinor,
   parseVersion,
 } from './release-version.mjs';
@@ -124,6 +125,11 @@ function main() {
       ? nextWorkspaceVersion(args.from)
       : normalizeVersion(args.version);
 
+  // Marketplace and Open VSX use a numeric version even for previews.
+  const version = parseReleaseVersion(newVersion, 'Version');
+  const app = newVersion.replace('-', '--');
+  const preview = version.preview != null;
+  const extension = marketplaceVersion(version) + (preview ? '%20preview' : '');
   const mismatches = [];
 
   for (const manifestPath of MANIFEST_PATHS) {
@@ -140,6 +146,38 @@ function main() {
 
     manifest.version = newVersion;
     writeManifest(manifestPath, manifest);
+  }
+
+  for (const file of [
+    'README.md',
+    'packages/cli/README.npm.md',
+    'packages/extension/README.md',
+  ]) {
+    const current = fs.readFileSync(file, 'utf8');
+    const updated = current
+      .replaceAll(
+        /(shields\.io\/badge\/(?:Desktop|CLI)-)\S+?-6F387A/g,
+        `$1${app}-6F387A`,
+      )
+      .replaceAll(
+        /(shields\.io\/badge\/(?:VS%20Code|Open%20VSX)-)\S+?-6F387A/g,
+        `$1${extension}-6F387A`,
+      )
+      .replace(
+        /^(npm install -g @texra-ai\/cli)(?:@preview)?$/m,
+        preview ? '$1@preview' : '$1',
+      )
+      .replace(
+        /^(code --install-extension texra-ai\.texra)(?: --pre-release)?$/m,
+        preview ? '$1 --pre-release' : '$1',
+      )
+      .replaceAll(/(TeXRA\/releases\/tag\/desktop-v)[^)]+/g, `$1${newVersion}`);
+    if (updated === current) continue;
+    if (args.check)
+      mismatches.push(
+        `${file}: release links or badges do not match ${newVersion}`,
+      );
+    else fs.writeFileSync(file, updated);
   }
 
   if (mismatches.length > 0) {

@@ -11,16 +11,18 @@
 **Derive it, check it, prove it.**<br />
 Open-source AI theorist for the desktop, VS Code, and the terminal.
 
+[![Desktop](https://img.shields.io/badge/Desktop-1.0.0--preview.10-6F387A)](https://github.com/LionSR/TeXRA/releases/tag/desktop-v1.0.0-preview.10)
+[![npm version](https://img.shields.io/badge/CLI-1.0.0--preview.10-6F387A)](https://www.npmjs.com/package/@texra-ai/cli)
+[![VS Code Marketplace](https://img.shields.io/badge/VS%20Code-1.1.10%20preview-6F387A)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
+[![Open VSX Version](https://img.shields.io/badge/Open%20VSX-1.1.10%20preview-6F387A)](https://open-vsx.org/extension/texra-ai/texra)
+
 [![GitHub Stars](https://img.shields.io/github/stars/LionSR/TeXRA?style=flat&color=6F387A&logo=github)](https://github.com/LionSR/TeXRA/stargazers)
-[![VS Code Marketplace](https://vsmarketplacebadges.dev/version-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
 [![Installs](https://vsmarketplacebadges.dev/installs-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
 [![Rating](https://vsmarketplacebadges.dev/rating-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
-[![Open VSX Version](https://img.shields.io/open-vsx/v/texra-ai/texra)](https://open-vsx.org/extension/texra-ai/texra)
-[![npm version](https://img.shields.io/npm/v/@texra-ai/cli?label=%40texra-ai%2Fcli)](https://www.npmjs.com/package/@texra-ai/cli)
 [![CLI downloads](https://img.shields.io/npm/dm/@texra-ai/cli?label=CLI%20downloads)](https://www.npmjs.com/package/@texra-ai/cli)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-6F387A?style=flat)](LICENSE)
 
-[Desktop App](https://github.com/texra-ai/texra-desktop-releases/releases) · [Docs](https://texra.ai/guide/) · [Install](#install) · [Programs](#programs) · [Models](#models) · [Work with TeXRA](#work-produced-with-texra) · [Worldline SDK](#build-on-texras-runtime) · [Sponsor](https://github.com/sponsors/texra-ai)
+[Desktop App](https://github.com/LionSR/TeXRA/releases/tag/desktop-v1.0.0-preview.10) · [Docs](https://texra.ai/guide/) · [Install](#install) · [Programs](#programs) · [Models](#models) · [Work with TeXRA](#work-produced-with-texra) · [Worldline SDK](#build-on-texras-runtime) · [Sponsor](https://github.com/sponsors/texra-ai)
 
 </div>
 
@@ -54,16 +56,16 @@ subscriptions, and requests go straight from your machine to the provider.
 
 ## Install
 
-- **Desktop App** (macOS, Windows, Linux; no VS Code required): download from
-  [texra-ai/texra-desktop-releases](https://github.com/texra-ai/texra-desktop-releases/releases).
+- **Desktop App** (macOS and Linux): download from
+  [TeXRA Desktop releases](https://github.com/LionSR/TeXRA/releases/tag/desktop-v1.0.0-preview.10).
 - **VS Code extension & Terminal CLI:**
 
 ```sh
 # VS Code 1.125+ (also Cursor, Windsurf, Antigravity)
-code --install-extension texra-ai.texra
+code --install-extension texra-ai.texra --pre-release
 
 # Terminal CLI (Node.js 22.22.2+ or 24.15+)
-npm install -g @texra-ai/cli        # or: brew install texra-ai/tap/texra
+npm install -g @texra-ai/cli@preview
 ```
 
 Add an API key in **Settings → Models** (or `texra auth chatgpt login` /
