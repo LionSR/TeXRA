@@ -5,7 +5,17 @@
 // their own views. A binding is a scope: everything it holds is a finalizer
 // of it, and releasing a project closes that scope, awaited.
 
-import { Effect, Exit, Queue, Scope, Stream } from 'effect';
+import {
+  Context,
+  Effect,
+  Exit,
+  FileSystem,
+  Path,
+  Queue,
+  Scope,
+  Stream,
+} from 'effect';
+import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
@@ -130,6 +140,12 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         focus: { now, gained },
         draftRequests: options.draftRequests,
         host: createDesktopHostRequests({
+          // A tool callback needs the process file services, never this binding's scope.
+          services: Context.pick(
+            FileSystem.FileSystem,
+            Path.Path,
+            ChildProcessSpawner,
+          )(yield* Effect.context<ProcessServices>()),
           window: host,
           project,
           projects,

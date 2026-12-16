@@ -184,16 +184,21 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
         spawn(routing(receive), { startImmediately: true });
       }),
   });
-  const host = createDesktopWindowHost({ window, spawn, bridge });
+  const promptController = yield* makeDesktopPrompts(bridge.postToRenderer);
+  const host = createDesktopWindowHost({
+    window,
+    spawn,
+    bridge,
+    checkProjectClean: promptController.checkProjectClean,
+  });
   const { previewHost } = host;
-  const promptController = yield* makeDesktopPrompts(host.post);
   attachRendererConsoleLog(window.webContents);
   installDesktopNavigationPolicy(
     window.webContents,
     host.openExternalInBackground,
   );
-  // The renderer owns editor dirtiness. This event is the main process's only
-  // reading of it: Chromium emits it after the renderer's beforeunload handler
+  // The renderer owns editor dirtiness. For the whole window, Chromium
+  // emits this event after the renderer's beforeunload handler
   // observes a dirty Monaco buffer and refuses the unload, so every close path
   // (quit, document reload, window close) asks here and nowhere else.
   bootstrapDesktopWindowLifecycle({

@@ -8,7 +8,7 @@
 // Its window holds several projects, so it opens the folders the welcome
 // page found.
 
-import { Effect } from 'effect';
+import { type Context, Effect } from 'effect';
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import { Rejected } from '@texra-ai/worldline/schemas';
 
@@ -28,6 +28,9 @@ import type {
 import type { DesktopWindowHost } from './desktopWindowHost.js';
 
 interface DesktopHostRequestsOptions {
+  readonly services: Context.Context<
+    Effect.Services<ReturnType<DesktopProjectRegistry['open']>>
+  >;
   readonly runSetup: Effect.Effect<void, Error, ProcessServices>;
   window: DesktopWindowHost;
   project: DesktopProject;
@@ -44,6 +47,15 @@ export const createDesktopHostRequests = (
   const { window, project } = options;
   const { dialogs, previewHost } = window;
   const name = project.display.name;
+  const open = (root: string, show: boolean) =>
+    options.projects.open(root).pipe(
+      Effect.flatMap((opened) =>
+        show ? options.projects.activate(opened.roots.workspace) : Effect.void,
+      ),
+      Effect.mapError((cause) =>
+        hostFailure(show ? 'projects.show' : 'projects.open', cause),
+      ),
+    );
   return {
     notify: (level, message) => dialogs.notify(level, message, name),
     ask: (level, message, labels) => dialogs.ask(level, message, labels, name),
@@ -93,28 +105,41 @@ export const createDesktopHostRequests = (
         options.projects.state.open.flatMap(
           ({ roots }) => roots.workspace ?? [],
         ),
-      open: (root) =>
-        options.projects.open(root).pipe(
-          Effect.asVoid,
-          Effect.mapError((cause) => hostFailure('projects.open', cause)),
-        ),
-      show: (root) =>
-        options.projects.open(root).pipe(
-          Effect.flatMap((opened) =>
-            options.projects.activate(opened.roots.workspace),
-          ),
-          Effect.mapError((cause) => hostFailure('projects.show', cause)),
-        ),
+      open: (root) => open(root, false),
+      show: (root) => open(root, true),
     },
     window: project.display.coordinator
       ? {
           coordinate: (request) =>
             coordinateProjects(
               project.session,
-              () => options.projects.state.open.map(({ session }) => session),
+              {
+                sessions: () =>
+                  options.projects.state.open.map(({ session }) => session),
+                active: () => options.projects.state.active.roots.workspace,
+                recent: () => options.projects.state.recent,
+                remembered: options.projects.remembered,
+                open,
+                close: (root, session, safe) =>
+                  options.projects.close(root, (target) =>
+                    Effect.gen(function* () {
+                      if (target.session !== session)
+                        return yield* new Rejected({
+                          reason:
+                            'The project was reopened before confirmation.',
+                        });
+                      yield* window.checkProjectClean(target.key);
+                      if (!safe())
+                        return yield* new Rejected({
+                          reason:
+                            'The project or its tasks changed before closure.',
+                        });
+                    }),
+                  ),
+              },
               dialogs.confirm,
               request,
-            ),
+            ).pipe(Effect.provideContext(options.services)),
         }
       : {},
     runs: {

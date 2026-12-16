@@ -39,6 +39,8 @@ const ENTRY_TOOLS: readonly string[] = Object.freeze([
   'subagent',
   'program',
   'task',
+  'projects',
+  'project_executions',
   'coordinate',
   'script',
   'executions',
