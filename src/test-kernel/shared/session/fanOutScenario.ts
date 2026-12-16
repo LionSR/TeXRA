@@ -144,7 +144,7 @@ export function local(
 }
 
 /** The child's bash approval, waiting while the scenario is mid-flight. */
-export const CHILD_APPROVAL: PendingRequest = {
+const CHILD_APPROVAL: PendingRequest = {
   runId: CHILD,
   requestId: 'req-1',
   payload: { kind: 'bash', data: { command: 'ls' } },
