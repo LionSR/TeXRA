@@ -1,7 +1,7 @@
 // One run row of the run list: its title, status glyph, rollup and the
 // actions to expand, rename and, in the desktop project list, delete it.
 // An interrupted row opens the task's ended line, which offers Resume.
-import { Equal, String as Str } from 'effect';
+import { String as Str } from 'effect';
 import { modelConfig } from '@texra-ai/llm';
 import {
   getBasename,
@@ -16,7 +16,6 @@ import {
   property,
   state,
 } from 'lit/decorators.js';
-import { classMap } from 'lit/directives/class-map.js';
 
 // Local imports
 import { ACTION_ICON } from '@ui/copy/actionIcons';
@@ -72,13 +71,7 @@ export class RunTab extends LitElement {
   ];
 
   @property({ attribute: false }) run!: RunView;
-  /** The list's clock updates only rows whose rounded time has changed. */
-  @property({
-    attribute: false,
-    hasChanged: (next: RelativeTime, previous: RelativeTime) =>
-      !Equal.equals(next, previous),
-  })
-  age: RelativeTime;
+  @property({ attribute: false }) age: RelativeTime;
   @property({ type: Boolean }) active = false;
   /** Children are shown beneath this row. */
   @property({ type: Boolean, reflect: true }) expanded = false;
@@ -133,9 +126,8 @@ export class RunTab extends LitElement {
   }
 
   override render(): TemplateResult {
-    const { run, projectRail } = this;
-    const reveal = this.interacted ? nothing : this.revealDetails;
-    const details = this.active || this.interacted;
+    const { run, projectRail, interacted } = this;
+    const reveal = interacted ? nothing : this.revealDetails;
     const kind = run.identity.kind;
     const decorator = projectRail
       ? undefined
@@ -146,6 +138,8 @@ export class RunTab extends LitElement {
     // A request below this task also needs the user's attention.
     const waiting = run.approval !== 'none';
     const status = waiting ? runStatusLook('waitingOnUser') : runStatus(run);
+    // An empty status reserves the desktop's icon column. Keep the span
+    // free of whitespace so :empty can draw its idle dot.
     const showStatus = status.tone !== 'neutral';
     const runTitle = run.title;
     // A script's run records a model it never calls, so only an agent's
@@ -232,7 +226,7 @@ export class RunTab extends LitElement {
             <span class="action-button-label">${control.label}</span>
           </button></span
         >
-        ${details ? html`<wa-tooltip for=${anchor}>${menu ? control.tooltip : control.label}</wa-tooltip>` : nothing}`;
+        ${interacted ? html`<wa-tooltip for=${anchor}>${menu ? control.tooltip : control.label}</wa-tooltip>` : nothing}`;
     };
     const menuItems: ActionMenuItem[] = [];
     if (this.menuMounted && canRename) {
@@ -264,12 +258,7 @@ export class RunTab extends LitElement {
             this.startRename();
           }
         }}
-        class=${classMap({
-          'tab-container': true,
-          'is-active': this.active,
-          [`tone-${status.tone}`]: true,
-          'is-unseen': this.unseen,
-        })}
+        class="tab-container tone-${status.tone} ${this.active ? 'is-active' : ''} ${this.unseen ? 'is-unseen' : ''}"
       >
         ${button(toggle)}
         <div id="run-tab-anchor" class="tab-select-tooltip-anchor">
@@ -357,18 +346,18 @@ export class RunTab extends LitElement {
                 : nothing
             }
           </button>
-          ${details && !this.renaming ? html`<wa-tooltip for="run-tab-anchor" placement="right" distance="64">${tooltip}</wa-tooltip>` : nothing}
-          ${details && showStatus ? html`<wa-tooltip for="run-tab-status">${status.word}</wa-tooltip>` : nothing}
+          ${interacted && !this.renaming ? html`<wa-tooltip for="run-tab-anchor" placement="right" distance="64">${tooltip}</wa-tooltip>` : nothing}
+          ${interacted && showStatus ? html`<wa-tooltip for="run-tab-status">${status.word}</wa-tooltip>` : nothing}
         </div>
-        ${
-          // Always in the row, so a list that puts the status first has a
-          // lane every title lines up after; empty for a run with nothing
-          // to say.
-          // prettier-ignore
-          html`<span id="run-tab-status" class="tab-status" role=${showStatus ? 'img' : 'none'} aria-label=${showStatus ? status.word : nothing}>${showStatus ? html`${statusMark(status, 'tab-status-icon')}${!projectRail && waiting ? html`<span class="tab-status-label">${status.word}</span>` : nothing}` : nothing}</span>`
-        }
-        ${details && decorator && folder ? html`<wa-tooltip for="worktree-branch">Worktree: <bdi dir="auto">${folder}</bdi></wa-tooltip>` : nothing}
-        ${details && decorator ? html`<wa-tooltip for="run-tab-kind">${decorator.label}</wa-tooltip>` : nothing}
+        <span
+          id="run-tab-status"
+          class="tab-status"
+          role=${showStatus ? 'img' : 'none'}
+          aria-label=${showStatus ? status.word : nothing}
+          >${showStatus ? statusMark(status, 'tab-status-icon') : nothing}${!projectRail && waiting ? html`<span class="tab-status-label">${status.word}</span>` : nothing}</span
+        >
+        ${interacted && decorator && folder ? html`<wa-tooltip for="worktree-branch">Worktree: <bdi dir="auto">${folder}</bdi></wa-tooltip>` : nothing}
+        ${interacted && decorator ? html`<wa-tooltip for="run-tab-kind">${decorator.label}</wa-tooltip>` : nothing}
         ${
           menuItems.length
             ? renderActionMenu({

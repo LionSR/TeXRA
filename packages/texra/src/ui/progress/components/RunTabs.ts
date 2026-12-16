@@ -7,8 +7,8 @@ import {
   type PropertyValues,
   type TemplateResult,
 } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
-import { classMap } from 'lit/directives/class-map.js';
+import { customElement, property, query } from 'lit/decorators.js';
+import { guard } from 'lit/directives/guard.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { when } from 'lit/directives/when.js';
 
@@ -35,6 +35,7 @@ import {
   ancestorRuns,
   runViewOf,
   needsUser,
+  topRuns,
   type SessionListing,
   type RunView,
   type RunId,
@@ -70,6 +71,16 @@ class RunSections extends TexraElement {
 
   private readonly counts = new Map<string, number>();
 
+  /** After a deletion, focus follows the visible order of the sections. */
+  orderedTabs(): RunTab[] {
+    const roots = [...this.renderRoot.querySelectorAll('slot')].flatMap(
+      (slot) => slot.assignedElements(),
+    );
+    return roots.flatMap((root) => [
+      ...root.querySelectorAll<RunTab>('run-tab'),
+    ]);
+  }
+
   private countRows(event: Event): void {
     const slot = event.currentTarget as HTMLSlotElement;
     this.counts.set(slot.name, slot.assignedElements().length);
@@ -77,7 +88,7 @@ class RunSections extends TexraElement {
   }
 
   override render() {
-    return RUN_LIST_SECTIONS.map(({ section, word, tone }) => {
+    const sections = RUN_LIST_SECTIONS.map(({ section, word, tone }) => {
       const count = this.counts.get(section);
       return html`
         ${
@@ -91,6 +102,8 @@ class RunSections extends TexraElement {
         <slot name=${section} @slotchange=${this.countRows}></slot>
       `;
     });
+    // Without headings, tasks that need attention come first.
+    return html`${sections}<slot name="attention"></slot><slot></slot>`;
   }
 }
 
@@ -98,7 +111,12 @@ class RunSections extends TexraElement {
 export class RunTabs extends TexraElement {
   static override styles = [TexraElement.styles, runTabsContainerStyles];
 
-  @property({ attribute: false }) view!: SessionListing;
+  @property({
+    attribute: false,
+    hasChanged: (next: SessionListing, previous?: SessionListing) =>
+      next.runs !== previous?.runs || next.order !== previous?.order,
+  })
+  view!: SessionListing;
   @property({ attribute: false }) runs!: Surface['runs'];
   @property({ attribute: false }) selected: RunId | null = null;
   @property() search = '';
@@ -114,21 +132,8 @@ export class RunTabs extends TexraElement {
 
   private readonly ticker = new TickerController(this, 30_000);
 
+  @query('run-sections') private groups!: RunSections;
   private deletedRow?: number;
-
-  /** After a deletion, hand focus to the next task in reading order. */
-  private orderedTabs(): RunTab[] {
-    const groups =
-      this.renderRoot.querySelector<RunSections>('run-sections')?.shadowRoot;
-    const roots = groups
-      ? [...groups.querySelectorAll('slot')].flatMap((slot) =>
-          slot.assignedElements(),
-        )
-      : [this.renderRoot];
-    return roots.flatMap((root) => [
-      ...root.querySelectorAll<RunTab>('run-tab'),
-    ]);
-  }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     if (!changed.has('view')) return;
@@ -141,12 +146,12 @@ export class RunTabs extends TexraElement {
       focused instanceof RunTab &&
       !HashMap.has(this.view.runs, focused.run.id)
     )
-      this.deletedRow = this.orderedTabs().indexOf(focused);
+      this.deletedRow = this.groups.orderedTabs().indexOf(focused);
   }
 
   protected override updated(): void {
     if (this.deletedRow === undefined) return;
-    const rows = this.orderedTabs();
+    const rows = this.groups.orderedTabs();
     const next = rows[this.deletedRow] ?? rows.at(-1);
     this.deletedRow = undefined;
     next?.focus();
@@ -184,17 +189,38 @@ export class RunTabs extends TexraElement {
     // chevron. If expanded, let Lit consume the rest in order.
     const children = this.listedChildren(run);
     const first = children.next();
-    const expanded = !first.done && runExpanded(this, run);
+    const expandable = !first.done;
+    const expanded = expandable && runExpanded(this, run);
+    const active = run.id === this.selected;
+    const unseen = isRunUnseen(this, run);
+    const age = ageOf(run.lastTimestamp, this.ticker.now);
+
+    // Guard just this row. An expanded child can change independently.
+    // The clock changes the row only when its rounded age changes.
+    const tab = guard(
+      [
+        run,
+        active,
+        unseen,
+        expandable,
+        expanded,
+        this.projectRail,
+        ...(age ?? []),
+      ],
+      () => html`
+        <run-tab
+          .age=${age}
+          .run=${run}
+          ?active=${active}
+          ?unseen=${unseen}
+          ?expandable=${expandable}
+          ?expanded=${expanded}
+          ?projectRail=${this.projectRail}
+        ></run-tab>
+      `,
+    );
     return html`
-      <run-tab
-        .age=${ageOf(run.lastTimestamp, this.ticker.now)}
-        .run=${run}
-        ?active=${run.id === this.selected}
-        ?unseen=${isRunUnseen(this, run)}
-        ?expandable=${!first.done}
-        ?expanded=${expanded}
-        ?projectRail=${this.projectRail}
-      ></run-tab>
+      ${tab}
       ${
         expanded
           ? html`<div class="child-runs">
@@ -220,40 +246,28 @@ export class RunTabs extends TexraElement {
         shown = parent;
       }
     }
-    const renderRows = (runs: readonly RunView[]) =>
-      html`${repeat(
-        runs,
-        (run) => run.id,
-        (run) =>
-          html`<div
-            slot=${this.sections ? runSection(run) : nothing}
-            class=${classMap({
-              'run-node': true,
-              'holds-shown': run.id === shown?.id,
-            })}
-          >
-            ${this.renderNode(run)}
-          </div>`,
-      )}`;
 
-    // A project groups requests first. Section slots keep their input order.
-    const top: RunView[] = [];
-    const rest: RunView[] = [];
-    for (const id of view.order) {
-      const run = HashMap.getUnsafe(view.runs, id);
-      if (this.activeOnly && runSection(run) === 'recent') continue;
-      if (search && !this.matchesSearch(run, search)) continue;
-      if (this.sections || needsUser(run)) top.push(run);
-      else rest.push(run);
-    }
-    const body = this.sections
-      ? html`<run-sections>${renderRows(top)}</run-sections>`
-      : renderRows(rest.length ? top.concat(rest) : top);
+    let listed = topRuns(view);
+    if (this.activeOnly)
+      listed = listed.filter((run) => runSection(run) !== 'recent');
+    if (search)
+      listed = listed.filter((run) => this.matchesSearch(run, search));
+    const rows = repeat(
+      listed,
+      (run) => run.id,
+      (run) =>
+        html`<div
+          slot=${this.sections ? runSection(run) : needsUser(run) ? 'attention' : nothing}
+          class=${run.id === shown?.id ? 'run-node holds-shown' : 'run-node'}
+        >
+          ${this.renderNode(run)}
+        </div>`,
+    );
 
     return html`
       <div class="tabs">
         <div class="tabs-content">
-          <div>${body}</div>
+          <div><run-sections>${rows}</run-sections></div>
           ${when(view.order.length === 0, () =>
             renderEmptyState({
               icon: ACTION_ICON.tasks,
