@@ -73,6 +73,7 @@ import type {
   TranscriptView,
 } from './sessionView';
 
+type EventInput = Extract<SessionViewInput, { _tag: 'event' }>;
 type RunStartEvent = Extract<DisplayRow, { type: 'run.start' }>;
 
 /** One session's view, and the state its updates keep beside it. */
@@ -202,7 +203,7 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
 function applyInput(u: Update, input: SessionViewInput): boolean {
   switch (input._tag) {
     case 'event':
-      return applyEvent(u, input.event, input.read);
+      return applyEvent(u, input);
     case 'chunk': {
       const run = u.state.runs.get(input.runId)?.run;
       if (!run) return false;
@@ -360,6 +361,8 @@ interface RunWork {
    *  what its end left are read off it, so the view states none of those
    *  rules itself. */
   record: RunRows;
+  /** The newest commit of each listing fact in this run. */
+  latest?: Map<string, number>;
   queue?: PendingQueue;
   /** Allocated on the first transcript input, released on unsubscribe. */
   transcript: TranscriptIndexes | undefined;
@@ -384,11 +387,9 @@ interface SessionState {
   /** A watch can subscribe before a run starts and outlive its removal. */
   readonly transcriptSeq: Map<RunId, number>;
   readonly label: (id: string) => string | undefined;
-  /** One entry per `${aggregate}/${listing type}`: the commit of the newest
-   *  listing fact applied for it, so an older one a later read replays is
-   *  skipped. The lifecycle entry outlives its run: it keeps a replayed
-   *  `run.start` from bringing a removed run back. */
-  readonly latest: Map<string, number>;
+  /** Only a lifecycle entry outlives its run, so an old start cannot
+   *  bring a removed run back. */
+  readonly lifecycle: Map<RunId, number>;
 }
 
 function emptySessionState(): SessionState {
@@ -401,7 +402,7 @@ function emptySessionState(): SessionState {
     transcriptSeq: new Map(),
     runs,
     label: (id) => byName.get(id)?.run.label,
-    latest: new Map(),
+    lifecycle: new Map(),
   };
 }
 
@@ -484,7 +485,8 @@ const emptyRunTranscript = () => ({
 });
 
 /** The run as its `run.start` creates it, before the local snapshot applies. */
-function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
+function createRun(u: Update, event: RunStartEvent): RunWork {
+  const id = event.aggregateId;
   const label = runIdentityName(event.identity);
   // A missing or self-referential launcher is absent before insertion.
   const parent = event.parent ? u.state.runs.get(event.parent.id) : undefined;
@@ -542,15 +544,16 @@ function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
     resultPreview: null,
     ...emptyRunTranscript(),
   };
-  u.state.runs.set(id, {
+  const work: RunWork = {
     run,
     depth: parent ? parent.depth + 1 : 0,
     record: NO_RUN_ROWS,
     childApprovals: 0,
     transcript: undefined,
     turnStartedAt: null,
-  });
-  return run;
+  };
+  u.state.runs.set(id, work);
+  return work;
 }
 
 // ---------------------------------------------------------------------------
@@ -650,10 +653,10 @@ function withActivity(
  *  (topology, session-level fields and the transcript are the caller's). */
 function applyRunEvent(
   u: Update,
-  run: RunView,
-  event: Exclude<DisplayRow, { type: 'usage' }>,
-  record: RunRows,
-): RunView {
+  work: RunWork,
+  { event, read }: EventInput,
+): Types.Mutable<RunView> {
+  const run = { ...work.run };
   switch (event.type) {
     case 'log':
     case 'process.output':
@@ -669,20 +672,27 @@ function applyRunEvent(
       // transcript or session-level fields, and a stop's interruption
       // reaches the view as the end it leads to.
       return run;
+    case 'usage':
+      // The listing supplies a total through its commit. A later row
+      // from any other read contributes one turn.
+      run.usage =
+        read === 'listing'
+          ? event.usage
+          : sumUsageStats([run.usage, event.usage]);
+      return run;
     case 'run.activate':
       // Every activation (the launch, a resume, a follow-up) sets the run
       // running (`applyEvent` puts it there), which clears its outcome; the
       // tool-call count carries over. Its turn starts here (`applyEvent`).
-      return { ...run, activation: event.commit, turn: null };
+      run.activation = event.commit;
+      run.turn = null;
+      return run;
     case 'run.position':
-      return {
-        ...run,
-        turn: event.payload.turn,
-        forkPoint: event.payload.at === 'waiting' ? event.seq : run.forkPoint,
-      };
+      run.turn = event.payload.turn;
+      if (event.payload.at === 'waiting') run.forkPoint = event.seq;
+      return run;
     case 'followup.queued':
     case 'followup.consumed': {
-      const work = runWork(u, run.id);
       const queue = (work.queue ??= new Map());
       const { followUpId } = event;
       if (event.type === 'followup.queued')
@@ -709,47 +719,36 @@ function applyRunEvent(
       const workingDirectory = config.workingDirectory?.trim();
       const kept = config.model ?? run.model;
       const model = run.identity.kind === 'process' ? null : kept;
-      return {
-        ...run,
-        title: run.description || assignment || run.label,
-        model,
-        modelLabel: model === null ? null : modelSelectionLabel(model),
-        command:
-          run.identity.kind === 'process' && 'instruction' in config
-            ? config.instruction
-            : null,
-        inputFiles: 'inputFiles' in config ? config.inputFiles : [],
-        workingDirectory: workingDirectory || null,
-        program: 'program' in config ? config.program : null,
-      };
+      run.title = run.description || assignment || run.label;
+      run.model = model;
+      run.modelLabel = model === null ? null : modelSelectionLabel(model);
+      run.command =
+        run.identity.kind === 'process' && 'instruction' in config
+          ? config.instruction
+          : null;
+      run.inputFiles = 'inputFiles' in config ? config.inputFiles : [];
+      run.workingDirectory = workingDirectory || null;
+      run.program = 'program' in config ? config.program : null;
+      return run;
     }
     case 'context.state':
-      return {
-        ...run,
-        context: {
-          inputTokens: event.inputTokens,
-          contextWindow: event.contextWindow,
-          utilizationPercent: roundedUtilizationPercent(
-            event.inputTokens,
-            event.contextWindow,
-          ),
-        },
+      run.context = {
+        inputTokens: event.inputTokens,
+        contextWindow: event.contextWindow,
+        utilizationPercent: roundedUtilizationPercent(
+          event.inputTokens,
+          event.contextWindow,
+        ),
       };
+      return run;
     case 'plugin.fact':
-      return {
-        ...run,
-        facts: { ...run.facts, [factName(event)]: event.value },
-      };
+      run.facts = { ...run.facts, [factName(event)]: event.value };
+      return run;
     case 'run.description':
-      // A title the record did not take (a model's, under a user's) changes
-      // nothing.
-      return record.title !== event
-        ? run
-        : {
-            ...run,
-            description: event.description,
-            title: event.description || run.label,
-          };
+      if (work.record.title !== event) return run;
+      run.description = event.description;
+      run.title = event.description || run.label;
+      return run;
   }
 }
 
@@ -766,11 +765,8 @@ function link(u: Update, run: RunView): void {
 const deliveryKey = (runId: RunId, id: string) => `${runId}/${id}`;
 
 /** Apply one durable event. Returns whether it changed anything. */
-function applyEvent(
-  u: Update,
-  event: DisplayRow,
-  read: Extract<SessionViewInput, { _tag: 'event' }>['read'],
-): boolean {
+function applyEvent(u: Update, input: EventInput): boolean {
+  const { event, read } = input;
   const runId = event.aggregateId;
   const existing = u.state.runs.get(runId);
   // A reused id begins a new sequence. An earlier run can have higher
@@ -785,42 +781,35 @@ function applyEvent(
       : false;
   const listingType = listingKeyOf(event);
   if (listingType === null) return transcriptChanged;
-  // Ordered by commit per (aggregate, listing key), whatever the read.
-  const listingKey = `${event.aggregateId}/${listingType}`;
-  const { latest, listed } = u.state;
-  const newest = latest.get(listingKey);
+  const { listed } = u.state;
+  const lifecycle = listingType === 'lifecycle';
+  const newest = lifecycle
+    ? u.state.lifecycle.get(runId)
+    : existing?.latest?.get(listingType);
   if (read === 'listing') {
     if (event.type === 'run.start') listed.add(runId);
     if (event.type === 'followup.queued')
       listed.add(deliveryKey(runId, event.followUpId));
   }
-  let known = existing?.run;
   // The pending key names one delivery. Once seen, even a replay after
   // consumption cannot put it back in the queue.
   if (
     newest !== undefined &&
-    (event.commit <= newest ||
-      (event.type === 'followup.queued' && newest >= (known?.createdAt ?? 0)))
+    (event.commit <= newest || event.type === 'followup.queued')
   )
     return transcriptChanged;
 
-  if (event.type === 'run.start' && known) {
-    // A newer start under the same id belongs to a different run.
-    removeRuns(u, new Set([runId]));
-    known = undefined;
-  }
-  // Only `run.start` creates a run, once. A fact for a run without one
-  // changes nothing and leaves no entry (its publisher logs it).
-  let before: RunView;
-  if (known) before = known;
-  else if (event.type === 'run.start') before = createRun(u, event, runId);
-  else return false;
-  latest.set(listingKey, event.commit);
+  // A newer start under the same id belongs to a different run.
+  const starts = event.type === 'run.start';
+  if (starts && existing) removeRuns(u, new Set([runId]));
+  const work = starts ? createRun(u, event) : existing;
+  if (!work) return false;
+  if (lifecycle) u.state.lifecycle.set(runId, event.commit);
+  else (work.latest ??= new Map()).set(listingType, event.commit);
   if (event.type === 'run.removed') {
     removeRuns(u, new Set(event.runIds).add(runId));
     return true;
   }
-  const work = runWork(u, runId);
   if (event.type === 'run.position') {
     const problem = turnRegression(
       work.record.position?.payload.turn ?? 0,
@@ -829,38 +818,22 @@ function applyEvent(
     if (problem !== null)
       throw new Error(`${event.type} on ${runId}: ${problem}`);
   }
-  const record = recordAfter(work.record, event);
-  work.record = record;
-
-  let own: RunView;
-  if (event.type === 'usage') {
-    // The listing's row is the run's spend through its commit; every other
-    // read's row is one priced turn. `latest` above is the run's high-water
-    // commit, so a turn one read already counted never counts twice.
-    own = {
-      ...before,
-      usage:
-        read === 'listing'
-          ? event.usage
-          : sumUsageStats([before.usage, event.usage]),
-    };
-  } else {
-    own = applyRunEvent(u, before, event, record);
-  }
-  // Where a lifecycle row leaves the run: the one standing writer. Inside a
-  // turn its clock keeps the turn's start, which an activation starts over
-  // (an interrupted run's old start would count the time nothing ran it);
-  // out of one it clears.
+  const before = work.run;
+  work.record = recordAfter(work.record, event);
+  const next = applyRunEvent(u, work, input);
+  // An activation starts its own clock even after an interrupted turn.
   if (event.type === 'run.activate') work.turnStartedAt = null;
   if (standing !== null) {
-    own = { ...own, position: standing.position, outcome: standing.outcome };
+    next.position = standing.position;
+    next.outcome = standing.outcome;
     work.turnStartedAt =
       standing.position === 'running' ? (work.turnStartedAt ?? event.at) : null;
   }
-  // Reads arrive in any order: older history never moves the clock back.
-  const lastTimestamp = Math.max(own.lastTimestamp, event.at);
-  const next = { ...own, lastTimestamp, grants: record.grants ?? own.grants };
-  if (!known || standing !== null) updateRun(u, next, known);
+  // A later read can repeat older rows without moving the clock back.
+  next.lastTimestamp = Math.max(before.lastTimestamp, event.at);
+  next.grants = work.record.grants ?? before.grants;
+  if (starts || standing !== null)
+    updateRun(u, next, starts ? undefined : before);
   else {
     if (next.usage !== before.usage) u.spend.add(runId);
     if (next.program !== before.program) u.activity.add(runId);
@@ -903,7 +876,7 @@ function applyTranscriptRow(
 /**
  * A deletion names the entire family. Remove it before updating any
  * surviving parent, so no child about to disappear is promoted to a root.
- * The lifecycle entry in `latest` still rejects a replayed start.
+ * The lifecycle entry still rejects a replayed start.
  */
 function removeRuns(u: Update, removed: ReadonlySet<RunId>): void {
   // Removals inspect children, including those just linked by this batch.
