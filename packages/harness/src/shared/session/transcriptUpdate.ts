@@ -37,7 +37,9 @@ import { logRow, STREAMING_TEXT_ROW_KIND } from './transcriptLogRows';
 import {
   emptyTranscriptIndexes,
   open,
-  paint,
+  hideStream,
+  slotRow,
+  upsertRow,
   markFinal,
   openSlots,
   upsertCompactionRows,
@@ -345,7 +347,11 @@ export function applyTranscriptEvent(
   event: SessionRow,
 ): TranscriptView {
   const d = recordTranscriptEvent(transcript, work, event);
-  for (const slot of d.written) paint(d, slot);
+  for (const slot of d.written) {
+    const row = slotRow(slot, d);
+    if (row) upsertRow(d, d.next, row);
+    else if (slot.kind === 'text') hideStream(d, d.next, slot.base.id);
+  }
   return d.written.length || d.touched ? d.next : transcript;
 }
 

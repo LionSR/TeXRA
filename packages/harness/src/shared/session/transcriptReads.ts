@@ -18,6 +18,7 @@ import { finalizeCompactionActivities } from '@shared/runs/compactionActivityPro
 
 import { STREAMING_TEXT_ROW_KIND } from './transcriptLogRows';
 import {
+  hideStream,
   markFinal,
   openSlots,
   rememberSlot,
@@ -51,8 +52,7 @@ function latestLine(
     const row = rows[i];
     if (
       row.kind === 'user' ||
-      (row.kind === 'assistant' &&
-        (i < finalRows || isFinalRow(row, i < rows.length - 1)))
+      (row.kind === 'assistant' && (i < finalRows || isFinalRow(row)))
     ) {
       const line = nonEmpty(rowHeadline(row));
       if (line) return line;
@@ -98,13 +98,25 @@ export function withTranscript(
 ): TranscriptUpdate {
   const { rows, finalRows } = transcript;
   let index = finalRows;
+  let stop: number | undefined;
   while (index < rows.length) {
     const row = rows[index];
-    if (!isFinalRow(row, index < rows.length - 1)) {
-      // Bridge cleanup can still replace a planned/running compaction after
-      // a cancellation, so it finishes only on its own typed terminal state,
-      // never on the final stream status.
+    if (!isFinalRow(row)) {
+      // A cancellation can still replace a running compaction afterwards.
       if (row.kind === 'compactionActivity' || !turnOver) break;
+    }
+    // A stream beginning with whitespace already has a position. A later
+    // row cannot print before it just because its text is still invisible.
+    if (!turnOver && ix.live.size) {
+      if (stop === undefined) {
+        stop = Infinity;
+        for (const [id, text] of ix.live) {
+          if (!text || text.shown) continue;
+          const slot = ix.slots.get(id);
+          if (slot?.kind === 'text') stop = Math.min(stop, slot.base.seqNo);
+        }
+      }
+      if (row.seqNo >= stop) break;
     }
     index += 1;
   }
@@ -206,7 +218,12 @@ export function applyLiveText(
   // Output can precede its card. A blank stream has no row yet.
   if (!slot) return undefined;
   const row = slotRow(slot, work);
-  if (!row) return undefined;
+  if (!row) {
+    if (!ix.rowIndex.has(id) && !chunk.ended) return undefined;
+    const next = { ...transcript };
+    hideStream(work, next, id);
+    return withTranscript(work, run, next);
+  }
   const { base, last } = transcriptTail(transcript);
   // Text in the still-open last row leaves the
   // headline, activity and printable prefix unchanged. Only a reader

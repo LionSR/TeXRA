@@ -220,10 +220,7 @@ export function upsertRow(
   let position = rows.length;
   while (position > 0 && after(rows[position - 1])) position -= 1;
   rows.splice(position, 0, row);
-  for (let i = position; i < rows.length; i += 1) {
-    rowIndex.set(rows[i].id, i);
-    last[rows[i].kind] = i;
-  }
+  indexRows(ix, rows, position);
 }
 
 export function upsertCompactionRows(
@@ -346,10 +343,36 @@ export function slotRow(
 }
 
 /**
- * Paint one written slot. A row that takes live text joins its durable
- * fields with that text, which may have arrived first.
+ * A replacement can consist entirely of whitespace. Keep the stream's
+ * position for any later text, but remove the previously visible row.
  */
-export function paint(d: TranscriptUpdate, slot: RowState): void {
-  const row = slotRow(slot, d);
-  if (row) upsertRow(d, d.next, row);
+export function hideStream(
+  work: TranscriptWork,
+  transcript: TranscriptDraft,
+  id: string,
+) {
+  const { rowIndex, last } = work.ix;
+  const index = rowIndex.get(id);
+  if (index === undefined) return;
+  const old = transcript.rows[index];
+  if ((old.kind !== 'assistant' && old.kind !== 'thinking') || !old.streaming)
+    return;
+  const rows = writableArray(work, transcript, 'rows');
+  rows.splice(index, 1);
+  if (index < transcript.finalRows) transcript.finalRows--;
+  rowIndex.delete(id);
+  last[old.kind] = rows.findLastIndex((row) => row.kind === old.kind);
+  indexRows(work.ix, rows, index);
+}
+
+/** Restore positions after inserting or removing a row. */
+function indexRows(
+  { rowIndex, last }: TranscriptIndexes,
+  rows: readonly TranscriptRow[],
+  index: number,
+) {
+  for (let i = index; i < rows.length; i++) {
+    rowIndex.set(rows[i].id, i);
+    last[rows[i].kind] = i;
+  }
 }

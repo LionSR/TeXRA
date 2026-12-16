@@ -250,19 +250,17 @@ export const isFinishedTool = (row: TranscriptRow): boolean =>
  * a context or status note and a log line are complete the moment they
  * appear; a tool call finishes on its terminal status.
  *
- * `hasLaterRow` is the one positional fact the projector cannot answer: a
- * streaming text block is frozen when the producer has moved on to something
- * else. Hosts with no append-only surface may pass `true`.
+ * Text stays open until the producer closes it. An unrelated log or
+ * tool row can arrive between two pieces of the same response.
  */
-export function isFinalRow(row: TranscriptRow, hasLaterRow: boolean): boolean {
+export function isFinalRow(row: TranscriptRow): boolean {
   if (row.kind === 'compactionActivity')
     return isCompactionActivityFinal(row.block);
   if (row.finalSeqNo !== undefined || row.origin === 'local') return true;
   switch (row.kind) {
     case 'assistant':
-      return hasLaterRow;
     case 'thinking':
-      return !row.streaming && hasLaterRow;
+      return !row.streaming;
     case 'tool':
       return isFinishedTool(row);
     case 'webSearch':
