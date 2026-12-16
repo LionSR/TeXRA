@@ -201,3 +201,109 @@ Each item waits on a decision.
   only for `ENOENT`; the helper also reads `ENOTDIR` as absent.
 - **`pretty-bytes` for `formatBytes` in `scripts/verify-desktop.mjs`**: it
   prints decimal megabytes where the size budget's messages say MiB.
+
+### Effect modules for the protocol, CLI, store and runtime mechanisms
+
+- **`packages/harness/src/tools/jsonRpc.ts` onto `RpcClient` and
+  `RpcSerialization`**: Effect has no Content-Length framing, which the Lean
+  server speaks, and `RpcClient` needs a static `RpcGroup` where LSP methods
+  are open strings. The connection also answers the peer's requests.
+- **Shell completions onto effect/cli's `Completions.generate`**
+  (`packages/cli/src/commands/completion/`): Effect's generators are static;
+  ours complete agent and model names by asking `texra`.
+- **`TerminalCapabilities` for color**: it has one `canColor`, from stdout;
+  `resolveStreamColor` (`packages/cli/src/runtime/platform/cliContext.ts`)
+  answers per stream, and doctor and the progress renderer use stderr's.
+- **effect/cli's `Prompt` for `askCliQuestion`**
+  (`packages/cli/src/runtime/platform/logSinks.ts`): its terminal writes to
+  stdout; ours asks on stderr so stdout stays parseable, and reads piped
+  stdin.
+- **`expandRootShortcuts` (`packages/cli/src/commands/root.ts`) and the
+  `--no-color` scan before the parse as effect/cli features**: effect/cli
+  has no rewrite from a flag to a subcommand, and the presenter must exist
+  before the parse that reads `--no-color`.
+- **`JsonStore` (`packages/harness/src/platform/defaults/jsonStore.ts`)
+  onto `KeyValueStore.layerFileSystem`**: Effect's store is one file per
+  key, written without a rename; `JsonStore` is one hand-edited JSON object
+  with an atomic write and a read-modify-write under the file's lane.
+- **`FileSecrets` (`packages/harness/src/platform/defaults/fileSecrets.ts`)
+  onto the same**: it would lose owner-only modes, the staged rename with
+  its Windows retry, the uninterruptible commit that announces the change,
+  and the watch.
+- **`AppState` (`packages/harness/src/platform/interfaces.ts`) onto
+  `KeyValueStore`**: it needs a transactional update over several keys and
+  a stream of changes.
+- **Effect's `UserDirectories` for the home directory**
+  (`packages/harness/src/utils/system/platformPaths.ts`): it reads `HOME`
+  or `USERPROFILE` only, where `os.homedir()` falls back to the passwd
+  entry, and TeXRA stores under `~/.texra`, not the XDG directories.
+- **`UsageLogService` (`packages/texra/src/telemetry/UsageLogService.ts`)
+  onto `Stream.groupedWithin` or `PersistedQueue`**: the sender keeps one
+  failed batch with its id for the retry, reads consent at send time and
+  sends what is left exactly once on close; it is already `Queue`,
+  `Schedule` and a finalizer.
+- **The thread cache of `packages/llm/src/api/anthropicThreads.ts` onto
+  `Cache`**: it looks up by prefix and removes on read.
+- **The update check's daily stamp onto `PersistedCache`**
+  (`packages/texra/src/utils/system/updateCheck.ts`): the stamp is a row in
+  the SQLite store beside the last notified version; a second backing for
+  one timestamp is a loss.
+- **Host log sinks onto `Logger.toFile`**: callers with no fiber write to
+  the sink, and the desktop's file sink
+  (`packages/desktop/src/main/desktopAppLog.ts`) appends synchronously and
+  rotates.
+- **`packages/harness/src/logger/redaction.ts` onto `Redacted`**: `Redacted`
+  wraps a value known to be secret; redaction scrubs free text for key
+  shapes.
+- **The run registry's entries as a `FiberMap`**
+  (`packages/harness/src/agent/runtime/runRegistry.ts`): the fibers already
+  live in the session's `FiberMap`; the registry's map holds entry kinds
+  with no fiber, and `awaitDrained` waits for one run id, which `awaitEmpty`
+  cannot.
+- **The `Deferred` on an ending or busy registry entry as a `Latch` or
+  `Semaphore`**: a waiter reads the entry again afterwards; a semaphore
+  would hand it the run.
+- **The registry's fiber observer in `enter` as `Effect.onExit`**: `leave`
+  must run once the fiber has exited, and `Effect.onExit` runs before.
+- **`withPerKeyLane` (`packages/harness/src/utils/core/perKeyQueue.ts`) as
+  `PartitionedSemaphore`**: that shares one pool of permits across its
+  partitions.
+- **`Pool` or `ScopedCache` for the Lean servers**
+  (`packages/texra/src/tools/lean/direct/leanServerPool.ts`): the pool is
+  keyed and held by run scope, with no idle timeout on purpose.
+- **The connection scope made in `linkService`**
+  (`packages/texra/src/controllers/server/client.ts`): it outlives the call
+  and is closed on loss; no handle carries the loss signal beside it.
+- **`Effect.catchTag('RpcClientError', …)` for the `isRpcClientError`
+  guard** (`packages/texra/src/controllers/server/serviceSession.ts`):
+  `callService` is generic over its error, so `catchTag` cannot narrow the
+  union and the handler does not typecheck.
+- **`http-status-codes`**
+  (`packages/harness/src/shared/schemas/errors.ts`): Effect's `HttpStatus`
+  maps a name to a code and has no reason phrase.
+
+### String order and small consolidations
+
+- **A locale order for the three sorts whose output is hashed**
+  (`sortedJson` in `packages/llm/src/api/continuation.ts`, the plugin trust
+  digest in `packages/harness/src/common/plugins/pluginDigest.ts`, the
+  protocol digest in `packages/texra/src/controllers/server/protocol.ts`):
+  they stay code-unit whatever rule listings take, since the bytes are a
+  hash input.
+- **`CHILD_TOOLS` (`packages/harness/src/shared/transcript/scriptStage.ts`)
+  and `DELEGATION_TOOLS`
+  (`packages/harness/src/shared/transcript/toolRowSections.ts`) as one
+  set**: two predicates that overlap only on `agent` and `program`; `self`
+  is a script child and no delegation card, `task` the reverse.
+- **One platform key type for `PLATFORM_PACKAGES`
+  (`packages/texra/src/tools/agentCli/claudeAgentImport.ts`) and
+  `PLATFORM_INFO` (`packages/texra/src/tools/agentCli/codexImport.ts`)**:
+  each is keyed by what its vendor's npm packages exist for, two facts that
+  coincide today; a shared type would forbid a later difference.
+- **`TurnUsage`'s nullable token counts as plain numbers**
+  (`packages/llm/src/protocol.ts`): `null` means the provider did not
+  report the count, which `anthropicCost`
+  (`packages/llm/src/models/turnCost.ts`) reads differently from a reported 0.
+- **`Arr.dedupe` for the `[...new Set(…)]` sites and `Arr.sortWith` for
+  the inline comparators**: no line saved; the repo uses `Set` in bare
+  expressions and `Arr` and `Order` inside pipelines.

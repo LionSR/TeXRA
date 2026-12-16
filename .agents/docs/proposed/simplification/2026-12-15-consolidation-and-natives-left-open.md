@@ -532,3 +532,28 @@ that code (#15549).
   load Effect and the harness logger into Vitest's main process.
 - **`restoreMocks` or `unstubGlobals` in the Vitest config**: both reset
   before each test, which would undo what a `beforeAll` set up.
+
+### Schema primitives
+
+- **The small files of `packages/harness/src/shared/schemas/` merged into
+  one primitives file** (`lineChanges.ts`, `fileFields.ts`,
+  `toolDependencyStatus.ts`): every symbol stays as it is, so it deletes
+  files and no component, and rewrites imports inside `schemas/`.
+- **A shared timeout field for the "integer, at least 1000 ms, at most a
+  maximum" inputs** (`packages/harness/src/tools/core/inputSchema.ts`,
+  `packages/harness/src/tools/bash.ts`,
+  `packages/texra/src/tools/setup/SendToTerminalTool.ts`): the maximum
+  differs per tool, and so does whether there is a default; a helper with
+  parameters adds an element and changes what a model reads.
+- **One name for the discriminator of the command-union tools** (`command`
+  in some, `action` in others): a string each tool's model reads, with no
+  shared owner; renaming is a format change that deletes nothing.
+- **One `PositiveIntSchema` for `packages/llm/src/protocol.ts` and
+  `packages/harness/src/shared/schemas/nonNegativeInt.ts`**: sharing it by
+  re-export keeps both names and ties the harness's base vocabulary to llm
+  for two lines.
+- **`OneBasedLineSchema` at the `>= 1` count fields** (`head_limit` in
+  `packages/harness/src/tools/grep.ts`, `elided` in
+  `packages/harness/src/shared/schemas/traceEvent.ts`) **and at
+  `LspPositionSchema`** (`packages/texra/src/tools/lean/leanTypes.ts`): the
+  first two are counts, not editor lines, and an LSP position is 0-based.
