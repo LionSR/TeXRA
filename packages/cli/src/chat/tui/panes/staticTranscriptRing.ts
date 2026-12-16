@@ -1,13 +1,8 @@
-// The bounded static-scrollback ring behind `StaticConversationTranscript`:
-// what the retained tail contains (session header and finalized entries),
-// what it costs in rows and bytes, and how one tick advances it. The record
-// lives in one `SubscriptionRef` per chat; everything here is plain data over
-// the transcript — no React, no Ink — so the component file holds only the
-// component.
+// The terminal retains only a bounded tail of finalized entries. React owns
+// one such tail for the conversation on screen.
 
-import { Effect, SubscriptionRef } from 'effect';
+import type { Signal } from '@lit-labs/signals';
 
-import type { ScopeRunner } from '../../scopeRunner';
 import type { ConversationRows } from '../state/transcript';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 
@@ -16,6 +11,7 @@ import {
   scrollbackEnd,
 } from './transcriptEntries';
 import {
+  type TranscriptEntryLayout,
   transcriptEntryLayout,
   transcriptEntryLayoutRows,
 } from './transcriptEntryLayout';
@@ -26,7 +22,7 @@ export interface ChatProcessFacts {
   readonly version: string;
 }
 
-export type StaticTranscriptItem =
+type StaticTranscriptItem =
   | {
       readonly kind: 'header';
       readonly compact: boolean;
@@ -35,7 +31,9 @@ export type StaticTranscriptItem =
     }
   | {
       readonly kind: 'entry';
-      readonly entry: TranscriptRow;
+      /** The full row belongs to the source. Keep just its visible layout. */
+      readonly index: number;
+      readonly layout: TranscriptEntryLayout;
     };
 
 /** What the terminal's scrollback shows, and where it was printed from. */
@@ -44,16 +42,13 @@ interface Scrollback extends Tail {
    *  terminal and reprints `items` (the `<Static>` key); everything printed
    *  under one origin is append-only. */
   readonly origin: number;
-  /** The scrollback owner the items belong to; undefined before the first
-   *  advance and after a restart, which then rebuilds from the source. */
-  readonly ownerKey: string | undefined;
   /** The layout width `totals` were measured under. */
   readonly layoutWidth: number | undefined;
   /** How many leading source rows are printed or passed over, and the last
    *  of them: a source whose row there differs is not an extension of what
-   *  was printed, so the next advance prints from a new origin. */
+   *  was printed. The source owns the row, including any hidden output. */
   readonly printedThrough: number;
-  readonly lastRow: TranscriptRow | undefined;
+  readonly lastRow: WeakRef<TranscriptRow> | undefined;
 }
 
 /** Above either limit, return to three quarters of both. Keep the header
@@ -107,12 +102,13 @@ function appendRows(
   for (let i = through - 1; i >= from; i -= 1) {
     const entry = entries[i];
     if (!isRenderableTranscriptEntry(entry)) continue;
-    const layout = transcriptEntryLayout(entry, { mode: 'measured', width });
-    let size = 0;
+    const layout = transcriptEntryLayout(entry, { mode: 'printed', width });
+    let size = Buffer.byteLength(layout.note ?? '');
     for (const line of layout.lines) size += Buffer.byteLength(line);
     const item: Measured = {
       kind: 'entry',
-      entry,
+      index: i,
+      layout,
       rows: transcriptEntryLayoutRows(layout),
       bytes: size,
       top: layout.marginTopRows,
@@ -152,9 +148,8 @@ function appendRows(
   };
 }
 
-const EMPTY_SCROLLBACK: Scrollback = Object.freeze({
+export const EMPTY_SCROLLBACK: Scrollback = Object.freeze({
   origin: 0,
-  ownerKey: undefined,
   items: Object.freeze([]),
   totals: EMPTY_TOTALS,
   layoutWidth: undefined,
@@ -162,65 +157,15 @@ const EMPTY_SCROLLBACK: Scrollback = Object.freeze({
   lastRow: undefined,
 });
 
-/** Print the scrollback again from a new origin (`/clear` erased the
- *  terminal, a terminal resume lost it): the next advance rebuilds the
- *  retained tail from the source, and the new origin repaints it. */
-function restartScrollback(
-  ref: SubscriptionRef.SubscriptionRef<Scrollback>,
-): Effect.Effect<void> {
-  return SubscriptionRef.update(ref, (current) => ({
-    ...EMPTY_SCROLLBACK,
-    origin: current.origin + 1,
-  }));
-}
-
-/** The chat's scrollback record, and the repaint that clears the terminal and
- *  reprints it from a new origin (replace semantics: the remounted
- *  `<Static>`'s output becomes Ink's whole static output). */
+/** A new revision remounts the transcript after /clear or terminal resume. */
 export interface ChatScrollback {
-  readonly ref: SubscriptionRef.SubscriptionRef<Scrollback>;
   readonly processFacts: ChatProcessFacts;
-  readonly repaint: () => void;
-  readonly restart: () => void;
-}
-
-interface RepaintTarget {
-  repaint(options: {
-    readonly clearScrollback: boolean;
-    readonly preserveStatic: boolean;
-  }): void;
-}
-
-/** One chat's scrollback over the Ink instance `ink` holds once `render()`
- *  returns it, headed by the facts of the process the chat runs in. */
-export function chatScrollback(
-  chat: ScopeRunner,
-  ink: { readonly current?: RepaintTarget },
-  processFacts: ChatProcessFacts,
-): ChatScrollback {
-  const ref = chat.sync(SubscriptionRef.make(EMPTY_SCROLLBACK));
-  const restart = (): void => chat.sync(restartScrollback(ref));
-  return {
-    ref,
-    processFacts,
-    restart,
-    repaint: () => {
-      if (ink.current === undefined) {
-        // A new origin inside Ink's first render(), before it returns the
-        // instance: print from a further origin once it has, so the repaint
-        // runs in a commit that can reach the instance.
-        queueMicrotask(restart);
-        return;
-      }
-      ink.current.repaint({ clearScrollback: true, preserveStatic: false });
-    },
-  };
+  readonly revision: Signal.State<number>;
 }
 
 interface ScrollbackInput {
   readonly maxRows?: number;
   readonly processFacts: ChatProcessFacts;
-  readonly ownerKey: string;
   readonly source: ConversationRows;
   /** A child agent's header waits until the view has its model. */
   readonly identityLine: string | undefined;
@@ -234,41 +179,28 @@ interface ScrollbackInput {
  */
 export function advanceScrollback(
   current: Scrollback,
-  {
-    identityLine,
-    maxRows,
-    ownerKey,
-    processFacts,
-    source,
-    width,
-  }: ScrollbackInput,
+  { identityLine, maxRows, processFacts, source, width }: ScrollbackInput,
 ): Scrollback {
   const { rows: entries } = source;
   const fresh =
-    ownerKey !== current.ownerKey ||
     entries.length < current.printedThrough ||
-    entries[current.printedThrough - 1] !== current.lastRow;
+    entries[current.printedThrough - 1] !== current.lastRow?.deref();
   const prior = fresh ? EMPTY_SCROLLBACK : current;
-  let origin =
-    current.origin + (fresh && current.ownerKey !== undefined ? 1 : 0);
+  let origin = current.origin + (fresh ? 1 : 0);
   let tail: Tail = prior;
   const header = prior.items[0]?.kind === 'header' ? prior.items[0] : undefined;
   if (!header && identityLine === undefined)
-    return fresh ? { ...prior, ownerKey, origin, layoutWidth: width } : current;
+    return fresh ? { ...prior, origin, layoutWidth: width } : current;
 
-  if (prior.items.length > (header ? 1 : 0) && width !== prior.layoutWidth) {
-    const retained = prior.items.flatMap((item) =>
-      item.kind === 'entry' ? [item.entry] : [],
-    );
-    const resized = appendRows(
+  const first = prior.items[header ? 1 : 0];
+  if (first?.kind === 'entry' && width !== prior.layoutWidth) {
+    tail = appendRows(
       header ? { items: [header], totals: header } : EMPTY_SCROLLBACK,
-      retained,
-      0,
-      retained.length,
+      entries,
+      first.index,
+      prior.printedThrough,
       width,
     );
-    tail = resized;
-    if (resized.trimmed) origin += 1;
   }
 
   if (!header && identityLine !== undefined) {
@@ -302,7 +234,7 @@ export function advanceScrollback(
           bytes: tail.totals.bytes + bytes,
         },
       };
-      if (!fresh) origin += 1;
+      if (prior.items.length > 0) origin += 1;
     }
   }
 
@@ -327,11 +259,10 @@ export function advanceScrollback(
     return current;
   return {
     origin,
-    ownerKey,
     items: tail.items,
     totals: tail.totals,
     layoutWidth: width,
     printedThrough: through,
-    lastRow: entries[through - 1],
+    lastRow: through > 0 ? new WeakRef(entries[through - 1]) : undefined,
   };
 }

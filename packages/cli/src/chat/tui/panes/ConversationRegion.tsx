@@ -87,6 +87,8 @@ export function ConversationRegion({
   // Ink appends to the root's scrollback before the root id is known.
   // Keep its key stable when the id arrives. A focused child owns its own.
   const scopedTranscript = activeRun?.parentId != null;
+  const revision = useSignal(scrollback.revision);
+  const owner = scopedTranscript ? `run:${activeRunId}` : 'root';
   const historyId = scopedTranscript ? activeRunId : (rootRunId ?? activeRunId);
   const historyRun =
     historyId === activeRunId ? activeRun : runViewOf(view, historyId);
@@ -179,8 +181,8 @@ export function ConversationRegion({
     <>
       <StaticConversationTranscript
         maxRows={staticTranscriptRows}
-        ownerKey={scopedTranscript ? `run:${activeRunId}` : 'root'}
-        scrollback={scrollback}
+        key={`${revision}:${owner}`}
+        processFacts={scrollback.processFacts}
         scrollbackRunId={historyId}
         transcript={history}
         view={view}

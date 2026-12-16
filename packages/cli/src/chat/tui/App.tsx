@@ -98,7 +98,7 @@ interface AppProps {
   /** The chat's draft, which the input bar edits. */
   readonly draft: SubscriptionRef.SubscriptionRef<InputDraft>;
   readonly onSubmit: (draft: InputDraft, holdUntil?: 'turn') => void;
-  /** The chat's scrollback record and its repaint. */
+  /** The chat's header and terminal restarts. */
   readonly scrollback: ChatScrollback;
   /** Hand the second Ctrl+C (the one no draft consumed) to the host's SIGINT
    *  policy. Required: the App owns draft discard, never process lifecycle. */

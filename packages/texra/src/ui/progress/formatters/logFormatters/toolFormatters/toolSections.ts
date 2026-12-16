@@ -14,7 +14,7 @@
 import { absurd } from 'effect';
 import { html, nothing, type TemplateResult } from 'lit';
 
-import { getBasename, splitContentLines } from '@texra-ai/worldline/schemas';
+import { countLines, getBasename } from '@texra-ai/worldline/schemas';
 import {
   buildToolUseSection,
   wrapInPre,
@@ -163,8 +163,7 @@ function renderToolSection(
         section.label,
         wrapInPre(
           section.text.full,
-          splitContentLines(section.text.full).length >
-            TEXT_SECTION_SCROLL_LINES
+          countLines(section.text.full) > TEXT_SECTION_SCROLL_LINES
             ? 'tool-output-full'
             : '',
         ),

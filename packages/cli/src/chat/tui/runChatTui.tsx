@@ -15,7 +15,8 @@ import {
   Stream,
   SubscriptionRef,
 } from 'effect';
-import { render, type Instance as InkInstance } from 'ink';
+import { render } from 'ink';
+import { signal } from '@lit-labs/signals';
 
 import { appSignalStream } from '@texra-ai/worldline/host';
 import {
@@ -44,10 +45,7 @@ import { selectCliRunnableModel } from '@cli/runtime/models/modelAccess';
 import { silentLogSink, writeTextStderr } from '@cli/runtime/platform/logSinks';
 import { setLogSink } from '@texra-ai/worldline/node';
 import { tuiOutputStreamForColor } from '@cli/tui/noColorOutput';
-import {
-  acquireTuiTerminal,
-  clearTerminalScrollback,
-} from '@cli/tui/terminalCleanup';
+import { acquireTuiTerminal } from '@cli/tui/terminalCleanup';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
 import { APPROVAL_POLICY_LINE } from '@ui/copy/approvalPolicy';
 import {
@@ -71,7 +69,6 @@ import { loadInputHistory } from './history/inputHistory';
 import { notify } from './notifications/terminalNotifier';
 import { runAttentionLine } from '@ui/copy/runStatus';
 import { announceForegroundApprovals } from './state/subscribeApprovals';
-import { chatScrollback } from './panes/staticTranscriptRing';
 import { EMPTY_DRAFT } from './input/draftAttachments';
 import {
   rootRunId,
@@ -400,11 +397,12 @@ export async function runChat(
     modelConnection,
   });
 
-  const inkRef: { current?: InkInstance } = {};
-  const scrollback = chatScrollback(chat, inkRef, {
-    cwd: context.cwd,
-    version: context.version,
-  });
+  const revision = signal(0);
+  const scrollback = {
+    processFacts: { cwd: context.cwd, version: context.version },
+    revision,
+  };
+  const restartScrollback = () => revision.set(revision.get() + 1);
 
   const resetSessionForClear = (): boolean => {
     const currentRunId = rootRunId.get() ?? selectedRunIdSignal.get();
@@ -425,10 +423,7 @@ export async function runChat(
     if (isRunPending) chatController.stop();
     chatController.clearPendingSkills();
     startChat(meta);
-    // The erase happens outside Ink, so the scrollback prints again from a
-    // new origin even when the history it rebuilds is empty.
-    clearTerminalScrollback();
-    scrollback.restart();
+    restartScrollback();
     return true;
   };
 
@@ -512,7 +507,6 @@ export async function runChat(
       },
     },
   );
-  inkRef.current = ink;
   // No model yet: the "Connect a model" panel is the first thing on screen.
   if (modelConnectionNeeded.get()) openRegisteredCliSlashForm(commands.login);
 
@@ -550,7 +544,7 @@ export async function runChat(
           ),
       }),
     ),
-    repaintAfterTerminalResume: scrollback.restart,
+    repaintAfterTerminalResume: restartScrollback,
     interruptActive: () => chatController.stop(),
   });
 

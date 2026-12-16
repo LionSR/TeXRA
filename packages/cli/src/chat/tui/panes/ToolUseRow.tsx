@@ -125,7 +125,7 @@ export const ToolUseRow = memo(function ToolUseRow({
     <Box
       flexDirection="column"
       marginBottom={
-        maxRows === undefined ? toolUseMarginBottomRows(toolRow) : 0
+        maxRows === undefined ? toolUseMarginBottomRows(toolRow, width) : 0
       }
     >
       {viewport.map(({ index, line, maxRows: lineMaxRows }) =>

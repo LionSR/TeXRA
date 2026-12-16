@@ -1,6 +1,6 @@
 // Third-party imports
 import { useLayoutEffect } from 'react';
-import { useInput, useWindowSize } from 'ink';
+import { Text, useInput, useWindowSize } from 'ink';
 
 // Local imports - TUI layout, input, and markdown rendering
 import { CLOSE_HINTS } from '@cli/tui/ui/KeyHints';
@@ -10,21 +10,6 @@ import {
   formFrameContentWidth,
 } from '../forms/_shared/FormFrame';
 import { renderAnsiMarkdown } from '../render/ansiMarkdown';
-import { Markdown } from '../render/Markdown';
-
-function infoPaneRequiredRows(
-  title: string,
-  lines: readonly string[],
-  width: number,
-): number {
-  const rendered = renderAnsiMarkdown(lines.join('\n'), {
-    colorEnabled: false,
-    width,
-  });
-  return (
-    formFrameChromeRows(title, CLOSE_HINTS, width) + rendered.split('\n').length
-  );
-}
 
 interface InfoPaneProps {
   readonly title: string;
@@ -38,8 +23,12 @@ interface InfoPaneProps {
 export function InfoPane(props: InfoPaneProps): React.JSX.Element | null {
   const { columns } = useWindowSize();
   const textWidth = formFrameContentWidth(columns);
+  const rendered = renderAnsiMarkdown(props.lines.join('\n'), {
+    width: textWidth,
+  });
   const fits =
-    infoPaneRequiredRows(props.title, props.lines, textWidth) <=
+    formFrameChromeRows(props.title, CLOSE_HINTS, textWidth) +
+      rendered.split('\n').length <=
     props.availableRows;
 
   useInput((_input, key) => {
@@ -55,7 +44,7 @@ export function InfoPane(props: InfoPaneProps): React.JSX.Element | null {
   if (!fits) return null;
   return (
     <FormFrame title={props.title}>
-      <Markdown content={props.lines.join('\n')} width={textWidth} />
+      <Text>{rendered}</Text>
     </FormFrame>
   );
 }
