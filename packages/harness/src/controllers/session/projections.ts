@@ -9,6 +9,7 @@
  * requests, calls and charges for a trace or a single activation. The
  * card index locates a child's launching call without its parent's
  * transcript. The results index names calls that edited files or can be reused.
+ * The conversation index numbers messages and locates their source events.
  *
  * All read decoded events only, never `event.data`.
  */
@@ -28,14 +29,20 @@ import {
   NonNegativeIntSchema,
 } from '@shared/schemas';
 import { editedPaths } from '@shared/session/runFacts';
-import { EVENT_POSITION, EVENT_JOINS, aggregateColumns } from './rowCodec';
-import { AGGREGATE } from './rowReader';
-import type { RowReader } from './rowReader';
+import {
+  EVENT_POSITION,
+  EVENT_JOINS,
+  EVENT_COLUMNS,
+  MODEL_ACTIVITY,
+  aggregateColumns,
+} from './rowCodec';
+import { AGGREGATE, type RowReader } from './rowReader';
+import {
+  indexConversation,
+  CONVERSATION_TYPES,
+  CONVERSATION_LOGS,
+} from './conversation';
 import type { StoreConnection } from './storeConnection';
-
-/** The projections this build maintains; {@link PROJECTORS} has one each. */
-const PROJECTION_NAMES = ['listing', 'usage', 'results', 'cards'] as const;
-type ProjectionName = (typeof PROJECTION_NAMES)[number];
 
 const PROJECTORS = {
   listing: {
@@ -69,12 +76,20 @@ const PROJECTORS = {
     inputs: ['script.call', 'model.message'],
     tables: ['call_card'],
   },
+  conversation: {
+    version: 1,
+    inputs: CONVERSATION_TYPES,
+    tables: ['conversation_part'],
+  },
   results: {
     version: 1,
     inputs: ['tool.result'],
     tables: ['tool_effect'],
   },
 } as const;
+
+const PROJECTION_NAMES = Struct.keys(PROJECTORS);
+type ProjectionName = keyof typeof PROJECTORS;
 
 /** One projection's checkpoint: its projector's version and the commit it
  *  read through. A name this build does not know (a later build's, or one
@@ -84,18 +99,6 @@ const ProjectionStateSchema = Schema.Struct({
   version: Schema.Int,
   through: NonNegativeIntSchema,
 });
-
-/** A projection this build owns (its version) and that has read every row
- *  through `top`; one with no state yet is current only on a store that
- *  never held a row, so a fresh store's first read writes nothing. */
-const isCurrent = (
-  name: ProjectionName,
-  state: typeof ProjectionStateSchema.Type | undefined,
-  top: number,
-): boolean =>
-  state === undefined
-    ? top === 0
-    : state.version === PROJECTORS[name].version && state.through >= top;
 
 const RunUsageSchema = Schema.Struct({ usage: TokenUsageStatsSchema });
 /** The usage data the listing and each indexed charge store. */
@@ -131,6 +134,7 @@ export function projectionUpkeep(
     events: readonly SessionRow[],
     names: readonly ProjectionName[],
   ) {
+    if (names.includes('conversation')) yield* indexConversation(events, exec);
     const listing = names.includes('listing');
     const usage = names.includes('usage');
     const results = names.includes('results');
@@ -276,40 +280,56 @@ export function projectionUpkeep(
      *  every projection reached `top`. */
     catchUp: Effect.fn('projections.catchUp')(function* (top: number) {
       const current = yield* states;
-      let all = true;
+      const groups = new Map<number, ProjectionName[]>();
       for (const name of PROJECTION_NAMES) {
         const state = current.get(name);
-        if (isCurrent(name, state, top)) continue;
         const own = state?.version === PROJECTORS[name].version;
-        if (state !== undefined && !own)
-          yield* Effect.logInfo(
-            `Rebuilding the ${name} projection of ${path} (stored version ${state.version}, this build's ${PROJECTORS[name].version}).`,
-          ).pipe(withLogChannel('sessionDatabase'));
-        if (!own)
+        // A fresh store's first read writes nothing.
+        if (state ? own && state.through >= top : top === 0) continue;
+        if (!own) {
+          if (state)
+            yield* Effect.logInfo(
+              `Rebuilding the ${name} projection of ${path} (stored version ${state.version}, this build's ${PROJECTORS[name].version}).`,
+            ).pipe(withLogChannel('sessionDatabase'));
           for (const table of PROJECTORS[name].tables)
             yield* exec(`DELETE FROM ${table}`);
+        }
         const through = own ? state.through : 0;
-        const rows =
-          through >= top
-            ? []
-            : yield* exec(
-                `SELECT ${EVENT_POSITION}, e.type, e.version, e.data, s.parent_id AS parent
-                   FROM event e NOT INDEXED ${EVENT_JOINS}
-                   WHERE e.type IN (SELECT value FROM json_each(?))
-                     AND e."commit" > ? AND e."commit" <= ?
-                   ORDER BY e."commit" LIMIT 1000`,
-                [JSON.stringify(PROJECTORS[name].inputs), through, top],
-              );
-        const events = yield* read(rows);
-        yield* project(events, [name]);
-        const reached =
-          rows.length < 1000
-            ? top
-            : Schema.decodeUnknownSync(Schema.Int)(rows.at(-1)?.commit);
-        yield* setState([name], reached);
-        all &&= reached >= top;
+        const names = groups.get(through);
+        if (names) names.push(name);
+        else groups.set(through, [name]);
       }
-      return all;
+      if (!groups.size) return true;
+      // Read once for every projection at the earliest checkpoint. Stop
+      // at the next checkpoint so the groups advance together thereafter.
+      const [[through, names], [until] = [top]] = [...groups].toSorted(
+        ([a], [b]) => a - b,
+      );
+      const types = new Set(
+        names.flatMap((name) => [...PROJECTORS[name].inputs]),
+      );
+      // A projection not in this group covers the entire selected interval.
+      // Use its compact display rows and skip private model appends.
+      const columns = names.includes('listing')
+        ? `${EVENT_POSITION}, e.type, e.version, e.data, s.parent_id AS parent`
+        : EVENT_COLUMNS;
+      const rows = yield* exec(
+        `SELECT ${columns}
+         FROM event e NOT INDEXED ${EVENT_JOINS}
+         WHERE e.type IN (SELECT value FROM json_each(?))
+           AND e."commit" > ? AND e."commit" <= ?
+           ${names.includes('usage') ? '' : `AND ${MODEL_ACTIVITY}`}
+           ${types.has('log') ? `AND ${CONVERSATION_LOGS}` : ''}
+         ORDER BY e."commit" LIMIT 1000`,
+        [JSON.stringify([...types]), through, until],
+      );
+      yield* project(yield* read(rows), names);
+      const reached =
+        rows.length < 1000
+          ? until
+          : Schema.decodeUnknownSync(Schema.Int)(rows.at(-1)?.commit);
+      yield* setState(names, reached);
+      return reached >= top;
     }),
     /** A batch just appended: every projection, caught up at open, follows
      *  it. */

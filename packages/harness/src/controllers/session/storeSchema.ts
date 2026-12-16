@@ -186,6 +186,40 @@ const PROJECT_ADDITIVE = [
     "commit"  INTEGER NOT NULL,
     PRIMARY KEY (aggregate, card)
   ) STRICT, WITHOUT ROWID`,
+  // Conversation entries are in order of first appearance. A result
+  // immediately follows its call even when other calls finished first.
+  `CREATE TABLE IF NOT EXISTS conversation_part (
+    aggregate INTEGER NOT NULL REFERENCES event_sequence(id) ON DELETE CASCADE,
+    slot      TEXT,
+    part      INTEGER NOT NULL,
+    first     INTEGER NOT NULL,
+    ordinal   INTEGER NOT NULL,
+    source    INTEGER,
+    role      INTEGER,
+    status    TEXT,
+    name      TEXT,
+    PRIMARY KEY (aggregate, first, ordinal, part)
+  ) STRICT, WITHOUT ROWID`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS conversation_slots
+    ON conversation_part(aggregate, slot, part) WHERE slot IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS conversation_replies
+    ON conversation_part(aggregate, role) WHERE role IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS conversation_open
+    ON conversation_part(aggregate) WHERE status = 'in_progress'`,
+  // The writer only appends. Recheck message positions if a repair
+  // changes an event or its text. A normal deletion collects the whole
+  // aggregate, including its index, so a cascade needs no rebuild.
+  ...[
+    ['event', 'event_sequence WHERE id = OLD.aggregate'],
+    ['event_blob', 'event WHERE "commit" = OLD."commit"'],
+    ['blob', 'event_blob WHERE digest = OLD.digest'],
+  ].flatMap(([table, owner]) => [
+    `CREATE TRIGGER IF NOT EXISTS conversation_recheck_${table} AFTER UPDATE ON ${table}
+       BEGIN DELETE FROM projection_state WHERE name = 'conversation'; END`,
+    `CREATE TRIGGER IF NOT EXISTS conversation_remove_${table} AFTER DELETE ON ${table}
+       WHEN EXISTS (SELECT 1 FROM ${owner})
+       BEGIN DELETE FROM projection_state WHERE name = 'conversation'; END`,
+  ]),
   `CREATE TABLE IF NOT EXISTS tool_effect (
     "commit"  INTEGER PRIMARY KEY REFERENCES event("commit") ON DELETE CASCADE,
     reuse_key TEXT,

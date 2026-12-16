@@ -116,7 +116,10 @@ function closeCardStage(
 // progress after the close and a close without an open are dropped. Under
 // the one publisher those rows cannot arrive out of order, so nothing here
 // compensates for a race; the shape is the card's definition.
-function record(d: TranscriptUpdate, event: TranscriptEvent): void {
+function record(
+  d: TranscriptUpdate,
+  event: TranscriptEvent & Pick<SessionRow, 'commit'>,
+): void {
   const { ix } = d;
   switch (event.type) {
     case 'log':
@@ -149,6 +152,7 @@ function record(d: TranscriptUpdate, event: TranscriptEvent): void {
             slot.call.cutByRunEnd === true)
         ) {
           slot.log = log;
+          slot.inputCommit = event.commit;
           slot.call = call;
           write(d, slot);
         }
@@ -161,6 +165,7 @@ function record(d: TranscriptUpdate, event: TranscriptEvent): void {
           ...(event.stageId !== undefined && { stageId: event.stageId }),
         },
         log,
+        inputCommit: event.commit,
         call,
       });
       return;
@@ -185,6 +190,7 @@ function record(d: TranscriptUpdate, event: TranscriptEvent): void {
         ...(event.skipped === true ? { skipped: true } : {}),
         status: event.status,
       };
+      if (event.log?.input !== undefined) slot.inputCommit = event.commit;
       // The call's own end replaces a cut by the run's end.
       const { cutByRunEnd: _cut, ...call } = slot.call;
       slot.call = call;
@@ -287,16 +293,14 @@ function applyStandingToTranscript(
 
 const isOpenStage = (stage: Stage): boolean => stage.end === null;
 
-/**
- * Apply one session event to a run's transcript, advancing the run's working
- * state in `work`. Returns the same value when the event changed nothing the
- * transcript holds.
- */
-export function applyTranscriptEvent(
+/** Update the slots a committed row touches. A session paints them onto
+ * its view. The conversation index needs the same boundaries and positions
+ * before rendering any tool output. */
+export function recordTranscriptEvent(
   transcript: TranscriptView,
   work: TranscriptWork,
   event: SessionRow,
-): TranscriptView {
+): TranscriptUpdate {
   const d: TranscriptUpdate = {
     ...work,
     next: { ...transcript },
@@ -329,25 +333,42 @@ export function applyTranscriptEvent(
       }
     }
   }
+  return d;
+}
+
+/**
+ * Apply one session event to a run's transcript, advancing the run's working
+ * state in `work`. Returns the same value when the event changed nothing the
+ * transcript holds.
+ */
+export function applyTranscriptEvent(
+  transcript: TranscriptView,
+  work: TranscriptWork,
+  event: SessionRow,
+): TranscriptView {
+  const d = recordTranscriptEvent(transcript, work, event);
   for (const slot of d.written) paint(d, slot);
   return d.touched ? d.next : transcript;
 }
 
-/**
- * One aggregate's transcript, built cold from its committed rows by the same
- * reducer the session view runs: where no view holds the run (export, the
- * conversation reads). Empty when the run has no rows. `finalRows` stays 0:
- * only the session view advances that prefix, so a cold read uses `rows`,
- * never `finalRows`.
- */
-export function buildRunTranscript(
-  events: readonly SessionRow[],
-): TranscriptView {
-  const work: TranscriptWork = {
+/** A cold read has neither a live stream nor a local run owner. */
+export function coldTranscriptWork(): TranscriptWork {
+  return {
     ix: emptyTranscriptIndexes(),
     owned: new WeakSet(),
     interrupted: false,
   };
+}
+
+/**
+ * One aggregate's transcript, built cold from its committed rows by the same
+ * reducer the session view runs. Empty when the run has no rows. Only the
+ * session view advances `finalRows`, so a cold read uses `rows`.
+ */
+export function buildRunTranscript(
+  events: readonly SessionRow[],
+): TranscriptView {
+  const work = coldTranscriptWork();
   let transcript = emptyTranscript();
   const start = events[0];
   if (start === undefined) return transcript;

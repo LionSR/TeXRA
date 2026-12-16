@@ -26,12 +26,7 @@ import {
   runViewOf,
 } from '@shared/session/sessionView';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
-import {
-  readCompletedRunConversation,
-  readLatestReply,
-} from '@agent/storage/completedRunArchive';
 import { assembleTrace } from '@agent/storage/traceAssembler';
-import { previewConversation } from '@shared/transcript/conversationFormat';
 
 import type { LocalSession } from './sessions.js';
 
@@ -118,7 +113,6 @@ export function sessionReads(
     },
     records: (runId) => {
       const stored = getRunRecords(runId);
-      const readConversation = read(readCompletedRunConversation(runId));
       return {
         readSetup: read(
           Effect.gen(function* () {
@@ -143,12 +137,12 @@ export function sessionReads(
           read,
         ),
         readSkills: read(stored.readSkills()),
-        readConversation,
-        readConversationPreview: Effect.map(
-          readConversation,
-          previewConversation,
+        readConversation: Effect.map(
+          log.conversation(runId, 'all'),
+          (page) => page.messages,
         ),
-        readLatestReply: read(readLatestReply(runId)),
+        readConversationPreview: log.conversationPreview(runId),
+        readLatestReply: log.latestReply(runId),
         readTrace: read(assembleTrace(runId)),
       };
     },

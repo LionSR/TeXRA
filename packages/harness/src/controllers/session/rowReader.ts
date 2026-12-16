@@ -20,7 +20,7 @@ import {
   type ScriptCallPayload,
   type ToolResultPayload,
   responseCalls,
-  toJsonValue,
+  isDisplayRow,
   type DisplayRow,
   type SessionRow,
   type ToolCard,
@@ -52,6 +52,8 @@ import {
 import { StoreCheckFailed } from './storeAside';
 import type { StoreConnection } from './storeConnection';
 
+/** The maximum number of stored rows decoded at once by a paged read. */
+export const PAGE_ROWS = 2000;
 /** One aggregate's surrogate, from its two columns. */
 export const AGGREGATE =
   '(SELECT id FROM event_sequence WHERE kind = ? AND logical_id = ?)';
@@ -61,6 +63,13 @@ export const CARD_ROW_TYPES = Object.freeze([
   'model.message',
   'script.call',
   'tool.result',
+] as const satisfies readonly SessionRow['type'][]);
+// A wait, a resume or an end changes whether a tool card can be open.
+export const CARD_HISTORY_TYPES = Object.freeze([
+  ...CARD_ROW_TYPES,
+  'run.activate',
+  'run.position',
+  'run.end',
 ] as const satisfies readonly SessionRow['type'][]);
 /** Both the listing and the inbox read just the open deliveries. */
 const PENDING = `follow_up f INDEXED BY follow_up_pending
@@ -105,27 +114,6 @@ export const READ_LAST = `${LAST_OF_TYPE} ORDER BY e.seq DESC LIMIT 1`;
 export const READ_BINDING = `SELECT * FROM (${LAST_OF_TYPE})
   WHERE CASE WHEN json_valid(data) THEN json_type(data, '$.binding') IS NOT NULL ELSE 1 END
   ORDER BY seq DESC LIMIT 1`;
-
-/** A committed assistant message comes from a model response or an
- *  external agent's text log. Walk the run's sequence backwards, skipping
- *  private messages and calls without an answer. Pass invalid JSON or a part of
- *  unknown shape to the row decoder. */
-export const READ_REPLY = `SELECT ${EVENT_COLUMNS} FROM event e ${EVENT_JOINS}
-  WHERE e.aggregate = ${OPEN_RUN} AND CASE e.type
-    WHEN 'model.message' THEN CASE
-      WHEN e."commit" NOT IN (SELECT "commit" FROM model_activity) THEN 0
-      WHEN NOT json_valid(e.data) THEN 1
-      WHEN json_type(e.data, '$.payload.turn.content') IS NOT 'array' THEN 1
-      ELSE EXISTS (
-        SELECT 1 FROM json_each(e.data, '$.payload.turn.content') part
-        WHERE CASE WHEN part.type = 'object'
-          THEN coalesce(part.value ->> '$.kind', '') NOT IN ('local-call', 'reasoning') ELSE 1 END
-      ) END
-    WHEN 'log' THEN CASE WHEN json_valid(e.data)
-      THEN e.data ->> '$.messageType' = ?
-      ELSE 1 END
-    ELSE 0 END
-    AND e.seq <= ? ORDER BY e.seq DESC LIMIT 1`;
 
 // A background child may finish opening after the parent resumes. Locate
 // the call by its card and, for a script's call, its enclosing card.
@@ -450,13 +438,24 @@ function bareStart(
   };
 }
 
-/** The card a tool states for a call's input (`ToolDefinition.card`), as
- *  the table this process loaded reads it; none for a tool that states
- *  none, one the table lacks, or an input its schema refuses. */
-export type StatedCard = (
+/**
+ * A display reader needs the arguments and any card the tool states for
+ * them. An indexer needs only the id and name. Reading the input lazily
+ * also lets a page select one of several calls in a single response.
+ */
+export type CardInput = (
+  logId: string,
   toolName: string,
-  input: unknown,
-) => ToolCard | undefined;
+  read: () => unknown,
+) => { readonly input: Schema.Json; readonly card?: ToolCard } | undefined;
+
+const cards = new Set<SessionRow['type']>(CARD_ROW_TYPES);
+/** The display events behind one stored row, before usage is added. */
+export function displayParts(row: SessionRow, input: CardInput): DisplayRow[] {
+  if (isDisplayRow(row)) return [row];
+  if (!cards.has(row.type)) return [];
+  return [...responseRow(row), ...callCard(row, input)];
+}
 
 /** The calls a row issues, each as its card opens: a response's local
  *  calls with their dispatch facts (the schema binds them one to one, in
@@ -464,21 +463,23 @@ export type StatedCard = (
 function issuedCalls(row: SessionRow): readonly {
   readonly logId: string | null;
   readonly toolName: string;
-  readonly input: unknown;
+  readonly read: () => unknown;
   readonly section?: string | null;
 }[] {
-  if (row.type === 'script.call') return [row.payload];
+  if (row.type === 'script.call')
+    return [{ ...row.payload, read: () => row.payload.input }];
   if (row.type !== 'model.message') return [];
   const p = row.payload;
   if (p.kind === 'handed-down')
-    return [{ ...p.call, input: parseCallArguments(p.argumentsText) }];
+    return [{ ...p.call, read: () => parseCallArguments(p.argumentsText) }];
   if (p.kind !== 'response') return [];
   return Arr.zipWith(
-    responseCalls(p),
+    p.calls,
     p.turn.content.filter((part) => part.kind === 'local-call'),
-    (fact, { argumentsText }) => ({
-      ...fact,
-      input: parseCallArguments(argumentsText),
+    ({ logId }, { name, argumentsText }) => ({
+      logId,
+      toolName: name,
+      read: () => parseCallArguments(argumentsText),
     }),
   );
 }
@@ -492,10 +493,7 @@ function issuedCalls(row: SessionRow): readonly {
  * display read returns them in the call row's place, so a card is never
  * stored beside the calls it shows.
  */
-export function callCard(
-  row: SessionRow,
-  statedCard: StatedCard,
-): readonly DisplayRow[] {
+function callCard(row: SessionRow, input: CardInput): readonly DisplayRow[] {
   const { aggregateId, seq, commit, at } = row;
   const stageId =
     row.type === 'script.call' || row.type === 'tool.result'
@@ -525,18 +523,18 @@ export function callCard(
       },
     ];
   }
-  return issuedCalls(row).flatMap(({ logId, toolName, input, section }) => {
+  return issuedCalls(row).flatMap(({ logId, toolName, read, section }) => {
     if (logId === null) return [];
-    const card = statedCard(toolName, input);
+    const shown = input(logId, toolName, read);
+    if (!shown) return [];
     return [
       {
         ...envelope,
         type: 'tool.start',
         logId,
         toolName,
-        input: toJsonValue(input),
+        ...shown,
         ...(section == null ? {} : { section }),
-        ...(card === undefined ? {} : { card }),
       },
     ];
   });
@@ -549,7 +547,7 @@ export function callCard(
  * model's text is stored once, in its response, and a response with neither
  * shows nothing.
  */
-export function responseRow(row: SessionRow): readonly DisplayRow[] {
+function responseRow(row: SessionRow): readonly DisplayRow[] {
   if (row.type !== 'model.message' || row.payload.kind !== 'response')
     return [];
   const { aggregateId, seq, commit, at } = row;

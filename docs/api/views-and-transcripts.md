@@ -96,6 +96,8 @@ The view carries a run's outcome. For a completed child, `resultPreview` can als
 
 Use `session.records(runId).readConversationPreview` for the latest assistant answer, or up to three recent messages if no answer exists. Each message keeps its one-based index in `readConversation`, and `messageCount` counts all nodes, including hidden provider reasoning. A preview includes up to 4,000 characters per message followed by an omission notice for longer messages. It returns `null` when no text is available. If only the complete answer text is needed, `readLatestReply` can skip the count and earlier messages.
 
+A preview and a page of `/executions/{id}/conversation` read the source events for their selected messages. Both use the same positions as a full export. A tool result follows its call even when several calls finish out of order.
+
 ### Pure view queries (`@texra-ai/worldline/schemas`)
 
 - **[`sessionActivity(listing)`](./harness/schemas#sessionactivity)**: returns `'approval' | 'running' | 'idle'` for window titles and status indicators.

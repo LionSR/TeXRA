@@ -21,6 +21,7 @@ import type {
   RunRecord,
   CommitOrdinal,
   DisplayRow,
+  ExportNode,
   FinishedToolResult,
   ScriptCallPayload,
   SessionRow,
@@ -33,6 +34,7 @@ import type {
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import type { WithBlobs } from './historyTurns';
 import type { ProjectRunQuery } from './sessionView';
+import type { ConversationExcerpt } from './storeReads';
 import type { AskedBy } from './runRowReads';
 import type { DeliveryState, InboxState, RowOf, RunRows } from './runRowsShape';
 import type { ValueFamily, ValuesChange } from './valueFamily';
@@ -191,6 +193,14 @@ export type ScriptCallCard = Pick<
     | { readonly status: 'skipped' | 'failed'; readonly error: string }
   );
 
+/** A page's place in the complete conversation. A request past the
+ *  last message returns an empty page at the end. */
+export interface ConversationPage {
+  readonly count: number;
+  readonly offset: number;
+  readonly messages: readonly ExportNode[];
+}
+
 /** Reads shared by the database and the session log. Transactions, replay
  *  and reading uncommitted records belong to the database alone. */
 export interface RunReads {
@@ -256,11 +266,10 @@ export interface RunReads {
     deliveryId: string | undefined,
   ) => Read<DeliveryState>;
   /** Latest readable row through a fork's cut, or through the current
-   *  head. A binding is a run.config with an explicit backend. A reply
-   *  is a response with answer text or an external agent's answer log. */
+   *  head. A binding is a run.config with an explicit backend. */
   readonly last: (
     id: RunId,
-    type: 'run.report' | 'tools.offered' | 'run.config' | 'binding' | 'reply',
+    type: 'run.report' | 'tools.offered' | 'run.config' | 'binding',
     through?: number,
   ) => Read<SessionRow | null>;
   /** The activation at or before `at` and the next lifecycle boundary,
@@ -274,8 +283,15 @@ export interface RunReads {
   }>;
   /** One run's whole display history, including its listing rows. */
   readonly display: (id: RunId) => Read<readonly DisplayRow[]>;
-  /** Rows that can contribute conversation messages, in transcript order. */
-  readonly conversationRows: (id: RunId) => Read<readonly DisplayRow[]>;
+  /** The ordered conversation, or a requested page with its full count. */
+  readonly conversation: (
+    id: RunId,
+    selection: 'all' | { readonly offset: number; readonly limit: number },
+  ) => Read<ConversationPage>;
+  /** A numbered excerpt, counting hidden parts in the original sequence. */
+  readonly conversationPreview: (id: RunId) => Read<ConversationExcerpt | null>;
+  /** The most recent nonempty answer, without numbering. */
+  readonly latestReply: (id: RunId) => Read<string | null>;
   /** Transcript events and lifecycle boundaries through a commit, from the
    *  requested sequences on a first read or after a previous commit. */
   readonly transcripts: (

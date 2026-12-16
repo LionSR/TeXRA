@@ -1,6 +1,6 @@
 /**
  * Plain-text rendering of a completed run's conversation nodes
- * (`readCompletedRunConversation` in `completedRunArchive.ts`).
+ * in the order of the stored transcript.
  *
  * Used by:
  *  - `ExecutionsTool`'s `/executions/{id}/conversation` endpoint
@@ -14,6 +14,7 @@
  */
 import { absurd } from 'effect';
 import type { ExportNode } from '@shared/schemas';
+import type { ConversationPage } from '@shared/session/database';
 import type { ConversationExcerpt } from '@shared/session/storeReads';
 import { headExcerpt } from '@utils/text/appendTail';
 import { formatResultCount } from '@utils/text/stringUtils';
@@ -24,7 +25,7 @@ const HIDDEN_PROVIDER_REASONING_MARKER = '[provider reasoning hidden]';
  *  text, and of tool-call, tool-result and thinking text. */
 const PAGE_TEXT_LIMIT = 500;
 const PAGE_TOOL_BLOCK_LIMIT = 100;
-const PREVIEW_MESSAGE_LIMIT = 3;
+export const PREVIEW_MESSAGE_LIMIT = 3;
 const PREVIEW_TEXT_LIMIT = 4000;
 
 /**
@@ -122,51 +123,24 @@ export function formatConversationMessage(
   return formatMessage(node, { kind: 'person', ...options });
 }
 
-/** The most recent answer, or the last few readable messages when there
- *  is no answer. A hidden reasoning marker is never a reply. Keep the
- *  original count and positions, even for nodes the preview skips. */
-export function previewConversation(
-  conversation: readonly ExportNode[],
-): ConversationExcerpt | null {
-  const messageCount = conversation.length;
-  const messages: ConversationExcerpt['messages'][number][] = [];
-  for (let i = messageCount - 1; i >= 0; i--) {
-    const node = conversation[i];
-    if (
-      node.kind === 'thinking' ||
-      (messages.length === PREVIEW_MESSAGE_LIMIT &&
-        node.kind !== 'assistant-text')
-    )
-      continue;
-    const { role, content } = formatConversationMessage(node, {
-      markToolCalls: false,
-    });
-    if (!content) continue;
-    const shown = headExcerpt(content, PREVIEW_TEXT_LIMIT);
-    const message = {
-      index: i + 1,
-      role,
-      content: shown,
-      truncated: shown !== content,
-    };
-    if (role === 'assistant') return { messageCount, messages: [message] };
-    messages.unshift(message);
-  }
-  return messages.length ? { messageCount, messages } : null;
+/** A history excerpt keeps the message's one-based position in the full export. */
+export function previewMessage(
+  index: number,
+  node: ExportNode,
+): ConversationExcerpt['messages'][number] {
+  const { role, content } = formatConversationMessage(node, {
+    markToolCalls: false,
+  });
+  const shown = headExcerpt(content, PREVIEW_TEXT_LIMIT);
+  return { index, role, content: shown, truncated: shown !== content };
 }
 
-/**
- * Render one page of a stored conversation as numbered <message> blocks:
- * up to `limit` messages from the zero-based `offset`, under the archive's
- * size, the interval returned and the offset of the next page.
- */
-export function formatConversation(
-  conversation: readonly ExportNode[],
-  offset: number,
-  limit: number,
-): string {
-  const start = Math.min(offset, conversation.length);
-  const page = conversation.slice(start, start + limit);
+/** Number a selected page and report its interval and continuation offset. */
+export function formatConversation({
+  count,
+  offset: start,
+  messages: page,
+}: ConversationPage): string {
   const end = start + page.length;
   const messages = page.map((msg, i) => {
     const { role, content } = formatMessage(msg, { kind: 'model' });
@@ -174,9 +148,9 @@ export function formatConversation(
   });
 
   return [
-    `Conversation (${formatResultCount(conversation.length, 'message')}):`,
+    `Conversation (${formatResultCount(count, 'message')}):`,
     `Returned message interval: [${start}, ${end})`,
-    `Next offset: ${end < conversation.length ? end : 'none'}`,
+    `Next offset: ${end < count ? end : 'none'}`,
     '',
     messages.join('\n\n'),
   ].join('\n');

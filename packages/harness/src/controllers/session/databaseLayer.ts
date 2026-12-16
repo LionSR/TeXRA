@@ -31,10 +31,10 @@ import { SessionWorkspace } from './sessionWorkspace';
 import {
   DISPLAY_ROW_TYPES,
   isDisplayRow,
+  toJsonValue,
   PRICED_ROW_TYPES,
   pricedUsage,
   TRACE_ROW_TYPES,
-  MESSAGE_TYPES,
   type TranscriptSubscription,
   RunIdSchema,
   RunWorkspaceFilesSchema,
@@ -64,11 +64,12 @@ import { ToolRegistry, type ToolTable } from '@tools/toolTable';
 import { readCallInput } from '@agent/runtime/loop/toolGuard';
 import { AppNamespace } from '@utils/system/appNamespace';
 import { currentValues } from './currentValues';
+import { conversationReads } from './conversation';
 import { decodeStoredUsage, projectionUpkeep } from './projections';
 import {
   DISPLAY_COLUMNS,
+  MODEL_ACTIVITY,
   EVENT_COLUMNS,
-  LOG_MESSAGE_TYPE,
   EVENT_FROM,
   EVENT_JOINS,
   aggregateColumns,
@@ -81,19 +82,19 @@ import {
 } from './rowCodec';
 import {
   AGGREGATE,
-  callCard,
+  displayParts,
+  CARD_HISTORY_TYPES,
+  PAGE_ROWS,
   CARD_ROW_TYPES,
   LISTED,
   READ_INBOX,
   READ_INPUT_STATUS,
   READ_LISTING,
   READ_LAST,
-  READ_REPLY,
   READ_BINDING,
   READ_RUN_RECORD,
-  responseRow,
   rowReader,
-  type StatedCard,
+  type CardInput,
 } from './rowReader';
 import { isBusy, isDamaged, mapDatabaseFailure } from './storeAside';
 import { storeConnection } from './storeConnection';
@@ -155,8 +156,6 @@ SELECT s.logical_id AS aggregateId, s.uid,
 FROM event_sequence s LEFT JOIN event_sequence p ON p.id = s.parent_id
 WHERE s.id IN (${AGGREGATE_LIST})`;
 
-/** The maximum number of stored rows decoded at once by a paged read. */
-const PAGE_ROWS = 2000;
 /** The kinds a run's record reads, as the JSON list its read binds. */
 const RECORD_TYPES = JSON.stringify(RECORD_ROW_TYPES);
 const inputStatus = (rows: readonly SessionRow[]) => {
@@ -181,16 +180,19 @@ const DISPLAY_PAGE_END = `SELECT "commit" AS through FROM event
  *  every cold read are this function over their rows. */
 function shownOver(table: ToolTable) {
   // A card states the input as its tool's schema read it.
-  const statedCard: StatedCard = (toolName, input) => {
+  const statedCard: CardInput = (_, toolName, read) => {
+    const raw = read();
+    const input = toJsonValue(raw);
     const definition = table.get(toolName)?.definition;
-    if (definition?.card === undefined) return undefined;
-    const { decoded } = readCallInput(definition, input);
-    return Exit.isSuccess(decoded) ? definition.card(decoded.value) : undefined;
+    if (definition?.card === undefined) return { input };
+    const { decoded } = readCallInput(definition, raw);
+    const card = Exit.isSuccess(decoded)
+      ? definition.card(decoded.value)
+      : undefined;
+    return card === undefined ? { input } : { input, card };
   };
   return (row: SessionRow): readonly DisplayRow[] => {
-    const display = isDisplayRow(row)
-      ? [row]
-      : [...responseRow(row), ...callCard(row, statedCard)];
+    const display = displayParts(row, statedCard);
     const usage = pricedUsage(row);
     if (usage !== null) {
       const { aggregateId, seq, commit, at } = row;
@@ -207,13 +209,6 @@ const DISPLAY_READ_TYPES = JSON.stringify([
   ...CARD_ROW_TYPES,
   ...PRICED_ROW_TYPES,
 ]);
-// A wait, a resume or an end changes whether a tool card can be open.
-const CARD_HISTORY_TYPES = [
-  ...CARD_ROW_TYPES,
-  'run.activate',
-  'run.position',
-  'run.end',
-] as const satisfies readonly SessionRow['type'][];
 /** Alongside the listing a view needs only the transcript and its
  *  boundaries. In particular it need not fetch past deliveries, settings
  *  or plugin facts. A full history still includes every display kind. */
@@ -222,33 +217,7 @@ const TRANSCRIPT_READ_TYPES = JSON.stringify([
   ...CARD_HISTORY_TYPES,
   ...PRICED_ROW_TYPES,
 ] satisfies SessionRow['type'][]);
-/** Conversation nodes come from messages and calls. The transcript
- *  reducer still decides which rows are visible and their order. */
-const CONVERSATION_TYPES = JSON.stringify([
-  'run.start',
-  'tool.start',
-  'tool.end',
-  ...CARD_HISTORY_TYPES,
-] satisfies SessionRow['type'][]);
-const DIAGNOSTIC_LOGS = JSON.stringify([
-  MESSAGE_TYPES.DEFAULT,
-  MESSAGE_TYPES.PROGRESS_STATUS,
-  MESSAGE_TYPES.CONTEXT_COMPACTION_ACTIVITY,
-  MESSAGE_TYPES.CONTEXT_MANAGEMENT,
-  MESSAGE_TYPES.ERROR,
-]);
 const CALL_READ_TYPES = JSON.stringify([...CARD_ROW_TYPES, 'tool.intent']);
-/** A private message or context edit without a call or charge has
- *  nothing to show. Skip it before reading its data or its blobs. */
-const MODEL_ACTIVITY = `(e.type NOT IN ('model.message', 'context.edit')
-  OR e."commit" IN (SELECT "commit" FROM model_activity))`;
-const READ_CONVERSATION = `SELECT ${EVENT_COLUMNS} FROM event_sequence s
-  CROSS JOIN event e ON e.aggregate = s.id
-  WHERE s.kind = ? AND s.logical_id = ? AND s.closed_by IS NULL
-    AND ${MODEL_ACTIVITY} AND CASE WHEN e.type = 'log'
-      THEN (${LOG_MESSAGE_TYPE} IN (SELECT value FROM json_each(?))) IS NOT TRUE
-      ELSE e.type IN (SELECT value FROM json_each(?)) END
-  ORDER BY e.seq`;
 /** Walk the commit index once. Sorting the matching rows of each type
  *  before applying LIMIT would sort the unread suffix on every page. */
 const RANGE = `SELECT ${DISPLAY_COLUMNS} FROM event e NOT INDEXED ${EVENT_JOINS}
@@ -707,9 +676,7 @@ export const databaseLayer = (
               const [statement, kind] =
                 type === 'binding'
                   ? [READ_BINDING, 'run.config']
-                  : type === 'reply'
-                    ? [READ_REPLY, MESSAGE_TYPES.MODEL_RESPONSE]
-                    : [READ_LAST, type];
+                  : [READ_LAST, type];
               let at = through;
               for (;;) {
                 const rows = yield* exec(statement, [
@@ -720,12 +687,7 @@ export const databaseLayer = (
                 const [last] = rows;
                 if (!last) return null;
                 const [event] = yield* reader.read(rows);
-                if (event) {
-                  if (type !== 'reply' || event.type !== 'model.message')
-                    return event;
-                  const [reply] = responseRow(event);
-                  if (reply) return reply;
-                }
+                if (event) return event;
                 at = Schema.decodeUnknownSync(EventSeqSchema)(last.seq) - 1;
               }
             }),
@@ -752,17 +714,7 @@ export const databaseLayer = (
           ),
         display: (id) =>
           query(readByRun([{ id, fromSeq: 1 }], DISPLAY_READ_TYPES, 0)),
-        conversationRows: (id) =>
-          query(
-            Effect.map(
-              decodedRows(READ_CONVERSATION, [
-                ...aggregateColumns(id),
-                DIAGNOSTIC_LOGS,
-                CONVERSATION_TYPES,
-              ]),
-              (rows) => rows.flatMap(shown),
-            ),
-          ),
+        ...conversationReads(store, reader.read),
         transcripts: (subscriptions, after, through) =>
           query(
             readByRun(subscriptions, TRANSCRIPT_READ_TYPES, after, through),

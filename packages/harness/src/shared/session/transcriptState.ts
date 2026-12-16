@@ -56,6 +56,9 @@ export type RowState =
       readonly kind: 'tool';
       base: TranscriptRowBase;
       log: ToolCallLog;
+      /** The row that last supplied the input, even if a later update
+       *  supplied the name or result. */
+      inputCommit: number;
       /** What the row says of the call beyond its payload. */
       call: ToolCallFacts;
     }

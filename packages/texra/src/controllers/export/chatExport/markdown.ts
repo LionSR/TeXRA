@@ -24,10 +24,8 @@ type ExportConfig = Pick<
 >;
 
 /**
- * A run's export input: its setup and its conversation's nodes, the
- * harness's format-agnostic `ExportNode`, projected from transcript rows by
- * `readCompletedRunConversation` (the HTML export assembles the trace
- * instead).
+ * A Markdown export uses the run's setup and the `ExportNode`s from
+ * `session.records(runId).readConversation`. HTML exports use the trace.
  */
 export interface ChatExportInput {
   /** When the run started, in epoch milliseconds. */

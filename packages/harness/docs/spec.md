@@ -223,7 +223,17 @@ The usage projection indexes requests, calls and charges by commit in
 `model_activity`. A trace skips messages added only to the model's context.
 An activation's result reads just its charges in sequence order and the
 charge for its title, if any. Resuming the run still reads the full history
-(`controllers/session/databaseLayer.ts#MODEL_ACTIVITY`, `#spend`).
+(`controllers/session/rowCodec.ts#MODEL_ACTIVITY`,
+`controllers/session/databaseLayer.ts#spend`).
+The conversation projection records each message's position and source
+commit in `conversation_part`. The transcript reducer decides which slots a
+row changes. A tool keeps its first position, with room for its result
+immediately after it, even when calls finish in the opposite order. A wait
+or an end can cut the call, and a resume can reopen it. The full export,
+a page and a history preview use this same order. Only the selected
+commits supply message bodies (`controllers/session/conversation.ts`).
+When several projections need the same interval on open, they read and
+decode its events together.
 The results projection indexes only calls with a reuse key or edited files.
 A script looks up prior answers by key within its launch group. Listing
 edited files reads their paths without fetching tool output

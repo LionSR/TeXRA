@@ -82,6 +82,11 @@ const EVENT_DATA = `CASE WHEN e.type IN ('run.config','run.end')
   ELSE e.data END`;
 export const EVENT_COLUMNS = `${EVENT_POSITION}, e.type, e.version, ${EVENT_DATA} AS data`;
 
+/** A private message or context edit without a call or charge has
+ *  nothing to show. Skip it before reading its data or its blobs. */
+export const MODEL_ACTIVITY = `(e.type NOT IN ('model.message', 'context.edit')
+  OR e."commit" IN (SELECT "commit" FROM model_activity))`;
+
 /** Only skip known log types. Leave unrecognized or unreadable rows for
  *  the row decoder to report. */
 export const LOG_MESSAGE_TYPE = `CASE WHEN e.version = ${ROW_KINDS.log.version}

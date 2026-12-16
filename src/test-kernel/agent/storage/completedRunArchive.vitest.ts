@@ -1,5 +1,5 @@
 import { layer } from '@effect/vitest';
-/** Completed conversation reads and task reads through the archive facade. */
+/** Completed conversations and tasks as read through the session and its tools. */
 import { Effect, Schema, Context } from 'effect';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 
@@ -34,10 +34,6 @@ import {
 } from '@test/support/testKernel';
 import { TEXRA_APP, texraHosted } from '@test/support/texraApp';
 import { ExecutionsTool } from '@tools/ExecutionsTool';
-import {
-  readCompletedRunConversation,
-  readLatestReply,
-} from '@agent/storage/completedRunArchive';
 
 const tempDirs = useTempDirs();
 
@@ -53,7 +49,7 @@ function runConfig(
 
 // Live clock: the session's publisher and the resume run on real turns.
 layer(texraHosted, { excludeTestServices: true })(
-  'completedRunArchive facade',
+  'completed run records',
   (it) => {
     it.layer(
       FakeHost.layer(() =>
@@ -139,9 +135,7 @@ layer(texraHosted, { excludeTestServices: true })(
               )).message,
             ).toContain('Missing API key');
 
-            const archived = yield* readCompletedRunConversation(runId).pipe(
-              Effect.provide(session),
-            );
+            const archived = yield* stored.records(runId).readConversation;
             expect(archived).toEqual([
               {
                 kind: 'user-message',
@@ -196,9 +190,9 @@ layer(texraHosted, { excludeTestServices: true })(
                 message: 'Consider another proof.',
               },
             ]);
-            expect(
-              yield* readLatestReply(runId).pipe(Effect.provide(session)),
-            ).toBe('Second proof.');
+            expect(yield* stored.records(runId).readLatestReply).toBe(
+              'Second proof.',
+            );
             expect(
               yield* stored.records(runId).readConversationPreview,
             ).toEqual({

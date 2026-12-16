@@ -57,7 +57,6 @@ import {
   ToolOutputSchema,
   type ToolAnswer,
 } from '@tools/core/result';
-import { readCompletedRunConversation } from '@agent/storage/completedRunArchive';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { getPathSegments } from '@utils/core/pathCore';
 import {
@@ -613,8 +612,11 @@ const showConfig = Effect.fn('ExecutionsTool.showConfig')(function* (
 
 const showConversation = Effect.fn('ExecutionsTool.showConversation')(
   function* (runId: RunId, offset: number, limit: number) {
-    const conversation = yield* readCompletedRunConversation(runId);
-    return executed(formatConversation(conversation, offset, limit));
+    const page = yield* (yield* SessionLog).conversation(runId, {
+      offset,
+      limit,
+    });
+    return executed(formatConversation(page));
   },
 );
 
