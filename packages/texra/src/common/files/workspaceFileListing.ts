@@ -31,6 +31,20 @@ type Paths = Stream.Stream<
   FileSystem.FileSystem | Path.Path
 >;
 
+/** Follow a link or check an input the last listing found. A missing,
+ * circular or inaccessible link no longer supplies an entry to the picker. */
+export const listedTargetType = (target: string) =>
+  FileSystem.FileSystem.use((fs) =>
+    fs.stat(target).pipe(
+      Effect.map(({ type }) => type),
+      Effect.catchIf(
+        (error) =>
+          listedEntryGone(error) || error.reason._tag === 'PermissionDenied',
+        () => Effect.undefined,
+      ),
+    ),
+  );
+
 /**
  * Each directory's own entries precede its children. A presence check can
  * stop at a file in the project root without reading another directory.
@@ -74,18 +88,11 @@ export function workspacePaths(
           // Follow links only after a consumer asks for more than the direct
           // matches. Their targets obey the same rules as ordinary entries.
           const targets = Effect.gen(function* () {
-            const fs = yield* FileSystem.FileSystem;
             const rows = yield* Effect.forEach(
               linked,
               (name) =>
-                fs.stat(join(directory, name)).pipe(
-                  Effect.map(({ type }) => [name, type] as const),
-                  Effect.catchIf(
-                    (error) =>
-                      listedEntryGone(error) ||
-                      error.reason._tag === 'PermissionDenied',
-                    () => Effect.undefined,
-                  ),
+                Effect.map(listedTargetType(join(directory, name)), (type) =>
+                  type === undefined ? undefined : ([name, type] as const),
                 ),
               { concurrency: 8 },
             );

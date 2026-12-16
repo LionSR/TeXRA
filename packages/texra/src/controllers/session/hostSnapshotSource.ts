@@ -19,6 +19,8 @@
  * The window's requests that change what the snapshot shows are answered
  * here (`answer`), beside the inputs they change.
  */
+import { join } from 'node:path';
+
 import {
   Array as Arr,
   Effect,
@@ -57,7 +59,10 @@ import type { HostCommand } from '@texra/shared/session/hostRequest';
 import type { TexraPlugin } from '@texra/tools/registry';
 import { planUsageOf } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
 import { getFileListConfig } from '@texra/common/files/fileListingRules';
-import { workspaceFiles } from '@texra/common/files/workspaceFileListing';
+import {
+  listedTargetType,
+  workspaceFiles,
+} from '@texra/common/files/workspaceFileListing';
 import { getProviderDisplayName } from '@texra/model/providerPresentation';
 import {
   readSetupModels,
@@ -167,8 +172,8 @@ interface Inputs {
   readonly modelOptions: HostSnapshot['modelOptions'];
   readonly planUsage: HostSnapshot['planUsage'];
   readonly workspaceRoots: HostSnapshot['workspaceRoots'];
-  /** The project starter is offered when no file can be used as input. */
-  readonly hasInputFiles: boolean;
+  /** A file that keeps the starter out of view, relative to the project. */
+  readonly inputFile: Option.Option<string>;
   readonly missingTools: readonly MissingTool[];
   readonly recordingTarget: HostSnapshot['recordingTarget'];
   readonly service: HostSnapshot['banners']['service'];
@@ -219,7 +224,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       modelOptions: [],
       planUsage: [],
       workspaceRoots: options.workspaceRoots(),
-      hasInputFiles: false,
+      inputFile: Option.none(),
       missingTools: [],
       recordingTarget: null,
       // A folder's tasks running here, because the service was out of reach
@@ -443,12 +448,20 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       ? yield* producer(
           'the project files',
           Effect.gen(function* () {
-            const { dismissed } = yield* SubscriptionRef.get(inputs);
+            const { dismissed, inputFile } = yield* SubscriptionRef.get(inputs);
             if (dismissed.has('gettingStarted')) return;
+            // A write can arrive while a delete is being processed. Check
+            // the file on disk before deciding whether to search again.
+            if (
+              Option.isSome(inputFile) &&
+              (yield* listedTargetType(join(starterRoot, inputFile.value))) ===
+                'File'
+            )
+              return;
             const first = yield* Stream.runHead(
               workspaceFiles(starterRoot, getFileListConfig('input'), 'follow'),
             );
-            yield* write({ hasInputFiles: Option.isSome(first) });
+            yield* write({ inputFile: first });
           }),
         )
       : Effect.void;
@@ -524,7 +537,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
             : null,
         gettingStarted:
           options.setupNotices &&
-          !s.hasInputFiles &&
+          Option.isNone(s.inputFile) &&
           !s.dismissed.has('gettingStarted'),
         service: s.service,
       },
