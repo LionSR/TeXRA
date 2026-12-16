@@ -234,6 +234,22 @@ export const designTokens: CSSResult = css`
     display: none;
   }
 
+  .icon-glyph {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: -0.125em;
+    width: 1.25em;
+    min-width: 1.25em;
+    height: 1.25em;
+    min-height: 1.25em;
+  }
+  .icon-glyph > svg {
+    height: 1em;
+    width: auto;
+    overflow: visible;
+  }
+
   /* Tooltip text must never inherit a selected row's accent foreground. */
   wa-tooltip,
   wa-tooltip::part(body) {

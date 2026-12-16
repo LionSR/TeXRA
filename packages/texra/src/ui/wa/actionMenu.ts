@@ -84,13 +84,12 @@ export function renderActionMenu({
   className,
   header,
 }: ActionMenuOptions): TemplateResult {
-  // A long list can mount just the accessible trigger until first use.
-  const menu = items.length || header ? actionMenu(items) : undefined;
+  const menu = actionMenu(items);
   const button = renderIconActionButtonParts({ ...trigger, slot: 'trigger' });
   return html`<wa-dropdown
       class=${className ?? nothing}
       placement="bottom-end"
-      @wa-select=${menu?.onSelect}
-      >${button.button}${header ?? nothing}${menu?.items}</wa-dropdown
-    >${menu ? button.tooltip : nothing}`;
+      @wa-select=${menu.onSelect}
+      >${button.button}${header ?? nothing}${menu.items}</wa-dropdown
+    >${button.tooltip}`;
 }

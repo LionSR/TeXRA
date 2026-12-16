@@ -16,7 +16,6 @@ export const runTabStyles = css`
   :host {
     display: block;
     padding-block: var(--run-tab-row-gap, var(--wa-space-3xs));
-    container-type: inline-size;
     box-sizing: border-box;
     min-width: 0;
     max-width: 100%;
@@ -236,7 +235,7 @@ export const runTabStyles = css`
     display: none;
   }
 
-  /* The menu stays in the row, so keyboard and screen reader reach rename
+  /* The menu button stays in the row, so keyboard and screen reader reach rename
      and delete; it is drawn once the row is pointed at or focused. */
   .tab-container:not(:hover, :focus-within) .tab-actions {
     opacity: var(--opacity-hover-reveal);
@@ -271,45 +270,27 @@ export const runTabStyles = css`
     margin-inline-end: var(--wa-space-3xs);
   }
 
-  /* Expand/collapse chevron for parent tabs with children. This
-   * component's shadow root doesn't load the shared commonViewStyles
-   * sheet, so the reset lives locally rather
-   * than through .action-icon-button's cross-component rules. */
   .tab-expand {
     grid-column: 3;
     grid-row: 1;
     display: flex;
     align-items: center;
-    justify-content: center;
-    width: var(--control-size-s);
-    min-width: var(--control-size-s);
     height: 100%;
-    color: var(--color-text-secondary);
   }
 
-  .tab-expand::part(base) {
-    padding: 0;
-    border: none;
-    background: none;
-  }
-
-  .tab-expand wa-icon {
+  .tab-expand .icon-glyph {
     font-size: var(--font-size-xs);
   }
 
-  /* The chip shares the meta row with the timestamp and model — keep it
-     truncating instead of wrapping.
-
-     Deliberately no opacity de-emphasis here: opacity on the host would
-     composite every child — branch label, PR badge, diff stats, CI dot —
-     and several already use the translucent --wa-color-text-quiet at
-     --font-size-xs, which measures ~4.4:1 in Light Modern; multiplying that
-     puts real text under the normal-text contrast floor. The row's hierarchy
-     is carried the accessible way instead: .agent-name below sits at full
-     --wa-color-text-normal and semibold, so it reads as primary against its
-     muted siblings without dimming anything further. */
-  .tab-meta worktree-chip {
-    flex-shrink: 1;
+  .worktree {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--wa-space-3xs);
+    min-width: 0;
+  }
+  .worktree bdi {
+    ${truncateDeclarations}
+    max-width: 16ch;
   }
 
   /* A run's name is unbounded length (a model writes a child's) — truncate rather than crowd

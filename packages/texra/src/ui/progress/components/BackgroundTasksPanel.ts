@@ -34,7 +34,7 @@ import { taskListProperty } from '@ui/progress/sessionProperties';
 import { ageOf } from '@ui/copy/format';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { TickerController } from '@ui/litControllers/TickerController';
-import { runStatus, runStatusLabel, runStatusLook } from '@ui/copy/runStatus';
+import { runStatus, runStatusLook } from '@ui/copy/runStatus';
 import { TexraElement } from '@ui/litBase';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
@@ -244,7 +244,7 @@ export class BackgroundTasksPanel extends TexraElement {
     ${dispatchSummary(rollup, outcomes)}${
       approval
         ? html`<span class="dispatch-waiting tone-${WAITING.tone}"
-            >${statusMark(WAITING)}${runStatusLabel('waitingOnUser')}</span
+            >${statusMark(WAITING)}${WAITING.word}</span
           >`
         : nothing
     }${

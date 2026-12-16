@@ -386,6 +386,11 @@ export const buttonStyles: CSSResult = css`
     height: var(--control-size);
   }
 
+  button.action-icon-button {
+    ${buttonResetDeclarations}
+  }
+
+  button.action-icon-button,
   .action-icon-button::part(base) {
     display: flex;
     align-items: center;
@@ -413,12 +418,14 @@ export const buttonStyles: CSSResult = css`
     height: 100%;
   }
 
+  button.action-icon-button:hover,
   .action-icon-button::part(base):hover {
     background: var(--surface-hover);
     color: var(--wa-color-text-normal);
   }
 
   /* Pressed and toggled-on are the shared overlays, like every state. */
+  button.action-icon-button:active,
   .action-icon-button::part(base):active {
     background: var(--surface-active);
   }
@@ -428,6 +435,7 @@ export const buttonStyles: CSSResult = css`
     color: var(--wa-color-text-normal);
   }
 
+  .action-icon-button .icon-glyph,
   .action-icon-button wa-icon {
     font-size: var(--font-size-icon-sm);
   }

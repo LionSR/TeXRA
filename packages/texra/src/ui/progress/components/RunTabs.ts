@@ -29,15 +29,8 @@ import { overlineDeclarations } from '@ui/styles/commonViewStyles';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { TexraElement } from '@ui/litBase';
 
-// Side-effect imports - register WA components
-import '@awesome.me/webawesome/dist/components/badge/badge.js';
-import '@awesome.me/webawesome/dist/components/button/button.js';
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
-import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js';
-import './WorktreeChip';
 import { renderEmptyState } from '@ui/wa/emptyState';
 import { matchesQuery } from '@ui/wa/listInteraction';
-import { layoutStyles } from '../styles/logStyles';
 import { runTabsContainerStyles } from './RunTabsContainer.styles';
 import { RunTab } from './RunTab';
 import {
@@ -48,10 +41,6 @@ import {
   type RunId,
   topRuns,
 } from '@texra-ai/worldline/schemas';
-
-// =============================================================================
-// RunTabs: the list
-// =============================================================================
 
 /** Give each section a slot. A task can move to another section without
  * disconnecting its row or blurring a rename field in use. */
@@ -109,11 +98,7 @@ class RunSections extends TexraElement {
 
 @customElement('run-tabs')
 export class RunTabs extends TexraElement {
-  static override styles = [
-    TexraElement.styles,
-    layoutStyles,
-    runTabsContainerStyles,
-  ];
+  static override styles = [TexraElement.styles, runTabsContainerStyles];
 
   @property({ attribute: false }) view!: SessionListing;
   @property(taskListProperty) surface!: Surface;

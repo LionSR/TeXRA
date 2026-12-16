@@ -12,7 +12,7 @@ import type { ProviderKeyStatus } from '@texra/shared/settingsView/profileViewMe
 import { toneStyles } from '@ui/styles/toneStyles';
 import { waSpinner } from '@ui/wa/spinner';
 import { toneVariant } from '@ui/wa/waVariant';
-import { waIcon } from '@ui/wa/webAwesomeIcons';
+import { waIcon, iconGlyph } from '@ui/wa/webAwesomeIcons';
 
 /**
  * A status's mark: a spinner while its tone is running, so work in progress
@@ -25,7 +25,7 @@ export function statusMark(
 ): TemplateResult {
   return status.tone === 'running'
     ? waSpinner(className)
-    : waIcon(statusGlyph(status), { className });
+    : iconGlyph(statusGlyph(status), { className });
 }
 
 /** `wa-tag` reads compact and inline; `wa-badge` reads as a filled pill. */

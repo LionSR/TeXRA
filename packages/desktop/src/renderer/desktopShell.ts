@@ -20,7 +20,7 @@ import {
 import type { Surface } from '@texra/shared/session/surface';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import type { IconName } from '@ui/wa/iconNames';
-import { runStatusLabel, runStatusLook } from '@ui/copy/runStatus';
+import { runStatusLook } from '@ui/copy/runStatus';
 import {
   renderIconActionButton,
   renderLabeledActionButton,
@@ -122,7 +122,7 @@ export function revealButton(
 ): TemplateResult {
   const waiting = runStatusLook('waitingOnUser');
   const named = hidesRequest
-    ? `${label} (${runStatusLabel('waitingOnUser').toLowerCase()})`
+    ? `${label} (${waiting.word.toLowerCase()})`
     : label;
   return html`<span class="shell-status-button">
     ${button(named)}
