@@ -131,9 +131,9 @@ export class RunTab extends LitElement {
   @state() private renaming = false;
   @state() private interacted = false;
 
-  // Keep the buttons and their accessible names in every row. Mount the
-  // tooltips and menu entries during capture so Web Awesome's tooltip
-  // can listen on its anchor before this same focus or hover reaches it.
+  // Keep the buttons and their accessible names in every row. Web Awesome
+  // 3.16 attaches tooltip listeners when the element connects. Mount the
+  // hints and menu items during capture so the anchor sees this first event.
   @eventOptions({ capture: true })
   private revealDetails(): void {
     this.interacted = true;
