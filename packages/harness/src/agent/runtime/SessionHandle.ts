@@ -15,7 +15,6 @@ import type {
   OutcomeOf,
   RuntimeCommand,
 } from '@shared/session/runtimeRequest';
-import type { SessionView } from '@shared/session/sessionView';
 import type { Effect } from 'effect';
 
 import type { SessionServices } from './rootLaunch';
@@ -64,12 +63,8 @@ export interface SessionHandleInit extends OpenOptions {
  * the session's fibers provide.
  */
 export interface SessionRequestsShape {
-  /** Answer a surface's request once: its kind's {@link OutcomeOf}, or an
-   *  error. `listed` is the session's view a caller already read for
-   *  the requests it sends (one per run of a listing it deletes), which the
-   *  request reads in place of its own. */
+  /** Answer a surface's request once, or report its error. */
   readonly request: <R extends RuntimeCommand>(
     req: R,
-    listed?: SessionView,
   ) => Effect.Effect<OutcomeOf<R['kind']>, RequestError, SessionServices>;
 }

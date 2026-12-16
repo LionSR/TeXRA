@@ -40,8 +40,7 @@ import {
   type RequestError,
   type RuntimeCommand,
 } from '@shared/session/runtimeRequest';
-import type { SessionEventsShape } from '@shared/session/sessionEvents';
-import { runViewOf, type SessionView } from '@shared/session/sessionView';
+import { runViewOf } from '@shared/session/sessionView';
 import {
   Approvals,
   runStateAppend,
@@ -53,7 +52,6 @@ import { configRow, descriptionRow } from '@shared/session/runFacts';
 import { HostSkillSources, skillActivationText } from '@skills/runtimeSkills';
 import { ToolRegistry, type ToolTable } from '@tools/toolTable';
 import { toErrorMessage } from '@utils/errors/errorMessage';
-import { deleteAcceptedRun } from './deletionCleanup';
 
 const done: Outcome = Object.freeze({ kind: 'done' } as const);
 type RequestServices = GlobalValues | FileSystem.FileSystem | Path.Path;
@@ -66,17 +64,11 @@ const mediaReadOf = Context.pick(FileSystem.FileSystem, ChildProcessSpawner);
  *  skill sources the process discovers. */
 const skillReadOf = Context.pick(FileSystem.FileSystem, HostSkillSources);
 
-/** The log's existence read, and removal through the session's publisher. */
-type SessionRequestLog = Pick<
-  Context.Service.Shape<typeof Database>,
-  'aggregateState'
-> &
-  Pick<SessionEventsShape, 'removeRun'>;
-
 /** What the session layer builds a session's requests over. */
 interface SessionRequestsInit {
-  /** The root's log: acceptance reads and removal. */
-  readonly log: SessionRequestLog;
+  readonly aggregateState: Context.Service.Shape<
+    typeof Database
+  >['aggregateState'];
   readonly plugins: ToolTable;
   readonly services: Context.Context<RequestServices | ChildProcessSpawner>;
 }
@@ -131,7 +123,6 @@ const setPolicy = (
 
 /** The run action a request performs, where the run's `actions` gates it. */
 const GATED_ACTIONS: Partial<Record<RuntimeCommand['kind'], RunAction>> = {
-  'run.delete': 'delete',
   'run.compact': 'compact',
   'run.rename': 'rename',
   'policy.set': 'grant',
@@ -153,7 +144,7 @@ const storedState = (
   deps: SessionRequestsInit,
   runId: RunId,
 ): Effect.Effect<AggregateState | undefined> =>
-  deps.log.aggregateState([runId]).pipe(
+  deps.aggregateState([runId]).pipe(
     Effect.orDie,
     Effect.map((rows) => rows[0]),
   );
@@ -282,13 +273,14 @@ const control = Effect.fn('SessionRequests.control')(function* (
 
 const handle = (
   deps: SessionRequestsInit,
-  req: Exclude<RuntimeCommand, { kind: 'run.stop' | `followUp.${string}` }>,
+  req: Exclude<
+    RuntimeCommand,
+    { kind: 'run.stop' | 'run.delete' | `followUp.${string}` }
+  >,
   accepted: AggregateState,
   runs: RunRegistry['Service'],
 ): Effect.Effect<Outcome, RequestError, RequestServices | SessionServices> => {
   switch (req.kind) {
-    case 'run.delete':
-      return deleteAcceptedRun(deps.log, req.runId, accepted, runs);
     case 'run.compact':
     case 'run.model':
       return control(req, accepted, runs);
@@ -318,7 +310,6 @@ export function sessionRequests(
 ): SessionRequestsShape {
   const request = Effect.fn('SessionRequests.request')(function* (
     req: RuntimeCommand,
-    listed?: SessionView,
   ) {
     // A message skips `accept`: `submitFollowUp` refuses on the run's rows
     // and keeps its run's sends in order, its media read included.
@@ -381,6 +372,13 @@ export function sessionRequests(
       return { kind: 'followUp' as const, ...result };
     }
     const runs = yield* RunRegistry;
+    if (req.kind === 'run.delete') {
+      const view = yield* (yield* SessionViewAccess).latest;
+      const run = runViewOf(view, req.runId);
+      if (!run) return yield* noLongerOpen(req.runId);
+      yield* runs.remove(run);
+      return done;
+    }
     if (req.kind === 'run.stop') {
       // Refused for a closed run no fiber here drives. An id with no rows
       // yet is a launch its caller minted and has not registered: the
@@ -410,7 +408,7 @@ export function sessionRequests(
     if (gate !== undefined) {
       // A window can ask before this process has applied the commit it
       // saw. All inputs to runActions are in the listing.
-      const view = listed ?? (yield* (yield* SessionViewAccess).latest);
+      const view = yield* (yield* SessionViewAccess).latest;
       // A run the view does not hold is left to `accept`.
       const run = runViewOf(view, runId);
       if (run !== undefined && !run.actions.includes(gate))

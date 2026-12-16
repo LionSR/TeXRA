@@ -33,6 +33,7 @@ import type {
   DatabaseWriteFailed,
 } from './database';
 import type { LiveText } from './liveText';
+import type { RowOf } from './runRowsShape';
 import type { RunStateRowType } from './runState';
 import type { WithBlobs } from './historyTurns';
 
@@ -163,7 +164,7 @@ export class SessionEvents extends Context.Service<
       id: RunId,
       expectedStartCommit: CommitOrdinal,
     ) => Effect.Effect<
-      readonly SessionRow[],
+      RowOf<'run.removed'>,
       DatabaseAggregateClosed | RunChanged | DatabaseWriteFailed
     >;
     /** Close the session events: no publication is taken after it, and

@@ -1,8 +1,4 @@
-/**
- * A run's removal: a `run.delete`, which removes the run from its log; the
- * removal of the files a run generated, driven only by committed deletion
- * records.
- */
+/** Remove generated files and stored rows only for committed deletion markers. */
 import * as path from 'node:path';
 
 import {
@@ -14,24 +10,11 @@ import {
   type Scope,
 } from 'effect';
 
-import { RunLive, type RunRegistry } from '@agent/runtime/runRegistry';
 import { WORKSPACE_STORAGE_LAYOUT } from '@common/storage/storageLayout';
 import { logFailure, withLogChannel } from '@logger/effectLog';
-import { type RunId, runNoun, type SessionRow } from '@shared/schemas';
-import {
-  DatabaseAggregateClosed,
-  RunChanged,
-  type AggregateState,
-  Database,
-} from '@shared/session/database';
-import {
-  RunActive,
-  Unavailable,
-  type RequestError,
-  type OutcomeOf,
-} from '@shared/session/runtimeRequest';
-import type { SessionEventsShape } from '@shared/session/sessionEvents';
-import { SessionViewAccess } from '@shared/session/runHistory';
+import type { RunId } from '@shared/schemas';
+import type { RowOf } from '@shared/session/runRowsShape';
+import { Database } from '@shared/session/database';
 import { SessionWorkspace } from './sessionWorkspace';
 import { meansAbsent } from '@utils/files/fsEntryExists';
 import { isPathWithin } from '@utils/core/pathCore';
@@ -105,7 +88,7 @@ const removeRunDirectories: (
   );
 
 /** A run's deletion marker. */
-type RemovalMarker = Extract<SessionRow, { type: 'run.removed' }>;
+type RemovalMarker = RowOf<'run.removed'>;
 
 /** The session's deletion collector ({@link deletionCollector}). */
 interface DeletionCollector {
@@ -171,49 +154,3 @@ export const deletionCollector = Effect.fn('deletionCleanup.deletionCollector')(
     };
   },
 );
-
-/** The registry's step on a run nothing drives (`withInactiveRun`): it
- *  refuses a run live here or with live work under it, and a launch
- *  arriving meanwhile waits for the step. */
-type InactiveRunStep = Pick<RunRegistry['Service'], 'withInactiveRun'>;
-
-/** A `run.delete`, the one way a run is deleted: the accepted lifetime's rows
- *  removed from the log as the registry's step on the inactive run, which
- *  refuses one anything still runs, its descendants included (the removal
- *  takes their rows and files with it). The removal's transaction refuses
- *  a run whose start is no longer the accepted one. */
-export const deleteAcceptedRun = (
-  log: Pick<SessionEventsShape, 'removeRun'>,
-  runId: RunId,
-  accepted: AggregateState,
-  runs: InactiveRunStep,
-): Effect.Effect<OutcomeOf<'run.delete'>, RequestError, SessionViewAccess> => {
-  const aggregateId = runId;
-  return Effect.gen(function* () {
-    const view = yield* SessionViewAccess;
-    if (accepted.startCommit === null) {
-      return yield* new Unavailable({
-        runId,
-        reason: `The ${runNoun(view.run(runId))} has no recorded start.`,
-      });
-    }
-    yield* runs
-      .withInactiveRun(runId, log.removeRun(aggregateId, accepted.startCommit))
-      .pipe(
-        Effect.mapError((error): RequestError => {
-          if (error instanceof RunLive) return new RunActive({ runId });
-          const noun = runNoun(view.run(runId));
-          return new Unavailable({
-            runId,
-            reason:
-              error instanceof RunChanged
-                ? `The ${noun} started again since its deletion was asked for; nothing was removed.`
-                : error instanceof DatabaseAggregateClosed
-                  ? `The ${noun} is already removed.`
-                  : `The ${noun} could not be removed from the listing: ${error.message}`,
-          });
-        }),
-      );
-    return { kind: 'done' } as const;
-  });
-};
