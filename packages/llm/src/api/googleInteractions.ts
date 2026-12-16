@@ -103,8 +103,14 @@ const lowerMessages = Effect.fn('llm.google.lowerMessages')(function* (
   messages: ResolvedTurn['messages'],
   origin: ModelOrigin,
   from = 0,
+  prefix?: readonly Interactions.Step[],
 ) {
-  const steps: Interactions.Step[] = [];
+  const steps = prefix?.slice() ?? [];
+  // A following context update or user message can extend the last
+  // input. Keep the copy used by earlier requests unchanged.
+  const last = steps.at(-1);
+  if (last?.type === 'user_input')
+    steps[steps.length - 1] = { ...last, content: last.content?.slice() };
   for (const message of yield* replayableHistory(messages, origin, from)) {
     if (message.role === 'system' || message.role === 'user') {
       // A context update and the user turns beside it form one input.
@@ -482,12 +488,19 @@ function googleWire() {
  * prefix still goes through the normal lowering, including all tool arguments.
  */
 function googleHistory(origin: ModelOrigin) {
+  // A stateless turn resends all steps. Reuse those already lowered on
+  // this binding while the verified, immutable messages remain live.
+  const replayed = new WeakMap<
+    GoogleTurn['messages'],
+    readonly Interactions.Step[]
+  >();
   let known:
     | { fingerprint: string; length: number; endsInInput: boolean }
     | undefined;
 
   const invocationInput = Effect.fn('llm.google.invocationInput')(function* (
     turn: GoogleTurn,
+    earlier = turn.messages,
   ) {
     const continuation = turn.continuation;
     let previous: typeof known;
@@ -521,11 +534,14 @@ function googleHistory(origin: ModelOrigin) {
             'The Google continuation does not cover this exact history and system input.',
         });
     }
+    const cached = turn.controls.store ? undefined : replayed.get(earlier);
     const steps = yield* lowerMessages(
       turn.messages,
       origin,
-      continuation?.coveredMessages,
+      cached ? earlier.length : continuation?.coveredMessages,
+      cached,
     );
+    if (!turn.controls.store) replayed.set(turn.messages, steps);
     return {
       turn,
       steps,
@@ -613,7 +629,7 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
       thinkingLevel: config.defaults.thinkingLevel,
     }),
     null,
-    invocationInput,
+    (turn, _files, earlier) => invocationInput(turn, earlier),
   );
 
   const streamTurn: Model['streamTurn'] = (input) =>
