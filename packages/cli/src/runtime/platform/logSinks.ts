@@ -142,16 +142,9 @@ export function flush(stream: StreamKey): Effect.Effect<void> {
   return writeRawAndWait(stream, '');
 }
 
-/** The user-facing text of a caught error: `toErrorMessage` under the name
- *  its CLI callers share. Calling `toErrorMessage` from each of them would
- *  add each file to that function's count in `scripts/check-fact-spread.mjs`. */
-export function cliErrorMessage(error: unknown): string {
-  return toErrorMessage(error);
-}
-
 /** Write a caught error's human-readable message to stderr. */
 export function writeErrorStderr(error: unknown): void {
-  writeTextStderr(cliErrorMessage(error));
+  writeTextStderr(toErrorMessage(error));
 }
 
 /** A CLI entry's one run threw: `cause` is what it threw, reported as is. */
@@ -189,7 +182,7 @@ export function runCliEntry(
   }).pipe(
     Effect.catch(({ cause: error }) =>
       Effect.sync(() => {
-        writeTextStderr(`${label} failed: ${cliErrorMessage(error)}`);
+        writeTextStderr(`${label} failed: ${toErrorMessage(error)}`);
         const line = reportLine?.(error);
         if (line) writeTextStderr(line);
         process.exitCode = CliExitCode.AgentError;

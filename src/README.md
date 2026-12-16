@@ -3,8 +3,7 @@
 Where code lives across the workspace packages. Conventions, the package
 layers and the boundary rules are in the root [`AGENTS.md`](../AGENTS.md)
 ("Layout"); this file is the directory map. Facts that live in code (the
-VS Code-free zone list, lint rules, ratchet baselines) are canonical there, not
-here.
+VS Code-free zone list, lint rules) are canonical there, not here.
 
 Repo-root `src/` holds only `src/test-kernel/`: the suites that compose
 several packages (a suite whose imports, or a support module it runs over,
