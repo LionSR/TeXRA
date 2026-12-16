@@ -202,7 +202,6 @@ const MESSAGE_HANDLERS: {
       return Result.succeed({
         ...state,
         ...appended(copies, state, ...p.messages),
-        overflowCompacted: false,
         input: withInput(state.input, p.input),
         ...(p.reason === 'final-tool' && {
           finalTool: { turn: state.turn, owed: true },

@@ -229,7 +229,11 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
         ...state,
         at,
         turn,
-        ...(at === 'turn.begin' && { answer: '', turnStartedAt: row.at }),
+        ...(at === 'turn.begin' && {
+          answer: '',
+          turnStartedAt: row.at,
+          overflowCompacted: false,
+        }),
         steppedAt: row.seq,
       });
     },
