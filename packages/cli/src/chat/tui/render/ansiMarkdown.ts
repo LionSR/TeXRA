@@ -31,6 +31,7 @@ import { colorer } from '@cli/runtime/terminal/style';
 import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
 import { isTuiColorEnabled } from '@cli/tui/noColorOutput';
 import {
+  cacheMarkdown,
   createMarkdownProcessor,
   type MarkdownProcessor,
 } from '@ui/markdown/createMarkdownProcessor';
@@ -851,20 +852,29 @@ function configureAnsi(
 // in width, and each rebuild would discard the processor's content LRU.
 const processorCache = new LRUCache<string, MarkdownProcessor>({ max: 4 });
 
-function processorFor(
-  width: number,
-  colorEnabled = isTuiColorEnabled(),
-): MarkdownProcessor {
+interface RenderAnsiMarkdownOptions {
+  /** Terminal columns the text wraps to; tables and rules fit inside it. */
+  readonly width: number;
+  /** Default: the TUI session mode, so measurers and painters agree. */
+  readonly colorEnabled?: boolean;
+}
+
+/** Render Markdown for an Ink text pane, including the final line wraps. */
+export function renderAnsiMarkdown(
+  content: string,
+  options: RenderAnsiMarkdownOptions,
+): string {
+  const { width, colorEnabled = isTuiColorEnabled() } = options;
   const key = `${width}:${colorEnabled ? 'color' : 'plain'}`;
   const cached = processorCache.get(key);
-  if (cached) return cached;
+  if (cached) return cached(content);
 
   const style = ansiMarkdownStyle(colorEnabled);
   const renderer = createMarkdownRenderer({
     highlight: (code, lang) => highlightForTui(code, lang, style),
     configure: (md) => configureAnsi(md, width, style),
   });
-  const processor = createMarkdownProcessor({
+  const render = createMarkdownProcessor({
     renderer,
     // The CLI shows LaTeX refs as dim-underlined source (math rendering is
     // disabled), e.g. `\ref{sec:x}`.
@@ -876,26 +886,9 @@ function processorFor(
     // otherwise strip `\(`→`(`, `\;`→`;` and eat `_{…}` subscripts.
     protectLatexMath: true,
   });
+  const processor = cacheMarkdown((source) =>
+    wrapAnsiToWidth(render(source), width, true).trimEnd(),
+  );
   processorCache.set(key, processor);
-  return processor;
-}
-
-interface RenderAnsiMarkdownOptions {
-  /** Terminal columns the text wraps to; tables and rules fit inside it. */
-  readonly width: number;
-  /** Default: the TUI session mode, so measurers and painters agree. */
-  readonly colorEnabled?: boolean;
-}
-
-/**
- * Render markdown to an ANSI-coloured string suitable for an Ink `<Text>`.
- * Uses a per-host LRU cache so streaming deltas don't re-render the entire
- * message body each frame.
- */
-export function renderAnsiMarkdown(
-  content: string,
-  options: RenderAnsiMarkdownOptions,
-): string {
-  const processor = processorFor(options.width, options.colorEnabled);
-  return wrapAnsiToWidth(processor(content), options.width, true).trimEnd();
+  return processor(content);
 }

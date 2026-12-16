@@ -49,11 +49,13 @@ export function wrapDiffDisplayLines(
   width: number,
 ): DiffDisplayLine[] {
   const diffWidth = clampModalWidth(width);
-  return lines.flatMap((line) =>
-    wrapAnsiToWidth(line.text, diffWidth)
+  return lines.flatMap((line) => {
+    const wrapped = wrapAnsiToWidth(line.text, diffWidth);
+    if (wrapped === line.text && !wrapped.includes('\n')) return line;
+    return wrapped
       .split('\n')
-      .map((text): DiffDisplayLine => ({ ...line, text })),
-  );
+      .map((text): DiffDisplayLine => ({ ...line, text }));
+  });
 }
 
 /**

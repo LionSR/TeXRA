@@ -15,8 +15,11 @@ import { isCtrlInput } from '@cli/tui/inputKeys';
 import { BORDERED_PANEL_CHROME_COLUMNS } from '@cli/tui/ui/BorderedPanel';
 import { COLOR_BORDER, COLOR_HINT } from '@cli/tui/ui/colors';
 import { POINTER } from '@cli/tui/ui/glyphs';
-import { PROMPT_PREFIX_COLUMNS, TextInput } from '../input/TextInput';
-import { textInputLayout } from '../input/textInputDisplay';
+import {
+  PROMPT_PREFIX_COLUMNS,
+  TextInput,
+  useTextInputLayout,
+} from '../input/TextInput';
 import {
   EMPTY_DRAFT,
   resolveDraft,
@@ -343,14 +346,13 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
     disabled && props.disabledMessage
       ? wrapAnsiToWidth(props.disabledMessage, inputDisplayWidth)
       : undefined;
-  const layout =
+  const layout = useTextInputLayout(
+    value,
     disabledDisplayText || (disabled && props.collapseWhenDisabled)
       ? undefined
-      : textInputLayout(
-          value,
-          inputDisplayWidth,
-          disabled ? 1 : INPUT_BAR_MAX_CONTENT_ROWS,
-        );
+      : inputDisplayWidth,
+    disabled ? 1 : INPUT_BAR_MAX_CONTENT_ROWS,
+  );
   const draftContentRows = disabledDisplayText
     ? Math.min(
         INPUT_BAR_MAX_CONTENT_ROWS,

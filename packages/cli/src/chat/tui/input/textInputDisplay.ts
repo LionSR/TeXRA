@@ -1,4 +1,11 @@
+// Third-party imports
 import stringWidth from 'string-width';
+
+// Local imports - terminal input
+import {
+  ANSI_C1_CSI_START,
+  ANSI_ESCAPE_START,
+} from '@cli/runtime/terminal/ansiEscapes';
 import { clampCursor, graphemesOf } from './textInputEditing';
 
 interface TextInputDisplayWindow {
@@ -152,6 +159,19 @@ function leadingEllipsisDisplay(
 
   const budget = width - stringWidth('…');
   const graphemeAt = graphemesOf(text);
+  // The row already fits. Usually dropping its first grapheme makes room
+  // for the ellipsis. Keep measuring from the end for terminal escapes,
+  // since cutting an escape sequence can make a shorter suffix wider.
+  const first = graphemeAt(0);
+  if (
+    first &&
+    !text.includes(ANSI_ESCAPE_START) &&
+    !text.includes(ANSI_C1_CSI_START)
+  ) {
+    const suffix = text.slice(first.end);
+    if (stringWidth(suffix) <= budget)
+      return { text: `…${suffix}`, removedPrefixCodeUnits: first.end };
+  }
   let start = text.length;
   while (start > 0) {
     const point = graphemeAt(start - 1);

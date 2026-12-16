@@ -16,6 +16,7 @@ import texmath from 'markdown-it-texmath';
 import { highlightCode } from '@ui/highlighting/highlightCode';
 
 import {
+  cacheMarkdown,
   createMarkdownProcessor,
   type MarkdownProcessor,
 } from './createMarkdownProcessor';
@@ -103,5 +104,5 @@ export function createKatexHtmlProcessor(): MarkdownProcessor {
       return configured;
     },
   });
-  return createMarkdownProcessor({ renderer });
+  return cacheMarkdown(createMarkdownProcessor({ renderer }));
 }

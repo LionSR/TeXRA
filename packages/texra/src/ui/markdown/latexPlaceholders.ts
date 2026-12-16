@@ -2,6 +2,9 @@
 // regexes for the LaTeX math spans and stray macros, the collision-free
 // `@@<tag>-N@@` placeholder tag selection, and the fixpoint restore pass.
 
+// Third-party imports
+import { identity } from 'effect';
+
 // Display and inline delimiter regexes used by the render shield before the
 // bounded inline-dollar scanner runs.
 export const DISPLAY_MATH_SPAN_PATTERNS: readonly RegExp[] = Object.freeze([
@@ -44,6 +47,7 @@ export function placeholderRestorer(
   tag: string,
   items: readonly string[],
 ): (content: string) => string {
+  if (items.length === 0) return identity;
   const placeholder = new RegExp(`@@${tag}-(\\d+)@@`, 'g');
   return (content) => restorePlaceholders(content, placeholder, items);
 }
