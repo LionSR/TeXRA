@@ -7,6 +7,7 @@ import {
   anchoredPrefix,
   anchorResponseId,
   coveredPrefix,
+  type VerifiedPrefix,
 } from './continuation.js';
 import {
   completedTurn,
@@ -490,17 +491,13 @@ function googleHistory(origin: ModelOrigin) {
   ) {
     const continuation = turn.continuation;
     let previous: typeof known;
+    let prefix: VerifiedPrefix | undefined;
     if (continuation) {
-      const prefix = coveredPrefix(
-        GOOGLE_PREFIX_DOMAIN,
-        origin,
-        turn,
-        continuation,
-      );
+      prefix = coveredPrefix(GOOGLE_PREFIX_DOMAIN, origin, turn, continuation);
       if (prefix && turn.controls.store) {
         const fingerprint = continuation.prefixFingerprint;
         if (known?.fingerprint !== fingerprint) {
-          const steps = yield* lowerMessages(prefix, origin);
+          const steps = yield* lowerMessages(prefix.messages, origin);
           known = {
             fingerprint,
             length: steps.length,
@@ -528,6 +525,7 @@ function googleHistory(origin: ModelOrigin) {
     );
     return {
       steps,
+      prefix,
       // An imported prefix ending in user input may join the next step.
       sent: previous?.endsInInput
         ? undefined
@@ -538,24 +536,26 @@ function googleHistory(origin: ModelOrigin) {
   const withContinuation = Effect.fn('llm.google.continuation')(function* (
     turn: GoogleTurn,
     result: TurnResult,
-    sent?: number,
+    input?: { sent: number | undefined; prefix: VerifiedPrefix | undefined },
   ) {
     const interactionId = anchorResponseId(result);
     if (!turn.controls.store || interactionId === null) return result;
-    const { prefix, ...covered } = anchoredPrefix(
+    const sent = result.content.length > 0 ? input?.sent : undefined;
+    const { added, ...covered } = anchoredPrefix(
       GOOGLE_PREFIX_DOMAIN,
       origin,
       turn,
       result.content,
+      sent === undefined ? undefined : input?.prefix,
     );
     let coveredSteps: number;
-    if (sent !== undefined && result.content.length > 0) {
+    if (sent !== undefined) {
       // Each completed Google output contributes one step per part.
       coveredSteps = sent + result.content.length;
     } else {
       // A background observation may start after the request was sent.
       // With no output, the last input may still join the next turn.
-      const steps = yield* lowerMessages(prefix, origin);
+      const steps = yield* lowerMessages(added, origin);
       if (steps.length === 0 || steps.at(-1)?.type === 'user_input')
         return result;
       coveredSteps = steps.length;
@@ -620,7 +620,7 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
     Stream.unwrap(
       Effect.gen(function* () {
         const turn = yield* boundTurn(input, origin, 'foreground');
-        const { steps: inputSteps, sent } = yield* invocationInput(turn);
+        const { steps: inputSteps, ...history } = yield* invocationInput(turn);
         let reader: ReadableStreamDefaultReader<unknown> | undefined =
           undefined;
         const signal = yield* readerAbortSignal(() => reader);
@@ -649,7 +649,7 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
             origin,
             provider: 'Google',
             allowMissingResponseId: !turn.controls.store,
-            finalize: (result) => withContinuation(turn, result, sent),
+            finalize: (result) => withContinuation(turn, result, history),
           },
         );
       }),

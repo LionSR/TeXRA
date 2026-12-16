@@ -37,7 +37,10 @@ import {
   wireFail,
 } from './transport.js';
 import { filesApiUploads } from './uploadCache.js';
-import { finishResponsesTurn } from './openaiResponsesLower.js';
+import {
+  finishResponsesTurn,
+  reasoningSettings,
+} from './openaiResponsesLower.js';
 import {
   openaiFailure,
   responseEvents,
@@ -120,7 +123,7 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
     input: ResolvedTurn,
     mode: ResolvedTurn['mode'],
   ) {
-    const { turn, parameters } = yield* responseParameters(
+    const { finalize, parameters } = yield* responseParameters(
       config,
       origin,
       input,
@@ -168,21 +171,20 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
           'The model answered the stream with a JSON reply.',
       );
     }
-    return { turn, opened };
+    return { finalize, opened };
   });
 
   const streamTurn: Model['streamTurn'] = (input) =>
     Stream.unwrap(
       Effect.gen(function* () {
-        const { turn, opened } = yield* createResponse(input, 'foreground');
+        const { finalize, opened } = yield* createResponse(input, 'foreground');
         const requestId = opened.request_id ?? undefined;
         const enrich = (error: ModelError) =>
           fillModelError(error, { requestId });
         const chunks = yield* sdkEvents(opened.data, enrich);
-        return responseEvents(chunks, origin, {
-          finalize: (result) =>
-            Effect.succeed(finishResponsesTurn(config, turn, result)),
-        }).pipe(Stream.mapError(enrich));
+        return responseEvents(chunks, origin, { finalize }).pipe(
+          Stream.mapError(enrich),
+        );
       }),
     );
 
@@ -315,7 +317,9 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
     // The same anchor the foreground completion builds: an observed or
     // submitted turn chains on `previous_response_id` too.
     finalize: (turn, result) =>
-      Effect.succeed(finishResponsesTurn(config, turn, result)),
+      Effect.succeed(
+        finishResponsesTurn(reasoningSettings(config, turn), turn, result),
+      ),
   });
   const background = backgroundCapable(config) ? lifecycle : undefined;
 
