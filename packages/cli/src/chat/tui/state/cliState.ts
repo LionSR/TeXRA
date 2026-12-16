@@ -3,7 +3,7 @@
  * focus, overlays, exit hints) lives here as signals.
  */
 import { computed, signal, type Signal } from '@lit-labs/signals';
-import { HashMap, Schema } from 'effect';
+import { Array as Arr, HashMap, Schema } from 'effect';
 import {
   isChildRun,
   RunIdSchema,
@@ -173,13 +173,17 @@ function inChat(
 }
 
 /** Decisions in this conversation or on another run the terminal holds. */
-export const chatRequests = computed((): readonly PendingRequest[] => {
-  const view = listing.get();
-  const root = rootRunId.get();
-  return view.requests.filter(({ runId }) =>
-    inChat(view, root, runViewOf(view, runId)),
-  );
-});
+export const chatRequests = computed(
+  (): readonly PendingRequest[] => {
+    const view = listing.get();
+    const root = rootRunId.get();
+    if (!view.requests.length) return view.requests;
+    return view.requests.filter(({ runId }) =>
+      inChat(view, root, runViewOf(view, runId)),
+    );
+  },
+  { equals: Arr.makeEquivalence(Object.is) },
+);
 
 /** The pre-run placeholder stays. A selection that left this conversation
  * lands on its root if the root is already present. */

@@ -6,7 +6,7 @@
 
 import { useMemo } from 'react';
 import { computed } from '@lit-labs/signals';
-import { Cause, Chunk, Effect } from 'effect';
+import { Array as Arr, Cause, Chunk, Effect } from 'effect';
 
 import type { RunHandle } from '@texra-ai/worldline';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
@@ -75,27 +75,30 @@ const chosenStageId = computed(() => scriptPopupView.get().stageId);
  * and any open reader. Only the displayed script needs its calls' previews.
  * A pending decision can leave a local notice in the asking run.
  */
-export const paintedRunIds = computed((): readonly RunId[] => {
-  const view = listing.get();
-  const ids = new Set<RunId>();
-  for (const { runId } of chatRequests.get()) ids.add(runId);
-  const root = rootRunId.get();
-  const selected = selectedRunId.get();
-  const reader = foregroundReader.get();
-  if (root !== undefined) ids.add(root);
-  if (selected !== undefined && selected !== CLI_LOCAL_RUN_ID)
-    ids.add(selected);
-  if (reader) ids.add(reader.runId);
-  if (reader?.kind === 'script') {
-    const parent = runViewOf(view, reader.runId);
-    const stages =
-      transcriptOf(sessionView().get(), reader.runId)?.stages ?? [];
-    const stage = stages[scriptStageIndex(stages, chosenStageId.get())];
-    if (parent && stage)
-      for (const id of stageChildIds(parent, view, stage.id)) ids.add(id);
-  }
-  return [...ids];
-});
+export const paintedRunIds = computed(
+  (): readonly RunId[] => {
+    const ids = new Set<RunId>();
+    for (const { runId } of chatRequests.get()) ids.add(runId);
+    const root = rootRunId.get();
+    const selected = selectedRunId.get();
+    const reader = foregroundReader.get();
+    if (root !== undefined) ids.add(root);
+    if (selected !== undefined && selected !== CLI_LOCAL_RUN_ID)
+      ids.add(selected);
+    if (reader) ids.add(reader.runId);
+    if (reader?.kind === 'script') {
+      const view = listing.get();
+      const parent = runViewOf(view, reader.runId);
+      const stages =
+        transcriptOf(sessionView().get(), reader.runId)?.stages ?? [];
+      const stage = stages[scriptStageIndex(stages, chosenStageId.get())];
+      if (parent && stage)
+        for (const id of stageChildIds(parent, view, stage.id)) ids.add(id);
+    }
+    return [...ids];
+  },
+  { equals: Arr.makeEquivalence(Object.is) },
+);
 
 export interface LocalNotice {
   readonly runId: RunId;
