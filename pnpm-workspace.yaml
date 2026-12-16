@@ -13,7 +13,7 @@ catalog:
   '@effect/sql-sqlite-node': '4.2.1'
   '@effect/vitest': '4.2.1'
   '@jitl/quickjs-wasmfile-release-sync': '0.32.0'
-  '@openai/codex-sdk': '^0.177.3'
+  '@openai/codex-sdk': '^0.177.4'
   '@typescript/native': 'npm:typescript@^7.0.2'
   diff: '^9.0.0'
   effect: '4.2.1'
