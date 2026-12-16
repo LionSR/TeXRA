@@ -278,11 +278,11 @@ function applyStandingToTranscript(
     upsertCompactionRows(d, d.next, compactions);
     d.touched = true;
   }
-  const { outcome } = standing;
-  if (outcome === null) return;
-  // No card can claim an earlier chunk after the run ends.
+  // Output can arrive before its card. A card opened after a wait or
+  // a restart cannot claim text from the previous turn.
   ix.live.clear();
-  if (!d.next.stages.some(isOpenStage)) return;
+  const { outcome } = standing;
+  if (outcome === null || !d.next.stages.some(isOpenStage)) return;
   d.next.stages = d.next.stages.map((stage) =>
     isOpenStage(stage) ? { ...stage, end: { outcome, at: d.at } } : stage,
   );

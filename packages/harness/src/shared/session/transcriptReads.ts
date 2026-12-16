@@ -167,6 +167,7 @@ export function applyLiveText(
   chunk: TextChunk,
 ): TranscriptUpdate | undefined {
   const { ix } = work;
+  if (ix.closed) return undefined;
   const id = chunk.rowId;
   let slot = ix.slots.get(id);
   if (slot && !takesLiveText(slot)) return undefined;
@@ -179,7 +180,6 @@ export function applyLiveText(
     );
   }
   if (slot === undefined && chunk.kind !== undefined) {
-    if (ix.closed) return undefined;
     slot = {
       kind: 'text',
       base: open({ ix, at: run.lastTimestamp }, id, false),
