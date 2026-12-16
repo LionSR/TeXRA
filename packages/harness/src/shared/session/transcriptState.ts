@@ -7,14 +7,14 @@
  * event at a time; `paint` turns a written slot into the row every host
  * renders.
  */
-import {
-  TOOL_CALL_STATUS,
-  type LogLevel,
-  type Stage,
-  type ToolCallLog,
-} from '@shared/schemas';
+import { TOOL_CALL_STATUS, type LogLevel, type Stage } from '@shared/schemas';
 import type { CompactionActivityProjection } from '@shared/runs/compactionActivityProjection';
 import type { RunLabels } from '@shared/tools/executionsDisplay';
+import {
+  toolRow,
+  type ToolSlot,
+  type LiveOutput,
+} from '@shared/transcript/toolRowModel';
 import type { TranscriptText } from '@shared/transcript/transcriptText';
 import {
   compactionActivityRow,
@@ -26,9 +26,7 @@ import {
 import {
   logPayloadRow,
   shownText,
-  toolRow,
   type LogRowPayload,
-  type ToolCallFacts,
 } from '@shared/transcript/projectTranscriptRow';
 
 import { ownCopy } from './runRows';
@@ -50,16 +48,12 @@ export type TranscriptSlot =
       /** The limit that ended an answer early, from its response. */
       cut?: StreamingTextRow['cut'];
     }
-  | {
+  | (ToolSlot & {
       readonly kind: 'tool';
-      base: TranscriptRowBase;
-      log: ToolCallLog;
       /** The row that last supplied the input, even if a later update
        *  supplied the name or result. */
       inputCommit: number;
-      /** What the row says of the call beyond its payload. */
-      call: ToolCallFacts;
-    };
+    });
 
 /** A card or response can be updated by id. A log is written once. */
 export type RowState =
@@ -75,8 +69,7 @@ export type RowState =
 
 /** Chunk offsets count every character, including leading lines that
  *  a model's row omits. A card uses its output as written. */
-interface LiveRow {
-  readonly raw: string;
+interface LiveRow extends LiveOutput {
   readonly shown: TranscriptText | undefined;
 }
 
@@ -330,13 +323,7 @@ export function slotRow(
       };
     }
     case 'tool':
-      return toolRow(
-        slot.base,
-        slot.log,
-        work.ix.live.get(slot.base.id)?.raw,
-        work,
-        slot.call,
-      );
+      return toolRow(slot, work, work.ix.live.get(slot.base.id));
     case 'log':
       return logPayloadRow(
         slot.base,

@@ -199,15 +199,20 @@ export function applyLiveText(
   } else {
     // Once the first visible character arrived, an append cannot change
     // which leading lines the row hides. A replacement can.
-    let shown: TranscriptText | undefined;
     if (slot?.kind === 'text') {
+      let shown: TranscriptText | undefined;
       const before = previous?.shown?.full;
       if (before && grows && chunk.from === held.length) {
         const full = before.length === held.length ? raw : before + chunk.text;
         shown = transcriptText(full);
       } else shown = shownText(raw);
+      ix.live.set(id, { raw, shown });
+    } else {
+      let distinct =
+        chunk.from === held.length ? previous?.distinct : undefined;
+      if (distinct === 'blank' && /\S/.test(chunk.text)) distinct = undefined;
+      ix.live.set(id, { raw, shown: undefined, distinct });
     }
-    ix.live.set(id, { raw, shown });
   }
   // Output can precede its card. A blank stream has no row yet.
   if (!slot) return undefined;

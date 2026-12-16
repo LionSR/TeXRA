@@ -1,15 +1,6 @@
 /**
- * The one projection from a tool card to everything a host paints
- * for a tool row: header label, header preview, the structured sections that
- * describe the call, its output and error, and the measurements a host needs
- * to elide any of them.
- *
- * Before this module the two hosts assembled tool rows independently. The
- * progress view parsed delegation and MCP inputs into typed
- * sections while the CLI fell through to `JSON.stringify(input)`; the CLI
- * showed output only for `bash` and MCP while the progress view showed it for
- * everything else. Both halves live here now — sections are data, never
- * markup, so the Lit and Ink layers are the only per-host code left.
+ * One tool projection for every host. The open call retains its input
+ * sections while its output, status and run labels continue to change.
  */
 import { Predicate } from 'effect';
 import {
@@ -43,9 +34,13 @@ import { collapseWhitespace } from '@utils/text/stringUtils';
 import {
   dispatchSections,
   type SectionsOutput,
-  inputFilePath,
-  outputLineChanges,
+  inputSections,
 } from './toolRowSections';
+import {
+  CUT_BY_RUN_END_NOTE,
+  type ToolRow,
+  type TranscriptRowBase,
+} from './transcriptRow';
 import {
   transcriptText,
   type PayloadLanguage,
@@ -214,7 +209,7 @@ export interface ToolRowModel {
   readonly exitCode?: number;
 }
 
-export interface ToolRowModelContext {
+interface ToolRowModelContext {
   /** The session's runs by id, for the `executions` header summary. */
   readonly runLabels?: RunLabels;
   /** Nobody drives the call's run: an open call reads as `interrupted`. */
@@ -240,57 +235,79 @@ function headerSummaryText(summary: string): string {
 // Output suppression — the one ruleset
 // ---------------------------------------------------------------------------
 
-/** Compare nonempty words as collapseWhitespace does, stopping at the first
- *  difference so a short preview need not scan a growing output on each chunk. */
-function sameWords(output: string, preview: string): boolean {
-  if (!preview) return false;
+type OutputComparison = 'header' | 'error' | 'confirmation';
+
+/** The live output and the comparisons no suffix can change. If only
+ * whitespace has arrived, any nonblank fragment restarts comparison. */
+export interface LiveOutput {
+  readonly raw: string;
+  distinct?: 'blank' | Partial<Record<OutputComparison, string>>;
+}
+
+/** Compare as collapseWhitespace does. A missing suffix may still
+ * complete a word or add one, but an extra word or mismatched prefix
+ * rules out a repetition for as long as the stream only grows. */
+function sameWords(
+  output: string,
+  preview: string,
+  key: OutputComparison,
+  live?: LiveOutput,
+): boolean {
+  const prior = live?.distinct;
+  if (!preview || prior === 'blank' || prior?.[key] === preview) return false;
   if (output === preview) return /\S/.test(output);
   let rest = output.trimStart();
-  if (!rest) return false;
+  if (!rest) {
+    if (live) live.distinct = 'blank';
+    return false;
+  }
   for (const [word] of preview.matchAll(/\S+/g)) {
-    if (!rest.startsWith(word) || /\S/.test(rest.charAt(word.length)))
-      return false;
+    if (!rest.startsWith(word)) {
+      if (word.startsWith(rest)) return false;
+      break;
+    }
+    if (/\S/.test(rest.charAt(word.length))) break;
     rest = rest.slice(word.length).trimStart();
   }
-  return !rest;
+  if (!rest) return true;
+  if (live) {
+    const distinct = prior ?? {};
+    distinct[key] = preview;
+    live.distinct = distinct;
+  }
+  return false;
 }
 
 /**
- * Tool output is SHOWN, unless there is none (`empty`). It is kept out of
- * the generic output block only when that block would repeat something the
- * row already says. The row paints it in full elsewhere (`repeated`) when
- * it is exactly the error text, when the matched section builder's sections
- * hold it (MCP structured/`Result:` sections, a script's return, a child
- * run's answer), or when a `write`-kind call's whole output is `written`.
- * The row says it in another form (`withheld`) when it is exactly the header
- * preview, when an applied edit's diff says what the confirmation would, or
- * when a `read`-kind call's file link is the content.
- *
- * The file-link cases are keyed on the link the section builder actually
- * built, not on the tool kind: a `read`/`write` call whose input carries no
- * path builds no link, and suppressing its output would drop the result with
- * nothing shown in its place.
- *
- * MCP output is shown, through the structured sections. The CLI's former
- * "hide unless bash or MCP" allowlist is gone: terminal economy is a paint-
- * time head/tail elision, never a decision to drop the data.
+ * Echoed headers and file links keep their full output for the complete
+ * transcript. Text shown in full elsewhere needs no second copy. A link
+ * stands for output only when the call supplied a usable path.
  */
 function rowOutput(
   outputText: string,
   errorText: string,
   headerPreview: string,
   sections: SectionsOutput | undefined,
+  live?: LiveOutput,
 ): ToolRowOutput {
   if (!outputText) return { kind: 'empty' };
   const text = transcriptText(outputText);
   const withheld: ToolRowOutput = { kind: 'withheld', text };
   const repeated: ToolRowOutput = { kind: 'repeated' };
-  if (sameWords(outputText, headerPreview)) return withheld;
-  if (sameWords(outputText, errorText)) return repeated;
+  // A collapsed header cannot be repeated in a shorter output.
+  if (
+    outputText.length >= headerPreview.length &&
+    sameWords(outputText, headerPreview, 'header', live)
+  )
+    return withheld;
+  if (sameWords(outputText, errorText, 'error', live)) return repeated;
   if (sections === 'rendered-by-sections') return repeated;
   if (sections === 'replaced-by-diff' || sections === 'read-link')
     return withheld;
-  if (sections === 'write-link' && outputText.trim() === TRIVIAL_WRITE_OUTPUT)
+  if (
+    sections === 'write-link' &&
+    sameWords(outputText, TRIVIAL_WRITE_OUTPUT, 'confirmation', live)
+  )
     return repeated;
   return { kind: 'shown', text };
 }
@@ -333,21 +350,67 @@ function toolTimeoutMs(toolName: string, input: unknown): number | undefined {
 // Projection
 // ---------------------------------------------------------------------------
 
-export function toolRowModel(
-  log: ToolCallLog,
-  ctx: ToolRowModelContext = {},
-): ToolRowModel {
-  const { input, card } = log;
-  const toolName = log.toolName.trim();
-  const texts = toolCallTexts(log);
-  const output = toolCallOutput(log);
+/** An open tool retains the sections its input describes. A later event
+ * that states a new input, name or card discards them. */
+export interface ToolSlot {
+  base: TranscriptRowBase;
+  log: ToolCallLog;
+  call: Pick<ToolRow, 'section' | 'cutByRunEnd'>;
+  prepared?: ReturnType<typeof prepareInput>;
+}
+
+function prepareInput({ toolName: raw, input, card, status }: ToolCallLog) {
+  const toolName = raw.trim();
   const kind = toolDisplayKind(toolName);
+  const mcp = isMcpToolName(toolName);
+  const executions = normalizeToolName(toolName) === EXECUTIONS_TOOL_NAME;
+  const description =
+    kind === 'bash' &&
+    Predicate.isObject(input) &&
+    typeof input.description === 'string'
+      ? collapseWhitespace(input.description)
+      : '';
+  return {
+    headerLabel: card?.title ?? displayToolName(toolName),
+    kind,
+    mcp,
+    executions,
+    description,
+    timeoutMs:
+      status === TOOL_CALL_STATUS.IN_PROGRESS
+        ? toolTimeoutMs(toolName, input)
+        : undefined,
+    preview: collapseWhitespace(deriveToolInputPreview(toolName, input)),
+    body: inputSections({ toolName, input, card, kind, mcp, executions }),
+  };
+}
+
+/** A tool's durable log stays on the row. While it prints, only the display
+ * uses the live text in place of its recorded output and result. */
+export function toolRow(
+  slot: ToolSlot,
+  ctx: ToolRowModelContext = {},
+  live?: LiveOutput,
+): ToolRow {
+  const liveOutput = live?.raw;
+  const { log, base, call } = slot;
+  const prepared = (slot.prepared ??= prepareInput(log));
+  if (log.status !== TOOL_CALL_STATUS.IN_PROGRESS) slot.prepared = undefined;
+  const { kind, description, body } = prepared;
+  const texts = toolCallTexts(
+    liveOutput !== undefined && log.result !== undefined
+      ? { ...log, result: undefined }
+      : log,
+  );
+  const output =
+    liveOutput === undefined
+      ? toolCallOutput(log)
+      : { parsed: liveOutput, text: liveOutput };
   const labeled =
-    normalizeToolName(toolName) === EXECUTIONS_TOOL_NAME && ctx.runLabels
-      ? executionsSubagentSummary(input, ctx.runLabels)
+    prepared.executions && ctx.runLabels
+      ? executionsSubagentSummary(log.input, ctx.runLabels)
       : undefined;
-  const inputPreview =
-    labeled ?? collapseWhitespace(deriveToolInputPreview(toolName, input));
+  const inputPreview = labeled ?? prepared.preview;
   // A script is named only by its title. A shell command takes precedence
   // over the summary, even when a description replaces it in the header:
   // output that repeats the description is still a result.
@@ -355,47 +418,18 @@ export function toolRowModel(
     kind === 'script' || (kind === 'bash' && inputPreview)
       ? inputPreview
       : headerSummaryText(texts.headerSummary) || inputPreview;
-  const description =
-    kind === 'bash' &&
-    Predicate.isObject(input) &&
-    typeof input.description === 'string'
-      ? collapseWhitespace(input.description)
-      : '';
-
-  // A card the tool stated is painted as given, its file lists with the
-  // line changes the call's output edits report; any other call's sections
-  // are derived from its name and input.
-  const lineChanges = card ? outputLineChanges(output.parsed) : undefined;
-  const { sections, output: sectionsOutput } = card
-    ? {
-        sections: card.sections.map((section): ToolSection => {
-          if (section.kind === 'text')
-            return { ...section, text: transcriptText(section.text) };
-          if (section.kind !== 'fileList') return section;
-          return {
-            ...section,
-            files: section.files.map((file) => {
-              const changes = lineChanges?.get(file.path);
-              return changes ? { ...file, lineChanges: changes } : file;
-            }),
-          };
-        }),
-        output: undefined,
-      }
-    : dispatchSections({
-        toolName,
-        input,
-        filePath: inputFilePath(input),
-        parsedOutput: output.parsed,
-        outputText: output.text,
-        failed: log.status === TOOL_CALL_STATUS.FAILED,
-      });
-
+  const { sections, output: sectionsOutput } = dispatchSections(
+    body,
+    output,
+    log.status === TOOL_CALL_STATUS.FAILED,
+    prepared.mcp,
+  );
   const shownOutput = rowOutput(
     output.text,
     texts.errorText,
-    echoPreview,
+    labeled === undefined ? echoPreview : collapseWhitespace(echoPreview),
     sectionsOutput,
+    live,
   );
   // A user-feedback row shows the instruction, not the tool's error text: the
   // "error" is the user's own rejection.
@@ -411,15 +445,13 @@ export function toolRowModel(
       ? 'interrupted'
       : log.status;
   const timeoutMs =
-    status === TOOL_CALL_STATUS.IN_PROGRESS
-      ? toolTimeoutMs(toolName, input)
-      : undefined;
+    status === TOOL_CALL_STATUS.IN_PROGRESS ? prepared.timeoutMs : undefined;
 
-  return {
-    headerLabel: card?.title ?? displayToolName(toolName),
+  const model: ToolRowModel = {
+    headerLabel: prepared.headerLabel,
     headerPreview: description || echoPreview,
     ...(kind ? { kind } : {}),
-    isEdit: sections.some((section) => section.kind === 'diff'),
+    isEdit: body.kind === 'edit',
     sections,
     output: shownOutput,
     ...(errorPreview ? { errorPreview } : {}),
@@ -427,11 +459,21 @@ export function toolRowModel(
     showsNoOutputMarker:
       shownOutput.kind === 'empty' &&
       log.status === TOOL_CALL_STATUS.COMPLETED &&
-      (kind === 'bash' || isMcpToolName(toolName)),
+      (kind === 'bash' || prepared.mcp),
     status,
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     ...(status === 'failed' && log.exitCode !== undefined
       ? { exitCode: log.exitCode }
       : {}),
+  };
+  return {
+    ...base,
+    ...call,
+    kind: 'tool',
+    model:
+      call.cutByRunEnd === true
+        ? { ...model, errorPreview: transcriptText(CUT_BY_RUN_END_NOTE) }
+        : model,
+    log,
   };
 }

@@ -11,7 +11,7 @@ import { COLOR_BORDER } from '@cli/tui/ui/colors';
 
 // Local imports - shared schemas
 import { TOOL_CALL_STATUS } from '@shared/schemas';
-import { toolRowModel } from '@shared/transcript/toolRowModel';
+import { toolRow } from '@shared/transcript/toolRowModel';
 import type { ToolRow } from '@texra-ai/worldline/transcript';
 
 function toolUse(
@@ -25,15 +25,16 @@ function toolUse(
     input,
     ...overrides,
   };
-  return {
-    kind: 'tool',
-    id: `tool-${toolName}`,
-    seqNo: 1,
-    timestamp: 0,
-    level: 'info',
-    model: toolRowModel(log),
+  return toolRow({
+    base: {
+      id: `tool-${toolName}`,
+      seqNo: 1,
+      timestamp: 0,
+      level: 'info',
+    },
+    call: {},
     log,
-  };
+  });
 }
 
 describe('CLI tool display lines', () => {

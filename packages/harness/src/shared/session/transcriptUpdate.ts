@@ -24,7 +24,6 @@ import {
   type SessionRow,
   type Stage,
   type ToolCallStatus,
-  type ToolUseLog,
   type TranscriptEvent,
 } from '@shared/schemas';
 import {
@@ -132,42 +131,33 @@ function record(
 
     case 'tool.start': {
       if (ix.closed) return;
-      // event.logId is the canonical id: SDK consumers correlate
-      // tool.start/end by it, and the row shares it.
-      const log = {
-        toolName: event.toolName,
-        input: event.input,
-        ...(event.card ? { card: event.card } : {}),
-        status: TOOL_CALL_STATUS.IN_PROGRESS,
-      } satisfies ToolUseLog;
-      const call =
-        event.section !== undefined ? { section: event.section } : {};
       // A card starting under a stage opens it, or reopens it after the
       // run's end closed it.
       if (event.stageId !== undefined) openCardStage(d, event.stageId);
       const slot = ix.slots.get(event.logId);
-      if (slot) {
-        if (
-          slot.kind === 'tool' &&
-          (slot.log.status === TOOL_CALL_STATUS.IN_PROGRESS ||
-            slot.call.cutByRunEnd === true)
-        ) {
-          slot.log = log;
-          slot.inputCommit = event.commit;
-          slot.call = call;
-          write(d, slot);
-        }
+      if (
+        slot &&
+        (slot.kind !== 'tool' ||
+          (slot.log.status !== TOOL_CALL_STATUS.IN_PROGRESS &&
+            !slot.call.cutByRunEnd))
+      )
         return;
-      }
+      // A retry keeps its position but states the entire call anew.
       write(d, {
         kind: 'tool',
-        base: {
+        base: slot?.base ?? {
           ...open(d, event.logId, false),
           ...(event.stageId !== undefined && { stageId: event.stageId }),
         },
-        log,
+        log: {
+          toolName: event.toolName,
+          input: event.input,
+          ...(event.card ? { card: event.card } : {}),
+          status: TOOL_CALL_STATUS.IN_PROGRESS,
+        },
         inputCommit: event.commit,
-        call,
+        call: event.section === undefined ? {} : { section: event.section },
+        prepared: undefined,
       });
       return;
     }
@@ -182,6 +172,13 @@ function record(
       // A call with a run history ends with its stored result; a card
       // without one with what its tool last stated, which may restate its
       // name, input and card over the ones its `tool.start` opened.
+      if (
+        event.log &&
+        (event.log.toolName !== slot.log.toolName ||
+          'input' in event.log ||
+          'card' in event.log)
+      )
+        slot.prepared = undefined;
       slot.log = {
         toolName: slot.log.toolName,
         input: slot.log.input,
