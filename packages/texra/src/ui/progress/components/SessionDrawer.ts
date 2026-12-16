@@ -15,7 +15,6 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 // Local imports
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
-import { overlaySurfaceStyles } from '@ui/styles/overlaySurfaceStyles';
 import { TexraElement } from '@ui/litBase';
 import { truncateDeclarations } from '@ui/styles/controlStyles';
 import {
@@ -28,9 +27,13 @@ import { windowAction } from '../windowAction';
 export class SessionDrawer extends TexraElement {
   static override styles = [
     TexraElement.styles,
-    overlaySurfaceStyles,
     css`
+      :host {
+        display: contents;
+      }
+
       wa-drawer {
+        --spacing: 0;
         --size: 320px;
       }
 
@@ -47,7 +50,26 @@ export class SessionDrawer extends TexraElement {
         padding: var(--wa-space-3xs) var(--wa-space-2xs);
       }
 
+      wa-drawer::part(body) {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        overflow: hidden;
+      }
+
+      .overlay-header {
+        display: flex;
+        align-items: center;
+        gap: var(--wa-space-3xs);
+        flex: 0 0 auto;
+        min-height: var(--height-header);
+        padding: 0 var(--wa-space-2xs) 0 var(--wa-space-xs);
+        border-bottom: var(--border-thin) solid var(--wa-color-surface-border);
+      }
+
       .overlay-title {
+        flex: 1 1 auto;
+        font-weight: var(--font-weight-semibold);
         min-width: 0;
         ${truncateDeclarations}
       }

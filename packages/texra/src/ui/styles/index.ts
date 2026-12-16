@@ -22,10 +22,7 @@ export { designTokens } from './litStyles';
 //   rendered markdown compose it, so it stays a direct import.
 // - './statusIndicatorStyles' — single-purpose 7px status dot (the run
 //   header and the run-list row).
-// - './overlaySurfaceStyles' — shared chrome for the wa-drawer overlay
-//   (SessionDrawer) and the wa-popover panels (ModelPicker,
-//   PlanUsageMeters); a direct import names its callers plainly enough that
-//   the barrel would add nothing.
+// - './popoverPanelStyles' — panels in ModelPicker and PlanUsageMeters.
 
 // Component styles
 export { compactFormControlStyles } from './selectStyles';
