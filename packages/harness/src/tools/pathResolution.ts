@@ -2,8 +2,7 @@
 import * as path from 'node:path';
 
 // Third-party imports
-import { Effect } from 'effect';
-import type { FileSystem } from 'effect';
+import { Effect, type FileSystem } from 'effect';
 
 // Local imports
 import { asToolError, ToolError } from '@shared/schemas';
