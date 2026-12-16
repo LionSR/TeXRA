@@ -19,8 +19,7 @@ import {
 } from '@agent/runtime/modelAccess/planQuotas';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { capsOver, formatSpendUsd } from '@agent/runtime/spendCap';
-import { readModelOptions } from '@model/computeModelOptions';
-import { readModelSettings } from '@model/modelSettings';
+import { modelOptionsFor } from '@model/computeModelOptions';
 import { isModelOptionAvailable } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { defineTool } from '@tools/core/definition';
@@ -119,8 +118,11 @@ const listedPrices = (config: ModelConfig) => {
 
 /** The models that can run now, in picker order, each with the route its
  *  next request bills and its catalog prices. */
-const modelsNow = Effect.fn('resources.models')(function* (call: RunToolCall) {
-  const options = yield* readModelOptions(call.env.roots);
+const modelsNow = Effect.fn('resources.models')(function* (
+  read: ReturnType<typeof modelOptionsFor>,
+) {
+  const { enabled } = yield* read;
+  const options = yield* enabled;
   return options.flatMap((option) =>
     option.availability === 'unknown-model' || !isModelOptionAvailable(option)
       ? []
@@ -210,13 +212,16 @@ const unknown = (source: string, why: string) => ({
 
 /** Every plan: whether it carries requests now, and what is known of its
  *  quota. A plan's endpoint is asked only while the plan is on. */
-const plansNow = Effect.fn('resources.plans')(function* (call: RunToolCall) {
-  const { route } = yield* readModelSettings(call.env.roots);
+const plansNow = Effect.fn('resources.plans')(function* (
+  call: RunToolCall,
+  read: ReturnType<typeof modelOptionsFor>,
+) {
+  const { plans } = yield* read;
   const quotas = yield* PlanQuotas;
   return yield* Effect.forEach(
     Struct.keys(PLAN_ROUTES),
     Effect.fnUntraced(function* (plan) {
-      const on = route.plans.includes(plan);
+      const on = plans.includes(plan);
       const asksEndpoint = PLAN_ROUTES[plan].credential === 'key';
       const { quota, text } = quotaOf(
         asksEndpoint && !on
@@ -291,10 +296,11 @@ interface Parts {
 const runResources = Effect.fn('resources.call')(function* (call: RunToolCall) {
   // The host's clock, read once: the answer is recorded with the call.
   const now = yield* Clock.currentTimeMillis;
+  const read = yield* Effect.cached(modelOptionsFor(call.env.roots));
   const parts: Parts = yield* Effect.all(
     {
-      models: Effect.result(modelsNow(call)),
-      plans: Effect.result(plansNow(call)),
+      models: Effect.result(modelsNow(read)),
+      plans: Effect.result(plansNow(call, read)),
       spend: spendNow(call),
     },
     { concurrency: 'unbounded' },

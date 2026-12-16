@@ -284,6 +284,21 @@ interface McpServerConfig {
 }
 ```
 
+## modelOptionsFor
+
+Read the facts for one model selection or refresh. The picker, the setup
+providers and explicit candidates in that decision share each credential
+and the account catalog. A later refresh starts a new read.
+
+`enabled` follows the picker order and the signed-in ChatGPT catalog.
+`named` returns one verdict per name, including those the account cannot
+serve. `plans` lists the plans in use for these decisions. A provider
+failure affects only its models. A catalog failure reaches the caller.
+
+```ts
+const modelOptionsFor: (stores: SettingsStores) => Effect<{ enabled: Effect<ModelVerdict[], RouteUnavailable | StateReadFailed, HttpClient>; named: (visible: readonly string[]) => Effect<ModelVerdict[], RouteUnavailable, HttpClient>; plans: readonly (PlanRoute)[]; }, SecretsFailed | StateReadFailed, Secrets | SubscriptionAccounts>
+```
+
 ## modelPickerChanges
 
 Notifies a host on subscription and when the enabled models may have
@@ -841,26 +856,6 @@ const readMcpConfig: (
 >
 ```
 
-## readModelOptions
-
-Every visible model's option, in the order they are shown — the one read
-behind every model picker, run-model check and prospective route. The
-settings every model shares are read once (the Kimi Code key status among
-them, a route fact), each model is routed once, then one status is
-read per other key or session the routes consult; each option is finished
-purely over them, so the settings pass over every enableable model costs
-no per-model awaits. An unreadable key or session affects only its own
-models. Settings failures propagate, as do account catalog authentication
-failures (`RouteUnavailable`). `models`, when given, is honored
-verbatim, one option each, in order. The current ChatGPT account supplies
-the list of models served by its plan. `stores` are the caller's setting slots (a
-session's `roots`); provider keys and sign-ins come from the process
-{@link Secrets} service.
-
-```ts
-const readModelOptions: (stores: SettingsStores, models?: readonly string[] | undefined) => Effect<ModelVerdict[], RouteUnavailable | SecretsFailed | StateReadFailed, HttpClient | Secrets | SubscriptionAccounts>
-```
-
 ## readStorageInventory
 
 The orphaned stores and aside copies under `storageRoot`.
@@ -1173,8 +1168,8 @@ function subscribeAppSignal<K extends AppSignal>(
 ## subscribeModelAccessChanges
 
 Subscribes now to each change in this process to what routes a model: a
-provider's API key written (`credentialChanged`), or a changed account,
-model-access preference or enabled-model write (`modelAccessChanged`).
+provider's API key written (`credentialChanged`), or a changed account
+or model-access preference (`modelAccessChanged`).
 Token rotation alone changes none of them. A caller that loads before
 reading the stream misses no notification.
 

@@ -3,7 +3,7 @@ import { Argument, Command } from 'effect/cli';
 
 import { MODELS } from '@texra-ai/llm';
 
-import { readModelOptions, type ModelVerdict } from '@texra-ai/worldline/host';
+import { modelOptionsFor, type ModelVerdict } from '@texra-ai/worldline/host';
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
 import {
   isModelOptionAvailable,
@@ -138,12 +138,13 @@ const readShownVerdict = Effect.fn('readShownVerdict')(function* (
   stores: SettingsStores,
 ) {
   const trimmed = model.trim();
-  const listed = findListed(yield* readModelOptions(stores), trimmed);
+  const read = yield* modelOptionsFor(stores);
+  const listed = findListed(yield* read.enabled, trimmed);
   if (listed || trimmed.length === 0) return listed;
 
   const hidden = resolveKnownCliModelId(trimmed);
   if (hidden == null) return undefined;
-  const [verdict] = yield* readModelOptions(stores, [hidden]);
+  const [verdict] = yield* read.named([hidden]);
   return verdict;
 });
 

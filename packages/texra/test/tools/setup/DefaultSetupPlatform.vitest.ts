@@ -5,7 +5,7 @@ import { expect } from 'vitest';
 
 // Local imports
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
-import { getChatGptSubscriptionStatus } from '@texra/tools/setup/ProbeEnvironmentTool';
+import { setupCredentialReport } from '@texra/tools/setup/ProbeEnvironmentTool';
 
 /** The process over a host that holds a ChatGPT session naming its
  *  account, the account in use. */
@@ -32,11 +32,11 @@ layer(perTest, { buildPerTest: true })('shared setup capabilities', (it) => {
     'does not expose ChatGPT account identifiers through setup tools',
     () =>
       Effect.gen(function* () {
-        const status = yield* getChatGptSubscriptionStatus(
+        const { chatGptSubscription: status } = yield* setupCredentialReport(
           (yield* FakeHost).roots,
         );
 
-        expect(status.signedIn).toBe(true);
+        expect(status).toMatchObject({ signedIn: true });
         expect(status).not.toHaveProperty('account');
         expect(JSON.stringify(status)).not.toContain('researcher@example.com');
         expect(JSON.stringify(status)).not.toContain('account-private-id');

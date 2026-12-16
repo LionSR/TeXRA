@@ -9,7 +9,7 @@ import {
   MODEL_CONFIGS,
   OWN_KEY_ROUTE_FACTS,
 } from '@texra-ai/llm';
-import { readModelOptions } from '@texra-ai/worldline/host';
+import { modelOptionsFor } from '@texra-ai/worldline/host';
 import { Secrets } from '@texra-ai/worldline/plugins';
 import { isModelOptionAvailable } from '@texra-ai/worldline/schemas';
 import { SETUP_MODEL_BY_PROVIDER } from '@texra/model/setupModelDefaults';
@@ -37,7 +37,10 @@ const readHostModelOptions = (
   host: Context.Service.Shape<typeof FakeHost>,
   models: readonly string[],
 ) =>
-  readModelOptions(host.roots, models).pipe(
+  modelOptionsFor(host.roots).pipe(
+    Effect.flatMap((read) =>
+      models === undefined ? read.enabled : read.named(models),
+    ),
     Effect.provide(
       Layer.merge(
         Secrets.layer(host.secrets, host.app.client),

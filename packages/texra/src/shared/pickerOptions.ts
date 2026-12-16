@@ -8,7 +8,7 @@ import { PlanRouteSchema, ReasoningEffortSchema } from '@texra-ai/llm';
 import { ModelAvailabilityKindSchema } from '@texra-ai/worldline/schemas';
 
 /**
- * Resolved per-model access. Computed once by `readModelOptions` and
+ * Resolved per-model access. Computed once by `modelOptionsFor` and
  * shared verbatim across hosts (CLI picker, extension Models tab) so
  * availability and routing are never re-derived at render time: the kind,
  * why it cannot run and the subscription that pays are the whole verdict,

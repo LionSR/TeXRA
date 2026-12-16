@@ -11,7 +11,7 @@ import {
   enableableModels,
   getEnabledModels,
   getHelperModelName,
-  readModelOptions,
+  modelOptionsFor,
 } from '@texra-ai/worldline/host';
 import type {
   ModelSelectionGroup,
@@ -72,14 +72,12 @@ export type EnableableModelRow = Effect.Success<
 export const buildModelSelectionPage = Effect.fn('buildModelSelectionPage')(
   function* (stores: SettingsStores) {
     // Each row judged once by the computation every picker reads
-    // (`readModelOptions`). Each one's source is an API-key provider, so it
+    // (`modelOptionsFor`). Each one's source is an API-key provider, so it
     // lands in a provider group below; the catalogue test in
     // `ComputeModelOptions.vitest.ts` fails an llm-zoo bump that breaks this.
     const { rows: catalog } = yield* enableableModelRows(stores);
-    const options = yield* readModelOptions(
-      stores,
-      catalog.map((row) => row.ref),
-    );
+    const read = yield* modelOptionsFor(stores);
+    const options = yield* read.named(catalog.map((row) => row.ref));
     const rows = modelOptionsFrom(options);
 
     const unsorted: {

@@ -32,6 +32,7 @@ import {
 } from 'effect';
 import {
   appSignalStream,
+  modelOptionsFor,
   modelPickerChanges,
   PlanQuotas,
   subscribeAppSignal,
@@ -62,7 +63,7 @@ import {
   readSetupModels,
   setupLaunchModelOf,
 } from '@texra/model/setupCredentialAccess';
-import { loadModelOptions } from '@texra/model/modelOptions';
+import { modelOptionsFrom } from '@texra/model/modelOptions';
 import { EXTERNAL_AGENT_MODELS } from '@texra/tools/agentCli/externalAgents';
 import { missingDependencyTools } from '@texra/latex/latexToolchain';
 import {
@@ -278,12 +279,6 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
         Effect.provide(workspaceEnvironmentLayer(root)),
         Effect.catchDefect((defect) => Effect.fail(ensureError(defect))),
       );
-    const loadModels = yield* producer(
-      'the models',
-      Effect.flatMap(loadModelOptions(roots), (modelOptions) =>
-        write({ modelOptions }),
-      ).pipe(underProjectEnv),
-    );
     // The plans the listed models bill, each as the process knows its
     // quota now: an endpoint's answer (asked when the kept one has expired)
     // or the last reply's word. A plan nothing states the quota of has no
@@ -316,34 +311,59 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
           )
         : Effect.void,
     );
-    // One read answers both: whether any provider's setup model can run,
-    // and which providers' can, so the welcome page never lists a provider
-    // as ready while the funnel says no model is.
-    const loadCredential = yield* producer(
-      'the provider credentials',
+    // The picker and the welcome page describe the same accounts and keys.
+    const loadModels = yield* producer(
+      'the models',
       Effect.gen(function* () {
-        const models = yield* readSetupModels(roots);
-        const launchModel = yield* setupLaunchModelOf(models);
-        // A provider with no key is one of the page's ways to add a model,
-        // not a row.
-        const shown = yield* Effect.forEach(
-          models.filter(({ option }) => option.availability !== 'missing-key'),
-          ({ provider, option }) =>
-            Effect.map(getProviderDisplayName(roots, provider), (label) => ({
-              provider,
-              label,
-              availability: option.availability,
-              ...(option.usageRoute !== undefined && {
-                usageRoute: option.usageRoute,
-              }),
-            })),
-        );
-        yield* write({
-          setup: {
-            models: shown,
-            ready: launchModel !== null,
-          },
+        const read = yield* modelOptionsFor(roots);
+        const setup = Effect.gen(function* () {
+          const models = yield* readSetupModels(read);
+          const launchModel = yield* setupLaunchModelOf(models);
+          // A provider with no key is one of the page's ways to add a model,
+          // not a row.
+          const shown = yield* Effect.forEach(
+            models.filter(
+              ({ option }) => option.availability !== 'missing-key',
+            ),
+            ({ provider, option }) =>
+              Effect.map(getProviderDisplayName(roots, provider), (label) => ({
+                provider,
+                label,
+                availability: option.availability,
+                ...(option.usageRoute !== undefined && {
+                  usageRoute: option.usageRoute,
+                }),
+              })),
+          );
+          return { setup: { models: shown, ready: launchModel !== null } };
         });
+        // Keep the last good value of either field if only the other read
+        // succeeds. Publish both answers together when both are available.
+        const [picker, providers] = yield* Effect.all(
+          [
+            read.enabled.pipe(
+              Effect.map((options) => ({
+                modelOptions: modelOptionsFrom(options),
+              })),
+              Effect.catch(
+                logFailure(
+                  CHANNEL,
+                  'The host snapshot could not read the picker',
+                ),
+              ),
+            ),
+            setup.pipe(
+              Effect.catch(
+                logFailure(
+                  CHANNEL,
+                  'The host snapshot could not read the provider credentials',
+                ),
+              ),
+            ),
+          ],
+          { concurrency: 'unbounded' },
+        );
+        yield* write({ ...picker, ...providers });
       }).pipe(underProjectEnv),
     );
     const loadFlags = yield* producer(
@@ -353,7 +373,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       ),
     );
 
-    const hostBanners = Effect.all([loadCredential, loadDependencies], {
+    const hostBanners = Effect.all([loadModels, loadDependencies], {
       concurrency: 'unbounded',
       discard: true,
     });
@@ -407,9 +427,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     );
     yield* follow(
       yield* subscribeModelAccessChanges,
-      Effect.andThen(loadCredential, loadModels).pipe(
-        Effect.andThen(loadUsage),
-      ),
+      Effect.andThen(loadModels, loadUsage),
     );
     const writtenInProject = ({
       absolutePaths,
@@ -526,7 +544,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     // Every input is read once at open, off the opener's fiber. The usage
     // meters are optional: the snapshot is published first, and a slow
     // quota endpoint fills them in afterwards.
-    yield* Effect.all([loadModels, loadFiles, hostBanners, loadFlags], {
+    yield* Effect.all([loadFiles, hostBanners, loadFlags], {
       concurrency: 'unbounded',
       discard: true,
     }).pipe(

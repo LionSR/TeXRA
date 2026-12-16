@@ -1,15 +1,8 @@
-import {
-  readModelOptions,
-  SubscriptionPreference,
-} from '@texra-ai/worldline/host';
+import { modelOptionsFor } from '@texra-ai/worldline/host';
 import { PLAN_ROUTES } from '@texra-ai/llm';
 import { Array as Arr, Effect } from 'effect';
 
-import {
-  isModelOptionAvailable,
-  SUBSCRIPTION_AUTH_PROVIDERS,
-  SUBSCRIPTION_ROUTES,
-} from '@texra-ai/worldline/schemas';
+import { isModelOptionAvailable } from '@texra-ai/worldline/schemas';
 import { SETUP_MODEL_BY_PROVIDER } from '@texra/model/setupModelDefaults';
 import {
   type SettingsStores,
@@ -22,32 +15,27 @@ import {
  * credential answer and the welcome page's provider rows.
  */
 export const readSetupModels = Effect.fn('readSetupModels')(function* (
-  stores: SettingsStores,
+  read: Effect.Success<ReturnType<typeof modelOptionsFor>>,
 ) {
   const entries = Object.entries(SETUP_MODEL_BY_PROVIDER);
-  const options = yield* readModelOptions(
-    stores,
-    entries.map(([, model]) => model),
-  );
+  const options = yield* read.named(entries.map(([, model]) => model));
   // An account can omit the usual probe model and still serve other models:
   // a provider whose subscription is switched on is judged by the first
   // model that subscription serves.
-  const switchedOn = new Map<string, string>(
-    SUBSCRIPTION_AUTH_PROVIDERS.filter((signIn) =>
-      SubscriptionPreference.get(signIn, stores),
-    ).map((signIn) => {
-      const route = SUBSCRIPTION_ROUTES[signIn];
-      return [PLAN_ROUTES[route].provider, route];
-    }),
-  );
   const probed = Arr.zipWith(entries, options, ([provider], option) => ({
     provider,
     option,
     route:
-      option.availability === 'unserved' ? switchedOn.get(provider) : undefined,
+      option.availability === 'unserved'
+        ? read.plans.find(
+            (plan) =>
+              PLAN_ROUTES[plan].credential === 'session' &&
+              PLAN_ROUTES[plan].provider === provider,
+          )
+        : undefined,
   }));
   const planOptions = probed.some(({ route }) => route !== undefined)
-    ? yield* readModelOptions(stores)
+    ? yield* read.enabled
     : [];
   return probed.map(({ provider, option, route }) => ({
     provider,
@@ -92,7 +80,10 @@ export const setupLaunchModelOf = Effect.fn('setupLaunchModelOf')(function* (
 
 /** {@link setupLaunchModelOf} over a fresh read of the setup models. */
 export const resolveSetupLaunchModel = (stores: SettingsStores) =>
-  Effect.flatMap(readSetupModels(stores), setupLaunchModelOf);
+  modelOptionsFor(stores).pipe(
+    Effect.flatMap(readSetupModels),
+    Effect.flatMap(setupLaunchModelOf),
+  );
 
 /**
  * True when the setup launch has a model to launch with. A check that cannot

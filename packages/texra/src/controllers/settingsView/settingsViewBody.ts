@@ -34,7 +34,6 @@ import {
 import {
   Settings,
   type StorageFs,
-  emitAppSignal,
   memoryFolders,
   type AppSignal,
   type AppSignalPayloads,
@@ -332,15 +331,14 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
         keyAction(removeProviderKey(bindings.dialogs, roots, message.provider)),
       openExternalUrl: (message) =>
         bindings.externalOpener.openExternal(message.url),
+      // The Models page and the launcher both follow the stored selection,
+      // including edits by the terminal or another window.
       setModelEnabled: (message) =>
         setModelEnabled({
           model: message.modelName,
           enabled: message.enabled,
           stores: roots,
-        }).pipe(
-          Effect.andThen(changed('settings')),
-          Effect.andThen(emitAppSignal('modelAccessChanged', undefined)),
-        ),
+        }),
       updateStateSetting: (message) =>
         updateStateSetting(message.key, message.value),
       setSkillEnabled: (message) =>
