@@ -107,9 +107,11 @@ interface RunRegistryInit {
     effect: Effect.Effect<A, E, CapturedServices>,
     options?: Effect.RunOptions,
   ) => Fiber.Fiber<A, E>;
-  /** No fiber here drives the run any more: wake it, and the parent its
-   *  last batch delivered to, for the input each holds (`wakeIfOwed`). */
-  readonly wake: (runId: RunId) => void;
+  /** Check the run and its recipients for input after its fiber leaves. */
+  readonly wake: (
+    runId: RunId,
+    delivered: readonly RunId[],
+  ) => Effect.Effect<void, never, AgentRunServices>;
 }
 
 type AnyFiber = Fiber.Fiber<unknown, unknown>;
@@ -126,6 +128,8 @@ interface Live<O = unknown> extends LiveRun {
   /** A failed opening still holds its id while its resources close. A
    *  stop arriving then must record the end itself. */
   openingFailure?: Cause.Cause<O>;
+  /** A committed report can outlive a failure releasing the run's resources. */
+  delivered?: readonly RunId[];
   /** Before the first commit the database has no parent edge to follow. */
   readonly openingParent: RunId | undefined;
   /** Available with the activation, until its loop exits. */
@@ -514,6 +518,12 @@ export class SessionRunRegistry implements RunsShape {
     );
   }
 
+  /** Wake the recipients of this end only after its run leaves. */
+  wakeOnExit(runId: RunId, recipients: readonly RunId[]): void {
+    const entry = this.entries.get(runId);
+    if (entry?.kind === 'live') entry.delivered = recipients;
+  }
+
   /** The run's fiber exited: the run leaves here, a run that opened is
    *  woken for the input it may be owed, and a launch whose run did not
    *  open is told why (`notOpened`). */
@@ -535,7 +545,7 @@ export class SessionRunRegistry implements RunsShape {
       const remaining = [...this.held];
       remaining.splice(remaining.indexOf(runId), 1);
       this.publishHeld(remaining);
-      if (opened) this.init.wake(runId);
+      if (opened) this.background(this.init.wake(runId, live.delivered ?? []));
     }
     // Once the run has left: a launcher told the run did not open finds
     // the id free.

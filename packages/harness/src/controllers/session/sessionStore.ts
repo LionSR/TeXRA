@@ -122,6 +122,27 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
                 return record?.start ? record : null;
               }),
         ),
+      // The listing already includes every pending delivery. Only use it
+      // at the publisher's head, never in a job that can have uncommitted
+      // input. A nonempty queue needs the messages behind the previews.
+      inbox: (id) =>
+        Effect.flatMap(InPublisherJob, (writing) => {
+          if (
+            !writing &&
+            view.current().cursor === events.head() &&
+            view.run(id)?.queuedFollowUps.length === 0
+          ) {
+            const recorded = view.record(id);
+            if (recorded?.start)
+              return Effect.succeed({
+                end: recorded.end,
+                stop: recorded.stop,
+                inputClosed: recorded.inputClosed,
+                followUps: [],
+              });
+          }
+          return database.reads.inbox(id);
+        }),
       changed: events.changed,
       since: events.since,
       tail: events.all,

@@ -138,9 +138,11 @@ export interface RunEnding {
   readonly leading?: readonly NonStateDraft[];
 }
 
-/** The `run.end` the store holds once the transaction committed (an
- *  earlier end of the lifecycle stands), or null for a run never created. */
-type EndedRun = Omit<RunEnd, 'usage'> | null;
+/** The committed outcome and the runs whose input the report reached. */
+type EndedRun = {
+  readonly outcome: RunOutcome;
+  readonly delivered: readonly RunId[];
+} | null;
 
 /** What a run's end reads of its session. */
 type EndServices = SessionLog | Inbox;
@@ -238,7 +240,7 @@ const endIn = Effect.fn('endIn')(function* (
         `Run ${runId} had ended: ${runEndErrorMessage(error)}`,
       );
     if (ahead.length > 0) yield* append(ahead);
-    return yield* log.result(facts.end);
+    return { outcome: facts.end.outcome, delivered: [] };
   }
   // Why a cancelled run stopped is its `run.stop` row, not its end's.
   const end = {
@@ -258,12 +260,17 @@ const endIn = Effect.fn('endIn')(function* (
           },
           ...(yield* replyDelivery(runId, facts, input.report)),
         ];
-  yield* append([
+  const committed = yield* append([
     ...ahead,
     { type: 'run.end', aggregateId: runId, ...end },
     ...report,
   ]);
-  return end;
+  return {
+    outcome,
+    delivered: committed.flatMap((row) =>
+      row.type === 'followup.queued' ? [row.aggregateId] : [],
+    ),
+  };
 }, withLogChannel(RUN_LIFECYCLE_CHANNEL));
 
 /**

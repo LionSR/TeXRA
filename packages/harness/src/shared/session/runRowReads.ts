@@ -11,13 +11,11 @@ import {
 } from '@shared/schemas';
 import type { RowOf, RunRows } from './runRowsShape';
 
-/** Senders whose messages the run took as work, grouped by the end
- *  responsible for reporting back to them. */
+/** The distinct senders whose messages the run has taken since its
+ *  last end, and whether it has ever reported an end. */
 export interface AskedBy {
-  /** Since the most recent end. */
   readonly since: readonly RunId[];
-  /** At the most recent end, or null before the first end. */
-  readonly atEnd: readonly RunId[] | null;
+  readonly firstEnd: boolean;
 }
 
 /**
@@ -32,11 +30,11 @@ export interface AskedBy {
  * other with reports forever.
  */
 export function reportRecipients(
-  { since, atEnd }: AskedBy,
+  { since, firstEnd }: AskedBy,
   parent: RowOf<'run.start'>['parent'],
 ): readonly RunId[] {
   if (parent === null) return since;
-  if (atEnd !== null) return since.length > 0 ? since : [parent.id];
+  if (!firstEnd) return since.length > 0 ? since : [parent.id];
   if (parent.call?.awaited === true)
     return since.filter((id) => id !== parent.id);
   return [...new Set([parent.id, ...since])];

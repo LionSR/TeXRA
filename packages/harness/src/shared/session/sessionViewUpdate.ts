@@ -107,6 +107,11 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
         if (applyInput(u, each)) changed = true;
       }
       if (!changed) return view;
+      if (u.queues)
+        for (const [work, queue] of u.queues) {
+          work.run = { ...work.run, queuedFollowUps: [...queue.values()] };
+          if (!queue.size) work.queue = undefined;
+        }
       placeRuns(u);
       if (u.activity.size || u.spend.size) updateTotals(u, view);
       if (u.finished)
@@ -191,15 +196,15 @@ function applyInput(u: Update, input: SessionViewInput): boolean {
       // the listing. Neither needs its closing row to be read again.
       const missing = new Set<RunId>();
       const { listed } = u.state;
-      for (const [id, { run }] of u.state.runs) {
+      for (const [id, work] of u.state.runs) {
         if (!listed.has(id)) missing.add(id);
-        else if (run.queuedFollowUps.length) {
-          const queuedFollowUps = run.queuedFollowUps.filter(({ followUpId }) =>
-            listed.has(deliveryKey(id, followUpId)),
-          );
-          if (queuedFollowUps.length !== run.queuedFollowUps.length)
-            setRun(u, { ...run, queuedFollowUps });
-        }
+        else if (work.queue)
+          for (const key of work.queue.keys()) {
+            if (listed.has(deliveryKey(id, key))) continue;
+            work.queue.delete(key);
+            (u.queues ??= new Map()).set(work, work.queue);
+            u.changed.add(id);
+          }
       }
       if (missing.size) removeRuns(u, missing);
       u.state.listed.clear();
@@ -296,6 +301,9 @@ function updateTotals(u: Update, previous: SessionView): void {
 // State kept beside the view
 // ---------------------------------------------------------------------------
 
+/** Pending display entries, indexed by delivery id in insertion order. */
+type PendingQueue = Map<string, RunView['queuedFollowUps'][number]>;
+
 /** What the updates keep for one run beside its `RunView`. */
 interface RunWork {
   /** Latest version, published once after all rows of the batch. */
@@ -304,6 +312,7 @@ interface RunWork {
    *  what its end left are read off it, so the view states none of those
    *  rules itself. */
   record: RunRows;
+  queue?: PendingQueue;
   /** Allocated on the first transcript input, released on unsubscribe. */
   transcript: TranscriptIndexes | undefined;
   /** Number of children whose subtree has a pending approval. This
@@ -360,6 +369,8 @@ interface Update {
   readonly activity: Set<RunId>;
   finished?: boolean;
   readonly spend: Set<RunId>;
+  /** A turn can consume the whole queue. Publish one list per changed run. */
+  queues?: Map<RunWork, PendingQueue>;
   /** New roots and children, grouped by the list they join. */
   additions?: Map<RunId | null, RunId[]>;
   /** One stored commit can show several rows together in this batch. */
@@ -623,23 +634,20 @@ function applyRunEvent(
         turn: event.payload.turn,
         forkPoint: event.payload.at === 'waiting' ? event.seq : run.forkPoint,
       };
-    case 'followup.queued': {
-      const queuedFollowUps = ownCopy(u.owned, run.queuedFollowUps, (held) => [
-        ...held,
-      ]);
-      queuedFollowUps.push({
-        followUpId: event.followUpId,
-        text: followUpDisplay(event.content),
-      });
-      return { ...run, queuedFollowUps };
+    case 'followup.queued':
+    case 'followup.consumed': {
+      const work = runWork(u, run.id);
+      const queue = (work.queue ??= new Map());
+      const { followUpId } = event;
+      if (event.type === 'followup.queued')
+        queue.set(followUpId, {
+          followUpId,
+          text: followUpDisplay(event.content),
+        });
+      else queue.delete(followUpId);
+      (u.queues ??= new Map()).set(work, queue);
+      return run;
     }
-    case 'followup.consumed':
-      return {
-        ...run,
-        queuedFollowUps: run.queuedFollowUps.filter(
-          ({ followUpId }) => followUpId !== event.followUpId,
-        ),
-      };
     case 'run.config': {
       // A process has no model; any other run is on its newest config's.
       const { config } = event;
