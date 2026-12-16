@@ -26,8 +26,14 @@ import { withStoreCopy } from './workspaceStorageFixture.js';
 // name the tab shows comes from the run's identity, not from the id.
 const WAITING_RUN = 'a11ce1' as RunId;
 const ORPHAN_RUN = 'baddad' as RunId;
+const DELEGATE = 'e2ed11' as RunId;
 const REVIEW = 'e2ea11' as RunId;
 const CHECK = 'e2ec11' as RunId;
+const UNFINISHED = 'e2ec12' as RunId;
+const CHECK_RESULT =
+  'Both signs agree. ' +
+  'The cross term vanishes by symmetry. '.repeat(8) +
+  'The determinant is positive.';
 
 /** Both canonical runs' rows and the store's last commit: a rewrite or a
  *  new row changes one of them. */
@@ -141,11 +147,22 @@ async function writeCanonicalRunFixtures(
           },
         ]);
       }
-      // A script delegates the review. The review runs its own background script.
+      // A background script delegates the review, which runs another script.
       yield* database.appendAll([
         {
+          type: 'run.start',
+          aggregateId: DELEGATE,
+          maxCostUsd: null,
+          identity: { kind: 'script', title: 'Delegate review' },
+          takesFollowUps: false,
+          parent: { id: WAITING_RUN, call: null },
+          provenance: null,
+          grants: { own: {}, goal: [] },
+        },
+        { type: 'run.activate', aggregateId: DELEGATE },
+        {
           type: 'script.call',
-          aggregateId: WAITING_RUN,
+          aggregateId: DELEGATE,
           stageId: 'review-stage',
           payload: {
             scriptCallId: 'delegate',
@@ -171,7 +188,7 @@ async function writeCanonicalRunFixtures(
             takesFollowUps: review,
             parent: review
               ? {
-                  id: WAITING_RUN,
+                  id: DELEGATE,
                   call: {
                     callId: 'delegate/0',
                     card: 'review-card',
@@ -197,17 +214,49 @@ async function writeCanonicalRunFixtures(
               mediaFiles: [],
             },
           },
-          {
-            type: 'run.end',
-            aggregateId: id,
-            outcome: 'completed',
-            output: {
-              response: review ? 'The identity holds.' : 'Both signs agree.',
-              files: [],
-            },
-          },
         ]);
       }
+      yield* database.appendAll([
+        // The script can finish before a job it started. This one was
+        // interrupted, so its parent never received a result from it.
+        {
+          type: 'run.start',
+          aggregateId: UNFINISHED,
+          maxCostUsd: null,
+          identity: { kind: 'script', title: 'Verify the eigenvalues' },
+          takesFollowUps: false,
+          parent: { id: CHECK, call: null },
+          provenance: null,
+          grants: { own: {}, goal: [] },
+        },
+        { type: 'run.activate', aggregateId: UNFINISHED },
+        {
+          type: 'run.end',
+          aggregateId: CHECK,
+          outcome: 'completed',
+          output: { response: CHECK_RESULT, files: [] },
+        },
+        {
+          type: 'log',
+          aggregateId: REVIEW,
+          level: 'info',
+          messageType: 'userMessage',
+          message: 'Check signs completed',
+          data: { from: { kind: 'run', runId: CHECK }, scriptDelivery: true },
+        },
+        {
+          type: 'run.end',
+          aggregateId: REVIEW,
+          outcome: 'completed',
+          output: { response: 'The identity holds.', files: [] },
+        },
+        {
+          type: 'run.end',
+          aggregateId: DELEGATE,
+          outcome: 'completed',
+          output: { response: 'Review delegated.', files: [] },
+        },
+      ]);
       yield* database.appendAll(
         [REVIEW, ORPHAN_RUN].map((aggregateId) => ({
           type: 'plugin.fact' as const,
@@ -322,8 +371,11 @@ test('a new desktop process loads waiting and orphaned histories without rewriti
     name: 'Activity',
   });
   await launched.page.locator('#shell-activity').click();
-  await expect(activity.locator('.task-row')).toHaveCount(2);
-  await expect(activity).toContainText('Both signs agree.');
+  await expect(activity.locator('.task-name')).toHaveText([
+    'Review the derivation',
+    'Verify the eigenvalues',
+  ]);
+  await expect(activity).toContainText('The identity holds.');
   await activity
     .getByRole('listitem', { name: /Review the derivation/ })
     .click();
@@ -333,13 +385,34 @@ test('a new desktop process loads waiting and orphaned histories without rewriti
   await expect(launched.page.locator('run-conversation plan-view')).toHaveCount(
     0,
   );
+  const conversation = launched.page.locator('run-conversation');
+  await expect(activity.locator('.task-row')).toHaveCount(1);
+  await expect(conversation).not.toContainText(CHECK_RESULT);
+  await conversation.getByText('Check signs completed').click();
+  await expect(conversation).toContainText(CHECK_RESULT);
   await launched.page.screenshot({
     path: test.info().outputPath('activity.png'),
     animations: 'disabled',
   });
-  await activity.locator('.task-row').click();
-  await expect(launched.page.locator('#activeRunName')).toHaveText(
-    'Check signs',
+  await expect(launched.page.locator('.ancestor-label')).toHaveText([
+    'e2e-waiting',
+  ]);
+  await activity
+    .getByRole('listitem', { name: /Verify the eigenvalues: Interrupted/ })
+    .click();
+  await expect(
+    conversation.getByRole('button', { name: 'Resume' }),
+  ).toBeVisible();
+  await expect(launched.page.locator('.ancestor-label')).toHaveText([
+    'agent',
+    'e2e-waiting',
+  ]);
+  await launched.page
+    .getByRole('button', { name: 'Go to agent', exact: true })
+    .click();
+  await expect(launched.page.locator('#activeRunName')).toHaveAttribute(
+    'data-run',
+    REVIEW,
   );
   await launched.page.locator('#shell-activity').click();
   await expect(activity).toBeHidden();

@@ -178,7 +178,12 @@ export class RunTab extends LitElement {
       this.age,
       projectRail ? 'tab-time' : 'last-active',
     );
-    const rollup = nestedRollupLabel(run.rollup);
+    const counts = projectRail
+      ? { agent: run.rollup.kinds.agent, process: 0, script: 0 }
+      : run.rollup.kinds;
+    const rollup = projectRail
+      ? nestedCountsLabel(counts)
+      : nestedRollupLabel(run.rollup);
     const model = run.identity.kind === 'agent' ? run.modelLabel : null;
     const lastSeen = formatRelativeTime(this.age);
     const tooltip = [
@@ -249,7 +254,7 @@ export class RunTab extends LitElement {
                 className: 'tab-expand',
                 label: this.expanded
                   ? NESTED_AGENT.collapseAction
-                  : nestedCountsLabel(run.rollup.kinds),
+                  : nestedCountsLabel(counts),
                 expanded: this.expanded,
                 onClick: () =>
                   this.dispatchEvent(

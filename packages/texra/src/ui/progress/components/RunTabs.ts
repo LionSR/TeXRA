@@ -23,6 +23,7 @@ import {
   runListingProperty,
   taskListProperty,
 } from '@ui/progress/sessionProperties';
+import { desktopChildren } from '@ui/progress/desktopActivity';
 import { TickerController } from '@ui/litControllers/TickerController';
 import { ageOf } from '@ui/copy/format';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
@@ -127,7 +128,7 @@ export class RunTabs extends TexraElement {
   @property({ type: Boolean }) activeOnly = false;
   /** Group headings (Running, Waiting for input, Interrupted, Recent). */
   @property({ type: Boolean }) sections = false;
-  /** The desktop project list offers Delete and keeps finished scripts in Activity. */
+  /** The desktop project list shows conversations and offers Delete. */
   @property({ type: Boolean }) projectRail = false;
 
   private readonly ticker = new TickerController(this, 30_000);
@@ -180,20 +181,16 @@ export class RunTabs extends TexraElement {
     );
   }
 
-  // Finished scripts live in Activity. A child they started may still
-  // need attention, so keep its row under the nearest visible task.
   private *listedChildren(run: RunView): Generator<RunView, void> {
     if (this.topLevelOnly) return;
+    if (this.projectRail) {
+      for (const child of desktopChildren(this.view, run))
+        if (child.identity.kind === 'agent') yield child;
+      return;
+    }
     for (const id of run.childIds) {
       const child = HashMap.getUnsafe(this.view.runs, id);
-      if (child.identity.kind === 'process') continue;
-      if (
-        this.projectRail &&
-        child.identity.kind === 'script' &&
-        child.outcome !== null
-      )
-        yield* this.listedChildren(child);
-      else yield child;
+      if (child.identity.kind !== 'process') yield child;
     }
   }
 

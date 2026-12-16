@@ -54,6 +54,7 @@ import { requestErrorText } from '@ui/copy/requestErrors';
 import { statusGlyph } from '@ui/copy/runStatus';
 
 // Local imports - progress view frontend
+import { agentAncestors, hasDesktopChildren } from './desktopActivity';
 import { childView } from './sessionProperties';
 import { progressAppStyles } from './progressAppStyles';
 import './components/RunTabs';
@@ -89,9 +90,12 @@ export class ProgressApp extends LitElement {
    *  and owns New task, Settings and the window's commands. */
   @property() placement: 'sidebar' | 'editor' | 'embedded' = 'sidebar';
 
+  private readJobResult?: SessionSurface['readJobResult'];
+
   /** Show `session` as its records stand now, or nothing without one. A
    *  host's root calls this on every change of its sessions. */
   showSession(session: SessionSurface | undefined): void {
+    this.readJobResult = session?.readJobResult;
     this.view = session?.view$.get() ?? null;
     this.surface = session?.surface$.get() ?? null;
     this.host = session?.host$.get() ?? null;
@@ -132,19 +136,18 @@ export class ProgressApp extends LitElement {
     const desktop = this.placement === 'embedded';
     const layout = editor ? this.editorTasks : desktop ? undefined : 'drawer';
     const tasks = layout === 'dock' || surface.drawerOpen ? layout : undefined;
-    // Keep the list available when a script is opened from its parent's activity.
     const ancestor =
-      desktop && run?.identity.kind === 'script'
-        ? run.ancestors.findLast(
-            ({ id }) => runViewOf(view, id)?.identity.kind === 'agent',
-          )
+      desktop && run && run.identity.kind !== 'agent'
+        ? agentAncestors(view, run).at(-1)
         : undefined;
     const owner = ancestor ? runViewOf(view, ancestor.id) : run;
     const plan =
       owner && !owner.program && owner.identity.kind !== 'process'
         ? planOf(owner)
         : null;
-    const children = owner && owner.childIds.length > 0;
+    const children =
+      owner &&
+      (desktop ? hasDesktopChildren(owner) : owner.childIds.length > 0);
     const activity =
       owner && (plan || children)
         ? html`
@@ -170,7 +173,7 @@ export class ProgressApp extends LitElement {
             }
           `
         : desktop && owner?.identity.kind === 'agent'
-          ? renderEmptyMessage('No plan, subagents or scripts yet.')
+          ? renderEmptyMessage('No activity yet.')
           : nothing;
 
     const shell = html`
@@ -194,6 +197,7 @@ export class ProgressApp extends LitElement {
             ${
               run
                 ? html`<run-conversation
+                    .readJobResult=${desktop ? this.readJobResult : undefined}
                     .run=${run}
                     .view=${view}
                     .surface=${surface}
@@ -307,7 +311,7 @@ export class ProgressApp extends LitElement {
                   id: 'shell-activity',
                   icon: 'diagram-project',
                   text: 'Activity',
-                  tooltip: 'Plan, subagents and scripts',
+                  tooltip: 'Plan, agents and unfinished jobs',
                   kind: 'ghost',
                   className: 'is-compact',
                   pressed: this.activityOpen,

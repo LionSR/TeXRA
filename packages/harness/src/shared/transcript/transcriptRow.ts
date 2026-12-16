@@ -16,6 +16,7 @@ import {
   type MediaAttachmentKind,
   type LogLevel,
   type ResponseCut,
+  type CommitOrdinal,
   type RunId,
   type ToolCallLog,
   type StoredMedia,
@@ -82,16 +83,16 @@ export interface StreamingTextRow extends TranscriptRowBase {
   readonly cut?: ResponseCut;
 }
 
-/** Who sent a message a run took, when not the person: another run (with
- *  its label as the session names it, when it has one, and whether the
- *  session still holds it, so a host links only to a run it can show), a
- *  host's notice by its source, or the run's own note for a later time. */
+/** A message from another run, a host notice or the receiving run's
+ *  own note for a later time. */
 export type MessageSender =
   | {
       readonly kind: 'run';
       readonly runId: RunId;
       readonly label?: string;
-      readonly inSession: boolean;
+      /** The sender's start commit when known. A link is valid only
+       *  while this same run holds the id. */
+      readonly createdAt?: CommitOrdinal;
     }
   | { readonly kind: 'notification'; readonly source: string }
   | { readonly kind: 'self' };

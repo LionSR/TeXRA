@@ -36,6 +36,7 @@ import {
   buildDetailsCard,
   buildDetailsSummary,
   SUMMARY_DETAIL_MAX_CHARS,
+  wrapInPre,
 } from '../htmlBuilders';
 import { renderMarkdownHtml } from '../markdownRenderer';
 import type { LogLevel } from '@texra-ai/worldline/schemas';
@@ -80,17 +81,19 @@ const SENDER_ICON = {
 /**
  * A message the run took from another run, a host's notice or its own
  * note: one line, as a tool call is, naming who sent it and how it starts.
- * A message longer than that line opens to all of it. A run's line also
- * opens that run. It is never the person's bubble.
+ * A desktop job expands in place. Other runs link to their conversation.
  */
-function formatReceivedMessageTemplate(
+export function formatReceivedMessageTemplate(
   row: UserRow,
   sender: MessageSender,
+  result?: (() => TemplateResult) | null,
 ): TemplateResult {
   const text = row.text.full.trim();
   const from = messageSenderLabel(sender);
   const open =
-    sender.kind === 'run' && sender.inSession
+    result === undefined &&
+    sender.kind === 'run' &&
+    sender.createdAt !== undefined
       ? renderIconActionButton({
           id: `open-${row.id}`,
           icon: 'arrow-right',
@@ -99,7 +102,11 @@ function formatReceivedMessageTemplate(
             // The line's own click opens the message; this opens the run.
             event.stopPropagation();
             event.currentTarget?.dispatchEvent(
-              SessionUiEvents.surface({ kind: 'select', runId: sender.runId }),
+              SessionUiEvents.surface({
+                kind: 'select',
+                runId: sender.runId,
+                createdAt: sender.createdAt,
+              }),
             );
           },
         })
@@ -112,8 +119,8 @@ function formatReceivedMessageTemplate(
     detail: head,
     extraContent: open,
   };
-  // Nothing to open when the line already says all of it.
-  if (head === text && head.length <= SUMMARY_DETAIL_MAX_CHARS)
+  const fits = head === text && head.length <= SUMMARY_DETAIL_MAX_CHARS;
+  if (fits && !result)
     return html`<div class="activity-row received-line">
       ${buildDetailsSummary(summary)}
     </div>`;
@@ -121,9 +128,11 @@ function formatReceivedMessageTemplate(
     summary,
     // renderMarkdownHtml uses MarkdownIt with html:false.
     body: () =>
-      html`<div class="banner-content markdown-content log-entry-content">
-        ${unsafeHTML(renderMarkdownHtml(text))}
-      </div>`,
+      result
+        ? html`${fits ? '' : wrapInPre(text)}${result()}`
+        : html`<div class="banner-content markdown-content log-entry-content">
+            ${unsafeHTML(renderMarkdownHtml(text))}
+          </div>`,
     classes: { 'activity-row': true },
   });
 }

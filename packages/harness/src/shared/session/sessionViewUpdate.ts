@@ -340,7 +340,7 @@ interface SessionState {
   readonly listed: Set<string>;
   /** Each run the view holds, from its `run.start` to its removal. */
   readonly runs: Map<RunId, RunWork>;
-  readonly label: (id: string) => string | undefined;
+  readonly lookupRun: (id: string) => RunView | undefined;
   /** One entry per `${aggregate}/${listing type}`: the commit of the newest
    *  listing fact applied for it, so an older one a later read replays is
    *  skipped. The lifecycle entry outlives its run: it keeps a replayed
@@ -356,7 +356,7 @@ function emptySessionState(): SessionState {
     controlledElsewhere: new Set(),
     listed: new Set(),
     runs,
-    label: (id) => byName.get(id)?.run.label,
+    lookupRun: (id) => byName.get(id)?.run,
     latest: new Map(),
   };
 }
@@ -418,7 +418,7 @@ function transcriptWork(u: Update, run: RunView): TranscriptWork {
   return {
     ix: work.transcript,
     owned: u.owned,
-    runLabels: u.state.label,
+    lookupRun: u.state.lookupRun,
     interrupted: turnIsOver(run),
   };
 }

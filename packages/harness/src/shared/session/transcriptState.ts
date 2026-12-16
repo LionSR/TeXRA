@@ -9,12 +9,13 @@
  */
 import {
   TOOL_CALL_STATUS,
+  type CommitOrdinal,
   type LogLevel,
   type Stage,
   type ToolCallLog,
 } from '@shared/schemas';
 import type { CompactionActivityProjection } from '@shared/runs/compactionActivityProjection';
-import type { RunLabels } from '@shared/tools/executionsDisplay';
+import type { RunLookup } from '@shared/tools/executionsDisplay';
 import type { TranscriptText } from '@shared/transcript/transcriptText';
 import {
   compactionActivityRow,
@@ -158,7 +159,9 @@ export interface TranscriptWork {
   readonly owned: WeakSet<object>;
   /** The session's runs by id, for the `executions` tool header and a
    *  message's sender; a cold read has none. */
-  readonly runLabels?: RunLabels;
+  readonly lookupRun?: RunLookup;
+  /** Position of the event being applied. Live text has no commit. */
+  readonly commit?: CommitOrdinal;
   /** Nobody drives the run's turn: a card still open paints as
    *  interrupted. A cold read, which knows no holder, says false. */
   readonly interrupted: boolean;
@@ -323,7 +326,8 @@ export function slotRow(
         slot.text,
         slot.payload,
         slot.forkAt,
-        work.runLabels,
+        work.lookupRun,
+        work.commit,
       );
   }
 }

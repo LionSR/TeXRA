@@ -1,6 +1,7 @@
 /** Declarative stage list — renders stages, headers, and log entries inline. */
 
 // Third-party imports
+import { watch } from '@lit-labs/signals';
 import { String as Str } from 'effect';
 import {
   LitElement,
@@ -17,6 +18,7 @@ import { repeat } from 'lit/directives/repeat.js';
 // Local imports - shared schemas
 import {
   isWorking,
+  runViewOf,
   formatCompactDuration,
   pluralize,
   runNoun,
@@ -30,6 +32,7 @@ import {
   type TranscriptRow,
 } from '@texra-ai/worldline/transcript';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
+import type { SessionSurface } from '@ui/progress/sessionSurfaces';
 import type { Surface } from '@texra/shared/session/surface';
 import { stageStatus, TOOL_STATUS } from '@ui/copy/runStatus';
 import { scriptStageSummary } from '@ui/copy/scriptStage';
@@ -49,6 +52,7 @@ import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { delegateKeyActivation, getComposedPathElement } from './composedPath';
 import { FILE_LINK, fileLinkTarget } from '../formatters/htmlBuilders';
+import { formatReceivedMessageTemplate } from '../formatters/logFormatters/messageFormatters';
 
 // Local imports - progress view styles
 import { logStyles } from '../styles/logStyles';
@@ -99,6 +103,8 @@ type StageEntry = Extract<Entry, { kind: 'stage' }>;
 class StageList extends LitElement {
   static override styles = [designTokens, ...logStyles, stageListStyles];
 
+  @property({ attribute: false })
+  readJobResult?: SessionSurface['readJobResult'];
   @property({ attribute: false }) run!: RunView;
   @property({ attribute: false }) view!: SessionView;
   @property({ attribute: false }) controls!: Surface['runs'];
@@ -187,6 +193,37 @@ class StageList extends LitElement {
    * a fresh copy of the same record.
    */
   private renderLogEntry(row: TranscriptRow) {
+    const read = this.readJobResult;
+    if (row.kind === 'user' && row.sender?.kind === 'run') {
+      const { sender } = row;
+      const job = runViewOf(this.view, sender.runId);
+      if (!job || job.createdAt !== sender.createdAt)
+        return guard([row, false], () =>
+          formatReceivedMessageTemplate(row, sender, null),
+        );
+      if (read && job.identity.kind !== 'agent') {
+        const { id, createdAt, identity } = job;
+        // A script may also send instructions to an agent it starts.
+        // Only a delivery to its parent can open the result.
+        const delivered =
+          job.parentId === this.run.id &&
+          job.outcome !== null &&
+          (row.scriptDelivery || identity.kind === 'process');
+        const preview = delivered && !job.resultPreview && job.latestLine;
+        const full = delivered && !!job.resultPreview;
+        return guard([row, read, full, preview], () =>
+          formatReceivedMessageTemplate(
+            row,
+            sender,
+            full
+              ? () => html`<pre>${watch(read({ id, createdAt }))}</pre>`
+              : preview && !row.text.full.includes(preview)
+                ? () => html`<pre>${preview}</pre>`
+                : null,
+          ),
+        );
+      }
+    }
     return guard([row], () => formatLogEntry(row, this.tools));
   }
 
@@ -315,25 +352,26 @@ class StageList extends LitElement {
     `;
   }
 
-  /** Rows of a stage, in transcript order. A script stage is its calls as
-   *  the script-stage model reads them: a call that launched a child is
-   *  that view's row, and any other call's own card is slotted in at its place
-   *  in the list, so its disclosure opens its output where its row is. A
-   *  row of the stage that is no call follows the list. */
+  /** Calls with a destination open it. The rest expand their tool cards
+   *  in place, including desktop scripts and commands without a request. */
   private renderStageBody(
     node: StageEntry,
     script: ScriptStageView,
   ): TemplateResult {
-    // Keep every child (including its Review action) and the recent tool
-    // cards. An older card needs neither a slot nor an empty list item.
-    const children = new Set(
+    const linkedCalls = new Set(
       script.calls
-        .filter((call) => call.childRunId !== undefined)
+        .filter(
+          (call) =>
+            call.childRunId !== undefined &&
+            (!this.readJobResult ||
+              call.askingRunId !== undefined ||
+              runViewOf(this.view, call.childRunId)?.identity.kind === 'agent'),
+        )
         .map((call) => call.id),
     );
     const scope = `stage:${node.stage.id}`;
     const cardRows = node.rows.filter(
-      (row) => isScriptCall(row) && !children.has(row.id),
+      (row) => isScriptCall(row) && !linkedCalls.has(row.id),
     );
     const { visible, reveal } = this.window(cardRows, scope, 'call');
     let sections = script.sections;
@@ -341,7 +379,7 @@ class StageList extends LitElement {
       const slots = new Set(visible.map((row) => row.id));
       sections = sections.flatMap(({ title, calls }) => {
         const shown = calls.filter(
-          (call) => call.childRunId !== undefined || slots.has(call.id),
+          (call) => linkedCalls.has(call.id) || slots.has(call.id),
         );
         return shown.length ? [{ title, calls: shown }] : [];
       });
@@ -349,6 +387,7 @@ class StageList extends LitElement {
     return html`${reveal}<script-stage
         .summary=${scriptStageSummary(script)}
         .sections=${sections}
+        .linkedCalls=${linkedCalls}
         .controls=${this.controls}
         >${repeat(
           visible,

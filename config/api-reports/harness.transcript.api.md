@@ -21,7 +21,7 @@ Exports: 71
 - `isScriptCall` — `function isScriptCall: (row: ReadonlyDeep<TranscriptRow>) => row is ToolRow & { readonly stageId: string; }`
 - `LiveSessionView` — `interface LiveSessionView { readonly current: () => SessionView; readonly changes: Stream.Stream<SessionView>; readonly subscribe: SubscribeTranscripts; }`
 - `LogRow` — `interface LogRow extends TranscriptRowBase { readonly kind: 'log'; readonly text: TranscriptText; }`
-- `MessageSender` — `type MessageSender = { readonly kind: 'run'; readonly runId: RunId; readonly label?: string; readonly inSession: boolean; } | { readonly kind: 'notification'; readonly source: string; } | { readonly kind: 'self'; }; ≡ MessageSender`
+- `MessageSender` — `type MessageSender = { readonly kind: 'run'; readonly runId: RunId; readonly label?: string; readonly createdAt?: CommitOrdinal; } | { readonly kind: 'notification'; readonly source: string; } | { readonly kind: 'self'; }; ≡ MessageSender`
 - `normalizeToolName` — `function normalizeToolName: (toolName: string) => string`
 - `openSessionView` — `const openSessionView: (watch: WatchSession) => Effect<LiveSessionView, never, Scope>`
 - `paintsNothing` — `function paintsNothing: (text: string) => boolean`
