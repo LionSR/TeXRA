@@ -11,10 +11,15 @@ import 'katex/dist/katex.min.css';
 
 // Local imports - progress view frontend
 import './ProgressApp';
+import { hostBridge } from '@texra/shared/hostBridge';
+import { createWebviewStorage } from './PersistedState';
 import { mountProgressWebview } from './progressWebview';
 import type { ProgressApp } from './ProgressApp';
 
 const app = document.querySelector<ProgressApp>('progress-app');
 if (!app)
   throw new Error('The progress webview HTML carries no <progress-app>');
-mountProgressWebview(app);
+mountProgressWebview(app, {
+  storage: createWebviewStorage(hostBridge),
+  post: (message) => hostBridge.postMessage(message),
+});

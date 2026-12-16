@@ -61,8 +61,8 @@ export function traceHost(trace: TraceDocument): HostSnapshot {
 /**
  * The one frame that answers a `SessionSubscription` over an exported trace: the
  * listing facts, the whole aggregate when the subscriber named the run, the
- * marker, an empty local snapshot. The trace's host snapshot is its own
- * message ({@link traceHost}). A trace has no tail.
+ * marker, an empty local snapshot. A separate stream supplies the trace's
+ * host snapshot ({@link traceHost}). A trace has no tail.
  *
  * `cut` is the scrubber's position: the commit of the `run.position` the view
  * is read at, `null` for the whole document. A cut is the prefix the

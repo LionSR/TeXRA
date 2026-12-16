@@ -18,7 +18,6 @@ import {
 import {
   ServerEnvelopeSchema,
   type HostOutcome,
-  type SessionWire,
 } from '@texra/shared/session/sessionFrames';
 import {
   applySurfaceAction,
@@ -46,6 +45,7 @@ import { editedProposal, proposalApproval } from './proposalEdit';
 import {
   connectSession,
   type SessionConnection,
+  type SessionSource,
   type WireSurfaceAction,
 } from './sessionTransport';
 import {
@@ -111,13 +111,14 @@ function withPickedPaths(
   return { [field]: [...new Set([...launch[field], ...paths])] };
 }
 
-export function createSessionSurfaces(options: {
-  readonly storage: KeyValueStore;
-  readonly post: (message: SessionWire) => void;
-  /** A host with multiple panes reveals the conversation on a selection
-   *  from the user or a notification, even when the run was already selected. */
-  readonly onSelect?: (key: string) => void;
-}): SessionSurfaces {
+export function createSessionSurfaces(
+  options: SessionSource & {
+    readonly storage: KeyValueStore;
+    /** A host with multiple panes reveals the conversation on a selection
+     *  from the user or a notification, even when the run was already selected. */
+    readonly onSelect?: (key: string) => void;
+  },
+): SessionSurfaces {
   const runtime = withForkFailureReporting(
     ManagedRuntime.make(viewDiagnosticsLayer),
   );
@@ -186,7 +187,7 @@ export function createSessionSurfaces(options: {
       runtime,
       key,
       subscribed ?? null,
-      options.post,
+      options,
       (action) => receiveAction(entry, action),
     );
     // The ref's initial value precedes listing replay. Only subsequent
@@ -256,6 +257,9 @@ export function createSessionSurfaces(options: {
       },
     );
     held.set(key, entry);
+    // A local client can publish its selection immediately. Register the
+    // session and its signal listeners before reading any host actions.
+    entry.run(session.follow);
   }
 
   // An asynchronous operation keeps the draft that started it (`origin`:
@@ -636,7 +640,7 @@ export function createSessionSurfaces(options: {
       const { session, client, message } = parsed.success;
       // A late reply to an earlier opening of this project has no reader.
       const entry = held.get(session);
-      if (entry?.clientId === client) entry.run(entry.deliver(message));
+      if (entry?.wire?.id === client) entry.run(entry.wire.receive(message));
     },
     sync(active, ...openKeys) {
       const keys = new Set(openKeys).add(active);

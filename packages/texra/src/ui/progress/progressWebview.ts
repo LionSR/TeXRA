@@ -1,14 +1,7 @@
 /**
- * The progress webview opens one session through the shared session
- * surfaces. Its root owns the `<progress-app>` element, the
- * window's one message listener, and the shell's events sent to the
- * surfaces. The sidebar port also reports which state it shows, so the
- * view-title menus can differ between the New-task state and a
- * conversation.
+ * One session for a sidebar, an editor tab or an exported trace.
+ * Only the extension's webviews receive window messages.
  */
-import { hostBridge } from '@texra/shared/hostBridge';
-import { createWebviewStorage } from '@ui/progress/PersistedState';
-
 import { createSessionSurfaces } from './sessionSurfaces';
 import type { ProgressApp } from './ProgressApp';
 
@@ -17,19 +10,18 @@ import type { ProgressApp } from './ProgressApp';
  * the sessions released, as leaving the page does; a host that remounts (the
  * trace viewer's scrubber) calls it and mounts a fresh element.
  */
-export function mountProgressWebview(app: ProgressApp): () => void {
+export function mountProgressWebview(
+  app: ProgressApp,
+  source: Parameters<typeof createSessionSurfaces>[0],
+): () => void {
   const sessionKey = app.dataset.session;
   if (!sessionKey) {
     throw new Error('<progress-app> is missing its data-session key');
   }
-  const sessions = createSessionSurfaces({
-    storage: createWebviewStorage(hostBridge),
-    post: (message) => hostBridge.postMessage(message),
-  });
-  // Every message the extension posts to this window is a session message;
-  // one that is not is the host's defect, which `receive` reports.
+  const sessions = createSessionSurfaces(source);
+  // The extension sends only session messages to this window.
   const receive = (event: MessageEvent): void => sessions.receive(event.data);
-  window.addEventListener('message', receive);
+  if ('post' in source) window.addEventListener('message', receive);
   sessions.sync(sessionKey);
   const session = sessions.get(sessionKey);
   if (!session) throw new Error(`Session ${sessionKey} did not open`);
