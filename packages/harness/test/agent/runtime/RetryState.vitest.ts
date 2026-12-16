@@ -17,25 +17,20 @@ import {
   Layer,
   Queue,
   Random,
-  Schema,
   Stream,
 } from 'effect';
 import { TestClock } from 'effect/testing';
 import { layer } from '@effect/vitest';
 
 import { expect } from 'vitest';
-import {
-  type Model,
-  ModelError,
-  RemoteOperationSchema,
-  ResolvedTurnSchema,
-} from '@texra-ai/llm';
+import { type Model, ModelError } from '@texra-ai/llm';
 
 // Local imports
 import { type RunId } from '@texra-ai/worldline/schemas';
 import { ModelInvoker } from '@agent/runtime/ModelInvoker';
 import type { InvokeRequest } from '@agent/runtime/run/recordedRequest';
 import { appendRow, positionRow } from '@agent/runtime/loop/rows';
+import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import {
   RunHistory,
@@ -50,10 +45,12 @@ import {
   scriptedModel,
   startedRun,
   textTurn,
+  toolCallTurn,
+  toolUseLoopLayer,
 } from '@test/support/scriptedRunLayers';
 import {
   buildTestModelConfig,
-  testBinding,
+  TEST_ORIGIN,
 } from '@test/support/modelConfigTestUtils';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { noHttpClientLayer } from '@test/support/fetchTestUtils';
@@ -139,7 +136,10 @@ const observedWaits = Effect.gen(function* () {
 const invokeOn = ({ layer, cell }: InvokerKit, clock?: Clock.Clock) =>
   Effect.gen(function* () {
     const invoker = yield* ModelInvoker;
-    return yield* invoker.invoke(cell, REQUEST);
+    return yield* invoker.invoke(
+      cell,
+      (yield* cell.current).accepted ?? REQUEST,
+    );
   }).pipe(
     Effect.provide(
       layer.pipe(
@@ -292,6 +292,79 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         }),
       );
 
+      // An overflow retrieving a billable job used to trigger a summary
+      // and a second generation, even with no retries left.
+      it.effect('ends the turn when an accepted job reports overflow', () =>
+        Effect.gen(function* () {
+          const session = yield* isolatedTestSession();
+          const runId = yield* startedRun(session);
+          const summary = scriptedModel([textTurn('Summary')]);
+          let submissions = 0;
+          const model: Model = {
+            ...summary.model,
+            background: {
+              submit: () =>
+                Effect.sync(() => {
+                  submissions += 1;
+                  if (submissions === 2)
+                    return {
+                      kind: 'accepted' as const,
+                      operation: {
+                        origin: TEST_ORIGIN,
+                        providerResponseId: 'resp-accepted',
+                      },
+                    };
+                  return {
+                    kind: 'completed' as const,
+                    result:
+                      submissions === 1
+                        ? toolCallTurn([{ id: 'call-1', name: 'probe' }])
+                        : textTurn('Replacement'),
+                  };
+                }),
+              observe: () =>
+                Stream.fail(
+                  new ModelError({
+                    kind: 'context-overflow',
+                    message: 'Overflow on retrieval',
+                  }),
+                ),
+              cancel: () => Effect.die('No stop requested'),
+            },
+          };
+          const result = yield* Effect.flatMap(openToolUse(), runToolUse).pipe(
+            Effect.provide(
+              toolUseLoopLayer({
+                runId,
+                session,
+                model,
+                bound: { automaticRetries: 0 },
+                stopAfterCycle: true,
+                tools: {
+                  probe: {
+                    definition: { name: 'probe' },
+                    call: () =>
+                      Effect.succeed({
+                        status: 'executed' as const,
+                        output: 'done',
+                      }),
+                  },
+                },
+              }),
+            ),
+          );
+          expect(result).toMatchObject({
+            outcome: 'failed',
+            failure: { failure: { kind: 'context-overflow' } },
+          });
+          expect(summary.attempts()).toBe(0);
+          expect(submissions).toBe(2);
+          expect(
+            (yield* modelMessages(session, runId)).slice(-2),
+          ).toMatchObject([{ kind: 'accepted' }, { kind: 'retired' }]);
+        }),
+      );
+
       // Failure modes: a user stop leaves the remote job billing; a
       // retired operation is re-observed on resume; a process that exits
       // (an interrupt with no stop asked) cancels work a resume should pick
@@ -301,25 +374,17 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         () =>
           Effect.gen(function* () {
             const session = yield* isolatedTestSession();
-            const foreground = scriptedModel([textTurn('unused')]).model;
-            const operation = Schema.decodeUnknownSync(RemoteOperationSchema)({
-              origin: testBinding(foreground).origin,
+            const operation = {
+              origin: TEST_ORIGIN,
               providerResponseId: 'resp-background',
-            });
+            };
             const scenario = Effect.fn('scenario')(function* (
               stop: 'user' | null,
             ) {
               const calls = { submit: 0, observe: 0, cancel: 0 };
               const observing = yield* Deferred.make<void>();
               const model: Model = {
-                prepareTurn: (request) =>
-                  Effect.map(foreground.prepareTurn(request), (turn) =>
-                    Schema.decodeUnknownSync(ResolvedTurnSchema)({
-                      ...turn,
-                      mode: 'background',
-                    }),
-                  ),
-                streamTurn: () => Stream.die('no foreground turn'),
+                ...scriptedModel([]).model,
                 background: {
                   submit: () =>
                     Effect.sync(() => {
@@ -328,7 +393,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                         ? {
                             kind: 'accepted' as const,
                             operation,
-                            returnedModel: null,
                           }
                         : {
                             kind: 'completed' as const,

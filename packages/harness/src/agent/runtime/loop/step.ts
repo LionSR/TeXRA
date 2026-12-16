@@ -457,10 +457,10 @@ const openStep = Effect.fn('Step.open')(function* (
 
 /**
  * The tools a dispatch runs its calls against: the step that offered them;
- * for a response a resume found pending, a step pinned for the dispatch and
- * held to the recorded tools, which records nothing; its hooks are the ones
- * installed now. A call to a
- * tool whose identity changed or that left since it was offered is stale:
+ * for a pending response or an accepted operation on resume, a step
+ * pinned to the recorded tools without publishing a new offer. Its hooks
+ * are the ones installed now. A call to a tool whose identity changed or
+ * that left since it was offered is stale:
  * its result is `tool_unavailable`, like a name the run was never offered,
  * and the step names the tool.
  */

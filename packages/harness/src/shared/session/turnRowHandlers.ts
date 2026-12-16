@@ -14,7 +14,7 @@
  * `RunCell.append` commits every row these handlers read, and
  * `applyRunRows` alone applies them.
  */
-import { HashMap, Result } from 'effect';
+import { Equal, HashMap, Result } from 'effect';
 
 import { assistantMessageFromResult } from '@texra-ai/llm';
 import { responseCalls } from '@shared/schemas';
@@ -156,7 +156,7 @@ const MESSAGE_HANDLERS: {
   // row skipped as an earlier build's) retires nothing.
   retired: (state, p) =>
     Result.succeed(
-      state.accepted?.ref.invocationId === p.invocation.invocationId
+      Equal.equals(state.accepted?.ref, p.invocation)
         ? { ...state, accepted: null }
         : state,
     ),
@@ -197,14 +197,11 @@ const MESSAGE_HANDLERS: {
           pendingResponse: pendingResponseOf(p),
         }),
   append: (state, p, copies) => {
-    // Input: a new turn, which clears the last one's accepted operation, and
-    // records what the input changed.
+    // A user message or a context update can arrive within a turn.
     if (p.sourceResponse === null)
       return Result.succeed({
         ...state,
         ...appended(copies, state, ...p.messages),
-        accepted: null,
-        overflowCompacted: false,
         input: withInput(state.input, p.input),
         ...(p.reason === 'final-tool' && {
           finalTool: { turn: state.turn, owed: true },

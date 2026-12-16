@@ -668,20 +668,23 @@ llm says the same request can succeed, with no row and no person.
 What follows a failure is decided once, in the loop
 (`agent/runtime/ModelInvoker.ts#StepAfterFailure`):
 
+- A failed observation of an accepted operation always stops. Both the
+  first retrieval and one after a restart retire the matching invocation
+  and attempt. Neither can trigger a resend or overflow compaction.
 - A `continuation-gone` failure of an attempt that sent a continuation answers
   `unchain`, once per turn: the next attempt sends the full transcript.
 - A retryable failure answers `retry` while the turn's earlier failures,
   `unchain` ones excluded, are fewer than the budget.
-- Anything else answers `stop`. A failed observation of an accepted operation
-  always stops: the work it watched was billed, so it is retired, never
-  resubmitted unasked.
+- Anything else answers `stop`.
 
-The failure that ends a turn is logged, reported with any usage the provider
-billed for it (`agent/runtime/ModelInvoker.ts#noteFailure`), and carried by the
-turn's outcome to the loop, which compacts after an overflow or ends the turn
-(`agent/runtime/loop/runLoop.ts#runTurn`). Nothing of it is written to the
-run: a resume, or the person's next message, sends the turn anew with a fresh
-budget. A request in flight when the process died is sent again, uncounted.
+The invoker reports any usage the provider returns, including on a failed
+observation after restart. Each process times only its own stream
+(`agent/runtime/ModelInvoker.ts#'ModelInvoker.consume'`). The invoker logs the
+failure that ends a turn and passes it to the loop. Only an overflow before
+acceptance can trigger compaction (`agent/runtime/loop/runLoop.ts#runTurn`).
+The failure stays in memory. A resume or the person's next message starts
+with a fresh retry budget. A request interrupted before acceptance was
+recorded is sent again.
 
 Each call MUST count its own resends and share no state with any other
 call, run or project, as Codex's does. Before a `retry` or `unchain` the loop
@@ -691,6 +694,12 @@ capped at five minutes (`agent/runtime/resend.ts#resendDelayMs`).
 
 An accepted operation a resume finds MUST be observed and MUST NOT be
 resubmitted (`agent/runtime/ModelInvoker.ts#'ModelInvoker.observeAccepted'`).
+Before activation, the binding must support background observation and
+match the recorded model origin. A mismatch leaves the operation available
+for the original binding. Until observation finishes, the loop uses the
+recorded offer for dispatch and leaves input, model switches and prompt
+updates for the next request (`agent/runtime/loop/runLoop.ts#openToolUse`,
+`agent/runtime/loop/step.ts#dispatchTools`).
 
 A subscription session's token is llm's to renew, inside the request: the
 binding hands the transport the session's token

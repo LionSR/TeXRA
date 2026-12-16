@@ -488,14 +488,14 @@
     },
     {
       "id": "RUN-attempt-start-on-the-row",
-      "candidate": "ModelInvoker's attemptStarts side table (a WeakMap keyed by the attempt's InvocationRef) replaced by the send time on the attempt row, so a billed failure is priced from the rows",
-      "why": "The send time is a monotonic clock reading (#14822): a response time is the difference of two readings, which a wall-clock step cannot make negative. A monotonic reading means nothing after a restart, so it cannot be stored and compared on resume; a wall-clock one stored on the row brings the negative response time back. The table lives as long as the invoker and prices only a failure in the attempt that sent it, which is what pricing needs. Dropped by #14829 after #14822 landed; re-verified on main at 157f775 by the storage-format batch.",
+      "candidate": "Persist a request's start time to price a failed response after restart",
+      "why": "A monotonic clock reading cannot be compared across processes. A persisted wall clock reading can give a negative duration (#14822). A resumed observation can itself return usage (#15501), which a table of send times in the original process missed. ModelInvoker.consume times each local stream with Effect.timed and reports the usage returned on that stream. No send time belongs on a row.",
       "ruling": ".agents/docs/evidence/2026-11-05-design-red-flags/D-model-call.md#8-smaller-red-flags-in-modelinvoker-batched",
       "symbols": [
         {
           "file": "packages/harness/src/agent/runtime/ModelInvoker.ts",
-          "symbol": "attemptStarts",
-          "signature": "const attemptStarts = new WeakMap<InvocationRef, number>();"
+          "symbol": "consume",
+          "signature": "const consume = Effect.fn('ModelInvoker.consume')(function* ( cell: RunCell, invocation: InvocationRef, bound: BoundModel, events: Stream.Stream<TurnEvent, ModelError | InvokeError, SessionLog>, ): Effect.fn.Return< InvocationResponse, ModelError | InvokeError, FileSystem.FileSystem | SessionLog > {…});"
         }
       ]
     },

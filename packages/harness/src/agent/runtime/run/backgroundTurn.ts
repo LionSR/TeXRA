@@ -34,6 +34,16 @@ const BACKGROUND_MAX_DURATION_MS = 3 * 60 * 60 * 1000;
 /** How long a user stop waits on the provider to cancel background work. */
 const BACKGROUND_CANCEL_TIMEOUT_MS = 15_000;
 
+/** End observation after a confirmed cancellation or a failed retrieval. */
+export const retireBackground = (cell: RunCell, invocation: InvocationRef) =>
+  cell.append([
+    {
+      type: 'model.message',
+      aggregateId: cell.runId,
+      payload: { kind: 'retired', invocation },
+    },
+  ]);
+
 /**
  * Observe an accepted operation, cancelling it if the run unwinds from a user
  * stop: a confirmed cancel commits the `retired` row, so a resume starts
@@ -58,24 +68,16 @@ export const observeBackground = (
   // Each step's failure is its own fact: a cancel that failed may still be
   // billing, while a confirmed cancel whose row did not commit only leaves
   // the operation for a resume to observe again.
-  const retire = cell
-    .append([
-      {
-        type: 'model.message',
-        aggregateId: run.runId,
-        payload: { kind: 'retired', invocation },
-      },
-    ])
-    .pipe(
-      Effect.catchCause((cause) =>
-        Effect.sync(() =>
-          run.logger.warn(
-            `The background response ${id} was cancelled, but its retired row was not written; a resume observes it again.`,
-            { data: cause },
-          ),
+  const retire = retireBackground(cell, invocation).pipe(
+    Effect.catchCause((cause) =>
+      Effect.sync(() =>
+        run.logger.warn(
+          `The background response ${id} was cancelled, but its retired row was not written; a resume observes it again.`,
+          { data: cause },
         ),
       ),
-    );
+    ),
+  );
   const cancel = background.cancel(operation).pipe(
     Effect.timeout(BACKGROUND_CANCEL_TIMEOUT_MS),
     Effect.matchCauseEffect({

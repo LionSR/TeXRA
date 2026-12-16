@@ -131,7 +131,7 @@ function modelWrites(
     case 'accepted':
       return [modelAttempt(runId, at, p.invocation, p.origin.requestedModel)];
     case 'retired':
-      return [modelEnd(runId, at, p.invocation, 'cancelled', {})];
+      return [modelEnd(runId, at, p.invocation, 'retired', {})];
     case 'response': {
       const parts = p.turn.content;
       const text = parts
