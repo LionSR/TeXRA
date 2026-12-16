@@ -1,3 +1,5 @@
+import { basename } from 'node:path';
+
 import { Effect, Layer } from 'effect';
 
 import type { RunId } from '@texra-ai/worldline/schemas';
@@ -388,10 +390,10 @@ test('the rail deletes a finished conversation at once, and it stays deleted', a
     exact: true,
   });
   await taskActions.click();
-  const rename = currentLaunch.page
-    .locator('run-header wa-dropdown-item')
-    .filter({ hasText: 'Rename…' });
-  await expect(rename).toBeVisible();
+  const headerItems = page.locator('run-header wa-dropdown-item');
+  const diagnostics = headerItems.filter({ hasText: 'Copy diagnostics' });
+  await expect(diagnostics).toBeVisible();
+  await expect(headerItems.filter({ hasText: /Rename/ })).toHaveCount(0);
   const menuGeometry = await currentLaunch.page
     .locator('run-header wa-dropdown-item')
     .evaluateAll((items) =>
@@ -416,14 +418,17 @@ test('the rail deletes a finished conversation at once, and it stays deleted', a
     animations: 'disabled',
   });
   await currentLaunch.page.keyboard.press('Escape');
-  await expect(rename).toBeHidden();
+  await expect(diagnostics).toBeHidden();
   await taskActions.press('Enter');
-  await expect(rename).toBeVisible();
-  await rename.click();
-  await expect(
-    currentLaunch.page.locator('run-header .rename-input'),
-  ).toBeVisible();
-  await currentLaunch.page.keyboard.press('Escape');
+  await expect(diagnostics).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(diagnostics).toBeHidden();
+
+  const title = row.locator('[data-action="select"]');
+  await title.press('F2');
+  await expect(row.getByRole('textbox')).toHaveCount(0);
+  await title.dblclick();
+  await expect(row.getByRole('textbox')).toHaveCount(0);
 
   // The project and task menus occupy the same action column.
   await row.hover();
@@ -448,44 +453,33 @@ test('the rail deletes a finished conversation at once, and it stays deleted', a
     animations: 'disabled',
   });
   await rowMenu.click();
-  await row.locator('wa-dropdown-item').filter({ hasText: 'Rename…' }).click();
-  await row.locator('.tab-rename').fill('Renamed from the sidebar');
-  await row.locator('.tab-rename').press('Enter');
-  await expect(row.locator('.tab-title')).toHaveText(
-    'Renamed from the sidebar',
-  );
-  await rowMenu.click();
-  await row
-    .locator('wa-dropdown-item')
-    .filter({ hasText: /Delete (task|agent)/ })
-    .click();
+  const rowItems = row.locator('wa-dropdown-item');
+  await expect(rowItems).toHaveText([/Delete (task|agent)/]);
+  await rowItems.click();
   await expect(row).toHaveCount(0);
   await expect(railRow(currentLaunch, ORPHAN_RUN)).toHaveCount(1);
 
-  await currentLaunch.page
-    .locator('.shell-project-menu [slot="trigger"]')
-    .first()
-    .click();
-  await currentLaunch.page
-    .locator('.shell-project-menu wa-dropdown-item')
-    .filter({ hasText: 'Rename project…' })
-    .click();
-  const projectName = currentLaunch.page.getByRole('textbox', {
-    name: 'Project display name',
-  });
-  await projectName.fill('Research workspace');
-  await projectName.press('Enter');
-  await expect(currentLaunch.page.locator('.shell-project-name')).toHaveText(
-    'Research workspace',
+  const project = page.locator('.shell-project-row');
+  await project.press('F2');
+  await expect(
+    page.getByRole('textbox', { name: 'Project display name' }),
+  ).toHaveCount(0);
+  await project.dblclick();
+  await expect(project).toHaveText(basename(profile.workspaceRoot));
+  await expect(page.locator('.shell-project-row + wa-tooltip')).toHaveText(
+    profile.workspaceRoot,
   );
-  await expect(
-    currentLaunch.page.locator('.shell-workspace-project'),
-  ).toHaveText('Research workspace');
-  // Renaming changes only the label. The tooltip still identifies the
-  // working folder, even when the session is stored elsewhere.
-  await expect(
-    currentLaunch.page.locator('.shell-project-row + wa-tooltip'),
-  ).toHaveText(profile.workspaceRoot);
+  const projectMenu = page.locator('.shell-project-menu');
+  await projectMenu.locator('[slot="trigger"]').click();
+  await expect(projectMenu.locator('wa-dropdown-item')).toHaveText([
+    'New task',
+    'Close project',
+  ]);
+  await page.screenshot({
+    path: test.info().outputPath('project-actions.png'),
+    animations: 'disabled',
+  });
+  await page.keyboard.press('Escape');
 
   await closeTexraApp(currentLaunch);
   currentLaunch = await launch();
@@ -493,7 +487,7 @@ test('the rail deletes a finished conversation at once, and it stays deleted', a
   await expect(railRow(currentLaunch, ORPHAN_RUN)).toHaveCount(1);
   await expect(railRow(currentLaunch, WAITING_RUN)).toHaveCount(0);
   await expect(currentLaunch.page.locator('.shell-project-name')).toHaveText(
-    'Research workspace',
+    basename(profile.workspaceRoot),
   );
   // The artifact: the relaunched rail without the deleted conversation.
   await currentLaunch.page.screenshot({

@@ -245,7 +245,6 @@ const railProjects = (): RailProject[] =>
       : canonicalDisplay;
     return [{ display, view: session.view$.get(), surface }];
   });
-let renamingProjectKey: string | undefined;
 
 // The renderer has no Node types by design, so the platform is read from the
 // navigator, and an inconclusive one takes the non-mac branch.
@@ -562,7 +561,6 @@ function shellTemplate(projects: readonly RailProject[]): TemplateResult {
                   {
                     projects,
                     recent: recentProjects ?? [],
-                    renamingProjectKey,
                     shell,
                     commandsTitle,
                   },
@@ -588,16 +586,6 @@ function shellTemplate(projects: readonly RailProject[]): TemplateResult {
                           : [...shell.collapsed, key],
                       }),
                     onProjectAction: projectRail.runProjectAction,
-                    onStartRename: (key) => {
-                      renamingProjectKey = key;
-                      rerenderShell();
-                    },
-                    onRenameProject: (key, name) =>
-                      projectSessions.act(key, { kind: 'renameProject', name }),
-                    onCloseRename: () => {
-                      renamingProjectKey = undefined;
-                      rerenderShell();
-                    },
                     onOpenSettings: () => settingsDialog.open(),
                   },
                 )
