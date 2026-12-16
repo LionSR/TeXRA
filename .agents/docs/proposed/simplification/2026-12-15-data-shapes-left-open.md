@@ -61,6 +61,8 @@ hands the payload itself as the `SentRequest` and the operation to observe.
 `packages/harness/src/shared/session/inFlight.ts`, written once in
 `turnRowHandlers.ts`. Three lines; held back for the same overlap.
 
+Landed 2026-12-16: the field and its write are gone.
+
 ## 5. `PlanUsage.account` puts two collections in one list
 
 `packages/texra/src/shared/model/subscriptionUsage.ts`: the usage page is
