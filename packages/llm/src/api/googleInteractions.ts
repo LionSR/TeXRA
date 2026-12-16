@@ -233,47 +233,9 @@ const googleRequest = <A>(
     sdkFailure,
   );
 
-/** The steps a turn this binding prepared sends after its continuation. */
-const invocationInput = Effect.fn('llm.google.invocationInput')(function* (
-  turn: Extract<ResolvedTurn, { protocol: 'google-interactions' }>,
-  origin: ModelOrigin,
-) {
-  const continuation = turn.continuation;
-  if (!continuation) return yield* lowerMessages(turn.messages, origin);
-  // A stored anchor never ends on a user_input step, so the prefix's steps
-  // and the suffix's concatenate to the whole history's.
-  const prefix = coveredPrefix(
-    GOOGLE_PREFIX_DOMAIN,
-    origin,
-    turn,
-    continuation,
-  );
-  if (
-    prefix === undefined ||
-    !turn.controls.store ||
-    (yield* lowerMessages(prefix, origin)).length !==
-      continuation.anchor.coveredSteps ||
-    turn.messages
-      .slice(continuation.coveredMessages)
-      .some((message) => message.role === 'assistant')
-  ) {
-    return yield* new ModelError({
-      kind: 'invalid-request',
-      message:
-        'The Google continuation does not cover this exact history and system input.',
-    });
-  }
-  return yield* lowerMessages(
-    turn.messages,
-    origin,
-    continuation.coveredMessages,
-  );
-});
+type GoogleTurn = Extract<ResolvedTurn, { protocol: 'google-interactions' }>;
 
-function createInput(
-  turn: Extract<ResolvedTurn, { protocol: 'google-interactions' }>,
-  inputSteps: Interactions.Step[],
-) {
+function createInput(turn: GoogleTurn, inputSteps: Interactions.Step[]) {
   return {
     model: turn.requestedModel,
     input: inputSteps,
@@ -514,37 +476,104 @@ function googleWire() {
 }
 
 /**
- * The completed turn with the stored anchor its next round chains on, if
- * any: foreground completion and background observation alike.
+ * A fingerprint fixes the exact messages, origin and system input. Keep
+ * the step count of the last verified prefix on this binding. An imported
+ * prefix still goes through the normal lowering, including all tool arguments.
  */
-const withContinuation = Effect.fn('llm.google.continuation')(function* (
-  turn: Extract<ResolvedTurn, { protocol: 'google-interactions' }>,
-  result: TurnResult,
-  origin: ModelOrigin,
-) {
-  const interactionId = anchorResponseId(result);
-  if (!turn.controls.store || interactionId === null) return result;
-  const { prefix, ...covered } = anchoredPrefix(
-    GOOGLE_PREFIX_DOMAIN,
-    origin,
-    turn,
-    result.content,
-  );
-  const coveredSteps = yield* lowerMessages(prefix, origin);
-  // With no step, or no output step, there is nothing to anchor on and the
-  // next input joins the last user_input step; an anchor covers >0 steps.
-  if (coveredSteps.length === 0 || coveredSteps.at(-1)?.type === 'user_input')
-    return result;
-  const continuation: TurnResult['continuation'] = {
-    origin: { ...origin, protocol: turn.protocol },
-    ...covered,
-    anchor: {
-      interactionId,
-      coveredSteps: coveredSteps.length,
-    },
-  };
-  return { ...result, continuation };
-});
+function googleHistory(origin: ModelOrigin) {
+  let known:
+    | { fingerprint: string; length: number; endsInInput: boolean }
+    | undefined;
+
+  const invocationInput = Effect.fn('llm.google.invocationInput')(function* (
+    turn: GoogleTurn,
+  ) {
+    const continuation = turn.continuation;
+    let previous: typeof known;
+    if (continuation) {
+      const prefix = coveredPrefix(
+        GOOGLE_PREFIX_DOMAIN,
+        origin,
+        turn,
+        continuation,
+      );
+      if (prefix && turn.controls.store) {
+        const fingerprint = continuation.prefixFingerprint;
+        if (known?.fingerprint !== fingerprint) {
+          const steps = yield* lowerMessages(prefix, origin);
+          known = {
+            fingerprint,
+            length: steps.length,
+            endsInInput: steps.at(-1)?.type === 'user_input',
+          };
+        }
+        previous = known;
+      }
+      if (
+        previous?.length !== continuation.anchor.coveredSteps ||
+        turn.messages
+          .slice(continuation.coveredMessages)
+          .some((message) => message.role === 'assistant')
+      )
+        return yield* new ModelError({
+          kind: 'invalid-request',
+          message:
+            'The Google continuation does not cover this exact history and system input.',
+        });
+    }
+    const steps = yield* lowerMessages(
+      turn.messages,
+      origin,
+      continuation?.coveredMessages,
+    );
+    return {
+      steps,
+      // An imported prefix ending in user input may join the next step.
+      sent: previous?.endsInInput
+        ? undefined
+        : (previous?.length ?? 0) + steps.length,
+    };
+  });
+
+  const withContinuation = Effect.fn('llm.google.continuation')(function* (
+    turn: GoogleTurn,
+    result: TurnResult,
+    sent?: number,
+  ) {
+    const interactionId = anchorResponseId(result);
+    if (!turn.controls.store || interactionId === null) return result;
+    const { prefix, ...covered } = anchoredPrefix(
+      GOOGLE_PREFIX_DOMAIN,
+      origin,
+      turn,
+      result.content,
+    );
+    let coveredSteps: number;
+    if (sent !== undefined && result.content.length > 0) {
+      // Each completed Google output contributes one step per part.
+      coveredSteps = sent + result.content.length;
+    } else {
+      // A background observation may start after the request was sent.
+      // With no output, the last input may still join the next turn.
+      const steps = yield* lowerMessages(prefix, origin);
+      if (steps.length === 0 || steps.at(-1)?.type === 'user_input')
+        return result;
+      coveredSteps = steps.length;
+    }
+    known = {
+      fingerprint: covered.prefixFingerprint,
+      length: coveredSteps,
+      endsInInput: false,
+    };
+    const continuation: TurnResult['continuation'] = {
+      origin: { ...origin, protocol: turn.protocol },
+      ...covered,
+      anchor: { interactionId, coveredSteps },
+    };
+    return { ...result, continuation };
+  });
+  return { invocationInput, withContinuation };
+}
 
 /** Direct Gemini Interactions protocol; it owns neither history nor local tools. */
 export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
@@ -557,6 +586,7 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
       message: 'Google Interactions requires an explicit API key.',
     });
   const origin = originOf(config);
+  const { invocationInput, withContinuation } = googleHistory(origin);
   const client = new GoogleGenAI({
     enterprise: false,
     apiKey: transport.apiKey,
@@ -582,7 +612,7 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
       }),
       (turn) =>
         Effect.flatMap(boundTurn(turn, origin, turn.mode), (bound) =>
-          invocationInput(bound, origin),
+          invocationInput(bound),
         ),
     );
 
@@ -590,7 +620,7 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
     Stream.unwrap(
       Effect.gen(function* () {
         const turn = yield* boundTurn(input, origin, 'foreground');
-        const inputSteps = yield* invocationInput(turn, origin);
+        const { steps: inputSteps, sent } = yield* invocationInput(turn);
         let reader: ReadableStreamDefaultReader<unknown> | undefined =
           undefined;
         const signal = yield* readerAbortSignal(() => reader);
@@ -619,7 +649,7 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
             origin,
             provider: 'Google',
             allowMissingResponseId: !turn.controls.store,
-            finalize: (result) => withContinuation(turn, result, origin),
+            finalize: (result) => withContinuation(turn, result, sent),
           },
         );
       }),
@@ -670,7 +700,7 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
           message:
             'Google background execution requires an enabled route and store:true.',
         });
-      const inputSteps = yield* invocationInput(turn, origin);
+      const { steps: inputSteps } = yield* invocationInput(turn);
       const raw = yield* googleRequest((options) =>
         client.interactions.create(
           { ...createInput(turn, inputSteps), background: true, stream: false },
@@ -723,7 +753,7 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
         Effect.flatMap((raw) => snapshot(raw, operation)),
         Effect.map((interaction) => interaction.status),
       ),
-    finalize: (turn, result) => withContinuation(turn, result, origin),
+    finalize: withContinuation,
   });
   const background = backgroundCapable(config) ? lifecycle : undefined;
   return Object.freeze({

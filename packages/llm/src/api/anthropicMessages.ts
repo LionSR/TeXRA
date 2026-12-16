@@ -110,6 +110,58 @@ const inputPart = Effect.fnUntraced(function* (
   });
 });
 
+/** The assistant message replayed in history or added to an open thread. */
+const assistantMessage = Effect.fnUntraced(function* (
+  parts: TurnResult['content'],
+): Effect.fn.Return<MessageParam, ModelError> {
+  // The history carries reasoning and evidence only from this origin,
+  // and no Anthropic part carries evidence beside its reasoning.
+  const content: ContentBlockParam[] = [];
+  for (const part of parts) {
+    if (part.kind === 'message') {
+      for (const child of part.content) {
+        if (child.kind !== 'text')
+          return yield* new ModelError({
+            kind: 'invalid-request',
+            message: 'Anthropic cannot replay foreign refusal content.',
+          });
+        content.push({ type: 'text', text: child.text });
+      }
+    } else if (part.kind === 'local-call') {
+      content.push({
+        type: 'tool_use',
+        id: part.providerCallId,
+        name: part.name,
+        input: yield* parseOutboundToolArguments(part.argumentsText),
+      });
+    } else {
+      const onlyContent =
+        part.content?.length === 1 ? part.content.at(0) : undefined;
+      if (
+        part.evidence?.kind === 'anthropic-thinking-signature' &&
+        onlyContent !== undefined
+      ) {
+        content.push({
+          type: 'thinking',
+          thinking: onlyContent.text,
+          signature: part.evidence.signature,
+        });
+      } else if (part.evidence?.kind === 'anthropic-redacted-thinking') {
+        content.push({
+          type: 'redacted_thinking',
+          data: part.evidence.data,
+        });
+      } else
+        return yield* new ModelError({
+          kind: 'invalid-request',
+          message:
+            'Anthropic reasoning requires exact signed or redacted provider evidence.',
+        });
+    }
+  }
+  return { role: 'assistant', content };
+});
+
 const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
   input: ResolvedTurn,
   origin: ModelOrigin & { readonly protocol: 'anthropic-messages' },
@@ -164,52 +216,7 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
       }
       messages.push({ role: 'user', content });
     } else {
-      // The history carries reasoning and evidence only from this origin,
-      // and no Anthropic part carries evidence beside its reasoning.
-      const content: ContentBlockParam[] = [];
-      for (const part of message.content) {
-        if (part.kind === 'message') {
-          for (const child of part.content) {
-            if (child.kind !== 'text')
-              return yield* new ModelError({
-                kind: 'invalid-request',
-                message: 'Anthropic cannot replay foreign refusal content.',
-              });
-            content.push({ type: 'text', text: child.text });
-          }
-        } else if (part.kind === 'local-call') {
-          content.push({
-            type: 'tool_use',
-            id: part.providerCallId,
-            name: part.name,
-            input: yield* parseOutboundToolArguments(part.argumentsText),
-          });
-        } else {
-          const onlyContent =
-            part.content?.length === 1 ? part.content.at(0) : undefined;
-          if (
-            part.evidence?.kind === 'anthropic-thinking-signature' &&
-            onlyContent !== undefined
-          ) {
-            content.push({
-              type: 'thinking',
-              thinking: onlyContent.text,
-              signature: part.evidence.signature,
-            });
-          } else if (part.evidence?.kind === 'anthropic-redacted-thinking') {
-            content.push({
-              type: 'redacted_thinking',
-              data: part.evidence.data,
-            });
-          } else
-            return yield* new ModelError({
-              kind: 'invalid-request',
-              message:
-                'Anthropic reasoning requires exact signed or redacted provider evidence.',
-            });
-        }
-      }
-      messages.push({ role: 'assistant', content });
+      messages.push(yield* assistantMessage(message.content));
     }
   }
   const tools: NonNullable<MessageCreateParamsStreaming['tools']> = [];
@@ -586,7 +593,7 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
         (turn) => invocationBody(turn, origin, config, uploads),
       );
 
-    const threads = messageThreads({
+    const send = messageThreads({
       endpoint: config.deployment.endpoint,
       open: (body, thread) =>
         Effect.flatMap(Effect.abortSignal, (signal) =>
@@ -601,13 +608,13 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
             catch: sdkFailure,
           }),
         ),
-      lower: (turn) => invocationBody(turn, origin, config, uploads),
+      assistantMessage,
     });
     const streamTurn: Model['streamTurn'] = (input) =>
       Stream.unwrap(
         Effect.gen(function* () {
           const body = yield* invocationBody(input, origin, config, uploads);
-          const { source, finalize } = yield* threads.send(input, body);
+          const { source, finalize } = yield* send(body);
           const chunks = yield* sdkStream(source, sdkFailure);
           return assembleTurn(
             chunks.pipe(
