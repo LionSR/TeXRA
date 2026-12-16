@@ -368,8 +368,8 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
   // listing. A new service connection can give this window different
   // control, so never replay from an earlier connection.
   const listings = yield* RcMap.make({
-    lookup: ([state, cursor]: readonly [Connection, CommitOrdinal]) =>
-      watch(state, { cursor, aggregates: [] }).pipe(
+    lookup: (args: Parameters<typeof watch>) =>
+      watch(...args).pipe(
         Stream.zipWithIndex,
         Stream.broadcast({ capacity: 2, replay: 1, strategy: 'sliding' }),
       ),
@@ -383,35 +383,37 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
     ) => Stream.Stream<readonly SessionViewInput[]>,
   ) =>
     Stream.suspend(() => {
-      let { cursor } = subscription;
+      let { cursor, revision } = subscription;
       const positions = new Map(
         subscription.aggregates.map(({ id, fromSeq }) => [id, fromSeq]),
       );
       return connections.pipe(
         Stream.flatMap((state) => {
           if ('away' in state) return read(Stream.fail(failedCall(state.away)));
-          const resume = () =>
-            watch(state, {
-              cursor,
-              aggregates: Array.from(positions, ([id, fromSeq]) => ({
-                id,
-                fromSeq,
-              })),
-            });
+          const next = () => ({
+            cursor,
+            revision,
+            aggregates: Array.from(positions, ([id, fromSeq]) => ({
+              id,
+              fromSeq,
+            })),
+          });
           // Never hold the host behind a slow page. If a reader joins
           // late or misses a read, it continues independently from the
           // last complete batch delivered to it.
           let missed = false;
           const source = positions.size
-            ? resume()
-            : Stream.unwrap(RcMap.get(listings, [state, cursor])).pipe(
+            ? watch(state, next())
+            : Stream.unwrap(RcMap.get(listings, [state, next()])).pipe(
                 Stream.takeWhile(([, sequence], index) => {
                   missed = sequence !== index;
                   return !missed;
                 }),
                 Stream.map(([batch]) => batch),
                 Stream.concat(
-                  Stream.suspend(() => (missed ? resume() : Stream.empty)),
+                  Stream.suspend(() =>
+                    missed ? watch(state, next()) : Stream.empty,
+                  ),
                 ),
               );
           return read(source);
@@ -423,6 +425,11 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
             const before = cursor;
             const last = batch.at(-1);
             if (last?._tag === 'drained') cursor = last.cursor;
+            const first = batch[0];
+            if (first?._tag === 'local' && revision !== first.revision) {
+              revision = first.revision;
+              for (const id of positions.keys()) positions.set(id, 0);
+            }
             if (!positions.size) return;
             for (const input of batch) {
               if (input._tag !== 'event') continue;

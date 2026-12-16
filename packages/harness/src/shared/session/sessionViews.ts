@@ -315,6 +315,7 @@ export const observeSession = Effect.fn('observeSession')(function* (
       const previous = current();
       const {
         view: value,
+        reset,
         changed,
         transcripts,
         turns: ids,
@@ -324,10 +325,10 @@ export const observeSession = Effect.fn('observeSession')(function* (
       if (ids) turns = { ids, prior: turns?.ids };
       const before = previous.listing;
       const { listing } = value;
-      // The first complete batch releases every reader, including an
-      // observer of a run that does not exist. Later batches name the
-      // facts they changed, even when a run joined or left the list.
-      if (previous === initial) views.invalidateUnsafe(['initial']);
+      // The first complete batch of a history releases every reader,
+      // including an observer of a run absent from the new history.
+      // Later batches name the facts they changed.
+      if (previous === initial || reset) views.invalidateUnsafe(['initial']);
       else if (listing !== before || transcripts) {
         const keys = ['view'];
         if (ids) keys.push('turns');

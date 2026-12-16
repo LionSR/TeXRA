@@ -117,6 +117,7 @@ export interface SessionViewUpdater {
    */
   readonly apply: (input: SessionViewInput | readonly SessionViewInput[]) => {
     readonly view: SessionView;
+    readonly reset?: boolean;
     readonly changed?: Iterable<RunId>;
     readonly transcripts?: ReadonlySet<RunId>;
     readonly activity?: boolean;
@@ -127,7 +128,7 @@ export interface SessionViewUpdater {
 /** An updater over an empty, quiet view. */
 export function makeSessionViewUpdater(): SessionViewUpdater {
   let view = emptySessionView();
-  const state = emptySessionState();
+  let state = emptySessionState();
   // The execution list interleaves all tasks and their children. Order
   // them on its first read; a later page reads each current summary.
   let ordered: RunWork[] | undefined;
@@ -146,6 +147,7 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
     },
     subscription: (ids) => ({
       cursor: view.cursor,
+      revision: state.local.revision,
       aggregates: Array.from(ids, (id) => ({
         id,
         fromSeq: (state.transcriptSeq.get(id) ?? -1) + 1,
@@ -153,11 +155,22 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
     }),
     current: () => view,
     apply: (input) => {
-      const first =
-        '_tag' in input ? input : input.length === 1 ? input[0] : undefined;
-      if (first?._tag === 'drained' && !state.removed) {
+      const batch = '_tag' in input ? [input] : input;
+      const first = batch[0];
+      if (batch.length === 1 && first?._tag === 'drained' && !state.removed) {
         view = { ...view, cursor: first.cursor };
         return { view };
+      }
+      // A new history arrives as one complete replay. None of the old
+      // sequence numbers, listing keys or cached pages apply to it.
+      const reset =
+        state.hasListing &&
+        first?._tag === 'local' &&
+        first.revision !== state.local.revision;
+      if (reset) {
+        state = emptySessionState();
+        view = emptySessionView();
+        ordered = undefined;
       }
       const u: Update = {
         view: { ...view },
@@ -168,7 +181,7 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
         spend: new Set(),
       };
       let changed = false;
-      for (const each of '_tag' in input ? [input] : input) {
+      for (const each of batch) {
         if (applyInput(u, each)) changed = true;
       }
       if (!changed) return { view };
@@ -243,6 +256,7 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
       view = u.view;
       return {
         view,
+        reset,
         changed: u.local ? Iterable.appendAll(u.changed, u.local) : u.changed,
         activity:
           u.local !== undefined ||

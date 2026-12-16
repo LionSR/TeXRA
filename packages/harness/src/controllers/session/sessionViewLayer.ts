@@ -82,7 +82,18 @@ export const sessionViewLayer = Layer.effect(
     // with its data and the first replay, never a progress-only message.
     const watch =
       (follow: 'commits' | 'listing'): WatchSession =>
-      (subscription) => {
+      (requested) => {
+        // After a repair even the rows preceding the cursor can differ.
+        const subscription =
+          requested.revision === log.revision
+            ? requested
+            : {
+                cursor: 0,
+                aggregates: requested.aggregates.map(({ id }) => ({
+                  id,
+                  fromSeq: 0,
+                })),
+              };
         const { aggregates, cursor: fromCommit } = subscription;
         const subscribed = new Set(aggregates.map(({ id }) => id));
         return events.changed({ transcripts: subscribed, follow }).pipe(

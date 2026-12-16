@@ -105,7 +105,11 @@ export const sessionEventsLayer = Layer.effect(
     }[] = [];
     // What a reader is handed beside the rows.
     let liveText = emptyLiveText();
-    let local: LocalSnapshot = { runsHere: [], requests: [] };
+    let local: LocalSnapshot = {
+      runsHere: [],
+      requests: [],
+      revision: log.revision,
+    };
     // One signal per reader. A reader can be arbitrarily far behind without
     // retaining any rows or delaying another reader of the same changes.
     const changes = yield* Reactivity.make;
