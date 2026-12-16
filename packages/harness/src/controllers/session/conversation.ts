@@ -12,7 +12,6 @@ import {
   ROW_KINDS,
   type ExportNode,
   type RunId,
-  RunIdSchema,
   type SessionRow,
   type ToolCallStatus,
   TOOL_CALL_STATUS,
@@ -174,11 +173,11 @@ const priorSlots = Schema.decodeUnknownSync(
   Schema.Array(
     Schema.Union([
       Schema.Struct({
-        id: RunIdSchema,
+        batch: Schema.Int,
         status: Schema.Literals(['closed', 'running']),
       }),
       Schema.Struct({
-        id: RunIdSchema,
+        batch: Schema.Int,
         slot: Schema.String,
         source: Schema.Int,
         at: Schema.Int,
@@ -193,10 +192,10 @@ const priorSlots = Schema.decodeUnknownSync(
 );
 const previous = (
   index: string,
-) => `SELECT s.logical_id AS id, c.slot, c.status, c.name, c.source, e.at
+) => `SELECT a."commit" AS batch, c.slot, c.status, c.name, c.source, e.at
   FROM json_each(?) j
-  CROSS JOIN event_sequence s ON s.kind='run' AND s.logical_id=j.value ->> 0
-  CROSS JOIN conversation_part c INDEXED BY ${index} ON c.aggregate=s.id
+  CROSS JOIN event a ON a."commit"=j.value ->> 0
+  CROSS JOIN conversation_part c INDEXED BY ${index} ON c.aggregate=a.aggregate
   CROSS JOIN event e ON e."commit"=c.first`;
 const SAVE = `INSERT INTO conversation_part (aggregate, first, ordinal, slot, part, source, role, status, name)
   SELECT e.aggregate, e."commit", j.value ->> 'ordinal', j.value ->> 'slot',
@@ -225,17 +224,20 @@ export const indexConversation = Effect.fnUntraced(function* (
     .flatMap((row) => displayParts(row, () => ({ input: null })));
   if (!rows.length) return;
   const runs = Map.groupBy(rows, (row) => row.aggregateId);
-  const touched: [RunId, string, number][] = [];
-  const closing: [RunId][] = [];
-  for (const [id, events] of runs) {
+  const touched: [number, string, number][] = [];
+  const closing: [number][] = [];
+  for (const events of runs.values()) {
     if (events.every((e) => e.type === 'log' || e.type === 'response'))
       continue;
-    touched.push([id, '', STANDING]);
+    // The first commit ties these rows to their run, including when a
+    // later run takes the same logical id.
+    const batch = events[0].commit;
+    touched.push([batch, '', STANDING]);
     const cards = new Set<string>();
     for (const e of events)
       if (e.type === 'tool.start' || e.type === 'tool.end') cards.add(e.logId);
-    for (const key of cards) touched.push([id, key, MESSAGE]);
-    if (events.some(closesRunWindow)) closing.push([id]);
+    for (const key of cards) touched.push([batch, key, MESSAGE]);
+    if (events.some(closesRunWindow)) closing.push([batch]);
   }
   const held = touched.length
     ? yield* exec(
@@ -244,12 +246,13 @@ export const indexConversation = Effect.fnUntraced(function* (
         [JSON.stringify(touched), JSON.stringify(closing)],
       )
     : [];
-  const prior = Map.groupBy(priorSlots(held), (entry) => entry.id);
+  const prior = Map.groupBy(priorSlots(held), (entry) => entry.batch);
   const updates: Location[] = [];
-  for (const [id, events] of runs) {
+  for (const events of runs.values()) {
+    const batch = events[0].commit;
     const state = coldTranscriptWork();
     const { ix } = state;
-    for (const priorSlot of prior.get(id) ?? []) {
+    for (const priorSlot of prior.get(batch) ?? []) {
       if (!('slot' in priorSlot)) ix.closed = priorSlot.status === 'closed';
       else {
         const { slot, status, source, name, at } = priorSlot;
@@ -304,7 +307,7 @@ export const indexConversation = Effect.fnUntraced(function* (
     }
     if (closed !== ix.closed)
       updates.push({
-        commit: events[0].commit,
+        commit: batch,
         ordinal: 0,
         slot: '',
         part: STANDING,
@@ -340,24 +343,29 @@ export const indexConversation = Effect.fnUntraced(function* (
 });
 
 const decodeCount = Schema.decodeUnknownSync(Schema.Int);
-const selected = Schema.decodeUnknownSync(
+const MessageSource = Schema.Struct({
+  slot: Schema.NullOr(Schema.String),
+  source: Schema.NullOr(Schema.Int),
+  name: Schema.NullOr(Schema.String),
+});
+type SelectedMessage = typeof MessageSource.Type & { node?: ExportNode };
+const selected = Schema.decodeUnknownSync(Schema.Array(MessageSource));
+const excerpts = Schema.decodeUnknownSync(
   Schema.Array(
-    Schema.Struct({
-      slot: Schema.NullOr(Schema.String),
-      first: Schema.Int,
-      ordinal: Schema.Int,
-      part: Schema.Int,
-      source: Schema.NullOr(Schema.Int),
-      name: Schema.NullOr(Schema.String),
-    }),
+    Schema.Struct({ ...MessageSource.fields, remaining: Schema.Int }),
   ),
 );
 const OWNER = `WHERE aggregate=(SELECT id FROM event_sequence WHERE kind='run'
     AND logical_id=? AND closed_by IS NULL) AND source IS NOT NULL`;
-const SELECT_PARTS = `SELECT first,ordinal,part,name,iif(part=${RESULT},NULL,slot) AS slot,
-  iif(part=${RESULT} AND status='cut',NULL,source) AS source FROM conversation_part`;
-const PAGE = `${SELECT_PARTS} ${OWNER} ORDER BY first, ordinal, part LIMIT ? OFFSET ?`;
-const TAIL = `${SELECT_PARTS} INDEXED BY conversation_replies ${OWNER} AND role=? ORDER BY first DESC, ordinal DESC, part DESC LIMIT ?`;
+const FIELDS = `name,iif(part=${RESULT},NULL,slot) AS slot,
+  iif(part=${RESULT} AND status='cut',NULL,source) AS source`;
+const PAGE = `SELECT ${FIELDS} FROM conversation_part ${OWNER} ORDER BY first, ordinal, part LIMIT ? OFFSET ?`;
+const TAIL = `FROM conversation_part c INDEXED BY conversation_replies ${OWNER} AND role=?
+  ORDER BY first DESC, ordinal DESC, part DESC LIMIT ?`;
+// Count the following messages by the same primary key the page walks.
+const EXCERPT = `SELECT ${FIELDS},(SELECT count(*) FROM conversation_part x
+  WHERE x.aggregate=c.aggregate AND x.source IS NOT NULL
+    AND (x.first,x.ordinal,x.part)>(c.first,c.ordinal,c.part)) AS remaining ${TAIL}`;
 const TOTAL = `SELECT count(*) AS n FROM conversation_part ${OWNER}`;
 
 /** One snapshot for an index selection, its count and the original rows
@@ -372,20 +380,23 @@ export function conversationReads(
   });
   const messages = Effect.fnUntraced(function* (
     id: RunId,
-    picks: ReturnType<typeof selected>,
+    picks: readonly SelectedMessage[],
   ) {
     if (!picks.length) return [];
+    // The selected messages are local to this read. Fill them in source
+    // order and return them in their original page order.
     // A response opens several independent slots. A log and a result
     // are the sole message of their kind at their source commit.
-    type Entry = ReturnType<typeof selected>[number];
-    const wanted = new Map<string | number, Entry>();
+    const wanted = new Map<string | number, SelectedMessage>();
     const commits = new Set<number>();
     for (const pick of picks) {
-      if (pick.source === null) continue;
-      wanted.set(pick.slot ?? pick.source, pick);
-      commits.add(pick.source);
+      if (pick.source === null) {
+        pick.node = { kind: 'tool-result', text: CUT_BY_RUN_END_NOTE };
+      } else {
+        wanted.set(pick.slot ?? pick.source, pick);
+        commits.add(pick.source);
+      }
     }
-    const values = new Map<string | number, ExportNode>();
     // A full export may name thousands of compressed source events. Bound
     // the raw rows and inflated strings held alongside its output.
     for (const batch of Arr.chunksOf([...commits], PAGE_ROWS)) {
@@ -396,6 +407,7 @@ export function conversationReads(
         [JSON.stringify(batch), id],
       );
       const state = coldTranscriptWork();
+      const empty = emptyTranscript();
       for (const event of yield* read(rows)) {
         const { commit } = event;
         const parts = displayParts(event, (id, _, readInput) =>
@@ -409,51 +421,38 @@ export function conversationReads(
             if (call?.source === commit && call.name !== null) {
               const input =
                 row.type === 'tool.start' ? row.input : row.log?.input;
-              values.set(row.logId, {
+              call.node = {
                 kind: 'tool-call',
                 name: call.name,
                 input: input ?? {},
-              });
+              };
             }
-            if (row.type === 'tool.end' && wanted.has(commit)) {
-              const result = resultOf(row.result, row.log);
-              if (result) values.set(commit, result());
+            if (row.type === 'tool.end') {
+              const result = wanted.get(commit);
+              if (result) result.node = resultOf(row.result, row.log)?.();
             }
             continue;
           }
-          const { written } = recordTranscriptEvent(
-            emptyTranscript(),
-            state,
-            row,
-          );
+          const { written } = recordTranscriptEvent(empty, state, row);
           for (const slot of written) {
             if (slot.kind === 'tool') continue;
-            const id = row.type === 'log' ? commit : slot.base.id;
-            if (wanted.get(id)?.source !== commit) continue;
-            const value = message(slot, state);
-            if (value) values.set(id, value.read());
+            const pick = wanted.get(row.type === 'log' ? commit : slot.base.id);
+            if (pick?.source === commit)
+              pick.node = message(slot, state)?.read();
           }
         }
       }
     }
     const nodes: ExportNode[] = [];
-    for (const pick of picks) {
-      const id = pick.slot ?? pick.source;
-      if (id === null)
-        nodes.push({ kind: 'tool-result', text: CUT_BY_RUN_END_NOTE });
-      else {
-        const node = values.get(id);
-        if (!node)
-          return yield* new StoreCheckFailed({
-            message: `Missing conversation source at commit ${pick.source}`,
-          });
-        nodes.push(node);
-      }
+    for (const { node, source } of picks) {
+      if (!node)
+        return yield* new StoreCheckFailed({
+          message: `Missing conversation source at commit ${source}`,
+        });
+      nodes.push(node);
     }
     return nodes;
   });
-  const latest = (id: RunId) =>
-    exec(TAIL, [id, ASSISTANT, 1]).pipe(Effect.map(selected));
   return {
     conversation: Effect.fnUntraced(function* (id, range) {
       const { offset, limit } =
@@ -467,27 +466,27 @@ export function conversationReads(
       };
     }, snapshot),
     conversationPreview: Effect.fnUntraced(function* (id) {
-      const reply = yield* latest(id);
+      const reply = excerpts(yield* exec(EXCERPT, [id, ASSISTANT, 1]));
       const picks = reply.length
         ? reply
-        : selected(
-            yield* exec(TAIL, [id, USER, PREVIEW_MESSAGE_LIMIT]),
+        : excerpts(
+            yield* exec(EXCERPT, [id, USER, PREVIEW_MESSAGE_LIMIT]),
           ).toReversed();
       if (!picks.length) return null;
       const nodes = yield* messages(id, picks);
       const size = yield* count(id);
-      const excerpt = [];
-      for (const [i, pick] of picks.entries()) {
-        const [row] = yield* exec(
-          TOTAL + ' AND (first, ordinal, part) > (?, ?, ?)',
-          [id, pick.first, pick.ordinal, pick.part],
-        );
-        excerpt.push(previewMessage(size - decodeCount(row.n), nodes[i]));
-      }
-      return { messageCount: size, messages: excerpt };
+      return {
+        messageCount: size,
+        messages: picks.map(({ remaining }, i) =>
+          previewMessage(size - remaining, nodes[i]),
+        ),
+      };
     }, snapshot),
     latestReply: Effect.fnUntraced(function* (id) {
-      const [node] = yield* messages(id, yield* latest(id));
+      const picks = selected(
+        yield* exec(`SELECT ${FIELDS} ${TAIL}`, [id, ASSISTANT, 1]),
+      );
+      const [node] = yield* messages(id, picks);
       return node?.kind === 'assistant-text' ? node.text.trim() : null;
     }, snapshot),
   };
