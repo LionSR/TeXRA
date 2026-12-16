@@ -1,4 +1,11 @@
-import { Effect, Equal, Fiber, Stream, SubscriptionRef } from 'effect';
+import {
+  Effect,
+  Equal,
+  Fiber,
+  Iterable,
+  Stream,
+  SubscriptionRef,
+} from 'effect';
 
 import {
   type RunView,
@@ -6,12 +13,42 @@ import {
   type RunId,
   type SessionView,
   heldRuns,
+  isLive,
+  changedRunIds,
   runViewOf,
   sameRunListing,
 } from '@texra-ai/worldline/schemas';
 import { compareByNewestCreationTime } from '@texra-ai/worldline/transcript';
 import { writeNdjsonStdout } from '../platform/logSinks';
 import type { LocalSession } from '@texra-ai/worldline';
+
+function* heldChildren(view: SessionView) {
+  for (const child of heldRuns(view)) if (child.parentId !== null) yield child;
+}
+
+/** Report the newest running agent in preference to a waiting one. */
+export function activeAgents(view: SessionView, parent: RunId) {
+  let count = 0;
+  let first: RunView | undefined;
+  for (const child of heldChildren(view)) {
+    if (
+      child.parentId !== parent ||
+      child.identity.kind !== 'agent' ||
+      !isLive(child)
+    )
+      continue;
+    count += 1;
+    const running = child.position === 'running';
+    if (
+      !first ||
+      (running !== (first.position === 'running')
+        ? running
+        : compareByNewestCreationTime(child, first) < 0)
+    )
+      first = child;
+  }
+  return { count, first };
+}
 
 /**
  * One live child on the `run.children` record, from the session view's own row. The
@@ -92,9 +129,30 @@ export const attachCliSessionProgressProjection = Effect.fn(
   // Keep only parents with live children. The last departure produces
   // one empty list. A child created before it is held produces none.
   const written = new Map<RunId, ReturnType<typeof childRow>[]>();
+  let compared: SessionView | undefined;
   const emitChildren = (view: SessionView, to: number): void => {
     if (view.cursor > to) return;
-    const groups = Map.groupBy(heldRuns(view), (child) => child.parentId);
+    const previous = compared;
+    compared = view;
+    const changes = changedRunIds(previous, view);
+    if (
+      previous &&
+      changes &&
+      previous.local === view.local &&
+      !Iterable.some(changes, (id) => {
+        if (!view.local.has(id)) return false;
+        const child = runViewOf(view, id);
+        const before = runViewOf(previous, id);
+        return (
+          child?.parentId != null &&
+          (child.position !== before?.position ||
+            child.identity !== before.identity ||
+            child.holder !== before.holder)
+        );
+      })
+    )
+      return;
+    const groups = Map.groupBy(heldChildren(view), (child) => child.parentId);
     for (const id of written.keys()) {
       if (!groups.has(id)) groups.set(id, []);
     }

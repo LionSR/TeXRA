@@ -9,7 +9,7 @@ import {
 import { COLOR_HINT } from '@cli/tui/ui/colors';
 import { COLLAPSED, EXPANDED, TICK } from '@cli/tui/ui/glyphs';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
-import { useLiveNowMsSince } from '@cli/tui/useLiveNowMs';
+import { useLiveNowMs } from '@cli/tui/useLiveNowMs';
 import { truncateSummaryToWidth } from '@cli/runtime/terminal/terminalText';
 import { nestedRollupLabel } from '@ui/copy/nestedRuns';
 import { formatLoopPositionLabel, runStatus } from '@ui/copy/runStatus';
@@ -98,7 +98,6 @@ function SessionRow({
   depth,
   expanded,
   metadataColumn,
-  nowMs,
   pendingKinds,
   run,
 }: {
@@ -108,7 +107,6 @@ function SessionRow({
   readonly depth: number;
   readonly expanded: boolean;
   readonly metadataColumn: boolean;
-  readonly nowMs: number;
   readonly pendingKinds: readonly RequestKind[] | undefined;
   readonly run: RunView;
 }): React.JSX.Element {
@@ -125,6 +123,7 @@ function SessionRow({
   const { word: statusLabel, tone } = runStatus(run);
   // The turn's clock, while the view says one runs; a child between turns
   // or waiting on a person shows none.
+  const nowMs = useLiveNowMs(run.runStartedAt !== null, run.runStartedAt);
   const elapsed =
     run.runStartedAt === null
       ? undefined
@@ -214,17 +213,9 @@ export function SubagentList(
       })),
     [rows],
   );
-  const startedAts = useMemo(
-    () =>
-      rows.flatMap((row) =>
-        row.kind === 'run' ? [row.run.runStartedAt ?? undefined] : [],
-      ),
-    [rows],
-  );
   const selectedRow = rows.find(
     (row) => row.kind === 'run' && row.run.id === highlighted,
   );
-  const nowMs = useLiveNowMsSince(startedAts);
   const { columns } = useWindowSize();
   const metadataColumn = columns >= CHILD_ROW_METADATA_MIN_COLUMNS;
   const contentRows = Math.max(0, props.maxRows - 1);
@@ -284,7 +275,6 @@ export function SubagentList(
                   : undefined
               }
               metadataColumn={metadataColumn}
-              nowMs={nowMs}
               pendingKinds={pendingApprovals.get(row.run.id)}
               run={row.run}
             />

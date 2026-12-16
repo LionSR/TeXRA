@@ -20,8 +20,7 @@ import {
   formatCompactDuration,
   pluralize,
   runNoun,
-  runViewOf,
-  sameRunListing,
+  isInterrupted,
 } from '@texra-ai/worldline/schemas';
 import {
   isScriptCall,
@@ -115,35 +114,11 @@ class StageList extends LitElement {
 
   private readonly layout: LayoutItem[] = [];
 
-  /** A script reads the listing and its children's previews, independent
-   *  of the reply streaming below it. */
-  private scriptView?: SessionView;
-
   /** The top-level list (undefined) and each disclosure grow independently. */
   @state() private windows = new Map<string | undefined, number>();
 
-  override shouldUpdate(changed: PropertyValues<this>): boolean {
-    // Only script stages read other runs from the session view.
-    return (
-      changed.size !== 1 ||
-      !changed.has('view') ||
-      this.run.transcript.stages.length > 0
-    );
-  }
-
   override willUpdate(changed: PropertyValues<this>): void {
-    if (this.terminal) return;
-    const source = this.scriptView;
-    if (!this.run.transcript.stages.length) this.scriptView = undefined;
-    else if (
-      !source ||
-      !sameRunListing(source, this.view) ||
-      this.run.childIds.some(
-        (id) => runViewOf(source, id) !== runViewOf(this.view, id),
-      )
-    )
-      this.scriptView = this.view;
-    if (!changed.has('run')) return;
+    if (this.terminal || !changed.has('run')) return;
     const previous = changed.get('run');
     updateTurnLayout(this.layout, previous, this.run);
     if (previous && this.rows.length < previous.transcript.rows.length)
@@ -222,7 +197,6 @@ class StageList extends LitElement {
     scope: string | undefined,
   ): TemplateResult {
     const { visible, reveal } = this.window(items, scope, 'item');
-    let scripts: Map<string, ScriptStageView> | undefined;
     return html`${reveal}${repeat(
       visible,
       (item) =>
@@ -237,27 +211,17 @@ class StageList extends LitElement {
           item.kind === 'stage' || (item.kind === 'work' && item.hasStages);
         const controls = script ? this.controls : this.disclosures;
         return guard(
-          [item, this.windows, controls, script && this.scriptView],
-          () => {
-            if (item.kind !== 'stage') return this.renderGroup(item);
-            // Project all visible stages together, and only if a stage changes.
-            if (!scripts) {
-              const stages = visible.filter((entry) => entry.kind === 'stage');
-              scripts = new Map(
-                scriptStages(
-                  {
-                    childIds: this.run.childIds,
-                    transcript: {
-                      stages: stages.map((entry) => entry.stage),
-                      rows: stages.flatMap((entry) => entry.rows),
-                    },
-                  },
-                  this.view,
-                ).map((script) => [script.id, script]),
-              );
-            }
-            return this.renderStage(item, scripts.get(item.stage.id));
-          },
+          [
+            item,
+            this.windows,
+            controls,
+            script && this.view,
+            script && isInterrupted(this.run),
+          ],
+          () =>
+            item.kind === 'stage'
+              ? this.renderStage(item)
+              : this.renderGroup(item),
         );
       },
     )}`;
@@ -385,7 +349,6 @@ class StageList extends LitElement {
     return html`${reveal}<script-stage
         .summary=${scriptStageSummary(script)}
         .sections=${sections}
-        .view=${this.view}
         .controls=${this.controls}
         >${repeat(
           visible,
@@ -404,11 +367,15 @@ class StageList extends LitElement {
 
   /** Render a stage: a script stage as a plain container, its script-stage
    *  view heading it; any other as a collapsible section with a header. */
-  private renderStage(
-    node: StageEntry,
-    script: ScriptStageView | undefined,
-  ): TemplateResult {
+  private renderStage(node: StageEntry): TemplateResult {
     const { stage } = node;
+    const [script] = scriptStages(
+      {
+        childIds: this.run.childIds,
+        transcript: { stages: [stage], rows: node.rows },
+      },
+      this.view,
+    );
 
     if (script)
       return html`

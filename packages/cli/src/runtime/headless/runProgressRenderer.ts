@@ -5,18 +5,15 @@
  */
 import path from 'node:path';
 
-import {
-  Effect,
-  FiberHandle,
-  Number as Num,
-  Schedule,
-  type Scope,
-  Stream,
-} from 'effect';
+import { Effect, Number as Num, Schedule, type Scope, Stream } from 'effect';
 import stringWidth from 'string-width';
+
+// Local imports - session and terminal progress
+import { activeAgents } from './sessionProgressSubscription';
 
 import {
   runViewOf,
+  sameRunListing,
   DETAIL_SEPARATOR,
   type SessionView,
   type RunView,
@@ -28,8 +25,6 @@ import {
   formatResultCount,
   pluralize,
   joinFacts,
-  isLive,
-  childRuns,
 } from '@texra-ai/worldline/schemas';
 import {
   formatLoopPositionLabel,
@@ -41,7 +36,12 @@ import {
   safeTerminalText,
   truncateSummaryToWidth,
 } from '../terminal/terminalText';
-import { getStderrColumns, writeRawStderr } from '../platform/logSinks';
+import {
+  getStderrColumns,
+  writeRawStderr,
+  writeTextStderr,
+} from '../platform/logSinks';
+import { scriptPlainOutput } from './scriptPlainOutput';
 import { isQuiet, type CliContext } from '../platform/cliContext';
 import type { Session } from '@texra-ai/worldline';
 
@@ -53,36 +53,26 @@ const MIN_PAINT_INTERVAL_MS = 100;
 /** How often the live line's elapsed clock is repainted. */
 const HEARTBEAT_INTERVAL_MS = 1000;
 
-export function shouldRenderRunProgress(
-  context: Pick<CliContext, 'outputFormat' | 'minimumLogLevel'>,
-): boolean {
-  return !isQuiet(context) && context.outputFormat !== 'ndjson';
-}
-
 export function createRunProgressRenderer(
   context: CliContext,
 ): RunProgressRenderer | undefined {
-  return shouldRenderRunProgress(context)
+  return !isQuiet(context) && context.outputFormat !== 'ndjson'
     ? new RunProgressRenderer(context)
     : undefined;
 }
 
 class RunProgressRenderer {
+  private readonly plain: boolean;
   private readonly ansi: boolean;
   private readonly stderrIsTty: boolean;
   private lastRenderAt = 0;
   private lastLine = '';
   private liveLine = false;
-  private view: SessionView | undefined;
-  /** The run this line describes. */
-  private runId: RunId | undefined;
-  /** Where the root stood when the renderer last painted; a repeat is not
-   *  a change. */
-  private painted: RunStanding | undefined;
-  /** The heartbeat's one fiber, in the scope that follows the view. */
-  private heartbeat: FiberHandle.FiberHandle<number> | undefined;
+  /** The elapsed clock stops while another message owns the terminal. */
+  private clock = false;
 
-  constructor(context: Pick<CliContext, 'stderrColorEnabled' | 'stderrIsTty'>) {
+  constructor(context: CliContext) {
+    this.plain = context.outputFormat === 'text';
     this.ansi = context.stderrColorEnabled;
     this.stderrIsTty = context.stderrIsTty;
   }
@@ -92,50 +82,51 @@ class RunProgressRenderer {
     session: Pick<Session, 'view'>,
     runId: RunId,
   ): Effect.Effect<void, never, Scope.Scope> {
-    return Effect.suspend(() => {
-      this.runId = runId;
-      return Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          this.view = undefined;
-        }),
-      ).pipe(
-        Effect.andThen(
-          Effect.forkScoped(
-            Effect.scoped(
-              Effect.gen({ self: this }, function* () {
-                // This stream's scope interrupts and joins the heartbeat
-                // when it ends.
-                const heartbeat = yield* FiberHandle.make<number>();
-                this.heartbeat = heartbeat;
-                const beat = Effect.sync(() => this.render(true)).pipe(
-                  Effect.schedule(Schedule.spaced(HEARTBEAT_INTERVAL_MS)),
-                );
-                yield* Stream.runForEach(
-                  session.view.changes,
-                  Effect.fnUntraced({ self: this }, function* (view) {
-                    this.applyView(view);
-                    if (this.rootRunTerminal || this.root() === undefined) {
-                      yield* FiberHandle.clear(heartbeat);
-                    } else if (this.ansi) {
-                      // A start waits a full interval.
-                      yield* FiberHandle.run(heartbeat, beat, {
-                        onlyIfMissing: true,
-                      });
-                    }
-                  }),
-                );
-              }),
-            ),
-            { startImmediately: true },
-          ),
-        ),
-        Effect.asVoid,
-      );
-    });
+    return Effect.gen({ self: this }, function* () {
+      let previous: SessionView | undefined;
+      let painted: RunStanding | undefined;
+      const scripts = this.plain
+        ? yield* scriptPlainOutput(session, runId, (line) => {
+            this.preserve();
+            writeTextStderr(line);
+          })
+        : undefined;
+      if (this.ansi)
+        yield* Effect.forkChild(
+          Effect.sync(() => {
+            if (!this.clock || !previous) return;
+            const root = runViewOf(previous, runId);
+            if (root) this.render(previous, root, true);
+          }).pipe(Effect.schedule(Schedule.spaced(HEARTBEAT_INTERVAL_MS))),
+        );
+
+      yield* Stream.runForEach(session.view.changes, (view) => {
+        const before = previous;
+        previous = view;
+        if (before && sameRunListing(before, view)) return Effect.void;
+        const root = runViewOf(view, runId);
+        this.clock = root?.outcome === null;
+        if (root) {
+          const { position, outcome } = root;
+          const changed =
+            (position !== 'ready' || outcome !== null) &&
+            (position !== painted?.position || outcome !== painted.outcome);
+          if (changed) painted = { position, outcome };
+          // The final status lasts until a new activation.
+          if (changed || runViewOf(before, runId)?.outcome == null)
+            this.render(view, root, changed || outcome !== null);
+        }
+        return scripts ? scripts(before, view) : Effect.void;
+      });
+    }).pipe(
+      Effect.scoped,
+      Effect.forkScoped({ startImmediately: true }),
+      Effect.asVoid,
+    );
   }
 
   clear(): void {
-    this.stopHeartbeat();
+    this.clock = false;
     if (this.ansi && this.liveLine) {
       writeRawStderr(CLEAR_LINE);
       this.liveLine = false;
@@ -143,7 +134,7 @@ class RunProgressRenderer {
   }
 
   preserve(): void {
-    this.stopHeartbeat();
+    this.clock = false;
     if (this.ansi && this.liveLine) {
       writeRawStderr('\n');
       this.liveLine = false;
@@ -158,44 +149,10 @@ class RunProgressRenderer {
       : undefined;
   }
 
-  private root(): RunView | undefined {
-    return runViewOf(this.view, this.runId);
-  }
-
-  private get rootRunTerminal(): boolean {
-    return this.root()?.outcome != null;
-  }
-
-  private applyView(view: SessionView): void {
-    const previous = this.view;
-    this.view = view;
-    const root = this.root();
-    if (!root) return;
-    const wasTerminal =
-      (previous && this.runId
-        ? runViewOf(previous, this.runId)?.outcome
-        : null) != null;
-    const standingChanged =
-      (root.position !== 'ready' || root.outcome !== null) &&
-      (root.position !== this.painted?.position ||
-        root.outcome !== this.painted?.outcome);
-    if (standingChanged) this.painted = root;
-    // A terminal root freezes the line: the final status is its last paint.
-    if (wasTerminal && !standingChanged) return;
-    this.render(standingChanged || this.rootRunTerminal);
-  }
-
-  private liveChildren(): readonly RunView[] {
-    const root = this.root();
-    if (!root || this.rootRunTerminal) return [];
-    return this.view ? childRuns(this.view, root).filter(isLive) : [];
-  }
-
-  private render(force = false): void {
+  private render(view: SessionView, root: RunView, force: boolean): void {
     const now = Date.now();
     if (!force && now - this.lastRenderAt < MIN_PAINT_INTERVAL_MS) return;
-    const { line, state } = this.formatLine(now);
-    if (!line) return;
+    const { line, state } = this.formatLine(view, root, now);
     if (this.ansi) {
       // The live line stays on one row: `CLEAR_LINE` erases only the row the
       // cursor is on, so a line that wrapped would leave its first row
@@ -218,18 +175,15 @@ class RunProgressRenderer {
     this.lastRenderAt = now;
   }
 
-  /** Stop the heartbeat now: the line it ticks is no longer live. */
-  private stopHeartbeat(): void {
-    if (this.heartbeat) Effect.runSync(FiberHandle.clear(this.heartbeat));
-  }
-
   /** The status line, and the same line without its elapsed clock. */
-  private formatLine(now: number): {
+  private formatLine(
+    view: SessionView,
+    root: RunView,
+    now: number,
+  ): {
     readonly line: string;
     readonly state: string;
   } {
-    const root = this.root();
-    if (!root) return { line: '', state: '' };
     // The session view's turn; a run whose loop has not moved yet carries none.
     // The agent as the cards name it (`runIdentityName`): a program
     // launch's `source:name` key reads as its name.
@@ -250,19 +204,28 @@ class RunProgressRenderer {
       root.runStartedAt === null
         ? undefined
         : formatCompactDuration(now - root.runStartedAt);
-    const children = this.liveChildren();
-    const nameOnlySubagents = formatActiveChildren(children, 0);
-    if (nameOnlySubagents) {
-      const descriptionColumns = this.descriptionColumnBudget(
+    const { count, first } =
+      root.outcome === null && root.childIds.length
+        ? activeAgents(view, root.id)
+        : { count: 0, first: undefined };
+    if (first) {
+      const name = `${pluralize(count, 'agent')}: ${first.label}`;
+      const suffix = count > 1 ? ` +${count - 1}` : '';
+      const columns = this.descriptionColumnBudget(
         parts,
-        nameOnlySubagents,
+        name + suffix,
         elapsed,
       );
+      const description =
+        first.description && columns > 0
+          ? truncateSummaryToWidth(safeTerminalText(first.description), columns)
+          : '';
       parts.push(
-        formatActiveChildren(children, descriptionColumns) ?? nameOnlySubagents,
+        description
+          ? `${name}${DETAIL_SEPARATOR}${description}${suffix}`
+          : name + suffix,
       );
-    }
-    if (root.toolCalls > 0 && !nameOnlySubagents) {
+    } else if (root.toolCalls > 0) {
       parts.push(formatResultCount(root.toolCalls, 'tool call'));
     }
     const state = joinFacts(parts);
@@ -313,29 +276,6 @@ function formatInputLabel(files: readonly string[]): string | undefined {
     files.map((file) => path.basename(file)),
     1,
   );
-}
-
-/** The named agent children (a process child has no agent to name). */
-function formatActiveChildren(
-  children: readonly RunView[],
-  descriptionColumns: number,
-): string | undefined {
-  const agents = children.filter((child) => child.identity.kind === 'agent');
-  const first =
-    agents.find((child) => child.position === 'running') ?? agents[0];
-  if (!first) return undefined;
-  const label = pluralize(agents.length, 'agent');
-  const suffix = agents.length > 1 ? ` +${agents.length - 1}` : '';
-  const description = first.description;
-  const safeDescription =
-    description && descriptionColumns > 0
-      ? truncateSummaryToWidth(
-          safeTerminalText(description),
-          descriptionColumns,
-        )
-      : '';
-  const task = safeDescription ? `${DETAIL_SEPARATOR}${safeDescription}` : '';
-  return `${label}: ${first.label}${task}${suffix}`;
 }
 
 function normalizeTerminalColumns(

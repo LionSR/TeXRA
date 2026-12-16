@@ -18,20 +18,10 @@
  */
 
 // Third-party imports
-import { dispatchedChildren } from '@texra-ai/worldline/transcript';
-import {
-  runViewOf,
-  getBasename,
-  sameRunListing,
-} from '@texra-ai/worldline/schemas';
+import { stageChildIds } from '@texra-ai/worldline/transcript';
+import { runViewOf, getBasename } from '@texra-ai/worldline/schemas';
 import { String as Str } from 'effect';
-import {
-  html,
-  LitElement,
-  nothing,
-  type PropertyValues,
-  type TemplateResult,
-} from 'lit';
+import { html, LitElement, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
@@ -61,6 +51,7 @@ import { requestErrorText } from '@ui/copy/requestErrors';
 import { statusGlyph } from '@ui/copy/runStatus';
 
 // Local imports - progress view frontend
+import { childView } from './sessionProperties';
 import { progressAppStyles } from './progressAppStyles';
 import { renderTaskFilter, taskFilterStyles } from './components/taskFilter';
 import './components/RunTabs';
@@ -105,37 +96,6 @@ export class ProgressApp extends LitElement {
 
   @state() private activityOpen = false;
 
-  private activity?: {
-    readonly runId: RunView['id'];
-    readonly tasks: readonly RunView[];
-  };
-
-  override willUpdate(changed: PropertyValues<this>): void {
-    const { view, surface } = this;
-    const run = runViewOf(view, surface && shownRun(surface));
-    // Keep the list available when a script is opened from its parent's activity.
-    const ancestor =
-      this.placement === 'embedded' && run?.identity.kind === 'script'
-        ? run.ancestors.findLast(
-            ({ id }) => runViewOf(view, id)?.identity.kind === 'agent',
-          )
-        : undefined;
-    const owner = ancestor ? runViewOf(view, ancestor.id) : run;
-    // A fragment changes what a child says, never which card launched
-    // it. Keep the roots until the selection or listing changes.
-    const previous = changed.get('view');
-    if (!view || !owner) this.activity = undefined;
-    else if (
-      owner.id !== this.activity?.runId ||
-      (previous && !sameRunListing(view, previous))
-    ) {
-      this.activity = {
-        runId: owner.id,
-        tasks: dispatchedChildren(owner, view),
-      };
-    }
-  }
-
   private selectNew = (): void => {
     this.dispatchEvent(SessionUiEvents.surface({ kind: 'selectNew' }));
   };
@@ -156,13 +116,19 @@ export class ProgressApp extends LitElement {
     const run = selected === null ? null : (runViewOf(view, selected) ?? null);
     const docked = this.placement === 'editor';
     const desktop = this.placement === 'embedded';
-    const dispatch = this.activity;
+    // Keep the list available when a script is opened from its parent's activity.
+    const ancestor =
+      this.placement === 'embedded' && run?.identity.kind === 'script'
+        ? run.ancestors.findLast(
+            ({ id }) => runViewOf(view, id)?.identity.kind === 'agent',
+          )
+        : undefined;
+    const owner = ancestor ? runViewOf(view, ancestor.id) : run;
     const activity =
-      dispatch && dispatch.tasks.length > 0
+      owner && stageChildIds(owner, view, undefined).length > 0
         ? html`<background-tasks-panel
-            .runId=${dispatch.runId}
-            .tasks=${dispatch.tasks}
-            .view=${view}
+            .runId=${owner.id}
+            .view=${childView(view, owner.id)}
             .surface=${surface}
             ?side=${desktop}
           ></background-tasks-panel>`

@@ -120,6 +120,9 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
           // A full replay needs no second copy of the session's ids.
           current: u.activity.size < state.runs.size ? u.activity : new Set(),
         };
+      const membershipChanged =
+        u.additions !== undefined ||
+        state.runs.size !== HashMap.size(view.runs);
       if (u.changed.size) {
         // When most of a project disappeared, publish the survivors.
         const rebuild = state.runs.size < u.changed.size;
@@ -147,14 +150,18 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
             }
           },
         );
+        // A subscriber that missed a batch cannot use its changes. Retain
+        // only the two sets, never a reference to an earlier view.
+        u.view.runChanges = {
+          previous: membershipChanged ? null : view.runChanges.current,
+          current: membershipChanged ? new Set() : u.changed,
+        };
       }
       // Requests can arrive before their runs. Publish the ones this client
       // can answer once the batch has established each run's conversation.
       if (
         (state.localRequests.length || view.requests.length) &&
-        (u.view.local !== view.local ||
-          u.additions !== undefined ||
-          state.runs.size !== HashMap.size(view.runs))
+        (u.view.local !== view.local || membershipChanged)
       ) {
         const requests = state.localRequests.filter(({ runId }) => {
           const run = state.runs.get(runId)?.run;

@@ -1,4 +1,3 @@
-import { Predicate } from 'effect';
 import { useEffect, useState } from 'react';
 
 /**
@@ -43,17 +42,4 @@ export function useLiveNowMs(shouldTick: boolean, resetKey?: unknown): number {
   }, [resetKey, shouldTick]);
 
   return nowMs;
-}
-
-/**
- * Variant of {@link useLiveNowMs} for "has any of these runs started yet?",
- * derived from a list of candidate `runStartedAt` timestamps. The live-elapsed
- * key (the distinct starts, joined) is computed here so callers don't
- * hand-build the `.filter(...).join(':')` key purely to feed it back in.
- */
-export function useLiveNowMsSince(
-  startedAts: readonly (number | undefined)[],
-): number {
-  const key = startedAts.filter(Predicate.isNotUndefined).join(':');
-  return useLiveNowMs(key.length > 0, key);
 }

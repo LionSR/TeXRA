@@ -67,6 +67,7 @@ function openCardStage(d: TranscriptUpdate, card: string): void {
   const heading = d.ix.slots.get(card);
   if (heading?.kind !== 'tool') return;
   const at = d.ix.stageIndex.get(card);
+  if (at !== undefined && d.next.stages[at].end === null) return;
   const stages = writableArray(d, d.next, 'stages');
   if (at === undefined) {
     const input = Predicate.isObject(heading.log.input)
@@ -81,10 +82,10 @@ function openCardStage(d: TranscriptUpdate, card: string): void {
       end: null,
     };
     d.ix.stageIndex.set(card, stages.push(stage) - 1);
-  } else if (stages[at].end !== null) {
+  } else {
     // Its time restarts with the resume, so its duration is time it ran.
     stages[at] = { ...stages[at], startTime: d.at, end: null };
-  } else return;
+  }
   d.touched = true;
 }
 

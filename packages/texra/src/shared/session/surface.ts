@@ -13,6 +13,7 @@
  */
 import { HashMap, Schema, Struct } from 'effect';
 import {
+  changedRunIds,
   runViewOf,
   AgentConfigSchema,
   type AgentConfig,
@@ -193,11 +194,7 @@ export interface Surface {
   /** The last failed request from this surface, or a failure one of its
    *  components reports on the same notice (`reportError`). Never persisted. */
   readonly requestError: SurfaceRejection | null;
-  /**
-   * What the surface shows, decided once: `pruneSurface` applies the
-   * surface's `SelectionRule` to the shown run, so every reader takes the
-   * field as is. A chat's rule maps the New-task form to its root.
-   */
+  /** What the user chose. The terminal keeps its focus within its chat. */
   readonly shown: Shown;
   /** A run the host selected before this surface's view holds it (one its
    *  window just started), and `cursor`, a commit by which the session held
@@ -359,22 +356,6 @@ export function persistSurface(surface: Surface): PersistedSurface {
   };
 }
 
-/**
- * Where a selection lands against the view, applied by `pruneSurface`. The
- * default browses the whole project: a run that left the view moves to the
- * first top-level run, else `null`; an explicit `null` (New task) stays.
- */
-export type SelectionRule = (selected: RunId | null) => RunId | null;
-
-function projectSelection(
-  view: Pick<SessionView, 'runs' | 'order'>,
-): SelectionRule {
-  return (selected) =>
-    selected === null || HashMap.has(view.runs, selected)
-      ? selected
-      : (view.order.at(0) ?? null);
-}
-
 function retainedRuns<T extends RunSurface | FollowUpDraft>(
   records: ReadonlyMap<RunId, T>,
   view: SessionView,
@@ -394,18 +375,13 @@ function retainedRuns<T extends RunSurface | FollowUpDraft>(
   return retained ?? records;
 }
 
-/**
- * Every per-stream map drops its entry when that stream leaves the view:
- * an id is never reused, so the entry can never become valid
- * again, and without the prune the maps and the persisted form grow without
- * bound. The selection is decided here once, by `select` (a chat passes its
- * tree scope), after a pending selection whose run the view now holds.
- * Returns the same record when nothing moved.
- */
+/** Remove controls for runs that disappeared since `checkedAt`, the view
+ * that last validated this control map. Drafts can also expire when the
+ * cursor passes a pending fork, even without a membership change. */
 export function pruneSurface(
   current: Surface,
   view: SessionView,
-  select: SelectionRule = projectSelection(view),
+  checkedAt: SessionView | undefined,
 ): Surface {
   let surface = current;
   const { arriving } = current;
@@ -418,7 +394,10 @@ export function pruneSurface(
     // The view has passed the commit that held the run: it was deleted.
     surface = { ...current, arriving: null };
   }
-  const runs = retainedRuns(surface.runs, view);
+  const runs =
+    changedRunIds(checkedAt, view) === undefined
+      ? retainedRuns(surface.runs, view)
+      : surface.runs;
   const drafts = retainedRuns(surface.drafts, view);
   const { shown } = surface;
   let next: Shown = shown;
@@ -432,9 +411,8 @@ export function pruneSurface(
       )
     )
       next = SHOWN_NEW;
-  } else {
-    const selected = select(shownRun(surface));
-    if (selected !== shownRun(surface)) next = shownOf(selected);
+  } else if (shown._tag === 'Run' && !HashMap.has(view.runs, shown.runId)) {
+    next = shownOf(view.order.at(0) ?? null);
   }
   if (next === shown && runs === surface.runs && drafts === surface.drafts)
     return surface;

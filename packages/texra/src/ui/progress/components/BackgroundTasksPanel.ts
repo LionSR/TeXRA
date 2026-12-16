@@ -27,7 +27,7 @@ import {
   formatCompactDuration,
   truncateSummary,
 } from '@texra-ai/worldline/schemas';
-import { dispatchedChildren } from '@texra-ai/worldline/transcript';
+import { stageChildIds } from '@texra-ai/worldline/transcript';
 import { shownRun, type Surface } from '@texra/shared/session/surface';
 import { taskListProperty } from '@ui/progress/sessionProperties';
 import { ageOf } from '@ui/copy/format';
@@ -203,7 +203,6 @@ export class BackgroundTasksPanel extends TexraElement {
   ];
 
   @property({ attribute: false }) runId!: RunView['id'];
-  @property({ attribute: false }) tasks!: readonly RunView[];
   @property({ attribute: false }) view!: SessionView;
   /** The card's open state lives here (`groups`, key `dispatch`). */
   @property(taskListProperty) surface!: Surface;
@@ -215,28 +214,27 @@ export class BackgroundTasksPanel extends TexraElement {
   private summary: TemplateResult | typeof nothing = nothing;
 
   override willUpdate(changed: PropertyValues<this>): void {
-    // The parent publishes a new set of roots for each listing. Clocks
-    // and live previews keep the same ids. Removing even one descendant
-    // changes the listing, so every retained id is still in view.runs.
-    if (!changed.has('tasks')) return;
+    if (!changed.has('runId') && !changed.has('view')) return;
     this.rows.length = 0;
     // A descendant can still be running after its parent finishes.
     const outcomes = { completed: 0, failed: 0, cancelled: 0 };
     let since = Infinity;
-    const visit = (
-      runs: readonly RunView[],
-      depth: number,
-    ): RunView['rollup'] =>
-      rollupOf(runs, (child) => {
-        this.rows.push({ id: child.id, depth });
-        if (child.outcome !== null) outcomes[child.outcome] += 1;
-        if (child.runStartedAt !== null)
-          since = Math.min(since, child.runStartedAt);
-        return visit(dispatchedChildren(child, this.view), depth + 1);
-      });
-    const rollup = visit(this.tasks, 0);
-    // Approval bubbles through a script's calls to the child to open.
-    const approval = this.tasks.some((child) => child.approval !== 'none');
+    let approval = false;
+    const visit = (parent: RunView, depth: number): RunView['rollup'] =>
+      rollupOf(
+        stageChildIds(parent, this.view, undefined).map((id) =>
+          HashMap.getUnsafe(this.view.runs, id),
+        ),
+        (child) => {
+          this.rows.push({ id: child.id, depth });
+          if (child.outcome !== null) outcomes[child.outcome] += 1;
+          if (child.runStartedAt !== null)
+            since = Math.min(since, child.runStartedAt);
+          if (child.approval !== 'none') approval = true;
+          return visit(child, depth + 1);
+        },
+      );
+    const rollup = visit(HashMap.getUnsafe(this.view.runs, this.runId), 0);
     this.summary = html`${waIcon('diagram-project', { className: 'dispatch-icon' })}
     ${dispatchSummary(rollup, outcomes)}${
       approval

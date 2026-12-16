@@ -161,20 +161,6 @@ interface ContextManagementRow extends TranscriptRowBase {
 }
 ```
 
-## dispatchedChildren
-
-The runs `run` launched that are not a script's calls: what its dispatch
-card lists (a direct `subagent` call that detached, a background script's
-run). A child whose card (`launch.card`) sits under a script stage, awaited
-or sent to the background, has its one home in that stage's rows.
-
-```ts
-function dispatchedChildren<Run extends RunView>(
-  run: Run,
-  view: { readonly runs: HashMap.HashMap<RunId, Run> },
-): Run[]
-```
-
 ## ElidedText
 
 What an elision keeps: the head and tail lines, and how many it hid.
@@ -514,6 +500,19 @@ updater, so a replay cannot share state with an earlier subscription.
 
 ```ts
 const sessionViews: <E, R>(reads: Stream<readonly (SessionViewInput)[], E, R>) => Stream<SessionView, E, R>
+```
+
+## stageChildIds
+
+The children launched under a script stage, in the view's order.
+An undefined stage selects direct dispatches outside a script.
+
+```ts
+function stageChildIds(
+  run: RunView,
+  view: Pick<SessionView, 'runs'>,
+  stageId: string | undefined,
+): readonly RunId[]
 ```
 
 ## StatItem

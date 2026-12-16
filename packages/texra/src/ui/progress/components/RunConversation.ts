@@ -8,6 +8,7 @@ import { styleMap } from 'lit/directives/style-map.js';
 // Local imports - conversation
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import type { Surface } from '@texra/shared/session/surface';
+import { childView } from '@ui/progress/sessionProperties';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { runNoticeText, runStatus } from '@ui/copy/runStatus';
 import {
@@ -152,7 +153,7 @@ export class RunConversation extends LitElement {
         this.run.id,
         html`<stage-list
           .run=${this.run}
-          .view=${this.view}
+          .view=${this.run.transcript.stages.length ? childView(this.view, this.run.id) : nothing}
           .controls=${this.surface.runs}
           .tools=${this.host.tools}
         ></stage-list>`,
