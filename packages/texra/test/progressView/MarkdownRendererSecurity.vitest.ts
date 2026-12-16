@@ -35,7 +35,6 @@ describe('renderMarkdownHtml security', () => {
 
 \[b \eqref{eq:second}\]`);
 
-    for (const mathml of doc.querySelectorAll('.katex-mathml')) mathml.remove();
     expect(doc.body.textContent).toContain('(eq:main)');
     expect(doc.body.textContent).toContain('(eq:second)');
     expect(doc.body.textContent).not.toContain('LATEX');
