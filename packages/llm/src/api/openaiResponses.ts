@@ -20,7 +20,6 @@ import {
   type Model,
   type OpenAIResponsesConfiguration,
   type ResolvedTurn,
-  type TurnEvent,
   backgroundCapable,
 } from '../turn.js';
 import {
@@ -42,7 +41,6 @@ import { finishResponsesTurn } from './openaiResponsesLower.js';
 import {
   openaiFailure,
   responseEvents,
-  responsesWire,
   isRunningSnapshotEvent,
   sdkEvents,
   terminalParts,
@@ -52,8 +50,7 @@ import {
   ResponseEventSchema,
   ResponseSchema,
 } from './openaiResponsesWire.js';
-import { assembleTurn, turnAssembly } from './assembleTurn.js';
-import { finishes } from './parts.js';
+import { assembleTurn } from './assembleTurn.js';
 import {
   authorized,
   bearerHeaders,
@@ -182,9 +179,10 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
         const enrich = (error: ModelError) =>
           fillModelError(error, { requestId });
         const chunks = yield* sdkEvents(opened.data, enrich);
-        return responseEvents(chunks, origin, (result) =>
-          Effect.succeed(finishResponsesTurn(config, turn, result)),
-        ).pipe(Stream.mapError(enrich));
+        return responseEvents(chunks, origin, {
+          finalize: (result) =>
+            Effect.succeed(finishResponsesTurn(config, turn, result)),
+        }).pipe(Stream.mapError(enrich));
       }),
     );
 
@@ -277,35 +275,9 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
               requestId: opened.request_id ?? undefined,
             }));
             const events = yield* sdkEvents(opened.data, identity);
-            // The terminal snapshot supplies any item the replay did not
-            // show whole.
-            const assembly = turnAssembly({
-              origin,
-              provider: 'The model',
-              responseId: operation.providerResponseId,
-              partial: true,
+            return responseEvents(events, origin, {
+              observedResponseId: operation.providerResponseId,
             });
-            const progress = events.pipe(
-              Stream.mapEffect(responsesWire()),
-              Stream.takeUntil(finishes),
-              Stream.mapEffect(
-                Effect.fnUntraced(function* (parts) {
-                  const turnEvents = (yield* Effect.forEach(
-                    parts,
-                    assembly.step,
-                  )).flat();
-                  // Only the completion below reports the terminal snapshot.
-                  // A step emits identities and deltas, never a result.
-                  return finishes(parts) ? [] : turnEvents;
-                }),
-              ),
-              Stream.flattenIterable,
-            );
-            const completion = Effect.map(
-              assembly.complete,
-              (result): TurnEvent => ({ kind: 'completed', result }),
-            );
-            return Stream.concat(progress, Stream.fromEffect(completion));
           }),
         ),
     },

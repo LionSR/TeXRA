@@ -432,84 +432,85 @@ function deltaPart(
  */
 function googleWire() {
   let done = false;
-  return (raw: unknown): Effect.Effect<PartEvent[], ModelError> =>
-    Effect.gen(function* () {
-      const event = yield* decodeStreamEvent(
-        'Google',
-        WireEventSchema,
-        'Google returned malformed stream data.',
-        raw,
+  return Effect.fnUntraced(function* (
+    raw: unknown,
+  ): Effect.fn.Return<PartEvent[], ModelError> {
+    const event = yield* decodeStreamEvent(
+      'Google',
+      WireEventSchema,
+      'Google returned malformed stream data.',
+      raw,
+    );
+    if (done)
+      return yield* fail(
+        'Google emitted data after its completed interaction.',
       );
-      if (done)
-        return yield* fail(
-          'Google emitted data after its completed interaction.',
-        );
-      switch (event.event_type) {
-        case 'interaction.created':
-        case 'interaction.completed': {
-          const interaction = event.interaction;
-          // The stream takes content only from complete start/delta/stop cycles.
-          if (interaction.steps !== undefined)
-            return yield* fail(
-              'Google terminal step snapshots are not supported by this streaming codec.',
-              'invalid-request',
-            );
-          if (event.event_type === 'interaction.created')
-            return [
-              {
-                kind: 'identity',
-                id: interaction.id || null,
-                model: interaction.model ?? null,
-              },
-              ...usageParts(interaction.usage),
-            ];
-          done = true;
-          // Finishing needs another billed request carrying the
-          // continuation token, which this one-request turn does not send;
-          // the same request resent would stop at the same limit.
-          if (event.interaction.status === CONTINUATION_STATUS)
-            return yield* new ModelError({
-              kind: 'provider-rejection',
-              retryable: false,
-              message:
-                'Google stopped the response at its per-request decode limit; continuing it is not supported.',
-            });
-          if (!COMPLETED_STATUSES.includes(event.interaction.status))
-            return yield* fail(
-              'Google ended without an authoritative completed turn.',
-            );
-          return interactionEnd(event.interaction);
-        }
-        case 'interaction.status_update':
-          return [
-            { kind: 'identity', id: event.interaction_id || null, model: null },
-          ];
-        case 'error':
-          return yield* new ModelError({
-            kind: 'provider-rejection',
-            message: 'Google reported a failed interaction.',
-            cause: event,
-          });
-        case 'step.start':
+    switch (event.event_type) {
+      case 'interaction.created':
+      case 'interaction.completed': {
+        const interaction = event.interaction;
+        // The stream takes content only from complete start/delta/stop cycles.
+        if (interaction.steps !== undefined)
+          return yield* fail(
+            'Google terminal step snapshots are not supported by this streaming codec.',
+            'invalid-request',
+          );
+        if (event.event_type === 'interaction.created')
           return [
             {
-              kind: 'open',
-              index: event.index,
-              part: yield* stepPart(event.step),
+              kind: 'identity',
+              id: interaction.id || null,
+              model: interaction.model ?? null,
             },
+            ...usageParts(interaction.usage),
           ];
-        case 'step.stop':
-          return [
-            ...usageParts(event.usage),
-            { kind: 'close', index: event.index },
-          ];
-        case 'step.delta':
-          return [
-            ...usageParts(event.metadata?.total_usage),
-            deltaPart(event.index, event.delta),
-          ];
+        done = true;
+        // Finishing needs another billed request carrying the
+        // continuation token, which this one-request turn does not send;
+        // the same request resent would stop at the same limit.
+        if (event.interaction.status === CONTINUATION_STATUS)
+          return yield* new ModelError({
+            kind: 'provider-rejection',
+            retryable: false,
+            message:
+              'Google stopped the response at its per-request decode limit; continuing it is not supported.',
+          });
+        if (!COMPLETED_STATUSES.includes(event.interaction.status))
+          return yield* fail(
+            'Google ended without an authoritative completed turn.',
+          );
+        return interactionEnd(event.interaction);
       }
-    });
+      case 'interaction.status_update':
+        return [
+          { kind: 'identity', id: event.interaction_id || null, model: null },
+        ];
+      case 'error':
+        return yield* new ModelError({
+          kind: 'provider-rejection',
+          message: 'Google reported a failed interaction.',
+          cause: event,
+        });
+      case 'step.start':
+        return [
+          {
+            kind: 'open',
+            index: event.index,
+            part: yield* stepPart(event.step),
+          },
+        ];
+      case 'step.stop':
+        return [
+          ...usageParts(event.usage),
+          { kind: 'close', index: event.index },
+        ];
+      case 'step.delta':
+        return [
+          ...usageParts(event.metadata?.total_usage),
+          deltaPart(event.index, event.delta),
+        ];
+    }
+  });
 }
 
 /**
