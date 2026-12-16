@@ -315,19 +315,6 @@ predicates whose fact may sit at any depth of a wrapped error.
 function causeChain(err: unknown): unknown[]
 ```
 
-## changedRunIds
-
-IDs whose run may have changed between two snapshots of the same view.
-An iterable guarantees unchanged membership and parentage. On the first
-read, a missed update or a change to the tree, rebuild from the view.
-
-```ts
-function changedRunIds(
-  previous: SessionListing | undefined,
-  view: SessionListing,
-): Iterable<RunId> | undefined
-```
-
 ## CHATGPT_CODEX_CONTEXT_WINDOW_SETTING
 
 The ChatGPT-subscription input budget; unset, each model takes the window

@@ -76,6 +76,25 @@ import type {
 type EventInput = Extract<SessionViewInput, { _tag: 'event' }>;
 type RunStartEvent = Extract<DisplayRow, { type: 'run.start' }>;
 
+// A pair of immutable maps identifies one edit. Neither snapshot needs
+// to retain the other, and copies made elsewhere have no such guarantee.
+type Runs = SessionListing['runs'];
+const edits = new WeakMap<Runs, WeakMap<Runs, ReadonlySet<RunId>>>();
+
+/**
+ * IDs whose run may have changed between two snapshots of the same view.
+ * An iterable guarantees unchanged membership and parentage. On the first
+ * read, a missed update or a change to the tree, rebuild from the view.
+ */
+export function changedRunIds(
+  previous: SessionListing | undefined,
+  view: SessionListing,
+): Iterable<RunId> | undefined {
+  if (!previous) return undefined;
+  if (previous.runs === view.runs) return [];
+  return edits.get(view.runs)?.get(previous.runs);
+}
+
 /** One session's view, and the state its updates keep beside it. */
 export interface SessionViewUpdater {
   /** The current summary, from the same index as its record. */
@@ -192,12 +211,11 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
             }
           },
         );
-        // A subscriber that missed a batch cannot use its changes. Retain
-        // only the two sets, never a reference to an earlier view.
-        editListing(u).runChanges = {
-          previous: membershipChanged ? null : previous.runChanges.current,
-          current: membershipChanged ? new Set() : u.changed,
-        };
+        if (!membershipChanged)
+          edits.set(
+            u.view.listing.runs,
+            new WeakMap([[previous.runs, u.changed]]),
+          );
       }
       // Requests can arrive before their runs. Publish the ones this client
       // can answer once the batch has established each run's conversation.

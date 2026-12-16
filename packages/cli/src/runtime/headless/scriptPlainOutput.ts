@@ -5,7 +5,6 @@ import { Effect } from 'effect';
 import type { Session } from '@texra-ai/worldline';
 import {
   type RunId,
-  changedRunIds,
   collapseWhitespace,
   descendantRuns,
   runViewOf,
@@ -13,6 +12,7 @@ import {
   type SessionView,
 } from '@texra-ai/worldline/schemas';
 import {
+  changedRunIds,
   extendsTranscript,
   isScriptCall,
   scriptStages,

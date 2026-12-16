@@ -56,7 +56,6 @@ export {
   isInterrupted,
   isLive,
   isWorking,
-  changedRunIds,
   descendantRuns,
   needsUser,
   childRuns,

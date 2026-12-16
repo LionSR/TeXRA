@@ -507,11 +507,6 @@ export function acceptsFollowUp(run: RunView): boolean {
   return run.identity.tool !== undefined || hasSavedSteps(run);
 }
 
-const RunBatch = Schema.Struct({
-  previous: Schema.NullOr(Schema.ReadonlySet(RunIdSchema)),
-  current: Schema.ReadonlySet(RunIdSchema),
-});
-
 /** One session's view at one moment: its runs and requests. */
 const SessionListingSchema = Schema.Struct({
   runs: Schema.HashMap(RunIdSchema, RunViewSchema),
@@ -520,9 +515,6 @@ const SessionListingSchema = Schema.Struct({
   local: Schema.ReadonlyMap(RunIdSchema, Schema.Boolean),
   /** Runs at their spend cap with work left in their tree. */
   atCap: Schema.ReadonlySet(RunIdSchema),
-  /** Runs touched by the latest update. A change to the forest breaks
-   *  the link to the previous batch. Read through `changedRunIds`. */
-  runChanges: RunBatch,
   /** Top-level ids, `runOrdering` rule. */
   order: Schema.Array(RunIdSchema),
   /** Project-level counts: runs `waiting` on the user here (interrupted,
@@ -649,22 +641,6 @@ export const childRuns = <Run extends RunView = RunView>(
   run: Pick<RunView, 'childIds'>,
 ): readonly Run[] => run.childIds.map((id) => requireRun(view, id));
 
-/**
- * IDs whose run may have changed between two snapshots of the same view.
- * An iterable guarantees unchanged membership and parentage. On the first
- * read, a missed update or a change to the tree, rebuild from the view.
- */
-export function changedRunIds(
-  previous: SessionListing | undefined,
-  view: SessionListing,
-): Iterable<RunId> | undefined {
-  if (!previous) return undefined;
-  if (previous.runChanges === view.runChanges) return [];
-  return previous.runChanges.current === view.runChanges.previous
-    ? view.runChanges.current
-    : undefined;
-}
-
 /** One listing and the new requests and turn endings it can announce. */
 export interface Attention {
   readonly listing: SessionListing;
@@ -691,7 +667,6 @@ export function emptySessionView(): SessionView {
       runs: HashMap.empty(),
       local: new Map(),
       atCap: new Set(),
-      runChanges: { previous: null, current: new Set() },
       order: [],
       rollup: { running: 0, waiting: 0 },
       requests: [],

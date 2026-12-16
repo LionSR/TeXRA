@@ -51,6 +51,19 @@ verbatim.
 function buildMcpToolName(server: string, tool: string): string
 ```
 
+## changedRunIds
+
+IDs whose run may have changed between two snapshots of the same view.
+An iterable guarantees unchanged membership and parentage. On the first
+read, a missed update or a change to the tree, rebuild from the view.
+
+```ts
+function changedRunIds(
+  previous: SessionListing | undefined,
+  view: SessionListing,
+): Iterable<RunId> | undefined
+```
+
 ## childRunOf
 
 What child run a call by this tool name starts, or undefined for a call

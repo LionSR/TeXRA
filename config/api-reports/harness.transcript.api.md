@@ -2,9 +2,10 @@
 
 Generated from `packages/harness/src/transcriptEntry.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 73
+Exports: 74
 
 - `buildMcpToolName` — `function buildMcpToolName: (server: string, tool: string) => string`
+- `changedRunIds` — `function changedRunIds: (previous: undefined | SessionListing, view: SessionListing) => Iterable<RunId> | undefined`
 - `childRunOf` — `const childRunOf: (toolName: string) => "agent" | "program" | undefined`
 - `CommitOrdinal` — `type CommitOrdinal = typeof CommitOrdinalSchema.Type; ≡ number`
 - `CommitOrdinalSchema` — `const CommitOrdinalSchema: Int`

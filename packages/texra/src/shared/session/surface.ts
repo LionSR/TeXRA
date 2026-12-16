@@ -14,7 +14,6 @@
 import { HashMap, Schema, Struct } from 'effect';
 import {
   isChildRun,
-  changedRunIds,
   runViewOf,
   AgentConfigSchema,
   type AgentConfig,
@@ -37,7 +36,10 @@ import { DEFAULT_AGENT_MODEL } from '@texra/model/curatedModels';
 
 import type { BridgeError } from './bridgeErrors';
 import { UserQuestionEntrySchema } from './userQuestionAnswer';
-import type { CommitOrdinal } from '@texra-ai/worldline/transcript';
+import {
+  changedRunIds,
+  type CommitOrdinal,
+} from '@texra-ai/worldline/transcript';
 import type { HostSnapshot } from './hostSnapshot';
 
 /** The fields of a run's config that say what chat it is. */
