@@ -25,7 +25,7 @@ import {
   listingKeyOf,
   isTranscriptEvent,
   runIdentityName,
-  emptyUsageStats,
+  EMPTY_USAGE,
   sumUsageStats,
   type RunId,
   type SessionSubscription,
@@ -299,7 +299,8 @@ function updateTotals(u: Update, previous: SessionListing): void {
     changed.push(work);
     if (work.run.parentId !== null) ids.add(work.run.parentId);
   }
-  for (const { run } of changed.sort((a, b) => b.depth - a.depth)) {
+  for (const work of changed.sort((a, b) => b.depth - a.depth)) {
+    const { run } = work;
     const { id, parentId } = run;
     if (!activity.has(id) && !spend.has(id)) continue;
     let next = run;
@@ -312,12 +313,16 @@ function updateTotals(u: Update, previous: SessionListing): void {
       }
     }
     if (spend.has(id)) {
-      const treeUsage = run.childIds.length
-        ? sumUsageStats([
-            run.usage,
-            ...run.childIds.map((id) => runWork(u, id).run.treeUsage),
-          ])
-        : run.usage;
+      let treeUsage = run.usage;
+      if (run.childIds.length) {
+        const items = [run.usage];
+        work.children ??= run.childIds.map((id) => runWork(u, id));
+        for (const child of work.children) {
+          const usage = child.run.treeUsage;
+          if (usage !== EMPTY_USAGE) items.push(usage);
+        }
+        treeUsage = sumUsageStats(items);
+      }
       if (!Equal.equals(treeUsage, run.treeUsage)) {
         next = { ...next, treeUsage };
         if (parentId !== null) spend.add(parentId);
@@ -348,6 +353,9 @@ interface RunWork {
   run: RunView;
   /** Totals visit the deepest runs first. */
   depth: number;
+  /** Child references in childIds order. Their runs can change, so the
+   *  next charge reads the current amounts in the same order as a replay. */
+  children?: RunWork[];
   /** The run's record (`recordAfter`): its title, its attached parent and
    *  what its end left are read off it, so the view states none of those
    *  rules itself. */
@@ -435,7 +443,9 @@ function setTranscript(u: Update, id: RunId, content: TranscriptView): void {
 }
 
 function setRun(u: Update, run: RunView): void {
-  runWork(u, run.id).run = run;
+  const work = runWork(u, run.id);
+  if (work.run.childIds !== run.childIds) work.children = undefined;
+  work.run = run;
   u.changed.add(run.id);
 }
 
@@ -525,8 +535,8 @@ function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
     rollup: emptyRollup(),
     approval: 'none',
     actions: [],
-    usage: emptyUsageStats(),
-    treeUsage: emptyUsageStats(),
+    usage: EMPTY_USAGE,
+    treeUsage: EMPTY_USAGE,
     maxCostUsd: event.maxCostUsd,
     latestLine: null,
     resultPreview: null,

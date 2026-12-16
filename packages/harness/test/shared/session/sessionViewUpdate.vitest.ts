@@ -22,7 +22,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { runHistoryRows, storedDraft } from '@agent/runtime/providerMessages';
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
-import { emptyUsageStats, SessionRowSchema } from '@shared/schemas';
+import { EMPTY_USAGE, SessionRowSchema } from '@shared/schemas';
 import { makeSessionViewUpdater } from '@shared/session/sessionViewUpdate';
 
 import type { RunHistoryRow } from '@shared/session/historyTurns';
@@ -62,7 +62,7 @@ describe('session view update', () => {
     const first = log.emit(ROOT, 1, { ...start, maxCostUsd: 1 });
     const usage = log.emit(ROOT, 2, {
       type: 'usage',
-      usage: { ...emptyUsageStats(), cost: 1 },
+      usage: { ...EMPTY_USAGE, cost: 1 },
     });
     const old = updater.apply([tail(first), tail(usage)]);
     expect(old.listing.atCap.has(ROOT)).toBe(true);
