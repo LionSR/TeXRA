@@ -4,15 +4,7 @@
  * committed result of this activation. An interrupted read leaves the
  * session's own run alone.
  */
-import {
-  HashMap,
-  Context,
-  Duration,
-  Effect,
-  Exit,
-  Fiber,
-  Stream,
-} from 'effect';
+import { Context, Duration, Effect, Exit, Fiber, Stream } from 'effect';
 
 import { awaitRunEnd, type RunRegistry } from '@agent/runtime/runRegistry';
 import { lifecycleAt } from '@agent/storage/runOwnership';
@@ -26,7 +18,7 @@ import {
   changedRunIds,
 } from '@shared/session/sessionView';
 import type { SessionView } from '@shared/session/sessionView';
-import type { LiveSessionView } from '@shared/session/sessionViews';
+import type { SessionViewAccessShape } from '@shared/session/sessionViews';
 
 import { RunFailure } from './errors.js';
 import type { Run } from './sessions.js';
@@ -35,7 +27,7 @@ import type { Run } from './sessions.js';
  * present. A late reader can still see the outcome until the id belongs
  * to a new activation or a new run. */
 function activationView(
-  source: LiveSessionView,
+  source: SessionViewAccessShape,
   runId: RunId,
   activation: CommitOrdinal,
 ): Stream.Stream<SessionView> {
@@ -49,21 +41,20 @@ function activationView(
       let previous = source.current();
       const current = (level: SessionView) => {
         const run = runViewOf(level.listing, runId);
-        return !run || (run.activation ?? run.createdAt) <= activation;
+        return run
+          ? (run.activation ?? run.createdAt) <= activation
+          : level.cursor < activation;
       };
       if (!current(previous)) return Stream.empty;
       let ids = idsOf(previous);
       const held = yield* source.subscribe(ids);
       let ready: boolean | undefined;
 
-      return source.changes.pipe(
+      return source.whileCurrent(current).pipe(
         // A replay can still show the preceding activation. A removed run
         // has no transcript to wait for once the view passes its activation.
         Stream.dropWhile((level) => level.cursor < activation),
-        Stream.takeWhile(current),
         Stream.filterEffect((level) => {
-          if (!HashMap.has(level.listing.runs, runId))
-            return Effect.succeed(true);
           const before = previous;
           previous = level;
           const changes = changedRunIds(before.listing, level.listing);
@@ -81,10 +72,9 @@ function activationView(
             ? Effect.succeed(ready)
             : Effect.as(held.set(ids), ready);
         }),
-        Stream.takeUntil((level) => {
-          const run = runViewOf(level.listing, runId);
-          return run === undefined || run.outcome != null;
-        }),
+        Stream.takeUntil(
+          (level) => runViewOf(level.listing, runId)?.outcome != null,
+        ),
       );
     }),
   );

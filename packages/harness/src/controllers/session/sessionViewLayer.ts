@@ -150,7 +150,7 @@ export const sessionViewLayer = Layer.effect(
           ),
         );
       };
-    const { reader, applied, record } = yield* observeSession(
+    const { reader, applied, whileCurrent, record } = yield* observeSession(
       watch('commits'),
       events.closed,
     );
@@ -158,6 +158,7 @@ export const sessionViewLayer = Layer.effect(
       ...reader,
       watch: watch('listing'),
       applied,
+      whileCurrent,
       record,
       latest: Effect.suspend(() =>
         Effect.map(

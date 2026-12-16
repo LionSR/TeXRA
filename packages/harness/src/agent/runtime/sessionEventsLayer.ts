@@ -13,7 +13,6 @@ import {
   Cause,
   Effect,
   FiberSet,
-  Latch,
   Layer,
   Scheduler,
   Stream,
@@ -21,6 +20,7 @@ import {
 } from 'effect';
 import * as Reactivity from 'effect/reactivity/Reactivity';
 
+import { watchLatest } from '@shared/session/sessionViews';
 import { boundsLifecycle } from '@shared/session/runFacts';
 import { withLogChannel } from '@logger/effectLog';
 import { writeLogLine } from '@logger/logSink';
@@ -110,41 +110,21 @@ export const sessionEventsLayer = Layer.effect(
     // One signal per reader. A reader can be arbitrarily far behind without
     // retaining any rows or delaying another reader of the same changes.
     const changes = yield* Reactivity.make;
-    const changed: SessionEventsShape['changed'] = (interest) =>
-      Stream.unwrap(
-        Effect.gen(function* () {
-          const keys =
-            typeof interest === 'string'
-              ? [interest]
-              : 'transcripts' in interest
-                ? [
-                    interest.follow,
-                    'local',
-                    ...Array.from(
-                      interest.transcripts,
-                      (id) => `transcript/${id}`,
-                    ),
-                  ]
-                : [`${interest.kind}/${interest.runId}`];
-          const ready = Latch.makeUnsafe(true);
-          yield* Effect.acquireRelease(
-            Effect.sync(() =>
-              changes.registerUnsafe([...keys, 'close'], () =>
-                Latch.openUnsafe(ready),
-              ),
-            ),
-            (remove) => Effect.sync(remove),
-          );
-          // Take the signal before reading the head, so a change between
-          // this read and the next wait will already have opened the latch.
-          return Stream.fromEffectRepeat(
-            Effect.map(ready.await, () => {
-              Latch.closeUnsafe(ready);
-              return head;
-            }),
-          ).pipe(Stream.takeUntil(() => closed));
-        }),
+    const changed: SessionEventsShape['changed'] = (interest) => {
+      const keys =
+        typeof interest === 'string'
+          ? [interest]
+          : 'transcripts' in interest
+            ? [
+                interest.follow,
+                'local',
+                ...Array.from(interest.transcripts, (id) => `transcript/${id}`),
+              ]
+            : [`${interest.kind}/${interest.runId}`];
+      return watchLatest(changes, [...keys, 'close'], () => head).pipe(
+        Stream.takeUntil(() => closed),
       );
+    };
     /** What a committed job wrote, kept in commit order. The live text
      *  those rows are done with goes in the same turn, so no reader is
      *  handed one without the other. */

@@ -22,7 +22,7 @@ describe('agent package sessions', () => {
         const log = new Log();
         const start = log.emit(ROOT, 1, { ...runStart(ROOT), parent: null });
         const activation = log.emit(ROOT, 2, { type: 'run.activate' });
-        const { reader, applied } = yield* observeSession(
+        const { reader, applied, whileCurrent } = yield* observeSession(
           ({ aggregates }) =>
             Stream.concat(
               Stream.make([
@@ -41,7 +41,7 @@ describe('agent package sessions', () => {
           facts: () => Effect.as(applied(activation.commit + 1), null),
         } as never).pipe(
           // cast: the run reads only the live view before the failure.
-          Context.add(SessionViewAccess, reader as never),
+          Context.add(SessionViewAccess, { ...reader, whileCurrent } as never),
           // cast: the activation has left the registry.
           Context.add(RunRegistry, { get: () => undefined } as never),
         );

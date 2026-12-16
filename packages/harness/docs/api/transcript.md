@@ -250,10 +250,11 @@ interface LiveSessionView {
   /** The latest snapshot published here. */
   readonly current: () => SessionView;
   /** The first complete snapshot, then changes to the listing or the
-   *  selected transcripts. A cursor advance alone wakes only its waiters. */
+   *  selected transcripts. A slow reader receives the latest complete
+   *  change. A cursor advance alone wakes only its waiters. */
   readonly changes: Stream.Stream<SessionView>;
-  /** The initial task list, then only changes to summaries, control or approvals.
-   *  Live text and the progress of unrelated writes leave it undisturbed. */
+  /** The initial task list, then the latest summaries, control and approvals
+   *  when these change. Text alone and unrelated writes leave it undisturbed. */
   readonly listings: Stream.Stream<SessionListing>;
   /** Subscribe for the caller's scope. The handle replaces just this caller's set. */
   readonly subscribe: SubscribeTranscripts;
