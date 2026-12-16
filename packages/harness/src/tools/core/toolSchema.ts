@@ -367,7 +367,7 @@ const distinct = <A>(nodes: Iterable<A>): A[] => [
  *  (its definitions, if any, attached as `$defs`, where the emitted `$ref`s
  *  point), else its pre-converted parameters. */
 export const inputSchema = (
-  definition: ToolDefinition,
+  definition: Pick<ToolDefinition, 'schema' | 'parameters'>,
 ): JsonSchema.JsonSchema | undefined => {
   if (definition.schema === undefined) return definition.parameters;
   const { schema, definitions } = Schema.toJsonSchemaDocument(
@@ -402,7 +402,7 @@ export function convertToolSchema(
  * reject by the tool's name.
  */
 function withObjectRoot(
-  def: ToolDefinition,
+  def: Pick<ToolDefinition, 'schema'>,
   schema: JSONSchemaObject,
 ): JSONSchemaObject {
   if (

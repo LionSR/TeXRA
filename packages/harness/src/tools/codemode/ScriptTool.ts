@@ -335,9 +335,16 @@ export const ScriptTool = defineTool({
   describe: (declared, modules, programs, offered) => {
     // The declared tools whose calls run alongside others: the rest wait
     // their turn.
-    const together = declared.flatMap(({ definition, lane }) =>
-      lane === 'parallel' || lane === 'own' ? [`\`${definition.name}\``] : [],
-    );
+    const together: string[] = [];
+    const methods: string[] = [];
+    const globals: string[] = [];
+    for (const { definition, scriptGlobal, lane } of declared) {
+      if (lane === 'parallel' || lane === 'own')
+        together.push(`\`${definition.name}\``);
+      if (scriptGlobal)
+        globals.push(globalDeclarationOf(definition, scriptGlobal.positional));
+      else methods.push(declarationOf(definition, false, '  '));
+    }
     return [
       SURFACE,
       ...(offered.includes(AGENT_TOOL_NAME)
@@ -377,15 +384,9 @@ export const ScriptTool = defineTool({
         [
           'type ToolOutput = { output: string; summary?: string };',
           'declare const tools: {',
-          ...declared.flatMap(({ definition, scriptGlobal }) =>
-            scriptGlobal ? [] : [declarationOf(definition, false, '  ')],
-          ),
+          ...methods,
           '};',
-          ...declared.flatMap(({ definition, scriptGlobal }) =>
-            scriptGlobal === undefined
-              ? []
-              : [globalDeclarationOf(definition, scriptGlobal.positional)],
-          ),
+          ...globals,
         ].join('\n'),
         'ts',
       ),

@@ -138,9 +138,6 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
         }),
       )
     : [];
-  if (input.injectInstalled)
-    for (const [name, entry] of catalog)
-      if (isInstalledPluginId(entry.plugin)) injected.push(name);
   // A plugin whose dependency the workspace's last probe found missing is
   // off. Before any probe has answered for the workspace, nothing is
   // withheld on its account.
@@ -153,28 +150,30 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
       result.status === 'not-found' ? [[result.id, result] as const] : [],
     ),
   );
-  const enabled = new Map(
-    [...catalog].filter(([, e]) => !probedOff.has(e.plugin)),
-  );
-  const scriptOnly = (name: string) =>
-    enabled.get(name)?.tool.scriptGlobal?.withScript === true;
-
-  const withheldForApproval: string[] = [];
-  const passesRuntimeGates = (name: string, declared: boolean): boolean => {
-    const tool = enabled.get(name)?.tool ?? table.get(name);
-    if (
-      tool?.hostCapability !== undefined &&
-      !input.hostCapabilities.has(tool.hostCapability)
-    )
-      return false;
-    if (tool && asksApproval(tool) && input.approvalPromptsUnavailable) {
-      // Only a declared one is reported; an injected one, or one whose
-      // plugin is off, is withheld silently.
-      if (declared && enabled.has(name)) withheldForApproval.push(name);
-      return false;
-    }
-    return true;
+  // A step can declare many tools of one server. Index the enabled names
+  // once, in catalog order. An installed plugin can own several servers,
+  // while each configured server has its own plugin id.
+  const scriptOnly = new Set<string>();
+  const installed = new Map<string, Set<string>>();
+  const configured = new Map<string, Set<string>>();
+  const index = (
+    groups: Map<string, Set<string>>,
+    key: string,
+    name: string,
+  ) => {
+    const names = groups.get(key);
+    if (names) names.add(name);
+    else groups.set(key, new Set([name]));
   };
+  for (const [name, { plugin, tool }] of catalog) {
+    if (probedOff.has(plugin)) continue;
+    if (tool.scriptGlobal?.withScript === true) scriptOnly.add(name);
+    if (isInstalledPluginId(plugin)) {
+      if (input.injectInstalled) injected.push(name);
+      const server = mcpServerOfToolName(name);
+      if (server !== undefined) index(installed, server, name);
+    } else if (input.held.loaded.has(plugin)) index(configured, plugin, name);
+  }
 
   // A declared MCP name reaches its server's plugin: `mcp__<server>__*` is
   // every tool the server listed, in its order. A server the run names but
@@ -188,16 +187,9 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
   const expandDeclared = (name: string): readonly string[] => {
     const server = mcpServerOfToolName(name);
     if (server === undefined) return [name];
+    const pinned = installed.get(server);
+    if (pinned) return isMcpServerWildcard(name) ? [...pinned] : [name];
     const id = mcpPluginId(server);
-    // An installed plugin's server: its tools are pinned while
-    // the plugin loads, and why it does not is the step's to report.
-    const installed = [...enabled].flatMap(([toolName, e]) =>
-      isInstalledPluginId(e.plugin) && mcpServerOfToolName(toolName) === server
-        ? [toolName]
-        : [],
-    );
-    if (installed.length > 0)
-      return isMcpServerWildcard(name) ? installed : [name];
     if (!input.held.loaded.has(id)) {
       reportServer(
         server,
@@ -210,33 +202,18 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
       reportServer(server, `${failure}; its tools are not offered.`);
       return [];
     }
-    const serverTools = [...enabled].flatMap(([toolName, e]) =>
-      e.plugin === id ? [toolName] : [],
-    );
-    if (isMcpServerWildcard(name)) return serverTools;
-    if (!serverTools.includes(name))
+    const configuredNames = configured.get(id);
+    if (isMcpServerWildcard(name)) return [...(configuredNames ?? [])];
+    if (!configuredNames?.has(name))
       warnings.push(`MCP server "${server}" lists no tool named ${name}.`);
     return [name];
   };
 
   const selected = new Map<string, ToolEntry>();
+  const withheldForApproval: string[] = [];
   const offer = (name: string, declared: boolean): void => {
     if (selected.has(name)) return;
-    // A missing dependency says so where the run declared the tool, before
-    // any other gate, so an approval-gated tool's reason is not lost to the
-    // approval notice.
-    // A name the catalog does not hold is reported below as unregistered.
-    const plugin = catalog.get(name)?.plugin;
-    const missing = plugin === undefined ? undefined : probedOff.get(plugin);
-    if (missing !== undefined) {
-      if (declared)
-        warnings.push(
-          `Tool "${name}" is not offered: its plugin ${missing.id} is not available in this workspace${missing.statusDetail ? ` (${missing.statusDetail})` : ''}.`,
-        );
-      return;
-    }
-    if (!passesRuntimeGates(name, declared)) return;
-    const entry = enabled.get(name);
+    const entry = catalog.get(name);
     if (!entry) {
       // A name with no registration is a configuration error (typo, or a
       // tool retired from the table): dropping it silently would strip the
@@ -248,6 +225,25 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
         );
       return;
     }
+    const { tool, plugin } = entry;
+    // A missing dependency takes precedence over an approval warning.
+    const missing = probedOff.get(plugin);
+    if (missing !== undefined) {
+      if (declared)
+        warnings.push(
+          `Tool "${name}" is not offered: its plugin ${missing.id} is not available in this workspace${missing.statusDetail ? ` (${missing.statusDetail})` : ''}.`,
+        );
+      return;
+    }
+    if (
+      tool.hostCapability !== undefined &&
+      !input.hostCapabilities.has(tool.hostCapability)
+    )
+      return;
+    if (input.approvalPromptsUnavailable && asksApproval(tool)) {
+      if (declared) withheldForApproval.push(name);
+      return;
+    }
     // The contract the model is shown is the catalog's own: a declaration
     // names a tool, it does not redefine it.
     selected.set(name, entry);
@@ -257,8 +253,7 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
   for (const name of injected) offer(name, false);
   // A script's functions come with the script tool.
   const hasScript = selected.has(SCRIPT_TOOL_NAME);
-  if (hasScript)
-    for (const name of enabled.keys()) if (scriptOnly(name)) offer(name, false);
+  if (hasScript) for (const name of scriptOnly) offer(name, false);
 
   // Replacing a key preserves its position in the offer.
   for (const tool of input.runTools) {
@@ -286,7 +281,7 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
         name,
         entry,
         entry.plugin === RUN_TOOLS_PLUGIN ||
-          (!scriptOnly(name) && (!hasScript || name === SCRIPT_TOOL_NAME)),
+          (!scriptOnly.has(name) && (!hasScript || name === SCRIPT_TOOL_NAME)),
       );
   } else {
     // A resumed step takes today's matching tools, in the order and
