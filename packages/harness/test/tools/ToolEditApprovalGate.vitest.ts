@@ -169,18 +169,20 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         });
         yield* seedEditedFiles(session, runId, ['bom.tex']);
 
+        // A literal edit also preserves every JavaScript replacement pattern.
+        const replacement = "$& $' $` $$ $1 a$&b$$c \\sum_{i=1}^{n} $x_i$";
         const result = yield* inRun(
           EditFileTool.call({
             path: 'bom.tex',
             old_str: 'Old',
-            new_str: 'New',
+            new_str: replacement,
           }),
         );
 
         assert.strictEqual(result.status, 'executed');
         assert.deepStrictEqual(
           writes.map((write) => write.content),
-          ['\uFEFF\\section{New}\nbody\n'],
+          [`\uFEFF\\section{${replacement}}\nbody\n`],
         );
       }),
     );

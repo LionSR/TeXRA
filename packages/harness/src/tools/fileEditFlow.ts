@@ -55,23 +55,6 @@ export const resolveWritableTarget = Effect.fn('resolveWritableTarget')(
   },
 );
 
-/**
- * Replace the first occurrence of `search`, or every one, with `replacement`
- * inserted verbatim: a function replacer's result is never read for dollar
- * patterns, which prose and code are full of.
- */
-export function replaceLiteral(
-  content: string,
-  search: string,
-  replacement: string,
-  all: boolean,
-): string {
-  const verbatim = (): string => replacement;
-  return all
-    ? content.replaceAll(search, verbatim)
-    : content.replace(search, verbatim);
-}
-
 interface FileEditPresentation {
   summary: string;
   output: string;
