@@ -16,7 +16,6 @@ import {
   Schedule,
   Schema,
   Stream,
-  SubscriptionRef,
 } from 'effect';
 import {
   DatabaseOpenFailed,
@@ -76,12 +75,9 @@ export const globalDatabaseLayer = (
       ).pipe(mapDatabaseFailure(openFailed));
       const store = storeConnection(sql, path, { shared: true });
       const { exec, execOne, query, transact } = store;
-      /** Moved by every value write, this process's or (by the poll below)
-       *  another's: what `values.changes` wakes on. */
-      const written = yield* SubscriptionRef.make(0);
-      // Each change of `data_version` is another process's commit (the first
-      // read, at start, wakes the readers for nothing). A version that
-      // cannot be read wakes them too (`changeRead`).
+      const changes = yield* Reactivity.Reactivity;
+      // Only a different connection can change data_version. Check all
+      // watched keys on that database, also if the poll fails.
       yield* Effect.forkScoped(
         Stream.fromEffectSchedule(
           changeRead(
@@ -93,13 +89,11 @@ export const globalDatabaseLayer = (
           Schedule.spaced('250 millis'),
         ).pipe(
           Stream.changes,
-          Stream.runForEach(() =>
-            SubscriptionRef.update(written, (wake) => wake + 1),
-          ),
+          Stream.runForEach(() => changes.invalidate([path])),
         ),
       );
       return {
-        values: currentValues(store, written),
+        values: yield* currentValues(store),
         inputHistory: {
           read: query(
             exec('SELECT at, value FROM input_history ORDER BY id').pipe(

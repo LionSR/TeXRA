@@ -26,7 +26,6 @@ import {
   Option,
   Schema,
   Stream,
-  SubscriptionRef,
 } from 'effect';
 import { SessionWorkspace } from './sessionWorkspace';
 import {
@@ -297,8 +296,6 @@ export const databaseLayer = (
           ),
           mapDatabaseFailure(openFailed),
         );
-      /** Moved by every value write: what `values.changes` wakes on. */
-      const valuesWritten = yield* SubscriptionRef.make(0);
       const highWater = "SELECT seq FROM sqlite_sequence WHERE name = 'event'";
       const commitFromRows = ([row]: readonly SqlRow[]) =>
         row === undefined
@@ -858,7 +855,7 @@ export const databaseLayer = (
               },
             ),
           ),
-        values: currentValues(store, valuesWritten),
+        values: yield* currentValues(store),
         aggregateState: (ids) => query(readState(ids)),
         runRemoval: (id, expectedStartCommit) =>
           transaction(
