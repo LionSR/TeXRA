@@ -4,8 +4,8 @@ Date: 2026-11-19
 Status: proposed (design B built in the PR that adds this note; design A's
 id columns wait on a naming decision)
 
-Origin: section 2 of
-`.agents/docs/proposed/architecture/2026-11-19-what-the-refused-candidates-share.md`.
+Origin: section 2 of a note on what the refused candidates share, deleted
+once this note and the rulings took over its content.
 The PR that adds this note first makes every per-plan branch exhaustive over
 `PlanRoute` (`packages/llm/src/errors.ts`), then takes the design below that
 deletes more restated facts.

@@ -44,8 +44,8 @@ report.
 
 | Work                                     | State                                                                                                                                |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| R1–R5, R7, R8's first half               | landed, PR 14769; compromises in [PR 1's record](./2026-11-06-root-designs-pr1-compromises.md)                                       |
-| The CLI service (R10's service side)     | landed, PRs 14771 and 14772 ([its note](./2026-11-06-cli-service-root-causes.md))                                                    |
+| R1–R5, R7, R8's first half               | landed, PR 14769; compromises recorded then have all ended                                                                           |
+| The CLI service (R10's service side)     | landed, PRs 14771 and 14772                                                                                                          |
 | R10's "the client holds one `Session`"   | landed, PR 14772 (`CliRunReads`, `serviceRunReads`, `serviceRecords` gone)                                                           |
 | `oneShot` as a read; six llm error kinds | landed, PRs 14774 and 14776; one platform-error unwrap, PR 14777                                                                     |
 | R9, the model path                       | two loops (PR 14778) and the gate with `ScopedRef` (PR 14781) landed; the coordinator lock (PR 14782) in review; the credential next |
@@ -543,8 +543,7 @@ and `recordOf` (C10) and the script run's `handedDown` branches (E4) where
 its files are open.
 
 Done except one item. Of PR 1's record, every §3 entry this lane names has
-ended, as that record's §3 says
-([PR 1's record](./2026-11-06-root-designs-pr1-compromises.md));
+ended (the record was deleted with them);
 `USER_FOLLOW_UP_SUPPORT` and `NOT_ROWS` have 0 references. E3, E6, E9, B9
 and C10 landed in PR 14788, E4 in PR 14880, and E10 was refused
 (`DISPATCH-script-lanes-semaphore`) (rows E3, E4, E6, E9, E10, B9, C10).
@@ -602,7 +601,7 @@ waits on what, and when the package is done.
 - **Tests:** zero new tests by default; a bug fix gets one regression test
   that fails first on the old code; a behaviour-preserving change adds none.
   Before a push: `npm run typecheck`, `npm run lint`, `npm run format:check`,
-  `npm run test:changed`, `npm run check:fact-spread`,
+  `npm run test:changed`,
   `node scripts/check-api-report.mjs`; `npm test` when the change reaches the
   session store or the run loop.
 - **Identity:** commit as `Sirui Lu <14889516+LionSR@users.noreply.github.com>`
@@ -643,8 +642,7 @@ waits on what, and when the package is done.
   settings view, `SessionBridge.ts`. **Leave to D:** the TUI's panes and
   state stores.
 - **Done when:** R6's, R10's and R8's deletion lists are gone or each
-  leftover is named in a PR body; the fact-spread count shrinks on every
-  step.
+  leftover is named in a PR body.
 
 ### B. Lifetimes in the app and views
 
@@ -751,7 +749,7 @@ Done as one PR, #14786 (2026-11-07), after each finding was re-checked on
   `24df986`) falls with lanes 1 and 5.
 - Module-level `let` in `packages/texra/src`, `packages/cli/src` and
   `packages/desktop/src` (16, 16, 14) halves with lane 8.
-- `npm run check:fact-spread` shrinks on every step of lanes 2 and 4.
+
 - The change-amplification counts the reports name hold after the step that
   claims them; for example N10's "a third thing a preview stages", six sites
   to one, and I5's "rename the revision folder", eight files to one.

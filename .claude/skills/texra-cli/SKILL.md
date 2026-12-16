@@ -122,9 +122,6 @@ is ever observed; prefer a
 `/dev/tty` fallback over refusing the TUI when stdin is piped but a real
 terminal is present, and handle EPIPE globally.
 
-Full rationale and citations:
-`2026-07-03-ink-practices-from-claude-code.md`.
-
 ## CLI design (clig.dev)
 
 The CLI follows the [Command Line Interface Guidelines](https://clig.dev).

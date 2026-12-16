@@ -304,7 +304,7 @@ fold computes.
 | Fact                   | Keep                                              | Delete                                                                                                                                                                                                                                                                                                                                            | Files |
 | ---------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
 | The run is working now | a fold field `working` (`isWorkingRun`'s rule)    | every host `isActivePhase(view.status)` (`packages/cli/src/chat/tui/state/sessionRunState.ts:234,240`, `packages/cli/src/chat/tui/runChatTui.tsx:568`, `packages/cli/src/chat/tui/panes/transcriptEntries.ts:167,267`, two in `statusBarDisplay.ts`) and the two `group === running \|\| waiting` spellings in `RunHeader.ts` and the tasks panel | 5     |
-| This process runs it   | a fold field `runsHere`                           | the `ownedHere && isLiveRun` sites (`packages/texra/src/controllers/server/taskList.ts:41`, `packages/cli/src/runtime/executeCli.ts:295`, three in `chatSessionController.ts`)                                                                                                                                                                    | 3     |
+| This process runs it   | a fold field `runsHere`                           | the `ownedHere && isLiveRun` sites (`packages/harness/src/controllers/session/projectRuns.ts`, `packages/cli/src/runtime/executeCli.ts:295`, three in `chatSessionController.ts`)                                                                                                                                                                 | 3     |
 | It ended, and how      | `durableOutcome`                                  | host `isTerminalOutcomePhase(view.status)` (`taskAttach.ts`, `runProgressRenderer.ts`); `durableOutcome ?? CANCELLED` in `packages/texra/src/controllers/server/service.ts`                                                                                                                                                                       | 3     |
 | A clock is ticking     | `runStartedAt`, nulled by the fold unless working | the three clock rules (`RunHeader.ts:562`, `BackgroundTasksPanel.ts:464`, `childControls.ts:22,38`)                                                                                                                                                                                                                                               | 3     |
 | Stop is offered        | `actions`                                         | the TUI stop predicate over `isActivePhase` (`sessionRunState.ts:229-242`)                                                                                                                                                                                                                                                                        | 1     |
@@ -359,8 +359,9 @@ attempts (`STATE_CHANGE_ATTEMPTS`, `serviceSession.ts`), so the first row
 below is open for those two. Checked on 2026-11-19, the CLI cannot take
 `openProjectRoots` / `openProjectSession` as they are: its config stores are
 open before its runtime exists, and it needs the local and the service
-session both, each opened lazily. The reasons are item 1 of
-`.agents/docs/proposed/simplification/2026-11-15-host-rules-and-app-facts-with-two-owners.md`.
+session both, each opened lazily. The responsibility audit's open-items note
+(`.agents/docs/proposed/simplification/2026-12-15-responsibility-audit-left-open.md`)
+lists it under "Checked and left".
 The CLI's copy of the decision ends when the dual does.
 
 | Fact                          | Keep                                                              | Delete                                                                                                                                                                                                                                          | Files |
@@ -574,8 +575,11 @@ in `gate:invariants`) holds the first two against the merge base, the
 exemption was `FACT_FILES` in `scripts/core-quality-measure.mjs`, and
 `npm run report:fix-churn` prints the third. At `c78e9f9` (2026-11-17)
 the core-quality scripts are gone and no check caps a file's lines, so the
-exemption has nothing left to exempt from; `check:fact-spread` and
-`report:fix-churn` remain. At that day's `main`:
+exemption has nothing left to exempt from. On 2026-12-16 the
+`check:fact-spread` gate was removed too: a count of files that contain a
+name is a proxy, and the CLI had grown a forwarding wrapper
+(`cliErrorMessage`) only to keep `toErrorMessage` out of four more files.
+`report:fix-churn` remains. At `c78e9f9`:
 `Cause.hasInterrupts` 56 files, `Cause.squash` 84, `isTerminalOutcomePhase`
 19, `isActivePhase` 9, `isLiveRun` 17, `ownedHere` 8, `readOnly` 19,
 `parentId` 51, `withPerKeyLane` 25, `toErrorMessage` 194; 26 overlapping
