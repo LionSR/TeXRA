@@ -83,17 +83,18 @@ export class ToolRunFailed extends Schema.TaggedError<ToolRunFailed>()(
 
 /**
  * Whether `tool` answers the version probe `args`, spawned directly or at the
- * path `findCommand` resolves. Every call spawns, so a status surface reports
- * what is installed now. A catalog tool is probed through {@link probeTool};
- * a plugin's binary outside the catalog (`wolframscript`) names its own
- * arguments.
+ * path `findCommand` resolves (`installed`), and that path as a lookup a
+ * report runs only when it shows it (`path`). Every call spawns, so a status
+ * surface reports what is installed now. A catalog tool is probed through
+ * {@link probeTool}; a plugin's binary outside the catalog (`wolframscript`)
+ * names its own arguments.
  *
  * A report that shows the path and the fallback probe share one lookup,
  * even on a miss. A fresh probe retries it after an installation.
  *
  * A probe that dies (the binary resolution and the PATH build are ordinary
- * code) answers `false`, logged at warn. Interruption is not a defect, so it
- * still unwinds the fiber and kills the spawned probe.
+ * code) answers `installed: false`, logged at warn. Interruption is not a
+ * defect, so it still unwinds the fiber and kills the spawned probe.
  */
 export const probeCommand = Effect.fn('toolChecks.probeCommand')(function* (
   tool: string,
