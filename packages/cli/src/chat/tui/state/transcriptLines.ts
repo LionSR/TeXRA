@@ -63,11 +63,12 @@ export function useTranscriptLines(
   const prefix = useMemo(() => {
     if (held?.cols === cols) {
       const earlier = held.source.before;
-      if (
-        keepsTranscriptRows(held.source, source, earlier.length) ||
-        sameEntries(earlier, Chunk.take(before, earlier.length))
-      ) {
-        if (earlier.length === before.length) return held;
+      const kept = keepsTranscriptRows(held.source, source, earlier.length);
+      if (kept || sameEntries(earlier, Chunk.take(before, earlier.length))) {
+        // After a full comparison, remember the checked source so a
+        // trailing notice cannot force another comparison per fragment.
+        if (earlier.length === before.length)
+          return kept ? held : { ...held, source };
         return {
           ...appendRows(held, Chunk.drop(before, earlier.length), cols),
           source,

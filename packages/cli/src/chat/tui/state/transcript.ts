@@ -246,10 +246,15 @@ export function keepsTranscriptRows(
   const prefix = transcriptPrefix(before, after);
   if (prefix === undefined) return false;
   if (prefix >= count) return true;
-  if (prefix !== before.rows.length) return false;
-  const next = after.rows[prefix];
-  const last = previous.notices?.at(-1);
-  return !next || !last || next.seqNo > last.row.seqNo;
+  // The merged prefix can also include notices. The last one needed
+  // must precede the first unverified row on both sides, strictly
+  // because transcript rows come first at the same sequence number.
+  const notice = previous.notices?.[count - prefix - 1];
+  return (
+    notice !== undefined &&
+    notice.row.seqNo < (before.rows[prefix]?.seqNo ?? Infinity) &&
+    notice.row.seqNo < (after.rows[prefix]?.seqNo ?? Infinity)
+  );
 }
 
 /** Local notices keep their positions as the last row grows. */
