@@ -162,17 +162,12 @@ const assistantMessage = Effect.fnUntraced(function* (
   return { role: 'assistant', content };
 });
 
-type EncodedMessages = WeakMap<
-  ResolvedTurn['messages'],
-  MessageCreateParamsStreaming
->;
-
 const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
   turn: Extract<ResolvedTurn, { protocol: 'anthropic-messages' }>,
   config: AnthropicMessagesConfiguration,
   fileIdFor: FileIdFor,
-  encoded: EncodedMessages,
-  previous: ResolvedTurn['messages'] | undefined,
+  previous?: ResolvedTurn['messages'],
+  encoded?: MessageCreateParamsStreaming,
 ) {
   const controls = turn.controls;
   if (
@@ -192,7 +187,7 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
   const prefix =
     previous &&
     (!next || (next.role === 'assistant' && sameModelOrigin(next.origin, turn)))
-      ? encoded.get(previous)
+      ? encoded
       : undefined;
   const messages: MessageParam[] = prefix?.messages.slice() ?? [];
   const history = yield* replayableHistory(
@@ -200,11 +195,7 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
     turn,
     prefix ? previous?.length : 0,
   );
-  let stable = true;
-  const lowerPart = (part: InputPart) => {
-    if (part.kind === 'document') stable = false;
-    return inputPart(part, fileIdFor);
-  };
+  const lowerPart = (part: InputPart) => inputPart(part, fileIdFor);
   for (const [index, message] of history.entries()) {
     if (message.role === 'system') {
       // Native where the model takes it and the API accepts it: after a user
@@ -293,9 +284,7 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
       },
     ];
   }
-  // A document can switch between inline bytes and a live file id.
-  if (stable) encoded.set(turn.messages, body);
-  return { body, prefix };
+  return { encoded: body, prefix };
 });
 
 const FINISH = {
@@ -591,7 +580,6 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
         ),
       remove: (fileId, signal) => client.files.delete(fileId, null, { signal }),
     });
-    const encoded: EncodedMessages = new WeakMap();
     const { prepareTurn, wire } = turnInputs(
       origin,
       false,
@@ -613,8 +601,8 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
         };
       },
       uploads,
-      (turn, fileIdFor, previous) =>
-        invocationBody(turn, config, fileIdFor, encoded, previous),
+      (turn, fileIdFor, previous, encoded?: MessageCreateParamsStreaming) =>
+        invocationBody(turn, config, fileIdFor, previous, encoded),
     );
 
     const send = messageThreads({
@@ -637,7 +625,7 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
     const streamTurn: Model['streamTurn'] = (input) =>
       Stream.unwrap(
         Effect.gen(function* () {
-          const { body, prefix } = yield* wire(input, 'foreground');
+          const { encoded: body, prefix } = yield* wire(input, 'foreground');
           const { source, finalize } = yield* send(body, prefix);
           const chunks = yield* sdkStream(source, sdkFailure);
           return assembleTurn(

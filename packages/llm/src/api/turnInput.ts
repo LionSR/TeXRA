@@ -67,7 +67,7 @@ const decodeHistory = Schema.decodeUnknownEffect(PreparedHistorySchema);
 /** Prepare a binding's semantic input and the exact protocol request it
  *  has to accept before transport. Only the binding that made the request
  *  can send it directly. Restored turns lower from their recorded input. */
-export function turnInputs<P extends ResolvedTurn['protocol'], Wire>(
+export function turnInputs<P extends ResolvedTurn['protocol'], Wire, Encoded>(
   origin: ModelOrigin & { readonly protocol: P },
   background: boolean,
   controls: (input: TurnRequest) => ModelConfiguration['defaults'],
@@ -76,20 +76,25 @@ export function turnInputs<P extends ResolvedTurn['protocol'], Wire>(
     turn: BoundTurn<P>,
     fileIdFor: FileIdFor,
     previous?: Messages,
-  ) => Effect.Effect<Wire, ModelError>,
+    encoded?: Encoded,
+  ) => Effect.Effect<Wire & { readonly encoded?: Encoded }, ModelError>,
 ) {
   const prepared = new WeakMap<
     ResolvedTurn,
     { value: Wire; files: Map<FileSource, string | null> }
   >();
   const fileIds = uploads?.fileIds ?? Effect.succeed(() => null);
-  // A binding may outlive the caller's conversation.
+  // Only the latest prepared messages can extend. Replace their weak
+  // mapping so that even a caller keeping every turn retains just one
+  // encoding for reuse. Each pending turn still owns its exact request.
   let last: WeakRef<Messages> | undefined;
+  let encoded: WeakMap<Messages, Encoded> | undefined;
   const prepareTurn = Effect.fn('llm.resolveTurn')(function* (
     request: TurnRequest,
   ) {
+    const previous = last?.deref();
+    const earlier = encoded;
     const { input, prefix } = yield* Effect.gen(function* () {
-      const previous = last?.deref();
       const history = request?.messages;
       if (
         !previous ||
@@ -177,9 +182,18 @@ export function turnInputs<P extends ResolvedTurn['protocol'], Wire>(
         return fileId;
       },
       prefix,
+      prefix && earlier?.get(prefix),
     );
     prepared.set(turn, { value, files });
     last = new WeakRef(turn.messages);
+    // A stored response can send just a suffix. A file id can expire
+    // or replace inline bytes. Neither makes a reusable full input.
+    encoded =
+      files.size ||
+      value.encoded === undefined ||
+      ('store' in turn.controls && turn.controls.store)
+        ? undefined
+        : new WeakMap([[turn.messages, value.encoded]]);
     return turn;
   });
   const wire = Effect.fnUntraced(function* (
@@ -189,7 +203,15 @@ export function turnInputs<P extends ResolvedTurn['protocol'], Wire>(
     const turn = yield* boundTurn(input, origin, mode);
     const lookup = yield* fileIds;
     const ready = prepared.get(turn);
-    if (!ready) return yield* lower(turn, lookup);
+    if (!ready) {
+      const prior = encoded?.get(turn.messages);
+      return yield* lower(
+        turn,
+        lookup,
+        prior === undefined ? undefined : turn.messages,
+        prior,
+      );
+    }
     // A background response can be observed separately from submission.
     // It uses the checked prefix until the caller releases this turn.
     if (mode === 'foreground') prepared.delete(turn);

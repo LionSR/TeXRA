@@ -488,19 +488,14 @@ function googleWire() {
  * prefix still goes through the normal lowering, including all tool arguments.
  */
 function googleHistory(origin: ModelOrigin) {
-  // A stateless turn resends all steps. Reuse those already lowered on
-  // this binding while the verified, immutable messages remain live.
-  const replayed = new WeakMap<
-    GoogleTurn['messages'],
-    readonly Interactions.Step[]
-  >();
   let known:
     | { fingerprint: string; length: number; endsInInput: boolean }
     | undefined;
 
   const invocationInput = Effect.fn('llm.google.invocationInput')(function* (
     turn: GoogleTurn,
-    earlier = turn.messages,
+    earlier?: GoogleTurn['messages'],
+    encoded?: readonly Interactions.Step[],
   ) {
     const continuation = turn.continuation;
     let previous: typeof known;
@@ -534,17 +529,15 @@ function googleHistory(origin: ModelOrigin) {
             'The Google continuation does not cover this exact history and system input.',
         });
     }
-    const cached = turn.controls.store ? undefined : replayed.get(earlier);
     const steps = yield* lowerMessages(
       turn.messages,
       origin,
-      cached ? earlier.length : continuation?.coveredMessages,
-      cached,
+      encoded ? earlier?.length : continuation?.coveredMessages,
+      encoded,
     );
-    if (!turn.controls.store) replayed.set(turn.messages, steps);
     return {
       turn,
-      steps,
+      encoded: steps,
       prefix,
       // An imported prefix ending in user input may join the next step.
       sent: previous?.endsInInput
@@ -629,7 +622,8 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
       thinkingLevel: config.defaults.thinkingLevel,
     }),
     null,
-    (turn, _files, earlier) => invocationInput(turn, earlier),
+    (turn, _files, earlier, encoded?: readonly Interactions.Step[]) =>
+      invocationInput(turn, earlier, encoded),
   );
 
   const streamTurn: Model['streamTurn'] = (input) =>
@@ -637,7 +631,7 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
       Effect.gen(function* () {
         const {
           turn,
-          steps: inputSteps,
+          encoded: inputSteps,
           ...history
         } = yield* wire(input, 'foreground');
         let reader: ReadableStreamDefaultReader<unknown> | undefined =
@@ -719,7 +713,7 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
           message:
             'Google background execution requires an enabled route and store:true.',
         });
-      const { steps: inputSteps } = yield* wire(turn, 'background');
+      const { encoded: inputSteps } = yield* wire(turn, 'background');
       const raw = yield* googleRequest((options) =>
         client.interactions.create(
           { ...createInput(turn, inputSteps), background: true, stream: false },
