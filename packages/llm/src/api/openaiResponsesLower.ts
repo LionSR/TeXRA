@@ -17,6 +17,7 @@ import {
   type VerifiedPrefix,
 } from './continuation.js';
 import { onOpenAiEndpoint } from './responsesConfiguration.js';
+import { replayPrefix } from './turnInput.js';
 import {
   responsesContent,
   type DocumentAccess,
@@ -165,12 +166,13 @@ const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
   config: OpenAIResponsesConfiguration,
   documents: DocumentAccess,
   settings: ReasoningSettings | null,
+  prior?: OpenAI.Responses.ResponseInput,
 ) {
   const dialect = config.requestDialect;
   const content = (part: InputPart) => responsesContent(part, documents);
   const invalidRequest = (message: string) =>
     new ModelError({ kind: 'invalid-request', message });
-  const input: OpenAI.Responses.ResponseInput = [];
+  const input: OpenAI.Responses.ResponseInput = prior?.slice() ?? [];
   let inForce = settings?.inherited;
   // We learn of a past change from the assistant's reply, after reading
   // the user input it applied to. Keep its insertion point until then.
@@ -409,18 +411,28 @@ export const responseInput = Effect.fn('llm.responses.input')(function* (
   config: OpenAIResponsesConfiguration,
   fileIdFor: DocumentAccess['fileIdFor'],
   { settings, coveredItems }: ReturnType<typeof responseHistory>,
+  previous?: ResponsesTurn['messages'],
+  encoded?: OpenAI.Responses.ResponseInput,
 ) {
   const documents: DocumentAccess = {
     accepted: config.supportsDocumentInput,
     fileIdFor,
   };
   const continuation = turn.continuation;
-  if (!continuation)
-    return {
-      wireInput: {
-        input: yield* lowerMessages(turn, 0, config, documents, settings),
-      },
-    };
+  if (!continuation) {
+    // A reply can put a reasoning update before an earlier user message.
+    const reusable = settings === null && !turn.controls.store;
+    const shared = reusable ? replayPrefix(turn, previous, encoded) : undefined;
+    const input = yield* lowerMessages(
+      turn,
+      shared?.length ?? 0,
+      config,
+      documents,
+      settings,
+      shared?.value,
+    );
+    return { wireInput: { input }, encoded: reusable ? input : undefined };
+  }
   const prefix = coveredPrefix(
     RESPONSES_PREFIX_DOMAIN,
     continuation.origin,

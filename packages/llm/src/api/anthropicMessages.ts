@@ -18,14 +18,9 @@ import {
   type TurnResult,
 } from '../turn.js';
 import { assembleTurn } from './assembleTurn.js';
-import { turnInputs } from './turnInput.js';
+import { replayPrefix, turnInputs } from './turnInput.js';
 import { replayableHistory, systemUpdateText } from '../message.js';
-import {
-  ImageMimeTypeSchema,
-  originOf,
-  sameModelOrigin,
-  takesImageInput,
-} from '../protocol.js';
+import { ImageMimeTypeSchema, originOf, takesImageInput } from '../protocol.js';
 import { ModelError, sdkHttpFailure, sdkModelError } from '../errors.js';
 import {
   decodeStreamEvent,
@@ -180,21 +175,9 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
         'Anthropic manual thinking requires a budget below the output limit.',
     });
   }
-  // A reply from this model cannot disappear or change how the preceding
-  // system message was sent. Other additions can join two user inputs or
-  // change a trailing instruction and need the complete conversation.
-  const next = previous && turn.messages[previous.length];
-  const prefix =
-    previous &&
-    (!next || (next.role === 'assistant' && sameModelOrigin(next.origin, turn)))
-      ? encoded
-      : undefined;
-  const messages: MessageParam[] = prefix?.messages.slice() ?? [];
-  const history = yield* replayableHistory(
-    turn.messages,
-    turn,
-    prefix ? previous?.length : 0,
-  );
+  const prefix = replayPrefix(turn, previous, encoded);
+  const messages: MessageParam[] = prefix?.value.messages.slice() ?? [];
+  const history = yield* replayableHistory(turn.messages, turn, prefix?.length);
   const lowerPart = (part: InputPart) => inputPart(part, fileIdFor);
   for (const [index, message] of history.entries()) {
     if (message.role === 'system') {
@@ -284,7 +267,7 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
       },
     ];
   }
-  return { encoded: body, prefix };
+  return { encoded: body, prefix: prefix?.value };
 });
 
 const FINISH = {

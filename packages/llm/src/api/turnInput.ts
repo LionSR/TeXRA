@@ -64,6 +64,21 @@ const decodeOptions = Schema.decodeUnknownEffect(
 );
 const decodeHistory = Schema.decodeUnknownEffect(PreparedHistorySchema);
 
+/** A reply from this model survives replay. Other additions can join two
+ *  user messages or change how the last instruction in the prefix is sent. */
+export function replayPrefix<T>(
+  turn: ResolvedTurn,
+  previous?: Messages,
+  encoded?: T,
+) {
+  if (!previous || encoded === undefined) return undefined;
+  const next = turn.messages[previous.length];
+  return !next ||
+    (next.role === 'assistant' && sameModelOrigin(next.origin, turn))
+    ? { length: previous.length, value: encoded }
+    : undefined;
+}
+
 /** Prepare a binding's semantic input and the exact protocol request it
  *  has to accept before transport. Only the binding that made the request
  *  can send it directly. Restored turns lower from their recorded input. */

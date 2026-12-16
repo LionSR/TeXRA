@@ -54,8 +54,8 @@ export const responseRequests = (
         : {}),
     }),
     uploads,
-    (turn, fileIdFor, previous) =>
-      responseRequestParameters(config, turn, fileIdFor, previous),
+    (turn, fileIdFor, previous, encoded?: OpenAI.Responses.ResponseInput) =>
+      responseRequestParameters(config, turn, fileIdFor, previous, encoded),
   );
 
 const responseRequestParameters = Effect.fn('llm.responses.parameters')(
@@ -64,6 +64,7 @@ const responseRequestParameters = Effect.fn('llm.responses.parameters')(
     turn: Extract<ResolvedTurn, { protocol: 'openai-responses' }>,
     fileIdFor: FileIdFor,
     previous?: ResolvedTurn['messages'],
+    encoded?: OpenAI.Responses.ResponseInput,
   ) {
     const reasoning = turn.controls.reasoning;
     const persistent = reasoning?.mode === 'persistent';
@@ -87,11 +88,17 @@ const responseRequestParameters = Effect.fn('llm.responses.parameters')(
       });
     const history = responseHistory(config, turn, previous);
     const { settings } = history;
-    const { wireInput, prefix } = yield* responseInput(
+    const {
+      wireInput,
+      prefix,
+      encoded: input,
+    } = yield* responseInput(
       turn,
       config,
       fileIdFor,
       history,
+      previous,
+      encoded,
     );
     // The request carries the conversation's first setting; the input
     // carries every change since as an update.
@@ -181,6 +188,7 @@ const responseRequestParameters = Effect.fn('llm.responses.parameters')(
     };
     return {
       parameters,
+      encoded: input,
       finalize: (result: TurnResult) =>
         Effect.succeed(finishResponsesTurn(history, turn, result, prefix)),
     };
