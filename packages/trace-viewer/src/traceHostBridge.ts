@@ -1,55 +1,22 @@
 /**
- * The trace viewer's host: a page-local
- * `HostBridgeApi` installed at module evaluation, before the progress bundle
- * resolves its bridge, so the unchanged webview runs against an exported
- * trace exactly as it runs against a live host. It serves the session's
- * procedures (`SessionRpcs`) over the page's own messages: `session.frames`
- * is answered with the one frame `traceFrame` cuts once the document has
- * loaded, `session.host` with the trace's snapshot, `session.actions` with
- * a selection of the run, so the shell opens on its conversation rather
- * than the New-task state, and a request is refused, since an exported
- * trace is read-only.
- *
- * The scrubber's cut is page state the bridge holds: every frame is cut at
- * the current one, and moving it remounts the shell (`main.ts`), whose
- * fresh client asks again. The document itself never changes.
- *
- * The document loads two ways: inline (`window.__TEXRA_TRACE__`, set by an
- * export so the page is one self-contained file: `fetch()` of a local
- * file fails under `file://`), or a fetched `trace.json` beside the page
- * (the default over http). Both are externally authored, so both pass the
- * same `parseTraceData` boundary.
+ * An exported trace is already in this page. Validate it once, then answer
+ * the shell's session procedures directly from the immutable document.
+ * A standalone export supplies the data inline, since a page opened from
+ * file:// cannot fetch a sibling trace.json.
  */
-import { Effect, Result, Schema, Stream } from 'effect';
+import { Effect, Schema, Stream } from 'effect';
 import { FetchHttpClient, HttpClient } from 'effect/http';
-import { RpcServer } from 'effect/rpc';
 
 import {
   ensureError,
   Rejected,
   type TraceDocument,
 } from '@texra-ai/worldline/schemas';
-import {
-  ClientEnvelopeSchema,
-  SessionRpcs,
-  type SessionWire,
-} from '@texra/shared/session/sessionFrames';
-import {
-  HOST_BRIDGE_API_KEY,
-  type HostBridgeApi,
-} from '@texra/shared/hostBridgeTypes';
-import { serveOverMessages } from '@texra/shared/rpcOverMessages';
+import { TRACE_DATA_ID } from '@texra/shared/tracePage';
+import type { LocalSessionClient } from '@texra/shared/session/sessionFrames';
 
 import { parseTraceData } from './traceDataSchema';
 import { traceFrame, traceHost } from './traceFrames';
-
-// The inline trace `standaloneTraceHtml` writes into the exported page.
-declare global {
-  var __TEXRA_TRACE__: unknown;
-}
-
-/** The session key the page's `<progress-app data-session>` names. */
-const TRACE_SESSION = 'trace';
 
 class TraceLoadFailed extends Schema.TaggedError<TraceLoadFailed>()(
   'TraceLoadFailed',
@@ -60,10 +27,14 @@ class TraceLoadFailed extends Schema.TaggedError<TraceLoadFailed>()(
 }
 
 const loadTrace = Effect.fn('traceViewer.loadTrace')(function* () {
-  let raw = globalThis.__TEXRA_TRACE__;
-  if (raw) {
-    // Once consumed, drop the raw copy: nothing else reads this global.
-    globalThis.__TEXRA_TRACE__ = undefined;
+  const embedded = document.getElementById(TRACE_DATA_ID);
+  let raw: unknown;
+  if (embedded) {
+    embedded.remove();
+    raw = yield* Effect.try({
+      try: () => JSON.parse(embedded.textContent),
+      catch: TraceLoadFailed.from,
+    });
   } else {
     const params = new URLSearchParams(window.location.search);
     const file = params.get('trace') ?? 'trace.json';
@@ -86,85 +57,24 @@ const loadTrace = Effect.fn('traceViewer.loadTrace')(function* () {
   });
 });
 
-/** The commit of the `run.position` the view is read at; null is the whole
- *  document. */
-let cut: number | null = null;
+/** The page loads exactly one trace. */
+export const trace = loadTrace().pipe(Effect.provide(FetchHttpClient.layer));
 
-/**
- * Move the scrubber: frames are cut at `commit` from here on, and the next
- * mount opens the run again.
- */
-export function setTraceCut(commit: number | null): void {
-  cut = commit;
-}
-
-/** The procedures over the trace. A call made before the document loads
- *  waits for it; one made after it failed to load gets nothing, since the
- *  entry renders the load failure. */
-function traceHandlers(
-  document: Effect.Effect<TraceDocument, TraceLoadFailed>,
-) {
-  const loaded = Stream.fromEffect(document).pipe(
-    Stream.catch(() => Stream.empty),
-  );
+/** Open the run at the selected commit. A trace accepts no writes. */
+export function traceClient(
+  document: TraceDocument,
+  cut: number | null,
+): LocalSessionClient {
   const refused = Effect.fail(
     new Rejected({ reason: 'An exported trace is read-only.' }),
   );
-  return SessionRpcs.toLayer({
+  return {
     'session.frames': (subscribe) =>
-      Stream.map(loaded, (trace) => traceFrame(trace, subscribe, cut)),
-    'session.host': () => Stream.map(loaded, traceHost),
+      Stream.succeed(traceFrame(document, subscribe, cut)),
+    'session.host': () => Stream.succeed(traceHost(document)),
     'session.actions': () =>
-      Stream.map(loaded, (trace) => ({
-        kind: 'select' as const,
-        runId: trace.runId,
-      })),
+      Stream.succeed({ kind: 'select', runId: document.runId }),
     'session.request': () => refused,
     'host.request': () => refused,
-  });
-}
-
-function installTraceHostBridge(
-  document: Effect.Effect<TraceDocument, TraceLoadFailed>,
-): void {
-  let state: unknown;
-  const deliver = (message: SessionWire): void => {
-    window.dispatchEvent(new MessageEvent('message', { data: message }));
   };
-  // The page's one server, for its life (the page is this host's root);
-  // each mount of the shell is a new client of it.
-  const served = Effect.runSync(
-    serveOverMessages((client, message) =>
-      Effect.sync(() => deliver({ session: TRACE_SESSION, client, message })),
-    ),
-  );
-  Effect.runFork(
-    RpcServer.make(SessionRpcs).pipe(
-      Effect.provide(traceHandlers(document)),
-      Effect.provideService(RpcServer.Protocol, served.protocol),
-    ),
-  );
-  const bridge: HostBridgeApi = {
-    postMessage(message) {
-      const parsed = Schema.decodeUnknownResult(ClientEnvelopeSchema)(message);
-      if (Result.isFailure(parsed)) {
-        console.warn('[trace-viewer] unrecognized shell message', message);
-        return;
-      }
-      const { client, message: rpc } = parsed.success;
-      Effect.runFork(served.receive(client, rpc));
-    },
-    getState: () => state,
-    setState: (next) => {
-      state = next;
-    },
-  };
-  globalThis[HOST_BRIDGE_API_KEY] = bridge;
 }
-
-const traceDocument = Effect.runSync(
-  Effect.cached(loadTrace().pipe(Effect.provide(FetchHttpClient.layer))),
-);
-/** The document this page shows; the bridge serves it. */
-export const trace: Promise<TraceDocument> = Effect.runPromise(traceDocument);
-installTraceHostBridge(traceDocument);

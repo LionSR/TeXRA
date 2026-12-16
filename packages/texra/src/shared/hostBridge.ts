@@ -4,11 +4,10 @@ import {
 } from '@texra/shared/hostBridgeTypes';
 
 /**
- * Every host installs its bridge at `globalThis[HOST_BRIDGE_API_KEY]` before
- * this bundle loads. VS Code uses the module-level `buildWebviewHtml` in
- * `packages/extension/src/common/webview/BundledViewContentProvider.ts`;
- * desktop installs it in its preload, and the exported trace viewer
- * uses `installTraceHostBridge`.
+ * The webview hosts install their bridges before this bundle loads.
+ * VS Code uses `buildWebviewHtml` in
+ * `packages/extension/src/common/webview/BundledViewContentProvider.ts`.
+ * Desktop installs its bridge in the preload.
  */
 const installed = globalThis[HOST_BRIDGE_API_KEY];
 if (!installed) {

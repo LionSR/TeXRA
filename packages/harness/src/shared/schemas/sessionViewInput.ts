@@ -117,19 +117,12 @@ export function replayInputs(read: {
   readonly subscriptions: readonly TranscriptSubscription[];
   readonly aggregateRows: readonly DisplayRow[];
 }): SessionViewInput[] {
-  return [
-    { _tag: 'local', ...read.local },
-    ...read.listing.map((event) => ({
-      _tag: 'event' as const,
-      read: 'listing' as const,
-      event,
-    })),
-    { _tag: 'subscriptions', set: [...read.subscriptions] },
-    ...read.aggregateRows.map((event) => ({
-      _tag: 'event' as const,
-      read: 'aggregate' as const,
-      event,
-    })),
-    { _tag: 'replay.complete' },
-  ];
+  const inputs: SessionViewInput[] = [{ _tag: 'local', ...read.local }];
+  for (const event of read.listing)
+    inputs.push({ _tag: 'event', read: 'listing', event });
+  inputs.push({ _tag: 'subscriptions', set: [...read.subscriptions] });
+  for (const event of read.aggregateRows)
+    inputs.push({ _tag: 'event', read: 'aggregate', event });
+  inputs.push({ _tag: 'replay.complete' });
+  return inputs;
 }

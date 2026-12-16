@@ -47,11 +47,8 @@ class WebviewTemplateMissingBody extends Schema.TaggedError<WebviewTemplateMissi
 }
 
 /**
- * Installs the host bridge at `HOST_BRIDGE_API_KEY` before the webview
- * bundle loads, mirroring the desktop preload (`packages/desktop/src/preload/index.ts`) and
- * `installTraceHostBridge` (trace viewer): every host pre-populates the
- * global itself, so `@texra/shared/hostBridge` never needs to know a
- * VS Code-specific API exists.
+ * Install the host bridge before loading the webview, as the desktop
+ * preload does. Only this bootstrap needs the VS Code API.
  */
 function buildHostBridgeBootstrapScript(nonce: string): string {
   return `<script nonce="${nonce}">window.${HOST_BRIDGE_API_KEY} = acquireVsCodeApi();</script>`;

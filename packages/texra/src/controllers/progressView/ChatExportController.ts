@@ -79,11 +79,7 @@ export const writeTranscript = Effect.fn('writeTranscript')(function* (
         'Export assets are missing in this build, so this conversation cannot be exported.',
     });
   }
-  const { html, trace, record } = yield* traceHtml(
-    options.session,
-    runId,
-    resourcesRoot,
-  ).pipe(
+  const page = yield* traceHtml(options.session, runId, resourcesRoot).pipe(
     Effect.catch(
       (error): Effect.Effect<never, Rejected | TranscriptExportFailed> => {
         if (error instanceof TraceUnavailable) return unavailable(error);
@@ -103,16 +99,9 @@ export const writeTranscript = Effect.fn('writeTranscript')(function* (
       },
     ),
   );
-  // The first row, the creation row when the run has one, carries the
-  // launch time the filename is stamped with.
-  const firstEvent = trace.events.at(0);
-  if (firstEvent === undefined)
-    return yield* new TranscriptExportFailed({
-      message: `The assembled trace of run ${runId} is empty.`,
-    });
-  const filename = generateExportFilename(
-    { timestamp: firstEvent.at, config: record },
-    'html',
+  return yield* writeExport(
+    runId,
+    generateExportFilename(page, 'html'),
+    page.html,
   );
-  return yield* writeExport(runId, filename, html);
 });

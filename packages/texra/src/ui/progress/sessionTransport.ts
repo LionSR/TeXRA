@@ -27,12 +27,19 @@ import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import {
   SessionRpcs,
   type HostSurfaceAction,
+  type LocalSessionClient,
   type SessionWire,
 } from '@texra/shared/session/sessionFrames';
 import type { SurfaceAction } from '@texra/shared/session/surface';
 import { readIntoSignal } from '@texra/shared/signals';
 import { callOverMessages } from '@texra/shared/rpcOverMessages';
 import { Invalid, type BridgeError } from '@texra/shared/session/bridgeErrors';
+
+/** A session in another process sends messages. A page with its own data
+ *  can answer those same procedures directly, as effects and streams. */
+export type SessionSource =
+  | { readonly post: (message: SessionWire) => void }
+  | { readonly client: LocalSessionClient };
 
 /** The host's action or a notice that its transcript could not be read. */
 export type WireSurfaceAction =
@@ -62,21 +69,28 @@ export function connectSession(
   runtime: ManagedRuntime.ManagedRuntime<never, never>,
   session: string,
   selected: RunId | null,
-  post: (message: SessionWire) => void,
+  source: SessionSource,
   act: (action: WireSurfaceAction) => void,
 ) {
   const scope = Scope.makeUnsafe();
   const options = { onFiberStart: Fiber.runIn(scope) };
   return runtime.runSync(
     Effect.gen(function* () {
-      const clientId = crypto.randomUUID();
-      const { protocol, receive: deliver } = yield* callOverMessages(
-        (message) =>
-          Effect.sync(() => post({ session, client: clientId, message })),
-      );
-      const client = yield* RpcClient.make(SessionRpcs).pipe(
-        Effect.provideService(RpcClient.Protocol, protocol),
-      );
+      const { client, wire } =
+        'client' in source
+          ? { client: source.client, wire: undefined }
+          : yield* Effect.gen(function* () {
+              const id = crypto.randomUUID();
+              const { protocol, receive } = yield* callOverMessages((message) =>
+                Effect.sync(() =>
+                  source.post({ session, client: id, message }),
+                ),
+              );
+              const client = yield* RpcClient.make(SessionRpcs).pipe(
+                Effect.provideService(RpcClient.Protocol, protocol),
+              );
+              return { client, wire: { id, receive } };
+            });
 
       // Closing a port ends its streams. A failure is a host defect, and a
       // malformed frame also leaves a gap the reader needs to know about.
@@ -103,25 +117,25 @@ export function connectSession(
       const shell = yield* view.subscribe(selected === null ? [] : [selected]);
       const view$ = signal(view.current());
       const host$ = signal<HostSnapshot | null>(null);
-      yield* Effect.forkScoped(readIntoSignal(view$, view.changes));
-      yield* Effect.forkScoped(
-        readIntoSignal(
-          host$,
-          client['session.host']().pipe(logged('snapshot')),
-        ),
-      );
-      yield* Effect.forkScoped(
-        client['session.actions']().pipe(
-          logged('actions'),
-          Stream.runForEach((action) => Effect.sync(() => act(action))),
-        ),
-      );
       return {
-        clientId,
+        wire,
         view$,
         host$,
         shell,
-        deliver,
+        follow: Effect.all(
+          [
+            readIntoSignal(view$, view.changes),
+            readIntoSignal(
+              host$,
+              client['session.host']().pipe(logged('snapshot')),
+            ),
+            client['session.actions']().pipe(
+              logged('actions'),
+              Stream.runForEach((action) => Effect.sync(() => act(action))),
+            ),
+          ],
+          { concurrency: 'unbounded', discard: true },
+        ),
         run(program: Effect.Effect<void>) {
           runtime.runFork(program, options);
         },

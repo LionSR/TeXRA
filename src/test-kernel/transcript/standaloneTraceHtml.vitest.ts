@@ -8,7 +8,7 @@ import {
   TraceDocumentSchema,
 } from '@texra-ai/worldline/schemas';
 import { DisplayRowSchema, LOG_LEVELS } from '@shared/schemas';
-import { injectStandaloneTrace } from '@texra/controllers/export/standaloneTraceHtml';
+import { injectStandaloneTrace, TRACE_DATA_ID } from '@texra/shared/tracePage';
 
 const RUN_ID = Schema.decodeSync(RunIdSchema)('ab0001');
 
@@ -36,7 +36,10 @@ const TEMPLATE =
   '</head><body></body></html>';
 
 function embeddedTrace(html: string): TraceDocument {
-  const match = /window\.__TEXRA_TRACE__ = (.*?);<\/script>/s.exec(html);
+  const match = new RegExp(
+    `<script type="application/json" id="${TRACE_DATA_ID}">(.*?)</script>`,
+    's',
+  ).exec(html);
   assert.isNotNull(match);
   return Schema.decodeUnknownSync(Schema.fromJsonString(TraceDocumentSchema))(
     match[1],

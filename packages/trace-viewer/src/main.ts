@@ -1,16 +1,8 @@
 import '@ui/styles/documentStyles';
 import './shell.css';
 
-// The page-local host installs at module evaluation, before the progress
-// bundle resolves its bridge: modules evaluate in import order, and the
-// progress bundle reads the bridge as it loads, so this bare import comes
-// before every bundle import (`import/order` leaves bare imports where they
-// are). The shell then mounts on the `<progress-app data-session>` the HTML
-// carries, as in every host. This page owns the mount (rather than the
-// bundle's entry) because the scrubber remounts it: a fresh shell is a fresh
-// client, and the bridge answers it at the new cut.
-import './traceHostBridge';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
+import { Effect } from 'effect';
 import { render } from 'lit';
 import '@ui/wa';
 import { renderEmptyState } from '@ui/wa/emptyState';
@@ -19,7 +11,8 @@ import { mountProgressWebview } from '@ui/progress/progressWebview';
 import { ProgressApp } from '@ui/progress/ProgressApp';
 import { formatLoopPositionLabel, statusGlyph } from '@ui/copy/runStatus';
 
-import { setTraceCut, trace } from './traceHostBridge';
+import type { KeyValueStore } from '@ui/progress/PersistedState';
+import { trace, traceClient } from './traceHostBridge';
 import {
   traceDisplayName,
   tracePositions,
@@ -62,7 +55,10 @@ function positionLabel(position: TracePosition): string {
  * change remounts the shell, so the session view is read at that position. The
  * last position is the whole document, which is what a fresh page shows.
  */
-function installScrubber(loaded: TraceDocument, remount: () => void): void {
+function installScrubber(
+  loaded: TraceDocument,
+  remount: (cut: number | null) => void,
+): void {
   const scrubber = document.querySelector<HTMLElement>('.trace-scrubber');
   const slider = scrubber?.querySelector<HTMLInputElement>('input[type=range]');
   const readout = scrubber?.querySelector<HTMLOutputElement>('output');
@@ -84,8 +80,7 @@ function installScrubber(loaded: TraceDocument, remount: () => void): void {
   slider.addEventListener('change', () => {
     const index = Number(slider.value);
     // The last position shows the whole document, the rows after it included.
-    setTraceCut(index === last ? null : (positions[index]?.commit ?? null));
-    remount();
+    remount(index === last ? null : (positions[index]?.commit ?? null));
   });
   scrubber.hidden = false;
 }
@@ -93,27 +88,45 @@ function installScrubber(loaded: TraceDocument, remount: () => void): void {
 const app = document.querySelector('progress-app');
 if (!(app instanceof ProgressApp))
   throw new Error('The trace viewer HTML carries no <progress-app>');
-let mounted = { app, unmount: mountProgressWebview(app) };
-
-/** Replace the shell with a fresh one: a new client and session view. */
-function remount(): void {
-  mounted.unmount();
-  const fresh = mounted.app.cloneNode(false);
-  if (!(fresh instanceof ProgressApp))
-    throw new Error('A cloned <progress-app> is a ProgressApp');
-  mounted.app.replaceWith(fresh);
-  mounted = { app: fresh, unmount: mountProgressWebview(fresh) };
-}
-
-trace.then(
-  (loaded) => {
-    // The title carries the run's identity once known, so browser tabs can
-    // tell exported traces apart.
-    document.title = `Trace: ${traceDisplayName(loaded)}`;
-    installScrubber(loaded, remount);
-  },
-  (err: unknown) => {
-    console.error('[trace-viewer] failed to load trace', err);
-    renderLoadError(err);
-  },
+const cancelLoad = Effect.runCallback(
+  trace.pipe(
+    Effect.match({
+      onFailure(error) {
+        console.error('[trace-viewer] failed to load trace', error);
+        renderLoadError(error);
+      },
+      onSuccess(loaded) {
+        // The title carries the run's identity once known, so browser tabs can
+        // tell exported traces apart.
+        document.title = `Trace: ${traceDisplayName(loaded)}`;
+        // Keep the user's view choices across cuts. Each cut starts a fresh
+        // session view of the same document, including the first one.
+        const state = new Map<string, unknown>();
+        const storage: KeyValueStore = {
+          get: (key) => state.get(key),
+          update(key, value) {
+            if (value === undefined) state.delete(key);
+            else state.set(key, value);
+          },
+        };
+        let current = app;
+        const mount = (cut: number | null) =>
+          mountProgressWebview(current, {
+            storage,
+            client: traceClient(loaded, cut),
+          });
+        let unmount = mount(null);
+        installScrubber(loaded, (cut) => {
+          unmount();
+          const fresh = current.cloneNode(false);
+          if (!(fresh instanceof ProgressApp))
+            throw new Error('A cloned <progress-app> is a ProgressApp');
+          current.replaceWith(fresh);
+          current = fresh;
+          unmount = mount(cut);
+        });
+      },
+    }),
+  ),
 );
+window.addEventListener('pagehide', () => cancelLoad(), { once: true });

@@ -1,8 +1,7 @@
 /**
- * The channel between a host and the frontend that shows one of its
- * sessions (the extension's webviews, the desktop renderer, the trace
- * viewer's page): `effect/rpc` over the channel's `postMessage`, one
- * connection per session.
+ * The session procedures. The extension's webviews and the desktop renderer
+ * call them over `postMessage`, one connection per session. A trace viewer
+ * has the entire document in its own page and calls them locally.
  *
  * `SessionRpcs` are the procedures a host's bridge serves per port
  * (`SessionBridge`) and a frontend calls (`sessionTransport.ts`):
@@ -23,7 +22,7 @@
  * messages.
  */
 import { Schema } from 'effect';
-import { Rpc, RpcGroup } from 'effect/rpc';
+import { Rpc, type RpcClient, RpcGroup } from 'effect/rpc';
 
 import {
   OutcomeSchema,
@@ -128,6 +127,14 @@ export const SessionRpcs = RpcGroup.make(
     error: BridgeErrorSchema,
   }),
 );
+
+/** A local client uses the same payloads and results. Calls return streams
+ *  or effects directly, with no transport errors, queues or discarded results. */
+export type LocalSessionClient = {
+  readonly [R in RpcGroup.Rpcs<typeof SessionRpcs> as R['_tag']]: (
+    payload: Rpc.Payload<R>,
+  ) => RpcClient.RpcClient.Result<R, never, false, false>;
+};
 
 const envelopeFields = {
   session: Schema.NonEmptyString,

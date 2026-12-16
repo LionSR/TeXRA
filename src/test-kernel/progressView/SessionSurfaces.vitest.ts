@@ -77,6 +77,7 @@ beforeEach(() => {
     view$: view,
     host$: host,
     shell: { set: () => Effect.void },
+    follow: Effect.void,
     run: (effect: Effect.Effect<void>) => {
       void Effect.runPromise(effect);
     },
