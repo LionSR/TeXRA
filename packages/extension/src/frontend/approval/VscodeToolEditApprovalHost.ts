@@ -11,7 +11,6 @@
 import { Effect, FileSystem, Option } from 'effect';
 import * as vscode from 'vscode';
 
-import type { ShowBuilt } from '@frontend/latex/openBuild';
 import type { ToolEditApprovalHost } from '@texra/controllers/approval/ToolEditApprovalController';
 import {
   fromHost,
@@ -184,10 +183,9 @@ function keepProposedText(
 
 /** The editor's view of the tool edits a window's controller stages. */
 export const vscodeToolEditApprovalHost = (
-  showBuilt: ShowBuilt,
+  openBuildDisplay: ToolEditApprovalHost['openBuildDisplay'],
 ): ToolEditApprovalHost => ({
-  // A preview's build shows beside the request the user is answering.
-  openBuildDisplay: (location) => showBuilt(location, true),
+  openBuildDisplay,
   showDiff: ({ request, originalPath, proposedPath }) =>
     openDiff(originalPath, proposedPath, toolEditDiffLabel(request).title).pipe(
       Effect.andThen(

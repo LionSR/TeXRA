@@ -24,7 +24,7 @@ import {
   modelSelectionLabel,
 } from '@texra-ai/worldline/schemas';
 import { vscodeToolEditApprovalHost } from '@frontend/approval/VscodeToolEditApprovalHost';
-import { openBuilt, type ShowBuilt } from '@frontend/latex/openBuild';
+import { openBuilt } from '@frontend/latex/openBuild';
 import { getLinterMessages } from '@frontend/latex/linter';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
@@ -204,13 +204,6 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
             ),
           ),
       };
-      // "Show a built file" for every caller in this window: a scheduled PDF
-      // viewer opens in the view's scope, so a close of the view cancels an
-      // open still waiting.
-      const showBuilt: ShowBuilt = (location, preserveFocus) =>
-        openBuilt(roots, location, preserveFocus).pipe(
-          Effect.provideService(Scope.Scope, scope),
-        );
       const focusChanged = eventStream(
         vscode.window.onDidChangeWindowState,
       ).pipe(
@@ -251,7 +244,9 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
         // content the diff editor shows, for each tool edit the session
         // where the runs run lists, until the view drops it or the window
         // goes.
-        toolEdits: vscodeToolEditApprovalHost(showBuilt),
+        toolEdits: vscodeToolEditApprovalHost((location) =>
+          openBuilt(roots, location).pipe(Scope.provide(scope)),
+        ),
         focus: {
           now: () => vscode.window.state.focused,
           gained: Stream.suspend(() =>
