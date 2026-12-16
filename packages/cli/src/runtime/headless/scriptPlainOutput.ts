@@ -12,7 +12,11 @@ import {
   transcriptOf,
   type SessionView,
 } from '@texra-ai/worldline/schemas';
-import { isScriptCall, scriptStages } from '@texra-ai/worldline/transcript';
+import {
+  extendsTranscript,
+  isScriptCall,
+  scriptStages,
+} from '@texra-ai/worldline/transcript';
 import { STATUS_DIAMOND } from '@cli/tui/ui/glyphs';
 import { safeTerminalText } from '../terminal/terminalText';
 import { runStatus } from '@ui/copy/runStatus';
@@ -101,7 +105,11 @@ export const scriptPlainOutput = Effect.fn('scriptPlainOutput')(function* (
         const changed = [];
         const affected = new Set<string>();
         let complete = false;
-        for (let i = 0; i < rows.length; ++i) {
+        const from =
+          !cards.size && extendsTranscript(priorTranscript, transcript)
+            ? prior.length
+            : 0;
+        for (let i = from; i < rows.length; ++i) {
           const row = rows[i];
           const last = prior[i];
           if (last === row && !cards.has(row.id)) continue;

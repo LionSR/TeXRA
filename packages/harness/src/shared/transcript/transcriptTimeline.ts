@@ -24,28 +24,28 @@ export function transcriptTimeline<
   readonly rows: readonly Row[];
   readonly stages: readonly S[];
 }): TimelineEntry<Row, S>[] {
-  const members = new Map<string, Row[]>(
-    transcript.stages.map((stage) => [stage.id, []]),
-  );
-  const loose: Row[] = [];
+  const entries: TimelineEntry<Row, S>[] = [];
+  const { stages } = transcript;
+  const members = new Map<string, Row[]>(stages.map((stage) => [stage.id, []]));
+  let next = 0;
+  // Entries can refer to their stage's rows before the last member arrives.
+  // This keeps loose rows in sequence without storing a second list of them.
   for (const row of transcript.rows) {
     const held =
       row.stageId === undefined ? undefined : members.get(row.stageId);
-    if (held === undefined) loose.push(row);
-    else held.push(row);
-  }
-  const entries: TimelineEntry<Row, S>[] = [];
-  let next = 0;
-  const { stages } = transcript;
-  for (const row of loose) {
+    if (held) {
+      held.push(row);
+      continue;
+    }
     while (next < stages.length && stages[next].seqNo < row.seqNo) {
-      const stage = stages[next];
+      const stage = stages[next++];
       entries.push({ kind: 'stage', stage, rows: members.get(stage.id) ?? [] });
-      next += 1;
     }
     entries.push({ kind: 'row', row });
   }
-  for (const stage of stages.slice(next))
+  while (next < stages.length) {
+    const stage = stages[next++];
     entries.push({ kind: 'stage', stage, rows: members.get(stage.id) ?? [] });
+  }
   return entries;
 }

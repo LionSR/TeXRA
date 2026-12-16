@@ -187,12 +187,39 @@ const hasMessageText = (row: TranscriptRow, index: number, finalRows: number) =>
   (row.kind === 'assistant' && (!row.streaming || index < finalRows)) ||
   (row.kind === 'user' && /\S/.test(row.text.full));
 
+// One updater writes each row array. Copies made by appending share an
+// identity until an insertion, replacement or removal breaks the sequence.
+// The identity retains neither earlier arrays nor the updater itself.
+const extensions = new WeakMap<readonly TranscriptRow[], symbol>();
+
+/**
+ * Whether the second snapshot is the first with rows appended. This
+ * proof survives skipped snapshots. A change to a stage requires a fresh
+ * layout, even if its rows have stayed the same.
+ */
+export function extendsTranscript(
+  before: TranscriptView,
+  after: TranscriptView,
+): boolean {
+  if (before.stages !== after.stages) return false;
+  const previous = before.rows;
+  const next = after.rows;
+  if (next === previous) return true;
+  const sequence = extensions.get(previous);
+  return (
+    sequence !== undefined &&
+    sequence === extensions.get(next) &&
+    previous.length <= next.length
+  );
+}
+
 /** Write a visible row in place by id, else insert it in sequence order. */
 export function upsertRow(
   work: TranscriptWork,
   transcript: TranscriptDraft,
   row: TranscriptRow,
 ): void {
+  const previousRows = transcript.rows;
   const rows = writableArray(work, transcript, 'rows');
   const { ix } = work;
   const { rowIndex, last } = ix;
@@ -203,6 +230,7 @@ export function upsertRow(
   if (at !== undefined) {
     const previous = rows[at];
     if (isFinishedTool(previous)) ix.toolCalls -= 1;
+    extensions.delete(rows);
     rows[at] = row;
     if (previous.kind !== row.kind) {
       forgetRow(last, transcript, at, previous.kind);
@@ -218,6 +246,12 @@ export function upsertRow(
     (candidate.seqNo - row.seqNo || candidate.timestamp - row.timestamp) > 0;
   let position = rows.length;
   while (position > 0 && after(rows[position - 1])) position -= 1;
+  if (position !== rows.length) extensions.delete(rows);
+  else if (previousRows !== rows) {
+    const sequence = extensions.get(previousRows) ?? Symbol();
+    extensions.set(previousRows, sequence);
+    extensions.set(rows, sequence);
+  }
   rows.splice(position, 0, row);
   indexRows(ix, transcript, position);
 }
@@ -351,6 +385,7 @@ export function hideStream(
   if ((old.kind !== 'assistant' && old.kind !== 'thinking') || !old.streaming)
     return;
   const rows = writableArray(work, transcript, 'rows');
+  extensions.delete(rows);
   rows.splice(index, 1);
   if (index < transcript.finalRows) transcript.finalRows--;
   rowIndex.delete(id);

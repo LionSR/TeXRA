@@ -50,6 +50,7 @@ export {
   type SubscribeTranscripts,
   type TranscriptInterest,
 } from '@shared/session/sessionViews';
+export { extendsTranscript } from '@shared/session/transcriptState';
 export { transcriptTail } from '@shared/session/transcriptReads';
 export {
   CommitOrdinalSchema,

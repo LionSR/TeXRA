@@ -226,6 +226,19 @@ interface ErrorRowDetail {
 }
 ```
 
+## extendsTranscript
+
+Whether the second snapshot is the first with rows appended. This
+proof survives skipped snapshots. A change to a stage requires a fresh
+layout, even if its rows have stayed the same.
+
+```ts
+function extendsTranscript(
+  before: TranscriptView,
+  after: TranscriptView,
+): boolean
+```
+
 ## isScriptCall
 
 Whether a row is a script's call: a tool card under a stage. Only the

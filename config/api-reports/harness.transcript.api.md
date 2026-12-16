@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/transcriptEntry.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 72
+Exports: 73
 
 - `buildMcpToolName` — `function buildMcpToolName: (server: string, tool: string) => string`
 - `childRunOf` — `const childRunOf: (toolName: string) => "agent" | "program" | undefined`
@@ -18,6 +18,7 @@ Exports: 72
 - `ErrorDetailKey` — `type ErrorDetailKey = (typeof ERROR_DETAIL_KEYS)[number]; ≡ "message" | "operation" | "provider" | "requestId" | "statusCode" | "statusText"`
 - `ErrorRow` — `interface ErrorRow extends TranscriptRowBase { readonly kind: 'error'; readonly summary: TranscriptText; readonly details: readonly ErrorRowDetail[]; readonly failure?: ModelFailure; }`
 - `ErrorRowDetail` — `interface ErrorRowDetail { readonly key: ErrorDetailKey; readonly value: string; }`
+- `extendsTranscript` — `function extendsTranscript: (before: TranscriptView, after: TranscriptView) => boolean`
 - `isScriptCall` — `function isScriptCall: (row: ReadonlyDeep<TranscriptRow>) => row is ToolRow & { readonly stageId: string; }`
 - `LiveSessionView` — `interface LiveSessionView { readonly current: () => SessionView; readonly changes: Stream.Stream<SessionView>; readonly listings: Stream.Stream<SessionListing>; readonly subscribe: SubscribeTranscripts; }`
 - `LogRow` — `interface LogRow extends TranscriptRowBase { readonly kind: 'log'; readonly text: TranscriptText; }`

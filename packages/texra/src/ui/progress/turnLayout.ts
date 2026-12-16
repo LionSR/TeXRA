@@ -7,6 +7,8 @@
  */
 import {
   childRunOf,
+  extendsTranscript,
+  transcriptTail,
   normalizeToolName,
   transcriptTimeline,
   type TimelineEntry,
@@ -133,11 +135,45 @@ const isOutcome = (entry: Entry): boolean =>
   ((entry.row.kind === 'assistant' && !entry.row.streaming) ||
     entry.row.kind === 'error');
 
-/** Lay out a transcript in display order. */
+/** Reuse the list's own layout while only an open row grows or new
+ *  logs follow it. A change of position can regroup the last turn. */
 export function turnLayout(
   transcript: TranscriptView,
   position: RunView['position'],
+  previous: TranscriptView | undefined,
+  previousLayout: LayoutItem[],
 ): LayoutItem[] {
+  if (previous) {
+    if (transcript === previous) return previousLayout;
+    const { base, last: row } = transcriptTail(transcript);
+    const last = previousLayout.at(-1);
+    if (
+      row &&
+      last?.kind === 'row' &&
+      last.row.id === row.id &&
+      base === transcriptTail(previous).base
+    ) {
+      previousLayout[previousLayout.length - 1] = { kind: 'row', row };
+      return previousLayout;
+    }
+    // A loose log cannot start a turn, replace its answer or join a
+    // run of tools. Earlier groups keep their positions and durations.
+    if (extendsTranscript(previous, transcript)) {
+      const added = transcript.rows.slice(previous.rows.length);
+      const stage = previous.stages.at(-1);
+      if (
+        added.every(
+          (entry) =>
+            entry.kind === 'log' &&
+            entry.stageId === undefined &&
+            (!stage || stage.seqNo <= entry.seqNo),
+        )
+      ) {
+        for (const row of added) previousLayout.push({ kind: 'row', row });
+        return previousLayout;
+      }
+    }
+  }
   const layout: LayoutItem[] = [];
   const timeline = transcriptTimeline(transcript);
   let index = 0;
