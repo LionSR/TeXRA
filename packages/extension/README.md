@@ -7,13 +7,13 @@
 **Derive it, check it, prove it.**<br />
 Open-source AI theorist for VS Code, Cursor, Windsurf, and Antigravity.
 
-[![VS Code Marketplace](https://vsmarketplacebadges.dev/version-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
+[![VS Code Marketplace](https://img.shields.io/badge/VS%20Code-1.1.10%20preview-6F387A)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
 [![Installs](https://vsmarketplacebadges.dev/installs-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
 [![Rating](https://vsmarketplacebadges.dev/rating-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
-[![Open VSX Version](https://img.shields.io/open-vsx/v/texra-ai/texra)](https://open-vsx.org/extension/texra-ai/texra)
+[![Open VSX Version](https://img.shields.io/badge/Open%20VSX-1.1.10%20preview-6F387A)](https://open-vsx.org/extension/texra-ai/texra)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-6F387A)](https://github.com/LionSR/TeXRA/blob/main/LICENSE)
 
-[Quick Start](https://texra.ai/guide/quick-start) · [Programs](https://texra.ai/guide/programs) · [Lean 4](https://texra.ai/guide/lean) · [Models](https://texra.ai/guide/models) · [Desktop App](https://github.com/texra-ai/texra-desktop-releases/releases) · [GitHub](https://github.com/LionSR/TeXRA)
+[Quick Start](https://texra.ai/guide/quick-start) · [Programs](https://texra.ai/guide/programs) · [Lean 4](https://texra.ai/guide/lean) · [Models](https://texra.ai/guide/models) · [Desktop App](https://github.com/LionSR/TeXRA/releases/tag/desktop-v1.0.0-preview.10) · [GitHub](https://github.com/LionSR/TeXRA)
 
 </div>
 
@@ -38,7 +38,7 @@ subscriptions; model calls go straight from your machine to the provider.
    editor, or compiled `latexdiff` PDFs.
 
 Also available as a standalone
-[Desktop App](https://github.com/texra-ai/texra-desktop-releases/releases) and
+[Desktop App](https://github.com/LionSR/TeXRA/releases/tag/desktop-v1.0.0-preview.10) and
 [terminal CLI](https://www.npmjs.com/package/@texra-ai/cli); all three share
 credentials, settings, SQLite task history, and a background service on macOS
 and Linux.

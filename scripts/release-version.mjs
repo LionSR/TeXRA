@@ -71,7 +71,7 @@ export function nextTrainMinor({ major, minor }) {
 }
 
 /** The version the Marketplace publishes `version` under; fails when it has none. */
-function marketplaceVersion(version) {
+export function marketplaceVersion(version) {
   const { major, minor, patch, preview } = version;
   if (preview == null) {
     if (!isStableMinor(major, minor)) {
