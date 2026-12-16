@@ -9,10 +9,11 @@
  * bundle. Import directly from `@ui/markdown/katexHtmlProcessor`.
  */
 
-import katex from 'katex';
+import katex, { type KatexOptions } from 'katex';
 import type { Token } from 'markdown-it';
 import texmath from 'markdown-it-texmath';
 
+import { escapeAttr } from '@texra-ai/worldline/schemas';
 import { highlightCode } from '@ui/highlighting/highlightCode';
 
 import {
@@ -69,6 +70,7 @@ export function createKatexHtmlProcessor(): MarkdownProcessor {
   // `\gdef` into its `macros`. Each document starts from a fresh copy of the
   // project set, so a definition lasts for the document that makes it.
   const katexOptions = {
+    output: 'html',
     throwOnError: false,
     errorColor: ERROR_COLOR,
     macros: { ...katexMacros },
@@ -77,7 +79,15 @@ export function createKatexHtmlProcessor(): MarkdownProcessor {
     highlight: highlightCode,
     usePlugin: (md) => {
       const configured = md.use(texmath, {
-        engine: katex,
+        // KaTeX hides its visual glyphs from screen readers. Give each
+        // formula its TeX source instead of building a hidden second tree.
+        engine: {
+          renderToString(tex: string, options: KatexOptions) {
+            // texmath inserts the result as a String.replace replacement.
+            const label = escapeAttr(tex).replaceAll('$', '&#36;');
+            return `<span role="math" aria-label="${label}">${katex.renderToString(tex, options)}</span>`;
+          },
+        },
         delimiters: [...DELIMITERS],
         katexOptions,
       });
@@ -92,7 +102,12 @@ export function createKatexHtmlProcessor(): MarkdownProcessor {
         const restore: unknown = state.env?.restoreLatexReferenceSources;
         if (typeof restore !== 'function') return;
         const restoreIn = (token: Token, plain: boolean): void => {
-          if (plain || token.tag === 'math' || PLAIN_TOKENS.has(token.type))
+          // Display equations use the opening delimiter as their tag.
+          if (
+            plain ||
+            token.type.startsWith('math_') ||
+            PLAIN_TOKENS.has(token.type)
+          )
             token.content = restore(token.content);
           for (const attr of token.attrs ?? []) attr[1] = restore(attr[1]);
           for (const child of token.children ?? [])
