@@ -5,6 +5,7 @@ import { Effect } from 'effect';
 import type { Session } from '@texra-ai/worldline';
 import {
   type RunId,
+  ancestorRuns,
   collapseWhitespace,
   descendantRuns,
   runViewOf,
@@ -13,6 +14,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import {
   changedRunIds,
+  requestsForRun,
   transcriptPrefix,
   isScriptCall,
   scriptStages,
@@ -50,8 +52,8 @@ export const scriptPlainOutput = Effect.fn('scriptPlainOutput')(function* (
       return;
     last = snapshot;
     const changes = changedRunIds(previous, view);
-    const touched = new Set<RunId>();
-    const cards = new Set<string>();
+    const touched = new Set(changes);
+    const calls = new Map<RunId, Set<string>>();
     if (!changes) {
       const hadChildren = ids.length > 1;
       ids = [...descendantRuns(view, runId).values()]
@@ -64,13 +66,29 @@ export const scriptPlainOutput = Effect.fn('scriptPlainOutput')(function* (
       if (hadChildren || ids.length > 1)
         yield* interest.set(ids.length ? ids : [runId]);
     } else {
-      for (const id of changes) {
-        const launch = runViewOf(view, id)?.launch;
-        if (launch?.card != null) {
-          cards.add(launch.card);
-          touched.add(launch.id);
+      // Each enclosing call can display a descendant's approval. A parent
+      // already touched by a position change still needs its ancestors.
+      const ancestors = new Set<RunId>();
+      for (const id of touched) {
+        const run = runViewOf(view, id);
+        if (run?.parentId == null || id === runId) continue;
+        if (
+          previous &&
+          previous.requests !== view.requests &&
+          requestsForRun(previous.requests, id) !==
+            requestsForRun(view.requests, id)
+        ) {
+          for (const parent of ancestorRuns(view, run)) {
+            if (parent.id === runId || ancestors.has(parent.id)) break;
+            ancestors.add(parent.id);
+            touched.add(parent.id);
+          }
         }
-        touched.add(id);
+        const { parentId, launch } = run;
+        if (launch?.card == null) continue;
+        const cards = calls.get(parentId);
+        if (cards) cards.add(launch.card);
+        else calls.set(parentId, new Set([launch.card]));
       }
     }
     for (const id of ids) {
@@ -80,8 +98,8 @@ export const scriptPlainOutput = Effect.fn('scriptPlainOutput')(function* (
         !transcript ||
         (changes &&
           !touched.has(id) &&
-          priorTranscript === transcript &&
-          previous?.requests === view.requests)
+          !calls.has(id) &&
+          priorTranscript === transcript)
       )
         continue;
       const run = runViewOf(view, id);
@@ -96,7 +114,6 @@ export const scriptPlainOutput = Effect.fn('scriptPlainOutput')(function* (
         changes &&
         old &&
         before &&
-        previous?.requests === view.requests &&
         priorTranscript?.stages === stages &&
         before.outcome === run.outcome &&
         rows.length >= priorTranscript.rows.length
@@ -105,13 +122,14 @@ export const scriptPlainOutput = Effect.fn('scriptPlainOutput')(function* (
         const changed = [];
         const affected = new Set<string>();
         let complete = false;
-        const from = cards.size
+        const cards = calls.get(id);
+        const from = cards
           ? 0
           : (transcriptPrefix(priorTranscript, transcript) ?? 0);
         for (let i = from; i < rows.length; ++i) {
           const row = rows[i];
           const last = prior[i];
-          if (last === row && !cards.has(row.id)) continue;
+          if (last === row && !cards?.has(row.id)) continue;
           if (
             last &&
             isScriptCall(last) &&
