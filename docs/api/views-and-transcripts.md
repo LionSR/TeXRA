@@ -85,6 +85,8 @@ For the complete agent configuration, including its system text and tools, use `
 
 The view carries a run's outcome. For a completed child, `resultPreview` can also hold the first 180 characters of its reply, with whitespace collapsed. Resuming the child clears the preview. To read the complete response, files and structured value, use `session.records(runId).readRunEnd`. It returns `null` while the current activation is open and after the run is deleted.
 
+Use `session.records(runId).readConversationPreview` for the latest assistant answer, or up to three recent messages if no answer exists. Each message keeps its one-based index in `readConversation`, and `messageCount` counts all nodes, including hidden provider reasoning. A preview includes up to 4,000 characters per message followed by an omission notice for longer messages. It returns `null` when no text is available. If only the complete answer text is needed, `readLatestReply` can skip the count and earlier messages.
+
 ### Pure view queries (`@texra-ai/worldline/schemas`)
 
 - **[`sessionActivity(view)`](./harness/schemas#sessionactivity)**: returns `'approval' | 'running' | 'idle'` for window titles and status indicators.

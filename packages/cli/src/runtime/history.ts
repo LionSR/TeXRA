@@ -17,7 +17,12 @@ import {
   serializeFilteredConfig,
   type AgentRunListingEntry,
 } from '@texra-ai/worldline/schemas';
-import type { RunEnd, Session, SessionHistory } from '@texra-ai/worldline';
+import type {
+  ConversationExcerpt,
+  RunEnd,
+  Session,
+  SessionHistory,
+} from '@texra-ai/worldline';
 import { listRunGeneratedFiles } from '@texra-ai/worldline/host';
 import { runStatusLabel } from '@ui/copy/runStatus';
 import { readRelaunchSetup } from '@texra/controllers/session/runActionPolicy';
@@ -78,18 +83,8 @@ interface CliHistoryDetails {
   readonly currentModel?: string;
 }
 
-export interface CliHistoryConversation {
-  /** Whether `messages` is every non-empty message or only the latest. */
+export interface CliHistoryConversation extends ConversationExcerpt {
   readonly scope: 'transcript' | 'preview';
-  readonly messageCount: number;
-  readonly messages: readonly CliHistoryConversationMessage[];
-}
-
-export interface CliHistoryConversationMessage {
-  readonly index: number;
-  readonly role: string;
-  readonly content: string;
-  readonly truncated: boolean;
 }
 
 /** Rows the `/resume` form offers: the resumable runs, newest first, and

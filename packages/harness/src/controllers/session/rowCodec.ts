@@ -81,6 +81,11 @@ const EVENT_DATA = `CASE WHEN e.type IN ('run.config','run.end')
   ELSE e.data END`;
 export const EVENT_COLUMNS = `${EVENT_POSITION}, e.type, e.version, ${EVENT_DATA} AS data`;
 
+/** Only skip known log types. Leave unrecognized or unreadable rows for
+ *  the row decoder to report. */
+export const LOG_MESSAGE_TYPE = `CASE WHEN e.version = ${ROW_KINDS.log.version}
+  AND json_valid(e.data) THEN e.data ->> '$.messageType' END`;
+
 /** The display reads only a compaction's charge. Like a listing total,
  * the charge has no row version and needs none of its source's blobs.
  * An incompatible source row still goes through the version check. */

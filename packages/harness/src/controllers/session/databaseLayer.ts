@@ -68,6 +68,7 @@ import { decodeStoredUsage, projectionUpkeep } from './projections';
 import {
   DISPLAY_COLUMNS,
   EVENT_COLUMNS,
+  LOG_MESSAGE_TYPE,
   EVENT_FROM,
   EVENT_JOINS,
   aggregateColumns,
@@ -206,22 +207,48 @@ const DISPLAY_READ_TYPES = JSON.stringify([
   ...CARD_ROW_TYPES,
   ...PRICED_ROW_TYPES,
 ]);
+// A wait, a resume or an end changes whether a tool card can be open.
+const CARD_HISTORY_TYPES = [
+  ...CARD_ROW_TYPES,
+  'run.activate',
+  'run.position',
+  'run.end',
+] as const satisfies readonly SessionRow['type'][];
 /** Alongside the listing a view needs only the transcript and its
  *  boundaries. In particular it need not fetch past deliveries, settings
  *  or plugin facts. A full history still includes every display kind. */
 const TRANSCRIPT_READ_TYPES = JSON.stringify([
   ...TRACE_ROW_TYPES,
-  ...CARD_ROW_TYPES,
+  ...CARD_HISTORY_TYPES,
   ...PRICED_ROW_TYPES,
-  'run.activate',
-  'run.position',
-  'run.end',
 ] satisfies SessionRow['type'][]);
+/** Conversation nodes come from messages and calls. The transcript
+ *  reducer still decides which rows are visible and their order. */
+const CONVERSATION_TYPES = JSON.stringify([
+  'run.start',
+  'tool.start',
+  'tool.end',
+  ...CARD_HISTORY_TYPES,
+] satisfies SessionRow['type'][]);
+const DIAGNOSTIC_LOGS = JSON.stringify([
+  MESSAGE_TYPES.DEFAULT,
+  MESSAGE_TYPES.PROGRESS_STATUS,
+  MESSAGE_TYPES.CONTEXT_COMPACTION_ACTIVITY,
+  MESSAGE_TYPES.CONTEXT_MANAGEMENT,
+  MESSAGE_TYPES.ERROR,
+]);
 const CALL_READ_TYPES = JSON.stringify([...CARD_ROW_TYPES, 'tool.intent']);
 /** A private message or context edit without a call or charge has
  *  nothing to show. Skip it before reading its data or its blobs. */
 const MODEL_ACTIVITY = `(e.type NOT IN ('model.message', 'context.edit')
   OR e."commit" IN (SELECT "commit" FROM model_activity))`;
+const READ_CONVERSATION = `SELECT ${EVENT_COLUMNS} FROM event_sequence s
+  CROSS JOIN event e ON e.aggregate = s.id
+  WHERE s.kind = ? AND s.logical_id = ? AND s.closed_by IS NULL
+    AND ${MODEL_ACTIVITY} AND CASE WHEN e.type = 'log'
+      THEN (${LOG_MESSAGE_TYPE} IN (SELECT value FROM json_each(?))) IS NOT TRUE
+      ELSE e.type IN (SELECT value FROM json_each(?)) END
+  ORDER BY e.seq`;
 /** Walk the commit index once. Sorting the matching rows of each type
  *  before applying LIMIT would sort the unread suffix on every page. */
 const RANGE = `SELECT ${DISPLAY_COLUMNS} FROM event e NOT INDEXED ${EVENT_JOINS}
@@ -725,6 +752,17 @@ export const databaseLayer = (
           ),
         display: (id) =>
           query(readByRun([{ id, fromSeq: 1 }], DISPLAY_READ_TYPES, 0)),
+        conversationRows: (id) =>
+          query(
+            Effect.map(
+              decodedRows(READ_CONVERSATION, [
+                ...aggregateColumns(id),
+                DIAGNOSTIC_LOGS,
+                CONVERSATION_TYPES,
+              ]),
+              (rows) => rows.flatMap(shown),
+            ),
+          ),
         transcripts: (subscriptions, after, through) =>
           query(
             readByRun(subscriptions, TRANSCRIPT_READ_TYPES, after, through),
