@@ -36,7 +36,13 @@ const liveBlock = directive(
       if (value !== data) {
         if (value.startsWith(data))
           this.text.appendData(value.slice(data.length));
-        else this.text.data = value;
+        else {
+          // Closing a bold heading can rewrite the last line. Leave a
+          // selection in earlier text untouched.
+          let start = 0;
+          while (start < data.length && data[start] === value[start]) start++;
+          this.text.replaceData(start, data.length - start, value.slice(start));
+        }
       }
       return this.text;
     }
