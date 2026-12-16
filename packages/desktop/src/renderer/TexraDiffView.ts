@@ -97,6 +97,8 @@ class TexraDiffView extends LitElement {
         models.original.setValue(this.originalText);
       if (changed.has('proposedText'))
         models.modified.setValue(this.proposedText);
+      if (changed.has('originalText') || changed.has('proposedText'))
+        this.editor?.revealFirstDiff();
       if (changed.has('hostTheme')) this.applyTheme();
     } else if (
       this.errorMessage &&
@@ -163,6 +165,8 @@ class TexraDiffView extends LitElement {
         original: monaco.editor.createModel(this.originalText, this.language),
         modified: monaco.editor.createModel(this.proposedText, this.language),
       });
+      // Monaco waits for its own comparison before scrolling.
+      this.editor.revealFirstDiff();
     } catch (error) {
       if (current()) this.errorMessage = toErrorMessage(error);
     } finally {
