@@ -31,27 +31,18 @@ import {
 } from '@ui/progress/PersistedState';
 import { createSessionSurfaces } from '@ui/progress/sessionSurfaces';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
-import type { WebviewTransport } from '@ui/progress/sessionTransport';
+import type { SessionConnection } from '@ui/progress/sessionTransport';
 import { runViewOf, type RuntimeCommand } from '@texra-ai/worldline/schemas';
 import { Rejected } from '@texra-ai/worldline/schemas';
 
 const transport = vi.hoisted(() => ({
-  receive: vi.fn(),
-  open: vi.fn(),
-  subscribe: vi.fn(),
-  runtimeRequest: vi.fn<WebviewTransport['runtimeRequest']>(),
-  hostRequest: vi.fn<WebviewTransport['hostRequest']>(),
-  // The session's scope is the test's: a request runs to its answer.
-  run: vi.fn<WebviewTransport['run']>((_session, program) => {
-    void Effect.runPromise(program);
-  }),
-  onSurfaceAction: vi.fn(),
-  close: vi.fn(),
-  dispose: vi.fn(),
+  connect: vi.fn(),
+  runtimeRequest: vi.fn<SessionConnection['runtimeRequest']>(),
+  hostRequest: vi.fn<SessionConnection['hostRequest']>(),
 }));
 vi.mock('@ui/progress/sessionTransport', async (original) => ({
   ...(await original<typeof import('@ui/progress/sessionTransport')>()),
-  installWebviewTransport: () => transport,
+  connectSession: transport.connect,
 }));
 
 const KEY = 'paper';
@@ -82,10 +73,16 @@ beforeEach(() => {
       webviewState = state;
     },
   });
-  transport.open.mockReturnValue({
-    key: KEY,
+  transport.connect.mockReturnValue({
     view$: view,
     host$: host,
+    shell: { set: () => Effect.void },
+    run: (effect: Effect.Effect<void>) => {
+      void Effect.runPromise(effect);
+    },
+    disconnect: vi.fn(),
+    hostRequest: transport.hostRequest,
+    runtimeRequest: transport.runtimeRequest,
   });
   surfaces = createSessionSurfaces({ storage, post: vi.fn() });
   surfaces.sync(KEY);
@@ -104,7 +101,7 @@ afterEach(() => surfaces.dispose());
 /** The next request of `kind` waits for the answer the test gives it. */
 function response<K extends 'runtimeRequest' | 'hostRequest'>(
   kind: K,
-): (answer: ReturnType<WebviewTransport[K]>) => void {
+): (answer: ReturnType<SessionConnection[K]>) => void {
   const { promise, resolve } =
     Promise.withResolvers<Effect.Effect<unknown, unknown>>();
   // cast: the answer is this member's own Effect, which TypeScript cannot

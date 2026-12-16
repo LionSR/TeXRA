@@ -3,37 +3,21 @@
  * over @lit-labs/signals.
  */
 
-import { signal, Signal } from '@lit-labs/signals';
-import { Effect, Fiber, Stream, type ManagedRuntime } from 'effect';
+import { Signal } from '@lit-labs/signals';
+import { Effect, Stream } from 'effect';
 
-/** A signal fed by an Effect stream, with the fiber's interrupt. */
-export type StreamSignal<A> = Signal.State<A> & { dispose: () => void };
-
-/**
- * The one meeting point between Effect and the components: a stream drained into a signal on the
- * given runtime, coalesced here by taking the last element of each drained
- * array. Components are `SignalWatcher`s; nothing else of Effect reaches
- * them. `dispose` interrupts the drain.
- */
-export function toSignal<A>(
-  runtime: ManagedRuntime.ManagedRuntime<never, never>,
+/** Publish only the latest value in each batch. The caller that binds a
+ * session to its UI owns the reader's lifetime. */
+export function readIntoSignal<A>(
+  state: Signal.State<A>,
   changes: Stream.Stream<A>,
-  initial: A,
-): StreamSignal<A> {
-  const s = signal(initial);
-  const fiber = runtime.runFork(
-    Stream.runForEachArray(changes, (arr) =>
-      Effect.sync(() => {
-        const last = arr.at(-1);
-        if (last !== undefined) s.set(last);
-      }),
-    ),
+): Effect.Effect<void> {
+  return Stream.runForEachArray(changes, (arr) =>
+    Effect.sync(() => {
+      const last = arr.at(-1);
+      if (last !== undefined) state.set(last);
+    }),
   );
-  return Object.assign(s, {
-    dispose: () => {
-      runtime.runFork(Fiber.interrupt(fiber));
-    },
-  });
 }
 
 type WatchableSignal = Parameters<Signal.subtle.Watcher['watch']>[number];
@@ -50,13 +34,9 @@ export function subscribeToSignalChanges(
   signals: readonly WatchableSignal[],
   notify: () => void,
 ): () => void {
-  let notifyPending = false;
   let disposed = false;
   const watcher = new Signal.subtle.Watcher(() => {
-    if (notifyPending) return;
-    notifyPending = true;
     queueMicrotask(() => {
-      notifyPending = false;
       if (disposed) return;
       // Re-arm in `finally`: a Watcher fires once and stays dormant until
       // `watch()` runs again, so letting a throw from a pending getter or
