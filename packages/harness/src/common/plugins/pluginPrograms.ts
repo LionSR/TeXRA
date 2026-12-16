@@ -270,17 +270,13 @@ interface ProgramFiles {
  * hyphens, that is a link (the loader follows none, so no program comes
  * from outside the directory), that cannot be read or that does not begin
  * with its two declarations is refused by name and the others load; entries
- * that are not `.js` files are not programs. Never fails.
+ * that are not `.js` files are not programs. A launch needs only the
+ * named program on success and the full inventory on failure.
  */
-export const readPrograms = Effect.fn('readPrograms')(function* ({
-  root,
-  prefix,
-  named,
-}: ProgramFiles): Effect.fn.Return<
-  PluginPrograms,
-  never,
-  FileSystem.FileSystem
-> {
+export const readPrograms = Effect.fn('readPrograms')(function* (
+  { root, prefix, named }: ProgramFiles,
+  program?: string,
+): Effect.fn.Return<PluginPrograms, never, FileSystem.FileSystem> {
   const fs = yield* FileSystem.FileSystem;
   const notLoaded = (entry: string, reason: string) =>
     `Program ${named(entry)} is not loaded: ${reason}.`;
@@ -288,9 +284,9 @@ export const readPrograms = Effect.fn('readPrograms')(function* ({
     Effect.gen(function* () {
       const info = yield* fs.lstat(root);
       if (info.type !== 'Directory') return undefined;
-      return (yield* fs.readDirectory(root))
-        .filter((entry) => entry.endsWith('.js'))
-        .toSorted();
+      return (yield* fs.readDirectory(root)).filter((entry) =>
+        entry.endsWith('.js'),
+      );
     }),
   );
   if (Result.isFailure(listed))
@@ -307,28 +303,43 @@ export const readPrograms = Effect.fn('readPrograms')(function* ({
         notLoaded('', 'it is not a directory (a link is not followed)'),
       ],
     };
+  const base = (entry: string) => entry.slice(0, -'.js'.length);
+  const read = Effect.fnUntraced(function* (entry: string) {
+    const refused = (reason: string) => Effect.fail(notLoaded(entry, reason));
+    const name = base(entry);
+    if (!isProgramName(name))
+      return yield* refused(
+        'its name must be lowercase letters, digits and single hyphens, at most 64 characters',
+      );
+    const declared = yield* readDeclaredFile(path.join(root, entry), USES);
+    if (declared === null) return yield* refused('it is no longer there');
+    if (Result.isFailure(declared)) return yield* refused(declared.failure);
+    const { description, names, source } = declared.success;
+    return {
+      name: qualifiedName(prefix, name),
+      description,
+      tools: names,
+      source,
+    } satisfies PluginProgram;
+  });
+  // Only an exact directory entry can be a launch target, even on a
+  // case-insensitive filesystem. No user-supplied path reaches the reader.
+  const target =
+    program === undefined
+      ? undefined
+      : listed.success.find(
+          (entry) => qualifiedName(prefix, base(entry)) === program,
+        );
+  const requested =
+    target === undefined ? undefined : yield* Effect.result(read(target));
+  if (requested && Result.isSuccess(requested))
+    return { loaded: [requested.success], refused: [] };
   const [loaded, refused] = yield* Effect.partition(
-    listed.success,
+    listed.success.toSorted(),
     (entry) =>
-      Effect.gen(function* () {
-        const refused = (reason: string) =>
-          Effect.fail(notLoaded(entry, reason));
-        const base = entry.slice(0, -'.js'.length);
-        if (!isProgramName(base))
-          return yield* refused(
-            'its name must be lowercase letters, digits and single hyphens, at most 64 characters',
-          );
-        const declared = yield* readDeclaredFile(path.join(root, entry), USES);
-        if (declared === null) return yield* refused('it is no longer there');
-        if (Result.isFailure(declared)) return yield* refused(declared.failure);
-        const { description, names, source } = declared.success;
-        return {
-          name: qualifiedName(prefix, base),
-          description,
-          tools: names,
-          source,
-        } satisfies PluginProgram;
-      }),
+      entry === target && requested
+        ? Effect.fromResult(requested)
+        : read(entry),
     { concurrency: 8 },
   );
   return { loaded, refused };

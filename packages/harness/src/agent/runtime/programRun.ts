@@ -65,53 +65,6 @@ export type ScriptCall = Omit<
   'kind'
 >;
 
-/**
- * The programs read from files of one origin in the project at `roots`:
- * those of the installed plugins that load now (enabled, and trusted as
- * they are), each under `<plugin>:<name>`, or those the project's agent
- * wrote for itself, each under `own:<name>`. `refused` says why an enabled
- * plugin or a program file is not loaded.
- */
-const programFiles = {
-  installed: Effect.fn('installedPrograms')(function* () {
-    const { loadable, withheld } = yield* readInstalledPluginLoad({
-      globalState: yield* AppState,
-    });
-    return {
-      loaded: loadable.flatMap(({ plugin }) => plugin.programs.loaded),
-      refused: [
-        ...withheld.map(({ reason }) => reason),
-        ...loadable.flatMap(({ plugin }) => plugin.programs.refused),
-      ],
-    };
-  }),
-  own: (roots: Pick<WorkspaceRoots, 'storage'>) =>
-    readOwnPrograms(roots.storage),
-} satisfies Record<
-  Exclude<ProgramOrigin, 'listed'>,
-  (
-    roots: Pick<WorkspaceRoots, 'storage'>,
-  ) => Effect.Effect<PluginPrograms, never, AppState | FileSystem.FileSystem>
->;
-
-/** The listed programs and those read from `files`, by name, and why a
- *  plugin or a file among them is not loaded. */
-const programTable = (
-  listed: ReadonlyMap<string, Program>,
-  files: readonly PluginPrograms[],
-) => ({
-  programs: new Map<string, Program>([
-    ...listed,
-    ...files.flatMap(({ loaded }) =>
-      loaded.map(
-        ({ name, description, tools }) =>
-          [name, { description, tools }] as const,
-      ),
-    ),
-  ]),
-  withheld: files.flatMap(({ refused }) => refused),
-});
-
 /** The program started by `name` in the project at `roots`. Only the files
  *  of the name's origin are read: none for a listed program. A name no
  *  plugin offers (an earlier build's run, one of a plugin this process does
@@ -126,20 +79,35 @@ const registeredProgram = Effect.fn('registeredProgram')(function* (
   ToolRegistry | AppState | FileSystem.FileSystem
 > {
   const listed = (yield* ToolRegistry).programs;
+  const registered = listed.get(name);
+  if (registered) return registered;
   const origin = programOrigin(name);
-  const { programs, withheld } = programTable(
-    listed,
-    origin === 'listed' ? [] : [yield* programFiles[origin](roots)],
-  );
-  const program = programs.get(name);
-  if (program === undefined)
-    return yield* new LaunchRefused({
-      message: [
-        `No plugin registers a program named '${name}'. The programs are: ${[...programs.keys()].join(', ') || 'none'}.`,
-        ...withheld,
-      ].join(' '),
+  let files: PluginPrograms = { loaded: [], refused: [] };
+  if (origin === 'own') files = yield* readOwnPrograms(roots.storage, name);
+  else if (origin === 'installed') {
+    const { loadable, withheld } = yield* readInstalledPluginLoad({
+      globalState: yield* AppState,
     });
-  return program;
+    files = {
+      loaded: loadable.flatMap(({ plugin }) => plugin.programs.loaded),
+      refused: [
+        ...withheld.map(({ reason }) => reason),
+        ...loadable.flatMap(({ plugin }) => plugin.programs.refused),
+      ],
+    };
+  }
+  const found = files.loaded.findLast((program) => program.name === name);
+  if (found) return found;
+  const names = new Set([
+    ...listed.keys(),
+    ...files.loaded.map((program) => program.name),
+  ]);
+  return yield* new LaunchRefused({
+    message: [
+      `No plugin registers a program named '${name}'. The programs are: ${[...names].join(', ') || 'none'}.`,
+      ...files.refused,
+    ].join(' '),
+  });
 });
 
 /**
