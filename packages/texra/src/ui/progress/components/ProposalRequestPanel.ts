@@ -10,6 +10,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { html, nothing, type TemplateResult } from 'lit';
 import { customElement } from 'lit/decorators.js';
+import { guard } from 'lit/directives/guard.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 
@@ -99,12 +100,17 @@ export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
 
   override render(): TemplateResult {
     const data = this.permission.data;
-    const body = data.script
-      ? this.renderScriptSummary(data, data.script)
-      : html`${this.renderDefinedAgent(data)}
-        ${this.renderInstruction(data.instruction)}
-        ${data.task ? this.renderOptionBadges(data) : nothing}
-        ${this.renderProposalFiles(data)}`;
+    // Editing a reply leaves the proposal, including its typeset math, intact.
+    const body = html`${guard([data], () =>
+      data.script
+        ? this.renderScriptSummary(data, data.script)
+        : html`${this.renderDefinedAgent(data)}
+            <div class="workflow-proposal__instruction markdown-content">
+              ${unsafeHTML(renderMarkdownHtml(data.instruction))}
+            </div>
+            ${data.task ? this.renderOptionBadges(data) : nothing}
+            ${this.renderProposalFiles(data)}`,
+    )}`;
     return this.renderCard(
       body,
       data.script
@@ -190,13 +196,6 @@ export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
           <pre><code>${data.system}</code></pre>
         </div>
       </wa-details>`;
-  }
-
-  private renderInstruction(instruction: string): TemplateResult {
-    const markdownHtml = renderMarkdownHtml(instruction);
-    return html`<div class="workflow-proposal__instruction markdown-content">
-      ${unsafeHTML(markdownHtml)}
-    </div>`;
   }
 
   private renderWorkingDirectory(

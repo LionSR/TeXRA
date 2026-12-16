@@ -33,8 +33,7 @@ import type {
 export class UserQuestionPanel extends BaseRequestPanel<'userQuestion'> {
   static override styles = [BaseRequestPanel.styles, userQuestionPanelStyles];
 
-  /** Question `index`'s picks and typed answer, from the card's draft
-   *  (by position: Lit's `repeat` keys the questions by it too). */
+  /** The card keeps answers in the same order as the questions. */
   private answerAt(index: number): UserQuestionEntry {
     return this.draft.answers?.[index] ?? { selected: [], text: '' };
   }
@@ -44,12 +43,7 @@ export class UserQuestionPanel extends BaseRequestPanel<'userQuestion'> {
     const { questions } = this.permission.data;
     const answers = questions.map((_question, at) => {
       const answer = this.answerAt(at);
-      return at === index
-        ? {
-            selected: [...(patch.selected ?? answer.selected)],
-            text: patch.text ?? answer.text,
-          }
-        : { selected: [...answer.selected], text: answer.text };
+      return at === index ? { ...answer, ...patch } : answer;
     });
     this.writeDraft({ ...this.draft, answers });
   }
@@ -225,10 +219,9 @@ export class UserQuestionPanel extends BaseRequestPanel<'userQuestion'> {
   }
 
   private decision(): RequestDecision {
-    const { questions } = this.permission.data;
     return userQuestionDecision(
-      questions,
-      questions.map((_question, index) => this.answerAt(index)),
+      this.permission.data.questions,
+      this.draft.answers ?? [],
     );
   }
 

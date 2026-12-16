@@ -36,7 +36,7 @@ import {
   REQUEST_ACTIONS,
   type SurfaceDecision,
 } from '@texra/shared/session/surfaceDecision';
-import type { RequestDraft, Surface } from '@texra/shared/session/surface';
+import type { RequestDraft } from '@texra/shared/session/surface';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import type { IconName } from '@ui/wa/iconNames';
 import { isSendChord } from '@ui/wa/keyActivation';
@@ -50,12 +50,11 @@ import {
   renderSplitButtonMenuParts,
   splitButtonTriggerStyles,
 } from '@ui/wa/splitButton';
-import {
-  offeredGrant,
-  type PendingRequest,
-  type RequestPayload,
-  type RunView,
-  type RuntimeCommand,
+import type {
+  ApprovalBypassKind,
+  PendingRequest,
+  RequestPayload,
+  RuntimeCommand,
 } from '@texra-ai/worldline/schemas';
 import {
   DELEGATION_APPROVAL_COPY,
@@ -82,8 +81,6 @@ const requestCardHostStyles: CSSResult = css`
   }
 `;
 
-const EMPTY_DRAFT: RequestDraft = Object.freeze({});
-
 export abstract class BaseRequestPanel<
   K extends RequestPayload['kind'] = RequestPayload['kind'],
 > extends LitElement {
@@ -105,19 +102,11 @@ export abstract class BaseRequestPanel<
     return this.request.payload;
   }
 
-  /** The asking run, as the view holds it. */
-  @property({ attribute: false }) run: RunView | null = null;
+  /** The approval the run offers for the rest of the task. */
+  @property({ attribute: false }) grantKind: ApprovalBypassKind | null = null;
 
-  /** The surface whose `requestDrafts` keeps what is entered on this card
-   *  and not yet sent, so a run switch does not lose it. */
-  @property({ attribute: false }) surface!: Surface;
-
-  /** What is entered on this card and not yet sent. */
-  protected get draft(): RequestDraft {
-    return (
-      this.surface.requestDrafts.get(this.request.requestId) ?? EMPTY_DRAFT
-    );
-  }
+  /** This card's unsent answer, held across run switches by the surface. */
+  @property({ attribute: false }) draft: RequestDraft = {};
 
   /** Store the card's draft; an empty one is none. */
   protected writeDraft(draft: RequestDraft): void {
@@ -165,7 +154,7 @@ export abstract class BaseRequestPanel<
    *  request on its run (`offeredGrant`). The delegated-work grant's scope
    *  names the edits and commands it also turns on. */
   protected get grant(): RunGrant | null {
-    const kind = offeredGrant(this.request, this.run);
+    const kind = this.grantKind;
     if (kind === null) return null;
     return {
       label: runGrantLabel(kind),

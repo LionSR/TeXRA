@@ -102,7 +102,7 @@ export class RunConversation extends LitElement {
             ? html`<div class="conversation-column conversation-approval-dock">
                 <request-panels
                   .requests=${requests}
-                  .surface=${surface}
+                  .drafts=${surface.requestDrafts}
                   .run=${run}
                 ></request-panels>
               </div>`
