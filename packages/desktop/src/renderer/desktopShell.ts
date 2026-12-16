@@ -26,7 +26,6 @@ import {
   renderLabeledActionButton,
 } from '@ui/wa/actionButtons';
 import { renderActionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
-import { inlineRenameField } from '@ui/wa/inlineRename';
 import '@ui/progress/components/PlanUsageMeters';
 import {
   DESKTOP_LOCAL_COMMANDS,
@@ -44,7 +43,6 @@ export interface RailProject {
 }
 
 interface ShellSidebarModel {
-  readonly renamingProjectKey?: string;
   /** Every open project, in `shell.open` order. */
   readonly projects: readonly RailProject[];
   /** Folders of recently closed projects, the most recent first: offered
@@ -62,7 +60,7 @@ const OPEN_FOLDER_TITLE = desktopCommandEntry(
   DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
 ).title;
 
-/** What a project's menu runs on it; renaming is the rail's own field. */
+/** What a project's menu runs on it. */
 export type ProjectAction = 'new-task' | 'close';
 
 interface ShellSidebarCallbacks {
@@ -75,10 +73,6 @@ interface ShellSidebarCallbacks {
   onProjectAction(key: string, action: ProjectAction): void;
   /** Show or hide a project's tasks. */
   onToggleProject(key: string): void;
-  /** Open, submit and close a project's inline rename field. */
-  onStartRename(key: string): void;
-  onRenameProject(key: string, name: string): void;
-  onCloseRename(): void;
   onOpenSettings(): void;
 }
 
@@ -99,15 +93,6 @@ function sidebarAction(options: {
   return options.hint
     ? renderLabeledActionButton({ ...button, ...options.hint })
     : renderLabeledActionButton(button);
-}
-
-/** The project row's own button: the menu and the rename field beside it
- *  answer neither a double-click nor F2. */
-function onProjectRow(event: Event): boolean {
-  return (
-    event.target instanceof Element &&
-    event.target.closest('wa-button.shell-project-row') !== null
-  );
 }
 
 /**
@@ -169,29 +154,13 @@ function projectSection(
       activate: () => callbacks.onProjectAction(key, 'new-task'),
     },
     {
-      icon: ACTION_ICON.rename,
-      label: 'Rename project…',
-      focusesOwn: true,
-      activate: () => callbacks.onStartRename(key),
-    },
-    {
       icon: ACTION_ICON.dismiss,
       label: 'Close project',
       activate: () => callbacks.onProjectAction(key, 'close'),
     },
   ];
   return html`
-    <div
-      class="shell-project-item ${active ? 'is-active' : ''}"
-      @dblclick=${(event: MouseEvent) => {
-        if (onProjectRow(event)) callbacks.onStartRename(key);
-      }}
-      @keydown=${(event: KeyboardEvent) => {
-        if (event.key !== 'F2' || !onProjectRow(event)) return;
-        event.preventDefault();
-        callbacks.onStartRename(key);
-      }}
-    >
+    <div class="shell-project-item ${active ? 'is-active' : ''}">
       ${revealButton(
         collapsed ? `Show ${name}'s tasks` : `Hide ${name}'s tasks`,
         collapsed && project.view.requests.length > 0,
@@ -209,27 +178,16 @@ function projectSection(
               onClick: () => callbacks.onToggleProject(key),
             })}`,
       )}
-      ${
-        model.renamingProjectKey === key
-          ? inlineRenameField({
-              value: name,
-              label: 'Project display name',
-              className: 'shell-project-row shell-project-rename',
-              maxLength: 80,
-              onRename: (value) => callbacks.onRenameProject(key, value),
-              onClose: callbacks.onCloseRename,
-            })
-          : renderLabeledActionButton({
-              id: `${idBase}-row`,
-              kind: 'ghost',
-              className: 'shell-project-row is-row is-row-content',
-              // prettier-ignore
-              text: html`<span class="shell-project-name truncate">${name}</span>`,
-              tooltip: root,
-              current: active,
-              onClick: () => callbacks.onSelectProject(key),
-            })
-      }
+      ${renderLabeledActionButton({
+        id: `${idBase}-row`,
+        kind: 'ghost',
+        className: 'shell-project-row is-row is-row-content',
+        // prettier-ignore
+        text: html`<span class="shell-project-name truncate">${name}</span>`,
+        tooltip: root,
+        current: active,
+        onClick: () => callbacks.onSelectProject(key),
+      })}
       ${renderActionMenu({
         trigger: {
           id: `${idBase}-menu`,

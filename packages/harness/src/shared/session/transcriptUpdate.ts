@@ -290,6 +290,7 @@ export function recordTranscriptEvent(
     ...work,
     next: { ...transcript },
     at: event.at,
+    commit: event.commit,
     written: [],
     touched: false,
   };

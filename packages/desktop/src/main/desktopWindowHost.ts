@@ -28,6 +28,7 @@ export function createDesktopWindowHost(options: {
   spawn: DesktopSpawn;
   /** The renderer's push channels, installed before anything can post. */
   bridge: DesktopHostBridge;
+  checkProjectClean(key: string): Effect.Effect<void, Error>;
 }) {
   const { window, spawn, bridge } = options;
   const post = bridge.postToRenderer;
@@ -110,6 +111,8 @@ export function createDesktopWindowHost(options: {
     reported,
     reportBackgroundError,
     reportTerminalError,
+    /** Ask the current renderer immediately before closing a project. */
+    checkProjectClean: options.checkProjectClean,
     /** Whether the user chose to discard their unsaved edits. */
     confirmDiscard: (): boolean =>
       dialog.showMessageBoxSync(window, {

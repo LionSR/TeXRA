@@ -36,10 +36,12 @@ import {
   type Surface,
   type SurfaceAction,
 } from '@texra/shared/session/surface';
+import { requestErrorText } from '@ui/copy/requestErrors';
 import { readState, type KeyValueStore } from '@ui/progress/PersistedState';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
 import { LAUNCH_FILE_LISTS } from '@ui/copy/fileSelectConfigs';
 
+import { agentAncestors } from './desktopActivity';
 import { editedProposal, proposalApproval } from './proposalEdit';
 import {
   connectSession,
@@ -50,6 +52,7 @@ import {
 import {
   runViewOf,
   transcriptOf,
+  type RunView,
   type OutcomeSchema,
   type RuntimeCommand,
   type RunId,
@@ -66,6 +69,10 @@ export interface SessionSurface extends Pick<
 > {
   readonly key: string;
   readonly surface$: Signal.State<Surface>;
+  /** A delivered job's answer. The disclosure alone holds its text. */
+  readonly readJobResult: (
+    job: Pick<RunView, 'id' | 'createdAt'>,
+  ) => Signal.State<string>;
 }
 
 export interface SessionSurfaces {
@@ -115,7 +122,7 @@ export function createSessionSurfaces(
     readonly storage: KeyValueStore;
     /** A host with multiple panes reveals the conversation on a selection
      *  from the user or a notification, even when the run was already selected. */
-    readonly onSelect?: (key: string) => void;
+    readonly onDesktopSelect?: (key: string) => void;
   },
 ): SessionSurfaces {
   const runtime = withForkFailureReporting(
@@ -196,6 +203,23 @@ export function createSessionSurfaces(
       ...session,
       key,
       surface$,
+      readJobResult({ id: runId, createdAt }) {
+        const text = signal('Loading result…');
+        session.run(
+          session.hostRequest({ kind: 'readJobResult', runId, createdAt }).pipe(
+            Effect.match({
+              onFailure: (error) => text.set(requestErrorText(error)),
+              onSuccess: (answer) =>
+                text.set(
+                  answer.kind === 'text'
+                    ? answer.text
+                    : 'No result was returned.',
+                ),
+            }),
+          ),
+        );
+        return text;
+      },
       followSelection() {
         const selected = shownRun(surface$.get());
         if (selected !== (subscribed ?? null))
@@ -253,8 +277,22 @@ export function createSessionSurfaces(
             surface.arriving !== current.arriving ||
             (current.arriving !== null &&
               view.cursor >= current.arriving.cursor))
-        )
+        ) {
           next = pruneSurface(next, view, checkedAt);
+          // On desktop, a restored or newly finished job belongs to its
+          // nearest agent. Choose it before subscribing or revealing any pane.
+          if (options.onDesktopSelect) {
+            const job = runViewOf(view.listing, shownRun(next));
+            if (job && job.identity.kind !== 'agent' && job.outcome !== null) {
+              const agent = agentAncestors(view.listing, job).next().value;
+              if (agent)
+                next = applySurfaceAction(next, {
+                  kind: 'select',
+                  runId: agent.id,
+                });
+            }
+          }
+        }
         if (
           snapshot &&
           (snapshot !== host ||
@@ -618,13 +656,26 @@ export function createSessionSurfaces(
   }
 
   function dispatch(entry: Held, action: SurfaceAction): void {
+    // A click can reach us after a deletion but before the next paint.
+    if (
+      action.kind === 'select' &&
+      action.createdAt !== undefined &&
+      runViewOf(entry.view$.get().listing, action.runId)?.createdAt !==
+        action.createdAt
+    ) {
+      act(entry, {
+        kind: 'reportError',
+        reason: 'The sending run is no longer available.',
+      });
+      return;
+    }
     act(entry, action);
     if (
       action.kind === 'select' ||
       action.kind === 'selectNew' ||
       action.kind === 'selectOnArrival'
     )
-      options.onSelect?.(entry.key);
+      options.onDesktopSelect?.(entry.key);
   }
 
   function receiveAction(entry: Held, action: WireSurfaceAction): void {

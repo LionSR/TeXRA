@@ -21,6 +21,7 @@ import {
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import { formatTaskDiagnostics } from '@ui/copy/taskDiagnostics';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
+import { agentAncestors } from '@ui/progress/desktopActivity';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { CopyButtonController } from '@ui/litControllers/CopyButtonController';
 import { runNoticeText, runStatus } from '@ui/copy/runStatus';
@@ -361,9 +362,9 @@ export class RunHeader extends TexraElement {
   private menuItems(run: RunView, forks: readonly RunId[]): ActionMenuItem[] {
     const { actions, id: runId } = run;
     const items: ActionMenuItem[] = [];
-    const host = (kind: Extract<HostCommand, { runId: RunId }>['kind']) => () =>
-      this.dispatchEvent(SessionUiEvents.host({ kind, runId }));
-    if (actions.includes('rename'))
+    const host = (command: HostCommand) => () =>
+      this.dispatchEvent(SessionUiEvents.host(command));
+    if (this.placement !== 'embedded' && actions.includes('rename'))
       items.push({
         icon: ACTION_ICON.rename,
         label: TASK_ACTIONS.rename,
@@ -374,7 +375,7 @@ export class RunHeader extends TexraElement {
       items.push({
         icon: ACTION_ICON.fork,
         label: TASK_ACTIONS.fork,
-        activate: host('fork'),
+        activate: host({ kind: 'fork', runId }),
       });
     for (const id of forks)
       items.push({
@@ -397,19 +398,19 @@ export class RunHeader extends TexraElement {
       items.push({
         icon: 'play',
         label: 'Run again…',
-        activate: host('runAgain'),
+        activate: host({ kind: 'runAgain', runId }),
       });
     if (actions.includes('openRunStorage'))
       items.push({
         icon: ACTION_ICON.openExternal,
         label: TASK_ACTIONS.openFolder,
-        activate: host('openRunStorage'),
+        activate: host({ kind: 'openRunStorage', runId }),
       });
     if (actions.includes('export'))
       items.push({
         icon: ACTION_ICON.export,
         label: 'Export conversation…',
-        activate: host('exportTranscript'),
+        activate: host({ kind: 'exportTranscript', runId }),
       });
     if (actions.includes('copy'))
       items.push({
@@ -425,7 +426,7 @@ export class RunHeader extends TexraElement {
         icon: ACTION_ICON.delete,
         label: TASK_ACTIONS.delete(run),
         variant: 'danger',
-        dividerBefore: true,
+        dividerBefore: items.length > 0,
         activate: () =>
           this.dispatchEvent(
             SessionUiEvents.runtime({ kind: 'run.delete', runId }),
@@ -441,14 +442,19 @@ export class RunHeader extends TexraElement {
     return html`<tool-timer .startTime=${run.runStartedAt}></tool-timer>`;
   }
 
-  /** The full ancestors path, root first, each segment a link to that
-   *  run. Laid out nearest-first in the DOM (see the styles). */
+  /** The path to this conversation, with a link to each ancestor.
+   *  Desktop skips intermediate scripts and commands. Laid out nearest-first in the DOM (see the styles). */
   private renderAncestors(run: RunView): TemplateResult | typeof nothing {
     if (!isChildRun(run)) return nothing;
+    const parents =
+      this.placement === 'embedded'
+        ? [...agentAncestors(this.view, run)]
+        : ancestorRuns(this.view, run);
+    if (Array.isArray(parents) && parents.length === 0) return nothing;
     return html`
       <nav class="ancestors" aria-label=${TASK_ACTIONS.ancestors}>
         ${repeat(
-          ancestorRuns(this.view, run),
+          parents,
           (ancestor) => ancestor.id,
           (ancestor) => html`
             <span class="ancestor-separator" aria-hidden="true"

@@ -117,7 +117,6 @@ export class RunTab extends LitElement {
   }
 
   private startRename(): void {
-    if (!this.run.actions.includes('rename')) return;
     this.renaming = true;
   }
 
@@ -166,7 +165,12 @@ export class RunTab extends LitElement {
         ? (modelConfig(run.model)?.provider ?? run.model.split('/')[0])
         : undefined;
     const mark = provider && makerIcon(provider);
-    const rollup = nestedRollupLabel(run.rollup);
+    const counts = projectRail
+      ? { agent: run.rollup.kinds.agent, process: 0, script: 0 }
+      : run.rollup.kinds;
+    const rollup = projectRail
+      ? nestedCountsLabel(counts)
+      : nestedRollupLabel(run.rollup);
     const model = kind === 'agent' ? run.modelLabel : null;
     const lastSeen = formatRelativeTime(this.age);
     const folder =
@@ -192,7 +196,7 @@ export class RunTab extends LitElement {
     // The rail keeps the rollup in the tooltip. A tree row shows the
     // counts when its children are collapsed.
     const showRollup = !projectRail && rollup !== '' && !this.expanded;
-    const canRename = run.actions.includes('rename');
+    const canRename = !projectRail && run.actions.includes('rename');
     const canDelete = projectRail && run.actions.includes('delete');
     const trigger = {
       id: 'run-tab-actions',
@@ -205,7 +209,7 @@ export class RunTab extends LitElement {
           id: 'run-tab-expand-button',
           label: this.expanded
             ? NESTED_AGENT.collapseAction
-            : nestedCountsLabel(run.rollup.kinds),
+            : nestedCountsLabel(counts),
           expanded: this.expanded,
         }
       : undefined;
@@ -270,7 +274,7 @@ export class RunTab extends LitElement {
         @mouseover=${allHints ? nothing : this.revealDetails}
         @focus=${hints ? nothing : this.revealDetails}
         @keydown=${(event: KeyboardEvent) => {
-          if (event.key === 'F2' && !this.renaming) {
+          if (canRename && event.key === 'F2' && !this.renaming) {
             event.preventDefault();
             this.startRename();
           }
@@ -300,7 +304,7 @@ export class RunTab extends LitElement {
               this.dispatchEvent(
                 SessionUiEvents.surface({ kind: 'select', runId: run.id }),
               )}
-            @dblclick=${() => this.startRename()}
+            @dblclick=${canRename ? this.startRename : nothing}
           >
             <div class="tab-header">
               ${

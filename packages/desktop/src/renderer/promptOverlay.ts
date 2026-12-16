@@ -34,6 +34,7 @@ interface Prompt {
 export function createDesktopPromptOverlay(
   appRoot: HTMLElement,
   runtime: ManagedRuntime.ManagedRuntime<never, never>,
+  hasUnsavedChanges: (key: string) => boolean | null,
 ): DesktopPromptOverlay {
   const form = document.createElement('form');
   form.classList.add('desktop-prompt-form');
@@ -132,6 +133,8 @@ export function createDesktopPromptOverlay(
     RpcServer.make(DesktopPromptRpcs).pipe(
       Effect.provide(
         DesktopPromptRpcs.toLayer({
+          hasUnsavedChanges: ({ key }) =>
+            Effect.sync(() => hasUnsavedChanges(key)),
           // Main stops waiting (its asker gave up) without closing the
           // prompt: what the user answers then goes nowhere, as before.
           prompt: (request) =>

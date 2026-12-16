@@ -1,5 +1,5 @@
 /**
- * Desktop Activity lists the entire task tree. Inline, a script's own
+ * Desktop Activity groups work by conversation. Inline, a script's own
  * stage already lists the calls it started.
  */
 
@@ -23,13 +23,14 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
 // Local imports
 import {
-  childRuns,
+  isInterrupted,
   rollupOf,
   formatCompactDuration,
   truncateSummary,
 } from '@texra-ai/worldline/schemas';
 import { stageChildIds } from '@texra-ai/worldline/transcript';
 import type { RunSurface } from '@texra/shared/session/surface';
+import { desktopChildren } from '@ui/progress/desktopActivity';
 import { ageOf } from '@ui/copy/format';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { TickerController } from '@ui/litControllers/TickerController';
@@ -42,6 +43,8 @@ import {
   truncateDeclarations,
 } from '@ui/styles/controlStyles';
 import { statusMark } from '@ui/wa/statusIcons';
+import { renderIconActionButton } from '@ui/wa/actionButtons';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { dispatchSummary } from '@ui/copy/nestedRuns';
 import { relativeTimestamp, TIME_OF_DAY } from '../formatters/timestampUtils';
@@ -110,8 +113,7 @@ export class BackgroundTasksPanel extends TexraElement {
         flex-direction: column;
       }
 
-      /* One row per child: the tone glyph, the label, the latest line, the
-         clock, the chevron. Selecting the row opens the child. */
+      /* Conversations open on click. Running jobs have their own Stop button. */
       .task-row {
         display: flex;
         align-items: center;
@@ -128,8 +130,12 @@ export class BackgroundTasksPanel extends TexraElement {
         color: var(--wa-color-text-normal);
         text-align: start;
       }
-      .task-row:hover {
+      button.task-row:hover {
         background: var(--surface-hover);
+      }
+
+      .task-row.background {
+        cursor: default;
       }
 
       .task-icon {
@@ -236,7 +242,7 @@ export class BackgroundTasksPanel extends TexraElement {
     const visit = (parent: RunView, depth: number): RunView['rollup'] =>
       rollupOf(
         this.side
-          ? childRuns(view, parent)
+          ? [...desktopChildren(view, parent)]
           : stageChildIds(parent, view, undefined).map((id) =>
               HashMap.getUnsafe(view.runs, id),
             ),
@@ -246,7 +252,9 @@ export class BackgroundTasksPanel extends TexraElement {
           if (child.runStartedAt !== null)
             since = Math.min(since, child.runStartedAt);
           if (child.approval !== 'none') approval = true;
-          return visit(child, depth + 1);
+          return this.side && child.identity.kind !== 'agent'
+            ? rollupOf([])
+            : visit(child, depth + 1);
         },
       );
     const rollup = visit(owner, 0);
@@ -318,12 +326,49 @@ export class BackgroundTasksPanel extends TexraElement {
     const latest =
       child.resultPreview ?? truncateSummary(child.latestLine ?? '', 180);
     const detail = latest && latest !== child.title ? latest : status.word;
+    const indent = styleMap({ '--tree-depth': String(depth) });
+    const description = html`
+      ${statusMark(status, 'task-icon')}
+      <span class="task-name">${child.title}</span>
+      <span class="task-latest">${detail}</span>
+    `;
+    // Open a job to answer its request or inspect an interrupted run.
+    if (
+      this.side &&
+      child.identity.kind !== 'agent' &&
+      child.approval !== 'own' &&
+      !isInterrupted(child)
+    )
+      return html`<div
+        class="task-row background tone-${status.tone}"
+        role="listitem"
+        style=${indent}
+      >
+        ${description}
+        ${
+          child.actions.includes('stop')
+            ? renderIconActionButton({
+                id: `stop-${child.id}`,
+                icon: ACTION_ICON.stop,
+                label: `Stop ${child.title}`,
+                onClick: () =>
+                  this.dispatchEvent(
+                    SessionUiEvents.runtime({
+                      kind: 'run.stop',
+                      runId: child.id,
+                      reason: 'user',
+                    }),
+                  ),
+              })
+            : renderClock(child, now)
+        }
+      </div>`;
     return html`
       <button
         type="button"
         role="listitem"
         class="task-row focus-ring-inset tone-${status.tone}"
-        style=${styleMap({ '--tree-depth': String(depth) })}
+        style=${indent}
         aria-label=${`Open ${child.title}: ${status.word}`}
         aria-current=${String(current)}
         title=${child.title}
@@ -332,10 +377,7 @@ export class BackgroundTasksPanel extends TexraElement {
             SessionUiEvents.surface({ kind: 'select', runId: child.id }),
           )}
       >
-        ${statusMark(status, 'task-icon')}
-        <span class="task-name">${child.title}</span>
-        <span class="task-latest">${detail}</span>
-        ${renderClock(child, now)}
+        ${description} ${renderClock(child, now)}
         ${waIcon('chevron-right', { className: 'task-chevron mirror-in-rtl' })}
       </button>
     `;

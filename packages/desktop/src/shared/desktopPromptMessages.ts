@@ -1,4 +1,4 @@
-// The main process asking the renderer for a line of text (a key, a name):
+// Main asks the renderer for user input or the state of a project’s editors:
 // the renderer serves `DesktopPromptRpcs` and main calls it, each `rpc`
 // message carried by one command of the window's command channel.
 import { Schema } from 'effect';
@@ -16,9 +16,14 @@ export const DESKTOP_PROMPT_COMMANDS = Object.freeze({
   ANSWER: 'desktop:settlePrompt',
 } as const);
 
-/** The prompt the renderer shows: what it answers, or null when the user
- *  cancelled it or another prompt replaced it. */
 export const DesktopPromptRpcs = RpcGroup.make(
+  // Only an explicit false authorizes closing. A project that isn't ready
+  // has no reliable answer, even if no editors have mounted yet.
+  Rpc.make('hasUnsavedChanges', {
+    payload: { key: Schema.NonEmptyString },
+    success: Schema.NullOr(Schema.Boolean),
+  }),
+  // A cancelled or replaced prompt answers null.
   Rpc.make('prompt', {
     payload: {
       prompt: Schema.String,

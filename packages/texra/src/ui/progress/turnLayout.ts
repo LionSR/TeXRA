@@ -11,13 +11,15 @@ import {
   transcriptTail,
   normalizeToolName,
   transcriptTimeline,
+  type StreamingTextRow,
   type TimelineEntry,
   type TranscriptRow,
 } from '@texra-ai/worldline/transcript';
 import type { TranscriptView } from '@texra-ai/worldline/schemas';
 import type { ToolRunClause, ToolRunCounts } from '@ui/copy/toolRun';
 
-type Entry = TimelineEntry<TranscriptRow>;
+type DisplayRow = TranscriptRow & { readonly priorThoughts?: string };
+type Entry = TimelineEntry<DisplayRow>;
 type RowOf<K extends TranscriptRow['kind']> = TranscriptRow & { kind: K };
 /** A row a tool run holds: a call, a web search, or a thought between. */
 type RunRow = RowOf<'tool' | 'webSearch' | 'thinking'>;
@@ -135,6 +137,22 @@ const isOutcome = (entry: Entry): boolean =>
   ((entry.row.kind === 'assistant' && !entry.row.streaming) ||
     entry.row.kind === 'error');
 
+/** Lit keeps the first id. Only the last text can change on a live update. */
+function joinedThought(
+  last: StreamingTextRow,
+  id: string,
+  priorThoughts: string,
+  streaming: boolean,
+) {
+  return {
+    ...last,
+    id,
+    priorThoughts: streaming ? priorThoughts : undefined,
+    streaming,
+    text: { full: priorThoughts + last.text.full.trim() },
+  };
+}
+
 interface LayoutSource {
   readonly transcript: TranscriptView;
   readonly running: boolean;
@@ -155,10 +173,21 @@ export function updateTurnLayout(
     if (
       row &&
       last?.kind === 'row' &&
-      last.row.id === row.id &&
+      last.row.seqNo === row.seqNo &&
       base === transcriptTail(before).base
     ) {
-      layout[layout.length - 1] = { kind: 'row', row };
+      layout[layout.length - 1] = {
+        kind: 'row',
+        row:
+          row.kind === 'thinking' && last.row.priorThoughts
+            ? joinedThought(
+                row,
+                last.row.id,
+                last.row.priorThoughts,
+                row.streaming,
+              )
+            : row,
+      };
       return;
     }
   }
@@ -195,9 +224,52 @@ export function updateTurnLayout(
       (stage.seqNo < tail[0].seqNo &&
         tail.every((row) => row.stageId === undefined)));
   layout.length = reuse ? layout.findLastIndex(isMessage) : 0;
-  const timeline = transcriptTimeline(
-    reuse ? { rows: tail, stages: [] } : transcript,
-  );
+  // A repeated call can open a stage without adding a row. Walk the two
+  // sequences once, before grouping calls or pulling out completed edits.
+  const { rows: turnRows, stages: turnStages } = reuse
+    ? { rows: tail, stages: [] }
+    : transcript;
+  let grouped: DisplayRow[] | undefined;
+  let stageIndex = 0;
+  for (let i = 0; i < turnRows.length; i++) {
+    const first = turnRows[i];
+    if (first.kind !== 'thinking' || turnRows[i + 1]?.kind !== 'thinking') {
+      grouped?.push(first);
+      continue;
+    }
+    while (
+      stageIndex < turnStages.length &&
+      turnStages[stageIndex].seqNo <= first.seqNo
+    )
+      stageIndex++;
+    const boundary = turnStages[stageIndex]?.seqNo ?? Infinity;
+    const groupStart = i;
+    let priorThoughts = '';
+    let last = first;
+    let streaming = first.streaming;
+    while (i + 1 < turnRows.length) {
+      const next = turnRows[i + 1];
+      if (
+        next.kind !== 'thinking' ||
+        next.stageId !== first.stageId ||
+        next.seqNo > boundary
+      )
+        break;
+      priorThoughts += last.text.full.trim() + '\n\n';
+      streaming ||= next.streaming;
+      last = next;
+      i++;
+    }
+    if (priorThoughts) {
+      grouped ??= turnRows.slice(0, groupStart);
+      grouped.push(joinedThought(last, first.id, priorThoughts, streaming));
+    } else grouped?.push(first);
+  }
+  const timeline = transcriptTimeline({
+    rows: grouped ?? turnRows,
+    stages: turnStages,
+  });
+
   let index = 0;
   while (index < timeline.length) {
     // What precedes the first message has no turn to stand behind.

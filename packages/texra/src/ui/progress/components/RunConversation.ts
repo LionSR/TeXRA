@@ -8,6 +8,7 @@ import { styleMap } from 'lit/directives/style-map.js';
 
 // Local imports - conversation
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
+import type { SessionSurface } from '@ui/progress/sessionSurfaces';
 import type { Surface } from '@texra/shared/session/surface';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { runNoticeText, runStatus } from '@ui/copy/runStatus';
@@ -33,6 +34,8 @@ import './UsagePanel';
 export class RunConversation extends LitElement {
   static override styles = [conversationContentStyles, focusRingStyles];
 
+  @property({ attribute: false })
+  readJobResult?: SessionSurface['readJobResult'];
   /** The app mounts a conversation only for a selected run, once the
    *  first snapshot is in (`ProgressApp.render`). */
   @property({ attribute: false }) run!: RunView;
@@ -150,6 +153,7 @@ export class RunConversation extends LitElement {
         `${this.run.id}/${this.run.createdAt}`,
         html`<stage-list
           .run=${this.run}
+          .readJobResult=${this.readJobResult}
           .snapshots=${this.snapshots}
           .controls=${this.surface.runs}
           .tools=${this.host.tools}

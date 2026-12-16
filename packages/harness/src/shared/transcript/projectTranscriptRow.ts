@@ -13,13 +13,14 @@
  */
 import {
   MESSAGE_TYPES,
+  type CommitOrdinal,
   type ErrorLogData,
   type FollowUpSender,
   modelFailureMessage,
   reasonPhrase,
   type LogPayload,
 } from '@shared/schemas';
-import type { RunLabels } from '@shared/tools/executionsDisplay';
+import type { RunLookup } from '@shared/tools/executionsDisplay';
 import { formatCompactTokenCount } from '@utils/text/stringUtils';
 
 import {
@@ -151,17 +152,21 @@ export type LogRowPayload = Exclude<
  *  and a run with its label in the session, when it has one. */
 function messageSender(
   from: FollowUpSender | undefined,
-  runLabels: RunLabels | undefined,
+  lookupRun: RunLookup | undefined,
+  commit: CommitOrdinal | undefined,
 ): MessageSender | undefined {
   if (from === undefined || from.kind === 'user') return undefined;
   if (from.kind === 'self') return { kind: 'self' };
   if (from.kind === 'notification') return from;
-  const label = runLabels?.(from.runId)?.trim();
+  const sender = lookupRun?.(from.runId);
+  // A replay can include a later run under a deleted sender's id.
+  if (!sender || commit === undefined || sender.createdAt >= commit)
+    return from;
+  const label = sender.label.trim();
   return {
-    kind: 'run',
-    runId: from.runId,
+    ...from,
+    createdAt: sender.createdAt,
     ...(label && label !== from.runId ? { label } : {}),
-    inSession: label !== undefined,
   };
 }
 
@@ -170,11 +175,12 @@ export function logPayloadRow(
   text: string,
   payload: LogRowPayload,
   forkAt?: number,
-  runLabels?: RunLabels,
+  lookupRun?: RunLookup,
+  commit?: CommitOrdinal,
 ): TranscriptRow | undefined {
   switch (payload.messageType) {
     case MESSAGE_TYPES.USER_MESSAGE: {
-      const sender = messageSender(payload.data?.from, runLabels);
+      const sender = messageSender(payload.data?.from, lookupRun, commit);
       return {
         ...base,
         kind: 'user',

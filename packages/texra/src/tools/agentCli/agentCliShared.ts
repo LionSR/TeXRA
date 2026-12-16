@@ -27,7 +27,6 @@ import {
 } from '@texra-ai/worldline/plugins';
 import {
   AgentConfigSchema,
-  formatWallTime,
   toErrorMessage,
   previewLabel,
   truncateWithEllipsis,
@@ -444,16 +443,7 @@ function childTurn<R = never>(params: {
     // Every turn the provider returns, a failed one included, reports its
     // spend: the child has no model rows, so its `usage` rows are its one
     // record of spend.
-    if (turn.usage) {
-      logger.info('Tokens', {
-        data: {
-          input: turn.usage.inputTokens,
-          output: turn.usage.outputTokens,
-        },
-      });
-      logger.emit({ type: 'usage', usage: turn.usage });
-    }
-    logger.info(`Turn completed in ${formatWallTime(wallTimeMs)}`);
+    if (turn.usage) logger.emit({ type: 'usage', usage: turn.usage });
     const attributes = [
       prompt,
       ...(turn.thread === undefined

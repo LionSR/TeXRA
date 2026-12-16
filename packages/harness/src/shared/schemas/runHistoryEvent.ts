@@ -51,6 +51,14 @@ const InvocationRefSchema = Schema.Struct({
 });
 export type InvocationRef = typeof InvocationRefSchema.Type;
 
+/** The context blob selected for this send. Without a continuation the
+ *  provider gets the full history even when the blob is unchanged. */
+const SentRequestSchema = Schema.Struct({
+  request: Sha256Schema,
+  unchained: Schema.optionalKey(Schema.Literal(true)),
+});
+export type SentRequest = typeof SentRequestSchema.Type;
+
 /** The canonical call key: `providerCallId`, never null, so a completed
  *  turn cannot carry a call without an identity. */
 const CallIdSchema = Schema.NonEmptyString;
@@ -109,13 +117,8 @@ export const ModelMessagePayloadSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('accepted'),
     invocation: InvocationRefSchema,
-    /** What it was submitted as: the request's recorded context
-     *  (`recordedRequest.ts`), a blob, and the binding's origin. */
-    request: Sha256Schema,
+    ...SentRequestSchema.fields,
     origin: StoredOriginSchema,
-    /** Sent without the provider continuation, which the vendor had lost:
-     *  the resend after a lost chain. */
-    unchained: Schema.optional(Schema.Literal(true)),
     operation: StoredOperationSchema,
     deadlineAtMs: PositiveIntSchema,
   }),
@@ -138,6 +141,10 @@ export const ModelMessagePayloadSchema = Schema.Union([
     kind: Schema.Literal('response'),
     responseId: ResponseIdSchema,
     invocation: InvocationRefSchema,
+    /** A direct answer names its request here. For an observed job the
+     *  matching `accepted` row already names it. The origin of a direct
+     *  answer is `turn.requestedOrigin`. */
+    sent: Schema.optionalKey(SentRequestSchema),
     turn: StoredTurnSchema,
     calls: Schema.Array(CallDispatchSchema),
     /**

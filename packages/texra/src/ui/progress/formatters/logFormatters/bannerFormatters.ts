@@ -10,6 +10,7 @@ import '@awesome.me/webawesome/dist/components/details/details.js';
 // Third-party imports - Lit utilities
 import { html, nothing, type TemplateResult } from 'lit';
 import { Directive, directive } from 'lit/directive.js';
+import { guard } from 'lit/directives/guard.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 
 // Local imports - shared transcript model
@@ -76,8 +77,8 @@ export function formatBannerContentTemplate(
       return html`<div class="banner-content markdown-content log-entry-content ${contentClass}">${unsafeHTML(renderMarkdownHtml(trimmedContent))}</div>`;
     }
 
-    // End each block at a real line break so an append changes the
-    // layout of only the last block.
+    // Block boundaries follow the original line breaks. Only a changed
+    // block can contain a new heading. Copy retains the original Markdown.
     const blocks: TemplateResult[] = [];
     let start = 0;
     while (start < trimmedContent.length) {
@@ -86,9 +87,19 @@ export function formatBannerContentTemplate(
         start + MIN_STREAM_BLOCK_CHARS,
       );
       const end = newline < 0 ? trimmedContent.length : newline + 1;
-      blocks.push(
-        html`<span>${liveBlock(trimmedContent.slice(start, end))}</span>`,
-      );
+      const text = trimmedContent.slice(start, end);
+      const body =
+        kind === 'thinking'
+          ? guard([text], () =>
+              liveBlock(
+                text.replace(
+                  /^([ \t]*)\*\*([^*\r\n]+)\*\*(?=[ \t]*$)/gm,
+                  '$1$2',
+                ),
+              ),
+            )
+          : liveBlock(text);
+      blocks.push(html`<span>${body}</span>`);
       start = end;
     }
     // prettier-ignore

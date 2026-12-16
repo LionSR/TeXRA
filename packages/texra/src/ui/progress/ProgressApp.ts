@@ -19,12 +19,7 @@
 
 // Third-party imports
 import { signal } from '@lit-labs/signals';
-import {
-  ancestorRuns,
-  runViewOf,
-  getBasename,
-  planOf,
-} from '@texra-ai/worldline/schemas';
+import { runViewOf, getBasename, planOf } from '@texra-ai/worldline/schemas';
 import { String as Str } from 'effect';
 import { html, LitElement, noChange, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -60,6 +55,7 @@ import { requestErrorText } from '@ui/copy/requestErrors';
 import { statusGlyph } from '@ui/copy/runStatus';
 
 // Local imports - progress view frontend
+import { agentAncestors, hasDesktopChildren } from './desktopActivity';
 import { progressAppStyles } from './progressAppStyles';
 import './components/RunTabs';
 import './components/RunConversation';
@@ -107,9 +103,12 @@ export class ProgressApp extends LitElement {
    *  and owns New task, Settings and the window's commands. */
   @property() placement: 'sidebar' | 'editor' | 'embedded' = 'sidebar';
 
+  private readJobResult?: SessionSurface['readJobResult'];
+
   /** Show `session` as its records stand now, or nothing without one. A
    *  host's root calls this on every change of its sessions. */
   showSession(session: SessionSurface | undefined): void {
+    this.readJobResult = session?.readJobResult;
     this.view = session?.view$.get() ?? null;
     this.surface = session?.surface$.get() ?? null;
     this.host = session?.host$.get() ?? null;
@@ -150,20 +149,18 @@ export class ProgressApp extends LitElement {
     const desktop = this.placement === 'embedded';
     const layout = editor ? this.editorTasks : desktop ? undefined : 'drawer';
     const tasks = layout === 'dock' || surface.drawerOpen ? layout : undefined;
-    // Keep the list available when a script is opened from its parent's activity.
-    let owner = run;
-    if (desktop && run?.identity.kind === 'script') {
-      for (const parent of ancestorRuns(view, run)) {
-        if (parent.identity.kind !== 'agent') continue;
-        owner = parent;
-        break;
-      }
-    }
+    const ancestor =
+      desktop && run && run.identity.kind !== 'agent'
+        ? agentAncestors(view, run).next().value
+        : undefined;
+    const owner = ancestor ?? run;
     const plan =
       owner && !owner.program && owner.identity.kind !== 'process'
         ? planOf(owner)
         : null;
-    const children = owner && owner.childIds.length > 0;
+    const children =
+      owner &&
+      (desktop ? hasDesktopChildren(owner) : owner.childIds.length > 0);
     const activity =
       owner && (plan || children)
         ? html`
@@ -189,7 +186,7 @@ export class ProgressApp extends LitElement {
             }
           `
         : desktop && owner?.identity.kind === 'agent'
-          ? renderEmptyMessage('No plan, subagents or scripts yet.')
+          ? renderEmptyMessage('No activity yet.')
           : nothing;
 
     const shell = html`
@@ -214,6 +211,7 @@ export class ProgressApp extends LitElement {
               run
                 ? html`<run-conversation
                     .snapshots=${this.snapshots}
+                    .readJobResult=${desktop ? this.readJobResult : undefined}
                     .run=${run}
                     .requests=${view.requests}
                     .source=${runViewOf(view, run.forkedFrom?.id)}
@@ -329,7 +327,7 @@ export class ProgressApp extends LitElement {
                   id: 'shell-activity',
                   icon: 'diagram-project',
                   text: 'Activity',
-                  tooltip: 'Plan, subagents and scripts',
+                  tooltip: 'Plan, agents and unfinished jobs',
                   kind: 'ghost',
                   className: 'is-compact',
                   pressed: this.activityOpen,

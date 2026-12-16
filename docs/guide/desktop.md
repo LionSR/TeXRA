@@ -49,11 +49,17 @@ The desktop app lets you arrange **Agent**, **Files**, **Editor**, **PDF**, **Re
 
 Choose **Coordinator** at the top of **Projects** to start without picking a folder. TeXRA opens `~/.texra/Personal` as a project and keeps it first in the list. Use **New Task** to try another model. Conversations have separate histories and share the project's files and any notes saved in [project memory](./memory.md).
 
-Ask Coordinator which tasks need your attention or what each open project has found. TeXRA offers the `coordinate` tool to top-level chats in this project. It can list tasks and read the latest replies. The sidebar counts pending requests even while you work elsewhere. Coordinator can also start a task using its current model or send instructions to an existing task. Review the destination and instructions before confirming. The receiving project applies its own permissions. Only open TeXRA projects are available.
+Use a top-level Coordinator chat controlled by this window to work across projects. You can keep your conversation in view.
 
-The sidebar shows each project with its initials. Hover over the initials or focus them with the keyboard to reveal the arrow that shows or hides its tasks. Press `Cmd/Ctrl+K` to open **Commands** (or **Switch Project** for open projects), and use **File → Open Recent** to reopen closed projects.
+- **Projects** (`projects`) lists open, remembered and recent folders. Adding a folder keeps the current project selected, including at the next launch. Showing a folder also selects it. Save edits and finish active work before closing a project. Closing removes it from the sidebar and keeps its files and history.
+- **Execution history** (`project_executions`) lists runs in an open project, including completed subtasks. You can read conversation pages, a report or the list of edited workspace files.
+- **Tasks** (`coordinate`) lets you check which tasks need attention, read their latest replies, start a task with Coordinator’s model or send a follow-up to a task that accepts messages. A queued message still awaits a reply.
 
-Choose **Activity** in the top right of a task to see its plan, subagents and background scripts together. The sidebar includes work started by scripts, even when the script has finished. It shows what is running, what needs approval and which steps finished or failed. Select a row to inspect the result. Finished scripts leave the project list on the left and remain available in **Activity**.
+Review the destination and action before confirming any change. The receiving project applies its own permissions. A folder saved for next launch may be closed in this window. Ask Coordinator to open it before reading its tasks.
+
+The sidebar shows each project with its initials. Use its **⋯** menu to start a new task or close the project. Closing a project keeps its task history. Hover over the initials or focus them with the keyboard to reveal the arrow that shows or hides its tasks. Press `Cmd/Ctrl+K` to open **Commands** (or **Switch Project** for open projects), and use **File → Open Recent** to reopen closed projects.
+
+Open **Activity** at the top right of a conversation to see its plan, agents and running background work. Select an agent to open its conversation. Agents appear directly under the conversation that started them, even when a script launched them. If a job was interrupted, open it in **Activity** to inspect it and resume it when available. When a script or command finishes, it leaves **Activity**. Its summary stays in the conversation. Expand a script’s message to read its full result.
 
 The cost next to the context gauge includes subtasks. Select it to see token counts and the billing route.
 

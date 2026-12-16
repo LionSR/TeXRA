@@ -20,7 +20,7 @@ import {
 } from '@shared/toolUse';
 import {
   executionsSubagentSummary,
-  type RunLabels,
+  type RunLookup,
 } from '@shared/tools/executionsDisplay';
 import {
   displayToolName,
@@ -211,7 +211,7 @@ export interface ToolRowModel {
 
 interface ToolRowModelContext {
   /** The session's runs by id, for the `executions` header summary. */
-  readonly runLabels?: RunLabels;
+  readonly lookupRun?: RunLookup;
   /** Nobody drives the call's run: an open call reads as `interrupted`. */
   readonly interrupted?: boolean;
 }
@@ -407,8 +407,8 @@ export function toolRow(
       ? toolCallOutput(log)
       : { parsed: liveOutput, text: liveOutput };
   const labeled =
-    prepared.executions && ctx.runLabels
-      ? executionsSubagentSummary(log.input, ctx.runLabels)
+    prepared.executions && ctx.lookupRun
+      ? executionsSubagentSummary(log.input, ctx.lookupRun)
       : undefined;
   const inputPreview = labeled ?? prepared.preview;
   // A script is named only by its title. A shell command takes precedence

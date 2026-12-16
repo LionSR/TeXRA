@@ -432,6 +432,26 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         answerWorkspaceFile(request.action, runs.writeFile),
         files,
       );
+    if (request.kind === 'readJobResult')
+      return Effect.gen(function* () {
+        const { runId, createdAt } = request;
+        const end = yield* session
+          .records(runId)
+          .readRunEnd.pipe(
+            Effect.mapError((cause) => hostFailure('readJobResult', cause)),
+          );
+        // A deletion or replacement can race an open disclosure.
+        const job = runViewOf(session.view.current().listing, runId);
+        if (!end || job?.createdAt !== createdAt || job.outcome === null)
+          return yield* new Unavailable({
+            runId,
+            reason: 'This result is no longer available.',
+          });
+        return {
+          kind: 'text',
+          text: end.output.response,
+        } satisfies HostOutcome;
+      });
     const answer: HostVerb<HostOutcome> = Effect.gen(function* () {
       switch (request.kind) {
         case 'pickFiles': {

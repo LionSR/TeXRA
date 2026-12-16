@@ -217,11 +217,11 @@ export const openToolUse = Effect.fn('toolUse.open')(
         if (
           accepted !== null &&
           (bound.model.background === undefined ||
-            !sameModelOrigin(accepted.sent.origin, bound.origin) ||
+            !sameModelOrigin(accepted.origin, bound.origin) ||
             !sameModelOrigin(accepted.operation.origin, bound.origin))
         )
           return yield* new LaunchRefused({
-            message: `This run has an accepted background response from ${accepted.sent.origin.requestedModel}. Restore the original model and provider connection to resume it.`,
+            message: `This run has an accepted background response from ${accepted.origin.requestedModel}. Restore the original model and provider connection to resume it.`,
           });
         const refused = foreignProtocol(runId, state, bound);
         if (refused !== null) return yield* refused;

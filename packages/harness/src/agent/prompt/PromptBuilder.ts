@@ -34,10 +34,24 @@ export function stepInstructions(
   return sections;
 }
 
-// Keep the order in which the step offers the tools or models.
+// Keep the order in which the step lists the names.
 function namesOutside(names: readonly string[], other: readonly string[]) {
   const known = new Set(other);
   return names.filter((name) => !known.has(name)).join(', ');
+}
+
+// A plugin can change an agent or a program without renaming it.
+function changedEntries<T extends { readonly name: string }>(
+  now: readonly T[],
+  told: readonly T[],
+) {
+  const remaining = new Map(told.map((entry) => [entry.name, entry]));
+  const updated: T[] = [];
+  for (const entry of now) {
+    if (!Equal.equals(remaining.get(entry.name), entry)) updated.push(entry);
+    remaining.delete(entry.name);
+  }
+  return { updated, removed: [...remaining.keys()].join(', ') };
 }
 
 /** The instructions for the opening prompt. Once the model has seen a
@@ -63,36 +77,46 @@ export function promptLines(
       );
   }
 
+  // The declaration lists these when script first appears. Keep its
+  // cached text and send changes even when this run cannot delegate.
+  if (now.script && told?.script) {
+    const added = namesOutside(now.script.modules, told.script.modules);
+    const gone = namesOutside(told.script.modules, now.script.modules);
+    if (added) lines.push(`Modules now available: ${added}.`);
+    if (gone) lines.push(`Modules no longer available: ${gone}.`);
+    const { updated, removed } = changedEntries(
+      now.script.programs,
+      told.script.programs,
+    );
+    if (updated.length)
+      lines.push(
+        'New or updated programs for `program(name, opts)` (replace earlier entries with these names):',
+        ...updated.map(
+          ({ name, description }) => `- \`${name}\`: ${description}`,
+        ),
+      );
+    if (removed) lines.push(`Programs no longer available: ${removed}.`);
+  }
+
   // Removing the subagent tool already tells the model it cannot delegate.
   if (!now.delegation) return lines;
   const { agents, models } = now.delegation;
   const previous = told?.delegation;
   if (!previous) lines.push('<delegation_targets>');
 
-  // A plugin can change an agent's description or tools under the same name.
-  const remaining = new Map(
-    previous?.agents.map((agent) => [agent.name, agent]),
-  );
-  const entries: string[] = [];
-  for (const agent of agents) {
-    const { name, description, tools } = agent;
-    if (!Equal.equals(remaining.get(name), agent)) {
-      entries.push(`- ${name}: ${description}`);
-      if (tools.length) entries.push(`  Tools: ${tools.join(', ')}`);
-    }
-    remaining.delete(name);
-  }
-  if (entries.length)
+  const { updated, removed } = changedEntries(agents, previous?.agents ?? []);
+  if (updated.length) {
     lines.push(
       previous
         ? 'New or updated plugin agents (replace any earlier entries with these names):'
         : 'Installed plugin agents (pass a listed name as `agentName`):',
-      entries.join('\n'),
     );
-  if (remaining.size)
-    lines.push(
-      `Agents no longer available: ${[...remaining.keys()].join(', ')}.`,
-    );
+    for (const { name, description, tools } of updated) {
+      lines.push(`- ${name}: ${description}`);
+      if (tools.length) lines.push(`  Tools: ${tools.join(', ')}`);
+    }
+  }
+  if (removed) lines.push(`Agents no longer available: ${removed}.`);
 
   // A failed read and an empty list say different things. Only two
   // known lists can be compared by name.

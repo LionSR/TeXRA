@@ -102,6 +102,8 @@ Every durable event is a row in the `event` table with two sequence numbers:
 
 Repeated model-facing values (a system text, an offered tool's declaration, the agent a request ran as, and a request's recorded context) are stored once per run by SHA-256 digest as `context.blob` rows, and any payload string of 4096 characters or more once per store as a compressed blob.
 
+To identify the request behind an answer, use the context digest in `response.sent.request` and the origin in `turn.requestedOrigin`. For an observed background job, use `request` and `origin` on the `accepted` row with the same invocation id and attempt. The row with the digest also records `unchained: true` when the provider lost the continuation and the retry sent the full history. A run can reuse an earlier context. If neither row names it, the selection is unknown.
+
 Each project store is locked exclusively by the process that opened it for the lifetime of its SQLite connection:
 
 - Opening a locked store from a second process fails immediately ("Another process already has this project open; close it there first.") rather than waiting.
