@@ -25,7 +25,6 @@ import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import type { RunsShape } from '@agent/runtime/runs';
-import { scriptRunCalls } from '@agent/runtime/scriptRun';
 import {
   HISTORY_QUERY_PAGE_LIMIT_BYTES,
   HISTORY_QUERY_ROW_CAP,
@@ -490,7 +489,6 @@ const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
 /**
  * One line set for a live run and a finished one alike: the session view
  * answers for both, so there is no second summary shape to keep in step.
- * A script's calls are read from its rows (`scriptRunCalls`).
  */
 const showSummary = Effect.fn('ExecutionsTool.showSummary')(function* ({
   view,
@@ -518,7 +516,7 @@ const showSummary = Effect.fn('ExecutionsTool.showSummary')(function* ({
 
   // A background script's calls, from its rows, under the same bounds.
   if (run.identity.kind === 'script') {
-    const { calls } = yield* scriptRunCalls(runId);
+    const { calls } = yield* (yield* SessionLog).scriptCalls(runId);
     lines.push(
       '',
       'Script:',

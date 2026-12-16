@@ -14,7 +14,11 @@ import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 import { withLogChannel } from '@logger/effectLog';
 import {
   RunIdSchema,
+  SCRIPT_CALL_ID,
   TOOL_CALL_STATUS,
+  readsSkipped,
+  type ScriptCallPayload,
+  type ToolResultPayload,
   responseCalls,
   toJsonValue,
   type DisplayRow,
@@ -23,7 +27,7 @@ import {
 } from '@shared/schemas';
 import { parseCallArguments } from '@agent/runtime/run/tools';
 import { BARE_START } from '@shared/session/runRowReads';
-import type { RunReads } from '@shared/session/database';
+import type { RunReads, ScriptCallCard } from '@shared/session/database';
 import { turnReasoning, turnText } from '@shared/session/runFacts';
 import type { FactKinds } from '@tools/plugins';
 import { sha256Hex } from '@utils/core/idHash';
@@ -35,6 +39,8 @@ import {
   decodeEnd,
   decodeConfig,
   READ_BODY,
+  READ_SCRIPT_CALLS,
+  aggregateColumns,
   EVENT_COLUMNS,
   EVENT_FROM,
   EVENT_JOINS,
@@ -182,12 +188,17 @@ const readStages = Schema.decodeUnknownSync(
   Schema.Array(Schema.Struct({ slot: Schema.Int, stageId: Schema.String })),
 );
 
+// A successful call can return a child's envelope as its value.
+const envelopeFiles = Schema.decodeUnknownResult(
+  Schema.Struct({ files: Schema.Array(Schema.String) }),
+);
+
 /** A selected row's reader. */
 export interface RowReader {
   /** The full contents this connection can read by address. */
   readonly reads: Pick<
     RunReads,
-    'config' | 'result' | 'blobs' | 'launchingCall'
+    'config' | 'result' | 'blobs' | 'launchingCall' | 'scriptCalls'
   >;
   /** The events of `rows`, each row this build cannot read skipped (one
    *  warning per kind and reason). An absent plugin's fact reads
@@ -329,6 +340,53 @@ export function rowReader(
     });
   return {
     reads: {
+      scriptCalls: Effect.fnUntraced(function* (id) {
+        const rows = yield* exec(READ_SCRIPT_CALLS, [
+          SCRIPT_CALL_ID,
+          ...aggregateColumns(id),
+        ]);
+        const visible: ScriptCallPayload[] = [];
+        const latest = new Map<string, ToolResultPayload>();
+        for (const row of yield* decode(rows, false)) {
+          if (row.type === 'tool.result')
+            latest.set(row.payload.callId, row.payload);
+          // The script's own catalog functions open no card.
+          if (row.type === 'script.call' && row.payload.logId !== null)
+            visible.push(row.payload);
+        }
+        const files = new Set<string>();
+        const calls = visible.map(
+          ({ seq, toolName, section, callId }): ScriptCallCard => {
+            const card = { seq, toolName, section };
+            const answer = latest.get(callId);
+            if (!answer) return { ...card, status: 'unfinished' };
+            const { result, skipped } = answer;
+            if (result.status === 'error')
+              return {
+                ...card,
+                status: readsSkipped(skipped === true, result)
+                  ? 'skipped'
+                  : 'failed',
+                error: result.error,
+              };
+            if (result.value !== undefined) {
+              const envelope = envelopeFiles(result.value);
+              if (Result.isSuccess(envelope))
+                for (const path of envelope.success.files) files.add(path);
+            }
+            return {
+              ...card,
+              status: 'completed',
+              reusedFrom: result.reusedFrom,
+            };
+          },
+        );
+        return {
+          script: latest.get(SCRIPT_CALL_ID)?.result,
+          calls,
+          files: [...files],
+        };
+      }, query),
       launchingCall: Effect.fnUntraced(function* ({ parent, commit, stageId }) {
         if (!parent?.call) return null;
         const { card, callId } = parent.call;

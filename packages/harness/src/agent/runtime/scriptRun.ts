@@ -8,7 +8,7 @@
  * children spent), as its result, its failure, or the notice a person's stop
  * leaves.
  */
-import { Clock, Effect, Result, Schema } from 'effect';
+import { Clock, Effect } from 'effect';
 
 import { runViewOf } from '@shared/session/sessionView';
 import type { DatabaseReadFailed } from '@shared/session/database';
@@ -16,95 +16,13 @@ import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { DELIVERY_FAMILY } from '@shared/deliveryTags';
 import {
   RUN_OUTCOME,
-  readsSkipped,
-  SCRIPT_CALL_ID,
   type ChildRunDelivery,
   type RunId,
   type RunOutcome,
   type RunStopReason,
-  type ToolResultPayload,
-  type ScriptCallPayload,
   type ScriptDeliverySummary,
 } from '@shared/schemas';
 import { tallyTotal } from '@shared/transcript/scriptCall';
-
-/** What became of one call a script issued, as its rows say. */
-type ScriptCallOutcome =
-  | 'completed'
-  | 'failed'
-  | 'skipped'
-  /** No result yet: running while the run is, cut short after. */
-  | 'unfinished';
-
-export interface ScriptCallCard {
-  readonly seq: number;
-  readonly toolName: string;
-  readonly section: string | null;
-  /** What `result` says became of the call. */
-  readonly status: ScriptCallOutcome;
-  /** The call's latest result; none while it has not finished. Its value
-   *  is what the guest's `await` got in place of `{ output, summary }`. */
-  readonly result: ToolResultPayload | undefined;
-}
-
-const statusOf = (result: ToolResultPayload | undefined): ScriptCallOutcome => {
-  if (result === undefined) return 'unfinished';
-  if (result.result.status === 'executed') return 'completed';
-  if (readsSkipped(result.skipped === true, result.result)) return 'skipped';
-  return 'failed';
-};
-
-/**
- * The run's script call's result and the calls its script issued, in
- * issue order. The script's own host functions (`searchTools()`,
- * `describeTool()`) answer from the catalog and open no card (their
- * `script.call` names none), so they are not among the calls.
- */
-export const scriptRunCalls = Effect.fn('scriptRun.calls')(function* (
-  runId: RunId,
-) {
-  const rows = yield* (yield* SessionLog).rows(runId, [
-    'script.call',
-    'tool.result',
-  ]);
-  const scriptCalls: ScriptCallPayload[] = [];
-  const latest = new Map<string, ToolResultPayload>();
-  for (const { type, payload } of rows) {
-    if (type === 'tool.result') latest.set(payload.callId, payload);
-    else if (payload.logId !== null) scriptCalls.push(payload);
-  }
-  const script = latest.get(SCRIPT_CALL_ID) ?? null;
-  const calls = scriptCalls.map(
-    ({ seq, toolName, section, callId }): ScriptCallCard => {
-      const result = latest.get(callId);
-      return { seq, toolName, section, status: statusOf(result), result };
-    },
-  );
-  return { script, calls };
-});
-
-/** The files a call's child wrote, when its value is a run's envelope. */
-const EnvelopeFilesSchema = Schema.Struct({
-  files: Schema.Array(Schema.String),
-});
-
-/** The files the calls' children wrote, each once, in the order first
- *  written. */
-function deliveredFiles(
-  calls: readonly ScriptCallCard[],
-): ScriptDeliverySummary['files'] {
-  const paths = new Set<string>();
-  for (const call of calls) {
-    const result = call.result?.result;
-    if (result?.status !== 'executed') continue;
-    const envelope = Schema.decodeUnknownResult(EnvelopeFilesSchema)(
-      result.value,
-    );
-    if (Result.isSuccess(envelope))
-      for (const path of envelope.success.files) paths.add(path);
-  }
-  return [...paths];
-}
 
 /** What a script that did not finish leaves the conversation to do: a
  *  resume would settle it as outcome unknown, so only a new call runs it. */
@@ -134,7 +52,9 @@ export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
   SessionLog | SessionViewAccess
 > {
   if (outcome === RUN_OUTCOME.CANCELLED && stopReason !== 'user') return null;
-  const { script, calls } = yield* scriptRunCalls(runId);
+  const { script, calls, files } = yield* (yield* SessionLog).scriptCalls(
+    runId,
+  );
   const view = yield* (yield* SessionViewAccess).latest;
   const now = yield* Clock.currentTimeMillis;
   // A call with no result is counted cancelled.
@@ -152,7 +72,7 @@ export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
         tally[call.status] += 1;
         break;
       default:
-        call.status satisfies never;
+        call satisfies never;
     }
   }
   // The summary line, applied from its rows: the tally of its calls, what
@@ -169,7 +89,7 @@ export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
     tally,
     costUsd: runViewOf(view, runId)?.treeUsage.cost ?? 0,
     durationMs: Math.max(0, Math.round(now - startedAt)),
-    files: deliveredFiles(calls),
+    files,
     errorCause,
   });
   const delivery = {
@@ -185,15 +105,15 @@ export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
       message: `The script '${title}' was stopped after ${stopped.tally.ok} of ${tallyTotal(stopped.tally)} calls. ${RUN_AGAIN_HINT}`,
     };
   }
-  if (outcome === RUN_OUTCOME.COMPLETED && script?.result.status === 'executed')
+  if (outcome === RUN_OUTCOME.COMPLETED && script?.status === 'executed')
     return {
       ...delivery,
-      response: script.result.output ?? '',
+      response: script.output ?? '',
       summary: summary('completed', null),
     };
   const cause =
-    script?.result.status === 'error'
-      ? script.result.error
+    script?.status === 'error'
+      ? script.error
       : (failure ?? 'The script ended without a result.');
   return {
     ...delivery,

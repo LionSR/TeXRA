@@ -99,6 +99,36 @@ export const EVENT_JOINS = `JOIN event_sequence s ON s.id = e.aggregate`;
 /** An event with its aggregate's key. */
 export const EVENT_FROM = `event e ${EVENT_JOINS}`;
 
+/** A script summary needs the script's own answer, but from its nested
+ *  calls only status, errors, reuse and any returned file names. Discard
+ *  the other text references before deciding which blobs to inflate.
+ *  Only project a linked text or an optional string. A dangling reference
+ *  or an ill-typed field must still reach the decoder and warn. */
+export const READ_SCRIPT_CALLS = `SELECT ${EVENT_POSITION}, e.type, e.version,
+  CASE
+    WHEN NOT EXISTS (SELECT 1 FROM event_blob b
+      WHERE b."commit" = e."commit" AND b.inline = 1) THEN e.data
+    WHEN NOT json_valid(e.data) THEN e.data
+    WHEN EXISTS (
+      SELECT 1 FROM json_tree(e.data) field
+      WHERE (field.key = '$b' AND NOT EXISTS (
+        SELECT 1 FROM event_blob b JOIN blob USING (digest)
+        WHERE b."commit" = e."commit" AND b.inline = 1 AND b.digest = field.value))
+        OR (field.path = '$.payload.result' AND field.key IN ('output','summary')
+          AND CASE field.type WHEN 'text' THEN 0
+            WHEN 'object' THEN field.value ->> '$.$b' IS NULL ELSE 1 END)
+    ) THEN e.data
+    WHEN e.type = 'script.call' AND e.version = ${ROW_KINDS['script.call'].version}
+      THEN json_replace(e.data, '$.payload.input', NULL)
+    WHEN e.type = 'tool.result' AND e.version = ${ROW_KINDS['tool.result'].version}
+        AND e.data ->> '$.payload.callId' <> ?
+      THEN json_remove(json_replace(e.data, '$.payload.result.value',
+        json_object('files', e.data -> '$.payload.result.value.files')),
+        '$.payload.result.output', '$.payload.result.summary')
+    ELSE e.data END AS data
+  FROM ${EVENT_FROM} WHERE s.kind = ? AND s.logical_id = ?
+    AND e.type IN ('script.call', 'tool.result') ORDER BY e.seq`;
+
 /** Read one launch or result at its exact commit. Closing the run or
  *  replacing it under the same id hides that record. */
 export const READ_BODY = `SELECT e."commit", e.data FROM ${EVENT_FROM}
