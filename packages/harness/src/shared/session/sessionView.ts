@@ -262,6 +262,16 @@ const RunStatusKeySchema = Schema.Union([
 /** A run's outcome, loop position or more specific status while in progress. */
 export type RunStatusKey = typeof RunStatusKeySchema.Type;
 
+/** Select top-level runs, newest first. */
+export const ProjectRunQuerySchema = Schema.Struct({
+  prefix: Schema.optional(Schema.String),
+  limit: Schema.optional(NonNegativeIntSchema),
+});
+/** Select ids beginning with a literal, case-sensitive `prefix` and take
+ *  the newest `limit` matches. Omit either for no restriction. The task
+ *  list across projects also keeps live matches beyond the limit. */
+export type ProjectRunQuery = typeof ProjectRunQuerySchema.Type;
+
 /** A top-level run in the task list across projects. */
 export const ProjectRunSchema = Schema.Struct({
   /** The project folder. */

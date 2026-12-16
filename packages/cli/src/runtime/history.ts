@@ -165,7 +165,8 @@ export const resolveTaskId = Effect.fn('cli.resolveTaskId')(function* (
       return id;
   }
   // Prefixes name listed tasks. A child remains reachable by its full id.
-  const matches = given === '' ? [] : yield* session.listRuns(given);
+  const matches =
+    given === '' ? [] : yield* session.listRuns({ prefix: given });
   const task = yield* taskFromMatches(matches, given, (entry) => entry.id);
   if (task) return task.id;
   if (id !== undefined) return id;
@@ -176,8 +177,9 @@ export const resolveTaskId = Effect.fn('cli.resolveTaskId')(function* (
  *  (`CliPlatformServices.history`): this process's own, or the
  *  service's, whichever holds the runs. */
 export const listCliHistoryEntries = Effect.fn('cli.listCliHistoryEntries')(
-  function* (session: SessionHistory) {
-    return (yield* session.listRuns()).map((entry): CliHistoryEntry => {
+  function* (session: SessionHistory, limit?: number) {
+    const entries = yield* session.listRuns({ limit });
+    return entries.map((entry): CliHistoryEntry => {
       const firstInputFile = entry.inputFiles.at(0);
       return {
         id: entry.id,

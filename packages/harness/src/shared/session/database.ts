@@ -30,6 +30,7 @@ import type {
 } from '@shared/schemas';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import type { WithBlobs } from './historyTurns';
+import type { ProjectRunQuery } from './sessionView';
 import type { AskedBy } from './runRowReads';
 import type { DeliveryState, InboxState, RowOf, RunRows } from './runRowsShape';
 import type { ValueFamily, ValuesChange } from './valueFamily';
@@ -45,14 +46,6 @@ export type InputHistoryRecord = typeof InputHistoryRecordSchema.Type;
 /** The most input-history records the global store keeps: an append past
  *  it removes the oldest. */
 export const INPUT_HISTORY_LIMIT = 1000;
-
-/** Select top-level runs by the beginning of their id, newest first. */
-export interface ProjectRunQuery {
-  /** A case-sensitive literal prefix. Omit for all ids. */
-  readonly prefix?: string;
-  /** Keep this many entries, including every live match even if there are more. */
-  readonly limit?: number;
-}
 
 /** The current existence of an aggregate, independent of its rows' writers. */
 export const AggregateStateSchema = Schema.Struct({

@@ -40,11 +40,10 @@ import { Secrets } from '@platform/secrets';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import {
   type DatabaseReadFailed,
-  type ProjectRunQuery,
   ProjectDatabases,
   type SessionOpenError,
 } from '@shared/session/database';
-import type { ProjectRun } from '@shared/session/sessionView';
+import type { ProjectRun, ProjectRunQuery } from '@shared/session/sessionView';
 import { HostSkillSources } from '@skills/runtimeSkills';
 import type { HostSkillOptions } from '@skills/skillSources';
 import { seedDisabledToolDefaults } from '@tools/toolAvailability';

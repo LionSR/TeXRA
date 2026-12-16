@@ -211,7 +211,7 @@ await Effect.runPromise(
       `[10] without it: ${note.plugin}/${note.kind} v${note.version} at commit ${note.commit} of ${note.aggregateId}, value ${JSON.stringify(note.value)}: ${note.unavailable}`,
     );
     const refused = yield* Effect.flip(session.resume(runId));
-    const listed = (yield* session.listRuns(runId)).find(
+    const listed = (yield* session.listRuns({ prefix: runId })).find(
       ({ id }) => id === runId,
     );
     if (

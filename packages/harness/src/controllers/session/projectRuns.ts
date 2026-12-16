@@ -16,11 +16,9 @@ import {
 
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import { SessionRoots } from '@platform/rootedFs';
-import { NonNegativeIntSchema } from '@shared/schemas';
 import {
   Database,
   type DatabaseOpenFailed,
-  type ProjectRunQuery,
   ProjectDatabases,
 } from '@shared/session/database';
 import { SessionViewAccess } from '@shared/session/runHistory';
@@ -28,6 +26,8 @@ import {
   requireRun,
   runStatusKey,
   type ProjectRun,
+  ProjectRunQuerySchema,
+  type ProjectRunQuery,
 } from '@shared/session/sessionView';
 import { makeSessionViewUpdater } from '@shared/session/sessionViewUpdate';
 import { meansAbsent, pathExists } from '@utils/files/fsEntryExists';
@@ -76,10 +76,8 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
       Context.get(session, SessionViewAccess).current,
     ]),
   );
-  const { prefix = '' } = query;
-  const limit = Schema.decodeUnknownSync(NonNegativeIntSchema)(
-    query.limit ?? Number.MAX_SAFE_INTEGER,
-  );
+  const { prefix = '', limit = Number.MAX_SAFE_INTEGER } =
+    Schema.decodeUnknownSync(ProjectRunQuerySchema)(query);
   let remaining = limit;
   const runs: ProjectRun[] = [];
   for (const { workspace, storage } of yield* projectStores(storageRoot)) {

@@ -144,7 +144,7 @@ export function sessionReads(
         readTrace: read(assembleTrace(runId)),
       };
     },
-    listRuns: (prefix) => read(listRuns(prefix)),
+    listRuns: (query) => read(listRuns(query)),
     heldIds: runs.heldIds,
     held: (runId) => {
       const run = runs.get(runId);

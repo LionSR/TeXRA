@@ -1667,6 +1667,14 @@ The project history format, shared by its filename and hosts that attach to a ru
 const PROJECT_STORE_FORMAT: "project-v1"
 ```
 
+## ProjectRunQuerySchema
+
+Select top-level runs, newest first.
+
+```ts
+const ProjectRunQuerySchema: Struct<{ readonly limit: optional<Int>; readonly prefix: optional<String>; }>
+```
+
 ## ProjectRunSchema
 
 A top-level run in the task list across projects.

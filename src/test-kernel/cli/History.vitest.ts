@@ -124,6 +124,11 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 });
 
               const entries = yield* historyEntries;
+              const recent = yield* listCliHistoryEntries(
+                yield* TestSession,
+                2,
+              );
+              expect(recent.map(({ id }) => id)).toEqual(['b4b4b4', 'b3b3b3']);
               const byId = (id: string) =>
                 entries.find((entry) => entry.id === id);
               expect(
