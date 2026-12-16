@@ -7,7 +7,7 @@ import {
   ANSI_ESCAPE_START,
   ansiEscapeEnd,
 } from '@cli/runtime/terminal/ansiEscapes';
-import { LIST_BULLET, QUOTE_BAR } from '@cli/tui/ui/glyphs';
+import { LIST_BULLET, QUOTE_BAR, STATUS_DOT } from '@cli/tui/ui/glyphs';
 
 const MIN_WRAP_WIDTH = 1;
 
@@ -135,6 +135,24 @@ export function wrappedRowCount(text: string, width: number): number {
   return wrapAnsiToWidth(text, width).split('\n').length;
 }
 
+// Even counting the bytes of a style escape as columns, a short
+// styled line often fits. The Markdown and tool markers take one each.
+const NON_NARROW = new RegExp(
+  `[^ -~${ANSI_ESCAPE_START}${LIST_BULLET}${QUOTE_BAR}${STATUS_DOT}]`,
+);
+
+/** Whether the wrapper would leave a line unchanged. Normalized text
+ *  without controls takes at most two columns per UTF-16 code unit. */
+export function fitsTerminalLine(line: string, columns: number): boolean {
+  if (line.length > columns) return false;
+  return (
+    !NON_NARROW.test(line) ||
+    (line.length * 2 <= columns &&
+      !/\p{Control}/u.test(line) &&
+      line.normalize() === line)
+  );
+}
+
 export function wrapAnsiToWidth(
   text: string,
   width?: number,
@@ -143,10 +161,8 @@ export function wrapAnsiToWidth(
   if (width == null || !Number.isFinite(width)) return text;
   const columns = Math.max(MIN_WRAP_WIDTH, Math.floor(width));
 
-  // Printable ASCII already fits one column per character and needs no
-  // Unicode normalization, tab expansion or terminal escape handling.
   const wrap = (line: string) => {
-    if (line.length <= columns && !/[^ -~]/.test(line)) return line;
+    if (fitsTerminalLine(line, columns)) return line;
     return preserveMarkdownPrefix
       ? wrapMarkdownPrefixedLine(line, columns)
       : wrapLine(line, columns);

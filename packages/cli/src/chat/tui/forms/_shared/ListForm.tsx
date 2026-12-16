@@ -21,7 +21,8 @@ import {
 import {
   Select,
   selectHotkeyRangeLabel,
-  type SelectItem,
+  type SelectItems,
+  selectItemCount,
 } from '@cli/tui/ui/Select';
 
 import {
@@ -78,7 +79,7 @@ interface ListFormProps<T> {
   readonly title: string;
   readonly compactTitle?: string;
   readonly availableRows: number;
-  readonly items: ReadonlyArray<SelectItem<T>>;
+  readonly items: SelectItems<T>;
   readonly activeValue?: T;
   readonly highlightedValue?: T;
   readonly onHighlightChange?: (value: T) => void;
@@ -115,7 +116,8 @@ export function ListForm<T>(props: ListFormProps<T>): React.JSX.Element {
   // Zero until the first layout, and in the layouts that draw no detail/footer box.
   const detailRows = useBoxMetrics(detailRef).height;
   const footerRows = useBoxMetrics(footerRef).height;
-  const empty = props.items.length === 0 && props.emptyMessage !== undefined;
+  const itemCount = selectItemCount(props.items);
+  const empty = itemCount === 0 && props.emptyMessage !== undefined;
   useInput(
     (input, key) => {
       if (
@@ -141,7 +143,7 @@ export function ListForm<T>(props: ListFormProps<T>): React.JSX.Element {
     );
   }
 
-  const hotkeys = selectHotkeyRangeLabel(props.items.length);
+  const hotkeys = selectHotkeyRangeLabel(itemCount);
   const primary = {
     key: hotkeys === undefined ? 'Enter' : `${hotkeys}/Enter`,
     action: props.action,
@@ -169,7 +171,7 @@ export function ListForm<T>(props: ListFormProps<T>): React.JSX.Element {
               formFrameChromeRows(title, [], contentWidth) -
               detailRows -
               keyRows,
-            { minimum: 1, maximum: props.items.length },
+            { minimum: 1, maximum: itemCount },
           )}
           showOverflow={false}
           onSelect={props.onSelect}
@@ -183,7 +185,7 @@ export function ListForm<T>(props: ListFormProps<T>): React.JSX.Element {
   const hints = [NAVIGATE_HINT, primary, ...(props.extraHints ?? []), escape];
   const selectWindow = listFormSelectWindow({
     availableRows: props.availableRows,
-    itemCount: props.items.length,
+    itemCount,
     frameRows: formFrameChromeRows(props.title, hints, contentWidth),
     descriptionRows: props.description
       ? wrappedRowCount(props.description, contentWidth)

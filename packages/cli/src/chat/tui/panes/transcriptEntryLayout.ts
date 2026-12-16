@@ -2,7 +2,11 @@
 // budgeting, static scrollback, and print-once full output.
 
 import stringWidth from 'string-width';
-import { wrapAnsiToWidth, wrappedRowCount } from '@cli/tui/ansiWrap';
+import {
+  fitsTerminalLine,
+  wrapAnsiToWidth,
+  wrappedRowCount,
+} from '@cli/tui/ansiWrap';
 import {
   ERROR_ENTRY_PREFIX,
   NOTICE_ENTRY_PREFIX,
@@ -15,12 +19,19 @@ import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 import { RESPONSE_CUT_NOTE } from '@ui/copy/responseCut';
 import { COMPACTION_ACTIVITY_TONE } from '@ui/copy/runStatus';
-import { renderAnsiMarkdown, type DisplayLines } from '../render/ansiMarkdown';
+import {
+  plainParagraphLine,
+  renderAnsiMarkdown,
+  type DisplayLines,
+} from '../render/ansiMarkdown';
 import {
   TOOL_OUTPUT_INDENT,
   transcriptRowBodyLines,
 } from '../render/transcriptRowLines';
-import { transcriptRowHeadline } from './transcriptEntries';
+import {
+  isRenderableTranscriptEntry,
+  transcriptRowHeadline,
+} from './transcriptEntries';
 import { toolUseDisplayLines, toolUseMarginBottomRows } from './toolRenderers';
 import type { TranscriptRowKind } from '@texra-ai/worldline/transcript';
 
@@ -130,10 +141,12 @@ function wrapWithPrefix(
   // Budget against the wider gutter: an activity row indents continuations
   // further than its first line, so wrapping to the first prefix alone would
   // push every wrapped row past `columns` and let the terminal re-wrap it.
-  const gutter = Math.max(
-    stringWidth(firstPrefix),
-    stringWidth(continuationPrefix),
-  );
+  // Distinct prefixes are the terminal's own one-column glyphs and
+  // spaces. A repeated indent can contain arbitrary Unicode whitespace.
+  const gutter =
+    firstPrefix === continuationPrefix
+      ? stringWidth(firstPrefix)
+      : Math.max(firstPrefix.length, continuationPrefix.length);
   const width = Math.max(1, columns - gutter);
   return wrapAnsiToWidth(body, width)
     .split('\n')
@@ -164,14 +177,16 @@ function wrapDisplayLines(
   lines: readonly string[],
   columns: number,
 ): readonly string[] {
-  const wrapped: string[] = [];
-  for (const line of lines) {
-    // Printable ASCII already fits including its leading spaces. No gutter
-    // needs repeating until a line actually wraps.
-    if (line.length <= columns && !/[^ -~]/.test(line)) wrapped.push(line);
-    else for (const part of wrapDisplayLine(line, columns)) wrapped.push(part);
+  let wrapped: string[] | undefined;
+  for (const [index, line] of lines.entries()) {
+    if (fitsTerminalLine(line, columns)) {
+      wrapped?.push(line);
+    } else {
+      wrapped ??= lines.slice(0, index);
+      for (const part of wrapDisplayLine(line, columns)) wrapped.push(part);
+    }
   }
-  return wrapped;
+  return wrapped ?? lines;
 }
 
 function liveAssistantDisplayLines(
@@ -218,7 +233,7 @@ function cutNote(row: TranscriptRow): string | undefined {
 
 /** Text at the content width. Readers do not need a card's preview
  *  or its margins to paginate the full output. */
-export function transcriptEntryLines(
+function transcriptEntryLines(
   row: TranscriptRow,
   mode: TranscriptEntryLayoutMode,
   columns: number,
@@ -283,6 +298,30 @@ export function transcriptEntryLines(
       };
     }
   }
+}
+
+// A replaced row takes its layout with it. Reopening at the same width
+// reuses the lines. A new width can still use the rendered Markdown body.
+const entryLinesCache = new WeakMap<TranscriptRow, DisplayLines>();
+
+/** One reader entry, including any cut note. Plain answers that already
+ *  fit need only the source string and never enter either layout cache. */
+export function readerEntryLines(
+  row: TranscriptRow,
+  columns: number,
+): readonly string[] {
+  if (row.kind === 'assistant' && row.cut === undefined) {
+    const plain = plainParagraphLine(row.text.full, columns);
+    if (plain !== undefined) return [plain];
+  }
+  let memo = entryLinesCache.get(row);
+  if (!memo || memo.columns !== columns) {
+    memo = isRenderableTranscriptEntry(row)
+      ? transcriptEntryLines(row, 'reader', columns, memo)
+      : { columns, lines: [] };
+    entryLinesCache.set(row, memo);
+  }
+  return memo.lines;
 }
 
 /** Separator rows an entry offers to the row below it. */

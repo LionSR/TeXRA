@@ -856,6 +856,18 @@ export interface DisplayLines {
   };
 }
 
+/** One ASCII sentence with no markup, email or internal dot can print
+ *  directly. When it fits, there is nothing to wrap or cache. */
+export function plainParagraphLine(
+  source: string,
+  columns: number,
+): string | undefined {
+  return source.length <= columns &&
+    /^[a-zA-Z][a-zA-Z0-9 ,:;?!]*\.?$/.test(source)
+    ? source.trimEnd()
+    : undefined;
+}
+
 // A single line of words starting with a letter can only be a paragraph.
 // Its punctuation can still form a bare link. Ask the configured linkifier
 // before treating the paragraph as plain text.
@@ -871,6 +883,8 @@ export function renderAnsiMarkdown(
   columns: number,
   previous?: DisplayLines,
 ): DisplayLines {
+  const line = plainParagraphLine(source, columns);
+  if (line !== undefined) return { columns, lines: [line] };
   const colorEnabled = isTuiColorEnabled();
   let processor = processors.get(colorEnabled);
   if (!processor) {

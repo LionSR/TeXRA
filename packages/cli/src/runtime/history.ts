@@ -88,6 +88,23 @@ export interface CliHistoryConversation extends ConversationExcerpt {
   readonly scope: 'transcript' | 'preview';
 }
 
+function cliHistoryEntry(entry: AgentRunListingEntry): CliHistoryEntry {
+  const firstInputFile = entry.inputFiles.at(0);
+  return {
+    id: entry.id,
+    timestamp: new Date(entry.launchedAt).toISOString(),
+    agent: entry.agentLabel,
+    model: entry.model,
+    outcome: entry.outcome,
+    statusKey: runStatusKey(entry),
+    continuation: entry.continuation,
+    title: collapseWhitespace(entry.title),
+    inputBasename: firstInputFile ? path.basename(firstInputFile) : '-',
+    kind: runKindOf(entry.program),
+    description: entry.description ?? undefined,
+  };
+}
+
 /** Rows the `/resume` form offers: the resumable runs, newest first, and
  *  beside them, with their cause, the runs this build cannot resume, so none
  *  vanishes unexplained. The cap is the resumable runs': a burst of blocked
@@ -97,24 +114,26 @@ export interface CliHistoryConversation extends ConversationExcerpt {
 const RESUME_LIST_LIMIT = 50;
 const BLOCKED_LIST_LIMIT = 10;
 
-export function listResumableCliHistoryEntries<
-  T extends Pick<CliHistoryEntry, 'continuation'>,
->(entries: readonly T[]): T[] {
-  const listed: T[] = [];
+/** Exclude the open conversation before counting choices. Finished
+ *  programs and blocked runs can precede any number of eligible tasks. */
+export function listResumableCliHistoryEntries(
+  entries: readonly AgentRunListingEntry[],
+  current: RunId | undefined,
+): CliHistoryEntry[] {
+  const listed: CliHistoryEntry[] = [];
   let continuable = 0;
   let blocked = 0;
   for (const entry of entries) {
     if (continuable === RESUME_LIST_LIMIT) break;
-    if (entry.continuation.kind === 'continues') {
-      listed.push(entry);
-      continuable += 1;
-    } else if (
+    if (entry.id === current) continue;
+    if (entry.continuation.kind === 'continues') continuable++;
+    else if (
       entry.continuation.kind === 'blocked' &&
       blocked < BLOCKED_LIST_LIMIT
-    ) {
-      listed.push(entry);
-      blocked += 1;
-    }
+    )
+      blocked++;
+    else continue;
+    listed.push(cliHistoryEntry(entry));
   }
   return listed;
 }
@@ -176,22 +195,7 @@ export const resolveTaskId = Effect.fn('cli.resolveTaskId')(function* (
 export const listCliHistoryEntries = Effect.fn('cli.listCliHistoryEntries')(
   function* (session: SessionHistory, limit?: number) {
     const entries = yield* session.listRuns({ limit });
-    return entries.map((entry): CliHistoryEntry => {
-      const firstInputFile = entry.inputFiles.at(0);
-      return {
-        id: entry.id,
-        timestamp: new Date(entry.launchedAt).toISOString(),
-        agent: entry.agentLabel,
-        model: entry.model,
-        outcome: entry.outcome,
-        statusKey: runStatusKey(entry),
-        continuation: entry.continuation,
-        title: collapseWhitespace(entry.title),
-        inputBasename: firstInputFile ? path.basename(firstInputFile) : '-',
-        kind: runKindOf(entry.program),
-        description: entry.description ?? undefined,
-      };
-    });
+    return entries.map(cliHistoryEntry);
   },
 );
 

@@ -4,7 +4,6 @@
 import { Effect } from 'effect';
 
 import {
-  listCliHistoryEntries,
   historyStanding,
   listResumableCliHistoryEntries,
   type CliHistoryEntry,
@@ -42,13 +41,9 @@ export function ResumeListForm(props: ResumeListFormProps): React.JSX.Element {
       title="/resume"
       loadingLabel="Loading history…"
       load={() =>
-        Effect.map(listCliHistoryEntries(props.session), (entries) => {
-          // The conversation this chat is on is already open here.
-          const current = rootRunId.get();
-          return listResumableCliHistoryEntries(
-            entries.filter((entry) => entry.id !== current),
-          );
-        })
+        Effect.map(props.session.listRuns(), (entries) =>
+          listResumableCliHistoryEntries(entries, rootRunId.get()),
+        )
       }
       list={(entries) => ({
         items: entries.map((entry) => ({

@@ -3,15 +3,9 @@
 import { Chunk } from 'effect';
 import { useMemo, useState } from 'react';
 
-import type { DisplayLines } from '../render/ansiMarkdown';
 import { extendsTranscriptRows, type TranscriptRows } from './transcript';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
-import { isRenderableTranscriptEntry } from '../panes/transcriptEntries';
-import { transcriptEntryLines } from '../panes/transcriptEntryLayout';
-
-// A replaced row takes its layout with it. Reopening at the same width
-// reuses the lines. A new width can still use the rendered Markdown body.
-const entryLinesCache = new WeakMap<TranscriptRow, DisplayLines>();
+import { readerEntryLines } from '../panes/transcriptEntryLayout';
 
 interface Layout {
   readonly lines: Chunk.Chunk<string>;
@@ -29,21 +23,17 @@ function appendRows(
   const lines: string[] = [];
   let previous = prefix?.previous;
   let compact = prefix?.compact ?? false;
-  for (const entry of rows) {
-    let memo = entryLinesCache.get(entry);
-    if (!memo || memo.columns !== cols) {
-      memo = isRenderableTranscriptEntry(entry)
-        ? transcriptEntryLines(entry, 'reader', cols, memo)
-        : { columns: cols, lines: [] };
-      entryLinesCache.set(entry, memo);
-    }
-    if (!memo.lines.length) continue;
-    const nextCompact = entry.kind === 'tool' && memo.lines.length === 1;
+  // The iterator materializes the entire slice of source rows.
+  for (let index = 0; index < rows.length; index++) {
+    const entry = Chunk.getUnsafe(rows, index);
+    const text = readerEntryLines(entry, cols);
+    if (!text.length) continue;
+    const nextCompact = entry.kind === 'tool' && text.length === 1;
     const attached =
       (previous === 'user' && entry.kind === 'tool') ||
       (compact && nextCompact);
     if (previous && !attached) lines.push('');
-    for (const line of memo.lines) lines.push(line);
+    for (const line of text) lines.push(line);
     previous = entry.kind;
     compact = nextCompact;
   }

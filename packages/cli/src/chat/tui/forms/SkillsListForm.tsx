@@ -8,7 +8,6 @@ import { Effect } from 'effect';
 import { Skills, type SkillLoadIssue } from '@texra-ai/worldline/host';
 import { joinFacts, type SkillDisplayItem } from '@texra-ai/worldline/schemas';
 import { skillLoadIssuesLabel } from '@ui/copy/skills';
-import type { SelectItem } from '@cli/tui/ui/Select';
 import { readCliSkillsOffNotice } from '@cli/runtime/skills';
 
 import { AsyncListForm } from './_shared/ListForm';
@@ -25,16 +24,6 @@ interface SkillsListData {
   readonly skills: readonly SkillDisplayItem[];
   readonly issues: readonly SkillLoadIssue[];
   readonly offHint: string | undefined;
-}
-
-function skillSelectItemsForTui(
-  skills: readonly SkillDisplayItem[],
-): SelectItem<string>[] {
-  return skills.map(({ name, label, description }) => ({
-    value: name,
-    label: name,
-    description: joinFacts([label, description]),
-  }));
 }
 
 function skillIssueSummaryDetail(
@@ -60,7 +49,7 @@ function skillIssueSummaryDetail(
 export function SkillsListForm(props: SkillsListFormProps): React.JSX.Element {
   const { roots } = useChatProcess();
   return (
-    <AsyncListForm<SkillsListData, string>
+    <AsyncListForm<SkillsListData, SkillDisplayItem>
       title="/skills"
       loadingLabel="Loading skills…"
       load={() =>
@@ -73,7 +62,13 @@ export function SkillsListForm(props: SkillsListFormProps): React.JSX.Element {
         })
       }
       list={(result) => ({
-        items: skillSelectItemsForTui(result.skills),
+        items: {
+          values: result.skills,
+          display: ({ name, label, description }) => ({
+            label: name,
+            description: joinFacts([label, description]),
+          }),
+        },
         detail: skillIssueSummaryDetail(result),
         compactDetail: (
           <>
@@ -88,7 +83,7 @@ export function SkillsListForm(props: SkillsListFormProps): React.JSX.Element {
       description="Select a skill to activate it."
       emptyMessage="No skills yet. Add one under .texra/skills in this project or in your home directory, then reopen /skills."
       action="activate"
-      onSelect={props.onSelect}
+      onSelect={(skill) => props.onSelect(skill.name)}
       onCancel={props.onClose}
     />
   );
