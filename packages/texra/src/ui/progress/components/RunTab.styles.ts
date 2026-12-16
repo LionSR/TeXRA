@@ -142,7 +142,6 @@ export const runTabStyles = css`
   }
 
   .tab-status-label {
-    display: var(--run-tab-status-label-display, inline);
     ${truncateDeclarations}
   }
 
@@ -158,13 +157,11 @@ export const runTabStyles = css`
 
   /* Reveal the metadata line on hover, focus, or selection. The agent name
      renders as inline text on this line, alongside the worktree chip,
-     timestamp, and model, when the title is the AI session one-liner. A
-     host whose list is one line per row (the desktop rail) sets
-     --run-tab-meta-display: none; the row's tooltip carries the same facts. */
+     timestamp, and model, when the title is the AI session one-liner. */
   .tab-container:hover .tab-meta,
   .tab-container:focus-within .tab-meta,
   .tab-container.is-active .tab-meta {
-    display: var(--run-tab-meta-display, flex);
+    display: flex;
   }
 
   .tab-meta .run-kind {
@@ -204,10 +201,8 @@ export const runTabStyles = css`
     ${captionDeclarations}
   }
 
-  /* When the run last moved, on a list whose rows are one line (the rail
-     sets the property); a list with a meta line says it there. */
+  /* The desktop project list shows the time beside the task title. */
   .tab-time {
-    display: var(--run-tab-time-display, none);
     inline-size: 4.7em;
     text-align: end;
     white-space: nowrap;
@@ -219,7 +214,6 @@ export const runTabStyles = css`
   /* A collapsed parent's descendants, in words: how many it hides and how
      many of them are running. */
   .tab-rollup {
-    display: var(--run-tab-rollup-display, inline);
     flex-shrink: 0;
     margin-inline-end: var(--wa-space-2xs);
     ${captionDeclarations}
@@ -228,7 +222,6 @@ export const runTabStyles = css`
 
   /* The session view's banner copy: the unreadable detail or the interrupted notice. */
   .tab-detail {
-    display: var(--run-tab-detail-display, block);
     width: 100%;
     min-width: 0;
     ${truncateDeclarations}
@@ -272,7 +265,7 @@ export const runTabStyles = css`
   }
 
   .nested-run-icon {
-    display: var(--run-tab-nested-icon-display, inline-block);
+    display: inline-block;
     ${captionDeclarations}
     flex-shrink: 0;
     margin-inline-end: var(--wa-space-3xs);

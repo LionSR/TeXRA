@@ -40,6 +40,25 @@ const DAY_MS = 86_400_000;
 const YEAR_MS = 31_556_952_000;
 const MONTH_MS = YEAR_MS / 12;
 
+/** The signed distance and the calendar unit shared by a time and its tooltip. */
+export type RelativeTime =
+  | readonly [value: number, unit: Intl.RelativeTimeFormatUnit, recent: boolean]
+  | undefined;
+
+/** The distance in words for a tooltip, or in a narrow row. */
+export function formatRelativeTime(
+  age: RelativeTime,
+  style: keyof typeof RELATIVE_TIME_FORMATS = 'long',
+): string {
+  if (!age) return '';
+  const [value, unit, recent] = age;
+  // A row's clock ticks every thirty seconds. Show “now” until a minute
+  // has passed, retaining the exact seconds in its tooltip.
+  if (style === 'narrow' && recent)
+    return RELATIVE_TIME_FORMATS.narrow.format(0, 'second');
+  return RELATIVE_TIME_FORMATS[style].format(value, unit);
+}
+
 /**
  * Calendar-aware "X ago" / "in X" (`yesterday`, `last week`, `in 3 hours`),
  * the largest unit the distance fills: seconds, minutes and hours by elapsed
@@ -48,49 +67,36 @@ const MONTH_MS = YEAR_MS / 12;
  * Every surface that says how long ago something was reads this, so a row
  * and its tooltip cannot round one moment two ways.
  */
-export function formatRelativeTime(
-  timestamp: number,
-  nowMs: number,
-  style: keyof typeof RELATIVE_TIME_FORMATS = 'long',
-): string {
-  if (!timestamp) return '';
-  const relativeTimeFormat = RELATIVE_TIME_FORMATS[style];
+export function ageOf(timestamp: number, nowMs: number): RelativeTime {
+  if (!timestamp) return undefined;
+  const ms = timestamp - nowMs;
+  const abs = Math.abs(ms);
+  const time = (
+    value: number,
+    unit: Intl.RelativeTimeFormatUnit,
+  ): RelativeTime => [value, unit, ms > -60_000];
+  if (abs < 60_000) return time(Math.trunc(ms / 1000), 'second');
+  if (abs < 3_600_000) return time(Math.trunc(ms / 60_000), 'minute');
+
   const then = new Date(timestamp);
   const now = new Date(nowMs);
-  const ms = timestamp - now.getTime();
-  const abs = Math.abs(ms);
   const calendarDay = (d: Date) =>
     Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY_MS;
   const days = calendarDay(then) - calendarDay(now);
+  if (abs < DAY_MS && days === 0)
+    return time(Math.trunc(ms / 3_600_000), 'hour');
+  if (abs < 7 * DAY_MS && days !== 0 && Math.abs(days) < 7)
+    return time(days, 'day');
+  if (abs < MONTH_MS)
+    return time((days - then.getDay() + now.getDay()) / 7, 'week');
+
   const years = then.getFullYear() - now.getFullYear();
+  if (abs < 3 * MONTH_MS)
+    return time(years * 12 + then.getMonth() - now.getMonth(), 'month');
   const quarters =
     years * 4 +
     Math.floor(then.getMonth() / 3) -
     Math.floor(now.getMonth() / 3);
-
-  if (abs < 60_000)
-    return relativeTimeFormat.format(Math.trunc(ms / 1000), 'second');
-  if (abs < 3_600_000)
-    return relativeTimeFormat.format(Math.trunc(ms / 60_000), 'minute');
-  if (abs < DAY_MS && days === 0) {
-    return relativeTimeFormat.format(Math.trunc(ms / 3_600_000), 'hour');
-  }
-  if (abs < 7 * DAY_MS && days !== 0 && Math.abs(days) < 7) {
-    return relativeTimeFormat.format(days, 'day');
-  }
-  if (abs < MONTH_MS) {
-    return relativeTimeFormat.format(
-      (days - then.getDay() + now.getDay()) / 7,
-      'week',
-    );
-  }
-  if (abs < 3 * MONTH_MS) {
-    return relativeTimeFormat.format(
-      years * 12 + then.getMonth() - now.getMonth(),
-      'month',
-    );
-  }
-  if (abs < YEAR_MS && Math.abs(quarters) < 4)
-    return relativeTimeFormat.format(quarters, 'quarter');
-  return relativeTimeFormat.format(years, 'year');
+  if (abs < YEAR_MS && Math.abs(quarters) < 4) return time(quarters, 'quarter');
+  return time(years, 'year');
 }

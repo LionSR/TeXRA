@@ -1,16 +1,10 @@
 // One run row of the run list: its title, status glyph, rollup and the
-// row actions (expand, and, where the list is `removable`, delete). An
+// row actions (expand, and, in the desktop project list, delete). An
 // interrupted row says so; its one Resume is on the task's ended line, which
 // the row opens. `run-tabs` lays the rows out.
-import { String as Str } from 'effect';
+import { Equal, String as Str } from 'effect';
 import { getBasename, joinFacts, runNoun } from '@texra-ai/worldline/schemas';
-import {
-  LitElement,
-  html,
-  nothing,
-  type PropertyValues,
-  type TemplateResult,
-} from 'lit';
+import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 
@@ -49,8 +43,7 @@ import {
   nestedRollupLabel,
   TASK_ACTIONS,
 } from '@ui/copy/nestedRuns';
-import { formatRelativeTime } from '@ui/copy/format';
-import { TickerController } from '@ui/litControllers/TickerController';
+import { formatRelativeTime, type RelativeTime } from '@ui/copy/format';
 import { relativeTimestamp } from '../formatters/timestampUtils';
 import { runTabStyles } from './RunTab.styles';
 import { renameRunField } from './runRename';
@@ -77,31 +70,6 @@ function rowStatus(run: RunView): StatusLook & {
   };
 }
 
-function buildTooltip(run: RunView, nowMs: number): string {
-  const modelDisplay = run.identity.kind === 'agent' ? run.modelLabel : null;
-  const worktreeDisplay = run.workingDirectory
-    ? `Worktree: ${getBasename(run.workingDirectory)}`
-    : undefined;
-  const mainLine = joinFacts([
-    run.label,
-    `Status: ${rowStatus(run).word}`,
-    nestedRollupLabel(run.rollup),
-    modelDisplay && `Model: ${modelDisplay}`,
-    worktreeDisplay,
-  ]);
-  const lastSeen = formatRelativeTime(run.lastTimestamp, nowMs);
-  // No raw id: two parallel agents differ by title, model and time, and
-  // the id is for bug reports ("Copy diagnostics").
-  return [
-    mainLine,
-    run.title !== run.label && run.title,
-    runNoticeText(run),
-    lastSeen && `Last activity ${lastSeen}`,
-  ]
-    .filter(Boolean)
-    .join('\n');
-}
-
 /** The icon a row leads with, and the word a screen reader hears for it. */
 interface RunDecorator {
   readonly icon: IconName;
@@ -125,8 +93,8 @@ function runDecorator(run: RunView): RunDecorator {
 /**
  * One run row. Re-renders when its own `.run` ref or a flag changes (the
  * session view replaces a run's value only when that run changes, so rows of
- * untouched runs skip rendering on every update), and on its clock's tick,
- * which keeps the tooltip's "Last activity" age current.
+ * untouched runs skip rendering on every update), or when the time
+ * in the row or its tooltip changes.
  */
 @customElement('run-tab')
 export class RunTab extends LitElement {
@@ -139,7 +107,13 @@ export class RunTab extends LitElement {
   ];
 
   @property({ attribute: false }) run!: RunView;
-  private readonly ticker = new TickerController(this, 30_000);
+  /** The list's clock updates only rows whose rounded time has changed. */
+  @property({
+    attribute: false,
+    hasChanged: (next: RelativeTime, previous: RelativeTime) =>
+      !Equal.equals(next, previous),
+  })
+  age: RelativeTime;
   @property({ type: Boolean }) active = false;
   /** Children are shown beneath this row. */
   @property({ type: Boolean, reflect: true }) expanded = false;
@@ -147,9 +121,8 @@ export class RunTab extends LitElement {
   @property({ type: Boolean }) expandable = false;
   /** Finished since the user last had it on screen. */
   @property({ type: Boolean }) unseen = false;
-  /** The row offers Delete (the desktop rail); set only on a run whose
-   *  `actions` hold `delete`. */
-  @property({ type: Boolean }) removable = false;
+  /** The desktop's single-line layout keeps details in the tooltip. */
+  @property({ type: Boolean }) projectRail = false;
   @state() private renaming = false;
 
   private startRename(): void {
@@ -163,8 +136,6 @@ export class RunTab extends LitElement {
     void this.updateComplete.then(() => this.focus());
   }
 
-  private decorator: RunDecorator = RUN_DECORATORS.chat;
-
   /** Focus lands on the row's select button: `run-tabs` hands focus to a
    *  neighbour after deleting the focused row. */
   override focus(options?: FocusOptions): void {
@@ -173,12 +144,9 @@ export class RunTab extends LitElement {
       ?.focus(options);
   }
 
-  protected override willUpdate(changed: PropertyValues): void {
-    if (changed.has('run')) this.decorator = runDecorator(this.run);
-  }
-
   override render(): TemplateResult {
-    const run = this.run;
+    const { run, projectRail } = this;
+    const decorator = projectRail ? undefined : runDecorator(run);
     const notice = runNoticeText(run);
     const status = rowStatus(run);
     const runTitle = run.title;
@@ -189,18 +157,35 @@ export class RunTab extends LitElement {
         ? (modelConfig(run.model)?.provider ?? run.model.split('/')[0])
         : undefined;
     const mark = provider && makerIcon(provider);
-    const nowMs = this.ticker.now;
-    const tooltip = buildTooltip(run, nowMs);
+    const timestamp = relativeTimestamp(
+      run.lastTimestamp,
+      this.age,
+      projectRail ? 'tab-time' : 'last-active',
+    );
+    const rollup = nestedRollupLabel(run.rollup);
+    const model = run.identity.kind === 'agent' ? run.modelLabel : null;
+    const lastSeen = formatRelativeTime(this.age);
+    const tooltip = [
+      joinFacts([
+        run.label,
+        `Status: ${status.word}`,
+        rollup,
+        model && `Model: ${model}`,
+        run.workingDirectory &&
+          `Worktree: ${getBasename(run.workingDirectory)}`,
+      ]),
+      run.title !== run.label && run.title,
+      notice,
+      lastSeen && `Last activity ${lastSeen}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
     const noun = runNoun(run);
-    const childCountLabel = nestedCountsLabel(run.rollup.kinds);
-    const childToggleLabel = this.expanded
-      ? NESTED_AGENT.collapseAction
-      : childCountLabel;
     const metaAgentName =
       run.identity.kind === 'agent' && run.description ? run.label : undefined;
-    // The rollup is the row's own fact: the rail carries it with no
-    // disclosure at all, and a tree row hides it while open.
-    const showRollup = childCountLabel !== '' && !this.expanded;
+    // The rail keeps the rollup in the tooltip. A tree row shows the
+    // counts when its children are collapsed.
+    const showRollup = !projectRail && rollup !== '' && !this.expanded;
     const menuItems: ActionMenuItem[] = [];
     if (run.actions.includes('rename')) {
       menuItems.push({
@@ -210,17 +195,14 @@ export class RunTab extends LitElement {
         activate: () => this.startRename(),
       });
     }
-    if (this.removable) {
+    if (projectRail && run.actions.includes('delete')) {
       menuItems.push({
         icon: ACTION_ICON.delete,
         label: TASK_ACTIONS.delete(run),
         variant: 'danger',
         activate: () =>
           this.dispatchEvent(
-            new CustomEvent('run-row-delete', {
-              bubbles: true,
-              composed: true,
-            }),
+            SessionUiEvents.runtime({ kind: 'run.delete', runId: run.id }),
           ),
       });
     }
@@ -244,7 +226,9 @@ export class RunTab extends LitElement {
             ? renderIconActionButton({
                 id: 'run-tab-expand-button',
                 className: 'tab-expand',
-                label: childToggleLabel,
+                label: this.expanded
+                  ? NESTED_AGENT.collapseAction
+                  : nestedCountsLabel(run.rollup.kinds),
                 expanded: this.expanded,
                 onClick: () =>
                   this.dispatchEvent(
@@ -293,7 +277,7 @@ export class RunTab extends LitElement {
               }
               <span id="run-tab-title" class="tab-title"
                 >${
-                  run.parentId
+                  !projectRail && run.parentId
                     ? waIcon('chevron-right', {
                         className: 'nested-run-icon mirror-in-rtl',
                       })
@@ -308,44 +292,44 @@ export class RunTab extends LitElement {
                     })
                   : nothing
               }
-              ${relativeTimestamp(run.lastTimestamp, nowMs, 'tab-time')}
+              ${projectRail ? timestamp : nothing}
               ${
                 showRollup
-                  ? html`<span class="tab-rollup"
-                      >${nestedRollupLabel(run.rollup)}</span
-                    >`
+                  ? html`<span class="tab-rollup">${rollup}</span>`
                   : nothing
               }
               ${
-                run.queuedFollowUps.length > 0
+                !projectRail && run.queuedFollowUps.length > 0
                   ? html`<span class="tab-rollup"
                       >${queuedMessagesCount(run.queuedFollowUps.length)}</span
                     >`
                   : nothing
               }
             </div>
-            <div id="run-tab-meta" class="tab-meta">
-              ${
-                metaAgentName
-                  ? html`<span class="agent-name">${metaAgentName}</span>`
-                  : nothing
-              }
-              ${
-                run.workingDirectory
-                  ? html`<worktree-chip
-                      .path=${run.workingDirectory}
-                    ></worktree-chip>`
-                  : nothing
-              }
-              ${relativeTimestamp(run.lastTimestamp, nowMs, 'last-active')}
-              <span class="model"
-                >${
-                  run.identity.kind === 'agent' ? run.modelLabel : nothing
-                }</span
-              >
-              ${waIcon(this.decorator.icon, { id: 'run-tab-kind', className: 'run-kind' })}
-            </div>
-            ${notice ? html`<div class="tab-detail tone-warning">${notice}</div>` : nothing}
+            ${
+              decorator
+                ? html`<div id="run-tab-meta" class="tab-meta">
+                      ${
+                        metaAgentName
+                          ? html`<span class="agent-name"
+                              >${metaAgentName}</span
+                            >`
+                          : nothing
+                      }
+                      ${
+                        run.workingDirectory
+                          ? html`<worktree-chip
+                              .path=${run.workingDirectory}
+                            ></worktree-chip>`
+                          : nothing
+                      }
+                      ${timestamp}
+                      <span class="model">${model}</span>
+                      ${waIcon(decorator.icon, { id: 'run-tab-kind', className: 'run-kind' })}
+                    </div>
+                    ${notice ? html`<div class="tab-detail tone-warning">${notice}</div>` : nothing}`
+                : nothing
+            }
           </button>
           ${this.renaming ? nothing : html`<wa-tooltip for="run-tab-anchor" placement="right" distance="64">${tooltip}</wa-tooltip>`}
           ${status.shown ? html`<wa-tooltip for="run-tab-status">${status.word}</wa-tooltip>` : nothing}
@@ -355,9 +339,9 @@ export class RunTab extends LitElement {
           // lane every title lines up after; empty for a run with nothing
           // to say.
           // prettier-ignore
-          html`<span id="run-tab-status" class="tab-status" role=${status.shown ? 'img' : 'none'} aria-label=${status.shown ? status.word : nothing}>${status.shown ? html`${statusMark(status, 'tab-status-icon')}${status.waiting ? html`<span class="tab-status-label">${status.word}</span>` : nothing}` : nothing}</span>`
+          html`<span id="run-tab-status" class="tab-status" role=${status.shown ? 'img' : 'none'} aria-label=${status.shown ? status.word : nothing}>${status.shown ? html`${statusMark(status, 'tab-status-icon')}${!projectRail && status.waiting ? html`<span class="tab-status-label">${status.word}</span>` : nothing}` : nothing}</span>`
         }
-        <wa-tooltip for="run-tab-kind">${this.decorator.label}</wa-tooltip>
+        ${decorator ? html`<wa-tooltip for="run-tab-kind">${decorator.label}</wa-tooltip>` : nothing}
         ${
           menuItems.length > 0
             ? renderActionMenu({

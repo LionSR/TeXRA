@@ -165,13 +165,10 @@ export function runDraft(surface: Surface, runId: RunId): FollowUpDraft {
   return surface.drafts.get(runId) ?? EMPTY_DRAFT;
 }
 
-/** The inputs of the task list, including deletion and focus state. */
+/** The task list reads expansion, disclosures, search and selection. */
 export function sameTaskList(a: Surface, b: Surface): boolean {
   return (
-    a.runs === b.runs &&
-    a.deleting === b.deleting &&
-    a.search === b.search &&
-    shownRun(a) === shownRun(b)
+    a.runs === b.runs && a.search === b.search && shownRun(a) === shownRun(b)
   );
 }
 

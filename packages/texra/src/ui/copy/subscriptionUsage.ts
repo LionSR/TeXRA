@@ -13,7 +13,7 @@ import {
   FACT_SEPARATOR,
   joinFacts,
 } from '@texra-ai/worldline/schemas';
-import { formatRelativeTime } from '@ui/copy/format';
+import { formatRelativeTime, ageOf } from '@ui/copy/format';
 import { modelAvailabilityLabel } from '@ui/copy/modelAccess';
 import type { RunTone } from '@ui/copy/runStatus';
 
@@ -119,7 +119,10 @@ export function formatSubscriptionUsageUpdated(
   now: number,
 ): string {
   return now - fetchedAt >= STALE_AFTER_MS
-    ? joinFacts(['stale', `updated ${formatRelativeTime(fetchedAt, now)}`])
+    ? joinFacts([
+        'stale',
+        `updated ${formatRelativeTime(ageOf(fetchedAt, now))}`,
+      ])
     : 'updated just now';
 }
 
