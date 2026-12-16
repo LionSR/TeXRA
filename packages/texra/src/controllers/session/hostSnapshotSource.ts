@@ -69,7 +69,10 @@ import {
   setupLaunchModelOf,
 } from '@texra/model/setupCredentialAccess';
 import { modelOptionsFrom } from '@texra/model/modelOptions';
-import { EXTERNAL_AGENT_MODELS } from '@texra/tools/agentCli/externalAgents';
+import {
+  EXTERNAL_AGENT_MODELS,
+  agentModelOptions,
+} from '@texra/tools/agentCli/externalAgents';
 import { missingDependencyTools } from '@texra/latex/latexToolchain';
 import {
   deriveOnboardingFunnelState,
@@ -103,6 +106,7 @@ type SnapshotCommand =
       HostCommand,
       {
         kind:
+          | 'agentModels'
           | 'refreshUsage'
           | 'dismissBanner'
           | 'recheckDependencies'
@@ -169,6 +173,7 @@ interface Inputs {
   /** False until the read of every input the source starts at open has
    *  finished, so the shell never paints an empty model list. */
   readonly loaded: boolean;
+  readonly agents: HostSnapshot['agents'];
   readonly modelOptions: HostSnapshot['modelOptions'];
   readonly planUsage: HostSnapshot['planUsage'];
   readonly workspaceRoots: HostSnapshot['workspaceRoots'];
@@ -217,10 +222,15 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     const agents = plugins.flatMap((plugin) =>
       Object.keys(plugin.externalAgents ?? {})
         .filter((name) => Object.hasOwn(EXTERNAL_AGENT_MODELS, name))
-        .map((name) => ({ name, label: plugin.dashboard?.name ?? name })),
+        .map((name) => ({
+          name,
+          label: plugin.dashboard?.name ?? name,
+          defaultModel: EXTERNAL_AGENT_MODELS[name],
+        })),
     );
     const inputs = yield* SubscriptionRef.make<Inputs>({
       loaded: false,
+      agents,
       modelOptions: [],
       planUsage: [],
       workspaceRoots: options.workspaceRoots(),
@@ -519,7 +529,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     const snapshotOf = (s: Inputs): HostSnapshot => ({
       project,
       tools,
-      agents,
+      agents: s.agents,
       modelOptions: s.modelOptions,
       planUsage: s.planUsage,
       workspaceRoots: s.workspaceRoots,
@@ -650,6 +660,23 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       /** Answer a window's request that changes what the snapshot shows. */
       answer: Effect.fnUntraced(function* (request: SnapshotCommand) {
         switch (request.kind) {
+          case 'agentModels': {
+            const agent = agents.find(({ name }) => name === request.agent);
+            if (!agent)
+              return yield* new Rejected({ reason: 'Unknown coding agent.' });
+            const updated = yield* agentModelOptions(agent.name).pipe(
+              Effect.match({
+                onSuccess: (models) => ({ ...agent, models }),
+                onFailure: (error) => ({ ...agent, error: error.message }),
+              }),
+            );
+            return yield* SubscriptionRef.update(inputs, (s) => ({
+              ...s,
+              agents: s.agents.map((item) =>
+                item.name === agent.name ? updated : item,
+              ),
+            }));
+          }
           case 'refreshUsage':
             // A person's refresh drops the kept quotas, so each read asks.
             if (request.force)

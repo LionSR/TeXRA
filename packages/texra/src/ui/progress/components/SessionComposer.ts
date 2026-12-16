@@ -68,7 +68,6 @@ import { chipTriggerStyles } from './ModelPicker';
 import {
   runViewOf,
   acceptsFollowUp,
-  isPlainAgentIdentity,
   type SessionView,
   type RunView,
   type RunId,
@@ -429,21 +428,41 @@ export class SessionComposer extends TexraElement {
   private renderModelPicker(): TemplateResult | typeof nothing {
     const host = this.host;
     const run = this.run;
-    const selected = run ? run.model : this.surface.launch.model;
-    if (!host || selected == null) return nothing;
-    // A coding agent runs its task on its own model.
-    if (
+    if (!host) return nothing;
+    const { launch } = this.surface;
+    const name =
       run === null
-        ? this.surface.launch.agent !== ''
-        : run.identity.kind === 'agent' && !isPlainAgentIdentity(run.identity)
-    )
-      return nothing;
+        ? launch.agent
+        : run.identity.kind === 'agent'
+          ? run.identity.tool?.split(':').at(-1)
+          : undefined;
+    const agent = name
+      ? host.agents.find((item) => item.name === name)
+      : undefined;
+    if (name && !agent) return nothing;
+    const selected = run
+      ? run.model
+      : agent
+        ? (launch.agentModels[agent.name] ?? agent.defaultModel)
+        : launch.model;
+    if (selected == null) return nothing;
     return html`<model-picker
+      .agent=${agent}
       .options=${host.modelOptions}
       .selected=${selected}
       @model-pick=${(event: CustomEvent<string>) => {
-        if (run === null) this.setLaunch({ model: event.detail });
-        else
+        if (run === null) {
+          this.setLaunch(
+            agent
+              ? {
+                  agentModels: {
+                    ...launch.agentModels,
+                    [agent.name]: event.detail,
+                  },
+                }
+              : { model: event.detail },
+          );
+        } else
           this.dispatchEvent(
             SessionUiEvents.runtime({
               kind: 'run.model',

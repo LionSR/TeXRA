@@ -121,12 +121,19 @@ with the `session_id` returned in the previous result.
 A task can run on one of these agents directly, with no TeXRA model in
 between, so it needs no API key of your own. In the desktop app and the VS
 Code extension, pick the agent from the agent menu under the new-task box
-(it reads **TeXRA** until you change it) and start the task as usual. From
-the terminal:
+(it reads **TeXRA** until you change it). Open the model menu next to it
+to choose a model and its reasoning effort. The launcher remembers a separate
+choice for each agent. To change either setting for the next turn, open the
+same menu below the conversation after the agent finishes replying.
+
+Antigravity lists the models available to your signed-in account. Choose
+**CLI default** to use its current setting. In the terminal, include the
+effort in the model name, as in these examples.
 
 ```bash
-texra run --agent claude_code --instruction "Tighten the abstract in main.tex"
-texra run --agent antigravity --instruction "List the open TODOs in this project"
+texra run --agent codex --model openai/gpt-6.2-sol@high --instruction "Check the derivation"
+texra run --agent claude_code --model anthropic/claude-sonnet-5-5@medium --instruction "Tighten the abstract in main.tex"
+texra run --agent antigravity --model gemini-4-neon-high --instruction "List the open TODOs in this project"
 ```
 
 `--agent` takes `claude_code`, `codex` or `antigravity`; its plugin must be

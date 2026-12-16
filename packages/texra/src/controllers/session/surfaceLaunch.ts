@@ -17,8 +17,7 @@ export const prepareSurfaceLaunch = Effect.fn('prepareSurfaceLaunch')(
   function* ({
     launch,
   }: LaunchRequest): Effect.fn.Return<AgentConfig, Rejected> {
-    // A coding agent brings its own prompt, tools and model access; the
-    // model named is its default, which no route of TeXRA's has to serve.
+    // A coding agent supplies its own prompt, tools and model access.
     const agentModel = Object.hasOwn(EXTERNAL_AGENT_MODELS, launch.agent)
       ? EXTERNAL_AGENT_MODELS[launch.agent]
       : undefined;
@@ -34,7 +33,10 @@ export const prepareSurfaceLaunch = Effect.fn('prepareSurfaceLaunch')(
       ...(agentModel === undefined
         ? (launch.chat ?? entryAgent())
         : { label: launch.agent, system: '', tools: [] }),
-      model: agentModel ?? launch.model,
+      model:
+        agentModel === undefined
+          ? launch.model
+          : (launch.agentModels[launch.agent] ?? agentModel),
       instruction: launch.instruction.trim(),
       ...(launch.skills.length > 0 && { skills: launch.skills }),
       workingDirectory: launch.workingDirectory.trim() || undefined,

@@ -7,7 +7,13 @@
  */
 
 // Third-party imports
-import { css, html, nothing, type TemplateResult } from 'lit';
+import {
+  css,
+  html,
+  nothing,
+  type PropertyValues,
+  type TemplateResult,
+} from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
@@ -30,7 +36,11 @@ import {
   reasoningPicks,
   type ReasoningPick,
 } from '@texra/shared/model/modelPicker';
-import type { ModelOptionData } from '@texra/shared/pickerOptions';
+import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
+import type {
+  AgentModelOption,
+  ModelOptionData,
+} from '@texra/shared/pickerOptions';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { TexraElement } from '@ui/litBase';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
@@ -58,7 +68,7 @@ interface ModelChoice {
   readonly label: string;
   readonly disabled: boolean;
   /** The host's row; absent for a model the host does not list. */
-  readonly row?: ModelOptionData;
+  readonly row?: AgentModelOption & Partial<ModelOptionData>;
 }
 
 /**
@@ -68,16 +78,20 @@ interface ModelChoice {
  */
 function modelChoices(
   selected: string,
-  rows: readonly ModelOptionData[],
+  rows: readonly (ModelOptionData | AgentModelOption)[],
 ): { readonly current: ModelChoice; readonly choices: readonly ModelChoice[] } {
   const listed = rows.map((row) => ({
     value: row.value,
     label: row.label,
-    disabled: !isModelOptionAvailable(row),
+    disabled: 'availability' in row && !isModelOptionAvailable(row),
     row,
   }));
   const ref = modelRefOf(selected);
-  const current = listed.find((choice) => modelRefOf(choice.value) === ref);
+  const current = listed.find(
+    ({ value, row }) =>
+      modelRefOf(value) === ref ||
+      row.efforts?.variants?.some((variant) => variant.value === selected),
+  );
   if (current !== undefined) return { current, choices: listed };
   const own: ModelChoice = {
     value: selected,
@@ -215,6 +229,7 @@ export class ModelPicker extends TexraElement {
 
   /** The host's model rows. */
   @property({ attribute: false }) options: readonly ModelOptionData[] = [];
+  @property({ attribute: false }) agent?: HostSnapshot['agents'][number];
   /** The model in effect: the launch's, or the run's. */
   @property({ attribute: false }) selected = '';
   @state() private searchText = '';
@@ -240,11 +255,12 @@ export class ModelPicker extends TexraElement {
 
   /** Another model, at the level remembered for it (its row's), or its
    *  default. */
-  private pick(choice: ModelChoice): void {
+  private pick(choice: ModelChoice, current: ModelChoice): void {
     if (choice.disabled) return;
-    this.dispatchEvent(
-      new CustomEvent<string>('model-pick', { detail: choice.value }),
-    );
+    if (choice !== current)
+      this.dispatchEvent(
+        new CustomEvent<string>('model-pick', { detail: choice.value }),
+      );
     void this.panel?.hide();
   }
 
@@ -252,18 +268,32 @@ export class ModelPicker extends TexraElement {
    *  and the model remembers an effort level for the next one. */
   private setLevel(current: ModelChoice, level: ReasoningPick): void {
     const ref = modelRefOf(current.value);
+    const variant = current.row?.efforts?.variants?.find(
+      (item) => item.level === level,
+    );
     this.dispatchEvent(
       new CustomEvent<string>('model-pick', {
-        detail: modelChoiceAt(ref, level, this.selected),
+        detail: variant?.value ?? modelChoiceAt(ref, level, this.selected),
       }),
     );
-    if (level === 'persistent') return;
+    if (this.agent || level === 'persistent') return;
     this.dispatchEvent(
       SessionUiEvents.host({ kind: 'setReasoningLevel', model: ref, level }),
     );
   }
 
-  protected override updated(): void {
+  protected override updated(changed: PropertyValues<this>): void {
+    if (
+      changed.has('agent') &&
+      this.agent &&
+      changed.get('agent')?.name !== this.agent.name &&
+      !this.agent.models &&
+      !this.agent.error
+    ) {
+      this.dispatchEvent(
+        SessionUiEvents.host({ kind: 'agentModels', agent: this.agent.name }),
+      );
+    }
     this.renderRoot
       .querySelector('.choice.is-active')
       ?.scrollIntoView({ block: 'nearest' });
@@ -286,7 +316,7 @@ export class ModelPicker extends TexraElement {
       @pointermove=${() => {
         this.active = index;
       }}
-      @click=${() => this.pick(choice)}
+      @click=${() => this.pick(choice, current)}
     >
       <span class="choice-name">${choice.label}</span>
       ${chosen ? waIcon('check', { className: 'choice-check' }) : nothing}
@@ -322,7 +352,10 @@ export class ModelPicker extends TexraElement {
   }
 
   override render(): TemplateResult {
-    const { current, choices } = modelChoices(this.selected, this.options);
+    const { current, choices } = modelChoices(
+      this.selected,
+      this.agent ? (this.agent.models ?? []) : this.options,
+    );
     const shown = this.filtered(choices);
     const sent = effectiveReasoningPick(this.selected, current.row?.efforts);
     const chip = modelChipFacts(this.selected, current.row);
@@ -343,6 +376,13 @@ export class ModelPicker extends TexraElement {
         distance="6"
         without-arrow
         @wa-show=${() => {
+          if (this.agent?.error)
+            this.dispatchEvent(
+              SessionUiEvents.host({
+                kind: 'agentModels',
+                agent: this.agent.name,
+              }),
+            );
           // The arrow keys start from the model in effect.
           this.active = Math.max(0, choices.indexOf(current));
         }}
@@ -380,7 +420,7 @@ export class ModelPicker extends TexraElement {
                   count: shown.length,
                   commit: () => {
                     const choice = shown.at(this.active);
-                    if (choice !== undefined) this.pick(choice);
+                    if (choice !== undefined) this.pick(choice, current);
                   },
                   moveTo: (index) => {
                     this.active = index;
@@ -395,14 +435,16 @@ export class ModelPicker extends TexraElement {
             aria-label="Models"
           >
             ${
-              shown.length === 0
-                ? renderEmptyMessage('No model matches.')
-                : repeat(
-                    shown,
-                    (choice) => choice.value,
-                    (choice, index) =>
-                      this.renderChoice(choice, index, current),
-                  )
+              this.agent && !this.agent.models
+                ? renderEmptyMessage(this.agent.error ?? 'Loading models…')
+                : shown.length === 0
+                  ? renderEmptyMessage('No model matches.')
+                  : repeat(
+                      shown,
+                      (choice) => choice.value,
+                      (choice, index) =>
+                        this.renderChoice(choice, index, current),
+                    )
             }
           </div>
           ${this.renderLevels(current, sent)}

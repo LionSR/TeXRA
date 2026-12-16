@@ -3,7 +3,7 @@
  * any IPC message wrappers so the message modules can compose these
  * without circular dependencies.
  */
-import { Schema } from 'effect';
+import { Schema, Struct } from 'effect';
 import { PlanRouteSchema, ReasoningEffortSchema } from '@texra-ai/llm';
 import { ModelAvailabilityKindSchema } from '@texra-ai/worldline/schemas';
 
@@ -42,8 +42,23 @@ export const ModelOptionDataSchema = Schema.Struct({
       sent: Schema.optional(ReasoningEffortSchema),
       fallback: Schema.optional(ReasoningEffortSchema),
       persistent: Schema.optional(Schema.Boolean),
+      /** Some CLIs give each level a distinct model id. */
+      variants: Schema.optional(
+        Schema.Array(
+          Schema.Struct({
+            level: ReasoningEffortSchema,
+            value: Schema.String,
+          }),
+        ),
+      ),
     }),
   ),
   ...ModelAvailabilityFieldsSchema.fields,
 });
 export type ModelOptionData = typeof ModelOptionDataSchema.Type;
+
+/** A CLI uses its own credentials, independent of TeXRA's model access. */
+export const AgentModelOptionSchema = ModelOptionDataSchema.mapFields(
+  Struct.pick(['value', 'label', 'efforts']),
+);
+export type AgentModelOption = typeof AgentModelOptionSchema.Type;

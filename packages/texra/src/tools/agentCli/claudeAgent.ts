@@ -121,7 +121,7 @@ const CLAUDE_CODE_MODEL_RULE: AgentCliModelRule = {
 };
 
 /** The current models the `claude_code` tool's `model` input lists. */
-const CLAUDE_AGENT_MODELS = listedAgentCliModels(CLAUDE_CODE_MODEL_RULE);
+export const CLAUDE_AGENT_MODELS = listedAgentCliModels(CLAUDE_CODE_MODEL_RULE);
 
 /** The model a Claude Code call runs when it names none. */
 export const CLAUDE_AGENT_DEFAULT_MODEL: ModelRef =

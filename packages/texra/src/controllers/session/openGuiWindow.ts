@@ -602,6 +602,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         case 'polish':
         case 'savePastedImage':
           return yield* ports.draftRequests.handle(roots, request, owner);
+        case 'agentModels':
         case 'refreshUsage':
         case 'dismissBanner':
         case 'recheckDependencies':
