@@ -11,7 +11,7 @@ import {
 import { resolveToolPath, type ToolPathCall } from '@tools/pathResolution';
 import { getGitignoreMatcher } from '@tools/gitignore';
 import { executed } from '@tools/core/result';
-import { executeCommand, MAX_OUTPUT_CHARS } from '@utils/system/execUtils';
+import { runCommand, MAX_OUTPUT_CHARS } from '@utils/system/execUtils';
 import { withLogChannel } from '@logger/effectLog';
 import { formatCount, formatResultCount } from '@utils/text/stringUtils';
 
@@ -140,13 +140,12 @@ const runGrep = Effect.fn('GrepTool.execute')(function* (
 > {
   const path = yield* resolveToolPath(call, input.path ?? undefined);
   const { display } = path;
-  const gitignore = yield* getGitignoreMatcher(call.roots.workspace);
+  const gitignore = yield* getGitignoreMatcher(
+    call.roots.workspace,
+    path.absolute,
+  );
   const args = buildArguments(input);
-  // The policy glob applies, from the same base: ripgrep reads an ignore
-  // file's rules against its own working directory, so under the workspace
-  // it runs from the workspace root, whatever directory the call works in.
-  const policy = gitignore.filesFor(path.absolute);
-  const ignoreArgs = (policy?.ignoreFiles ?? []).flatMap((ignoreFile) => [
+  const ignoreArgs = gitignore.ignoreFiles.flatMap((ignoreFile) => [
     '--ignore-file',
     ignoreFile,
   ]);
@@ -165,16 +164,46 @@ const runGrep = Effect.fn('GrepTool.execute')(function* (
     path.fsPath,
   ];
 
-  // `executeCommand` reports how the command ended in its result (`end`: an
-  // exit, a timeout, the output limit, or no exit) and never fails, so the
-  // spawn has no error channel of its own. The region is interruptible, and
-  // interrupting the tool tears the `rg` process down instead of abandoning
-  // it — parallel batches must be able to stop large-repo searches.
-  const result = yield* executeCommand(command, {
-    // A call with a working directory searches an absolute path, so the
-    // paths ripgrep prints are the same from either directory.
-    cwd: policy?.root ?? call.cwd,
-  });
+  // Match trimming stdout before dropping empty lines. Count a whitespace-only
+  // line only once another nonblank line follows it. A line may span chunks.
+  const { offset } = input;
+  const limit = input.head_limit ?? Infinity;
+  const parts: string[] = [];
+  let pending = '';
+  let seen = 0;
+  let totalCount = 0;
+  const read = (chunk: string) => {
+    const lines: string[] = [];
+    // Only the trailing lines of this chunk could be trailing whitespace
+    // of the full output. Join selected lines here so even an unpaged
+    // search keeps at most one chunk of individual lines.
+    const lastTextEnd = chunk.trimEnd().length;
+    let start = 0;
+    for (
+      let end = chunk.indexOf('\n');
+      end >= 0;
+      end = chunk.indexOf('\n', start)
+    ) {
+      let line = pending + chunk.slice(start, end);
+      pending = '';
+      start = end + 1;
+      if (line.endsWith('\r')) line = line.slice(0, -1);
+      if (seen === 0) line = line.trimStart();
+      if (line === '') continue;
+      if (seen >= offset && seen < offset + limit) lines.push(line);
+      seen++;
+      if (end < lastTextEnd || line.trimEnd()) totalCount = seen;
+    }
+    pending += chunk.slice(start);
+    if (lines.length > 0) parts.push(lines.join('\n'));
+  };
+  // Drain even after the page fills. A later error or limit still fails
+  // the search, and interruption still closes the command's scope.
+  const result = yield* runCommand(
+    command,
+    { cwd: gitignore.root ?? call.cwd },
+    { stdout: read },
+  );
 
   if (result.end._tag === 'LimitExceeded') {
     return yield* new ToolError(
@@ -204,10 +233,7 @@ const runGrep = Effect.fn('GrepTool.execute')(function* (
     );
   }
 
-  // Filter empty lines consistently for counting and pagination
-  const allLines = result.stdout.split(/\r?\n/).filter(Boolean);
-  const totalCount = allLines.length;
-
+  read('\n'); // Finish a last line without a newline.
   if (totalCount === 0) {
     return executed(
       `No matches found for "${input.pattern}" in ${display}. ` +
@@ -216,19 +242,14 @@ const runGrep = Effect.fn('GrepTool.execute')(function* (
     );
   }
 
-  // Apply pagination to filtered lines for consistent offset calculation
-  const offset = input.offset;
-  const limit = input.head_limit;
-  const end = limit ? offset + limit : undefined;
-  const paginatedLines = allLines.slice(offset, end);
-  const returnedCount = paginatedLines.length;
-
+  const returnedCount = Math.min(limit, Math.max(totalCount - offset, 0));
+  const page = parts.join('\n');
   const unit = countedUnit(input);
   const summary = `Found ${returnedCount} of ${formatResultCount(totalCount, unit)} for "${input.pattern}" in ${display}`;
   const hasMore = offset + returnedCount < totalCount;
   const output = hasMore
-    ? `${paginatedLines.join('\n')}\n\n[Showing ${returnedCount} of ${formatResultCount(totalCount, unit)}. Use offset=${offset + returnedCount} to see more.]`
-    : paginatedLines.join('\n');
+    ? `${page}\n\n[Showing ${returnedCount} of ${formatResultCount(totalCount, unit)}. Use offset=${offset + returnedCount} to see more.]`
+    : page.trimEnd();
 
   return executed(output, summary);
 });

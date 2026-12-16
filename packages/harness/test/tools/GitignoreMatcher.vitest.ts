@@ -34,7 +34,9 @@ describe('getGitignoreMatcher', () => {
             ),
     });
     return Effect.gen(function* () {
-      const result = yield* Effect.exit(getGitignoreMatcher(WORKSPACE));
+      const result = yield* Effect.exit(
+        getGitignoreMatcher(WORKSPACE, WORKSPACE),
+      );
       expect(Exit.isFailure(result)).toBe(true);
       if (Exit.isFailure(result))
         expect(Cause.squash(result.cause)).toBe(failure);

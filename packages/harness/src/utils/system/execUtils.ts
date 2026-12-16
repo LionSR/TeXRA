@@ -194,32 +194,31 @@ interface ProcessRun {
   readonly end: ProcessEnd;
   /** What was read of stdout, untrimmed: complete only when it ended
    *  `Exited` (an `OutputHeld` child exited with its output still open),
-   *  and empty when `onOutput` took the output. */
+   *  and empty when its caller consumed the stream. */
   readonly stdout: string;
   /** Read as `stdout` is. */
   readonly stderr: string;
 }
 
+/** The command retains a stream only when the caller has no consumer for it. */
+interface CommandOutput {
+  readonly stdout?: (chunk: string) => void;
+  readonly stderr?: (chunk: string) => void;
+  /** Decoded character ceiling on each stream, even when consumed. */
+  readonly maxChars?: number;
+}
+
 /** How {@link runProcess} feeds, reads and bounds one run. */
-interface RunProcessOptions {
+interface RunProcessOptions extends CommandOutput {
   /** Written to the child's stdin, which then closes. Without it stdin is
    *  closed at once: a child that reads stdin (a git hook, a lake build
    *  script) must not block on a pipe no one will close. */
   readonly input?: string;
   /** No deadline when absent. */
   readonly timeout?: Duration.Input;
-  /**
-   * Called with each decoded chunk of either stream as it arrives. The run
-   * then retains nothing of the output, and the output ceiling stops
-   * nothing.
-   */
-  readonly onOutput?: (stream: 'stdout' | 'stderr', chunk: string) => void;
   /** How long the pipes may take to close once the child has exited; absent,
    *  the run waits for them. */
   readonly drainGrace?: Duration.Input;
-  /** Decoded characters a stream may retain before the child is stopped;
-   *  {@link MAX_OUTPUT_CHARS} when absent. */
-  readonly maxChars?: number;
 }
 
 /**
@@ -281,7 +280,7 @@ function buildCommand(
 }
 
 /**
- * Decode `source` into `captured[name]`, stopping with `OutputLimitExceeded`
+ * Decode `source` once, stopping with `OutputLimitExceeded`
  * past `maxChars`. The decoder flushes a trailing partial character once, at
  * end of stream.
  */
@@ -289,17 +288,19 @@ function drain(
   source: Stream.Stream<Uint8Array, PlatformError>,
   name: 'stdout' | 'stderr',
   captured: Captured,
-  { onOutput, maxChars = MAX_OUTPUT_CHARS }: RunProcessOptions,
+  options: RunProcessOptions,
 ): Effect.Effect<void, OutputLimitExceeded | PlatformError> {
+  const consume =
+    options[name] ??
+    ((text: string) => {
+      captured[name] += text;
+    });
+  let room = options.maxChars ?? MAX_OUTPUT_CHARS;
   const emit = (text: string): Effect.Effect<void, OutputLimitExceeded> => {
     if (text === '') return Effect.void;
-    if (onOutput !== undefined) {
-      onOutput(name, text);
-      return Effect.void;
-    }
-    const room = maxChars - captured[name].length;
-    captured[name] += text.slice(0, Math.max(room, 0));
-    return text.length > room
+    consume(text.slice(0, Math.max(room, 0)));
+    room -= text.length;
+    return room < 0
       ? Effect.fail(new OutputLimitExceeded({ stream: name }))
       : Effect.void;
   };
@@ -468,14 +469,26 @@ export const runProcess = Effect.fn('runProcess')(function* (
   return { end, ...captured } satisfies ProcessRun;
 }, Effect.scoped);
 
-/** Spawn `command` in `options.cwd`, as part of `project` or of none, and
- *  read how it ended. */
-const execute = Effect.fnUntraced(function* (
+/** Run a command with an independent destination for each output stream.
+ *  A command outside any project has its own cwd and a null project. */
+export const runCommand = Effect.fn('executeCommand')(function* (
   command: string | string[],
-  options: ExecuteCommandBaseOptions,
-  project: string | null,
+  options: Omit<ExecuteCommandBaseOptions, 'onOutput'>,
+  output: CommandOutput,
+  project: string | null | undefined = options.cwd,
 ): Effect.fn.Return<ExecResult, never, ChildProcessSpawner> {
-  const env = yield* commandEnv(yield* inheritedEnv(), project, options.env);
+  if (!options.cwd) {
+    if (!options.quiet)
+      yield* Effect.logError(
+        'Error executing command: No workspace path found',
+      );
+    return execResult('', 'No workspace path found', { _tag: 'NotStarted' });
+  }
+  const env = yield* commandEnv(
+    yield* inheritedEnv(),
+    project ?? null,
+    options.env,
+  );
   if (!options.quiet) {
     yield* Effect.logDebug(`Running command: ${displayCommand(command)}`);
   }
@@ -483,7 +496,7 @@ const execute = Effect.fnUntraced(function* (
   const timeout = options.timeout ?? 0;
   const run = yield* runProcess(buildCommand(command, options, env), {
     ...(timeout > 0 && { timeout: timeout }),
-    ...(options.onOutput !== undefined && { onOutput: options.onOutput }),
+    ...output,
   });
   const result = resultFromOutcome(run, command, options);
   if (run.end._tag === 'SpawnFailed') {
@@ -494,6 +507,19 @@ const execute = Effect.fnUntraced(function* (
   }
   return result;
 });
+
+/** Streaming callers own both streams and set their own bounds. */
+function commandOutput(
+  onOutput: ExecuteCommandBaseOptions['onOutput'],
+): CommandOutput {
+  return onOutput === undefined
+    ? {}
+    : {
+        stdout: (text) => onOutput('stdout', text),
+        stderr: (text) => onOutput('stderr', text),
+        maxChars: Infinity,
+      };
+}
 
 /**
  * Execute an external command in `cwd` with the workspace env, over the
@@ -513,20 +539,11 @@ const execute = Effect.fnUntraced(function* (
  * in its own group, on a lifeline that ends the group if this process dies
  * without running the release.
  */
-export const executeCommand = Effect.fn('executeCommand')(function* (
+export const executeCommand = (
   command: string | string[],
   options: ExecuteCommandBaseOptions,
-): Effect.fn.Return<ExecResult, never, ChildProcessSpawner> {
-  const { cwd } = options;
-  if (!cwd) {
-    if (!options.quiet)
-      yield* Effect.logError(
-        'Error executing command: No workspace path found',
-      );
-    return execResult('', 'No workspace path found', { _tag: 'NotStarted' });
-  }
-  return yield* execute(command, options, cwd);
-});
+): Effect.Effect<ExecResult, never, ChildProcessSpawner> =>
+  runCommand(command, options, commandOutput(options.onOutput));
 
 /**
  * {@link executeCommand} for a command that belongs to no project: a version
@@ -540,7 +557,12 @@ export const executeOutsideProject = Effect.fn('executeOutsideProject')(
     command: string | string[],
     options: Omit<ExecuteCommandBaseOptions, 'cwd'>,
   ): Effect.fn.Return<ExecResult, never, ChildProcessSpawner> {
-    return yield* execute(command, { ...options, cwd: os.tmpdir() }, null);
+    return yield* runCommand(
+      command,
+      { ...options, cwd: os.tmpdir() },
+      commandOutput(options.onOutput),
+      null,
+    );
   },
 );
 
