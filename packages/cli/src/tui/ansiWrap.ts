@@ -102,6 +102,28 @@ function wrapMarkdownPrefixedLine(line: string, columns: number): string {
 }
 
 function wrapLine(line: string, columns: number): string {
+  // Within a single word of ASCII, unified ideographs, ideographic
+  // punctuation and fullwidth ASCII, each code point is one whole glyph.
+  if (
+    line.length > columns / 2 &&
+    !/[^!-~\p{Unified_Ideograph}、。\uFF01-\uFF5E]/u.test(line)
+  ) {
+    const rows: string[] = [];
+    let row = '';
+    let used = 0;
+    for (const glyph of line) {
+      const size = glyph.charCodeAt(0) < 128 ? 1 : 2;
+      if (used > 0 && used + size > columns) {
+        rows.push(row);
+        row = '';
+        used = 0;
+      }
+      row += glyph;
+      used += size;
+    }
+    rows.push(row);
+    return rows.join('\n');
+  }
   return wrapAnsi(line, columns, {
     hard: true,
     trim: false,
