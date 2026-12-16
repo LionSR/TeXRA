@@ -14,7 +14,7 @@ import {
 import { elidedNote } from '@utils/text/appendTail';
 import type { StreamingTextRow } from '@shared/transcript/transcriptRow';
 
-import { open, write, type TranscriptUpdate } from './transcriptState';
+import { open, type RowState, type TranscriptUpdate } from './transcriptState';
 
 /** The row each kind of streaming markdown text paints: a model's stream
  *  and its response's part, or a `log` row of the same message type. */
@@ -25,60 +25,52 @@ export const STREAMING_TEXT_ROW_KIND: Readonly<
   [MESSAGE_TYPES.THINKING]: 'thinking',
 });
 
-/** One chunk of a process run's output onto the transcript: a plain log
- *  row, its stderr at the warning level, led by the gap a capped log left
- *  before it. */
-export function recordProcessOutputRow(
+/**
+ * A log or process row has its own sequence number. It is complete on
+ * arrival and needs no slot for subsequent updates.
+ */
+export function logRow(
   d: TranscriptUpdate,
-  event: Extract<TraceRowFields, { type: 'process.output' }>,
-): void {
-  const level = event.stream === 'stderr' ? 'warn' : 'info';
-  const base = open(d, d.stampId, true, level);
-  write(d, {
-    kind: 'log',
-    base,
-    text:
-      event.elided === undefined
-        ? event.text
-        : `${elidedNote(event.elided)}\n${event.text}`,
-    payload: { messageType: MESSAGE_TYPES.DEFAULT, data: undefined },
-  });
-}
-
-/** One `log` event onto the transcript: its payload decoded once, and a
- *  payload its schema rejects written as an error row naming the
- *  diagnostic, never dropped. */
-export function recordLogRow(
-  d: TranscriptUpdate,
-  event: Extract<TraceRowFields, { type: 'log' }>,
-): void {
+  event: Extract<TraceRowFields, { type: 'log' | 'process.output' }>,
+  id: string,
+): Exclude<RowState, { kind: 'tool' }> {
+  if (event.type === 'process.output') {
+    const level = event.stream === 'stderr' ? 'warn' : 'info';
+    return {
+      kind: 'log',
+      base: open(d, id, true, level),
+      text:
+        event.elided === undefined
+          ? event.text
+          : `${elidedNote(event.elided)}\n${event.text}`,
+      payload: { messageType: MESSAGE_TYPES.DEFAULT, data: undefined },
+    };
+  }
   const messageType = event.messageType ?? MESSAGE_TYPES.DEFAULT;
   const text = event.message;
   const decoded = decodeLogPayload(messageType, event.data);
   if ('issue' in decoded) {
-    write(d, {
+    return {
       kind: 'log',
-      base: open(d, d.stampId, true, 'error'),
+      base: open(d, id, true, 'error'),
       text: `Malformed ${messageType} payload`,
       payload: {
         messageType: MESSAGE_TYPES.ERROR,
         data: { message: decoded.issue },
       },
-    });
-    return;
+    };
   }
-  const base = open(d, d.stampId, true, event.level);
+  const base = open(d, id, true, event.level);
   const { payload } = decoded;
   switch (payload.messageType) {
     case MESSAGE_TYPES.MODEL_RESPONSE:
     case MESSAGE_TYPES.THINKING:
-      write(d, {
+      return {
         kind: 'text',
         base,
         rowKind: STREAMING_TEXT_ROW_KIND[payload.messageType],
         text,
-      });
-      return;
+      };
     case MESSAGE_TYPES.USER_MESSAGE: {
       // The first message a wait was followed by is where "Fork from here"
       // cuts; the rest of a batch taken at that wait share its cut, so only
@@ -86,16 +78,15 @@ export function recordLogRow(
       // nothing.
       const forkAt = d.ix.last.user === undefined ? null : d.ix.lastWait;
       d.ix.lastWait = null;
-      write(d, {
+      return {
         kind: 'log',
         base,
         text,
         payload,
         ...(forkAt === null ? {} : { forkAt }),
-      });
-      return;
+      };
     }
     default:
-      write(d, { kind: 'log', base, text, payload });
+      return { kind: 'log', base, text, payload };
   }
 }

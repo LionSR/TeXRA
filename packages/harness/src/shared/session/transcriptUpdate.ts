@@ -33,11 +33,7 @@ import {
 } from '@shared/runs/compactionActivityProjection';
 import { scriptTitle } from '@shared/tools/toolInputPreview';
 
-import {
-  recordLogRow,
-  recordProcessOutputRow,
-  STREAMING_TEXT_ROW_KIND,
-} from './transcriptLogRows';
+import { logRow, STREAMING_TEXT_ROW_KIND } from './transcriptLogRows';
 import {
   emptyTranscriptIndexes,
   open,
@@ -46,9 +42,9 @@ import {
   openSlots,
   upsertCompactionRows,
   writableArray,
-  write,
+  rememberSlot,
   type TranscriptUpdate,
-  type RowState,
+  type TranscriptSlot,
   type TranscriptWork,
 } from './transcriptState';
 import { standingAfter, type RunStanding } from './runRowReads';
@@ -108,6 +104,11 @@ function closeCardStage(
   d.touched = true;
 }
 
+function write(d: TranscriptUpdate, slot: TranscriptSlot): void {
+  rememberSlot(d.ix, slot);
+  d.written.push(slot);
+}
+
 // A card closes on its own result, or is cut when its run waits or ends. A second
 // start restates an open card or reopens a cut one, and is a no-op on one
 // its own result closed;
@@ -116,15 +117,15 @@ function closeCardStage(
 // compensates for a race; the shape is the card's definition.
 function record(
   d: TranscriptUpdate,
-  event: TranscriptEvent & Pick<SessionRow, 'commit'>,
+  event: TranscriptEvent & Pick<SessionRow, 'commit' | 'aggregateId' | 'seq'>,
 ): void {
   const { ix } = d;
   switch (event.type) {
     case 'log':
-      recordLogRow(d, event);
-      return;
     case 'process.output':
-      recordProcessOutputRow(d, event);
+      d.written.push(
+        logRow(d, event, JSON.stringify([event.aggregateId, event.seq])),
+      );
       return;
 
     case 'tool.start': {
@@ -239,7 +240,7 @@ function record(
  *  streamed live, which nothing stores. */
 function closeText(
   d: TranscriptUpdate,
-  slot: Extract<RowState, { kind: 'text' }>,
+  slot: Extract<TranscriptSlot, { kind: 'text' }>,
   text: string | undefined,
 ): void {
   slot.base = markFinal(d.ix, slot.base);
@@ -303,7 +304,6 @@ export function recordTranscriptEvent(
     ...work,
     next: { ...transcript },
     at: event.at,
-    stampId: JSON.stringify([event.aggregateId, event.seq]),
     written: [],
     touched: false,
   };
@@ -346,7 +346,7 @@ export function applyTranscriptEvent(
 ): TranscriptView {
   const d = recordTranscriptEvent(transcript, work, event);
   for (const slot of d.written) paint(d, slot);
-  return d.touched ? d.next : transcript;
+  return d.written.length || d.touched ? d.next : transcript;
 }
 
 /** A cold read has neither a live stream nor a local run owner. */

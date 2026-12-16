@@ -38,11 +38,9 @@ import type { TranscriptView } from './sessionView';
 // Working state (never on the view)
 // ---------------------------------------------------------------------------
 
-/** The current state of one row id (a text stream, a tool card or a log
- *  row): what a later event for the same id updates, and what `paint` turns
- *  into the row. A stream is open until its row is final (`finalSeqNo`), a
- *  card while its `log` status is in progress. */
-export type RowState =
+/** A stream is open until its row is final (`finalSeqNo`), a card while
+ *  its `log` status is in progress. */
+export type TranscriptSlot =
   | {
       readonly kind: 'text';
       base: TranscriptRowBase;
@@ -61,7 +59,11 @@ export type RowState =
       inputCommit: number;
       /** What the row says of the call beyond its payload. */
       call: ToolCallFacts;
-    }
+    };
+
+/** A card or response can be updated by id. A log is written once. */
+export type RowState =
+  | TranscriptSlot
   | {
       readonly kind: 'log';
       readonly base: TranscriptRowBase;
@@ -90,7 +92,7 @@ export interface TranscriptIndexes {
   readonly stageIndex: Map<string, number>;
   /** The compaction projection's working state. */
   readonly compactionState: CompactionActivityProjection;
-  readonly slots: Map<string, RowState>;
+  readonly slots: Map<string, TranscriptSlot>;
   /** Slots opened so far and slots finished so far: the last `seqNo` (first
    *  appearance) and `finalSeqNo` (became printable) handed out. */
   appended: number;
@@ -243,9 +245,8 @@ export function upsertCompactionRows(
 export interface TranscriptUpdate extends TranscriptWork {
   readonly next: TranscriptDraft;
   readonly at: number;
-  /** The event's durable coordinates: the id of a row it appends. */
-  readonly stampId: string;
   readonly written: RowState[];
+  /** A change beyond the individual rows, such as a stage ending. */
   touched: boolean;
 }
 
@@ -277,8 +278,8 @@ export function markFinal(ix: TranscriptIndexes, base: TranscriptRowBase) {
 /** Whether `slot` still takes live text: a stream not yet final, or a card
  *  whose call is in progress. */
 export function takesLiveText(
-  slot: RowState | undefined,
-): slot is Exclude<RowState, { kind: 'log' }> {
+  slot: TranscriptSlot | undefined,
+): slot is TranscriptSlot {
   return (
     (slot?.kind === 'text' && slot.base.finalSeqNo === undefined) ||
     (slot?.kind === 'tool' && slot.log.status === TOOL_CALL_STATUS.IN_PROGRESS)
@@ -286,7 +287,10 @@ export function takesLiveText(
 }
 
 /** Remember a new or restored slot and the text it can still receive. */
-export function rememberSlot(ix: TranscriptIndexes, slot: RowState): void {
+export function rememberSlot(
+  ix: TranscriptIndexes,
+  slot: TranscriptSlot,
+): void {
   const { id } = slot.base;
   ix.slots.set(id, slot);
   if (takesLiveText(slot)) {
@@ -300,12 +304,6 @@ export function openSlots(ix: TranscriptIndexes) {
   return Array.from(ix.live.keys(), (id) => ix.slots.get(id))
     .filter(takesLiveText)
     .sort((a, b) => a.base.seqNo - b.base.seqNo);
-}
-
-export function write(d: TranscriptUpdate, slot: RowState): void {
-  rememberSlot(d.ix, slot);
-  d.written.push(slot);
-  d.touched = true;
 }
 
 /** The row a slot paints, over the live text held for it: a stream's text
