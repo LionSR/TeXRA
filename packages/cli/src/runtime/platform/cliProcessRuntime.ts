@@ -23,7 +23,7 @@ import {
   type TexraProcessServices,
 } from '@texra/controllers/texraProcessLayer';
 
-import { readCliVersion, type CliContext } from './cliContext';
+import type { CliContext } from './cliContext';
 import { CliPlatform, type CliPlatformOptions } from './initPlatform';
 
 /** The runtime of a command over the `--cwd` project: the process's
@@ -42,6 +42,7 @@ type CliRuntimeContext = Pick<
   | 'resourcesPath'
   | 'skillSourcePaths'
   | 'storageRoot'
+  | 'version'
 >;
 
 /**
@@ -61,7 +62,7 @@ export function cliProcessLayer(
     resourcesPath: context.resourcesPath,
     skillSourcePaths: context.skillSourcePaths,
     workspace,
-    usageLog: { version: readCliVersion(), editorType: 'cli' },
+    usageLog: { version: context.version, editorType: 'cli' },
     minimumLogLevel: context.minimumLogLevel,
   });
 }

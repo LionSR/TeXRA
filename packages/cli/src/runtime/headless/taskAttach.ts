@@ -21,7 +21,6 @@ import {
 } from '@texra-ai/worldline/schemas';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 import { isRenderableTranscriptEntry } from '@cli/chat/tui/panes/transcriptEntries';
-import { fullTranscriptEntryLayout } from '@cli/chat/tui/panes/transcriptEntryLayout';
 import type { ProjectRun } from '@texra-ai/worldline';
 import type {
   ServiceClient,
@@ -53,12 +52,20 @@ export const attachTask = Effect.fn('attachTask')(function* (
   task: ProjectRun,
   output: TaskAttachOutput,
 ): Effect.fn.Return<RunOutcome | null, ServiceUnavailable> {
+  // Text layout loads Ink and the syntax highlighter. Even an NDJSON
+  // attachment can forward events without initializing either.
+  const fullTranscriptEntryLayout =
+    output.format === 'text'
+      ? (yield* Effect.promise(
+          () => import('@cli/chat/tui/panes/transcriptEntryLayout'),
+        )).fullTranscriptEntryLayout
+      : undefined;
   let printed = 0;
   // The row printed last: the next one's top margin collapses against its
   // bottom one, as in the scrollback.
   let above: TranscriptRow | undefined;
   const printRows = (transcript: TranscriptView, end: number): void => {
-    if (output.format !== 'text') return;
+    if (!fullTranscriptEntryLayout) return;
     while (printed < end) {
       const row = transcript.rows[printed++];
       if (!isRenderableTranscriptEntry(row)) continue;

@@ -1,10 +1,8 @@
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { Context, Effect, FileSystem, Schema, type LogLevel } from 'effect';
 
-import { DatabaseOpenFailed } from '@texra-ai/worldline';
 import { Settings, type ConfigProvider } from '@texra-ai/worldline/plugins';
 import {
   meansAbsent,
@@ -27,6 +25,7 @@ import {
   type CliOutputFormat,
 } from '@texra/shared/cliOutputFormat';
 
+import { readCliVersion } from './cliManifest';
 import { loadCliStartupConfig, resolveKnownCliModelId } from './cliConfig';
 import { interactiveTerminalFailure } from '../terminal/terminalRequirements';
 import {
@@ -190,51 +189,6 @@ export function readCliEntrypointPath(): string {
   return process.argv[1] ?? '';
 }
 
-const CliPackageManifest = Schema.Struct({
-  version: Schema.NonEmptyString,
-  engines: Schema.Struct({ node: Schema.NonEmptyString }),
-  bugs: Schema.optional(Schema.Struct({ url: Schema.optional(Schema.String) })),
-});
-type CliPackageManifest = typeof CliPackageManifest.Type;
-
-const decodeCliPackageManifest = Schema.decodeUnknownSync(
-  Schema.fromJsonString(CliPackageManifest),
-);
-
-/**
- * The CLI's `package.json` facts, read once and synchronously: needed before
- * any runtime exists (`--version`, the process-runtime build, the crash
- * report), so it has no Promise or Effect face to keep in step with. Every
- * bundle carries them, stamped by `scripts/build-bundle.mjs`; a source run
- * reads the package's own manifest, three directories above this module. A
- * manifest that does not decode is a broken build or checkout, and throws.
- */
-let cachedManifest: CliPackageManifest | undefined;
-function loadCliPackageManifest(): CliPackageManifest {
-  cachedManifest ??= decodeCliPackageManifest(
-    process.env.TEXRA_CLI_MANIFEST ??
-      readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'),
-  );
-  return cachedManifest;
-}
-
-export function readCliVersion(): string {
-  return loadCliPackageManifest().version;
-}
-
-/**
- * The Node.js semver range the `texra` CLI supports: the package's own
- * `engines.node`, so `texra doctor` and npm never disagree about what runs.
- *
- * The official Effect SQLite client requires the `node:sqlite` backup,
- * columns and setReturnArrays APIs (Node 23 lacks setReturnArrays), the
- * bundled undici 8.x requires `>=22.19.0`, and `which` and
- * `write-file-atomic` declare `^22.22.2 || ^24.15.0`.
- */
-export function readCliNodeRange(): string {
-  return loadCliPackageManifest().engines.node;
-}
-
 /**
  * This build's resources directory. Every bundle `scripts/build-bundle.mjs`
  * writes sits one directory below its `resources/` (`dist/bin/` beside
@@ -253,35 +207,6 @@ const resolveCliResourcesPath = Effect.fn('cliContext.resolveCliResourcesPath')(
     return yield* checkResourcesPath(resources);
   },
 );
-
-/**
- * The follow-up line appended to the top-level crash message pointing users at
- * the issue tracker, the `bugs.url` the CLI's `package.json` declares (read
- * from the manifest rather than hard-coded so it tracks the published
- * metadata). Returns `undefined` for usage errors (so the exit-2 path stays
- * clean), for a store this process could not open (a remote mount, a store a
- * newer build wrote: the message says what to do), or when no tracker URL is
- * configured — only an UNEXPECTED crash with a known `bugs.url` gets the
- * report prompt. It runs in the last-resort crash handler, so it never
- * throws: a manifest that does not decode is the crash being reported (its
- * message is already on stderr), and the report line is left off.
- */
-export function formatCrashReportLine(error: unknown): string | undefined {
-  let bugsUrl: string | undefined;
-  try {
-    bugsUrl = loadCliPackageManifest().bugs?.url;
-  } catch {
-    return undefined;
-  }
-  if (
-    error instanceof CliUsageError ||
-    error instanceof DatabaseOpenFailed ||
-    !bugsUrl
-  ) {
-    return undefined;
-  }
-  return `This looks like a bug — please report it at ${bugsUrl} (include the command and the message above).`;
-}
 
 export interface CliGlobalArgs {
   readonly print?: boolean;

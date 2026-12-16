@@ -41,7 +41,8 @@ import { writeTextStderr } from './platform/logSinks';
 import { createCliStyle } from './terminal/style';
 import { SUBSCRIPTION_LOGIN_HINT } from './models/subscriptionLogin';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
-import { readCliNodeRange, type CliContext } from './platform/cliContext';
+import type { CliContext } from './platform/cliContext';
+import { readCliNodeRange } from './platform/cliManifest';
 import type { CliStyle } from './terminal/style';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
 
