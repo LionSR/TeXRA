@@ -146,20 +146,7 @@ const shellOf = (
 ): Shell => ({ active, open, collapsed });
 
 const noop = () => {};
-const sidebarCallbacks = {
-  onNewTask: noop,
-  onCoordinator: noop,
-  onOpenCommands: noop,
-  onOpenFolder: noop,
-  onOpenRecent: noop,
-  onSelectProject: noop,
-  onProjectAction: noop,
-  onToggleProject: noop,
-  onStartRename: noop,
-  onRenameProject: noop,
-  onCloseRename: noop,
-  onOpenSettings: noop,
-};
+
 // ── real chrome over the fixtures ─────────────────────────────────────────
 
 const rail = (projects: readonly RailProject[], shell: Shell) =>
@@ -170,7 +157,17 @@ const rail = (projects: readonly RailProject[], shell: Shell) =>
       shell,
       commandsTitle: 'Commands - ⌘K',
     },
-    sidebarCallbacks,
+    {
+      onNewTask: noop,
+      onCoordinator: noop,
+      onOpenCommands: noop,
+      onOpenFolder: noop,
+      onOpenRecent: noop,
+      onSelectProject: noop,
+      onProjectAction: noop,
+      onToggleProject: noop,
+      onOpenSettings: noop,
+    },
   );
 
 const iconBtn = (name: Parameters<typeof waIcon>[0], label: string) =>
