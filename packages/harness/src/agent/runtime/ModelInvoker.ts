@@ -9,6 +9,7 @@ import {
   Clock,
   Context,
   Effect,
+  Equal,
   Exit,
   type FileSystem,
   Layer,
@@ -64,7 +65,11 @@ import { UsageLog } from '@shared/usageLog';
 import { resendDelayMs, resendWaitMessage } from './resend';
 import { AgentRun } from './run/AgentRun';
 import { callModel, type ModelCallResult } from './run/modelCall';
-import { observeBackground, submitAndObserve } from './run/backgroundTurn';
+import {
+  observeBackground,
+  retireBackground,
+  submitAndObserve,
+} from './run/backgroundTurn';
 import { contextTokens, outputBudget } from './run/contextTokens';
 import { priceTurnUsage, reportUsage, usageAgentName } from './run/pricing';
 import {
@@ -95,12 +100,12 @@ interface InvocationResponse {
   readonly state: RunState;
 }
 
-/** A turn's end: its response, or the failure that ended it once no
- *  attempt follows. */
+/** Only a failed send can recover by compacting. A retired operation
+ *  has already been accepted for billing. */
 type InvocationOutcome =
   | InvocationResponse
   | {
-      readonly kind: 'failed';
+      readonly kind: 'failed' | 'retired';
       readonly state: RunState;
       readonly error: ModelFailure;
     };
@@ -135,7 +140,7 @@ export class ModelInvoker extends Context.Service<
     /**
      * One turn. It answers with the turn's `response`, already committed
      * with its dispatch facts and priced usage before any tool runs, or
-     * with `failed`, its error and the run's state once no attempt follows.
+     * with the failure of a send (`failed`) or observation (`retired`).
      * A failed attempt is resent automatically, under a backoff the turn
      * counts for itself, while its budget lasts, then the turn ends;
      * the attempts and their failures are kept in memory, as Codex and
@@ -568,18 +573,19 @@ export const modelInvokerLayer = (): Layer.Layer<
           );
           if ('ok' in tried) return tried.ok;
           const { error } = tried;
-          if (accepted !== null)
-            yield* cell.append([
-              {
-                type: 'model.message',
-                aggregateId,
-                payload: { kind: 'retired', invocation: ref },
-              },
-            ]);
+          // A send may have committed acceptance and begun observing
+          // before it failed. Only the cell now knows which happened.
+          const state = yield* cell.current;
+          if (Equal.equals(state.accepted?.ref, ref))
+            return {
+              kind: 'retired',
+              state: yield* retireBackground(cell, ref),
+              error: yield* noteFailure(ref, error, 'stop', bound),
+            };
           // A lost chain is resent once without its continuation, outside
           // the budget; a failure llm says may pass is resent while the budget
           // lasts. A failed observation always ends the turn.
-          const sent = accepted === null && error instanceof ModelError;
+          const sent = error instanceof ModelError;
           const next: StepAfterFailure =
             sent && chained && error.kind === 'continuation-gone'
               ? 'unchain'
@@ -590,7 +596,7 @@ export const modelInvokerLayer = (): Layer.Layer<
           if (next === 'stop')
             return {
               kind: 'failed',
-              state: yield* cell.current,
+              state,
               error: failure,
             };
           // The pause before an automatic resend, unchained or not.

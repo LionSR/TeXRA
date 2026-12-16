@@ -480,13 +480,16 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         system: step.system,
       });
       state = outcome.state;
-      if (outcome.kind !== 'failed') continue;
-      const compacted = yield* compactAfterOverflow(cell, outcome.error);
-      if (compacted === null) {
-        lastError = outcome.error;
-        return { state, outcome: RUN_OUTCOME.FAILED } as const;
+      if (outcome.kind === 'response') continue;
+      if (outcome.kind === 'failed') {
+        const compacted = yield* compactAfterOverflow(cell, outcome.error);
+        if (compacted !== null) {
+          state = compacted;
+          continue;
+        }
       }
-      state = compacted;
+      lastError = outcome.error;
+      return { state, outcome: RUN_OUTCOME.FAILED } as const;
     }
   });
 

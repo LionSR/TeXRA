@@ -81,11 +81,11 @@ export function scriptedModel(
   const model: Model = {
     // The request as asked, under fixed controls: the invoker checks the
     // prepared turn against the run's rows.
-    prepareTurn: ({ system, messages, tools, toolChoice }) =>
+    prepareTurn: ({ mode, system, messages, tools, toolChoice }) =>
       Effect.succeed(
         Schema.decodeUnknownSync(ResolvedTurnSchema)({
           ...TEST_ORIGIN,
-          mode: 'foreground',
+          mode: mode ?? 'foreground',
           ...(system !== undefined ? { system } : {}),
           messages,
           tools: tools ?? [],

@@ -311,7 +311,6 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
       return Result.succeed({
         ...state,
         messages,
-        accepted: compaction?.trigger === 'overflow' ? null : state.accepted,
         overflowCompacted:
           state.overflowCompacted || compaction?.trigger === 'overflow',
         continuation: null,

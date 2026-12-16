@@ -14,7 +14,7 @@
  * `RunCell.append` commits every row these handlers read, and
  * `applyRunRows` alone applies them.
  */
-import { HashMap, Result } from 'effect';
+import { Equal, HashMap, Result } from 'effect';
 
 import { assistantMessageFromResult } from '@texra-ai/llm';
 import { responseCalls } from '@shared/schemas';
@@ -156,7 +156,7 @@ const MESSAGE_HANDLERS: {
   // row skipped as an earlier build's) retires nothing.
   retired: (state, p) =>
     Result.succeed(
-      state.accepted?.ref.invocationId === p.invocation.invocationId
+      Equal.equals(state.accepted?.ref, p.invocation)
         ? { ...state, accepted: null }
         : state,
     ),

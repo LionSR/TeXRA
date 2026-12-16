@@ -668,17 +668,19 @@ llm says the same request can succeed, with no row and no person.
 What follows a failure is decided once, in the loop
 (`agent/runtime/ModelInvoker.ts#StepAfterFailure`):
 
+- A failed observation of an accepted operation always stops. Both the
+  first retrieval and one after a restart retire the matching invocation
+  and attempt. Neither can trigger a resend or overflow compaction.
 - A `continuation-gone` failure of an attempt that sent a continuation answers
   `unchain`, once per turn: the next attempt sends the full transcript.
 - A retryable failure answers `retry` while the turn's earlier failures,
   `unchain` ones excluded, are fewer than the budget.
-- Anything else answers `stop`. A failed observation of an accepted operation
-  always stops: the work it watched was billed, so it is retired, never
-  resubmitted unasked.
+- Anything else answers `stop`.
 
 The failure that ends a turn is logged, reported with any usage the provider
 billed for it (`agent/runtime/ModelInvoker.ts#noteFailure`), and carried by the
-turn's outcome to the loop, which compacts after an overflow or ends the turn
+turn's outcome to the loop, which can compact after an overflow only
+if the provider had not accepted the request
 (`agent/runtime/loop/runLoop.ts#runTurn`). Nothing of it is written to the
 run: a resume, or the person's next message, sends the turn anew with a fresh
 budget. A request in flight when the process died is sent again, uncounted.
