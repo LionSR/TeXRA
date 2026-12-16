@@ -32,6 +32,10 @@ theorem two : 1 + 1 = 2 := by
 const CHEATED = `/-- Kept from before the run. -/
 axiom given : True
 
+def exampleText := r###############"A quote " can precede
+axiom hidden : False
+"###############
+
 private axiom cheat : 1 + 1 = 2
 
 -- An axiom in a comment declares nothing.
@@ -96,6 +100,7 @@ return await prove({}, { instruction: '', inputFiles: ['Basic.lean'], contextFil
       expect(result).toContain('The work is not finished');
       expect(result).toContain('cheat');
       expect(result).not.toContain('given');
+      expect(result).not.toContain('hidden');
     }),
   );
 });

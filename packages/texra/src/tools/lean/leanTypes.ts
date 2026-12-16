@@ -179,7 +179,7 @@ export function declaredAxioms(source: string): string[] {
   if (!/axiom|'"'|'\\/.test(source)) return [];
 
   // Copy ordinary code in spans. The capture is a raw string's hash marks.
-  const token = /--|\/-|r(#{0,14})"|"|'"'|'\\/g;
+  const token = /--|\/-|r(#*)"|"|'"'|'\\/g;
   let code = '';
   for (let at = 0; at < source.length;) {
     token.lastIndex = at;
