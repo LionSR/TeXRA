@@ -577,10 +577,6 @@ Each was verified and is a few lines; take one with other work in its file.
   (`packages/texra/src/ui/progress/components/ModelPicker.ts`): copies
   `value` and `label` from the row it carries, but `disabled` is computed
   and the unlisted model has no row.
-- **`buildToolUseDetails`**
-  (`packages/texra/src/ui/progress/formatters/logFormatters/toolFormatters/toolCard.ts`):
-  the web-search row passes none of its options, but inlining it writes the
-  card's two class names in two files.
 - **`renderRevealButton`'s `kind`**
   (`packages/texra/src/ui/progress/components/StageList.ts`): `'timeline'`
   when its scope is; derivable only if no stage id can be that string.

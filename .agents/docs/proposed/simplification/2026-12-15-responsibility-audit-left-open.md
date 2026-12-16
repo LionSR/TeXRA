@@ -250,7 +250,7 @@ come first.
 29. **Whether a run counts as running has two answers.** The harness's
     `isLive` (`packages/harness/src/shared/session/sessionView.ts`), which
     every count reads, excludes a held run idle between turns. The app's
-    `runSection` (`packages/texra/src/shared/session/runStatusKey.ts`)
+    `runSection` (`packages/texra/src/ui/copy/runStatus.ts`)
     files the same run under "Running" with the status word "Idle", and a
     held run before its first activation is counted but listed under
     "Recent". Reading `isLive` would move a conversation between "Running"
@@ -349,8 +349,7 @@ come first.
     while `claude_code` passes the caller's on every call. One rule for
     both, stated in both descriptions, is a prompt change.
 44. **`texra setup` and the GUI's setup assistant start the same agent
-    differently.** The GUI
-    (`packages/texra/src/controllers/onboarding/setupLaunch.ts`) picks a
+    differently.** The GUI (`packages/texra/src/controllers/session/openGuiWindow.ts`) picks a
     setup model and sends a first instruction; the terminal
     (`packages/cli/src/chat/tui/runChatTui.tsx`) uses the chat default and
     sends none.
@@ -750,8 +749,8 @@ come first.
   (`packages/harness/src/common/plugins/mcpServers.ts`): the pattern is the
   same, but the schema is documented as a content address and the key is
   random bytes.
-- **`listTasks` ordering by `launchedAt`**
-  (`packages/texra/src/controllers/server/taskList.ts`): it merges several
+- **`projectRuns` ordering by `launchedAt`**
+  (`packages/harness/src/controllers/session/projectRuns.ts`): it merges several
   projects' runs, and a commit ordinal orders only within one session.
 - **One stream for "model routing changed"** in the terminal and the host
   snapshot: one subscribes before it forks its followers and the other is a

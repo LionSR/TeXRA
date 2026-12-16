@@ -771,9 +771,9 @@ started; that is no longer so for R6 and for part of R10.
   `cliRunStanding` have no reference. Still open from its list: the listing
   entry's `resumable` and `resumeBlocked` (`shared/schemas/runRecords.ts`),
   C7's `RunRowVerdict` and `RowRejection` (`shared/session/runRows.ts`,
-  `shared/session/inFlight.ts`), and a `statusKey` the CLI and the service's
-  task list still carry (`packages/cli/src/runtime/history.ts`,
-  `packages/texra/src/controllers/server/taskList.ts`).
+  `shared/session/inFlight.ts`), and a `statusKey` the CLI and the task list still carry
+  (`packages/cli/src/runtime/history.ts`,
+  `packages/harness/src/controllers/session/projectRuns.ts`).
 - **R8's second half:** ended or rejected on 2026-11-07, as PR 1's record
   §1.5 says.
 - **R9: in the tree, less two items.** `InvocationDriver`, `Asker`,

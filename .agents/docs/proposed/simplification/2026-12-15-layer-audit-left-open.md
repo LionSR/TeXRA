@@ -222,8 +222,8 @@ tree at `825b3ab`, and what had landed or lost its code since was dropped.
 ### A decision first: what a run shows on each surface
 
 31. **The spend a run shows is the run's tree in the windows and the whole
-    task in the terminal.** `renderUsagePanel`
-    (`packages/texra/src/ui/progress/components/BaseRunContent.ts`) shows
+    task in the terminal.** The usage panel
+    (`packages/texra/src/ui/progress/components/UsagePanel.ts`) shows
     the selected run's `treeUsage` and its own calls; `taskCostStatus`
     (`packages/cli/src/chat/tui/sessionStatus.ts`) shows the root's. With a
     child selected the two figures and the "own model calls" share differ.
@@ -247,7 +247,8 @@ tree at `825b3ab`, and what had landed or lost its code since was dropped.
     The web tab (`packages/texra/src/ui/progress/components/RunTab.ts`)
     puts "waiting on you" above every status when `run.approval` is not
     `none`, a descendant's request included.
-    `packages/texra/src/shared/session/runStatusKey.ts` puts `interrupted`
+    `runStatusKey` (`packages/harness/src/shared/session/sessionView.ts`)
+    puts `interrupted`
     above an own request and ignores a descendant's, and the terminal's list
     reads that plus the requests on the run itself. An interrupted parent
     with a waiting child reads differently per surface. Decision: does a tab
@@ -276,8 +277,8 @@ tree at `825b3ab`, and what had landed or lost its code since was dropped.
     for the status line when `isLive`;
     `packages/cli/src/runtime/headless/sessionProgressSubscription.ts`
     writes the `run.children` record for `holder === 'here'`, under a
-    comment that says live; `listTasks`
-    (`packages/texra/src/controllers/server/taskList.ts`) sets `live` from
+    comment that says live; `projectRuns`
+    (`packages/harness/src/controllers/session/projectRuns.ts`) sets `live` from
     `holder === 'here'` too. A child idle between turns is in the record and
     off the line. The record is read by machines, so which reading it
     carries is a wire decision.
@@ -300,7 +301,7 @@ tree at `825b3ab`, and what had landed or lost its code since was dropped.
     background agent under a waiting root reads as running in the tab.
 39. **Why an ended run takes no message is said on the web only.**
     `renderEndedLine`
-    (`packages/texra/src/ui/progress/components/BaseRunContent.ts`) words it
+    (`packages/texra/src/ui/progress/components/RunConversation.ts`) words it
     in the composer's place; the terminal hides the input and says nothing.
     Decision: whether the terminal says it, from the same copy.
 
@@ -376,13 +377,11 @@ tree at `825b3ab`, and what had landed or lost its code since was dropped.
     Code. Decision: should the reveal read the funnel's state?
 47. **`texra setup` builds its own setup launch.** The terminal swaps in
     `entryAgent(SETUP_AGENT_NAME)` and waits for a message
-    (`packages/cli/src/chat/tui/runChatTui.tsx`). The GUI's
-    `openWindowSetup`
-    (`packages/texra/src/controllers/onboarding/setupLaunch.ts`) starts the
-    run on `SETUP_INSTRUCTION` with `resolveSetupLaunchModel` and rejects a
-    second live setup run. Decision: should the terminal setup start on its
-    own, as the windows do? If so, a host-neutral launch config comes out of
-    `openWindowSetup` for both.
+    (`packages/cli/src/chat/tui/runChatTui.tsx`). The GUI's `runSetup`
+    (`packages/texra/src/controllers/session/openGuiWindow.ts`) starts the
+    run on a first instruction with `resolveSetupLaunchModel` and selects a
+    setup run that is already held instead of starting a second. Decision: should the terminal setup start on its
+    own, as the windows do? If so, a host-neutral launch config comes out of `runSetup` for both.
 48. **Showing a file is decided in two hosts.** `prepareFileForDisplay`
     (`packages/extension/src/frontend/latex/openBuild.ts`) and
     `buildDisplayProgram` (`packages/desktop/src/main/desktopPreviewHost.ts`)
@@ -424,7 +423,7 @@ tree at `825b3ab`, and what had landed or lost its code since was dropped.
 - **The trace viewer's existence check** (`traceFrame`,
   `packages/trace-viewer/src/traceFrames.ts`) leaves out the subscriptions
   that `readReplay`
-  (`packages/harness/src/controllers/session/sessionInputsLayer.ts`) checks:
+  (`packages/harness/src/controllers/session/sessionViewLayer.ts`) checks:
   same result while the shell subscribes only to the trace's own run.
 - **The GitHub Action template's key names**
   (`packages/cli/src/commands/installGithubAction.ts`): the action's inputs

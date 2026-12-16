@@ -176,10 +176,6 @@ Each item waits on a decision.
 - **`Session.records` reads a run's facts once per field**
   (`packages/harness/src/effect/sessionReads.ts`): each field is its own
   public read, and each is one indexed statement.
-- **The subscribed aggregates' rows at a view's replay**
-  (`packages/harness/src/controllers/session/sessionInputsLayer.ts`) are
-  one `readDisplayAggregate` per subscription; a view subscribes to the few
-  runs a window shows.
 - **The deletion collector's type check**
   (`packages/harness/src/controllers/session/deletionCleanup.ts`) narrows
   rows SQL selected as `run.removed`; typing the pending deletions as

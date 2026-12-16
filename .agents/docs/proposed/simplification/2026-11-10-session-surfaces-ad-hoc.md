@@ -34,11 +34,6 @@ history.
   "wait until the value satisfies" function; `Stream.filter` with
   `Stream.runHead` is the native form, and it fails when the source ends
   instead of hanging.
-- **One subscription for the view read's wake and its batches**
-  (`packages/harness/src/controllers/session/sessionInputsLayer.ts`): the
-  wake goes through a dropping buffer that merges wake-ups, which would lose
-  data; reading text first and then taking batches without suspending is why
-  rows are ordered before text chunks.
 - **The script calls' `FiberMap.makeRuntime` removed**
   (`packages/harness/src/agent/runtime/loop/toolUseDispatch.ts`): it carries
   `AgentRunServices` so a script's call needs no dependencies; without it

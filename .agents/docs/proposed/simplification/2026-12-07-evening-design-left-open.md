@@ -47,9 +47,9 @@ belonged to another sweep that evening.
 5. **The setup launch model is read twice.** The snapshot source works out
    the launch model and keeps only whether one exists (`setupLaunchModelOf`
    in `packages/texra/src/controllers/session/hostSnapshotSource.ts`); Run
-   Setup reads it again (`resolveSetupLaunchModel` in
-   `packages/texra/src/controllers/onboarding/setupLaunch.ts`). Both sit in
-   credential code.
+   Setup reads it again (`resolveSetupLaunchModel`, called from
+   `packages/texra/src/controllers/session/openGuiWindow.ts`). Both
+   functions are in `packages/texra/src/model/setupCredentialAccess.ts`.
 6. **A project open fails with a plain `Error`.** `openProjectRoots`
    (`packages/texra/src/controllers/session/openProjectSession.ts`) fails
    with the config store open's `Error`, so the service's project map and
@@ -611,12 +611,6 @@ belonged to another sweep that evening.
   `spentBy`, `agentChild.ts`): the second read is what the run has spent
   when the result is handed back; carrying the first would report an
   earlier spend under concurrent siblings.
-- **Two cold-read implementations.** The view access takes the head of a
-  full input stream
-  (`packages/harness/src/shared/session/sessionViewService.ts`), where
-  `readSessionView` calls `readReplay` directly. Sharing `readReplay` would
-  need the cold read built in the controllers layer, and `shared/` may not
-  import it; the gain is two PubSub subscriptions per read.
 - **`nounOf` and `deleteAcceptedRun` name a run from the current view**
   while the gate reads the log (`SessionRequests.ts`): reading the name
   from the request's read would change wording for a closed run.

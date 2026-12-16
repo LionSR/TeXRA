@@ -93,7 +93,7 @@ the tree on 2026-12-16 and is written to be read without them.
    rely on the barrier to run alone. The tool description already says
    what happens today, so this is a choice, not a fix. The owner's call.
 
-8. **The dispatcher is one 867-line file doing three jobs.**
+8. **The dispatcher is one 866-line file doing three jobs.**
    `packages/harness/src/agent/runtime/loop/toolUseDispatch.ts` runs one
    call, schedules a response's calls, and serves a script's calls. The
    target keeps behaviour and splits by owner: a per-call module with an
@@ -109,7 +109,7 @@ the tree on 2026-12-16 and is written to be read without them.
 9. **The wire suites build server-sent events by hand.**
    `packages/llm/test/api/AnthropicMessages.vitest.ts`,
    `packages/llm/test/api/OpenaiResponses.vitest.ts` and
-   `packages/llm/test/llm/GoogleInteractions.vitest.ts` (1,766 lines
+   `packages/llm/test/llm/GoogleInteractions.vitest.ts` (1,812 lines
    together) write each provider's event stream as literals, which pins
    the suites to our reading of the wire, not the provider's.
    `packages/llm/test/api/WireContract.vitest.ts` already replays

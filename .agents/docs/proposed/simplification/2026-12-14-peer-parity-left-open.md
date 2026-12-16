@@ -61,9 +61,8 @@ of the storage plan; the steps' text is in git history.
      one upsert).
    - The committed marker is the row that removes the run from every view:
      the session's (`removeRun`,
-     `packages/harness/src/shared/session/sessionViewUpdate.ts`), each
-     reader's existence check
-     (`packages/harness/src/controllers/session/sessionInputsLayer.ts`), the
+     `packages/harness/src/shared/session/sessionViewUpdate.ts`), each reader's replay
+     (`packages/harness/src/controllers/session/sessionViewLayer.ts`), the
      background service's windows and the history query, which follow the
      view. A delete commits no row, so the publisher's batch needs a list
      of removed runs beside its rows, and a paged cold read (`readDisplay`)
