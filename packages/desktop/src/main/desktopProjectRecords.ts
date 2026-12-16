@@ -74,9 +74,10 @@ export const openDesktopProjectRecords = (values: CurrentValues) => {
     },
     remember: (root: string) =>
       update(({ remembered, recent }) => ({
+        // Keep the last shown project last until the user switches projects.
         remembered: remembered.includes(root)
           ? remembered
-          : [...remembered, root],
+          : remembered.toSpliced(-1, 0, root),
         recent: withoutRecent(recent, root),
       })),
     activate: (root: string) =>

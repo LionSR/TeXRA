@@ -1,7 +1,18 @@
 // Third-party imports
-import { Effect, FileSystem, HashMap, Path, Schema } from 'effect';
+import {
+  Effect,
+  Equal,
+  FileSystem,
+  HashMap,
+  Iterable,
+  Path,
+  Schema,
+} from 'effect';
+import { canonicalizeWorkspaceRoot } from '@texra-ai/worldline/node';
 import {
   acceptsFollowUp,
+  isPlainAgentIdentity,
+  toErrorMessage,
   runViewOf,
   runStatusKey,
   headExcerpt,
@@ -110,10 +121,12 @@ const notOpen = () =>
 /** Use only the target session's public records. No database or file contents are opened here. */
 const readExecutions = Effect.fn('coordinate.readExecutions')(function* (
   session: Session,
-  input: typeof ProjectExecutionsInput.Type,
+  input:
+    | typeof ProjectExecutionsInput.Type
+    | Extract<typeof TaskInput.Type, { action: 'result' }>,
+  run: RunView | undefined,
 ) {
   const { project } = input;
-  const view = session.view.current();
   const page = <T>(rows: readonly T[]) => {
     const offset = 'offset' in input ? (input.offset ?? 0) : 0;
     const end = offset + ('limit' in input ? (input.limit ?? 20) : 20);
@@ -125,7 +138,7 @@ const readExecutions = Effect.fn('coordinate.readExecutions')(function* (
   };
   if (input.action === 'list') {
     const { rows, ...paging } = page(
-      [...HashMap.values(view.runs)].sort(recentFirst),
+      [...HashMap.values(session.view.current().runs)].sort(recentFirst),
     );
     return {
       project,
@@ -139,11 +152,24 @@ const readExecutions = Effect.fn('coordinate.readExecutions')(function* (
     };
   }
   const { task } = input;
-  if (!runViewOf(view, task))
+  if (!run)
     return yield* new Rejected({
       reason: 'Choose a task in the selected project.',
     });
   const records = session.records(task);
+  if (input.action === 'result') {
+    const end = run.outcome === null ? null : yield* records.readRunEnd;
+    const reply = end?.output.response || (yield* records.readLatestReply);
+    const excerpt = reply ? headExcerpt(reply, 12000) : null;
+    return {
+      project,
+      task,
+      status: runStatusLabel(runStatusKey(run)),
+      reply: excerpt,
+      truncated: !!reply && excerpt !== reply,
+      files: end?.output.files ?? [],
+    };
+  }
   if (input.action === 'report') {
     const full = yield* records.readReport;
     const report = full === null ? null : headExcerpt(full, 12000);
@@ -191,29 +217,35 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
   confirm: Dialogs['confirm'],
   { runId, input }: typeof CoordinateRequestSchema.Type,
 ) {
-  const caller = runViewOf(source.view.current(), runId);
-  // The launch record keeps a child's origin after its parent leaves the view.
-  if (
-    caller?.holder !== 'here' ||
-    caller.identity.kind !== 'agent' ||
-    caller.launch !== null
-  )
+  const { sessions } = host;
+  const coordinator = () => {
+    if (!sessions().includes(source)) return;
+    const run = runViewOf(source.view.current(), runId);
+    // Launch keeps the child's origin even if its parent is no longer listed.
+    return run?.holder === 'here' &&
+      !run.controlledElsewhere &&
+      isPlainAgentIdentity(run.identity) &&
+      !run.program &&
+      run.launch === null
+      ? run
+      : undefined;
+  };
+  const caller = coordinator();
+  if (!caller)
     return yield* new Rejected({
       reason:
-        'Only top-level chats in the Coordinator project can direct other projects.',
+        'Only top-level Coordinator chats controlled by this window can direct other projects.',
     });
 
-  const { sessions } = host;
-  const stillHere = () =>
-    sessions().includes(source) &&
-    runViewOf(source.view.current(), runId)?.holder === 'here';
+  // A run ID may be reused after deletion. A confirmation belongs to the
+  // specific chat that asked, and a message to the task that was shown.
+  const stillHere = () => coordinator()?.createdAt === caller.createdAt;
+  const changed = () =>
+    new Rejected({
+      reason: 'The project or Coordinator changed during the request.',
+    });
   const find = (root: string) =>
     sessions().find((s) => s !== source && s.roots.workspace === root);
-  if (input.action === 'executions') {
-    const target = find(input.request.project);
-    if (!target) return yield* notOpen();
-    return yield* readExecutions(target, input.request);
-  }
   const declined = {
     status: 'declined' as const,
     message: 'Cancelled. Do not retry without a new user request.',
@@ -223,6 +255,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
     if (request.action === 'list') {
       const other = (path: string) => path !== source.roots.workspace;
       const remembered = yield* host.remembered;
+      if (!stillHere()) return yield* changed();
       return {
         open: sessions()
           .flatMap(({ roots }) => roots.workspace ?? [])
@@ -238,15 +271,16 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
       if (!session) return yield* notOpen();
       const safe = () => {
         if (!stillHere() || find(project) !== session) return false;
-        const { runs, requests } = session.view.current();
-        return (
-          requests.length === 0 &&
-          ![...HashMap.values(runs)].some(
-            (run) =>
-              run.approval !== 'none' ||
-              run.queuedFollowUps.length > 0 ||
-              (run.holder === 'here' && run.position !== 'waiting'),
-          )
+        const view = session.view.current();
+        if (view.requests.length) return false;
+        // A holder can appear before run.start. Only holders known to be
+        // between turns with no outstanding question are safe to close.
+        for (const [id, asking] of view.local)
+          if (asking || runViewOf(view, id)?.position !== 'waiting')
+            return false;
+        return !Iterable.some(
+          HashMap.values(view.runs),
+          (run) => run.queuedFollowUps.length > 0,
         );
       };
       if (!safe())
@@ -275,7 +309,22 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
         reason: 'Supply an absolute project folder path.',
       });
     const fs = yield* FileSystem.FileSystem;
-    const project = yield* fs.realPath(request.project);
+    const folder = Effect.fnUntraced(function* (input: string) {
+      // Use the registry's spelling, including mapped drives on Windows.
+      const project = yield* Effect.try({
+        try: () => canonicalizeWorkspaceRoot(input),
+        catch: (cause) => new Rejected({ reason: toErrorMessage(cause) }),
+      });
+      const { type, dev, ino } = yield* fs.stat(project);
+      if (type !== 'Directory')
+        return yield* new Rejected({
+          reason: 'Choose an existing project folder.',
+        });
+      return { project, dev, ino };
+    });
+    const target = yield* folder(request.project);
+    if (!stillHere()) return yield* changed();
+    const { project } = target;
     if (project === source.roots.workspace)
       return yield* new Rejected({
         reason: 'Choose a project other than Coordinator.',
@@ -286,10 +335,6 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
       (!show || host.active() === project);
     const result = { project, status: show ? 'shown' : 'open' } as const;
     if (ready()) return result;
-    if ((yield* fs.stat(project)).type !== 'Directory')
-      return yield* new Rejected({
-        reason: 'Choose an existing project folder.',
-      });
     const confirmed = yield* confirm({
       message: show
         ? 'Open and switch to this project?'
@@ -298,11 +343,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
       action: show ? 'Show project' : 'Open project',
     });
     if (!confirmed) return declined;
-    if (
-      (yield* fs.realPath(project)) !== project ||
-      (yield* fs.stat(project)).type !== 'Directory' ||
-      !stillHere()
-    )
+    if (!Equal.equals(yield* folder(project), target) || !stillHere())
       return yield* new Rejected({
         reason: 'The folder or Coordinator changed before confirmation.',
       });
@@ -340,36 +381,34 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
       };
     });
   }
-  const { project } = input;
+  const action = input.action === 'executions' ? input.request : input;
+  const { project } = action;
   const session = find(project);
   if (!session) return yield* notOpen();
   const run =
-    input.action !== 'start'
-      ? runViewOf(session.view.current(), input.task)
+    'task' in action
+      ? runViewOf(session.view.current(), action.task)
       : undefined;
-  if (input.action === 'result') {
-    if (!run)
+  // A read from a service and a confirmation can both outlive a session.
+  const current = Effect.gen(function* () {
+    if (!stillHere() || find(project) !== session) return yield* changed();
+    if (!run) return;
+    const latest = runViewOf(session.view.current(), run.id);
+    if (latest?.createdAt !== run.createdAt)
       return yield* new Rejected({
-        reason: 'Choose a task in the selected project.',
+        reason: 'The selected task changed during the request.',
       });
-    const records = session.records(run.id);
-    const end = run.outcome === null ? null : yield* records.readRunEnd;
-    const reply = end?.output.response || (yield* records.readLatestReply);
-    const excerpt = reply ? headExcerpt(reply, 12000) : null;
-    return {
-      project,
-      task: run.id,
-      status: runStatusLabel(runStatusKey(run)),
-      reply: excerpt,
-      truncated: !!reply && excerpt !== reply,
-      files: end?.output.files ?? [],
-    };
-  }
+    return latest;
+  });
+  if (action.action !== 'start' && action.action !== 'send')
+    return yield* readExecutions(session, action, run).pipe(
+      Effect.tap(current),
+    );
 
-  const { instruction } = input;
+  const { instruction } = action;
   if (!instruction.trim())
     return yield* new Rejected({ reason: 'Supply an instruction.' });
-  if (input.action === 'send' && (!run || !acceptsFollowUp(run)))
+  if (action.action === 'send' && (!run || !acceptsFollowUp(run)))
     return yield* new Rejected({
       reason: 'This task does not accept messages.',
     });
@@ -383,11 +422,8 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
     action: run ? 'Send message' : 'Start task',
   });
   if (!confirmed) return declined;
-  if (!sessions().includes(session) || !stillHere())
-    return yield* new Rejected({
-      reason: 'The project or Coordinator closed before confirmation.',
-    });
-  if (!run) {
+  const target = yield* current;
+  if (!target) {
     const config = yield* decodeLaunchConfig({
       ...entryAgent(),
       model: caller.model,
@@ -400,15 +436,14 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
     const started = yield* session.start({ config, interactive: true });
     return { project, task: started.runId, status: 'started' };
   }
-  const current = runViewOf(session.view.current(), run.id);
-  if (!current || !acceptsFollowUp(current))
+  if (!acceptsFollowUp(target))
     return yield* new Rejected({
       reason: 'This task no longer accepts messages.',
     });
   const { status } = yield* session.request({
     kind: 'followUp.send',
-    runId: run.id,
+    runId: target.id,
     text: instruction,
   });
-  return { project, task: run.id, status };
+  return { project, task: target.id, status };
 });

@@ -381,7 +381,8 @@ export const openDesktopProjectRegistry = Effect.fn(
       return Effect.gen(function* () {
         const project = byRoot(root);
         if (!project) return;
-        // Under the root lane, never close a replacement session using an old confirmation.
+        // Check the renderer and active tasks after both waits. The user
+        // can still edit a file while another project's selection changes.
         if (beforeClose) yield* beforeClose(project);
         // A failed persistence operation leaves the project with the host;
         // the session's own close, run by the project's scope, stops its
@@ -405,9 +406,9 @@ export const openDesktopProjectRegistry = Effect.fn(
             yield* publish({ open, active, recent }, { closed: project }).pipe(
               Effect.ensuring(project.dispose()),
             );
-          }).pipe(selectionLane.withPermit),
+          }),
         );
-      }).pipe(withPerKeyLane(lanes, root));
+      }).pipe(selectionLane.withPermit, withPerKeyLane(lanes, root));
     },
     clearRecent: () =>
       records.clearRecent.pipe(

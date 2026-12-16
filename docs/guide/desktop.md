@@ -49,13 +49,13 @@ The desktop app lets you arrange **Agent**, **Files**, **Editor**, **PDF**, **Re
 
 Choose **Coordinator** at the top of **Projects** to start without picking a folder. TeXRA opens `~/.texra/Personal` as a project and keeps it first in the list. Use **New Task** to try another model. Conversations have separate histories and share the project's files and any notes saved in [project memory](./memory.md).
 
-Top-level Coordinator chats can work across projects without switching away from your conversation:
+Use a top-level Coordinator chat controlled by this window to work across projects. You can keep your conversation in view.
 
-- **Projects** (`projects`): list open, remembered and recent folders. Ask to add a folder, show it, or close an idle project. Closing removes it from the sidebar, not from disk or history. Save edits and resolve active work first.
-- **Execution history** (`project_executions`): list runs in an open project, including completed subtasks. Read conversation pages, a report or the list of edited workspace files.
-- **Tasks** (`coordinate`): check which tasks need attention, read their latest replies, start a task with Coordinator’s model or send a follow-up to a task that accepts messages. A queued message is not a completed reply.
+- **Projects** (`projects`) lists open, remembered and recent folders. Adding a folder keeps the current project selected, including at the next launch. Showing a folder also selects it. Save edits and finish active work before closing a project. Closing removes it from the sidebar and keeps its files and history.
+- **Execution history** (`project_executions`) lists runs in an open project, including completed subtasks. You can read conversation pages, a report or the list of edited workspace files.
+- **Tasks** (`coordinate`) lets you check which tasks need attention, read their latest replies, start a task with Coordinator’s model or send a follow-up to a task that accepts messages. A queued message still awaits a reply.
 
-Review the destination and action before confirming any change. The receiving project applies its own permissions. A folder saved for next launch may not be open now; ask Coordinator to open it before reading its tasks.
+Review the destination and action before confirming any change. The receiving project applies its own permissions. A folder saved for next launch may be closed in this window. Ask Coordinator to open it before reading its tasks.
 
 The sidebar shows each project with its initials. Hover over the initials or focus them with the keyboard to reveal the arrow that shows or hides its tasks. Press `Cmd/Ctrl+K` to open **Commands** (or **Switch Project** for open projects), and use **File → Open Recent** to reopen closed projects.
 
