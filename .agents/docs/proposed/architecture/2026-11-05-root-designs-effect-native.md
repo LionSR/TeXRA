@@ -666,8 +666,8 @@ that names a pruned row or a tail already past the head.
 
 **Addendum (2026-11-06): the service side.** This root names the client's
 three sessions and the hosts' verbs; the service that serves them has roots
-of its own, read after PR 14769's review rounds and recorded in
-`2026-11-06-cli-service-root-causes.md`. In brief: the upgrade handoff keeps
+of its own, read after PR 14769's review rounds (the note that recorded
+them landed and was deleted). In brief: the upgrade handoff keeps
 two services alive on files, polls and a fifteen-second store retry the R1
 slice added, and the drain is unbounded, so the retry is broken on its own
 terms (one service per root on a signal, or a per-project handoff on the
@@ -731,8 +731,7 @@ round 2 note said R6, R10's hosts' half and R8's second half were not
 started; that is no longer so for R6 and for part of R10.
 
 - **R1 to R5, R7, R8's first half:** in `main` since PR 14769, with the
-  compromises in
-  [PR 1's record](./2026-11-06-root-designs-pr1-compromises.md). Gone:
+  compromises PR 1 recorded, all since ended. Gone:
   `PublisherJob`, `foldedRead`, `tailEnded`, `observedCommit`,
   `OwnersUnproven`, `markDamaged` (R1); `StopCause`, `markStopped`,
   `stopCause`, `onAdmitted`, `activationIfOpened`, `RootRunClaim` (R2);
@@ -772,9 +771,9 @@ started; that is no longer so for R6 and for part of R10.
   `cliRunStanding` have no reference. Still open from its list: the listing
   entry's `resumable` and `resumeBlocked` (`shared/schemas/runRecords.ts`),
   C7's `RunRowVerdict` and `RowRejection` (`shared/session/runRows.ts`,
-  `shared/session/inFlight.ts`), and a `statusKey` the CLI and the service's
-  task list still carry (`packages/cli/src/runtime/history.ts`,
-  `packages/texra/src/controllers/server/taskList.ts`).
+  `shared/session/inFlight.ts`), and a `statusKey` the CLI and the task list still carry
+  (`packages/cli/src/runtime/history.ts`,
+  `packages/harness/src/controllers/session/projectRuns.ts`).
 - **R8's second half:** ended or rejected on 2026-11-07, as PR 1's record
   §1.5 says.
 - **R9: in the tree, less two items.** `InvocationDriver`, `Asker`,
@@ -812,7 +811,7 @@ started; that is no longer so for R6 and for part of R10.
 - Every root lists its deletions; a PR cites the root and deletes everything
   the root names for the files it touches, or says in its body which item it
   leaves and why.
-- `npm run check:fact-spread` shrinks on every slice; the `*Unsafe` /
+- The `*Unsafe` /
   `addObserver` / `uninterruptibleMask` count in `packages/harness/src` and
   `packages/llm/src` (53 at `ccf15b4`) falls with R2–R4, R8 and R9, and no
   slice raises it.

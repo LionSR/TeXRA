@@ -51,7 +51,7 @@ Choose **Coordinator** at the top of **Projects** to start without picking a fol
 
 Ask Coordinator which tasks need your attention or what each open project has found. TeXRA offers the `coordinate` tool to top-level chats in this project. It can list tasks and read the latest replies. The sidebar counts pending requests even while you work elsewhere. Coordinator can also start a task using its current model or send instructions to an existing task. Review the destination and instructions before confirming. The receiving project applies its own permissions. Only open TeXRA projects are available.
 
-The sidebar shows each project with its initials. Hover over the initials or focus them with the keyboard to reveal the arrow that shows or hides its tasks. Press `Cmd/Ctrl+K` to open **Commands** (or **Switch Project** for open projects), and use **File → Open Recent** to reopen closed projects.
+The sidebar shows each project with its initials. Use its **⋯** menu to start a new task or close the project. Closing a project keeps its task history. Hover over the initials or focus them with the keyboard to reveal the arrow that shows or hides its tasks. Press `Cmd/Ctrl+K` to open **Commands** (or **Switch Project** for open projects), and use **File → Open Recent** to reopen closed projects.
 
 Choose **Activity** in the top right of a task to see its plan, subagents and background scripts together. The sidebar includes work started by scripts, even when the script has finished. It shows what is running, what needs approval and which steps finished or failed. Select a row to inspect the result. Finished scripts leave the project list on the left and remain available in **Activity**.
 

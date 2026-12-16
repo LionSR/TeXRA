@@ -2,7 +2,7 @@
 
 Date: 2026-11-03
 Status: proposed — a read-only review of the storage layer against the 1.0
-design (`.agents/docs/implemented/architecture/2026-09-28-storage-v1-design.md`),
+design (the storage v1 design note, landed and since deleted),
 with the post-1.0 compatibility policy stated as rules and the pre-freeze
 changes those rules need. Baseline: `main` at `bc690f4` (first read at `b411a6d`, re-checked at `9062f1b`; the 2026-11-04 rulings reconciled in §5).
 
@@ -128,8 +128,8 @@ its service tag is in `packages/harness/src/shared/session/database.ts`.
   `{ name, schema }` (`packages/harness/src/shared/session/valueFamily.ts`),
   every family is written under the one `stored_kind` entry `current_value`,
   and `readableVersion` gates it by the shared `CURRENT_VALUE_VERSION`
-  (`packages/harness/src/controllers/session/rowCodec.ts`). But
-  `2026-11-09-agent-data-one-row-per-fact.md` §3.4 leaves "当前值的 family
+  (`packages/harness/src/controllers/session/rowCodec.ts`). But the design that stores an agent's data as one row per fact (landed,
+  its note deleted) leaves "当前值的 family
   版本" out of its scope because the PRD decided against a family-version
   framework. This note asks for S1 before the freeze; that note records the
   opposite as decided. The two are not reconciled; the owner decides which
@@ -141,7 +141,7 @@ its service tag is in `packages/harness/src/shared/session/database.ts`.
   has no reference.
 - **S3: no longer needed.** There is no `event.batch` column. A tool card is
   derived from the call's own row
-  (`2026-11-09-agent-data-one-row-per-fact.md` §3.1), so a page may end at
+  (the same design), so a page may end at
   any row: `DISPLAY_PAGE_END` survives as a count of rows with no `at` in it,
   and `settleCards` has no reference.
 - **S4: open.** `checkStamps` still fails an earlier stamp ("this build keeps

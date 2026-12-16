@@ -12,16 +12,13 @@ import {
   pathExists,
   repositoryRoot,
 } from '@texra-ai/worldline/node';
+import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { texraGuideUrl } from '@ui/copy/guide';
 
 import { CliExitCode } from '../runtime/platform/exitCodes';
 import { cliSecretsLayer } from '../runtime/platform/cliProcessRuntime';
 import { tryOpenBrowser } from '../runtime/models/browser';
-import {
-  cliErrorMessage,
-  writeTextStderr,
-  writeTextStdout,
-} from '../runtime/platform/logSinks';
+import { writeTextStderr, writeTextStdout } from '../runtime/platform/logSinks';
 import { gh, ghAvailable, git } from '../runtime/gitOps';
 
 import { boolFlag, cliCommand } from './_helpers/cliCommand';
@@ -275,7 +272,7 @@ const runInstallGithubAction = Effect.fn('runInstallGithubAction')(function* (
   ).pipe(
     Effect.as(null),
     Effect.catch((error: PlatformError.PlatformError) =>
-      Effect.succeed(cliErrorMessage(error)),
+      Effect.succeed(toErrorMessage(error)),
     ),
   );
   if (writeFailure !== null) {

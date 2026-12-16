@@ -1,137 +1,155 @@
-# Ad-hoc / messy-implementation scan 2026-12-15: the two standing shared-transcript candidates refused
+# The ad hoc implementation scan: open items
 
 Date: 2026-12-15
-Status: proposed — the record of a scheduled audit. This run lands no
-structural theme: the two concrete candidates carried forward from the
-2026-12-13 and 2026-12-14 notes do not survive adversarial verification as
-landable, behavior-preserving wins. The evidence is recorded here (and, for
-candidate (b), in `refuted-candidates.json`) so later runs skip the ground.
+Status: proposed
+Origin: the scheduled "code quality debt analysis" audit (duplicate logic,
+inconsistent patterns, overly complex functions, repeated workarounds),
+which swept `packages/*/src` on 2026-11-25, 2026-12-03, 2026-12-05,
+2026-12-11, 2026-12-13 and 2026-12-15. Each run found the scanned classes
+near-exhausted and landed one small theme or none. This note replaces the
+six daily notes, whose text is in git history. What is left is decided by
+an owner, not by a refactor, and the list of candidates already examined
+is kept so a later run does not chase them again.
 
-Origin: the scheduled "Code quality debt analysis" run (duplicate logic,
-inconsistent patterns, overly complex functions, repeated workarounds), on
-`main` at `a066842`. A fifteen-agent structural-debt sweep
-(scout -> five seam mappers -> four ideation agents -> shortlist -> verify)
-covered `packages/{harness,texra,llm,cli,extension,desktop}/src` and
-repo-root `src/`. Every scout and mapper independently reported the standard
-lenses near-exhausted, consistent with the ~40 prior daily runs; the sweep
-surfaced no new cross-package theme and confirmed the two recorded-open
-candidates as the only concrete survivors to test.
+## Open
 
-## What this run changes
+1. **The window host computes "offered members" beside its owner.**
+   `capabilitiesOf` (`packages/texra/src/controllers/server/windowHost.ts`)
+   computes the same fact as `offeredMembers`
+   (`packages/texra/src/tools/editorHost.ts`): the keys of a
+   host-capability record whose value the host left defined. It does so
+   over `HostCapabilitySchema.literals`, with a `notices` to `emit` special
+   case. Routing it through `offeredMembers` keeps that special case, so
+   it is a judgment call for an owner pass, not a mechanical third caller.
+2. **Two app sites spell a truncated sha256 by hand.**
+   `packages/texra/src/controllers/server/discovery.ts` takes the first 16
+   hex digits of a path's hash, and `digest12` in
+   `packages/texra/src/controllers/server/protocol.ts` the first 12 of a
+   value's JSON text. The harness owns `truncatedHexId` and `sha256Hex`
+   (`packages/harness/src/utils/core/idHash.ts`), but its `node` entry does
+   not export them. Routing the two sites there needs a new public SDK
+   export, which is the owner's call.
+3. **Listings sort strings in three ways.** About a dozen listing sites
+   sort with `localeCompare`, seven with `Order.String`, and about ten with
+   a bare default `.sort()`. Moving a site between locale order and
+   code-unit order changes the order a person or a script sees, so one
+   rule needs the owner's choice of order first.
+4. **The subscription device-code dialog is rendered by each GUI host.**
+   The fallback line, the copy-failure warning and the loopback-port error
+   are shared. What remains duplicated between
+   `packages/extension/src/frontend/auth/subscriptionSignIn.ts` and
+   `packages/desktop/src/main/desktopSignInPresenters.ts` is the dialog
+   scaffolding: copy the code, build the steps, show one dialog with an
+   "open verification page" button. The two differ only in the dialog
+   primitive (one returns a label, the other the value). Collapsing them is
+   worth doing only with a shared one-button GUI dialog helper, which the
+   hosts do not have. Owner's call on whether that helper should exist.
+5. **A JavaScript lexer for a program file's header.** `readDeclarations`
+   (`packages/harness/src/common/plugins/pluginPrograms.ts`, about 135
+   lines) could be about 20 lines of `acorn`, already a transitive
+   dependency. It would be a new dependency of the published SDK and
+   changes the failure mode: a syntax error anywhere would reject a program
+   whose header is fine, where the hand-written reader stops after two
+   statements. Owner's call.
+6. **base64url, hex and CORS headers by hand in the Supabase functions**
+   (`supabase/functions/auth-device/crypto.ts`,
+   `supabase/functions/_shared/cors.ts`). The standard encoding module and
+   a CORS middleware cover them, but no Deno runs in an audit session, so
+   neither the import-map change nor the middleware (which follows moving
+   the non-Hono functions to Hono) can be verified there.
 
-- `refuted-candidates.json` gains `DISPATCH-output-policy-resolver`
-  (candidate (b) below), refused on new evidence.
-- `packages/harness/src/shared/transcript/toolRowSections.ts`: a comment at
-  the `holdsOutput` site now states why the tool-kind re-check is
-  load-bearing (so the fold is not re-proposed), and the `fileLinkKind` TSDoc
-  is corrected — it said `rowOutput` reads the field, but `dispatchSections`
-  reads it and derives the `read-link`/`write-link` output that `rowOutput`
-  then reads.
+## Checked and left
 
-## Candidate (a) — untyped-input string readers — record-only
-
-`toolRowSections.ts` (`asString`, keeps `''`; `toStringArray`),
-`scriptStage.ts` (`stringOf`, drops `''`; `namesOf`) and
-`toolInputPreview.ts` (five inline `typeof x === 'string'` reads) each read a
-string field off an untyped tool input. The genuine repetition is the
-implicit keep-`''`-vs-drop-`''` policy, written unnamed at ~12 sites across
-three files — an Ousterhout repetition / one-fact-many-owners flag. Owner
-placement checks out: `shared/tools` sits below `shared/transcript` with no
-reverse import (layer order `utils` < `shared`), so a new
-`shared/tools/toolInputFields.ts` consumed by both would create no cycle.
-
-Refused as a standalone land, for the net-deletion gate: the keep and drop
-forms are two deliberately different policies, so naming them needs two
-exports plus a new file, against three-to-four deleted file-local functions
-— a managed-element delta of roughly 0 to +1, and it promotes cheap
-file-local helpers into cross-file contracts, which the design guide
-discourages ("Exports are contracts"; single-caller/narrow extractions are
-banned). Realistic net LoC is near zero. `nameOf` has real two-key-fallback
-logic and stays; `namesOf` differs from `toStringArray` by a `getBasename`
-map. There are no dual systems and no pass-throughs here, and the
-tool-name-to-preview-field mapping is already declarative. This reaffirms
-the 2026-12-14 consolidation note's open-item 2 verdict: naming the policy
-would improve clarity but not reduce elements, so it stays record-only until
-a larger untyped-input-reader theme supplies enough real deletions to clear
-the ~200-line bar — which this sweep found it does not.
-
-Cross-package reach is nil: a re-grep of the host packages
-(`texra`, `cli`, `extension`, `desktop`) for raw tool-input field reads
-returned zero relevant matches — hosts consume the projected
-`ScriptCallView`/`ToolRow` model, not the raw input — so the theme is
-harness-internal across ~5 files and cannot reach the audit's 20-30 file
-target along this axis.
-
-## Candidate (b) — dispatchSections output policy — refused on new evidence
-
-`dispatchSections` (`toolRowSections.ts`) picks a `SECTION_BUILDERS` row by
-tool-name classification, then computes `holdsOutput` by re-running
-`isMcpToolName` / `toolDisplayKind === 'script'` / `DELEGATION_TOOLS.has`.
-The recorded candidate (2026-12-13 "Still open") was to hang a per-row
-`output` resolver on each builder row (parallel to the existing
-`fileLinkKind`), so each row owns its full contract and the re-derivation is
-deleted. Several ideation agents re-proposed exactly this.
-
-It is refused, because the re-check is **not** a redundant re-run of the
-match loop — it is a cross-cutting precedence the match does not capture, and
-removing it changes behavior:
-
-- `isEditLikeToolName` and `isMcpToolName` **overlap**. A delegated agent's
-  MCP editor tool reaches this projection as `mcp:<server>/<tool>`
-  (`buildMcpToolName`, produced by the Codex agent CLI,
-  `packages/texra/src/tools/agentCli/codex.ts`). An MCP editor tool whose name
-  both `isMcpToolName` and `isEditLikeToolName` accept — e.g.
-  `mcp:server/edit`, whose tool segment normalizes to `edit` — matches the
-  edit builder (row 0) first and, given `old_str`/`new_str` input, builds a
-  diff. (This is an existence case, not the full overlap set: which names
-  satisfy both follows from the two predicates — `isMcpToolName` on the name
-  shape, `isEditLikeToolName` on the normalized name. `isEditLikeToolName`'s
-  match alone, e.g. `foo_str_replace`, is edit-like but not an MCP call.)
-- For such a call, `holdsOutput` is true via `isMcpToolName`, so the row is
-  tagged `rendered-by-sections` (`rowOutput` -> `repeated`). A per-row edit
-  resolver returning `diffStandsIn ? 'replaced-by-diff' : undefined` would
-  tag it `replaced-by-diff` (`rowOutput` -> `withheld`) — an observable
-  change to how the output row renders.
-
-So the "classification decided twice" framing is wrong: the second decision
-encodes the rule "an MCP call's raw output is always suppressed, even when an
-edit-named MCP tool matched the edit builder and its sections show a diff
-rather than the output." The fold is also
-net-element-neutral by the mappers' own accounting (`-1` `fileLinkKind` field,
-`+1` resolver field), well below the audit's PR bar. Recorded as
-`DISPATCH-output-policy-resolver` in `refuted-candidates.json`. The edit
-builder is the clearest example, but the MCP output-suppression check is
-load-bearing for any MCP name that matches an earlier builder: `toolDisplayKind`
-normalizes the last name segment, so an MCP name can also land on the `read`,
-`write` or `script` builder (e.g. `mcp:server/read_file`), where dropping the
-check would likewise change the output policy. Reopen only when no MCP tool
-name can match any earlier `SECTION_BUILDERS` matcher.
-
-## Adjacent recorded-open items — each owner/surface/format-gated
-
-Confirmed not combinable into a behavior-preserving PR, so none widens this
-run:
-
-- `retryTransientFetch` / `withRequestTimeout` taking `Duration.Input`
-  (`packages/harness/src/tools/timeouts.ts`) — `retryTransientFetch` is
-  re-exported at the published `@texra-ai/worldline/plugins` entry.
-- llm restating `envVar` / `PositiveIntSchema` / `CountSchema`
-  (`packages/llm/src/`) — folding widens the separately-published llm entry;
-  `PositiveIntSchema` is already single-source in harness `@shared/schemas`.
-- `modelSelectionLabel` app -> harness move — a responsibility decision
-  (2026-12-14 responsibility note item 2).
-- `continuationOf` / `takesFollowUps` — a persisted `run.start` field; a
-  stored-format and resume-semantics decision.
-- `formatError`'s 500-char cap and `safeTerminalText` (36 callers) —
-  cross-cutting behavior changes.
-
-## Standing conclusion
-
-The scanned debt classes are near-exhausted, now confirmed by a fresh
-fifteen-agent sweep on top of ~40 prior daily runs. This run lands no
-structural theme because none survives adversarial verification: candidate
-(a) fails the net-deletion gate (record-only), candidate (b) is refused on
-new evidence (the output-policy re-check is load-bearing for the edit/MCP
-name overlap), and every adjacent open item needs an owner, surface, or
-stored-format decision. The durable output is the refutation of (b) and the
-in-code comment that keeps it from being re-proposed.
+- **The untyped-input string readers.** `asString` and `toStringArray`
+  (`packages/harness/src/shared/transcript/toolRowSections.ts`),
+  `stringOf` and `namesOf`
+  (`packages/harness/src/shared/transcript/scriptStage.ts`) and the inline
+  reads in `packages/harness/src/shared/tools/toolInputPreview.ts` each
+  read a string field off an untyped tool input, some keeping `''` and
+  some dropping it. Naming the two policies needs two exports and a new
+  file against three or four deleted file-local functions: no fewer
+  elements. Hosts read the projected row model, not the raw input, so the
+  theme does not reach beyond these files.
+- **`statusKindForApproval`** (the terminal's status bar) is a switch that
+  returns `'question'` for one kind and `'approval'` for the rest, but the
+  exhaustive switch is a compile gate: a new request kind must be
+  classified or the build fails.
+- **CRLF to LF written inline** (`.replaceAll('\r\n', '\n')` at about
+  eight sites in the harness and the app): a named helper would only
+  forward a one-line primitive, and one site is a webview controller that
+  may not import a harness utility. It is distinct from
+  `normalizeLineEndings`, which collapses a lone CR too.
+- **The three llm sha256 sites** (`uploadCache.ts`, `anthropicThreads.ts`
+  and `continuation.ts` under `packages/llm/src/api/`) sit below the
+  harness layer and differ in their input serializer, so sharing the hash
+  call must not share the serializer.
+- **`safeParseJson` adoption**: each remaining hand-written parse has its
+  own handling after it (a typed plugin error, an error-code inspection, a
+  deliberate throw), so the conversions are not behavior-preserving.
+- **Percentage formatting** differs in precision per site on purpose; no
+  helper.
+- **Declared generic type parameters.** After `SlashFormProps` and
+  `ToolAvailabilityChecks` lost theirs, every other declared generic in
+  `packages/*/src` that was checked is instantiated with a concrete
+  argument somewhere or forwarded from an enclosing generic function.
+- **"Price the turn, then report the same usage"**
+  (`packages/harness/src/agent/runtime/ModelInvoker.ts`,
+  `packages/harness/src/agent/runtime/run/modelCall.ts`): `priceTurnUsage`
+  stamps a stored row and `reportUsage` is list-price telemetry that writes
+  none. Merging couples the two for about seven lines.
+- **"Make an orphaned run top-level"**
+  (`packages/harness/src/shared/session/sessionViewUpdate.ts`, two sites):
+  the shared core is two lines and the parent clear differs, so a helper
+  needs a flag.
+- **`googleInteractions.ts`'s repeated invalid-request `ModelError`**: each
+  message is a distinct fact of its site; a table column would be a special
+  case written as data.
+- **`catch {}` in a CLI build script.**
+  `packages/cli/scripts/build-bundle.mjs` holds one inside a
+  generated-script string literal. It is not shipped runtime code; recorded
+  so a later audit checks it again before claiming there are none.
+- **`catchDecoding` sites** (the CLI's update check, the JWT decode, the
+  ChatGPT and xAI providers): all over external, network or subprocess
+  replies, none over persisted data.
+- **`HistoryQueryRefused.reason`** looks like a message, but
+  `packages/harness/src/tools/executions/queryAction.ts` branches on it: a
+  real kind.
+- **`withLogChannel` named per statement** is correct where the logs run
+  on a forked fiber, in a detached callback or in a scope finalizer,
+  outside the enclosing function's annotation:
+  `packages/texra/src/tools/lean/direct/leanServer.ts`,
+  `packages/harness/src/tools/jsonRpc.ts`,
+  `packages/texra/src/controllers/server/serve.ts` and parts of
+  `packages/texra/src/telemetry/UsageLogService.ts`. `compileForDisplay`
+  (`packages/texra/src/controllers/approval/latexPreview.ts`) and
+  `compileTikzPictures` (`packages/texra/src/latex/tikzPictures.ts`) keep
+  inline channels too: both call `compileLatex2Pdf`, which logs on its
+  caller's channel, and an outer aspect would move those lines.
+- **`apiKeys ?? environmentApiKeys()`** at three service-boundary sites:
+  about five lines, each with a different payload shape.
+- **A `toneClass(tone)` owner for the `tone-${tone}` class name**, written
+  at about fifteen render sites: the helper would only forward, and each
+  site already reads its tone from a copy owner.
+- **Merging other same-shaped literal unions**: `WaVariant`
+  (`packages/texra/src/ui/wa/waVariant.ts`) was the only one duplicated as
+  the same fact; the rest are distinct facts that share members.
+- **Long functions.** `createEditorPane`
+  (`packages/desktop/src/renderer/editorPane.ts`), `buildStatusBarDisplay`
+  (`packages/cli/src/chat/tui/panes/statusBarDisplay.ts`), `configureAnsi`
+  (`packages/cli/src/chat/tui/render/ansiMarkdown.ts`) and the `shared`
+  dispatcher in `packages/texra/src/controllers/session/openGuiWindow.ts`
+  were each read in full. What is left in them is a split into
+  single-caller steps, which `.agents/docs/refuted-candidates.json`
+  rejects (`LOOP-phase-split-long-functions`); the duplication and data
+  shapes inside them already landed.
+- **Parallel switches over one union** (the transcript-row union across
+  the terminal renderer, the run archive and the row model; the
+  request-kind switches across the modal, the status bar, the queue and
+  the headless adapter): same union, different work per site, each
+  exhaustive. Not copy-paste.
+- **Decision-gated neighbours that do not combine into one change**:
+  llm restating `PositiveIntSchema` and `CountSchema`
+  (`packages/llm/src/protocol.ts`), where sharing would widen the
+  separately published llm entry; `continuationOf` and `takesFollowUps`, a
+  persisted `run.start` field; and `formatError`'s 500-character cap and
+  `safeTerminalText`, whose change would reach every caller.

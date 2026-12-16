@@ -44,7 +44,7 @@ The Tasks view has two parts:
 Lists stored tasks for the project, including tasks started from the CLI or desktop app.
 
 - **Switching tasks**: Select a task's title to view its logs and status in the Content Area.
-- **Renaming or deleting a task**: Each row's <wa-icon library="texra" name="ellipsis"></wa-icon> menu includes **Rename…** and **Delete task**; deleting permanently removes both the stored task record and its run folder. Double-clicking a title also renames it.
+- **Task actions**: In the desktop app, the row menu offers **Delete task** once the task has stopped. Deletion permanently removes the stored task and its run folder. In VS Code, double-click a title or choose **Rename…** from the row menu to change it.
 - **Metadata**: A row's second line shows the run label (assistant or program), when the task was last active, and the model, with an icon for the kind of task.
 
 ## Content area
@@ -55,8 +55,7 @@ This area shows the details for the task selected in the Task list.
 
 The header summarizes and controls the selected task:
 
-- **Task title**: Displays the title of the current task (select it to
-  rename). Input files are listed in the files panel rather than on the task row.
+- **Task title**: Displays the title of the current task. Input files are listed in the files panel rather than on the task row.
 - **Status indicator**: A colored circle shows the current status, with the status label beside it:
 
 <StatusDotLegend />
@@ -67,7 +66,6 @@ The header summarizes and controls the selected task:
 - **Header row**: Shows the **Tasks** button, the task's title, status and elapsed time, **Stop** while running (cancels the active request immediately where the provider supports it, or stops after the current API call finishes), **New task**, and the **Task actions** menu (`⋯`).
 - **Task actions menu (`⋯`)**:
   - **All tasks**:
-    - **Rename…**: Change the task title.
     - **Fork**: Branch the conversation into a new task (when the task can be forked), plus a link to each fork already made from it.
     - **Open task folder**: Reveal the run folder in run storage (`executions/<run-id>/`) to inspect generated files, compile logs, mirrored dependencies, and intermediate artifacts.
     - **Export conversation…**: Save the transcript as Markdown or HTML.
@@ -76,7 +74,7 @@ The header summarizes and controls the selected task:
   - **Chat tasks**:
     - **Compact conversation**: Summarize earlier turns.
     - **Run again…**: Open the New task form prefilled with the chat's model, instruction, skills, and images to start a fresh task.
-  - **Global**: **Open Tasks in Editor** (or **Back to sidebar**).
+  - **VS Code**: **Rename…**, **Open Tasks in Editor** (or **Back to sidebar**).
 - **After a task ends**: The composer is replaced by a completion bar with **Fork** (starts a new task from the conversation up to its last completed turn without modifying the original task) and, for interrupted tasks, **Resume** (continues from where the task stopped). Hovering over any of your messages after the first also displays **Fork from here**, which branches the conversation before that message and loads the message into the composer.
 
 ### Checking a launch

@@ -27,11 +27,7 @@ import {
 } from '../runtime/history';
 import { historyConversation } from '../runtime/history/conversationFormat';
 import { cliPlatform } from '../runtime/platform/initPlatform';
-import {
-  cliErrorMessage,
-  writeErrorStderr,
-  writeRawStdout,
-} from '../runtime/platform/logSinks';
+import { writeErrorStderr, writeRawStdout } from '../runtime/platform/logSinks';
 
 import { boolFlag, cliCommand, taskIdArgument } from './_helpers/cliCommand';
 import {
@@ -143,7 +139,7 @@ const runHistoryExport = Effect.fn('runHistoryExport')(function* (
       // error) is not "rebuild the CLI": it names the real cause.
       PlatformError: (error) =>
         failUsage(
-          `history export: cannot read the trace-viewer bundle: ${cliErrorMessage(error)}`,
+          `history export: cannot read the trace-viewer bundle: ${toErrorMessage(error)}`,
         ),
     }),
   );

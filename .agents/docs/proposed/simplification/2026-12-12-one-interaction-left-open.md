@@ -1,90 +1,78 @@
-# One interaction, one implementation: what the 2026-12-12 sweep left open
+# One fact worded or decided by two implementations: open items
 
 Date: 2026-12-12
 Status: proposed
-
-Origin: the Saturday UI and CLI sweep for one fact worded or formatted by
-two implementations (`packages/texra/src/ui`, `packages/desktop/src/renderer`,
-`packages/trace-viewer`, `packages/cli/src/tui`, `packages/cli/src/chat/tui`
-and the headless output). It read what merged since 2026-12-10 (#15446,
-#15448, #15451, #15452, #15453, #15463, #15466, #15467, #15469) and the open
-entries of `2026-12-11-terminal-left-open.md`,
-`2026-12-10-ui-kit-bypasses-left-open.md`,
-`2026-12-09-one-interaction-left-open.md` and
-`2026-12-09-hover-hints-left-open.md`; every open entry there still needs a
-decision first and is unchanged. It then scanned for a second formatter of
-a duration, a relative or absolute time, a count, "n of m", a token count,
-a cost and a model name, and for a status literal shown raw.
-
-The PR that adds this note:
-
-- has every row that says how long ago a run was active read
-  `formatRelativeTime` (`packages/texra/src/ui/copy/format.ts`, now with a
-  narrow style) through `relativeTimestamp`
-  (`packages/texra/src/ui/progress/formatters/timestampUtils.ts`): the run
-  row's title line and meta line and the task panel's idle clock painted
-  WebAwesome's `wa-relative-time`, which rounds by its own unit table, so at
-  fifty minutes the row read "1h ago" while its tooltip read "50 minutes
-  ago";
-- has the run row call a run's untaken messages "queued messages", as the
-  composer's heading (`queuedMessagesTitle`) and the terminal do, where it
-  said "unread messages".
+Origin: the scheduled UI and CLI sweep for one fact worded, formatted or
+decided by two implementations across the web views
+(`packages/texra/src/ui`, `packages/desktop/src/renderer`,
+`packages/trace-viewer`) and the terminal (`packages/cli/src/tui`,
+`packages/cli/src/chat/tui`, the headless output). It covers the runs of
+2026-12-02, 2026-12-09 and 2026-12-12 and replaces the three daily notes of
+that name, whose text is in git history.
 
 ## Open
 
-1. **A listed run's time is a string the readers parse back.**
-   `AgentRunListingEntrySchema.timestamp`
-   (`packages/harness/src/shared/schemas/runRecords.ts`) is the run's
-   `launchedAt` written as an ISO string (`agent/storage/runListing.ts`);
-   `/resume` (`ResumeListForm.tsx`) parses it again and falls back to the
-   raw string when it does not parse. Carrying the number is a public
-   schema change and `texra history list --output-format json` prints the
-   field, so it is a wire decision first.
-2. **A queued-message count is still worded three ways.** The run row and
-   the terminal's exit warning say "2 queued messages", the terminal bar
-   "queued 2" (`packages/cli/src/chat/tui/panes/statusBarDisplay.ts`) and
-   `/status` "queued messages: 2" (`sessionStatus.ts`, a `key: value` list).
-   One `queuedMessagesCount` in `@ui/copy/queuedMessages.ts`, with the
-   bar's "queued 2" as its narrow form, waits for open PR #15471, which
-   edits `statusBarDisplay.ts`; with only the row reading it, it would be a
-   single-caller helper.
-   Landed 2026-12-13: #15471 merged; the run row, the exit warning and the
-   bar read `queuedMessagesCount`, the bar its narrow form. `/status`
-   keeps its `key: value` line.
-3. **The run row's relative time ticks every 30 seconds.** Under a minute
-   `formatRelativeTime` names seconds, so the row can read "now" for up to
-   half a minute; the tooltip already did. A faster tick for every row, or
-   no seconds in the row, is a presentation call.
-   Decided 2026-12-15, no change: the row already says "now" under a
-   minute (`relativeTimestamp` names no seconds), so the 30-second tick
-   only lets a minute count lag by half a minute, which a relative clock
-   may; a faster tick for every row costs more than it says.
+Each item changes what a surface says or does, so each needs its decision
+first.
+
+1. **The CLI's history entry carries a run's time as a string its reader
+   parses back.** `packages/cli/src/runtime/history.ts` writes the run's
+   `launchedAt` as an ISO string into `CliHistoryEntry.timestamp`, and
+   `/resume` (`packages/cli/src/chat/tui/forms/ResumeListForm.tsx`) parses
+   it again and shows the raw string when it does not parse. Carrying the
+   number changes what `texra history list --output-format json` prints,
+   so it is an output-format decision first.
+2. **The terminal's status bar counts requests in its own nouns.** It
+   reads "2 approvals", "1 question" or "3 requests"
+   (`approvalQueueStatusKind`,
+   `packages/cli/src/chat/tui/panes/statusBarDisplay.ts`), where the web
+   rail and a script's stage count what waits on the person as "1 waiting
+   on you" (`sectionCountLabel`, `packages/texra/src/ui/copy/runStatus.ts`).
+   The bar counts requests and the rail counts runs, so taking the rail's
+   words changes what the bar counts.
+3. **Two predicates say whether a turn is collapsed.**
+   `packages/texra/src/ui/progress/components/StageList.ts` collapses a
+   turn by `position === 'running'` beside the same file's `isWorking`.
+   They differ for an interrupted run (the open turn stays open) and for a
+   run another process holds (`isWorking` is false there, so it would
+   collapse a turn still being worked). Which one the transcript's open
+   turn follows is a behaviour decision.
+4. **What a LaTeX tool is for is worded in three tables.** The settings
+   view's dependency cards (`DEPENDENCIES` in
+   `packages/texra/src/ui/settings/tabs/LaTeXTab.ts`), `texra doctor`'s
+   rows (`health.purpose` in
+   `packages/texra/src/shared/constants/latexToolchain.ts`) and the
+   dependency banner (`DEPENDENCY_USE`, same file) each describe the same
+   tools in their own sentences. The cards describe a dependency (the
+   compiler covers `pdflatex` and `latexmk`), the doctor a tool and the
+   banner a requirement, so one description per entry of
+   `LATEX_DEPENDENCIES` changes what at least two surfaces say and needs
+   the unit decided first.
 
 ## Checked and left
 
-- **Durations**: every elapsed or wall time in the web views, the terminal
-  and the headless line reads `formatCompactDuration`, `formatWallTime`,
-  `formatResetDuration` or `Duration.format`; none is hand-written.
-- **Absolute times**: `formatShortDateTime`, `TIME_OF_DAY` and
-  `formatUtcSecond` each have one role (a list row, a time of day, a log
-  row); `texra history list` prints the ISO string as data.
-- **Counts and costs**: every count reads `formatResultCount` or
-  `pluralize`; every token count `formatCompactTokenCount` or
-  `formatCount`; every cost `usageCostLabel` except the terminal bar's
-  task total, a compact chip that says nothing of the plan.
-- **Model names**: every surface reads `getModelLabel`,
-  `modelSelectionLabel` or `modelChipFacts`.
-- **The headless status line's live agents** (`formatActiveChildren`,
-  `packages/cli/src/runtime/headless/runProgressRenderer.ts`) name the
-  first live agent and its task; the TUI bar's rollup counts every kind.
-  They state different facts.
-- **A success mark with its label** (`WelcomePage.ts`, `PluginCard.ts`,
-  `SubscriptionSection.ts`): the third colours only the icon, so two sites
-  still share the markup.
+- **The run row's 30-second tick**: the row says "now" under a minute
+  (`relativeTimestamp`,
+  `packages/texra/src/ui/progress/formatters/timestampUtils.ts`), so the
+  tick only lets a minute count lag by half a minute; a faster tick for
+  every row costs more than it says.
+- **`/status` prints "queued messages: 2"**
+  (`packages/cli/src/chat/tui/sessionStatus.ts`) where the run row, the
+  exit warning and the bar read `queuedMessagesCount`: the command is a
+  `key: value` list.
+- **Durations, times, counts, costs and model names**: a scan of the web
+  views, the terminal and the headless line found one formatter per role
+  (`packages/texra/src/ui/copy/format.ts` and the model labels); none is
+  written by hand. The terminal bar's task total is a compact chip that
+  says nothing of the plan.
+- **A success mark with its label** (`status-mark tone-success` in
+  `WelcomePage.ts` and `PluginCard.ts`): two sites, and the icon-only marks
+  beside them take different options.
+- **The API key list's "Checking status" / "Status unavailable"**
+  (`packages/cli/src/chat/tui/forms/ProviderApiKeyForm.tsx`) beside
+  `resourceStatusSummary`: a row's status can be missing from loaded data,
+  which the shared summary reads as loaded.
 - **The trace viewer's scrubber prints a `run.position` row's raw `at`**
-  (`turn.begin`, `turn.end`, `turn.ready`, `waiting`;
-  `packages/trace-viewer/src/main.ts`). These are loop points, not run
-  statuses, so the run status table has no word for them; a page for
+  (`packages/trace-viewer/src/main.ts`): these are loop points, not run
+  statuses, so the run status table has no word for them, and a page for
   developers reading a trace may want the literal.
-- **The LaTeX dependency card's tone** (`LaTeXTab.ts`) follows from one
-  boolean; its wording is entry 4 of the 2026-12-09 note.

@@ -14,7 +14,7 @@ import { Effect, type FileSystem, Layer, type Path } from 'effect';
 // Local imports
 import { globalDatabaseLayer } from '@controllers/session/globalDatabaseLayer';
 import {
-  GlobalStorageFs,
+  type GlobalStorageFs,
   globalStorageFsLayer,
   sessionFsLayer,
   type StorageFs,
@@ -22,7 +22,6 @@ import {
 } from '@platform/rootedFs';
 import { GlobalValues } from '@platform/processRuntime';
 import { GlobalDatabase } from '@shared/session/database';
-import type { RootedFileSystem } from '@utils/files/rootedFileSystem';
 import { AppNamespace } from '@utils/system/appNamespace';
 
 import { nodeSpawnerLayer } from './childProcessTestLayer';
@@ -84,17 +83,6 @@ export async function pathExists(path: string): Promise<boolean> {
       return false;
     throw error;
   }
-}
-
-/**
- * A `GlobalStorageFs` no program under test reaches: a suite whose fake host
- * answers `hostResources.custom()` from a directory of its own still names
- * the service in its requirements, and this satisfies that type without
- * standing up a root nothing reads.
- */
-export function unusedGlobalStorageFs(): Layer.Layer<GlobalStorageFs> {
-  // cast: no program under test reads the service, so it holds nothing.
-  return Layer.succeed(GlobalStorageFs)({} as RootedFileSystem);
 }
 
 /** Builds an `Error` carrying an errno-style `code` (e.g. 'ENOENT'). */

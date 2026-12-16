@@ -191,10 +191,6 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
   height: var(--height-control-compact);
   color: var(--color-text-secondary);
 }
-.shell-project-rename {
-  margin-inline-start: var(--wa-space-2xs);
-  width: calc(100% - var(--wa-space-2xs));
-}
 .shell-project-toggle {
   color: var(--color-text-secondary);
 }

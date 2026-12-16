@@ -1,66 +1,25 @@
-# Reading a failed cause: one owner per reading
+# Reading a failed cause: open items
 
 Date: 2026-11-14
 Status: proposed
-Origin: the harvest of earlier scheduled audits (the 2026-11-09 code-debt
-report and the "left undone" sections of merged PRs), re-checked on `main` at
-`4b8f417`.
+Origin: the harvest of earlier scheduled audits (a code-debt report and the
+"left undone" sections of merged PRs), checked on `main` on 2026-11-14. The
+sentence, log-payload and decision readings of a `Cause` each got one owner
+since; this note keeps the one reading still decided per site. The earlier
+text is in git history.
 
-## The problem
+## Open
 
-A caller that catches a `Cause` wants one of three readings of it: a sentence
-for a person, a payload for the log, or a decision about what the run does
-next. Each was written out at the catch site. About a hundred sites called
-`Cause.squash` themselves, some twice for one cause, and five sites in the
-harness spell the interrupt / storage rejection / defect / typed error split
-by hand.
-
-## Done in the PR that adds this note
-
-- **The sentence.** `toErrorMessage` and `ensureError`
-  (`packages/harness/src/utils/errors/errorMessage.ts`) take the `Cause`
-  itself; `causeChain` starts from the error the cause raised.
-- **The log payload.** `formatLogData`
-  (`packages/harness/src/logger/formatLogData.ts`) renders a `Cause`, as the
-  payload or as a field, as the error it raised, so
-  `Effect.annotateLogs({ data: cause })` is the whole producer side.
-
-Sixty-odd call sites lost their own `Cause.squash`. The ones left hand the
-squashed error to code that branches on its class, which is a decision and
-not a rendering.
-
-## Done on 2026-11-15
-
-- **The decision reading.** `readCause`
-  (`packages/harness/src/agent/runtime/causeReading.ts`) asks the four
-  questions in one order; `ModelInvoker.ts` (both exits) and
-  `loop/toolUseDispatch.ts` use it. The attempt exit's missing storage check
-  was not intended: a refused write now stops the turn there too, instead of
-  retrying when a provider error rode beside it.
-- **The trace payload.** The trace emitter reads a `Cause` through the log
-  sink's `raisedBy`, so `run/compaction.ts` and `run/backgroundTurn.ts` pass
-  the cause.
-
-## Open, each needing a decision
-
-1. `tools/core/definition.ts` re-fails the cause where the others end the
-   run; moving it onto `readCause` decides whether that difference stays.
-   `packages/texra/src/tools/documents/documentState.ts` still squashes for
-   its trace rows. The eleven `hasInterruptsOnly` reads that disagree with
-   the cause-to-outcome mapping on a mixed cause (noted in #14307) are the
-   same decision.
-
-## Other harvested findings left for a decision
-
-These came out of the same harvest, are still true, and change behavior or
-wording, so they were not folded into a refactor:
-
-- Done: the provider's `signOut` owns the preference write, and the
-  extension's onboarding "Sign in with ChatGPT" runs the settings body's
-  sign-in (2026-11-15).
-- Done: a setup-assistant launch has one policy for both GUI hosts,
-  `openWindowSetup` in
-  `packages/texra/src/controllers/onboarding/setupLaunch.ts` (2026-11-17).
-- The three Unicode-to-LaTeX tables under `packages/texra/src/replacement/`
-  and the 61 `HARNESS_*` switches of `packages/cli/scripts/tui-harness.tsx`
-  (code-debt report, 2026-11-09).
+1. **Interrupt-only reads disagree with the run's outcome on a mixed
+   cause.** `outcomeFromCause` and `readCause`
+   (`packages/harness/src/agent/runtime/causeReading.ts`) read any interrupt
+   in a cause as the run's stop, even when a finalizer then failed (an
+   interrupt beside a defect). The sites that ask `Cause.hasInterruptsOnly`
+   read the same cause as a failure: in the harness,
+   `packages/harness/src/agent/runtime/runRegistry.ts`,
+   `packages/harness/src/agent/runtime/AgentRunLifecycle.ts`,
+   `packages/harness/src/agent/followUp/ToolUseFollowUp.ts` and
+   `packages/harness/src/effect/requestAnswerer.ts`, and more in the app and
+   the hosts. First noted in #14307. Decision: whether a mixed cause is a
+   stop at these sites too. If so, they ask the one reading; if a site means
+   "nothing but an interrupt" on purpose, its comment says why.

@@ -148,8 +148,9 @@ primitives make that one mechanism instead of one per pluggable kind.
    - Each step pins a generation and records the difference from the previous
      step before its model request. Nothing changes mid-call.
    - A child resolves its own declared tools under the session's gates, not
-     its parent's step, and records its own offered set (ruled 2026-10-24,
-     [peer runs](./2026-10-24-peer-runs.md)).
+     its parent's step, and records its own offered set (ruled 2026-10-24;
+     see "A child run is not bounded by its parent's tools" in the
+     [rulings ledger](./2026-08-01-architecture-rulings-ledger.md)).
    - A run can have several activations. The recorded facts belong to the
      durable run; the resources belong to the activation.
    - **Resume offers the recorded tools that are still available and still the
