@@ -199,7 +199,10 @@ between from the store. A reader takes the rows, the live text and the local
 facts in one step, so they agree.
 A view switching transcripts at a retained commit first reads the selected
 transcripts through that commit. It then applies all later changes from the
-publisher, in order. A new view starts with the listing. After a gap the view
+publisher, in order. A new view starts with the listing. After a gap in
+transcript output alone a view reads the selected transcripts through the
+current commit. A continuing reader needs only the rows after its previous
+commit. After a gap that may include a listing change the view
 reads the listing and selected transcripts from one snapshot. The listing
 names every surviving run and pending delivery. It also includes the latest
 consumption since the reader's last commit for each run's activity time.

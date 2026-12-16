@@ -13,13 +13,14 @@ import {
   type SubscriptionRef,
 } from 'effect';
 
-import type {
-  RunId,
-  CommitOrdinal,
-  LocalSnapshot,
-  SessionRow,
-  DisplayRow,
-  SessionRowDraft,
+import {
+  listingTypeOf,
+  type RunId,
+  type CommitOrdinal,
+  type LocalSnapshot,
+  type SessionRow,
+  type DisplayRow,
+  type SessionRowDraft,
 } from '@shared/schemas';
 import type {
   StreamChunkEvent,
@@ -36,6 +37,11 @@ import type { LiveText } from './liveText';
 import type { RowOf } from './runRowsShape';
 import type { RunStateRowType } from './runState';
 import type { WithBlobs } from './historyTurns';
+
+/** Every view follows the listing and the spend, even with no run open. */
+export function isListed(row: DisplayRow): boolean {
+  return row.type === 'usage' || listingTypeOf(row) !== null;
+}
 
 /** Committed display rows, as a display read of the store returns them, and
  *  the commits they cover: every one above `from` through `through`. */
@@ -179,6 +185,9 @@ export class SessionEvents extends Context.Service<
     /** The last commit this publisher published; the store's commit when
      *  it opened, before any. Where a reader that starts now begins. */
     readonly head: () => CommitOrdinal;
+    /** A view at or past this commit has the current listing. Before the
+     *  first listing change, only commits since opening are known. */
+    readonly listingHead: () => CommitOrdinal;
     /** The rows committed above `cursor` through {@link head}, as the
      *  publisher holds them from the jobs that wrote them (nothing is read
      *  back). Read in the caller's own step, with {@link liveText} and

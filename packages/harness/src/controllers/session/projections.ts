@@ -76,11 +76,6 @@ const PROJECTORS = {
   },
 } as const;
 
-/** The listing and usage every view reads, regardless of subscription. */
-export const LISTED_KINDS: ReadonlySet<string> = new Set([
-  ...PROJECTORS.listing.inputs,
-  'usage',
-]);
 /** One projection's checkpoint: its projector's version and the commit it
  *  read through. A name this build does not know (a later build's, or one
  *  an earlier build kept) is ignored. */
