@@ -82,7 +82,7 @@ export class RunTab extends LitElement {
   /** The desktop's single-line layout keeps details in the tooltip. */
   @property({ type: Boolean }) projectRail = false;
   @state() private renaming = false;
-  @state() private interacted = false;
+  @state() private hints?: 'row' | 'all';
   @state() private menuMounted = false;
 
   // Replacing a button on focus breaks reverse tabbing. A click (including
@@ -101,9 +101,19 @@ export class RunTab extends LitElement {
   // Web Awesome attaches tooltip listeners when the element connects.
   // Mount the hints during capture so the anchor sees the first event.
   @eventOptions({ capture: true })
-  private revealDetails(): void {
-    this.interacted = true;
+  private revealDetails(event?: Event): void {
+    this.hints =
+      this.projectRail || event?.type === 'mouseover' ? 'all' : 'row';
     this.performUpdate();
+    // Tab can scroll the control into view before the second line makes
+    // this row taller. Keep the newly focused control in sight.
+    if (
+      !this.projectRail &&
+      !this.active &&
+      event?.type === 'focus' &&
+      event.target instanceof Element
+    )
+      event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   private startRename(): void {
@@ -120,20 +130,27 @@ export class RunTab extends LitElement {
   /** Focus lands on the row's select button: `run-tabs` hands focus to a
    *  neighbour after deleting the focused row. */
   override focus(options?: FocusOptions): void {
+    // Programmatic focus can lay out the whole row before the browser
+    // scrolls it into view, and respects preventScroll.
+    if (!this.projectRail && !this.hints) this.revealDetails();
     this.renderRoot
       .querySelector<HTMLElement>('#run-tab-select-button')
       ?.focus(options);
   }
 
   override render(): TemplateResult {
-    const { run, projectRail, interacted } = this;
-    const reveal = interacted ? nothing : this.revealDetails;
+    const { run, projectRail, hints } = this;
+    // The worktree and task kind show hints only under the pointer.
+    const allHints = hints === 'all';
     const kind = run.identity.kind;
-    const decorator = projectRail
-      ? undefined
-      : RUN_DECORATORS[
-          kind === 'agent' ? (run.program ? 'task' : 'chat') : kind
-        ];
+    // The metadata line is visible only on hover, focus or selection.
+    // The select button always carries the complete accessible name.
+    const decorator =
+      projectRail || (!this.active && !hints)
+        ? undefined
+        : RUN_DECORATORS[
+            kind === 'agent' ? (run.program ? 'task' : 'chat') : kind
+          ];
     const notice = runNoticeText(run);
     // A request below this task also needs the user's attention.
     const waiting = run.approval !== 'none';
@@ -226,7 +243,7 @@ export class RunTab extends LitElement {
             <span class="action-button-label">${control.label}</span>
           </button></span
         >
-        ${interacted ? html`<wa-tooltip for=${anchor}>${menu ? control.tooltip : control.label}</wa-tooltip>` : nothing}`;
+        ${hints ? html`<wa-tooltip for=${anchor}>${menu ? control.tooltip : control.label}</wa-tooltip>` : nothing}`;
     };
     const menuItems: ActionMenuItem[] = [];
     if (this.menuMounted && canRename) {
@@ -250,8 +267,8 @@ export class RunTab extends LitElement {
     }
     return html`
       <div
-        @mouseover=${reveal}
-        @focus=${reveal}
+        @mouseover=${allHints ? nothing : this.revealDetails}
+        @focus=${hints ? nothing : this.revealDetails}
         @keydown=${(event: KeyboardEvent) => {
           if (event.key === 'F2' && !this.renaming) {
             event.preventDefault();
@@ -346,8 +363,8 @@ export class RunTab extends LitElement {
                 : nothing
             }
           </button>
-          ${interacted && !this.renaming ? html`<wa-tooltip for="run-tab-anchor" placement="right" distance="64">${tooltip}</wa-tooltip>` : nothing}
-          ${interacted && showStatus ? html`<wa-tooltip for="run-tab-status">${status.word}</wa-tooltip>` : nothing}
+          ${hints && !this.renaming ? html`<wa-tooltip for="run-tab-anchor" placement="right" distance="64">${tooltip}</wa-tooltip>` : nothing}
+          ${hints && showStatus ? html`<wa-tooltip for="run-tab-status">${status.word}</wa-tooltip>` : nothing}
         </div>
         <span
           id="run-tab-status"
@@ -356,8 +373,8 @@ export class RunTab extends LitElement {
           aria-label=${showStatus ? status.word : nothing}
           >${showStatus ? statusMark(status, 'tab-status-icon') : nothing}${!projectRail && waiting ? html`<span class="tab-status-label">${status.word}</span>` : nothing}</span
         >
-        ${interacted && decorator && folder ? html`<wa-tooltip for="worktree-branch">Worktree: <bdi dir="auto">${folder}</bdi></wa-tooltip>` : nothing}
-        ${interacted && decorator ? html`<wa-tooltip for="run-tab-kind">${decorator.label}</wa-tooltip>` : nothing}
+        ${allHints && decorator && folder ? html`<wa-tooltip for="worktree-branch">Worktree: <bdi dir="auto">${folder}</bdi></wa-tooltip>` : nothing}
+        ${allHints && decorator ? html`<wa-tooltip for="run-tab-kind">${decorator.label}</wa-tooltip>` : nothing}
         ${
           menuItems.length
             ? renderActionMenu({
