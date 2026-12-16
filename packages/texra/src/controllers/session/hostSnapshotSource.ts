@@ -596,12 +596,13 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       const projects = yield* opener;
       const { foundProjects } = yield* SubscriptionRef.get(inputs);
       if (foundProjects?.status !== 'read') return;
+      const selected = new Set(paths);
       let remaining = foundProjects.projects;
       let first: string | undefined;
       const outcome = yield* Effect.exit(
         Effect.gen(function* () {
           for (const { path } of foundProjects.projects) {
-            if (!paths.includes(path)) continue;
+            if (!selected.has(path)) continue;
             yield* projects.open(path);
             first ??= path;
             remaining = remaining.filter((found) => found.path !== path);
