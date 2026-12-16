@@ -140,6 +140,15 @@ function nextSelectHighlightIndex<T>({
   if (items.length === 0) return 0;
 
   const clampedHighlight = clampListIndex(highlight, items.length);
+  // Ordinary movement stops at its first enabled neighbor. Only at an
+  // edge does wrapping depend on whether the whole list is uniform.
+  for (
+    let next = clampedHighlight + direction;
+    next >= 0 && next < items.length;
+    next += direction
+  ) {
+    if (!items[next]?.disabled) return next;
+  }
   if (
     items.every((item) => item.disabled) ||
     items.every((item) => !item.disabled)
@@ -154,13 +163,6 @@ function nextSelectHighlightIndex<T>({
     );
   }
 
-  for (
-    let next = clampedHighlight + direction;
-    next >= 0 && next < items.length;
-    next += direction
-  ) {
-    if (!items[next]?.disabled) return next;
-  }
   return clampedHighlight;
 }
 

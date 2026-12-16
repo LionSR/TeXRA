@@ -11,7 +11,6 @@ import {
   runViewOf,
   acceptsFollowUp,
   offeredGrant,
-  type RunId,
   toErrorMessage,
   joinFacts,
 } from '@texra-ai/worldline/schemas';
@@ -73,7 +72,7 @@ export function TasksForm(props: TasksFormProps): React.JSX.Element {
       />
     );
   return (
-    <AsyncListForm<readonly ProjectRun[], RunId>
+    <AsyncListForm<readonly ProjectRun[], ProjectRun>
       title="/tasks"
       loadingLabel="Reaching the TeXRA service…"
       load={() =>
@@ -83,7 +82,7 @@ export function TasksForm(props: TasksFormProps): React.JSX.Element {
       }
       list={(tasks) => ({
         items: tasks.map((entry) => ({
-          value: entry.runId,
+          value: entry,
           label: `${entry.live ? '* ' : ''}${entry.label}`,
           description: joinFacts([
             runStatusLabel(entry.statusKey),
@@ -96,9 +95,7 @@ export function TasksForm(props: TasksFormProps): React.JSX.Element {
       emptyMessage={EMPTY_TASK_LIST.line}
       selectMarginTop={1}
       action="attach"
-      onSelect={(runId, { data }) =>
-        setTask(data.find((entry) => entry.runId === runId))
-      }
+      onSelect={setTask}
       onCancel={props.onClose}
     />
   );
@@ -299,7 +296,6 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
             marginTop={1}
             // One row, as the budget counts it: a long draft scrolls.
             displayWidth={Math.max(1, contentWidth - PROMPT_PREFIX_COLUMNS)}
-            maxDisplayRows={1}
             value={draft}
             placeholder="Message this task"
             onChange={setDraft}

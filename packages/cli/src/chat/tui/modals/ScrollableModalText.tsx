@@ -59,8 +59,6 @@ export function ScrollableModalText(
   props: ScrollableModalTextProps,
 ): React.JSX.Element {
   const {
-    continuationPrefix = '',
-    firstLinePrefix = '',
     footerHints,
     hiddenNoun,
     marginWhenSpacious,
@@ -73,6 +71,8 @@ export function ScrollableModalText(
     trimWrappedLeadingWhitespace,
     width,
   } = props;
+  const continuationPrefix = props.continuationPrefix ?? '';
+  const firstLinePrefix = props.firstLinePrefix ?? '';
   const contentWidth = clampModalWidth(width, minContentWidth);
   const lines = useMemo(() => {
     if (typeof text !== 'string') return text;

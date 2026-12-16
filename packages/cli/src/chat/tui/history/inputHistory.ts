@@ -72,7 +72,12 @@ export const loadInputHistory: Effect.Effect<
   const history: InputHistory = {
     push: (line) =>
       Effect.gen(function* () {
-        const value = line.trim().slice(0, INPUT_HISTORY_LINE_LIMIT);
+        // A substring can retain an entire paste for the life of the chat.
+        // Copy only the bounded prefix, preserving every UTF-16 code unit.
+        const value = Buffer.from(
+          line.trim().slice(0, INPUT_HISTORY_LINE_LIMIT),
+          'utf16le',
+        ).toString('utf16le');
         if (value.length === 0) return;
         const record = { at: yield* Clock.currentTimeMillis, value };
         // Keep submitted text browsable even when storage fails.

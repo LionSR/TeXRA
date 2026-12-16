@@ -22,7 +22,7 @@ export function TranscriptEntry({
   fillWidth,
   layout,
   maxRows,
-  previousBottom = 0,
+  previousBottom,
 }: {
   readonly entry: TranscriptRow;
   readonly fillWidth?: boolean;
@@ -51,7 +51,7 @@ export function TranscriptEntry({
   const boxProps = {
     flexDirection: 'column' as const,
     marginBottom: layout.marginBottomRows,
-    marginTop: Math.max(0, layout.marginTopRows - previousBottom),
+    marginTop: Math.max(0, layout.marginTopRows - (previousBottom ?? 0)),
     paddingX,
   };
 

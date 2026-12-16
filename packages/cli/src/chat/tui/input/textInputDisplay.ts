@@ -162,72 +162,37 @@ function leadingEllipsisDisplay(
   return { text: `…${text.slice(start)}`, removedPrefixCodeUnits: start };
 }
 
-/** True when the soft-break last row already fills `columns`, so an
- *  end-of-value caret wraps onto its own visual line. Shared by the height
- *  estimator and the display window so the two cannot disagree. */
-function lastDisplayRowIsFull(
-  value: string,
-  rows: readonly TextInputDisplayRow[],
-  columns: number,
-): boolean {
-  const last = rows.at(-1);
-  return (
-    last !== undefined &&
-    stringWidth(textInputDisplayRowValue(value, last)) >= columns
-  );
-}
-
-/** Rows the input will occupy at `width`, using the same soft-break algorithm
- *  as {@link textInputDisplayWindow}. When the last row is exactly full, the
- *  end-of-value caret wraps to its own row. */
-function textInputDisplayRowCount(value: string, width: number): number {
-  const columns = Math.max(1, width);
+/** Wrap the draft once. Height and the caret window use these same rows,
+ * even when a full final line wraps the end-of-draft caret onto its own row. */
+export function textInputLayout(value: string, width: number, maxRows: number) {
+  // A single-row prompt always reserves a column for the caret.
+  const columns = Math.max(1, maxRows === 1 ? width - 1 : width);
   const rows = textInputDisplayRows(value, columns);
-  return rows.length + (lastDisplayRowIsFull(value, rows, columns) ? 1 : 0);
+  const last = rows.at(-1);
+  const full =
+    last !== undefined &&
+    stringWidth(textInputDisplayRowValue(value, last)) >= columns;
+  return {
+    rows,
+    columns,
+    full,
+    height: Math.min(maxRows, rows.length + Number(full)),
+  };
 }
 
-/**
- * The rows a height-capped text input (the InputBar) takes: the rows its
- * value needs, with the end-of-value caret wrap, up to `maxRows`. The
- * result is both the Box's height and the `maxDisplayRows` the input's
- * {@link textInputDisplayWindow} windows into, which is how the window
- * knows to give the caret one of those rows rather than paint `maxRows`
- * full content rows and clip the wrap under `overflowY="hidden"`.
- */
-export function textInputCappedRowCount(
+export function textInputDisplayWindow(
   value: string,
-  width: number,
-  maxRows: number,
-): number {
-  return Math.min(Math.max(1, maxRows), textInputDisplayRowCount(value, width));
-}
-
-export function textInputDisplayWindow({
-  cursor,
-  maxDisplayRows,
-  value,
-  width,
-}: {
-  readonly cursor: number;
-  readonly maxDisplayRows?: number;
-  readonly value: string;
-  readonly width?: number;
-}): TextInputDisplayWindow {
-  if (maxDisplayRows === undefined || width === undefined) {
-    return { value, cursor: clampCursor(cursor, value.length) };
-  }
-  const rowCount = Math.max(1, maxDisplayRows);
-  // A one-row window has no second row for the caret past a full row, so it
-  // keeps the last column for it.
-  const columnCount = Math.max(1, rowCount === 1 ? width - 1 : width);
-
+  cursor: number,
+  layout?: ReturnType<typeof textInputLayout>,
+): TextInputDisplayWindow {
   const sourceCursor = clampCursor(cursor, value.length);
-  const rows = textInputDisplayRows(value, columnCount);
-  const cursorRowIndex = cursorDisplayRowIndex(rows, sourceCursor);
-  // Height-capped callers must leave room for the EOF caret wrap on a full last row.
-  const caretNeedsExtraRow =
-    sourceCursor >= value.length &&
-    lastDisplayRowIsFull(value, rows, columnCount);
+  if (!layout) return { value, cursor: sourceCursor };
+  const { rows, columns: columnCount, height: rowCount, full } = layout;
+  const cursorRowIndex =
+    sourceCursor === value.length
+      ? rows.length - 1
+      : cursorDisplayRowIndex(rows, sourceCursor);
+  const caretNeedsExtraRow = sourceCursor === value.length && full;
   const contentRowBudget =
     caretNeedsExtraRow && rows.length >= rowCount
       ? Math.max(1, rowCount - 1)

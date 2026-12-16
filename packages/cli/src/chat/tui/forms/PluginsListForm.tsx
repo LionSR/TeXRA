@@ -122,7 +122,6 @@ export function PluginsListForm(
           (results) => buildPluginRows(roots, results),
         )
       }
-      isEmpty={(data) => data.rows.length === 0}
       list={(data) => ({
         items: pending
           ? [

@@ -82,8 +82,7 @@ import type { ApprovalPolicy } from '@texra-ai/worldline/schemas';
 import type { SessionRequests } from './tui/state/approvalQueue';
 import {
   EMPTY_DRAFT,
-  expandText,
-  resolveImages,
+  type SubmittedDraft,
   restoreDraft,
   withSkill,
   type InputDraft,
@@ -148,7 +147,7 @@ export interface ChatSessionController {
    * the user stopped it.
    */
   submit(
-    draft: InputDraft,
+    message: SubmittedDraft,
     holdUntil?: 'turn',
   ): Effect.Effect<void, Error, ProcessServices>;
   /** Succeeds once every message submitted so far has been sent, or has
@@ -710,10 +709,9 @@ export function createChatSessionController(
       ),
     );
 
-  const submitChatMessage = Effect.fn('submitChatMessage')(function* (
-    submitted: InputDraft,
-    line: string,
-    holdUntil: 'turn' | undefined,
+  const submit = Effect.fn('chatSubmit')(function* (
+    { draft: submitted, line, mediaFiles }: SubmittedDraft,
+    holdUntil?: 'turn',
   ) {
     // The message takes the skills activated for it.
     const skills = yield* SubscriptionRef.modify(draft, (current) => [
@@ -721,7 +719,6 @@ export function createChatSessionController(
       { ...current, skills: [] },
     ]);
     const message: InputDraft = { ...submitted, skills };
-    const mediaFiles = resolveImages(message).map((image) => image.path);
     const send = (target: RunId, continuing: boolean) =>
       FiberSet.run(
         sending,
@@ -786,15 +783,6 @@ export function createChatSessionController(
             ),
       ),
     );
-  });
-
-  const submit = Effect.fn('chatSubmit')(function* (
-    submitted: InputDraft,
-    holdUntil?: 'turn',
-  ) {
-    const line = expandText(submitted).trim();
-    if (line.length === 0) return;
-    yield* submitChatMessage(submitted, line, holdUntil);
   });
 
   const activateSkill = (name: string): void => {

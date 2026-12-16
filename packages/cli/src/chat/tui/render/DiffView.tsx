@@ -150,10 +150,11 @@ interface DiffViewProps {
 /** The visible rows of the same wrapped diff that sets the scroll bounds. */
 export function DiffView({
   lines,
-  maxDisplayLines = 0,
+  maxDisplayLines: limit,
   scrollOffset,
   width: columns,
 }: DiffViewProps): React.JSX.Element {
+  const maxDisplayLines = limit ?? 0;
   const width = clampModalWidth(columns);
   const visible = boundedScrollableLines({
     lines,

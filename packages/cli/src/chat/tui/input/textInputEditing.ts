@@ -34,6 +34,13 @@ interface Grapheme {
 export function graphemesOf(
   value: string,
 ): (index: number) => Grapheme | undefined {
+  // Printable ASCII and LF are each one cluster. CR would join a following LF.
+  if (!/[^ -~\n]/.test(value)) {
+    return (index) =>
+      index < 0 || index >= value.length
+        ? undefined
+        : { text: value.charAt(index), start: index, end: index + 1 };
+  }
   const segments = GRAPHEMES.segment(value);
   return (index) => {
     const found = segments.containing(index);
@@ -48,6 +55,7 @@ export function graphemesOf(
 
 /** The grapheme cluster holding code unit `index` of `value`. */
 export function graphemeAt(value: string, index: number): Grapheme | undefined {
+  if (index < 0 || index >= value.length) return undefined;
   return graphemesOf(value)(index);
 }
 
@@ -109,7 +117,7 @@ export function insertText(
  *  behavior in a multiline draft; index 0 for single-line values). */
 export function lineStartCursor(value: string, cursor: number): number {
   const c = clampCursor(cursor, value.length);
-  return value.lastIndexOf('\n', c - 1) + 1;
+  return c === 0 ? 0 : value.lastIndexOf('\n', c - 1) + 1;
 }
 
 /** End / Ctrl-E target: end of the current logical line. */
@@ -122,7 +130,11 @@ export function lineEndCursor(value: string, cursor: number): number {
 /** Alt-B / Ctrl-← target: start of the word at (or before) the cursor. */
 export function previousWordCursor(value: string, cursor: number): number {
   const c = clampCursor(cursor, value.length);
-  return value.slice(0, c).replace(/\S*\s*$/, '').length;
+  // Walk only the preceding word. A suffix regexp retries a long unbroken
+  // prefix (such as a URL) at every position before the final space.
+  let start = value.slice(0, c).trimEnd().length;
+  while (start > 0 && !/\s/.test(value.charAt(start - 1))) start--;
+  return start;
 }
 
 /** Alt-F / Ctrl-→ target: end of the word at (or after) the cursor. */
@@ -195,31 +207,17 @@ export function verticalCursorMove(
   direction: -1 | 1,
 ): number | undefined {
   const c = clampCursor(cursor, value.length);
-  const lines = value.split('\n');
-  let offset = 0;
-  const starts = lines.map((line) => {
-    const start = offset;
-    offset += line.length + 1;
-    return start;
-  });
+  const start = lineStartCursor(value, c);
+  const target = direction < 0 ? start - 1 : lineEndCursor(value, c) + 1;
+  if (target < 0 || target > value.length) return undefined;
 
-  const lineIndex = starts.findLastIndex((start) => start <= c);
-  const target = lineIndex + direction;
-  if (target < 0 || target >= lines.length) return undefined;
-
-  const column = stringWidth(value.slice(starts[lineIndex] ?? 0, c));
-  const targetLine = lines[target] ?? '';
-  const graphemeAtUnit = graphemesOf(targetLine);
-  let unit = 0;
+  const from = direction < 0 ? lineStartCursor(value, target) : target;
+  const to = direction < 0 ? target : lineEndCursor(value, target);
+  const column = stringWidth(value.slice(start, c));
   let width = 0;
-  for (
-    let grapheme = graphemeAtUnit(unit);
-    grapheme !== undefined;
-    grapheme = graphemeAtUnit(unit)
-  ) {
-    width += stringWidth(grapheme.text);
-    if (width > column) break;
-    unit = grapheme.end;
+  for (const { index, segment } of GRAPHEMES.segment(value.slice(from, to))) {
+    width += stringWidth(segment);
+    if (width > column) return from + index;
   }
-  return (starts[target] ?? 0) + unit;
+  return to;
 }

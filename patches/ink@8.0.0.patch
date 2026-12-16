@@ -1,5 +1,5 @@
 diff --git a/build/ink.js b/build/ink.js
-index 550cdf00d2b15ac43f5d1cd708bc82c52c513569..92713f227f64dc8b7e61142b7dd664bd73acfab5 100644
+index 550cdf00d2b15ac43f5d1cd708bc82c52c513569..8368efedb9cac1c4a975b3fb3f58755886adc842 100644
 --- a/build/ink.js
 +++ b/build/ink.js
 @@ -107,7 +107,7 @@ export default class Ink {
@@ -63,7 +63,41 @@ index 550cdf00d2b15ac43f5d1cd708bc82c52c513569..92713f227f64dc8b7e61142b7dd664bd
          this.fullStaticOutput = '';
          this.hasRenderedStaticOutput = false;
      };
-@@ -339,7 +353,7 @@ export default class Ink {
+@@ -282,14 +296,26 @@ export default class Ink {
+         this.throttledLog = isUnthrottled
+             ? this.log
+             : throttle((output) => {
+-                const shouldWrite = this.log.willRender(output);
+-                const shouldSync = this.shouldSync();
+-                if (shouldSync && shouldWrite) {
+-                    this.options.stdout.write(bsu);
++                if (!this.shouldSync() || !this.log.willRender(output)) {
++                    this.log(output);
++                    return;
+                 }
+-                this.log(output);
+-                if (shouldSync && shouldWrite) {
+-                    this.options.stdout.write(esu);
++                // Let Node send both synchronization markers and this frame
++                // in one writev. Other output streams may only support write.
++                const { stdout } = this.options;
++                const canCork = stdout.cork && stdout.uncork;
++                if (canCork) stdout.cork();
++                try {
++                    stdout.write(bsu);
++                    try {
++                        this.log(output);
++                    }
++                    finally {
++                        stdout.write(esu);
++                    }
++                }
++                finally {
++                    if (canCork) stdout.uncork();
+                 }
+             }, undefined, {
+                 leading: true,
+@@ -339,7 +365,7 @@ export default class Ink {
      }
      renderFrame(output, outputHeight, staticOutput) {
          // If <Static> output isn't empty, it means new children have been added to it
@@ -72,7 +106,7 @@ index 550cdf00d2b15ac43f5d1cd708bc82c52c513569..92713f227f64dc8b7e61142b7dd664bd
          if (this.options.debug) {
              if (hasStaticOutput) {
                  this.fullStaticOutput += staticOutput;
-@@ -360,6 +374,22 @@ export default class Ink {
+@@ -360,6 +386,22 @@ export default class Ink {
              this.lastOutputHeight = outputHeight;
              return;
          }
@@ -95,7 +129,7 @@ index 550cdf00d2b15ac43f5d1cd708bc82c52c513569..92713f227f64dc8b7e61142b7dd664bd
          if (this.isScreenReaderEnabled) {
              const shouldSync = this.shouldSync();
              if (shouldSync) {
-@@ -383,9 +413,6 @@ export default class Ink {
+@@ -383,9 +425,6 @@ export default class Ink {
              this.lastOutputHeight = 0;
              if (hasStaticOutput) {
                  this.options.stdout.write(staticOutput);
@@ -105,7 +139,7 @@ index 550cdf00d2b15ac43f5d1cd708bc82c52c513569..92713f227f64dc8b7e61142b7dd664bd
              }
              this.options.stdout.write(wrappedOutput);
              this.lastOutput = output;
-@@ -400,13 +427,7 @@ export default class Ink {
+@@ -400,13 +439,7 @@ export default class Ink {
              }
              return;
          }
@@ -120,7 +154,7 @@ index 550cdf00d2b15ac43f5d1cd708bc82c52c513569..92713f227f64dc8b7e61142b7dd664bd
      }
      setAlternateScreen(isEnabled) {
          this.alternateScreen = this.resolveAlternateScreenOption(isEnabled, this.interactive);
-@@ -754,6 +775,8 @@ export default class Ink {
+@@ -754,6 +787,8 @@ export default class Ink {
              return;
          }
          this.isUnmounting = true;
@@ -129,7 +163,7 @@ index 550cdf00d2b15ac43f5d1cd708bc82c52c513569..92713f227f64dc8b7e61142b7dd664bd
          if (this.beforeExitHandler) {
              process.off('beforeExit', this.beforeExitHandler);
              this.beforeExitHandler = undefined;
-@@ -767,7 +790,7 @@ export default class Ink {
+@@ -767,7 +802,7 @@ export default class Ink {
              // If throttling is enabled and there is already a pending render, flushing above
              // is sufficient. Also avoid calling onRender() again when static output already
              // exists, as that can duplicate <Static> children output on exit (see issue #397).
@@ -138,6 +172,39 @@ index 550cdf00d2b15ac43f5d1cd708bc82c52c513569..92713f227f64dc8b7e61142b7dd664bd
                  (!this.hasPendingThrottledRender && !this.hasRenderedStaticOutput);
              if (shouldRenderFinalFrame) {
                  this.calculateLayout();
+diff --git a/build/log-update.js b/build/log-update.js
+index 981b83705326e31a83b68a6b880477b4cda54c0c..d2ee3ea8863ebb43487a7fea2e990980898468ae 100644
+--- a/build/log-update.js
++++ b/build/log-update.js
+@@ -166,16 +166,25 @@ const createIncremental = (stream, { showCursor = false } = {}) => {
+         // We aggregate all chunks for incremental rendering into a buffer, and then write them to stdout at the end.
+         const buffer = [];
+         buffer.push(returnPrefix);
++        // For a frame that still fits, move directly to the first changed
++        // row instead of visiting the top and stepping past each unchanged row.
++        let first = 0;
++        if (areColumnsUnchanged && nextLines.length === previousLines.length &&
++            visibleCount === previousVisible && previousLines.length <= stream.rows) {
++            while (first < visibleCount && nextLines[first] === previousLines[first]) {
++                first++;
++            }
++        }
+         // Clear extra lines if the current content's line count is lower than the previous.
+         if (visibleCount < previousVisible) {
+             const didPreviousHaveTrailingNewline = previousOutput.endsWith('\n');
+             const extraSlot = didPreviousHaveTrailingNewline ? 1 : 0;
+             buffer.push(ansiEscapes.eraseLines(previousVisible - visibleCount + extraSlot), ansiEscapes.cursorUp(visibleCount));
+         }
+-        else if (previousLines.length > 1) {
+-            buffer.push(ansiEscapes.cursorUp(previousLines.length - 1));
++        else if (previousLines.length > first + 1) {
++            buffer.push(ansiEscapes.cursorUp(previousLines.length - first - 1));
+         }
+-        for (let i = 0; i < visibleCount; i++) {
++        for (let i = first; i < visibleCount; i++) {
+             const isLastLine = i === visibleCount - 1;
+             // We do not write lines if the contents are the same. This prevents flickering during renders.
+             // New blank rows need a line feed to scroll at the terminal bottom; the trailing split entry is not a visible row.
 diff --git a/build/parse-keypress.js b/build/parse-keypress.js
 index ad09449243b19539e0746e129f0f3b3d2c87ae9a..27eb0091f57ada00199f9f081fbcb01f8516e108 100644
 --- a/build/parse-keypress.js

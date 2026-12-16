@@ -131,7 +131,6 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
           ),
         )
       }
-      isEmpty={(loaded) => loaded.items.length === 0}
       list={(data) => {
         // Match Select's initial highlight: active model when present & enabled,
         // otherwise the first enabled item.

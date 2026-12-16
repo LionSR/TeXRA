@@ -1,7 +1,15 @@
-import { Box, Text, useBoxMetrics, useWindowSize, type DOMElement } from 'ink';
+import {
+  Box,
+  Text,
+  useBoxMetrics,
+  useInput,
+  useWindowSize,
+  type DOMElement,
+} from 'ink';
 import { useRef, type ReactNode } from 'react';
 
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
+import { isPlainReturnInput } from '@cli/tui/inputKeys';
 import {
   CLOSE_HINT,
   CLOSE_HINTS,
@@ -107,7 +115,18 @@ export function ListForm<T>(props: ListFormProps<T>): React.JSX.Element {
   // Zero until the first layout, and in the layouts that draw no detail/footer box.
   const detailRows = useBoxMetrics(detailRef).height;
   const footerRows = useBoxMetrics(footerRef).height;
-  if (props.items.length === 0 && props.emptyMessage !== undefined) {
+  const empty = props.items.length === 0 && props.emptyMessage !== undefined;
+  useInput(
+    (input, key) => {
+      if (
+        key.escape ||
+        (props.emptyClosesOnEnter && isPlainReturnInput(input, key))
+      )
+        props.onCancel();
+    },
+    { isActive: empty },
+  );
+  if (empty) {
     return (
       <FormFrame
         tone="warning"
@@ -227,7 +246,6 @@ interface AsyncListFormProps<TData, TValue> extends Omit<
     data: TData,
   ) => Pick<LoadedListProps<TValue>, 'items'> &
     Partial<LoadedListProps<TValue>>;
-  readonly isEmpty?: (data: TData) => boolean;
   readonly onSelect: (
     value: TValue,
     controls: AsyncListFormControls<TData>,
@@ -242,12 +260,10 @@ interface AsyncListFormProps<TData, TValue> extends Omit<
 export function AsyncListForm<TData, TValue>(
   props: AsyncListFormProps<TData, TValue>,
 ): React.JSX.Element {
-  const { loadingLabel, load, list, isEmpty, onSelect, ...listProps } = props;
+  const { loadingLabel, load, list, onSelect, ...listProps } = props;
   const { data, loading, error, update } = useAsyncListForm<TData>({
     load,
     onClose: listProps.onCancel,
-    isEmpty: isEmpty ?? ((loaded) => list(loaded).items.length === 0),
-    closeEmptyOnEnter: listProps.emptyClosesOnEnter,
   });
   const transient = renderAsyncListFormTransient({
     loading,

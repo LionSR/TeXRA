@@ -1,7 +1,13 @@
 // Active text-draft registration for foreground TUI inputs.
 
 // Third-party imports
-import { createContext, useContext, useEffect, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  type ReactNode,
+} from 'react';
 
 type DraftDiscarder = () => boolean;
 
@@ -47,9 +53,10 @@ export function ActiveDraftScope(props: {
 /** Register a focused text input with the root Ctrl-C interaction policy. */
 export function useActiveDraft(discard: DraftDiscarder, active: boolean): void {
   const registry = useContext(ActiveDraftContext);
+  const discardLatest = useEffectEvent(discard);
 
   useEffect(() => {
     if (!active || !registry) return;
-    return registry.register(discard);
-  }, [active, discard, registry]);
+    return registry.register(() => discardLatest());
+  }, [active, registry]);
 }

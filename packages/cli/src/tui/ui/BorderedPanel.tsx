@@ -42,17 +42,17 @@ interface BorderedPanelProps {
 }
 
 export function BorderedPanel({
-  borderStyle = 'round',
+  borderStyle,
   color,
   title,
   width,
   children,
   footer,
-  footerMarginTop = FOOTER_MARGIN_ROWS,
+  footerMarginTop,
 }: BorderedPanelProps): React.JSX.Element {
   return (
     <Box
-      borderStyle={borderStyle}
+      borderStyle={borderStyle ?? 'round'}
       borderColor={color}
       flexDirection="column"
       paddingX={1}
@@ -64,7 +64,9 @@ export function BorderedPanel({
         </Text>
       ) : null}
       {children}
-      {footer ? <Box marginTop={footerMarginTop}>{footer}</Box> : null}
+      {footer ? (
+        <Box marginTop={footerMarginTop ?? FOOTER_MARGIN_ROWS}>{footer}</Box>
+      ) : null}
     </Box>
   );
 }
