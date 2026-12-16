@@ -88,8 +88,8 @@ const told = (
 /** The calls `host` serves its project's tasks. */
 export const windowHandlers = (host: WindowHost) =>
   WindowRpcs.toLayer({
-    readDiagnostics: ({ path }) =>
-      asked('readDiagnostics', host.readDiagnostics?.(path)),
+    readDiagnostics: (request) =>
+      asked('readDiagnostics', host.readDiagnostics?.(request)),
     addCriticism: ({ entry }) =>
       asked('addCriticism', host.addCriticism?.(entry)),
     coordinate: (request) => asked('coordinate', host.coordinate?.(request)),

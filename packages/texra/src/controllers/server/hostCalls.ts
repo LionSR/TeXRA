@@ -19,9 +19,9 @@ import { RpcClientMessageSchema } from '@texra/shared/rpcOverMessages';
 import {
   CoordinateRequestSchema,
   CoordinateResultSchema,
+  DiagnosticReadSchema,
   ManualCriticismEntrySchema,
 } from '@texra/tools/editorHost';
-import { GenericDiagnosticSchema } from '@texra/tools/diagnosticFormatting';
 
 /** The runtime's notices, by event, as a window presents them: the one a
  *  refused launch carries among them. */
@@ -52,8 +52,8 @@ export class HostCallFailed extends Schema.TaggedError<HostCallFailed>()(
  */
 export const WindowRpcs = RpcGroup.make(
   Rpc.make('readDiagnostics', {
-    payload: { path: Schema.String },
-    success: Schema.Array(GenericDiagnosticSchema),
+    payload: DiagnosticReadSchema,
+    success: Schema.String,
     error: HostCallFailed,
   }),
   Rpc.make('addCriticism', {

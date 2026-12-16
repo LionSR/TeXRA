@@ -15,7 +15,7 @@ import {
   CriticismConfidenceSchema,
   CriticismSeveritySchema,
 } from '@texra/latex/criticismParser';
-import type { GenericDiagnostic } from '@texra/tools/diagnosticFormatting';
+import { DiagnosticCommandSchema } from '@texra/tools/diagnosticFormatting';
 
 /**
  * The host could not read a file's diagnostics. The message says why: the
@@ -39,6 +39,13 @@ export class PdfOpenFailed extends Schema.TaggedError<PdfOpenFailed>()(
     cause: Schema.optional(Schema.Defect()),
   },
 ) {}
+
+/** A resolved path and the report to prepare before answering the service. */
+export const DiagnosticReadSchema = Schema.Struct({
+  path: Schema.String,
+  command: DiagnosticCommandSchema,
+});
+export type DiagnosticRead = typeof DiagnosticReadSchema.Type;
 
 /** One critique the diagnostics tool adds as an editor diagnostic. */
 export const ManualCriticismEntrySchema = Schema.Struct({
@@ -110,10 +117,10 @@ export interface EditorCapabilities {
   readonly coordinate?: (
     request: typeof CoordinateRequestSchema.Type,
   ) => Effect.Effect<typeof CoordinateResultSchema.Type, Error>;
-  /** A file's diagnostics from the editor's own tooling (`path` absolute). */
+  /** The requested report, without the tool's display path. */
   readonly readDiagnostics?: (
-    path: string,
-  ) => Effect.Effect<readonly GenericDiagnostic[], DiagnosticsReadFailed>;
+    request: DiagnosticRead,
+  ) => Effect.Effect<string, DiagnosticsReadFailed>;
   /** Add one critique; false where inline criticism is off. */
   readonly addCriticism?: (
     entry: ManualCriticismEntry,

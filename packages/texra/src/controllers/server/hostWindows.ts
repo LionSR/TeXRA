@@ -221,9 +221,9 @@ export const makeWindowTable = () => {
   const editorOf = (key: string): EditorCapabilities => ({
     get readDiagnostics(): EditorCapabilities['readDiagnostics'] {
       if (!offers(key, 'readDiagnostics')) return undefined;
-      return (path: string) =>
+      return (request) =>
         ask(key, 'readDiagnostics', (calls) =>
-          calls.readDiagnostics({ path }),
+          calls.readDiagnostics(request),
         ).pipe(
           Effect.mapError(
             (failure) =>

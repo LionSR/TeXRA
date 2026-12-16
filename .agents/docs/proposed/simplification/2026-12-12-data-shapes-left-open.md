@@ -72,7 +72,9 @@ ago in place of the session meta.
 - `GenericDiagnosticSchema`
   (`packages/texra/src/tools/diagnosticFormatting.ts`) declares `character`
   and `range.end`, of which the formatter reads the start line alone. It is
-  the window call's answer shape, so the protocol digest moves.
+  the window call's answer shape, so the protocol digest moves. Resolved
+  by having the window return the requested report. A count sends only
+  the severity summary and a list sends only the displayed text.
 - `LATEX_TOOLS`' `core: true` beside `DEPENDENCY_USE`
   (`packages/texra/src/shared/constants/latexToolchain.ts`): part of
   `2026-12-09-one-interaction-left-open.md` item 4, not a separate change.
