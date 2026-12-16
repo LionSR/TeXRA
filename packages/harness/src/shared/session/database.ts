@@ -361,10 +361,13 @@ export class Database extends Context.Service<
     /** The listing and selected transcripts from one snapshot. Positions
      *  belong to the run at the subscription's cursor. A continuing reader
      *  has already received the selected transcripts through `previous`. */
-    readonly readReplay: (
+    readonly readReplay: <State>(
       subscription: SessionSubscription,
       previous: CommitOrdinal | undefined,
+      /** Capture the publisher's state under the same lock as the rows. */
+      sample: () => State,
     ) => Read<{
+      readonly state: State;
       readonly subscriptions: readonly TranscriptSubscription[];
       readonly listing: readonly DisplayRow[];
       readonly aggregateRows: readonly DisplayRow[];

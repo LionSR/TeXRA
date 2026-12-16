@@ -874,7 +874,7 @@ export const databaseLayer = (
               return [...roots, ...details].filter(isDisplayRow);
             }),
           ),
-        readReplay: ({ cursor, aggregates }, previous) =>
+        readReplay: ({ cursor, aggregates }, previous, sample) =>
           snapshot(
             Effect.gen(function* () {
               const after = previous ?? cursor;
@@ -898,6 +898,7 @@ export const databaseLayer = (
                 subscriptions = [...selected.values()];
               }
               return {
+                state: sample(),
                 subscriptions,
                 listing,
                 aggregateRows: yield* readByRun(
