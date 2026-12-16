@@ -107,7 +107,7 @@ export function createTuiHostInteractions(
  * Ring the terminal when a request first becomes the foreground modal. One
  * subscription per TUI session; a re-presentation after a promotion never
  * re-fires it. The selection stays where it is: a descendant's request shows
- * over the selected stream (`approvalVisibleForSelection`), and any other
+ * over the selected stream (`foregroundApproval`), and any other
  * waits behind the status bar's count and the session list's marker until
  * the user goes to it.
  */

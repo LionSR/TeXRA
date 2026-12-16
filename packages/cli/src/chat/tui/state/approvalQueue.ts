@@ -13,6 +13,7 @@ import { computed, signal } from '@lit-labs/signals';
 import { Cause, Effect, absurd } from 'effect';
 
 import {
+  inRunTree,
   runViewOf,
   offeredGrant,
   type ApprovalBypassKind,
@@ -26,7 +27,7 @@ import {
 } from '@texra/shared/session/surfaceDecision';
 import type { ToolEditPreviewRead } from '@texra/controllers/approval/ToolEditApprovalController';
 
-import { chatField, chatRequests, fieldOf } from './cliState';
+import { chatField, chatRequests, fieldOf, selectedRunId } from './cliState';
 import { listing } from './sessionView';
 import {
   appendLocalErrorTranscript,
@@ -155,16 +156,25 @@ export function presentedPayload(
   absurd(payload);
 }
 
+const firstUndecided = computed(() => {
+  const done = decided.get();
+  return attentionRequests.get().find(({ requestId }) => !done.has(requestId));
+});
+
+const currentGrant = computed(() => {
+  const request = firstUndecided.get();
+  return (
+    request && offeredGrant(request, runViewOf(listing.get(), request.runId))
+  );
+});
+
 /** The entry the modal shows: the first pending request, in the view's
  *  order under the promoted stream's lead, that this surface has not
  *  decided. A tool edit shows once its preview is staged, and a request
  *  asked after it waits behind it, so a card that becomes showable never
  *  replaces the one the user is answering. */
 export const currentApproval = computed<PendingApproval | undefined>(() => {
-  const done = decided.get();
-  const request = attentionRequests
-    .get()
-    .find(({ requestId }) => !done.has(requestId));
+  const request = firstUndecided.get();
   if (!request) return undefined;
   const payload = presentedPayload(request, stagedPresentations.get());
   if (!payload) return undefined;
@@ -172,9 +182,22 @@ export const currentApproval = computed<PendingApproval | undefined>(() => {
     runId: request.runId,
     requestId: request.requestId,
     payload,
-    grant: offeredGrant(request, runViewOf(listing.get(), request.runId)),
+    grant: currentGrant.get() ?? null,
     decide: (surface, decision) => decideRequest(surface, request, decision),
   };
+});
+
+/** A descendant's request appears over the selected run. Requests in
+ * other trees stay in the status bar until the user selects them. */
+export const foregroundApproval = computed(() => {
+  const request = currentApproval.get();
+  if (!request) return undefined;
+  const id = selectedRunId.get();
+  if (request.runId === id) return request;
+  const view = listing.get();
+  return inRunTree(view, runViewOf(view, request.runId), id)
+    ? request
+    : undefined;
 });
 
 /**

@@ -1,6 +1,7 @@
 // Ink root: conversation and optional panels above stable status, approval, and input chrome.
 
 // Third-party imports
+import { computed } from '@lit-labs/signals';
 import { Effect, FiberHandle, SubscriptionRef } from 'effect';
 import { useInput, useWindowSize, type Key } from 'ink';
 import {
@@ -24,7 +25,6 @@ import { defaultShortcutModifierLabel } from '@cli/runtime/terminal/shortcutLabe
 import { AGENT_LIST } from '@ui/copy/nestedRuns';
 import {
   APPROVAL_FOREGROUND_MAX_ROWS,
-  approvalVisibleForSelection,
   chordTextInput,
   ESC_META_CHORD_INTERRUPT_DELAY_MS,
   FORM_FOREGROUND_MAX_ROWS,
@@ -43,7 +43,10 @@ import {
 import type { ChatScrollback } from './panes/staticTranscriptRing';
 import { useMountScope } from './state/useMountScope';
 import { StatusBar } from './panes/StatusBar';
-import { currentApproval, promoteApprovalsForRun } from './state/approvalQueue';
+import {
+  foregroundApproval,
+  promoteApprovalsForRun,
+} from './state/approvalQueue';
 import {
   ActiveDraftScope,
   createActiveDraftRegistry,
@@ -89,6 +92,16 @@ import {
 } from './input/draftAttachments';
 import { useChatProcess } from './chatProcess';
 
+const hidesInput = computed(() => {
+  const selected = runViewOf(listing.get(), selectedRunIdSignal.get());
+  return isChildRun(selected) && !acceptsFollowUp(selected);
+});
+const readerLabel = computed(() => {
+  const reader = foregroundReaderSignal.get();
+  const run = reader && runViewOf(listing.get(), reader.runId);
+  return run && runLabelOf(run);
+});
+
 // Jump-to-waiting: surface the newly focused run's pending approval right
 // away instead of leaving it queued behind other runs' items.
 function focusRunAndPromoteApprovals(runId: RunId): void {
@@ -119,8 +132,8 @@ export function App(props: AppProps): React.JSX.Element {
   const { chat } = useChatProcess();
   const requests = props.session;
   // The root owns shortcuts and selection. The transcript panes follow live text.
-  const view = useSignal(listing);
-  const pending = useSignal(currentApproval);
+  const pending = useSignal(foregroundApproval);
+  const readerName = useSignal(readerLabel);
   // The selection and the reader arrive already resolved against the view
   // (their signals own that rule), so render derives from finished values.
   const activeRunId = useSignal(selectedRunIdSignal);
@@ -136,12 +149,6 @@ export function App(props: AppProps): React.JSX.Element {
   const childListFocused = useSignal(childListFocusedSignal);
   const { columns, rows } = useWindowSize();
   const activeDraftRegistry = useMemo(() => createActiveDraftRegistry(), []);
-  const activeRun = runViewOf(view, activeRunId);
-  const activeApprovalVisible = approvalVisibleForSelection({
-    pending,
-    selectedRunId: activeRunId,
-    view,
-  });
   // One owner of "a foreground surface is up": the surface kind itself.
   // `undefined` is exactly the no-surface case (every reader target carries a
   // `kind`), so nothing derives that fact a second time and the two can never
@@ -150,11 +157,11 @@ export function App(props: AppProps): React.JSX.Element {
     activeFormOpen: foregroundForm !== undefined,
     formBusy,
     infoPaneOpen: infoPane !== undefined,
-    pendingApproval: activeApprovalVisible,
+    pendingApproval: pending !== undefined,
     readerOpen: foregroundReader !== undefined,
   });
   const foregroundOpen = foregroundKind !== undefined;
-  const childInputHidden = isChildRun(activeRun) && !acceptsFollowUp(activeRun);
+  const childInputHidden = useSignal(hidesInput);
   const unavailableDetail = sessionViewFailure ?? outage ?? undefined;
   const appInputDisabled = foregroundOpen || childListFocused;
   const inputDisabledMessage = childListFocused
@@ -188,7 +195,7 @@ export function App(props: AppProps): React.JSX.Element {
   const focusSession = (runId: RunId): void => {
     highlightChildListRun(runId);
     focusChildList(false);
-    if (resumableRunId(runViewOf(view, runId))) {
+    if (resumableRunId(runViewOf(listing.get(), runId))) {
       props.onSubmit(
         resolveDraft({ ...EMPTY_DRAFT, text: `/resume ${runId}` }).message,
       );
@@ -205,8 +212,7 @@ export function App(props: AppProps): React.JSX.Element {
     reader: NonNullable<typeof foregroundReader>,
     availableRows: number,
   ): React.ReactNode {
-    const run = runViewOf(view, reader.runId);
-    const label = run ? runLabelOf(run) : reader.runId;
+    const label = readerName ?? reader.runId;
     switch (reader.kind) {
       case 'transcript':
         return (

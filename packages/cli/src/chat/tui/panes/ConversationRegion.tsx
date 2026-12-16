@@ -9,7 +9,6 @@ import { useLayoutEffect, useMemo, type ReactNode } from 'react';
 // Local imports - shared constants and schemas
 import {
   isChildRun,
-  runViewOf,
   planOf,
   planSummaryLine,
   type RunId,
@@ -36,7 +35,7 @@ import {
   slashPaletteOpen as slashPaletteOpenSignal,
   focusChildList,
 } from '../state/cliState';
-import { listing } from '../state/sessionView';
+import { useRun } from '../state/sessionView';
 import { useConversationRows } from '../state/transcript';
 import { useSignal } from '../state/useSignal';
 
@@ -80,9 +79,8 @@ export function ConversationRegion({
   const reverseSearchOpen = useSignal(reverseSearchOpenSignal);
   const slashPaletteOpen = useSignal(slashPaletteOpenSignal);
   const list = useSignal(openChildList);
-  const view = useSignal(listing);
   const childListFocused = list !== undefined;
-  const activeRun = runViewOf(view, activeRunId);
+  const activeRun = useRun(activeRunId);
   // Ink appends to the root's scrollback before the root id is known.
   // Keep its key stable when the id arrives. A focused child owns its own.
   const scopedTranscript = isChildRun(activeRun);
@@ -151,8 +149,6 @@ export function ConversationRegion({
       focusChildList(false);
     }
   }, [panelRows, foregroundOpen, childListFocused]);
-  // Text fragments update only the conversation. The parent
-  // follows the listing, so its render function stays put between commits.
   const foregroundSurface = useMemo(
     () => foreground?.render(foregroundRows),
     [foreground, foregroundRows],
@@ -166,7 +162,6 @@ export function ConversationRegion({
         processFacts={scrollback.processFacts}
         scrollbackRunId={historyId}
         transcript={history}
-        view={view}
         width={transcriptWidth}
       />
       <Box flexDirection="column">

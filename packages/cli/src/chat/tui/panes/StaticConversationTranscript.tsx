@@ -13,7 +13,7 @@ import {
   sessionMeta as sessionMetaSignal,
   type SessionMeta,
 } from '../state/cliState';
-import { runLabelOf } from '../state/sessionView';
+import { runLabelOf, useRun } from '../state/sessionView';
 import type { ConversationRows } from '../state/transcript';
 import { useSignal } from '../state/useSignal';
 import { EntryErrorBoundary } from './EntryErrorBoundary';
@@ -26,8 +26,7 @@ import { TranscriptEntry } from './TranscriptEntry';
 import { transcriptColumns } from './transcriptEntryLayout';
 import {
   isChildRun,
-  runViewOf,
-  type SessionListing,
+  type RunView,
   type RunId,
 } from '@texra-ai/worldline/schemas';
 import {
@@ -55,11 +54,10 @@ function shortenCwd(cwd: string): string {
  *  agent identity carries a model (the view's `run.config` rule), so a
  *  process or workflow child paints at once. */
 function headerIdentityLine(
-  view: SessionListing,
-  runId: RunId | undefined,
+  child: RunView | undefined,
+  parent: RunView | undefined,
   meta: SessionMeta,
 ): string | undefined {
-  const child = runViewOf(view, runId);
   if (!isChildRun(child)) {
     const model = meta.model ? modelSelectionLabel(meta.model) : '-';
     return joinFacts([
@@ -68,7 +66,6 @@ function headerIdentityLine(
     ]);
   }
   if (child.identity.kind === 'agent' && child.model === null) return undefined;
-  const parent = runViewOf(view, child.parentId);
   // A child the view gives no model (a process) names none: the session's
   // model is another run's.
   return joinFacts([
@@ -139,24 +136,24 @@ export function StaticConversationTranscript({
   processFacts,
   scrollbackRunId,
   transcript,
-  view,
   width,
 }: {
   readonly maxRows?: number;
   readonly processFacts: ChatProcessFacts;
   readonly scrollbackRunId: RunId | undefined;
   readonly transcript: ConversationRows;
-  readonly view: SessionListing;
   readonly width: number;
 }): React.JSX.Element {
   const normalizedWidth = transcriptColumns(width);
   const sessionMeta = useSignal(sessionMetaSignal);
+  const run = useRun(scrollbackRunId);
+  const parent = useRun(run?.parentId ?? undefined);
   const [current, setCurrent] = useState(EMPTY_SCROLLBACK);
   const next = advanceScrollback(current, {
     maxRows,
     processFacts,
     source: transcript,
-    identityLine: headerIdentityLine(view, scrollbackRunId, sessionMeta),
+    identityLine: headerIdentityLine(run, parent, sessionMeta),
     width: normalizedWidth,
   });
   // Ink must see only the new rows. Adjust state before React commits the

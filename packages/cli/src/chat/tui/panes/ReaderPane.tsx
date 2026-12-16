@@ -12,15 +12,14 @@ import { Chunk } from 'effect';
 import { useMemo } from 'react';
 import { useInput, useWindowSize } from 'ink';
 
-import { runViewOf, planOf, type RunId } from '@texra-ai/worldline/schemas';
+import { planOf, type RunId } from '@texra-ai/worldline/schemas';
 import { ReaderPanel, readerLayout } from '@cli/tui/ui/BorderedPanel';
 import { CLOSE_HINTS, READER_SCROLL_HINTS } from '@cli/tui/ui/KeyHints';
 
 import { ScrollableModalText } from '../modals/ScrollableModalText';
-import { listing } from '../state/sessionView';
+import { useRun } from '../state/sessionView';
 import { useConversationRows } from '../state/transcript';
 import { useTranscriptLines } from '../state/transcriptLines';
-import { useSignal } from '../state/useSignal';
 
 const EMPTY_TRANSCRIPT_TEXT = '(no output yet)';
 
@@ -107,7 +106,7 @@ export function TranscriptReader(props: ReaderProps): React.JSX.Element {
 
 /** A run's plan as the view the chat renders states it, live. */
 export function WorkPlanReader(props: ReaderProps): React.JSX.Element {
-  const run = runViewOf(useSignal(listing), props.runId);
+  const run = useRun(props.runId);
   const objective = (run ? planOf(run) : null)?.objective ?? '(no objective)';
   const layout = useReaderLayout(props);
   const text = `Objective\n${objective}`;

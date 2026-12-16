@@ -36,7 +36,7 @@ import {
   chatField,
   chatRequests,
 } from './cliState';
-import { sessionView, listing } from './sessionView';
+import { sessionView, listing, useRun } from './sessionView';
 import { useSignal } from './useSignal';
 import type { RunId, TranscriptView } from '@texra-ai/worldline/schemas';
 
@@ -304,7 +304,7 @@ export interface ConversationRows extends TranscriptRows {
 export function useConversationRows(
   runId: RunId | undefined,
 ): ConversationRows {
-  const run = runViewOf(useSignal(listing), runId);
+  const run = useRun(runId);
   const transcript = useTranscript(runId);
   const all = useSignal(notices);
   const working = run !== undefined && isWorking(run);

@@ -8,9 +8,11 @@
  */
 import { computed, signal, type Signal } from '@lit-labs/signals';
 import { Cause, type Fiber, Stream } from 'effect';
+import { useMemo } from 'react';
 import { readIntoSignal } from '@texra/shared/signals';
 import {
   isChildRun,
+  runViewOf,
   type RunId,
   type RunView,
   type SessionView,
@@ -18,6 +20,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import type { Session } from '@texra-ai/worldline';
 import type { ProcessRuntime } from '@texra-ai/worldline/host';
+import { useSignal } from './useSignal';
 
 /** A transcript row as the TUI reads it off the session view. */
 export type TranscriptRow = TranscriptView['rows'][number];
@@ -82,6 +85,19 @@ export function sessionView(): Signal.State<SessionView> {
 /** The run list, requests and controls stay put while text streams.
  * Read the transcript itself from `sessionView()`. */
 export const listing = computed(() => sessionView().get().listing);
+
+/** An unrelated listing change leaves this pane's run unchanged. */
+export function useRun(id: RunId | undefined) {
+  return useSignal(
+    useMemo(
+      () =>
+        computed(() =>
+          id === undefined ? undefined : runViewOf(listing.get(), id),
+        ),
+      [id],
+    ),
+  );
+}
 
 /** The child run a kill targets, while its `actions` offers a stop. */
 export function killableRunId(run: RunView | undefined): RunId | undefined {
