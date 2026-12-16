@@ -53,7 +53,7 @@ const readCompileLogTail = Effect.fn('texTools.readCompileLogTail')(
     // line, including any split UTF-8 character, out of the excerpt.
     while (end > 0n && breaks <= LOG_TAIL_LINES) {
       const start = end > blockBytes ? end - blockBytes : 0n;
-      const block = new Uint8Array(Number(end - start));
+      const block = Buffer.allocUnsafe(Number(end - start));
       let used = 0;
       while (used < block.length) {
         const n = yield* file.read(block.subarray(used), {
@@ -63,14 +63,18 @@ const readCompileLogTail = Effect.fn('texTools.readCompileLogTail')(
         used += n;
       }
       const bytes = block.subarray(0, used);
-      parts.push(bytes);
-      for (let i = bytes.indexOf(10); i !== -1; i = bytes.indexOf(10, i + 1)) {
-        if (++breaks > LOG_TAIL_LINES) break;
+      // Keep the extra LF until decoding, so a literal BOM immediately
+      // following it remains part of the text.
+      let i = used;
+      while (i > 0 && breaks <= LOG_TAIL_LINES) {
+        i = bytes.lastIndexOf(10, i - 1);
+        if (i < 0) break;
+        breaks++;
       }
+      parts.push(breaks > LOG_TAIL_LINES ? bytes.subarray(i) : bytes);
       end = start;
-      // Long lines need more than the first block. Grow to 512 KiB to
-      // avoid a separate read for every 32 KiB of a large diagnostic.
-      if (blockBytes < 512n * 1024n) blockBytes *= 4n;
+      // A long diagnostic may span many ordinary blocks.
+      blockBytes = 1024n * 1024n;
     }
     const bytes =
       parts.length === 1 ? parts[0] : Buffer.concat(parts.reverse());
