@@ -103,6 +103,7 @@ import { isBusy, isDamaged, mapDatabaseFailure } from './storeAside';
 import { storeConnection } from './storeConnection';
 import {
   IN_MEMORY_STORE,
+  LIFECYCLE_ROWS,
   openStore,
   PROJECT_SCHEMA,
   reclaimFreePages,
@@ -361,18 +362,20 @@ export const databaseLayer = (
         INDEXED BY event_aggregate_type ${EVENT_JOINS}
         WHERE s.kind = ? AND s.logical_id = ? AND e.seq <= ?
           AND e.type IN (SELECT value FROM json_each(?)) ORDER BY e.seq`;
-      // Seek to the activation in the run's sequence, then read at most
-      // two boundaries. A run can have rows before its first activation.
-      const lifecycle = `SELECT ${EVENT_COLUMNS} FROM event_sequence s
-        CROSS JOIN event e ON e.aggregate = s.id
+      // Seek backwards to the activation, then forwards to its next
+      // boundary. A run can have rows before its first activation.
+      const lifecycle = `WITH boundary AS NOT MATERIALIZED (
+          SELECT * FROM event INDEXED BY event_lifecycle WHERE ${LIFECYCLE_ROWS}
+        )
+        SELECT ${EVENT_COLUMNS} FROM event_sequence s
+        CROSS JOIN boundary e ON e.aggregate = s.id
         WHERE s.kind = ? AND s.logical_id = ? AND s.closed_by IS NULL
-          AND e.seq >= coalesce((
-            SELECT a.seq FROM event a
+          AND e."commit" >= coalesce((
+            SELECT a."commit" FROM boundary a
             WHERE a.aggregate = s.id AND a.type = 'run.activate' AND a."commit" <= ?
-            ORDER BY a.seq DESC LIMIT 1
+            ORDER BY a."commit" DESC LIMIT 1
           ), 1)
-          AND e.type IN ('run.activate', 'run.end')
-        ORDER BY e.seq LIMIT 2`;
+        ORDER BY e."commit" LIMIT 2`;
       // A deletion marker closes its run and stays its last row until collected.
       const pendingDeletions = `SELECT ${EVENT_COLUMNS} FROM ${EVENT_FROM}
         WHERE e.type = 'run.removed' ORDER BY e."commit"`;

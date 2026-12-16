@@ -134,6 +134,10 @@ const PROJECT_TABLES = [
   CURRENT_VALUE,
 ];
 
+/** The two bounds of a run activation, shared by the partial index and
+ * the query that reads it. */
+export const LIFECYCLE_ROWS = "type IN ('run.activate', 'run.end')";
+
 /** The tables covered by each projection checkpoint. */
 export const PROJECTION_TABLES = Object.freeze({
   listing: Object.freeze(['listing_entry', 'follow_up', 'run_display']),
@@ -281,6 +285,8 @@ const PROJECT_ADDITIVE = [
   `CREATE INDEX IF NOT EXISTS event_sequence_parent
     ON event_sequence(parent_id) WHERE parent_id IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS event_aggregate_type ON event(aggregate, type, seq)`,
+  // The commit is the rowid. SQLite orders entries of one aggregate by it.
+  `CREATE INDEX IF NOT EXISTS event_lifecycle ON event(aggregate) WHERE ${LIFECYCLE_ROWS}`,
   `CREATE INDEX IF NOT EXISTS event_type_commit ON event(type, "commit")`,
   `CREATE INDEX IF NOT EXISTS event_blob_digest ON event_blob(digest)`,
   CURRENT_VALUE_AT,
