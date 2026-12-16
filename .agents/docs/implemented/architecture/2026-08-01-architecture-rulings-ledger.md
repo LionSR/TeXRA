@@ -673,8 +673,8 @@ parent's step offered ("a child can only narrow its parent", #13154, merged
 definition and launch declare, under the session's gates (plugin switch,
 dependency probe, host, capability, approval prompts). What a child may do
 with a tool is the approval policy's, which already reads the launch edge
-(`resolveBypass`, `delegatedChildGrants`, `grantsKept`). Design and
-evidence: [peer runs](./2026-10-24-peer-runs.md).
+(`resolveBypass`, `delegatedChildGrants`, `grantsKept`). The design note
+landed and was deleted; its text is in git history.
 
 **Forbids.** Re-passing a parent's offered list into a child's launch
 (`parentOffered` and its refusal were deleted), and any other launch option
@@ -887,25 +887,6 @@ replacing the fixed document workflow (today the documents plugin's recipe,
 `packages/texra/src/agent/output/documentRecipe.ts`). Do not re-propose it as
 specified.
 
-## Ratchet scope: base-relative counts and the store layer (ruled 2026-10-30)
-
-Two decisions from the tech-debt target designs
-(`.agents/docs/proposed/architecture/2026-10-27-tech-debt-target-designs.md`,
-D6 and D9), approved by the owner on 2026-10-30:
-
-- **Core-quality counts are measured against the merge base, not committed.**
-  A rule held at zero stays a lint error or a `ZERO_RULES` entry with no
-  file (already in force). For the numeric rules the baseline becomes the
-  count on `origin/main`'s tree: a PR fails a file whose count rose and
-  carries no JSON edit when a count fell. The committed count files,
-  `--update` and `--move` go with that change (slices R3 and R4), after the
-  test-kernel work. File-size caps keep their stepped rounding.
-- **The store layer is exempt from the row-reader baseline.** `Database.ts`,
-  `rowCodec.ts`, `rowReader.ts`, `SessionEvents.ts` and `HistoryQuery.ts`
-  dispatch on a row's type to encode, decode, version and index it, and
-  decide no fact. `STORE_LAYER` in `factOwnerRatchet.vitest.ts` names them;
-  the baseline lists application readers only.
-
 ## Selecting a project store in host validation (2026-11-29)
 
 **Question.** How does a test that opens several workspaces under one
@@ -941,3 +922,50 @@ waits for that work, while a different ID can attach independently.
 Closing the bridge or cancelling an attachment must release any RPC server
 that started before its handle reached the host. The VS Code sidebar can
 therefore resolve asynchronously when a previous sidebar is still closing.
+
+## Rulings carried from design notes deleted on 2026-12-16
+
+Each ruling below was recorded only in a design note that has since landed
+and been deleted. The notes are in git history; the rulings stand.
+
+- **Child runs share one count budget per session (2026-08-15).**
+  Partitioning the budget by provider key is rejected: the key resolves after
+  the launch is assembled, and the owner ruled the partition over-engineering.
+  The budget (`ChildRunBudget` in
+  `packages/harness/src/agent/runtime/childRunBudget.ts`) is acquired at one
+  place, around each turn of the child's loop, and a launch over the budget
+  waits for a slot instead of failing. Do not re-propose provider-key
+  partitioning.
+- **An orphaned project store is removed only by an explicit command
+  (storage design, Q4).** `texra doctor --prune-storage` lists and removes
+  them; nothing removes one automatically, because an unmounted drive looks
+  exactly like a deleted root.
+- **SQLite stays on the host thread (storage design, Q5).** A worker thread
+  is taken up only when a measured event-loop stall caused by the database
+  exceeds 100 ms.
+- **Shapes of the two peer harnesses evaluated and not taken (2026-10-30).**
+  - A task scheduler: one program per run already gives the loop state one
+    owner, and root `AGENTS.md` rules out a flow engine.
+  - An event bus whose listeners run in registration order: recovery would
+    depend on that order.
+  - Composition from YAML patches: Effect layers and `Plugin` values already
+    compose at build time, with types.
+  - Documents as a second owner of run state beside the rows.
+  - Deferred commits for streamed progress: stream chunks are never rows, so
+    there is nothing to defer.
+  - The timed stream stored inside the assistant row: it would move transient
+    observations into the run history.
+  - Checkpoint rows per projection: the projections already rebuild from the
+    rows.
+  - JSONL files with a file lock, or several storage backends: one SQLite
+    backend is the choice.
+- **Test isolation settings measured and dropped (2026-09-10).**
+  - `vmThreads` / `vmForks`: a third faster, but they break `instanceof Error`
+    across realms.
+  - `vi.resetModules()` in a first setup file under `isolate: false`: on the
+    full suite it evaluates the heavy module graphs again, as isolation does,
+    and keeps the invalidated ones (workers at 4 to 5 GB).
+  - Disposing the process runtime once per test file from the shared setup:
+    setup done at import runs once per worker under a shared module registry,
+    so it broke more suites than it fixed. A suite that needs a fresh runtime
+    asks for one in its own body.
