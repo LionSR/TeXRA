@@ -1,5 +1,5 @@
 // Third-party imports
-import { Result } from 'effect';
+import { Chunk, Result } from 'effect';
 import { Box } from 'ink';
 import { memo } from 'react';
 
@@ -31,7 +31,7 @@ export const ConversationPane = memo(function ConversationPane({
   const entries: React.JSX.Element[] = [];
   let remaining = Number.isFinite(maxRows) ? maxRows : 0;
   for (let i = rows.length - 1; i >= from && remaining > 0; i -= 1) {
-    const entry = rows[i];
+    const entry = Chunk.getUnsafe(rows, i);
     if (!working && (entry.kind === 'assistant' || entry.kind === 'log'))
       continue;
     if (!isRenderableTranscriptEntry(entry)) continue;

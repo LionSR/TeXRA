@@ -27,7 +27,7 @@ import {
   isScriptCall,
   scriptStages,
   type ScriptStageView,
-  changedLastRow,
+  transcriptTail,
   type TimelineEntry,
   type TranscriptRow,
 } from '@texra-ai/worldline/transcript';
@@ -143,9 +143,14 @@ class StageList extends SignalWatcher(LitElement) {
     const { position } = this.run;
     if (!before || before.position === position) {
       if (this.transcript === previous) return;
-      const row = changedLastRow(previous, this.transcript);
+      const { base, last: row } = transcriptTail(this.transcript);
       const last = this.layout.at(-1);
-      if (row && last?.kind === 'row' && last.row.id === row.id) {
+      if (
+        row &&
+        last?.kind === 'row' &&
+        last.row.id === row.id &&
+        base === transcriptTail(previous).base
+      ) {
         this.layout[this.layout.length - 1] = { kind: 'row', row };
         return;
       }

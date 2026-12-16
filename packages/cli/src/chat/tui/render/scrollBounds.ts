@@ -1,4 +1,4 @@
-import { Number as Num } from 'effect';
+import { Chunk, Number as Num } from 'effect';
 import stringWidth from 'string-width';
 import { clipToWidth } from '@cli/runtime/terminal/terminalText';
 import {
@@ -112,13 +112,13 @@ export function boundedScrollableLines<
 }: {
   /** Qualifies what is hidden in single-row markers (e.g. `prompt rows`). */
   readonly hiddenNoun?: string;
-  readonly lines: readonly T[];
+  readonly lines: Chunk.Chunk<T>;
   readonly maxDisplayLines: number;
   readonly scrollOffset?: number;
   readonly width: number;
 }): readonly (T | OverflowLine)[] {
   if (maxDisplayLines <= 0 || lines.length <= maxDisplayLines) {
-    return lines;
+    return Chunk.toReadonlyArray(lines);
   }
 
   const maxOffset = compactAwareMaxScrollOffset({
@@ -127,14 +127,16 @@ export function boundedScrollableLines<
   });
 
   const offset = Num.clamp(scrollOffset, { minimum: 0, maximum: maxOffset });
+  const windowLines = (count: number) =>
+    Chunk.toReadonlyArray(Chunk.take(Chunk.drop(lines, offset), count));
   if (maxDisplayLines <= COMPACT_SCROLLABLE_CONTENT_ROWS) {
     if (maxDisplayLines === 1) {
-      const first = lines[offset];
+      const first = Chunk.getUnsafe(lines, offset);
       return [
         {
           kind: 'overflow',
           text: compactHiddenLineText({
-            firstLine: typeof first === 'string' ? first : (first?.text ?? ''),
+            firstLine: typeof first === 'string' ? first : first.text,
             hiddenNoun,
             hiddenLines: lines.length - 1,
             width,
@@ -143,10 +145,7 @@ export function boundedScrollableLines<
       ];
     }
 
-    const visible = lines.slice(
-      offset,
-      offset + Math.max(1, maxDisplayLines - 1),
-    );
+    const visible = windowLines(maxDisplayLines - 1);
     const hiddenAfter = lines.length - offset - visible.length;
     return [
       ...visible,
@@ -161,7 +160,7 @@ export function boundedScrollableLines<
   // trailing marker only if the remaining content does not fit.
   const available = maxDisplayLines - (offset > 0 ? 1 : 0);
   const end = offset + available;
-  const visible = lines.slice(offset, end < lines.length ? end - 1 : end);
+  const visible = windowLines(end < lines.length ? available - 1 : available);
   const hiddenAfter = lines.length - offset - visible.length;
   const marker = (text: string): OverflowLine => ({
     kind: 'overflow',

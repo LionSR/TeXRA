@@ -4,7 +4,7 @@
 // detaches; the task keeps running in the service.
 
 import { Box, Text, useInput, useWindowSize } from 'ink';
-import { HashMap, Effect } from 'effect';
+import { Chunk, HashMap, Effect } from 'effect';
 import { useEffect, useRef, useState } from 'react';
 
 import {
@@ -38,7 +38,8 @@ import {
   type AttachedTaskLevel,
   type ConnectService,
 } from '../state/attachedTask';
-import { transcriptToLines } from '../state/transcriptLines';
+import { useTranscriptRows } from '../state/transcript';
+import { useTranscriptLines } from '../state/transcriptLines';
 import { useChatProcess } from '../chatProcess';
 import { useMountScope } from '../state/useMountScope';
 import {
@@ -260,9 +261,8 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
       : [{ key: 'Esc', action: 'detach (the task keeps running)' }]),
   ];
   const contentWidth = formFrameContentWidth(columns);
-  const lines = level.transcript
-    ? transcriptToLines(level.transcript.rows, contentWidth)
-    : [];
+  const transcript = useTranscriptRows(level.transcript);
+  const lines = useTranscriptLines(transcript, contentWidth);
   // The notice wraps, so it takes the rows its words need at this width.
   const noticeRows = notice
     ? wrappedRowCount(`${TONE_PAINT.warning.marker} ${notice}`, contentWidth)
@@ -278,7 +278,9 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
       (presentable ? REQUEST_CARD_ROWS : 0),
   );
   // The newest rows, under a marker counting the older ones they leave out.
-  const shown = lines.length > budget ? lines.slice(1 - budget) : lines;
+  const shown = Chunk.toReadonlyArray(
+    lines.length > budget ? Chunk.takeRight(lines, budget - 1) : lines,
+  );
   const hiddenRows = lines.length - shown.length;
 
   return (

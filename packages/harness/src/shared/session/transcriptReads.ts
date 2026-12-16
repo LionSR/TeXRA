@@ -4,7 +4,11 @@
  */
 import type { TextChunk } from '@shared/schemas';
 import { toolCallTexts } from '@shared/toolUse';
-import { isFinalRow, rowHeadline } from '@shared/transcript/transcriptRow';
+import {
+  isFinalRow,
+  rowHeadline,
+  type TranscriptRow,
+} from '@shared/transcript/transcriptRow';
 import { shownText } from '@shared/transcript/projectTranscriptRow';
 import {
   transcriptText,
@@ -132,25 +136,18 @@ export function withTranscript(
 // initial row array and the newest row, even when a reader skips frames.
 const continuations = new WeakMap<
   TranscriptView,
-  {
-    readonly start: TranscriptView;
-    readonly row: TranscriptView['rows'][number];
-  }
+  { readonly base: TranscriptView; readonly last: TranscriptRow }
 >();
 
-/** The sole change since `before`, when the last open row received more
- * text. The preceding rows, last row’s id and sequence numbers, stages and
- * printable prefix are unchanged, even if a reader missed several frames.
- * Otherwise read the current transcript. */
-export function changedLastRow(
-  before: TranscriptView,
-  current: TranscriptView,
-) {
-  if (before === current) return undefined;
-  const change = continuations.get(current);
-  if (change && change.start === (continuations.get(before)?.start ?? before))
-    return change.row;
-  return undefined;
+/** Read the last row without copying the conversation. Two snapshots
+ * with the same base differ at most in the last open row's text.
+ * The row's id and sequence numbers, stages and printable prefix stay
+ * fixed even when a reader skips intermediate updates. */
+export function transcriptTail(view: TranscriptView): {
+  readonly base: TranscriptView;
+  readonly last: TranscriptRow | undefined;
+} {
+  return continuations.get(view) ?? { base: view, last: view.rows.at(-1) };
 }
 
 /**
@@ -210,9 +207,7 @@ export function applyLiveText(
   if (!slot) return undefined;
   const row = slotRow(slot, work);
   if (!row) return undefined;
-  const change = continuations.get(transcript);
-  const start = change?.start ?? transcript;
-  const last = change?.row ?? transcript.rows.at(-1);
+  const { base, last } = transcriptTail(transcript);
   // Text in the still-open last row leaves the
   // headline, activity and printable prefix unchanged. Only a reader
   // asking for all the rows needs an array with the replacement in it.
@@ -228,17 +223,17 @@ export function applyLiveText(
         last.log === row.log &&
         last.model.status === 'in_progress' &&
         row.model.status === 'in_progress')) &&
-    start.finalRows < start.rows.length
+    base.finalRows < base.rows.length
   ) {
     let rows: TranscriptView['rows'] | undefined;
     const content: TranscriptView = {
       get rows() {
-        return (rows ??= start.rows.with(-1, row));
+        return (rows ??= base.rows.with(-1, row));
       },
-      stages: start.stages,
-      finalRows: start.finalRows,
+      stages: base.stages,
+      finalRows: base.finalRows,
     };
-    continuations.set(content, { start, row });
+    continuations.set(content, { base, last: row });
     return { run, content };
   }
   const next: TranscriptDraft = { ...transcript };

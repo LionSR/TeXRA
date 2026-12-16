@@ -51,20 +51,6 @@ verbatim.
 function buildMcpToolName(server: string, tool: string): string
 ```
 
-## changedLastRow
-
-The sole change since `before`, when the last open row received more
-text. The preceding rows, last row’s id and sequence numbers, stages and
-printable prefix are unchanged, even if a reader missed several frames.
-Otherwise read the current transcript.
-
-```ts
-function changedLastRow(
-  before: TranscriptView,
-  current: TranscriptView,
-)
-```
-
 ## childRunOf
 
 What child run a call by this tool name starts, or undefined for a call
@@ -935,6 +921,20 @@ from (`TranscriptSubscriptionSchema`).
 ```ts
 type TranscriptSubscription =
   (typeof TranscriptSubscriptionSchema)['Type'];
+```
+
+## transcriptTail
+
+Read the last row without copying the conversation. Two snapshots
+with the same base differ at most in the last open row's text.
+The row's id and sequence numbers, stages and printable prefix stay
+fixed even when a reader skips intermediate updates.
+
+```ts
+function transcriptTail(view: TranscriptView): {
+  readonly base: TranscriptView;
+  readonly last: TranscriptRow | undefined;
+}
 ```
 
 ## transcriptText

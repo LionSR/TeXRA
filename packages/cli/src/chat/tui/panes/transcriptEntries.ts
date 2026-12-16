@@ -1,5 +1,7 @@
 import { stripVTControlCharacters } from 'node:util';
 
+import { Chunk } from 'effect';
+
 import {
   paintsNothing,
   rowHeadline,
@@ -82,14 +84,21 @@ const ROW_KIND_IS_WIDGET = {
  *  no text. */
 export function isRenderableTranscriptEntry(row: TranscriptRow): boolean {
   if (ROW_KIND_IS_WIDGET[row.kind]) return true;
-  return !paintsNothing(stripVTControlCharacters(transcriptRowHeadline(row)));
+  const text = transcriptRowHeadline(row);
+  // A visible first character cannot be consumed by a later escape. Avoid
+  // stripping an entire streaming answer to decide if its tail can paint.
+  const first = text[0] ?? '';
+  return (
+    (!/\p{Control}/u.test(first) && !paintsNothing(first)) ||
+    !paintsNothing(stripVTControlCharacters(text))
+  );
 }
 
 /** The final prefix goes to scrollback, except a prompt still waiting for
  *  its first visible continuation. Only the last renderable row can be
  *  that prompt, even when trailing control sequences paint nothing. */
 export function scrollbackEnd(
-  rows: readonly TranscriptRow[],
+  rows: Chunk.Chunk<TranscriptRow>,
   from: number,
   finalRows: number,
   working: boolean,
@@ -97,6 +106,10 @@ export function scrollbackEnd(
   const end = Math.min(finalRows, rows.length);
   if (from >= end) return from;
   if (!working) return end;
-  const last = rows.findLastIndex(isRenderableTranscriptEntry);
-  return last >= from && last < end && rows[last].kind === 'user' ? last : end;
+  for (let i = rows.length - 1; i >= from; i--) {
+    const row = Chunk.getUnsafe(rows, i);
+    if (isRenderableTranscriptEntry(row))
+      return i < end && row.kind === 'user' ? i : end;
+  }
+  return end;
 }

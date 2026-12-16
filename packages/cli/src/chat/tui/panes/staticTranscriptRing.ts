@@ -1,6 +1,7 @@
 // The terminal retains only a bounded tail of finalized entries. React owns
 // one such tail for the conversation on screen.
 
+import { Chunk } from 'effect';
 import type { Signal } from '@lit-labs/signals';
 
 import type { ConversationRows } from '../state/transcript';
@@ -91,7 +92,7 @@ const COMPACT_SESSION_HEADER_ROWS = 1;
  */
 function appendRows(
   held: Tail,
-  entries: readonly TranscriptRow[],
+  entries: Chunk.Chunk<TranscriptRow>,
   from: number,
   through: number,
   width: number,
@@ -100,7 +101,7 @@ function appendRows(
   let rows = 0;
   let bytes = 0;
   for (let i = through - 1; i >= from; i -= 1) {
-    const entry = entries[i];
+    const entry = Chunk.getUnsafe(entries, i);
     if (!isRenderableTranscriptEntry(entry)) continue;
     const layout = transcriptEntryLayout(entry, { mode: 'printed', width });
     let size = Buffer.byteLength(layout.note ?? '');
@@ -184,7 +185,9 @@ export function advanceScrollback(
   const { rows: entries } = source;
   const fresh =
     entries.length < current.printedThrough ||
-    entries[current.printedThrough - 1] !== current.lastRow?.deref();
+    (current.printedThrough > 0 &&
+      Chunk.getUnsafe(entries, current.printedThrough - 1) !==
+        current.lastRow?.deref());
   const prior = fresh ? EMPTY_SCROLLBACK : current;
   let origin = current.origin + (fresh ? 1 : 0);
   let tail: Tail = prior;
@@ -263,6 +266,9 @@ export function advanceScrollback(
     totals: tail.totals,
     layoutWidth: width,
     printedThrough: through,
-    lastRow: through > 0 ? new WeakRef(entries[through - 1]) : undefined,
+    lastRow:
+      through > 0
+        ? new WeakRef(Chunk.getUnsafe(entries, through - 1))
+        : undefined,
   };
 }

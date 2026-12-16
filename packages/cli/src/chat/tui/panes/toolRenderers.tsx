@@ -1,15 +1,5 @@
-// Tool-row rendering: one styled-line model is the single source of truth.
-//
-// The row's *content* is decided once, host-agnostically, by `toolRowModel`
-// (`@texra-ai/worldline/transcript`): header label and preview, the structured sections
-// that describe the call, whether the output block is shown and why not. This
-// module is only the terminal's paint of that model — spans (text +
-// color/dim/bold) plus the head/tail elision the terminal spends its own
-// height on. `toolUseStyledLines` builds the spans for the Ink painter in
-// ToolUseRow; `toolUseDisplayLines` projects the same lines to plain text for
-// the row-budget estimator, static row counting, and ctrl+t full-output
-// printing. The patch preview (DiffView) is the one rich block that renders
-// beyond its plain-text projection.
+// The terminal paints a shared tool card as styled text, blocks of output
+// and patch previews. Row counts and Ctrl-T read the same blocks as Ink.
 
 // Third-party imports
 import stringWidth from 'string-width';
@@ -31,11 +21,7 @@ import {
   truncateSummaryToWidth,
 } from '@cli/runtime/terminal/terminalText';
 import { COLOR_HINT } from '@cli/tui/ui/colors';
-import {
-  hangingIndent,
-  STATUS_DOT,
-  TOOL_OUTPUT_PREFIX,
-} from '@cli/tui/ui/glyphs';
+import { STATUS_DOT, TOOL_OUTPUT_PREFIX } from '@cli/tui/ui/glyphs';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import type { ToolRow } from '@cli/chat/tui/state/sessionView';
 import {
@@ -51,7 +37,7 @@ import {
   type DiffDisplayLine,
   wrapDiffDisplayLines,
 } from '../render/DiffView';
-import { elidedTextLines } from '../render/transcriptRowLines';
+import { cornerBlock, elidedTextLines } from '../render/transcriptRowLines';
 
 /** Combined left padding of the two nested boxes wrapping the patch diff. */
 export const PATCH_PREVIEW_INDENT = 4;
@@ -102,9 +88,15 @@ interface InlinePatchGroup {
   readonly lines: readonly DiffDisplayLine[];
 }
 
-/** Styled text and rich patch rows. The plain reader uses the same lines. */
+/** A corner block is one output with one style. Both the painter and the
+ *  reader use the lines directly, even for an entire command's output. */
 export type ToolDisplayLine =
   | { readonly kind: 'row'; readonly spans: readonly ToolDisplaySpan[] }
+  | {
+      readonly kind: 'block';
+      readonly lines: readonly string[];
+      readonly color?: string;
+    }
   | {
       readonly kind: 'patch';
       readonly groups: readonly InlinePatchGroup[];
@@ -121,23 +113,12 @@ const CORNER_PREFIX_SPAN: ToolDisplaySpan = Object.freeze({
   text: TOOL_OUTPUT_PREFIX,
   dim: true,
 });
-const CONTINUATION_PREFIX_SPAN: ToolDisplaySpan = Object.freeze({
-  text: hangingIndent(TOOL_OUTPUT_PREFIX),
-  dim: true,
-});
 
-/** One corner-opened block: the first line carries the `⎿` gutter, the rest
- *  align under it. */
 function cornerRows(
   lines: readonly string[],
   color?: string,
 ): ToolDisplayLine[] {
-  return lines.map((line, index) =>
-    row([
-      index === 0 ? CORNER_PREFIX_SPAN : CONTINUATION_PREFIX_SPAN,
-      color === undefined ? { text: line } : { text: line, color },
-    ]),
-  );
+  return lines.length ? [{ kind: 'block', lines, color }] : [];
 }
 
 /** The terminal's own budget over one of the row's untruncated texts. The
@@ -145,10 +126,11 @@ function cornerRows(
  * pathological line — when elide is false (the Ctrl-T full print), the
  * caller already wraps every line to terminal columns, so leave lines
  * uncapped there rather than silently cutting the "full output" view. */
-function elidedLines(text: TranscriptText, elide: boolean): string[] {
-  return elidedTextLines(text, elide).map((line) =>
-    elide ? truncateWithEllipsis(line, OUTPUT_LINE_MAX_CHARS) : line,
-  );
+function elidedLines(text: TranscriptText, elide: boolean): readonly string[] {
+  const lines = elidedTextLines(text, elide);
+  return elide
+    ? lines.map((line) => truncateWithEllipsis(line, OUTPUT_LINE_MAX_CHARS))
+    : lines;
 }
 
 /** A labeled block that collapses onto its label when it is one line long. */
@@ -167,7 +149,7 @@ function labeledLines(
  *  colour alone does not survive a copy out of scrollback. A user-feedback
  *  rejection has no error of its own — its `Feedback:` block is the whole
  *  story. */
-function toolErrorLines({ model }: ToolRow, elide: boolean): string[] {
+function toolErrorLines({ model }: ToolRow, elide: boolean): readonly string[] {
   if (model.errorPreview) return elidedLines(model.errorPreview, elide);
   return toolRowLook(model).tone === 'danger' ? [TOOL_STATUS.failed.word] : [];
 }
@@ -352,16 +334,6 @@ function buildStyledLines(
         labeledLines(TOOL_USER_FEEDBACK_LABEL, model.userInstruction, elide),
       )
     : [];
-  const compactOutput: ToolDisplayLine[] = [];
-  // The full transcript prints what the card withheld: the card says it
-  // only in another form (a file link, the header cut to its width, an
-  // edit's diff of its input), and the full transcript does not elide.
-  if (mode === 'reader' && output.kind === 'withheld') {
-    compactOutput.push(row([{ text: 'Full output:' }]));
-    for (const line of elidedTextLines(output.text, false)) {
-      compactOutput.push(row([{ text: line }]));
-    }
-  }
 
   return [
     row([
@@ -401,19 +373,17 @@ function buildStyledLines(
     ...(model.showsNoOutputMarker
       ? [row([CORNER_PREFIX_SPAN, { text: '(no output)', dim: true }])]
       : []),
-    ...compactOutput,
   ];
 }
 
-interface ToolLayout extends Partial<
-  Record<ToolDisplayMode, readonly ToolDisplayLine[]>
-> {
+interface ToolLayout {
   readonly width?: number;
+  preview?: readonly ToolDisplayLine[];
   readonly groups: readonly InlinePatchGroup[] | undefined;
 }
 
-// A projected tool row is immutable. Build each edit once and keep only
-// the current terminal width alongside the unwrapped reader lines.
+// Build the diff once. Only the card needs its fitted preview. The
+// reader keeps the full lines at its own width in transcriptLines.
 const styledLinesCache = new WeakMap<
   ToolRow,
   {
@@ -449,7 +419,8 @@ export function toolUseStyledLines(
     }
     layout = card.fitted;
   }
-  return (layout[mode] ??= buildStyledLines(toolRow, mode, layout));
+  if (mode === 'reader') return buildStyledLines(toolRow, mode, layout);
+  return (layout.preview ??= buildStyledLines(toolRow, mode, layout));
 }
 
 /** Plain-text projection of the same styled lines, for row budgeting, static
@@ -458,14 +429,24 @@ export function toolUseDisplayLines(
   toolRow: ToolRow,
   options?: DisplayLineOptions,
 ): readonly string[] {
-  return toolUseStyledLines(toolRow, options).flatMap((line) =>
-    line.kind === 'patch'
-      ? line.groups.flatMap((group) => [
-          `${TOOL_OUTPUT_PREFIX}${group.fileLabel}`,
-          ...group.lines.map((row) => `  ${row.text}`),
-        ])
-      : [line.spans.map((span) => span.text).join('')],
+  const lines = toolUseStyledLines(toolRow, options).flatMap((line) =>
+    line.kind === 'block'
+      ? cornerBlock(line.lines)
+      : line.kind === 'patch'
+        ? line.groups.flatMap((group) => [
+            `${TOOL_OUTPUT_PREFIX}${group.fileLabel}`,
+            ...group.lines.map((row) => `  ${row.text}`),
+          ])
+        : [line.spans.map((span) => span.text).join('')],
   );
+  // A file link or edit preview can stand in for the result on a card.
+  // The reader includes that result in full.
+  const { output } = toolRow.model;
+  if (options?.mode === 'reader' && output.kind === 'withheld') {
+    lines.push('Full output:');
+    for (const line of elidedTextLines(output.text, false)) lines.push(line);
+  }
+  return lines;
 }
 
 /** Tool detail rows are separated from the next conversation entry. Derive

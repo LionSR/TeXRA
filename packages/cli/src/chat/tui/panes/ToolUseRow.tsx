@@ -2,13 +2,14 @@
 // The spans carry all styling; the only rich block is the patch preview,
 // which renders through DiffView instead of its plain-text projection.
 
-import { memo } from 'react';
+import { Fragment, memo } from 'react';
 import { Box, Text } from 'ink';
 import type { ToolRow } from '@cli/chat/tui/state/sessionView';
 
 import { TOOL_OUTPUT_PREFIX } from '@cli/tui/ui/glyphs';
 import { clipToWidth } from '@cli/runtime/terminal/terminalText';
 
+import { TOOL_OUTPUT_INDENT } from '../render/transcriptRowLines';
 import { DiffView } from '../render/DiffView';
 import {
   PATCH_PREVIEW_INDENT,
@@ -96,7 +97,9 @@ function toolDisplayViewport(
     const lineRows =
       item.line.kind === 'patch'
         ? item.line.groups.reduce((n, group) => n + 1 + group.lines.length, 0)
-        : 1;
+        : item.line.kind === 'block'
+          ? item.line.lines.length
+          : 1;
     visible.unshift({
       ...item,
       ...(lineRows > remainingRows ? { maxRows: remainingRows } : {}),
@@ -136,6 +139,25 @@ export const ToolUseRow = memo(function ToolUseRow({
             maxRows={lineMaxRows}
             width={width}
           />
+        ) : line.kind === 'block' ? (
+          <Box key={index} paddingLeft={2}>
+            <Text wrap="truncate-end">
+              {(lineMaxRows === undefined
+                ? line.lines
+                : line.lines.slice(-lineMaxRows)
+              ).map((body, i) => (
+                <Fragment key={i}>
+                  {i ? '\n' : ''}
+                  <Text dimColor>
+                    {i === 0 && lineMaxRows === undefined
+                      ? TOOL_OUTPUT_PREFIX
+                      : TOOL_OUTPUT_INDENT}
+                  </Text>
+                  {line.color ? <Text color={line.color}>{body}</Text> : body}
+                </Fragment>
+              ))}
+            </Text>
+          </Box>
         ) : (
           <Box
             key={index}

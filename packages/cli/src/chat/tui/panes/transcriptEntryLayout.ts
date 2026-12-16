@@ -16,7 +16,10 @@ import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 import { RESPONSE_CUT_NOTE } from '@ui/copy/responseCut';
 import { COMPACTION_ACTIVITY_TONE } from '@ui/copy/runStatus';
 import { renderAnsiMarkdown } from '../render/ansiMarkdown';
-import { transcriptRowBodyLines } from '../render/transcriptRowLines';
+import {
+  TOOL_OUTPUT_INDENT,
+  transcriptRowBodyLines,
+} from '../render/transcriptRowLines';
 import { transcriptRowHeadline } from './transcriptEntries';
 import { toolUseDisplayLines, toolUseMarginBottomRows } from './toolRenderers';
 import type { TranscriptRowKind } from '@texra-ai/worldline/transcript';
@@ -152,7 +155,7 @@ function wrapDisplayLine(line: string, columns: number): readonly string[] {
       line.slice(TOOL_OUTPUT_PREFIX.length),
       columns,
       TOOL_OUTPUT_PREFIX,
-      hangingIndent(TOOL_OUTPUT_PREFIX),
+      TOOL_OUTPUT_INDENT,
     );
   }
   const prefix = leadingWhitespacePrefix(line);
@@ -163,7 +166,14 @@ function wrapDisplayLines(
   lines: readonly string[],
   columns: number,
 ): readonly string[] {
-  return lines.flatMap((line) => wrapDisplayLine(line, columns));
+  const wrapped: string[] = [];
+  for (const line of lines) {
+    // Printable ASCII already fits including its leading spaces. No gutter
+    // needs repeating until a line actually wraps.
+    if (line.length <= columns && !/[^ -~]/.test(line)) wrapped.push(line);
+    else for (const part of wrapDisplayLine(line, columns)) wrapped.push(part);
+  }
+  return wrapped;
 }
 
 function liveAssistantDisplayLines(
@@ -202,7 +212,15 @@ function entryBodyLines(
   return wrapDisplayLines(lines, width).map((line) => `${gutter}${line}`);
 }
 
-function entryLines(
+function cutNote(row: TranscriptRow): string | undefined {
+  return row.kind === 'assistant' && row.cut !== undefined
+    ? RESPONSE_CUT_NOTE[row.cut]
+    : undefined;
+}
+
+/** Text at the content width. Readers do not need a card's preview
+ *  or its margins to paginate the full output. */
+export function transcriptEntryLines(
   row: TranscriptRow,
   mode: TranscriptEntryLayoutMode,
   columns: number,
@@ -230,9 +248,15 @@ function entryLines(
           hangingIndent(NOTICE_ENTRY_PREFIX),
         );
       }
-      return mode === 'live'
-        ? liveAssistantDisplayLines(headline, columns)
-        : renderAnsiMarkdown(headline, { width: columns }).split('\n');
+      const lines =
+        mode === 'live'
+          ? liveAssistantDisplayLines(headline, columns)
+          : renderAnsiMarkdown(headline, { width: columns }).split('\n');
+      // The cut note prints separately in dim text in scrollback.
+      const note = mode === 'printed' ? undefined : cutNote(row);
+      return note
+        ? [...lines, ...wrapAnsiToWidth(note, columns).split('\n')]
+        : lines;
     }
     case 'tool':
       // Rich rows keep each display line on one terminal row; the reader's
@@ -294,20 +318,10 @@ export function transcriptEntryLayout(
     row,
     mode === 'reader' ? undefined : columns,
   );
-  const lines = entryLines(row, mode, columns);
-  // A cut note is dim under the printed answer. In the live tail and the
-  // reader it participates in the same line slicing as the answer itself.
-  const note =
-    row.kind === 'assistant' && row.cut !== undefined
-      ? RESPONSE_CUT_NOTE[row.cut]
-      : undefined;
   return {
     columns,
-    lines:
-      note && mode !== 'printed'
-        ? [...lines, ...wrapAnsiToWidth(note, columns).split('\n')]
-        : lines,
-    note: mode === 'printed' ? note : undefined,
+    lines: transcriptEntryLines(row, mode, columns),
+    note: mode === 'printed' ? cutNote(row) : undefined,
     inset,
     marginBottomRows,
     marginTopRows,
