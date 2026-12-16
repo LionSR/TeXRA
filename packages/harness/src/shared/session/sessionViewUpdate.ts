@@ -129,7 +129,7 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
     apply: (input) => {
       const first =
         '_tag' in input ? input : input.length === 1 ? input[0] : undefined;
-      if (first?._tag === 'drained') {
+      if (first?._tag === 'drained' && !state.removed) {
         view = { ...view, cursor: first.cursor };
         return view;
       }
@@ -242,6 +242,7 @@ function applyInput(u: Update, input: SessionViewInput): boolean {
       applySubscriptions(u, input.set);
       return true;
     case 'drained':
+      if (u.state.hasListing) u.state.removed = undefined;
       u.view.cursor = input.cursor;
       return true;
     case 'replay.complete': {
@@ -263,6 +264,7 @@ function applyInput(u: Update, input: SessionViewInput): boolean {
       }
       if (missing.size) removeRuns(u, missing);
       u.state.listed.clear();
+      u.state.hasListing = true;
       return true;
     }
   }
@@ -411,9 +413,11 @@ interface SessionState {
   /** A watch can subscribe before a run starts and outlive its removal. */
   readonly transcriptSeq: Map<RunId, number>;
   readonly label: (id: string) => string | undefined;
-  /** Only a lifecycle entry outlives its run, so an old start cannot
-   *  bring a removed run back. */
-  readonly lifecycle: Map<RunId, number>;
+  /** A cursor covers the entire listing only after the first replay.
+   *  Until then a reader can still open an older task for the first time. */
+  hasListing: boolean;
+  /** Removals a partially read batch can repeat before the next cursor. */
+  removed?: Map<RunId, number>;
 }
 
 function emptySessionState(): SessionState {
@@ -426,7 +430,7 @@ function emptySessionState(): SessionState {
     transcriptSeq: new Map(),
     runs,
     label: (id) => byName.get(id)?.run.label,
-    lifecycle: new Map(),
+    hasListing: false,
   };
 }
 
@@ -792,6 +796,25 @@ const deliveryKey = (runId: RunId, id: string) => `${runId}/${id}`;
 function applyEvent(u: Update, input: EventInput): boolean {
   const { event, read } = input;
   const runId = event.aggregateId;
+  if (
+    read === 'all' &&
+    u.state.hasListing &&
+    event.commit <= u.view.cursor &&
+    (event.type === 'run.start' || event.type === 'run.removed')
+  )
+    return false;
+  if (event.type === 'run.removed') {
+    const removed = (u.state.removed ??= new Map());
+    const ids = new Set(event.runIds).add(runId);
+    for (const id of ids) {
+      const latest = u.state.runs.get(id)?.run.createdAt ?? removed.get(id);
+      if (latest !== undefined && event.commit <= latest) ids.delete(id);
+      else removed.set(id, event.commit);
+    }
+    if (!ids.size) return false;
+    removeRuns(u, ids);
+    return true;
+  }
   const existing = u.state.runs.get(runId);
   // A reused id begins a new sequence. An earlier run can have higher
   // sequence numbers, but its commits all precede this start.
@@ -806,9 +829,9 @@ function applyEvent(u: Update, input: EventInput): boolean {
   const listingType = listingKeyOf(event);
   if (listingType === null) return transcriptChanged;
   const { listed } = u.state;
-  const lifecycle = listingType === 'lifecycle';
-  const newest = lifecycle
-    ? u.state.lifecycle.get(runId)
+  const starts = event.type === 'run.start';
+  const newest = starts
+    ? (existing?.run.createdAt ?? u.state.removed?.get(runId))
     : existing?.latest?.get(listingType);
   if (read === 'listing') {
     if (event.type === 'run.start') listed.add(runId);
@@ -824,16 +847,10 @@ function applyEvent(u: Update, input: EventInput): boolean {
     return transcriptChanged;
 
   // A newer start under the same id belongs to a different run.
-  const starts = event.type === 'run.start';
   if (starts && existing) removeRuns(u, new Set([runId]));
   const work = starts ? createRun(u, event) : existing;
   if (!work) return false;
-  if (lifecycle) u.state.lifecycle.set(runId, event.commit);
-  else (work.latest ??= new Map()).set(listingType, event.commit);
-  if (event.type === 'run.removed') {
-    removeRuns(u, new Set(event.runIds).add(runId));
-    return true;
-  }
+  if (!starts) (work.latest ??= new Map()).set(listingType, event.commit);
   if (event.type === 'run.position') {
     const problem = turnRegression(
       work.record.position?.payload.turn ?? 0,
@@ -900,7 +917,6 @@ function applyTranscriptRow(
 /**
  * A deletion names the entire family. Remove it before updating any
  * surviving parent, so no child about to disappear is promoted to a root.
- * The lifecycle entry still rejects a replayed start.
  */
 function removeRuns(u: Update, removed: ReadonlySet<RunId>): void {
   // Removals inspect children, including those just linked by this batch.
