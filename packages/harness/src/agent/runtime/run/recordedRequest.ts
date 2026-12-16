@@ -140,10 +140,9 @@ export function requestContext(run: Pick<AgentRunShape, 'runId' | 'config'>) {
 
 /**
  * The run's context at a step that renders `context` over the `base` text:
- * the system text its requests send, its sections and delegation targets
- * frozen by the run's first step and the first after a compaction so the
- * cached prefix (tools, system, history) holds, and the system message that
- * tells the model what changed since ('' for nothing).
+ * the system text frozen by the first step and the first after compaction,
+ * and the message that tells the model what changed since, including the
+ * lists in the frozen script declaration ('' for no change).
  */
 export function systemTextAt(
   state: RunState,
