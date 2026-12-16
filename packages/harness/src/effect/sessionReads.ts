@@ -26,7 +26,10 @@ import {
   runViewOf,
 } from '@shared/session/sessionView';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
-import { readCompletedRunConversation } from '@agent/storage/completedRunArchive';
+import {
+  readCompletedRunConversation,
+  readLatestReply,
+} from '@agent/storage/completedRunArchive';
 import { assembleTrace } from '@agent/storage/traceAssembler';
 
 import type { LocalSession } from './sessions.js';
@@ -137,6 +140,7 @@ export function sessionReads(
         ),
         readSkills: read(stored.readSkills()),
         readConversation: read(readCompletedRunConversation(runId)),
+        readLatestReply: read(readLatestReply(runId)),
         readTrace: read(assembleTrace(runId)),
       };
     },

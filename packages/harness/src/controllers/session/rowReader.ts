@@ -100,6 +100,27 @@ export const READ_BINDING = `SELECT * FROM (${LAST_OF_TYPE})
   WHERE CASE WHEN json_valid(data) THEN json_type(data, '$.binding') IS NOT NULL ELSE 1 END
   ORDER BY seq DESC LIMIT 1`;
 
+/** A committed assistant message comes from a model response or an
+ *  external agent's text log. Walk the run's sequence backwards, skipping
+ *  private messages and tool-only turns. Pass invalid JSON or a part of
+ *  unknown shape to the row decoder. */
+export const READ_REPLY = `SELECT ${EVENT_COLUMNS} FROM event e ${EVENT_JOINS}
+  WHERE e.aggregate = ${OPEN_RUN} AND CASE e.type
+    WHEN 'model.message' THEN CASE
+      WHEN e."commit" NOT IN (SELECT "commit" FROM model_activity) THEN 0
+      WHEN NOT json_valid(e.data) THEN 1
+      WHEN json_type(e.data, '$.payload.turn.content') IS NOT 'array' THEN 1
+      ELSE EXISTS (
+        SELECT 1 FROM json_each(e.data, '$.payload.turn.content') part
+        WHERE CASE WHEN part.type = 'object'
+          THEN part.value ->> '$.kind' IS NOT 'local-call' ELSE 1 END
+      ) END
+    WHEN 'log' THEN CASE WHEN json_valid(e.data)
+      THEN e.data ->> '$.messageType' IN (SELECT value FROM json_each(?))
+      ELSE 1 END
+    ELSE 0 END
+    AND e.seq <= ? ORDER BY e.seq DESC LIMIT 1`;
+
 // A background child may finish opening after the parent resumes. Locate
 // the call by its card and, for a script's call, its enclosing card.
 const READ_LAUNCHING_CALL = `SELECT ${EVENT_COLUMNS} FROM event_sequence s

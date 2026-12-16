@@ -34,6 +34,7 @@ import {
   PRICED_ROW_TYPES,
   pricedUsage,
   TRACE_ROW_TYPES,
+  StreamKindSchema,
   type TranscriptSubscription,
   RunIdSchema,
   RunWorkspaceFilesSchema,
@@ -86,6 +87,7 @@ import {
   READ_INPUT_STATUS,
   READ_LISTING,
   READ_LAST,
+  READ_REPLY,
   READ_BINDING,
   READ_RUN_RECORD,
   responseRow,
@@ -156,6 +158,7 @@ WHERE s.id IN (${AGGREGATE_LIST})`;
 const PAGE_ROWS = 2000;
 /** The kinds a run's record reads, as the JSON list its read binds. */
 const RECORD_TYPES = JSON.stringify(RECORD_ROW_TYPES);
+const REPLY_LOG_TYPES = JSON.stringify(StreamKindSchema.literals);
 const inputStatus = (rows: readonly SessionRow[]) => {
   const { end, stop, inputClosed } = rows.reduce(recordAfter, NO_RUN_ROWS);
   return { end, stop, inputClosed };
@@ -673,8 +676,12 @@ export const databaseLayer = (
         last: (id, type, through = Number.MAX_SAFE_INTEGER) =>
           query(
             Effect.gen(function* () {
-              const statement = type === 'binding' ? READ_BINDING : READ_LAST;
-              const kind = type === 'binding' ? 'run.config' : type;
+              const [statement, kind] =
+                type === 'binding'
+                  ? [READ_BINDING, 'run.config']
+                  : type === 'reply'
+                    ? [READ_REPLY, REPLY_LOG_TYPES]
+                    : [READ_LAST, type];
               let at = through;
               for (;;) {
                 const rows = yield* exec(statement, [
@@ -685,7 +692,12 @@ export const databaseLayer = (
                 const [last] = rows;
                 if (!last) return null;
                 const [event] = yield* reader.read(rows);
-                if (event) return event;
+                if (event) {
+                  if (type !== 'reply' || event.type !== 'model.message')
+                    return event;
+                  const [reply] = responseRow(event);
+                  if (reply) return reply;
+                }
                 at = Schema.decodeUnknownSync(EventSeqSchema)(last.seq) - 1;
               }
             }),

@@ -1,7 +1,10 @@
 /** Completed-run display reads, keyed by run id. */
 import { Effect, absurd } from 'effect';
 import { formatToolResultAsText } from '@tools/core/toolResultText';
-import { stringifyConversationValue } from '@shared/transcript/conversationFormat';
+import {
+  formatConversationMessage,
+  stringifyConversationValue,
+} from '@shared/transcript/conversationFormat';
 
 import type { RunId, ToolCallLog, ExportNode } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
@@ -118,4 +121,28 @@ export const readCompletedRunConversation = Effect.fn(
     yield* (yield* SessionLog).display(runId),
   );
   return transcript.rows.flatMap(conversationNodesForRow);
+});
+
+/** The last nonempty assistant message as a person reads it. Each response
+ *  fills its own text rows. A cold read has no live streams, so only the
+ *  candidate and the run's opening are needed to render those rows. */
+export const readLatestReply = Effect.fn('readLatestReply')(function* (
+  runId: RunId,
+) {
+  const log = yield* SessionLog;
+  const start = (yield* log.facts(runId))?.start;
+  if (!start) return null;
+  let through: number | undefined;
+  for (;;) {
+    const row = yield* log.last(runId, 'reply', through);
+    if (!row) return null;
+    const { rows } = buildRunTranscript([start, row]);
+    for (const node of rows.flatMap(conversationNodesForRow).toReversed()) {
+      const { role, content } = formatConversationMessage(node, {
+        markToolCalls: false,
+      });
+      if (role === 'assistant' && content) return content;
+    }
+    through = row.seq - 1;
+  }
 });
