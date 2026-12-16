@@ -9,13 +9,15 @@ import {
   childRunOf,
   normalizeToolName,
   transcriptTimeline,
+  type StreamingTextRow,
   type TimelineEntry,
   type TranscriptRow,
 } from '@texra-ai/worldline/transcript';
 import type { RunView } from '@texra-ai/worldline/schemas';
 import type { ToolRunClause, ToolRunCounts } from '@ui/copy/toolRun';
 
-type Entry = TimelineEntry<TranscriptRow>;
+type DisplayRow = TranscriptRow & { readonly priorThoughts?: string };
+type Entry = TimelineEntry<DisplayRow>;
 type RowOf<K extends TranscriptRow['kind']> = TranscriptRow & { kind: K };
 /** A row a tool run holds: a call, a web search, or a thought between. */
 type RunRow = RowOf<'tool' | 'webSearch' | 'thinking'>;
@@ -133,40 +135,19 @@ const isOutcome = (entry: Entry): boolean =>
   ((entry.row.kind === 'assistant' && !entry.row.streaming) ||
     entry.row.kind === 'error');
 
-/** Join thoughts before grouping calls or pulling edits out of finished work.
- *  Keep the first id for Lit and the last position for live tail updates. */
-function displayRowEndingAt(
-  { rows, stages }: RunView['transcript'],
-  end: number,
-): { row: TranscriptRow; start: number } {
-  const last = rows[end];
-  if (last.kind !== 'thinking' || rows[end - 1]?.kind !== 'thinking')
-    return { row: last, start: end };
-
-  const boundary = stages.findLast((stage) => stage.seqNo < last.seqNo);
-  const parts = [last.text.full.trim()];
-  let start = end;
-  let streaming = last.streaming;
-  while (start > 0) {
-    const previous = rows[start - 1];
-    if (
-      previous.kind !== 'thinking' ||
-      previous.stageId !== last.stageId ||
-      (boundary && previous.seqNo < boundary.seqNo)
-    )
-      break;
-    parts.push(previous.text.full.trim());
-    streaming ||= previous.streaming;
-    start--;
-  }
+/** Lit keeps the first id. Only the last text can change on a live update. */
+function joinedThought(
+  last: StreamingTextRow,
+  id: string,
+  priorThoughts: string,
+  streaming: boolean,
+) {
   return {
-    start,
-    row: {
-      ...last,
-      id: rows[start].id,
-      streaming,
-      text: { full: parts.reverse().join('\n\n') },
-    },
+    ...last,
+    id,
+    priorThoughts: streaming ? priorThoughts : undefined,
+    streaming,
+    text: { full: priorThoughts + last.text.full.trim() },
   };
 }
 
@@ -206,22 +187,60 @@ export function updateTurnLayout(
       if (i === rows.length - 1) {
         layout[layout.length - 1] = {
           kind: 'row',
-          row: displayRowEndingAt(transcript, i).row,
+          row:
+            row.kind === 'thinking' && tail.row.priorThoughts
+              ? joinedThought(
+                  row,
+                  tail.row.id,
+                  tail.row.priorThoughts,
+                  row.streaming,
+                )
+              : row,
         };
         return;
       }
     }
   }
-  const rows: TranscriptRow[] = [];
-  for (let end = transcript.rows.length - 1; end >= 0;) {
-    const { row, start } = displayRowEndingAt(transcript, end);
-    rows.push(row);
-    end = start - 1;
+  // A repeated call can open a stage without adding a row. Walk the two
+  // sequences once, before grouping calls or pulling out completed edits.
+  const { rows, stages } = transcript;
+  let grouped: DisplayRow[] | undefined;
+  let stageIndex = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const first = rows[i];
+    if (first.kind !== 'thinking' || rows[i + 1]?.kind !== 'thinking') {
+      grouped?.push(first);
+      continue;
+    }
+    while (
+      stageIndex < stages.length &&
+      stages[stageIndex].seqNo <= first.seqNo
+    )
+      stageIndex++;
+    const boundary = stages[stageIndex]?.seqNo ?? Infinity;
+    const start = i;
+    let prefix = '';
+    let last = first;
+    let streaming = first.streaming;
+    while (i + 1 < rows.length) {
+      const next = rows[i + 1];
+      if (
+        next.kind !== 'thinking' ||
+        next.stageId !== first.stageId ||
+        next.seqNo > boundary
+      )
+        break;
+      prefix += last.text.full.trim() + '\n\n';
+      streaming ||= next.streaming;
+      last = next;
+      i++;
+    }
+    if (prefix) {
+      grouped ??= rows.slice(0, start);
+      grouped.push(joinedThought(last, first.id, prefix, streaming));
+    } else grouped?.push(first);
   }
-  const timeline = transcriptTimeline({
-    rows: rows.reverse(),
-    stages: transcript.stages,
-  });
+  const timeline = transcriptTimeline({ rows: grouped ?? rows, stages });
   layout.length = 0;
   let index = 0;
   while (index < timeline.length) {
