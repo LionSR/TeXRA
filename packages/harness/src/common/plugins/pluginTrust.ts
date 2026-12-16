@@ -364,32 +364,19 @@ export interface InstalledPluginLoad {
 }
 
 /**
- * The enabled plugins that load now: each read from its directory, refused
- * when it ships LSP servers, and held back when its version or digest is not
- * what the user trusted. Never fails: an unreadable record or plugin loads
- * nothing and says why, so a store fault fails closed.
+ * Read the install record and the key once. Each enabled plugin's trust
+ * check reads its files only when that plugin is needed.
  */
-export const readInstalledPluginLoad: (
-  stores: Pick<SettingsStores, 'globalState'>,
-) => Effect.Effect<InstalledPluginLoad, never, FileSystem.FileSystem> =
-  Effect.fn('readInstalledPluginLoad')(
-    function* (stores: Pick<SettingsStores, 'globalState'>) {
-      const enabled = (yield* readInstalled(stores)).filter(
-        (record) => record.enabled,
-      );
-      if (enabled.length === 0) return { loadable: [], withheld: [] };
-      const envKey = yield* envKeyOf(stores);
-      // Each plugin is read and digested at once, then judged in order.
-      const reads = yield* Effect.forEach(
-        enabled,
-        (record) =>
-          Effect.map(Effect.result(readNow(record, envKey)), (read) => ({
-            record,
-            read,
-          })),
-        { concurrency: 4 },
-      );
-      const [loadable, withheld] = Arr.partition(reads, ({ record, read }) => {
+export const enabledPluginSources = Effect.fn('enabledPluginSources')(
+  function* (stores: Pick<SettingsStores, 'globalState'>) {
+    const enabled = (yield* readInstalled(stores)).filter(
+      (record) => record.enabled,
+    );
+    if (enabled.length === 0) return { sources: [] };
+    const envKey = yield* envKeyOf(stores);
+    const sources = enabled.map((record) => ({
+      name: record.name,
+      load: Effect.map(Effect.result(readNow(record, envKey)), (read) => {
         const withhold = (reason: string) =>
           Result.fail({ plugin: record.name, reason });
         if (Result.isFailure(read)) {
@@ -416,18 +403,38 @@ export const readInstalledPluginLoad: (
           plugin,
           trust: key,
         } satisfies LoadablePlugin);
-      });
-      return { loadable, withheld, envKey };
-    },
-    Effect.catch((error: PluginError) =>
-      Effect.succeed({
-        loadable: [],
-        withheld: [
-          {
-            plugin: null,
-            reason: `No installed plugin is loaded: ${error.message}`,
-          },
-        ],
       }),
-    ),
-  );
+    }));
+    return { sources, envKey };
+  },
+  Effect.catch((error: PluginError) =>
+    Effect.succeed({
+      sources: [],
+      issue: `No installed plugin is loaded: ${error.message}`,
+    }),
+  ),
+);
+
+/** Every enabled plugin that loads now and why any other is held back.
+ *  An unreadable record loads nothing and says why. */
+export const readInstalledPluginLoad = Effect.fn('readInstalledPluginLoad')(
+  function* (
+    stores: Pick<SettingsStores, 'globalState'>,
+  ): Effect.fn.Return<InstalledPluginLoad, never, FileSystem.FileSystem> {
+    const enabled = yield* enabledPluginSources(stores);
+    if ('issue' in enabled)
+      return {
+        loadable: [],
+        withheld: [{ plugin: null, reason: enabled.issue }],
+      };
+    const reads = yield* Effect.forEach(enabled.sources, ({ load }) => load, {
+      concurrency: 4,
+    });
+    const [loadable, withheld] = Arr.separate(reads);
+    return {
+      loadable,
+      withheld,
+      ...('envKey' in enabled && { envKey: enabled.envKey }),
+    };
+  },
+);

@@ -9,11 +9,19 @@
 import * as path from 'node:path';
 
 // Third-party imports
-import { Effect, FileSystem, Predicate, Result, Schema } from 'effect';
+import {
+  Array as Arr,
+  Cache,
+  Effect,
+  FileSystem,
+  Predicate,
+  Result,
+  Schema,
+} from 'effect';
 
 // Local imports - common
 import {
-  readInstalledPluginLoad,
+  enabledPluginSources,
   type LoadablePlugin,
 } from '@common/plugins/pluginTrust';
 import { readFrontmatter } from '@common/parsing/frontmatterFence';
@@ -180,24 +188,48 @@ export const pluginAgent = Effect.fn('pluginAgent')(function* (
     return yield* new ToolError(
       `'${name}' is not an installed plugin's agent (those are named <plugin>:<name>). Write the child with \`system\` and \`tools\` instead.`,
     );
-  // A plugin agent runs only while its plugin loads: one read of the
-  // install records answers both whether it does and what its agents are.
-  const load = yield* readInstalledPluginLoad(stores);
+  // Agent names belong to the installed record, even when the plugin's
+  // manifest has been renamed. Only a miss needs the other plugins for
+  // the list of available agents. Keep this lookup's results for that
+  // list so that it reports exactly what the launch read.
+  const enabled = yield* enabledPluginSources(stores);
+  if ('issue' in enabled)
+    yield* Effect.logWarning(enabled.issue).pipe(
+      withLogChannel('pluginAgents'),
+    );
+  const { sources } = enabled;
+  const agents = yield* Cache.make({
+    capacity: sources.length,
+    lookup: Effect.fnUntraced(function* ({ load }: (typeof sources)[number]) {
+      const loaded = yield* load;
+      if (Result.isFailure(loaded)) return Result.fail(loaded.failure.reason);
+      return Result.succeed(yield* pluginAgentsOf([loaded.success]));
+    }),
+  });
+  const inspect = (plugins: typeof sources) =>
+    Effect.forEach(plugins, (source) => Cache.get(agents, source), {
+      concurrency: 4,
+    }).pipe(Effect.map(Arr.separate));
   const { plugin } = qualified;
-  if (!load.loadable.some(({ record }) => record.name === plugin)) {
-    const withheld = load.withheld.find((held) => held.plugin === plugin);
+  const [owners, withheld] = yield* inspect(
+    sources.filter((source) => source.name === plugin),
+  );
+  if (owners.length === 0) {
     return yield* new ToolError(
       `Agent ${name} does not run: ${
-        withheld?.reason ?? `plugin ${plugin} is not installed or not enabled.`
+        withheld[0] ?? `plugin ${plugin} is not installed or not enabled.`
       }`,
     );
   }
-  const { entries, issues } = yield* pluginAgentsOf(load.loadable);
-  const entry = entries.find((agent) => agent.name === name);
+  const entry = owners
+    .flatMap(({ entries }) => entries)
+    .find((agent) => agent.name === name);
   if (entry === undefined) {
-    const issue = issues.find(({ path: file }) =>
-      file.endsWith(`${qualified.name}.md`),
-    );
+    const [all] = yield* inspect(sources);
+    const entries = all.flatMap(({ entries }) => entries);
+    const issue = all
+      .flatMap(({ issues }) => issues)
+      .find(({ path: file }) => file.endsWith(`${qualified.name}.md`));
     return yield* new ToolError(
       `Unknown agent '${name}'${issue ? ` (${issue.message})` : ''}. Available: ${entries.map((agent) => agent.name).join(', ') || 'none'}`,
     );
