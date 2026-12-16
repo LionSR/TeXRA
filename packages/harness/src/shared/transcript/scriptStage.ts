@@ -301,33 +301,41 @@ const stageCalls = Function.memoize((rows: TranscriptView['rows']) =>
 );
 
 interface Launches {
-  readonly cards: Map<string, RunId[]>;
+  readonly cards: Map<string, number[]>;
   readonly stages: Map<string | undefined, RunId[]>;
+  readonly initialChildren: WeakMap<SessionView['runs'], readonly RunView[]>;
 }
 
-function append<Key>(groups: Map<Key, RunId[]>, key: Key, id: RunId): void {
-  const ids = groups.get(key);
-  if (ids) ids.push(id);
-  else groups.set(key, [id]);
+function append<K, V>(groups: Map<K, V[]>, key: K, item: V): void {
+  const group = groups.get(key);
+  if (group) group.push(item);
+  else groups.set(key, [item]);
 }
 
-// A run's launch is immutable. Even a replacement with the same id
-// changes its parent's child list. Keep only ids, never an old run or view.
+// Even a replacement with the same id changes its parent's child list,
+// so a card's positions stay valid for the life of that list. Only the
+// snapshot that built the groups can reuse the children it read. The
+// weak key lets them go with that snapshot.
 const launches = new WeakMap<readonly RunId[], Launches>();
 
 function launchesOf(
-  { childIds }: Pick<RunView, 'childIds'>,
+  run: Pick<RunView, 'childIds'>,
   view: Pick<SessionView, 'runs'>,
 ): Launches {
-  const held = launches.get(childIds);
+  const held = launches.get(run.childIds);
   if (held) return held;
-  const groups: Launches = { cards: new Map(), stages: new Map() };
-  for (const id of childIds) {
-    const launch = requireRun(view, id).launch;
+  const children = childRuns(view, run);
+  const groups: Launches = {
+    cards: new Map(),
+    stages: new Map(),
+    initialChildren: new WeakMap([[view.runs, children]]),
+  };
+  for (let i = 0; i < children.length; i++) {
+    const { id, launch } = children[i];
     append(groups.stages, launch?.stageId, id);
-    if (launch?.card != null) append(groups.cards, launch.card, id);
+    if (launch?.card != null) append(groups.cards, launch.card, i);
   }
-  launches.set(childIds, groups);
+  launches.set(run.childIds, groups);
   return groups;
 }
 
@@ -361,9 +369,8 @@ export function scriptStages(
   if (stages.length === 0) return [];
   const stageRows = stageCalls(run.transcript.rows);
   if (!stageRows.size) return [];
-  const children = run.childIds.length
-    ? launchesOf(run, view).cards
-    : undefined;
+  const grouped = run.childIds.length ? launchesOf(run, view) : undefined;
+  const children = grouped?.initialChildren.get(view.runs);
   return stages.flatMap((stage) => {
     const rows = stageRows.get(stage.id);
     if (!rows) return [];
@@ -372,8 +379,8 @@ export function scriptStages(
     const attempts: RunView[] = [];
     const calls = rows.map((row) => {
       let child: RunView | undefined;
-      for (const id of children?.get(row.id) ?? []) {
-        child = requireRun(view, id);
+      for (const index of grouped?.cards.get(row.id) ?? []) {
+        child = children?.[index] ?? requireRun(view, run.childIds[index]);
         attempts.push(child);
       }
       return callView(row, child, view);
