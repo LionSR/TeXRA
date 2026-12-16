@@ -166,21 +166,22 @@ function wrapDisplayLines(
   return lines.flatMap((line) => wrapDisplayLine(line, columns));
 }
 
-function liveAssistantDisplayLines({
-  rows,
-  text,
-  width,
-}: {
-  readonly rows: number;
-  readonly text: string;
-  readonly width: number;
-}): readonly string[] {
-  const columns = transcriptColumns(width);
-  // Keep only the tail that could occupy the visible rows, so a very long
-  // stream does not pay for wrapping text the slice will discard anyway.
-  const budget = columns * rows * 2;
-  const windowed = text.length > budget ? text.slice(-budget) : text;
-  return wrapAnsiToWidth(windowed, columns).split('\n').slice(-rows);
+function liveAssistantDisplayLines(
+  text: string,
+  columns: number,
+): readonly string[] {
+  // Bound the work even for one long line. Newlines separate independent
+  // wraps, so stop as soon as the visible rows are full.
+  const budget = columns * LIVE_TAIL_ROWS * 2;
+  const lines = text.slice(-budget).split('\n');
+  const visible: string[] = [];
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const remaining = LIVE_TAIL_ROWS - visible.length;
+    if (remaining === 0) break;
+    const wrapped = wrapAnsiToWidth(lines[i], columns).split('\n');
+    visible.unshift(...wrapped.slice(-remaining));
+  }
+  return visible;
 }
 
 /**
@@ -230,11 +231,7 @@ function entryLines(
         );
       }
       return mode === 'live'
-        ? liveAssistantDisplayLines({
-            rows: LIVE_TAIL_ROWS,
-            text: headline,
-            width: columns,
-          })
+        ? liveAssistantDisplayLines(headline, columns)
         : renderAnsiMarkdown(headline, { width: columns }).split('\n');
     }
     case 'tool':
