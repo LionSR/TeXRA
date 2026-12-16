@@ -13,7 +13,6 @@
 import { HashMap, Effect, Predicate } from 'effect';
 
 // Local imports
-import { compareByNewestCreationTime } from '@shared/runs/runOrdering';
 import type { RunId } from '@shared/schemas';
 import {
   inRunTree,
@@ -33,13 +32,16 @@ export const listExecutions = Effect.fn('listExecutions')(function* (
   offset: number,
   limit: number,
 ) {
-  const view = yield* (yield* SessionViewAccess).latest;
-  const entries = [...HashMap.values(view.runs)].toSorted(
-    compareByNewestCreationTime,
+  const { view, page } = yield* (yield* SessionViewAccess).runPage(
+    offset,
+    limit,
   );
-
-  if (entries.length === 0) {
-    return executed('No run history found.');
+  const total = HashMap.size(view.runs);
+  if (total === 0) return executed('No run history found.');
+  if (page.length === 0) {
+    return executed(
+      `Executions (${total} in all): none at offset ${offset}. The last is at offset ${total - 1}.`,
+    );
   }
 
   const asking = runViewOf(view, caller);
@@ -61,16 +63,6 @@ export const listExecutions = Effect.fn('listExecutions')(function* (
       .join('  ');
   };
 
-  // An offset past the end is an empty page that says so, as it is for a
-  // conversation and a search: the listing is loaded whole, so the page
-  // bounds only the text returned.
-  const total = entries.length;
-  const page = entries.slice(offset, offset + limit);
-  if (page.length === 0) {
-    return executed(
-      `Executions (${total} in all): none at offset ${offset}. The last is at offset ${total - 1}.`,
-    );
-  }
   const end = offset + page.length;
   const more =
     end < total

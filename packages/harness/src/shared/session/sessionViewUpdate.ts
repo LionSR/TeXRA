@@ -80,6 +80,11 @@ type RunStartEvent = Extract<DisplayRow, { type: 'run.start' }>;
 export interface SessionViewUpdater {
   /** The listing facts behind this view, including unavailable plugin facts. */
   readonly record: (id: RunId) => RunRows | undefined;
+  /** A page of all runs, newest first, with the listing it came from. */
+  readonly runPage: (
+    offset: number,
+    limit: number,
+  ) => { readonly view: SessionListing; readonly page: readonly RunView[] };
   /** Restart a watch from the last complete read of each selected run. */
   readonly subscription: (ids: Iterable<RunId>) => SessionSubscription;
   /** The view after every input applied so far. */
@@ -98,8 +103,21 @@ export interface SessionViewUpdater {
 export function makeSessionViewUpdater(): SessionViewUpdater {
   let view = emptySessionView();
   const state = emptySessionState();
+  // The execution list interleaves all tasks and their children. Order
+  // them on its first read; a later page reads each current summary.
+  let ordered: RunWork[] | undefined;
   return {
     record: (id) => state.runs.get(id)?.record,
+    runPage: (offset, limit) => {
+      if (offset >= state.runs.size) return { view: view.listing, page: [] };
+      ordered ??= [...state.runs.values()].sort((a, b) =>
+        compareByNewestCreationTime(a.run, b.run),
+      );
+      return {
+        view: view.listing,
+        page: ordered.slice(offset, offset + limit).map((work) => work.run),
+      };
+    },
     subscription: (ids) => ({
       cursor: view.cursor,
       aggregates: Array.from(ids, (id) => ({
@@ -145,6 +163,7 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
       const membershipChanged =
         u.additions !== undefined ||
         state.runs.size !== HashMap.size(previous.runs);
+      if (membershipChanged) ordered = undefined;
       if (u.changed.size) {
         // When most of a project disappeared, publish the survivors.
         const rebuild = state.runs.size < u.changed.size;

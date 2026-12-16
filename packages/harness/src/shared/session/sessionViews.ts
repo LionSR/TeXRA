@@ -99,6 +99,11 @@ export interface SessionViewAccessShape extends LiveSessionView {
   run(runId: RunId): RunView | undefined;
   read(runIds: readonly RunId[]): Effect.Effect<SessionView>;
   readonly record: SessionViewUpdater['record'];
+  /** Select the page and its surrounding listing at the same commit. */
+  runPage(
+    offset: number,
+    limit: number,
+  ): Effect.Effect<ReturnType<SessionViewUpdater['runPage']>>;
 }
 
 /** One subscriber's transcript set, held for the scope that subscribed it. */
@@ -190,8 +195,7 @@ export const observeSession = Effect.fn('observeSession')(function* (
     if (!closed()) Queue.offerUnsafe(changed, undefined);
   };
   yield* Queue.offer(changed, undefined);
-  const updater = makeSessionViewUpdater();
-  const current = updater.current;
+  const { current, apply, subscription, ...queries } = makeSessionViewUpdater();
   const initial = current();
   const views = yield* Reactivity.make;
   const commits = commitWaiter('view', () => {
@@ -205,7 +209,7 @@ export const observeSession = Effect.fn('observeSession')(function* (
   const consume = (batch: readonly SessionViewInput[]) =>
     Effect.sync(() => {
       const previous = current();
-      const value = updater.apply(batch);
+      const value = apply(batch);
       if (value === previous) return;
       // The sole writer publishes both views of this batch before a
       // waiter can subscribe, including the first empty listing.
@@ -223,7 +227,7 @@ export const observeSession = Effect.fn('observeSession')(function* (
       Stream.switchMap((ids) =>
         Stream.suspend(() =>
           Stream.fromEffectDrain(
-            Stream.runForEach(watch(updater.subscription(ids)), consume),
+            Stream.runForEach(watch(subscription(ids)), consume),
           ),
         ),
       ),
@@ -292,5 +296,5 @@ export const observeSession = Effect.fn('observeSession')(function* (
   };
   const applied = (commit: CommitOrdinal) =>
     Effect.map(commits.through(commit), current);
-  return { reader, applied, whileCurrent, record: updater.record };
+  return { reader, applied, whileCurrent, ...queries };
 });

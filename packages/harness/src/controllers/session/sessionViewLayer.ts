@@ -150,22 +150,19 @@ export const sessionViewLayer = Layer.effect(
           ),
         );
       };
-    const { reader, applied, whileCurrent, record } = yield* observeSession(
+    const { reader, applied, runPage, ...queries } = yield* observeSession(
       watch('commits'),
       events.closed,
     );
+    const listed = Effect.suspend(() => applied(events.listingHead()));
     return {
       ...reader,
       watch: watch('listing'),
       applied,
-      whileCurrent,
-      record,
-      latest: Effect.suspend(() =>
-        Effect.map(
-          applied(events.listingHead()),
-          (snapshot) => snapshot.listing,
-        ),
-      ),
+      ...queries,
+      latest: Effect.map(listed, (snapshot) => snapshot.listing),
+      runPage: (offset, limit) =>
+        Effect.map(listed, () => runPage(offset, limit)),
       run: (id) => runViewOf(reader.current().listing, id),
       read: Effect.fnUntraced(function* (ids) {
         const cursor = events.head();
