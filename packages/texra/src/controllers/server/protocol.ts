@@ -88,6 +88,11 @@ import type { ValueFamily } from '@texra-ai/worldline/plugins';
 export const BUILD_VERSION: string =
   process.env.TEXRA_BUILD_VERSION || 'unknown';
 
+/** The service gives clients this long to receive final rows before
+ * closing the socket. A client seeing an interrupted read allows the
+ * same interval for the disconnect to confirm a service shutdown. */
+export const WATCH_END_DEADLINE = '5 seconds';
+
 /** What `service.hello` and `texra service status` report. */
 export const ServiceInfoSchema = Schema.Struct({
   /** The protocol the service speaks: {@link PROTOCOL}'s digest. */

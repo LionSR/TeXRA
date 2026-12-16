@@ -90,6 +90,7 @@ import {
 } from './service';
 import {
   BUILD_VERSION,
+  WATCH_END_DEADLINE,
   ServiceInfoSchema,
   TexraRpcs,
   type ServiceRecord,
@@ -277,11 +278,6 @@ const openProjects = Effect.fn('server.openProjects')(function* (
     active,
   } satisfies ServiceProjects;
 });
-
-/** How long the watch streams get, after the tasks are stopped, to end
- *  with their sessions and carry the last rows before the socket closes: a
- *  deadline for a client that is not reading, not a wait. */
-const WATCH_END_DEADLINE = '5 seconds';
 
 /**
  * Serve {@link TexraRpcs} on the storage root's socket until the service

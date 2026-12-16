@@ -28,6 +28,7 @@ import {
   type Scope,
   Stream,
   Struct,
+  SubscriptionRef,
 } from 'effect';
 import type { RpcClientError } from 'effect/rpc';
 
@@ -57,7 +58,6 @@ import {
 
 import { attachWindowHost } from './windowHost';
 import {
-  SERVICE_OFFLINE,
   environmentApiKeys,
   linkedClient,
   requestOnService,
@@ -66,7 +66,7 @@ import {
   type ServiceLink,
 } from './client';
 import { readsOf } from '@texra/controllers/session/SessionFramer';
-import type { TaskFailed } from './protocol';
+import { TaskFailed, WATCH_END_DEADLINE } from './protocol';
 import {
   openSessionView,
   sessionViews,
@@ -308,43 +308,90 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
   workspace: string,
   roots: WorkspaceRoots,
 ): Effect.fn.Return<Session, never, Scope.Scope> {
-  /** The client, once the link has one; or why it is away for good (a
-   *  newer TeXRA's service refused this window, or the service keeps
-   *  failing to start), which no wait undoes. */
-  const connected = link.changes.pipe(
+  // A transient disconnect leaves reads pending until the next client.
+  // A lasting one must also reach readers waiting for a particular commit.
+  const connections = link.changes.pipe(
     Stream.filter((state) => !('away' in state) || state.lasting),
-    Stream.runHead,
-    Effect.map(Option.getOrThrow),
-    Effect.flatMap((state) =>
-      'away' in state
-        ? Effect.fail(new ServiceUnavailable({ reason: state.away }))
-        : Effect.succeed(state.client),
-    ),
   );
-  const watch = (client: ServiceClient, subscribe: SessionSubscription) =>
-    client['task.watch']({ workspace, subscribe }).pipe(readsOf);
+  // A socket error and the disconnect signal can arrive together.
+  // Resume a read only if the connection actually ended. A rejection
+  // from the service or an error on a live connection must surface.
+  const whileConnected =
+    (lost: Effect.Effect<void>) =>
+    <A, E>(source: Stream.Stream<A, E>) =>
+      source.pipe(
+        Stream.interruptWhen(lost),
+        // A retiring server can interrupt the RPC before its socket closes.
+        // If it stays connected, only this read failed. Do not wait for
+        // another connection or interrupt a different project's reads.
+        Stream.catchCauseIf(Cause.hasInterruptsOnly, () =>
+          Stream.fromEffectDrain(
+            lost.pipe(
+              Effect.timeout(WATCH_END_DEADLINE),
+              Effect.mapError(
+                () =>
+                  new TaskFailed({
+                    message: 'The TeXRA service interrupted a read.',
+                  }),
+              ),
+            ),
+          ),
+        ),
+        Stream.catch((error) =>
+          isRpcClientError(error)
+            ? Stream.fromEffectDrain(Effect.raceFirst(lost, Effect.fail(error)))
+            : Stream.fail(error),
+        ),
+      );
+  type Connection = Stream.Success<typeof link.connections>;
+  const watch = (
+    { client, lost }: Connection,
+    subscribe: SessionSubscription,
+  ) =>
+    client['task.watch']({ workspace, subscribe }).pipe(
+      readsOf,
+      // A service closes its watch before its socket. Release waits for
+      // any undelivered commit, but keep listening for the next service.
+      Stream.onEnd(
+        Effect.failSync(() =>
+          failedCall('The TeXRA service stopped sending project updates.'),
+        ),
+      ),
+      whileConnected(lost),
+      // Report a shared watch's failure once, before broadcasting it.
+      Stream.tapErrorTag(
+        ['TaskFailed', 'RpcClientError'],
+        logFailure(CHANNEL, `The TeXRA service stopped sending ${workspace}`),
+      ),
+    );
   // The host and pages without a selected transcript need the same
   // listing. A new service connection can give this window different
   // control, so never replay from an earlier connection.
   const listings = yield* RcMap.make({
-    lookup: ([client, cursor]: readonly [ServiceClient, CommitOrdinal]) =>
-      watch(client, { cursor, aggregates: [] }).pipe(
+    lookup: ([state, cursor]: readonly [Connection, CommitOrdinal]) =>
+      watch(state, { cursor, aggregates: [] }).pipe(
         Stream.zipWithIndex,
         Stream.broadcast({ capacity: 2, replay: 1, strategy: 'sliding' }),
       ),
   });
   // Read connections in order. Switching on the next client can interrupt
   // a buffered batch after recording its cursor but before handing it on.
-  const inputs: Session['view']['watch'] = (subscription) =>
+  const inputs = (
+    subscription: SessionSubscription,
+    read: (
+      source: ReturnType<typeof watch>,
+    ) => Stream.Stream<readonly SessionViewInput[]>,
+  ) =>
     Stream.suspend(() => {
       let { cursor } = subscription;
       const positions = new Map(
         subscription.aggregates.map(({ id, fromSeq }) => [id, fromSeq]),
       );
-      return link.connections.pipe(
-        Stream.flatMap(({ client, lost }) => {
+      return connections.pipe(
+        Stream.flatMap((state) => {
+          if ('away' in state) return read(Stream.fail(failedCall(state.away)));
           const resume = () =>
-            watch(client, {
+            watch(state, {
               cursor,
               aggregates: Array.from(positions, ([id, fromSeq]) => ({
                 id,
@@ -357,7 +404,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
           let missed = false;
           const source = positions.size
             ? resume()
-            : Stream.unwrap(RcMap.get(listings, [client, cursor])).pipe(
+            : Stream.unwrap(RcMap.get(listings, [state, cursor])).pipe(
                 Stream.takeWhile(([, sequence], index) => {
                   missed = sequence !== index;
                   return !missed;
@@ -367,19 +414,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
                   Stream.suspend(() => (missed ? resume() : Stream.empty)),
                 ),
               );
-          return source.pipe(
-            Stream.interruptWhen(lost),
-            Stream.catchCause((cause) =>
-              Cause.hasInterruptsOnly(cause)
-                ? Stream.empty
-                : Stream.fromEffectDrain(
-                    logFailure(
-                      CHANNEL,
-                      `The TeXRA service stopped sending ${workspace}. The watch resumes when the service is back.`,
-                    )(cause),
-                  ),
-            ),
-          );
+          return read(source);
         }),
         // Only a whole read delivered downstream can advance the next
         // connection.
@@ -406,34 +441,44 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
         ),
       );
     });
-  const view = yield* openSessionView(inputs);
+  // Only the session's own watch governs Run.result. A slow or closed
+  // window can have a separate watch at a different cursor.
+  const stopped = yield* SubscriptionRef.make<string | null>(null);
+  const view = yield* openSessionView((subscription) =>
+    inputs(subscription, (source) =>
+      source.pipe(
+        Stream.onStart(SubscriptionRef.set(stopped, null)),
+        Stream.catch((error) =>
+          Stream.fromEffectDrain(SubscriptionRef.set(stopped, error.message)),
+        ),
+      ),
+    ),
+  );
+  yield* Effect.addFinalizer(() =>
+    SubscriptionRef.set(stopped, 'The TeXRA session closed.'),
+  );
+  const watchStopped = Stream.runForEach(
+    SubscriptionRef.changes(stopped),
+    (reason) =>
+      reason === null ? Effect.void : Effect.fail(runFailure(reason)),
+  );
   const scope = yield* Effect.scope;
-  /** The service's answer to how the activation of a task it runs ended
-   *  (`Run.result` there), with `at`, the commit of that end,
-   *  asked of the service the link holds, or the next one, once the link
-   *  has one. A service that cannot answer fails it offline. */
+  /** A lost socket can interrupt the read of a stored end. Ask the next
+   * service about the same activation, without starting it again. */
   const answered = (runId: RunId, activation: CommitOrdinal) =>
-    Effect.flatMap(connected, (client) =>
-      client['task.result']({ workspace, runId, activation }),
-    ).pipe(
-      // One classification: a service that answered the end could not be
-      // read fails with its reason; anything else is the link, offline.
-      Effect.catch((error) =>
-        Predicate.isTagged(error, 'TaskFailed')
-          ? Effect.fail(runFailure(error.message))
-          : logFailure(
-              CHANNEL,
-              `The TeXRA service stopped before task ${runId} ended`,
-            )(error).pipe(
-              Effect.andThen(link.get),
-              // Why the link is away, or offline when it has not heard yet.
-              Effect.flatMap((state) =>
-                Effect.fail(
-                  runFailure('away' in state ? state.away : SERVICE_OFFLINE),
-                ),
-              ),
+    connections.pipe(
+      Stream.flatMap((state) =>
+        'away' in state
+          ? Stream.fail(runFailure(state.away))
+          : Stream.fromEffect(
+              state.client['task.result']({ workspace, runId, activation }),
+            ).pipe(
+              whileConnected(state.lost),
+              Stream.mapError((error) => runFailure(error.message)),
             ),
       ),
+      Stream.runHead,
+      Effect.map(Option.getOrThrow),
     );
   const request: Session['request'] = (runtimeRequest) =>
     callService(
@@ -453,9 +498,13 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
     );
     const result = answer.pipe(
       Effect.flatMap(Fiber.join),
-      // The reply may precede the watch, or a later activation may
-      // already be running. Wait for this particular end.
-      Effect.flatMap(({ at, ...end }) => Effect.as(view.applied(at), end)),
+      // A reply may precede the watch. A later activation may already
+      // be running by the time the view sees this particular end.
+      Effect.flatMap(({ at, ...end }) =>
+        view.current().cursor >= at
+          ? Effect.succeed(end)
+          : Effect.as(Effect.raceFirst(watchStopped, view.applied(at)), end),
+      ),
     );
     return { runId, activation, result };
   });
@@ -474,7 +523,12 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
   return {
     ...serviceHistory(link, workspace),
     roots,
-    view: { ...view, watch: inputs },
+    view: {
+      ...view,
+      // Each connection reports its own failure above. A window follows
+      // the next one and displays the reason for a lost link separately.
+      watch: (subscription) => inputs(subscription, Stream.ignore),
+    },
     request,
     start: ({ runTools, ...start }) => {
       if (!('config' in start))
