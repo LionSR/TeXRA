@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/schemas.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 285
+Exports: 286
 
 - `acceptsFollowUp` — `function acceptsFollowUp: (run: RunView) => boolean`
 - `ACTIVATED_SKILLS_MAX` — `const ACTIVATED_SKILLS_MAX: 20`
@@ -113,6 +113,7 @@ Exports: 285
 - `InputHistoryRecord` — `type InputHistoryRecord = typeof InputHistoryRecordSchema.Type; ≡ { readonly at: number; readonly value: string; }`
 - `inRunTree` — `function inRunTree: (view: Pick<SessionListing, "runs">, run: undefined | RunView, root: (RunId) | undefined) => boolean`
 - `InstalledPluginSchema` — `const InstalledPluginSchema: Struct<{ readonly commit: optional<String>; readonly description: optional<String>; readonly enabled: Boolean; readonly name: decodeTo<String, String, never, never>; readonly path: NonEmptyString; readonly ref: optional<NonEmptyString>; readonly skills: optional<$Array<String>>; readonly source: NonEmptyString; readonly trust: optional<Struct<{ readonly digest: String; readonly version: NullOr<String>; }>>; readonly version: optional<String>; }>`
+- `isChildRun` — `const isChildRun: (run: undefined | { readonly parentId: null | string; }) => run is { readonly parentId: string; }`
 - `isEmptyUsage` — `function isEmptyUsage: (usage: TokenUsageStats) => boolean`
 - `isInterrupted` — `const isInterrupted: (run: Pick<RunView, "holder" | "outcome" | "position">) => boolean`
 - `isLive` — `const isLive: (run: Pick<RunView, "approval" | "holder" | "position">) => boolean`

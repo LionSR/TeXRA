@@ -8,12 +8,13 @@
  */
 import { computed, signal, type Signal } from '@lit-labs/signals';
 import { Cause, type Fiber, Stream } from 'effect';
-import type { RunId } from '@texra-ai/worldline/schemas';
 import { readIntoSignal } from '@texra/shared/signals';
-import type {
-  RunView,
-  SessionView,
-  TranscriptView,
+import {
+  isChildRun,
+  type RunId,
+  type RunView,
+  type SessionView,
+  type TranscriptView,
 } from '@texra-ai/worldline/schemas';
 import type { Session } from '@texra-ai/worldline';
 import type { ProcessRuntime } from '@texra-ai/worldline/host';
@@ -84,9 +85,7 @@ export const listing = computed(() => sessionView().get().listing);
 
 /** The child run a kill targets, while its `actions` offers a stop. */
 export function killableRunId(run: RunView | undefined): RunId | undefined {
-  return run && run.parentId !== null && run.actions.includes('stop')
-    ? run.id
-    : undefined;
+  return isChildRun(run) && run.actions.includes('stop') ? run.id : undefined;
 }
 
 /** The run a resume picks up, while its `actions` offers one. */
@@ -97,5 +96,5 @@ export function resumableRunId(run: RunView | undefined): RunId | undefined {
 /** The name a run goes by on this surface: `main` for a root, the
  *  session view's label below it. */
 export function runLabelOf(run: RunView): string {
-  return run.parentId === null ? 'main' : run.label;
+  return isChildRun(run) ? run.label : 'main';
 }

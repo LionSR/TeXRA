@@ -11,6 +11,7 @@ import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
 
 import {
+  isChildRun,
   ancestorRuns,
   runViewOf,
   runBypasses,
@@ -407,7 +408,7 @@ export class RunHeader extends TexraElement {
   /** The full ancestors path, root first, each segment a link to that
    *  run. Laid out nearest-first in the DOM (see the styles). */
   private renderAncestors(run: RunView): TemplateResult | typeof nothing {
-    if (run.parentId === null) return nothing;
+    if (!isChildRun(run)) return nothing;
     return html`
       <nav class="ancestors" aria-label=${TASK_ACTIONS.ancestors}>
         ${repeat(

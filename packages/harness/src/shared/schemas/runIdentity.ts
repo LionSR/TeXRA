@@ -63,6 +63,14 @@ export const NESTED_NOUNS = Object.freeze({
   script: 'script',
 } as const satisfies Record<RunIdentity['kind'], string>);
 
+/**
+ * A child belongs to a task in this listing. Once its parent is removed,
+ * a surviving child becomes a top-level task.
+ */
+export const isChildRun = (
+  run: { readonly parentId: string | null } | undefined,
+): run is { readonly parentId: string } => run?.parentId != null;
+
 /** What a run is called on screen and in a rejection: the task the user
  *  started (or a run the view no longer holds), else what a task started,
  *  by the kind of its run. */
@@ -70,7 +78,4 @@ export const runNoun = (
   run:
     | { readonly parentId: string | null; readonly identity: RunIdentity }
     | undefined,
-): string =>
-  run == null || run.parentId === null
-    ? 'task'
-    : NESTED_NOUNS[run.identity.kind];
+): string => (isChildRun(run) ? NESTED_NOUNS[run.identity.kind] : 'task');

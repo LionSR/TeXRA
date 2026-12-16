@@ -8,6 +8,7 @@ import { app, Notification, type BrowserWindow } from 'electron';
 import { Effect, FiberMap, Option, Queue, Stream } from 'effect';
 
 import {
+  isChildRun,
   runViewOf,
   attentionOf,
   runStatusKey,
@@ -150,7 +151,7 @@ export const followDesktopAttention = Effect.fnUntraced(function* (
           }
           // A child's ending is its parent's news.
           for (const run of finished) {
-            if (run.parentId !== null) continue;
+            if (isChildRun(run)) continue;
             notices.push({
               runId: run.id,
               line: runAttentionLine(run, runStatusKey(run)),

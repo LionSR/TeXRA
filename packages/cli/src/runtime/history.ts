@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { Effect } from 'effect';
 
 import {
+  isChildRun,
   runStatusKey,
   runViewOf,
   type RunStatusKey,
@@ -153,7 +154,8 @@ export const resolveTaskId = Effect.fn('cli.resolveTaskId')(function* (
   if (id !== undefined && 'view' in session) {
     const run = runViewOf(session.view.current().listing, id);
     if (
-      run?.parentId === null &&
+      run !== undefined &&
+      !isChildRun(run) &&
       run.identity.kind === 'agent' &&
       run.model !== null
     )
@@ -331,7 +333,7 @@ export function formatCliHistoryDetailsText(
     lines.push(`Startup model: ${config.model}`);
   }
   if (config) lines.push(`Kind: ${runKindOf(programOf(config)?.name ?? null)}`);
-  if (run.parentId) lines.push(`Parent: ${run.parentId}`);
+  if (isChildRun(run)) lines.push(`Parent: ${run.parentId}`);
   if (run.description) lines.push(`Description: ${run.description}`);
   if (details.result) {
     lines.push(`Result: ${JSON.stringify(details.result)}`);

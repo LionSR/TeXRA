@@ -5,6 +5,7 @@
 import { computed, signal, type Signal } from '@lit-labs/signals';
 import { HashMap, Schema } from 'effect';
 import {
+  isChildRun,
   RunIdSchema,
   type RunId,
   runViewOf,
@@ -232,7 +233,7 @@ export const sessionListRows = computed<readonly SessionListRow[]>(() => {
   const roots: RunView[] = [];
   const detached: RunView[] = [];
   const start = (run: RunView) => {
-    if (run.parentId === null) roots.push(run);
+    if (!isChildRun(run)) roots.push(run);
     else if (!inChat(view, rootId, runViewOf(view, run.parentId)))
       detached.push(run);
   };

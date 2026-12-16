@@ -1133,6 +1133,15 @@ plugin is referenced in place and has none.
 const InstalledPluginSchema: Struct<{ readonly commit: optional<String>; readonly description: optional<String>; readonly enabled: Boolean; readonly name: decodeTo<String, String, never, never>; readonly path: NonEmptyString; readonly ref: optional<NonEmptyString>; readonly skills: optional<$Array<String>>; readonly source: NonEmptyString; readonly trust: optional<Struct<{ readonly digest: String; readonly version: NullOr<String>; }>>; readonly version: optional<String>; }>
 ```
 
+## isChildRun
+
+A child belongs to a task in this listing. Once its parent is removed,
+a surviving child becomes a top-level task.
+
+```ts
+const isChildRun: (run: undefined | { readonly parentId: null | string; }) => run is { readonly parentId: string; }
+```
+
 ## isEmptyUsage
 
 Whether usage stats are all zeros (effectively empty).

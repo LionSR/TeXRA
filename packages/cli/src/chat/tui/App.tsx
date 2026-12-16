@@ -14,6 +14,7 @@ import {
 
 // Local imports - shared runtime
 import {
+  isChildRun,
   runViewOf,
   type RunId,
   acceptsFollowUp,
@@ -149,10 +150,7 @@ export function App(props: AppProps): React.JSX.Element {
     readerOpen: foregroundReader !== undefined,
   });
   const foregroundOpen = foregroundKind !== undefined;
-  const childInputHidden =
-    activeRun !== undefined &&
-    activeRun.parentId !== null &&
-    !acceptsFollowUp(activeRun);
+  const childInputHidden = isChildRun(activeRun) && !acceptsFollowUp(activeRun);
   const unavailableDetail = sessionViewFailure ?? outage ?? undefined;
   const appInputDisabled = foregroundOpen || childListFocused;
   const inputDisabledMessage = childListFocused

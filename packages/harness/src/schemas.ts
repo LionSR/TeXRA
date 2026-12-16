@@ -379,6 +379,7 @@ export {
   RUN_OUTCOME,
   RunEndSchema,
   runIdentityName,
+  isChildRun,
   runNoun,
   NESTED_NOUNS,
   RunIdSchema,

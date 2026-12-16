@@ -13,6 +13,7 @@
  */
 import { HashMap, Schema, Struct } from 'effect';
 import {
+  isChildRun,
   changedRunIds,
   runViewOf,
   AgentConfigSchema,
@@ -563,7 +564,7 @@ export function updateRun(
  * another host launched it), so it is not news either.
  */
 export function isRunUnseen(surface: Surface, run: RunView): boolean {
-  if (run.parentId !== null || run.outcome === null) return false;
+  if (isChildRun(run) || run.outcome === null) return false;
   const seen = surface.runs.get(run.id)?.seen;
   return seen !== undefined && seen < run.lastTimestamp;
 }
@@ -654,7 +655,7 @@ export function applySurfaceAction(
     case 'seen': {
       const shown = shownRun(surface);
       const run = runViewOf(action.view, shown);
-      if (!run || run.parentId !== null) return surface;
+      if (!run || isChildRun(run)) return surface;
       // Remember the first visit so a later offscreen finish counts. Live
       // progress between visits has no badge and needs no persisted write.
       if (

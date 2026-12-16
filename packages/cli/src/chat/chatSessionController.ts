@@ -23,6 +23,7 @@ import {
   type ProcessServices,
 } from '@texra-ai/worldline/host';
 import {
+  isChildRun,
   runViewOf,
   type RuntimeCommand,
   type RunView,
@@ -703,8 +704,7 @@ export function createChatSessionController(
       if (session.exited) return returned();
       // The focused agent below the root takes the message.
       const focused = runViewOf(listing.get(), selectedRunIdSignal.get());
-      if (focused !== undefined && focused.parentId !== null)
-        return yield* send(focused.id, false);
+      if (isChildRun(focused)) return yield* send(focused.id, false);
       // A launch on its way: the message goes to its run once the session
       // holds it. One that ended without a run leaves the message to start
       // its own below.

@@ -25,6 +25,7 @@ import {
 import { TranscriptEntry } from './TranscriptEntry';
 import { transcriptColumns } from './transcriptEntryLayout';
 import {
+  isChildRun,
   runViewOf,
   type SessionListing,
   type RunId,
@@ -59,7 +60,7 @@ function headerIdentityLine(
   meta: SessionMeta,
 ): string | undefined {
   const child = runViewOf(view, runId);
-  if (!child?.parentId) {
+  if (!isChildRun(child)) {
     const model = meta.model ? modelSelectionLabel(meta.model) : '-';
     return joinFacts([
       `agent: ${meta.chat.label || 'chat'}`,

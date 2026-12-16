@@ -31,6 +31,7 @@ import {
 import { pendingApprovalKindsByRun } from '../state/approvalQueue';
 import { useSignal } from '../state/useSignal';
 import {
+  isChildRun,
   FACT_SEPARATOR,
   formatCompactDuration,
   formatResultCount,
@@ -130,7 +131,7 @@ function SessionRow({
       : formatCompactDuration(nowMs - run.runStartedAt);
   const approval = pendingApprovalRowDisplay(pendingKinds);
   const positionLabel = formatLoopPositionLabel(run.turn);
-  const modelLabel = run.parentId === null ? undefined : run.modelLabel;
+  const modelLabel = isChildRun(run) ? run.modelLabel : undefined;
   const metadataText = metadataColumn
     ? childRowMetadataText(run, elapsed)
     : undefined;

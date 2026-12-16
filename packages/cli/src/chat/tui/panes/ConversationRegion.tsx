@@ -8,7 +8,12 @@ import { Box } from 'ink';
 import { useLayoutEffect, useMemo, type ReactNode } from 'react';
 
 // Local imports - shared constants and schemas
-import { runViewOf, planOf, type RunId } from '@texra-ai/worldline/schemas';
+import {
+  isChildRun,
+  runViewOf,
+  planOf,
+  type RunId,
+} from '@texra-ai/worldline/schemas';
 import { clampModalWidth } from '@cli/tui/ui/theme';
 
 // Local imports - conversation panes and layout
@@ -86,7 +91,7 @@ export function ConversationRegion({
   const activeRun = runViewOf(view, activeRunId);
   // Ink appends to the root's scrollback before the root id is known.
   // Keep its key stable when the id arrives. A focused child owns its own.
-  const scopedTranscript = activeRun?.parentId != null;
+  const scopedTranscript = isChildRun(activeRun);
   const revision = useSignal(scrollback.revision);
   const owner = scopedTranscript ? `run:${activeRunId}` : 'root';
   const historyId = scopedTranscript ? activeRunId : (rootRunId ?? activeRunId);

@@ -1,5 +1,5 @@
 // Third-party imports
-import { Effect, Stream, type Scope } from 'effect';
+import { Effect, HashMap, Iterable, Stream, type Scope } from 'effect';
 import * as vscode from 'vscode';
 
 // Local imports - session view
@@ -11,7 +11,6 @@ import {
   formatCount,
   sessionActivity,
   heldRuns,
-  runViewOf,
   sumUsageStats,
   type RunId,
   type SessionTitleState,
@@ -41,15 +40,15 @@ interface TaskStatus {
 function taskStatus(view: SessionListing): TaskStatus {
   const liveRoots = new Set<RunId>();
   for (const run of heldRuns(view)) liveRoots.add(run.rootId);
-  const usage: TokenUsageStats[] = [];
-  for (const id of liveRoots) {
-    const root = runViewOf(view, id);
-    if (root?.parentId === null) usage.push(root.treeUsage);
-  }
   return {
     activity: sessionActivity(view),
     working: view.rollup.running,
-    usage: sumUsageStats(usage),
+    usage: sumUsageStats(
+      Iterable.map(
+        liveRoots,
+        (id) => HashMap.getUnsafe(view.runs, id).treeUsage,
+      ),
+    ),
   };
 }
 

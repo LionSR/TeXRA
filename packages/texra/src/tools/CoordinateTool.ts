@@ -1,6 +1,7 @@
 // Third-party imports
 import { Effect, HashMap } from 'effect';
 import {
+  isChildRun,
   acceptsFollowUp,
   runViewOf,
   runStatusKey,
@@ -96,7 +97,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* (
         return section === 'running' || section === 'waiting';
       };
       const tasks = [...HashMap.values(runs)]
-        .filter((run) => run.parentId === null || active(run))
+        .filter((run) => !isChildRun(run) || active(run))
         .sort(
           (a, b) =>
             b.lastTimestamp - a.lastTimestamp || a.createdAt - b.createdAt,

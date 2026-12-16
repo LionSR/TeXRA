@@ -2,6 +2,7 @@ import { absurd, Predicate } from 'effect';
 import stringWidth from 'string-width';
 import type { BillingRoute } from '@texra-ai/llm';
 import {
+  isChildRun,
   runBypasses,
   type ContextStateData,
   formatCompactDuration,
@@ -396,10 +397,9 @@ function statusBarKeyHints(
   maxColumns: number,
 ): readonly KeyHint[] {
   // Bare Escape focuses the displayed run's immediate parent.
-  const parentBack =
-    run?.parentId != null
-      ? { key: 'Esc', action: AGENT_LIST.parentAction }
-      : undefined;
+  const parentBack = isChildRun(run)
+    ? { key: 'Esc', action: AGENT_LIST.parentAction }
+    : undefined;
   const childList = childNavigationAvailable
     ? { key: 'Tab', action: AGENT_LIST.openAction }
     : undefined;
@@ -513,7 +513,7 @@ export function buildStatusBarDisplay(
   const startedAt = active ? (run.runStartedAt ?? undefined) : undefined;
   const ctrlCAction: CtrlCAction = !input.canStop
     ? 'exit'
-    : run?.parentId
+    : isChildRun(run)
       ? 'stop root'
       : 'stop';
   const queuedCount = run?.queuedFollowUps.length ?? 0;
@@ -607,7 +607,7 @@ export function buildStatusBarDisplay(
       subscriptionQuotaSegment(input.subscriptionQuota),
       // Nested-session location: on the root, the header already names the
       // conversation.
-      run?.parentId == null
+      !isChildRun(run)
         ? undefined
         : { text: run.label, dim: true, slot: 'location' },
       contextGaugeSegment(run?.context ?? undefined),

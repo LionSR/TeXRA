@@ -8,6 +8,7 @@ import {
 } from 'effect';
 
 import {
+  isChildRun,
   type RunView,
   runIdentityName,
   type RunId,
@@ -23,7 +24,7 @@ import { writeNdjsonStdout } from '../platform/logSinks';
 import type { LocalSession } from '@texra-ai/worldline';
 
 function* heldChildren(view: SessionListing) {
-  for (const child of heldRuns(view)) if (child.parentId !== null) yield child;
+  for (const child of heldRuns(view)) if (isChildRun(child)) yield child;
 }
 
 /** Report the newest running agent in preference to a waiting one. */
@@ -147,7 +148,7 @@ export const attachCliSessionProgressProjection = Effect.fn(
         const child = runViewOf(view, id);
         const before = runViewOf(previous, id);
         return (
-          child?.parentId != null &&
+          isChildRun(child) &&
           (child.position !== before?.position ||
             child.identity !== before.identity ||
             child.holder !== before.holder)
