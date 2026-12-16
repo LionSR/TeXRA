@@ -76,35 +76,12 @@ export function sectionCountLabel(section: RunSection, count: string): string {
   return `${count} ${RUN_SECTIONS[section].word.toLowerCase()}`;
 }
 
-/** The tone a count of a section's runs paints with. */
-export function runSectionTone(section: RunSection): RunTone {
-  return RUN_SECTIONS[section].tone;
-}
-
-/** Section order, in the table's own order. */
-const RUN_SECTION_ORDER = Object.freeze(Struct.keys(RUN_SECTIONS));
-
-/** One section of a grouped run list: its key, its label and its runs. */
-interface RunListSection {
-  readonly section: RunSection;
-  readonly label: string;
-  readonly runs: readonly RunView[];
-}
-
-/** `runs` grouped by section in paint order, each section keeping the
- *  order it was given; an empty section is left out. The one grouping the
- *  webview tab strip and the TUI's run tree both paint. */
-export function runListSections(
-  runs: readonly RunView[],
-): readonly RunListSection[] {
-  const bySection = Map.groupBy(runs, runSection);
-  return RUN_SECTION_ORDER.flatMap((section) => {
-    const members = bySection.get(section);
-    return members === undefined
-      ? []
-      : [{ section, label: RUN_SECTIONS[section].word, runs: members }];
-  });
-}
+/** Task list headings in the order shared by the terminal and the sidebar. */
+export const RUN_LIST_SECTIONS = Object.freeze(
+  Struct.keys(RUN_SECTIONS).map((section) =>
+    Object.freeze({ section, ...RUN_SECTIONS[section] }),
+  ),
+);
 
 /** Shape cue per tone, the one glyph table every web painter reads. */
 const TONE_GLYPH: Readonly<Record<RunTone, IconName>> = Object.freeze({

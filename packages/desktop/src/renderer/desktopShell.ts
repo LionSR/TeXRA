@@ -9,6 +9,7 @@ import '@awesome.me/webawesome/dist/components/badge/badge.js';
 import '@awesome.me/webawesome/dist/components/button/button.js';
 import '@awesome.me/webawesome/dist/components/divider/divider.js';
 import { html, nothing, type TemplateResult } from 'lit';
+import { repeat } from 'lit/directives/repeat.js';
 
 import type { SessionView } from '@texra-ai/worldline/schemas';
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
@@ -341,8 +342,10 @@ export function shellSidebarTemplate(
                     onClick: () => callbacks.onOpenRecent(root),
                   }),
                 )}`
-              : projects.map((project) =>
-                  projectSection(project, model, callbacks),
+              : repeat(
+                  projects,
+                  (project) => project.display.key,
+                  (project) => projectSection(project, model, callbacks),
                 )
           }
         </section>

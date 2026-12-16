@@ -27,11 +27,7 @@ import { TickerController } from '@ui/litControllers/TickerController';
 import { ageOf } from '@ui/copy/format';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { EMPTY_TASK_LIST } from '@ui/copy/nestedRuns';
-import {
-  runListSections,
-  runSectionTone,
-  runSection,
-} from '@ui/copy/runStatus';
+import { RUN_LIST_SECTIONS, runSection } from '@ui/copy/runStatus';
 import { overlineDeclarations } from '@ui/styles/commonViewStyles';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { TexraElement } from '@ui/litBase';
@@ -60,14 +56,17 @@ import {
 // RunTabs: the list
 // =============================================================================
 
-@customElement('run-tabs')
-export class RunTabs extends TexraElement {
+/** Give each section a slot. A task can move to another section without
+ * disconnecting its row or blurring a rename field in use. */
+@customElement('run-sections')
+class RunSections extends TexraElement {
   static override styles = [
     TexraElement.styles,
-    layoutStyles,
-    runTabsContainerStyles,
     toneStyles,
     css`
+      :host {
+        display: block;
+      }
       .group-heading {
         display: flex;
         align-items: center;
@@ -83,6 +82,40 @@ export class RunTabs extends TexraElement {
         color: var(--tone-color);
       }
     `,
+  ];
+
+  private readonly counts = new Map<string, number>();
+
+  private countRows(event: Event): void {
+    const slot = event.currentTarget as HTMLSlotElement;
+    this.counts.set(slot.name, slot.assignedElements().length);
+    this.requestUpdate();
+  }
+
+  override render() {
+    return RUN_LIST_SECTIONS.map(({ section, word, tone }) => {
+      const count = this.counts.get(section);
+      return html`
+        ${
+          count
+            ? html`<div class="group-heading tone-${tone}">
+                <span>${word}</span>
+                <span class="group-count">${count}</span>
+              </div>`
+            : nothing
+        }
+        <slot name=${section} @slotchange=${this.countRows}></slot>
+      `;
+    });
+  }
+}
+
+@customElement('run-tabs')
+export class RunTabs extends TexraElement {
+  static override styles = [
+    TexraElement.styles,
+    layoutStyles,
+    runTabsContainerStyles,
   ];
 
   @property(runListingProperty) view!: SessionView;
@@ -101,6 +134,20 @@ export class RunTabs extends TexraElement {
 
   private deletedRow?: number;
 
+  /** After a deletion, hand focus to the next task in reading order. */
+  private orderedTabs(): RunTab[] {
+    const groups =
+      this.renderRoot.querySelector<RunSections>('run-sections')?.shadowRoot;
+    const roots = groups
+      ? [...groups.querySelectorAll('slot')].flatMap((slot) =>
+          slot.assignedElements(),
+        )
+      : [this.renderRoot];
+    return roots.flatMap((root) => [
+      ...root.querySelectorAll<RunTab>('run-tab'),
+    ]);
+  }
+
   protected override willUpdate(changed: PropertyValues<this>): void {
     if (!changed.has('view')) return;
     // A task can start between ticks. Its tooltip must not put it in the future.
@@ -112,15 +159,13 @@ export class RunTabs extends TexraElement {
       focused instanceof RunTab &&
       !HashMap.has(this.view.runs, focused.run.id)
     )
-      this.deletedRow = [
-        ...this.renderRoot.querySelectorAll('run-tab'),
-      ].indexOf(focused);
+      this.deletedRow = this.orderedTabs().indexOf(focused);
   }
 
   protected override updated(): void {
     if (this.deletedRow === undefined) return;
-    const rows = this.renderRoot.querySelectorAll<RunTab>('run-tab');
-    const next = rows[this.deletedRow] ?? rows[rows.length - 1];
+    const rows = this.orderedTabs();
+    const next = rows[this.deletedRow] ?? rows.at(-1);
     this.deletedRow = undefined;
     next?.focus();
   }
@@ -201,6 +246,7 @@ export class RunTabs extends TexraElement {
         (run) => run.id,
         (run) =>
           html`<div
+            slot=${this.sections ? runSection(run) : nothing}
             class=${classMap({
               'run-node': true,
               'holds-shown': run.id === shown?.id,
@@ -225,14 +271,7 @@ export class RunTabs extends TexraElement {
       for (const run of top) (needsUser(run) ? attention : rest).push(run);
       body = renderRows([...attention, ...rest]);
     } else {
-      body = html`${runListSections(top).map(
-        ({ section, label, runs }) =>
-          html`<div class="group-heading tone-${runSectionTone(section)}">
-              <span>${label}</span>
-              <span class="group-count">${runs.length}</span>
-            </div>
-            ${renderRows(runs)}`,
-      )}`;
+      body = html`<run-sections>${renderRows(top)}</run-sections>`;
     }
 
     return html`
