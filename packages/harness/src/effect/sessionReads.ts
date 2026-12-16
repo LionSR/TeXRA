@@ -147,7 +147,9 @@ export function sessionReads(
           (page) => page.messages,
         ),
         readConversationPreview: log.conversationPreview(runId),
-        readLatestReply: log.latestReply(runId),
+        readLatestReply: Effect.flatMap(log.facts(runId), (facts) =>
+          facts ? log.latestReply(runId) : Effect.succeed(null),
+        ),
         readTrace: read(assembleTrace(runId)),
       };
     },

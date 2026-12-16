@@ -31,9 +31,9 @@ export const listRuns = Effect.fn('listRuns')(function* (
       if (!id.startsWith(prefix)) continue;
       const facts = view.record(id) ?? null;
       const identity = facts?.start?.identity;
-      if (identity && identity.kind !== 'agent') continue;
+      if (identity?.kind !== 'agent') continue;
       const { config, failed } = continuationOf(facts);
-      if (!identity || !config) {
+      if (!config) {
         corrupt.push(id);
         continue;
       }
