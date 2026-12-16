@@ -87,11 +87,6 @@ export const EVENT_COLUMNS = `${EVENT_POSITION}, e.type, e.version, ${EVENT_DATA
 export const MODEL_ACTIVITY = `(e.type NOT IN ('model.message', 'context.edit')
   OR e."commit" IN (SELECT "commit" FROM model_activity))`;
 
-/** Only skip known log types. Leave unrecognized or unreadable rows for
- *  the row decoder to report. */
-export const LOG_MESSAGE_TYPE = `CASE WHEN e.version = ${ROW_KINDS.log.version}
-  AND json_valid(e.data) THEN e.data ->> '$.messageType' END`;
-
 /** The display reads only a compaction's charge. Like a listing total,
  * the charge has no row version and needs none of its source's blobs.
  * An incompatible source row still goes through the version check. */
@@ -308,7 +303,7 @@ export function decodeEnd(data: unknown, blobs: Blobs) {
 }
 
 /** A row this build does not read, and why. */
-export interface SkippedRow {
+interface SkippedRow {
   readonly type: string;
   readonly reason: string;
 }

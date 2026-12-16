@@ -9,6 +9,7 @@ import { Array as Arr, Effect, Schema, absurd } from 'effect';
 import {
   toJsonValue,
   MESSAGE_TYPES,
+  ROW_KINDS,
   type ExportNode,
   type RunId,
   RunIdSchema,
@@ -39,7 +40,7 @@ import {
 import { CUT_BY_RUN_END_NOTE } from '@shared/transcript/transcriptRow';
 import { formatToolResultAsText } from '@tools/core/toolResultText';
 
-import { EVENT_COLUMNS, EVENT_JOINS, LOG_MESSAGE_TYPE } from './rowCodec';
+import { EVENT_COLUMNS, EVENT_JOINS } from './rowCodec';
 import {
   CARD_HISTORY_TYPES,
   PAGE_ROWS,
@@ -65,8 +66,12 @@ const DIAGNOSTICS = new Set<string>([
   MESSAGE_TYPES.CONTEXT_MANAGEMENT,
   MESSAGE_TYPES.ERROR,
 ]);
-export const CONVERSATION_LOGS = `CASE WHEN e.type = 'log'
-  THEN (${LOG_MESSAGE_TYPE} IN (SELECT value FROM json_each('${JSON.stringify([...DIAGNOSTICS])}'))) IS NOT TRUE
+export const CONVERSATION_LOGS = `CASE
+  WHEN e.type = 'log' AND e.version = ${ROW_KINDS.log.version} AND json_valid(e.data)
+  THEN CASE
+    WHEN json_type(e.data) = 'object' AND json_type(e.data, '$.messageType') IS NULL THEN 0
+    ELSE (e.data ->> '$.messageType' IN (SELECT value FROM json_each('${JSON.stringify([...DIAGNOSTICS])}'))) IS NOT TRUE
+  END
   ELSE 1 END`;
 const INPUTS = new Set<SessionRow['type']>(CONVERSATION_TYPES);
 
@@ -373,10 +378,13 @@ export function conversationReads(
     // A response opens several independent slots. A log and a result
     // are the sole message of their kind at their source commit.
     type Entry = ReturnType<typeof selected>[number];
-    const key = ({ slot, source }: Entry) => slot ?? source;
-    const wanted = new Map(picks.map((p) => [key(p), p]));
-    const commits = new Set(picks.map((p) => p.source));
-    commits.delete(null);
+    const wanted = new Map<string | number, Entry>();
+    const commits = new Set<number>();
+    for (const pick of picks) {
+      if (pick.source === null) continue;
+      wanted.set(pick.slot ?? pick.source, pick);
+      commits.add(pick.source);
+    }
     const values = new Map<string | number, ExportNode>();
     // A full export may name thousands of compressed source events. Bound
     // the raw rows and inflated strings held alongside its output.
@@ -430,7 +438,7 @@ export function conversationReads(
     }
     const nodes: ExportNode[] = [];
     for (const pick of picks) {
-      const id = key(pick);
+      const id = pick.slot ?? pick.source;
       if (id === null)
         nodes.push({ kind: 'tool-result', text: CUT_BY_RUN_END_NOTE });
       else {

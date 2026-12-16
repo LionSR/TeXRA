@@ -206,19 +206,20 @@ const PROJECT_ADDITIVE = [
     ON conversation_part(aggregate, role) WHERE role IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS conversation_open
     ON conversation_part(aggregate) WHERE status = 'in_progress'`,
-  // The writer only appends. Recheck message positions if a repair
-  // changes an event or its text. A normal deletion collects the whole
-  // aggregate, including its index, so a cascade needs no rebuild.
+  // The writer only appends. After a repair all projections must read
+  // the original events again. Otherwise an old model_activity entry or
+  // run_display body can hide the repaired row from another projection.
+  // Normal deletion collects the whole aggregate, including its indexes.
   ...[
     ['event', 'event_sequence WHERE id = OLD.aggregate'],
     ['event_blob', 'event WHERE "commit" = OLD."commit"'],
     ['blob', 'event_blob WHERE digest = OLD.digest'],
   ].flatMap(([table, owner]) => [
-    `CREATE TRIGGER IF NOT EXISTS conversation_recheck_${table} AFTER UPDATE ON ${table}
-       BEGIN DELETE FROM projection_state WHERE name = 'conversation'; END`,
-    `CREATE TRIGGER IF NOT EXISTS conversation_remove_${table} AFTER DELETE ON ${table}
+    `CREATE TRIGGER IF NOT EXISTS projection_recheck_${table} AFTER UPDATE ON ${table}
+       BEGIN DELETE FROM projection_state; END`,
+    `CREATE TRIGGER IF NOT EXISTS projection_remove_${table} AFTER DELETE ON ${table}
        WHEN EXISTS (SELECT 1 FROM ${owner})
-       BEGIN DELETE FROM projection_state WHERE name = 'conversation'; END`,
+       BEGIN DELETE FROM projection_state; END`,
   ]),
   `CREATE TABLE IF NOT EXISTS tool_effect (
     "commit"  INTEGER PRIMARY KEY REFERENCES event("commit") ON DELETE CASCADE,
