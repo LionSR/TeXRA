@@ -442,7 +442,7 @@ const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
   const followUps = (view: SessionListing) =>
     runViewOf(view, caller)?.queuedFollowUps ?? [];
   const held = new Set(followUps(initial).map(({ followUpId }) => followUpId));
-  yield* views.listings.pipe(
+  yield* views.listingsFor([caller, ...pending.keys()]).pipe(
     Stream.filter((view) => {
       if (followUps(view).some(({ followUpId }) => !held.has(followUpId)))
         return true;

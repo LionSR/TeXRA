@@ -87,7 +87,7 @@ const { route } = withPlugin;
 /** Each completed turn leaves a new point at which the conversation
  *  can be forked. The session can close while it waits for another turn. */
 const waitForTurn = (session: LocalSession, id: RunId, after: number) =>
-  session.view.listings.pipe(
+  session.view.listingsFor([id]).pipe(
     Stream.map((view) => runViewOf(view, id)),
     Stream.filter(
       (run) => run?.position === 'waiting' && (run.forkPoint ?? 0) > after,

@@ -133,7 +133,7 @@ request the host does not handle. The request keeps its own scope until
 it leaves the view, even after its program returns.
 
 ```ts
-const followPendingRequests: <R>(view: { readonly listings: Stream<SessionListing, never, never>; }, program: (request: PendingRequest) => Effect<void, never, R> | undefined) => Effect<void, never, R | Scope>
+const followPendingRequests: <R>(view: Pick<LiveSessionView, "requests">, program: (request: PendingRequest) => Effect<void, never, R> | undefined) => Effect<void, never, R | Scope>
 ```
 
 ## formatConversationMessage

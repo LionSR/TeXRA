@@ -6,7 +6,9 @@
 
 Every [`Session`](./harness/#session) publishes a live view. A single call to `session.view.current()` returns the [listing](./harness/schemas#sessionlisting) and all subscribed transcripts at the same instant.
 
-- For the task list, approvals and activity indicators, read `session.view.listings`. A new fragment of text leaves the listing unchanged unless it also changes a summary.
+- For the task list and activity indicators, read `session.view.listings`. A new fragment of text leaves the listing unchanged unless it also changes a summary.
+- To wait on particular runs, use `session.view.listingsFor([runId])`. It supplies the complete listing on entry, even if the run has yet to start. Changes to other runs reach this reader only if they affect the selected summaries, holders or requests.
+- To follow approvals, read `session.view.requests`. It supplies the initial list of answerable requests and a new list whenever that set changes.
 - For a conversation, call `session.view.subscribe([runId])` in a scope and read `session.view.changes`. Use [`transcriptOf(view, runId)`](./harness/schemas#transcriptof) on each snapshot. An absent transcript and a subscribed transcript with no rows are distinct.
 - For a single snapshot, the session that owns the store also provides `session.view.read([runId])`. The read leaves the current selection unchanged.
 

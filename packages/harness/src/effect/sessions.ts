@@ -128,9 +128,9 @@ export interface RunHandle {
 /** An activation in the session that owns its history. */
 export interface Run extends RunHandle {
   /**
-   * The session listing and this run's transcript through its outcome.
-   * Reading the stream selects this run. Select any other transcripts
-   * with `session.view.subscribe`. Once another activation takes this id,
+   * This run's summary and transcript through its outcome, with the
+   * complete session listing at each change. Reading selects this run.
+   * For changes across runs, use `session.view.changes`. Once another activation takes this id,
    * a new reader sees no snapshots. Use `events` to replay this activation.
    */
   readonly view: Stream.Stream<SessionView>;

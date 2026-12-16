@@ -169,7 +169,7 @@ export const sessionViewLayer = Layer.effect(
           aggregates: ids.map((id) => ({ id, fromSeq: 0 })),
         });
         batch.push({ _tag: 'drained', cursor: state.cursor });
-        return makeSessionViewUpdater().apply(batch);
+        return makeSessionViewUpdater().apply(batch).view;
       }),
     };
   }),

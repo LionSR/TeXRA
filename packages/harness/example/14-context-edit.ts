@@ -72,7 +72,7 @@ const inSession = <A, E>(
 /** The view once the run waits for input with `turn` turns behind it. */
 const waitsAtTurn = (session: LocalSession, runId: RunId, turn: number) =>
   Stream.runHead(
-    Stream.filter(session.view.listings, (view) => {
+    Stream.filter(session.view.listingsFor([runId]), (view) => {
       const run = runViewOf(view, runId);
       return run?.position === 'waiting' && (run.turn ?? 0) >= turn;
     }),

@@ -70,7 +70,7 @@ describe('session view update', () => {
       type: 'usage',
       usage: { ...EMPTY_USAGE, cost: 1 },
     });
-    const old = updater.apply(log.events.map(tail));
+    const old = updater.apply(log.events.map(tail)).view;
     expect(old.listing.atCap.has(GRANDCHILD)).toBe(true);
     const ended = log.emit(GRANDCHILD, 4, {
       type: 'run.end',
@@ -84,12 +84,14 @@ describe('session view update', () => {
       ...runStart(GRANDCHILD),
       parent: null,
     });
-    const latest = updater.apply([tail(removed), tail(replacement)]);
+    const latest = updater.apply([tail(removed), tail(replacement)]).view;
     expect(runView(latest, ROOT).rollup.open).toBe(1);
     expect(runView(latest, CHILD).rollup.open).toBe(0);
     expect(runView(old, ROOT).rollup.open).toBe(2);
     expect(latest.listing.atCap.has(GRANDCHILD)).toBe(false);
-    expect(runView(updater.apply(tail(ended)), GRANDCHILD).outcome).toBeNull();
+    expect(
+      runView(updater.apply(tail(ended)).view, GRANDCHILD).outcome,
+    ).toBeNull();
     expect(old.listing.atCap.has(GRANDCHILD)).toBe(true);
   });
 

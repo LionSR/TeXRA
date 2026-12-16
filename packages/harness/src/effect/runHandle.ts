@@ -69,7 +69,7 @@ export const runView = Effect.fnUntraced(function* (
         // A child can start, finish and disappear between two reads.
         // Its transcript cannot be a condition for seeing this run's end.
         yield* view.subscribe([runId]);
-        return view.whileCurrent(current).pipe(
+        return view.whileCurrent(runId, current).pipe(
           Stream.filter(
             (level) =>
               level.cursor >= activation && level.subscriptions.has(runId),

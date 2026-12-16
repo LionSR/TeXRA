@@ -81,7 +81,7 @@ it.effect('reads every event of a shared sequence once', () =>
       event,
     }));
     updater.apply(inputs);
-    const view = updater.apply(inputs);
+    const { view } = updater.apply(inputs);
     expect(transcriptOf(view, runId)?.rows.map((row) => row.id)).toEqual([
       'first',
       'second',

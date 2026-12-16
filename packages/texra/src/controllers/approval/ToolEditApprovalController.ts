@@ -122,7 +122,7 @@ const isToolEdit = (request: PendingRequest): request is PendingToolEdit =>
  */
 export const followToolEditPreviews = <R>(
   session: Pick<Session, 'request'> & {
-    readonly view: Pick<Session['view'], 'listings'>;
+    readonly view: Pick<Session['view'], 'requests'>;
   },
   show: (
     pending: PendingToolEdit,

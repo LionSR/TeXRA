@@ -74,7 +74,7 @@ const shown = (
   ready: (run: RunView) => boolean = () => true,
 ) =>
   Stream.runHead(
-    Stream.filter(session.view.listings, (view) => {
+    Stream.filter(session.view.listingsFor([runId]), (view) => {
       const run = runViewOf(view, runId);
       return run !== undefined && ready(run);
     }),

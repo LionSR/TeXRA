@@ -224,7 +224,7 @@ const forkCliTask: (context: SlashCommandContext) => SlashCommandEffect =
       );
       return;
     }
-    const ended = yield* context.runSession.view.listings.pipe(
+    const ended = yield* context.runSession.view.listingsFor([runId]).pipe(
       Stream.takeUntil((view) => {
         const run = runViewOf(view, runId);
         return run === undefined || run.holder !== 'here';

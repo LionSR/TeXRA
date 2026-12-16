@@ -80,7 +80,7 @@ const program = Effect.gen(function* () {
   });
   console.log('[05] fork followUp:', sendOutcome.status);
   yield* Stream.runHead(
-    Stream.filter(session.view.listings, (view) => {
+    Stream.filter(session.view.listingsFor([forkedRunId]), (view) => {
       const fork = runViewOf(view, forkedRunId);
       return fork?.position === 'waiting' && fork.forkPoint !== forkedAt;
     }),

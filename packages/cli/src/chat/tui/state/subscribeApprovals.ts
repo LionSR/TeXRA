@@ -43,7 +43,7 @@ interface TuiApprovalStores {
   /** Where its decisions land and its pending requests are read: the
    *  chat's session, here or in the service. */
   readonly requests: Pick<Session, 'request'> & {
-    readonly view: Pick<Session['view'], 'listings'>;
+    readonly view: Pick<Session['view'], 'requests'>;
   };
   /** The chat's runner: this attachment's work runs in a scope under the
    *  chat's, which ends with `dispose` or with the chat. */

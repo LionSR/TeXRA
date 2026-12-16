@@ -20,7 +20,7 @@
  * the row writer. Live chunks repaint only their own rows.
  */
 
-import { Equal, HashMap, Option, Struct, type Types } from 'effect';
+import { Equal, HashMap, Iterable, Option, Struct, type Types } from 'effect';
 import {
   listingKeyOf,
   isTranscriptEvent,
@@ -94,9 +94,11 @@ export interface SessionViewUpdater {
    * previous one when nothing changed. A throw leaves the updater's state
    * partly advanced, so its owner discards it.
    */
-  readonly apply: (
-    input: SessionViewInput | readonly SessionViewInput[],
-  ) => SessionView;
+  readonly apply: (input: SessionViewInput | readonly SessionViewInput[]) => {
+    readonly view: SessionView;
+    readonly changed?: Iterable<RunId>;
+    readonly transcripts?: ReadonlySet<RunId>;
+  };
 }
 
 /** An updater over an empty, quiet view. */
@@ -131,7 +133,7 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
         '_tag' in input ? input : input.length === 1 ? input[0] : undefined;
       if (first?._tag === 'drained' && !state.removed) {
         view = { ...view, cursor: first.cursor };
-        return view;
+        return { view };
       }
       const u: Update = {
         view: { ...view },
@@ -145,7 +147,7 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
       for (const each of '_tag' in input ? [input] : input) {
         if (applyInput(u, each)) changed = true;
       }
-      if (!changed) return view;
+      if (!changed) return { view };
       const previous = view.listing;
       if (u.queues)
         for (const [work, queue] of u.queues) {
@@ -208,13 +210,25 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
           const run = state.runs.get(runId)?.run;
           return run && !run.controlledElsewhere;
         });
-        if (!Equal.equals(requests, previous.requests))
+        if (!Equal.equals(requests, previous.requests)) {
           editListing(u).requests = requests;
+          const before = Map.groupBy(previous.requests, (r) => r.runId);
+          for (const [id, next] of Map.groupBy(requests, (r) => r.runId)) {
+            if (!Equal.equals(before.get(id), next))
+              (u.local ??= new Set()).add(id);
+            before.delete(id);
+          }
+          for (const id of before.keys()) (u.local ??= new Set()).add(id);
+        }
       }
       if (u.view.transcripts !== view.transcripts)
         HashMap.endMutation(u.view.transcripts);
       view = u.view;
-      return view;
+      return {
+        view,
+        changed: u.local ? Iterable.appendAll(u.changed, u.local) : u.changed,
+        transcripts: u.transcripts,
+      };
     },
   };
 }
@@ -445,6 +459,11 @@ interface Update {
   state: SessionState;
   /** Each run to publish or remove at the end of the batch. */
   readonly changed: Set<RunId>;
+  /** Local holders can precede their run and requests can change while
+   *  the same run remains blocked on an answer. */
+  local?: Set<RunId>;
+  /** Text can change without changing the summary of the run. */
+  transcripts?: Set<RunId>;
   /** The two independent totals that can change in a batch. */
   readonly activity: Set<RunId>;
   finished?: boolean;
@@ -467,6 +486,7 @@ function editListing(u: Update): Types.Mutable<SessionListing> {
 }
 
 function setTranscript(u: Update, id: RunId, content: TranscriptView): void {
+  (u.transcripts ??= new Set()).add(id);
   const entries = ownCopy(u.owned, u.view.transcripts, HashMap.beginMutation);
   u.view.transcripts = HashMap.set(entries, id, content);
 }
@@ -991,11 +1011,13 @@ function applyLocal(u: Update, local: LocalSnapshot): boolean {
   for (const id of previous.keys()) {
     if (held.has(id)) continue;
     const run = u.state.runs.get(id)?.run;
+    (u.local ??= new Set()).add(id);
     if (run) updateRun(u, run, run);
   }
   for (const [id, waiting] of held) {
     if (waiting === previous.get(id)) continue;
     const run = u.state.runs.get(id)?.run;
+    (u.local ??= new Set()).add(id);
     if (run) updateRun(u, run, run);
   }
   return true;
@@ -1018,6 +1040,7 @@ function applySubscriptions(
   for (const id of view.subscriptions) {
     if (subscribed.has(id)) continue;
     state.transcriptSeq.delete(id);
+    (u.transcripts ??= new Set()).add(id);
     const entries = ownCopy(u.owned, view.transcripts, HashMap.beginMutation);
     view.transcripts = HashMap.remove(entries, id);
     const work = state.runs.get(id);

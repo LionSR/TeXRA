@@ -83,6 +83,13 @@ export interface LiveSessionView {
   /** The initial task list, then the latest summaries, control and approvals
    *  when these change. Text alone and unrelated writes leave it undisturbed. */
   readonly listings: Stream.Stream<SessionListing>;
+  /** A complete listing on entry, then when one of the named summaries,
+   *  local holders or their requests changes. Includes creation and removal. */
+  readonly listingsFor: (
+    ids: readonly RunId[],
+  ) => Stream.Stream<SessionListing>;
+  /** All currently answerable requests, including the initial empty list. */
+  readonly requests: Stream.Stream<SessionListing['requests']>;
   /** Subscribe for the caller's scope. The handle replaces just this caller's set. */
   readonly subscribe: SubscribeTranscripts;
 }
@@ -91,6 +98,7 @@ export interface LiveSessionView {
 export interface SessionViewAccessShape extends LiveSessionView {
   /** Stop before the first snapshot outside a run's activation. */
   readonly whileCurrent: (
+    id: RunId,
     belongs: (view: SessionView) => boolean,
   ) => Stream.Stream<SessionView>;
   readonly watch: WatchSession;
@@ -125,7 +133,10 @@ export type SubscribeTranscripts = (
 export const sessionViews = <E, R>(
   reads: Stream.Stream<readonly SessionViewInput[], E, R>,
 ): Stream.Stream<SessionView, E, R> =>
-  Stream.suspend(() => Stream.map(reads, makeSessionViewUpdater().apply));
+  Stream.suspend(() => {
+    const { apply } = makeSessionViewUpdater();
+    return Stream.map(reads, (batch) => apply(batch).view);
+  });
 
 /**
  * Open a live view over a transport for the caller's scope. Changing the
@@ -206,17 +217,30 @@ export const observeSession = Effect.fn('observeSession')(function* (
   // Apply each complete batch inside its watch. A batch queued across
   // switchMap could remove a transcript after the next watch had already
   // used its sequence to skip the rows needed to rebuild it.
+  const summary = (id: RunId) => 'run/' + id;
+  const transcript = (id: RunId) => 'text/' + id;
   const consume = (batch: readonly SessionViewInput[]) =>
     Effect.sync(() => {
       const previous = current();
-      const value = apply(batch);
+      const { view: value, changed, transcripts } = apply(batch);
       if (value === previous) return;
-      // The sole writer publishes both views of this batch before a
-      // waiter can subscribe, including the first empty listing.
-      const listed = previous === initial || value.listing !== previous.listing;
-      if (listed) views.invalidateUnsafe(['listing', 'view']);
-      else if (previous.transcripts !== value.transcripts)
-        views.invalidateUnsafe(['view']);
+      const before = previous.listing;
+      const { listing } = value;
+      // The first complete batch releases every reader, including an
+      // observer of a run that does not exist. Later batches name the
+      // facts they changed, even when a run joined or left the list.
+      if (previous === initial) views.invalidateUnsafe(['initial']);
+      else if (listing !== before || transcripts) {
+        const keys = ['view'];
+        if (listing !== before) {
+          keys.push('listing');
+          if (changed) for (const id of changed) keys.push(summary(id));
+          if (before.requests !== listing.requests) keys.push('requests');
+        }
+        if (transcripts)
+          for (const id of transcripts) keys.push(transcript(id));
+        views.invalidateUnsafe(keys);
+      }
       if (previous === initial || previous.cursor !== value.cursor)
         commits.advance();
     });
@@ -253,11 +277,11 @@ export const observeSession = Effect.fn('observeSession')(function* (
   // A slow reader needs just the latest complete snapshot. Test the end of
   // an activation here, before replacing the pending snapshot, so a resume
   // cannot displace the outcome the reader has yet to take.
-  const snapshots = <A extends SessionListing | SessionView>(
-    key: 'listing' | 'view',
+  const snapshots = <A extends object>(
+    keys: readonly string[],
     select: (view: SessionView) => A | undefined,
   ) =>
-    watchLatest(views, [key, 'stopped'], () => {
+    watchLatest(views, [...keys, 'initial', 'stopped'], () => {
       if (stopped) return undefined;
       const view = current();
       return view === initial ? null : select(view);
@@ -265,12 +289,16 @@ export const observeSession = Effect.fn('observeSession')(function* (
       Stream.filter((value): value is A => value !== null),
       Stream.onEnd(Effect.suspend(() => stopped ?? Effect.void)),
     );
-  const whileCurrent: SessionViewAccessShape['whileCurrent'] = (belongs) =>
-    snapshots('view', (view) => (belongs(view) ? view : undefined));
+  const whileCurrent: SessionViewAccessShape['whileCurrent'] = (id, belongs) =>
+    snapshots([summary(id), transcript(id)], (view) =>
+      belongs(view) ? view : undefined,
+    );
   const reader: LiveSessionView = {
     current,
-    changes: snapshots('view', (view) => view),
-    listings: snapshots('listing', (view) => view.listing),
+    changes: snapshots(['view'], (view) => view),
+    listings: snapshots(['listing'], (view) => view.listing),
+    listingsFor: (ids) => snapshots(ids.map(summary), (view) => view.listing),
+    requests: snapshots(['requests'], (view) => view.listing.requests),
     subscribe: Effect.fnUntraced(function* (ids) {
       const selection = { ids };
       yield* Effect.acquireRelease(

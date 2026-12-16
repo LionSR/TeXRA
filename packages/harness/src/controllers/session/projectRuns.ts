@@ -100,10 +100,11 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
         return yield* requiredRead(database.readProjectRuns({ prefix, limit }));
       }).pipe(
         Effect.scoped,
-        Effect.map((rows) =>
-          makeSessionViewUpdater().apply(
-            rows.map((event) => ({ _tag: 'event', read: 'listing', event })),
-          ),
+        Effect.map(
+          (rows) =>
+            makeSessionViewUpdater().apply(
+              rows.map((event) => ({ _tag: 'event', read: 'listing', event })),
+            ).view,
         ),
         Effect.catch((error) =>
           Effect.flatMap(absent(error), (gone) =>
