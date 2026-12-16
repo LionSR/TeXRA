@@ -57,17 +57,20 @@ export function formatBannerContentTemplate(
       return html`<div class="banner-content markdown-content log-entry-content ${contentClass}">${unsafeHTML(renderMarkdownHtml(trimmedContent))}</div>`;
     }
 
+    // A standalone bold heading is common in live thought summaries. Leave
+    // inline markup and the original Markdown used by Copy untouched.
+    const liveText =
+      kind === 'thinking'
+        ? trimmedContent.replace(/^\*\*([^*\r\n]+)\*\*$/gm, '$1')
+        : trimmedContent;
     // Lit leaves equal strings alone. End each block at a real line break
     // so appending text only changes the layout of the last block.
     const blocks: TemplateResult[] = [];
     let start = 0;
-    while (start < trimmedContent.length) {
-      const newline = trimmedContent.indexOf(
-        '\n',
-        start + MIN_STREAM_BLOCK_CHARS,
-      );
-      const end = newline < 0 ? trimmedContent.length : newline + 1;
-      blocks.push(html`<span>${trimmedContent.slice(start, end)}</span>`);
+    while (start < liveText.length) {
+      const newline = liveText.indexOf('\n', start + MIN_STREAM_BLOCK_CHARS);
+      const end = newline < 0 ? liveText.length : newline + 1;
+      blocks.push(html`<span>${liveText.slice(start, end)}</span>`);
       start = end;
     }
     // prettier-ignore

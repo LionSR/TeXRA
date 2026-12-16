@@ -133,6 +133,43 @@ const isOutcome = (entry: Entry): boolean =>
   ((entry.row.kind === 'assistant' && !entry.row.streaming) ||
     entry.row.kind === 'error');
 
+/** Join thoughts before grouping calls or pulling edits out of finished work.
+ *  Keep the first id for Lit and the last position for live tail updates. */
+function displayRowEndingAt(
+  { rows, stages }: RunView['transcript'],
+  end: number,
+): { row: TranscriptRow; start: number } {
+  const last = rows[end];
+  if (last.kind !== 'thinking' || rows[end - 1]?.kind !== 'thinking')
+    return { row: last, start: end };
+
+  const boundary = stages.findLast((stage) => stage.seqNo < last.seqNo);
+  const parts = [last.text.full.trim()];
+  let start = end;
+  let streaming = last.streaming;
+  while (start > 0) {
+    const previous = rows[start - 1];
+    if (
+      previous.kind !== 'thinking' ||
+      previous.stageId !== last.stageId ||
+      (boundary && previous.seqNo < boundary.seqNo)
+    )
+      break;
+    parts.push(previous.text.full.trim());
+    streaming ||= previous.streaming;
+    start--;
+  }
+  return {
+    start,
+    row: {
+      ...last,
+      id: rows[start].id,
+      streaming,
+      text: { full: parts.reverse().join('\n\n') },
+    },
+  };
+}
+
 /** An unfinished row stands alone, outside the groups on either side. */
 const isOpen = (row: TranscriptRow): boolean =>
   ((row.kind === 'assistant' || row.kind === 'thinking') && row.streaming) ||
@@ -156,8 +193,9 @@ export function updateTurnLayout(
       stages === before.stages &&
       rows.length === before.rows.length &&
       tail?.kind === 'row' &&
-      tail.row === before.rows.at(-1) &&
+      tail.row.seqNo === before.rows.at(-1)?.seqNo &&
       row &&
+      row.kind === tail.row.kind &&
       row.stageId === tail.row.stageId &&
       row.seqNo === tail.row.seqNo &&
       isOpen(tail.row) &&
@@ -166,12 +204,24 @@ export function updateTurnLayout(
       let i = 0;
       while (i < rows.length - 1 && rows[i] === before.rows[i]) i++;
       if (i === rows.length - 1) {
-        layout[layout.length - 1] = { kind: 'row', row };
+        layout[layout.length - 1] = {
+          kind: 'row',
+          row: displayRowEndingAt(transcript, i).row,
+        };
         return;
       }
     }
   }
-  const timeline = transcriptTimeline(transcript);
+  const rows: TranscriptRow[] = [];
+  for (let end = transcript.rows.length - 1; end >= 0;) {
+    const { row, start } = displayRowEndingAt(transcript, end);
+    rows.push(row);
+    end = start - 1;
+  }
+  const timeline = transcriptTimeline({
+    rows: rows.reverse(),
+    stages: transcript.stages,
+  });
   layout.length = 0;
   let index = 0;
   while (index < timeline.length) {
