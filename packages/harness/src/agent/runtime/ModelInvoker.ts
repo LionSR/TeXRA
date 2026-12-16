@@ -472,8 +472,8 @@ export const modelInvokerLayer = (): Layer.Layer<
                 return yield* failed.error;
           }
           const error = routeFailureOf(failed.error);
-          // A send may have committed acceptance and begun observing
-          // before it failed. Only the cell now knows which happened.
+          // A send can commit acceptance before retrieval fails. Row decoding
+          // copies the ref, so match the invocation and attempt by value.
           const state = yield* cell.current;
           const accepted = Equal.equals(state.accepted?.ref, ref);
           // A lost chain is resent once without its continuation, outside
