@@ -249,7 +249,7 @@ export const acceptedTurn = (
   Extract<ResolvedTurn, { mode: 'background' }>,
   DatabaseReadFailed
 > =>
-  Effect.map(providerMessages(state.messages, blobs), (messages) => {
+  Effect.map(providerMessages(state, blobs), (messages) => {
     const { origin, turn } = recordedTurn(state, sent);
     const resolved = Schema.decodeUnknownSync(ResolvedTurnSchema)({
       ...origin,

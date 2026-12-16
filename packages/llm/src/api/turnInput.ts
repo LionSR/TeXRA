@@ -1,5 +1,5 @@
 // Third-party imports
-import { Effect, Predicate, Record, Schema, Struct } from 'effect';
+import { Effect, Predicate, Record, Result, Schema, Struct } from 'effect';
 
 // Local imports - canonical model contract
 import {
@@ -93,29 +93,31 @@ export function turnInputs<P extends ResolvedTurn['protocol'], Wire>(
       previous &&
       Array.isArray(history) &&
       Object.hasOwn(request, 'messages') &&
-      previous.length <= history.length &&
-      previous.every((message, index) => history[index] === message);
+      (previous === history ||
+        (previous.length <= history.length &&
+          previous.every((message, index) => history[index] === message)));
     const { input, prefix } = yield* Effect.mapError(
       reuse
         ? Effect.gen(function* () {
             const options = yield* decodeOptions(request);
             let messages = previous;
             if (previous.length !== history.length) {
-              const added = yield* decodeHistory(
-                Array.from(
-                  { length: history.length - previous.length },
-                  (_, i) => history[previous.length + i],
+              const added = yield* Effect.result(
+                decodeHistory(
+                  Array.from(
+                    { length: history.length - previous.length },
+                    (_, i) => history[previous.length + i],
+                  ),
                 ),
               );
-              freeze(added);
-              messages = Object.freeze(previous.concat(added));
+              // Only an invalid suffix needs the original message indices.
+              if (Result.isFailure(added)) return yield* fullRequest(request);
+              freeze(added.success);
+              messages = Object.freeze(previous.concat(added.success));
               carryPrefix(messages, previous);
             }
             return { input: { ...options, messages }, prefix: previous };
-          }).pipe(
-            // Report errors at the original request's message indices.
-            Effect.catch(() => fullRequest(request)),
-          )
+          })
         : fullRequest(request),
       (cause) => invalidRequest('The turn request is invalid.', cause),
     );

@@ -497,7 +497,10 @@ function googleHistory(origin: ModelOrigin) {
       if (prefix && turn.controls.store) {
         const fingerprint = continuation.prefixFingerprint;
         if (known?.fingerprint !== fingerprint) {
-          const steps = yield* lowerMessages(prefix.messages, origin);
+          const steps = yield* lowerMessages(
+            turn.messages.slice(0, prefix.length),
+            origin,
+          );
           known = {
             fingerprint,
             length: steps.length,
@@ -542,7 +545,7 @@ function googleHistory(origin: ModelOrigin) {
     const interactionId = anchorResponseId(result);
     if (!turn.controls.store || interactionId === null) return result;
     const sent = result.content.length > 0 ? input?.sent : undefined;
-    const { added, ...covered } = anchoredPrefix(
+    const { reply, ...covered } = anchoredPrefix(
       GOOGLE_PREFIX_DOMAIN,
       origin,
       turn,
@@ -556,7 +559,7 @@ function googleHistory(origin: ModelOrigin) {
     } else {
       // A background observation may start after the request was sent.
       // With no output, the last input may still join the next turn.
-      const steps = yield* lowerMessages(added, origin);
+      const steps = yield* lowerMessages([...turn.messages, reply], origin);
       if (steps.length === 0 || steps.at(-1)?.type === 'user_input')
         return result;
       coveredSteps = steps.length;

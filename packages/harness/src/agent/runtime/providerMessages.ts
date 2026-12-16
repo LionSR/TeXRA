@@ -40,6 +40,7 @@ import type {
 import {
   RunHistoryInconsistent,
   type RunHistoryDraft,
+  type RunState,
 } from '@shared/session/runState';
 import type { StoredBlobs } from '@shared/session/database';
 import { rowBlobs } from '@common/storage/textBlob';
@@ -287,21 +288,6 @@ function mapInputs<A, B>(
   });
 }
 
-/** The addresses a fork links and a request resolves, in first-use order. */
-export function mediaDigests(messages: readonly HistoryMessage[]): string[] {
-  const digests = new Set<string>();
-  const collect = (parts: readonly StoredInputPart[]) => {
-    for (const part of parts)
-      if (part.kind !== 'text') digests.add(part.digest);
-  };
-  for (const message of messages) {
-    if (message.role === 'user') collect(message.content);
-    if (message.role === 'tool')
-      for (const entry of message.results) collect(entry.content);
-  }
-  return [...digests];
-}
-
 /** `messages` with each media part's bytes replaced by their address, and
  *  the blobs the row stores (bytes in hand) or links (already by address). */
 export function addressedMessages(messages: readonly AppendedMessage[]): {
@@ -337,15 +323,16 @@ export interface PreparedMessages {
  * immutable input again and only the new entries need converting.
  */
 export const providerMessages = <E>(
-  messages: readonly HistoryMessage[],
+  { messages, messageStats }: Pick<RunState, 'messages' | 'messageStats'>,
   read: (digests: readonly string[]) => Effect.Effect<StoredBlobs, E>,
   previous?: PreparedMessages,
 ): Effect.Effect<readonly ProviderMessage[], E> =>
-  Effect.map(read(mediaDigests(messages)), (texts) => {
+  Effect.map(read(messageStats.media), (texts) => {
     const prefix =
       previous &&
       previous.history.length === previous.messages.length &&
-      previous.history.every((entry, index) => entry === messages[index])
+      (previous.history === messages ||
+        previous.history.every((entry, index) => entry === messages[index]))
         ? previous.messages
         : undefined;
     if (prefix?.length === messages.length) return prefix;

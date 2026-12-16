@@ -1,6 +1,3 @@
-// Node imports
-import { isDeepStrictEqual } from 'node:util';
-
 // Third-party imports
 import { Effect } from 'effect';
 import OpenAI from 'openai';
@@ -36,9 +33,14 @@ import type { InputPart } from './parts.js';
  * their attachments again. Each assistant part counts once, even when it
  * records an initial reasoning setting that produces no input item.
  */
-function coveredItemCount(messages: ResponsesTurn['messages']): number {
+function coveredItemCount(
+  messages: ResponsesTurn['messages'],
+  from: number,
+  to = messages.length,
+): number {
   let total = 0;
-  for (const message of messages) {
+  for (let i = from; i < to; ++i) {
+    const message = messages[i];
     if (message.role === 'tool') total += message.results.length;
     else total += message.role === 'assistant' ? message.content.length : 1;
   }
@@ -372,27 +374,24 @@ export function finishResponsesTurn(
   const responseId = anchorResponseId(result);
   if (!turn.controls.store || responseId === null) return result;
   const origin = { ...result.requestedOrigin, protocol: turn.protocol };
-  // A continuation imported with extra origin fields can match this route
-  // but use different bytes. Its successor always uses the binding's origin.
-  const inherited =
-    previous &&
-    turn.continuation &&
-    isDeepStrictEqual(turn.continuation.origin, origin)
-      ? turn.continuation.anchor.coveredItems
-      : undefined;
-  const { added, ...covered } = anchoredPrefix(
+  // Only a prefix verified for this very request can supply the count.
+  const inherited = previous ? turn.continuation?.anchor.coveredItems : 0;
+  const { reply, ...covered } = anchoredPrefix(
     RESPONSES_PREFIX_DOMAIN,
     origin,
     turn,
     result.content,
-    inherited === undefined ? undefined : previous,
+    previous,
   );
   const continuation: TurnResult['continuation'] = {
     origin,
     ...covered,
     anchor: {
       responseId,
-      coveredItems: (inherited ?? 0) + coveredItemCount(added),
+      coveredItems:
+        (inherited ?? 0) +
+        coveredItemCount(turn.messages, previous?.length ?? 0) +
+        reply.content.length,
     },
   };
   return { ...result, continuation };
@@ -423,8 +422,8 @@ export const responseInput = Effect.fn('llm.responses.input')(function* (
   );
   if (
     prefix === undefined ||
-    !sameModelOrigin(turn, continuation.origin) ||
-    continuation.anchor.coveredItems !== coveredItemCount(prefix.messages)
+    continuation.anchor.coveredItems !==
+      coveredItemCount(turn.messages, 0, prefix.length)
   )
     return yield* new ModelError({
       kind: 'invalid-request',

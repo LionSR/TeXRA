@@ -39,7 +39,7 @@ type Messages = ResolvedTurn['messages'];
 
 /** A checked prefix and its SHA-256 state before the closing brackets. */
 export interface VerifiedPrefix {
-  readonly messages: Messages;
+  readonly length: number;
   readonly domainAndOrigin: string;
   readonly system: string | undefined;
   readonly digest: Hash;
@@ -58,7 +58,7 @@ function fingerprint(
   domain: string,
   origin: ModelOrigin,
   turn: History,
-  messages: Messages,
+  length: number,
   previous?: VerifiedPrefix,
 ) {
   const saved = prefixes.get(turn.messages);
@@ -67,11 +67,15 @@ function fingerprint(
   const prior =
     known?.domainAndOrigin === key &&
     known.system === turn.system &&
-    known.messages.length <= messages.length
+    known.length <= length
       ? known
       : undefined;
-  const start = prior?.messages.length ?? 0;
-  if (prior && start === messages.length) return prior;
+  const start = prior?.length ?? 0;
+  if (prior && start === length) return prior;
+  const messages =
+    start === 0 && length === turn.messages.length
+      ? turn.messages
+      : turn.messages.slice(start, length);
   // Extend the canonical JSON array [domain, origin, system, messages].
   // A single digest can serve concurrent requests, so only update copies.
   const digest = prior
@@ -85,11 +89,11 @@ function fingerprint(
   if (prior)
     digest
       .update(start > 0 ? ',' : '')
-      .update(sortedJson(messages.slice(start)).slice(1, -1));
+      .update(sortedJson(messages).slice(1, -1));
   const result = {
     domainAndOrigin: key,
     system: turn.system,
-    messages,
+    length,
     digest,
   };
   if (saved !== undefined) prefixes.set(turn.messages, result);
@@ -123,12 +127,16 @@ export function anchoredPrefix(
   >['content'],
   previous?: VerifiedPrefix,
 ) {
-  const added = turn.messages.slice(previous?.messages.length ?? 0);
   const reply = { role: 'assistant' as const, origin, content };
-  added.push(reply);
-  const { digest } = fingerprint(domain, origin, turn, turn.messages, previous);
+  const { digest } = fingerprint(
+    domain,
+    origin,
+    turn,
+    turn.messages.length,
+    previous,
+  );
   return {
-    added,
+    reply,
     coveredMessages: turn.messages.length + 1,
     prefixFingerprint: digest
       .copy()
@@ -148,7 +156,7 @@ export function anchoredPrefix(
 export function coveredPrefix(
   domain: string,
   origin: ModelOrigin,
-  turn: History,
+  turn: ResolvedTurn,
   continuation: {
     readonly origin: ModelOrigin;
     readonly coveredMessages: number;
@@ -156,9 +164,13 @@ export function coveredPrefix(
   },
 ): VerifiedPrefix | undefined {
   const fits = continuation.coveredMessages <= turn.messages.length;
-  if (!fits || !sameModelOrigin(continuation.origin, origin)) return undefined;
-  const messages = turn.messages.slice(0, continuation.coveredMessages);
-  const prefix = fingerprint(domain, origin, turn, messages);
+  if (!fits || !sameModelOrigin(continuation.origin, turn)) return undefined;
+  const prefix = fingerprint(
+    domain,
+    origin,
+    turn,
+    continuation.coveredMessages,
+  );
   return prefix.digest.copy().update(']]').digest('hex') ===
     continuation.prefixFingerprint
     ? prefix

@@ -50,7 +50,10 @@ import {
   type StreamKind,
 } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
-import type { HistoryMessage } from '@shared/session/historyTurns';
+import {
+  measureMessages,
+  type HistoryMessage,
+} from '@shared/session/historyTurns';
 import type { AcceptedOperation } from '@shared/session/inFlight';
 import { readCause } from './causeReading';
 import {
@@ -369,11 +372,7 @@ export const modelInvokerLayer = (): Layer.Layer<
         const resolved = yield* bound.model.prepareTurn({
           mode,
           ...(request.system !== undefined ? { system: request.system } : {}),
-          messages: yield* providerMessages(
-            state.messages,
-            log.blobs,
-            previous,
-          ),
+          messages: yield* providerMessages(state, log.blobs, previous),
           ...(request.tools !== undefined ? { tools: request.tools } : {}),
           ...(request.toolChoice !== undefined
             ? { toolChoice: request.toolChoice }
@@ -534,7 +533,13 @@ export const modelInvokerLayer = (): Layer.Layer<
       /** A compaction summary on the run's binding; its caller lands it. */
       const call: ModelInvoker['Service']['call'] = (request) =>
         Effect.flatMap(
-          providerMessages(request.messages, log.blobs),
+          providerMessages(
+            {
+              messages: request.messages,
+              messageStats: measureMessages(request.messages),
+            },
+            log.blobs,
+          ),
           (messages) =>
             Effect.flatMap(ScopedRef.get(run.model), (bound) =>
               callModel({

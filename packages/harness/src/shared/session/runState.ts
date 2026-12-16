@@ -114,9 +114,9 @@ export type RunState = RunFacts & {
   /** The turn's accepted background operation, from its `accepted` row
    *  until its response, a `retired` row or the next turn's input. */
   readonly accepted: AcceptedOperation | null;
-  /** The estimate for this history and the latest provider count that
-   *  still applies to it. An edit invalidates the provider count. */
-  readonly messageSize: ReturnType<typeof measureMessages>;
+  /** The size and media of the current history. An edit recomputes
+   *  both and invalidates the latest provider count. */
+  readonly messageStats: ReturnType<typeof measureMessages>;
   readonly reportedTokens: number | null;
   readonly pendingResponse: PendingResponse | null;
   /** The latest activation and position commits. Zero precedes every row.
@@ -172,7 +172,7 @@ export const freshRunState = (commit: CommitOrdinal): RunState => ({
   messages: [],
   continuation: null,
   accepted: null,
-  messageSize: measureMessages([]),
+  messageStats: measureMessages([]),
   reportedTokens: null,
   pendingResponse: null,
   activatedAt: 0,
@@ -280,7 +280,7 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
         return Result.succeed({
           ...state,
           messages: p.messages,
-          messageSize: measureMessages(p.messages),
+          messageStats: measureMessages(p.messages),
           input: withInput(state.input, p.input),
         });
       }
@@ -322,7 +322,7 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
         offeredSystem: null,
         offeredContext: null,
         contextEdits: agent ? waiting : state.contextEdits,
-        messageSize: changed ? measureMessages(messages) : state.messageSize,
+        messageStats: changed ? measureMessages(messages) : state.messageStats,
         reportedTokens: changed ? null : state.reportedTokens,
       });
     },

@@ -51,7 +51,6 @@ import { factRows } from '@tools/plugins';
 import { ToolRegistry } from '@tools/toolTable';
 
 import { positionRow } from './loop/rows';
-import { mediaDigests } from './providerMessages';
 
 /** Whether nothing is in flight: no invocation or response (a request
  *  waits only inside a response's call). A turn's beginning is quiet (its
@@ -136,7 +135,7 @@ const cutOf = Effect.fn('forkRun.cut')(function* (
 const forkRows = Effect.fn('forkRun.rows')(function* (
   from: RunId,
   seq: number,
-  { input, contents, messages }: RunState,
+  { input, contents, messageStats }: RunState,
 ) {
   const copied = new Set(
     [...(yield* ToolRegistry).entries.values()].flatMap(({ factKinds = [] }) =>
@@ -159,8 +158,8 @@ const forkRows = Effect.fn('forkRun.rows')(function* (
   const named =
     system === undefined ? [] : [{ digest: system, value: contents[system] }];
   // A fork can add text to the source messages. It cannot change their
-  // media, so find their addresses just once, even for many children.
-  const blobs = mediaDigests(messages).map((digest) => ({ digest }));
+  // media, so all children can link the same addresses.
+  const blobs = messageStats.media.map((digest) => ({ digest }));
   return (runId: RunId, history: RunState['messages']): RunHistoryDraft[] => [
     {
       type: 'context.edit',

@@ -21,11 +21,13 @@ export function estimateMessageTokens(
 /** The provider's count includes its answer. Until delivery the answer
  *  and its tool results have yet to enter the history. */
 export function contextTokens(state: RunState): number {
-  const { reportedTokens, messageSize } = state;
-  if (reportedTokens === null) return Math.ceil(messageSize.total);
+  const { reportedTokens, messageStats } = state;
+  if (reportedTokens === null) return Math.ceil(messageStats.total);
   return (
     reportedTokens +
-    (state.pendingResponse === null ? Math.ceil(messageSize.afterAssistant) : 0)
+    (state.pendingResponse === null
+      ? Math.ceil(messageStats.afterAssistant)
+      : 0)
   );
 }
 

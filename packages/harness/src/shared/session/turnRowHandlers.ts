@@ -85,7 +85,7 @@ const appended = (
 ) => {
   const messages = ownCopy(copies, state.messages, (m) => [...m]);
   for (const message of added) messages.push(message);
-  return { messages, messageSize: measureMessages(added, state.messageSize) };
+  return { messages, messageStats: measureMessages(added, state.messageStats) };
 };
 
 /** `state` with `call` as `pending`'s record of `callId`. */
