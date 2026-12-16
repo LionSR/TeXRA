@@ -194,8 +194,10 @@ export function validateAssistantContent(
   content: typeof ContentSchema.Type,
 ): Schema.FilterIssue[] {
   const issues: Schema.FilterIssue[] = [];
-  const ids = new Set<string>();
-  const itemIds = new Set<string>();
+  const seen =
+    content.length < 2
+      ? undefined
+      : { calls: new Set<string>(), items: new Set<string>() };
   for (const [index, part] of content.entries()) {
     const evidence = part.evidence;
     if (
@@ -221,9 +223,10 @@ export function validateAssistantContent(
           'Signed thinking preserves one exact returned text field; redacted thinking keeps its content in provider evidence.',
       });
     }
+    if (!seen) continue;
     const id = responseItemId(part);
     if (id !== undefined) {
-      if (itemIds.has(id)) {
+      if (seen.items.has(id)) {
         issues.push({
           path: [
             'content',
@@ -236,16 +239,16 @@ export function validateAssistantContent(
           issue: 'Provider item IDs must be distinct within one response.',
         });
       }
-      itemIds.add(id);
+      seen.items.add(id);
     }
     if (part.kind !== 'local-call') continue;
-    if (ids.has(part.providerCallId)) {
+    if (seen.calls.has(part.providerCallId)) {
       issues.push({
         path: ['content', index, 'providerCallId'],
         issue: 'Provider call IDs must be distinct within one response.',
       });
     }
-    ids.add(part.providerCallId);
+    seen.calls.add(part.providerCallId);
   }
   return issues;
 }
@@ -314,16 +317,19 @@ export function checkPreparedHistory(
   messages: readonly PreparedHistoryEntry[],
 ): Schema.FilterIssue[] {
   const issues: Schema.FilterIssue[] = [];
+  let expectedToolIndex = -1;
   for (const [index, message] of messages.entries()) {
     if (message.role === 'assistant') {
-      const calls = message.content.filter(
-        (part) => part.kind === 'local-call',
+      const calls = message.content.reduce(
+        (count, part) => (part.kind === 'local-call' ? count + 1 : count),
+        0,
       );
-      if (calls.length === 0) continue;
-      const results = messages[index + 1];
+      if (calls === 0) continue;
+      expectedToolIndex = index + 1;
+      const results = messages[expectedToolIndex];
       if (
         results?.role !== 'tool' ||
-        results.results.length !== calls.length ||
+        results.results.length !== calls ||
         !results.results.every(
           (result, ordinal) => result.callOrdinal === ordinal,
         )
@@ -334,18 +340,12 @@ export function checkPreparedHistory(
             'Every local call requires one adjacent, complete, ordinal-ordered tool-result group before another generation.',
         });
       }
-    } else if (message.role === 'tool') {
-      const previous = messages[index - 1];
-      if (
-        previous?.role !== 'assistant' ||
-        !previous.content.some((part) => part.kind === 'local-call')
-      ) {
-        issues.push({
-          path: [index],
-          issue:
-            'Tool results require an immediately preceding calling assistant.',
-        });
-      }
+    } else if (message.role === 'tool' && index !== expectedToolIndex) {
+      issues.push({
+        path: [index],
+        issue:
+          'Tool results require an immediately preceding calling assistant.',
+      });
     }
   }
   return issues;

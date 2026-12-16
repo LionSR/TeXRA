@@ -17,12 +17,19 @@ const PARTS = new Intl.ListFormat('en', { type: 'conjunction' });
  * the endpoint itself.
  */
 export function endpointViolation(endpoint: string): string | null {
+  const invalid = 'the endpoint is not a URL';
+  // A URL without these delimiters cannot contain userinfo, a query or a
+  // fragment. Only a potential violation needs the parsed fields.
+  const query = endpoint.includes('?');
+  const fragment = endpoint.includes('#');
+  if (!query && !fragment && !endpoint.includes('@'))
+    return URL.canParse(endpoint) ? null : invalid;
   const url = URL.parse(endpoint);
-  if (url === null) return 'the endpoint is not a URL';
+  if (url === null) return invalid;
   const violations = [
     url.username !== '' || url.password !== '' ? 'userinfo' : null,
-    endpoint.includes('?') ? 'a query string' : null,
-    endpoint.includes('#') ? 'a fragment' : null,
+    query ? 'a query string' : null,
+    fragment ? 'a fragment' : null,
   ].filter((part) => part !== null);
   return violations.length === 0
     ? null
