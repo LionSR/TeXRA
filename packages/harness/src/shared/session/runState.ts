@@ -11,7 +11,7 @@
  */
 import { Result, Schema, Struct } from 'effect';
 
-import { type Continuation, type TurnResult } from '@texra-ai/llm';
+import type { Continuation } from '@texra-ai/llm';
 import {
   CommitOrdinalSchema,
   type CommitOrdinal,
@@ -28,7 +28,12 @@ import {
   type PendingResponse,
 } from './inFlight';
 import { TURN_ROW_HANDLERS } from './turnRowHandlers';
-import type { HistoryMessage, Live, RunHistoryRow } from './historyTurns';
+import {
+  measureMessages,
+  type HistoryMessage,
+  type Live,
+  type RunHistoryRow,
+} from './historyTurns';
 
 /** The rows `RunCell.append` commits: the run history rows, and the display
  *  rows a batch commits with them (the card of a call that ended before its
@@ -109,12 +114,10 @@ export type RunState = RunFacts & {
   /** The turn's accepted background operation, from its `accepted` row
    *  until its response, a `retired` row or the next turn's input. */
   readonly accepted: AcceptedOperation | null;
-  /** The last completed turn, from its `response` row: the finish reason a
-   *  loop reads when it processes a response it did not just receive. */
-  readonly lastTurn: TurnResult | null;
-  /** An edit (not an empty one: a model switch) changed the view since
-   *  `lastTurn`, whose count measures a history it no longer holds. */
-  readonly countStale: boolean;
+  /** The estimate for this history and the latest provider count that
+   *  still applies to it. An edit invalidates the provider count. */
+  readonly messageSize: ReturnType<typeof measureMessages>;
+  readonly reportedTokens: number | null;
   readonly pendingResponse: PendingResponse | null;
   /** The `seq` of the latest `run.activate`, when a process last took
    *  the run. Null before the first activation. */
@@ -171,8 +174,8 @@ export const freshRunState = (commit: CommitOrdinal): RunState => ({
   messages: [],
   continuation: null,
   accepted: null,
-  lastTurn: null,
-  countStale: false,
+  messageSize: measureMessages([]),
+  reportedTokens: null,
   pendingResponse: null,
   activatedAt: null,
   steppedAt: null,
@@ -273,6 +276,7 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
         return Result.succeed({
           ...state,
           messages: p.messages,
+          messageSize: measureMessages(p.messages),
           input: withInput(state.input, p.input),
         });
       }
@@ -294,12 +298,16 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
         return outOfOrder(
           `an agent's edit of messages [${p.range.from}, ${p.range.to}) is not the next replacement it asked for`,
         );
-      const messages = [
-        ...state.messages.slice(0, p.range.from),
-        ...p.messages,
-        ...state.messages.slice(p.range.to),
-      ];
-      copies.add(messages);
+      // A model switch can clear the continuation without editing text.
+      const changed = p.range.from !== p.range.to || p.messages.length > 0;
+      const messages = changed
+        ? [
+            ...state.messages.slice(0, p.range.from),
+            ...p.messages,
+            ...state.messages.slice(p.range.to),
+          ]
+        : state.messages;
+      if (changed) copies.add(messages);
       return Result.succeed({
         ...state,
         messages,
@@ -311,10 +319,8 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
         offeredSystem: null,
         offeredContext: null,
         contextEdits: agent ? waiting : state.contextEdits,
-        countStale:
-          state.countStale ||
-          p.range.from !== p.range.to ||
-          p.messages.length > 0,
+        messageSize: changed ? measureMessages(messages) : state.messageSize,
+        reportedTokens: changed ? null : state.reportedTokens,
       });
     },
   },

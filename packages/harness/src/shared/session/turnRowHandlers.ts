@@ -29,7 +29,11 @@ import {
   type PendingCall,
   type PendingResponse,
 } from './inFlight';
-import type { HistoryMessage, ModelMessagePayload } from './historyTurns';
+import {
+  measureMessages,
+  type HistoryMessage,
+  type ModelMessagePayload,
+} from './historyTurns';
 import type {
   RowHandler,
   RowOutcome,
@@ -78,10 +82,10 @@ const appended = (
   copies: BatchCopies,
   state: RunState,
   ...added: readonly HistoryMessage[]
-): HistoryMessage[] => {
+) => {
   const messages = ownCopy(copies, state.messages, (m) => [...m]);
   for (const message of added) messages.push(message);
-  return messages;
+  return { messages, messageSize: measureMessages(added, state.messageSize) };
 };
 
 /** `state` with `call` as `pending`'s record of `callId`. */
@@ -161,14 +165,17 @@ const MESSAGE_HANDLERS: {
       return outOfOrder(
         `response ${p.responseId} while ${state.pendingResponse.responseId} is undelivered`,
       );
+    const { usage } = p.turn;
     const answered: RunState = {
       ...state,
       accepted: null,
       at: 'response.ready',
       continuation: p.turn.continuation ?? null,
-      lastTurn: p.turn,
+      reportedTokens:
+        usage?.inputTokens != null && usage.inputTokens > 0
+          ? usage.inputTokens + (usage.outputTokens ?? 0)
+          : null,
       answer: turnText(p.turn) || state.answer,
-      countStale: false,
       finalTool: state.finalTool?.owed
         ? { ...state.finalTool, owed: false }
         : state.finalTool,
@@ -177,11 +184,7 @@ const MESSAGE_HANDLERS: {
       p.calls.length === 0
         ? {
             ...answered,
-            messages: appended(
-              copies,
-              answered,
-              assistantMessageFromResult(p.turn),
-            ),
+            ...appended(copies, answered, assistantMessageFromResult(p.turn)),
           }
         : { ...answered, pendingResponse: pendingResponseOf(p) },
     );
@@ -199,7 +202,7 @@ const MESSAGE_HANDLERS: {
     if (p.sourceResponse === null)
       return Result.succeed({
         ...state,
-        messages: appended(copies, state, ...p.messages),
+        ...appended(copies, state, ...p.messages),
         accepted: null,
         overflowCompacted: false,
         input: withInput(state.input, p.input),
@@ -219,7 +222,7 @@ const MESSAGE_HANDLERS: {
     return Result.succeed({
       ...state,
       at: deliveryEndsTurn(state, pending) ? 'results.final' : 'results.ready',
-      messages: appended(copies, state, pending.assistant, ...p.messages),
+      ...appended(copies, state, pending.assistant, ...p.messages),
       pendingResponse: null,
     });
   },
