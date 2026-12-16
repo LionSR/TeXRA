@@ -56,21 +56,22 @@ export class ContextManagement extends TexraElement {
           label: this.label,
           labelClass: 'context-title',
         },
-        body: html`<div class="context-content">
-          ${repeat(
-            this.items,
-            (item) => item.label,
-            (item, index) =>
-              renderTooltipAnchor({
-                id: `context-stat-${index}`,
-                className: 'stat-item',
-                content: html`${waIcon(item.icon)}
-                  <span class="visually-hidden">${item.label}: </span>
-                  <bdi class="stat-value">${item.value}</bdi>`,
-                tooltip: item.label,
-              }),
-          )}
-        </div>`,
+        body: () =>
+          html`<div class="context-content">
+            ${repeat(
+              this.items,
+              (item) => item.label,
+              (item, index) =>
+                renderTooltipAnchor({
+                  id: `context-stat-${index}`,
+                  className: 'stat-item',
+                  content: html`${waIcon(item.icon)}
+                    <span class="visually-hidden">${item.label}: </span>
+                    <bdi class="stat-value">${item.value}</bdi>`,
+                  tooltip: item.label,
+                }),
+            )}
+          </div>`,
       })}
     `;
   }

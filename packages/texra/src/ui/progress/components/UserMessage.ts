@@ -9,6 +9,7 @@
 import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
+import { guard } from 'lit/directives/guard.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 
 // Side-effect imports - register WA icon component
@@ -144,10 +145,6 @@ export class UserMessage extends LitElement {
   /** Whether a long message shows all of its text. */
   @state() private expanded = false;
 
-  /** A delivery's rendered Markdown, by its text: message text is immutable
-   *  after creation, so the parse must not rerun on every render. */
-  private markdownCache = { text: '', html: '' };
-
   private forkFromHere(): void {
     const { forkAt, text, media } = this.row;
     if (forkAt === undefined) return;
@@ -158,14 +155,6 @@ export class UserMessage extends LitElement {
         composed: true,
       }),
     );
-  }
-
-  private markdownHtml(): string {
-    const text = this.row.text.full;
-    if (this.markdownCache.text !== text) {
-      this.markdownCache = { text, html: renderMarkdownHtml(text) };
-    }
-    return this.markdownCache.html;
   }
 
   override render(): TemplateResult {
@@ -194,7 +183,7 @@ export class UserMessage extends LitElement {
                   ${
                     // renderMarkdownHtml uses MarkdownIt with html:false
                     // and escapes restored LaTeX reference labels.
-                    unsafeHTML(this.markdownHtml())
+                    guard([text], () => unsafeHTML(renderMarkdownHtml(text)))
                   }
                 </div>`
               : html`<div

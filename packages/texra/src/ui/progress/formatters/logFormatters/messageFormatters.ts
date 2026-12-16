@@ -104,7 +104,7 @@ function formatReceivedMessageTemplate(
           },
         })
       : undefined;
-  const [head = '', ...rest] = text.split('\n');
+  const [head = ''] = text.split('\n', 1);
   const summary = {
     iconName: SENDER_ICON[sender.kind],
     label: messageSenderHeading(sender, text) ?? '',
@@ -113,21 +113,22 @@ function formatReceivedMessageTemplate(
     extraContent: open,
   };
   // Nothing to open when the line already says all of it.
-  if (rest.length === 0 && head.length <= SUMMARY_DETAIL_MAX_CHARS)
+  if (head === text && head.length <= SUMMARY_DETAIL_MAX_CHARS)
     return html`<div class="activity-row received-line">
       ${buildDetailsSummary(summary)}
     </div>`;
   return buildDetailsCard({
     summary,
     // renderMarkdownHtml uses MarkdownIt with html:false.
-    body: html`<div class="banner-content markdown-content log-entry-content">
-      ${unsafeHTML(renderMarkdownHtml(text))}
-    </div>`,
+    body: () =>
+      html`<div class="banner-content markdown-content log-entry-content">
+        ${unsafeHTML(renderMarkdownHtml(text))}
+      </div>`,
     classes: { 'activity-row': true },
   });
 }
 
-/** Format user message entry as TemplateResult. */
+/** A received message or a person's own message. */
 export function formatUserMessageTemplate(row: UserRow): TemplateResult {
   if (row.sender !== undefined)
     return formatReceivedMessageTemplate(row, row.sender);

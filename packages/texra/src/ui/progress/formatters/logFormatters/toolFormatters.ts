@@ -9,32 +9,24 @@
  * controls.
  */
 
-// Third-party imports - Lit template utilities
+// Third-party imports
 import { html, nothing, type TemplateResult } from 'lit';
 
-// Local imports - shared utilities
-import { normalizeToolName } from '@texra-ai/worldline/transcript';
+// Local imports - transcript and presentation
+import {
+  normalizeToolName,
+  rowHeadline,
+  type ToolRow,
+  type WebSearchRow,
+} from '@texra-ai/worldline/transcript';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
-import {
-  statusGlyph,
-  TOOL_STATUS,
-  TOOL_USER_FEEDBACK_LABEL,
-  toolRowLook,
-} from '@ui/copy/runStatus';
+import { statusGlyph, TOOL_STATUS, toolRowLook } from '@ui/copy/runStatus';
 import { ICON_NAMES, type IconName } from '@ui/wa/iconNames';
+import { buildDetailsCard } from '../htmlBuilders';
+import { renderToolSections } from './toolFormatters/toolSections';
 
-// Local imports - formatter helpers
-import { buildToolUseSection, wrapInPre } from '../htmlBuilders';
-
-import { buildToolUseDetails } from './toolFormatters/toolCard';
-import {
-  buildTerminalSection,
-  buildToolSection,
-  renderToolSections,
-} from './toolFormatters/toolSections';
-import type { ToolRow } from '@texra-ai/worldline/transcript';
-
-// Side-effect import - register the <tool-timer> element rendered below
+// Side-effect imports - register the card and timer
+import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@ui/progress/components/ToolTimer';
 
 /** The names the toolkit draws: a plugin names its tools' icons as plain
@@ -44,19 +36,29 @@ const DRAWN_ICONS: ReadonlyMap<string, IconName> = new Map(
 );
 
 /**
- * Format tool use log entry as TemplateResult. An open call of an
+ * A tool or web search opens in place. An open call of an
  * interrupted run (`model.status`) is not running: nothing works on it
  * until Resume, so it shows no spinner or timer.
  */
 export function formatToolUseTemplate(
-  row: ToolRow,
+  row: ToolRow | WebSearchRow,
   tools: HostSnapshot['tools'],
 ): TemplateResult {
+  if (row.kind === 'webSearch') {
+    return buildDetailsCard({
+      summary: {
+        iconName: 'globe',
+        label: rowHeadline(row),
+        labelClass: 'tool-use-title',
+      },
+      body: () => html`<div class="banner-content log-entry-content"></div>`,
+      classes: { 'tool-use-details': true, 'activity-row': true },
+    });
+  }
   const { model } = row;
   const running = model.status === 'in_progress';
   const stopped = model.status === 'interrupted';
-  const toolName = row.log.toolName.trim();
-  const normalizedToolName = normalizeToolName(toolName);
+  const normalizedToolName = normalizeToolName(row.log.toolName.trim());
   const look = toolRowLook(model);
   const showAsError = look.tone === 'danger';
 
@@ -76,62 +78,16 @@ export function formatToolUseTemplate(
 
   const { headerPreview } = model;
 
-  const sections: TemplateResult[] = renderToolSections(
-    model.sections,
-    model.headerPreview,
-  );
-
-  // Output is shown unless the model suppressed it (empty, already said by
-  // the header, the error, or the sections above).
-  if (model.output.kind === 'shown') {
-    sections.push(
-      model.kind === 'bash' || tools.terminalOutput.includes(normalizedToolName)
-        ? buildTerminalSection('', model.output.text.full)
-        : buildToolSection('', model.output.text.full, {
-            extraClass: 'tool-output-full',
-          }),
-    );
-  }
-
-  // The shell exit status a failed call reported.
-  if (model.exitCode !== undefined) {
-    // prettier-ignore
-    sections.push(html`<div class="tool-use-section tool-exit-code" dir="ltr">exit ${model.exitCode}</div>`);
-  }
-
-  const errorText = model.errorPreview?.full;
-  if (errorText !== undefined) {
-    sections.push(
-      buildToolUseSection('Error:', wrapInPre(errorText, 'tool-error-content')),
-    );
-  }
-
-  if (model.userInstruction) {
-    sections.push(
-      buildToolUseSection(
-        TOOL_USER_FEEDBACK_LABEL,
-        wrapInPre(model.userInstruction.full, 'tool-user-feedback'),
-      ),
-    );
-  }
-
-  if (model.showsNoOutputMarker) {
-    // prettier-ignore
-    sections.push(html`<div class="tool-use-section tool-no-output">(no output)</div>`);
-  }
-
-  // A running call shows its live output, and an edit its diff: the change
-  // is what a person reads, so it is not behind a click.
-  const shouldOpen = running || model.isEdit;
-
   // Live timer for in-progress tools, with timeout limit when available
   // prettier-ignore
   const timerTemplate = running ? html`<tool-timer .startTime=${row.timestamp} .timeoutMs=${model.timeoutMs ?? 0}></tool-timer>` : nothing;
 
   // prettier-ignore
   const stoppedTemplate = stopped ? html`<span class="tool-interrupted">${TOOL_STATUS.interrupted.word}</span>` : nothing;
-  // prettier-ignore
-  const extraContent = html`${timerTemplate}${stoppedTemplate}`;
+  // The failure icon is decorative. Announce the state on the summary too.
+  const failed = showAsError
+    ? html`<span class="visually-hidden"> — Failed</span>`
+    : nothing;
 
   // A row says what its call did once. Beside the tool's own icon, the
   // sentence the call reports ("Read notes.tex") needs no "read_file" before
@@ -144,22 +100,31 @@ export function formatToolUseTemplate(
     .startsWith(model.headerLabel.toLowerCase());
   const named =
     headerPreview === '' || (!opensWithName && (!iconNamesTool || running));
-  return buildToolUseDetails({
-    iconName,
-    running: running && model.userInstruction === undefined,
-    label: named ? model.headerLabel : '',
-    title: named ? undefined : model.headerLabel,
-    detail: headerPreview || undefined,
-    isError: showAsError,
-    content: html`${sections}`,
-    defaultOpen: shouldOpen,
-    extraClasses: {
+  const terminal =
+    model.kind === 'bash' || tools.terminalOutput.includes(normalizedToolName);
+  return buildDetailsCard({
+    summary: {
+      iconName,
+      running: running && model.userInstruction === undefined,
+      label: named ? model.headerLabel : '',
+      title: named ? undefined : model.headerLabel,
+      labelClass: 'tool-use-title',
+      detail: headerPreview || undefined,
+      extraContent: html`${failed}${timerTemplate}${stoppedTemplate}`,
+    },
+    body: () => renderToolSections(model, terminal),
+    // Keep the live output and the change an edit makes in view.
+    open: running || model.isEdit,
+    classes: {
+      'tool-use-details': true,
+      'activity-row': true,
+      'tool-use-error': showAsError,
+      'tone-danger': showAsError,
       'tool-use-user-feedback': model.userInstruction !== undefined,
       'tool-use-in-progress': running,
       [`tone-${TOOL_STATUS.in_progress.tone}`]: running,
       'tool-use-interrupted': stopped,
       [`tone-${TOOL_STATUS.interrupted.tone}`]: stopped,
     },
-    extraContent,
   });
 }

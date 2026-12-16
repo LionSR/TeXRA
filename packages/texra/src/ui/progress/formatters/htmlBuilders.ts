@@ -7,10 +7,13 @@
 import {
   formatResultCount,
   type LineChanges,
+  toErrorMessage,
   truncateWithEllipsis,
 } from '@texra-ai/worldline/schemas';
-import { html, nothing, type TemplateResult } from 'lit';
+import { html, noChange, nothing, type TemplateResult } from 'lit';
+import { AsyncDirective, directive } from 'lit/async-directive.js';
 import { classMap, type ClassInfo } from 'lit/directives/class-map.js';
+import { guard } from 'lit/directives/guard.js';
 import { ifDefined } from 'lit/directives/if-defined.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { diffWordsWithSpace } from 'diff';
@@ -21,6 +24,8 @@ import type { IconName } from '@ui/wa/iconNames';
 
 // Local imports - shared utilities
 import { formatLineRange } from '@ui/copy/format';
+import { statusGlyph } from '@ui/copy/runStatus';
+import { isOwnDetailsToggle } from '@ui/litControllers/detailsToggle';
 import { waSpinner } from '@ui/wa/spinner';
 import { renderStatusBadge } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
@@ -44,6 +49,16 @@ const DIFF_MARKER_THRESHOLD = 2;
  * different policies for different threads, not one value written twice.
  */
 const INLINE_DIFF_TIMEOUT_MS = 250;
+
+/** A formatter can fail both when a row arrives and when Lit paints it. */
+export function formatRenderError(
+  label: string,
+  cause: unknown,
+): TemplateResult {
+  console.error(`Error rendering ${label}:`, cause);
+  // prettier-ignore
+  return html`<div class="log-line log-line--render-error"><span class="render-error-icon">${waIcon(statusGlyph({ tone: 'warning' }))}</span><span class="render-error-text">Failed to render ${label}: ${toErrorMessage(cause)}</span></div>`;
+}
 
 /** Build a tool-use section template. Empty label omits the label element. */
 export function buildToolUseSection(
@@ -73,7 +88,7 @@ function getDiffLineClass(line: string): string | null {
 
 /** Check if text appears to be diff output. */
 function isDiffContent(text: string): boolean {
-  const lines = text.split('\n').slice(0, DIFF_DETECTION_LINE_LIMIT);
+  const lines = text.split('\n', DIFF_DETECTION_LINE_LIMIT);
   // A file header or a hunk header as a unified diff writes them, with the
   // space: a bare `---` is a Markdown rule or a frontmatter fence.
   const diffMarkers = lines.filter(
@@ -189,20 +204,52 @@ export function buildDetailsSummary(
   return html`<div slot="summary" class="details-summary">${iconTemplate} <span class=${labelClass} dir="auto" title=${ifDefined(title)}>${label}${detail ? html`${label ? ' ' : nothing}<span class="summary-detail">${detail}</span>` : nothing}</span>${extraTemplate}${copyTemplate}</div>`;
 }
 
-/**
- * A collapsible transcript card: a plain `<wa-details>` with its toggle
- * icon at the start, the summary header, and `body` below it. Every
- * card of the transcript draws its disclosure through this one shell.
- */
+/** An unopened card needs only its summary. On first opening, paint its body
+ *  before Web Awesome measures it for the animation. Keeping the same Lit
+ *  part on later toggles preserves the terminal buffer and scroll position. */
+class DetailsCard extends AsyncDirective {
+  private revealed = false;
+
+  render(
+    summary: TemplateResult,
+    body: () => TemplateResult,
+    open: boolean,
+    classes: ClassInfo,
+  ): TemplateResult {
+    const show = (event: Event) => {
+      if (!this.isConnected || !isOwnDetailsToggle(event)) return;
+      this.revealed = true;
+      this.setValue(this.render(summary, body, open, classes));
+    };
+    const shown = this.revealed || open;
+    // On completion the default changes to closed. Leave the live body
+    // in place until the reader opens it to see the finished output.
+    try {
+      // prettier-ignore
+      return html`<wa-details appearance="plain" icon-placement="start" class=${classMap(classes)} ?open=${open} @wa-show=${shown ? nothing : show}>${summary}${shown ? body() : noChange}</wa-details>`;
+    } catch (cause) {
+      return formatRenderError('details', cause);
+    }
+  }
+}
+
+const detailsCard = directive(DetailsCard);
+
+/** Keep the directive inside the row's template. When Lit removes a keyed
+ *  row it disconnects the template's children, including this disclosure. */
 export function buildDetailsCard(opts: {
   summary: DetailsSummaryOptions;
-  body: TemplateResult;
+  body: () => TemplateResult;
   open?: boolean;
   classes?: ClassInfo;
 }): TemplateResult {
   const classes = { 'banner-details': true, ...opts.classes };
-  // prettier-ignore
-  return html`<wa-details appearance="plain" icon-placement="start" class=${classMap(classes)} ?open=${opts.open ?? false}>${buildDetailsSummary(opts.summary)}${opts.body}</wa-details>`;
+  return html`${detailsCard(
+    buildDetailsSummary(opts.summary),
+    opts.body,
+    opts.open ?? false,
+    classes,
+  )}`;
 }
 
 /** Matches the span `buildFileLinkSpan` draws. */
@@ -260,13 +307,16 @@ export function buildCodeBlock(
   className = '',
 ): TemplateResult {
   const preClasses = { hljs: true, [className]: Boolean(className) };
-  // `null` means unsupported or failed: render the code as plain text.
-  const highlighted =
-    language === 'plaintext' ? null : highlightSpans(text, language);
+  // A command keeps its source while each new line of output replaces the row.
+  const code = guard([text, language], () => {
+    if (language === 'plaintext') return text;
+    const spans = highlightSpans(text, language);
+    return spans === null ? text : unsafeHTML(spans);
+  });
   // prettier-ignore
   const copyButton = html`<copy-button .text=${text} .label=${'Copy code'} .look=${'code'}></copy-button>`;
   // prettier-ignore
-  const codeTemplate = html`<pre class=${classMap(preClasses)} dir="ltr"><code>${highlighted === null ? text : unsafeHTML(highlighted)}</code></pre>`;
+  const codeTemplate = html`<pre class=${classMap(preClasses)} dir="ltr"><code>${code}</code></pre>`;
   // prettier-ignore
   return html`<div class="code-block" data-language=${language}><div class="code-block-copy">${copyButton}</div>${codeTemplate}</div>`;
 }
@@ -319,7 +369,14 @@ export function buildEditDiffSection(
   oldString: string,
   newString: string,
 ): TemplateResult {
-  const diffContent = generateInlineDiff(oldString, newString);
+  // Finishing the edit changes its status and file statistics.
+  const diffContent = guard([oldString, newString], () => {
+    try {
+      return generateInlineDiff(oldString, newString);
+    } catch (cause) {
+      return formatRenderError('edit', cause);
+    }
+  });
   // prettier-ignore
   return html`<div class="edit-diff-container"><pre class="diff-inline-view" dir="auto">${diffContent}</pre></div>`;
 }
