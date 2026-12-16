@@ -125,6 +125,7 @@ export const resumeRun = Effect.fn('resumeRun')(function* (
  *  its own input and rechecks on exit. A failed launch leaves input queued. */
 export const resumeForInput = Effect.fn('resumeForInput')(function* (
   runId: RunId,
+  keyOwner: CommitOrdinal | undefined,
 ) {
   const runs = yield* RunRegistry;
   if (runs.closing || (yield* runs.opens(runId))) return;
@@ -137,7 +138,7 @@ export const resumeForInput = Effect.fn('resumeForInput')(function* (
     // for the id. Recheck under the hold only if a commit intervened.
     if (log.now() !== through && !(yield* inbox.owesResume(runId)))
       return yield* Effect.interrupt;
-    return yield* openResume(runId, {});
+    return yield* openResume(runId, {}, keyOwner);
   });
   const resumed = yield* Effect.exit(
     activate(runs, runId, opening).pipe(
@@ -172,12 +173,16 @@ export const resumeForInput = Effect.fn('resumeForInput')(function* (
 const openResume = Effect.fn('resumeRun.open')(function* (
   runId: RunId,
   options: ResumeRunOptions,
+  keyOwner?: CommitOrdinal,
 ) {
   const refuse = ({ failed }: ResumeRefused) =>
     Effect.fail(new ResumeNotOpened({ failed }));
   const view = yield* SessionViewAccess;
   yield* view.latest;
   const facts = view.record(runId) ?? null;
+  // The id may have been reused after delivery, while this wake waited.
+  if (keyOwner !== undefined && facts?.start?.commit !== keyOwner)
+    return yield* Effect.interrupt;
   if (facts?.inputClosed) return yield* refuse(REFUSED);
   const continuation = continuationOf(facts);
   if (continuation.failed) return yield* refuse(continuation);

@@ -691,14 +691,23 @@ export const databaseLayer = (
                  AND type = 'run.end' ORDER BY seq DESC LIMIT 1`,
                 aggregate,
               );
+              // A new run can reuse a deleted sender's id. It earns a report
+              // only if work from that run was consumed in this activation.
               const senders = yield* exec(
-                `SELECT sender FROM follow_up
+                `SELECT sender, MAX(queued) > (
+                   SELECT start_commit FROM event_sequence
+                   WHERE kind = 'run' AND logical_id = sender AND closed_by IS NULL
+                 ) AS current
+                 FROM follow_up
                  WHERE aggregate = ${AGGREGATE} AND sender IS NOT NULL AND consumed > ?
                  GROUP BY sender ORDER BY MIN(consumed)`,
                 [...aggregate, last?.commit ?? 0],
               );
               return {
-                since: senders.map(({ sender }) => runIdOf(sender)),
+                since: senders.map(({ sender, current }) => ({
+                  id: runIdOf(sender),
+                  current: current === 1,
+                })),
                 firstEnd: last === undefined,
               };
             }),

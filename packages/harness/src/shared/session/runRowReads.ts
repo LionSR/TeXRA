@@ -11,10 +11,10 @@ import {
 } from '@shared/schemas';
 import type { RowOf, RunRows } from './runRowsShape';
 
-/** The distinct senders whose messages the run has taken since its
- *  last end, and whether it has ever reported an end. */
+/** Keep a deleted sender in the count. Its work must not cause a report
+ *  to go to the launcher or to a later run under the same id. */
 export interface AskedBy {
-  readonly since: readonly RunId[];
+  readonly since: readonly { readonly id: RunId; readonly current: boolean }[];
   readonly firstEnd: boolean;
 }
 
@@ -32,12 +32,12 @@ export interface AskedBy {
 export function reportRecipients(
   { since, firstEnd }: AskedBy,
   parent: RowOf<'run.start'>['parent'],
-): readonly RunId[] {
-  if (parent === null) return since;
-  if (!firstEnd) return since.length > 0 ? since : [parent.id];
-  if (parent.call?.awaited === true)
-    return since.filter((id) => id !== parent.id);
-  return [...new Set([parent.id, ...since])];
+): AskedBy['since'] {
+  if (parent === null || (!firstEnd && since.length > 0)) return since;
+  // Deleting a launcher also deletes its children.
+  const others = since.filter(({ id }) => id !== parent.id);
+  if (firstEnd && parent.call?.awaited === true) return others;
+  return [{ id: parent.id, current: true }, ...others];
 }
 
 /** The kinds a run's record reads: what a store selects to read a record.

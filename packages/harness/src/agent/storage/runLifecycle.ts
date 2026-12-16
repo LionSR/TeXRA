@@ -199,18 +199,19 @@ const replyDelivery = Effect.fn('replyDelivery')(function* (
     from: { kind: 'run', runId } as const,
     deliveryId: deliveryId(runId, facts),
   };
-  const rows = yield* Effect.forEach(recipients, (recipient) =>
-    inbox.acceptance(recipient, item, {}).pipe(
+  const rows = yield* Effect.forEach(recipients, ({ id, current }) => {
+    if (!current) return undelivered(`run ${id} was removed`);
+    return inbox.acceptance(id, item, {}).pipe(
       Effect.matchEffect({
         onSuccess: ({ sent, rows }) =>
           sent.kind === 'refused'
-            ? undelivered(`the input of run ${recipient} is closed`)
+            ? undelivered(`the input of run ${id} is closed`)
             : Effect.succeed(rows),
         onFailure: (error) =>
-          undelivered(`run ${recipient} is closed or cannot be read`, error),
+          undelivered(`run ${id} is closed or cannot be read`, error),
       }),
-    ),
-  );
+    );
+  });
   return rows.flat();
 });
 

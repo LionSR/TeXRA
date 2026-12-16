@@ -117,14 +117,17 @@ type SendOptions = Pick<UserMessage, 'holdUntil' | 'skills'> & {
  *  that decided it. */
 type Acceptance = { rows: readonly RunInputDraft[]; sent: SendVerdict };
 
+/** Credentials travel only with the task that accepted the message. */
+interface MessageKeys {
+  readonly createdAt: CommitOrdinal;
+  readonly values: Readonly<Record<string, string>>;
+}
+
 /** The session's durable input and the recipients waiting on each run. */
 export class SessionInbox {
   private readonly log: SessionLogShape;
   private readonly held: (runId: RunId) => LiveRun | undefined;
-  private readonly wake: (
-    runId: RunId,
-    keys?: Readonly<Record<string, string>>,
-  ) => void;
+  private readonly wake: (runId: RunId, keys?: MessageKeys) => void;
   private readonly sends = new Map<RunId, PerKeyLane>();
   // Once a loop exits it can no longer read new input. The client
   // sending it then and the recipients of its report wait for this
@@ -132,7 +135,7 @@ export class SessionInbox {
   private readonly pending = new WeakMap<
     LiveRun,
     {
-      keys?: SubmitFollowUpOptions<never>['apiKeys'];
+      keys?: MessageKeys;
       recipients?: readonly RunId[];
     }
   >();
@@ -202,6 +205,7 @@ export class SessionInbox {
           yield* live.drained;
         }
         const { prepare, holdUntil, skills, apiKeys } = options;
+        const createdAt = facts.start.commit;
         const prepared = prepare === undefined ? {} : yield* prepare;
         return yield* this.send(
           runId,
@@ -213,7 +217,7 @@ export class SessionInbox {
               return failed(REFUSED_SEND[sent.reason]);
             // The holder may have left during preparation. Schedule the wake
             // before releasing the sender, without waiting for the new run.
-            this.wake(runId, apiKeys);
+            this.wake(runId, apiKeys && { createdAt, values: apiKeys });
             return {
               status: sent.kind === 'replay' || live ? 'sent' : 'queued',
             } as const;

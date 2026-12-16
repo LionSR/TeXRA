@@ -154,9 +154,9 @@ export const sessionOwnersLayer = (
         (id) => runs.get(id),
         (id, keys) =>
           fork(
-            resumeForInput(id).pipe(
+            resumeForInput(id, keys?.createdAt).pipe(
               Effect.provideService(RunRegistry, runs),
-              Effect.provideService(LaunchKeys, keys ?? {}),
+              Effect.provideService(LaunchKeys, keys?.values ?? {}),
             ),
           ),
       );

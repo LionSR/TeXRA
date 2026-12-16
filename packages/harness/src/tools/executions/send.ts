@@ -13,6 +13,7 @@ import { Effect } from 'effect';
 // Local imports
 import { Inbox } from '@agent/followUp/Inbox';
 import { ToolError, type RunId } from '@shared/schemas';
+import { SessionViewAccess } from '@shared/session/runHistory';
 import {
   runViewOf,
   type RunView,
@@ -44,11 +45,16 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
     escapeText(message),
     '</run-message>',
   ].join('\n');
-  const result = yield* (yield* Inbox).submit(target, {
-    text,
-    displayText: `Message from ${sender}: ${previewLabel(message)}`,
-    from: { kind: 'run', runId: caller },
-  });
+  const { historyId } = yield* SessionViewAccess;
+  const result = yield* (yield* Inbox).submit(
+    target,
+    {
+      text,
+      displayText: `Message from ${sender}: ${previewLabel(message)}`,
+      from: { kind: 'run', runId: caller },
+    },
+    { target: { historyId, createdAt: recipient.createdAt } },
+  );
   const name = `'${recipient.label}' (${target})`;
   if (result.status === 'failed') {
     return yield* new ToolError(
