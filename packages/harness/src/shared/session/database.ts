@@ -238,10 +238,12 @@ export interface RunReads {
   readonly blobs: (digests: readonly string[]) => Read<StoredBlobs>;
   /** The paths each finished call edited, in order of first edit. */
   readonly workspaceFiles: (id: RunId) => Read<readonly string[]>;
-  /** The last call with this reuse key in the script's scope. */
+  /** The last matching result of the launcher or one of its scripts. The
+   *  caller supplies the start commit of each run in its scope. */
   readonly reusable: (
-    ids: readonly RunId[],
     key: string,
+    launcher: RunId,
+    createdAt: (id: RunId) => CommitOrdinal | undefined,
   ) => Read<ToolResultPayload | undefined>;
   /** The complete config for the listed launch, absent after deletion. */
   readonly config: (row: RowOf<'run.config'>) => Read<RunRecord | null>;

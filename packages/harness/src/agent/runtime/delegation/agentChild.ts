@@ -239,14 +239,13 @@ export const reusable = Effect.fn('agent.reusable')(function* (
   const self = runViewOf(view, runId);
   const root =
     self?.identity.kind === 'script' ? (self.launch?.id ?? runId) : runId;
-  const scope = [root];
-  for (const id of (root === runId ? self : runViewOf(view, root))?.childIds ??
-    view.order) {
+  const origin = yield* (yield* SessionLog).reusable(key, root, (id) => {
     const run = runViewOf(view, id);
-    if (run?.identity.kind === 'script' && run.launch?.id === root)
-      scope.push(id);
-  }
-  const origin = yield* (yield* SessionLog).reusable(scope, key);
+    if (id === root) return run?.createdAt;
+    return run?.identity.kind === 'script' && run.launch?.id === root
+      ? run.createdAt
+      : undefined;
+  });
   if (origin?.result.status !== 'executed') return null;
   const { result } = origin;
   const from = result.reusedFrom ?? origin.callId;

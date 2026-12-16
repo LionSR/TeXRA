@@ -587,20 +587,23 @@ export const databaseLayer = (
                 ),
             ),
           ),
-        reusable: (ids, key) =>
+        reusable: (key, launcher, createdAt) =>
           query(
             Effect.gen(function* () {
               // Try scripts in reverse launch order, then their parent. A
               // key can recur on every retry. Decode only the last readable
               // result, never the output of each previous copy.
               const matches = yield* exec(
-                `SELECT t."commit" FROM tool_effect t
+                `SELECT t."commit", s.logical_id AS id, s.start_commit AS start
+                 FROM tool_effect t
                  CROSS JOIN event e ON e."commit" = t."commit" ${EVENT_JOINS}
-                 WHERE t.reuse_key = ? AND e.aggregate IN (${AGGREGATE_LIST})
+                 WHERE t.reuse_key = ? AND s.kind = 'run' AND s.closed_by IS NULL
+                   AND (s.logical_id = ? OR s.parent_id IS ${AGGREGATE})
                  ORDER BY s.start_commit DESC, e.seq DESC`,
-                [key, aggregateList(ids)],
+                [key, launcher, ...aggregateColumns(launcher)],
               );
-              for (const { commit } of matches) {
+              for (const { commit, id, start } of matches) {
+                if (createdAt(runIdOf(id)) !== start) continue;
                 const [row] = yield* decodedRows(
                   `SELECT ${EVENT_COLUMNS} FROM ${EVENT_FROM} WHERE e."commit" = ?`,
                   [commit],
