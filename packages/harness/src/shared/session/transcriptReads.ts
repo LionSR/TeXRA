@@ -73,9 +73,12 @@ function latestLine(
   return null;
 }
 
-interface TranscriptUpdate {
-  readonly run: RunView;
-  readonly content: TranscriptView;
+/** One subscription, including the last sequence read for it. It can
+ * exist before the run starts or after its removal. */
+export interface SelectedTranscript {
+  seq: number;
+  content: TranscriptView;
+  ix?: TranscriptIndexes;
 }
 
 /**
@@ -85,11 +88,18 @@ interface TranscriptUpdate {
  * printing only once every row before it is. Only the tail past the previous
  * frontier is walked. A row that can change on resume stays live.
  */
-export function withTranscript(
-  { ix, interrupted: turnOver }: TranscriptWork,
+export function publishTranscript(
+  selected: SelectedTranscript,
   run: RunView,
-  transcript: TranscriptView,
-): TranscriptUpdate {
+  turnOver: boolean,
+): RunView {
+  const { ix, content } = selected;
+  if (!ix) return run;
+  // Until a turn ends, further text in an open last row changes
+  // neither its headline nor its printable prefix.
+  const transcript = turnOver
+    ? content
+    : (continuations.get(content)?.base ?? content);
   const { rows, finalRows } = transcript;
   let index = finalRows;
   let stop: number | undefined;
@@ -111,26 +121,24 @@ export function withTranscript(
     }
     index += 1;
   }
-  if (index !== finalRows) transcript = { ...transcript, finalRows: index };
+  if (index !== finalRows) selected.content = { ...content, finalRows: index };
   const thinking = rows[ix.last.thinking ?? -1];
   const thinkingActive =
     !turnOver && thinking?.kind === 'thinking' && thinking.streaming;
   const compactingActive = !turnOver && !!ix.compactions?.running.size;
   const line = latestLine(transcript, ix.last, turnOver);
-  const summary =
-    run.toolCalls === ix.toolCalls &&
+  return run.toolCalls === ix.toolCalls &&
     run.thinkingActive === thinkingActive &&
     run.compactingActive === compactingActive &&
     run.latestLine === line
-      ? run
-      : {
-          ...run,
-          toolCalls: ix.toolCalls,
-          thinkingActive,
-          compactingActive,
-          latestLine: line,
-        };
-  return { run: summary, content: transcript };
+    ? run
+    : {
+        ...run,
+        toolCalls: ix.toolCalls,
+        thinkingActive,
+        compactingActive,
+        latestLine: line,
+      };
 }
 
 // Consecutive fragments share the same starting snapshot. Keep only the
@@ -163,7 +171,7 @@ export function applyLiveText(
   work: TranscriptWork,
   transcript: TranscriptView,
   chunk: TextChunk,
-): TranscriptUpdate | undefined {
+): TranscriptView | undefined {
   const { ix } = work;
   if (ix.closed) return undefined;
   const id = chunk.rowId;
@@ -215,7 +223,7 @@ export function applyLiveText(
     if (!ix.rowIndex.has(id) && !chunk.ended) return undefined;
     const next = { ...transcript };
     hideStream(work, next, id);
-    return withTranscript(work, run, next);
+    return next;
   }
   const { base, last } = transcriptTail(transcript);
   // Text in the still-open last row leaves the
@@ -232,7 +240,8 @@ export function applyLiveText(
         last.log === row.log &&
         last.model.status === 'in_progress' &&
         row.model.status === 'in_progress')) &&
-    base.finalRows < base.rows.length
+    base.finalRows < base.rows.length &&
+    !work.owned.has(base.rows)
   ) {
     let rows: TranscriptView['rows'] | undefined;
     const content: TranscriptView = {
@@ -243,20 +252,19 @@ export function applyLiveText(
       finalRows: base.finalRows,
     };
     continuations.set(content, { base, last: row });
-    return { run, content };
+    return content;
   }
   const next: TranscriptDraft = { ...transcript };
   upsertRow(work, next, row);
-  return withTranscript(work, run, next);
+  return next;
 }
 
 /** A change of holder repaints open cards. Losing the holder also
  *  interrupts any compaction left open. */
 export function refreshTranscript(
-  run: RunView,
   work: TranscriptWork,
   transcript: TranscriptView,
-): TranscriptUpdate {
+): TranscriptView {
   const { ix } = work;
   let next: TranscriptDraft | undefined;
   for (const slot of openSlots(ix)) {
@@ -270,5 +278,5 @@ export function refreshTranscript(
     next ??= { ...transcript };
     finishCompactions(work, next);
   }
-  return withTranscript(work, run, next ?? transcript);
+  return next ?? transcript;
 }
