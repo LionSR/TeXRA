@@ -1,5 +1,5 @@
 import { Box, Text, useStderr, useWindowSize } from 'ink';
-import { Effect, Exit, Stream, type Duration } from 'effect';
+import { Effect, Exit, Stream } from 'effect';
 import { useCallback, useEffect, useState } from 'react';
 
 import type { KeyPlanRoute } from '@texra-ai/llm';
@@ -38,6 +38,7 @@ import { modelConnectionNeeded as modelConnectionNeededSignal } from '../modelCo
 import { useSignal } from '../state/useSignal';
 import { buildStatusBarDisplay } from './statusBarDisplay';
 import {
+  modelPickerChanges,
   type ProcessServices,
   subscribeModelAccessChanges,
 } from '@texra-ai/worldline/host';
@@ -45,10 +46,14 @@ import type { ScopeRunner } from '../../scopeRunner';
 import { useChatProcess } from '../chatProcess';
 import { useMountScope } from '../state/useMountScope';
 
-// Polling re-reads what another process changed; an in-process change to
-// model access is followed at once.
-const ROUTE_REFRESH = '10 seconds';
-const QUOTA_REFRESH = '30 seconds';
+// The picker feed supplies the initial route read and reasoning changes
+// across processes. Credentials may also change outside the store.
+const accessChanges = Stream.unwrap(subscribeModelAccessChanges);
+const routeReads = Stream.merge(
+  modelPickerChanges('reasoning'),
+  Stream.merge(Stream.drop(Stream.tick('10 seconds'), 1), accessChanges),
+);
+const quotaReads = Stream.merge(Stream.tick('30 seconds'), accessChanges);
 
 interface StatusBarProps {
   /** True when the focused stream has a composer for slash commands and text. */
@@ -59,16 +64,16 @@ interface StatusBarProps {
 }
 
 /**
- * The latest exit of `read(key)`: read at once, again on every tick of
- * `every` and every model-access change, a newer read interrupting the one in
- * flight; a new key or unmount interrupts the reads. A run of failures is one
- * value, so its report is said once. An undefined key reads nothing.
+ * The latest exit of `read(key)`. Each notification starts a fresh read
+ * and interrupts the one in flight. A new key or unmount interrupts the
+ * subscription. Consecutive failures are reported once. An undefined
+ * key reads nothing.
  */
 function useFollowedRead<K extends string, A, E>(
   mount: ScopeRunner,
   key: K | undefined,
   read: (key: K) => Effect.Effect<A, E, ProcessServices>,
-  every: Duration.Input,
+  changes: Stream.Stream<void, never, ProcessServices>,
 ): Exit.Exit<A, E> | undefined {
   const [latest, setLatest] = useState<{
     readonly key: K;
@@ -77,10 +82,7 @@ function useFollowedRead<K extends string, A, E>(
   useEffect(() => {
     if (key === undefined) return;
     const reads = mount.fork(
-      Stream.merge(
-        Stream.tick(every),
-        Stream.unwrap(subscribeModelAccessChanges),
-      ).pipe(
+      changes.pipe(
         Stream.switchMap(() => Stream.fromEffect(Effect.exit(read(key)))),
         Stream.changesWith((a, b) => Exit.isFailure(a) && Exit.isFailure(b)),
         Stream.runForEach((exit) =>
@@ -89,7 +91,7 @@ function useFollowedRead<K extends string, A, E>(
       ),
     );
     return () => reads.interruptUnsafe();
-  }, [every, key, read, mount]);
+  }, [changes, key, read, mount]);
   return latest !== undefined && latest.key === key ? latest.exit : undefined;
 }
 
@@ -132,12 +134,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
       loadModelOptions(roots, [model]).pipe(Effect.map(([option]) => option)),
     [roots],
   );
-  const routeRead = useFollowedRead(
-    mount,
-    accessModel,
-    readRoute,
-    ROUTE_REFRESH,
-  );
+  const routeRead = useFollowedRead(mount, accessModel, readRoute, routeReads);
   useEffect(() => {
     if (routeRead === undefined || Exit.isSuccess(routeRead)) return;
     writeStderr(
@@ -170,7 +167,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
     (plan: KeyPlanRoute) => subscriptionUsage(roots, plan),
     [roots],
   );
-  const quotaRead = useFollowedRead(mount, quotaPlan, readQuota, QUOTA_REFRESH);
+  const quotaRead = useFollowedRead(mount, quotaPlan, readQuota, quotaReads);
   const runStartedAt = displayRun?.runStartedAt ?? undefined;
   const now = useLiveNowMsSince([runStartedAt]);
   const quota =

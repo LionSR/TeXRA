@@ -38,9 +38,7 @@ const readHostModelOptions = (
   models: readonly string[],
 ) =>
   modelOptionsFor(host.roots).pipe(
-    Effect.flatMap((read) =>
-      models === undefined ? read.enabled : read.named(models),
-    ),
+    Effect.flatMap((read) => read.named(models)),
     Effect.provide(
       Layer.merge(
         Secrets.layer(host.secrets, host.app.client),

@@ -136,18 +136,15 @@ export const MODEL_SELECTION_KEY = {
 } as const satisfies StateKey<ModelSelection>;
 
 /**
- * Notifies a host on subscription and when the enabled models may have
- * changed. A picker showing reasoning levels follows those writes too.
- * Re-read the view on each notification. A store without a change feed
- * emits only on subscription.
+ * Notify a host on subscription and when a picker field it displays may
+ * have changed. A store without a change feed emits only on subscription.
  */
 export function modelPickerChanges(
-  fields: 'enabled' | 'enabled-and-reasoning',
+  ...fields: readonly ('enabled' | 'reasoning')[]
 ): Stream.Stream<void, never, AppState> {
-  const keys =
-    fields === 'enabled'
-      ? [MODEL_SELECTION_KEY.key]
-      : [MODEL_SELECTION_KEY.key, REASONING_LEVELS_KEY.key];
+  const keys = fields.map((field) =>
+    field === 'enabled' ? MODEL_SELECTION_KEY.key : REASONING_LEVELS_KEY.key,
+  );
   return Stream.unwrap(Effect.map(AppState, (state) => state.changes(keys)));
 }
 
@@ -409,29 +406,32 @@ export const modelOptionsFor = Effect.fn('modelOptionsFor')(function* (
   // with the verdict as soon as the required credentials are available.
   type Choice = ModelVerdict | { selected: SelectedModel; route: ModelRoute };
   const options = new Map<string, Choice>();
+  const choiceOf = (model: string): Choice => {
+    const known = options.get(model);
+    if (known) return known;
+    const selected = selectModel(model);
+    const entry: Choice = selected
+      ? {
+          selected,
+          route: decideModelRoute(selected.config, {
+            ...settings.route,
+            mode: selected.request.mode,
+          }),
+        }
+      : {
+          model,
+          availability: 'unknown-model',
+          unavailableReason: unknownModelSentence(model),
+        };
+    options.set(model, entry);
+    return entry;
+  };
   const unlisted = new Set<string>();
   const resolve = Effect.fnUntraced(function* (visible: readonly string[]) {
     const providers = new Set<ApiKeyProviderId>();
     let needsCatalog = false;
     for (const model of visible) {
-      let entry = options.get(model);
-      if (!entry) {
-        const selected = selectModel(model);
-        entry = selected
-          ? {
-              selected,
-              route: decideModelRoute(selected.config, {
-                ...settings.route,
-                mode: selected.request.mode,
-              }),
-            }
-          : {
-              model,
-              availability: 'unknown-model',
-              unavailableReason: unknownModelSentence(model),
-            };
-        options.set(model, entry);
-      }
+      const entry = choiceOf(model);
       if ('availability' in entry) continue;
       const { route } = entry;
       if (route.kind === 'api-key') providers.add(route.provider);
@@ -451,8 +451,7 @@ export const modelOptionsFor = Effect.fn('modelOptionsFor')(function* (
     );
     const labels = needsCatalog ? yield* catalog : undefined;
     return visible.map((model): ModelVerdict => {
-      const entry = options.get(model);
-      if (!entry) throw new Error(`Model ${model} was not resolved`);
+      const entry = choiceOf(model);
       if ('availability' in entry) return entry;
       const { config: rawConfig, request } = entry.selected;
       let route: ModelRoute = entry.route;

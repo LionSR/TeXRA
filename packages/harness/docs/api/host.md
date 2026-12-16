@@ -301,14 +301,12 @@ const modelOptionsFor: (stores: SettingsStores) => Effect<{ enabled: Effect<Mode
 
 ## modelPickerChanges
 
-Notifies a host on subscription and when the enabled models may have
-changed. A picker showing reasoning levels follows those writes too.
-Re-read the view on each notification. A store without a change feed
-emits only on subscription.
+Notify a host on subscription and when a picker field it displays may
+have changed. A store without a change feed emits only on subscription.
 
 ```ts
 function modelPickerChanges(
-  fields: 'enabled' | 'enabled-and-reasoning',
+  ...fields: readonly ('enabled' | 'reasoning')[]
 ): Stream.Stream<void, never, AppState>
 ```
 
@@ -1054,11 +1052,11 @@ function setModelEnabled(input: {
 
 ## setReasoningLevel
 
-Save one model's reasoning level and announce it, so every window's model
-rows reload with the level a run now sends.
+Save one model's reasoning level. Pickers follow the written preference
+through modelPickerChanges. It changes neither credentials nor quotas.
 
 ```ts
-const setReasoningLevel: (globalState: StateStore, input: { level: ReasoningEffort; modelName: string; }) => Effect<void, StateWriteFailed, AppSignals>
+const setReasoningLevel: (globalState: StateStore, input: { level: ReasoningEffort; modelName: string; }) => Effect<void, StateWriteFailed, never>
 ```
 
 ## SkillIssueCode

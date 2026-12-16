@@ -23,7 +23,6 @@ import {
   type StateWriteFailed,
 } from '@shared/config/settings';
 import type { StateKey } from '@shared/state/stateSettings';
-import { type AppSignals, emitAppSignal } from '@platform/appSignals';
 
 /**
  * The user's saved reasoning effort per model reference. Its entries stay
@@ -66,13 +65,13 @@ export const reasoningEffortOverrides = Effect.fn('reasoningEffortOverrides')(
 );
 
 /**
- * Save one model's reasoning level and announce it, so every window's model
- * rows reload with the level a run now sends.
+ * Save one model's reasoning level. Pickers follow the written preference
+ * through modelPickerChanges. It changes neither credentials nor quotas.
  */
 export const setReasoningLevel = Effect.fn('setReasoningLevel')(function* (
   globalState: StateStore,
   input: { modelName: string; level: ReasoningEffort },
-): Effect.fn.Return<void, StateWriteFailed, AppSignals> {
+): Effect.fn.Return<void, StateWriteFailed> {
   // One read-modify-write at the store's authority: hosts in separate
   // processes share the record, so a get-then-update would drop a
   // concurrent write. The stored record is carried as written, so every
@@ -91,7 +90,6 @@ export const setReasoningLevel = Effect.fn('setReasoningLevel')(function* (
     yield* Effect.logWarning(
       `${replaced.message} Saving the reasoning level of ${input.modelName} replaced it.`,
     );
-  yield* emitAppSignal('modelAccessChanged', undefined);
 });
 
 type AssertNever<T extends never> = T;

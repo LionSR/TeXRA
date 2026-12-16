@@ -406,7 +406,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     );
     yield* follow(flagChanges, loadFlags);
     const [, pickerChanges] = yield* Stream.peel(
-      modelPickerChanges('enabled-and-reasoning'),
+      modelPickerChanges('enabled', 'reasoning'),
       Sink.head(),
     );
     yield* follow(
