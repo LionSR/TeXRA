@@ -1,21 +1,19 @@
-/** The LaTeX auxiliary files a compile of one file leaves behind. */
+/** The LaTeX auxiliary files a preview leaves behind. */
 // Standard library imports
 import * as path from 'node:path';
 
 // Third-party imports
-import { Effect, FileSystem, Option, type PlatformError } from 'effect';
+import { Effect, FileSystem, Option } from 'effect';
 
 // Local imports
-import { meansAbsent } from '@texra-ai/worldline/node';
-import { withLogChannel } from '@texra-ai/worldline/plugins';
+import { meansAbsent, statIfPresent } from '@texra-ai/worldline/node';
+import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
 
 import { LATEX_BUILD_DIRECTORY } from '@texra/common/files/fileHandlingRules';
 import { CHANNEL } from './constants';
 
-/** The extensions a compile's auxiliary files carry after the source's
- *  stem; one ending in `*` matches by prefix. */
+/** Exact suffixes after the source's stem. Backups have a variable suffix. */
 const AUX_EXTENSIONS = Object.freeze([
-  '.bak*',
   '.pdf',
   '.aux',
   '.bbl',
@@ -35,83 +33,79 @@ const AUX_EXTENSIONS = Object.freeze([
 ]);
 
 /**
- * The absolute paths of the auxiliary files a compile of `filePath` wrote,
- * beside it or in its folder's `build/`: its stem (the whole name when it
- * has no extension) plus each of {@link AUX_EXTENSIONS}, deduplicated.
- *
- * Paths are built and compared as plain strings, never globbed, so a path
- * holding glob metacharacters (`[`, `{`, `?`, a Windows backslash) names
- * itself. An exact extension stats the name directly, so it follows the
- * filesystem's own case rules, and prefers the file's own folder: `build/`
- * is only the fallback when that artifact is absent there. An extension
- * ending in `*` matches by prefix over a directory listing,
- * case-insensitively where the platform filesystem usually is (macOS,
- * Windows).
+ * Auxiliary files for the sources of one preview, staged in the same folder.
+ * Read that folder and its build folder once. The listings rule out absent
+ * names. Probe each possible exact path with its original spelling so the
+ * filesystem decides case sensitivity and a file beside the source wins
+ * over the same file in build/. Backups can occur in either folder.
  */
 export const auxFilesOf = Effect.fn('housekeeping.auxFilesOf')(function* (
-  filePath: string,
+  sources: readonly string[],
 ) {
-  const dir = path.dirname(filePath);
-  const stem = path.basename(filePath, path.extname(filePath));
-  yield* Effect.logDebug(`Finding the auxiliary files of ${filePath}`).pipe(
-    withLogChannel(CHANNEL),
-  );
+  if (!sources.length) return new Set<string>();
+  const dir = path.dirname(sources[0]);
   const fs = yield* FileSystem.FileSystem;
+  const key = (name: string) => name.normalize().toUpperCase();
+  const listings = yield* Effect.forEach(
+    [dir, path.join(dir, LATEX_BUILD_DIRECTORY)],
+    (folder) =>
+      fs.readDirectory(folder).pipe(
+        // A regular file named build also means there is no build directory.
+        Effect.catchIf(meansAbsent, () => Effect.succeed([])),
+        Effect.map((names) => ({
+          folder,
+          names,
+          keys: new Set(names.map(key)),
+        })),
+      ),
+    { concurrency: 2 },
+  );
+  const isFile = (file: string) =>
+    statIfPresent(fs, file).pipe(
+      Effect.map((info) => info !== undefined && info.type !== 'Directory'),
+    );
   const foldCase =
     process.platform === 'win32' || process.platform === 'darwin'
       ? (name: string) => name.toLowerCase()
       : (name: string) => name;
 
-  const searchDirs = [dir, path.join(dir, LATEX_BUILD_DIRECTORY)];
-
-  // A path that does not exist, or runs through something that is not a
-  // directory (a regular file named `build`: ENOTDIR maps to BadResource),
-  // holds no artifacts. Any other failure is real.
-  const absentAs =
-    <A>(value: A) =>
-    <R>(effect: Effect.Effect<A, PlatformError.PlatformError, R>) =>
-      effect.pipe(Effect.catchIf(meansAbsent, () => Effect.succeed(value)));
-
-  // Each directory is listed once, up front, for the prefix extensions.
-  const listings = new Map(
-    yield* Effect.forEach(
-      searchDirs,
-      (searchDir) =>
-        fs.readDirectory(searchDir).pipe(
-          absentAs<ReadonlyArray<string>>([]),
-          Effect.map((names) => [searchDir, names] as const),
-        ),
-      { concurrency: 'unbounded' },
-    ),
-  );
-  // A name removed between the listing and this stat is gone, not an error.
-  const isFile = (match: string) =>
-    fs.stat(match).pipe(
-      Effect.map((info) => info.type !== 'Directory'),
-      absentAs(false),
+  const probes = [];
+  for (const source of sources) {
+    const stem = path.parse(source).name;
+    const prefix = foldCase(stem + '.bak');
+    const backups = listings.flatMap(({ folder, names }) =>
+      names
+        .filter((name) => foldCase(name).startsWith(prefix))
+        .map((name) => path.join(folder, name)),
     );
+    if (backups.length)
+      probes.push(Effect.filter(backups, isFile, { concurrency: 16 }));
 
-  // Every extension is probed together; the matches are recorded in
-  // extension, then listing order.
-  const matches = yield* Effect.forEach(
-    AUX_EXTENSIONS,
-    Effect.fnUntraced(function* (ext) {
-      if (!ext.endsWith('*')) {
-        return Option.toArray(
-          yield* Effect.findFirst(
-            searchDirs.map((searchDir) => path.join(searchDir, stem + ext)),
-            isFile,
-          ),
+    for (const ext of AUX_EXTENSIONS) {
+      const name = stem + ext;
+      const lookup = key(name);
+      const candidates = listings
+        .filter(({ keys }) => keys.has(lookup))
+        .map(({ folder }) => path.join(folder, name));
+      if (candidates.length) {
+        probes.push(
+          Effect.map(Effect.findFirst(candidates, isFile), Option.toArray),
         );
       }
-      const wanted = foldCase(stem + ext.slice(0, -1));
-      const candidates = searchDirs.flatMap((searchDir) =>
-        (listings.get(searchDir) ?? [])
-          .filter((name) => foldCase(name).startsWith(wanted))
-          .map((name) => path.join(searchDir, name)),
-      );
-      return yield* Effect.filter(candidates, isFile, { concurrency: 16 });
-    }),
+    }
+  }
+
+  const matches = yield* Effect.forEach(
+    probes,
+    (probe) =>
+      probe.pipe(
+        Effect.catch((error) =>
+          logFailure(
+            CHANNEL,
+            `Could not inspect a preview artifact in ${dir}`,
+          )(error).pipe(Effect.as([])),
+        ),
+      ),
     { concurrency: 8 },
   );
   const files = new Set(matches.flat());

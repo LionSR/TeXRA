@@ -7,7 +7,7 @@ import { describe, expect } from 'vitest';
 
 import { Settings } from '@texra-ai/worldline/plugins';
 import { latexdiff } from '@texra/latex/latexdiff';
-import { runLatexdiff } from '@texra/controllers/approval/latexPreview';
+import { previewLatex } from '@texra/controllers/approval/latexPreview';
 import {
   LATEXDIFF_CHANGES_ONLY_SETTING,
   LATEXDIFF_MATH_MARKUP_SETTING,
@@ -18,6 +18,16 @@ import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
 import { FakeHost } from '@test/support/testKernel';
 import { TEXRA_APP } from '@test/support/texraApp';
+
+const document = (body: string) =>
+  `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}\n`;
+
+const stage = async (directory: string, name: string, body: string) => {
+  const absolutePath = path.join(directory, name);
+  const content = document(body);
+  await writeFile(absolutePath, content);
+  return { absolutePath, content };
+};
 
 describe('latexdiff shadow output', () => {
   const tempDirs = useTempDirs();
@@ -31,16 +41,12 @@ describe('latexdiff shadow output', () => {
       );
       const sourceDir = path.join(tempDir, 'workspace');
       const storageRoot = path.join(tempDir, 'storage');
-      yield* Effect.promise(async () => {
+      const [base, revised] = yield* Effect.promise(async () => {
         await mkdir(sourceDir, { recursive: true });
-        await writeFile(
-          path.join(sourceDir, 'base.tex'),
-          '\\documentclass{article}\n\\begin{document}\nold\n\\end{document}\n',
-        );
-        await writeFile(
-          path.join(sourceDir, 'revised.tex'),
-          '\\documentclass{article}\n\\begin{document}\nnew\n\\end{document}\n',
-        );
+        return [
+          await stage(sourceDir, 'base.tex', 'old'),
+          await stage(sourceDir, 'revised.tex', 'new'),
+        ];
       });
       const { roots } = Context.get(
         yield* Layer.build(
@@ -66,11 +72,8 @@ describe('latexdiff shadow output', () => {
 
       const error = yield* Effect.flip(
         latexdiff(
-          { kind: 'external', absolutePath: path.join(sourceDir, 'base.tex') },
-          {
-            kind: 'external',
-            absolutePath: path.join(sourceDir, 'revised.tex'),
-          },
+          base,
+          revised,
           roots,
           path.join(tempDir, 'executions', 'run-1', 'diff', 'revised_diff.tex'),
         ).pipe(Effect.provide(tool.layer)),
@@ -93,15 +96,16 @@ describe('latexdiff shadow output', () => {
         makeTempDir('texra-latexdiff-cleanup-', tempDirs),
       );
       const sourceDir = path.join(tempDir, 'workspace');
-      const document = (body: string) =>
-        `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}\n`;
-      yield* Effect.promise(async () => {
+      const [base, revised] = yield* Effect.promise(async () => {
         await mkdir(sourceDir, { recursive: true });
-        await writeFile(path.join(sourceDir, 'base.tex'), document('old'));
-        await writeFile(
-          path.join(sourceDir, 'revised.tex'),
-          document('See refs. % \\bibliography{old}\n\\bibliography{refs}'),
-        );
+        return [
+          await stage(sourceDir, 'base.tex', 'old'),
+          await stage(
+            sourceDir,
+            'revised.tex',
+            'See refs. % \\bibliography{old}\n\\bibliography{refs}',
+          ),
+        ];
       });
       const { roots } = Context.get(
         yield* Layer.build(
@@ -127,12 +131,9 @@ describe('latexdiff shadow output', () => {
       }));
       const outputPath = path.join(tempDir, 'diff', 'revised_diff.tex');
 
-      yield* latexdiff(
-        { kind: 'external', absolutePath: path.join(sourceDir, 'base.tex') },
-        { kind: 'external', absolutePath: path.join(sourceDir, 'revised.tex') },
-        roots,
-        outputPath,
-      ).pipe(Effect.provide(tool.layer));
+      yield* latexdiff(base, revised, roots, outputPath).pipe(
+        Effect.provide(tool.layer),
+      );
 
       const diff = yield* Effect.promise(() => readFile(outputPath, 'utf8'));
       expect(diff).toContain("\\DIFdel{$'_0$}%DIFDELCMD");
@@ -169,10 +170,8 @@ describe('latexdiff shadow output', () => {
       yield* Settings.set(roots, LATEXDIFF_MATH_MARKUP_SETTING, 'fine');
       yield* Settings.set(roots, LATEXDIFF_CHANGES_ONLY_SETTING, false);
       const tool = scriptedSpawnerLayer(() => ({ exitCode: 1 }));
-      const document = (body: string) =>
-        `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}\n`;
 
-      yield* runLatexdiff(
+      yield* previewLatex(
         {
           roots,
           preview: {
@@ -188,6 +187,7 @@ describe('latexdiff shadow output', () => {
           operation: yield* Semaphore.make(1),
           onError: () => Effect.void,
         },
+        'showLatexdiff',
         () => Effect.void,
       ).pipe(Effect.provide(tool.layer));
 

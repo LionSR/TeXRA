@@ -1,23 +1,18 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { Effect, FileSystem, type Path, type PlatformError } from 'effect';
+import { Effect, FileSystem } from 'effect';
 import { shell } from 'electron';
 
 import { meansAbsent } from '@texra-ai/worldline/node';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
-import { isLatexFile } from '@texra/shared/latexFileTypes';
 import { externalOpenFailed, HostFailed } from '@texra/hosts/uiHosts';
-import type {
-  BuildDisplayFn,
-  DisplayCompileFailed,
-} from '@texra/controllers/approval/latexPreview';
+import type { BuildDisplayFn } from '@texra/controllers/approval/latexPreview';
 
 import { DESKTOP_PDF_COMMANDS } from '../shared/desktopPdfMessages.js';
 import type { DesktopPush } from '../shared/desktopOutboundMessages.js';
 import type { FileLocation } from '@texra-ai/worldline/schemas';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
-import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 /**
  * The desktop's shell-facing open surface. `openExternal` and `openPath` are
@@ -51,42 +46,27 @@ export function createDesktopPreviewHost(
 ): DesktopPreviewHost {
   /** The builds this host has shown: each tab reload names the newest. */
   let builds = 0;
-  /** `member`'s failure in a sentence of its own. The sentence already
-   *  says what went wrong, and the cause would add the system error's
-   *  words to it, so none is kept. */
-  const fail = (
-    member: string,
-    message: string,
-  ): Effect.Effect<never, HostFailed> =>
-    Effect.fail(new HostFailed({ member, message, cause: undefined }));
-
-  function ensurePathExists(
-    member: string,
-    filePath: string,
-  ): Effect.Effect<void, HostFailed, FileSystem.FileSystem> {
-    return FileSystem.FileSystem.use((fs) => fs.access(filePath)).pipe(
-      Effect.catch((error: PlatformError.PlatformError) =>
-        fail(
-          member,
-          meansAbsent(error)
-            ? `File not found: ${filePath}`
-            : `Cannot access file ${filePath}: ${toErrorMessage(error)}`,
-        ),
-      ),
-    );
-  }
 
   const openPath = Effect.fn('openPath')(function* (
     filePath: string,
   ): Effect.fn.Return<void, HostFailed, FileSystem.FileSystem> {
-    yield* ensurePathExists('openPath', filePath);
+    const failure = (message: string) =>
+      new HostFailed({ member: 'openPath', message, cause: undefined });
+    const fs = yield* FileSystem.FileSystem;
+    yield* fs
+      .access(filePath)
+      .pipe(
+        Effect.mapError((error) =>
+          failure(
+            meansAbsent(error)
+              ? `File not found: ${filePath}`
+              : `Cannot access file ${filePath}: ${toErrorMessage(error)}`,
+          ),
+        ),
+      );
 
     const openFailed = (message: string) =>
-      new HostFailed({
-        member: 'openPath',
-        message: `Failed to open file ${filePath}: ${message}`,
-        cause: undefined,
-      });
+      failure(`Failed to open file ${filePath}: ${message}`);
     const shellError = yield* Effect.tryPromise({
       try: () => shell.openPath(filePath),
       catch: (cause) => openFailed(toErrorMessage(cause)),
@@ -102,51 +82,34 @@ export function createDesktopPreviewHost(
         externalOpenFailed(url, 'openExternal', toErrorMessage(cause), cause),
     });
 
-  const buildDisplayProgram = Effect.fn('buildDisplayProgram')(function* (
-    roots: WorkspaceRoots,
-    fileLocation: FileLocation,
-  ): Effect.fn.Return<
-    void,
-    HostFailed | DisplayCompileFailed,
-    FileSystem.FileSystem | Path.Path | ChildProcessSpawner
-  > {
-    const sourcePath = fileLocation.absolutePath;
-    yield* ensurePathExists('openBuildDisplay', sourcePath);
+  const openBuildDisplayIn = (roots: WorkspaceRoots): BuildDisplayFn =>
+    Effect.fn('desktopPreviewHost.openBuildDisplay')(function* (
+      fileLocation: FileLocation,
+    ) {
+      // Loaded on the first preview, not with the window.
+      const { compileForDisplay } = yield* Effect.promise(
+        () => import('@texra/controllers/approval/latexPreview'),
+      );
+      // The PDF lands beside its source; a failure's sentence is presented in
+      // a native dialog (desktopWindowHost.ts's `presented`).
+      const pdfPath = yield* compileForDisplay(
+        roots,
+        fileLocation,
+        path.dirname(fileLocation.absolutePath),
+      );
 
-    if (!isLatexFile(sourcePath)) {
-      yield* openPath(sourcePath);
-      return;
-    }
-
-    // Loaded on the first preview, not with the window.
-    const { compileForDisplay } = yield* Effect.promise(
-      () => import('@texra/controllers/approval/latexPreview'),
-    );
-    // The PDF lands beside its source; a failure's sentence is presented in
-    // a native dialog (desktopWindowHost.ts's `presented`).
-    const pdfPath = yield* compileForDisplay(
-      roots,
-      fileLocation,
-      path.dirname(sourcePath),
-    );
-
-    // A successful build names a PDF on disk. Every build gets its own
-    // number, so its tab reloads however close in time two builds land.
-    // It opens in the renderer's pdf workbench tab (an `<iframe>` on
-    // Electron's built-in Chromium viewer).
-    postToRenderer({
-      command: DESKTOP_PDF_COMMANDS.SHOW_PDF,
-      session: roots.storage,
-      title: path.basename(pdfPath),
-      pdfUrl: pathToFileURL(pdfPath).href,
-      build: ++builds,
+      // A successful build names a PDF on disk. Every build gets its own
+      // number, so its tab reloads however close in time two builds land.
+      // It opens in the renderer's pdf workbench tab (an `<iframe>` on
+      // Electron's built-in Chromium viewer).
+      postToRenderer({
+        command: DESKTOP_PDF_COMMANDS.SHOW_PDF,
+        session: roots.storage,
+        title: path.basename(pdfPath),
+        pdfUrl: pathToFileURL(pdfPath).href,
+        build: ++builds,
+      });
     });
-  });
 
-  return {
-    openBuildDisplayIn: (roots) => (location) =>
-      buildDisplayProgram(roots, location),
-    openExternal,
-    openPath,
-  };
+  return { openBuildDisplayIn, openExternal, openPath };
 }

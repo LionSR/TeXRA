@@ -15,9 +15,7 @@ import { Effect, FileSystem, Schema, String as Str } from 'effect';
 
 // Local imports
 import { Settings } from '@texra-ai/worldline/plugins';
-import { readNormalizedFile } from '@texra-ai/worldline/node';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
-import type { FileLocation } from '@texra-ai/worldline/schemas';
 import { runTool, ToolRunFailed } from '@texra/utils/system/toolChecks';
 
 // Local file imports
@@ -171,18 +169,25 @@ const runWithFlattenFallback = Effect.fn('latexdiff.runWithFlattenFallback')(
   },
 );
 
-const requireDocument = Effect.fn('latexdiff.requireDocument')(function* (
-  file: string,
-  content: string,
-) {
-  // The environment the file reads, not one it has commented out.
-  const read = stripLatexComments(content);
+interface StagedDocument {
+  readonly absolutePath: string;
+  readonly content: string;
+}
+
+const requireDocument = Effect.fn('latexdiff.requireDocument')(function* ({
+  absolutePath,
+  content,
+}: StagedDocument) {
+  // The tool sees the staged bytes. Inspect the same text with normalized
+  // line breaks and comments removed, once for each side.
+  const read = stripLatexComments(content.replaceAll('\r\n', '\n'));
   if (
     !read.includes('\\begin{document}') ||
     !read.includes('\\end{document}')
   ) {
-    return yield* new NoDocumentEnvironment({ file });
+    return yield* new NoDocumentEnvironment({ file: absolutePath });
   }
+  return read;
 });
 
 /**
@@ -193,21 +198,14 @@ const requireDocument = Effect.fn('latexdiff.requireDocument')(function* (
  * fiber's.
  */
 export const latexdiff = Effect.fn('latexdiff')(function* (
-  base: FileLocation,
-  revised: FileLocation,
+  base: StagedDocument,
+  revised: StagedDocument,
   roots: WorkspaceRoots,
   outputPath: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
-  const [baseContent, revisedContent] = yield* Effect.all(
-    [
-      readNormalizedFile(fs, base.absolutePath),
-      readNormalizedFile(fs, revised.absolutePath),
-    ],
-    { concurrency: 2 },
-  );
-  yield* requireDocument(base.absolutePath, baseContent);
-  yield* requireDocument(revised.absolutePath, revisedContent);
+  yield* requireDocument(base);
+  const revisedContent = yield* requireDocument(revised);
 
   const flags = yield* markupFlags(roots);
   const stdout = yield* runWithFlattenFallback(
@@ -348,7 +346,10 @@ const BIBITEM_START = /(?:^|\n)\s*(?:\\DIF(?:add|del)\{)?\\bibitem\b/;
  *  `\bibliography` restored over a flattened one, starred environments
  *  without labels, the preamble chatter dropped, its markup repaired. */
 function cleanDiff(content: string, editedContent: string): string {
-  let processed = restoreFlattenedBibliography(content, editedContent);
+  const bibliography = editedContent.match(/\\bibliography\s*\{[^}]+\}/)?.[0];
+  let processed = bibliography
+    ? content.replaceAll(THEBIBLIOGRAPHY_BLOCK, bibliography)
+    : sanitizeFlattenedBibliographyMacroPreamble(content);
   processed = processStarEnvironments(processed);
   processed = processLineByLine(processed);
   for (const [pattern, replacement] of [
@@ -358,21 +359,6 @@ function cleanDiff(content: string, editedContent: string): string {
     processed = processed.replace(pattern, replacement);
   }
   return processed;
-}
-
-function restoreFlattenedBibliography(
-  content: string,
-  editedContent: string,
-): string {
-  // The first \bibliography the edited document reads, not one it has
-  // commented out.
-  const bibliography = stripLatexComments(editedContent).match(
-    /\\bibliography\s*\{[^}]+\}/,
-  )?.[0];
-  if (!bibliography) {
-    return sanitizeFlattenedBibliographyMacroPreamble(content);
-  }
-  return content.replaceAll(THEBIBLIOGRAPHY_BLOCK, bibliography);
 }
 
 function sanitizeFlattenedBibliographyMacroPreamble(content: string): string {
@@ -417,42 +403,32 @@ function processLineByLine(content: string): string {
   let skippingPreambleBlock = false;
   let documentStarted = false;
 
-  const processedLines = content.split('\n').flatMap((line) => {
-    if (TEX_ROOT_COMMENT.test(line)) {
-      return [];
+  const processedLines: string[] = [];
+  for (const line of content.split('\n')) {
+    if (TEX_ROOT_COMMENT.test(line)) continue;
+
+    // latexdiff's header contains a skip marker. A command ahead of
+    // the class can start the document as the class does.
+    if (!documentStarted) {
+      if (
+        DOCUMENT_START_MARKERS.some((marker) => line.includes(marker)) ||
+        (skippingPreambleBlock && /^\s*\\/.test(line))
+      ) {
+        documentStarted = true;
+      } else if (
+        skippingPreambleBlock ||
+        PREAMBLE_SKIP_MARKERS.some((marker) => line.includes(marker))
+      ) {
+        skippingPreambleBlock = true;
+        continue;
+      }
     }
 
-    // latexdiff's own header holds a skip marker (`%DIF ADD <file>`), so
-    // the skip is on by the header's third line: a command ahead of the
-    // class (`\pdfoutput=1`, `\PassOptionsToPackage`, `\RequirePackage`)
-    // starts the document as the class does.
-    if (
-      DOCUMENT_START_MARKERS.some((marker) => line.includes(marker)) ||
-      (skippingPreambleBlock && /^\s*\\/.test(line))
-    ) {
-      documentStarted = true;
-      skippingPreambleBlock = false;
-    } else if (
-      !documentStarted &&
-      PREAMBLE_SKIP_MARKERS.some((marker) => line.includes(marker))
-    ) {
-      skippingPreambleBlock = true;
-    }
-
-    if (skippingPreambleBlock) {
-      return [];
-    }
-
-    const result: string[] = [];
     if (PACKAGES_NEEDING_NEWLINE.some((pkg) => line.includes(pkg))) {
-      result.push('');
+      processedLines.push('');
     }
-    result.push(line);
-    if (line.includes('\\RequirePackage{color}')) {
-      result.push('');
-    }
-    return result;
-  });
-
+    processedLines.push(line);
+    if (line.includes('\\RequirePackage{color}')) processedLines.push('');
+  }
   return processedLines.join('\n') + '\n';
 }

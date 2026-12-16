@@ -41,19 +41,54 @@ interface LaTeXCompileOptions {
  * Shared by every {@link compileLatex2Pdf} caller so a failed compile always
  * comes with enough context to act on, not just a boolean.
  */
-const readCompileLogTail = Effect.fn('texTools.readCompileLogTail')(function* (
-  logAbs: string,
-) {
-  const fs = yield* FileSystem.FileSystem;
-  return yield* fs.readFileString(logAbs).pipe(
-    Effect.map((full) =>
-      splitContentLines(full).slice(-LOG_TAIL_LINES).join('\n'),
+const readCompileLogTail = Effect.fn('texTools.readCompileLogTail')(
+  function* (logAbs: string) {
+    const fs = yield* FileSystem.FileSystem;
+    const file = yield* fs.open(logAbs);
+    let end: bigint = (yield* file.stat).size;
+    let blockBytes = 32n * 1024n;
+    let breaks = 0;
+    const parts: Uint8Array[] = [];
+    // One extra LF covers a final line break and keeps the first partial
+    // line, including any split UTF-8 character, out of the excerpt.
+    while (end > 0n && breaks <= LOG_TAIL_LINES) {
+      const start = end > blockBytes ? end - blockBytes : 0n;
+      const block = Buffer.allocUnsafe(Number(end - start));
+      let used = 0;
+      while (used < block.length) {
+        const n = yield* file.read(block.subarray(used), {
+          position: start + BigInt(used),
+        });
+        if (n === 0) break;
+        used += n;
+      }
+      const bytes = block.subarray(0, used);
+      // Keep the extra LF until decoding, so a literal BOM immediately
+      // following it remains part of the text.
+      let i = used;
+      while (i > 0 && breaks <= LOG_TAIL_LINES) {
+        i = bytes.lastIndexOf(10, i - 1);
+        if (i < 0) break;
+        breaks++;
+      }
+      parts.push(breaks > LOG_TAIL_LINES ? bytes.subarray(i) : bytes);
+      end = start;
+      // A long diagnostic may span many ordinary blocks.
+      blockBytes = 1024n * 1024n;
+    }
+    const bytes =
+      parts.length === 1 ? parts[0] : Buffer.concat(parts.reverse());
+    const text = new TextDecoder().decode(bytes);
+    return splitContentLines(text).slice(-LOG_TAIL_LINES).join('\n');
+  },
+  (read, logAbs) =>
+    read.pipe(
+      Effect.scoped,
+      Effect.catchTag('PlatformError', (error) =>
+        Effect.succeed(`(no LaTeX log at ${logAbs}: ${error.message})`),
+      ),
     ),
-    Effect.catchTag('PlatformError', (error) =>
-      Effect.succeed(`(no LaTeX log at ${logAbs}: ${error.message})`),
-    ),
-  );
-});
+);
 
 // `path.delimiter` throughout, so the joined value is ':'-separated on POSIX
 // and ';'-separated on Windows, which is what kpathsea parses on each.

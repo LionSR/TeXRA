@@ -9,12 +9,12 @@ import { describe, expect } from 'vitest';
 // Local imports
 import { createFakeWorkspaceRoots } from '@test/support/FakePlatform';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
-import { previewProposedLatex } from '@texra/controllers/approval/latexPreview';
+import { previewLatex } from '@texra/controllers/approval/latexPreview';
 
 // Failure mode: a preview's build writes its auxiliary files where the
 // host's build puts them (LaTeX Workshop's recommended `outDir` is
 // `build/`), and closing the request leaves them behind.
-describe('previewProposedLatex', () => {
+describe('previewLatex', () => {
   it.live('removes the auxiliary files the preview build wrote to build/', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -23,7 +23,7 @@ describe('previewProposedLatex', () => {
       const built: string[] = [];
       const errors: string[] = [];
 
-      yield* previewProposedLatex(
+      yield* previewLatex(
         {
           roots: createFakeWorkspaceRoots(
             { workspaceRoot: workspace },
@@ -43,6 +43,7 @@ describe('previewProposedLatex', () => {
           operation: yield* Semaphore.make(1),
           onError: (message) => Effect.sync(() => errors.push(message)),
         },
+        'previewProposed',
         (location) =>
           Effect.gen(function* () {
             const buildDir = path.join(workspace, 'build');

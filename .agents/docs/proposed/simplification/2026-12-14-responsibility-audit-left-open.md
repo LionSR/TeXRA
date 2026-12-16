@@ -86,13 +86,9 @@ Landed in the PR that adds this note, one commit each:
    (`packages/extension/src/progressView/openFile.ts`) runs `vscode.open`.
    On the extension, "open a folder" reveals it in its parent; on the
    desktop it opens the folder. Which one is meant is a product call.
-6. **The build display re-checks what its callers guarantee**
-   (`packages/extension/src/frontend/latex/openBuild.ts`,
-   `packages/desktop/src/main/desktopPreviewHost.ts`). It checks that the
-   file exists and has a non-LaTeX branch, but both callers in
-   `packages/texra/src/controllers/approval/latexPreview.ts` hand it a
-   `.tex` file they just wrote. The hosts also answer a missing file
-   differently.
+6. **Resolved on 2026-12-16.** Both hosts compile the source that
+   `packages/texra/src/controllers/approval/latexPreview.ts` just staged.
+   The compiler or editor reports a missing source directly.
 7. **The desktop diff view counts the change again**
    (`packages/desktop/src/main/desktopDiffHost.ts`), when the approval
    request already carries `addedLines`, `removedLines` and
