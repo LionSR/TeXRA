@@ -24,7 +24,7 @@ import {
   type Surface,
   type SurfaceAction,
 } from '@texra/shared/session/surface';
-import { runListSections } from '@ui/copy/runStatus';
+import { RUN_LIST_SECTIONS, runSection } from '@ui/copy/runStatus';
 import { inConversation, listing } from './sessionView';
 import type { RootLaunch } from './sessionRunState';
 import type { LocalNotice } from './transcript';
@@ -244,8 +244,11 @@ export const sessionListRows = computed<readonly SessionListRow[]>(() => {
       }
     }
   };
-  for (const { label, runs } of runListSections(roots)) {
-    rows.push({ kind: 'group', label });
+  const groups = Map.groupBy(roots, runSection);
+  for (const { section, word } of RUN_LIST_SECTIONS) {
+    const runs = groups.get(section);
+    if (!runs) continue;
+    rows.push({ kind: 'group', label: word });
     for (const run of runs) append(run, 0);
   }
   return rows;
