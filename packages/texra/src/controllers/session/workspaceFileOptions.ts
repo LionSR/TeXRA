@@ -65,9 +65,9 @@ export const findLabelInWorkspace = Effect.fn(
     }
     const text = content.success;
     // A commented-out `\label` is not a definition.
-    const [match] = locateLatexMatches(text, text.matchAll(pattern));
-    if (!match) continue;
-    const opened = yield* Effect.result(openAt(file, match.line + 1));
+    const [definition] = locateLatexMatches(text, text.matchAll(pattern));
+    if (!definition) continue;
+    const opened = yield* Effect.result(openAt(file, definition.line + 1));
     if (Result.isSuccess(opened)) return true;
     yield* Effect.logWarning(
       `The match for ${label} in ${file} could not be opened`,
