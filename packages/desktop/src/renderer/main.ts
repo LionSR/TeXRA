@@ -225,7 +225,7 @@ const sessionWire = resolveSessionWire();
 const projectSessions = createSessionSurfaces({
   storage: rendererState,
   post: sessionWire.post,
-  onSelect(key) {
+  onDesktopSelect(key) {
     projectWorkbenches.get(key)?.workbench.openKind('agent');
     selectProject(key);
   },

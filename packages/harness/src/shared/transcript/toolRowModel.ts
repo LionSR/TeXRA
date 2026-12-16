@@ -29,7 +29,7 @@ import {
 } from '@shared/toolUse';
 import {
   executionsSubagentSummary,
-  type RunLabels,
+  type RunLookup,
 } from '@shared/tools/executionsDisplay';
 import {
   displayToolName,
@@ -216,7 +216,7 @@ export interface ToolRowModel {
 
 export interface ToolRowModelContext {
   /** The session's runs by id, for the `executions` header summary. */
-  readonly runLabels?: RunLabels;
+  readonly lookupRun?: RunLookup;
   /** Nobody drives the call's run: an open call reads as `interrupted`. */
   readonly interrupted?: boolean;
 }
@@ -343,8 +343,8 @@ export function toolRowModel(
   const output = toolCallOutput(log);
   const kind = toolDisplayKind(toolName);
   const labeled =
-    normalizeToolName(toolName) === EXECUTIONS_TOOL_NAME && ctx.runLabels
-      ? executionsSubagentSummary(input, ctx.runLabels)
+    normalizeToolName(toolName) === EXECUTIONS_TOOL_NAME && ctx.lookupRun
+      ? executionsSubagentSummary(input, ctx.lookupRun)
       : undefined;
   const inputPreview =
     labeled ?? collapseWhitespace(deriveToolInputPreview(toolName, input));

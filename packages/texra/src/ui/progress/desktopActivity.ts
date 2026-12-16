@@ -2,12 +2,12 @@
 import { HashMap } from 'effect';
 
 // Local imports - session
-import { isLive, runViewOf } from '@texra-ai/worldline/schemas';
+import { runViewOf } from '@texra-ai/worldline/schemas';
 import type { RunView, SessionView } from '@texra-ai/worldline/schemas';
 
 /** Finished scripts alone leave no rows in Activity. */
 export const hasDesktopChildren = (run: RunView): boolean =>
-  run.rollup.kinds.agent > 0 || run.rollup.running > 0;
+  run.rollup.kinds.agent > 0 || run.rollup.open > 0;
 
 /** A desktop conversation owns work started through scripts as well as
  * its direct children. Only an agent starts another level in the tree. */
@@ -21,7 +21,7 @@ export function* desktopChildren(
     if (child.identity.kind === 'agent') {
       yield child;
     } else {
-      if (isLive(child)) yield child;
+      if (child.outcome === null) yield child;
       yield* desktopChildren(view, child);
     }
   }

@@ -19,6 +19,7 @@ import {
   StoredMediaSchema,
   PositiveIntSchema,
 } from '@texra-ai/worldline/schemas';
+import { CommitOrdinalSchema } from '@texra-ai/worldline/transcript';
 import { DocumentFileTypeSchema } from '@texra/shared/launcher/fileTypes';
 import { SettingsTargetSchema } from '@texra/shared/settingsView/settingsTarget';
 
@@ -46,6 +47,12 @@ export const HostCommandSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('openLabel'), label: Schema.String }),
   Schema.Struct({ kind: Schema.Literal('openRunStorage'), ...runScoped }),
   Schema.Struct({ kind: Schema.Literal('exportTranscript'), ...runScoped }),
+  /** Read the original answer when opening a delivered job in place. */
+  Schema.Struct({
+    kind: Schema.Literal('readJobResult'),
+    ...runScoped,
+    createdAt: CommitOrdinalSchema,
+  }),
   /** Continue a finished run on the session that holds it. */
   Schema.Struct({ kind: Schema.Literal('resume'), ...runScoped }),
   /** The launch form, opened on a finished run's setup (Run again…). */

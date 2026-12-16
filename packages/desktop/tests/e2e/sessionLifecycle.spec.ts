@@ -27,6 +27,11 @@ const ORPHAN_RUN = 'baddad' as RunId;
 const DELEGATE = 'e2ed11' as RunId;
 const REVIEW = 'e2ea11' as RunId;
 const CHECK = 'e2ec11' as RunId;
+const UNFINISHED = 'e2ec12' as RunId;
+const CHECK_RESULT =
+  'Both signs agree. ' +
+  'The cross term vanishes by symmetry. '.repeat(8) +
+  'The determinant is positive.';
 
 /** Both canonical runs' rows and the store's last commit: a rewrite or a
  *  new row changes one of them. */
@@ -210,11 +215,24 @@ async function writeCanonicalRunFixtures(
         ]);
       }
       yield* database.appendAll([
+        // The script can finish before a job it started. This one was
+        // interrupted, so its parent never received a result from it.
+        {
+          type: 'run.start',
+          aggregateId: UNFINISHED,
+          maxCostUsd: null,
+          identity: { kind: 'script', title: 'Verify the eigenvalues' },
+          takesFollowUps: false,
+          parent: { id: CHECK, call: null },
+          provenance: null,
+          grants: { own: {}, goal: [] },
+        },
+        { type: 'run.activate', aggregateId: UNFINISHED },
         {
           type: 'run.end',
           aggregateId: CHECK,
           outcome: 'completed',
-          output: { response: 'Both signs agree.', files: [] },
+          output: { response: CHECK_RESULT, files: [] },
         },
         {
           type: 'log',
@@ -351,9 +369,11 @@ test('a new desktop process loads waiting and orphaned histories without rewriti
     name: 'Activity',
   });
   await launched.page.locator('#shell-activity').click();
-  await expect(activity.locator('.task-row')).toHaveCount(1);
+  await expect(activity.locator('.task-name')).toHaveText([
+    'Review the derivation',
+    'Verify the eigenvalues',
+  ]);
   await expect(activity).toContainText('The identity holds.');
-  await expect(activity).not.toContainText('script');
   await activity
     .getByRole('listitem', { name: /Review the derivation/ })
     .click();
@@ -364,16 +384,34 @@ test('a new desktop process loads waiting and orphaned histories without rewriti
     0,
   );
   const conversation = launched.page.locator('run-conversation');
+  await expect(activity.locator('.task-row')).toHaveCount(1);
+  await expect(conversation).not.toContainText(CHECK_RESULT);
   await conversation.getByText('Check signs completed').click();
-  await expect(conversation).toContainText('Both signs agree.');
+  await expect(conversation).toContainText(CHECK_RESULT);
   await launched.page.screenshot({
     path: test.info().outputPath('activity.png'),
     animations: 'disabled',
   });
-  await expect(activity.locator('.task-row')).toHaveCount(0);
   await expect(launched.page.locator('.ancestor-label')).toHaveText([
     'e2e-waiting',
   ]);
+  await activity
+    .getByRole('listitem', { name: /Verify the eigenvalues: Interrupted/ })
+    .click();
+  await expect(
+    conversation.getByRole('button', { name: 'Resume' }),
+  ).toBeVisible();
+  await expect(launched.page.locator('.ancestor-label')).toHaveText([
+    'agent',
+    'e2e-waiting',
+  ]);
+  await launched.page
+    .getByRole('button', { name: 'Go to agent', exact: true })
+    .click();
+  await expect(launched.page.locator('#activeRunName')).toHaveAttribute(
+    'data-run',
+    REVIEW,
+  );
   await launched.page.locator('#shell-activity').click();
   await expect(activity).toBeHidden();
   await railRow(launched, ORPHAN_RUN).locator('.tab-title').click();

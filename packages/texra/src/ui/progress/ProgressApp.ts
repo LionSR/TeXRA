@@ -90,25 +90,15 @@ export class ProgressApp extends LitElement {
    *  and owns New task, Settings and the window's commands. */
   @property() placement: 'sidebar' | 'editor' | 'embedded' = 'sidebar';
 
+  private readJobResult?: SessionSurface['readJobResult'];
+
   /** Show `session` as its records stand now, or nothing without one. A
    *  host's root calls this on every change of its sessions. */
   showSession(session: SessionSurface | undefined): void {
+    this.readJobResult = session?.readJobResult;
     this.view = session?.view$.get() ?? null;
     this.surface = session?.surface$.get() ?? null;
     this.host = session?.host$.get() ?? null;
-  }
-
-  // A restored script or a finished approval belongs to its conversation.
-  protected override updated(): void {
-    const { view, surface } = this;
-    if (this.placement !== 'embedded' || !view || !surface) return;
-    const run = runViewOf(view, shownRun(surface));
-    if (!run || run.identity.kind === 'agent' || run.outcome === null) return;
-    const owner = agentAncestors(view, run).at(-1);
-    if (owner)
-      this.dispatchEvent(
-        SessionUiEvents.surface({ kind: 'select', runId: owner.id }),
-      );
   }
 
   @state() private activityOpen = false;
@@ -207,7 +197,7 @@ export class ProgressApp extends LitElement {
             ${
               run
                 ? html`<run-conversation
-                    .desktop=${desktop}
+                    .readJobResult=${desktop ? this.readJobResult : undefined}
                     .run=${run}
                     .view=${view}
                     .surface=${surface}
@@ -321,7 +311,7 @@ export class ProgressApp extends LitElement {
                   id: 'shell-activity',
                   icon: 'diagram-project',
                   text: 'Activity',
-                  tooltip: 'Plan, agents, running scripts and commands',
+                  tooltip: 'Plan, agents and unfinished jobs',
                   kind: 'ghost',
                   className: 'is-compact',
                   pressed: this.activityOpen,

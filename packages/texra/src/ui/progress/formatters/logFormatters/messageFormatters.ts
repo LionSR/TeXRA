@@ -39,7 +39,7 @@ import {
   wrapInPre,
 } from '../htmlBuilders';
 import { renderMarkdownHtml } from '../markdownRenderer';
-import type { LogLevel, RunView } from '@texra-ai/worldline/schemas';
+import type { LogLevel } from '@texra-ai/worldline/schemas';
 import type {
   ErrorRow,
   LogRow,
@@ -86,12 +86,14 @@ const SENDER_ICON = {
 export function formatReceivedMessageTemplate(
   row: UserRow,
   sender: MessageSender,
-  job?: RunView,
+  result?: (() => TemplateResult) | null,
 ): TemplateResult {
   const text = row.text.full.trim();
   const from = messageSenderLabel(sender);
   const open =
-    !job && sender.kind === 'run' && sender.inSession
+    result === undefined &&
+    sender.kind === 'run' &&
+    sender.createdAt !== undefined
       ? renderIconActionButton({
           id: `open-${row.id}`,
           icon: 'arrow-right',
@@ -100,7 +102,11 @@ export function formatReceivedMessageTemplate(
             // The line's own click opens the message; this opens the run.
             event.stopPropagation();
             event.currentTarget?.dispatchEvent(
-              SessionUiEvents.surface({ kind: 'select', runId: sender.runId }),
+              SessionUiEvents.surface({
+                kind: 'select',
+                runId: sender.runId,
+                createdAt: sender.createdAt,
+              }),
             );
           },
         })
@@ -113,15 +119,8 @@ export function formatReceivedMessageTemplate(
     detail: head,
     extraContent: open,
   };
-  // A script can also send instructions to an agent it starts. Only
-  // a delivery should include the script's result.
-  const result =
-    job && (row.scriptDelivery || job.identity.kind === 'process')
-      ? (job.resultPreview ?? job.latestLine)
-      : null;
-  const preview = result && !text.includes(result) ? result : '';
   const fits = head === text && head.length <= SUMMARY_DETAIL_MAX_CHARS;
-  if (fits && !preview)
+  if (fits && !result)
     return html`<div class="activity-row received-line">
       ${buildDetailsSummary(summary)}
     </div>`;
@@ -129,8 +128,8 @@ export function formatReceivedMessageTemplate(
     summary,
     // renderMarkdownHtml uses MarkdownIt with html:false.
     body: () =>
-      job
-        ? wrapInPre([fits ? '' : text, preview].filter(Boolean).join('\n'))
+      result
+        ? html`${fits ? '' : wrapInPre(text)}${result()}`
         : html`<div class="banner-content markdown-content log-entry-content">
             ${unsafeHTML(renderMarkdownHtml(text))}
           </div>`,

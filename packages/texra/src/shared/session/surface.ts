@@ -484,7 +484,12 @@ export function canSendFollowUp(run: RunView, draft: FollowUpDraft): boolean {
  * host's alone.
  */
 export type SurfaceAction =
-  | { readonly kind: 'select'; readonly runId: RunId | null }
+  | {
+      readonly kind: 'select';
+      readonly runId: RunId | null;
+      /** A link in a transcript names the original run even if its id is reused. */
+      readonly createdAt?: CommitOrdinal;
+    }
   /** Select a run once the view holds it (`Surface.arriving`). */
   | {
       readonly kind: 'selectOnArrival';

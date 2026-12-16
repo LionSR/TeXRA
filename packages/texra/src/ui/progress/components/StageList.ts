@@ -1,6 +1,7 @@
 /** Declarative stage list — renders stages, headers, and log entries inline. */
 
 // Third-party imports
+import { watch } from '@lit-labs/signals';
 import { String as Str } from 'effect';
 import {
   LitElement,
@@ -31,6 +32,7 @@ import {
   type TranscriptRow,
 } from '@texra-ai/worldline/transcript';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
+import type { SessionSurface } from '@ui/progress/sessionSurfaces';
 import type { Surface } from '@texra/shared/session/surface';
 import { stageStatus, TOOL_STATUS } from '@ui/copy/runStatus';
 import { scriptStageSummary } from '@ui/copy/scriptStage';
@@ -101,7 +103,8 @@ type StageEntry = Extract<Entry, { kind: 'stage' }>;
 class StageList extends LitElement {
   static override styles = [designTokens, ...logStyles, stageListStyles];
 
-  @property({ type: Boolean }) desktop = false;
+  @property({ attribute: false })
+  readJobResult?: SessionSurface['readJobResult'];
   @property({ attribute: false }) run!: RunView;
   @property({ attribute: false }) view!: SessionView;
   @property({ attribute: false }) controls!: Surface['runs'];
@@ -190,13 +193,36 @@ class StageList extends LitElement {
    * a fresh copy of the same record.
    */
   private renderLogEntry(row: TranscriptRow) {
-    if (this.desktop && row.kind === 'user' && row.sender?.kind === 'run') {
+    const read = this.readJobResult;
+    if (row.kind === 'user' && row.sender?.kind === 'run') {
       const { sender } = row;
       const job = runViewOf(this.view, sender.runId);
-      if (job && job.identity.kind !== 'agent')
-        return guard([row, job.resultPreview, job.latestLine], () =>
-          formatReceivedMessageTemplate(row, sender, job),
+      if (!job || job.createdAt !== sender.createdAt)
+        return guard([row, false], () =>
+          formatReceivedMessageTemplate(row, sender, null),
         );
+      if (read && job.identity.kind !== 'agent') {
+        const { id, createdAt, identity } = job;
+        // A script may also send instructions to an agent it starts.
+        // Only a delivery to its parent can open the result.
+        const delivered =
+          job.parentId === this.run.id &&
+          job.outcome !== null &&
+          (row.scriptDelivery || identity.kind === 'process');
+        const preview = delivered && !job.resultPreview && job.latestLine;
+        const full = delivered && !!job.resultPreview;
+        return guard([row, read, full, preview], () =>
+          formatReceivedMessageTemplate(
+            row,
+            sender,
+            full
+              ? () => html`<pre>${watch(read({ id, createdAt }))}</pre>`
+              : preview && !row.text.full.includes(preview)
+                ? () => html`<pre>${preview}</pre>`
+                : null,
+          ),
+        );
+      }
     }
     return guard([row], () => formatLogEntry(row, this.tools));
   }
@@ -337,7 +363,7 @@ class StageList extends LitElement {
         .filter(
           (call) =>
             call.childRunId !== undefined &&
-            (!this.desktop ||
+            (!this.readJobResult ||
               call.askingRunId !== undefined ||
               runViewOf(this.view, call.childRunId)?.identity.kind === 'agent'),
         )

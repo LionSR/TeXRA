@@ -1,5 +1,7 @@
 import { Predicate } from 'effect';
 
+import type { RunView } from '@shared/session/sessionView';
+
 import {
   EXECUTIONS_CURRENT_RUN,
   EXECUTIONS_DEFAULT_ACTION,
@@ -12,8 +14,10 @@ export function executionsAction(input: Record<string, unknown>): string {
   return action || EXECUTIONS_DEFAULT_ACTION;
 }
 
-/** The label of a run visible when a transcript row is written. */
-export type RunLabels = (id: string) => string | undefined;
+/** The run a transcript can name when writing a row. */
+export type RunLookup = (
+  id: string,
+) => Pick<RunView, 'label' | 'createdAt'> | undefined;
 
 interface RunPathTarget {
   id: string;
@@ -42,7 +46,7 @@ function runTargetFromPath(path: unknown): RunPathTarget | undefined {
  */
 export function executionsSubagentSummary(
   input: unknown,
-  labels: RunLabels,
+  lookupRun: RunLookup,
 ): string | undefined {
   if (!Predicate.isObject(input)) return undefined;
 
@@ -59,7 +63,7 @@ export function executionsSubagentSummary(
 
   let known = false;
   const displayTargets = targets.map(({ id, resourceSuffix }) => {
-    const label = labels(id)?.trim();
+    const label = lookupRun(id)?.label.trim();
     if (label && label !== id) known = true;
     return `${label || id}${resourceSuffix}`;
   });

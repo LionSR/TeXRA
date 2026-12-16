@@ -23,6 +23,7 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
 // Local imports
 import {
+  isInterrupted,
   rollupOf,
   formatCompactDuration,
   truncateSummary,
@@ -320,11 +321,12 @@ export class BackgroundTasksPanel extends TexraElement {
       <span class="task-name">${child.title}</span>
       <span class="task-latest">${detail}</span>
     `;
-    // A background job needs a conversation only to answer its own request.
+    // Open a job to answer its request or inspect an interrupted run.
     if (
       this.side &&
       child.identity.kind !== 'agent' &&
-      child.approval !== 'own'
+      child.approval !== 'own' &&
+      !isInterrupted(child)
     )
       return html`<div
         class="task-row background tone-${status.tone}"

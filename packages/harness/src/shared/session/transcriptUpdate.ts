@@ -301,6 +301,7 @@ export function applyTranscriptEvent(
     ...work,
     next: { ...transcript },
     at: event.at,
+    commit: event.commit,
     stampId: JSON.stringify([event.aggregateId, event.seq]),
     written: [],
     touched: false,
