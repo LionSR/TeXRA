@@ -17,13 +17,14 @@ const TextPartSchema = Schema.Struct({
   text: Schema.String,
 });
 
+const INVALID_BASE64 = /[^A-Za-z0-9+/=]|=(?!=?$)/;
+
 /** Media inputs and uploads accept the same padded base64. After an '='
  * only one optional final '=' is allowed. Look for violations without
  * decoding the bytes, keeping Effect's diagnostics and JSON Schema. */
 export const MediaBase64Schema = Schema.String.check(
   Schema.makeFilter(
-    (text: string) =>
-      text.length % 4 === 0 && !/[^A-Za-z0-9+/=]|=(?!=?$)/.test(text),
+    (text: string) => text.length % 4 === 0 && !INVALID_BASE64.test(text),
     Schema.isBase64().annotations,
   ),
 );
