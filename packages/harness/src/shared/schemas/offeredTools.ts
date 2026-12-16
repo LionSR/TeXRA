@@ -2,7 +2,7 @@
  * The payload of a run history's `tools.offered` row (`sessionEvent.ts`):
  * what one step of a run offered the model and each tool's identity; and
  * the `context.blob` row, the one store of the model-facing content those
- * rows and every `attempt` row name by digest.
+ * rows, accepted operations and direct answers name by digest.
  */
 import { Schema } from 'effect';
 
@@ -82,12 +82,20 @@ const DelegationTargetsSchema = Schema.Struct({
 });
 export type DelegationTargets = typeof DelegationTargetsSchema.Type;
 
-/** The context a run's model has been told, as a `tools.offered` row names
- *  it: the sections and the delegation targets its system text renders at
- *  the freeze, and the names of the tools it offers. */
+/** The context a run's model has been told, including the lists that
+ *  first appear in the frozen script declaration. A module's source is
+ *  pinned separately, even when its listing did not change. */
 export const PromptSectionsSchema = Schema.Struct({
   sections: Schema.Record(Schema.String, Schema.String),
   tools: Schema.Array(Schema.String),
+  script: Schema.optionalKey(
+    Schema.Struct({
+      modules: Schema.Array(Schema.String),
+      programs: Schema.Array(
+        Schema.Struct({ name: Schema.String, description: Schema.String }),
+      ),
+    }),
+  ),
   delegation: Schema.optional(DelegationTargetsSchema),
 });
 export type PromptSections = typeof PromptSectionsSchema.Type;

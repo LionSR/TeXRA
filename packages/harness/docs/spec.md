@@ -318,8 +318,12 @@ The private rows themselves are never sent to a renderer
   naming the card it closes, or none
   (`shared/schemas/runHistoryEvent.ts#ToolResultPayloadSchema`).
 - `tools.offered` (folded: yes): The step's offered tools, skills, system
-  text and script modules, when they changed
-  (`shared/schemas/offeredTools.ts#ToolsOfferedPayloadSchema`).
+  text, prompt context and script modules, when they changed
+  (`shared/schemas/offeredTools.ts#ToolsOfferedPayloadSchema`). The opening
+  script declaration lists visible modules and launchable programs. Until
+  compaction a change to those lists, including a revised program description,
+  reaches the model in a system message after the cached prefix. A change to
+  module source alone updates the pinned source without repeating its name.
 - `context.blob` (folded: yes): Model-facing content stored by sha256 address
   (`shared/schemas/offeredTools.ts#ContextBlobSchema`).
 
@@ -330,12 +334,12 @@ effect had not committed runs its hooks again
 
 The `model.message` arms:
 
-- `accepted`: A background operation the provider accepted, with its admitted
-  deadline, the sha256 of the request that was sent and its origin.
+- `accepted`: A background operation the provider accepted, with its deadline,
+  request context address, continuation choice and origin.
 - `retired`: The accepted operation is not observed again: a user stop the
   provider confirmed cancelled it, or observing it failed.
-- `response`: The completed turn, its dispatch facts per call, and its priced
-  usage.
+- `response`: The completed turn, its dispatch facts per call and its priced
+  usage. A direct answer also identifies the request it answered.
 - `handed-down`: The one call a script's run opens on; no model made it.
 - `append`: Messages added to history; with `sourceResponse`, the tool group
   that delivers a response.
@@ -475,18 +479,16 @@ write points are normative:
   (`agent/runtime/ModelInvoker.ts#'ModelInvoker.invoke'`,
   `agent/runtime/run/backgroundTurn.ts#observeBackground`).
 
-**W1.** The invoker MUST commit the blobs of an attempt's request context
-that the rows do not hold yet before it streams or submits the request, so
-the rows alone rebuild what was sent
+**W1.** The invoker MUST commit any missing context blobs before it streams
+or submits a request. Selecting a context the run already holds writes no blob
 (`agent/runtime/ModelInvoker.ts#'ModelInvoker.attempt'`,
 `agent/runtime/run/recordedRequest.ts#requestContext`). Background work the
-provider accepted MUST commit its `accepted` row, with the request's sha256 and
-origin, before it is observed
-(`agent/runtime/run/backgroundTurn.ts#submitAndObserve`). The attempt itself,
-its failure and the retries after it are not written: a resume sends the turn
-anew. A call off the rows (a
-compaction summary, a helper call) records no row, its attempts and failures
-included (`agent/runtime/run/modelCall.ts#'modelCall.attempt'`); a summary's
+provider accepted MUST commit its `accepted` row, with the context digest
+(`request`) and origin, before it is observed
+(`agent/runtime/run/backgroundTurn.ts#submitAndObserve`). Failed submissions
+leave no attempt rows. A resume observes an accepted operation or sends
+the turn anew. A compaction summary or helper call records no row
+(`agent/runtime/run/modelCall.ts#'modelCall.attempt'`). A summary's
 usage rides the `context.edit` that lands it
 (`agent/runtime/run/compaction.ts#'compaction.compact'`).
 
@@ -494,8 +496,18 @@ usage rides the `context.edit` that lands it
 a loop turn may hold none, or several as the loop calls the model again after
 tool results) MUST commit once, as one `response` row with a fresh `responseId`,
 which puts the loop at `response.ready` without a position of its own
-(`shared/session/turnRowHandlers.ts#'response.ready'`). It carries one
-dispatch fact per local call (`agent/runtime/run/tools.ts#dispatchFact`):
+(`shared/session/turnRowHandlers.ts#'response.ready'`).
+
+A foreground answer or a background submission that completes immediately
+MUST record the selected context digest as `request` under `sent` on the
+`response` row. The turn carries its `requestedOrigin`. An observed job
+uses the `accepted` row with the same invocation id and attempt, including
+after a restart. In either case `unchained: true` beside the digest means
+the retry dropped the previous continuation. The preceding rows supply
+the history, the offered plugin revisions and any matching continuation.
+
+The response carries one dispatch fact per local call
+(`agent/runtime/run/tools.ts#dispatchFact`):
 its lane and card id, the call's id and tool being its part's
 (`agent/runtime/ModelInvoker.ts#'ModelInvoker.consume'`,
 `shared/schemas/runHistoryEvent.ts#responseCalls`). The loop MUST dispatch
