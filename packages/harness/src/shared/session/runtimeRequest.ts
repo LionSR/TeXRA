@@ -24,6 +24,7 @@ import {
   ActivatedSkillsSchema,
   CommitOrdinalSchema,
   AgentConfigSchema,
+  PendingRequestSchema,
   RequestDecisionSchema,
   RunIdSchema,
   StoredMediaSchema,
@@ -108,7 +109,7 @@ export const RuntimeCommandSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('request.decide'),
     ...runScoped,
-    requestId: Schema.NonEmptyString,
+    requestId: PendingRequestSchema.fields.requestId,
     decision: RequestDecisionSchema,
     grant: Schema.optional(Schema.Literals(APPROVAL_BYPASS_KINDS)),
   }),
@@ -117,7 +118,7 @@ export const RuntimeCommandSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('request.preview'),
     ...runScoped,
-    requestId: Schema.NonEmptyString,
+    requestId: PendingRequestSchema.fields.requestId,
   }),
   /** The field-level mutation, not a snapshot: the authority applies it and
    *  publishes the resulting `approval.policy`. */

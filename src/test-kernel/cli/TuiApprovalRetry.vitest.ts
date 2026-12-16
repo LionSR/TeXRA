@@ -124,12 +124,9 @@ function openRequest(runId: RunId, payload: RequestPayload) {
   return Effect.gen(function* () {
     yield* ensureRun(runId);
     const session = yield* testSessionHandle;
-    return yield* openRunRequest(
-      runId,
-      `${payload.kind}-${crypto.randomUUID()}`,
-      payload,
-      { ...(payload.kind === 'bash' && { operation: 'bash' }) },
-    ).pipe(Effect.provide(session));
+    return yield* openRunRequest(runId, payload, {
+      ...(payload.kind === 'bash' && { operation: 'bash' }),
+    }).pipe(Effect.provide(session));
   });
 }
 

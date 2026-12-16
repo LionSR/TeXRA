@@ -835,10 +835,12 @@ A decision is one of `approve`, `approve_and_goal`, `submit`, `skip`,
 
 ### 8.3 Protocol
 
-- A request's id is the asking call's, `<responseId>/<callId>:<n>` for its
-  n-th request, named beside its payload where it opens
-  (`agent/runtime/loop/toolGuard.ts#callRequests`); the payload holds only
-  what is asked.
+- Each request that waits for a person gets a fresh, opaque `requestId`
+  (`agent/runtime/runGrants.ts#sessionApprovals`). Every window sees that
+  same id for as long as the request waits. A window uses it with the
+  `runId` to read the preview or send a decision. If the same call asks
+  again, even about identical content, an answer to the earlier request
+  cannot approve the new one.
 - A request lives in the memory of the process whose run asks it, for as
   long as its asker waits (`agent/runtime/runGrants.ts#sessionApprovals`),
   as in Codex and opencode. It is listed in the session view's local

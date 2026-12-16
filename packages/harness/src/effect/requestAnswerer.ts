@@ -95,8 +95,7 @@ export const followPendingRequests = Effect.fn('followPendingRequests')(
       Stream.changesWith((a, b) => a === b),
       Stream.map((requests) => {
         const byId = new Map<string, PendingRequest>();
-        for (const request of requests)
-          byId.set(`${request.runId}\0${request.requestId}`, request);
+        for (const request of requests) byId.set(request.requestId, request);
         return byId;
       }),
       Stream.zipWithPrevious,

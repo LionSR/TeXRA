@@ -8,6 +8,7 @@ import {
 } from 'effect';
 
 // Local imports
+import { followPendingRequests } from '@texra-ai/worldline/host';
 import { defineTool } from '@texra-ai/worldline/plugins';
 import {
   type DisplayRow,
@@ -142,37 +143,17 @@ export const autoDecideRequests = (
 ): Effect.Effect<{ readonly opened: PendingRequest[] }, never, Scope.Scope> =>
   Effect.suspend(() => {
     const opened: PendingRequest[] = [];
-    // The requests the last view listed: one listed again after it left
-    // (a call asking again under the same id) is asked again.
-    let listed = new Set<string>();
-    return Stream.runForEach(
-      Context.get(session, SessionViewAccess).listings,
-      (view) =>
-        Effect.forEach(
-          view.requests.filter((request) => {
-            const key = `${request.runId}\0${request.requestId}`;
-            return !listed.has(key);
-          }),
-          (request) => {
-            opened.push(request);
-            const decision = decide(request);
-            return decision === null
-              ? Effect.void
-              : decideRequest(session, request, decision);
-          },
-          { discard: true },
-        ).pipe(
-          Effect.ensuring(
-            Effect.sync(() => {
-              listed = new Set(
-                view.requests.map(
-                  (request) => `${request.runId}\0${request.requestId}`,
-                ),
-              );
-            }),
-          ),
-        ),
+    return followPendingRequests(
+      Context.get(session, SessionViewAccess),
+      (request) => {
+        opened.push(request);
+        const decision = decide(request);
+        return decision === null
+          ? undefined
+          : decideRequest(session, request, decision);
+      },
     ).pipe(
+      Effect.scoped,
       Effect.forkScoped({ startImmediately: true }),
       Effect.as({ opened }),
     );

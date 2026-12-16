@@ -76,15 +76,14 @@ export interface SessionApprovals {
     DatabaseAggregateClosed | DatabaseReadFailed | DatabaseWriteFailed
   >;
   /**
-   * Wait for a person's answer to `request`, listed in the session view
-   * (its `local` input) while its asker waits and gone once it is answered
-   * or its asker is interrupted (its run stopped, its session closed). A
+   * Give the request a fresh id and wait for an answer. The session view
+   * lists it until it is answered or its asker is interrupted. A
    * grant that answers it is read as it is listed, so one turned on since
    * its asker read the policy approves it at once. `preview` is what
    * `request.preview` shows of it.
    */
   ask(
-    request: PendingRequest,
+    request: Omit<PendingRequest, 'requestId'>,
     preview?: ToolEditContent,
   ): Effect.Effect<RequestDecision>;
   /** The request of `runId` waiting here under `requestId`, unanswered. */

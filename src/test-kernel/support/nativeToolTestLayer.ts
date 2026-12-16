@@ -144,13 +144,6 @@ export function nativeToolTestLayer(
         scriptCalls: null,
         ...origin,
       };
-      // A run's requests are its loop's: `callRequests`, under the ids this
-      // call derives.
-      const requests = callRequests({
-        run: toolRun,
-        session,
-        at: { responseId: runCall.responseId, callId },
-      });
       return Layer.mergeAll(
         // A run's call is dispatched in its session's fiber, which the
         // loop's guard and a built-in (`inRunSession`) read the session's
@@ -167,7 +160,7 @@ export function nativeToolTestLayer(
             run: runCall.run,
           },
           emit: options.emit ?? (() => undefined),
-          requests,
+          requests: callRequests(toolRun.runId, session),
         } satisfies ToolContextShape),
         Layer.succeed(RunCall)(runCall),
         Layer.succeed(ChildRuns)(childRuns(runCall, session)),

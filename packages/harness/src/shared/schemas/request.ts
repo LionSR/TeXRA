@@ -181,14 +181,11 @@ export const AnsweredBySchema = Schema.Union([
 /** Who answers a request ({@link AnsweredBySchema}). */
 export type AnsweredBy = typeof AnsweredBySchema.Type;
 
-/** A request a run waits on a person for, as the process that runs the
- *  call lists it: which run asks, the request's id, its payload and who
- *  answers it. Listed while the call waits, and gone once it is answered,
- *  its run stops or its process exits: a call that was waiting when its
- *  process exited asks again only if it runs again. */
+/** A run awaiting a decision. Its request id stays the same across windows
+ *  and reconnects. A call that asks again receives a new id. */
 export const PendingRequestSchema = Schema.Struct({
   runId: RunIdSchema,
-  requestId: Schema.String,
+  requestId: Schema.NonEmptyString,
   payload: RequestPayloadSchema,
   answeredBy: AnsweredBySchema,
 });

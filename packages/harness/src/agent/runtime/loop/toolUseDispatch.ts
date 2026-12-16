@@ -364,11 +364,7 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
     const { logId: id } = fact;
     log.publish(runId, { type: 'stream.chunk', id, text });
   };
-  const requests = callRequests({
-    run,
-    session,
-    at: { responseId, callId: fact.callId },
-  });
+  const requests = callRequests(runId, session);
   // Its step's PreToolUse hooks, run before the chain decides.
   const pre =
     tool &&
