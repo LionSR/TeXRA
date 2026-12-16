@@ -5,12 +5,11 @@
 
 import type { EventEmitter } from 'node:events';
 import { setImmediate } from 'node:timers';
-import { useInput, useStdin, type Key, type StdinProps } from 'ink';
+import { useInput, useStdin, type StdinProps } from 'ink';
 import { Cause, Effect, Fiber, FiberHandle } from 'effect';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { joinFacts, toErrorMessage } from '@texra-ai/worldline/schemas';
-import { isPlainReturnInput, type ReturnKeyInput } from '@cli/tui/inputKeys';
 import { setTransientNotice } from '@cli/chat/tui/state/cliState';
 import { useMountScope } from '@cli/chat/tui/state/useMountScope';
 import { useChatProcess } from '@cli/chat/tui/chatProcess';
@@ -73,31 +72,6 @@ interface UseAsyncListFormOptions<T> {
    * fails, so the host can log/notify outside the form frame.
    */
   readonly onError?: (error: unknown) => void;
-  /**
-   * Returns true when loaded `data` has nothing to act on (e.g. an empty
-   * list), so `Esc` should also close. Forms whose loaded state is always
-   * actionable can omit this.
-   */
-  readonly isEmpty?: (data: T) => boolean;
-  /** Also close an empty picker on Enter when its footer advertises that key. */
-  readonly closeEmptyOnEnter?: boolean;
-}
-
-function shouldCloseAsyncListFormOnInput(args: {
-  readonly input: string;
-  readonly key: Pick<ReturnKeyInput, 'escape' | 'return'>;
-  readonly loading: boolean;
-  readonly error: string | undefined;
-  readonly empty: boolean;
-  readonly closeEmptyOnEnter?: boolean;
-}): boolean {
-  return (
-    ((args.loading || args.error !== undefined || args.empty) &&
-      args.key.escape === true) ||
-    (args.empty &&
-      args.closeEmptyOnEnter === true &&
-      isPlainReturnInput(args.input, args.key))
-  );
 }
 
 /**
@@ -120,17 +94,14 @@ function shouldCloseAsyncListFormOnInput(args: {
  *
  * Esc is not held (the form closes on it while nothing listens), nor is a
  * Ctrl chord: the App's handler already acted on it, and a replay would act
- * twice. A replayed key reaches every listener again; with a form open the
- * App's handler takes only Ctrl chords, and this hook's own handler sees the
- * key as typed on the loaded list.
+ * twice. The loading listener unsubscribes before replay, so only the
+ * newly mounted list (including its empty state) handles those keys.
  */
 function useHeldListInput(args: {
   readonly listShown: boolean;
   readonly failed: boolean;
-}): {
-  readonly listening: () => boolean;
-  readonly hold: (input: string, key: Key) => void;
-} {
+  readonly onClose: () => void;
+}): void {
   // The emitter every `useInput` listener subscribes to. Ink's stdin context
   // carries it at runtime (its own `useInput` reads it there); the public
   // type leaves it out, and Ink offers no other way to hand a key to its
@@ -141,49 +112,46 @@ function useHeldListInput(args: {
   if (inputEvents === undefined) {
     throw new Error("Ink's stdin context no longer carries its input events.");
   }
-  const listening = useRef(false);
   const held = useRef<string[]>([]);
   // The chunk Ink is dispatching: `useInput` hands its handler the parsed
   // key, and a replay needs the bytes. Prepended, so it runs before every
   // `useInput` listener of the same dispatch.
   const dispatching = useRef('');
   useEffect(() => {
+    if (args.listShown || args.failed) return;
     const record = (chunk: string): void => {
       dispatching.current = chunk;
     };
     inputEvents.prependListener('input', record);
     return () => {
       inputEvents.removeListener('input', record);
+      dispatching.current = '';
     };
-  }, [inputEvents]);
+  }, [args.listShown, args.failed, inputEvents]);
+
+  useInput(
+    (_, key) => {
+      if (key.escape) args.onClose();
+      else if (!args.failed && !key.ctrl)
+        held.current.push(dispatching.current);
+    },
+    { isActive: !args.listShown },
+  );
 
   useEffect(() => {
-    if (!args.listShown) {
-      // A failed read shows no list to take what was typed.
-      if (args.failed) held.current = [];
-      return;
-    }
-    listening.current = true;
+    if (args.failed) held.current = [];
+    if (!args.listShown || held.current.length === 0) return;
     // The rest of the queue outlives this form if a key closes it: the keys
     // typed after that one belong to whatever it opened.
-    const queue = held.current.splice(0);
+    const queue = held.current;
+    held.current = [];
+    let next = 0;
     const replayNext = (): void => {
-      const chunk = queue.shift();
-      if (chunk === undefined) return;
-      inputEvents.emit('input', chunk);
-      setImmediate(replayNext);
+      inputEvents.emit('input', queue[next++]);
+      if (next < queue.length) setImmediate(replayNext);
     };
     replayNext();
   }, [args.listShown, args.failed, inputEvents]);
-
-  return {
-    listening: () => listening.current,
-    hold: (_input, key) => {
-      if (listening.current || args.failed) return;
-      if (key.ctrl || key.escape) return;
-      held.current.push(dispatching.current);
-    },
-  };
 }
 
 /**
@@ -276,7 +244,7 @@ export function useAsyncResource<T, R extends ProcessServices>(options: {
  * {@link useAsyncResource} for a `/`-form list: `loading` covers only the
  * first read, a key typed before the list listens acts on it once it does
  * (Esc and Ctrl chords excepted), and `Esc` closes the panel while nothing
- * listens, or while it is errored or empty. Status views that must not close
+ * listens or when loading failed. Status views that must not close
  * their parent use the resource hook directly.
  */
 export function useAsyncListForm<T>(
@@ -285,29 +253,10 @@ export function useAsyncListForm<T>(
   const resource = useAsyncResource(options);
   const { data, error } = resource;
   const loading = resource.loading && data === undefined;
-  const input = useHeldListInput({
-    listShown: data !== undefined,
-    failed: data === undefined && error !== undefined,
-  });
-
-  const empty =
-    data !== undefined && options.isEmpty ? options.isEmpty(data) : false;
-
-  useInput((typed, key) => {
-    if (
-      shouldCloseAsyncListFormOnInput({
-        input: typed,
-        key,
-        loading: !input.listening(),
-        error,
-        empty,
-        closeEmptyOnEnter: options.closeEmptyOnEnter,
-      })
-    ) {
-      options.onClose();
-      return;
-    }
-    input.hold(typed, key);
+  useHeldListInput({
+    listShown: data !== undefined && error === undefined,
+    failed: error !== undefined,
+    onClose: options.onClose,
   });
 
   const { chat } = useChatProcess();
