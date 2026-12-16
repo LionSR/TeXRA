@@ -1,6 +1,5 @@
 // Third-party imports
 import { Effect, HashMap } from 'effect';
-import { formatConversationMessage } from '@texra-ai/worldline/host';
 import {
   acceptsFollowUp,
   runViewOf,
@@ -134,19 +133,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* (
       });
     const records = session.records(run.id);
     const end = run.outcome === null ? null : yield* records.readRunEnd;
-    let reply = end?.output.response;
-    if (!reply) {
-      const conversation = yield* records.readConversation;
-      for (let i = conversation.length - 1; i >= 0; i--) {
-        const { role, content } = formatConversationMessage(conversation[i], {
-          markToolCalls: false,
-        });
-        if (role === 'assistant' && content.trim()) {
-          reply = content;
-          break;
-        }
-      }
-    }
+    const reply = end?.output.response || (yield* records.readLatestReply);
     const excerpt = reply ? headExcerpt(reply, 12000) : null;
     return {
       project,

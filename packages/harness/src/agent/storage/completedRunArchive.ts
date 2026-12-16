@@ -119,3 +119,26 @@ export const readCompletedRunConversation = Effect.fn(
   );
   return transcript.rows.flatMap(conversationNodesForRow);
 });
+
+/** The last nonempty assistant message as a person reads it. Each response
+ *  fills its own text rows. A cold read has no live streams, so only the
+ *  candidate and the run's opening are needed to render those rows. */
+export const readLatestReply = Effect.fn('readLatestReply')(function* (
+  runId: RunId,
+) {
+  const log = yield* SessionLog;
+  const start = (yield* log.facts(runId))?.start;
+  if (!start) return null;
+  let through: number | undefined;
+  for (;;) {
+    const row = yield* log.last(runId, 'reply', through);
+    if (!row) return null;
+    const { rows } = buildRunTranscript([start, row]);
+    for (const part of rows) {
+      if (part.kind !== 'assistant') continue;
+      const reply = part.text.full.trim();
+      if (reply) return reply;
+    }
+    through = row.seq - 1;
+  }
+});

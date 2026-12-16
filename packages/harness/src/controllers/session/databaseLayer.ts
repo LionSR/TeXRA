@@ -34,6 +34,7 @@ import {
   PRICED_ROW_TYPES,
   pricedUsage,
   TRACE_ROW_TYPES,
+  MESSAGE_TYPES,
   type TranscriptSubscription,
   RunIdSchema,
   RunWorkspaceFilesSchema,
@@ -86,6 +87,7 @@ import {
   READ_INPUT_STATUS,
   READ_LISTING,
   READ_LAST,
+  READ_REPLY,
   READ_BINDING,
   READ_RUN_RECORD,
   responseRow,
@@ -675,8 +677,12 @@ export const databaseLayer = (
         last: (id, type, through = Number.MAX_SAFE_INTEGER) =>
           query(
             Effect.gen(function* () {
-              const statement = type === 'binding' ? READ_BINDING : READ_LAST;
-              const kind = type === 'binding' ? 'run.config' : type;
+              const [statement, kind] =
+                type === 'binding'
+                  ? [READ_BINDING, 'run.config']
+                  : type === 'reply'
+                    ? [READ_REPLY, MESSAGE_TYPES.MODEL_RESPONSE]
+                    : [READ_LAST, type];
               let at = through;
               for (;;) {
                 const rows = yield* exec(statement, [
@@ -687,7 +693,12 @@ export const databaseLayer = (
                 const [last] = rows;
                 if (!last) return null;
                 const [event] = yield* reader.read(rows);
-                if (event) return event;
+                if (event) {
+                  if (type !== 'reply' || event.type !== 'model.message')
+                    return event;
+                  const [reply] = responseRow(event);
+                  if (reply) return reply;
+                }
                 at = Schema.decodeUnknownSync(EventSeqSchema)(last.seq) - 1;
               }
             }),
