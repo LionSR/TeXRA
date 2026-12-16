@@ -604,7 +604,7 @@ export function createSessionSurfaces(
    *  empty draft, like an empty launcher instruction, sends nothing. */
   function submit(entry: Held): void {
     const surface = entry.surface$.get();
-    const view = entry.view$.get().listing;
+    const { listing: view, historyId } = entry.view$.get();
     const runId = shownRun(surface);
     if (runId !== null) {
       const run = runViewOf(view, runId);
@@ -612,7 +612,7 @@ export function createSessionSurfaces(
       // The same decision the composer's Send takes, from the same view
       // fields: a run that ended or that another process owns takes no
       // follow-up, however the send was reached.
-      if (!run || !canSendFollowUp(run, draft)) return;
+      if (!historyId || !run || !canSendFollowUp(run, draft)) return;
       const text = draft.text.trim();
       const media = draft.images.flatMap((image) =>
         image.media === null ? [] : [image.media],
@@ -620,6 +620,7 @@ export function createSessionSurfaces(
       runtimeRequestFor(entry, {
         kind: 'followUp.send',
         runId,
+        target: { historyId, createdAt: run.createdAt },
         text: text === '' ? '(image)' : text,
         ...(media.length > 0 && { media }),
       });

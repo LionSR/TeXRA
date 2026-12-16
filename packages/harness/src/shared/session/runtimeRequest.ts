@@ -6,9 +6,8 @@
  * and response a bridge posts arrive with that bridge.
  *
  * Case tags are `group.action` throughout, so two groups cannot claim one
- * tag. Every run-scoped case names a bare `runId`: a `RunId` names one run
- * for its whole life, so a request that waits while its run is
- * deleted can only miss, never land on a different run.
+ * tag. A run id can be reused after deletion. A sender addressing a task
+ * it has already selected also names the store and the creation commit.
  * The union carries the cases the runtime answers today; a lane that routes
  * another retained command adds its case with its handler. A start is not a
  * request: it is `StartRequestSchema`, beside it.
@@ -33,6 +32,7 @@ import {
   PositiveIntSchema,
   SpendCapUsdSchema,
 } from '@shared/schemas';
+import { ProjectRunSchema } from './sessionView';
 
 const runScoped = { runId: RunIdSchema };
 
@@ -80,6 +80,11 @@ export const RuntimeCommandSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('followUp.send'),
     ...runScoped,
+    /** Send only to this selected task. An id alone addresses the run
+     *  that holds it when the session receives the message. */
+    target: Schema.optional(
+      ProjectRunSchema.mapFields(Struct.pick(['historyId', 'createdAt'])),
+    ),
     text: Schema.NonEmptyString,
     /** The skills the user activated for this message: the session puts
      *  their instructions before `text`, and the run records them. */

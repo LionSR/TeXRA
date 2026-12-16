@@ -274,11 +274,12 @@ export interface RunReads {
    *  the listing in the reader's transaction. */
   readonly inbox: (id: RunId) => Read<InboxState>;
   /** Whether the sender already delivered this message, in the same
-   *  transaction that would queue it. */
+   *  transaction that would queue it. Null if the selected run is gone. */
   readonly delivery: (
     id: RunId,
     deliveryId: string | undefined,
-  ) => Read<DeliveryState>;
+    expectedStart: CommitOrdinal | undefined,
+  ) => Read<DeliveryState | null>;
   /** Latest readable row through a fork's cut, or through the current
    *  head. A binding is a run.config with an explicit backend. */
   readonly last: (

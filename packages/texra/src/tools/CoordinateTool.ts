@@ -440,6 +440,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
   const { status } = yield* session.request({
     kind: 'followUp.send',
     runId: target.id,
+    target: { historyId, createdAt: target.createdAt },
     text: instruction,
   });
   return { project, task: target.id, status };

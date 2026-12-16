@@ -315,6 +315,10 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
                     .request({
                       kind: 'followUp.send',
                       runId: task.runId,
+                      target: {
+                        historyId: task.historyId,
+                        createdAt: task.createdAt,
+                      },
                       text: message,
                     })
                     .pipe(Effect.asVoid),

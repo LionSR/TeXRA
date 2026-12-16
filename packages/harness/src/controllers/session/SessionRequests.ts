@@ -354,7 +354,8 @@ export function sessionRequests(
             from: { kind: 'user' },
           },
           {
-            hold: req.holdUntil,
+            target: req.target,
+            holdUntil: req.holdUntil,
             prepare,
             apiKeys: req.apiKeys,
             ...(skills.length > 0 && { skills }),

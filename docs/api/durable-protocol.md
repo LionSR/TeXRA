@@ -57,6 +57,8 @@ the total over budget.
 
 Host commands go through [`session.request(runtimeCommand)`](./harness/#session) (validated by [`RuntimeCommandSchema`](./harness/schemas#runtimecommandschema)) so each decision commits to SQLite before taking effect:
 
+When sending to a selected task, include `target: { historyId, createdAt }` alongside `runId`. Take all three values from one project listing. The session checks the recipient again when it queues the message. If the task disappears while an attachment is being read, the message cannot reach a replacement. A request using only an id addresses the run that held it when the session received the request.
+
 ```ts
 const manageRun = Effect.gen(function* () {
   // Send a follow-up message to a waiting or stopped run:

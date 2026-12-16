@@ -62,7 +62,7 @@ import {
   oneShotResumeNotice,
   type ResumeInvocation,
 } from '../runtime/resumeCommand';
-import { listing } from './tui/state/sessionView';
+import { listing, sessionView } from './tui/state/sessionView';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
 import {
   createTuiHostInteractions,
@@ -602,14 +602,18 @@ export function createChatSessionController(
    * message (the run was stopping, so the session resumes it).
    */
   const sendMessage = Effect.fn('sendMessage')(function* (
-    target: RunId,
+    recipient: RunView | undefined,
+    historyId: string | undefined,
     continuing: boolean,
     line: string,
     skills: readonly string[],
     mediaFiles: readonly string[],
     holdUntil: 'turn' | undefined,
   ) {
-    const wasHeld = runViewOf(listing.get(), target)?.holder === 'here';
+    if (!recipient || !historyId)
+      return returned('The selected task is no longer available.');
+    const { id: target, createdAt, holder } = recipient;
+    const wasHeld = holder === 'here';
     // The request and its presentation are one uninterruptible step: a
     // request that committed is always followed by its notice.
     return yield* Effect.uninterruptible(
@@ -618,6 +622,7 @@ export function createChatSessionController(
           .request({
             kind: 'followUp.send',
             runId: target,
+            target: { historyId, createdAt },
             text: line,
             skills: skills.length > 0 ? [...skills] : undefined,
             media: mediaFiles.length > 0 ? [...mediaFiles] : undefined,
@@ -648,7 +653,11 @@ export function createChatSessionController(
         ) {
           focusRun(target);
           const setup = yield* Effect.result(
-            runSession.records.readSetup(target),
+            runSession.records.readSetup({
+              runId: target,
+              historyId,
+              createdAt,
+            }),
           );
           // A new conversation can start while the configuration is read.
           if (rootRunId.get() === target && !session.launched) {
@@ -695,36 +704,56 @@ export function createChatSessionController(
       { ...current, skills: [] },
     ]);
     const message: InputDraft = { ...submitted, skills };
-    const send = (target: RunId, continuing: boolean) =>
+    const send = (
+      recipient: RunView | undefined,
+      historyId: string | undefined,
+      continuing: boolean,
+    ) =>
       FiberSet.run(
         sending,
-        sendMessage(target, continuing, line, skills, mediaFiles, holdUntil),
+        sendMessage(
+          recipient,
+          historyId,
+          continuing,
+          line,
+          skills,
+          mediaFiles,
+          holdUntil,
+        ),
       );
     const route = Effect.gen(function* () {
       if (session.exited) return returned();
       // The focused agent below the root takes the message.
-      const focused = runViewOf(listing.get(), selectedRunIdSignal.get());
-      if (isChildRun(focused)) return yield* send(focused.id, false);
+      let snapshot = sessionView().get();
+      const focused = runViewOf(snapshot.listing, selectedRunIdSignal.get());
+      if (isChildRun(focused))
+        return yield* send(focused, snapshot.historyId, false);
       // A launch on its way: the message goes to its run once the session
       // holds it. One that ended without a run leaves the message to start
       // its own below.
       const pending = session.launched;
       if (pending !== undefined) {
         const launchedRun = yield* Deferred.await(pending);
-        if (launchedRun !== null) return yield* send(launchedRun, true);
+        snapshot = runSession.view.current();
+        if (launchedRun !== null)
+          return yield* send(
+            runViewOf(snapshot.listing, launchedRun),
+            snapshot.historyId,
+            true,
+          );
       }
       // The root run the session holds, stopping or not, or one the user
       // stopped, which the session continues; anything else (none yet, or
       // one that failed) starts a fresh run, which picks its model again. A
       // run that does not start gives back only the skills: its failure is
       // in the transcript.
-      const root = runViewOf(listing.get(), rootRunId.get());
+      const root = runViewOf(snapshot.listing, rootRunId.get());
       if (
         root !== undefined &&
         (root.holder === 'here' ||
           (root.outcome === RUN_OUTCOME.CANCELLED && acceptsFollowUp(root)))
       )
-        return yield* send(root.id, true);
+        return yield* send(root, snapshot.historyId, true);
       const started = yield* startSession(line, mediaFiles, skills);
       if (!started) yield* returnToInput({ ...EMPTY_DRAFT, skills });
       return SENT;

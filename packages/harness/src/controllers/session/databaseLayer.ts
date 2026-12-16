@@ -713,10 +713,17 @@ export const databaseLayer = (
               }),
             ),
           ),
-        delivery: (id, deliveryId) =>
+        delivery: (id, deliveryId, expectedStart) =>
           query(
             Effect.gen(function* () {
               const aggregate = aggregateColumns(id);
+              if (expectedStart !== undefined) {
+                const recipient = yield* execOne(
+                  'SELECT start_commit FROM event_sequence WHERE kind = ? AND logical_id = ? AND closed_by IS NULL',
+                  aggregate,
+                );
+                if (recipient?.start_commit !== expectedStart) return null;
+              }
               const rows = yield* decodedRows(
                 `${READ_INPUT_STATUS} ORDER BY "commit"`,
                 aggregate,

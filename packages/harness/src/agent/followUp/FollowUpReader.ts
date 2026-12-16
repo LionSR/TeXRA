@@ -91,10 +91,10 @@ export type SendVerdict =
  *  the one rule every send, a plugin's and a child's report included, is
  *  decided by, in the job that commits it. */
 export function sendVerdict(
-  input: DeliveryState,
+  input: DeliveryState | null,
   item: InboxItem,
 ): SendVerdict {
-  if (input.inputClosed) return { kind: 'refused', reason: 'closed' };
+  if (!input || input.inputClosed) return { kind: 'refused', reason: 'closed' };
   if (input.previous) return { kind: 'replay', queued: input.previous.queued };
   const { from } = item;
   if (
