@@ -121,14 +121,13 @@ export const resumeRun = Effect.fn('resumeRun')(function* (
   }
 });
 
-/** Run in the session's scope. A competing holder reads the input itself
- *  and rechecks on exit, so an automatic wake never waits to start another
- *  activation. Unread input remains queued on failure. */
+/** Wait only for a competing opening or stop. A successful opening reads
+ *  its own input and rechecks on exit. A failed launch leaves input queued. */
 export const resumeForInput = Effect.fn('resumeForInput')(function* (
   runId: RunId,
 ) {
   const runs = yield* RunRegistry;
-  if (runs.closing || runs.get(runId)) return;
+  if (runs.closing || (yield* runs.opens(runId))) return;
   const inbox = yield* Inbox;
   const log = yield* SessionLog;
   const through = log.now();
@@ -142,6 +141,11 @@ export const resumeForInput = Effect.fn('resumeForInput')(function* (
   });
   const resumed = yield* Effect.exit(
     activate(runs, runId, opening).pipe(
+      Effect.retry({
+        while: (error) =>
+          error._tag === 'RunLive' &&
+          Effect.map(runs.opens(runId), (opened) => !opened),
+      }),
       Effect.catchTag(
         ['RunLive', 'RunStopped', 'RunAdmissionClosed'],
         () => Effect.void,

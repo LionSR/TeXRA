@@ -797,9 +797,15 @@ The check survives a failure during cleanup
 A host request and an automatic wake use the same opening
 (`agent/runtime/resumeRun.ts#openResume`). The registry holds the id
 before the fiber reads the stored configuration. A missing record or
-closed input prevents activation. A run already held here reads its own
-input, so an automatic wake never waits to open a second activation
+closed input prevents activation. An automatic wake waits for any competing
+opening or stop to finish. A successful opening reads its own input. If
+the claim was rejected and no reader opened, the session checks again.
+A failed launch leaves the input queued
 (`agent/runtime/resumeRun.ts#resumeForInput`).
+
+The caller awaiting a child holds a claim on that fiber
+(`agent/runtime/runRegistry.ts#register`). Interrupting the caller can
+release that fiber only. A later activation under the same id continues.
 
 A concurrent host request waits for the opening and joins the same
 activation. If the end has already committed, the resume waits for the
@@ -816,8 +822,9 @@ whoever asks. A resumed run first ends each run below it (a child, or a
 child's child) that a dead process left with no end and no fiber here
 drives, deepest first, failed, with a notice that its outcome is unknown,
 which its end delivers
-(`agent/runtime/leftoverChildren.ts#endLeftoverChildren`): no child is
-resumed or reattached by its parent.
+(`agent/runtime/leftoverChildren.ts#endLeftoverChildren`). Other recipients
+of these reports can resume immediately. Interrupted descendants retain
+their messages for a later resume.
 
 The activation is one transaction: it folds the stored rows and commits the
 activation rows (`agent/runtime/makeRunHistory.ts#activate`). A request the

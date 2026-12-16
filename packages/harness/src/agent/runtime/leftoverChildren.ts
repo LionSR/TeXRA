@@ -7,6 +7,7 @@
  */
 import { Effect } from 'effect';
 
+import { Inbox } from '@agent/followUp/Inbox';
 import { endRunRows } from '@agent/storage/runLifecycle';
 import { DELIVERY_ATTRIBUTE, DELIVERY_FAMILY } from '@shared/deliveryTags';
 import { NESTED_NOUNS, RUN_OUTCOME } from '@shared/schemas';
@@ -47,6 +48,8 @@ export const endLeftoverChildren = Effect.fn('endLeftoverChildren')(
       for (const next of child.childIds.toReversed()) pending.push(next);
     }
 
+    const inbox = yield* Inbox;
+    const interrupted = new Set(below.map((child) => child.id));
     for (const child of below.reverse()) {
       yield* endRunRows(child.id, (facts) => {
         // A report may wake a parent. An id may also have been reused.
@@ -73,7 +76,18 @@ export const endLeftoverChildren = Effect.fn('endLeftoverChildren')(
           error: { kind: 'unexpected', message },
           report: delivery,
         };
-      });
+      }).pipe(
+        Effect.map((ended) => {
+          // A child being ended here keeps its own children's reports for
+          // a later resume. Other recipients can read them now.
+          if (ended?.delivered.length)
+            inbox.delivered(
+              undefined,
+              ended.delivered.filter((id) => !interrupted.has(id)),
+            );
+        }),
+        Effect.uninterruptible,
+      );
     }
   },
 );

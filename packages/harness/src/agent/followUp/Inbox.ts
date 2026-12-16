@@ -122,9 +122,16 @@ export class SessionInbox {
     keys?: Readonly<Record<string, string>>,
   ) => void;
   private readonly sends = new Map<RunId, PerKeyLane>();
-  // A report commits before the sending fiber's scope closes. Remember its
-  // recipients for that fiber alone, even if a finalizer subsequently fails.
-  private readonly reports = new WeakMap<LiveRun, readonly RunId[]>();
+  // Once a loop exits it can no longer read new input. The client
+  // sending it then and the recipients of its report wait for this
+  // particular fiber to release the id, even if a finalizer fails.
+  private readonly pending = new WeakMap<
+    LiveRun,
+    {
+      keys?: SubmitFollowUpOptions<never>['apiKeys'];
+      recipients?: readonly RunId[];
+    }
+  >();
   /** Pending messages and the lifecycle that governs them. */
   readonly read: SessionLogShape['inbox'];
 
@@ -137,7 +144,10 @@ export class SessionInbox {
     this.read = log.inbox;
     this.held = held;
     this.wake = (id, keys) => {
-      if (!held(id)) resume(id, keys);
+      const live = held(id);
+      if (!live || live.phase === 'opening') resume(id, keys);
+      else if (live.phase === 'ending' && keys)
+        this.pending.set(live, { ...this.pending.get(live), keys });
     };
   }
 
@@ -195,18 +205,23 @@ export class SessionInbox {
     }).pipe(withPerKeyLane(this.sends, runId));
   }
 
-  /** Only the end transaction knows which recipients accepted its report. */
-  delivered(runId: RunId, recipients: readonly RunId[]): void {
-    const sender = this.held(runId);
-    if (sender) this.reports.set(sender, recipients);
+  /** A report waits for its sender to release its id. A recovered child
+   *  has no sender left here, so its recipients can run immediately. */
+  delivered(runId: RunId | undefined, recipients: readonly RunId[]): void {
+    const sender = runId === undefined ? undefined : this.held(runId);
+    if (sender)
+      this.pending.set(sender, { ...this.pending.get(sender), recipients });
+    else for (const id of recipients) this.wake(id);
   }
 
   /** Check the sender's queue, its parent even for an awaited call, and
    *  every other run its report reached. Each id is checked only once. */
   released(runId: RunId, sender: LiveRun, parent: RunId | undefined): void {
-    this.wake(runId);
+    const pending = this.pending.get(sender);
+    this.pending.delete(sender);
+    this.wake(runId, pending?.keys);
     if (parent !== undefined) this.wake(parent);
-    for (const id of this.reports.get(sender) ?? [])
+    for (const id of pending?.recipients ?? [])
       if (id !== parent && id !== runId) this.wake(id);
   }
 

@@ -28,6 +28,9 @@ export interface RunControls {
 export interface LiveRun {
   /** The opening has answered. A failed opening has no activation to join. */
   readonly opened: Effect.Effect<boolean>;
+  /** A running loop can read input. An opening may fail and a loop
+   *  that has exited may still be closing its resources. */
+  readonly phase: 'opening' | 'running' | 'ending';
   /** Its running loop's controls, while one runs here. */
   readonly controls: RunControls | undefined;
   /** Resolves once the fiber driving it here has exited, with the failure
