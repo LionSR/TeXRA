@@ -5,7 +5,12 @@
 import { Equal, String as Str } from 'effect';
 import { getBasename, joinFacts, runNoun } from '@texra-ai/worldline/schemas';
 import { LitElement, html, nothing, type TemplateResult } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import {
+  customElement,
+  eventOptions,
+  property,
+  state,
+} from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 
 // Local imports
@@ -124,6 +129,16 @@ export class RunTab extends LitElement {
   /** The desktop's single-line layout keeps details in the tooltip. */
   @property({ type: Boolean }) projectRail = false;
   @state() private renaming = false;
+  @state() private interacted = false;
+
+  // Keep the buttons and their accessible names in every row. Mount the
+  // tooltips and menu entries during capture so Web Awesome's tooltip
+  // can listen on its anchor before this same focus or hover reaches it.
+  @eventOptions({ capture: true })
+  private revealDetails(): void {
+    this.interacted = true;
+    this.performUpdate();
+  }
 
   private startRename(): void {
     if (!this.run.actions.includes('rename')) return;
@@ -146,6 +161,8 @@ export class RunTab extends LitElement {
 
   override render(): TemplateResult {
     const { run, projectRail } = this;
+    const reveal = this.interacted ? nothing : this.revealDetails;
+    const details = this.active || this.interacted;
     const decorator = projectRail ? undefined : runDecorator(run);
     const notice = runNoticeText(run);
     const status = rowStatus(run);
@@ -186,8 +203,10 @@ export class RunTab extends LitElement {
     // The rail keeps the rollup in the tooltip. A tree row shows the
     // counts when its children are collapsed.
     const showRollup = !projectRail && rollup !== '' && !this.expanded;
+    const canRename = run.actions.includes('rename');
+    const canDelete = projectRail && run.actions.includes('delete');
     const menuItems: ActionMenuItem[] = [];
-    if (run.actions.includes('rename')) {
+    if (details && canRename) {
       menuItems.push({
         icon: ACTION_ICON.rename,
         label: TASK_ACTIONS.rename,
@@ -195,7 +214,7 @@ export class RunTab extends LitElement {
         activate: () => this.startRename(),
       });
     }
-    if (projectRail && run.actions.includes('delete')) {
+    if (details && canDelete) {
       menuItems.push({
         icon: ACTION_ICON.delete,
         label: TASK_ACTIONS.delete(run),
@@ -208,6 +227,9 @@ export class RunTab extends LitElement {
     }
     return html`
       <div
+        @mouseover=${reveal}
+        @focus=${reveal}
+        @wa-show=${reveal}
         @keydown=${(event: KeyboardEvent) => {
           if (event.key === 'F2' && !this.renaming) {
             event.preventDefault();
@@ -331,8 +353,8 @@ export class RunTab extends LitElement {
                 : nothing
             }
           </button>
-          ${this.renaming ? nothing : html`<wa-tooltip for="run-tab-anchor" placement="right" distance="64">${tooltip}</wa-tooltip>`}
-          ${status.shown ? html`<wa-tooltip for="run-tab-status">${status.word}</wa-tooltip>` : nothing}
+          ${details && !this.renaming ? html`<wa-tooltip for="run-tab-anchor" placement="right" distance="64">${tooltip}</wa-tooltip>` : nothing}
+          ${details && status.shown ? html`<wa-tooltip for="run-tab-status">${status.word}</wa-tooltip>` : nothing}
         </div>
         ${
           // Always in the row, so a list that puts the status first has a
@@ -341,9 +363,9 @@ export class RunTab extends LitElement {
           // prettier-ignore
           html`<span id="run-tab-status" class="tab-status" role=${status.shown ? 'img' : 'none'} aria-label=${status.shown ? status.word : nothing}>${status.shown ? html`${statusMark(status, 'tab-status-icon')}${!projectRail && status.waiting ? html`<span class="tab-status-label">${status.word}</span>` : nothing}` : nothing}</span>`
         }
-        ${decorator ? html`<wa-tooltip for="run-tab-kind">${decorator.label}</wa-tooltip>` : nothing}
+        ${details && decorator ? html`<wa-tooltip for="run-tab-kind">${decorator.label}</wa-tooltip>` : nothing}
         ${
-          menuItems.length > 0
+          canRename || canDelete
             ? renderActionMenu({
                 trigger: {
                   id: 'run-tab-actions',
