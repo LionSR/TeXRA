@@ -220,18 +220,18 @@ export const reusable = Effect.fn('agent.reusable')(function* (
       { name: 'DuplicateCall' },
     );
   claimed.add(key);
-  // A script can reuse calls of its launcher or another script it
-  // launched. If the launcher is gone, its children are top-level.
+  // A script shares calls with its current launcher and siblings. A saved
+  // launch id can name a different parent after deletion.
   const access = yield* SessionViewAccess;
   const view = yield* access.latest;
   const { runId } = call.run;
   const self = runViewOf(view, runId);
   const root =
-    self?.identity.kind === 'script' ? (self.launch?.id ?? runId) : runId;
+    self?.identity.kind === 'script' ? (self.parentId ?? runId) : runId;
   const origin = yield* (yield* SessionLog).reusable(key, root, (id) => {
     const run = runViewOf(view, id);
     if (id === root) return run?.createdAt;
-    return run?.identity.kind === 'script' && run.launch?.id === root
+    return run?.identity.kind === 'script' && run.parentId === root
       ? run.createdAt
       : undefined;
   });
