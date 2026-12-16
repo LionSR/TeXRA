@@ -95,9 +95,9 @@ export function createProjectWorkbench(options: {
   const workspaceFile = (
     action: Extract<HostCommand, { kind: 'workspaceFile' }>['action'],
   ) =>
-    surfaces
-      .answer(
-        { session, request: { kind: 'workspaceFile', action } },
+    surface
+      .hostRequest(
+        { kind: 'workspaceFile', action },
         action.kind === 'write' ? undefined : FILE_REQUEST_TIMEOUT_MS,
       )
       .pipe(
@@ -188,9 +188,7 @@ export function createProjectWorkbench(options: {
     // shows a failure in the window's own notice before it answers.
     openExternally: (path) =>
       void Effect.runFork(
-        Effect.exit(
-          surfaces.answer({ session, request: { kind: 'openFile', path } }),
-        ),
+        Effect.exit(surface.hostRequest({ kind: 'openFile', path })),
       ),
   });
   const panes = {

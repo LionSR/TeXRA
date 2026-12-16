@@ -1,24 +1,24 @@
 /**
- * The open sessions of one webview : one session view per session on the one webview runtime, one `Surface`
- * per session owned and persisted here, and the request round trip whose
- * responses land back on the surface (a follow-up rejected keeps its
- * draft, a picker returns its paths, a polish its text). The sidebar and
- * the editor tab hold one session; the Electron renderer holds one per
- * open project. A root assigns each session's three records to its shell and
- * forwards the shell's events here; nothing else reaches the host bridge
- * for a session, and a pane with Effect work of its own runs it on the
- * runtime this hands out.
+ * One connection and one persisted surface per open project. A sidebar
+ * or editor tab opens one project. The desktop can hold several on the
+ * same runtime. Requests belong to the surface that made them, even after
+ * the user switches projects or starts editing the next draft.
  */
+// Third-party imports
 import { signal, type Signal } from '@lit-labs/signals';
-import { Effect, HashMap, Result } from 'effect';
+import { Effect, HashMap, ManagedRuntime, Result, Schema } from 'effect';
 
+// Local imports - session and host commands
 import type { BridgeError } from '@texra/shared/session/bridgeErrors';
-
 import type { HostCommand } from '@texra/shared/session/hostRequest';
-import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
-import type {
-  HostOutcome,
-  SessionWire,
+import {
+  viewDiagnosticsLayer,
+  withForkFailureReporting,
+} from '@texra-ai/worldline/transcript';
+import {
+  ServerEnvelopeSchema,
+  type HostOutcome,
+  type SessionWire,
 } from '@texra/shared/session/sessionFrames';
 import {
   applySurfaceAction,
@@ -44,14 +44,14 @@ import { LAUNCH_FILE_LISTS } from '@ui/copy/fileSelectConfigs';
 
 import { editedProposal, proposalApproval } from './proposalEdit';
 import {
-  installWebviewTransport,
-  type WebviewTransport,
+  connectSession,
+  type SessionConnection,
+  type WireSurfaceAction,
 } from './sessionTransport';
 import {
   sameRunListing,
   runViewOf,
   type OutcomeSchema,
-  type SessionView,
   type RuntimeCommand,
   type RunId,
 } from '@texra-ai/worldline/schemas';
@@ -61,15 +61,16 @@ type Outcome = typeof OutcomeSchema.Type;
 type Answer<A> = Result.Result<A, BridgeError>;
 
 /** One open session as the root holds it: its three records as signals. */
-export interface SessionSurface {
+export interface SessionSurface extends Pick<
+  SessionConnection,
+  'view$' | 'host$' | 'hostRequest'
+> {
   readonly key: string;
-  readonly view$: Signal.State<SessionView>;
   readonly surface$: Signal.State<Surface>;
-  readonly host$: Signal.State<HostSnapshot | null>;
 }
 
 export interface SessionSurfaces {
-  runtime: WebviewTransport['runtime'];
+  readonly runtime: ManagedRuntime.ManagedRuntime<never, never>;
   /** One message from the host's session channel. */
   receive(data: unknown): void;
   /** Show the active project, keep the others listed, and close the rest.
@@ -78,8 +79,6 @@ export interface SessionSurfaces {
   get(key: string): SessionSurface | undefined;
   /** Apply a surface action to one session's surface. */
   act(key: string, action: SurfaceAction): void;
-  /** A host request answered to its caller, not presented on the surface. */
-  answer: WebviewTransport['hostRequest'];
   /**
    * Send the shell's events (`uiEvents.ts`) dispatched under `root` to the
    * session `sessionOf` names: a runtime or host request, a surface
@@ -119,10 +118,12 @@ export function createSessionSurfaces(options: {
    *  from the user or a notification, even when the run was already selected. */
   readonly onSelect?: (key: string) => void;
 }): SessionSurfaces {
-  const transport = installWebviewTransport(options.post);
-  interface Held extends SessionSurface {
+  const runtime = withForkFailureReporting(
+    ManagedRuntime.make(viewDiagnosticsLayer),
+  );
+  interface Held extends SessionSurface, SessionConnection {
     followSelection(): void;
-    unsubscribe(): void;
+    close(): void;
   }
   const held = new Map<string, Held>();
   let notify: ((entry: Held, listingChanged: boolean) => void) | undefined;
@@ -179,22 +180,31 @@ export function createSessionSurfaces(options: {
     // Every project needs its listing for approvals. A restored selection
     // needs history only on first visit. Keep following it across switches.
     let subscribed = key === active ? shownRun(surface$.get()) : undefined;
-    const session = transport.open(key, subscribed ?? null);
+    const session = connectSession(
+      runtime,
+      key,
+      subscribed ?? null,
+      options.post,
+      (action) => receiveAction(entry, action),
+    );
     // The ref's initial value precedes listing replay. Only subsequent
     // publications have complete membership and can authorize pruning.
     const beforeReplay = session.view$.get();
     const entry: Held = {
+      ...session,
       key,
-      view$: session.view$,
       surface$,
-      host$: session.host$,
       followSelection() {
         const selected = shownRun(surface$.get());
         if (selected !== (subscribed ?? null))
-          transport.subscribe(key, selected);
+          entry.run(session.shell.set(selected === null ? [] : [selected]));
         subscribed = selected;
       },
-      unsubscribe: () => undefined,
+      close() {
+        held.delete(key);
+        unsubscribe();
+        session.disconnect();
+      },
     };
     // The per-run maps drop what the view no longer holds, the
     // launcher's selections follow the host's catalogs, and the transcript
@@ -202,7 +212,7 @@ export function createSessionSurfaces(options: {
     let listing = beforeReplay;
     let host = session.host$.get();
     let surface = surface$.get();
-    entry.unsubscribe = subscribeToSignalChanges(
+    const unsubscribe = subscribeToSignalChanges(
       [session.view$, surface$, session.host$],
       () => {
         const view = session.view$.get();
@@ -283,6 +293,7 @@ export function createSessionSurfaces(options: {
     origin: RunId | null,
     result: Answer<HostOutcome>,
   ): void {
+    presentResult(entry, result);
     if (Result.isFailure(result)) return;
     const outcome = result.success;
     const { launch } = entry.surface$.get();
@@ -357,18 +368,6 @@ export function createSessionSurfaces(options: {
     }
   }
 
-  /** A rejection is the surface's to show, on every host: the wire carries
-   *  its reason and its guide link. */
-  function applyHostAnswer(
-    entry: Held,
-    request: HostCommand,
-    origin: RunId | null,
-    result: Answer<HostOutcome>,
-  ): void {
-    presentResult(entry, result);
-    applyHostOutcome(entry, request, origin, result);
-  }
-
   /** Mark `key` busy in the surface's `field` now, so a second click finds
    *  it so, and clear it however `program` ends. */
   function busyWhile(
@@ -398,29 +397,26 @@ export function createSessionSurfaces(options: {
     const target = runId ?? 'launch';
     // Built when it runs: a click that finds the stream busy sends nothing.
     const exchange = Effect.flatMap(
-      Effect.suspend(() =>
-        Effect.result(transport.hostRequest({ session: entry.key, request })),
-      ),
+      Effect.suspend(() => Effect.result(entry.hostRequest(request))),
       (result) =>
-        Effect.sync(() => applyHostAnswer(entry, request, runId, result)),
+        Effect.sync(() => applyHostOutcome(entry, request, runId, result)),
     );
     if (request.kind === 'polish') {
       if (surface.polishing.has(target)) return;
-      transport.run(entry.key, busyWhile(entry, 'polishing', target, exchange));
+      entry.run(busyWhile(entry, 'polishing', target, exchange));
       return;
     }
     // A second Send before the host accepts the launch would start a
     // second run, so the launch claims its stream like a follow-up does.
     if (request.kind === 'launch') {
       if (surface.sending.has('launch')) return;
-      transport.run(entry.key, busyWhile(entry, 'sending', 'launch', exchange));
+      entry.run(busyWhile(entry, 'sending', 'launch', exchange));
       return;
     }
-    transport.run(entry.key, exchange);
+    entry.run(exchange);
   }
 
   function runtimeRequestFor(entry: Held, request: RuntimeCommand): void {
-    const { key } = entry;
     const runId = 'runId' in request ? request.runId : null;
     if (
       (request.kind === 'followUp.send' &&
@@ -458,11 +454,10 @@ export function createSessionSurfaces(options: {
         applyRuntimeAnswer(entry, request, result, submitted, fromForm),
       );
     const exchange = Effect.flatMap(
-      Effect.result(transport.runtimeRequest({ session: key, request })),
+      Effect.result(entry.runtimeRequest(request)),
       answered,
     );
-    transport.run(
-      key,
+    entry.run(
       request.kind === 'followUp.send'
         ? busyWhile(entry, 'sending', request.runId, exchange)
         : request.kind === 'run.delete'
@@ -600,9 +595,8 @@ export function createSessionSurfaces(options: {
       options.onSelect?.(entry.key);
   }
 
-  transport.onSurfaceAction((key, action) => {
-    const entry = held.get(key);
-    if (!entry) return;
+  function receiveAction(entry: Held, action: WireSurfaceAction): void {
+    if (held.get(entry.key) !== entry) return;
     if (action.kind === 'submit') submit(entry);
     else if (action.kind !== 'showSessions') dispatch(entry, action);
     // Show Sessions opens the newest session only from the New-task state,
@@ -613,7 +607,7 @@ export function createSessionSurfaces(options: {
     ) {
       dispatch(entry, { kind: 'select', runId: action.runId });
     }
-  });
+  }
 
   function seen(key: string | undefined): void {
     const entry = key === undefined ? undefined : held.get(key);
@@ -622,16 +616,28 @@ export function createSessionSurfaces(options: {
   }
 
   return {
-    receive: transport.receive,
+    runtime,
+    receive(data) {
+      const parsed = Schema.decodeUnknownResult(ServerEnvelopeSchema)(data);
+      if (!Result.isSuccess(parsed)) {
+        console.error(
+          '[progress] malformed session message',
+          data,
+          parsed.failure,
+        );
+        return;
+      }
+      const { session, client, message } = parsed.success;
+      // A late reply to an earlier opening of this project has no reader.
+      const entry = held.get(session);
+      if (entry?.clientId === client) entry.run(entry.deliver(message));
+    },
     sync(active, ...openKeys) {
       const keys = new Set(openKeys).add(active);
       // A closed session's surface stays persisted for its next opening;
       // its graph is released now, and its next opening builds a fresh one.
       for (const [key, entry] of held) {
-        if (keys.has(key)) continue;
-        held.delete(key);
-        entry.unsubscribe();
-        transport.close(key);
+        if (!keys.has(key)) entry.close();
       }
       for (const key of keys) {
         const entry = held.get(key);
@@ -645,8 +651,6 @@ export function createSessionSurfaces(options: {
       const entry = held.get(key);
       if (entry) dispatch(entry, action);
     },
-    runtime: transport.runtime,
-    answer: transport.hostRequest,
     listen(root, sessionOf) {
       const entryOf = (event: Event) => {
         const key = sessionOf(event);
@@ -693,9 +697,8 @@ export function createSessionSurfaces(options: {
       };
     },
     dispose() {
-      for (const entry of held.values()) entry.unsubscribe();
-      held.clear();
-      transport.dispose();
+      for (const entry of held.values()) entry.close();
+      void runtime.dispose();
     },
   };
 }

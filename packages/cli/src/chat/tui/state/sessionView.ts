@@ -8,10 +8,10 @@
  * case to paper over with an empty view.
  */
 import { computed, signal, type Signal } from '@lit-labs/signals';
-import { Cause, Stream } from 'effect';
+import { Cause, type Fiber, Stream } from 'effect';
 import type { RunId } from '@texra-ai/worldline/schemas';
 import { sameRunListing } from '@texra-ai/worldline/schemas';
-import { toSignal, type StreamSignal } from '@texra/shared/signals';
+import { readIntoSignal } from '@texra/shared/signals';
 import type {
   RunView,
   SessionView,
@@ -27,14 +27,18 @@ export type ToolRow = Extract<TranscriptRow, { kind: 'tool' }>;
 
 /** The bound bridge, itself a signal so a computed over the view (the
  *  approval Surface's foreground) re-tracks when a chat session rebinds. */
-const bound = signal<StreamSignal<SessionView> | undefined>(undefined);
+const bound = signal<
+  | {
+      readonly view$: Signal.State<SessionView>;
+      readonly reader: Fiber.Fiber<void>;
+    }
+  | undefined
+>(undefined);
 
 /**
  * Bridge a session's view level into the TUI's signal; returns the unbind.
- * The only meeting point between Effect and the components: the
- * view's change run bridged onto `runtime` by `toSignal` — the process
- * runtime the chat entry point holds, since the bridge lives as long as the
- * session it binds.
+ * The terminal reads the view through its exit drain, so the reader lives
+ * on the process runtime until the chat explicitly unbinds it.
  *
  * A session's `view.changes` is the level stream that fails when the session view
  * dies, so a TUI never freezes on a dead session view with nothing to say.
@@ -46,7 +50,7 @@ export function bindSessionView(
   view: Pick<Session['view'], 'current' | 'changes'>,
   options: { readonly onFailure?: (error: unknown) => void } = {},
 ): () => void {
-  bound.get()?.dispose();
+  bound.get()?.reader.interruptUnsafe();
   const changes = view.changes.pipe(
     Stream.catchCause((cause) => {
       if (!Cause.hasInterruptsOnly(cause)) {
@@ -55,11 +59,12 @@ export function bindSessionView(
       return Stream.empty;
     }),
   );
-  const bridgedBound = toSignal(runtime, changes, view.current());
-  bound.set(bridgedBound);
+  const view$ = signal(view.current());
+  const reader = runtime.runFork(readIntoSignal(view$, changes));
+  bound.set({ view$, reader });
   return () => {
-    if (bound.get() !== bridgedBound) return;
-    bridgedBound.dispose();
+    if (bound.get()?.reader !== reader) return;
+    reader.interruptUnsafe();
     bound.set(undefined);
   };
 }
@@ -72,7 +77,7 @@ export function sessionView(): Signal.State<SessionView> {
       'The session view is not bound: call bindSessionView(runtime, session.view) before rendering the TUI.',
     );
   }
-  return current;
+  return current.view$;
 }
 
 /** The run list, requests and controls stay put while text streams.
