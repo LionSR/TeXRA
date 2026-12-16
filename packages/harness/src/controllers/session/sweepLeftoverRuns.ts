@@ -1,5 +1,5 @@
 import { HashMap, Effect } from 'effect';
-import { SessionRequests } from '@agent/runtime/requests';
+import { RunRegistry } from '@agent/runtime/runRegistry';
 import { logFailure } from '@logger/effectLog';
 import { SessionViewAccess } from '@shared/session/runHistory';
 
@@ -15,14 +15,14 @@ const retained = logFailure(
  * resumes (`endLeftoverChildren`).
  */
 export const sweepLeftoverRuns = Effect.gen(function* () {
-  const requests = yield* SessionRequests;
+  const runs = yield* RunRegistry;
   // The listing as the store holds it at open: a run launched since is
   // held here, which the closer leaves alone. Each deletion gates on it.
   const listed = yield* (yield* SessionViewAccess).latest;
-  for (const { id, identity, outcome } of HashMap.values(listed.runs)) {
-    if (identity.kind !== 'process' || outcome === null) continue;
-    yield* requests
-      .request({ kind: 'run.delete', runId: id }, listed)
-      .pipe(Effect.catch((error) => retained({ runId: id, error })));
+  for (const run of HashMap.values(listed.runs)) {
+    if (run.identity.kind !== 'process' || run.outcome === null) continue;
+    yield* runs
+      .remove(run)
+      .pipe(Effect.catch((error) => retained({ runId: run.id, error })));
   }
 });

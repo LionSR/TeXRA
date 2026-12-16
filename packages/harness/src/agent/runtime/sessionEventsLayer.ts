@@ -234,9 +234,13 @@ export const sessionEventsLayer = Layer.effect(
     ) =>
       awaited(
         commit((_, appended) =>
-          Effect.tap(log.runRemoval(id, expectedStartCommit), (rows) =>
-            Effect.sync(() => appended.push(...rows)),
-          ),
+          Effect.map(log.runRemoval(id, expectedStartCommit), (rows) => {
+            const [marker] = rows;
+            if (marker?.type !== 'run.removed')
+              throw new Error(`The removal of ${id} wrote no deletion marker`);
+            appended.push(...rows);
+            return marker;
+          }),
         ),
       );
     const detach: SessionEventsShape['detach'] = (job, failed) => {

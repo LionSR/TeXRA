@@ -775,7 +775,10 @@ run's next append, with nothing written
 refusal fails the dispatch instead of settling
 (`agent/runtime/loop/toolUseDispatch.ts#readCause`). A request on a
 run a launch here holds that would need the run stopped first is refused as
-`RunActive` (`controllers/session/deletionCleanup.ts#deleteAcceptedRun`).
+`RunActive` (`agent/runtime/runRegistry.ts#remove`).
+A deletion checks the start commit in the listing against the stored run.
+The deletion marker names the entire tree it removed. A bulk deletion
+visits the children separately only when the parent could not be removed.
 
 ## 8. Requests
 

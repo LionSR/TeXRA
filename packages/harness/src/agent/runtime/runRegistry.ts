@@ -36,7 +36,22 @@ import { getRunRecords } from '@agent/storage/runOwnership';
 import { logFailure } from '@logger/effectLog';
 import { SessionRoots } from '@platform/rootedFs';
 import { workspaceEnvironmentLayer } from '@platform/defaults/nodeServices';
-import type { CommitOrdinal, RunId, RunStopReason } from '@shared/schemas';
+import {
+  type CommitOrdinal,
+  type RunId,
+  type RunStopReason,
+  runNoun,
+} from '@shared/schemas';
+import { DatabaseAggregateClosed, RunChanged } from '@shared/session/database';
+import { runActionRefusal } from '@shared/session/runActions';
+import type { RunView } from '@shared/session/sessionView';
+import type { SessionEventsShape } from '@shared/session/sessionEvents';
+import {
+  RunActive,
+  Rejected,
+  Unavailable,
+  type RequestError,
+} from '@shared/session/runtimeRequest';
 import { SessionLog } from '@shared/session/runHistory';
 import { ensureError } from '@utils/errors/errorMessage';
 import { type PerKeyLane, withPerKeyLane } from '@utils/core/perKeyQueue';
@@ -93,6 +108,8 @@ type CapturedServices = Exclude<AgentRunServices, RunRegistry>;
 interface RunRegistryInit {
   /** The session's log: each run's parent edge. */
   readonly log: SessionLog['Service'];
+  /** Remove one tree, provided the same run still owns its root. */
+  readonly removeRun: SessionEventsShape['removeRun'];
   /** Tell the session's view which runs are driven here (`runsHere`),
    *  called with the whole set as a fiber is forked or exits. */
   readonly runsHere: (runIds: readonly RunId[]) => void;
@@ -320,6 +337,36 @@ export class SessionRunRegistry implements RunsShape {
         }),
       );
     });
+  }
+
+  /** Delete the listed run and return the ids removed with it. Its creation
+   *  commit identifies the exact run the caller saw, even if a later one
+   *  reuses its id. A held descendant protects its ancestors. */
+  remove(run: RunView): Effect.Effect<readonly RunId[], RequestError> {
+    if (!run.actions.includes('delete'))
+      return Effect.fail(
+        new Rejected({ reason: runActionRefusal(run, 'delete') }),
+      );
+    const runId = run.id;
+    return this.withInactiveRun(
+      runId,
+      this.init.removeRun(runId, run.createdAt),
+    ).pipe(
+      Effect.map((marker) => marker.runIds),
+      Effect.mapError((error): RequestError => {
+        if (error instanceof RunLive) return new RunActive({ runId });
+        const noun = runNoun(run);
+        return new Unavailable({
+          runId,
+          reason:
+            error instanceof RunChanged
+              ? `The ${noun} started again since its deletion was asked for; nothing was removed.`
+              : error instanceof DatabaseAggregateClosed
+                ? `The ${noun} is already removed.`
+                : `The ${noun} could not be removed from the listing: ${error.message}`,
+        });
+      }),
+    );
   }
 
   /**

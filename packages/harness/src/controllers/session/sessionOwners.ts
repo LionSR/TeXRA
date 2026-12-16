@@ -154,24 +154,7 @@ export const sessionOwnersLayer = (
       );
       const database = yield* Database;
       const requests = sessionRequests({
-        log: {
-          aggregateState: database.aggregateState,
-          removeRun: (id, expectedStartCommit) =>
-            Effect.tap(store.removeRun(id, expectedStartCommit), (rows) =>
-              // Hand every committed removal to the collector before an
-              // interruption can cut this request short.
-              Effect.uninterruptible(
-                Effect.forEach(
-                  rows,
-                  (row) =>
-                    row.type === 'run.removed'
-                      ? deletions.removed(row)
-                      : Effect.void,
-                  { discard: true },
-                ),
-              ),
-            ),
-        },
+        aggregateState: database.aggregateState,
         plugins: yield* ToolRegistry,
         services: yield* Effect.context<RunServices>(),
       });
@@ -203,6 +186,11 @@ export const sessionOwnersLayer = (
       >().pipe(Effect.provide(services));
       const runs = new SessionRunRegistry({
         log,
+        // Hand the committed marker to the collector before an interrupt.
+        removeRun: (id, createdAt) =>
+          Effect.tap(store.removeRun(id, createdAt), deletions.removed).pipe(
+            Effect.uninterruptible,
+          ),
         runsHere: (runIds) => events.setLocal({ runsHere: runIds }),
         inSession: (effect) => Effect.provide(effect, services),
         fork,
