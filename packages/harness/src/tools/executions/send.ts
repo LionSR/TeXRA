@@ -11,7 +11,7 @@
 import { Effect } from 'effect';
 
 // Local imports
-import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
+import { Inbox } from '@agent/followUp/Inbox';
 import { ToolError, type RunId } from '@shared/schemas';
 import {
   runViewOf,
@@ -44,15 +44,11 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
     escapeText(message),
     '</run-message>',
   ].join('\n');
-  const result = yield* submitFollowUp(
-    target,
-    {
-      text,
-      displayText: `Message from ${sender}: ${previewLabel(message)}`,
-      from: { kind: 'run', runId: caller },
-    },
-    {},
-  );
+  const result = yield* (yield* Inbox).submit(target, {
+    text,
+    displayText: `Message from ${sender}: ${previewLabel(message)}`,
+    from: { kind: 'run', runId: caller },
+  });
   const name = `'${recipient.label}' (${target})`;
   if (result.status === 'failed') {
     return yield* new ToolError(

@@ -7,6 +7,7 @@
  */
 import { Cause, Clock, Effect, Exit } from 'effect';
 
+import { Inbox } from '@agent/followUp/Inbox';
 import { logSdkError } from '@agent/trace/traceLogs';
 import {
   endRunRows,
@@ -125,8 +126,7 @@ export const commitEnd = Effect.fn('commitEnd')(function* (
       }),
     ),
   );
-  if (ended?.delivered.length)
-    (yield* RunRegistry).wakeOnExit(runId, ended.delivered);
+  if (ended?.delivered.length) (yield* Inbox).delivered(runId, ended.delivered);
   const resolved = ended?.outcome ?? ending.outcome;
   yield* Effect.logDebug(`Task completed with outcome: ${resolved}`).pipe(
     withLogChannel(RUN_LIFECYCLE_CHANNEL),

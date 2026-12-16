@@ -67,13 +67,15 @@ file, so `npm run gate:docs` fails when one moves.
   `agent/storage/runLifecycle`'s `endRunRows`);
   [`runReport`](runReport.ts) (a run's unclassified report to its
   terminal); [`resumeRun`](resumeRun.ts) (how a session opens a stored
-  run for its caller or for queued input); [`forkRun`](forkRun.ts) (a new
+  run for its caller or for queued input, and when callers can join an
+  existing activation); [`forkRun`](forkRun.ts) (a new
   root seeded from another run's view).
-- **Registry**: [`runRegistry`](runRegistry.ts) (one entry per run, its
-  fiber and controls, the join of concurrent resumes and the handoff of
-  queued input once a run exits. The registry publishes `runsHere` and owns
-  admission, lookup and stop); [`runs`](runs.ts) (what tools and reads
-  see of the registry, and a loop's `RunControls`).
+- **Registry**: [`runRegistry`](runRegistry.ts) (one fiber per run, from
+  opening through release, including stops and the publication of
+  `runsHere`), [`runs`](runs.ts) (the opening, controls and exit that a
+  session can observe).
+- **Input**: [`Inbox`](../followUp/Inbox.ts) (ordered submission and the
+  runs whose input needs checking when a sender exits).
 - **Session**: [`SessionHandle`](SessionHandle.ts) (what opening a session
   supplies, and the shape of its requests);
   [`sessionEventsLayer`](sessionEventsLayer.ts) (the session's event

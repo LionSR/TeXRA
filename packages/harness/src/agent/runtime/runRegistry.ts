@@ -31,7 +31,6 @@ import {
   Stream,
 } from 'effect';
 
-import { Inbox } from '@agent/followUp/Inbox';
 import { type EndError, stopRun } from '@agent/storage/runLifecycle';
 import { readActivationResult } from '@agent/storage/runOwnership';
 import { logFailure } from '@logger/effectLog';
@@ -53,19 +52,17 @@ import {
   Unavailable,
   type RequestError,
 } from '@shared/session/runtimeRequest';
-import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
+import { SessionLog } from '@shared/session/runHistory';
 import { ensureError } from '@utils/errors/errorMessage';
 import { type PerKeyLane, withPerKeyLane } from '@utils/core/perKeyQueue';
 
-import type { LiveRun, RunControls, RunsShape } from './runs';
+import type { LiveRun, RunControls } from './runs';
 import type { RunServices } from './ToolServices';
 import type { SessionServices } from './rootLaunch';
 
 const CHANNEL = 'RunRegistry';
 
-/** A launch already has the run here: the one rejection for that fact. Hosts
- *  word it from `message`; a resume joins the launch through
- *  {@link SessionRunRegistry.startOrJoin} when it can. */
+/** Another opening or run holds this id. */
 export class RunLive extends Schema.TaggedError<RunLive>()('RunLive', {
   runId: Schema.String,
 }) {
@@ -75,9 +72,8 @@ export class RunLive extends Schema.TaggedError<RunLive>()('RunLive', {
 /**
  * The provider API-key variables a launch brought, by variable name
  * (`StartInput.apiKeys`), provided where the session starts or resumes
- * the run. The registry carries the launcher's onto the run's fiber, so a
- * child it starts or resumes from its tool calls, and a leftover child it
- * resumes, opens with them; a sweep with no launch behind it has none.
+ * the run. A child it starts inherits those keys. A message that resumes
+ * another run supplies only the keys from that message's client.
  */
 export const LaunchKeys = Context.Reference<Readonly<Record<string, string>>>(
   '@texra-ai/worldline/LaunchKeys',
@@ -115,8 +111,7 @@ interface RunRegistryInit {
    *  called with the whole set as a fiber is forked or exits. */
   readonly runsHere: (runIds: readonly RunId[]) => void;
   /** Run `effect` in the caller's fiber on the session's context, never
-   *  the caller's: a stop's rows, a resume's join. A tool call's fiber
-   *  would offer that call's run services. */
+   *  the caller's. A stop from a tool would otherwise see its run services. */
   readonly inSession: <A, E>(
     effect: Effect.Effect<A, E, CapturedServices>,
   ) => Effect.Effect<A, E>;
@@ -125,10 +120,8 @@ interface RunRegistryInit {
     effect: Effect.Effect<A, E, CapturedServices>,
     options?: Effect.RunOptions,
   ) => Fiber.Fiber<A, E>;
-  /** The session's launch for committed input on an idle run. */
-  readonly resumeForInput: (
-    runId: RunId,
-  ) => Effect.Effect<void, never, RunRegistry>;
+  /** Called after an opened run releases its id, even if cleanup failed. */
+  readonly released: (id: RunId, run: LiveRun) => void;
 }
 
 type AnyFiber = Fiber.Fiber<unknown, unknown>;
@@ -139,14 +132,9 @@ interface Live<O = unknown> extends LiveRun {
   readonly runId: RunId;
   readonly kind: 'live';
   readonly fiber: AnyFiber;
-  /** Resolves once the run's opening answered its launcher, whichever way:
-   *  a resume of a run still opening joins it through this. */
-  readonly opened: Effect.Effect<void>;
   /** A failed opening still holds its id while its resources close. A
    *  stop arriving then must record the end itself. */
   openingFailure?: Cause.Cause<O>;
-  /** A committed report can outlive a failure releasing the run's resources. */
-  delivered?: readonly RunId[];
   /** Before the first commit the database has no parent edge to follow. */
   readonly openingParent: RunId | undefined;
   /** Available with the activation, until its loop exits. */
@@ -238,22 +226,14 @@ export type LaunchRejection = RunLive | RunAdmissionClosed | RunStopped;
 
 /** Session-owned registry of runs: one per session, built by the session
  *  layer in that session's scope and provided as {@link RunRegistry}. */
-export class SessionRunRegistry implements RunsShape {
+export class SessionRunRegistry {
   /** Each run id's state here. */
   private readonly entries = new Map<RunId, RunEntry>();
   /** The immutable list last given to the session. A launch or exit
    *  replaces it, even when a run starts again under the same id. */
   private held: readonly RunId[] = Object.freeze([]);
 
-  // A message can arrive while a child is opening. Neither waits on
-  // the other, and each queue leaves with its last operation.
-  private readonly sends = new Map<RunId, PerKeyLane>();
   private readonly openings = new Map<RunId, PerKeyLane>();
-
-  /** Accept one message at a time for this run, through the commit. */
-  withSend(runId: RunId) {
-    return withPerKeyLane(this.sends, runId);
-  }
 
   /** Serialize a check on a parent's children with the opening it allows.
    *  The child holds the permit even if the caller leaves during its opening. */
@@ -536,7 +516,10 @@ export class SessionRunRegistry implements RunsShape {
           kind: 'live',
           runId,
           fiber,
-          opened: Effect.asVoid(Effect.exit(Deferred.await(answer))),
+          opened: Effect.map(
+            Effect.exit(Deferred.await(answer)),
+            Exit.isSuccess,
+          ),
           drained: Effect.map(Fiber.await(fiber), (exit) =>
             Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)
               ? ensureError(exit.cause)
@@ -557,73 +540,7 @@ export class SessionRunRegistry implements RunsShape {
     );
   }
 
-  /**
-   * A concurrent resume joins the opening that won this id. If that run
-   * already committed its end, wait for the fiber to leave and try again.
-   * A stop, a failed opening or an unreadable activation cannot be joined.
-   */
-  startOrJoin<O, E>(
-    runId: RunId,
-    launch: Launch<CommitOrdinal, O, E>,
-  ): Effect.Effect<CommitOrdinal, O | LaunchRejection> {
-    return Effect.gen({ self: this }, function* () {
-      for (;;) {
-        const answer = yield* this.start(runId, launch).pipe(
-          Effect.catchIf(
-            (error): error is RunLive => error instanceof RunLive,
-            Effect.succeed,
-          ),
-        );
-        if (!(answer instanceof RunLive)) return answer;
-        const entry = this.entries.get(runId);
-        if (entry?.kind !== 'live') return yield* answer;
-        yield* entry.opened;
-        const held = this.get(runId);
-        if (!held) return yield* answer;
-        if (held !== entry) continue;
-        const facts = yield* this.inSession(this.init.log.facts(runId)).pipe(
-          Effect.catch((error) =>
-            logFailure(
-              CHANNEL,
-              `Could not read run ${runId} to join its opening; the resume is refused.`,
-            )(error).pipe(Effect.as(null)),
-          ),
-        );
-        if (!facts?.activation) return yield* answer;
-        if (facts.end === null) return facts.activation.commit;
-        yield* held.drained;
-      }
-    });
-  }
-
-  /**
-   * A live run checks its input again as it leaves. Recheck the holder
-   * after the read, since another caller can resume it meanwhile. The
-   * wake belongs to this session and takes only the sending client's
-   * keys, never those of another run that happened to send the message.
-   */
-  wakeIfOwed(runId: RunId, keys: Readonly<Record<string, string>> = {}) {
-    return Effect.gen({ self: this }, function* () {
-      if (this.get(runId) !== undefined) return;
-      const owed = yield* (yield* Inbox).owesResume(runId);
-      if (!owed || this.get(runId) !== undefined) return;
-      this.init.fork(
-        this.provided(this.init.resumeForInput(runId)).pipe(
-          Effect.provideService(LaunchKeys, keys),
-        ),
-      );
-    });
-  }
-
-  /** Wake the recipients of this end only after its run leaves. */
-  wakeOnExit(runId: RunId, recipients: readonly RunId[]): void {
-    const entry = this.entries.get(runId);
-    if (entry?.kind === 'live') entry.delivered = recipients;
-  }
-
-  /** The run's fiber exited: the run leaves here, a run that opened is
-   *  woken for the input it may be owed, and a launch whose run did not
-   *  open is told why (`notOpened`). */
+  /** Release the id before notifying the session or answering a failed launch. */
   private leave<A, O>(
     live: Live<O>,
     answer: Deferred.Deferred<A, O | LaunchRejection>,
@@ -642,21 +559,7 @@ export class SessionRunRegistry implements RunsShape {
       const remaining = [...this.held];
       remaining.splice(remaining.indexOf(runId), 1);
       this.publishHeld(remaining);
-      if (opened)
-        this.init.fork(
-          Effect.gen({ self: this }, function* () {
-            // Check the parent even if it awaited the call. The end's
-            // transaction names the other recipients of its report.
-            const view = yield* SessionViewAccess;
-            yield* view.latest;
-            const parent = view.record(runId)?.start?.parent?.id;
-            yield* this.wakeIfOwed(runId);
-            if (parent !== undefined) yield* this.wakeIfOwed(parent);
-            for (const recipient of live.delivered ?? [])
-              if (recipient !== parent && recipient !== runId)
-                yield* this.wakeIfOwed(recipient);
-          }),
-        );
+      if (opened && !this.closing) this.init.released(runId, live);
     }
     // Once the run has left: a launcher told the run did not open finds
     // the id free.
@@ -772,7 +675,7 @@ export class SessionRunRegistry implements RunsShape {
   }
 
   /**
-   * Stop a run (`RunsShape.stop`). Its `run.stop` row first, so a child
+   * Stop a run. Its `run.stop` row first, so a child
    * registering under it meanwhile is refused (`registrationRows`) and none
    * escapes; then every run held here under it, at any depth; then the
    * interruption of the fiber driving it here. A run no fiber drives here
@@ -979,9 +882,7 @@ export class SessionRunRegistry implements RunsShape {
  * inactive run, a loop's controls. Built by the session layer in the
  * session's scope and disposed when that scope closes (`sessionOwners.ts`);
  * the session's runs, its requests and the SDK's reads of it take it from
- * context. It never leaves the harness: a host holds a `LocalSession`. Code
- * that only stops runs or reads what is held here takes it as a
- * {@link RunsShape}.
+ * context. It never leaves the harness. A host holds a `LocalSession`.
  */
 export class RunRegistry extends Context.Service<
   RunRegistry,

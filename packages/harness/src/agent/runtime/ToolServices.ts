@@ -1,7 +1,6 @@
 import { Context, Effect, type Scope } from 'effect';
 import { ToolContext } from '@tools/core/ToolTypes';
-import { submitFollowUp, type RunInbox } from '@agent/followUp/ToolUseFollowUp';
-import { Inbox } from '@agent/followUp/Inbox';
+import { Inbox, type RunInbox } from '@agent/followUp/Inbox';
 import { getRunRecords } from '@agent/storage/runOwnership';
 import {
   launchProcessChild,
@@ -131,7 +130,7 @@ export const childRuns = (
       ),
     inbox: (id) =>
       Effect.succeed<RunInbox>({
-        send: (item) => inSession(submitFollowUp(id, item, {})),
+        send: (item) => inSession(Context.get(session, Inbox).submit(id, item)),
       }),
     records: (id) => ({
       exists: inSession(getRunRecords(id).exists()),

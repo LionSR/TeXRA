@@ -27,9 +27,10 @@ and `tools/` are the single cross-directory exception). Controllers compose
 the session stores and the SDK exposes `Sessions` and `processLayer`.
 
 The lint gate checks all source packages for runtime import cycles.
-The session supplies the automatic resume at construction. A sender
-commits the message and asks the registry to wake its run, so no tool or
-follow-up module needs the resume implementation. Keep the plugin-facing
+Tools submit messages to the session's inbox. The inbox commits each send
+and checks for work again when an opened run releases its id. The session
+supplies the resume operation at construction. The registry owns the fibers
+and knows nothing of messages or report recipients. Keep the plugin-facing
 catalog service with the table contracts so loading the authoring surface
 does not load its native loader.
 

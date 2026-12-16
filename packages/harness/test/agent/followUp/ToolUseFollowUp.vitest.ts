@@ -14,7 +14,6 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { Inbox } from '@agent/followUp/Inbox';
 import { FollowUpReader } from '@agent/followUp/FollowUpReader';
-import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
@@ -87,10 +86,12 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
           for (const text of ['one', 'two', 'three']) {
             fibers.push(
               yield* Effect.forkChild(
-                submitFollowUp(runId, user(text), {}).pipe(
-                  Effect.provide(session),
-                  Effect.provideService(Scheduler.MaxOpsBeforeYield, 3),
-                ),
+                Context.get(session, Inbox)
+                  .submit(runId, user(text))
+                  .pipe(
+                    Effect.provide(session),
+                    Effect.provideService(Scheduler.MaxOpsBeforeYield, 3),
+                  ),
               ),
             );
           }
@@ -125,11 +126,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
             ...Context.get(session, SessionViewAccess),
             run: () => undefined,
           });
-          const result = yield* submitFollowUp(
-            runId,
-            user('one more'),
-            {},
-          ).pipe(Effect.provide(loading));
+          const result = yield* Context.get(session, Inbox)
+            .submit(runId, user('one more'))
+            .pipe(Effect.provide(loading));
           expect(result.status).toBe('failed');
           expect(yield* queuedTexts(session, runId)).toEqual([]);
         }),
@@ -146,9 +145,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
         // another parent message; the live generation reads the one row.
         for (let replay = 0; replay <= 100; replay++) {
           expect(
-            yield* submitFollowUp(runId, delivery, {}).pipe(
-              Effect.provide(session),
-            ),
+            yield* Context.get(session, Inbox)
+              .submit(runId, delivery)
+              .pipe(Effect.provide(session)),
           ).toEqual({ status: 'sent' });
         }
         expect(yield* queuedTexts(session, runId)).toEqual(['child result']);
@@ -167,11 +166,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
             runId: RunIdSchema.make('c41dc41dc41d'),
           };
 
-          const result = yield* submitFollowUp(
-            runId,
-            { text: 'carry on', from: peer },
-            {},
-          ).pipe(Effect.provide(session));
+          const result = yield* Context.get(session, Inbox)
+            .submit(runId, { text: 'carry on', from: peer })
+            .pipe(Effect.provide(session));
 
           // The sender is told; a row nobody wakes the run for would have
           // read as delivered.

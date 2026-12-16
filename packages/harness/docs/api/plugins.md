@@ -1798,8 +1798,8 @@ class RunHistoryInconsistent extends Schema.TaggedError<RunHistoryInconsistent>(
 
 ## RunInbox
 
-One run's input, as a plugin reaches it: what it sends the run (routed,
-accepted and woken as {@link submitFollowUp} does).
+A plugin submits input to one run. The session queues the message and
+starts the run if it needs to read it.
 
 ```ts
 interface RunInbox {

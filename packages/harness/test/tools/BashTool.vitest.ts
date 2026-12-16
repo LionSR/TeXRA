@@ -24,7 +24,6 @@ import {
   type RunId,
   RunIdSchema,
 } from '@texra-ai/worldline/schemas';
-import * as resumeRunModule from '@agent/runtime/resumeRun';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { getRunRecords } from '@agent/storage/runOwnership';
@@ -141,44 +140,28 @@ layer(
           // Regression: a resumed parent that at once calls `executions`
           // with action=wait on this run must find it done, never still
           // held here, or it blocks on its own wake for the whole wait
-          // budget. The registry wakes the parent for the delivered result
-          // only once the run's fiber, which wrote the run's end, has left
-          // it: prove the order by reading, as the wake's resume begins,
-          // whether a wait would skip the run.
+          // budget. Capture the held ids when the session starts the parent,
+          // even if the child has not yet returned its id to the launcher.
           answer = { stdout: 'done\n' };
 
           const session = yield* testSessionHandle;
           const parentId = yield* publishTestRunStart(session);
-          let skippedAtResumeTime: boolean | undefined;
-          // cast: '' names no run until the launch reports its id.
-          let runId = '' as RunId;
-          const wakeReached = Deferred.makeUnsafe<void>();
-          // The parent's wake for the delivered result is its resume.
-          const resume = resumeRunModule.resumeRun;
-          vi.spyOn(resumeRunModule, 'resumeRun').mockImplementation(
-            (woken, options) => {
-              if (woken === parentId) {
-                // A wait is over once no launch of the run is held here.
-                skippedAtResumeTime ??=
-                  Context.get(session, RunRegistry).get(runId) === undefined;
-                Deferred.doneUnsafe(wakeReached, Effect.void);
-              }
-              return resume(woken, options);
-            },
-          );
+          const runs = Context.get(session, RunRegistry);
+          const heldAtWake = yield* Deferred.make<readonly RunId[]>();
+          const start = runs.start.bind(runs);
+          vi.spyOn(runs, 'start').mockImplementation((id, open, parent) => {
+            if (id === parentId)
+              Deferred.doneUnsafe(heldAtWake, Effect.succeed(runs.heldIds()));
+            return start(id, open, parent);
+          });
           yield* Effect.promise(() => parkRunWaiting(session, parentId));
 
           const launched = launchedRunId(
             yield* launchBackgroundBash(session, parentId),
           );
           assert.ok(launched, 'Launch output should report a run id');
-          runId = launched;
-
-          yield* Deferred.await(wakeReached);
-          // The wake was reached: this run has ended and is no longer held,
-          // so a resumed parent that waits on it right now resolves at once
-          // instead of racing its own wake.
-          assert.equal(skippedAtResumeTime, true);
+          const held = yield* Deferred.await(heldAtWake);
+          assert.equal(held.includes(launched), false);
         }),
     );
 

@@ -36,7 +36,6 @@ import type {
   BoundModel,
   ModelAccess,
 } from '@agent/runtime/modelAccess/ModelAccess';
-import type { EndError } from '@agent/storage/runLifecycle';
 import type { AgentsMdUnread } from '@agent/prompt/agentsMd';
 import type { StateReadFailed } from '@shared/config/settings';
 import { SessionRoots } from '@platform/rootedFs';
@@ -74,7 +73,6 @@ import type { InvokeRequest } from '../run/recordedRequest';
 import type { FollowUpBatch } from '@agent/followUp/FollowUpReader';
 import { claimFollowUps } from '../FollowUps';
 import { ModelInvoker } from '../ModelInvoker';
-import { endLeftoverChildren } from '../leftoverChildren';
 import { appendRow, handedDown, positionRow } from './rows';
 import { dispatchPendingResponse } from './toolUseDispatch';
 import { hooksOf } from './hooks';
@@ -155,10 +153,8 @@ export type OpeningError =
   | AgentsMdUnread
   | MediaReadError;
 
-/** Why a run's loop fails once its opening committed: a write or read of
- *  its rows or settings, the bind a model switch asks, or the end of a
- *  child a resume found left over. */
-export type LoopError = CellError | StateReadFailed | CallFailure | EndError;
+/** A failed read or write, or the binding a model switch requested. */
+export type LoopError = CellError | StateReadFailed | CallFailure;
 
 /**
  * The policy a committed text-only response runs: the terminal tool gets
@@ -505,8 +501,6 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
 
   // ------------------------------------------------------------- the loop
   const loopBody = Effect.fn('loopBody')(function* (cell: RunCell) {
-    // A resumed run first ends what a dead process left of its children.
-    if (run.entry.opening.kind === 'activate') yield* endLeftoverChildren();
     // Whether the turn before was a Stop hook's block, in this activation:
     // that turn's own Stop hooks run with `stop_hook_active`.
     let blocked = false;

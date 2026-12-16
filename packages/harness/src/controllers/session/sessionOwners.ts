@@ -11,7 +11,6 @@ import {
   Cause,
   Context,
   Effect,
-  Exit,
   FiberSet,
   Layer,
   Scope,
@@ -20,7 +19,7 @@ import {
 import * as path from 'node:path';
 
 import { Inbox, SessionInbox } from '@agent/followUp/Inbox';
-import { resumeRun } from '@agent/runtime/resumeRun';
+import { resumeForInput } from '@agent/runtime/resumeRun';
 import { stopRunsAtCap } from '@agent/runtime/spendCap';
 import {
   ChildRunBudget,
@@ -37,6 +36,7 @@ import { ProjectTools } from '@agent/runtime/loop/step';
 import { makeRunHistory } from '@agent/runtime/makeRunHistory';
 import {
   RunRegistry,
+  LaunchKeys,
   SessionRunRegistry,
   type AgentRunServices,
 } from '@agent/runtime/runRegistry';
@@ -44,10 +44,10 @@ import type { SessionServices } from '@agent/runtime/rootLaunch';
 import type { SessionHandleInit } from '@agent/runtime/SessionHandle';
 import type { RunServices } from '@agent/runtime/ToolServices';
 import { SESSION_CLOSE_DEADLINE_MS } from '@agent/runtime/sessionEventsLayer';
-import { logFailure, withLogChannel } from '@logger/effectLog';
+import { logFailure } from '@logger/effectLog';
 import { emitAppSignal } from '@platform/appSignals';
 import { SessionRoots, sessionFsLayer } from '@platform/rootedFs';
-import { describeRefusal, type RunId } from '@shared/schemas';
+import type { RunId } from '@shared/schemas';
 import { Database, type DatabaseReadFailed } from '@shared/session/database';
 import {
   Approvals,
@@ -147,8 +147,21 @@ export const sessionOwnersLayer = (
       const approvals = yield* sessionApprovals((requests) =>
         events.setLocal({ requests }),
       ).pipe(Effect.provide(project));
+      // A wake belongs to the session, even when a tool requested it. Carry
+      // only the keys supplied for this message into the new run.
+      const inbox = new SessionInbox(
+        log,
+        (id) => runs.get(id),
+        (id, keys) =>
+          fork(
+            resumeForInput(id).pipe(
+              Effect.provideService(RunRegistry, runs),
+              Effect.provideService(LaunchKeys, keys ?? {}),
+            ),
+          ),
+      );
       const withPolicy = project.pipe(
-        Context.add(Inbox, new SessionInbox(log)),
+        Context.add(Inbox, inbox),
         Context.add(Interactions, interactions),
         Context.add(Approvals, approvals),
       );
@@ -184,7 +197,7 @@ export const sessionOwnersLayer = (
       const fork = yield* FiberSet.runtime(fibers)<
         Exclude<AgentRunServices, RunRegistry>
       >().pipe(Effect.provide(services));
-      const runs = new SessionRunRegistry({
+      const runs: SessionRunRegistry = new SessionRunRegistry({
         log,
         // Hand the committed marker to the collector before an interrupt.
         removeRun: (id, createdAt, noticesThrough) =>
@@ -195,24 +208,8 @@ export const sessionOwnersLayer = (
         runsHere: (runIds) => events.setLocal({ runsHere: runIds }),
         inSession: (effect) => Effect.provide(effect, services),
         fork,
-        // No caller awaits an automatic resume. Report a failure here.
-        // The committed input remains queued for the next explicit resume.
-        resumeForInput: Effect.fn('resumeForInput')(function* (id) {
-          const resumed = yield* Effect.exit(resumeRun(id, {}));
-          if (Exit.isFailure(resumed)) {
-            if (Cause.hasInterruptsOnly(resumed.cause)) return;
-            yield* Effect.logError(`Failed to resume run ${id}`).pipe(
-              Effect.annotateLogs({ data: resumed.cause }),
-              withLogChannel(CHANNEL),
-            );
-            return;
-          }
-          const answer = resumed.value;
-          if ('failed' in answer && (yield* RunRegistry).get(id) === undefined)
-            yield* Effect.logWarning(
-              `Run ${id} was not resumed for its input: ${describeRefusal(answer.failed)}`,
-            ).pipe(withLogChannel(CHANNEL));
-        }),
+        released: (id, run) =>
+          inbox.released(id, run, view.record(id)?.start?.parent?.id),
       });
       yield* Effect.addFinalizer(() => Effect.sync(() => runs.dispose()));
       const session: Context.Context<SessionServices> = withRequests.pipe(

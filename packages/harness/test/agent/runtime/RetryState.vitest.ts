@@ -420,7 +420,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               const fiber = yield* Effect.forkChild(invokeOn(kit));
               yield* Deferred.await(observing);
               // The stop's `run.stop` row, committed before the fiber is
-              // interrupted, as `RunsShape.stop` commits it: what the
+              // interrupted, as `RunRegistry.stop` commits it: what the
               // interrupted invocation reads. A process that exits writes
               // none.
               if (stop !== null)

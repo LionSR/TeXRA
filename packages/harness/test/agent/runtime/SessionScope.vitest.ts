@@ -1,9 +1,9 @@
 import { layer } from '@effect/vitest';
-import { Effect, Layer, Schema } from 'effect';
+import { Context, Effect, Layer, Schema } from 'effect';
 import { expect } from 'vitest';
 
 import { AgentConfigSchema } from '@texra-ai/worldline/schemas';
-import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
+import { Inbox } from '@agent/followUp/Inbox';
 import { seedRunRecord } from '@test/support/runRecordSeeds';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import {
@@ -35,20 +35,23 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
         // A host-path caller (outside any run ALS, like the desktop IPC handler)
         // that passes its process session sees the live child and queues.
         expect(
-          yield* submitFollowUp(
-            parentRun,
-            { text: 'continue', from: { kind: 'user' as const } },
-            {},
-          ).pipe(Effect.provide(processSession)),
+          yield* Context.get(processSession, Inbox)
+            .submit(parentRun, {
+              text: 'continue',
+              from: { kind: 'user' as const },
+            })
+            .pipe(Effect.provide(processSession)),
         ).toEqual({ status: 'queued' });
 
         // A message sent through a different project cannot reach this run.
+        const other = yield* testSessionHandle;
         expect(
-          yield* submitFollowUp(
-            parentRun,
-            { text: 'continue', from: { kind: 'user' as const } },
-            {},
-          ).pipe(Effect.provide(yield* testSessionHandle)),
+          yield* Context.get(other, Inbox)
+            .submit(parentRun, {
+              text: 'continue',
+              from: { kind: 'user' as const },
+            })
+            .pipe(Effect.provide(other)),
         ).toEqual({
           status: 'failed',
           message: 'This task is no longer in this project.',

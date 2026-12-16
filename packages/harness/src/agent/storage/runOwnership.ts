@@ -51,6 +51,20 @@ export const readAgentConfig = (
     record && isAgentRunRecord(record) ? record : null,
   );
 
+/** Read the latest report only for a run with a readable start. A damaged
+ *  start can still have a sequence and a report in storage. */
+export const readRunReport = (
+  facts: RunRows | null,
+): RecordRead<string | null> => {
+  const start = facts?.start;
+  if (!start) return Effect.succeed(null);
+  return SessionLog.use((log) =>
+    Effect.map(log.last(start.aggregateId, 'run.report'), (row) =>
+      row?.type === 'run.report' ? row.report : null,
+    ),
+  );
+};
+
 /** A model-only switch keeps the last explicit backend. Start at the
  *  current launch if it is in range, or seek back to a fork's cut. */
 export const readRunBinding = Effect.fn('readRunBinding')(function* (
@@ -91,13 +105,7 @@ export function getRunRecords(runId: RunId) {
     readConfig: (): RecordRead<AgentConfig | null> =>
       Effect.flatMap(facts, readAgentConfig),
     readReport: (): RecordRead<string | null> =>
-      SessionLog.use((log) =>
-        Effect.gen(function* () {
-          if (!(yield* log.facts(runId))) return null;
-          const row = yield* log.last(runId, 'run.report');
-          return row?.type === 'run.report' ? row.report : null;
-        }),
-      ),
+      Effect.flatMap(facts, readRunReport),
     /** The skills the run's latest `tools.offered` row listed. */
     readSkills: (): RecordRead<readonly string[]> =>
       SessionLog.use((log) =>

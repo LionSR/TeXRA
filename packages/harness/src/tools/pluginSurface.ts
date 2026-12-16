@@ -167,10 +167,10 @@ export type {
 export type { ChildRunDelivery } from '@shared/schemas';
 // A run's input as a plugin sends it, and how the send landed.
 export type {
+  InboxItem,
   RunInbox,
   SubmitFollowUpResult,
-} from '@agent/followUp/ToolUseFollowUp';
-export type { InboxItem } from '@agent/followUp/Inbox';
+} from '@agent/followUp/Inbox';
 // A blob a draft stores or links by digest, as a call's request and an
 // inbox item carry it.
 export type { DraftBlob } from '@shared/session/historyTurns';

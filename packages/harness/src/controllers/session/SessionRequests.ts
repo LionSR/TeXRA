@@ -1,12 +1,12 @@
 /**
  * Handle a surface's request once, with an `Outcome` or request error.
- * Check sequence rows and ownership first; `submitFollowUp` checks messages.
+ * Check sequence rows and ownership first; `SessionInbox.submit` checks messages.
  */
 import { Context, Effect, FileSystem, Path } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { selectModel } from '@texra-ai/llm';
 
-import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
+import { Inbox } from '@agent/followUp/Inbox';
 import { humanGrant } from '@agent/runtime/runGrants';
 import { forkRun } from '@agent/runtime/forkRun';
 import { continuationOf } from '@agent/storage/continuation';
@@ -313,8 +313,8 @@ export function sessionRequests(
   const request = Effect.fn('SessionRequests.request')(function* (
     req: RuntimeCommand,
   ) {
-    // A message skips `accept`: `submitFollowUp` refuses on the run's rows
-    // and keeps its run's sends in order, its media read included.
+    // The inbox checks the run when it takes the message, keeping the
+    // preparation of media and skills in the same order as the sends.
     if (req.kind === 'followUp.send') {
       const roots = yield* SessionRoots;
       const skills = req.skills ?? [];
@@ -346,26 +346,28 @@ export function sessionRequests(
         ),
         skillText,
       ]).pipe(Effect.map(([media, text]) => ({ ...media, ...text })));
-      const result = yield* submitFollowUp(
-        req.runId,
-        {
-          text: req.text,
-          from: { kind: 'user' },
-        },
-        {
-          hold: req.holdUntil,
-          prepare,
-          apiKeys: req.apiKeys,
-          ...(skills.length > 0 && { skills }),
-        },
-      ).pipe(
-        // The rejections a send states: its own, and a skill read that failed.
-        Effect.catchIf(
-          (e): e is DatabaseReadFailed | LogWriteError =>
-            !(e instanceof Rejected) && !(e instanceof Unavailable),
-          Effect.die,
-        ),
-      );
+      const result = yield* (yield* Inbox)
+        .submit(
+          req.runId,
+          {
+            text: req.text,
+            from: { kind: 'user' },
+          },
+          {
+            hold: req.holdUntil,
+            prepare,
+            apiKeys: req.apiKeys,
+            ...(skills.length > 0 && { skills }),
+          },
+        )
+        .pipe(
+          // The rejections a send states: its own, and a skill read that failed.
+          Effect.catchIf(
+            (e): e is DatabaseReadFailed | LogWriteError =>
+              !(e instanceof Rejected) && !(e instanceof Unavailable),
+            Effect.die,
+          ),
+        );
       if (result.status === 'failed')
         return yield* new Unavailable({
           runId: req.runId,

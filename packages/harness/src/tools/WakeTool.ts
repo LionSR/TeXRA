@@ -17,7 +17,6 @@ import { Clock, DateTime, Effect, Option, Schema } from 'effect';
 // Local imports
 import { wakeNotes } from '@agent/followUp/followUpMessages';
 import { Inbox } from '@agent/followUp/Inbox';
-import { submitFollowUp } from '@agent/followUp/ToolUseFollowUp';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { ToolError, type RunId, PositiveIntSchema } from '@shared/schemas';
 import { SessionLog } from '@shared/session/runHistory';
@@ -198,16 +197,12 @@ const runWake = Effect.fn('wake.call')(function* (
       `This run already has ${held} wakes pending, the most it may hold. Cancel one first; \`list\` answers them.`,
     );
   const id = crypto.randomUUID();
-  const sent = yield* submitFollowUp(
-    runId,
-    {
-      text: note,
-      displayText: `Note to self, due ${formatLocalTime(due)}: ${previewLabel(note)}`,
-      from: { kind: 'self', due },
-      deliveryId: id,
-    },
-    {},
-  );
+  const sent = yield* inbox.submit(runId, {
+    text: note,
+    displayText: `Note to self, due ${formatLocalTime(due)}: ${previewLabel(note)}`,
+    from: { kind: 'self', due },
+    deliveryId: id,
+  });
   if (sent.status === 'failed')
     return yield* new ToolError(`The wake was not arranged: ${sent.message}`);
   return yield* answer(

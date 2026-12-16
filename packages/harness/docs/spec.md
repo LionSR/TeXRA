@@ -788,16 +788,24 @@ updates activity and spending independently, from children to parents
 
 ### 7.2 Resume
 
-A host request and a wake for queued input use the same resume
-(`agent/runtime/resumeRun.ts#resumeRun`). The session's registry holds the
-run id before the fiber starts reading its stored configuration and input.
-An opening that can continue commits an activation. Missing records or
-closed input prevent it from opening (`agent/runtime/resumeRun.ts#openResume`).
+A tool submits its message to the session inbox. The session commits sends
+in order for each run. After an opened run releases its id, the session
+checks the run's pending input, its parent and each recipient of its report.
+The check survives a failure during cleanup
+(`agent/followUp/Inbox.ts#released`).
 
-A concurrent resume waits for the opening and joins the same activation.
-If the end has already committed, the resume waits for the fiber to exit
-and tries again (`agent/runtime/runRegistry.ts#startOrJoin`). A fresh launch
-under the same id is refused (`agent/runtime/runRegistry.ts#RunLive`).
+A host request and an automatic wake use the same opening
+(`agent/runtime/resumeRun.ts#openResume`). The registry holds the id
+before the fiber reads the stored configuration. A missing record or
+closed input prevents activation. A run already held here reads its own
+input, so an automatic wake never waits to open a second activation
+(`agent/runtime/resumeRun.ts#resumeForInput`).
+
+A concurrent host request waits for the opening and joins the same
+activation. If the end has already committed, the resume waits for the
+fiber to exit and tries again (`agent/runtime/resumeRun.ts#resumeRun`).
+A fresh launch under the same id is refused
+(`agent/runtime/runRegistry.ts#RunLive`).
 A stop during opening writes its row, interrupts the fiber and refuses
 the resume (`agent/runtime/runRegistry.ts#RunStopped`). Unfinished rows,
 including any the opening committed while the stop was in progress, end

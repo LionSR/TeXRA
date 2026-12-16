@@ -12,7 +12,7 @@ import { Clock, ConfigProvider, Effect, Layer, Record } from 'effect';
 
 import type { ITool } from '@tools/core/ToolTypes';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
-import { registrationRows } from '@agent/storage/runLifecycle';
+import { registrationRows, type EndError } from '@agent/storage/runLifecycle';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
 import { runEventDraft } from '@agent/trace/TraceEmitter';
 import { withLogChannel } from '@logger/effectLog';
@@ -37,6 +37,7 @@ import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 import { endRun } from './AgentRunLifecycle';
 import { ChildRunBudget } from './childRunBudget';
 import { type LoopError, openToolUse, runToolUse } from './loop/runLoop';
+import { endLeftoverChildren } from './leftoverChildren';
 import { ProjectTools } from './loop/step';
 import { modelInvokerLayer } from './ModelInvoker';
 import { agentRunLayer, type RunLaunch } from './run/AgentRun';
@@ -273,7 +274,12 @@ const runAgent = Effect.fn('executeAgent.run')(function* ({
     entered.kind === 'register' &&
     entered.rows.some((row) => row.type === 'run.description');
   const labelled = parent === null && !titled && (yield* LabelsRootRuns);
-  const flow = runToolUse(opening).pipe(Effect.provide(services));
+  const loop = runToolUse(opening);
+  const flow = (
+    entered.kind === 'activate'
+      ? Effect.andThen(endLeftoverChildren(), loop)
+      : loop
+  ).pipe(Effect.provide(services));
   const budgeted =
     parent === null || parent.call?.awaited === true
       ? flow
@@ -304,7 +310,7 @@ export const executeAgent = (
   runId: RunId,
   config: AgentConfig,
   options: ExecuteAgentOptions,
-): Launch<CommitOrdinal, AgentOpeningError, LoopError> =>
+): Launch<CommitOrdinal, AgentOpeningError, LoopError | EndError> =>
   Effect.gen(function* () {
     const table = yield* (yield* ProjectTools).table;
     const opened = yield* withLaunchKeys(
