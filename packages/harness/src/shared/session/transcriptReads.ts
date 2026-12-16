@@ -44,20 +44,11 @@ function nonEmpty(text: string | undefined): string | undefined {
 /** The newest user instruction or finished reply, falling back to the
  *  newest operational summary for a run without conversation. */
 function latestLine(
-  { rows, finalRows }: TranscriptView,
+  { rows }: TranscriptView,
   last: TranscriptIndexes['last'],
 ): string | undefined {
-  const conversation = Math.max(last.user ?? -1, last.assistant ?? -1);
-  for (let i = conversation; i >= 0; i -= 1) {
-    const row = rows[i];
-    if (
-      row.kind === 'user' ||
-      (row.kind === 'assistant' && (i < finalRows || isFinalRow(row)))
-    ) {
-      const line = nonEmpty(rowHeadline(row));
-      if (line) return line;
-    }
-  }
+  const message = last.message ?? -1;
+  if (message >= 0) return rowHeadline(rows[message]);
   const operational = Math.max(
     last.tool ?? -1,
     last.log ?? -1,
@@ -118,6 +109,9 @@ export function withTranscript(
       }
       if (row.seqNo >= stop) break;
     }
+    // Interruption can make a streaming answer printable without a response.
+    if (row.kind === 'assistant' && row.streaming)
+      ix.last.message = Math.max(ix.last.message ?? -1, index);
     index += 1;
   }
   if (index !== finalRows) transcript = { ...transcript, finalRows: index };

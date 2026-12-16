@@ -83,9 +83,9 @@ interface LiveRow {
 export interface TranscriptIndexes {
   /** Row position by row id. */
   readonly rowIndex: Map<string, number>;
-  /** Last position by kind for activity and headlines. Absent until the
-   *  first such row, -1 if a replacement left none of that kind. */
-  readonly last: Partial<Record<TranscriptRow['kind'], number>>;
+  /** Last position by kind, and the newest message with a headline.
+   *  Absent until the first such row, -1 after the last is removed. */
+  readonly last: Partial<Record<TranscriptRow['kind'] | 'message', number>>;
   /** Completed or failed tool rows, including calls cut short by the run. */
   toolCalls: number;
   /** Stage position by stage id. */
@@ -188,7 +188,13 @@ export function writableArray<K extends keyof DraftArrays>(
   return copy;
 }
 
-/** The one writer of `rows`: in place by id, else inserted in `seqNo` order. */
+// A message with only attachments is still a user row, but has no headline.
+// A live answer must not displace the last finished one.
+const hasMessageText = (row: TranscriptRow, index: number, finalRows: number) =>
+  (row.kind === 'assistant' && (!row.streaming || index < finalRows)) ||
+  (row.kind === 'user' && /\S/.test(row.text.full));
+
+/** Write a visible row in place by id, else insert it in sequence order. */
 export function upsertRow(
   work: TranscriptWork,
   transcript: TranscriptDraft,
@@ -206,11 +212,11 @@ export function upsertRow(
     if (isFinishedTool(previous)) ix.toolCalls -= 1;
     rows[at] = row;
     if (previous.kind !== row.kind) {
-      last[previous.kind] = rows.findLastIndex(
-        (other) => other.kind === previous.kind,
-      );
+      forgetRow(last, transcript, at, previous.kind);
       last[row.kind] = Math.max(last[row.kind] ?? -1, at);
     }
+    if (hasMessageText(row, at, transcript.finalRows))
+      last.message = Math.max(last.message ?? -1, at);
     return;
   }
   // Rows order by their slot's first appearance, a tie (a compaction row
@@ -220,7 +226,7 @@ export function upsertRow(
   let position = rows.length;
   while (position > 0 && after(rows[position - 1])) position -= 1;
   rows.splice(position, 0, row);
-  indexRows(ix, rows, position);
+  indexRows(ix, transcript, position);
 }
 
 export function upsertCompactionRows(
@@ -361,18 +367,33 @@ export function hideStream(
   rows.splice(index, 1);
   if (index < transcript.finalRows) transcript.finalRows--;
   rowIndex.delete(id);
-  last[old.kind] = rows.findLastIndex((row) => row.kind === old.kind);
-  indexRows(work.ix, rows, index);
+  forgetRow(last, transcript, index, old.kind);
+  indexRows(work.ix, transcript, index);
+}
+
+function forgetRow(
+  last: TranscriptIndexes['last'],
+  { rows, finalRows }: TranscriptView,
+  index: number,
+  kind: TranscriptRow['kind'],
+) {
+  if (last[kind] === index)
+    last[kind] = rows.findLastIndex((row) => row.kind === kind);
+  if (last.message === index)
+    last.message = rows.findLastIndex((row, i) =>
+      hasMessageText(row, i, finalRows),
+    );
 }
 
 /** Restore positions after inserting or removing a row. */
 function indexRows(
   { rowIndex, last }: TranscriptIndexes,
-  rows: readonly TranscriptRow[],
+  { rows, finalRows }: TranscriptView,
   index: number,
 ) {
   for (let i = index; i < rows.length; i++) {
     rowIndex.set(rows[i].id, i);
     last[rows[i].kind] = i;
+    if (hasMessageText(rows[i], i, finalRows)) last.message = i;
   }
 }
