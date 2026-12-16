@@ -1,7 +1,3 @@
-// Third-party imports
-import { noChange } from 'lit';
-import { Directive, directive } from 'lit/directive.js';
-
 // Local imports - session
 import {
   changedRunIds,
@@ -11,26 +7,18 @@ import {
   type SessionListing,
 } from '@texra-ai/worldline/schemas';
 
-class ChildViewDirective extends Directive {
-  private previous?: SessionListing;
-  private owner?: RunId;
-
-  render(view: SessionListing, owner: RunId): SessionListing | typeof noChange {
-    // Compare adjacent snapshots even when the element needed no update.
-    const previous = this.owner === owner ? this.previous : undefined;
-    this.previous = view;
-    this.owner = owner;
-    if (!previous || previous.requests !== view.requests) return view;
-    const changes = changedRunIds(previous, view);
-    if (!changes) return view;
-    for (const id of changes) {
-      if (id !== owner && inRunTree(view, runViewOf(view, id), owner))
-        return view;
-    }
-    return noChange;
-  }
+/** Whether a descendant's summary may have changed. A missed batch
+ * or a change to the tree requires reading the whole branch again. */
+export function childrenChanged(
+  previous: SessionListing,
+  view: SessionListing,
+  owner: RunId,
+): boolean {
+  if (previous.runs === view.runs) return false;
+  const changes = changedRunIds(previous, view);
+  if (!changes) return true;
+  for (const id of changes)
+    if (id !== owner && inRunTree(view, runViewOf(view, id), owner))
+      return true;
+  return false;
 }
-
-/** Deliver a view for child summaries when their status, headline or
- * answerable requests may have changed. A missed listing reads the full view. */
-export const childView = directive(ChildViewDirective);

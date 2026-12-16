@@ -18,7 +18,7 @@ import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import type {
   RunView,
-  SessionListing,
+  PendingRequest,
   SessionView,
 } from '@texra-ai/worldline/schemas';
 import type { ForkFromHere } from './UserMessage';
@@ -38,13 +38,13 @@ export class RunConversation extends LitElement {
   @property({ attribute: false }) run!: RunView;
   @property({ attribute: false }) source?: RunView;
   @property({ attribute: false }) parent?: RunView;
-  @property({ attribute: false }) view!: SessionListing;
+  @property({ attribute: false }) requests!: readonly PendingRequest[];
   @property({ attribute: false }) snapshots!: Signal.State<SessionView | null>;
   @property({ attribute: false }) surface!: Surface;
   @property({ attribute: false }) host!: HostSnapshot;
 
   override render(): TemplateResult {
-    const { run, view, surface, host } = this;
+    const { run, surface, host } = this;
     const process = run.identity.kind === 'process';
     const command = process ? run.command?.trim() : undefined;
     const chat = !process && !run.program;
@@ -54,7 +54,7 @@ export class RunConversation extends LitElement {
       !process && (chat || run.holder !== 'here' || run.controlledElsewhere);
     const requests = process
       ? []
-      : view.requests.filter((request) => request.runId === run.id);
+      : this.requests.filter((request) => request.runId === run.id);
 
     return html`
       <div class="conversation-content">
@@ -151,7 +151,6 @@ export class RunConversation extends LitElement {
         html`<stage-list
           .run=${this.run}
           .snapshots=${this.snapshots}
-          .view=${this.view}
           .controls=${this.surface.runs}
           .tools=${this.host.tools}
         ></stage-list>`,

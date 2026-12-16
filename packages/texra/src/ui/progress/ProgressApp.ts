@@ -60,7 +60,6 @@ import { requestErrorText } from '@ui/copy/requestErrors';
 import { statusGlyph } from '@ui/copy/runStatus';
 
 // Local imports - progress view frontend
-import { childView } from './sessionProperties';
 import { progressAppStyles } from './progressAppStyles';
 import './components/RunTabs';
 import './components/RunConversation';
@@ -181,8 +180,7 @@ export class ProgressApp extends LitElement {
             ${
               children
                 ? html`<background-tasks-panel
-                    .runId=${owner.id}
-                    .view=${childView(view, owner.id)}
+                    .activity=${{ owner, view }}
                     .controls=${surface.runs.get(owner.id)}
                     .selected=${selected}
                     ?side=${desktop}
@@ -217,7 +215,7 @@ export class ProgressApp extends LitElement {
                 ? html`<run-conversation
                     .snapshots=${this.snapshots}
                     .run=${run}
-                    .view=${childView(view, run.id)}
+                    .requests=${view.requests}
                     .source=${runViewOf(view, run.forkedFrom?.id)}
                     .parent=${runViewOf(view, run.parentId)}
                     .surface=${surface}

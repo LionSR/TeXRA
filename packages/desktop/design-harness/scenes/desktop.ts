@@ -224,7 +224,6 @@ const transcriptBody = (
   html`<run-header .run=${run} .view=${view}></run-header>
     <stage-list
       .run=${run}
-      .view=${view}
       .snapshots=${snapshots}
       .controls=${surface.runs}
       .tools=${{ icons: {}, terminalOutput: [] }}

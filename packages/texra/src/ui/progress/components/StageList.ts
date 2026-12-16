@@ -1,7 +1,7 @@
 /** Declarative stage list — renders stages, headers, and log entries inline. */
 
 // Third-party imports
-import { computed, SignalWatcher, type Signal } from '@lit-labs/signals';
+import { SignalWatcher, type Signal } from '@lit-labs/signals';
 import { String as Str } from 'effect';
 import {
   LitElement,
@@ -57,6 +57,7 @@ import { logStyles } from '../styles/logStyles';
 // Local imports - formatters
 import { formatLogEntry } from '../formatters';
 import { TIME_OF_DAY } from '../formatters/timestampUtils';
+import { childrenChanged } from '../sessionProperties';
 import { dispatchDisclosureToggle } from './disclosureToggle';
 import {
   groupToolRuns,
@@ -108,7 +109,6 @@ class StageList extends SignalWatcher(LitElement) {
   static override styles = [designTokens, ...logStyles, stageListStyles];
 
   @property({ attribute: false }) run!: RunView;
-  @property({ attribute: false }) view!: SessionListing;
   @property({ attribute: false }) snapshots!: Signal.State<SessionView | null>;
   @property({ attribute: false }) controls!: Surface['runs'];
   @property({ attribute: false }) tools!: HostSnapshot['tools'];
@@ -118,7 +118,10 @@ class StageList extends SignalWatcher(LitElement) {
     stages: [],
     finalRows: 0,
   };
+  private listing!: SessionListing;
+  private scriptInputs?: symbol;
   private transcript: TranscriptView = this.empty;
+  private layoutPosition?: RunView['position'];
 
   private get rows() {
     return this.transcript.rows;
@@ -133,40 +136,42 @@ class StageList extends SignalWatcher(LitElement) {
   /** The top-level list (undefined) and each disclosure grow independently. */
   @state() private windows = new Map<string | undefined, number>();
 
-  // A list is keyed by its run. A new snapshot can leave this entire
-  // conversation untouched, even as the task list changes.
-  private readonly selected = computed(() => {
-    const snapshot = this.snapshots.get();
-    return (snapshot && transcriptOf(snapshot, this.run.id)) ?? this.empty;
-  });
-
   protected override shouldUpdate(changed: PropertyValues<this>): boolean {
-    if (changed.size) return true;
     const snapshot = this.snapshots.get();
-    // If the summary changed too, Lit will deliver it through the parent.
-    // Paint that pair together so the new rows never use an old status.
-    return (
-      snapshot !== null &&
-      this.selected.get() !== this.transcript &&
-      runViewOf(snapshot.listing, this.run.id) === this.run
-    );
-  }
+    // The parent supplies the run. Wait for it before pairing a new
+    // transcript with the run's status, even on a disclosure change.
+    if (!snapshot || runViewOf(snapshot.listing, this.run.id) !== this.run)
+      return false;
+    const previous = this.listing;
+    const { listing } = snapshot;
+    this.listing = listing;
+    const transcript = transcriptOf(snapshot, this.run.id) ?? this.empty;
+    // Compare adjacent listings even when there was nothing to render.
+    // The guard remembers only whether a script input changed, so it
+    // need not keep a previous copy of the project alive.
+    if (
+      transcript.stages.length &&
+      previous !== listing &&
+      (previous?.requests !== listing.requests ||
+        childrenChanged(previous, listing, this.run.id))
+    )
+      this.scriptInputs = Symbol();
+    else if (!changed.size && transcript === this.transcript) return false;
 
-  override willUpdate(changed: PropertyValues<this>): void {
-    const previous = this.transcript;
-    this.transcript = this.selected.get();
-    if (this.terminal) return;
-    const before = changed.get('run');
-    const { position } = this.run;
-    const layout = turnLayout(
-      this.transcript,
-      position,
-      before && before.position !== position ? undefined : previous,
-      this.layout,
-    );
-    if (layout === this.layout) return;
-    this.layout = layout;
-    if (this.rows.length < previous.rows.length) this.windows = new Map();
+    const before = this.transcript;
+    this.transcript = transcript;
+    if (!this.terminal) {
+      const { position } = this.run;
+      this.layout = turnLayout(
+        transcript,
+        position,
+        this.layoutPosition === position ? before : undefined,
+        this.layout,
+      );
+      this.layoutPosition = position;
+      if (transcript.rows.length < before.rows.length) this.windows = new Map();
+    }
+    return true;
   }
 
   /** Show the recent entries first. Slotted script calls have an exact
@@ -259,7 +264,7 @@ class StageList extends SignalWatcher(LitElement) {
             item,
             this.windows,
             controls,
-            script && this.view,
+            script && this.scriptInputs,
             script && isInterrupted(this.run),
           ],
           () =>
@@ -418,7 +423,7 @@ class StageList extends SignalWatcher(LitElement) {
         childIds: this.run.childIds,
         transcript: { stages: [stage], rows: node.rows },
       },
-      this.view,
+      this.listing,
     );
 
     if (script)
