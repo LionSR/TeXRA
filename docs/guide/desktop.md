@@ -53,7 +53,7 @@ Ask Coordinator which tasks need your attention or what each open project has fo
 
 The sidebar shows each project with its initials. Hover over the initials or focus them with the keyboard to reveal the arrow that shows or hides its tasks. Press `Cmd/Ctrl+K` to open **Commands** (or **Switch Project** for open projects), and use **File → Open Recent** to reopen closed projects.
 
-When a task starts other agents or background scripts, choose **Activity** in its header to open the right sidebar. It shows what is running, what needs approval and which steps finished or failed. Select a row to inspect the result. Finished scripts leave the project list on the left and remain available in **Activity**.
+Choose **Activity** in the top right of a task to see its plan, subagents and background scripts together. The sidebar includes work started by scripts, even when the script has finished. It shows what is running, what needs approval and which steps finished or failed. Select a row to inspect the result. Finished scripts leave the project list on the left and remain available in **Activity**.
 
 The cost next to the context gauge includes subtasks. Select it to see token counts and the billing route.
 

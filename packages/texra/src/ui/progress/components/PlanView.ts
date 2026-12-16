@@ -39,6 +39,14 @@ export class PlanView extends TexraElement {
         overflow-y: auto;
       }
 
+      :host([side]) {
+        margin-block-end: var(--wa-space-s);
+      }
+
+      :host([side]) .plan-body {
+        max-height: none;
+      }
+
       .plan-document {
         ${preservedTextDeclarations}
         unicode-bidi: plaintext;
@@ -50,6 +58,7 @@ export class PlanView extends TexraElement {
     `,
   ];
 
+  @property({ type: Boolean }) side = false;
   @property({ attribute: false }) runId!: RunId;
   @property({ attribute: false }) controls!: Surface['runs'];
   @property({ attribute: false }) plan: Plan | null = null;
@@ -63,7 +72,7 @@ export class PlanView extends TexraElement {
       return nothing;
     }
     const open =
-      this.controls.get(this.runId)?.disclosures.get(GROUP_KEY) === true;
+      this.controls.get(this.runId)?.disclosures.get(GROUP_KEY) ?? this.side;
 
     // The body is kept to one line so the pre-wrap document gets no
     // template whitespace.

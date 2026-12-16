@@ -1,6 +1,6 @@
 /**
- * Show dispatched runs and their outcomes. Calls inside a script appear
- * in that script's stage, so the counts cover only the rows listed here.
+ * Desktop Activity lists the entire task tree. Inline, a script's own
+ * stage already lists the calls it started.
  */
 
 // Third-party imports
@@ -23,6 +23,7 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
 // Local imports
 import {
+  childRuns,
   rollupOf,
   formatCompactDuration,
   truncateSummary,
@@ -202,6 +203,7 @@ export class BackgroundTasksPanel extends TexraElement {
     `,
   ];
 
+  @property({ type: Boolean }) side = false;
   @property({ attribute: false }) runId!: RunView['id'];
   @property({ attribute: false }) view!: SessionView;
   /** The card's open state lives here (`groups`, key `dispatch`). */
@@ -214,7 +216,8 @@ export class BackgroundTasksPanel extends TexraElement {
   private summary: TemplateResult | typeof nothing = nothing;
 
   override willUpdate(changed: PropertyValues<this>): void {
-    if (!changed.has('runId') && !changed.has('view')) return;
+    if (!changed.has('runId') && !changed.has('view') && !changed.has('side'))
+      return;
     this.rows.length = 0;
     // A descendant can still be running after its parent finishes.
     const outcomes = { completed: 0, failed: 0, cancelled: 0 };
@@ -222,9 +225,11 @@ export class BackgroundTasksPanel extends TexraElement {
     let approval = false;
     const visit = (parent: RunView, depth: number): RunView['rollup'] =>
       rollupOf(
-        stageChildIds(parent, this.view, undefined).map((id) =>
-          HashMap.getUnsafe(this.view.runs, id),
-        ),
+        this.side
+          ? childRuns(this.view, parent)
+          : stageChildIds(parent, this.view, undefined).map((id) =>
+              HashMap.getUnsafe(this.view.runs, id),
+            ),
         (child) => {
           this.rows.push({ id: child.id, depth });
           if (child.outcome !== null) outcomes[child.outcome] += 1;
@@ -251,7 +256,8 @@ export class BackgroundTasksPanel extends TexraElement {
     }`;
   }
 
-  override render(): TemplateResult {
+  override render(): TemplateResult | typeof nothing {
+    if (!this.rows.length) return nothing;
     const open =
       this.surface.runs.get(this.runId)?.disclosures.get(DISPATCH_GROUP_KEY) !==
       false;

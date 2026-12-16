@@ -58,11 +58,14 @@ function inEventDatabase<A, E>(
         fixture.databaseLayer('persistent').pipe(
           Layer.provide(
             Layer.mergeAll(
-              Layer.succeed(fixture.SessionWorkspace)({ storage: storagePath }),
+              Layer.succeed(fixture.SessionWorkspace)({
+                storage: storagePath,
+              }),
               fixture.nodePlatformServices,
               fixture.appNamespaceLayer,
-              // The canonical runs write no plugin rows.
-              Layer.succeed(fixture.ToolRegistry)(fixture.toolTable([])),
+              Layer.succeed(fixture.ToolRegistry)(
+                fixture.toolTable(fixture.harnessBuiltins),
+              ),
             ),
           ),
         ),
@@ -136,7 +139,23 @@ async function writeCanonicalRunFixtures(
           },
         ]);
       }
-      // A delegated review and its finished script, with no helper-generated title.
+      // A script delegates the review. The review runs its own background script.
+      yield* database.appendAll([
+        {
+          type: 'script.call',
+          aggregateId: WAITING_RUN,
+          stageId: 'review-stage',
+          payload: {
+            scriptCallId: 'delegate',
+            seq: 0,
+            callId: 'delegate/0',
+            toolName: 'subagent',
+            input: {},
+            logId: 'review-card',
+            section: null,
+          },
+        },
+      ]);
       for (const id of [REVIEW, CHECK]) {
         const review = id === REVIEW;
         yield* database.appendAll([
@@ -148,7 +167,16 @@ async function writeCanonicalRunFixtures(
               ? { kind: 'agent', agent: 'agent' }
               : { kind: 'script', title: 'Check signs' },
             takesFollowUps: review,
-            parent: { id: review ? WAITING_RUN : REVIEW, call: null },
+            parent: review
+              ? {
+                  id: WAITING_RUN,
+                  call: {
+                    callId: 'delegate/0',
+                    card: 'review-card',
+                    awaited: false,
+                  },
+                }
+              : { id: REVIEW, call: null },
             provenance: null,
             grants: { own: {}, goal: [] },
           },
@@ -178,6 +206,16 @@ async function writeCanonicalRunFixtures(
           },
         ]);
       }
+      yield* database.appendAll(
+        [REVIEW, ORPHAN_RUN].map((aggregateId) => ({
+          type: 'plugin.fact' as const,
+          aggregateId,
+          plugin: 'goal',
+          kind: 'plan',
+          version: 1,
+          value: { objective: 'Check the sign of each term.' },
+        })),
+      );
       // These rows belong to a stopped writer. The next process must read
       // each run's status from its recorded loop position, without
       // rewriting a single row.
@@ -277,12 +315,22 @@ test('a new desktop process loads waiting and orphaned histories without rewriti
     'Review the derivation',
   );
   await expect(review.locator('.tab-expand')).toHaveCount(0);
-  await review.locator('.tab-title').click();
+  await railRow(launched, WAITING_RUN).locator('.tab-title').click();
   const activity = launched.page.getByRole('complementary', {
     name: 'Activity',
   });
   await launched.page.locator('#shell-activity').click();
+  await expect(activity.locator('.task-row')).toHaveCount(2);
   await expect(activity).toContainText('Both signs agree.');
+  await activity
+    .getByRole('listitem', { name: /Review the derivation/ })
+    .click();
+  await expect(activity.locator('.plan-document')).toHaveText(
+    'Check the sign of each term.',
+  );
+  await expect(launched.page.locator('run-conversation plan-view')).toHaveCount(
+    0,
+  );
   await launched.page.screenshot({
     path: test.info().outputPath('activity.png'),
     animations: 'disabled',
@@ -293,6 +341,10 @@ test('a new desktop process loads waiting and orphaned histories without rewriti
   );
   await launched.page.locator('#shell-activity').click();
   await expect(activity).toBeHidden();
+  await railRow(launched, ORPHAN_RUN).locator('.tab-title').click();
+  await launched.page.locator('#shell-activity').click();
+  await expect(activity.locator('.plan-document')).toBeVisible();
+  await expect(activity.locator('background-tasks-panel')).toHaveCount(0);
   // The service holds the store: its rows are read from a copy.
   const reloaded = await withStoreCopy(storagePath, (copy) =>
     inEventDatabase(fixture, copy, canonicalRows(fixture)),

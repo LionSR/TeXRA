@@ -24,5 +24,6 @@ export {
 } from '@platform/defaults/workspaceStorage';
 export { openDesktopProjectRecords } from '@desktop/main/desktopProjectRecords';
 export { nodePlatformServices } from '@platform/defaults/nodeServices';
+export { harnessBuiltins } from '@tools/builtinPlugins';
 export { ToolRegistry, toolTable } from '@tools/toolTable';
 export { servicePaths } from '@texra/controllers/server/discovery';
