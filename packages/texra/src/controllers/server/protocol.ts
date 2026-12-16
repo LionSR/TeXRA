@@ -130,9 +130,16 @@ export const TEXRA_SERVICE: ValueFamily<ServiceRecord> = Object.freeze({
  *  activation it reached (`Run.activation`): a window's handle is for that
  *  activation, whatever later activation the run has by then. */
 const TaskStarted = Schema.Struct({
+  historyId: ProjectRunSchema.fields.historyId,
   runId: RunIdSchema,
   activation: CommitOrdinalSchema,
 });
+/** The address of an activation across service connections. */
+export type TaskStarted = typeof TaskStarted.Type;
+
+/** A stored result and the watch confirming it must name the same history. */
+export const HISTORY_REPLACED =
+  'The project history containing this task has been replaced.';
 
 /** Why the service could not answer about a task for a reason of its own:
  *  it is shutting down, could not open the project, or its store refused a

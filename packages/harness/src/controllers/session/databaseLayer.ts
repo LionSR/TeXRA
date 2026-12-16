@@ -802,13 +802,16 @@ export const databaseLayer = (
       // Bytes restored by a later write stay deferred for this connection.
       // A session borrowing it again must still advertise the old revision.
       const source = yield* execOne(
-        'SELECT revision FROM history_revision',
+        'SELECT history_id AS historyId, revision FROM history_revision',
       ).pipe(mapDatabaseFailure(openFailed));
       return {
         reads,
-        revision: Schema.decodeUnknownSync(Schema.NonEmptyString)(
-          source?.revision,
-        ),
+        ...Schema.decodeUnknownSync(
+          Schema.Struct({
+            historyId: Schema.NonEmptyString,
+            revision: Schema.NonEmptyString,
+          }),
+        )(source),
         currentCommit: query(currentCommit),
         displayRows: (rows) => rows.flatMap(shown),
         readDisplay: (fromCommit, top, deleted) =>

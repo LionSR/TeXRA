@@ -41,6 +41,7 @@ import { writeFileIfUnchanged } from '@texra/controllers/session/projectFileWrit
 import {
   BUILD_VERSION,
   PROTOCOL,
+  HISTORY_REPLACED,
   TaskFailed,
   TexraRpcs,
   type RecordRpc,
@@ -241,7 +242,7 @@ export const serviceHandlers = (
                 ),
               );
               yield* claim(project, client, runId);
-              return { runId, activation };
+              return { historyId: held.view.historyId, runId, activation };
             }).pipe(commands.withPermit);
           }),
         );
@@ -336,12 +337,21 @@ export const serviceHandlers = (
               );
             }),
           ),
-        'task.result': ({ workspace, runId, activation }) =>
+        'task.result': ({ workspace, historyId, runId, activation }) =>
           session(workspace, (held) =>
-            Effect.map(held.runResult(runId, activation), ({ at, end }) => ({
-              ...end,
-              at,
-            })),
+            held.view.historyId === historyId
+              ? Effect.map(
+                  held.runResult(runId, activation),
+                  ({ at, end }) => ({
+                    ...end,
+                    at,
+                  }),
+                )
+              : Effect.fail(
+                  new TaskFailed({
+                    message: HISTORY_REPLACED,
+                  }),
+                ),
           ),
         'session.listRuns': ({ workspace, query }) =>
           session(workspace, (held) => held.listRuns(query)),

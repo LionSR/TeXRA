@@ -160,16 +160,17 @@ const PROJECT_ADDITIVE = [
     version        INTEGER NOT NULL,
     through_commit INTEGER NOT NULL
   ) STRICT, WITHOUT ROWID`,
-  // The same commit can name different rows in two databases or
-  // after a repair. Invalidate old positions with the listing checkpoint.
+  // Replacing a database invalidates task handles as well as read positions.
+  // Repairing this one invalidates only the positions.
   `CREATE TABLE IF NOT EXISTS history_revision (
     id INTEGER PRIMARY KEY CHECK(id = 1),
+    history_id TEXT NOT NULL DEFAULT (hex(randomblob(16))),
     revision TEXT NOT NULL DEFAULT (hex(randomblob(16)))
   ) STRICT`,
   `INSERT INTO history_revision(id) SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM history_revision)`,
   `CREATE TRIGGER IF NOT EXISTS history_repaired AFTER DELETE ON projection_state
     WHEN OLD.name = 'listing'
-    BEGIN INSERT OR REPLACE INTO history_revision(id) VALUES (1); END`,
+    BEGIN UPDATE history_revision SET revision=hex(randomblob(16)); END`,
   // A checkpoint cannot cover a table the open is about to recreate.
   `DELETE FROM projection_state WHERE name IN (
     SELECT p.key FROM json_each('${JSON.stringify(PROJECTION_TABLES)}') p, json_each(p.value) t

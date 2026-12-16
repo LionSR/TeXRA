@@ -166,6 +166,7 @@ export const sessionViewLayer = Layer.effect(
     const listed = Effect.suspend(() => applied(events.listingHead()));
     return {
       ...reader,
+      historyId: log.historyId,
       watch: watch('listing'),
       applied,
       ...queries,

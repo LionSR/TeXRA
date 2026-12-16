@@ -78,6 +78,8 @@ export type SessionSubscription = typeof SessionSubscriptionSchema.Type;
  * outside that set is interrupted. Approvals name requests awaiting a person.
  */
 const LocalInputSchema = Schema.TaggedStruct('local', {
+  /** A repair changes the revision, preserving the history. */
+  historyId: Schema.optional(Schema.NonEmptyString),
   revision: SessionSubscriptionSchema.fields.revision,
   runsHere: Schema.Array(RunIdSchema),
   requests: Schema.Array(PendingRequestSchema),

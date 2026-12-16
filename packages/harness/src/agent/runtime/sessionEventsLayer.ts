@@ -106,6 +106,7 @@ export const sessionEventsLayer = Layer.effect(
     let local: LocalSnapshot = {
       runsHere: [],
       requests: [],
+      historyId: log.historyId,
       revision: log.revision,
     };
     // A deletion can be collected while a display reader is blocked.

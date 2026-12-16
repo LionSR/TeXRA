@@ -184,6 +184,7 @@ export interface LiveSessionView {
 
 /** The local reader can also wait for a particular write and access its stored records. */
 export interface SessionViewAccessShape extends LiveSessionView {
+  readonly historyId: string;
   /** Listings with a reached cap and open work under it. */
   readonly capped: Stream.Stream<SessionListing>;
   /** Stop before the first snapshot outside a run's activation. */
@@ -218,14 +219,21 @@ export type SubscribeTranscripts = (
   ids: readonly RunId[],
 ) => Effect.Effect<TranscriptInterest, never, Scope.Scope>;
 
-/** Build one view per complete read. Each consumer starts with a fresh
+/** Pair each complete read with the view it produced. Each consumer starts with a fresh
  *  updater, so a replay cannot share state with an earlier subscription. */
 export const sessionViews = <E, R>(
   reads: Stream.Stream<readonly SessionViewInput[], E, R>,
-): Stream.Stream<SessionView, E, R> =>
+): Stream.Stream<
+  { readonly view: SessionView; readonly inputs: readonly SessionViewInput[] },
+  E,
+  R
+> =>
   Stream.suspend(() => {
     const { apply } = makeSessionViewUpdater();
-    return Stream.map(reads, (batch) => apply(batch).view);
+    return Stream.map(reads, (inputs) => ({
+      view: apply(inputs).view,
+      inputs,
+    }));
   });
 
 /**
@@ -234,7 +242,7 @@ export const sessionViews = <E, R>(
  * Each call owns an independent view, even on the same connection.
  * `applied` waits for a position that this reader will receive, for example
  * the listing position of a completed task. An unrelated store commit can
- * be absent from this watch.
+ * be absent from this watch. A wait bound to a history counts only its commits.
  */
 export const openSessionView = (watch: WatchSession) =>
   Effect.map(
@@ -250,15 +258,20 @@ export const openSessionView = (watch: WatchSession) =>
  */
 export function commitWaiter(
   name: string,
-  cursor: () => CommitOrdinal | undefined,
+  cursor: (historyId?: string) => CommitOrdinal | undefined,
 ) {
   let pending: Deferred.Deferred<void> | undefined;
-  const through = (commit: CommitOrdinal): Effect.Effect<void> =>
+  const through = (
+    commit: CommitOrdinal,
+    historyId?: string,
+  ): Effect.Effect<void> =>
     Effect.suspend(() => {
-      const current = cursor();
+      const current = cursor(historyId);
       if (current !== undefined && current >= commit) return Effect.void;
       pending ??= Deferred.makeUnsafe();
-      return Effect.andThen(Deferred.await(pending), () => through(commit));
+      return Effect.andThen(Deferred.await(pending), () =>
+        through(commit, historyId),
+      );
     });
   return {
     through,
@@ -299,8 +312,10 @@ export const observeSession = Effect.fn('observeSession')(function* (
   const { current, apply, subscription, ...queries } = makeSessionViewUpdater();
   const initial = current();
   const views = yield* Reactivity.make;
-  const commits = commitWaiter('view', () => {
+  const commits = commitWaiter('view', (historyId) => {
     const view = current();
+    if (historyId !== undefined && view.historyId !== historyId)
+      return undefined;
     return view === initial ? undefined : view.cursor;
   });
   let stopped: Exit.Exit<void> | undefined;
@@ -345,7 +360,7 @@ export const observeSession = Effect.fn('observeSession')(function* (
           for (const id of transcripts) keys.push(transcript(id));
         views.invalidateUnsafe(keys);
       }
-      if (previous === initial || previous.cursor !== value.cursor)
+      if (previous === initial || reset || previous.cursor !== value.cursor)
         commits.advance();
     });
   const updating = yield* Effect.forkScoped(
@@ -443,8 +458,8 @@ export const observeSession = Effect.fn('observeSession')(function* (
       };
     }),
   };
-  const applied = (commit: CommitOrdinal) =>
-    Effect.map(commits.through(commit), current);
+  const applied = (commit: CommitOrdinal, historyId?: string) =>
+    Effect.map(commits.through(commit, historyId), current);
   const capped = snapshots(['caps'], (view) => view.listing).pipe(
     Stream.filter((view) => view.atCap.size > 0),
   );

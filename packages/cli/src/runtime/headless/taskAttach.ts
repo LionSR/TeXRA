@@ -53,7 +53,6 @@ export const attachTask = Effect.fn('attachTask')(function* (
   task: ProjectRun,
   output: TaskAttachOutput,
 ): Effect.fn.Return<RunOutcome | null, ServiceUnavailable> {
-  const aggregate = task.runId;
   let printed = 0;
   // The row printed last: the next one's top margin collapses against its
   // bottom one, as in the scrollback.
@@ -75,22 +74,25 @@ export const attachTask = Effect.fn('attachTask')(function* (
       );
     }
   };
-  const last = yield* watchTask(client, task, (input) => {
-    // The listing repeats a run's newest rows. Its history and tail
-    // carry each row once.
-    if (
-      output.format === 'ndjson' &&
-      input._tag === 'event' &&
-      input.read !== 'listing' &&
-      input.event.aggregateId === aggregate
-    )
-      writeProgressRow(input.event);
-  }).pipe(
+  const last = yield* watchTask(client, task).pipe(
     Stream.takeUntil(
       ({ run }) => run.outcome !== null || run.holder === 'none',
     ),
-    Stream.tap(({ transcript }) =>
-      Effect.sync(() => printRows(transcript, transcript.finalRows)),
+    Stream.tap(({ transcript, inputs }) =>
+      Effect.sync(() => {
+        if (output.format === 'text')
+          return printRows(transcript, transcript.finalRows);
+        // The listing repeats a run's newest rows. Its history and tail
+        // carry each row once.
+        if (output.format === 'ndjson')
+          for (const input of inputs)
+            if (
+              input._tag === 'event' &&
+              input.read !== 'listing' &&
+              input.event.aggregateId === task.runId
+            )
+              writeProgressRow(input.event);
+      }),
     ),
     Stream.runLast,
   );

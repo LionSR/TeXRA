@@ -101,6 +101,7 @@ export function sessionReads(
   return {
     storeMovedAside: log.movedAside,
     view: {
+      historyId: view.historyId,
       current: view.current,
       changes: view.changes,
       listings: view.listings,

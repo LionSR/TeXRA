@@ -73,7 +73,7 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
   const held = new Map(
     (yield* listSessions).map((session) => [
       Context.get(session, SessionRoots).storage,
-      Context.get(session, SessionViewAccess).current,
+      Context.get(session, SessionViewAccess),
     ]),
   );
   const { prefix = '', limit = Number.MAX_SAFE_INTEGER } =
@@ -81,43 +81,45 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
   let remaining = limit;
   const runs: ProjectRun[] = [];
   for (const { workspace, storage } of yield* projectStores(storageRoot)) {
-    const active = held.get(storage)?.();
+    const active = held.get(storage);
     if (!active && limit === 0) continue;
-    const view =
-      active ??
-      (yield* Effect.gen(function* () {
-        const current = yield* RcMap.getOption(databases, storage);
-        const database = Option.isSome(current)
-          ? current.value
-          : Context.get(
-              yield* Layer.build(
-                databaseLayer('existing').pipe(
-                  Layer.provide(Layer.succeed(SessionWorkspace)({ storage })),
+    const view = active
+      ? { historyId: active.historyId, listing: active.current().listing }
+      : yield* Effect.gen(function* () {
+          const current = yield* RcMap.getOption(databases, storage);
+          const database = Option.isSome(current)
+            ? current.value
+            : Context.get(
+                yield* Layer.build(
+                  databaseLayer('existing').pipe(
+                    Layer.provide(Layer.succeed(SessionWorkspace)({ storage })),
+                  ),
                 ),
-              ),
-              Database,
-            );
-        return yield* requiredRead(database.readProjectRuns({ prefix, limit }));
-      }).pipe(
-        Effect.scoped,
-        Effect.map(
-          (rows) =>
-            makeSessionViewUpdater().apply(
+                Database,
+              );
+          const rows = yield* requiredRead(
+            database.readProjectRuns({ prefix, limit }),
+          );
+          return {
+            historyId: database.historyId,
+            listing: makeSessionViewUpdater().apply(
               rows.map((event) => ({ _tag: 'event', read: 'listing', event })),
-            ).view,
-        ),
-        Effect.catch((error) =>
-          Effect.flatMap(absent(error), (gone) =>
-            gone ? Effect.void : Effect.fail(error),
+            ).view.listing,
+          };
+        }).pipe(
+          Effect.scoped,
+          Effect.catch((error) =>
+            Effect.flatMap(absent(error), (gone) =>
+              gone ? Effect.void : Effect.fail(error),
+            ),
           ),
-        ),
-        Effect.catchCause((cause) =>
-          Effect.logWarning(
-            `Leaving ${workspace} out of the project list: its store could not be read`,
-            cause,
-          ).pipe(withLogChannel(CHANNEL)),
-        ),
-      ));
+          Effect.catchCause((cause) =>
+            Effect.logWarning(
+              `Leaving ${workspace} out of the project list: its store could not be read`,
+              cause,
+            ).pipe(withLogChannel(CHANNEL)),
+          ),
+        );
     if (!view) continue;
     for (const id of view.listing.order) {
       if (active && !id.startsWith(prefix)) continue;
@@ -126,6 +128,8 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
       if (live) remaining -= 1;
       runs.push({
         workspace,
+        historyId: view.historyId,
+        createdAt: run.createdAt,
         runId: id,
         label: run.title,
         statusKey: runStatusKey(run),

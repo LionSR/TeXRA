@@ -1682,7 +1682,7 @@ const ProjectRunQuerySchema: Struct<{ readonly limit: optional<Int>; readonly pr
 A top-level run in the task list across projects.
 
 ```ts
-const ProjectRunSchema: Struct<{ readonly label: String; readonly launchedAt: Int; readonly live: Boolean; readonly runId: brand<String, "RunId">; readonly statusKey: Union<readonly [Literals<readonly ["ready", "running", "waiting"]>, Enum<{ readonly CANCELLED: "cancelled"; readonly COMPLETED: "completed"; readonly FAILED: "failed"; }>, Literals<readonly ["starting", "resuming", "interrupted", "waitingOnUser"]>]>; readonly workspace: String; }>
+const ProjectRunSchema: Struct<{ readonly createdAt: Int; readonly historyId: NonEmptyString; readonly label: String; readonly launchedAt: Int; readonly live: Boolean; readonly runId: brand<String, "RunId">; readonly statusKey: Union<readonly [Literals<readonly ["ready", "running", "waiting"]>, Enum<{ readonly CANCELLED: "cancelled"; readonly COMPLETED: "completed"; readonly FAILED: "failed"; }>, Literals<readonly ["starting", "resuming", "interrupted", "waitingOnUser"]>]>; readonly workspace: String; }>
 ```
 
 ## ProposalEdit

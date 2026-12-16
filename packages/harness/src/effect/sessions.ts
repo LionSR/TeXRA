@@ -236,6 +236,8 @@ export interface LocalSession extends Session<Run> {
    *  fresh; tell the person once. */
   readonly storeMovedAside: SessionStoreMovedAside | null;
   readonly view: Session['view'] & {
+    /** Identifies this store across reopens and repairs. */
+    readonly historyId: string;
     /** One snapshot from the store with every run's summary and the
      * transcripts of just the runs named. */
     readonly read: (

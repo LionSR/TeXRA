@@ -1075,6 +1075,7 @@ function removeRuns(u: Update, removed: ReadonlySet<RunId>): void {
 function applyLocal(u: Update, local: LocalSnapshot): boolean {
   if (Equal.equals(local, u.state.local)) return false;
   u.state.local = local;
+  u.view.historyId = local.historyId;
   const { runsHere, requests, controlledElsewhere = [] } = local;
   if (controlledElsewhere.length || u.state.controlledElsewhere.size) {
     const next = new Set(controlledElsewhere);

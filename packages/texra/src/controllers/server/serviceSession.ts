@@ -9,7 +9,6 @@
 import {
   runViewOf,
   RUN_RECORDS,
-  type RunId,
   Rejected,
   type RunView,
   type SessionListing,
@@ -66,11 +65,15 @@ import {
   type ServiceLink,
 } from './client';
 import { readsOf } from '@texra/controllers/session/SessionFramer';
-import { TaskFailed, WATCH_END_DEADLINE } from './protocol';
+import {
+  HISTORY_REPLACED,
+  TaskFailed,
+  type TaskStarted,
+  WATCH_END_DEADLINE,
+} from './protocol';
 import {
   openSessionView,
   sessionViews,
-  type CommitOrdinal,
   type SessionViewInput,
   type SessionSubscription,
 } from '@texra-ai/worldline/transcript';
@@ -380,6 +383,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
     subscription: SessionSubscription,
     read: (
       source: ReturnType<typeof watch>,
+      client: ServiceClient | null,
     ) => Stream.Stream<readonly SessionViewInput[]>,
   ) =>
     Stream.suspend(() => {
@@ -389,7 +393,8 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
       );
       return connections.pipe(
         Stream.flatMap((state) => {
-          if ('away' in state) return read(Stream.fail(failedCall(state.away)));
+          if ('away' in state)
+            return read(Stream.fail(failedCall(state.away)), null);
           const next = () => ({
             cursor,
             revision,
@@ -416,7 +421,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
                   ),
                 ),
               );
-          return read(source);
+          return read(source, state.client);
         }),
         // Only a whole read delivered downstream can advance the next
         // connection.
@@ -450,35 +455,69 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
     });
   // Only the session's own watch governs Run.result. A slow or closed
   // window can have a separate watch at a different cursor.
-  const stopped = yield* SubscriptionRef.make<string | null>(null);
+  const watching = yield* SubscriptionRef.make<
+    | ({ client: ServiceClient | null } & (
+        | { historyId: string }
+        | { reason: string }
+      ))
+    | null
+  >(null);
   const view = yield* openSessionView((subscription) =>
-    inputs(subscription, (source) =>
+    inputs(subscription, (source, client) =>
       source.pipe(
-        Stream.onStart(SubscriptionRef.set(stopped, null)),
+        Stream.tap((batch) => {
+          const first = batch[0];
+          if (first?._tag !== 'local' || !first.historyId) return Effect.void;
+          const prior = SubscriptionRef.getUnsafe(watching);
+          if (
+            prior?.client === client &&
+            'historyId' in prior &&
+            prior.historyId === first.historyId
+          )
+            return Effect.void;
+          return SubscriptionRef.set(watching, {
+            client,
+            historyId: first.historyId,
+          });
+        }),
         Stream.catch((error) =>
-          Stream.fromEffectDrain(SubscriptionRef.set(stopped, error.message)),
+          Stream.fromEffectDrain(
+            SubscriptionRef.set(watching, { client, reason: error.message }),
+          ),
         ),
       ),
     ),
   );
   yield* Effect.addFinalizer(() =>
-    SubscriptionRef.set(stopped, 'The TeXRA session closed.'),
+    SubscriptionRef.set(watching, {
+      client: null,
+      reason: 'The TeXRA session closed.',
+    }),
   );
-  const watchStopped = Stream.runForEach(
-    SubscriptionRef.changes(stopped),
-    (reason) =>
-      reason === null ? Effect.void : Effect.fail(runFailure(reason)),
-  );
+  const watchStopped = (historyId: string) =>
+    Stream.runForEach(SubscriptionRef.changes(watching), (status) => {
+      if (!status || ('historyId' in status && status.historyId === historyId))
+        return Effect.void;
+      // A new connection can answer before its first replay. The prior
+      // socket's view cannot confirm or reject that answer.
+      return Effect.flatMap(link.get, (current) =>
+        !status.client || current.client === status.client
+          ? Effect.fail(
+              runFailure('reason' in status ? status.reason : HISTORY_REPLACED),
+            )
+          : Effect.void,
+      );
+    });
   const scope = yield* Effect.scope;
-  /** A lost socket can interrupt the read of a stored end. Ask the next
-   * service about the same activation, without starting it again. */
-  const answered = (runId: RunId, activation: CommitOrdinal) =>
+  /** Repeat an interrupted read, never a start or a read that already
+   * returned its end. Only a pending view can then hold the answer. */
+  const answered = (started: TaskStarted) =>
     connections.pipe(
       Stream.flatMap((state) =>
         'away' in state
           ? Stream.fail(runFailure(state.away))
           : Stream.fromEffect(
-              state.client['task.result']({ workspace, runId, activation }),
+              state.client['task.result']({ workspace, ...started }),
             ).pipe(
               whileConnected(state.lost),
               Stream.mapError((error) => runFailure(error.message)),
@@ -494,26 +533,33 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
       (client) => requestOnService(client, workspace, runtimeRequest),
     );
   /** The service names one activation. A later resume has its own result. */
-  const runOf = Effect.fn('runOf')(function* ({
-    runId,
-    activation,
-  }: Pick<RunHandle, 'runId' | 'activation'>): Effect.fn.Return<RunHandle> {
-    // A window usually needs just the id. Only the first result reader
-    // starts the call, which survives an interrupted wait for it.
+  const runOf = Effect.fn('runOf')(function* (
+    started: TaskStarted,
+  ): Effect.fn.Return<RunHandle> {
+    // Keep the received end across interruptions. A later reader can
+    // wait on a recovered watch even if an earlier watch failed.
     const answer = yield* Effect.cached(
-      Effect.forkIn(answered(runId, activation), scope),
+      Effect.forkIn(answered(started), scope),
     );
-    const result = answer.pipe(
-      Effect.flatMap(Fiber.join),
-      // A reply may precede the watch. A later activation may already
-      // be running by the time the view sees this particular end.
-      Effect.flatMap(({ at, ...end }) =>
-        view.current().cursor >= at
-          ? Effect.succeed(end)
-          : Effect.as(Effect.raceFirst(watchStopped, view.applied(at)), end),
+    return {
+      runId: started.runId,
+      activation: started.activation,
+      result: answer.pipe(
+        Effect.flatMap(Fiber.join),
+        Effect.flatMap(({ at, ...end }) => {
+          const current = view.current();
+          if (current.historyId === started.historyId && current.cursor >= at)
+            return Effect.succeed(end);
+          return Effect.as(
+            Effect.raceFirst(
+              watchStopped(started.historyId),
+              view.applied(at, started.historyId),
+            ),
+            end,
+          );
+        }),
       ),
-    );
-    return { runId, activation, result };
+    };
   });
   /** A start or resume naming a window's own tools is refused: the service
    *  runs its own, so a run continued with them would wait on a tool no
@@ -534,7 +580,8 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
       ...view,
       // Each connection reports its own failure above. A window follows
       // the next one and displays the reason for a lost link separately.
-      watch: (subscription) => inputs(subscription, Stream.ignore),
+      watch: (subscription) =>
+        inputs(subscription, (source) => Stream.ignore(source)),
     },
     request,
     start: ({ runTools, ...start }) => {
@@ -589,13 +636,13 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
  */
 export function watchTask(
   client: ServiceClient,
-  task: Pick<ProjectRun, 'workspace' | 'runId'>,
-  onInput: (input: SessionViewInput) => void = () => {},
+  task: ProjectRun,
 ): Stream.Stream<
   {
     readonly listing: SessionListing;
     readonly run: RunView;
     readonly transcript: TranscriptView;
+    readonly inputs: readonly SessionViewInput[];
   },
   ServiceUnavailable
 > {
@@ -612,18 +659,18 @@ export function watchTask(
     },
   }).pipe(
     readsOf,
-    Stream.tap((batch) =>
-      Effect.sync(() => {
-        for (const input of batch) onInput(input);
-      }),
-    ),
     Stream.mapError((error) => stopped(error.message)),
     Stream.concat(Stream.fail(stopped('the service closed the watch.'))),
     sessionViews,
-    Stream.mapEffect((view) => {
+    Stream.mapEffect(({ view, inputs }) => {
       const { listing } = view;
       const run = runViewOf(listing, runId);
-      if (!run)
+      // A single batch can remove the task and reuse its id. Check the
+      // complete read before exposing even the raw terminal output.
+      if (
+        view.historyId !== task.historyId ||
+        run?.createdAt !== task.createdAt
+      )
         return Effect.fail(
           new ServiceUnavailable({
             reason: 'The task is no longer in its project.',
@@ -631,7 +678,7 @@ export function watchTask(
         );
       const transcript = transcriptOf(view, runId);
       return transcript
-        ? Effect.succeed({ listing, run, transcript })
+        ? Effect.succeed({ listing, run, transcript, inputs })
         : Effect.fail(stopped('the task replay omitted its transcript.'));
     }),
   );

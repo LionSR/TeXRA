@@ -292,6 +292,9 @@ export type AgentRunQuery = typeof AgentRunQuerySchema.Type;
 export const ProjectRunSchema = Schema.Struct({
   /** The project folder. */
   workspace: Schema.String,
+  /** The store and creation commit identify this task even if its id is reused. */
+  historyId: Schema.NonEmptyString,
+  createdAt: RunViewSchema.fields.createdAt,
   runId: RunViewSchema.fields.id,
   /** The title shown in the session. */
   label: RunViewSchema.fields.title,
@@ -535,6 +538,8 @@ const SessionListingSchema = Schema.Struct({
 export type SessionListing = ReadonlyDeep<typeof SessionListingSchema.Type>;
 
 const SessionViewSchema = Schema.Struct({
+  /** The history whose commits the cursor counts, once known. */
+  historyId: Schema.optional(Schema.NonEmptyString),
   listing: SessionListingSchema,
   /** The latest complete batch, including commits with no visible effect. */
   cursor: CommitOrdinalSchema,

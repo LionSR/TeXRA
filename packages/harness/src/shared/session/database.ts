@@ -341,6 +341,8 @@ export class Database extends Context.Service<
     ) => Effect.Effect<A, E | DatabaseWriteFailed>;
     /** SQLite's committed high-water mark. */
     readonly currentCommit: Read<CommitOrdinal>;
+    /** Stable across reopens and repairs of this database. */
+    readonly historyId: string;
     /** Identifies the history visible when this database was opened. */
     readonly revision: string;
     /** The display rows a committed batch shows, as a display read of the
