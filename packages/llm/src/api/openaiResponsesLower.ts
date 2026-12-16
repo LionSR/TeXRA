@@ -1,5 +1,8 @@
+// Node imports
+import { isDeepStrictEqual } from 'node:util';
+
 // Third-party imports
-import { Effect, Number as Num } from 'effect';
+import { Effect } from 'effect';
 import OpenAI from 'openai';
 
 // Local imports - canonical model contract
@@ -14,6 +17,7 @@ import {
   anchoredPrefix,
   anchorResponseId,
   coveredPrefix,
+  type VerifiedPrefix,
 } from './continuation.js';
 import { onOpenAiEndpoint } from './responsesConfiguration.js';
 import {
@@ -33,13 +37,14 @@ import type { InputPart } from './parts.js';
  * their attachments again. Each assistant part counts once, even when it
  * records an initial reasoning setting that produces no input item.
  */
-const coveredItemCount = (prefix: ResponsesTurn['messages']): number =>
-  Num.sumAll(
-    prefix.map((message) => {
-      if (message.role === 'tool') return message.results.length;
-      return message.role === 'assistant' ? message.content.length : 1;
-    }),
-  );
+function coveredItemCount(messages: ResponsesTurn['messages']): number {
+  let total = 0;
+  for (const message of messages) {
+    if (message.role === 'tool') total += message.results.length;
+    else total += message.role === 'assistant' ? message.content.length : 1;
+  }
+  return total;
+}
 
 type ResponsesTurn = Extract<ResolvedTurn, { protocol: 'openai-responses' }>;
 type ReasoningSetting = typeof ResponsesReasoningSettingSchema.Type;
@@ -339,11 +344,11 @@ const RESPONSES_PREFIX_DOMAIN = 'texra-openai-responses-prefix-v1';
  * ended chainable.
  */
 export function finishResponsesTurn(
-  config: OpenAIResponsesConfiguration,
+  settings: ReasoningSettings | null,
   turn: ResponsesTurn,
   completed: TurnResult,
+  previous?: VerifiedPrefix,
 ): TurnResult {
-  const settings = reasoningSettings(config, turn);
   const last = settings?.previous;
   const result: TurnResult =
     settings === null ||
@@ -368,20 +373,27 @@ export function finishResponsesTurn(
   const responseId = anchorResponseId(result);
   if (!turn.controls.store || responseId === null) return result;
   const origin = { ...result.requestedOrigin, protocol: turn.protocol };
-  const { prefix, ...covered } = anchoredPrefix(
+  // A continuation imported with extra origin fields can match this route
+  // but use different bytes. Its successor always uses the binding's origin.
+  const inherited =
+    previous &&
+    turn.continuation &&
+    isDeepStrictEqual(turn.continuation.origin, origin)
+      ? turn.continuation.anchor.coveredItems
+      : undefined;
+  const { added, ...covered } = anchoredPrefix(
     RESPONSES_PREFIX_DOMAIN,
     origin,
     turn,
     result.content,
+    inherited === undefined ? undefined : previous,
   );
   const continuation: TurnResult['continuation'] = {
     origin,
     ...covered,
     anchor: {
       responseId,
-      // Counted, not lowered: the covered prefix is never materialized
-      // again, and the same count validates the continuation later.
-      coveredItems: coveredItemCount(prefix),
+      coveredItems: (inherited ?? 0) + coveredItemCount(added),
     },
   };
   return { ...result, continuation };
@@ -400,7 +412,9 @@ export const responseInput = Effect.fn('llm.responses.input')(function* (
   const continuation = turn.continuation;
   if (!continuation)
     return {
-      input: yield* lowerMessages(turn, 0, config, documents, settings),
+      wireInput: {
+        input: yield* lowerMessages(turn, 0, config, documents, settings),
+      },
     };
   const prefix = coveredPrefix(
     RESPONSES_PREFIX_DOMAIN,
@@ -411,7 +425,7 @@ export const responseInput = Effect.fn('llm.responses.input')(function* (
   if (
     prefix === undefined ||
     !sameModelOrigin(turn, continuation.origin) ||
-    continuation.anchor.coveredItems !== coveredItemCount(prefix)
+    continuation.anchor.coveredItems !== coveredItemCount(prefix.messages)
   )
     return yield* new ModelError({
       kind: 'invalid-request',
@@ -428,7 +442,7 @@ export const responseInput = Effect.fn('llm.responses.input')(function* (
     settings,
   );
   return {
-    input,
-    previous_response_id: continuation.anchor.responseId,
+    wireInput: { input, previous_response_id: continuation.anchor.responseId },
+    prefix,
   };
 });

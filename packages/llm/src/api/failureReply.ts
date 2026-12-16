@@ -107,7 +107,9 @@ function serializes(text: string, body: unknown): boolean {
     return (
       start >= 0 &&
       end > start &&
-      sortedJson(parsedJson(text.slice(start, end + 1))) === sortedJson(body)
+      // Compare JSON values on both sides, including an SDK object's toJSON.
+      sortedJson(parsedJson(text.slice(start, end + 1))) ===
+        sortedJson(parsedJson(serialized))
     );
   } catch {
     // A cyclic body is not one an SDK serialized into its message.

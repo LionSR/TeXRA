@@ -5,43 +5,50 @@
  * count and request field.
  */
 // Node imports
-import { hash } from 'node:crypto';
+import { createHash, hash } from 'node:crypto';
 
 // Third-party imports
-import { Order, Predicate } from 'effect';
+import { Predicate } from 'effect';
 
 // Local imports - canonical model contract
 import { sameModelOrigin, type ModelOrigin } from '../protocol.js';
 import type { ResolvedTurn, TurnResult } from '../turn.js';
 
 /**
- * JSON with every object's keys in sorted order, so one value serialized in
- * two key orders gives one text. A stored anchor's fingerprint is this
- * text's hash: its bytes must not change.
+ * Sort the JSON tree before serialization. That leaves JSON.stringify its
+ * native traversal, including array order and the numeric order of index
+ * keys. A stored anchor's fingerprint depends on the exact bytes.
  */
-export const sortedJson = (value: unknown): string =>
-  JSON.stringify(value, (_key, field: unknown) =>
-    Predicate.isObject(field)
-      ? Object.fromEntries(
-          Object.entries(field).toSorted(([left], [right]) =>
-            Order.String(left, right),
-          ),
-        )
-      : field,
-  ) ?? 'null';
+function ordered(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(ordered);
+  if (!Predicate.isObject(value)) return value;
+  // A JSON key named __proto__ is data, never a prototype assignment.
+  const sorted: Record<string, unknown> = Object.hasOwn(value, '__proto__')
+    ? Object.create(null)
+    : {};
+  for (const key of Object.keys(value).toSorted())
+    sorted[key] = ordered(value[key]);
+  return sorted;
+}
 
-/** A versioned provider prefix: its sorted JSON, hashed. */
-function prefixFingerprint(
+/** JSON text independent of object key order. */
+export const sortedJson = (value: unknown): string =>
+  JSON.stringify(ordered(value)) ?? 'null';
+
+/** The exact JSON envelope hashed by each provider's continuation. */
+function prefixText(
   domain: string,
   origin: ModelOrigin,
   system: string | undefined,
   messages: ResolvedTurn['messages'],
 ): string {
-  return hash(
-    'sha256',
-    sortedJson([domain, origin, system ?? null, messages]),
-    'hex',
-  );
+  return sortedJson([domain, origin, system ?? null, messages]);
+}
+
+/** A checked history and its digest, kept only for the request using it. */
+export interface VerifiedPrefix {
+  readonly messages: ResolvedTurn['messages'];
+  readonly extend: (additional: ResolvedTurn['messages']) => string;
 }
 
 /**
@@ -58,8 +65,8 @@ export const anchorResponseId = (result: TurnResult): string | null =>
 type History = Pick<ResolvedTurn, 'messages' | 'system'>;
 
 /**
- * The prefix an anchor stored after `turn` covers: its messages and the
- * answer `content` the model of `origin` gave, fingerprinted under `domain`.
+ * Extend the checked prefix with the remaining messages and the answer.
+ * A fresh request or a resumed observation starts from the whole history.
  */
 export function anchoredPrefix(
   domain: string,
@@ -69,15 +76,16 @@ export function anchoredPrefix(
     ResolvedTurn['messages'][number],
     { readonly role: 'assistant' }
   >['content'],
+  previous?: VerifiedPrefix,
 ) {
-  const prefix: ResolvedTurn['messages'] = [
-    ...turn.messages,
-    { role: 'assistant', origin, content },
-  ];
+  const added = turn.messages.slice(previous?.messages.length ?? 0);
+  added.push({ role: 'assistant', origin, content });
   return {
-    prefix,
-    coveredMessages: prefix.length,
-    prefixFingerprint: prefixFingerprint(domain, origin, turn.system, prefix),
+    added,
+    coveredMessages: turn.messages.length + 1,
+    prefixFingerprint: previous
+      ? previous.extend(added)
+      : hash('sha256', prefixText(domain, origin, turn.system, added), 'hex'),
   };
 }
 
@@ -96,12 +104,27 @@ export function coveredPrefix(
     readonly coveredMessages: number;
     readonly prefixFingerprint: string;
   },
-): ResolvedTurn['messages'] | undefined {
-  const prefix = turn.messages.slice(0, continuation.coveredMessages);
-  return sameModelOrigin(continuation.origin, origin) &&
-    continuation.coveredMessages <= turn.messages.length &&
-    continuation.prefixFingerprint ===
-      prefixFingerprint(domain, origin, turn.system, prefix)
-    ? prefix
-    : undefined;
+): VerifiedPrefix | undefined {
+  const fits = continuation.coveredMessages <= turn.messages.length;
+  if (!fits || !sameModelOrigin(continuation.origin, origin)) return undefined;
+  const messages = turn.messages.slice(0, continuation.coveredMessages);
+  // Keep the verified SHA-256 state before the closing brackets of the
+  // messages and their envelope. The reply then extends the sent history
+  // without encoding those messages again.
+  const text = prefixText(domain, origin, turn.system, messages);
+  const digest = createHash('sha256').update(text.slice(0, -2));
+  if (
+    digest.copy().update(']]').digest('hex') !== continuation.prefixFingerprint
+  )
+    return undefined;
+  return {
+    messages,
+    extend: (suffix: ResolvedTurn['messages']) =>
+      digest
+        .copy()
+        .update(messages.length > 0 ? ',' : '')
+        .update(sortedJson(suffix).slice(1))
+        .update(']')
+        .digest('hex'),
+  };
 }

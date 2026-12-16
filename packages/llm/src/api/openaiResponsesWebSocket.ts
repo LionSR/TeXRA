@@ -17,7 +17,6 @@ import { ResponsesWS } from 'openai/resources/responses/ws';
 // Local imports - canonical model contract
 import { type Model, type OpenAIResponsesConfiguration } from '../turn.js';
 import { ModelError, sdkModelError } from '../errors.js';
-import { finishResponsesTurn } from './openaiResponsesLower.js';
 import { responseEvents } from './openaiResponsesCodec.js';
 import {
   WebSocketEnvelopeSchema,
@@ -238,7 +237,7 @@ const connect = Effect.fnUntraced(function* (
     let frames: unknown[] = [];
     let claimed: typeof waiting | undefined;
     return Effect.gen(function* () {
-      const { turn, parameters } = yield* responseParameters(
+      const { finalize, parameters } = yield* responseParameters(
         config,
         origin,
         input,
@@ -290,10 +289,7 @@ const connect = Effect.fnUntraced(function* (
           return raw;
         }),
       );
-      return responseEvents(chunks, origin, {
-        finalize: (result) =>
-          Effect.succeed(finishResponsesTurn(config, turn, result)),
-      }).pipe(
+      return responseEvents(chunks, origin, { finalize }).pipe(
         Stream.mapEffect(
           Effect.fnUntraced(function* (event) {
             if (event.kind === 'identified') {
