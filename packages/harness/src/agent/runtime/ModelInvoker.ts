@@ -425,7 +425,7 @@ export const modelInvokerLayer = (): Layer.Layer<
         function* (
           cell: RunCell,
           bound: BoundModel,
-          { ref, sent, operation, deadlineAtMs }: AcceptedOperation,
+          accepted: AcceptedOperation,
         ): Effect.fn.Return<
           InvocationResponse,
           ModelError | InvokeError,
@@ -441,18 +441,22 @@ export const modelInvokerLayer = (): Layer.Layer<
           }
           const resolved = yield* acceptedTurn(
             yield* cell.current,
-            sent,
+            accepted,
             log.blobs,
           );
           return yield* consume(
             cell,
-            ref,
+            accepted.invocation,
             bound,
             yield* monotonicMillis,
-            observeBackground(run, cell, background, resolved, ref, {
-              operation,
-              deadlineAtMs,
-            }),
+            observeBackground(
+              run,
+              cell,
+              background,
+              resolved,
+              accepted.invocation,
+              accepted,
+            ),
           );
         },
       );
@@ -556,7 +560,7 @@ export const modelInvokerLayer = (): Layer.Layer<
         let retried = 0;
         for (let attempt = 1; ; attempt += 1) {
           const { accepted } = yield* cell.current;
-          const ref = accepted?.ref ?? { invocationId, attempt };
+          const ref = accepted?.invocation ?? { invocationId, attempt };
           const bound = yield* ScopedRef.get(run.model);
           const tried = yield* tryAttempt(
             cell,

@@ -138,25 +138,12 @@ const MESSAGE_HANDLERS: {
     copies: BatchCopies,
   ) => RowOutcome;
 } = {
-  accepted: (state, p) =>
-    Result.succeed({
-      ...state,
-      accepted: {
-        ref: p.invocation,
-        sent: {
-          request: p.request,
-          origin: p.origin,
-          ...(p.unchained && { unchained: p.unchained }),
-        },
-        operation: p.operation,
-        deadlineAtMs: p.deadlineAtMs,
-      },
-    }),
+  accepted: (state, p) => Result.succeed({ ...state, accepted: p }),
   // A retirement of an operation the state does not hold (its `accepted`
   // row skipped as an earlier build's) retires nothing.
   retired: (state, p) =>
     Result.succeed(
-      state.accepted?.ref.invocationId === p.invocation.invocationId
+      state.accepted?.invocation.invocationId === p.invocation.invocationId
         ? { ...state, accepted: null }
         : state,
     ),
@@ -324,7 +311,6 @@ export const TURN_ROW_HANDLERS: {
           ...call,
           status: {
             kind: 'finished',
-            at: row.commit,
             ...(p.skipped === true && { skipped: true }),
             result: p.result,
             attachments: p.attachments,
