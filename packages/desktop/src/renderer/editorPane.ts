@@ -220,7 +220,9 @@ export function createEditorPane(
         // Only a read that is accepted retires an earlier notice, so a save
         // that failed before it keeps its warning.
         notice.clear();
-        setClean(file, contents);
+        // A clean model already represents this disk text, even when Monaco
+        // normalized its line endings or removed a byte order mark.
+        if (file.disk !== contents) setClean(file, contents);
       });
     });
   }
