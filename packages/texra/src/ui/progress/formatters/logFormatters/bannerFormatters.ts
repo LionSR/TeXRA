@@ -9,6 +9,7 @@ import '@awesome.me/webawesome/dist/components/details/details.js';
 
 // Third-party imports - Lit utilities
 import { html, nothing, type TemplateResult } from 'lit';
+import { Directive, directive } from 'lit/directive.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 
 // Local imports - shared transcript model
@@ -22,6 +23,24 @@ import type { StreamingTextRow } from '@texra-ai/worldline/transcript';
 
 /** Group short lines so even a long listing needs few elements. */
 const MIN_STREAM_BLOCK_CHARS = 2048;
+
+// Assigning Text.data drops a selection even when the new text only
+// appends to it. Keep the existing characters in the same DOM range.
+const liveBlock = directive(
+  class extends Directive {
+    private readonly text = document.createTextNode('');
+
+    render(value: string) {
+      const { data } = this.text;
+      if (value !== data) {
+        if (value.startsWith(data))
+          this.text.appendData(value.slice(data.length));
+        else this.text.data = value;
+      }
+      return this.text;
+    }
+  },
+);
 
 /** What differs between the two streaming-text rows' content. */
 const CONTENT = {
@@ -57,8 +76,8 @@ export function formatBannerContentTemplate(
       return html`<div class="banner-content markdown-content log-entry-content ${contentClass}">${unsafeHTML(renderMarkdownHtml(trimmedContent))}</div>`;
     }
 
-    // Lit leaves equal strings alone. End each block at a real line break
-    // so appending text only changes the layout of the last block.
+    // End each block at a real line break so an append changes the
+    // layout of only the last block.
     const blocks: TemplateResult[] = [];
     let start = 0;
     while (start < trimmedContent.length) {
@@ -67,7 +86,9 @@ export function formatBannerContentTemplate(
         start + MIN_STREAM_BLOCK_CHARS,
       );
       const end = newline < 0 ? trimmedContent.length : newline + 1;
-      blocks.push(html`<span>${trimmedContent.slice(start, end)}</span>`);
+      blocks.push(
+        html`<span>${liveBlock(trimmedContent.slice(start, end))}</span>`,
+      );
       start = end;
     }
     // prettier-ignore
