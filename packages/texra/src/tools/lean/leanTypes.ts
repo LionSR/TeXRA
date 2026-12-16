@@ -8,6 +8,7 @@
 import { Schema } from 'effect';
 
 // Local imports - utils
+import { collapseWhitespace } from '@texra-ai/worldline/schemas';
 import type { GenericDiagnostic } from '@texra/tools/diagnosticFormatting';
 
 // Constants and commands
@@ -125,8 +126,8 @@ export interface FetchDiagnosticsResult {
    * wait: `diagnostics` are the ones so far, not the file's verdict.
    */
   readonly complete: boolean;
-  /** The file's text as Lean was sent it: what `diagnostics` describe. */
-  readonly text: string;
+  /** Axioms in the same version of the file that `diagnostics` describe. */
+  readonly axioms: readonly string[];
 }
 
 /**
@@ -157,4 +158,81 @@ export function extractHoverText(
   return contents
     .map((item) => (typeof item === 'string' ? item : item.value))
     .join('\n\n');
+}
+
+/**
+ * The axioms `source` declares with the `axiom` command, each as its name
+ * and statement on one line (the declaration up to the next line that
+ * starts a command), in order, so an axiom whose statement changed reads as
+ * a different one: a scan of the text outside comments and string literals, since
+ * Lean's server reports nothing about axioms on its own (only a
+ * `#print axioms <name>` command in the file does, one declaration at a
+ * time). So it sees neither an axiom a macro expands to, nor one declared
+ * in a file this one imports, nor a proof that leans on the compiler
+ * (`native_decide`) rather than on a declared axiom. An `axiom` inside a
+ * syntax quotation counts as one: a macro that writes axioms is as much a
+ * way around a proof as an axiom is, so the scan errs towards naming it.
+ */
+export function declaredAxioms(source: string): string[] {
+  // Comments and strings leave a separator. Only a skipped character
+  // literal can join two fragments into the word being sought.
+  if (!/axiom|'"'|'\\/.test(source)) return [];
+
+  // Copy ordinary code in spans. The capture is a raw string's hash marks.
+  const token = /--|\/-|r(#{0,14})"|"|'"'|'\\/g;
+  let code = '';
+  for (let at = 0; at < source.length;) {
+    token.lastIndex = at;
+    const match = token.exec(source);
+    if (!match) {
+      code += source.slice(at);
+      break;
+    }
+    code += source.slice(at, match.index);
+    at = token.lastIndex;
+    const [opening, hashes] = match;
+    if (opening === '--') {
+      const end = source.indexOf('\n', at);
+      at = end === -1 ? source.length : end;
+    } else if (opening === '/-') {
+      // Block comments nest.
+      let depth = 1;
+      while (at < source.length && depth > 0) {
+        const opens = source.startsWith('/-', at);
+        const closes = source.startsWith('-/', at);
+        if (opens) depth += 1;
+        if (closes) depth -= 1;
+        at += opens || closes ? 2 : 1;
+      }
+      code += ' ';
+    } else if (opening === `'"'`) {
+      // The character literal of a double quote opens no string.
+      continue;
+    } else if (opening === "'\\") {
+      const end = source.indexOf("'", at + 1);
+      at = end === -1 ? source.length : end + 1;
+    } else if (
+      hashes !== undefined &&
+      !/[\p{L}\p{N}_.'!?]/u.test(source[match.index - 1] ?? '')
+    ) {
+      const close = `"${hashes}`;
+      const end = source.indexOf(close, at);
+      at = end === -1 ? source.length : end + close.length;
+      code += ' ';
+    } else {
+      // An r at the end of an identifier does not introduce a raw string.
+      if (hashes !== undefined) code += opening.slice(0, -1);
+      while (at < source.length && source[at] !== '"')
+        at += source[at] === '\\' ? 2 : 1;
+      at += 1;
+      code += ' ';
+    }
+  }
+  return [
+    ...code.matchAll(
+      /(?<![\p{L}\p{N}_.«'!?])axiom\s+(\S[^\n]*(?:\n[ \t]+[^\n]*)*)/gu,
+    ),
+  ].flatMap(([, declared]) =>
+    declared === undefined ? [] : collapseWhitespace(declared),
+  );
 }

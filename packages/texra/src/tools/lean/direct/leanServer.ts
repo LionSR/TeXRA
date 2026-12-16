@@ -55,6 +55,7 @@ import {
 import type { GenericDiagnostic } from '@texra/tools/diagnosticFormatting';
 import type { LeanServerInfo } from '../leanServerInfo';
 import {
+  declaredAxioms,
   LeanFailed,
   LspRangeSchema,
   type FetchDiagnosticsResult,
@@ -169,8 +170,8 @@ export class LeanServer extends Context.Service<
 /** What Lean has said about the open version of a file. */
 interface FileState {
   readonly version: number;
-  /** The file's text as this version was opened with it. */
-  readonly text: string;
+  /** Only the declarations are needed after Lean receives the full text. */
+  readonly axioms: readonly string[];
   /** Absent until Lean publishes diagnostics for this version. */
   readonly diagnostics?: GenericDiagnostic[];
   /** Lean's last `$/lean/fileProgress` for this version, if it sent one. */
@@ -468,7 +469,11 @@ const make = (
       const version = reopened
         ? (yield* SubscriptionRef.get(reopened)).version + 1
         : 1;
-      const state: FileState = { version, text, progress: 'unreported' };
+      const state: FileState = {
+        version,
+        axioms: declaredAxioms(text),
+        progress: 'unreported',
+      };
       const file = reopened ?? (yield* SubscriptionRef.make(state));
       if (reopened) yield* SubscriptionRef.set(reopened, state);
       else openFiles.set(absolute, file);
@@ -546,7 +551,7 @@ const make = (
       return {
         diagnostics: state.diagnostics ?? [],
         complete,
-        text: state.text,
+        axioms: state.axioms,
       };
     });
 

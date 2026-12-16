@@ -17,6 +17,7 @@ import {
 } from '@test/support/nativeToolTestLayer';
 import { SessionGraph } from '@test/support/testKernel';
 import { LeanLanguageServices } from '@texra/tools/lean/leanLanguageServices';
+import { declaredAxioms } from '@texra/tools/lean/leanTypes';
 import { LeanDiagnosticsTool } from '@texra/tools/lean/LspTools';
 import { LEAN_MODULES } from '@texra/tools/lean/programs';
 
@@ -51,7 +52,11 @@ layer(Layer.merge(SessionGraph.hosted, CodeSandbox.layer), {
         // cast: the check reads a file's diagnostics and nothing else.
         {
           fetchDiagnosticsForFile: () =>
-            Effect.succeed({ complete: true, diagnostics: [], text: source }),
+            Effect.succeed({
+              complete: true,
+              diagnostics: [],
+              axioms: declaredAxioms(source),
+            }),
         } as unknown as LeanLanguageServices['Service'],
       );
       const diagnostics = (input: unknown) =>
