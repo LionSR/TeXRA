@@ -10,9 +10,14 @@
  * sentence as a doc comment and no field descriptions. The full form is what
  * `describeTool` returns: the whole description, a doc comment per field.
  */
-import { Predicate, Record as EffectRecord, Schema as S } from 'effect';
+import {
+  Function,
+  Predicate,
+  Record as EffectRecord,
+  Schema as S,
+} from 'effect';
 
-import { inputSchema } from '@tools/core/toolSchema';
+import { inputSchema, mapSubschemas } from '@tools/core/toolSchema';
 import type { ToolDefinition } from '@shared/schemas';
 
 type Schema = Record<string, unknown>;
@@ -169,14 +174,52 @@ function typeOf(
     : `{ ${fields.join('; ')} }`;
 }
 
-/** What a script's call of the tool resolves to: its `returns` schema's
- *  encoded form as TypeScript, else `ToolOutput`. */
-function returnsOf(definition: ToolDefinition, indent: string): string {
-  if (definition.returns === undefined) return 'ToolOutput';
-  const { schema, definitions } = S.toJsonSchemaDocument(definition.returns);
-  const root = { ...schema, $defs: definitions };
-  return typeOf(root, root, false, indent);
+// A schema's encoded input and return type are fixed. A tool supplied by
+// an SDK client can change its name, wording, positional argument or raw
+// JSON parameters, so those remain properties of the current declaration.
+const parametersOf = Function.memoize(
+  (schema: NonNullable<ToolDefinition['schema']>) =>
+    inputSchema({ schema }) ?? {},
+);
+const returnType = Function.memoize(
+  (schema: NonNullable<ToolDefinition['returns']>) => {
+    const { schema: result, definitions } = S.toJsonSchemaDocument(schema);
+    const root = { ...result, $defs: definitions };
+    return typeOf(root, root, false, '');
+  },
+);
+
+function signatureTypes({ schema, parameters, returns }: ToolDefinition) {
+  const input = schema === undefined ? parameters : parametersOf(schema);
+  return {
+    root: Predicate.isObject(input) ? input : {},
+    output: returns === undefined ? 'ToolOutput' : returnType(returns),
+  };
 }
+
+/** Property names and descriptions, at every subschema. */
+const schemaText = (schema: unknown): string[] => {
+  if (!Predicate.isObject(schema)) return [];
+  const text =
+    typeof schema.description === 'string' ? [schema.description] : [];
+  mapSubschemas(schema, (child, keyword, name) => {
+    if (keyword === 'properties' && name !== undefined) text.push(name);
+    text.push(...schemaText(child));
+    return child;
+  });
+  return text;
+};
+
+const indexedFields = Function.memoize(
+  (schema: NonNullable<ToolDefinition['schema']>) =>
+    schemaText(parametersOf(schema)).join(' '),
+);
+
+/** The field names and descriptions that a script can search. */
+export const parameterText = ({ schema, parameters }: ToolDefinition) =>
+  schema === undefined
+    ? schemaText(parameters).join(' ')
+    : indexedFields(schema);
 
 /**
  * One tool as a member of `tools`. The short form leads with the
@@ -188,8 +231,7 @@ export function declarationOf(
   full: boolean,
   indent = '',
 ): string {
-  const schema = inputSchema(definition);
-  const root = Predicate.isObject(schema) ? schema : {};
+  const { root, output } = signatureTypes(definition);
   const args = typeOf(root, root, full, indent);
   const name = IDENTIFIER.test(definition.name)
     ? definition.name
@@ -199,7 +241,7 @@ export function declarationOf(
     : firstSentence(definition.description);
   return [
     ...docComment(description, indent),
-    `${indent}${name}(args: ${args}): Promise<${returnsOf(definition, indent)}>;`,
+    `${indent}${name}(args: ${args}): Promise<${output}>;`,
   ].join('\n');
 }
 
@@ -208,8 +250,7 @@ export function globalDeclarationOf(
   definition: ToolDefinition,
   positional: string,
 ): string {
-  const schema = inputSchema(definition);
-  const root = Predicate.isObject(schema) ? schema : {};
+  const { root, output } = signatureTypes(definition);
   const variants = root.anyOf ?? root.oneOf;
   const branches = Array.isArray(variants) ? variants : [root];
   const first = union(
@@ -236,6 +277,6 @@ export function globalDeclarationOf(
   );
   return [
     ...docComment(firstSentence(definition.description), ''),
-    `declare function ${definition.name}(${positional}${firstOptional ? '?' : ''}: ${first}, opts${optional ? '?' : ''}: ${args}): Promise<${returnsOf(definition, '')}>;`,
+    `declare function ${definition.name}(${positional}${firstOptional ? '?' : ''}: ${first}, opts${optional ? '?' : ''}: ${args}): Promise<${output}>;`,
   ].join('\n');
 }

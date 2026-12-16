@@ -6,11 +6,11 @@
  * tokenizer does not split `inputFiles` or `read_file` the way a tool name
  * needs.
  */
-import { Array as Arr, Number as Num, Predicate } from 'effect';
-import { inputSchema, mapSubschemas } from '@tools/core/toolSchema';
+import { Array as Arr, Number as Num } from 'effect';
+import type { ToolDefinition } from '@shared/schemas';
 import { type ScriptDoor } from '@agent/runtime/RunCall';
 
-import { declarationOf, firstSentence } from './declarations';
+import { declarationOf, firstSentence, parameterText } from './declarations';
 
 const STOP_WORDS = new Set(
   'a an and are as at be by for from in is it of on or that the this to with'.split(
@@ -37,18 +37,17 @@ const tokenize = (text: string): string[] =>
     .filter((term) => term !== '' && !STOP_WORDS.has(term))
     .map(singular);
 
-/** Property names and descriptions, at every subschema. */
-const schemaText = (schema: unknown): string[] => {
-  if (!Predicate.isObject(schema)) return [];
-  const text =
-    typeof schema.description === 'string' ? [schema.description] : [];
-  mapSubschemas(schema, (child, keyword, name) => {
-    if (keyword === 'properties' && name !== undefined) text.push(name);
-    text.push(...schemaText(child));
-    return child;
-  });
-  return text;
-};
+// A registration can supply new wording, a different plugin or edited
+// raw JSON parameters. Only identical search text has the same counts.
+const documentsByTool = new WeakMap<
+  ToolDefinition,
+  {
+    readonly definition: ToolDefinition;
+    readonly text: string;
+    readonly counts: ReadonlyMap<string, number>;
+    readonly length: number;
+  }
+>();
 
 /** The tools of `catalog` that match `query`, best first; ties keep catalog
  *  order. BM25 with k1 = 1.2, b = 0.75. */
@@ -58,20 +57,22 @@ export function searchTools(
   limit: number,
 ): { readonly name: string; readonly line: string }[] {
   const terms = [...new Set(tokenize(query))];
+  if (terms.length === 0) return [];
   const documents = catalog.map(({ definition, plugin }) => {
-    const counts = new Map<string, number>();
     const text = [
       definition.name,
       definition.description ?? '',
       plugin,
-      ...schemaText(inputSchema(definition)),
+      parameterText(definition),
     ].join(' ');
-    let length = 0;
-    for (const term of tokenize(text)) {
-      counts.set(term, (counts.get(term) ?? 0) + 1);
-      length += 1;
-    }
-    return { definition, counts, length };
+    const previous = documentsByTool.get(definition);
+    if (previous?.text === text) return previous;
+    const counts = new Map<string, number>();
+    const words = tokenize(text);
+    for (const word of words) counts.set(word, (counts.get(word) ?? 0) + 1);
+    const document = { definition, text, counts, length: words.length };
+    documentsByTool.set(definition, document);
+    return document;
   });
   const average =
     Num.sumAll(documents.map(({ length }) => length)) / documents.length || 1;
