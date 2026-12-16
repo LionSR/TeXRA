@@ -1,16 +1,8 @@
 import { Schema } from 'effect';
 import { NonNegativeIntSchema } from '@texra-ai/worldline/schemas';
 
-// IPC plumbing for the in-app Review workbench: the renderer mounts
-// `<texra-diff-view>` (Monaco-backed) inside a persistent Review tab beside a
-// hierarchical changed-file index. A `.diff` patch opened in the OS default
-// editor is only the fallback when the renderer cannot be reached
-// (`desktopDiffHost.ts`).
-//
-// `desktop:showDiff` carries the original/proposed text + a hint language
-// for Monaco's tokenizer, so the renderer never has to read disk. The
-// main process keeps the file paths around for its own logging.
-
+// A project sends the Review pane both texts and the edit's line counts.
+// The renderer can open a read-only diff with no access to the filesystem.
 export const DESKTOP_DIFF_COMMANDS = Object.freeze({
   SHOW_DIFF: 'desktop:showDiff',
   CLOSE_DIFF: 'desktop:closeDiff',

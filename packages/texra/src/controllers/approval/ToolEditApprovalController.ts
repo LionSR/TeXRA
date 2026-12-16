@@ -1,18 +1,13 @@
 /**
  * Host-neutral tool-edit preview controller.
  *
- * One controller per window follows its session's pending tool-edit
- * requests. For each, the host stages the original and proposed content as
- * the files its diff view shows, for as long as the view lists the request.
- * The content is the request's (`request.preview`), so every window of the
- * project shows the same proposal, and no window changes it; what the user
- * types into the proposed side is this window's until its Approve sends it
- * as the approval's tool edit (`request.decide`), which the tool applies. The
- * session records one decision per request: an Approve sent after another
- * window answered is refused, never applied over that answer. The
- * controller stages each request's two copies (`stageApprovalFiles`);
- * everything a host owns (its diff view, reading back what the user typed,
- * closing the view) lives behind {@link ToolEditApprovalHost}.
+ * Every window reads the same proposal from the session. A read-only
+ * view can display it directly. An editor gets its own pair of files the
+ * first time it asks for them. Edits stay local to the window until the
+ * user approves. Only a change to the proposal travels with that decision.
+ * The session accepts one decision and rejects any later answer.
+ * A host owns its diff view, including how to read an editor's buffer
+ * and where to keep edits that the session did not apply.
  *
  * Each request's preview lives in a scope of its own, closed when the view
  * drops the request or the window goes. Closing it interrupts what the user
@@ -144,33 +139,36 @@ export const followToolEditPreviews = <R>(
     ),
   );
 
-/** A pending tool edit as a host stages it: its id, its prompt and its
- *  content. */
-export type ToolEditPreviewRequest = ToolEditRequest &
+/** A pending tool edit with the content of both sides. */
+type ToolEditPreviewRequest = ToolEditRequest &
   ToolEditContent & { readonly requestId: string };
 
-/** One staged request: its two copies, live until its scope closes. */
-export interface ToolEditPreview extends ApprovalTempFiles {
+/** The proposal is complete in memory. An editor that needs file paths
+ *  asks for the pair once and can return to it until this request closes. */
+interface ToolEditPreview {
   readonly request: ToolEditPreviewRequest;
+  readonly staged: Effect.Effect<ApprovalTempFiles | undefined>;
+  readonly stage: PreviewCall<ApprovalTempFiles>;
 }
 
-/** The host's view of the requests a controller stages. */
+/** A window's diff views and editors for pending tool edits. */
 export interface ToolEditApprovalHost {
   /** Open the host's diff view, or bring it back after the user closed it. */
   showDiff(preview: ToolEditPreview): PreviewCall<void>;
   /** Open the proposed copy in the host's plain file viewer. */
-  openProposed(preview: ToolEditPreview): PreviewCall<void>;
+  openProposed(proposedPath: string): PreviewCall<void>;
   /** Proposed content including edits the user made in the host's view. */
-  readProposedContent(preview: ToolEditPreview): PreviewCall<string>;
+  readProposedContent(proposedPath: string): PreviewCall<string>;
   /**
-   * Close the view and remove the staged copies (`preview.cleanup`). When
+   * Close the view and remove any staged copies. When
    * the request ended without the proposed content as the user left it
    * here, that content is `unapplied`: the host keeps it where the user can
    * still reach it, and says through `warn` (logged and shown) that it was
    * not applied and where it is.
    */
   close(
-    preview: ToolEditPreview,
+    request: ToolEditPreviewRequest,
+    staged: ApprovalTempFiles | undefined,
     unapplied: string | undefined,
     warn: (message: string) => Effect.Effect<void>,
   ): PreviewCall<void>;
@@ -194,26 +192,26 @@ interface ToolEditApprovalControllerOptions {
 const BOM = '\uFEFF';
 
 /**
- * The proposed copy as the user left it, in the proposal's own form: a host
- * reads its copy back with CRLF line ends, and without the leading BOM its
- * file holds (an editor buffer's text and a decoded file string both drop
- * it), so the approved content would lose a BOM the file had. A copy the
- * user emptied stays empty: only a proposal that was the BOM alone reads
- * back as nothing with its BOM still wanted.
+ * Return a replacement only when the editor changed the proposal.
+ * Editors can translate line endings and omit a leading BOM. An empty
+ * buffer means the user erased the file, except when the proposal
+ * contained only a BOM.
  */
-function readBack(
+function editedContent(
   host: ToolEditApprovalHost,
-  preview: ToolEditPreview,
+  proposedPath: string,
   proposal: string,
 ) {
-  return host.readProposedContent(preview).pipe(
+  return host.readProposedContent(proposedPath).pipe(
     Effect.map((text) => {
       const content = text.replaceAll('\r\n', '\n');
-      return proposal.startsWith(BOM) &&
+      const edited =
+        proposal.startsWith(BOM) &&
         !content.startsWith(BOM) &&
         (content !== '' || proposal === BOM)
-        ? BOM + content
-        : content;
+          ? BOM + content
+          : content;
+      return edited === proposal.replaceAll('\r\n', '\n') ? undefined : edited;
     }),
   );
 }
@@ -286,7 +284,11 @@ export class ToolEditApprovalController {
               !isLatexFile(entry.preview.request.path)
             ) {
               return Effect.uninterruptible(
-                this.options.host.openProposed(entry.preview),
+                entry.preview.stage.pipe(
+                  Effect.flatMap(({ proposedPath }) =>
+                    this.options.host.openProposed(proposedPath),
+                  ),
+                ),
               );
             }
             return previewLatex(
@@ -341,24 +343,34 @@ export class ToolEditApprovalController {
       // that fails, as it can at window teardown.
       const files = yield* Scope.fork(scope);
       const request = { ...pending.payload.data, ...content, requestId };
-      const preview = yield* Effect.acquireRelease(
-        stageApprovalFiles(request).pipe(
-          Effect.map((files): ToolEditPreview => ({ ...files, request })),
+      const opening = yield* Semaphore.make(1);
+      let copies: ApprovalTempFiles | undefined;
+      const preview: ToolEditPreview = {
+        request,
+        staged: Effect.sync(() => copies),
+        // Simultaneous opens share the same files. A failed write leaves
+        // nothing published, so the next open can try again.
+        stage: opening.withPermit(
+          Effect.gen(function* () {
+            return (copies ??= yield* stageApprovalFiles(request));
+          }),
         ),
-        (staged) =>
-          this.unapplied(
-            pending,
-            staged,
-            content.proposedContent,
-            applied,
-          ).pipe(
-            Effect.flatMap((unapplied) =>
-              host.close(staged, unapplied, (message) =>
-                this.tell('warning', message),
-              ),
-            ),
-            Effect.catch((error) => this.report(error)),
-          ),
+      };
+      yield* Effect.addFinalizer(() =>
+        Effect.gen({ self: this }, function* () {
+          const staged = yield* preview.staged;
+          const unapplied =
+            staged &&
+            (yield* this.unapplied(
+              pending,
+              staged.proposedPath,
+              request.proposedContent,
+              applied,
+            ));
+          yield* host.close(request, staged, unapplied, (message) =>
+            this.tell('warning', message),
+          );
+        }).pipe(Effect.catch((error) => this.report(error))),
       );
       const entry: StagedPreview = {
         pending,
@@ -381,17 +393,18 @@ export class ToolEditApprovalController {
     });
   }
 
-  /** Approve as the Approve button does: the document as the user left it
-   *  in this view goes with the decision, which applies it. */
+  /** The session already holds the proposal. Only send a replacement when
+   *  this window has an edited copy, including an intentionally empty one. */
   private approve(entry: StagedPreview, grant?: Grant): PreviewCall<void> {
-    return readBack(
-      this.options.host,
-      entry.preview,
-      entry.preview.request.proposedContent,
-    ).pipe(
-      Effect.flatMap((content) => this.decide(entry.pending, grant, content)),
-      Effect.andThen(Ref.set(entry.applied, true)),
-    );
+    return Effect.gen({ self: this }, function* () {
+      const proposed = entry.preview.request.proposedContent;
+      const staged = yield* entry.preview.staged;
+      const content = staged
+        ? yield* editedContent(this.options.host, staged.proposedPath, proposed)
+        : undefined;
+      yield* this.decide(entry.pending, grant, content);
+      yield* Ref.set(entry.applied, true);
+    });
   }
 
   /**
@@ -404,7 +417,7 @@ export class ToolEditApprovalController {
    */
   private unapplied(
     pending: PendingToolEdit,
-    preview: ToolEditPreview,
+    proposedPath: string,
     proposal: string,
     applied: Ref.Ref<boolean>,
   ): PreviewCall<string | undefined> {
@@ -416,17 +429,20 @@ export class ToolEditApprovalController {
           (r) => r.runId === pending.runId && r.requestId === pending.requestId,
         );
       if (listed) return undefined;
-      const left = yield* readBack(this.options.host, preview, proposal).pipe(
+      return yield* editedContent(
+        this.options.host,
+        proposedPath,
+        proposal,
+      ).pipe(
         Effect.mapError(
           (cause) =>
             new HostFailed({
               member: 'readProposedContent',
-              message: `${toErrorMessage(cause)} The proposed ${pending.payload.data.path} as you left it is kept at ${preview.proposedPath}.`,
+              message: `${toErrorMessage(cause)} The proposed ${pending.payload.data.path} as you left it is kept at ${proposedPath}.`,
               cause,
             }),
         ),
       );
-      return left === proposal.replaceAll('\r\n', '\n') ? undefined : left;
     }).pipe(Effect.withSpan('ToolEditApprovalController.unapplied'));
   }
 

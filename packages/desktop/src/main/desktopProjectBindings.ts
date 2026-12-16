@@ -23,7 +23,6 @@ import {
 } from '../shared/desktopWorkspaceMessages.js';
 import { createDesktopHostRequests } from './desktopHostRequests.js';
 import { createDesktopPtyHost } from './desktopPtyHost.js';
-import { desktopToolEditApprovalHost } from './desktopToolEditApproval.js';
 import { parsedRoute, type DesktopCommandRoute } from './desktopIpcTypes.js';
 import type { DesktopSettingsIpc } from './desktopSettingsIpc.js';
 import type {
@@ -127,12 +126,7 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         workspaceRoots: () => [],
         workspaceRootsChanged: Stream.never,
         filesChanged: Stream.never,
-        // The tool-edit preview: staged copies of the original and proposed
-        // content the review pane diffs, for each tool edit the project's
-        // session lists, here or in the service.
-        toolEdits: desktopToolEditApprovalHost(
-          host.toolEditPreviewIn(project.roots),
-        ),
+        toolEdits: host.toolEditPreviewIn(project.roots),
         focus: { now, gained },
         draftRequests: options.draftRequests,
         host: createDesktopHostRequests({

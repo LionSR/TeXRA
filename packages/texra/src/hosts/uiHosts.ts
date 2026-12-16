@@ -1,13 +1,6 @@
 // Third-party imports
 import { type Effect, Schema } from 'effect';
 
-/** How a diff is named: the title its view shows, and the path the
- *  desktop's Review pane files it under. */
-export interface DiffLabel {
-  readonly title: string;
-  readonly displayPath: string;
-}
-
 /**
  * A host capability failed on a channel its caller has no other tag for: a
  * message or dialog the host's own machinery would not show (VS Code's

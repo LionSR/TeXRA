@@ -64,20 +64,21 @@ const review = Effect.gen(function* () {
     Effect.sync(() => {
       const opened: string[] = [];
       const warnings: string[] = [];
-      // The requests the controller staged, as a focused window shows each
-      // one's diff.
-      const staged: { proposedPath: string }[] = [];
+      const shown: string[] = [];
+      const closed: string[] = [];
       const host = desktopToolEditApprovalHost({
+        session: roots.storage,
+        post: (message) => {
+          if (message.command === 'desktop:showDiff')
+            shown.push(message.proposedText);
+          if (message.command === 'desktop:closeDiff')
+            closed.push(message.previewId);
+        },
         openPath: (filePath) =>
           Effect.sync(() => {
             opened.push(filePath);
           }),
         openBuildDisplay: () => Effect.void,
-        openDiff: (_originalPath, proposedPath) =>
-          Effect.sync(() => {
-            staged.push({ proposedPath });
-          }),
-        closeDiff: () => Effect.void,
       });
       const controller = new ToolEditApprovalController({
         host,
@@ -90,7 +91,7 @@ const review = Effect.gen(function* () {
         roots,
       });
       spawn(controller.follow);
-      return { controller, opened, staged, warnings };
+      return { controller, opened, shown, closed, warnings };
     });
   /** Ask for the edit; the fiber ends with its answer. */
   const requestEdit = requestEditTo('beta\n');
@@ -143,9 +144,12 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             yield* review;
           const window = yield* openWindow();
           const result = yield* requestEdit;
-          // Listed by the view and staged from the request's own content.
+          // The focused window shows the proposal before an editor opens it.
           yield* Effect.tryPromise(() =>
-            vi.waitFor(() => expect(window.staged).toHaveLength(1), 10_000),
+            vi.waitFor(
+              () => expect(window.shown).toStrictEqual(['beta\n']),
+              10_000,
+            ),
           );
           const requestId = pendingRequestId();
 
@@ -176,9 +180,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           });
           yield* Effect.tryPromise(() =>
             vi.waitFor(async () => {
-              await expect(
-                pathExists(window.staged[0].proposedPath),
-              ).resolves.toBe(false);
+              await expect(pathExists(window.opened[0])).resolves.toBe(false);
             }),
           );
         }),
@@ -196,7 +198,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const window = yield* openWindow();
           const result = yield* requestEditTo('\uFEFFbeta\n');
           yield* Effect.tryPromise(() =>
-            vi.waitFor(() => expect(window.staged).toHaveLength(1), 10_000),
+            vi.waitFor(() => expect(window.shown).toHaveLength(1), 10_000),
           );
           const requestId = pendingRequestId();
 
@@ -243,8 +245,8 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const result = yield* requestEdit;
           yield* Effect.tryPromise(() =>
             vi.waitFor(() => {
-              expect(answering.staged).toHaveLength(1);
-              expect(editing.staged).toHaveLength(1);
+              expect(answering.shown).toHaveLength(1);
+              expect(editing.shown).toHaveLength(1);
             }, 10_000),
           );
           const requestId = pendingRequestId();
@@ -288,14 +290,13 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           expect(yield* Effect.promise(() => readFile(copy, 'utf8'))).toBe(
             edited,
           );
-          // The answering window sent its copy: nothing to keep or say.
+          // The answering window never opened an editable copy.
           yield* Effect.tryPromise(() =>
-            vi.waitFor(async () => {
-              await expect(
-                pathExists(answering.staged[0].proposedPath),
-              ).resolves.toBe(false);
-            }),
+            vi.waitFor(() =>
+              expect(answering.closed).toStrictEqual([requestId]),
+            ),
           );
+          expect(answering.opened).toStrictEqual([]);
           expect(answering.warnings).toStrictEqual([]);
         }),
       30_000,

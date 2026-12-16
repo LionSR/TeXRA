@@ -186,22 +186,25 @@ export const vscodeToolEditApprovalHost = (
   openBuildDisplay: ToolEditApprovalHost['openBuildDisplay'],
 ): ToolEditApprovalHost => ({
   openBuildDisplay,
-  showDiff: ({ request, originalPath, proposedPath }) =>
-    openDiff(originalPath, proposedPath, toolEditDiffLabel(request).title).pipe(
-      Effect.andThen(
-        request.firstChangedLine === null
-          ? Effect.void
-          : revealFirstChange(proposedPath, request.firstChangedLine),
-      ),
-    ),
-  openProposed: ({ proposedPath }) =>
+  showDiff: ({ request, stage }) =>
+    Effect.gen(function* () {
+      const { originalPath, proposedPath } = yield* stage;
+      yield* openDiff(
+        originalPath,
+        proposedPath,
+        toolEditDiffLabel(request).title,
+      );
+      if (request.firstChangedLine !== null)
+        yield* revealFirstChange(proposedPath, request.firstChangedLine);
+    }),
+  openProposed: (proposedPath) =>
     fromHost('showTextDocument', () =>
       vscode.window.showTextDocument(vscode.Uri.file(proposedPath), {
         preview: true,
         preserveFocus: true,
       }),
     ).pipe(Effect.asVoid),
-  readProposedContent: ({ proposedPath }) =>
+  readProposedContent: (proposedPath) =>
     Effect.suspend(() => {
       const openDocument = proposedDocument(proposedPath);
       return openDocument
@@ -218,14 +221,17 @@ export const vscodeToolEditApprovalHost = (
    *  it outlives the files removed under the diff. If it cannot move, the
    *  diff and its files stay, so the user's text is not lost, and the
    *  failure goes to the caller's report. */
-  close: ({ request, originalPath, proposedPath, cleanup }, unapplied, warn) =>
-    (unapplied === undefined
-      ? Effect.void
-      : keepProposedText(proposedPath, unapplied).pipe(
-          Effect.andThen(
-            warn(UNAPPLIED_TOOL_EDIT.inEditor(request.relativePath)),
-          ),
-        )
+  close: (request, staged, unapplied, warn) => {
+    if (!staged) return Effect.void;
+    const { originalPath, proposedPath, cleanup } = staged;
+    return (
+      unapplied === undefined
+        ? Effect.void
+        : keepProposedText(proposedPath, unapplied).pipe(
+            Effect.andThen(
+              warn(UNAPPLIED_TOOL_EDIT.inEditor(request.relativePath)),
+            ),
+          )
     ).pipe(
       Effect.andThen(
         closeDiff(originalPath, proposedPath).pipe(
@@ -235,5 +241,6 @@ export const vscodeToolEditApprovalHost = (
           Effect.ensuring(cleanup),
         ),
       ),
-    ),
+    );
+  },
 });

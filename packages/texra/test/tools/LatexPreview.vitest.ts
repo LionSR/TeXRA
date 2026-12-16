@@ -31,8 +31,10 @@ describe('previewLatex', () => {
             workspace,
           ),
           preview: {
-            originalPath: path.join(workspace, 'paper.tex'),
-            proposedPath: path.join(workspace, 'proposed.tex'),
+            staged: Effect.succeed({
+              originalPath: path.join(workspace, 'paper.tex'),
+              proposedPath: path.join(workspace, 'proposed.tex'),
+            }),
             request: {
               path: 'paper.tex',
               originalContent: 'a',

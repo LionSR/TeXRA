@@ -1,17 +1,14 @@
-/**
- * Desktop view port for {@link ToolEditApprovalController}.
- *
- * The renderer opens a request's staged copies through the window's diff and
- * file viewers, and an approval reads the user's edits back from the
- * proposed copy on disk, where the editor the desktop opened it in saved
- * them.
- */
-
 // Third-party imports
 import { Effect, FileSystem } from 'effect';
 
-// Local imports - types
-import type { DiffLabel, HostFailed } from '@texra/hosts/uiHosts';
+// Local imports - edit previews
+import { readNormalizedFile } from '@texra-ai/worldline/node';
+import {
+  buildDiffHunks,
+  countLineChanges,
+  reportDiffTimeout,
+} from '@texra-ai/worldline/plugins';
+import type { HostFailed } from '@texra/hosts/uiHosts';
 import type { ToolEditApprovalHost } from '@texra/controllers/approval/ToolEditApprovalController';
 import type { BuildDisplayFn } from '@texra/controllers/approval/latexPreview';
 import { hostFailure } from '@texra/controllers/session/hostCallFailure';
@@ -19,76 +16,80 @@ import {
   toolEditDiffLabel,
   UNAPPLIED_TOOL_EDIT,
 } from '@ui/copy/toolEditPreview';
+import { monacoLanguageForPath } from '@ui/highlighting/languageForPath';
+import { DESKTOP_DIFF_COMMANDS } from '../shared/desktopDiffMessages.js';
+import type { DesktopPush } from '../shared/desktopOutboundMessages.js';
 
-interface DesktopToolEditApprovalUi {
-  /** Open a staged copy in the OS's application for it. */
-  openPath(
-    filePath: string,
-  ): Effect.Effect<void, HostFailed, FileSystem.FileSystem>;
+/** The Review pane belongs to one project and each edit to one request.
+ *  An external editor gets a copy on disk. A read-only view needs none. */
+export const desktopToolEditApprovalHost = ({
+  session,
+  post,
+  openPath,
+  openBuildDisplay,
+}: {
+  session: string;
+  post: (message: DesktopPush) => void;
+  openPath: (
+    path: string,
+  ) => Effect.Effect<void, HostFailed, FileSystem.FileSystem>;
   openBuildDisplay: BuildDisplayFn;
-  /**
-   * Show the staged diff under `previewId`, the key `closeDiff` below closes
-   * it by. Each request names its own preview, so the Review workbench can
-   * tell one request's diff from another's.
-   */
-  openDiff(
-    originalPath: string,
-    proposedPath: string,
-    label: DiffLabel,
-    previewId: string,
-  ): Effect.Effect<void, Error, FileSystem.FileSystem>;
-  /**
-   * Take this request's staged diff off the Review workbench and nothing
-   * else: an answer here must not dismiss another request's pending preview
-   * or an unrelated review, whichever of them the user is looking at.
-   */
-  closeDiff(previewId: string): Effect.Effect<void, never>;
-}
-
-/** The desktop window's view of the tool edits its controller stages. */
-export const desktopToolEditApprovalHost = (
-  ui: DesktopToolEditApprovalUi,
-): ToolEditApprovalHost => ({
-  openBuildDisplay: ui.openBuildDisplay,
-  showDiff: ({ request, originalPath, proposedPath }) =>
-    ui
-      .openDiff(
-        originalPath,
-        proposedPath,
-        toolEditDiffLabel(request),
-        request.requestId,
-      )
-      .pipe(
-        Effect.mapError((cause) => hostFailure('approval.openDiff', cause)),
-      ),
-  openProposed: ({ proposedPath }) => ui.openPath(proposedPath),
-  readProposedContent: ({ proposedPath }) =>
+}): ToolEditApprovalHost => ({
+  openBuildDisplay,
+  showDiff: ({ request, staged }) =>
+    Effect.gen(function* () {
+      const files = yield* staged;
+      const { originalContent, proposedContent, requestId } = request;
+      const proposedText = files
+        ? yield* FileSystem.FileSystem.use((fs) =>
+            readNormalizedFile(fs, files.proposedPath),
+          ).pipe(
+            Effect.mapError((cause) => hostFailure('approval.openDiff', cause)),
+          )
+        : proposedContent;
+      let { lineChanges } = request;
+      // Only a hand edit can differ from the change the request already counted.
+      if (proposedText !== proposedContent) {
+        const diff = buildDiffHunks(originalContent, proposedText);
+        yield* reportDiffTimeout(diff.timeout);
+        lineChanges = countLineChanges(diff.hunks);
+      }
+      post({
+        command: DESKTOP_DIFF_COMMANDS.SHOW_DIFF,
+        session,
+        previewId: requestId,
+        ...toolEditDiffLabel({ ...request, lineChanges }),
+        originalText: originalContent,
+        proposedText,
+        additions: lineChanges.added,
+        deletions: lineChanges.removed,
+        language: monacoLanguageForPath(request.path),
+      });
+    }),
+  openProposed: openPath,
+  readProposedContent: (proposedPath) =>
     FileSystem.FileSystem.use((fs) => fs.readFileString(proposedPath)).pipe(
       Effect.mapError((cause) => hostFailure('approval.readProposed', cause)),
     ),
-  /**
-   * Close the view before the files behind it go, in that order. The close
-   * names this request's preview, so a request answered while the user reads
-   * another diff takes only its own off the Review workbench. `unapplied` is
-   * the proposed copy as the user's editor saved it: that file stays where
-   * the editor has it open, and only the original beside it goes.
-   */
-  close: ({ request, originalPath, proposedPath, cleanup }, unapplied, warn) =>
-    (unapplied === undefined
-      ? Effect.void
-      : warn(UNAPPLIED_TOOL_EDIT.inFile(request.relativePath, proposedPath))
-    ).pipe(
-      Effect.andThen(ui.closeDiff(request.requestId)),
-      Effect.andThen(
-        unapplied === undefined
-          ? cleanup
-          : FileSystem.FileSystem.use((fs) =>
-              fs.remove(originalPath, { force: true }),
-            ).pipe(
-              Effect.mapError((cause) =>
-                hostFailure('approval.removeOriginal', cause),
-              ),
-            ),
-      ),
-    ),
+  close: (request, staged, unapplied, warn) =>
+    Effect.gen(function* () {
+      post({
+        command: DESKTOP_DIFF_COMMANDS.CLOSE_DIFF,
+        session,
+        previewId: request.requestId,
+      });
+      if (!staged) return;
+      if (unapplied === undefined) return yield* staged.cleanup;
+      // Leave the proposed file where the user's editor has it.
+      yield* warn(
+        UNAPPLIED_TOOL_EDIT.inFile(request.relativePath, staged.proposedPath),
+      );
+      yield* FileSystem.FileSystem.use((fs) =>
+        fs.remove(staged.originalPath, { force: true }),
+      ).pipe(
+        Effect.mapError((cause) =>
+          hostFailure('approval.removeOriginal', cause),
+        ),
+      );
+    }),
 });
