@@ -14,7 +14,7 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { Effect, Layer } from 'effect';
+import { Effect, Layer, Option, Stream } from 'effect';
 import { Sessions } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
 import {
@@ -74,9 +74,12 @@ const program = Effect.gen(function* () {
   });
 
   yield* run.result;
-  yield* session.drained;
 
-  const view = session.view.current();
+  const view = yield* session.view.changes.pipe(
+    Stream.filter((snapshot) => snapshot.subscriptions.has(run.runId)),
+    Stream.runHead,
+    Effect.map(Option.getOrThrow),
+  );
   const runView = runViewOf(view.listing, run.runId);
   const transcript = transcriptOf(view, run.runId);
   if (!runView || !transcript)

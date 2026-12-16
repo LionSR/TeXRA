@@ -8,12 +8,16 @@ Every [`Session`](./harness/#session) publishes a live view. A single call to `s
 
 - For the task list, approvals and activity indicators, read `session.view.listings`. A new fragment of text leaves the listing unchanged unless it also changes a summary.
 - For a conversation, call `session.view.subscribe([runId])` in a scope and read `session.view.changes`. Use [`transcriptOf(view, runId)`](./harness/schemas#transcriptof) on each snapshot. An absent transcript and a subscribed transcript with no rows are distinct.
-- For a single snapshot, the session that owns the store also provides `session.view.read([runId])`. Its [`Run`](./harness/#run) exposes `run.view` through completion and `run.events` for the event history.
+- For a single snapshot, the session that owns the store also provides `session.view.read([runId])`. The read leaves the current selection unchanged.
 
-The following example subscribes before starting a run so that it can read the entire transcript on completion. See [`06-views-and-transcript.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/06-views-and-transcript.ts) for a runnable example.
+The two live streams start with the latest complete snapshot available to the reader. A slow reader can skip intermediate snapshots. A cursor advance alone leaves both streams quiet. To follow every committed display event, use the local session's `view.events(from)`. To replay a single activation, read [`run.events`](./harness/#run). The boundaries between streaming chunks can differ on replay.
+
+Reading `run.view` selects the run's own transcript through its outcome. Child summaries remain in `view.listing`. To read a child's conversation as well, keep a subscription to its id in the same scope. The handle follows one activation. Once a later activation has taken its place, a new reader of the old handle's `view` receives no snapshots.
+
+A selection takes effect when the reader receives its next complete batch. The example below waits for both the run's result and a snapshot containing the selection. See [`06-views-and-transcript.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/06-views-and-transcript.ts) for a runnable example.
 
 ```ts
-import { Effect } from 'effect';
+import { Effect, Option, Stream } from 'effect';
 import {
   acceptsFollowUp,
   generateRunId,
@@ -59,9 +63,12 @@ const inspectRun = Effect.gen(function* () {
     model,
   });
   yield* run.result;
-  yield* session.drained;
 
-  const view = session.view.current();
+  const view = yield* session.view.changes.pipe(
+    Stream.filter((snapshot) => snapshot.subscriptions.has(run.runId)),
+    Stream.runHead,
+    Effect.map(Option.getOrThrow),
+  );
   const { listing } = view;
   const runView = runViewOf(listing, run.runId);
   const transcript = transcriptOf(view, run.runId);
@@ -109,6 +116,8 @@ A preview and a page of `/executions/{id}/conversation` read the source events f
 - [`descendantRuns(listing, rootRunId)`](./harness/schemas#descendantruns) returns a map of the selected run and its descendants in breadth-first order. [`heldRuns(listing)`](./harness/schemas#heldruns) visits only the runs held here.
 - Each run's `rollup` counts its descendants. [`rollupOf(children)`](./harness/schemas#rollupof) computes the same counts for a chosen group of children.
 
+A [`RunView`](./harness/schemas#runview) identifies the original launch by `createdAt`, the commit of `run.start`. Its `launchedAt` is the wall-clock time. On resume, `createdAt` stays fixed and `activation` changes to the commit of the new `run.activate`. A run with no activation yet has `activation: null`. Use `parentId` and `rootId` for the current tree, or [`ancestorRuns(listing, run)`](./harness/schemas#ancestorruns) for the path to the root, nearest parent first.
+
 ## Listing runs
 
 A command that needs only the stored runs can accept [`SessionHistory`](./harness/#sessionhistory), the part of a session that provides `listRuns`, `records` and `deleteRuns`. A connected command can read those records without subscribing to progress.
@@ -125,13 +134,15 @@ Start a new view with `cursor: 0` to receive the full listing. To change the sel
 
 For a fixed subscription, pipe the stream through [`sessionViews`](./harness/transcript#sessionviews) to get a view after each complete read. For a renderer that changes its selection, pass the transport’s watch function to [`openSessionView`](./harness/transcript#opensessionview). Its scope owns one updater and all its subscriptions. The transport sends complete batches, so an interrupted replay cannot replace the last complete view.
 
+A local `session.view.applied(commit)` waits for any committed position. For a reader returned by `openSessionView`, use `applied` only for positions its watch must receive. For instance, `session.runResult(runId, activation)` on the owning [`LocalSession`](./harness/#localsession) returns the end and its commit `at`. The remote reader can wait for `applied(at)` before displaying the result. A write to an unrelated transcript may never reach that reader.
+
 Each read is an ordered batch of [view inputs](./harness/transcript#sessionviewinputschema).
 
 - `local` lists the runs the host process holds and the requests awaiting a decision. A service also names the conversation roots another client controls in `controlledElsewhere`. The view marks each such run and its descendants with `run.controlledElsewhere`, limits their actions to inspection and omits their requests from `listing.requests`.
 - `event` carries a [display row](./harness/schemas#displayrow). A full replay starts with listing rows in commit order, then `subscriptions` and the selected transcripts in subscription and sequence order.
 - `chunk` carries streaming text for active assistant, thinking and tool rows.
 - `replay.complete` marks the end of a full listing and its selected transcripts. A reader catching up can receive later changes in the same batch.
-- `drained` ends every watch batch, including the first. Its cursor records the commit the reader has reached. A write outside the listing and selected transcripts can advance the store without sending a batch. Control can change without a new commit, so two consecutive batches can carry the same cursor. A reader at or past `session.view.listingHead()` on a local session has the current task listing.
+- `drained` ends every watch batch, including the first. Its cursor records the commit the reader has reached. A write outside the listing and selected transcripts can advance the store without sending a batch. Control can change without a new commit, so two consecutive batches can carry the same cursor.
 
 ## `TranscriptRow` variants and `ToolRowModel`
 
@@ -147,6 +158,12 @@ A subscribed [`TranscriptView`](./harness/schemas#transcriptview) from `transcri
 | `'webSearch'`                | [`WebSearchRow`](./harness/transcript#websearchrow)                                                     | `query`                                                                                                                                |
 | `'error'`                    | [`ErrorRow`](./harness/transcript#errorrow)                                                             | `summary` (`TranscriptText`), `details` (`readonly ErrorRowDetail[]`), `failure`                                                       |
 | `'log'` · `'progressStatus'` | [`LogRow`](./harness/transcript#logrow) · [`ProgressStatusRow`](./harness/transcript#progressstatusrow) | Diagnostic log lines and transient progress rows                                                                                       |
+
+### Updating a long conversation
+
+A renderer can keep the previous transcript and its layout. Check [`transcriptTail`](./harness/transcript#transcripttail) before reading `rows`. Two snapshots with the same `base` can differ only in the last open row's text. Use `last` to redraw that row, even when the reader missed several frames.
+
+When [`extendsTranscript(before, after)`](./harness/transcript#extendstranscript) returns true, the earlier rows and stages are intact. An appended row can still join the last group in a layout. Reconsider that group and any layout decisions that depend on the run's position or the window width. If neither condition holds, read the current rows in order.
 
 ### Structured tool sections (`ToolRowModel`)
 

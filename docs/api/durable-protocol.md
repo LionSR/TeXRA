@@ -6,7 +6,9 @@ A run's state in [`@texra-ai/worldline`](./harness/) is the reduction of the app
 
 ### Attaching an approval handler and resuming interrupted runs
 
-Attach a [`SessionHost`](./harness/#sessionhost) with [`session.attach({ approve })`](./harness/#session) to answer pending requests (`bash`, `toolEdit`, `pluginTrust`, `proposal`, `planApproval`, `userQuestion`: a closed set; a plugin opens none of its own), and call [`session.resume(runId)`](./harness/#session) to continue an interrupted run (see [`04-approvals-and-requests.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/04-approvals-and-requests.ts) and [`05-durable-resume-and-fork.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/05-durable-resume-and-fork.ts)):
+Attach a [`SessionHost`](./harness/#sessionhost) with `session.attach({ approve })` to answer pending requests. Use [`session.resume(runId)`](./harness/#session) to continue an interrupted run. See the runnable examples for [approvals](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/04-approvals-and-requests.ts) and [resume](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/05-durable-resume-and-fork.ts).
+
+Each request awaiting a person has an opaque `requestId`. A reconnect sees the same id while the request is pending. A call that asks again receives a new id, even if its text is identical. Send back the original `runId` and `requestId` with each decision. Once the request has closed, its preview is unavailable and a late decision is rejected.
 
 ```ts
 import { Effect, HashMap } from 'effect';

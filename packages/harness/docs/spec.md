@@ -192,11 +192,17 @@ for a reader: it keeps a bounded number of commits
 when the facts it reads change. A view reads local state and the live text
 of its selected runs. A reader of committed rows wakes only on a commit
 (`agent/runtime/sessionEventsLayer.ts#changed`).
-A reader MUST NOT lose a row to that bound: what the publisher answers for a
-position says where its kept rows start
-(`agent/runtime/sessionEventsLayer.ts#since`), and the reader reads the commits
-between from the store. A reader takes the rows, the live text and the local
-facts in one step, so they agree.
+Readers MUST still receive the rows preceding that bound. The publisher
+supplies a complete interval from memory when it can. A reader fills any
+gap from storage (`agent/runtime/sessionEventsLayer.ts#recentRows`,
+`#batches`). A reader takes the rows, the live text and the local facts
+in one step, so they agree.
+
+A live view applies a whole batch before publishing its listing and the
+selected transcripts. A slow consumer of snapshots may skip intermediate
+states. A change to the cursor alone wakes commit waiters. A transcript
+change leaves the listing intact unless a summary changes too
+(`shared/session/sessionViews.ts#observeSession`).
 A view switching transcripts at a retained commit first reads the selected
 transcripts through that commit. It then applies all later changes from the
 publisher, in order. A new view starts with the listing. After a gap in
@@ -221,9 +227,12 @@ the same two functions (`controllers/session/rowCodec.ts#listedConfig`,
 event by its run, commit, sequence and kind.
 The usage projection indexes requests, calls and charges by commit in
 `model_activity`. A trace skips messages added only to the model's context.
-An activation's result reads just its charges in sequence order and the
-charge for its title, if any. Resuming the run still reads the full history
-(`controllers/session/rowCodec.ts#MODEL_ACTIVITY`,
+An activation's result counts its calls in sequence order, then its title
+if priced. A program also counts the children it started during that
+activation, newest first, through the program's end. The order fixes
+floating-point rounding. Each charge interval ends at a particular
+`run.end` commit so a reused id cannot bring in another run's charges
+(`agent/storage/runOwnership.ts#readActivationResult`,
 `controllers/session/databaseLayer.ts#spend`).
 The conversation projection records each message's position and source
 commit in `conversation_part`. The transcript reducer decides which slots a
@@ -232,8 +241,12 @@ immediately after it, even when calls finish in the opposite order. A wait
 or an end can cut the call, and a resume can reopen it. The full export,
 a page and a history preview use this same order. Only the selected
 commits supply message bodies (`controllers/session/conversation.ts`).
+A page counts numbered positions and reads from the nearer end. An
+unpublished position has no role and does not enter the count.
 When several projections need the same interval on open, they read and
-decode its events together.
+decode its events together. Repairing an event or its linked data
+invalidates the projection checkpoints. Ordinary deletion removes the
+aggregate and its derived records together (`controllers/session/storeSchema.ts`).
 The results projection indexes only calls with a reuse key or edited files.
 A script looks up prior answers by key within its launch group. Listing
 edited files reads their paths without fetching tool output
@@ -246,10 +259,12 @@ A trace row emitted on its own reaches the publisher through
 `SessionLog.publish` (`shared/session/sessionLog.ts#SessionLogShape`). A call's
 card is no row of its own: a display read shows the row that issued the call
 and its `tool.result` as it (`controllers/session/rowReader.ts#callCard`), and a
-model's text is its `response` (`controllers/session/rowReader.ts#responseRow`). `SessionLog.drained` returns
-once the terminal-result presenter has run over the view's rows past every
-commit made so far
-(`controllers/session/sessionStore.ts#drained`).
+model's text is its `response` (`controllers/session/rowReader.ts#responseRow`).
+The host receives file edits and run failures in commit order
+(`shared/session/sessionEvents.ts#noticeOf`). A result waits until the
+view has applied its end and the host has handled the notices through
+that commit. `SessionLog.drained` waits through the latest write at the
+time of the call (`controllers/session/sessionStore.ts#shown`).
 
 ### 2.4 Row versions
 
@@ -362,10 +377,11 @@ configuration or does not continue from its rows
 (`agent/storage/continuation.ts#continuationOf`).
 A run's record (`SessionLog.facts`) consists of the newest rows of its record
 kinds, applied in commit order (`shared/session/runRowReads.ts#recordAfter`).
-After publication the session view already holds this record. Inside a
-transaction the reader uses the listing index to see its own writes
-(`controllers/session/sessionStore.ts#facts`,
-`controllers/session/rowReader.ts#READ_RUN_RECORD`). A damaged start can
+After publication the session view already holds this record. A program's
+children are read from the same listing. Inside a transaction the reader
+uses the listing index for both reads so it sees its own writes, including
+children created by the transaction (`controllers/session/sessionStore.ts#facts`,
+`controllers/session/rowReader.ts#READ_RUN_RECORD`, `#READ_CHILD_RECORDS`). A damaged start can
 identify a run in history but cannot authorize a resume. A missing or
 unreadable record row otherwise leaves the run readable from the remaining
 rows (section 2.4).
@@ -417,8 +433,8 @@ also read by `applyRunRows`.
 - `run.end` records the outcome, any classified error and process exit,
   and the full output. The display and listing retain only a short
   preview of a child's reply alongside its status.
-  `readRunEnd` reads and validates the complete result at that commit,
-  including when a later activation of the same run has already ended.
+  `readRunEnd` reads the latest result. A handle reads the complete result
+  of its own activation, including when a later activation has ended.
 - `run.removed` (folded: no): The deletion marker: last row of its aggregate, final.
 - `run.description` (folded: no): A title, by `model` or `user`.
 - `plugin.fact` (folded: no): A plugin's own kind about its run; core never reads `value`.
