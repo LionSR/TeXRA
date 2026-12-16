@@ -8,6 +8,7 @@
 import {
   Clock,
   Context,
+  Duration,
   Effect,
   Equal,
   Exit,
@@ -87,13 +88,6 @@ const CHANNEL = 'ModelInvoker';
 const EMPTY_RESPONSE_ERROR_MESSAGE =
   'Model response was empty or aborted; this may indicate a server issue or network problem.';
 
-/** The monotonic clock in milliseconds. A response time is the difference
- *  of two readings, which a wall-clock step cannot make negative. */
-const monotonicMillis = Effect.map(
-  Clock.monotonicTimeNanos,
-  (nanos) => Number(nanos) / 1e6,
-);
-
 interface InvocationResponse {
   readonly kind: 'response';
   readonly state: RunState;
@@ -172,9 +166,6 @@ export const modelInvokerLayer = (): Layer.Layer<
       const roots = yield* SessionRoots;
       const aggregateId = runId;
       const usageLog = yield* UsageLog;
-      /** When each attempt was sent, by its reference, for pricing a failure
-       *  the provider billed by the time it took. */
-      const attemptStarts = new WeakMap<InvocationRef, number>();
       const attribution = {
         agentName: usageAgentName(run.config),
         runId,
@@ -200,17 +191,14 @@ export const modelInvokerLayer = (): Layer.Layer<
        * One attempt from its first event to its `response` row. Deltas
        * stream live into the transcript rows the response fills once
        * committed (`responseStreamId`), and the completed result is kept.
-       * A failed stream classifies and an empty one is a malformed output,
-       * each ending the streams with nothing stored of them; a completed
-       * turn is priced and committed as the `response` row before any
-       * local tool runs. `started` is when the request went out, on
-       * {@link monotonicMillis}.
+       * A failed or empty stream leaves no response. A completed turn is
+       * priced and committed before any local tool runs. Time the stream
+       * here so a resumed retrieval can report its own usage and duration.
        */
       const consume = Effect.fn('ModelInvoker.consume')(function* (
         cell: RunCell,
         invocation: InvocationRef,
         bound: BoundModel,
-        started: number,
         events: Stream.Stream<TurnEvent, ModelError | InvokeError, SessionLog>,
       ): Effect.fn.Return<
         InvocationResponse,
@@ -250,22 +238,29 @@ export const modelInvokerLayer = (): Layer.Layer<
                 return;
             }
           });
-        const streamed = yield* Effect.exit(Stream.runForEach(events, onEvent));
+        const [elapsed, streamed] = yield* Effect.timed(
+          Effect.exit(Stream.runForEach(events, onEvent)),
+        );
+        const report = (usage: TurnResult['usage']) =>
+          reportUsage(
+            usageLog,
+            bound,
+            usage,
+            Duration.toMillis(elapsed),
+            attribution,
+            roots,
+          );
         if (Exit.isFailure(streamed)) {
           endStreams();
           const failed = readCause(runId, streamed.cause);
-          switch (failed.kind) {
-            case 'interrupted':
-              return yield* Effect.interrupt;
-            case 'refused':
-              return yield* failed.rejection;
-            case 'defect':
-              return yield* Effect.die(failed.defect);
-            case 'error':
-              return yield* failed.error;
-          }
+          if (
+            failed.kind === 'error' &&
+            failed.error instanceof ModelError &&
+            failed.error.usage !== undefined
+          )
+            yield* report(failed.error.usage);
+          return yield* Effect.failCause(streamed.cause);
         }
-        const responseTimeMs = (yield* monotonicMillis) - started;
         const turn = completed.value;
         if (turn === null) {
           endStreams();
@@ -304,14 +299,7 @@ export const modelInvokerLayer = (): Layer.Layer<
             contextWindow: bound.config.contextWindow,
           });
         }
-        yield* reportUsage(
-          usageLog,
-          bound,
-          turn.usage,
-          responseTimeMs,
-          attribution,
-          roots,
-        );
+        yield* report(turn.usage);
         return { kind: 'response', state: next };
       });
 
@@ -399,13 +387,10 @@ export const modelInvokerLayer = (): Layer.Layer<
         );
         if (rows.length > 0) yield* cell.append(rows);
         yield* checkRecordedRequest(run, resolved, sent);
-        const started = yield* monotonicMillis;
-        attemptStarts.set(invocation, started);
         return yield* consume(
           cell,
           invocation,
           bound,
-          started,
           resolved.mode === 'foreground'
             ? bound.model.streamTurn(resolved)
             : submitAndObserve(run, cell, resolved, invocation, bound, sent),
@@ -441,7 +426,6 @@ export const modelInvokerLayer = (): Layer.Layer<
             cell,
             ref,
             bound,
-            yield* monotonicMillis,
             observeBackground(run, cell, background, resolved, ref, {
               operation,
               deadlineAtMs,
@@ -449,40 +433,6 @@ export const modelInvokerLayer = (): Layer.Layer<
           );
         },
       );
-
-      /** Note the failure of attempt `ref` and the step after it: log one
-       *  that ends the turn, and report the usage of a response the provider
-       *  billed before refusing it. No row records either. */
-      const noteFailure = Effect.fn('ModelInvoker.failed')(function* (
-        ref: InvocationRef,
-        error: CallFailure,
-        next: StepAfterFailure,
-        bound: BoundModel,
-      ) {
-        const failure = modelFailureOf(error, bound.config.provider);
-        if (next === 'stop')
-          yield* logProviderError(
-            logger,
-            'Model request failed',
-            failure,
-            error.cause,
-          );
-        const started = attemptStarts.get(ref);
-        if (
-          error instanceof ModelError &&
-          error.usage !== undefined &&
-          started !== undefined
-        )
-          yield* reportUsage(
-            usageLog,
-            bound,
-            error.usage,
-            (yield* monotonicMillis) - started,
-            attribution,
-            roots,
-          );
-        return failure;
-      });
 
       /**
        * Drive one turn to its response or its end: observe the accepted
@@ -525,29 +475,34 @@ export const modelInvokerLayer = (): Layer.Layer<
           // A send may have committed acceptance and begun observing
           // before it failed. Only the cell now knows which happened.
           const state = yield* cell.current;
-          if (Equal.equals(state.accepted?.ref, ref))
-            return {
-              kind: 'retired',
-              state: yield* retireBackground(cell, ref),
-              error: yield* noteFailure(ref, error, 'stop', bound),
-            };
+          const accepted = Equal.equals(state.accepted?.ref, ref);
           // A lost chain is resent once without its continuation, outside
           // the budget; a failure llm says may pass is resent while the budget
           // lasts. A failed observation always ends the turn.
-          const sent = error instanceof ModelError;
+          const canResend = !accepted && error instanceof ModelError;
           const next: StepAfterFailure =
-            sent && chained && error.kind === 'continuation-gone'
+            canResend && chained && error.kind === 'continuation-gone'
               ? 'unchain'
-              : sent && error.retryable && retried < bound.automaticRetries
+              : canResend && error.retryable && retried < bound.automaticRetries
                 ? 'retry'
                 : 'stop';
-          const failure = yield* noteFailure(ref, error, next, bound);
-          if (next === 'stop')
+          if (next === 'stop') {
+            const finalState = accepted
+              ? yield* retireBackground(cell, ref)
+              : state;
+            const failure = modelFailureOf(error, bound.config.provider);
+            yield* logProviderError(
+              logger,
+              'Model request failed',
+              failure,
+              error.cause,
+            );
             return {
-              kind: 'failed',
-              state,
+              kind: accepted ? 'retired' : 'failed',
+              state: finalState,
               error: failure,
             };
+          }
           // The pause before an automatic resend, unchained or not.
           const delayMs = yield* resendDelayMs(error, retried + 1);
           if (next === 'unchain') {

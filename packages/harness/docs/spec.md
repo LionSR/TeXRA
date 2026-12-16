@@ -677,13 +677,14 @@ What follows a failure is decided once, in the loop
   `unchain` ones excluded, are fewer than the budget.
 - Anything else answers `stop`.
 
-The failure that ends a turn is logged, reported with any usage the provider
-billed for it (`agent/runtime/ModelInvoker.ts#noteFailure`), and carried by the
-turn's outcome to the loop, which can compact after an overflow only
-if the provider had not accepted the request
-(`agent/runtime/loop/runLoop.ts#runTurn`). Nothing of it is written to the
-run: a resume, or the person's next message, sends the turn anew with a fresh
-budget. A request in flight when the process died is sent again, uncounted.
+The invoker reports any usage the provider returns, including on a failed
+observation after restart. Each process times only its own stream
+(`agent/runtime/ModelInvoker.ts#'ModelInvoker.consume'`). The invoker logs the
+failure that ends a turn and passes it to the loop. Only an overflow before
+acceptance can trigger compaction (`agent/runtime/loop/runLoop.ts#runTurn`).
+The failure stays in memory. A resume or the person's next message starts
+with a fresh retry budget. A request interrupted before acceptance was
+recorded is sent again.
 
 Each call MUST count its own resends and share no state with any other
 call, run or project, as Codex's does. Before a `retry` or `unchain` the loop
