@@ -216,7 +216,9 @@ export class ProgressApp extends LitElement {
                 ? html`<run-conversation
                     .snapshots=${this.snapshots}
                     .run=${run}
-                    .view=${view}
+                    .view=${childView(view, run.id)}
+                    .source=${runViewOf(view, run.forkedFrom?.id)}
+                    .parent=${runViewOf(view, run.parentId)}
                     .surface=${surface}
                     .host=${host}
                     >${desktop ? nothing : activity}</run-conversation
@@ -504,7 +506,6 @@ export class ProgressApp extends LitElement {
         <launch-attachments .files=${documentPass ? [] : launch.mediaFiles}
           ><session-composer
             class="launch-composer"
-            .view=${view}
             .surface=${surface}
             .host=${host}
           ></session-composer

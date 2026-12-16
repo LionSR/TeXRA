@@ -29,7 +29,6 @@ import {
   canSendFollowUp,
   EMPTY_DRAFT,
   runDraft,
-  shownRun,
   type FollowUpDraft,
   type Surface,
 } from '@texra/shared/session/surface';
@@ -65,9 +64,7 @@ import './QueuedFollowUps';
 import { launcherChipMenus, type ChipMenu } from './composerChipMenus';
 import { chipTriggerStyles } from './ModelPicker';
 import {
-  runViewOf,
   acceptsFollowUp,
-  type SessionListing,
   type RunView,
   type RunId,
 } from '@texra-ai/worldline/schemas';
@@ -204,17 +201,14 @@ export class SessionComposer extends TexraElement {
     `,
   ];
 
-  @property({ attribute: false }) view!: SessionListing;
+  @property({ attribute: false }) run: RunView | null = null;
+  @property({ attribute: false }) parent?: RunView;
   @property({ attribute: false }) surface!: Surface;
   @property({ attribute: false }) host: HostSnapshot | null = null;
 
   @state() private announcement = '';
 
   @query('textarea') private textArea?: HTMLTextAreaElement;
-
-  private get run(): RunView | null {
-    return runViewOf(this.view, shownRun(this.surface)) ?? null;
-  }
 
   private get compact(): boolean {
     return this.run !== null;
@@ -507,7 +501,7 @@ export class SessionComposer extends TexraElement {
    *  and a parent that takes none (a background script run has no chat)
    *  leaves nothing to choose. */
   private renderRouting(run: RunView): TemplateResult | typeof nothing {
-    const parent = runViewOf(this.view, run.parentId);
+    const { parent } = this;
     if (parent === undefined || !acceptsFollowUp(parent)) return nothing;
     return html`<div class="routing">
       ${waIcon('code-branch')}

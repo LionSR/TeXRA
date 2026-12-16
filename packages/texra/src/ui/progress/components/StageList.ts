@@ -1,7 +1,7 @@
 /** Declarative stage list — renders stages, headers, and log entries inline. */
 
 // Third-party imports
-import { SignalWatcher, type Signal } from '@lit-labs/signals';
+import { computed, SignalWatcher, type Signal } from '@lit-labs/signals';
 import { String as Str } from 'effect';
 import {
   LitElement,
@@ -66,6 +66,7 @@ import {
   type WorkItem,
 } from '../turnLayout';
 import {
+  runViewOf,
   transcriptOf,
   type RunView,
   type SessionListing,
@@ -132,11 +133,28 @@ class StageList extends SignalWatcher(LitElement) {
   /** The top-level list (undefined) and each disclosure grow independently. */
   @state() private windows = new Map<string | undefined, number>();
 
-  override willUpdate(changed: PropertyValues<this>): void {
+  // A list is keyed by its run. A new snapshot can leave this entire
+  // conversation untouched, even as the task list changes.
+  private readonly selected = computed(() => {
     const snapshot = this.snapshots.get();
+    return (snapshot && transcriptOf(snapshot, this.run.id)) ?? this.empty;
+  });
+
+  protected override shouldUpdate(changed: PropertyValues<this>): boolean {
+    if (changed.size) return true;
+    const snapshot = this.snapshots.get();
+    // If the summary changed too, Lit will deliver it through the parent.
+    // Paint that pair together so the new rows never use an old status.
+    return (
+      snapshot !== null &&
+      this.selected.get() !== this.transcript &&
+      runViewOf(snapshot.listing, this.run.id) === this.run
+    );
+  }
+
+  override willUpdate(changed: PropertyValues<this>): void {
     const previous = this.transcript;
-    this.transcript =
-      (snapshot && transcriptOf(snapshot, this.run.id)) ?? this.empty;
+    this.transcript = this.selected.get();
     if (this.terminal) return;
     const before = changed.get('run');
     const { position } = this.run;

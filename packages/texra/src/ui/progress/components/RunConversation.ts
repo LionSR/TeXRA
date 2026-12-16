@@ -9,14 +9,9 @@ import { styleMap } from 'lit/directives/style-map.js';
 // Local imports - conversation
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import type { Surface } from '@texra/shared/session/surface';
-import { childView } from '@ui/progress/sessionProperties';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { runNoticeText, runStatus } from '@ui/copy/runStatus';
-import {
-  acceptsFollowUp,
-  runViewOf,
-  runNoun,
-} from '@texra-ai/worldline/schemas';
+import { acceptsFollowUp, runNoun } from '@texra-ai/worldline/schemas';
 import { TASK_ACTIONS } from '@ui/copy/nestedRuns';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
@@ -41,6 +36,8 @@ export class RunConversation extends LitElement {
   /** The app mounts a conversation only for a selected run, once the
    *  first snapshot is in (`ProgressApp.render`). */
   @property({ attribute: false }) run!: RunView;
+  @property({ attribute: false }) source?: RunView;
+  @property({ attribute: false }) parent?: RunView;
   @property({ attribute: false }) view!: SessionListing;
   @property({ attribute: false }) snapshots!: Signal.State<SessionView | null>;
   @property({ attribute: false }) surface!: Surface;
@@ -115,7 +112,8 @@ export class RunConversation extends LitElement {
                 ${
                   chat && acceptsFollowUp(run)
                     ? html`<session-composer
-                        .view=${view}
+                        .run=${run}
+                        .parent=${this.parent}
                         .surface=${surface}
                         .host=${host}
                       ></session-composer>`
@@ -149,11 +147,11 @@ export class RunConversation extends LitElement {
       }}
     >
       ${keyed(
-        this.run.id,
+        `${this.run.id}/${this.run.createdAt}`,
         html`<stage-list
           .run=${this.run}
           .snapshots=${this.snapshots}
-          .view=${childView(this.view, this.run.id)}
+          .view=${this.view}
           .controls=${this.surface.runs}
           .tools=${this.host.tools}
         ></stage-list>`,
@@ -226,9 +224,8 @@ export class RunConversation extends LitElement {
     const source = run.forkedFrom;
     if (source === null) return nothing;
     return html`<p class="forked-from-line">
-      ${waIcon(ACTION_ICON.fork)}
-      ${TASK_ACTIONS.forkedFromRun(runViewOf(this.view, source.id))} (step
-      ${source.at}).
+      ${waIcon(ACTION_ICON.fork)} ${TASK_ACTIONS.forkedFromRun(this.source)}
+      (step ${source.at}).
     </p>`;
   }
 }

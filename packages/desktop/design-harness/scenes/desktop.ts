@@ -131,6 +131,7 @@ function project(
   return {
     display: displayRecord,
     view: view.listing,
+    run: runViewOf(view.listing, selected),
     snapshots: signal(view),
     surface,
   };
@@ -190,7 +191,7 @@ const iconBtn = (name: Parameters<typeof waIcon>[0], label: string) =>
  *  run's own stop and menu live in its run header), then the conversation
  *  shell's pieces for the selected run. */
 const conversationPane = (
-  active: RailProject,
+  active: ReturnType<typeof project>,
   body: TemplateResult | typeof nothing,
 ) =>
   html`<main class="shell-conversation" aria-label="Task conversation">
@@ -205,7 +206,8 @@ const conversationPane = (
         <div class="h-conv-col">${body}</div>
         <div class="h-dock">
           <session-composer
-            .view=${active.view}
+            .run=${active.run ?? null}
+            .parent=${runViewOf(active.view, active.run?.parentId)}
             .surface=${active.surface}
           ></session-composer>
         </div>
@@ -315,7 +317,7 @@ function sceneDesktopProjects(): TemplateResult {
     project(CT, runningOnlyView()),
     project(TN, fanOutView()),
   ];
-  const run = runViewOf(lp.view, CHILD);
+  const { run } = lp;
   const pdf = {
     id: 'workbench:pdf:file:///paper/main.pdf',
     kind: 'pdf',
@@ -352,7 +354,7 @@ function sceneDesktopProjects(): TemplateResult {
 function sceneDesktopOneProject(): TemplateResult {
   const lp = project(LP, withConversation(), CHILD);
   const projects = [lp];
-  const run = runViewOf(lp.view, CHILD);
+  const { run } = lp;
   return desktopFrame(
     '288px minmax(0,1fr)',
     rail(projects, shellOf('LP', ['LP'])),
@@ -388,7 +390,7 @@ function sceneDesktopNarrow(): TemplateResult {
     project(CT, runningOnlyView()),
     project(TN, fanOutView()),
   ];
-  const run = runViewOf(lp.view, CHILD);
+  const { run } = lp;
   return html`<div
     class="h-desktop"
     id="frame"
