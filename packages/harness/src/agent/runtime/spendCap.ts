@@ -11,7 +11,7 @@
  * reached.
  */
 // Third-party imports
-import { Effect, Stream } from 'effect';
+import { Effect, Iterable, Stream } from 'effect';
 
 // Local imports
 import { RunRegistry } from '@agent/runtime/runRegistry';
@@ -20,6 +20,7 @@ import type { RunId, RunStopReason } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import {
   runViewOf,
+  ancestorRuns,
   childRuns,
   requireRun,
   type RunView,
@@ -45,28 +46,21 @@ function* toStop(view: SessionListing): Generator<RunId> {
   for (const id of view.atCap) yield* openUnder(view, requireRun(view, id));
 }
 
-/**
- * The caps `runId` runs under, nearest first: itself and each run above it
- * (`ancestors`, the runs whose `treeUsage` its spend counts toward) that was
- * started with one, with what that run's tree has spent.
- */
+/** The run's cap and its parents' caps, nearest first, with the spending
+ *  each cap covers. */
 export function capsOver(view: SessionListing, runId: RunId) {
   const self = runViewOf(view, runId);
   if (self === undefined) return [];
-  return [
-    self,
-    ...self.ancestors.toReversed().map(({ id }) => runViewOf(view, id)),
-  ].flatMap((run) => {
-    return run === undefined || run.maxCostUsd === null
-      ? []
-      : [
-          {
-            runId: run.id,
-            maxCostUsd: run.maxCostUsd,
-            spentUsd: run.treeUsage.cost,
-          },
-        ];
-  });
+  const caps = [];
+  for (const run of Iterable.prepend(ancestorRuns(view, self), self)) {
+    if (run.maxCostUsd === null) continue;
+    caps.push({
+      runId: run.id,
+      maxCostUsd: run.maxCostUsd,
+      spentUsd: run.treeUsage.cost,
+    });
+  }
+  return caps;
 }
 
 /**

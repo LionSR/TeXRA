@@ -1,8 +1,7 @@
 /**
  * A run's line of launchers as the store records it, for code that must
  * not trail the log (a job that writes, a stop's cascade). The session
- * view states the same lines on each run (`parentId`, `ancestors`,
- * `childIds`), and every reader that only shows them reads the view.
+ * view gives display readers the attached edges (`parentId`, `childIds`).
  */
 import { Effect } from 'effect';
 

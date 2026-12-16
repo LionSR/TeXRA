@@ -4,6 +4,7 @@ import { Iterable } from 'effect';
 
 import {
   heldRuns,
+  inRunTree,
   isWorking,
   stripControlCharacters,
 } from '@texra-ai/worldline/schemas';
@@ -15,7 +16,7 @@ import { subscribeToSignalChanges } from '@texra/shared/signals';
 import { projectName } from '@texra/shared/session/hostSnapshot';
 
 import { rootRunId } from './state/cliState';
-import { inConversation, listing } from './state/sessionView';
+import { listing } from './state/sessionView';
 import { attentionRequests } from './state/approvalQueue';
 import { writeOsc } from './notifications/terminalNotifier';
 import { canStopRootRun } from './state/sessionRunState';
@@ -46,16 +47,15 @@ function terminalTitleText(
 
 const terminalTitleState = computed((): SessionTitleState => {
   if (attentionRequests.get().length > 0) return 'approval';
-  if (
-    canStopRootRun.get() ||
-    Iterable.some(
-      heldRuns(listing.get()),
-      (run) => isWorking(run) && inConversation(run, rootRunId.get()),
-    )
-  ) {
-    return 'running';
-  }
-  return 'idle';
+  if (canStopRootRun.get()) return 'running';
+  const view = listing.get();
+  const root = rootRunId.get();
+  return Iterable.some(
+    heldRuns(view),
+    (run) => isWorking(run) && inRunTree(view, run, root),
+  )
+    ? 'running'
+    : 'idle';
 });
 
 interface TerminalTitleController {

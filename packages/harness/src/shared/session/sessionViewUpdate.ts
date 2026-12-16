@@ -61,7 +61,6 @@ import {
   isInterrupted,
   isLive,
   isWorking,
-  rootIdOf,
   runViewOf,
   emptyRollup,
   countChild,
@@ -159,7 +158,7 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
               }
               const { run } = work;
               const controlledElsewhere = state.controlledElsewhere.has(
-                rootIdOf(run),
+                run.rootId,
               );
               if (controlledElsewhere !== run.controlledElsewhere) {
                 const next = { ...run, controlledElsewhere };
@@ -288,21 +287,19 @@ function updateTotals(u: Update, previous: SessionListing): void {
     editListing(u).atCap = caps;
   };
   const ids = new Set([...activity, ...spend]);
-  const changed: RunView[] = [];
+  const changed: RunWork[] = [];
   for (const id of ids) {
-    const run = u.state.runs.get(id)?.run;
-    if (!run) {
+    const work = u.state.runs.get(id);
+    if (!work) {
       const removed = runViewOf(previous, id);
       if (removed) count(removed, -1);
       setCap(id, false);
       continue;
     }
-    changed.push(run);
-    if (run.parentId !== null) ids.add(run.parentId);
+    changed.push(work);
+    if (work.run.parentId !== null) ids.add(work.run.parentId);
   }
-  for (const run of changed.sort(
-    (a, b) => b.ancestors.length - a.ancestors.length,
-  )) {
+  for (const { run } of changed.sort((a, b) => b.depth - a.depth)) {
     const { id, parentId } = run;
     if (!activity.has(id) && !spend.has(id)) continue;
     let next = run;
@@ -349,6 +346,8 @@ type PendingQueue = Map<string, RunView['queuedFollowUps'][number]>;
 interface RunWork {
   /** Latest version, published once after all rows of the batch. */
   run: RunView;
+  /** Totals visit the deepest runs first. */
+  depth: number;
   /** The run's record (`recordAfter`): its title, its attached parent and
    *  what its end left are read off it, so the view states none of those
    *  rules itself. */
@@ -477,6 +476,8 @@ const emptyRunTranscript = () => ({
 /** The run as its `run.start` creates it, before the local snapshot applies. */
 function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
   const label = runIdentityName(event.identity);
+  // A missing or self-referential launcher is absent before insertion.
+  const parent = event.parent ? u.state.runs.get(event.parent.id) : undefined;
   const run: RunView = {
     id,
     identity: event.identity,
@@ -505,7 +506,8 @@ function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
     queuedFollowUps: [],
     grants: event.grants,
     context: null,
-    parentId: event.parent?.id ?? null,
+    parentId: parent?.run.id ?? null,
+    rootId: parent?.run.rootId ?? id,
     launch:
       event.parent === null
         ? null
@@ -519,7 +521,6 @@ function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
         ? null
         : { id: event.provenance.from.id, at: event.provenance.at },
     forkPoint: null,
-    ancestors: [],
     childIds: [],
     rollup: emptyRollup(),
     approval: 'none',
@@ -533,6 +534,7 @@ function createRun(u: Update, event: RunStartEvent, id: RunId): RunView {
   };
   u.state.runs.set(id, {
     run,
+    depth: parent ? parent.depth + 1 : 0,
     record: NO_RUN_ROWS,
     childApprovals: 0,
     transcript: undefined,
@@ -567,23 +569,6 @@ function placeRuns(u: Update): void {
     else editListing(u).order = listed;
   }
   u.additions.clear();
-}
-
-/** A moved subtree inherits its new parent's chain, root first. */
-function refreshAncestors(
-  u: Update,
-  run: RunView,
-  parent: RunView | undefined,
-): void {
-  const next = {
-    ...run,
-    parentId: parent?.id ?? null,
-    ancestors: parent
-      ? [...parent.ancestors, { id: parent.id, label: parent.label }]
-      : [],
-  };
-  setRun(u, next);
-  for (const id of run.childIds) refreshAncestors(u, runWork(u, id).run, next);
 }
 
 // ---------------------------------------------------------------------------
@@ -758,20 +743,13 @@ function applyRunEvent(
   }
 }
 
-/** Place a run at creation or when its parent is removed. A new run
- *  is not in the view yet, so a trace naming itself as its parent also
- *  lands at the top level and cannot create a cycle. */
+/** Attach a new run or promote a surviving child of a removed parent. */
 function link(u: Update, run: RunView): void {
-  const parent =
-    run.parentId === null || run.parentId === run.id
-      ? undefined
-      : u.state.runs.get(run.parentId)?.run;
-  const id = parent?.id ?? null;
   const additions = (u.additions ??= new Map<RunId | null, RunId[]>());
-  const added = additions.get(id);
+  const added = additions.get(run.parentId);
   if (added) added.push(run.id);
-  else additions.set(id, [run.id]);
-  refreshAncestors(u, run, parent);
+  else additions.set(run.parentId, [run.id]);
+  setRun(u, run);
 }
 
 // A run id cannot contain a slash.
@@ -952,7 +930,20 @@ function removeRuns(u: Update, removed: ReadonlySet<RunId>): void {
       u.spend.add(id);
     }
   }
-  for (const id of orphans) link(u, runWork(u, id).run);
+  for (const id of orphans) {
+    const root = runWork(u, id);
+    link(u, { ...root.run, parentId: null, rootId: id });
+    // Promotion shortens every path in the branch by the same amount.
+    const offset = root.depth;
+    root.depth = 0;
+    const children = [...root.run.childIds];
+    for (const child of children) {
+      const work = runWork(u, child);
+      setRun(u, { ...work.run, rootId: id });
+      work.depth -= offset;
+      for (const next of work.run.childIds) children.push(next);
+    }
+  }
 }
 
 /** Changes of holder and requests affect a run's ancestors. A change of

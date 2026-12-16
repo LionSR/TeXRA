@@ -96,7 +96,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* (
         return section === 'running' || section === 'waiting';
       };
       const tasks = [...HashMap.values(runs)]
-        .filter((run) => run.ancestors.length === 0 || active(run))
+        .filter((run) => run.parentId === null || active(run))
         .sort(
           (a, b) =>
             b.lastTimestamp - a.lastTimestamp || a.createdAt - b.createdAt,

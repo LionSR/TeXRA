@@ -10,7 +10,12 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
 
-import { runViewOf, runBypasses, topRuns } from '@texra-ai/worldline/schemas';
+import {
+  ancestorRuns,
+  runViewOf,
+  runBypasses,
+  topRuns,
+} from '@texra-ai/worldline/schemas';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { CopyButtonController } from '@ui/litControllers/CopyButtonController';
@@ -402,12 +407,11 @@ export class RunHeader extends TexraElement {
   /** The full ancestors path, root first, each segment a link to that
    *  run. Laid out nearest-first in the DOM (see the styles). */
   private renderAncestors(run: RunView): TemplateResult | typeof nothing {
-    if (run.ancestors.length === 0) return nothing;
-    const nearestFirst = run.ancestors.toReversed();
+    if (run.parentId === null) return nothing;
     return html`
       <nav class="ancestors" aria-label=${TASK_ACTIONS.ancestors}>
         ${repeat(
-          nearestFirst,
+          ancestorRuns(this.view, run),
           (ancestor) => ancestor.id,
           (ancestor) => html`
             <span class="ancestor-separator" aria-hidden="true"

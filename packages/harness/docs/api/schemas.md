@@ -127,6 +127,17 @@ list. The full configuration is available through `Session.records`.
 const AgentRunListingEntrySchema: Struct<{ readonly agentLabel: String; readonly approval: Literals<readonly ["none", "own", "descendant"]>; readonly continuation: Union<readonly [Struct<{ readonly kind: Literals<readonly ["continues", "finished"]>; }>, Struct<{ readonly cause: String; readonly kind: Literal<"blocked">; }>]>; readonly description: NullOr<String>; readonly forkPoint: NullOr<Int>; readonly holder: Literals<readonly ["here", "none"]>; readonly id: brand<String, "RunId">; readonly identity: Struct<{ readonly agent: NonEmptyString; readonly kind: Literal<"agent">; readonly tool: optional<NonEmptyString>; }>; readonly inputFiles: $Array<String>; readonly launchedAt: Int; readonly model: String; readonly outcome: NullOr<Enum<{ readonly CANCELLED: "cancelled"; readonly COMPLETED: "completed"; readonly FAILED: "failed"; }>>; readonly position: Literals<readonly ["ready", "running", "waiting"]>; readonly program: NullOr<String>; readonly title: String; readonly turn: NullOr<Int>; }>
 ```
 
+## ancestorRuns
+
+The runs above a task, nearest first, in this listing.
+
+```ts
+function* ancestorRuns(
+  view: Pick<SessionListing, 'runs'>,
+  run: RunView,
+): Generator<RunView>
+```
+
 ## AnsweredBy
 
 Who answers a request ({@link AnsweredBySchema}).
@@ -1089,6 +1100,18 @@ keeps it.
 type InputHistoryRecord = typeof InputHistoryRecordSchema.Type;
 ```
 
+## inRunTree
+
+Whether `run` is `root` or is listed under it, even several levels down.
+
+```ts
+function inRunTree(
+  view: Pick<SessionListing, 'runs'>,
+  run: RunView | undefined,
+  root: RunId | undefined,
+): boolean
+```
+
 ## InstalledPluginSchema
 
 One installed plugin, persisted as a row of the `plugins.installed`
@@ -1954,14 +1977,6 @@ function rollupOf(
   children: readonly RunView[],
   below = (child: RunView) => child.rollup,
 ): RunView['rollup']
-```
-
-## rootIdOf
-
-A conversation belongs to the first run in the line of descent.
-
-```ts
-function rootIdOf(run: RunView): RunId
 ```
 
 ## rootRunOf

@@ -15,29 +15,16 @@ import { HashMap, Effect, Predicate } from 'effect';
 // Local imports
 import { compareByNewestCreationTime } from '@shared/runs/runOrdering';
 import type { RunId } from '@shared/schemas';
-import { runViewOf, type RunView } from '@shared/session/sessionView';
+import {
+  inRunTree,
+  runViewOf,
+  type RunView,
+} from '@shared/session/sessionView';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { executed } from '@tools/core/result';
 
 // Local file imports
 import { formatListingLine } from '../executionFormatters';
-
-/**
- * What `run` is to `caller`, in the caller's words, read from the lines
- * the view states on each run (`parentId`, `ancestors`); undefined for a
- * run on no line of the caller's and with no parent in common.
- */
-function relationNoun(run: RunView, caller: RunView): string | undefined {
-  if (caller.parentId === run.id) return 'orchestrator';
-  if (run.parentId === caller.id) return 'subagent';
-  if (caller.ancestors.some(({ id }) => id === run.id))
-    return 'upstream orchestrator';
-  if (run.ancestors.some(({ id }) => id === caller.id))
-    return 'downstream subagent';
-  return run.parentId !== null && run.parentId === caller.parentId
-    ? 'sibling'
-    : undefined;
-}
 
 /** The caller's session's runs, as the run asking (`caller`) relates to
  *  each. */
@@ -58,8 +45,14 @@ export const listExecutions = Effect.fn('listExecutions')(function* (
   const asking = runViewOf(view, caller);
   const relationTo = (run: RunView): string | undefined => {
     if (run.id === caller) return '(you)';
-    const noun = asking === undefined ? undefined : relationNoun(run, asking);
-    return noun === undefined ? undefined : `(your ${noun})`;
+    if (!asking || run.rootId !== asking.rootId) return undefined;
+    if (asking.parentId === run.id) return '(your orchestrator)';
+    if (run.parentId === caller) return '(your subagent)';
+    if (run.parentId !== null && run.parentId === asking.parentId)
+      return '(your sibling)';
+    if (inRunTree(view, asking, run.id)) return '(your upstream orchestrator)';
+    if (inRunTree(view, run, caller)) return '(your downstream subagent)';
+    return undefined;
   };
   const marks = (run: RunView): string => {
     const unread = run.queuedFollowUps.length;

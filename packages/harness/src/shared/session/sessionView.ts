@@ -134,6 +134,8 @@ const RunViewSchema = Schema.Struct({
   /** The run it is listed under: its launcher, while the view lists
    *  that run. */
   parentId: Schema.NullOr(RunIdSchema),
+  /** The top-level task of this conversation, itself for a root. */
+  rootId: RunIdSchema,
   /** Its launch edge (`run.start.parent`), kept when its launcher is no
    *  longer listed: the run that launched it, and that run's tool card it
    *  was launched from (`parent.call.card`; null for a launch no call
@@ -155,10 +157,6 @@ const RunViewSchema = Schema.Struct({
    *  the point a whole-task fork cuts at; null before its first turn ends,
    *  when there is nothing to fork. */
   forkPoint: Schema.NullOr(PositiveIntSchema),
-  /** Root first. */
-  ancestors: Schema.Array(
-    Schema.Struct({ id: RunIdSchema, label: Schema.String }),
-  ),
   /** `runOrdering` rule. */
   childIds: Schema.Array(RunIdSchema),
   /** Descendants: `kinds` counts them by the kind of each one's run, the
@@ -546,9 +544,33 @@ export function runViewOf<Run extends RunView = RunView>(
     : Option.getOrUndefined(HashMap.get(view.runs, id));
 }
 
-/** A conversation belongs to the first run in the line of descent. */
-export function rootIdOf(run: RunView): RunId {
-  return run.ancestors[0]?.id ?? run.id;
+/** The runs above a task, nearest first, in this listing. */
+export function* ancestorRuns(
+  view: Pick<SessionListing, 'runs'>,
+  run: RunView,
+): Generator<RunView> {
+  // A path through N runs can have at most N - 1 edges.
+  let remaining = HashMap.size(view.runs);
+  while (run.parentId !== null) {
+    if (--remaining <= 0) throw new Error(`Parent cycle at run ${run.id}`);
+    run = requireRun(view, run.parentId);
+    yield run;
+  }
+}
+
+/** Whether `run` is `root` or is listed under it, even several levels down. */
+export function inRunTree(
+  view: Pick<SessionListing, 'runs'>,
+  run: RunView | undefined,
+  root: RunId | undefined,
+): boolean {
+  if (!run || root === undefined) return false;
+  if (run.id === root || run.parentId === root || run.rootId === root)
+    return true;
+  if (run.parentId === null || run.parentId === run.rootId) return false;
+  for (const parent of ancestorRuns(view, run))
+    if (parent.parentId === root) return true;
+  return false;
 }
 
 /** The run that owns the conversation's budget and follow-up policy. */
@@ -556,7 +578,7 @@ export function rootRunOf(
   view: Pick<SessionListing, 'runs'>,
   run: RunView | undefined,
 ): RunView | undefined {
-  return run && run.parentId !== null ? runViewOf(view, rootIdOf(run)) : run;
+  return run && run.parentId !== null ? runViewOf(view, run.rootId) : run;
 }
 
 /** The run under `id`, which the view holds: an id in `order` or a run's

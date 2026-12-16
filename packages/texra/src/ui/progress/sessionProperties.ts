@@ -5,6 +5,7 @@ import { Directive, directive } from 'lit/directive.js';
 // Local imports - session
 import {
   changedRunIds,
+  inRunTree,
   runViewOf,
   type RunId,
   type SessionListing,
@@ -31,9 +32,7 @@ class ChildViewDirective extends Directive {
     const changes = changedRunIds(previous, view);
     if (!changes) return view;
     for (const id of changes) {
-      if (
-        runViewOf(view, id)?.ancestors.some((ancestor) => ancestor.id === owner)
-      )
+      if (id !== owner && inRunTree(view, runViewOf(view, id), owner))
         return view;
     }
     return noChange;

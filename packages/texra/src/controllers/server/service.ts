@@ -26,7 +26,6 @@ import type { RpcGroup } from 'effect/rpc';
 
 import { type LocalSession, type Run, Sessions } from '@texra-ai/worldline';
 import {
-  rootIdOf,
   runViewOf,
   RUN_RECORDS,
   type RunId,
@@ -150,10 +149,8 @@ export const serviceHandlers = (
             Effect.mapError(failed),
           ),
         );
-      const rootOf = (view: SessionListing, id: RunId) => {
-        const run = runViewOf(view, id);
-        return run ? rootIdOf(run) : id;
-      };
+      const rootOf = (view: SessionListing, id: RunId) =>
+        runViewOf(view, id)?.rootId ?? id;
       // A child can resume after its parent ends. Control covers the
       // conversation while any of its runs is held, even before the view
       // has applied the latest change of holder.

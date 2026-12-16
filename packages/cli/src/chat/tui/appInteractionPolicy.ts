@@ -2,6 +2,7 @@
 
 import { isUnhandledControlInput } from '@cli/tui/inputKeys';
 import {
+  inRunTree,
   runViewOf,
   type RequestKind,
   type RunId,
@@ -11,7 +12,6 @@ import {
 import type { Key } from 'ink';
 
 // Local imports - TUI state
-import { inConversation } from './state/sessionView';
 import type { PendingApproval } from './state/approvalQueue';
 
 export const FORM_FOREGROUND_MAX_ROWS = 18;
@@ -94,6 +94,5 @@ export function approvalVisibleForSelection({
   if (!pending) return false;
   const { runId } = pending;
   if (runId === selectedRunId) return true;
-  const asking = runViewOf(view, runId);
-  return asking !== undefined && inConversation(asking, selectedRunId);
+  return inRunTree(view, runViewOf(view, runId), selectedRunId);
 }

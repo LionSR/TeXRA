@@ -11,6 +11,8 @@ import {
   type PendingRequest,
   FACT_SEPARATOR,
   childRuns,
+  inRunTree,
+  type SessionListing,
   heldRuns,
 } from '@texra-ai/worldline/schemas';
 import { compareByNewestCreationTime } from '@texra-ai/worldline/transcript';
@@ -25,7 +27,7 @@ import {
   type SurfaceAction,
 } from '@texra/shared/session/surface';
 import { RUN_LIST_SECTIONS, runSection } from '@ui/copy/runStatus';
-import { inConversation, listing } from './sessionView';
+import { listing } from './sessionView';
 import type { RootLaunch } from './sessionRunState';
 import type { LocalNotice } from './transcript';
 import type { FormSlot } from './formSlot';
@@ -161,10 +163,12 @@ export function actOnSurface(action: SurfaceAction): void {
 
 /** This conversation and any runs the terminal still holds. A request
  * or selection needs just its run's ancestry, even in a large tree. */
-function inChat(root: RunId | undefined, run: RunView | undefined): boolean {
-  return (
-    run !== undefined && (run.holder === 'here' || inConversation(run, root))
-  );
+function inChat(
+  view: SessionListing,
+  root: RunId | undefined,
+  run: RunView | undefined,
+): boolean {
+  return run?.holder === 'here' || inRunTree(view, run, root);
 }
 
 /** Decisions in this conversation or on another run the terminal holds. */
@@ -172,7 +176,7 @@ export const chatRequests = computed((): readonly PendingRequest[] => {
   const view = listing.get();
   const root = rootRunId.get();
   return view.requests.filter(({ runId }) =>
-    inChat(root, runViewOf(view, runId)),
+    inChat(view, root, runViewOf(view, runId)),
   );
 });
 
@@ -185,7 +189,7 @@ export const selectedRunId: Signal.Computed<RunId | undefined> = computed(
     if (selected === CLI_LOCAL_RUN_ID) return selected;
     const root = rootRunId.get();
     const run = runViewOf(view, selected);
-    return run && inChat(root, run) ? run.id : runViewOf(view, root)?.id;
+    return run && inChat(view, root, run) ? run.id : runViewOf(view, root)?.id;
   },
 );
 
@@ -229,7 +233,8 @@ export const sessionListRows = computed<readonly SessionListRow[]>(() => {
   const detached: RunView[] = [];
   const start = (run: RunView) => {
     if (run.parentId === null) roots.push(run);
-    else if (!inChat(rootId, runViewOf(view, run.parentId))) detached.push(run);
+    else if (!inChat(view, rootId, runViewOf(view, run.parentId)))
+      detached.push(run);
   };
   if (root && root.holder !== 'here') start(root);
   for (const held of heldRuns(view)) start(held);
@@ -240,7 +245,7 @@ export const sessionListRows = computed<readonly SessionListRow[]>(() => {
     rows.push({ kind: 'run', run, depth, expanded: open });
     if (open) {
       for (const child of childRuns(view, run)) {
-        if (inChat(rootId, child)) append(child, depth + 1);
+        if (inChat(view, rootId, child)) append(child, depth + 1);
       }
     }
   };

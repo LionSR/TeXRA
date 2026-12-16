@@ -19,7 +19,12 @@
 
 // Third-party imports
 import { signal } from '@lit-labs/signals';
-import { runViewOf, getBasename, planOf } from '@texra-ai/worldline/schemas';
+import {
+  ancestorRuns,
+  runViewOf,
+  getBasename,
+  planOf,
+} from '@texra-ai/worldline/schemas';
 import { String as Str } from 'effect';
 import { html, LitElement, noChange, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -147,13 +152,14 @@ export class ProgressApp extends LitElement {
     const layout = editor ? this.editorTasks : desktop ? undefined : 'drawer';
     const tasks = layout === 'dock' || surface.drawerOpen ? layout : undefined;
     // Keep the list available when a script is opened from its parent's activity.
-    const ancestor =
-      desktop && run?.identity.kind === 'script'
-        ? run.ancestors.findLast(
-            ({ id }) => runViewOf(view, id)?.identity.kind === 'agent',
-          )
-        : undefined;
-    const owner = ancestor ? runViewOf(view, ancestor.id) : run;
+    let owner = run;
+    if (desktop && run?.identity.kind === 'script') {
+      for (const parent of ancestorRuns(view, run)) {
+        if (parent.identity.kind !== 'agent') continue;
+        owner = parent;
+        break;
+      }
+    }
     const plan =
       owner && !owner.program && owner.identity.kind !== 'process'
         ? planOf(owner)

@@ -82,11 +82,6 @@ export function sessionView(): Signal.State<SessionView> {
  * Read the transcript itself from `sessionView()`. */
 export const listing = computed(() => sessionView().get().listing);
 
-/** Whether a run is the root of a conversation or belongs to it. */
-export function inConversation(run: RunView, root: RunId | undefined): boolean {
-  return run.id === root || run.ancestors.some(({ id }) => id === root);
-}
-
 /** The child run a kill targets, while its `actions` offers a stop. */
 export function killableRunId(run: RunView | undefined): RunId | undefined {
   return run && run.parentId !== null && run.actions.includes('stop')

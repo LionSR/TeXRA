@@ -8,6 +8,7 @@ import { Effect, type Scope, Stream } from 'effect';
 import {
   type RuntimeCommand,
   Rejected,
+  inRunTree,
   runViewOf,
   type RunView,
   type SessionListing,
@@ -18,7 +19,6 @@ import {
   requestOnService,
   type ServiceClient,
 } from '@texra/controllers/server/client';
-import { inConversation } from './sessionView';
 import { requestErrorText } from '@ui/copy/requestErrors';
 import type { OutcomeOf, ProjectRun } from '@texra-ai/worldline';
 import type { GlobalValues } from '@texra-ai/worldline/plugins';
@@ -79,10 +79,9 @@ export function followAttachedTask(
             run,
             transcript,
             runs: listing.runs,
-            requests: listing.requests.filter(({ runId }) => {
-              const asking = runViewOf(listing, runId);
-              return asking && inConversation(asking, task.runId);
-            }),
+            requests: listing.requests.filter(({ runId }) =>
+              inRunTree(listing, runViewOf(listing, runId), task.runId),
+            ),
           });
         }),
     );

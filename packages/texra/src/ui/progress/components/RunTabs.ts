@@ -34,6 +34,7 @@ import { matchesQuery } from '@ui/wa/listInteraction';
 import { runTabsContainerStyles } from './RunTabsContainer.styles';
 import { RunTab } from './RunTab';
 import {
+  ancestorRuns,
   runViewOf,
   needsUser,
   type SessionListing,
@@ -217,9 +218,9 @@ export class RunTabs extends TexraElement {
     // still counts, but a branch excluded from this list does not.
     let shown = runViewOf(view, selected);
     if (!this.topLevelOnly && shown) {
-      for (const { id } of shown.ancestors.toReversed()) {
-        if (!shown || shown.identity.kind === 'process') break;
-        shown = runViewOf(view, id);
+      for (const parent of ancestorRuns(view, shown)) {
+        if (shown.identity.kind === 'process') break;
+        shown = parent;
       }
     }
     const renderRows = (runs: readonly RunView[]) =>
