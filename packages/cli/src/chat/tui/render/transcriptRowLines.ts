@@ -81,37 +81,31 @@ export function transcriptRowBodyLines(
   row: TranscriptRow,
   elide: boolean,
 ): readonly string[] {
-  const lines = ((): readonly string[] => {
-    switch (row.kind) {
-      case 'thinking':
-        return elidedTextLines(row.text, elide);
-      case 'error': {
-        // An error row's headline says what failed; its details (status,
-        // provider, request id) are a diagnostic. The elided row keeps them
-        // behind the reader, as the web row keeps them in a closed
-        // disclosure.
-        const { detailText } = errorRowText(row);
-        if (!elide) return elidedTextLines(detailText, false);
-        const hiddenLines = countLines(safeTranscriptText(detailText).full);
-        return hiddenLines > 0 ? [hiddenLinesMarker(hiddenLines)] : [];
-      }
-      case 'contextManagement':
-        return row.items.map((item) => `${item.label}: ${item.value}`);
-      case 'progressStatus':
-      case 'assistant':
-      case 'user':
-      case 'tool':
-      case 'webSearch':
-      case 'compactionActivity':
-      case 'log':
-        return [];
+  switch (row.kind) {
+    case 'thinking':
+      return cornerBlock(elidedTextLines(row.text, elide));
+    case 'error': {
+      // The headline says what failed. The reader shows the diagnostics.
+      const { detailText } = errorRowText(row);
+      if (!elide) return cornerBlock(elidedTextLines(detailText, false));
+      const hiddenLines = countLines(safeTranscriptText(detailText).full);
+      return hiddenLines > 0
+        ? cornerBlock([hiddenLinesMarker(hiddenLines)])
+        : [];
     }
-  })();
-  // One place for the terminal's defensive pass over producer text: control
-  // sequences a terminal would execute.
-  // Elided texts arrive sanitized; the list kinds carry producer text too
-  // (paths, messages), so every line takes the (idempotent) pass here.
-  return lines.length === 0
-    ? lines
-    : cornerBlock(lines.map((line) => safeTerminalText(line)));
+    case 'contextManagement':
+      return cornerBlock(
+        row.items.map((item) =>
+          safeTerminalText(`${item.label}: ${item.value}`),
+        ),
+      );
+    case 'progressStatus':
+    case 'assistant':
+    case 'user':
+    case 'tool':
+    case 'webSearch':
+    case 'compactionActivity':
+    case 'log':
+      return [];
+  }
 }
