@@ -246,8 +246,9 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
     // What the run runs on: its model, and once it binds, its backend. The
     // opening batch writes the first
     // one the loop reads (a registration's, before any history, is
-    // skipped). A new model drops the old one's continuation, and the next
-    // step renders the system text again.
+    // skipped). A switch drops the old continuation and system text,
+    // except while they are part of an accepted request. Resuming that
+    // request requires restoring its binding first.
     requires: 'existing',
     apply: (state, row) => {
       const modelId = row.config.model ?? state.modelId;
@@ -257,7 +258,7 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
         ...state,
         modelId,
         backend: binding?.backend ?? state.backend,
-        ...(switched
+        ...(switched && state.accepted === null
           ? { continuation: null, offeredSystem: null, offeredContext: null }
           : {}),
       });

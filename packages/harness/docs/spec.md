@@ -693,6 +693,12 @@ capped at five minutes (`agent/runtime/resend.ts#resendDelayMs`).
 
 An accepted operation a resume finds MUST be observed and MUST NOT be
 resubmitted (`agent/runtime/ModelInvoker.ts#'ModelInvoker.observeAccepted'`).
+Before activation, the binding must support background observation and
+match the recorded model origin. A mismatch leaves the operation available
+for the original binding. Until observation finishes, the loop uses the
+recorded offer for dispatch and leaves input, model switches and prompt
+updates for the next request (`agent/runtime/loop/runLoop.ts#openToolUse`,
+`agent/runtime/loop/step.ts#dispatchTools`).
 
 A subscription session's token is llm's to renew, inside the request: the
 binding hands the transport the session's token

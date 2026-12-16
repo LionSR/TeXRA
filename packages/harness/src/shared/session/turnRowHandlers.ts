@@ -197,13 +197,11 @@ const MESSAGE_HANDLERS: {
           pendingResponse: pendingResponseOf(p),
         }),
   append: (state, p, copies) => {
-    // Input: a new turn, which clears the last one's accepted operation, and
-    // records what the input changed.
+    // A user message or a context update can arrive within a turn.
     if (p.sourceResponse === null)
       return Result.succeed({
         ...state,
         ...appended(copies, state, ...p.messages),
-        accepted: null,
         overflowCompacted: false,
         input: withInput(state.input, p.input),
         ...(p.reason === 'final-tool' && {

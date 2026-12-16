@@ -38,7 +38,6 @@ import {
   subscriptionDeadline,
   type BoundModel,
 } from '@agent/runtime/modelAccess/ModelAccess';
-import { RouteUnavailable } from '@common/errors/agentErrors';
 import { modelFailureOf } from '@common/errors/sdkError/providerErrorFormat';
 import { SessionRoots } from '@platform/rootedFs';
 import { roundedUtilizationPercent } from '@shared/runs/contextUtilization';
@@ -120,15 +119,6 @@ export type InvokeError = CellError | StateReadFailed | DatabaseReadFailed;
 /** What one attempt reads: its files, and its run's session. */
 type AttemptServices = FileSystem.FileSystem | SessionServices;
 
-/** A failed attempt: llm's verdict, or no route to send it on. */
-const isCallFailure = (error: unknown): error is CallFailure =>
-  error instanceof ModelError || error instanceof RouteUnavailable;
-
-/** One failure of an attempt. */
-interface AttemptFailure {
-  readonly error: CallFailure;
-}
-
 /** The step after a failed attempt: another attempt (`retry`, or `unchain`,
  *  which also drops the continuation the vendor no longer holds), or the
  *  end of the turn (`stop`). */
@@ -150,7 +140,7 @@ export class ModelInvoker extends Context.Service<
      */
     readonly invoke: (
       cell: RunCell,
-      request: InvokeRequest,
+      request: InvokeRequest | AcceptedOperation,
     ) => Effect.Effect<InvocationOutcome, InvokeError, AttemptServices>;
     /** A compaction summary: one call off the rows, on the run's binding.
      *  Its messages are the history's, media by address; the call resolves
@@ -437,13 +427,11 @@ export const modelInvokerLayer = (): Layer.Layer<
           AttemptServices
         > {
           const background = bound.model.background;
-          if (background === undefined) {
-            return yield* new ModelError({
-              kind: 'invalid-request',
-              message:
-                'The run resumed onto a model that cannot observe its accepted background operation.',
-            });
-          }
+          // Activation checked the binding before the run opened.
+          if (background === undefined)
+            return yield* Effect.die(
+              'The accepted response lost its background binding.',
+            );
           const resolved = yield* acceptedTurn(
             yield* cell.current,
             sent,
@@ -497,54 +485,6 @@ export const modelInvokerLayer = (): Layer.Layer<
       });
 
       /**
-       * Make one attempt on `bound`: a send, or the observation of the
-       * accepted operation, unbilled. An interruption stays
-       * the run's and a refused write its own; anything else is a defect.
-       */
-      const tryAttempt = (
-        cell: RunCell,
-        request: InvokeRequest,
-        accepted: AcceptedOperation | null,
-        ref: InvocationRef,
-        bound: BoundModel,
-        chained: boolean,
-      ): Effect.Effect<
-        { readonly ok: InvocationResponse } | AttemptFailure,
-        InvokeError,
-        AttemptServices
-      > =>
-        Effect.exit(
-          accepted === null
-            ? attemptOnce(cell, ref, request, bound, chained)
-            : observeAccepted(cell, bound, accepted),
-        ).pipe(
-          Effect.flatMap(
-            (
-              exit,
-            ): Effect.Effect<
-              { readonly ok: InvocationResponse } | AttemptFailure,
-              InvokeError
-            > => {
-              if (Exit.isSuccess(exit))
-                return Effect.succeed({ ok: exit.value });
-              const failed = readCause(runId, exit.cause);
-              switch (failed.kind) {
-                case 'interrupted':
-                  return Effect.interrupt;
-                case 'refused':
-                  return Effect.fail(failed.rejection);
-                case 'defect':
-                  return Effect.die(failed.defect);
-                case 'error':
-                  return isCallFailure(failed.error)
-                    ? Effect.succeed({ error: routeFailureOf(failed.error) })
-                    : Effect.fail(failed.error);
-              }
-            },
-          ),
-        );
-
-      /**
        * Drive one turn to its response or its end: observe the accepted
        * operation a resume finds, else send; when an attempt fails, decide in
        * memory what follows it. A failed observation retires its operation
@@ -553,26 +493,35 @@ export const modelInvokerLayer = (): Layer.Layer<
        */
       const invoke = Effect.fn('ModelInvoker.invoke')(function* (
         cell: RunCell,
-        request: InvokeRequest,
+        request: InvokeRequest | AcceptedOperation,
       ): Effect.fn.Return<InvocationOutcome, InvokeError, AttemptServices> {
-        const retries = (yield* ScopedRef.get(run.model)).automaticRetries;
-        const invocationId = crypto.randomUUID();
+        const bound = yield* ScopedRef.get(run.model);
+        const observing = 'operation' in request;
+        let ref = observing
+          ? request.ref
+          : { invocationId: crypto.randomUUID(), attempt: 1 };
         let chained = true;
         let retried = 0;
-        for (let attempt = 1; ; attempt += 1) {
-          const { accepted } = yield* cell.current;
-          const ref = accepted?.ref ?? { invocationId, attempt };
-          const bound = yield* ScopedRef.get(run.model);
-          const tried = yield* tryAttempt(
-            cell,
-            request,
-            accepted,
-            ref,
-            bound,
-            chained,
+        for (;;) {
+          const tried = yield* Effect.exit(
+            observing
+              ? observeAccepted(cell, bound, request)
+              : attemptOnce(cell, ref, request, bound, chained),
           );
-          if ('ok' in tried) return tried.ok;
-          const { error } = tried;
+          if (Exit.isSuccess(tried)) return tried.value;
+          const failed = readCause(runId, tried.cause);
+          switch (failed.kind) {
+            case 'interrupted':
+              return yield* Effect.interrupt;
+            case 'refused':
+              return yield* failed.rejection;
+            case 'defect':
+              return yield* Effect.die(failed.defect);
+            case 'error':
+              if (!(failed.error instanceof ModelError))
+                return yield* failed.error;
+          }
+          const error = routeFailureOf(failed.error);
           // A send may have committed acceptance and begun observing
           // before it failed. Only the cell now knows which happened.
           const state = yield* cell.current;
@@ -589,7 +538,7 @@ export const modelInvokerLayer = (): Layer.Layer<
           const next: StepAfterFailure =
             sent && chained && error.kind === 'continuation-gone'
               ? 'unchain'
-              : sent && error.retryable && retried < retries
+              : sent && error.retryable && retried < bound.automaticRetries
                 ? 'retry'
                 : 'stop';
           const failure = yield* noteFailure(ref, error, next, bound);
@@ -617,6 +566,7 @@ export const modelInvokerLayer = (): Layer.Layer<
             );
           }
           if (delayMs > 0) yield* Effect.sleep(delayMs);
+          ref = { ...ref, attempt: ref.attempt + 1 };
         }
       });
 

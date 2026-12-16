@@ -136,7 +136,10 @@ const observedWaits = Effect.gen(function* () {
 const invokeOn = ({ layer, cell }: InvokerKit, clock?: Clock.Clock) =>
   Effect.gen(function* () {
     const invoker = yield* ModelInvoker;
-    return yield* invoker.invoke(cell, REQUEST);
+    return yield* invoker.invoke(
+      cell,
+      (yield* cell.current).accepted ?? REQUEST,
+    );
   }).pipe(
     Effect.provide(
       layer.pipe(

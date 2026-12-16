@@ -68,7 +68,9 @@ import {
 } from '../run/compaction';
 import { type MediaReadError, mediaInputParts } from '../run/mediaInput';
 import type { CallFailure } from '../modelAccess/failureInfo';
-import type { InputPart } from '@texra-ai/llm';
+import { sameModelOrigin, type InputPart } from '@texra-ai/llm';
+import type { AcceptedOperation } from '@shared/session/inFlight';
+import type { InvokeRequest } from '../run/recordedRequest';
 import type { FollowUpBatch } from '@agent/followUp/FollowUpReader';
 import { claimFollowUps } from '../FollowUps';
 import { ModelInvoker } from '../ModelInvoker';
@@ -214,11 +216,18 @@ export const openToolUse = Effect.fn('toolUse.open')(
       ) {
         if (state?.at == null)
           return yield* new LaunchRefused({ message: NOT_RESUMABLE_MESSAGE });
-        const refused = foreignProtocol(
-          runId,
-          state,
-          yield* ScopedRef.get(run.model),
-        );
+        const bound = yield* ScopedRef.get(run.model);
+        const { accepted } = state;
+        if (
+          accepted !== null &&
+          (bound.model.background === undefined ||
+            !sameModelOrigin(accepted.sent.origin, bound.origin) ||
+            !sameModelOrigin(accepted.operation.origin, bound.origin))
+        )
+          return yield* new LaunchRefused({
+            message: `This run has an accepted background response from ${accepted.sent.origin.requestedModel}. Restore the original model and provider connection to resume it.`,
+          });
+        const refused = foreignProtocol(runId, state, bound);
         if (refused !== null) return yield* refused;
       });
       // A resume enters with its activation, with no alongside: its held
@@ -394,58 +403,62 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       ]);
     }
     for (;;) {
-      // The step's one reading of the run's input: a row queued after it is
-      // the next step's.
-      const input = yield* followUps.reader.read;
-      state = yield* applyPendingModelSwitch(
-        cell,
-        followUps.reader.takeModel(),
-      );
-      if (state.pendingResponse !== null) {
-        // Input queued meanwhile is delivered at the request that follows.
-        state = yield* dispatchPendingResponse(
+      let request: InvokeRequest | AcceptedOperation;
+      if (state.accepted !== null) {
+        // Pin dispatch to the recorded offer. A new step could append a
+        // changed prompt to the history the accepted request must replay.
+        yield* dispatchTools(run, state);
+        request = state.accepted;
+      } else {
+        // The step's one reading of the run's input: a row queued after it is
+        // the next step's.
+        const input = yield* followUps.reader.read;
+        state = yield* applyPendingModelSwitch(
           cell,
-          yield* dispatchTools(run, state),
+          followUps.reader.takeModel(),
         );
-        // Ended here, before the next step applies a model switch asked.
+        if (state.pendingResponse !== null) {
+          // Input queued meanwhile is delivered at the request that follows.
+          state = yield* dispatchPendingResponse(
+            cell,
+            yield* dispatchTools(run, state),
+          );
+          // Ended here, before the next step applies a model switch asked.
+          if (state.at === 'results.final') return completeTurn(state);
+          continue;
+        }
+        // A resume that finds the delivery committed and the turn's end not.
         if (state.at === 'results.final') return completeTurn(state);
-        continue;
-      }
-      // A resume that finds the delivery committed and the turn's end not.
-      if (state.at === 'results.final') return completeTurn(state);
-      // A committed text-only response whose policy has not run: the
-      // response this turn just received, or one a resume finds.
-      const last =
-        state.at === 'response.ready' && state.accepted === null
-          ? state.messages.at(-1)
-          : undefined;
-      if (last?.role === 'assistant') {
-        const processed = yield* afterTextResponse(cell, state);
-        state = processed.state;
-        if (processed.done) return completeTurn(state);
-        continue;
-      }
-      const bound = yield* ScopedRef.get(run.model);
-      // A message typed while the turn ran joins the request after the tool
-      // results (past a context update), never a user message: read before
-      // the step opens, so a skill it activates is the step's, and before
-      // the boundary's compaction, whose summary then covers it. One sent
-      // after a `/compact` still pending waits for a later request.
-      const tail = state.messages.findLast((m) => m.role !== 'system');
-      if (state.accepted === null && tail?.role === 'tool') {
-        const queued = input.batch('request');
-        if (queued !== null)
-          state = yield* followUps.consume(cell, queued, {
-            position: false,
-          });
-      }
-      // The step this request opens, its offered set recorded when changed.
-      let step = yield* stepFor(run, state, false);
-      if (step.rows.length > 0) state = yield* cell.append(step.rows);
-      // One round: the replacements the agent asked for, then the
-      // compaction the history may need or a `/compact` asks for, the
-      // invocation. An accepted operation's history is fixed.
-      if (state.accepted === null) {
+        // A committed text-only response whose policy has not run: the
+        // response this turn just received, or one a resume finds.
+        const last =
+          state.at === 'response.ready' ? state.messages.at(-1) : undefined;
+        if (last?.role === 'assistant') {
+          const processed = yield* afterTextResponse(cell, state);
+          state = processed.state;
+          if (processed.done) return completeTurn(state);
+          continue;
+        }
+        const bound = yield* ScopedRef.get(run.model);
+        // A message typed while the turn ran joins the request after the tool
+        // results (past a context update), never a user message: read before
+        // the step opens, so a skill it activates is the step's, and before
+        // the boundary's compaction, whose summary then covers it. One sent
+        // after a `/compact` still pending waits for a later request.
+        const tail = state.messages.findLast((m) => m.role !== 'system');
+        if (tail?.role === 'tool') {
+          const queued = input.batch('request');
+          if (queued !== null)
+            state = yield* followUps.consume(cell, queued, {
+              position: false,
+            });
+        }
+        // The step this request opens, its offered set recorded when changed.
+        let step = yield* stepFor(run, state, false);
+        if (step.rows.length > 0) state = yield* cell.append(step.rows);
+        // One round: the replacements the agent asked for, then the
+        // compaction the history may need or a `/compact` asks for, the
+        // invocation.
         state = yield* agentEditsAtBoundary(cell, bound.config.contextWindow);
         state = yield* compactAtBoundary(cell, followUps.reader.takeCompact());
         // An edit dropped the context updates: a new step renders them.
@@ -453,32 +466,29 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
           step = yield* stepFor(run, state, false);
           state = yield* cell.append(step.rows);
         }
+        // Append time after tool results and after any compaction. The prefix
+        // stays unchanged and the next request always sees the latest clock.
+        if (step.deadline !== undefined) {
+          const now = yield* Clock.currentTimeMillis;
+          state = yield* cell.append([
+            appendRow(runId, [
+              {
+                role: 'system',
+                text: `Persistent mode. Current time ${new Date(now).toISOString()}. This turn ends by ${new Date(step.deadline).toISOString()}.`,
+              },
+            ]),
+          ]);
+        }
+        const toolChoice =
+          state.finalTool?.owed === true &&
+          state.finalTool.turn === state.turn &&
+          run.config.outputSchema != null &&
+          bound.forcedToolChoice
+            ? { name: STRUCTURED_OUTPUT_TOOL_NAME }
+            : undefined;
+        request = { tools: step.tools.sent, toolChoice, system: step.system };
       }
-      // Append time after tool results and after any compaction. The prefix
-      // stays unchanged and the next request always sees the latest clock.
-      if (step.deadline !== undefined && state.accepted === null) {
-        const now = yield* Clock.currentTimeMillis;
-        state = yield* cell.append([
-          appendRow(runId, [
-            {
-              role: 'system',
-              text: `Persistent mode. Current time ${new Date(now).toISOString()}. This turn ends by ${new Date(step.deadline).toISOString()}.`,
-            },
-          ]),
-        ]);
-      }
-      const toolChoice =
-        state.finalTool?.owed === true &&
-        state.finalTool.turn === state.turn &&
-        run.config.outputSchema != null &&
-        bound.forcedToolChoice
-          ? { name: STRUCTURED_OUTPUT_TOOL_NAME }
-          : undefined;
-      const outcome = yield* invoker.invoke(cell, {
-        tools: step.tools.sent,
-        toolChoice,
-        system: step.system,
-      });
+      const outcome = yield* invoker.invoke(cell, request);
       state = outcome.state;
       if (outcome.kind === 'response') continue;
       if (outcome.kind === 'failed') {
