@@ -26,7 +26,7 @@ import { TranscriptEntry } from './TranscriptEntry';
 import { transcriptColumns } from './transcriptEntryLayout';
 import {
   runViewOf,
-  type SessionView,
+  type SessionListing,
   type RunId,
 } from '@texra-ai/worldline/schemas';
 import {
@@ -54,7 +54,7 @@ function shortenCwd(cwd: string): string {
  *  agent identity carries a model (the view's `run.config` rule), so a
  *  process or workflow child paints at once. */
 function headerIdentityLine(
-  view: SessionView,
+  view: SessionListing,
   runId: RunId | undefined,
   meta: SessionMeta,
 ): string | undefined {
@@ -145,7 +145,7 @@ export function StaticConversationTranscript({
   readonly processFacts: ChatProcessFacts;
   readonly scrollbackRunId: RunId | undefined;
   readonly transcript: ConversationRows;
-  readonly view: SessionView;
+  readonly view: SessionListing;
   readonly width: number;
 }): React.JSX.Element {
   const normalizedWidth = transcriptColumns(width);

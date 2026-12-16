@@ -1,5 +1,6 @@
 /** The command, transcript and available actions for one selected run. */
 // Third-party imports
+import type { Signal } from '@lit-labs/signals';
 import { html, LitElement, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { keyed } from 'lit/directives/keyed.js';
@@ -20,7 +21,11 @@ import { TASK_ACTIONS } from '@ui/copy/nestedRuns';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
-import type { RunView, SessionView } from '@texra-ai/worldline/schemas';
+import type {
+  RunView,
+  SessionListing,
+  SessionView,
+} from '@texra-ai/worldline/schemas';
 import type { ForkFromHere } from './UserMessage';
 import { focusRingStyles } from '@ui/styles/controlStyles';
 import { conversationContentStyles } from './ConversationContent.styles';
@@ -36,7 +41,8 @@ export class RunConversation extends LitElement {
   /** The app mounts a conversation only for a selected run, once the
    *  first snapshot is in (`ProgressApp.render`). */
   @property({ attribute: false }) run!: RunView;
-  @property({ attribute: false }) view!: SessionView;
+  @property({ attribute: false }) view!: SessionListing;
+  @property({ attribute: false }) snapshots!: Signal.State<SessionView | null>;
   @property({ attribute: false }) surface!: Surface;
   @property({ attribute: false }) host!: HostSnapshot;
 
@@ -146,7 +152,8 @@ export class RunConversation extends LitElement {
         this.run.id,
         html`<stage-list
           .run=${this.run}
-          .view=${this.run.transcript.stages.length ? childView(this.view, this.run.id) : nothing}
+          .snapshots=${this.snapshots}
+          .view=${childView(this.view, this.run.id)}
           .controls=${this.surface.runs}
           .tools=${this.host.tools}
         ></stage-list>`,

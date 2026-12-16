@@ -115,6 +115,7 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
   const { columns } = useWindowSize();
   const [level, setLevel] = useState<AttachedTaskLevel>({
     run: undefined,
+    transcript: undefined,
     runs: HashMap.empty(),
     requests: [],
   });
@@ -259,8 +260,8 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
       : [{ key: 'Esc', action: 'detach (the task keeps running)' }]),
   ];
   const contentWidth = formFrameContentWidth(columns);
-  const lines = level.run
-    ? transcriptToLines(level.run.transcript.rows, contentWidth)
+  const lines = level.transcript
+    ? transcriptToLines(level.transcript.rows, contentWidth)
     : [];
   // The notice wraps, so it takes the rows its words need at this width.
   const noticeRows = notice

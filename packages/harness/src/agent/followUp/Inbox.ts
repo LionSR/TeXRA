@@ -96,10 +96,11 @@ export class SessionInbox {
    *  which the caller checks. Undefined only if the input could not be
    *  read. */
   owesResume(runId: RunId): Effect.Effect<boolean | undefined> {
-    return Effect.gen({ self: this }, function* () {
-      yield* this.log.drained;
-      return needsWake(yield* this.read(runId), yield* Clock.currentTimeMillis);
-    }).pipe(
+    // The sender has committed its input and a departing holder has
+    // committed its end. Presentation of unrelated notices can lag both.
+    return Effect.flatMap(this.read(runId), (input) =>
+      Effect.map(Clock.currentTimeMillis, (now) => needsWake(input, now)),
+    ).pipe(
       Effect.catch((error) =>
         Effect.as(
           logFailure(

@@ -34,7 +34,7 @@ const resumeInterruptedRuns = Effect.gen(function* () {
   });
 
   const view = session.view.current();
-  for (const runView of HashMap.values(view.runs)) {
+  for (const runView of HashMap.values(view.listing.runs)) {
     if (isInterrupted(runView)) {
       const resumed = yield* session.resume(runView.id);
       const end = yield* resumed.result;

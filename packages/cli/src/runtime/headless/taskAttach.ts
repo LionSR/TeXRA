@@ -15,7 +15,10 @@ import { stripVTControlCharacters } from 'node:util';
 
 import { Effect, Option, Stream } from 'effect';
 
-import { type RunOutcome } from '@texra-ai/worldline/schemas';
+import {
+  type RunOutcome,
+  type TranscriptView,
+} from '@texra-ai/worldline/schemas';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 import { isRenderableTranscriptEntry } from '@cli/chat/tui/panes/transcriptEntries';
 import { fullTranscriptEntryLayout } from '@cli/chat/tui/panes/transcriptEntryLayout';
@@ -28,7 +31,6 @@ import { watchTask } from '@texra/controllers/server/serviceSession';
 
 import { writeTextStdout } from '../platform/logSinks';
 import { writeProgressRow } from './sessionProgressSubscription';
-import type { RunView } from '@texra-ai/worldline/schemas';
 
 /** How the attached task is printed. */
 interface TaskAttachOutput {
@@ -56,9 +58,9 @@ export const attachTask = Effect.fn('attachTask')(function* (
   // The row printed last: the next one's top margin collapses against its
   // bottom one, as in the scrollback.
   let above: TranscriptRow | undefined;
-  const printFinal = (run: RunView): void => {
+  const printFinal = (transcript: TranscriptView): void => {
     if (output.format !== 'text') return;
-    const { rows, finalRows } = run.transcript;
+    const { rows, finalRows } = transcript;
     const end = Math.min(rows.length, finalRows);
     while (printed < end) {
       const row = rows[printed++];
@@ -86,13 +88,14 @@ export const attachTask = Effect.fn('attachTask')(function* (
     )
       writeProgressRow(input.event);
   }).pipe(
-    Stream.map(({ run }) => run),
-    Stream.takeUntil((run) => run.outcome !== null || run.holder === 'none'),
-    Stream.tap((run) => Effect.sync(() => printFinal(run))),
+    Stream.takeUntil(
+      ({ run }) => run.outcome !== null || run.holder === 'none',
+    ),
+    Stream.tap(({ transcript }) => Effect.sync(() => printFinal(transcript))),
     Stream.runLast,
   );
   return Option.match(last, {
     onNone: () => null,
-    onSome: (run) => run.outcome,
+    onSome: ({ run }) => run.outcome,
   });
 });

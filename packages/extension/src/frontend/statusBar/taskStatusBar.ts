@@ -16,7 +16,7 @@ import {
   sumUsageStats,
   type RunId,
   type SessionTitleState,
-  type SessionView,
+  type SessionListing,
   type TokenUsageStats,
 } from '@texra-ai/worldline/schemas';
 import { APPROVAL_POLICY_LINE } from '@ui/copy/approvalPolicy';
@@ -39,7 +39,7 @@ interface TaskStatus {
   readonly usage: TokenUsageStats;
 }
 
-function taskStatus(view: SessionView): TaskStatus {
+function taskStatus(view: SessionListing): TaskStatus {
   const liveRoots = new Set<RunId>();
   for (const run of heldRuns(view)) liveRoots.add(rootIdOf(run));
   const usage: TokenUsageStats[] = [];
@@ -118,7 +118,7 @@ function paint(
  * scope lasts (activation's, in the extension). The item itself is owned by
  * `context.subscriptions`, like the setup pill.
  *
- * It reads the session's view as a level stream (`Session.view.changes`),
+ * It reads the session's view as a level stream (`Session.view.listings`),
  * which carries the local facts no row records too (an owner proved dead
  * reclassifies its runs as interrupted with nothing committed). The stream
  * replays the current view on subscribe, and that first status always
@@ -140,12 +140,12 @@ export const taskStatusBar = Effect.fn('taskStatusBar')(function* (
   context.subscriptions.push(item);
   yield* Effect.forkScoped(
     Stream.merge(
-      session.view.changes.pipe(
+      session.view.listings.pipe(
         Stream.map(taskStatus),
         Stream.changesWith(sameTaskStatus),
       ),
       appSignalStream('approvalPolicyChanged').pipe(
-        Stream.map(() => taskStatus(session.view.current())),
+        Stream.map(() => taskStatus(session.view.current().listing)),
       ),
     ).pipe(
       Stream.runForEach((status) =>

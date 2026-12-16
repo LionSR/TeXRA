@@ -31,7 +31,7 @@ export type LogWriteError = DatabaseAggregateClosed | DatabaseWriteFailed;
  * {@link publish}.
  */
 export interface SessionLogShape
-  extends RunReads, Pick<SessionEventsShape, 'changed' | 'since'> {
+  extends RunReads, Pick<SessionEventsShape, 'changed' | 'since' | 'liveText'> {
   /** One transaction on the session's publisher, returned once the view
    *  applied it: a batch of rows, or a job that reads
    *  committed rows and appends what depends on them with no other write
@@ -55,6 +55,8 @@ export interface SessionLogShape
   /** The view applied every row committed so far, and the terminal-result
    *  presenter read the view's tail past it. */
   readonly drained: Effect.Effect<void>;
+  /** Wait only for this activation's end and the notices preceding it. */
+  readonly presented: (commit: CommitOrdinal) => Effect.Effect<void>;
   /** The current commit ordinal: where a new reader starts its {@link tail}. */
   now(): CommitOrdinal;
   /** A run's record, from the newest row of each record kind;

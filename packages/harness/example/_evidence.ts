@@ -90,7 +90,7 @@ export const writeEvidence = (
   Effect.gen(function* () {
     const records = session.records(runId);
     const conversation = yield* records.readConversation;
-    const runs = [...HashMap.values(session.view.current().runs)];
+    const runs = [...HashMap.values(session.view.current().listing.runs)];
     const children: Record<string, readonly ExportNode[]> = {};
     for (const run of runs)
       if (run.id !== runId)
@@ -161,7 +161,7 @@ export const writeEvidence = (
 
 /** Sums what every run of the session spent. */
 const spendOf = (session: LocalSession) =>
-  [...HashMap.values(session.view.current().runs)].reduce(
+  [...HashMap.values(session.view.current().listing.runs)].reduce(
     (sum, run) => ({
       costUsd: sum.costUsd + run.usage.cost,
       inputTokens: sum.inputTokens + run.usage.inputTokens,

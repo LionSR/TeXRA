@@ -23,14 +23,14 @@ import {
   childRuns,
   requireRun,
   type RunView,
-  type SessionView,
+  type SessionListing,
 } from '@shared/session/sessionView';
 
 const CHANNEL = 'spendCap';
 
 /** The runs still open at or under `run`: itself, or under an ended run
  *  the runs it left running. */
-function* openUnder(view: SessionView, run: RunView): Generator<RunId> {
+function* openUnder(view: SessionListing, run: RunView): Generator<RunId> {
   if (run.outcome === null) {
     yield run.id;
     return;
@@ -41,7 +41,7 @@ function* openUnder(view: SessionView, run: RunView): Generator<RunId> {
 
 /** The open runs a reached cap stops. A stop covers the runs under the one
  *  it names, so each capped tree is named once, at its top open runs. */
-function* toStop(view: SessionView): Generator<RunId> {
+function* toStop(view: SessionListing): Generator<RunId> {
   for (const id of view.atCap) yield* openUnder(view, requireRun(view, id));
 }
 
@@ -50,7 +50,7 @@ function* toStop(view: SessionView): Generator<RunId> {
  * (`ancestors`, the runs whose `treeUsage` its spend counts toward) that was
  * started with one, with what that run's tree has spent.
  */
-export function capsOver(view: SessionView, runId: RunId) {
+export function capsOver(view: SessionListing, runId: RunId) {
   const self = runViewOf(view, runId);
   if (self === undefined) return [];
   return [
@@ -80,9 +80,9 @@ export const stopRunsAtCap: Effect.Effect<
   never,
   RunRegistry | SessionViewAccess
 > = Effect.gen(function* () {
-  const { changes } = yield* SessionViewAccess;
+  const { listings } = yield* SessionViewAccess;
   const runs = yield* RunRegistry;
-  yield* Stream.runForEach(changes, (view) =>
+  yield* Stream.runForEach(listings, (view) =>
     Effect.forEach(
       new Set(toStop(view)),
       (runId) =>
@@ -108,7 +108,7 @@ export const formatSpendUsd = (usd: number): string =>
 /** The sentence for a run stopped at its own cap, or null when `stop` was
  *  not a cap's or the cap reached was a run's above it. */
 export function capReached(
-  view: SessionView,
+  view: SessionListing,
   runId: RunId,
   stop: RunStopReason | undefined,
 ): string | null {

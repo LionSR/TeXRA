@@ -37,15 +37,15 @@ interface SessionStore {
   readonly log: SessionLogShape;
   /** Remove a run and its dependents, as the publisher's next job. */
   readonly removeRun: SessionEventsShape['removeRun'];
-  /** Run `each` over every committed display row, in commit order, each
-   *  batch once the view has applied it: the session's one presenter, which
-   *  `log.drained` waits for, so `each` never waits on `drained`. It ends
+  /** Run the presenter once the view has applied each batch, in
+   *  commit order. The presenter is the reader that
+   *  `log.drained` waits for, so it never waits on `drained`. It ends
    *  with the session's publisher, and fails if it could not read from the
    *  store a stretch it fell too far behind to be handed: rows nobody was
    *  shown must not pass for shown, so it stops there and `drained` fails
    *  from then on. */
   readonly present: <R>(
-    each: (row: DisplayRow) => Effect.Effect<void, never, R>,
+    show: (rows: readonly DisplayRow[]) => Effect.Effect<void, never, R>,
   ) => Effect.Effect<void, DatabaseReadFailed, R>;
 }
 
@@ -96,6 +96,7 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       publish: trace.publish,
       lost: trace.lost,
       drained,
+      presented: presenter.through,
       now: events.head,
       // A transaction must see its own uncommitted writes. Outside a job
       // the view already keeps this record, including each plugin fact.
@@ -109,13 +110,13 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
               }),
         ),
       // The listing already includes every pending delivery. Only use it
-      // at the publisher's head, never in a job that can have uncommitted
+      // at the latest listing, never in a job that can have uncommitted
       // input. A nonempty queue needs the messages behind the previews.
       inbox: (id) =>
         Effect.flatMap(InPublisherJob, (writing) => {
           if (
             !writing &&
-            view.current().cursor === events.head() &&
+            view.current().cursor >= events.listingHead() &&
             view.run(id)?.queuedFollowUps.length === 0
           ) {
             const recorded = view.record(id);
@@ -130,17 +131,18 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
           return database.reads.inbox(id);
         }),
       changed: events.changed,
+      liveText: events.liveText,
       since: events.since,
       tail: events.all,
     };
     return {
       log,
       removeRun: events.removeRun,
-      present: (each) =>
+      present: (show) =>
         events.batches(opened).pipe(
           Stream.runForEach(({ rows, through }) =>
             view.applied(through).pipe(
-              Effect.andThen(Effect.forEach(rows, each, { discard: true })),
+              Effect.andThen(() => show(rows)),
               Effect.map(() => {
                 presented = through;
                 presenter.advance();

@@ -33,7 +33,7 @@ import {
 
 import { Inbox } from '@agent/followUp/Inbox';
 import { type EndError, stopRun } from '@agent/storage/runLifecycle';
-import { getRunRecords } from '@agent/storage/runOwnership';
+import { readActivationResult } from '@agent/storage/runOwnership';
 import { logFailure } from '@logger/effectLog';
 import { SessionRoots } from '@platform/rootedFs';
 import { workspaceEnvironmentLayer } from '@platform/defaults/nodeServices';
@@ -1025,9 +1025,11 @@ export const awaitRunEnd = Effect.fn('awaitRunEnd')(function* (
         live.drained,
       )
     : undefined;
-  yield* log.drained;
-  const end = yield* getRunRecords(runId).readRunEnd(activation);
-  if (end !== null) return end;
+  const result = yield* readActivationResult(runId, activation);
+  if (result !== null) {
+    yield* log.presented(result.at);
+    return result;
+  }
   const missing = `The outcome of run ${runId} could not be confirmed`;
   return yield* unsaved === undefined
     ? new RunEndMissing({ message: `${missing}.` })

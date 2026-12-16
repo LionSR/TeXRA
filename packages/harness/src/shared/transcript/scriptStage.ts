@@ -26,7 +26,7 @@ import {
 import {
   acceptsFollowUp,
   type RunView,
-  type SessionView,
+  type SessionListing,
   type TranscriptView,
   childRuns,
   requireRun,
@@ -150,9 +150,9 @@ type ToolRow = ReadonlyDeep<AppliedToolRow>;
 // A run can be waiting in a different window. Only the client with
 // the request can offer to review it.
 function askingRequest(
-  view: Pick<SessionView, 'runs' | 'requests'>,
+  view: Pick<SessionListing, 'runs' | 'requests'>,
   run: RunView,
-): SessionView['requests'][number] | undefined {
+): SessionListing['requests'][number] | undefined {
   if (view.requests.length === 0 || run.approval === 'none') return undefined;
   if (run.approval === 'own')
     return view.requests.find((item) => item.runId === run.id);
@@ -207,7 +207,7 @@ function statusOf(
 function callView(
   row: ToolRow,
   child: RunView | undefined,
-  view: Pick<SessionView, 'runs' | 'requests'>,
+  view: Pick<SessionListing, 'runs' | 'requests'>,
 ): ScriptCallView {
   const toolName = row.log.toolName.trim();
   const agent = childRunOf(toolName) !== undefined;
@@ -303,7 +303,7 @@ const stageCalls = Function.memoize((rows: TranscriptView['rows']) =>
 interface Launches {
   readonly cards: Map<string, number[]>;
   readonly stages: Map<string | undefined, RunId[]>;
-  readonly initialChildren: WeakMap<SessionView['runs'], readonly RunView[]>;
+  readonly initialChildren: WeakMap<SessionListing['runs'], readonly RunView[]>;
 }
 
 function append<K, V>(groups: Map<K, V[]>, key: K, item: V): void {
@@ -320,7 +320,7 @@ const launches = new WeakMap<readonly RunId[], Launches>();
 
 function launchesOf(
   run: Pick<RunView, 'childIds'>,
-  view: Pick<SessionView, 'runs'>,
+  view: Pick<SessionListing, 'runs'>,
 ): Launches {
   const held = launches.get(run.childIds);
   if (held) return held;
@@ -344,7 +344,7 @@ function launchesOf(
  */
 export function stageChildIds(
   run: RunView,
-  view: Pick<SessionView, 'runs'>,
+  view: Pick<SessionListing, 'runs'>,
   stageId: string | undefined,
 ): readonly RunId[] {
   return run.childIds.length
@@ -362,7 +362,7 @@ export function scriptStages(
   run: Pick<RunView, 'childIds'> & {
     readonly transcript: Pick<TranscriptView, 'stages' | 'rows'>;
   },
-  view: Pick<SessionView, 'runs' | 'requests'>,
+  view: Pick<SessionListing, 'runs' | 'requests'>,
 ): ScriptStageView[] {
   const { stages } = run.transcript;
   if (stages.length === 0) return [];

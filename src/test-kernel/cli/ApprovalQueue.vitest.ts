@@ -74,7 +74,7 @@ layer(Layer.provideMerge(boundTestSessionView, SessionGraph.hosted), {
     // path even after the root conversation has been cleared.
     rootRunId.set(undefined);
     const detachedView = viewWith([{ id: RUN_A }, { id: RUN_B, held: false }], {
-      requests: view.requests,
+      requests: view.listing.requests,
     });
     seedView(detachedView);
     expect(currentApproval.get()?.runId).toBe(RUN_A);

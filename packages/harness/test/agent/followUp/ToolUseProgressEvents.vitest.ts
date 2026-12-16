@@ -1,5 +1,5 @@
 // Third-party imports
-import { runViewOf } from '@shared/session/sessionView';
+import { transcriptOf } from '@shared/session/sessionView';
 import { layer } from '@effect/vitest';
 import { Effect, Context, Schema, Stream } from 'effect';
 import { assert, describe, expect } from 'vitest';
@@ -491,7 +491,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const streaming = view.changes.pipe(
             Stream.takeUntil(
               (current) =>
-                texts(runViewOf(current, runId)?.transcript.rows).filter(
+                texts(transcriptOf(current, runId)?.rows).filter(
                   ({ open }) => open,
                 ).length === 2,
             ),
@@ -520,15 +520,13 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             ),
           );
           yield* log.drained;
-          const live = texts(view.run(runId)?.transcript.rows);
+          const live = texts(transcriptOf(view.current(), runId)?.rows);
           expect(live).toMatchObject([
             { text: 'Weighing it.', open: false },
             { text: 'The answer.', open: false },
           ]);
           const cold = yield* view.read([runId]);
-          expect(texts(runViewOf(cold, runId)?.transcript.rows)).toStrictEqual(
-            live,
-          );
+          expect(texts(transcriptOf(cold, runId)?.rows)).toStrictEqual(live);
         }),
       );
     });

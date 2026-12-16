@@ -96,11 +96,11 @@ const program = Effect.gen(function* () {
   const firstWait = yield* Stream.runHead(
     Stream.filter(
       run.view,
-      (view) => runViewOf(view, run.runId)?.position === 'waiting',
+      (view) => runViewOf(view.listing, run.runId)?.position === 'waiting',
     ),
   );
   const waitedAt = runViewOf(
-    Option.getOrThrow(firstWait),
+    Option.getOrThrow(firstWait).listing,
     run.runId,
   )?.forkPoint;
   console.log('[04] cycle 1 status=waiting');
@@ -118,10 +118,10 @@ const program = Effect.gen(function* () {
   const secondWait = yield* Stream.runHead(
     Stream.filter(
       run.view,
-      (view) => runViewOf(view, run.runId)?.forkPoint !== waitedAt,
+      (view) => runViewOf(view.listing, run.runId)?.forkPoint !== waitedAt,
     ),
   );
-  const answered = runViewOf(Option.getOrThrow(secondWait), run.runId);
+  const answered = runViewOf(Option.getOrThrow(secondWait).listing, run.runId);
   console.log(`[04] followUp answered by turn ${answered?.turn}`);
 
   // Stop the interactive run cleanly; `run.stop` awaits settlement
@@ -130,7 +130,10 @@ const program = Effect.gen(function* () {
     runId: run.runId,
     reason: 'user',
   });
-  const finalStatus = runViewOf(session.view.current(), run.runId)?.outcome;
+  const finalStatus = runViewOf(
+    session.view.current().listing,
+    run.runId,
+  )?.outcome;
   // A stopped run has ended: its result is its `cancelled` end.
   const { outcome } = yield* run.result;
   if (outcome !== 'cancelled') {

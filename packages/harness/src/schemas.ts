@@ -65,7 +65,7 @@ export {
   rollupOf,
   sessionActivity,
   heldRuns,
-  sameRunListing,
+  transcriptOf,
   rootIdOf,
   rootRunOf,
   runViewOf,
@@ -77,6 +77,7 @@ export {
   type PendingRequest,
   type RunView,
   type SessionTitleState,
+  type SessionListing,
   type SessionView,
   type TranscriptView,
 } from '@shared/session/sessionView';

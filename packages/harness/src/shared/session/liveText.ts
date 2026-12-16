@@ -128,8 +128,11 @@ export function textChunksSince(
 ): TextChunk[] {
   const chunks: TextChunk[] = [];
   if (next === held) return chunks;
-  for (const [runId, rows] of next) {
-    if (!subscribed.has(runId)) continue;
+  const fewer = subscribed.size < next.size;
+  for (const runId of fewer ? subscribed : next.keys()) {
+    if (!fewer && !subscribed.has(runId)) continue;
+    const rows = next.get(runId);
+    if (!rows) continue;
     const heldRows = held.get(runId);
     for (const [rowId, newest] of rows) {
       const read = heldRows?.get(rowId);

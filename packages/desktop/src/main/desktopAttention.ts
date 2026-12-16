@@ -117,9 +117,9 @@ export const followDesktopAttention = Effect.fnUntraced(function* (
    *  replacing the project's last: its lines are every run that view asks
    *  about, its click the first. */
   const announce = Effect.fnUntraced(function* (project: DesktopProject) {
-    let count = project.session.view.current().requests.length;
+    let count = project.session.view.current().listing.requests.length;
     pending += count;
-    yield* project.session.view.changes.pipe(
+    yield* project.session.view.listings.pipe(
       Stream.zipWithPrevious,
       Stream.runForEach(([previous, view]) =>
         Effect.sync(() => {

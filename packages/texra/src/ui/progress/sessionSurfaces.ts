@@ -49,8 +49,8 @@ import {
   type WireSurfaceAction,
 } from './sessionTransport';
 import {
-  sameRunListing,
   runViewOf,
+  transcriptOf,
   type OutcomeSchema,
   type RuntimeCommand,
   type RunId,
@@ -162,7 +162,7 @@ export function createSessionSurfaces(
     // An input event or a delayed reply cannot restore a deleted draft.
     if (
       action.kind === 'draft' &&
-      !HashMap.has(entry.view$.get().runs, action.runId)
+      !HashMap.has(entry.view$.get().listing.runs, action.runId)
     )
       return;
     setSurface(entry, applySurfaceAction(entry.surface$.get(), action));
@@ -212,7 +212,7 @@ export function createSessionSurfaces(
     // The per-run maps drop what the view no longer holds, the
     // launcher's selections follow the host's catalogs, and the transcript
     // subscription follows the selection.
-    let listing = beforeReplay;
+    let previousView = beforeReplay;
     let host = session.host$.get();
     let surface = surface$.get();
     const unsubscribe = subscribeToSignalChanges(
@@ -221,18 +221,39 @@ export function createSessionSurfaces(
         const view = session.view$.get();
         const snapshot = session.host$.get();
         const current = surface$.get();
-        const changed = !sameRunListing(listing, view);
+        const changed = previousView.listing !== view.listing;
+        // A text fragment cannot change a draft, selection, or the set
+        // of tasks. Only the displayed transcript can need a frame.
+        if (
+          !changed &&
+          previousView !== beforeReplay &&
+          snapshot === host &&
+          current === surface &&
+          (current.arriving === null || view.cursor < current.arriving.cursor)
+        ) {
+          const selected = shownRun(current);
+          if (
+            selected !== null &&
+            transcriptOf(view, selected) !==
+              transcriptOf(previousView, selected)
+          )
+            notify?.(entry, false, false);
+          previousView = view;
+          return;
+        }
         let next = current;
         const checkedAt =
-          listing !== beforeReplay && surface.runs === current.runs
-            ? listing
+          previousView !== beforeReplay && surface.runs === current.runs
+            ? previousView
             : undefined;
         if (
           view !== beforeReplay &&
           (changed ||
             !checkedAt ||
             surface.shown !== current.shown ||
-            surface.arriving !== current.arriving)
+            surface.arriving !== current.arriving ||
+            (current.arriving !== null &&
+              view.cursor >= current.arriving.cursor))
         )
           next = pruneSurface(next, view, checkedAt);
         if (
@@ -250,7 +271,7 @@ export function createSessionSurfaces(
           host !== snapshot ||
           surface.projectName !== next.projectName ||
           !sameTaskList(surface, next);
-        listing = view;
+        previousView = view;
         host = snapshot;
         surface = next;
         notify?.(entry, refresh, surfaceChanged);
@@ -544,7 +565,7 @@ export function createSessionSurfaces(
    *  empty draft, like an empty launcher instruction, sends nothing. */
   function submit(entry: Held): void {
     const surface = entry.surface$.get();
-    const view = entry.view$.get();
+    const view = entry.view$.get().listing;
     const runId = shownRun(surface);
     if (runId !== null) {
       const run = runViewOf(view, runId);
@@ -622,7 +643,7 @@ export function createSessionSurfaces(
   function seen(key: string | undefined): void {
     const entry = key === undefined ? undefined : held.get(key);
     if (entry && document.hasFocus())
-      act(entry, { kind: 'seen', view: entry.view$.get() });
+      act(entry, { kind: 'seen', view: entry.view$.get().listing });
   }
 
   return {

@@ -16,11 +16,8 @@ import { ReaderPanel, readerLayout } from '@cli/tui/ui/BorderedPanel';
 import { CLOSE_HINTS, READER_SCROLL_HINTS } from '@cli/tui/ui/KeyHints';
 
 import { ScrollableModalText } from '../modals/ScrollableModalText';
-import { sessionView } from '../state/sessionView';
-import {
-  conversationRows,
-  notices as noticesSignal,
-} from '../state/transcript';
+import { listing } from '../state/sessionView';
+import { useConversationRows } from '../state/transcript';
 import { transcriptToLines } from '../state/transcriptLines';
 import { useSignal } from '../state/useSignal';
 
@@ -83,15 +80,10 @@ function ReaderPane({
 /** A run's full transcript with this TUI's notices for it, as the
  *  conversation shows them, live while the reader is open. */
 export function TranscriptReader(props: ReaderProps): React.JSX.Element {
-  const view = useSignal(sessionView());
-  const allNotices = useSignal(noticesSignal);
-  const run = runViewOf(view, props.runId);
+  const { rows } = useConversationRows(props.runId);
   const text = useCallback(
     (width: number) => {
-      const lines = transcriptToLines(
-        conversationRows(run, allNotices, props.runId).rows,
-        width,
-      );
+      const lines = transcriptToLines(rows, width);
       // Trim only the end. Joining and splitting a long transcript to
       // remove its trailing whitespace rebuilt every line on each update.
       while (lines.length > 0) {
@@ -102,14 +94,14 @@ export function TranscriptReader(props: ReaderProps): React.JSX.Element {
       }
       return [EMPTY_TRANSCRIPT_TEXT];
     },
-    [run, allNotices, props.runId],
+    [rows],
   );
   return <ReaderPane {...props} hiddenNoun="transcript row" text={text} />;
 }
 
 /** A run's plan as the view the chat renders states it, live. */
 export function WorkPlanReader(props: ReaderProps): React.JSX.Element {
-  const run = runViewOf(useSignal(sessionView()), props.runId);
+  const run = runViewOf(useSignal(listing), props.runId);
   const objective = (run ? planOf(run) : null)?.objective ?? '(no objective)';
   const text = useCallback(() => `Objective\n${objective}`, [objective]);
   return <ReaderPane {...props} hiddenNoun="work plan row" text={text} />;

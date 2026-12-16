@@ -224,7 +224,7 @@ const runGoal = (session: LocalSession, opening: string) =>
     });
     // Read the child from the snapshot that contains its delivered result.
     const goal = yield* conversation.view.pipe(
-      Stream.map((view) => {
+      Stream.map(({ listing: view }) => {
         const parent = runViewOf(view, conversation.runId);
         if (!parent?.queuedFollowUps.length) return undefined;
         return childRuns(view, parent).find((run) => run.outcome !== null);
@@ -363,7 +363,8 @@ const program = Effect.gen(function* () {
   const returned = scriptReturnsOf(
     yield* session.records(d.runId).readConversation,
   ).at(-1) as { agree: boolean; claims: unknown[] } | undefined;
-  const dChildren = runViewOf(session.view.current(), d.runId)?.childIds ?? [];
+  const dChildren =
+    runViewOf(session.view.current().listing, d.runId)?.childIds ?? [];
   if (
     dEnd.outcome !== 'completed' ||
     returned?.agree !== true ||

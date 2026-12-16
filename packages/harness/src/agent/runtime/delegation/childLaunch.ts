@@ -108,13 +108,17 @@ export const executeSubagentInBand = (
         { ...registration, parent: childOf(call, true) },
         notify,
       );
-      const result = yield* runs.start(runId, launch, call.run.runId).pipe(
-        Effect.flatMap((activation) => awaitRunEnd(runId, activation)),
-        Effect.onInterrupt(() => release),
-        Effect.catchTag('RunEndMissing', (missing) =>
-          Effect.fail(new ToolError(missing.message, { cause: missing.cause })),
-        ),
-      );
+      const { end: result } = yield* runs
+        .start(runId, launch, call.run.runId)
+        .pipe(
+          Effect.flatMap((activation) => awaitRunEnd(runId, activation)),
+          Effect.onInterrupt(() => release),
+          Effect.catchTag('RunEndMissing', (missing) =>
+            Effect.fail(
+              new ToolError(missing.message, { cause: missing.cause }),
+            ),
+          ),
+        );
       return { runId, result };
     }),
   );

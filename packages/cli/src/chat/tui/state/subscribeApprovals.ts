@@ -22,7 +22,7 @@ import { shownFailureText } from '@ui/copy/modelAccess';
 
 import { notify } from '../notifications/terminalNotifier';
 import { runAttentionLine, runStatusLabel } from '@ui/copy/runStatus';
-import { currentView } from './sessionView';
+import { listing } from './sessionView';
 import {
   attentionRequests,
   currentApproval,
@@ -43,7 +43,7 @@ interface TuiApprovalStores {
   /** Where its decisions land and its pending requests are read: the
    *  chat's session, here or in the service. */
   readonly requests: Pick<Session, 'request'> & {
-    readonly view: Pick<Session['view'], 'changes'>;
+    readonly view: Pick<Session['view'], 'listings'>;
   };
   /** The chat's runner: this attachment's work runs in a scope under the
    *  chat's, which ends with `dispose` or with the chat. */
@@ -125,7 +125,7 @@ export function announceForegroundApprovals(): () => void {
     const { requestId: id, runId } = pending;
     if (announced.has(id)) return;
     announced.add(id);
-    const run = runViewOf(currentView(), runId);
+    const run = runViewOf(listing.get(), runId);
     // A request whose run the view does not hold yet still rings, unnamed.
     notify(
       run === undefined

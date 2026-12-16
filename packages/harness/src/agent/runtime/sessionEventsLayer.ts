@@ -5,7 +5,7 @@
  * from the store what the publisher no longer keeps. What a reader is
  * handed beside the rows is held here too, written in the same turns: the
  * text its runs stream between those rows (`liveText.ts`) and what this
- * process knows of them. One signal says any of it changed.
+ * process knows of them. A reader is signalled only for the facts it follows.
  */
 // Third-party imports
 import {
@@ -111,9 +111,12 @@ export const sessionEventsLayer = Layer.effect(
               ? ['commits']
               : 'transcripts' in interest
                 ? [
-                    'commits',
+                    interest.follow,
                     'local',
-                    ...Array.from(interest.transcripts, (id) => `text/${id}`),
+                    ...Array.from(
+                      interest.transcripts,
+                      (id) => `transcript/${id}`,
+                    ),
                   ]
                 : [`${interest.kind}/${interest.runId}`];
           const ready = Latch.makeUnsafe(true);
@@ -146,10 +149,16 @@ export const sessionEventsLayer = Layer.effect(
         if (kept.length === KEPT_COMMITS) kept.shift();
         kept.push({ rows: display, from: head, through: last.commit });
         head = last.commit;
-        if (display.some(isListed)) listingHead = head;
         liveText = withoutClosedText(liveText, display);
         const keys = ['commits'];
-        for (const row of rows) {
+        // Reactivity delivers at most one signal per reader, including
+        // readers that follow both the listing and this transcript.
+        for (const row of display) {
+          if (listingHead !== head && isListed(row)) {
+            listingHead = head;
+            keys.push('listing');
+          }
+          keys.push(`transcript/${row.aggregateId}`);
           if (row.type === 'followup.queued')
             keys.push(`input/${row.aggregateId}`);
           else if (boundsLifecycle(row))
@@ -300,7 +309,7 @@ export const sessionEventsLayer = Layer.effect(
         const next = withStreamEvent(liveText, runId, event);
         if (next === liveText) return;
         liveText = next;
-        changes.invalidateUnsafe([`text/${runId}`]);
+        changes.invalidateUnsafe([`transcript/${runId}`]);
       },
       liveText: () => liveText,
       local: () => local,

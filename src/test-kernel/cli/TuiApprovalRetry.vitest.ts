@@ -53,7 +53,7 @@ import {
 const cancelOpenRequests = Effect.gen(function* () {
   const session = yield* testSessionHandle;
   for (const request of Context.get(session, SessionViewAccess).current()
-    .requests) {
+    .listing.requests) {
     yield* (yield* TestSession)
       .request({
         kind: 'request.decide',

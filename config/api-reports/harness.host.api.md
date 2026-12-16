@@ -12,7 +12,7 @@ Exports: 81
 - `deleteStorageInventory` — `const deleteStorageInventory: (storageRoot: string, inventory: Pick<StorageInventory, "asides" | "orphans">) => Effect<({ message: string; outcome: "failed"; path: string; } | { outcome: "deleted"; path: string; } | { outcome: "kept"; path: string; })[], DatabaseReadFailed | PlatformError, AppNamespace | FileSystem | GlobalValues>`
 - `enableableModels` — `function enableableModels: () => readonly ModelConfig[]`
 - `ExternalToolCheckResult` — `interface ExternalToolCheckResult { readonly id: string; readonly status: ToolDependencyStatus; readonly statusLabel?: string; readonly statusDetail?: string; }`
-- `followPendingRequests` — `const followPendingRequests: <R>(view: { readonly changes: Stream<SessionView, never, never>; }, program: (request: PendingRequest) => Effect<void, never, R> | undefined) => Effect<void, never, R | Scope>`
+- `followPendingRequests` — `const followPendingRequests: <R>(view: { readonly listings: Stream<SessionListing, never, never>; }, program: (request: PendingRequest) => Effect<void, never, R> | undefined) => Effect<void, never, R | Scope>`
 - `formatConversationMessage` — `function formatConversationMessage: (node: ExportNode, options: { readonly markToolCalls: boolean; }) => { content: string; role: "assistant" | "user"; }`
 - `formatFatalErrorDetail` — `function formatFatalErrorDetail: (error: unknown) => string`
 - `getEnabledModels` — `const getEnabledModels: (stores: Pick<SettingsStores, "config" | "globalState">) => Effect<readonly string[], StateReadFailed, never>`

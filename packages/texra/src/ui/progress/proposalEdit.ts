@@ -8,14 +8,14 @@ import {
   type RequestDecision,
   type RunId,
   type RunView,
-  type SessionView,
+  type SessionListing,
 } from '@texra-ai/worldline/schemas';
 import type { Surface, SurfaceAction } from '@texra/shared/session/surface';
 
 type Launch = Surface['launch'];
 /** An agent proposal as the view holds it. */
 type AgentProposalRequest = Extract<
-  SessionView['requests'][number]['payload'],
+  SessionListing['requests'][number]['payload'],
   { kind: 'proposal' }
 >['data'];
 type LaunchPatch = Extract<SurfaceAction, { kind: 'launch' }>['patch'];
@@ -24,7 +24,7 @@ type LaunchPatch = Extract<SurfaceAction, { kind: 'launch' }>['patch'];
  *  it proposes, and the run asking. */
 export function editedProposal(
   surface: Surface,
-  view: SessionView,
+  view: SessionListing,
 ): {
   readonly runId: RunId;
   readonly requestId: string;

@@ -141,7 +141,7 @@ export const commitEnd = Effect.fn('commitEnd')(function* (
  * with the delivery to the runs it worked for in the end's transaction
  * (`childEndReport`), whether the flow returned one or died. A root that
  * died is also logged here; the session's presenter shows its failure from the
- * `run.end` row (`presentTerminalResult`), and the fiber's exit does not
+ * `run.end` row, and the fiber's exit does not
  * restate it: nobody joins a run's fiber, and its failure means only that
  * the end was not saved. Uninterruptible, as that end is.
  */

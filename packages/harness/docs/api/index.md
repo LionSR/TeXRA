@@ -321,8 +321,9 @@ interface LocalSession extends Session<Run> {
     /** The position of the store's latest write. Pass it to
      *  {@link events} to see only what is written from now on. */
     readonly head: () => CommitOrdinal;
-    /** A reader at this commit or later has the current task listing. */
-    readonly listingHead: () => CommitOrdinal;
+    /** Wait until the local view has applied a commit, including a write
+     *  that changed no visible data. */
+    readonly applied: (commit: CommitOrdinal) => Effect.Effect<SessionView>;
     /**
      * Every displayable event of every run written after `from` (from
      * {@link head}, or a snapshot's `cursor`), in write order, then each
@@ -332,18 +333,26 @@ interface LocalSession extends Session<Run> {
      * The view applies published commits on its own fiber. Reading
      * `current` right after an event here can still
      * be the snapshot before it. A caller that acts on an event and then
-     * needs the snapshot to show it waits on `changes` rather than reading
-     * `current` once.
+     * needs its snapshot can wait on `applied(event.commit)`.
      */
     readonly events: (
       from: CommitOrdinal,
       drained?: SubscriptionRef.SubscriptionRef<CommitOrdinal>,
     ) => Stream.Stream<DisplayRow, DatabaseReadFailed>;
   };
-  /** The {@link Run} of `runId`'s activation at `activation`, as `start`
-   *  or `resume` handed it out: a host that carries a handle across a
-   *  process boundary answers its members from here. */
-  readonly run: (runId: RunId, activation: CommitOrdinal) => Run;
+  /** The result of an activation identified across a process boundary.
+   *  A remote view has seen this end once its cursor reaches `at`.
+   *  A later activation has its own end. */
+  readonly runResult: (
+    runId: RunId,
+    activation: CommitOrdinal,
+  ) => Effect.Effect<
+    {
+      readonly at: CommitOrdinal;
+      readonly end: RunEnd;
+    },
+    RunFailure
+  >;
   /** The run `runId` if this process is running it. */
   readonly held: (runId: RunId) => HeldRun | undefined;
   /** The ids of all runs opening or running in this process, in registration
@@ -611,14 +620,14 @@ interface RunHandle {
   readonly runId: RunId;
   /** The commit of the activation this handle is for: the one `start` or
    *  `resume` opened, or the running one a resume of a live run answers.
-   *  {@link LocalSession.run} rebuilds the handle from it. */
+   *  {@link LocalSession.runResult} reads that activation across processes. */
   readonly activation: CommitOrdinal;
   /**
    * How this activation ended: the end it stored, whatever its outcome. A
    * failed run's end carries its classified `error`, a stopped one's is
    * `cancelled`. It fails with {@link RunFailure} only when the activation
    * stored no end that can be read. It arrives once the session view shows
-   * that end, so a view read afterwards includes it.
+   * that end. Readers of this handle share the same committed result.
    */
   readonly result: Effect.Effect<RunEnd, RunFailure>;
 }
@@ -701,10 +710,8 @@ interface Session<
   /**
    * Continue a stored run from where its history stops, with the same kind
    * of handle {@link start} gives. Pass the custom `runTools` it was started
-   * with. A run already running or resuming here is not started again: the
-   * handle of its running activation is answered, and `input` is not read.
-   * A child an open call of its parent owns resumes the parent: the
-   * handle is the parent's, so its `runId` is not the one asked for. A run
+   * with. Tools are checked before the session opens or joins the requested
+   * run. Concurrent callers receive handles for the same activation. A run
    * that cannot continue fails with {@link ResumeRefused}, whose `reason`
    * says why.
    */

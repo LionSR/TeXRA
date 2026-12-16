@@ -3,7 +3,7 @@
  *
  * Every fact about a run — what it is, what it is called, how far it got, whose
  * child it is, what it still has to do — is read off the session view
- * (`SessionView`), and whether it is live here off the `RunRegistry`. The view
+ * (`SessionListing`), and whether it is live here off the `RunRegistry`. The view
  * is the one reading of the durable rows, so this surface never resolves
  * parentage or a task list a second time.
  */
@@ -47,7 +47,7 @@ import {
   runViewOf,
   childRuns,
   type RunView,
-  type SessionView,
+  type SessionListing,
 } from '@shared/session/sessionView';
 import { formatConversation } from '@shared/transcript/conversationFormat';
 import { assertNoParentTraversal } from '@tools/pathResolution';
@@ -111,7 +111,7 @@ interface RouteRequest<A extends ExecutionsAction> {
 /** What a path with an `{id}` segment is handed besides the request. */
 interface RunTarget {
   /** The view as the log held it at this call, with the run's history. */
-  readonly view: SessionView;
+  readonly view: SessionListing;
   /** The `{id}` segment's run, in `view`. */
   readonly run: RunView;
   /** The `{path}` segment, `/`-joined. */
@@ -422,7 +422,7 @@ const readRun = Effect.fn('ExecutionsTool.readRun')(function* (runId: RunId) {
  *  launched here whose start has not been applied yet is running. */
 const waitOver = (
   runs: RunsShape,
-  view: SessionView,
+  view: SessionListing,
   runId: RunId,
 ): boolean => {
   if (runs.get(runId) === undefined) return true;
@@ -464,17 +464,17 @@ const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
   const pendingIds = candidates.filter((id) => !waitOver(runs, initial, id));
   if (pendingIds.length === 0) return;
 
-  const phase = (view: SessionView, id: RunId) => {
+  const phase = (view: SessionListing, id: RunId) => {
     const run = runViewOf(view, id);
     return run?.outcome ?? run?.position;
   };
-  const followUps = (view: SessionView) =>
+  const followUps = (view: SessionListing) =>
     runViewOf(view, caller)?.queuedFollowUps ?? [];
   const started = pendingIds.map((id) => phase(initial, id));
   const held = new Set(followUps(initial).map(({ followUpId }) => followUpId));
   // The stream starts with the current view, so a wait that is already
   // over, or ends with no change of phase, is seen as soon as a view says so.
-  yield* views.changes.pipe(
+  yield* views.listings.pipe(
     Stream.filter(
       (view) =>
         pendingIds.some((id, index) => phase(view, id) !== started[index]) ||
@@ -494,7 +494,7 @@ const showSummary = Effect.fn('ExecutionsTool.showSummary')(function* ({
   view,
   run,
 }: {
-  view: SessionView;
+  view: SessionListing;
   run: RunView;
 }) {
   const runId = run.id;

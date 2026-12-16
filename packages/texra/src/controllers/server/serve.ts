@@ -249,7 +249,7 @@ const openProjects = Effect.fn('server.openProjects')(function* (
       Stream.ensuring(SubscriptionRef.update(active, identity)),
     );
     yield* Effect.forkScoped(
-      session.view.changes.pipe(
+      session.view.listings.pipe(
         Stream.map(() => !Iterable.isEmpty(runsAtWork(session))),
         Stream.concat(Stream.succeed(false)),
         Stream.changes,

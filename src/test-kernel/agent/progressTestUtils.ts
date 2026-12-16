@@ -146,7 +146,7 @@ export const autoDecideRequests = (
     // (a call asking again under the same id) is asked again.
     let listed = new Set<string>();
     return Stream.runForEach(
-      Context.get(session, SessionViewAccess).changes,
+      Context.get(session, SessionViewAccess).listings,
       (view) =>
         Effect.forEach(
           view.requests.filter((request) => {

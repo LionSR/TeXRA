@@ -12,7 +12,6 @@ import { repeat } from 'lit/directives/repeat.js';
 
 import { runViewOf, runBypasses, topRuns } from '@texra-ai/worldline/schemas';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
-import { runListingProperty } from '@ui/progress/sessionProperties';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { CopyButtonController } from '@ui/litControllers/CopyButtonController';
 import { runNoticeText, runStatus } from '@ui/copy/runStatus';
@@ -40,7 +39,7 @@ import { RUN_MENU_ACTIONS, type RunMenuTarget } from '../constants';
 import { renderRunGrantChips, runGrantStyles } from './runGrantChips';
 import { renameRunField } from './runRename';
 import type {
-  SessionView,
+  SessionListing,
   RunView,
   ApprovalBypassKind,
   RunId,
@@ -192,7 +191,7 @@ export class RunHeader extends TexraElement {
     hasChanged: (next: RunView, previous?: RunView) => next.id !== previous?.id,
   })
   run!: RunView;
-  @property(runListingProperty) view!: SessionView;
+  @property({ attribute: false }) view!: SessionListing;
   @property() placement: 'sidebar' | 'editor' | 'embedded' = 'embedded';
 
   /** The title is a field while the user renames the run. */

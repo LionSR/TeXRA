@@ -51,7 +51,8 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             );
             expect(
               runViewOf(
-                yield* Context.get(session, SessionViewAccess).read([id]),
+                (yield* Context.get(session, SessionViewAccess).read([id]))
+                  .listing,
                 id,
               ),
             ).toMatchObject({

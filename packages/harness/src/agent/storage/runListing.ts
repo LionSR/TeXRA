@@ -23,9 +23,8 @@ export const listRuns = Effect.fn('listRuns')(function* (
     ProjectRunQuerySchema,
   )(query);
   const view = yield* SessionViewAccess;
-  yield* view.latest;
   // Read each run and its record together before logging can yield.
-  const current = view.current();
+  const current = yield* view.latest;
   const entries: AgentRunListingEntry[] = [];
   const corrupt: RunId[] = [];
   for (const id of current.order) {

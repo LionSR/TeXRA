@@ -79,7 +79,7 @@ The bound is sharp for constant functions.
 const TITLES = ['Setup', 'Main bound', 'Discussion'];
 
 const childrenOf = (session: LocalSession, runId: RunId) =>
-  [...HashMap.values(session.view.current().runs)].filter(
+  [...HashMap.values(session.view.current().listing.runs)].filter(
     (run) => run.parentId === runId,
   );
 
@@ -523,15 +523,10 @@ const crashResume = (dir: string) =>
 
       // The view applies the other process's commits on its next poll.
       const finished = yield* Stream.runHead(
-        Stream.filter(
-          Stream.concat(
-            Stream.succeed(session.view.current()),
-            session.view.changes,
+        Stream.filter(session.view.listings, (view) =>
+          [...HashMap.values(view.runs)].some(
+            (run) => run.parentId === runId && run.outcome !== null,
           ),
-          (view) =>
-            [...HashMap.values(view.runs)].some(
-              (run) => run.parentId === runId && run.outcome !== null,
-            ),
         ),
       ).pipe(Effect.timeoutOption('10 seconds'));
       const before = new Map<string, number>();

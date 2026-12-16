@@ -118,9 +118,9 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
         ),
       ));
     if (!view) continue;
-    for (const id of view.order) {
+    for (const id of view.listing.order) {
       if (active && !id.startsWith(prefix)) continue;
-      const run = requireRun(view, id);
+      const run = requireRun(view.listing, id);
       const live = run.holder === 'here';
       if (live) remaining -= 1;
       runs.push({

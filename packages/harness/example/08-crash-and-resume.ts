@@ -29,7 +29,11 @@ import {
   executed,
   defineTool,
 } from '@texra-ai/worldline/plugins';
-import { type RunId, RunIdSchema } from '@texra-ai/worldline/schemas';
+import {
+  type RunId,
+  RunIdSchema,
+  type SessionListing,
+} from '@texra-ai/worldline/schemas';
 
 import {
   EXAMPLE_CLIENT,
@@ -179,15 +183,11 @@ const resumeProgram = Effect.gen(function* () {
   const session = yield* (yield* Sessions).open(platform.roots, {
     persistent: true,
   });
-  const childrenOf = (view: ReturnType<typeof session.view.current>) =>
+  const childrenOf = (view: SessionListing) =>
     [...HashMap.values(view.runs)].filter((run) => run.parentId === runId);
   const finished = yield* Stream.runHead(
-    Stream.filter(
-      Stream.concat(
-        Stream.succeed(session.view.current()),
-        session.view.changes,
-      ),
-      (view) => childrenOf(view).some((run) => run.outcome !== null),
+    Stream.filter(session.view.listings, (view) =>
+      childrenOf(view).some((run) => run.outcome !== null),
     ),
   ).pipe(Effect.timeout('5 seconds'));
   const committed = childrenOf(Option.getOrThrow(finished));
@@ -198,9 +198,9 @@ const resumeProgram = Effect.gen(function* () {
 
   const resumed = yield* session.resume(runId);
   const end = yield* resumed.result;
-  const children = [...HashMap.values(session.view.current().runs)].filter(
-    (run) => run.parentId === runId,
-  );
+  const children = [
+    ...HashMap.values(session.view.current().listing.runs),
+  ].filter((run) => run.parentId === runId);
   const conversation = yield* session.records(runId).readConversation;
   // The first script's result says its outcome is unknown; the second's
   // carries its return.

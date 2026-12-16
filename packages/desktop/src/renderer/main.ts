@@ -243,7 +243,7 @@ const railProjects = (): RailProject[] =>
     const display = projectName
       ? { ...canonicalDisplay, name: projectName }
       : canonicalDisplay;
-    return [{ display, view: session.view$.get(), surface }];
+    return [{ display, view: session.view$.get().listing, surface }];
   });
 let renamingProjectKey: string | undefined;
 

@@ -16,7 +16,7 @@ import { ToolError, type RunId } from '@shared/schemas';
 import {
   runViewOf,
   type RunView,
-  type SessionView,
+  type SessionListing,
 } from '@shared/session/sessionView';
 import { escapeAttr, escapeText } from '@shared/utils/xmlEscape';
 import { executed } from '@tools/core/result';
@@ -31,7 +31,7 @@ import { previewLabel } from '@utils/text/stringUtils';
  */
 export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
   caller: RunId,
-  { view, run: recipient }: { view: SessionView; run: RunView },
+  { view, run: recipient }: { view: SessionListing; run: RunView },
   message: string,
 ) {
   const target = recipient.id;

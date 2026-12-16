@@ -1,6 +1,7 @@
 // Desktop scenes: the real rail, workbench, and pane templates over folded
 // SessionViews (one per project), never hand-built run fixtures. Screenshots
 // of these are the verification for the desktop boards.
+import { signal } from '@lit-labs/signals';
 import { html, nothing, render, type TemplateResult } from 'lit';
 import { ref } from 'lit/directives/ref.js';
 import { createDockview, type DockviewApi } from 'dockview';
@@ -121,7 +122,7 @@ function project(
   displayRecord: ProjectDisplay,
   view: SessionView,
   selected: RunId | null = null,
-): RailProject {
+) {
   const surface: Surface = {
     ...emptySurface(displayRecord.key),
     shown:
@@ -129,7 +130,8 @@ function project(
   };
   return {
     display: displayRecord,
-    view,
+    view: view.listing,
+    snapshots: signal(view),
     surface,
   };
 }
@@ -213,12 +215,16 @@ const conversationPane = (
 
 /** What `progress-app` puts in the column for a selected run: its header
  *  (label, ancestors path, status) over its transcript. */
-const transcriptBody = (project: RailProject, run: RunView) =>
-  html`<run-header .run=${run} .view=${project.view}></run-header>
+const transcriptBody = (
+  { view, snapshots, surface }: ReturnType<typeof project>,
+  run: RunView,
+) =>
+  html`<run-header .run=${run} .view=${view}></run-header>
     <stage-list
       .run=${run}
-      .view=${project.view}
-      .controls=${project.surface.runs}
+      .view=${view}
+      .snapshots=${snapshots}
+      .controls=${surface.runs}
       .tools=${{ icons: {}, terminalOutput: [] }}
     ></stage-list>`;
 

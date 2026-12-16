@@ -117,7 +117,7 @@ describe('session Surface ownership', () => {
   it('collapses a task tree that opened for a child approval', () => {
     const sessionView = fanOutView();
     view.set(sessionView);
-    const parent = runViewOf(sessionView, ROOT);
+    const parent = runViewOf(sessionView.listing, ROOT);
     const session = surfaces.get(KEY);
     assert(parent && session);
     expect(parent.approval).toBe('descendant');

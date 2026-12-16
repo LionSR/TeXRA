@@ -14,10 +14,8 @@ import {
   HARNESS_INSTRUCTION_KEY,
   runEndErrorMessage,
   type RunEnd,
-  type SessionRow,
 } from '@shared/schemas';
 import { Rejected } from '@shared/session/runtimeRequest';
-import { SessionLog } from '@shared/session/runHistory';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import {
   classifyAgentError,
@@ -301,7 +299,7 @@ export const attachInteractions = (
  * host may word in its place. Replayed to a surface that attaches later, so
  * no guidance is lost for want of an attached host.
  */
-function presentAgentFailure(
+export function presentAgentFailure(
   interactions: Notices,
   error: NonNullable<RunEnd['error']>,
 ): Effect.Effect<void> {
@@ -319,28 +317,6 @@ function presentAgentFailure(
     ...(error.kind === 'model' && { failure: error.failure }),
   });
 }
-
-/**
- * The session's one terminal-result presenter, run over each committed row
- * once the view has applied it:
- * a `run.end` presents a root run's failure to the attached host, or
- * replays it to the next one. A child's (its attached parent is the view's,
- * which has the run's `run.start` once it ended) is its parent's to report;
- * any other row presents nothing.
- */
-export const presentTerminalResult = Effect.fn('presentTerminalResult')(
-  function* (
-    row: SessionRow,
-  ): Effect.fn.Return<void, never, SessionLog | Interactions> {
-    if (row.type !== 'run.end' || !row.error) return;
-    // The store's edge, as of this row: the view may not hold the run yet.
-    const facts = yield* (yield* SessionLog)
-      .facts(row.aggregateId)
-      .pipe(Effect.orDie);
-    if (facts?.start?.parent != null) return;
-    yield* presentAgentFailure(yield* Interactions, row.error);
-  },
-);
 
 /** The failure a run's raw error stands for: a `Session` start's
  *  `RunFailure` by the failure it carries (itself when it carries none),
@@ -364,7 +340,7 @@ const primaryFailure = (error: unknown): unknown =>
  * written. A host that throws on the notice shows that text as an error
  * instead. It presents whatever it is given, so each failure has one
  * presenter: a launch that failed before its run opened is its caller's,
- * and a run's end is the session's ({@link presentTerminalResult}).
+ * and a run's end is the session's.
  */
 export function presentRunFailure(
   interactions: Notices,

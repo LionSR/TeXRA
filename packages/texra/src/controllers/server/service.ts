@@ -30,7 +30,7 @@ import {
   runViewOf,
   RUN_RECORDS,
   type RunId,
-  type SessionView,
+  type SessionListing,
   toErrorMessage,
   Rejected,
 } from '@texra-ai/worldline/schemas';
@@ -100,7 +100,7 @@ export interface ServiceControl {
 /** A project holds its lease while any run is at work. A launch counts
  * even before the view shows it. Only service.hello needs the full count. */
 export const runsAtWork = (session: LocalSession) => {
-  const view = session.view.current();
+  const view = session.view.current().listing;
   return Iterable.filter(
     session.heldIds(),
     (id) => runViewOf(view, id)?.position !== 'waiting',
@@ -150,7 +150,7 @@ export const serviceHandlers = (
             Effect.mapError(failed),
           ),
         );
-      const rootOf = (view: SessionView, id: RunId) => {
+      const rootOf = (view: SessionListing, id: RunId) => {
         const run = runViewOf(view, id);
         return run ? rootIdOf(run) : id;
       };
@@ -158,7 +158,7 @@ export const serviceHandlers = (
       // conversation while any of its runs is held, even before the view
       // has applied the latest change of holder.
       const liveRoots = (session: LocalSession) => {
-        const view = session.view.current();
+        const view = session.view.current().listing;
         return new Set(
           Iterable.map(session.heldIds(), (id) => rootOf(view, id)),
         );
@@ -168,7 +168,7 @@ export const serviceHandlers = (
         client: number,
         id: RunId,
       ) => {
-        const view = session.view.current();
+        const view = session.view.current().listing;
         const root = rootOf(view, id);
         const owner = SubscriptionRef.getUnsafe(owners).get(root);
         return (
@@ -198,7 +198,7 @@ export const serviceHandlers = (
         SubscriptionRef.updateSomeEffect(owners, (current) =>
           Effect.map(control.clients, (connected) => {
             if (!connected.has(client)) return Option.none();
-            const root = rootOf(session.view.current(), id);
+            const root = rootOf(session.view.current().listing, id);
             if (current.get(root) === client) return Option.none();
             const live = liveRoots(session);
             const next = new Map(
@@ -341,11 +341,10 @@ export const serviceHandlers = (
           ),
         'task.result': ({ workspace, runId, activation }) =>
           session(workspace, (held) =>
-            Effect.map(held.run(runId, activation).result, (end) =>
-              // Every reader sees run.end in the listing. A later write to
-              // an unrelated transcript may never reach this window.
-              ({ ...end, at: held.view.listingHead() }),
-            ),
+            Effect.map(held.runResult(runId, activation), ({ at, end }) => ({
+              ...end,
+              at,
+            })),
           ),
         'session.listRuns': ({ workspace, query }) =>
           session(workspace, (held) => held.listRuns(query)),

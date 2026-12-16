@@ -11,7 +11,7 @@ import { CliExitCode } from '@cli/runtime/platform/exitCodes';
 import { runOutcomeExitCode } from '@cli/runtime/headless/terminalStatus';
 
 import { chatField, rootRunId, sessionViewFailure } from './cliState';
-import { sessionView } from './sessionView';
+import { listing } from './sessionView';
 
 /**
  * The chat's latest root launch, a fresh run or a resume, while it says
@@ -61,7 +61,7 @@ const launchInFlight = (): Deferred.Deferred<RunId | null> | undefined => {
 
 /** The chat's root run as the session view shows it. */
 const rootRun = (): RunView | undefined =>
-  runViewOf(sessionView().get(), rootRunId.get());
+  runViewOf(listing.get(), rootRunId.get());
 
 /** The root waits between turns in a launch the session holds. */
 const rootWaiting = (): boolean => {

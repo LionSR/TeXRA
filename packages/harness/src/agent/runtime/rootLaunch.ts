@@ -89,7 +89,7 @@ export const rootRun = Effect.fn('rootRun')(function* (
   // whose delegated work starts approved grants every bypass over them.
   const inherited =
     continues !== undefined && continues !== runId
-      ? inheritedGrants((yield* SessionViewAccess).current(), continues)
+      ? inheritedGrants((yield* SessionViewAccess).current().listing, continues)
       : NO_APPROVAL_GRANTS;
   const autoApprove = approval === 'autoApprove';
   const { limit: _previous, ...grants } = autoApprove

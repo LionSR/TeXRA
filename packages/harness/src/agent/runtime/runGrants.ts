@@ -123,14 +123,14 @@ export const sessionApprovals = (
   SessionViewAccess | SessionLog | SessionRoots
 > =>
   Effect.gen(function* () {
-    const { current: view } = yield* SessionViewAccess;
+    const { current } = yield* SessionViewAccess;
     const log = yield* SessionLog;
     const roots = yield* SessionRoots;
     const bypass: SessionApprovals['bypass'] = (runId, kind) =>
-      resolveBypass(ancestry(view(), runId), kind);
+      resolveBypass(ancestry(current().listing, runId), kind);
     /** Whether a grant the run holds now answers `request`. */
     const granted = (request: PendingRequest): boolean => {
-      const line = [...ancestry(view(), request.runId)];
+      const line = [...ancestry(current().listing, request.runId)];
       return grantAnswering(
         (kind) => resolveBypass(line, kind) !== null,
         request.answeredBy,
@@ -156,12 +156,12 @@ export const sessionApprovals = (
       policy: (runId) =>
         runPolicy(
           Settings.getConfig(roots.config, APPROVAL_POLICY_SETTING),
-          ancestry(view(), runId),
+          ancestry(current().listing, runId),
         ),
       change: (runId, edit, except) => {
         // The view has applied every change by the time it returns, so a
         // change the view already shows writes nothing.
-        const shown = runViewOf(view(), runId)?.grants;
+        const shown = runViewOf(current().listing, runId)?.grants;
         if (shown !== undefined && sameGrants(shown, edit(shown)))
           return Effect.void;
         return log

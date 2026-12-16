@@ -39,7 +39,7 @@ import {
   type ToolResult,
 } from '@shared/schemas';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
-import { runViewOf, type SessionView } from '@shared/session/sessionView';
+import { runViewOf, type SessionListing } from '@shared/session/sessionView';
 import { errorResult, type ToolAnswer } from '@tools/core/result';
 import { normalizeStructuredOutputSchema } from '@tools/structuredOutput';
 import { toErrorMessage } from '@utils/errors/errorMessage';
@@ -196,7 +196,7 @@ export const fingerprint = Effect.fn('agent.fingerprint')(function* (
 /** What `runId` and every run under it have spent. The view lists every
  *  run with a row, so a run missing from it is a broken invariant, never a
  *  spend of $0 that would let a script's cost cap pass. */
-export function treeCostOf(view: SessionView, runId: RunId): number {
+export function treeCostOf(view: SessionListing, runId: RunId): number {
   const run = runViewOf(view, runId);
   if (run === undefined)
     throw new Error(`Run ${runId} is missing from its session's view.`);

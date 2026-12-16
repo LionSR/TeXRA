@@ -47,7 +47,7 @@ import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { dispatchSummary } from '@ui/copy/nestedRuns';
 import { relativeTimestamp, TIME_OF_DAY } from '../formatters/timestampUtils';
 import { dispatchDisclosureToggle } from './disclosureToggle';
-import type { SessionView, RunView } from '@texra-ai/worldline/schemas';
+import type { SessionListing, RunView } from '@texra-ai/worldline/schemas';
 
 /** The card's key in `RunSurface.disclosures` for its run. */
 const DISPATCH_GROUP_KEY = 'dispatch';
@@ -205,7 +205,7 @@ export class BackgroundTasksPanel extends TexraElement {
 
   @property({ type: Boolean }) side = false;
   @property({ attribute: false }) runId!: RunView['id'];
-  @property({ attribute: false }) view!: SessionView;
+  @property({ attribute: false }) view!: SessionListing;
   /** The card's open state lives here (`groups`, key `dispatch`). */
   @property(taskListProperty) surface!: Surface;
 

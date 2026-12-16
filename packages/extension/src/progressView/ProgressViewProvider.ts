@@ -20,7 +20,7 @@ import {
   formatResultCount,
   type AgentConfig,
   type RunId,
-  type SessionView,
+  type SessionListing,
   modelSelectionLabel,
 } from '@texra-ai/worldline/schemas';
 import { vscodeToolEditApprovalHost } from '@frontend/approval/VscodeToolEditApprovalHost';
@@ -82,7 +82,7 @@ function launchNotice(config: AgentConfig): string {
 }
 
 /** How many requests this window can answer in `view`. */
-const waitingCount = (view: SessionView): number => view.requests.length;
+const waitingCount = (view: SessionListing): number => view.requests.length;
 
 /** The sidebar's badge for that count; none at zero. */
 const badgeOf = (count: number): vscode.ViewBadge | undefined =>
@@ -338,7 +338,9 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
       enableCommandUris: true,
       localResourceRoots: this.contentProvider.localResourceRoots,
     };
-    webviewView.badge = badgeOf(waitingCount(this.runSession.view.current()));
+    webviewView.badge = badgeOf(
+      waitingCount(this.runSession.view.current().listing),
+    );
     return this.runtime.runPromise(this.attach('sidebar', webviewView, token));
   }
 
@@ -522,7 +524,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
    *  screen without taking focus. The card stays the one place to
    *  answer; nothing here decides a request. */
   private followAttention(): Effect.Effect<void> {
-    const views = this.runSession.view.changes;
+    const views = this.runSession.view.listings;
     return Effect.all(
       [
         Stream.runForEach(
@@ -617,7 +619,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
     if (hadTab) return;
     // Each surface decides from its own selection: one on the New-task
     // state opens the newest session, one showing a session keeps it.
-    const newest = this.runSession.view.current().order.at(0);
+    const newest = this.runSession.view.current().listing.order.at(0);
     if (newest !== undefined)
       this.window.bridge.surfaceAction({ kind: 'showSessions', runId: newest });
   });

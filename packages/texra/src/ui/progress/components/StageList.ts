@@ -1,6 +1,7 @@
 /** Declarative stage list — renders stages, headers, and log entries inline. */
 
 // Third-party imports
+import { SignalWatcher, type Signal } from '@lit-labs/signals';
 import { String as Str } from 'effect';
 import {
   LitElement,
@@ -64,7 +65,13 @@ import {
   type ToolRunItem,
   type WorkItem,
 } from '../turnLayout';
-import type { RunView, SessionView } from '@texra-ai/worldline/schemas';
+import {
+  transcriptOf,
+  type RunView,
+  type SessionListing,
+  type SessionView,
+  type TranscriptView,
+} from '@texra-ai/worldline/schemas';
 
 // Local imports - sibling helpers
 // Side-effect import: registers <terminal-output>, which the terminal-stream
@@ -96,16 +103,24 @@ type Entry = TimelineEntry<TranscriptRow>;
 type StageEntry = Extract<Entry, { kind: 'stage' }>;
 
 @customElement('stage-list')
-class StageList extends LitElement {
+class StageList extends SignalWatcher(LitElement) {
   static override styles = [designTokens, ...logStyles, stageListStyles];
 
   @property({ attribute: false }) run!: RunView;
-  @property({ attribute: false }) view!: SessionView;
+  @property({ attribute: false }) view!: SessionListing;
+  @property({ attribute: false }) snapshots!: Signal.State<SessionView | null>;
   @property({ attribute: false }) controls!: Surface['runs'];
   @property({ attribute: false }) tools!: HostSnapshot['tools'];
 
+  private readonly empty: TranscriptView = {
+    rows: [],
+    stages: [],
+    finalRows: 0,
+  };
+  private transcript: TranscriptView = this.empty;
+
   private get rows() {
-    return this.run.transcript.rows;
+    return this.transcript.rows;
   }
 
   private get terminal(): boolean {
@@ -118,11 +133,21 @@ class StageList extends LitElement {
   @state() private windows = new Map<string | undefined, number>();
 
   override willUpdate(changed: PropertyValues<this>): void {
-    if (this.terminal || !changed.has('run')) return;
-    const previous = changed.get('run');
-    updateTurnLayout(this.layout, previous, this.run);
-    if (previous && this.rows.length < previous.transcript.rows.length)
-      this.windows = new Map();
+    const snapshot = this.snapshots.get();
+    const previous = this.transcript;
+    this.transcript =
+      (snapshot && transcriptOf(snapshot, this.run.id)) ?? this.empty;
+    if (this.transcript === previous && !changed.has('run')) return;
+    if (this.terminal) return;
+    const before = changed.get('run');
+    const position = this.run.position;
+    updateTurnLayout(
+      this.layout,
+      this.transcript,
+      position,
+      before && before.position !== position ? undefined : previous,
+    );
+    if (this.rows.length < previous.rows.length) this.windows = new Map();
   }
 
   /** Show the recent entries first. Slotted script calls have an exact
@@ -454,7 +479,7 @@ class StageList extends LitElement {
     // Pre-output placeholder, including terminal-mode (process-agent) runs:
     // with no output the terminal buffer is empty and would render a blank
     // pane, so show the same "Task is starting" / idle text instead.
-    if (this.rows.length === 0 && this.run.transcript.stages.length === 0) {
+    if (this.rows.length === 0 && this.transcript.stages.length === 0) {
       const active = isWorking(this.run);
       const noun = runNoun(this.run);
       return renderEmptyMessage(

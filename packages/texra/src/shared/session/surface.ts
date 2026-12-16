@@ -25,6 +25,7 @@ import {
   acceptsFollowUp,
   needsUser,
   Rejected,
+  type SessionListing,
   type SessionView,
   type RunView,
   type StoredMediaSchema,
@@ -367,7 +368,7 @@ function retainedRuns<T extends RunSurface | FollowUpDraft>(
 ): ReadonlyMap<RunId, T> {
   let retained: Map<RunId, T> | undefined;
   for (const [id, record] of records) {
-    if (HashMap.has(view.runs, id)) continue;
+    if (HashMap.has(view.listing.runs, id)) continue;
     if (
       'created' in record &&
       record.created !== undefined &&
@@ -390,7 +391,7 @@ export function pruneSurface(
 ): Surface {
   let surface = current;
   const { arriving } = current;
-  if (arriving !== null && HashMap.has(view.runs, arriving.runId)) {
+  if (arriving !== null && HashMap.has(view.listing.runs, arriving.runId)) {
     surface = applySurfaceAction(current, {
       kind: 'select',
       runId: arriving.runId,
@@ -400,7 +401,7 @@ export function pruneSurface(
     surface = { ...current, arriving: null };
   }
   const runs =
-    changedRunIds(checkedAt, view) === undefined
+    changedRunIds(checkedAt?.listing, view.listing) === undefined
       ? retainedRuns(surface.runs, view)
       : surface.runs;
   const drafts = retainedRuns(surface.drafts, view);
@@ -409,15 +410,18 @@ export function pruneSurface(
   if (shown._tag === 'Proposal') {
     // The form closes once the request is no longer pending.
     if (
-      !view.requests.some(
+      !view.listing.requests.some(
         (request) =>
           request.runId === shown.runId &&
           request.requestId === shown.requestId,
       )
     )
       next = SHOWN_NEW;
-  } else if (shown._tag === 'Run' && !HashMap.has(view.runs, shown.runId)) {
-    next = shownOf(view.order.at(0) ?? null);
+  } else if (
+    shown._tag === 'Run' &&
+    !HashMap.has(view.listing.runs, shown.runId)
+  ) {
+    next = shownOf(view.listing.order.at(0) ?? null);
   }
   if (next === shown && runs === surface.runs && drafts === surface.drafts)
     return surface;
@@ -529,7 +533,7 @@ export type SurfaceAction =
       readonly expanded: boolean;
     }
   | { readonly kind: 'renameProject'; readonly name: string }
-  | { readonly kind: 'seen'; readonly view: SessionView };
+  | { readonly kind: 'seen'; readonly view: SessionListing };
 
 function withEntry<K, V>(map: ReadonlyMap<K, V>, key: K, value: V | null) {
   const next = new Map(map);

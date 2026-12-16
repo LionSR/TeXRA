@@ -28,7 +28,7 @@ import {
 } from '@agent/runtime/childRunBudget';
 import {
   Interactions,
-  presentTerminalResult,
+  presentAgentFailure,
 } from '@agent/runtime/HostInteractions';
 import { HistoryQuery } from '@agent/runtime/historyQuery/HistoryQuery';
 import { sessionApprovals } from '@agent/runtime/runGrants';
@@ -232,40 +232,52 @@ export const sessionOwnersLayer = (
       // else would say that ends are no longer announced.
       yield* store
         .present(
-          Effect.fnUntraced(function* (event) {
-            if (
-              event.type === 'tool.end' &&
-              event.result?.status === 'executed'
-            ) {
-              // An edit names its file as its call resolved it: relative to
-              // the run's working directory when it has one and to the project
-              // otherwise, absolute outside both.
-              const base =
-                view.run(event.aggregateId)?.workingDirectory ??
-                roots.workspace;
-              const absolutePaths = (event.result.edits ?? []).flatMap(
-                ({ path: edited }) =>
-                  path.isAbsolute(edited)
-                    ? [edited]
-                    : base === undefined
-                      ? []
-                      : [path.join(base, edited)],
-              );
-              if (absolutePaths.length > 0)
-                yield* emitAppSignal('workspaceFilesWritten', {
-                  absolutePaths,
-                });
+          Effect.fnUntraced(function* (rows) {
+            for (const event of rows) {
+              if (
+                event.type === 'tool.end' &&
+                event.result?.status === 'executed' &&
+                event.result.edits?.length
+              ) {
+                // An edit names its file as its call resolved it: relative to
+                // the run's working directory when it has one and to the project
+                // otherwise, absolute outside both.
+                const base =
+                  view.run(event.aggregateId)?.workingDirectory ??
+                  roots.workspace;
+                const absolutePaths = event.result.edits.flatMap(
+                  ({ path: edited }) =>
+                    path.isAbsolute(edited)
+                      ? [edited]
+                      : base === undefined
+                        ? []
+                        : [path.join(base, edited)],
+                );
+                if (absolutePaths.length > 0)
+                  yield* emitAppSignal('workspaceFilesWritten', {
+                    absolutePaths,
+                  });
+              } else if (
+                event.type === 'run.end' &&
+                event.error &&
+                !events.closed() &&
+                // A child reports its failure to its launcher. The view already
+                // holds the launch edge for this batch.
+                view.run(event.aggregateId)?.launch == null
+              ) {
+                const error = event.error;
+                yield* Effect.suspend(() =>
+                  presentAgentFailure(interactions, error),
+                ).pipe(
+                  Effect.catchCause((cause) =>
+                    logFailure(
+                      CHANNEL,
+                      'Terminal result presentation threw',
+                    )(Cause.squash(cause)),
+                  ),
+                );
+              }
             }
-            if (events.closed()) return;
-            yield* presentTerminalResult(event).pipe(
-              Effect.provide(session),
-              Effect.catchCause((cause) =>
-                logFailure(
-                  CHANNEL,
-                  'Terminal result presentation threw',
-                )(Cause.squash(cause)),
-              ),
-            );
           }),
         )
         .pipe(

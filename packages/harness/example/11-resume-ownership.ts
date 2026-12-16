@@ -74,16 +74,10 @@ const shown = (
   ready: (run: RunView) => boolean = () => true,
 ) =>
   Stream.runHead(
-    Stream.filter(
-      Stream.concat(
-        Stream.succeed(session.view.current()),
-        session.view.changes,
-      ),
-      (view) => {
-        const run = runViewOf(view, runId);
-        return run !== undefined && ready(run);
-      },
-    ),
+    Stream.filter(session.view.listings, (view) => {
+      const run = runViewOf(view, runId);
+      return run !== undefined && ready(run);
+    }),
   ).pipe(
     Effect.map((view) => runViewOf(Option.getOrThrow(view), runId)),
     Effect.timeout('10 seconds'),
@@ -153,7 +147,7 @@ await inSession((session) =>
     const reader = yield* Effect.forkChild(first.result);
     yield* Effect.yieldNow;
     yield* Fiber.interrupt(reader);
-    const after = runViewOf(session.view.current(), runId);
+    const after = runViewOf(session.view.current().listing, runId);
     check(
       session.held(runId) !== undefined && after?.outcome == null,
       'a reader that left ended the run',

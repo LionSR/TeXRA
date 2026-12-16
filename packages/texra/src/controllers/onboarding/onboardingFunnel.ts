@@ -31,7 +31,7 @@ import {
   RUN_OUTCOME,
   finishedTurns,
   runStatusKey,
-  type SessionView,
+  type SessionListing,
   type StateKey,
 } from '@texra-ai/worldline/schemas';
 
@@ -91,8 +91,8 @@ export const recordFirstCompletedRun = Effect.fn('recordFirstCompletedRun')(
     );
     // Keep only the marker of an unsuccessful check. A failed or
     // interrupted write still gets another chance at close.
-    let checked: SessionView['turnChanges'] | undefined;
-    const hasCompletedRun = (view: SessionView) => {
+    let checked: SessionListing['turnChanges'] | undefined;
+    const hasCompletedRun = (view: SessionListing) => {
       for (const run of finishedTurns(view, checked)) {
         if (run.identity.kind !== 'agent') continue;
         const status = runStatusKey(run);
@@ -108,7 +108,7 @@ export const recordFirstCompletedRun = Effect.fn('recordFirstCompletedRun')(
       recorded = true;
     }).pipe(Effect.catch(failed));
     yield* Effect.addFinalizer(() =>
-      !recorded && hasCompletedRun(session.view.current())
+      !recorded && hasCompletedRun(session.view.current().listing)
         ? record
         : Effect.void,
     );
@@ -118,7 +118,7 @@ export const recordFirstCompletedRun = Effect.fn('recordFirstCompletedRun')(
           Effect.catch((error) => Effect.as(failed(error), false)),
         );
         if (recorded) return;
-        const first = yield* session.view.changes.pipe(
+        const first = yield* session.view.listings.pipe(
           Stream.filter(hasCompletedRun),
           Stream.runHead,
         );

@@ -72,6 +72,11 @@ function latestLine(
   return undefined;
 }
 
+interface TranscriptUpdate {
+  readonly run: RunView;
+  readonly content: TranscriptView;
+}
+
 /**
  * Read the run summary from the transcript and its indexes.
  * Advance `finalRows`, the contiguous leading prefix of finished rows: an
@@ -84,7 +89,7 @@ export function withTranscript(
   { ix, interrupted: turnOver }: TranscriptWork,
   run: RunView,
   transcript: TranscriptView,
-): RunView {
+): TranscriptUpdate {
   const { rows, finalRows } = transcript;
   let index = finalRows;
   while (index < rows.length) {
@@ -99,17 +104,26 @@ export function withTranscript(
   }
   if (index !== finalRows) transcript = { ...transcript, finalRows: index };
   const thinking = rows[ix.last.thinking ?? -1];
-  return {
-    ...run,
-    transcript,
-    toolCalls: ix.toolCalls,
-    thinkingActive:
-      !turnOver && thinking?.kind === 'thinking' && thinking.streaming,
-    compactingActive:
-      !turnOver &&
-      ix.compactionState.blocks.some((block) => block.status === 'running'),
-    latestLine: latestLine(transcript, ix.last) ?? run.latestLine,
-  };
+  const thinkingActive =
+    !turnOver && thinking?.kind === 'thinking' && thinking.streaming;
+  const compactingActive =
+    !turnOver &&
+    ix.compactionState.blocks.some((block) => block.status === 'running');
+  const line = latestLine(transcript, ix.last) ?? run.latestLine;
+  const summary =
+    run.toolCalls === ix.toolCalls &&
+    run.thinkingActive === thinkingActive &&
+    run.compactingActive === compactingActive &&
+    run.latestLine === line
+      ? run
+      : {
+          ...run,
+          toolCalls: ix.toolCalls,
+          thinkingActive,
+          compactingActive,
+          latestLine: line,
+        };
+  return { run: summary, content: transcript };
 }
 
 /**
@@ -117,18 +131,18 @@ export function withTranscript(
  * Ignore an earlier delivery or a chunk for an already finished row. The
  * first model chunk opens a row at the run's latest time. A response sets
  * its durable time and text, or `ended` closes it on the text received.
- * Return the same run while the update has no visible row.
+ * A chunk with no visible row produces no update.
  */
 export function applyLiveText(
   run: RunView,
   work: TranscriptWork,
+  transcript: TranscriptView,
   chunk: TextChunk,
-): RunView {
-  const { transcript } = run;
+): TranscriptUpdate | undefined {
   const { ix } = work;
   const id = chunk.rowId;
   let slot = ix.slots.get(id);
-  if (slot && !takesLiveText(slot)) return run;
+  if (slot && !takesLiveText(slot)) return undefined;
   const previous = ix.live.get(id);
   const held = previous?.raw ?? '';
   const grows = chunk.to > held.length;
@@ -138,7 +152,7 @@ export function applyLiveText(
     );
   }
   if (slot === undefined && chunk.kind !== undefined) {
-    if (ix.closed) return run;
+    if (ix.closed) return undefined;
     slot = {
       kind: 'text',
       base: open({ ix, at: run.lastTimestamp }, id, false),
@@ -146,7 +160,7 @@ export function applyLiveText(
       text: '',
     };
     ix.slots.set(id, slot);
-  } else if (!grows && chunk.ended === undefined) return run;
+  } else if (!grows && chunk.ended === undefined) return undefined;
   const raw = grows ? held.slice(0, chunk.from) + chunk.text : held;
   if (slot?.kind === 'text' && chunk.ended) {
     slot.base = markFinal(ix, slot.base);
@@ -166,9 +180,9 @@ export function applyLiveText(
     ix.live.set(id, { raw, shown });
   }
   // Output can precede its card. A blank stream has no row yet.
-  if (!slot) return run;
+  if (!slot) return undefined;
   const row = slotRow(slot, work);
-  if (!row) return run;
+  if (!row) return undefined;
   const tail = transcript.rows.at(-1);
   const next: TranscriptDraft = { ...transcript };
   upsertRow(work, next, row);
@@ -182,28 +196,32 @@ export function applyLiveText(
     tail.kind === slot.rowKind &&
     transcript.finalRows < transcript.rows.length
   )
-    return { ...run, transcript: next };
+    return { run, content: next };
   return withTranscript(work, run, next);
 }
 
 /** A change of holder repaints open cards. Losing the holder also
  *  interrupts any compaction left open. */
-export function refreshTranscript(run: RunView, work: TranscriptWork): RunView {
+export function refreshTranscript(
+  run: RunView,
+  work: TranscriptWork,
+  transcript: TranscriptView,
+): TranscriptUpdate {
   const { ix } = work;
   let next: TranscriptDraft | undefined;
   for (const slot of ix.slots.values()) {
     if (slot.kind !== 'tool' || !takesLiveText(slot)) continue;
     const row = slotRow(slot, work);
     if (!row) continue;
-    next ??= { ...run.transcript };
+    next ??= { ...transcript };
     upsertRow(work, next, row);
   }
   if (work.interrupted) {
     const changed = finalizeCompactionActivities(ix.compactionState);
     if (changed.length) {
-      next ??= { ...run.transcript };
+      next ??= { ...transcript };
       upsertCompactionRows(work, next, changed);
     }
   }
-  return withTranscript(work, run, next ?? run.transcript);
+  return withTranscript(work, run, next ?? transcript);
 }

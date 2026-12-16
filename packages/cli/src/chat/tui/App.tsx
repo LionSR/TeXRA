@@ -69,13 +69,9 @@ import {
 import {
   appendLocalNotice,
   appendLocalRequestRejection,
+  scriptAvailable,
 } from './state/transcript';
-import {
-  currentView,
-  resumableRunId,
-  listing,
-  runLabelOf,
-} from './state/sessionView';
+import { resumableRunId, listing, runLabelOf } from './state/sessionView';
 import { useSignal } from './state/useSignal';
 import type { Session } from '@texra-ai/worldline';
 import type { RuntimeCommand } from '@texra-ai/worldline/schemas';
@@ -180,8 +176,6 @@ export function App(props: AppProps): React.JSX.Element {
 
   const sessions = useSignal(sessionListRunIds);
   const scriptPopup = useSignal(scriptPopupViewSignal);
-  // The active run's transcript holds a script's calls: Ctrl-O shows them.
-  const scriptAvailable = Boolean(activeRun?.transcript.stages.length);
   // Kill, skip and retry; a rejection (a finished call) reads into the transcript.
   const request = (req: RuntimeCommand): void => {
     chat.fork(
@@ -358,7 +352,7 @@ export function App(props: AppProps): React.JSX.Element {
   const appOwnsEscape = (): boolean => focusShortcutsActiveRef.current;
 
   const parentIdOf = (runId: RunId): RunId | undefined =>
-    runViewOf(currentView(), runId)?.parentId ?? undefined;
+    runViewOf(listing.get(), runId)?.parentId ?? undefined;
   // Bare Escape only navigates: it never stops a run (Ctrl-C does), so an
   // extra Escape after closing a panel cannot cost the user their turn.
   const bareEscapeActive = (runId: RunId): boolean =>
@@ -499,7 +493,7 @@ export function App(props: AppProps): React.JSX.Element {
     }
 
     if (isCtrlInput(input, key, 'o')) {
-      if (activeRunId && scriptAvailable) openScriptPopup(activeRunId);
+      if (activeRunId && scriptAvailable.get()) openScriptPopup(activeRunId);
       return;
     }
 
@@ -551,7 +545,6 @@ export function App(props: AppProps): React.JSX.Element {
               foregroundInputActive={
                 foregroundOpen || reverseSearchOpen || slashPaletteOpen
               }
-              scriptAvailable={scriptAvailable}
             />
           </>
         }

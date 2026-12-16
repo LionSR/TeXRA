@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { HashMap, Result, Schema } from 'effect';
 
 import { pendingCallOf } from '@shared/session/inFlight';
-import { runViewOf } from '@shared/session/sessionView';
+import { runViewOf, transcriptOf } from '@shared/session/sessionView';
 import {
   isInterrupted,
   MESSAGE_TYPES,
@@ -44,7 +44,7 @@ import {
 } from '@test/shared/session/fanOutScenario';
 
 function runView(view: SessionView, id: RunId): RunView {
-  const found = runViewOf(view, id);
+  const found = runViewOf(view.listing, id);
   if (!found) throw new Error(`run ${id} missing from the view`);
   return found;
 }
@@ -66,7 +66,9 @@ describe('session view update', () => {
     expect(runView(withOwner, ROOT).holder).toBe('here');
     // The path to the decision is forced open.
     expect(needsUser(runView(withOwner, ROOT))).toBe(true);
-    expect(withOwner.requests.map((r) => r.requestId)).toStrictEqual(['req-1']);
+    expect(withOwner.listing.requests.map((r) => r.requestId)).toStrictEqual([
+      'req-1',
+    ]);
     // What a task started is counted by kind, a child's own descendants
     // included, so a host can call a background command a command and not
     // one more agent.
@@ -85,14 +87,17 @@ describe('session view update', () => {
     expect(child.position).toBe('running');
     expect(isInterrupted(runView(interrupted, ROOT))).toBe(true);
     expect(needsUser(runView(interrupted, ROOT))).toBe(true);
-    expect(interrupted.requests).toHaveLength(0);
+    expect(interrupted.listing.requests).toHaveLength(0);
     // A run with only its run.start (its process died before the first
     // activation) is non-terminal and ownerless: interrupted, and resumable.
     expect(runView(interrupted, PROCESS).position).toBe('ready');
     expect(isInterrupted(runView(interrupted, PROCESS))).toBe(true);
     expect(runView(withOwner, PROCESS).holder).toBe('here');
     // Each interrupted run waits on the user to resume it.
-    expect(interrupted.rollup).toStrictEqual({ running: 0, waiting: 3 });
+    expect(interrupted.listing.rollup).toStrictEqual({
+      running: 0,
+      waiting: 3,
+    });
   });
 
   // A process that exits writes nothing for its runs, so a conversation
@@ -119,7 +124,7 @@ describe('session view update', () => {
     expect(idle.position).toBe('waiting');
     expect(isInterrupted(idle)).toBe(false);
     expect(needsUser(idle)).toBe(false);
-    expect(view.rollup.waiting).toBe(0);
+    expect(view.listing.rollup.waiting).toBe(0);
     // As a child it has delivered its turn: a parent does not count it running.
     expect(rollupOf([idle])).toStrictEqual({
       running: 0,
@@ -131,7 +136,7 @@ describe('session view update', () => {
     // the rail and the task pill read the same count as a parent's rollup.
     const held = viewOf([...log.events.map(tail), alive]);
     expect(runView(held, ROOT).holder).toBe('here');
-    expect(held.rollup).toStrictEqual({
+    expect(held.listing.rollup).toStrictEqual({
       running: 0,
       waiting: 0,
     });
@@ -161,17 +166,17 @@ describe('session view update', () => {
     });
     const updater = makeSessionViewUpdater();
     const inputs = [subscribe(ROOT), ...log.events.map(tail), log.drained()];
-    const held = runView(viewOf([...inputs, alive], updater), ROOT);
-    expect(held.compactingActive).toBe(true);
-    expect(held.transcript.finalRows).toBe(0);
+    const held = viewOf([...inputs, alive], updater);
+    expect(runView(held, ROOT).compactingActive).toBe(true);
+    expect(transcriptOf(held, ROOT)?.finalRows).toBe(0);
 
     // No row says the turn ended; the owner's death alone ends it, so the
     // open compaction finishes and the scrollback may print every row.
-    const lost = runView(viewOf([nobody], updater), ROOT);
-    expect(isInterrupted(lost)).toBe(true);
-    expect(lost.compactingActive).toBe(false);
-    expect(lost.transcript.rows).toHaveLength(1);
-    expect(lost.transcript.finalRows).toBe(1);
+    const lost = viewOf([nobody], updater);
+    expect(isInterrupted(runView(lost, ROOT))).toBe(true);
+    expect(runView(lost, ROOT).compactingActive).toBe(false);
+    expect(transcriptOf(lost, ROOT)?.rows).toHaveLength(1);
+    expect(transcriptOf(lost, ROOT)?.finalRows).toBe(1);
   });
 
   // The row carries the fact, so no host has to join a run's holder to its
@@ -195,7 +200,7 @@ describe('session view update', () => {
       input: { command: 'sleep 60' },
     });
     const statusOf = (view: SessionView) => {
-      const [row] = runView(view, ROOT).transcript.rows;
+      const row = transcriptOf(view, ROOT)?.rows[0];
       return row?.kind === 'tool' ? row.model.status : undefined;
     };
     const updater = makeSessionViewUpdater();

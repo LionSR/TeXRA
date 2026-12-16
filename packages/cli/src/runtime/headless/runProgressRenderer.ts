@@ -13,9 +13,8 @@ import { activeAgents } from './sessionProgressSubscription';
 
 import {
   runViewOf,
-  sameRunListing,
   DETAIL_SEPARATOR,
-  type SessionView,
+  type SessionListing,
   type RunView,
   type RunId,
   type RunStanding,
@@ -83,7 +82,7 @@ class RunProgressRenderer {
     runId: RunId,
   ): Effect.Effect<void, never, Scope.Scope> {
     return Effect.gen({ self: this }, function* () {
-      let previous: SessionView | undefined;
+      let previous: SessionListing | undefined;
       let painted: RunStanding | undefined;
       const scripts = this.plain
         ? yield* scriptPlainOutput(session, runId, (line) => {
@@ -100,10 +99,10 @@ class RunProgressRenderer {
           }).pipe(Effect.schedule(Schedule.spaced(HEARTBEAT_INTERVAL_MS))),
         );
 
-      yield* Stream.runForEach(session.view.changes, (view) => {
+      const paint = (view: SessionListing) => {
+        if (view === previous) return;
         const before = previous;
         previous = view;
-        if (before && sameRunListing(before, view)) return Effect.void;
         const root = runViewOf(view, runId);
         this.clock = root?.outcome === null;
         if (root) {
@@ -116,8 +115,17 @@ class RunProgressRenderer {
           if (changed || runViewOf(before, runId)?.outcome == null)
             this.render(view, root, changed || outcome !== null);
         }
-        return scripts ? scripts(before, view) : Effect.void;
-      });
+      };
+      if (scripts) {
+        yield* Stream.runForEach(session.view.changes, (snapshot) => {
+          paint(snapshot.listing);
+          return scripts(snapshot);
+        });
+      } else {
+        yield* Stream.runForEach(session.view.listings, (view) =>
+          Effect.sync(() => paint(view)),
+        );
+      }
     }).pipe(
       Effect.scoped,
       Effect.forkScoped({ startImmediately: true }),
@@ -149,7 +157,7 @@ class RunProgressRenderer {
       : undefined;
   }
 
-  private render(view: SessionView, root: RunView, force: boolean): void {
+  private render(view: SessionListing, root: RunView, force: boolean): void {
     const now = Date.now();
     if (!force && now - this.lastRenderAt < MIN_PAINT_INTERVAL_MS) return;
     const { line, state } = this.formatLine(view, root, now);
@@ -177,7 +185,7 @@ class RunProgressRenderer {
 
   /** The status line, and the same line without its elapsed clock. */
   private formatLine(
-    view: SessionView,
+    view: SessionListing,
     root: RunView,
     now: number,
   ): {

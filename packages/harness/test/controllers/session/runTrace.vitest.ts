@@ -4,7 +4,7 @@
  * events. Reading the same batch again must not duplicate them.
  */
 // Third-party imports
-import { runViewOf } from '@shared/session/sessionView';
+import { transcriptOf } from '@shared/session/sessionView';
 import { it } from '@effect/vitest';
 import { Effect, Stream } from 'effect';
 import { expect } from 'vitest';
@@ -28,10 +28,6 @@ it.effect('reads every event of a shared sequence once', () =>
       commit: seq,
       at: 1_700_000_000_000 + seq,
     });
-    const event = (
-      read: 'aggregate' | 'all',
-      row: DisplayRow,
-    ): SessionViewInput => ({ _tag: 'event', read, event: row });
     const usage = { inputTokens: 12, outputTokens: 3, cost: 0.001 };
     const calls = ['first', 'second'].map((logId) => ({
       type: 'tool.start' as const,
@@ -39,42 +35,27 @@ it.effect('reads every event of a shared sequence once', () =>
       toolName: 'bash',
       input: { command: 'ls' },
     }));
-    const history: readonly SessionViewInput[] = [
-      event('aggregate', { ...envelope(1), type: 'run.activate' }),
-      {
-        _tag: 'replay.complete',
-      },
-    ];
     // One committed batch as the store's display rows order it: the title,
     // then the `usage` row projected from it at the title's `seq`.
-    const live: readonly SessionViewInput[] = [
-      event('all', {
+    const rows: readonly DisplayRow[] = [
+      {
         ...envelope(2),
         type: 'run.description',
         description: 'A title',
         by: 'model',
         usage,
-      }),
-      event('all', { ...envelope(2), type: 'usage', usage }),
-      ...calls.map((call) => event('all', { ...envelope(3), ...call })),
+      },
+      { ...envelope(2), type: 'usage', usage },
+      ...calls.map((call) => ({ ...envelope(3), ...call })),
     ];
-    const end = [
-      event('all', {
-        ...envelope(4),
-        type: 'run.end',
-        outcome: 'completed',
-      }),
-    ];
+    const live = { rows, chunks: [] };
+    const end: DisplayRow = {
+      ...envelope(4),
+      type: 'run.end',
+      outcome: 'completed',
+    };
     const events = yield* Stream.runCollect(
-      replayTrace(
-        {
-          inputs: Stream.make(history, live, live, end),
-          log: { drained: Effect.void, now: () => 4 },
-        },
-        runId,
-        1,
-        Effect.void,
-      ),
+      replayTrace(Stream.make(live, live, { rows: [end], chunks: [] }), 1),
     );
     expect(Array.from(events)).toStrictEqual([
       { type: 'usage', usage },
@@ -83,17 +64,27 @@ it.effect('reads every event of a shared sequence once', () =>
     const updater = makeSessionViewUpdater();
     updater.apply([
       { _tag: 'subscriptions', set: [{ id: runId, fromSeq: 0 }] },
-      event('all', {
-        ...runStart(runId),
-        ...envelope(1),
-        parent: null,
-        provenance: null,
-      }),
+      {
+        _tag: 'event',
+        read: 'all',
+        event: {
+          ...runStart(runId),
+          ...envelope(1),
+          parent: null,
+          provenance: null,
+        },
+      },
     ]);
-    updater.apply(live);
-    const view = updater.apply(live);
-    expect(
-      runViewOf(view, runId)?.transcript.rows.map((row) => row.id),
-    ).toEqual(['first', 'second']);
+    const inputs: SessionViewInput[] = rows.map((event) => ({
+      _tag: 'event',
+      read: 'all',
+      event,
+    }));
+    updater.apply(inputs);
+    const view = updater.apply(inputs);
+    expect(transcriptOf(view, runId)?.rows.map((row) => row.id)).toEqual([
+      'first',
+      'second',
+    ]);
   }),
 );

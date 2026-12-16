@@ -279,7 +279,7 @@ export const liveToolGates = Effect.fn('liveToolGates')(function* ({
   SessionViewAccess | Approvals | Interactions
 > {
   const owners = yield* policyOwners;
-  const view = (yield* SessionViewAccess).current();
+  const view = (yield* SessionViewAccess).current().listing;
   const start = entry.opening.kind === 'register' ? entry.start : null;
   const line =
     start !== null && !HashMap.has(view.runs, runId)

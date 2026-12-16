@@ -152,25 +152,30 @@ export function getRunRecords(runId: RunId) {
           row?.type === 'tools.offered' ? row.payload.skills : [],
         ),
       ),
-    /** The run's terminal result ({@link runEndOf}), or null while the
-     *  lifecycle it is in has not ended; `after` an activation's commit, the
-     *  end of that activation, whatever later ones wrote. */
-    readRunEnd: (
-      after?: CommitOrdinal,
-    ): RecordRead<RunEnd | null, SessionLog | SessionViewAccess> =>
-      Effect.gen(function* () {
-        const held = yield* facts;
-        if (!held) return null;
-        const found = yield* runEndOf(
-          runId,
-          held,
-          after === undefined ? undefined : { after },
-        );
-        if (!found) return null;
-        const result = yield* (yield* SessionLog).result(found.end);
-        return result && found.usage
-          ? { ...result, usage: found.usage }
-          : result;
-      }),
+    /** The latest activation's terminal result, absent before its end. */
+    readRunEnd: () =>
+      Effect.map(readActivationResult(runId), (result) => result?.end ?? null),
   };
 }
+
+/** The committed end and its position for the requested activation, or
+ * the latest activation while reading a run's records. */
+export const readActivationResult = Effect.fn('readActivationResult')(
+  function* (runId: RunId, after?: CommitOrdinal) {
+    const log = yield* SessionLog;
+    const held = yield* log.facts(runId);
+    if (!held) return null;
+    const found = yield* runEndOf(
+      runId,
+      held,
+      after === undefined ? undefined : { after },
+    );
+    if (!found) return null;
+    const result = yield* log.result(found.end);
+    if (!result) return null;
+    return {
+      at: found.end.commit,
+      end: found.usage ? { ...result, usage: found.usage } : result,
+    };
+  },
+);

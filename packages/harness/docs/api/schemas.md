@@ -255,8 +255,8 @@ asked for is not news. The first observation announces nothing.
 
 ```ts
 function attentionOf(
-  view: SessionView,
-  previous: SessionView | undefined,
+  view: SessionListing,
+  previous: SessionListing | undefined,
 ): Attention
 ```
 
@@ -316,8 +316,8 @@ read, a missed update or a change to the tree, rebuild from the view.
 
 ```ts
 function changedRunIds(
-  previous: SessionView | undefined,
-  view: SessionView,
+  previous: SessionListing | undefined,
+  view: SessionListing,
 ): Iterable<RunId> | undefined
 ```
 
@@ -484,7 +484,7 @@ An absent root has no descendants in this view.
 
 ```ts
 function descendantRuns(
-  view: Pick<SessionView, 'runs'>,
+  view: Pick<SessionListing, 'runs'>,
   rootRunId: RunId | undefined,
 ): ReadonlyMap<RunId, RunView>
 ```
@@ -689,8 +689,8 @@ only the latest batch, even across intervening live text and activations.
 
 ```ts
 function* finishedTurns(
-  view: SessionView,
-  previous?: SessionView['turnChanges'],
+  view: SessionListing,
+  previous?: SessionListing['turnChanges'],
 ): Generator<RunView>
 ```
 
@@ -1067,7 +1067,7 @@ The runs held by this process whose starts are visible and whose ends
 have yet to arrive.
 
 ```ts
-function* heldRuns(view: SessionView): Generator<RunView>
+function* heldRuns(view: SessionListing): Generator<RunView>
 ```
 
 ## HELPER_MODEL_SETTING
@@ -1494,12 +1494,12 @@ function parseApprovalPolicy(input: string): ApprovalPolicy | undefined
 
 ## PendingRequest
 
-A request a run waits on a person for, as `SessionView` lists it:
+A request a run waits on a person for, as `SessionListing` lists it:
 which run asks, the request's id, and its payload (`payload.kind` is
 what is asked: a command, an edit, a plan, a question).
 
 ```ts
-type PendingRequest = SessionView['requests'][number];
+type PendingRequest = SessionListing['requests'][number];
 ```
 
 ## Plan
@@ -1970,7 +1970,7 @@ The run that owns the conversation's budget and follow-up policy.
 
 ```ts
 function rootRunOf(
-  view: Pick<SessionView, 'runs'>,
+  view: Pick<SessionListing, 'runs'>,
   run: RunView | undefined,
 ): RunView | undefined
 ```
@@ -2235,7 +2235,7 @@ const RuntimeCommandSchema: Union<readonly [Struct<{ readonly kind: Literal<"run
 
 ## RunView
 
-One stream of the {@link SessionView}.
+One stream of the {@link SessionListing}.
 
 ```ts
 type RunView = ReadonlyDeep<typeof RunViewSchema.Type>;
@@ -2251,17 +2251,6 @@ function runViewOf<Run extends RunView = RunView>(
   view: { readonly runs: HashMap.HashMap<RunId, Run> } | null | undefined,
   id: RunId | null | undefined,
 ): Run | undefined
-```
-
-## sameRunListing
-
-Whether the two views have the same listing. Live text replaces a run
-and its transcript without changing its row in a task list. Commits,
-replay, local control and a transcript entering or leaving the view can
-all change what a list shows.
-
-```ts
-function sameRunListing(a: SessionView, b: SessionView): boolean
 ```
 
 ## SAVE_MODEL_IO_SETTING
@@ -2300,7 +2289,16 @@ view and nothing else: a pending request outranks a run working right
 now; a conversation waiting on its user is idle.
 
 ```ts
-function sessionActivity(view: SessionView): SessionTitleState
+function sessionActivity(view: SessionListing): SessionTitleState
+```
+
+## SessionListing
+
+The summaries, controls and approvals shared by all readers of the list.
+An update to transcript text alone leaves this object unchanged.
+
+```ts
+type SessionListing = ReadonlyDeep<typeof SessionListingSchema.Type>;
 ```
 
 ## SessionRow
@@ -2345,7 +2343,8 @@ type SessionTitleState = 'idle' | 'running' | 'approval';
 
 ## SessionView
 
-One published level of the session's view: an immutable value.
+One immutable snapshot. The listing and selected transcripts include
+the same complete batch of inputs.
 
 ```ts
 type SessionView = ReadonlyDeep<typeof SessionViewSchema.Type>;
@@ -2775,7 +2774,7 @@ type ToolUseLog = typeof ToolUseLogSchema.Type;
 The view's top-level runs, in its order.
 
 ```ts
-const topRuns: (view: Pick<SessionView, "order" | "runs">) => readonly RunView[]
+const topRuns: (view: Pick<SessionListing, "order" | "runs">) => readonly RunView[]
 ```
 
 ## TraceDocument
@@ -2820,6 +2819,17 @@ type TraceRow<T extends (typeof TRACE_ROW_TYPES)[number] | 'run.end'> =
   T extends unknown
     ? Omit<Extract<SessionRowDraft, { type: T }>, 'aggregateId'>
     : never;
+```
+
+## transcriptOf
+
+The selected transcript, absent when the reader has no subscription.
+
+```ts
+function transcriptOf(
+  view: SessionView,
+  id: RunId | null | undefined,
+): TranscriptView | undefined
 ```
 
 ## TranscriptView

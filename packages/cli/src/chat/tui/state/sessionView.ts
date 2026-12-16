@@ -1,7 +1,6 @@
 /**
- * The TUI's read of the one session state: `Session.view` bridged into a Lit signal, so every Ink
- * component reads the session view with `useSignal(sessionView())` and derives
- * nothing the session view already states.
+ * Ink components read the run listing or the transcript they display
+ * from the same session snapshot.
  *
  * Bound once per chat session by `runChat` from the runtime session's
  * `view`; a component rendered before that is a programming error, not a
@@ -10,7 +9,6 @@
 import { computed, signal, type Signal } from '@lit-labs/signals';
 import { Cause, type Fiber, Stream } from 'effect';
 import type { RunId } from '@texra-ai/worldline/schemas';
-import { sameRunListing } from '@texra-ai/worldline/schemas';
 import { readIntoSignal } from '@texra/shared/signals';
 import type {
   RunView,
@@ -82,18 +80,11 @@ export function sessionView(): Signal.State<SessionView> {
 
 /** The run list, requests and controls stay put while text streams.
  * Read the transcript itself from `sessionView()`. */
-export const listing = computed(() => sessionView().get(), {
-  equals: sameRunListing,
-});
+export const listing = computed(() => sessionView().get().listing);
 
 /** Whether a run is the root of a conversation or belongs to it. */
 export function inConversation(run: RunView, root: RunId | undefined): boolean {
   return run.id === root || run.ancestors.some(({ id }) => id === root);
-}
-
-/** The current view, read outside a render (keystroke handlers, commands). */
-export function currentView(): SessionView {
-  return sessionView().get();
 }
 
 /** The child run a kill targets, while its `actions` offers a stop. */

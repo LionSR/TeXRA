@@ -15,7 +15,11 @@
 import { Effect, Layer, Option, type Scope, Stream } from 'effect';
 import { Sessions, type LocalSession } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
-import { runViewOf, type RunId } from '@texra-ai/worldline/schemas';
+import {
+  runViewOf,
+  transcriptOf,
+  type RunId,
+} from '@texra-ai/worldline/schemas';
 
 import { EXAMPLE_CLIENT, makeExampleWorkspace } from './_support.ts';
 
@@ -68,16 +72,10 @@ const inSession = <A, E>(
 /** The view once the run waits for input with `turn` turns behind it. */
 const waitsAtTurn = (session: LocalSession, runId: RunId, turn: number) =>
   Stream.runHead(
-    Stream.filter(
-      Stream.concat(
-        Stream.succeed(session.view.current()),
-        session.view.changes,
-      ),
-      (view) => {
-        const run = runViewOf(view, runId);
-        return run?.position === 'waiting' && (run.turn ?? 0) >= turn;
-      },
-    ),
+    Stream.filter(session.view.listings, (view) => {
+      const run = runViewOf(view, runId);
+      return run?.position === 'waiting' && (run.turn ?? 0) >= turn;
+    }),
   ).pipe(Effect.map(Option.getOrThrow), Effect.timeout('10 seconds'));
 
 /** A request's messages as the model reads them, without the cache
@@ -125,11 +123,8 @@ await inSession((session) =>
     const rows = yield* Stream.runHead(
       Stream.filter(
         Stream.map(
-          Stream.concat(
-            Stream.succeed(session.view.current()),
-            session.view.changes,
-          ),
-          (view) => runViewOf(view, runId)?.transcript.rows ?? [],
+          session.view.changes,
+          (view) => transcriptOf(view, runId)?.rows ?? [],
         ),
         (shown) => shown.some((row) => row.kind === 'compactionActivity'),
       ),

@@ -31,7 +31,7 @@ import type { LocalNotice } from './transcript';
 import type { FormSlot } from './formSlot';
 import type { ApprovalSurface } from './approvalQueue';
 import type { RunModelDecisionReason } from '@texra-ai/worldline/host';
-import type { RunView } from '@texra-ai/worldline/schemas';
+import type { RunView, TranscriptView } from '@texra-ai/worldline/schemas';
 
 // ---------------------------------------------------------------------------
 // types
@@ -389,7 +389,7 @@ export interface ScriptPopupView {
 /** The popup and its transcript subscriptions follow the same stage.
  *  Until the user chooses one, show the newest. */
 export function scriptStageIndex(
-  stages: RunView['transcript']['stages'],
+  stages: TranscriptView['stages'],
   id: ScriptPopupView['stageId'],
 ): number {
   return Math.max(

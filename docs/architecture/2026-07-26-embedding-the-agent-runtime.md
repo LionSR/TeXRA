@@ -175,7 +175,7 @@ An embedder decides them in one of three ways:
   give it. A handler that fails, throws or answers with a decision the
   request's kind does not take is a denial, logged.
 - **Answer from the view.** Open the session with
-  `{ answeredFromView: true }` when a person reads `SessionView.requests` and
+  `{ answeredFromView: true }` when a person reads `SessionListing.requests` and
   answers with `session.request({ kind: 'request.decide', runId, requestId,
   decision })`. Whichever answer lands first is the decision.
 - **Do neither.** Then nobody can answer, and the session's approval

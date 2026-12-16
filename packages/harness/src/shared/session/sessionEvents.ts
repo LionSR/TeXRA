@@ -154,14 +154,21 @@ export class SessionEvents extends Context.Service<
      *  it read before those rows. */
     readonly setLocal: (part: Partial<LocalSnapshot>) => void;
     /** The head at subscription, then after changes the reader needs. A
-     *  view reads commits, local state and its selected runs' text. A run
-     *  rereads only its own input or lifecycle. A slow reader hears once
+     *  session's writer waits for each commit. A window follows the
+     *  listing, local state and its selected runs. A run reads only the
+     *  changes requested for that run. A slow reader hears once
      *  for any number of changes, including the final one at close. */
     readonly changed: (
       interest:
         | 'commits'
-        | { readonly transcripts: ReadonlySet<RunId> }
-        | { readonly runId: RunId; readonly kind: 'input' | 'lifecycle' },
+        | {
+            readonly transcripts: ReadonlySet<RunId>;
+            readonly follow: 'commits' | 'listing';
+          }
+        | {
+            readonly runId: RunId;
+            readonly kind: 'input' | 'lifecycle' | 'transcript';
+          },
     ) => Stream.Stream<CommitOrdinal>;
     /** Remove a run and its dependents: the deletion's transaction is a
      *  job like any other, so what this publisher tracks forgets every run

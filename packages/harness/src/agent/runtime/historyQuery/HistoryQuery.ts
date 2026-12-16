@@ -277,11 +277,12 @@ export class HistoryQuery extends Context.Service<
     ) {
       // Every table describes the same commit, including calls issued by
       // a run whose title and status have not changed.
-      const view = yield* views.latest;
+      const { listing, cursor } = yield* views.applied(log.now());
+      const { runs, local } = listing;
       // A cleared database restarts its commits below what the store holds.
       const current = yield* RcRef.get(active);
       const store =
-        current.view && view.cursor < current.view.cursor
+        current.view && cursor < current.view.cursor
           ? yield* discard('the session database was cleared').pipe(
               Effect.andThen(RcRef.get(active)),
             )
@@ -289,25 +290,20 @@ export class HistoryQuery extends Context.Service<
       // Run status can change without a commit when a holder comes or
       // goes. Streaming text and transcript selections have no SQL column.
       const previous = store.view;
-      if (
-        !previous ||
-        view.cursor !== previous.cursor ||
-        view.local !== previous.local
-      ) {
+      if (!previous || cursor !== previous.cursor || local !== previous.local) {
         const previousPosition = store.calls.last;
         // One session cursor covers every run, including calls of a running
         // session whose listing did not change. Removed runs leave no calls.
         const from = previous?.cursor ?? 0;
-        const calls =
-          from === view.cursor ? Stream.empty : log.calls(from, view.cursor);
+        const calls = from === cursor ? Stream.empty : log.calls(from, cursor);
         yield* calls.pipe(
-          Stream.filter((row) => HashMap.has(view.runs, row.aggregateId)),
+          Stream.filter((row) => HashMap.has(runs, row.aggregateId)),
           Stream.map((row) => callWrites(store.calls, row)),
           Stream.flattenIterable,
           Stream.concat(
             Stream.fromIterable(
               runWrites(
-                view,
+                { runs, local, cursor },
                 store,
                 previousPosition,
                 previous && log.since(from),
@@ -321,7 +317,6 @@ export class HistoryQuery extends Context.Service<
             ),
           ),
         );
-        const { runs, cursor, local } = view;
         store.view = { runs, cursor, local };
       }
       const reply = yield* request(store, {

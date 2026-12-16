@@ -223,7 +223,7 @@ describe('session events and view', () => {
       const states = yield* Effect.forkScoped(
         view.changes.pipe(
           Stream.filterMap((level) => {
-            const run = runViewOf(level, RUN);
+            const run = runViewOf(level.listing, RUN);
             return run === undefined
               ? Result.failVoid
               : Result.succeed({
@@ -237,7 +237,7 @@ describe('session events and view', () => {
       );
       // The marker is out before the tail rows below are published, so
       // they reach the view as the tail and not as part of its cold read.
-      yield* viewReaches(view.changes, (v) => HashMap.has(v.runs, RUN));
+      yield* viewReaches(view.changes, (v) => HashMap.has(v.listing.runs, RUN));
       yield* events.transact((append) => runStateAppend(append)([begun]));
       const shown = yield* Fiber.join(states);
       expect(shown[0]).toMatchObject({ status: 'waiting' });
@@ -252,8 +252,8 @@ describe('session events and view', () => {
   it.effect('keeps the fork point of a run read cold in a later turn', () =>
     Effect.gen(function* () {
       const view = yield* SessionViewAccess;
-      yield* viewReaches(view.changes, (v) => HashMap.has(v.runs, RUN));
-      const run = runViewOf(view.current(), RUN);
+      yield* viewReaches(view.changes, (v) => HashMap.has(v.listing.runs, RUN));
+      const run = runViewOf(view.current().listing, RUN);
       expect(run).toMatchObject({ position: 'running', forkPoint: 2 });
     }).pipe(
       Effect.provide(
@@ -289,8 +289,8 @@ describe('session events and view', () => {
       });
       expect(rows.at(-1)).not.toHaveProperty('usage.provider');
       const view = yield* SessionViewAccess;
-      yield* viewReaches(view.changes, (v) => HashMap.has(v.runs, RUN));
-      expect(runViewOf(view.current(), RUN)?.usage.cost).toBe(0.5);
+      yield* viewReaches(view.changes, (v) => HashMap.has(v.listing.runs, RUN));
+      expect(runViewOf(view.current().listing, RUN)?.usage.cost).toBe(0.5);
     }).pipe(
       Effect.provide(
         graph([
@@ -336,7 +336,7 @@ describe('session events and view', () => {
       const events = yield* SessionEvents;
       yield* Effect.forkScoped(
         events
-          .changed({ transcripts: new Set() })
+          .changed({ transcripts: new Set(), follow: 'listing' })
           .pipe(Stream.runForEach(() => Effect.never)),
       );
       const steps = [
@@ -345,7 +345,7 @@ describe('session events and view', () => {
         yield* Deferred.make<void>(),
       ];
       yield* Effect.forkScoped(
-        events.changed({ transcripts: new Set() }).pipe(
+        events.changed({ transcripts: new Set(), follow: 'listing' }).pipe(
           Stream.zipWithIndex,
           Stream.runForEach(([, step]) => {
             const reached = steps[step];
@@ -371,7 +371,9 @@ describe('session events and view', () => {
         const events = yield* SessionEvents;
         const view = yield* SessionViewAccess;
         // The view is following before the jobs, so it falls behind too.
-        yield* viewReaches(view.changes, (v) => HashMap.has(v.runs, RUN));
+        yield* viewReaches(view.changes, (v) =>
+          HashMap.has(v.listing.runs, RUN),
+        );
         const position = (turn: number) => (append: Append) =>
           runStateAppend(append)([
             {
@@ -607,9 +609,11 @@ describe('the session event table and its one publisher', () => {
           const view = yield* SessionViewAccess;
           yield* viewReaches(
             view.changes,
-            (v) => HashMap.has(v.runs, OLDER) && HashMap.has(v.runs, RUN),
+            (v) =>
+              HashMap.has(v.listing.runs, OLDER) &&
+              HashMap.has(v.listing.runs, RUN),
           );
-          const run = runViewOf(view.current(), RUN);
+          const run = runViewOf(view.current().listing, RUN);
           expect(run?.statusNotice).toBeNull();
           expect(run?.actions).toContain('rename');
         }).pipe(
@@ -627,7 +631,9 @@ describe('the session event table and its one publisher', () => {
         ).toBeNull();
         yield* Effect.gen(function* () {
           const view = yield* SessionViewAccess;
-          yield* viewReaches(view.changes, (v) => HashMap.has(v.runs, RUN));
+          yield* viewReaches(view.changes, (v) =>
+            HashMap.has(v.listing.runs, RUN),
+          );
         }).pipe(
           Effect.provide(graph([], substrate(storage).pipe(Layer.orDie))),
           Effect.scoped,

@@ -249,8 +249,12 @@ One session's live view. Readers share the union of their transcript sets.
 interface LiveSessionView {
   /** The latest snapshot published here. */
   readonly current: () => SessionView;
-  /** The first complete snapshot, then every change until the session closes. */
+  /** The first complete snapshot, then changes to the listing or the
+   *  selected transcripts. A cursor advance alone wakes only its waiters. */
   readonly changes: Stream.Stream<SessionView>;
+  /** The initial task list, then only changes to summaries, control or approvals.
+   *  Live text and the progress of unrelated writes leave it undisturbed. */
+  readonly listings: Stream.Stream<SessionListing>;
   /** Subscribe for the caller's scope. The handle replaces just this caller's set. */
   readonly subscribe: SubscribeTranscripts;
 }
@@ -303,9 +307,12 @@ function normalizeToolName(toolName: string): string
 Open a live view over a transport for the caller's scope. Changing the
 selected transcripts restarts the watch from the last complete batch.
 Each call owns an independent view, even on the same connection.
+`applied` waits for a position that this reader will receive, for example
+the listing position of a completed task. An unrelated store commit can
+be absent from this watch.
 
 ```ts
-const openSessionView: (watch: WatchSession) => Effect<LiveSessionView, never, Scope>
+const openSessionView: (watch: WatchSession) => Effect<{ applied: (commit: number) => Effect<SessionView, never, never>; changes: Stream<SessionView, never, never>; current: () => SessionView; listings: Stream<SessionListing, never, never>; subscribe: SubscribeTranscripts; }, never, Scope>
 ```
 
 ## paintsNothing
@@ -433,7 +440,7 @@ function scriptStages(
   run: Pick<RunView, 'childIds'> & {
     readonly transcript: Pick<TranscriptView, 'stages' | 'rows'>;
   },
-  view: Pick<SessionView, 'runs' | 'requests'>,
+  view: Pick<SessionListing, 'runs' | 'requests'>,
 ): ScriptStageView[]
 ```
 
@@ -510,7 +517,7 @@ An undefined stage selects direct dispatches outside a script.
 ```ts
 function stageChildIds(
   run: RunView,
-  view: Pick<SessionView, 'runs'>,
+  view: Pick<SessionListing, 'runs'>,
   stageId: string | undefined,
 ): readonly RunId[]
 ```

@@ -122,7 +122,7 @@ const isToolEdit = (request: PendingRequest): request is PendingToolEdit =>
  */
 export const followToolEditPreviews = <R>(
   session: Pick<Session, 'request'> & {
-    readonly view: Pick<Session['view'], 'changes'>;
+    readonly view: Pick<Session['view'], 'listings'>;
   },
   show: (
     pending: PendingToolEdit,
@@ -262,7 +262,7 @@ export class ToolEditApprovalController {
         if (payload.action !== 'approve') return Effect.void;
         const pending = this.options.session.view
           .current()
-          .requests.find((r) => r.requestId === payload.requestId);
+          .listing.requests.find((r) => r.requestId === payload.requestId);
         return pending === undefined
           ? Effect.void
           : this.decide(pending, payload.grant).pipe(
@@ -425,7 +425,7 @@ export class ToolEditApprovalController {
       if (yield* Ref.get(applied)) return undefined;
       const listed = this.options.session.view
         .current()
-        .requests.some(
+        .listing.requests.some(
           (r) => r.runId === pending.runId && r.requestId === pending.requestId,
         );
       if (listed) return undefined;

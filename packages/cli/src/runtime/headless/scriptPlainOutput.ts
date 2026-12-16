@@ -9,6 +9,7 @@ import {
   collapseWhitespace,
   descendantRuns,
   runViewOf,
+  transcriptOf,
   type SessionView,
 } from '@texra-ai/worldline/schemas';
 import { isScriptCall, scriptStages } from '@texra-ai/worldline/transcript';
@@ -32,10 +33,17 @@ export const scriptPlainOutput = Effect.fn('scriptPlainOutput')(function* (
   type Lines = Map<string, string>;
   const printed = new Map<RunId, Lines>();
   let ids: readonly RunId[] = [];
-  return Effect.fnUntraced(function* (
-    previous: SessionView | undefined,
-    view: SessionView,
-  ) {
+  let last: SessionView | undefined;
+  return Effect.fnUntraced(function* (snapshot: SessionView) {
+    const { listing: view } = snapshot;
+    const priorSnapshot = last;
+    const previous = priorSnapshot?.listing;
+    if (
+      previous === view &&
+      priorSnapshot?.transcriptSeq === snapshot.transcriptSeq
+    )
+      return;
+    last = snapshot;
     const changes = changedRunIds(previous, view);
     const touched = new Set<RunId>();
     const cards = new Set<string>();
@@ -61,13 +69,21 @@ export const scriptPlainOutput = Effect.fn('scriptPlainOutput')(function* (
       }
     }
     for (const id of ids) {
-      if (changes && !touched.has(id) && previous?.requests === view.requests)
+      const transcript = transcriptOf(snapshot, id);
+      const priorTranscript = priorSnapshot && transcriptOf(priorSnapshot, id);
+      if (
+        !transcript ||
+        (changes &&
+          !touched.has(id) &&
+          priorTranscript === transcript &&
+          previous?.requests === view.requests)
+      )
         continue;
       const run = runViewOf(view, id);
       if (!run) continue;
       const before = runViewOf(previous, id);
       const old = printed.get(id);
-      const { rows, stages } = run.transcript;
+      const { rows, stages } = transcript;
       // Only open stages have independent lines. A new stage or a close
       // needs all attempts for its totals. Reordering also changes headings.
       let update: Parameters<typeof scriptStages>[0] | undefined;
@@ -76,11 +92,11 @@ export const scriptPlainOutput = Effect.fn('scriptPlainOutput')(function* (
         old &&
         before &&
         previous?.requests === view.requests &&
-        before.transcript.stages === stages &&
+        priorTranscript?.stages === stages &&
         before.outcome === run.outcome &&
-        rows.length >= before.transcript.rows.length
+        rows.length >= priorTranscript.rows.length
       ) {
-        const prior = before.transcript.rows;
+        const prior = priorTranscript.rows;
         const changed = [];
         const affected = new Set<string>();
         let complete = false;
@@ -120,7 +136,10 @@ export const scriptPlainOutput = Effect.fn('scriptPlainOutput')(function* (
           writeLine(collapseWhitespace(safeTerminalText(line)));
         lines.set(key, line);
       };
-      for (const stage of scriptStages(update ?? run, view)) {
+      for (const stage of scriptStages(
+        update ?? { childIds: run.childIds, transcript },
+        view,
+      )) {
         for (const call of stage.calls) {
           if (call.section !== null)
             print(

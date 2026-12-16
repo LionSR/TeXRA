@@ -12,7 +12,7 @@ import {
   type TimelineEntry,
   type TranscriptRow,
 } from '@texra-ai/worldline/transcript';
-import type { RunView } from '@texra-ai/worldline/schemas';
+import type { RunView, TranscriptView } from '@texra-ai/worldline/schemas';
 import type { ToolRunClause, ToolRunCounts } from '@ui/copy/toolRun';
 
 type Entry = TimelineEntry<TranscriptRow>;
@@ -143,11 +143,11 @@ const isOpen = (row: TranscriptRow): boolean =>
  *  a batch can also update an earlier card, even one that had finished. */
 export function updateTurnLayout(
   layout: LayoutItem[],
-  previous: RunView | undefined,
-  { transcript, position }: RunView,
+  transcript: TranscriptView,
+  position: RunView['position'],
+  before?: TranscriptView,
 ): void {
-  if (previous?.position === position) {
-    const before = previous.transcript;
+  if (before) {
     if (before === transcript) return;
     const tail = layout.at(-1);
     const { rows, stages } = transcript;

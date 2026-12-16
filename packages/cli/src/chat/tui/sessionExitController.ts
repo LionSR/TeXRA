@@ -44,7 +44,7 @@ import {
   rootRunId as rootRunIdSignal,
   setTransientNotice,
 } from './state/cliState';
-import { currentView } from './state/sessionView';
+import { listing } from './state/sessionView';
 
 import { formatResumeHint } from './state/resumeHint';
 import {
@@ -55,7 +55,7 @@ import {
 import type {
   ApprovalPolicy,
   RunId,
-  SessionView,
+  SessionListing,
 } from '@texra-ai/worldline/schemas';
 import type { Instance as InkInstance } from 'ink';
 
@@ -147,7 +147,7 @@ export function createSessionExitController(
     formatResumeCommand(ctx.invocation, rootRunId, {
       approvalPolicy: ctx.getApprovalPolicy(),
     });
-  const printResumeHintOnExit = (view: SessionView): void => {
+  const printResumeHintOnExit = (view: SessionListing): void => {
     const rootRunId = rootRunIdSignal.get();
     if (!rootRunId) return;
     const hint = formatResumeHint(
@@ -187,7 +187,7 @@ export function createSessionExitController(
     yield* Effect.promise(async () => {
       await ink.waitUntilExit();
     });
-    const resumeHintView = currentView();
+    const resumeHintView = listing.get();
     // No exit stops a run: a root the chat still holds, working a turn or
     // waiting between turns, is left as its rows stand, and the process's
     // exit interrupts it. It reads as interrupted and stays resumable.
@@ -253,7 +253,7 @@ export function createSessionExitController(
     ink.unmount();
     if (cause.kind === 'signal') {
       ctx.terminal.release();
-      printResumeHintOnExit(currentView());
+      printResumeHintOnExit(listing.get());
     }
     return (session.exited = runCliExit(exitProgram(cause)));
   };

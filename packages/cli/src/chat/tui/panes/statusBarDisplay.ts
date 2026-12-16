@@ -56,7 +56,7 @@ import { type TransientNotice } from '../state/cliState';
 import type {
   RequestKind,
   RunView,
-  SessionView,
+  SessionListing,
 } from '@texra-ai/worldline/schemas';
 
 /** What the pending-interaction count names: approvals, questions, or both. */
@@ -171,6 +171,7 @@ interface StatusBarShortcutsInput {
   /** True when the persistent child list has a session row. */
   readonly childNavigationAvailable: boolean;
   readonly scriptAvailable: boolean;
+  readonly transcriptAvailable: boolean;
 }
 
 interface StatusBarDisplay {
@@ -242,7 +243,7 @@ function contextGaugeSegment(
 // already reads as `subscription`, so a zero total earns no segment.
 function taskCostSegment(
   run: RunView | undefined,
-  view: Pick<SessionView, 'runs'>,
+  view: Pick<SessionListing, 'runs'>,
 ): StatusBarSegment | undefined {
   const cost = rootRunOf(view, run)?.treeUsage.cost ?? 0;
   if (cost <= 0) return undefined;
@@ -389,6 +390,7 @@ function statusBarKeyHints(
     chatInputAvailable,
     childNavigationAvailable,
     scriptAvailable,
+    transcriptAvailable,
   }: StatusBarShortcutsInput,
   ctrlC: KeyHint,
   maxColumns: number,
@@ -401,7 +403,7 @@ function statusBarKeyHints(
   const childList = childNavigationAvailable
     ? { key: 'Tab', action: AGENT_LIST.openAction }
     : undefined;
-  const fullOutput = run?.transcript.rows.length
+  const fullOutput = transcriptAvailable
     ? { key: 'Ctrl-T', action: 'transcript' }
     : undefined;
   const script = scriptAvailable
@@ -502,7 +504,7 @@ function resolveStatusBarBindings(
  */
 export function buildStatusBarDisplay(
   run: RunView | undefined,
-  view: Pick<SessionView, 'runs'>,
+  view: Pick<SessionListing, 'runs'>,
   input: StatusBarChrome,
 ): StatusBarDisplay {
   const { now, transientNotice: notice } = input;

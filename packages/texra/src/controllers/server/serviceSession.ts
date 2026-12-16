@@ -12,7 +12,9 @@ import {
   type RunId,
   Rejected,
   type RunView,
-  type SessionView,
+  type SessionListing,
+  type TranscriptView,
+  transcriptOf,
 } from '@texra-ai/worldline/schemas';
 import {
   Cause,
@@ -35,7 +37,6 @@ import {
   ToolsRefused,
   type ProjectRun,
   type RunHandle,
-  type RunEnd,
   type RunRecords,
   type Session,
   type SessionHistory,
@@ -408,7 +409,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
   const view = yield* openSessionView(inputs);
   const scope = yield* Effect.scope;
   /** The service's answer to how the activation of a task it runs ended
-   *  (`Run.result` there), with `at`, its listing position when it answered:
+   *  (`Run.result` there), with `at`, the commit of that end,
    *  asked of the service the link holds, or the next one, once the link
    *  has one. A service that cannot answer fails it offline. */
   const answered = (runId: RunId, activation: CommitOrdinal) =>
@@ -434,19 +435,6 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
             ),
       ),
     );
-  /** The reply may precede the watch. Wait until the view has seen this
-   *  activation's end, even if a later activation has already started. */
-  const endOf = ({
-    at,
-    ...end
-  }: Effect.Success<ReturnType<typeof answered>>): Effect.Effect<RunEnd> =>
-    view.current().cursor >= at
-      ? Effect.succeed(end)
-      : view.changes.pipe(
-          Stream.takeUntil(({ cursor }) => cursor >= at),
-          Stream.runDrain,
-          Effect.as(end),
-        );
   const request: Session['request'] = (runtimeRequest) =>
     callService(
       link,
@@ -465,7 +453,9 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
     );
     const result = answer.pipe(
       Effect.flatMap(Fiber.join),
-      Effect.flatMap(endOf),
+      // The reply may precede the watch, or a later activation may
+      // already be running. Wait for this particular end.
+      Effect.flatMap(({ at, ...end }) => Effect.as(view.applied(at), end)),
     );
     return { runId, activation, result };
   });
@@ -541,7 +531,11 @@ export function watchTask(
   task: Pick<ProjectRun, 'workspace' | 'runId'>,
   onInput: (input: SessionViewInput) => void = () => {},
 ): Stream.Stream<
-  { readonly view: SessionView; readonly run: RunView },
+  {
+    readonly listing: SessionListing;
+    readonly run: RunView;
+    readonly transcript: TranscriptView;
+  },
   ServiceUnavailable
 > {
   const { workspace, runId } = task;
@@ -566,14 +560,18 @@ export function watchTask(
     Stream.concat(Stream.fail(stopped('the service closed the watch.'))),
     sessionViews,
     Stream.mapEffect((view) => {
-      const run = runViewOf(view, runId);
-      return run === undefined
-        ? Effect.fail(
-            new ServiceUnavailable({
-              reason: 'The task is no longer in its project.',
-            }),
-          )
-        : Effect.succeed({ view, run });
+      const { listing } = view;
+      const run = runViewOf(listing, runId);
+      if (!run)
+        return Effect.fail(
+          new ServiceUnavailable({
+            reason: 'The task is no longer in its project.',
+          }),
+        );
+      const transcript = transcriptOf(view, runId);
+      return transcript
+        ? Effect.succeed({ listing, run, transcript })
+        : Effect.fail(stopped('the task replay omitted its transcript.'));
     }),
   );
 }

@@ -133,7 +133,7 @@ request the host does not handle. The request keeps its own scope until
 it leaves the view, even after its program returns.
 
 ```ts
-const followPendingRequests: <R>(view: { readonly changes: Stream<SessionView, never, never>; }, program: (request: PendingRequest) => Effect<void, never, R> | undefined) => Effect<void, never, R | Scope>
+const followPendingRequests: <R>(view: { readonly listings: Stream<SessionListing, never, never>; }, program: (request: PendingRequest) => Effect<void, never, R> | undefined) => Effect<void, never, R | Scope>
 ```
 
 ## formatConversationMessage
@@ -667,7 +667,7 @@ place; a prefixed text says more than the failure, so it is shown as
 written. A host that throws on the notice shows that text as an error
 instead. It presents whatever it is given, so each failure has one
 presenter: a launch that failed before its run opened is its caller's,
-and a run's end is the session's ({@link presentTerminalResult}).
+and a run's end is the session's.
 
 ```ts
 function presentRunFailure(

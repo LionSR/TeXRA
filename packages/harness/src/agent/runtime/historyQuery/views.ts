@@ -15,6 +15,7 @@ import {
   runViewOf,
   type RunView,
   type SessionView,
+  type SessionListing,
 } from '@shared/session/sessionView';
 import type { CommittedRows } from '@shared/session/sessionEvents';
 import { headExcerpt } from '@utils/text/appendTail';
@@ -275,14 +276,14 @@ export interface CallPositions {
 
 /** What the history process already holds. */
 export interface HistoryProjection {
-  view?: Pick<SessionView, 'cursor' | 'runs' | 'local'>;
+  view?: Pick<SessionView, 'cursor'> & Pick<SessionListing, 'runs' | 'local'>;
   readonly calls: CallPositions;
 }
 
 /** Read the view after all new calls have positions, even when a child
  *  precedes its parent in the view. Dropped runs take their calls with them. */
 export function* runWrites(
-  view: SessionView,
+  view: NonNullable<HistoryProjection['view']>,
   store: HistoryProjection,
   previousPosition: number,
   recent: CommittedRows | undefined,

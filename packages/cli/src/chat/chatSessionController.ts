@@ -32,7 +32,6 @@ import {
   programOf,
   RUN_OUTCOME,
   type RunId,
-  Rejected,
   acceptsFollowUp,
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
@@ -62,7 +61,7 @@ import {
   oneShotResumeNotice,
   type ResumeInvocation,
 } from '../runtime/resumeCommand';
-import { currentView, sessionView } from './tui/state/sessionView';
+import { listing } from './tui/state/sessionView';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
 import {
   createTuiHostInteractions,
@@ -266,7 +265,7 @@ export function createChatSessionController(
   ): Effect.Effect<void> =>
     Effect.suspend(() => {
       if (rootRunId.get() !== runId) return Effect.void;
-      if (runViewOf(currentView(), runId)?.outcome === RUN_OUTCOME.CANCELLED)
+      if (runViewOf(listing.get(), runId)?.outcome === RUN_OUTCOME.CANCELLED)
         return Effect.void;
       session.rootFailed(runId);
       return showFailure(error);
@@ -312,9 +311,9 @@ export function createChatSessionController(
   /** Done once the chat's view shows `runId` held here. */
   const shownHeld = (runId: RunId): Effect.Effect<void> =>
     Effect.callback<void>((resume) => {
-      const shown = () => runViewOf(currentView(), runId)?.holder === 'here';
+      const shown = () => runViewOf(listing.get(), runId)?.holder === 'here';
       if (shown()) return resume(Effect.void);
-      const unsubscribe = subscribeToSignalChanges([sessionView()], () => {
+      const unsubscribe = subscribeToSignalChanges([listing], () => {
         if (shown()) resume(Effect.void);
       });
       return Effect.sync(unsubscribe);
@@ -325,19 +324,19 @@ export function createChatSessionController(
    * run, once the chat's view shows it held here or its result is in. Until
    * then the launch is still on its way, so a stop, a message and the Ctrl-C
    * hint wait for it instead of reading a view that has not caught up (a
-   * service window's watch can lag the session's start). Answers the run's
-   * result, read once.
+   * service window's watch can lag the session's start). Read the result
+   * once and continue waiting for it after handing over the controls.
    */
   const handOver = Effect.fnUntraced(function* (
     launched: Deferred.Deferred<RunId | null>,
     run: RunHandle,
   ) {
-    const result = yield* Effect.cached(run.result);
-    yield* Effect.raceFirst(shownHeld(run.runId), Effect.ignore(result));
+    const result = yield* Effect.forkChild(run.result);
+    yield* Effect.raceFirst(shownHeld(run.runId), Fiber.await(result));
     session.endLaunch(launched, { runId: run.runId });
-    // The cached result is handed back as an effect for the caller to await.
-    // @effect-diagnostics-next-line returnEffectInGen:off
-    return result;
+    yield* recoverRun(Effect.asVoid(Fiber.join(result)), (error) =>
+      reportHeldRunFailure(run.runId, error),
+    );
   });
 
   /**
@@ -416,22 +415,13 @@ export function createChatSessionController(
           held = true;
           moveLocalTranscriptToRun(run.runId);
           focusRun(run.runId);
-          return { runId: run.runId, result: yield* handOver(launched, run) };
+          yield* handOver(launched, run);
         });
         // Every typed failure was shown where it arose; a defect is shown
         // here.
         return recoverRun(launch.pipe(Effect.tapDefect(showFailure)), () =>
-          Effect.sync(() => {
-            session.endLaunch(launched, { exitCode: CliExitCode.AgentError });
-            return undefined;
-          }),
-        ).pipe(
-          Effect.flatMap((run) =>
-            run === undefined
-              ? Effect.void
-              : recoverRun(Effect.asVoid(run.result), (error) =>
-                  reportHeldRunFailure(run.runId, error),
-                ),
+          Effect.sync(() =>
+            session.endLaunch(launched, { exitCode: CliExitCode.AgentError }),
           ),
         );
       }, CliExitCode.Success).pipe(Effect.map(() => held));
@@ -504,30 +494,15 @@ export function createChatSessionController(
           yield* endWithout(CliExitCode.Usage);
           return;
         }
-        // Adopting the resumed stream is the mutation a rejection must not
-        // cost: it runs only once the session accepted the run, so a
-        // rejection reaches the chat the user is looking at instead of a
-        // cleared transcript switched onto a dead stream. The run resumed
-        // is the one asked for, or the parent that owns it.
-        const adoptedConfig =
-          run.runId === id
-            ? setup.config
-            : (yield* init.runSession.records(run.runId).readSetup)?.config;
-        if (!adoptedConfig)
-          return yield* new Rejected({
-            reason: `Run ${run.runId} has no configuration to resume`,
-          });
-        adoptRunConfig(adoptedConfig, 'history');
+        // Keep the current chat and draft until the requested run opens.
+        adoptRunConfig(setup.config, 'history');
         clearLocalTranscript();
         // The transcript and the work plan are the view's: the TUI
         // subscribes the run's aggregate and renders `transcript.rows`, and
         // an open `/plan` reader reads the same `RunView`.
         focusRun(run.runId);
         // A stop asked before this point lands on the run adopted here.
-        const result = yield* handOver(launched, run);
-        yield* recoverRun(Effect.asVoid(result), (error) =>
-          reportHeldRunFailure(run.runId, error),
-        );
+        yield* handOver(launched, run);
       });
       // A defect reaches the transcript as a failure does. The program
       // completes once the session holds the run, or the resume ended
@@ -557,7 +532,7 @@ export function createChatSessionController(
 
   /** The chat's root as the session holds it now. */
   const heldRoot = (): RunView | undefined => {
-    const run = runViewOf(runSession.view.current(), rootRunId.get());
+    const run = runViewOf(runSession.view.current().listing, rootRunId.get());
     return run?.holder === 'here' ? run : undefined;
   };
 
@@ -633,7 +608,7 @@ export function createChatSessionController(
     mediaFiles: readonly string[],
     holdUntil: 'turn' | undefined,
   ) {
-    const wasHeld = runViewOf(currentView(), target)?.holder === 'here';
+    const wasHeld = runViewOf(listing.get(), target)?.holder === 'here';
     // The request and its presentation are one uninterruptible step: a
     // request that committed is always followed by its notice.
     return yield* Effect.uninterruptible(
@@ -727,7 +702,7 @@ export function createChatSessionController(
     const route = Effect.gen(function* () {
       if (session.exited) return returned();
       // The focused agent below the root takes the message.
-      const focused = runViewOf(currentView(), selectedRunIdSignal.get());
+      const focused = runViewOf(listing.get(), selectedRunIdSignal.get());
       if (focused !== undefined && focused.parentId !== null)
         return yield* send(focused.id, false);
       // A launch on its way: the message goes to its run once the session
@@ -743,7 +718,7 @@ export function createChatSessionController(
       // one that failed) starts a fresh run, which picks its model again. A
       // run that does not start gives back only the skills: its failure is
       // in the transcript.
-      const root = runViewOf(currentView(), rootRunId.get());
+      const root = runViewOf(listing.get(), rootRunId.get());
       if (
         root !== undefined &&
         (root.holder === 'here' ||

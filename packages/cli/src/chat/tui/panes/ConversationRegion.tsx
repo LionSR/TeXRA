@@ -37,8 +37,8 @@ import {
   childListFocused as childListFocusedSignal,
   focusChildList,
 } from '../state/cliState';
-import { sessionView } from '../state/sessionView';
-import { conversationRows, notices } from '../state/transcript';
+import { listing } from '../state/sessionView';
+import { useConversationRows } from '../state/transcript';
 import { useSignal } from '../state/useSignal';
 import type { ForegroundSurfaceKind } from '../appInteractionPolicy';
 
@@ -81,7 +81,7 @@ export function ConversationRegion({
   const reverseSearchOpen = useSignal(reverseSearchOpenSignal);
   const slashPaletteOpen = useSignal(slashPaletteOpenSignal);
   const sessionRows = useSignal(sessionListRows);
-  const view = useSignal(sessionView());
+  const view = useSignal(listing);
   const childListFocused = useSignal(childListFocusedSignal);
   const activeRun = runViewOf(view, activeRunId);
   // Ink appends to the root's scrollback before the root id is known.
@@ -90,13 +90,7 @@ export function ConversationRegion({
   const revision = useSignal(scrollback.revision);
   const owner = scopedTranscript ? `run:${activeRunId}` : 'root';
   const historyId = scopedTranscript ? activeRunId : (rootRunId ?? activeRunId);
-  const historyRun =
-    historyId === activeRunId ? activeRun : runViewOf(view, historyId);
-  const allNotices = useSignal(notices);
-  const history = useMemo(
-    () => conversationRows(historyRun, allNotices, historyId),
-    [historyRun, allNotices, historyId],
-  );
+  const history = useConversationRows(historyId);
 
   const activePlan = activeRun ? planOf(activeRun) : null;
   const queuedFollowUps = activeRun?.queuedFollowUps ?? [];
@@ -154,12 +148,8 @@ export function ConversationRegion({
     transcriptRows,
   });
   const separateLive = liveRows > 0 && activeRunId !== historyId;
-  const liveTranscript = useMemo(
-    () =>
-      separateLive
-        ? conversationRows(activeRun, allNotices, activeRunId)
-        : undefined,
-    [separateLive, activeRun, allNotices, activeRunId],
+  const liveTranscript = useConversationRows(
+    separateLive ? activeRunId : undefined,
   );
   const bottomPanelRows = subagentRows + planRows;
   const childListVisible = subagentRows > 0;
@@ -170,7 +160,7 @@ export function ConversationRegion({
       focusChildList(false);
     }
   }, [childListVisible, foregroundOpen, childListFocused]);
-  // Text fragments update this pane through sessionView(). The parent
+  // Text fragments update only the conversation. The parent
   // follows the listing, so its render function stays put between commits.
   const foregroundSurface = useMemo(
     () => renderForegroundSurface(foregroundRows),
@@ -194,7 +184,7 @@ export function ConversationRegion({
             <ConversationPane
               width={transcriptWidth}
               maxRows={liveRows}
-              transcript={liveTranscript ?? history}
+              transcript={separateLive ? liveTranscript : history}
             />
           ) : null}
           {foregroundSurface ? (

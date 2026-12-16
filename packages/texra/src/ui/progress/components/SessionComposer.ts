@@ -34,7 +34,6 @@ import {
   type Surface,
 } from '@texra/shared/session/surface';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
-import { runListingProperty } from '@ui/progress/sessionProperties';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import {
   clipboardImageFiles,
@@ -68,7 +67,7 @@ import { chipTriggerStyles } from './ModelPicker';
 import {
   runViewOf,
   acceptsFollowUp,
-  type SessionView,
+  type SessionListing,
   type RunView,
   type RunId,
 } from '@texra-ai/worldline/schemas';
@@ -205,7 +204,7 @@ export class SessionComposer extends TexraElement {
     `,
   ];
 
-  @property(runListingProperty) view!: SessionView;
+  @property({ attribute: false }) view!: SessionListing;
   @property({ attribute: false }) surface!: Surface;
   @property({ attribute: false }) host: HostSnapshot | null = null;
 

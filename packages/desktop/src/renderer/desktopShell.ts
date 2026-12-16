@@ -11,7 +11,7 @@ import '@awesome.me/webawesome/dist/components/divider/divider.js';
 import { html, nothing, type TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 
-import type { SessionView } from '@texra-ai/worldline/schemas';
+import type { SessionListing } from '@texra-ai/worldline/schemas';
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import {
   projectName,
@@ -39,7 +39,7 @@ import type { Shell } from './shell';
  *  its surface. */
 export interface RailProject {
   readonly display: ProjectDisplay;
-  readonly view: SessionView;
+  readonly view: SessionListing;
   readonly surface: Surface;
 }
 

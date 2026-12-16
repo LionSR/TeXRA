@@ -36,16 +36,16 @@ describe('agent package sessions', () => {
           () => false,
         );
         // Fail after activation while the result waits for the next commit.
-        // cast: a failed drain prevents any subsequent log reads.
+        // cast: a record read waits for the listing containing the end.
         const session = Context.make(SessionLog, {
-          drained: Effect.asVoid(applied(activation.commit + 1)),
+          facts: () => Effect.as(applied(activation.commit + 1), null),
         } as never).pipe(
           // cast: the run reads only the live view before the failure.
           Context.add(SessionViewAccess, reader as never),
           // cast: the activation has left the registry.
           Context.add(RunRegistry, { get: () => undefined } as never),
         );
-        const run = runView(session, ROOT, activation.commit);
+        const run = yield* runView(session, ROOT, activation.commit);
         const pull = yield* Stream.toPull(run.view);
         yield* pull;
         yield* Deferred.fail(failed, new Error('view failed'));

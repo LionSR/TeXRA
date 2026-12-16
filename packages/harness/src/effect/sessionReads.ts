@@ -5,7 +5,7 @@
  * the user's run listing and its deletion, and the notices it presents. No
  * row type the run history keeps private and no store facet leaves here.
  */
-import { Context, Effect, Result, Stream } from 'effect';
+import { Context, Effect, Result } from 'effect';
 
 import { Interactions } from '@agent/runtime/HostInteractions';
 import { RunRegistry } from '@agent/runtime/runRegistry';
@@ -108,16 +108,12 @@ export function sessionReads(
     view: {
       current: view.current,
       changes: view.changes,
+      listings: view.listings,
       subscribe: view.subscribe,
-      // Only local writers wait for every commit. An external reader needs
-      // a cursor with its data, including the first selection and replay.
-      watch: (subscription) =>
-        view
-          .watch(subscription)
-          .pipe(Stream.filter((batch) => batch[0]?._tag !== 'drained')),
-      listingHead: view.listingHead,
+      watch: view.watch,
       read: view.read,
       head: log.now,
+      applied: view.applied,
       events: log.tail,
     },
     records: (runId) => {

@@ -10,7 +10,8 @@ import {
   Rejected,
   runViewOf,
   type RunView,
-  type SessionView,
+  type SessionListing,
+  type TranscriptView,
 } from '@texra-ai/worldline/schemas';
 import { watchTask } from '@texra/controllers/server/serviceSession';
 import {
@@ -25,10 +26,11 @@ import type { GlobalValues } from '@texra-ai/worldline/plugins';
 /** One level of the attached task, as the view paints it. */
 export interface AttachedTaskLevel {
   readonly run: RunView | undefined;
+  readonly transcript: TranscriptView | undefined;
   /** The project's runs, for the run each request is on. */
-  readonly runs: SessionView['runs'];
+  readonly runs: SessionListing['runs'];
   /** The task's answerable requests, its agents' included, in commit order. */
-  readonly requests: SessionView['requests'];
+  readonly requests: SessionListing['requests'];
 }
 
 /** What the attached view does to the task, each a request to the service. */
@@ -69,17 +71,20 @@ export function followAttachedTask(
           ),
         ),
     });
-    yield* Stream.runForEach(watchTask(client, task), ({ run, view }) =>
-      Effect.sync(() => {
-        onLevel({
-          run,
-          runs: view.runs,
-          requests: view.requests.filter(({ runId }) => {
-            const asking = runViewOf(view, runId);
-            return asking && inConversation(asking, task.runId);
-          }),
-        });
-      }),
+    yield* Stream.runForEach(
+      watchTask(client, task),
+      ({ run, listing, transcript }) =>
+        Effect.sync(() => {
+          onLevel({
+            run,
+            transcript,
+            runs: listing.runs,
+            requests: listing.requests.filter(({ runId }) => {
+              const asking = runViewOf(listing, runId);
+              return asking && inConversation(asking, task.runId);
+            }),
+          });
+        }),
     );
   }).pipe(
     Effect.scoped,

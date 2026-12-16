@@ -12,22 +12,22 @@ import {
   runIdentityName,
   type RunId,
   type SessionView,
+  type SessionListing,
   heldRuns,
   isLive,
   changedRunIds,
   runViewOf,
-  sameRunListing,
 } from '@texra-ai/worldline/schemas';
 import { compareByNewestCreationTime } from '@texra-ai/worldline/transcript';
 import { writeNdjsonStdout } from '../platform/logSinks';
 import type { LocalSession } from '@texra-ai/worldline';
 
-function* heldChildren(view: SessionView) {
+function* heldChildren(view: SessionListing) {
   for (const child of heldRuns(view)) if (child.parentId !== null) yield child;
 }
 
 /** Report the newest running agent in preference to a waiting one. */
-export function activeAgents(view: SessionView, parent: RunId) {
+export function activeAgents(view: SessionListing, parent: RunId) {
   let count = 0;
   let first: RunView | undefined;
   for (const child of heldChildren(view)) {
@@ -129,9 +129,12 @@ export const attachCliSessionProgressProjection = Effect.fn(
   // Keep only parents with live children. The last departure produces
   // one empty list. A child created before it is held produces none.
   const written = new Map<RunId, ReturnType<typeof childRow>[]>();
-  let compared: SessionView | undefined;
-  const emitChildren = (view: SessionView, to: number): void => {
-    if (view.cursor > to) return;
+  let compared: SessionListing | undefined;
+  const emitChildren = (
+    { listing: view, cursor }: SessionView,
+    to: number,
+  ): void => {
+    if (cursor > to || view === compared) return;
     const previous = compared;
     compared = view;
     const changes = changedRunIds(previous, view);
@@ -162,7 +165,7 @@ export const attachCliSessionProgressProjection = Effect.fn(
       if (Equal.equals(written.get(runId), children)) continue;
       if (children.length) written.set(runId, children);
       else written.delete(runId);
-      if (view.cursor > attachedAt && runViewOf(view, runId))
+      if (cursor > attachedAt && runViewOf(view, runId))
         writeProgressRecord('run.children', { runId, children });
     }
   };
@@ -192,7 +195,9 @@ export const attachCliSessionProgressProjection = Effect.fn(
   yield* fork(
     Stream.runForEach(
       Stream.zipLatest(
-        session.view.changes.pipe(Stream.changesWith(sameRunListing)),
+        session.view.changes.pipe(
+          Stream.changesWith((a, b) => a.listing === b.listing),
+        ),
         SubscriptionRef.changes(drainedTo),
       ),
       ([view, to]) => Effect.sync(() => emitChildren(view, to)),

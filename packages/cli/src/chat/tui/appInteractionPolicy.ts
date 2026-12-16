@@ -5,7 +5,7 @@ import {
   runViewOf,
   type RequestKind,
   type RunId,
-  type SessionView,
+  type SessionListing,
 } from '@texra-ai/worldline/schemas';
 // Local imports - shared schemas and utilities
 import type { Key } from 'ink';
@@ -89,7 +89,7 @@ export function approvalVisibleForSelection({
 }: {
   readonly pending: PendingApproval | undefined;
   readonly selectedRunId: RunId | undefined;
-  readonly view: SessionView;
+  readonly view: SessionListing;
 }): boolean {
   if (!pending) return false;
   const { runId } = pending;

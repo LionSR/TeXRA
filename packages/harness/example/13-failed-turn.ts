@@ -91,7 +91,7 @@ const program = Effect.gen(function* () {
   );
   const refused = yield* session.records(run.runId).readConversation;
   yield* session.drained;
-  const waiting = runViewOf(session.view.current(), run.runId);
+  const waiting = runViewOf(session.view.current().listing, run.runId);
   if (
     taken !== 2 ||
     failures.length !== 1 ||

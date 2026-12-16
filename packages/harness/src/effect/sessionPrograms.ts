@@ -40,7 +40,7 @@ import {
   type LaunchError,
 } from './errors.js';
 import { attachHost } from './requestAnswerer.js';
-import { runView } from './runHandle.js';
+import { runView, runResult } from './runHandle.js';
 import { sessionReads } from './sessionReads.js';
 import type { ResumeInput, Run, LocalSession, StartInput } from './sessions.js';
 
@@ -121,7 +121,7 @@ const start = Effect.fn('start')(function* (
   if (
     input.runId !== undefined &&
     (HashMap.has(
-      Context.get(session, SessionViewAccess).current().runs,
+      Context.get(session, SessionViewAccess).current().listing.runs,
       runId,
     ) ||
       Context.get(session, RunRegistry).get(runId) !== undefined)
@@ -140,7 +140,7 @@ const start = Effect.fn('start')(function* (
     Effect.provide(session),
     Effect.provideService(LaunchKeys, input.apiKeys ?? {}),
     Effect.mapError(launchFailure),
-    Effect.map((activation) => runView(session, runId, activation)),
+    Effect.flatMap((activation) => runView(session, runId, activation)),
   );
 });
 
@@ -176,7 +176,7 @@ function resume(
         reason: resumed.failed,
         message: describeRefusal(resumed.failed),
       });
-    return runView(session, runId, resumed.activation);
+    return yield* runView(session, runId, resumed.activation);
   });
 }
 
@@ -192,7 +192,7 @@ export function sessionOf(
     ...sessionReads(session),
     start: (input) => start(session, input),
     resume: (runId, input) => resume(session, runId, input),
-    run: (runId, activation) => runView(session, runId, activation),
+    runResult: (runId, activation) => runResult(session, runId, activation),
     request: (req) => requests.request(req).pipe(Effect.provide(session)),
     attach: (host) => attachHost(session, host),
   };

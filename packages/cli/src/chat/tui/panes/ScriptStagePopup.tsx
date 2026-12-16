@@ -51,7 +51,8 @@ import type { IconName } from '@ui/wa/iconNames';
 
 // Local imports - TUI state
 import { scriptStageIndex, type ScriptPopupView } from '../state/cliState';
-import { sessionView } from '../state/sessionView';
+import { listing } from '../state/sessionView';
+import { useTranscript } from '../state/transcript';
 import { useSignal } from '../state/useSignal';
 import { RowSegment } from './SubagentList';
 import type { RuntimeCommand, RunId } from '@texra-ai/worldline/schemas';
@@ -124,21 +125,22 @@ export function ScriptStagePopup({
   view,
 }: ScriptStagePopupProps): React.JSX.Element | null {
   const { columns } = useWindowSize();
-  const session = useSignal(sessionView());
+  const session = useSignal(listing);
+  const transcript = useTranscript(runId);
   const run = runViewOf(session, runId);
   // Select the stage before projecting its calls, sections, costs and child previews.
-  const stages = run?.transcript.stages ?? [];
+  const stages = transcript?.stages ?? [];
   const stageIndex = scriptStageIndex(stages, view.stageId);
   const selected = stages[stageIndex];
   const { stage, items } = useMemo(() => {
     const [stage] =
-      run && selected
+      run && transcript && selected
         ? scriptStages(
             {
               childIds: run.childIds,
               transcript: {
                 stages: [selected],
-                rows: run.transcript.rows,
+                rows: transcript.rows,
               },
             },
             session,
@@ -156,7 +158,7 @@ export function ScriptStagePopup({
         items.push({ value: call, label: call.id });
     }
     return { stage, items };
-  }, [run, selected, session]);
+  }, [run, selected, session, transcript]);
   const remembered =
     view.selectedId === undefined
       ? undefined

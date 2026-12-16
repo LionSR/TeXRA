@@ -65,7 +65,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* (
   confirm: Dialogs['confirm'],
   { runId, input }: typeof CoordinateRequestSchema.Type,
 ) {
-  const caller = runViewOf(source.view.current(), runId);
+  const caller = runViewOf(source.view.current().listing, runId);
   // The launch record keeps a child's origin after its parent leaves the view.
   if (
     caller?.holder !== 'here' ||
@@ -89,7 +89,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* (
   });
   if (input.action === 'list') {
     return open.map(({ project, session }) => {
-      const { runs } = session.view.current();
+      const { runs } = session.view.current().listing;
       // Keep active subtasks visible even outside the recent list.
       const active = (run: RunView) => {
         const section = runSection(run);
@@ -124,7 +124,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* (
     });
   const run =
     input.action !== 'start'
-      ? runViewOf(session.view.current(), input.task)
+      ? runViewOf(session.view.current().listing, input.task)
       : undefined;
   if (input.action === 'result') {
     if (!run)
@@ -169,7 +169,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* (
     };
   if (
     !sessions().includes(session) ||
-    runViewOf(source.view.current(), runId)?.holder !== 'here'
+    runViewOf(source.view.current().listing, runId)?.holder !== 'here'
   )
     return yield* new Rejected({
       reason: 'The project or Coordinator closed before confirmation.',

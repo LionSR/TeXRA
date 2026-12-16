@@ -233,13 +233,13 @@ export const TexraRpcs = RpcGroup.make(
       runId: RunIdSchema,
       apiKeys: ServiceStartSchema.fields.apiKeys,
     },
-    /** The run that resumed: the asked one, or the parent that owns it. */
+    /** The run that resumed: the requested id and its activation. */
     success: TaskStarted,
     error: TaskResumeFailed,
   }),
   /** What the task's activation at `activation` ends with, once it ends:
    *  its stored end (`Run.result`, which fails when none was stored or it
-   *  cannot be read) and `at`, the listing position when it answered.
+   *  cannot be read) and `at`, the commit of that end.
    *  A window at or past that position has seen the end or the removal. */
   Rpc.make('task.result', {
     payload: TaskStarted.mapFields(Struct.assign({ workspace })),

@@ -151,7 +151,7 @@ export const resolveTaskId = Effect.fn('cli.resolveTaskId')(function* (
   // has no subscription and asks the service for just the matches.
   const id = isRunId(given) ? given : undefined;
   if (id !== undefined && 'view' in session) {
-    const run = runViewOf(session.view.current(), id);
+    const run = runViewOf(session.view.current().listing, id);
     if (
       run?.parentId === null &&
       run.identity.kind === 'agent' &&

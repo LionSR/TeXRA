@@ -19,10 +19,7 @@ import {
   isRunUnseen,
   type Surface,
 } from '@texra/shared/session/surface';
-import {
-  runListingProperty,
-  taskListProperty,
-} from '@ui/progress/sessionProperties';
+import { taskListProperty } from '@ui/progress/sessionProperties';
 import { TickerController } from '@ui/litControllers/TickerController';
 import { ageOf } from '@ui/copy/format';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
@@ -46,7 +43,7 @@ import { RunTab } from './RunTab';
 import {
   runViewOf,
   needsUser,
-  type SessionView,
+  type SessionListing,
   type RunView,
   type RunId,
   topRuns,
@@ -118,7 +115,7 @@ export class RunTabs extends TexraElement {
     runTabsContainerStyles,
   ];
 
-  @property(runListingProperty) view!: SessionView;
+  @property({ attribute: false }) view!: SessionListing;
   @property(taskListProperty) surface!: Surface;
   /** Only top-level rows, no tree, for the Active-now strip. */
   @property({ type: Boolean }) topLevelOnly = false;
