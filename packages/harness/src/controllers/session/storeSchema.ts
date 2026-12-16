@@ -13,7 +13,8 @@
  * (there is no migration), a later one is a newer build's. A file SQLite
  * reports damaged is renamed aside and a fresh store opened. A file an
  * earlier build made may hold a `stored_kind` table, which nothing reads.
- * This module knows no row kind or payload field.
+ * The activation index selects two row kinds by name. Only the codec
+ * interprets their versions and payloads.
  */
 import { Clock, Effect, Exit, FileSystem, Scope } from 'effect';
 import { logFailure, withLogChannel } from '@logger/effectLog';
@@ -264,6 +265,8 @@ const PROJECT_ADDITIVE = [
   // the original events again. Otherwise an old model_activity entry or
   // run_display body can hide the repaired row from another projection.
   // Normal deletion collects the whole aggregate, including its indexes.
+  // An ordinary insert is past every checkpoint. A new blob is written
+  // before its links, so any existing link belongs to an older row.
   ...[
     ['event', 'event_sequence WHERE id = OLD.aggregate'],
     ['event_blob', 'event WHERE "commit" = OLD."commit"'],
@@ -273,6 +276,13 @@ const PROJECT_ADDITIVE = [
        BEGIN DELETE FROM projection_state; END`,
     `CREATE TRIGGER IF NOT EXISTS projection_remove_${table} AFTER DELETE ON ${table}
        WHEN EXISTS (SELECT 1 FROM ${owner})
+       BEGIN DELETE FROM projection_state; END`,
+    `CREATE TRIGGER IF NOT EXISTS projection_restore_${table} AFTER INSERT ON ${table}
+       WHEN EXISTS (SELECT 1 FROM ${
+         table === 'blob'
+           ? 'event_blob WHERE digest = NEW.digest AND inline = 1'
+           : 'projection_state WHERE through_commit >= NEW."commit"'
+       })
        BEGIN DELETE FROM projection_state; END`,
   ]),
   `CREATE TABLE IF NOT EXISTS tool_effect (

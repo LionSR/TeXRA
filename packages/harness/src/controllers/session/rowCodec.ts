@@ -229,12 +229,13 @@ const RowSchema = Schema.Struct({
   seq: Schema.Int,
   type: Schema.String,
   version: Schema.NullOr(PositiveIntSchema),
+  parent: Schema.optionalKey(Schema.NullOr(Schema.Int)),
   at: Schema.Int,
   data: Schema.NullOr(Schema.String),
 });
 export const readSqlRow = Schema.decodeUnknownSync(RowSchema);
-/** A batch's blobs the reader fetched, by digest: each one's string,
- *  inflated and verified, or why it does not read. */
+/** Texts addressed by digest, verified on read. Each row sees only the
+ *  addresses its own links supplied. */
 export type Blobs = ReadonlyMap<string, Result.Result<string, string>>;
 
 /** The string stored under `digest`, or why there is none: the store does
@@ -311,11 +312,10 @@ interface SkippedRow {
 /** A selected row as its event, or why it is skipped; a plugin fact of a
  *  plugin this process does not load reads as written (`unavailable`). */
 export function decodeRow(
-  input: SqlRow,
+  row: typeof RowSchema.Type,
   factKinds: FactKinds,
   blobs: Blobs,
 ): Result.Result<SessionRow, SkippedRow> {
-  const row = readSqlRow(input);
   const skip = (reason: string, type = row.type) =>
     Result.fail({ type, reason });
   const refused = skipReason(row);
@@ -326,8 +326,8 @@ export function decodeRow(
     const stored = jsonObject(parseData(row.data, blobs));
     data = stored;
     // Only a projection rebuild reads the original launch or end here.
-    if ('parent' in input) {
-      const child = input.parent !== null;
+    if (row.parent !== undefined) {
+      const child = row.parent !== null;
       if (row.type === 'run.config')
         data = {
           ...stored,

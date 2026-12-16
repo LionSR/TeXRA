@@ -79,7 +79,8 @@ const PROJECTORS = {
     // v3: a new activation closes calls left by an interrupted owner.
     // v4: keep names and identifiers as JSON strings.
     // v5: the cumulative message count before each block of commits.
-    version: 5,
+    // v6: a missing text link excludes its own row in every page.
+    version: 6,
     inputs: CONVERSATION_TYPES,
   },
   results: {

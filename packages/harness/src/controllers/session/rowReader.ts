@@ -152,10 +152,12 @@ export const READ_INBOX = `${READ_INPUT_STATUS}
 const READ_BLOBS = `SELECT digest, value FROM blob
   WHERE digest IN (SELECT value FROM json_each(?))`;
 /** One stored blob, as `READ_BLOBS` selects it. */
-const BlobRowSchema = Schema.Struct({
-  digest: Schema.String,
-  value: Schema.instanceOf(Uint8Array),
-});
+const readBlob = Schema.decodeUnknownSync(
+  Schema.Struct({
+    digest: Schema.String,
+    value: Schema.instanceOf(Uint8Array),
+  }),
+);
 const decodeBlobText = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.String),
 );
@@ -166,14 +168,13 @@ function inflateBlob(value: Uint8Array, digest: string): string {
     throw new Error('its text does not hash to its digest');
   return decodeBlobText(text);
 }
-/** The blobs a batch of rows inflates, by the rows' commits: the strings
- *  the codec moved out of them (`event_blob.inline`). A media address is
- *  linked too, but its bytes are never fetched. Deduplicate addresses
- *  first, so SQLite never indexes the compressed values to compare them. */
-const INLINE_BLOBS = `SELECT digest, value FROM blob WHERE digest IN (
-  SELECT digest FROM event_blob
-  WHERE inline = 1 AND "commit" IN (SELECT value FROM json_each(?))
-)`;
+/** Fetch each link before reading the distinct addresses. A shared
+ * string is decoded once, and only its own rows may use it. */
+const INLINE_LINKS = `SELECT "commit", digest FROM event_blob
+  WHERE inline = 1 AND "commit" IN (SELECT value FROM json_each(?))`;
+const readLinks = Schema.decodeUnknownSync(
+  Schema.Array(Schema.Struct({ commit: Schema.Int, digest: Schema.String })),
+);
 const decodeCommit = Schema.decodeUnknownSync(Schema.Int);
 const decodeRunId = Schema.decodeUnknownSync(RunIdSchema);
 const readStages = Schema.decodeUnknownSync(
@@ -225,17 +226,16 @@ export function rowReader(
       warned.add(key);
       return Effect.logWarning(message).pipe(withLogChannel('sessionDatabase'));
     });
-  /** The blobs `statement` selects by the keys it is given, inflated. */
-  const inflated = (statement: string, keys: readonly unknown[]) =>
+  const empty: Blobs = new Map();
+  const inflated = (keys: readonly string[]) =>
     keys.length === 0
-      ? Effect.succeed<Blobs>(new Map())
-      : Effect.map(exec(statement, [JSON.stringify(keys)]), (rows): Blobs => {
+      ? Effect.succeed(empty)
+      : Effect.map(exec(READ_BLOBS, [JSON.stringify(keys)]), (rows): Blobs => {
           // A damaged blob is kept with why it does not read: the row naming
           // it reads as damaged, a strict read of it fails, each saying why.
           const texts = new Map<string, Result.Result<string, string>>();
           for (const row of rows) {
-            const { digest, value } =
-              Schema.decodeUnknownSync(BlobRowSchema)(row);
+            const { digest, value } = readBlob(row);
             texts.set(
               digest,
               Result.try({
@@ -250,7 +250,7 @@ export function rowReader(
   /** A blob a row names that the store no longer holds readable fails the
    *  read, typed, saying why. */
   const blobs = (digests: readonly string[]) =>
-    Effect.flatMap(inflated(READ_BLOBS, digests), (texts) => {
+    Effect.flatMap(inflated(digests), (texts) => {
       const unread = digests.flatMap((digest) => {
         const text = blobText(texts, digest);
         return Result.isFailure(text) ? [text.failure] : [];
@@ -266,15 +266,28 @@ export function rowReader(
         return text.success;
       });
     });
-  const inlineTexts = (rows: readonly SqlRow[]) => {
+  const inlineTexts = Effect.fnUntraced(function* (rows: readonly SqlRow[]) {
     // Only the codec writes a literal "$b" key. User keys have an
     // extra "$", and a quote inside a string is escaped.
     const commits: number[] = [];
     for (const { data, commit } of rows)
       if (typeof data === 'string' && data.includes('"$b":'))
         commits.push(decodeCommit(commit));
-    return inflated(INLINE_BLOBS, commits);
-  };
+    if (!commits.length) return () => empty;
+    const links = readLinks(
+      yield* exec(INLINE_LINKS, [JSON.stringify(commits)]),
+    );
+    const texts = yield* inflated([
+      ...new Set(links.map((link) => link.digest)),
+    ]);
+    const linked = Map.groupBy(links, ({ commit }) => commit);
+    return (at: number): Blobs => {
+      const row = linked.get(at);
+      return row
+        ? new Map(row.map(({ digest }) => [digest, blobText(texts, digest)]))
+        : empty;
+    };
+  });
   // The same lookup serves a cold listing and a batch of new children.
   // Match by parent incarnation and card. A provider can reuse a call id.
   const withStages = Effect.fnUntraced(function* (events: SessionRow[]) {
@@ -302,14 +315,14 @@ export function rowReader(
   ) {
     const texts = yield* inlineTexts(rows);
     const events: SessionRow[] = [];
-    for (const row of rows) {
-      const decoded =
-        deferred.size && deferred.has(decodeCommit(row.commit))
-          ? Result.fail({
-              type: String(row.type),
-              reason: 'restored bytes take effect on reopen',
-            })
-          : decodeRow(row, factKinds, texts);
+    for (const raw of rows) {
+      const row = readSqlRow(raw);
+      const decoded = deferred.has(row.commit)
+        ? Result.fail({
+            type: row.type,
+            reason: 'restored bytes take effect on reopen',
+          })
+        : decodeRow(row, factKinds, texts(row.commit));
       if (Result.isSuccess(decoded)) {
         events.push(decoded.success);
         continue;
@@ -319,7 +332,7 @@ export function rowReader(
         `${type}: ${reason}`,
         `${path}: skipped ${type} rows this build cannot read (${reason}); their runs read and resume from the rest.`,
       );
-      const start = listed ? bareStart(readSqlRow(row)) : null;
+      const start = listed ? bareStart(row) : null;
       if (start !== null) events.push(start);
     }
     return yield* withStages(events);
@@ -338,7 +351,7 @@ export function rowReader(
       if (!rows.length) return null;
       const texts = yield* inlineTexts(rows);
       return yield* Effect.try({
-        try: () => read(rows[0].data, texts),
+        try: () => read(rows[0].data, texts(commit)),
         catch: (reason) =>
           new StoreCheckFailed({
             message: `${path}: unreadable ${type} for ${aggregateId} at ${commit}: ${causeOf(reason)}`,
