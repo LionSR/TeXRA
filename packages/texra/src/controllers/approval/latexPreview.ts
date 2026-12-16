@@ -17,6 +17,10 @@ import {
   type Semaphore,
 } from 'effect';
 
+import type {
+  ApprovalFileContents,
+  ApprovalTempFiles,
+} from '@texra/controllers/approval/tempFileManager';
 import { withSessionFs } from '@texra-ai/worldline/host';
 import {
   logFailure,
@@ -109,17 +113,13 @@ export interface LatexPreviewEntry {
    * ambient workspace scope.
    */
   readonly roots: WorkspaceRoots;
-  /** Where the host staged the two sides (the files a person may have
-   *  edited by hand since), and the request they were staged from: the
-   *  edited file's path and each side as the tool proposed it. */
+  /** Use the window's copies if it opened an editor, otherwise use
+   *  the original proposal. */
   readonly preview: {
-    readonly originalPath: string;
-    readonly proposedPath: string;
-    readonly request: {
-      readonly path: string;
-      readonly originalContent: string;
-      readonly proposedContent: string;
-    };
+    readonly staged: Effect.Effect<
+      Pick<ApprovalTempFiles, 'originalPath' | 'proposedPath'> | undefined
+    >;
+    readonly request: ApprovalFileContents;
   };
   /** Each preview removes its files together after its builds have stopped. */
   readonly files: Scope.Scope;
@@ -158,7 +158,8 @@ export const previewLatex = Effect.fn('latexPreview.previewLatex')(
       });
     }
     const fs = yield* FileSystem.FileSystem;
-    const { request, originalPath, proposedPath } = entry.preview;
+    const { request } = entry.preview;
+    const staged = yield* entry.preview.staged;
     // Keep the copies beside the source so relative inputs resolve there.
     const { dir, name, ext } = path.parse(
       path.isAbsolute(request.path)
@@ -171,26 +172,32 @@ export const previewLatex = Effect.fn('latexPreview.previewLatex')(
     ) {
       const [filePath, fallback] =
         side === 'original'
-          ? [originalPath, request.originalContent]
-          : [proposedPath, request.proposedContent];
+          ? [staged?.originalPath, request.originalContent]
+          : [staged?.proposedPath, request.proposedContent];
       // Preserve the saved line endings and BOM. A missing copy is expected
       // during cleanup. Other failures may hide saved edits, so warn.
-      const content = yield* fs.readFile(filePath).pipe(
-        Effect.map((bytes) =>
-          Buffer.from(
-            bytes.buffer,
-            bytes.byteOffset,
-            bytes.byteLength,
-          ).toString('utf8'),
-        ),
-        Effect.catch((error) =>
-          meansAbsent(error)
-            ? Effect.succeed(fallback)
-            : Effect.logWarning(
-                `Failed to read ${filePath}; previewing held content (saved hand edits may be missing): ${toErrorMessage(error)}`,
-              ).pipe(Effect.annotateLogs({ data: error }), Effect.as(fallback)),
-        ),
-      );
+      const content =
+        filePath === undefined
+          ? fallback
+          : yield* fs.readFile(filePath).pipe(
+              Effect.map((bytes) =>
+                Buffer.from(
+                  bytes.buffer,
+                  bytes.byteOffset,
+                  bytes.byteLength,
+                ).toString('utf8'),
+              ),
+              Effect.catch((error) =>
+                meansAbsent(error)
+                  ? Effect.succeed(fallback)
+                  : Effect.logWarning(
+                      `Failed to read ${filePath}; previewing held content (saved hand edits may be missing): ${toErrorMessage(error)}`,
+                    ).pipe(
+                      Effect.annotateLogs({ data: error }),
+                      Effect.as(fallback),
+                    ),
+              ),
+            );
       const id = crypto.randomUUID().slice(0, TEMP_ID_LENGTH);
       const absolutePath = path.join(dir, `${name}_${side}-${id}${ext}`);
       paths.push(absolutePath);

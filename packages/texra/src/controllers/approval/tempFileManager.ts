@@ -1,12 +1,9 @@
 /**
  * Staged copies for a tool edit's preview.
  *
- * The approval controller materializes the original and proposed file
- * contents on disk so a host's diff view (Electron IPC, vscode.diff) can
- * read them. Each request gets its own temp directory, which this module
- * creates, fills and removes. A host shows and closes its view; when the
- * user's edits were not applied, the desktop host keeps the proposed copy
- * and removes only the original.
+ * VS Code's diff and a desktop external editor need files on disk.
+ * The desktop Review pane reads the proposal directly until an editor
+ * has opened it. A folder belongs to a single pending request.
  */
 
 import * as path from 'node:path';
@@ -41,7 +38,8 @@ export interface ApprovalTempFiles {
   readonly cleanup: Effect.Effect<void>;
 }
 
-interface ApprovalFileContents {
+/** The sides of a proposed edit and the path they refer to. */
+export interface ApprovalFileContents {
   /** Seeds the file extension shown in the diff view; not a write target. */
   readonly path: string;
   readonly originalContent: string;

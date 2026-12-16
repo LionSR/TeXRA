@@ -14,7 +14,7 @@ import { fromHost } from '@texra/controllers/session/hostCallFailure';
 import type { OpenFilesDialog } from '@texra/controllers/session/launcherFilePicker';
 import { DISCARD_CHANGES_COPY } from '../shared/discardChangesCopy.js';
 import { choose, createDesktopDialogs } from './desktopDialogs.js';
-import { projectDiffHost } from './desktopDiffHost.js';
+import { desktopToolEditApprovalHost } from './desktopToolEditApproval.js';
 import { createDesktopPreviewHost } from './desktopPreviewHost.js';
 import { DESKTOP_RELEASES_PAGE_URL } from './desktopUpdateChecker.js';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
@@ -166,11 +166,12 @@ export function createDesktopWindowHost(options: {
      * several open projects at once. It presents its own failures.
      */
     toolEditPreviewIn(roots: WorkspaceRoots) {
-      return {
+      return desktopToolEditApprovalHost({
         openPath: previewHost.openPath,
         openBuildDisplay: previewHost.openBuildDisplayIn(roots),
-        ...projectDiffHost(post, roots.storage),
-      };
+        post,
+        session: roots.storage,
+      });
     },
   };
 }

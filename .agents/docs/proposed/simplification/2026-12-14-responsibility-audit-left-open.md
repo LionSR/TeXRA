@@ -89,11 +89,9 @@ Landed in the PR that adds this note, one commit each:
 6. **Resolved on 2026-12-16.** Both hosts compile the source that
    `packages/texra/src/controllers/approval/latexPreview.ts` just staged.
    The compiler or editor reports a missing source directly.
-7. **The desktop diff view counts the change again**
-   (`packages/desktop/src/main/desktopDiffHost.ts`), when the approval
-   request already carries `addedLines`, `removedLines` and
-   `firstChangedLine`. Its counts drift from the card's after a hand edit.
-   It also never jumps to the first change.
+7. **Resolved on 2026-12-16.** The desktop Review pane takes its text and
+   line counts from the request and lets Monaco reveal the first change.
+   Opening a hand-edited copy updates both the title and the displayed counts.
 8. **A welcome-page sign-in while settings load** is refused on the
    desktop (`packages/desktop/src/main/desktopHostRequests.ts`) and waited
    for in the extension (`packages/extension/src/extension.ts`).

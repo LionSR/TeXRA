@@ -175,8 +175,10 @@ describe('latexdiff shadow output', () => {
         {
           roots,
           preview: {
-            originalPath: path.join(tempDir, 'absent-original.tex'),
-            proposedPath: path.join(tempDir, 'absent-proposed.tex'),
+            staged: Effect.succeed({
+              originalPath: path.join(tempDir, 'absent-original.tex'),
+              proposedPath: path.join(tempDir, 'absent-proposed.tex'),
+            }),
             request: {
               path: path.join(sourceDir, 'main.tex'),
               originalContent: document('old'),
