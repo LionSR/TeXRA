@@ -34,12 +34,11 @@ import type { RunToolCall, ScriptScope } from '@agent/runtime/RunCall';
 import {
   RUN_OUTCOME,
   RunEndSchema,
-  type RunId,
   ToolError,
   type ToolResult,
 } from '@shared/schemas';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
-import { runViewOf, type SessionListing } from '@shared/session/sessionView';
+import { requireRun, runViewOf } from '@shared/session/sessionView';
 import { errorResult, type ToolAnswer } from '@tools/core/result';
 import { normalizeStructuredOutputSchema } from '@tools/structuredOutput';
 import { toErrorMessage } from '@utils/errors/errorMessage';
@@ -193,16 +192,6 @@ export const fingerprint = Effect.fn('agent.fingerprint')(function* (
   return hash.digest('hex');
 });
 
-/** What `runId` and every run under it have spent. The view lists every
- *  run with a row, so a run missing from it is a broken invariant, never a
- *  spend of $0 that would let a script's cost cap pass. */
-export function treeCostOf(view: SessionListing, runId: RunId): number {
-  const run = runViewOf(view, runId);
-  if (run === undefined)
-    throw new Error(`Run ${runId} is missing from its session's view.`);
-  return run.treeUsage.cost;
-}
-
 /** The key of the reuse keys a script's calls claimed
  *  (`ScriptScope.shared`). */
 const AgentKeys = Context.Service<Deferred.Deferred<Set<string>>>(
@@ -260,7 +249,7 @@ export const reusable = Effect.fn('agent.reusable')(function* (
       !Array.isArray(value) && {
         value: {
           ...value,
-          spent: treeCostOf(yield* access.latest, runId),
+          spent: requireRun(yield* access.latest, runId).treeUsage.cost,
         },
       }),
   } satisfies ToolResult;

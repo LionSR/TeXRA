@@ -35,6 +35,7 @@ import {
 } from '@shared/schemas';
 import { childOf } from '@shared/session/runFacts';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
+import { requireRun } from '@shared/session/sessionView';
 import { deriveToolInputPreview } from '@shared/tools/toolInputPreview';
 import { defineTool, type DefinedTool } from '@tools/core/definition';
 import { optionalInput } from '@tools/core/inputSchema';
@@ -52,7 +53,6 @@ import {
   fingerprint,
   printSubagentProgress,
   reusable,
-  treeCostOf,
   withinTime,
 } from './agentChild';
 import { selectAvailableDelegationModel } from './delegationAvailability';
@@ -224,8 +224,8 @@ export const childResult = Effect.fn('AgentTool.childResult')(function* (
       ...result.output,
       runId,
       outcome: result.outcome,
-      cost: treeCostOf(view, runId),
-      spent: treeCostOf(view, call.run.runId),
+      cost: requireRun(view, runId).treeUsage.cost,
+      spent: requireRun(view, call.run.runId).treeUsage.cost,
     },
     ...(key !== undefined && { reuseKey: key }),
   };
