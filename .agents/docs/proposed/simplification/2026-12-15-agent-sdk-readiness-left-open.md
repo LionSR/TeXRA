@@ -52,6 +52,7 @@ step a scheduled run could land.
    eye". A shared classifier for the media-capability rule is a different
    candidate and stays refused (`MEDIA-one-capability-classifier` in
    `.agents/docs/refuted-candidates.json`).
+
 2. **`IMAGE_LIMITS` has three identical rows.** In
    `packages/llm/src/protocol.ts` every protocol's row is
    `{ maxDimension: 8000, manyImageMaxDimension: 2000 }`, and the comments on

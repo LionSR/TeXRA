@@ -272,8 +272,8 @@ Deleting the list (the allowlist is the ruling). Building a second internal
 cancellation tree beside the fiber's, which is what converting these to
 signals-of-signals would produce.
 
-**Amendment (2026-10-28, owner decision D1 of the
-[target designs](../../proposed/architecture/2026-10-27-tech-debt-target-designs.md)).**
+**Amendment (2026-10-28, owner decision D1 of the tech-debt target
+designs, since landed and deleted).**
 `childRunLoop.ts` left the list: a child run's stop is its run fiber's
 interruption, for every kind of run, as a root's already was
 (`AgentRunLifecycle`'s masked terminal). The second bullet's reason holds
