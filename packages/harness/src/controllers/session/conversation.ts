@@ -202,13 +202,30 @@ const previous = (
   CROSS JOIN event a ON a."commit"=j.value ->> 0
   CROSS JOIN conversation_part c INDEXED BY ${index} ON c.aggregate=a.aggregate
   CROSS JOIN event e ON e."commit"=c.first`;
+// New positions enter in commit order, including the cards collected
+// separately. A restatement updates its first position in place.
 const SAVE = `INSERT INTO conversation_part (aggregate, first, ordinal, slot, part, source, role, status, name)
   SELECT e.aggregate, e."commit", j.value ->> 'ordinal', j.value -> 'slot',
     j.value ->> 'part', j.value ->> 'source', j.value ->> 'role', j.value ->> 'status', j.value -> 'name'
   FROM json_each(?) j CROSS JOIN event e ON e."commit" = j.value ->> 'commit'
+  ORDER BY e."commit"
   ON CONFLICT(aggregate, slot, part) WHERE slot IS NOT NULL DO UPDATE SET
     source = excluded.source, role = excluded.role, status = excluded.status, name = excluded.name
   WHERE excluded.part <> ${MESSAGE} OR excluded.role IS NOT NULL`;
+
+// Closing many calls can change many earlier blocks at once. Between
+// consecutive changes every count shifts by the same running sum. If
+// the sum returns to zero, only the change itself needs clearing.
+const RENUMBER = `WITH ranges AS (
+  SELECT aggregate, start,
+    lead(start-1, 1, ${Number.MAX_SAFE_INTEGER}) OVER blocks AS through,
+    sum(delta) OVER blocks AS shift
+  FROM conversation_block INDEXED BY conversation_deltas WHERE delta<>0
+  WINDOW blocks AS (PARTITION BY aggregate ORDER BY start)
+)
+UPDATE conversation_block AS b SET skipped=skipped+r.shift, delta=0
+FROM ranges r WHERE b.aggregate=r.aggregate
+  AND b.start BETWEEN r.start AND iif(r.shift=0, r.start, r.through)`;
 
 /**
  * Continue the same transcript reducer over this batch with just the slots
@@ -346,10 +363,21 @@ export const indexConversation = Effect.fnUntraced(function* (
       );
     }
   }
-  if (updates.length) yield* exec(SAVE, [JSON.stringify(updates)]);
+  if (!updates.length) return;
+  yield* exec(SAVE, [JSON.stringify(updates)]);
+  // Logs only append and a run boundary carries no message.
+  if (updates.some((row) => row.slot !== undefined && row.part !== STANDING))
+    yield* exec(RENUMBER);
 });
 
-const decodeCount = Schema.decodeUnknownSync(Schema.Int);
+const pageStart = Schema.decodeUnknownSync(
+  Schema.Struct({
+    aggregate: Schema.Int,
+    size: Schema.Int,
+    start: Schema.Int,
+    skipped: Schema.Int,
+  }),
+);
 const MessageSource = Schema.Struct({
   slot: Schema.NullOr(IndexedString),
   source: Schema.NullOr(Schema.Int),
@@ -359,25 +387,37 @@ type SelectedMessage = typeof MessageSource.Type & { node?: ExportNode };
 const selected = Schema.decodeUnknownSync(Schema.Array(MessageSource));
 const excerpts = Schema.decodeUnknownSync(
   Schema.Array(
-    Schema.Struct({ ...MessageSource.fields, remaining: Schema.Int }),
+    Schema.Struct({
+      ...MessageSource.fields,
+      position: Schema.Int,
+      size: Schema.Int,
+    }),
   ),
 );
-const OWNER = `WHERE aggregate=(SELECT id FROM event_sequence WHERE kind='run'
-    AND logical_id=? AND closed_by IS NULL) AND role IS NOT NULL`;
+const OWNER = `WHERE c.aggregate=(SELECT id FROM event_sequence WHERE kind='run'
+    AND logical_id=? AND closed_by IS NULL)`;
 const FIELDS = `name,iif(part=${RESULT},NULL,slot) AS slot,
   iif(slot IS NULL,first,source) AS source`;
-const LAST = 'first DESC, ordinal DESC, part DESC';
-const page = (order: string) =>
-  `SELECT ${FIELDS} FROM conversation_part ${OWNER} ORDER BY ${order} LIMIT ? OFFSET ?`;
-const PAGE = page('first, ordinal, part');
-const FROM_END = page(LAST);
+// The last block gives the total. For a page, skip all the blocks
+// before its first message and walk only the offset within its block.
+const SIZE = `(SELECT b.skipped + (SELECT count(role) FROM conversation_part
+    WHERE aggregate=b.aggregate AND first>=b.start)
+  FROM conversation_block b WHERE b.aggregate=c.aggregate ORDER BY b.start DESC LIMIT 1)`;
+const START = `SELECT c.aggregate, c.start, c.skipped, ${SIZE} AS size
+  FROM conversation_block c ${OWNER} AND c.skipped<=?
+  ORDER BY c.skipped DESC, c.start DESC LIMIT 1`;
+const PAGE = `SELECT ${FIELDS} FROM conversation_part
+  WHERE aggregate=? AND role IS NOT NULL AND first>=?
+  ORDER BY first, ordinal, part LIMIT ? OFFSET ?`;
 const TAIL = `FROM conversation_part c INDEXED BY conversation_replies ${OWNER} AND role=?
-  ORDER BY ${LAST} LIMIT ?`;
-// Count the following messages by the same primary key the page walks.
-const EXCERPT = `SELECT ${FIELDS},(SELECT count(*) FROM conversation_part x
-  WHERE x.aggregate=c.aggregate AND x.role IS NOT NULL
-    AND (x.first,x.ordinal,x.part)>(c.first,c.ordinal,c.part)) AS remaining ${TAIL}`;
-const TOTAL = `SELECT count(*) AS n FROM conversation_part ${OWNER}`;
+  ORDER BY first DESC, ordinal DESC, part DESC LIMIT ?`;
+// A preview needs the one-based position within the full export.
+const EXCERPT = `SELECT ${FIELDS}, ${SIZE} AS size, (
+  SELECT b.skipped + (SELECT count(role) FROM conversation_part
+    WHERE aggregate=b.aggregate AND first>=b.start
+      AND (first,ordinal,part)<=(c.first,c.ordinal,c.part))
+  FROM conversation_block b WHERE b.aggregate=c.aggregate AND b.start<=c.first
+  ORDER BY b.start DESC LIMIT 1) AS position ${TAIL}`;
 
 /** One snapshot for an index selection, its count and the original rows
  * selected by it. A body shared by two calls is decoded only once. */
@@ -385,10 +425,6 @@ export function conversationReads(
   { exec, snapshot }: Pick<StoreConnection, 'exec' | 'snapshot'>,
   read: RowReader['read'],
 ): Pick<RunReads, 'conversation' | 'conversationPreview' | 'latestReply'> {
-  const count = Effect.fnUntraced(function* (id: RunId) {
-    const [row] = yield* exec(TOTAL, [id]);
-    return decodeCount(row.n);
-  });
   const messages = Effect.fnUntraced(function* (
     id: RunId,
     picks: readonly SelectedMessage[],
@@ -466,24 +502,16 @@ export function conversationReads(
   });
   return {
     conversation: Effect.fnUntraced(function* (id, range) {
-      let size: number;
-      let offset = 0;
-      let picks: readonly SelectedMessage[];
-      if (range === 'all') {
-        picks = selected(yield* exec(PAGE, [id, -1, 0]));
-        size = picks.length;
-      } else {
-        size = yield* count(id);
-        offset = Math.min(range.offset, size);
-        const limit = Math.min(range.limit, size - offset);
-        // SQLite walks every skipped position. Start from the nearer end.
-        const after = size - offset - limit;
-        picks = selected(
-          after < offset
-            ? (yield* exec(FROM_END, [id, limit, after])).toReversed()
-            : yield* exec(PAGE, [id, limit, offset]),
-        );
-      }
+      const from = range === 'all' ? 0 : range.offset;
+      const [row] = yield* exec(START, [id, from]);
+      if (!row) return { count: 0, offset: 0, messages: [] };
+      const { aggregate, size, start, skipped } = pageStart(row);
+      const offset = Math.min(from, size);
+      const limit =
+        range === 'all' ? size : Math.min(range.limit, size - offset);
+      const picks = selected(
+        yield* exec(PAGE, [aggregate, start, limit, offset - skipped]),
+      );
       return { count: size, offset, messages: yield* messages(id, picks) };
     }, snapshot),
     conversationPreview: Effect.fnUntraced(function* (id) {
@@ -495,11 +523,10 @@ export function conversationReads(
           ).toReversed();
       if (!picks.length) return null;
       const nodes = yield* messages(id, picks);
-      const size = yield* count(id);
       return {
-        messageCount: size,
-        messages: picks.map(({ remaining }, i) =>
-          previewMessage(size - remaining, nodes[i]),
+        messageCount: picks[0].size,
+        messages: picks.map(({ position }, i) =>
+          previewMessage(position, nodes[i]),
         ),
       };
     }, snapshot),

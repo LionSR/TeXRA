@@ -241,8 +241,12 @@ immediately after it, even when calls finish in the opposite order. A wait
 or an end can cut the call, and a resume can reopen it. The full export,
 a page and a history preview use this same order. Only the selected
 commits supply message bodies (`controllers/session/conversation.ts`).
-A page counts numbered positions and reads from the nearer end. An
-unpublished position has no role and does not enter the count.
+A position counts once it has a role. For each run, `conversation_block`
+records the number of messages before each block of at most 128 commits.
+A page starts in the block containing its first message. A preview counts
+from the start of the selected message's block, and the total count uses
+the last block. If an earlier result appears or disappears, only the counts
+for later blocks change.
 When several projections need the same interval on open, they read and
 decode its events together. Repairing an event or its linked data
 invalidates the projection checkpoints. If a new write restores text
