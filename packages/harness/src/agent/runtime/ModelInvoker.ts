@@ -91,13 +91,13 @@ const CHANNEL = 'ModelInvoker';
 const EMPTY_RESPONSE_ERROR_MESSAGE =
   'Model response was empty or aborted; this may indicate a server issue or network problem.';
 
-// A cell appends between edits. Its last prepared request remains a prefix
-// without keeping a second copy of the run's history for comparison.
+// Between edits a cell only appends, so the model's immutable messages
+// remain a prefix. A run waiting for input need not retain the media bytes.
+// If the prefix was collected, the next request rebuilds it from the rows.
 interface PreparedMessages {
-  readonly cell: RunCell;
   readonly editedAt: RunState['messagesEditedAt'];
   readonly count: number;
-  readonly messages: TurnRequest['messages'];
+  readonly messages: WeakRef<TurnRequest['messages']>;
 }
 
 interface InvocationResponse {
@@ -174,7 +174,7 @@ export const modelInvokerLayer = (): Layer.Layer<
       const run = yield* AgentRun;
       const { runId, logger } = run;
       const recordRequest = requestContext(run);
-      let previous: PreparedMessages | undefined;
+      const prepared = new WeakMap<RunCell, PreparedMessages>();
       const log = yield* SessionLog;
       const roots = yield* SessionRoots;
       const aggregateId = runId;
@@ -378,12 +378,14 @@ export const modelInvokerLayer = (): Layer.Layer<
         // tools, the run as its cache key, and the last response's
         // continuation while the binding matches its whole origin. A resume
         // rebuilds it from the same inputs; no row copies history.
+        const previous = prepared.get(cell);
+        const history = previous?.messages.deref();
         const prefix =
-          previous?.cell === cell &&
+          previous &&
           previous.editedAt === state.messagesEditedAt &&
-          previous.messages.length === previous.count &&
+          history?.length === previous.count &&
           previous.count <= state.messages.length
-            ? previous.messages
+            ? history
             : undefined;
         const resolved = yield* bound.model.prepareTurn({
           mode,
@@ -397,12 +399,11 @@ export const modelInvokerLayer = (): Layer.Layer<
           ...(chained ? chainedContinuation(state, bound.origin) : {}),
           cacheKey: run.runId,
         });
-        previous = {
-          cell,
+        prepared.set(cell, {
           editedAt: state.messagesEditedAt,
           count: state.messages.length,
-          messages: resolved.messages,
-        };
+          messages: new WeakRef(resolved.messages),
+        });
         // The context the request sends, which the rows alone must rebuild:
         // the blobs they do not hold yet, before it goes out.
         const { sent, rows } = recordRequest(
