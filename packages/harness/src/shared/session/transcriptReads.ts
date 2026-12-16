@@ -15,6 +15,8 @@ import { finalizeCompactionActivities } from '@shared/runs/compactionActivityPro
 import { STREAMING_TEXT_ROW_KIND } from './transcriptLogRows';
 import {
   markFinal,
+  openSlots,
+  rememberSlot,
   open,
   slotRow,
   takesLiveText,
@@ -126,6 +128,31 @@ export function withTranscript(
   return { run: summary, content: transcript };
 }
 
+// Consecutive fragments share the same starting snapshot. Keep only the
+// initial row array and the newest row, even when a reader skips frames.
+const continuations = new WeakMap<
+  TranscriptView,
+  {
+    readonly start: TranscriptView;
+    readonly row: TranscriptView['rows'][number];
+  }
+>();
+
+/** The sole change since `before`, when the last open row received more
+ * text. The preceding rows, last row’s id and sequence numbers, stages and
+ * printable prefix are unchanged, even if a reader missed several frames.
+ * Otherwise read the current transcript. */
+export function changedLastRow(
+  before: TranscriptView,
+  current: TranscriptView,
+) {
+  if (before === current) return undefined;
+  const change = continuations.get(current);
+  if (change && change.start === (continuations.get(before)?.start ?? before))
+    return change.row;
+  return undefined;
+}
+
 /**
  * A chunk extends the text held through `from`, or replaces it from zero.
  * Ignore an earlier delivery or a chunk for an already finished row. The
@@ -159,7 +186,7 @@ export function applyLiveText(
       rowKind: STREAMING_TEXT_ROW_KIND[chunk.kind],
       text: '',
     };
-    ix.slots.set(id, slot);
+    rememberSlot(ix, slot);
   } else if (!grows && chunk.ended === undefined) return undefined;
   const raw = grows ? held.slice(0, chunk.from) + chunk.text : held;
   if (slot?.kind === 'text' && chunk.ended) {
@@ -183,20 +210,39 @@ export function applyLiveText(
   if (!slot) return undefined;
   const row = slotRow(slot, work);
   if (!row) return undefined;
-  const tail = transcript.rows.at(-1);
-  const next: TranscriptDraft = { ...transcript };
-  upsertRow(work, next, row);
-  // A fragment in the still-open last reply or thought changes no
-  // headline, activity flag or printable prefix.
+  const change = continuations.get(transcript);
+  const start = change?.start ?? transcript;
+  const last = change?.row ?? transcript.rows.at(-1);
+  // Text in the still-open last row leaves the
+  // headline, activity and printable prefix unchanged. Only a reader
+  // asking for all the rows needs an array with the replacement in it.
   if (
     !work.interrupted &&
-    slot.kind === 'text' &&
     !chunk.ended &&
-    tail?.id === id &&
-    tail.kind === slot.rowKind &&
-    transcript.finalRows < transcript.rows.length
-  )
-    return { run, content: next };
+    last?.id === id &&
+    last.kind === row.kind &&
+    last.seqNo === row.seqNo &&
+    last.finalSeqNo === row.finalSeqNo &&
+    (row.kind !== 'tool' ||
+      (last.kind === 'tool' &&
+        last.log === row.log &&
+        last.model.status === 'in_progress' &&
+        row.model.status === 'in_progress')) &&
+    start.finalRows < start.rows.length
+  ) {
+    let rows: TranscriptView['rows'] | undefined;
+    const content: TranscriptView = {
+      get rows() {
+        return (rows ??= start.rows.with(-1, row));
+      },
+      stages: start.stages,
+      finalRows: start.finalRows,
+    };
+    continuations.set(content, { start, row });
+    return { run, content };
+  }
+  const next: TranscriptDraft = { ...transcript };
+  upsertRow(work, next, row);
   return withTranscript(work, run, next);
 }
 
@@ -209,8 +255,8 @@ export function refreshTranscript(
 ): TranscriptUpdate {
   const { ix } = work;
   let next: TranscriptDraft | undefined;
-  for (const slot of ix.slots.values()) {
-    if (slot.kind !== 'tool' || !takesLiveText(slot)) continue;
+  for (const slot of openSlots(ix)) {
+    if (slot.kind !== 'tool') continue;
     const row = slotRow(slot, work);
     if (!row) continue;
     next ??= { ...transcript };

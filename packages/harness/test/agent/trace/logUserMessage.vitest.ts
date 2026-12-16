@@ -7,10 +7,12 @@ import { TraceEmitter, runEventDraft } from '@agent/trace/TraceEmitter';
 import { logUserMessage } from '@agent/trace/traceLogs';
 import { prepareEventDraft } from '@controllers/session/rowCodec';
 import type { AgentEvent } from '@shared/session/agentEvent';
-import { buildRunTranscript } from '@shared/session/transcriptUpdate';
 import { SessionViewInputSchema } from '@texra-ai/worldline/transcript';
 import { runStart } from '@test/support/sessionRows';
-import { createTestRunTrace } from '@test/support/sessionTestUtils';
+import {
+  buildRunTranscript,
+  createTestRunTrace,
+} from '@test/support/sessionTestUtils';
 import type { AgentTrace } from '@texra-ai/worldline/plugins';
 
 // #7508: the userMessage row's attachment-kind/count payload — logUserMessage

@@ -50,6 +50,7 @@ export {
   type SubscribeTranscripts,
   type TranscriptInterest,
 } from '@shared/session/sessionViews';
+export { changedLastRow } from '@shared/session/transcriptReads';
 export {
   CommitOrdinalSchema,
   SessionSubscriptionSchema,

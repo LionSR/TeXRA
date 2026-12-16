@@ -13,7 +13,11 @@ import {
   type SessionRow,
   type SessionRowDraft,
 } from '@shared/schemas';
-import { buildRunTranscript } from '@shared/session/transcriptUpdate';
+import {
+  applyTranscriptEvent,
+  coldTranscriptWork,
+} from '@shared/session/transcriptUpdate';
+import { emptyTranscript } from '@shared/session/transcriptState';
 import { type ApprovalPolicy } from '@shared/approvalPolicy';
 import { generateRunId } from '@shared/schemas';
 import { FakeHost } from '@test/support/testKernel';
@@ -93,11 +97,16 @@ export const holdTestRun = (
     );
   });
 
-/**
- * A standalone run trace whose transcript events are recorded as one plain
- * agent run's rows, read the way a stored run is (`buildRunTranscript`), for
- * tests that exercise the transcript reducer without a session.
- */
+/** Render the trace rows of one run, without a session. */
+export function buildRunTranscript(events: readonly SessionRow[]) {
+  const work = coldTranscriptWork();
+  return events.reduce(
+    (view, event) => applyTranscriptEvent(view, work, event),
+    emptyTranscript(),
+  );
+}
+
+/** Record a standalone trace for tests of the transcript. */
 export function createTestRunTrace(runId: RunId) {
   // Fixture run ids need not be well-formed; the reducer only stamps them.
   // cast: the key's shape is canonical, only its run id may be a fixture's.

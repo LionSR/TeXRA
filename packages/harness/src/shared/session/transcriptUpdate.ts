@@ -1,9 +1,8 @@
 /**
  * The one transcript reducer: session events straight to a run's
  * `TranscriptView` (rows, stages, compaction blocks) and the run model's
- * inputs. The session view's updater runs it for every subscribed run, and
- * `buildRunTranscript` runs the same reducer over one aggregate's committed
- * rows where no view holds the run, so live and cold reads cannot drift.
+ * inputs. The session view paints the rows of each subscribed run. The
+ * conversation index uses the same slot assignments before painting.
  *
  * The caller supplies each event's clock and id, and the reducer owns no
  * clock, timer, IO, or durable write. Each event type writes the value the
@@ -40,12 +39,11 @@ import {
   STREAMING_TEXT_ROW_KIND,
 } from './transcriptLogRows';
 import {
-  emptyTranscript,
   emptyTranscriptIndexes,
   open,
   paint,
   markFinal,
-  takesLiveText,
+  openSlots,
   upsertCompactionRows,
   writableArray,
   write,
@@ -265,10 +263,7 @@ function applyStandingToTranscript(
     return;
   }
   ix.closed = true;
-  // Normally every row has already finished. On interruption, close the
-  // rest in first-appearance order, even when a retry reopened an old id.
-  for (const slot of ix.slots.values()) {
-    if (!takesLiveText(slot)) continue;
+  for (const slot of openSlots(ix)) {
     if (slot.kind === 'text') {
       closeText(d, slot, undefined);
       continue;
@@ -284,7 +279,10 @@ function applyStandingToTranscript(
     d.touched = true;
   }
   const { outcome } = standing;
-  if (outcome === null || !d.next.stages.some(isOpenStage)) return;
+  if (outcome === null) return;
+  // No card can claim an earlier chunk after the run ends.
+  ix.live.clear();
+  if (!d.next.stages.some(isOpenStage)) return;
   d.next.stages = d.next.stages.map((stage) =>
     isOpenStage(stage) ? { ...stage, end: { outcome, at: d.at } } : stage,
   );
@@ -358,25 +356,4 @@ export function coldTranscriptWork(): TranscriptWork {
     owned: new WeakSet(),
     interrupted: false,
   };
-}
-
-/**
- * One aggregate's transcript, built cold from its committed rows by the same
- * reducer the session view runs. Empty when the run has no rows. Only the
- * session view advances `finalRows`, so a cold read uses `rows`.
- */
-export function buildRunTranscript(
-  events: readonly SessionRow[],
-): TranscriptView {
-  const work = coldTranscriptWork();
-  let transcript = emptyTranscript();
-  const start = events[0];
-  if (start === undefined) return transcript;
-  if (start.type !== 'run.start' || start.seq !== 1) {
-    throw new Error('A transcript read must begin with its creation row.');
-  }
-  for (const event of events) {
-    transcript = applyTranscriptEvent(transcript, work, event);
-  }
-  return transcript;
 }

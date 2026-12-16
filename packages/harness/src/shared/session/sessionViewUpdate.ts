@@ -868,10 +868,6 @@ function applyEvent(
     work.turnStartedAt =
       standing.position === 'running' ? (work.turnStartedAt ?? event.at) : null;
   }
-  if (event.type === 'run.end') {
-    // A run can end with a row unfinalized: its end drops all live text.
-    work.transcript?.live.clear();
-  }
   // Reads arrive in any order: older history never moves the clock back.
   const lastTimestamp = Math.max(own.lastTimestamp, event.at);
   const next = { ...own, lastTimestamp, grants: record.grants ?? own.grants };

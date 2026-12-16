@@ -133,46 +133,13 @@ const isOutcome = (entry: Entry): boolean =>
   ((entry.row.kind === 'assistant' && !entry.row.streaming) ||
     entry.row.kind === 'error');
 
-/** An unfinished row stands alone, outside the groups on either side. */
-const isOpen = (row: TranscriptRow): boolean =>
-  ((row.kind === 'assistant' || row.kind === 'thinking') && row.streaming) ||
-  (row.kind === 'tool' && row.model.status === 'in_progress');
-
-/** Update the list's own layout. A fragment of a trailing reply, thought
- *  or tool changes one line. Check the preceding rows by identity since
- *  a batch can also update an earlier card, even one that had finished. */
-export function updateTurnLayout(
-  layout: LayoutItem[],
+/** Lay out a transcript in display order. */
+export function turnLayout(
   transcript: TranscriptView,
   position: RunView['position'],
-  before?: TranscriptView,
-): void {
-  if (before) {
-    if (before === transcript) return;
-    const tail = layout.at(-1);
-    const { rows, stages } = transcript;
-    const row = rows.at(-1);
-    if (
-      stages === before.stages &&
-      rows.length === before.rows.length &&
-      tail?.kind === 'row' &&
-      tail.row === before.rows.at(-1) &&
-      row &&
-      row.stageId === tail.row.stageId &&
-      row.seqNo === tail.row.seqNo &&
-      isOpen(tail.row) &&
-      isOpen(row)
-    ) {
-      let i = 0;
-      while (i < rows.length - 1 && rows[i] === before.rows[i]) i++;
-      if (i === rows.length - 1) {
-        layout[layout.length - 1] = { kind: 'row', row };
-        return;
-      }
-    }
-  }
+): LayoutItem[] {
+  const layout: LayoutItem[] = [];
   const timeline = transcriptTimeline(transcript);
-  layout.length = 0;
   let index = 0;
   while (index < timeline.length) {
     // What precedes the first message has no turn to stand behind.
@@ -233,4 +200,5 @@ export function updateTurnLayout(
     }
     for (let i = end; i < index; i++) layout.push(timeline[i]);
   }
+  return layout;
 }

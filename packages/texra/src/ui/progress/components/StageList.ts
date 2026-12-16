@@ -27,6 +27,7 @@ import {
   isScriptCall,
   scriptStages,
   type ScriptStageView,
+  changedLastRow,
   type TimelineEntry,
   type TranscriptRow,
 } from '@texra-ai/worldline/transcript';
@@ -60,7 +61,7 @@ import { TIME_OF_DAY } from '../formatters/timestampUtils';
 import { dispatchDisclosureToggle } from './disclosureToggle';
 import {
   groupToolRuns,
-  updateTurnLayout,
+  turnLayout,
   type LayoutItem,
   type ToolRunItem,
   type WorkItem,
@@ -127,7 +128,7 @@ class StageList extends SignalWatcher(LitElement) {
     return this.run.identity.kind === 'process';
   }
 
-  private readonly layout: LayoutItem[] = [];
+  private layout: LayoutItem[] = [];
 
   /** The top-level list (undefined) and each disclosure grow independently. */
   @state() private windows = new Map<string | undefined, number>();
@@ -137,16 +138,19 @@ class StageList extends SignalWatcher(LitElement) {
     const previous = this.transcript;
     this.transcript =
       (snapshot && transcriptOf(snapshot, this.run.id)) ?? this.empty;
-    if (this.transcript === previous && !changed.has('run')) return;
     if (this.terminal) return;
     const before = changed.get('run');
-    const position = this.run.position;
-    updateTurnLayout(
-      this.layout,
-      this.transcript,
-      position,
-      before && before.position !== position ? undefined : previous,
-    );
+    const { position } = this.run;
+    if (!before || before.position === position) {
+      if (this.transcript === previous) return;
+      const row = changedLastRow(previous, this.transcript);
+      const last = this.layout.at(-1);
+      if (row && last?.kind === 'row' && last.row.id === row.id) {
+        this.layout[this.layout.length - 1] = { kind: 'row', row };
+        return;
+      }
+    }
+    this.layout = turnLayout(this.transcript, position);
     if (this.rows.length < previous.rows.length) this.windows = new Map();
   }
 
@@ -479,7 +483,7 @@ class StageList extends SignalWatcher(LitElement) {
     // Pre-output placeholder, including terminal-mode (process-agent) runs:
     // with no output the terminal buffer is empty and would render a blank
     // pane, so show the same "Task is starting" / idle text instead.
-    if (this.rows.length === 0 && this.transcript.stages.length === 0) {
+    if (this.terminal ? this.rows.length === 0 : this.layout.length === 0) {
       const active = isWorking(this.run);
       const noun = runNoun(this.run);
       return renderEmptyMessage(

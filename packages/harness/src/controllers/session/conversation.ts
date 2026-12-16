@@ -23,6 +23,7 @@ import {
   emptyTranscript,
   open,
   slotRow,
+  rememberSlot,
   type RowState,
   type TranscriptWork,
 } from '@shared/session/transcriptState';
@@ -247,7 +248,7 @@ export const indexConversation = Effect.fnUntraced(function* (
       if (!('slot' in priorSlot)) ix.closed = priorSlot.status === 'closed';
       else {
         const { slot, status, source, name, at } = priorSlot;
-        ix.slots.set(slot, {
+        rememberSlot(ix, {
           kind: 'tool',
           inputCommit: source,
           base: open({ ix, at }, slot, status !== TOOL_CALL_STATUS.IN_PROGRESS),

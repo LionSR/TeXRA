@@ -98,11 +98,10 @@ export interface TranscriptIndexes {
   /** The run is waiting or ended: cards and streams stay closed until it
    *  runs again. */
   closed: boolean;
-  /** Live text per row id, beside the rows rather than inside them: a chunk
-   *  can arrive before its row. A row paints its durable text joined with
-   *  this entry; the entry goes when the row finalizes or the run ends, and
-   *  with the whole state when the run is removed or unsubscribed. */
-  readonly live: Map<string, LiveRow>;
+  /** Open cards and streams, by id. A card can open before its first
+   *  chunk (undefined), or receive output before its first row. Closing
+   *  a slot removes its entry regardless of which arrived first. */
+  readonly live: Map<string, LiveRow | undefined>;
   /** The `seq` of the run's newest wait (a `run.position` at `waiting`):
    *  the point a user message that follows forks at. */
   lastWait: number | null;
@@ -286,8 +285,25 @@ export function takesLiveText(
   );
 }
 
+/** Remember a new or restored slot and the text it can still receive. */
+export function rememberSlot(ix: TranscriptIndexes, slot: RowState): void {
+  const { id } = slot.base;
+  ix.slots.set(id, slot);
+  if (takesLiveText(slot)) {
+    if (!ix.live.has(id)) ix.live.set(id, undefined);
+  } else ix.live.delete(id);
+}
+
+/** A retry can reopen an earlier card. Number simultaneous closures
+ *  in first-appearance order, even after such a retry. */
+export function openSlots(ix: TranscriptIndexes) {
+  return Array.from(ix.live.keys(), (id) => ix.slots.get(id))
+    .filter(takesLiveText)
+    .sort((a, b) => a.base.seqNo - b.base.seqNo);
+}
+
 export function write(d: TranscriptUpdate, slot: RowState): void {
-  d.ix.slots.set(slot.base.id, slot);
+  rememberSlot(d.ix, slot);
   d.written.push(slot);
   d.touched = true;
 }
@@ -333,12 +349,9 @@ export function slotRow(
 
 /**
  * Paint one written slot. A row that takes live text joins its durable
- * fields with that text, which may have arrived first; a finalizing row
- * drops it.
+ * fields with that text, which may have arrived first.
  */
 export function paint(d: TranscriptUpdate, slot: RowState): void {
-  const { ix, next } = d;
-  if (ix.live.size && !takesLiveText(slot)) ix.live.delete(slot.base.id);
   const row = slotRow(slot, d);
-  if (row) upsertRow(d, next, row);
+  if (row) upsertRow(d, d.next, row);
 }
