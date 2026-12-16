@@ -92,7 +92,12 @@ export function createKatexHtmlProcessor(): MarkdownProcessor {
         const restore: unknown = state.env?.restoreLatexReferenceSources;
         if (typeof restore !== 'function') return;
         const restoreIn = (token: Token, plain: boolean): void => {
-          if (plain || token.tag === 'math' || PLAIN_TOKENS.has(token.type))
+          // Display equations use the opening delimiter as their tag.
+          if (
+            plain ||
+            token.type.startsWith('math_') ||
+            PLAIN_TOKENS.has(token.type)
+          )
             token.content = restore(token.content);
           for (const attr of token.attrs ?? []) attr[1] = restore(attr[1]);
           for (const child of token.children ?? [])
