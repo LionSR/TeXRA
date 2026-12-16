@@ -9,7 +9,7 @@
  * - **Session & run views**: [`SessionView`](#sessionview), [`RunView`](#runview),
  *   [`TranscriptView`](#transcriptview), [`PendingRequest`](#pendingrequest),
  *   and pure queries ([`acceptsFollowUp`](#acceptsfollowup),
- *   [`attentionOf`](#attentionof), [`sessionActivity`](#sessionactivity),
+ *   [`sessionActivity`](#sessionactivity),
  *   [`descendantRuns`](#descendantruns), [`runActionRefusal`](#runactionrefusal)).
  * - **Commands & approvals**: [`RuntimeCommandSchema`](#runtimecommandschema)
  *   ([`RuntimeCommand`](#runtimecommand)), [`RequestDecision`](#requestdecision),
@@ -56,9 +56,7 @@ export {
   isInterrupted,
   isLive,
   isWorking,
-  attentionOf,
   changedRunIds,
-  finishedTurns,
   descendantRuns,
   needsUser,
   childRuns,

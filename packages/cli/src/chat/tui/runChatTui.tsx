@@ -26,7 +26,6 @@ import {
   type RunId,
   type AgentConfig,
   type ApprovalPolicy,
-  attentionOf,
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
 import { isWorking, runStatusKey } from '@texra-ai/worldline/schemas';
@@ -556,19 +555,13 @@ export async function runChat(
     untilShutdown.fork(chatController.resume(initialResume.id));
   }
 
-  // The one turn-finished notification: the root run's turn finishes, as
-  // every host reads it (`attentionOf`), alongside the StatusBar pill.
-  let shownView = listing.get();
-  onChatClose(
-    subscribeToSignalChanges([listing], () => {
-      const previous = shownView;
-      shownView = listing.get();
-      const root = attentionOf(shownView, previous).finished.find(
-        (run) => run.id === rootRunId.get(),
-      );
-      if (root !== undefined)
-        notify(runAttentionLine(root, runStatusKey(root)));
-    }),
+  chat.fork(
+    Stream.runForEach(runSession.view.attention, ({ finished }) =>
+      Effect.sync(() => {
+        const root = finished.find((run) => run.id === rootRunId.get());
+        if (root) notify(runAttentionLine(root, runStatusKey(root)));
+      }),
+    ),
   );
 
   // The code the exit's drain answers, read before the exit clears the

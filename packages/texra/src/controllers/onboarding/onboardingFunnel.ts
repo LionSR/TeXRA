@@ -25,13 +25,20 @@
  * snapshot (`hostSnapshotSource.ts`) holds its inputs and follows them.
  */
 
-import { Effect, Option, Schema, type Scope, Stream } from 'effect';
+import {
+  Effect,
+  HashMap,
+  Iterable,
+  Option,
+  Schema,
+  type Scope,
+  Stream,
+} from 'effect';
 import {
   decodingDefault,
   RUN_OUTCOME,
-  finishedTurns,
   runStatusKey,
-  type SessionListing,
+  type RunView,
   type StateKey,
 } from '@texra-ai/worldline/schemas';
 
@@ -89,18 +96,10 @@ export const recordFirstCompletedRun = Effect.fn('recordFirstCompletedRun')(
       'onboarding',
       'Failed to record the first completed turn',
     );
-    // Keep only the marker of an unsuccessful check. A failed or
-    // interrupted write still gets another chance at close.
-    let checked: SessionListing['turnChanges'] | undefined;
-    const hasCompletedRun = (view: SessionListing) => {
-      for (const run of finishedTurns(view, checked)) {
-        if (run.identity.kind !== 'agent') continue;
-        const status = runStatusKey(run);
-        if (status === 'waiting' || status === RUN_OUTCOME.COMPLETED)
-          return true;
-      }
-      checked = view.turnChanges;
-      return false;
+    const completed = (run: RunView) => {
+      if (run.identity.kind !== 'agent') return false;
+      const status = runStatusKey(run);
+      return status === 'waiting' || status === RUN_OUTCOME.COMPLETED;
     };
     let recorded = false;
     const record = Effect.gen(function* () {
@@ -108,7 +107,11 @@ export const recordFirstCompletedRun = Effect.fn('recordFirstCompletedRun')(
       recorded = true;
     }).pipe(Effect.catch(failed));
     yield* Effect.addFinalizer(() =>
-      !recorded && hasCompletedRun(session.view.current().listing)
+      !recorded &&
+      Iterable.some(
+        HashMap.values(session.view.current().listing.runs),
+        completed,
+      )
         ? record
         : Effect.void,
     );
@@ -118,8 +121,8 @@ export const recordFirstCompletedRun = Effect.fn('recordFirstCompletedRun')(
           Effect.catch((error) => Effect.as(failed(error), false)),
         );
         if (recorded) return;
-        const first = yield* session.view.listings.pipe(
-          Stream.filter(hasCompletedRun),
+        const first = yield* session.view.turnEnds.pipe(
+          Stream.filter(completed),
           Stream.runHead,
         );
         if (Option.isSome(first)) yield* record;

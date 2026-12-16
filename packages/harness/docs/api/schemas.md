@@ -12,7 +12,7 @@ Browser-safe Effect Schemas, derived types, and pure read helpers for
 - **Session & run views**: [`SessionView`](#sessionview), [`RunView`](#runview),
   [`TranscriptView`](#transcriptview), [`PendingRequest`](#pendingrequest),
   and pure queries ([`acceptsFollowUp`](#acceptsfollowup),
-  [`attentionOf`](#attentionof), [`sessionActivity`](#sessionactivity),
+  [`sessionActivity`](#sessionactivity),
   [`descendantRuns`](#descendantruns), [`runActionRefusal`](#runactionrefusal)).
 - **Commands & approvals**: [`RuntimeCommandSchema`](#runtimecommandschema)
   ([`RuntimeCommand`](#runtimecommand)), [`RequestDecision`](#requestdecision),
@@ -249,26 +249,14 @@ type AssembleTraceResult = typeof AssembleTraceResultSchema.Type;
 
 ## Attention
 
-Changes since an earlier view that may call for a notification.
+One listing and the new requests and turn endings it can announce.
 
 ```ts
 interface Attention {
+  readonly listing: SessionListing;
   readonly arrived: readonly PendingRequest[];
   readonly finished: readonly RunView[];
 }
-```
-
-## attentionOf
-
-Newly answerable requests and runs whose turn finished since `previous`.
-Announce each wait once, even if the run then ends. A stop somebody
-asked for is not news. The first observation announces nothing.
-
-```ts
-function attentionOf(
-  view: SessionListing,
-  previous: SessionListing | undefined,
-): Attention
 ```
 
 ## BashRequest
@@ -690,19 +678,6 @@ A call's result as its `tool.result` row stores it.
 
 ```ts
 type FinishedToolResult = typeof FinishedToolResultSchema.Type;
-```
-
-## finishedTurns
-
-Runs at a wait or end whose status may have changed. A first observation
-or one that skipped finishes checks all runs. Adjacent observations read
-only the latest batch, even across intervening live text and activations.
-
-```ts
-function* finishedTurns(
-  view: SessionListing,
-  previous?: SessionListing['turnChanges'],
-): Generator<RunView>
 ```
 
 ## FollowUpContent

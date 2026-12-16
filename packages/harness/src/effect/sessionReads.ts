@@ -106,6 +106,8 @@ export function sessionReads(
       listings: view.listings,
       listingsFor: view.listingsFor,
       requests: view.requests,
+      attention: view.attention,
+      turnEnds: view.turnEnds,
       subscribe: view.subscribe,
       watch: view.watch,
       read: view.read,

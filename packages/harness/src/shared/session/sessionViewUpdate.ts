@@ -98,6 +98,7 @@ export interface SessionViewUpdater {
     readonly view: SessionView;
     readonly changed?: Iterable<RunId>;
     readonly transcripts?: ReadonlySet<RunId>;
+    readonly turns?: ReadonlySet<RunId>;
   };
 }
 
@@ -156,12 +157,6 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
         }
       placeRuns(u);
       if (u.activity.size || u.spend.size) updateTotals(u, previous);
-      if (u.finished)
-        editListing(u).turnChanges = {
-          previous: previous.turnChanges?.current ?? null,
-          // A full replay needs no second copy of the session's ids.
-          current: u.activity.size < state.runs.size ? u.activity : new Set(),
-        };
       const membershipChanged =
         u.additions !== undefined ||
         state.runs.size !== HashMap.size(previous.runs);
@@ -228,6 +223,12 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
         view,
         changed: u.local ? Iterable.appendAll(u.changed, u.local) : u.changed,
         transcripts: u.transcripts,
+        // A replay of every turn needs no second copy of the session's ids.
+        turns: u.finished
+          ? u.activity.size < state.runs.size
+            ? u.activity
+            : new Set<RunId>()
+          : undefined,
       };
     },
   };
@@ -646,7 +647,15 @@ function updateRun(u: Update, run: RunView, before: RunView | undefined): void {
     run.outcome === null && u.view.listing.local.has(run.id) ? 'here' : 'none';
   const next: RunView = run.holder === holder ? run : { ...run, holder };
   u.activity.add(run.id);
-  if (run.position === 'waiting' || run.outcome !== null) u.finished = true;
+  // The next end after leaving a wait belongs to a different turn, even
+  // if the run has no further wait before it ends.
+  if (
+    run.position === 'waiting' ||
+    run.outcome !== null ||
+    before?.position === 'waiting' ||
+    before?.outcome != null
+  )
+    u.finished = true;
   if (next === before) return;
   if (!before) return link(u, next);
   if (turnIsOver(before) === turnIsOver(next) || !runWork(u, run.id).transcript)

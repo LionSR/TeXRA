@@ -4,8 +4,10 @@ import {
   Deferred,
   Effect,
   Exit,
+  HashMap,
   Iterable,
   Latch,
+  Option,
   Queue,
   type Scope,
   Stream,
@@ -13,13 +15,21 @@ import {
 import * as Reactivity from 'effect/reactivity/Reactivity';
 
 // Local imports - session
-import type {
-  CommitOrdinal,
-  RunId,
-  SessionSubscription,
-  SessionViewInput,
+import {
+  type CommitOrdinal,
+  type RunId,
+  RUN_OUTCOME,
+  type SessionSubscription,
+  type SessionViewInput,
 } from '@shared/schemas';
-import type { RunView, SessionListing, SessionView } from './sessionView';
+import {
+  runViewOf,
+  type Attention,
+  type PendingRequest,
+  type RunView,
+  type SessionListing,
+  type SessionView,
+} from './sessionView';
 import {
   makeSessionViewUpdater,
   type SessionViewUpdater,
@@ -72,6 +82,75 @@ export type WatchSession = (
   subscription: SessionSubscription,
 ) => Stream.Stream<readonly SessionViewInput[]>;
 
+// Hold only the last two sets of affected ids. A reader that missed a
+// boundary looks at all current runs once. Streaming text cannot break
+// the link between two successive ends.
+interface TurnBatch {
+  readonly ids: ReadonlySet<RunId>;
+  readonly prior: ReadonlySet<RunId> | undefined;
+}
+
+interface TurnRead {
+  readonly listing: SessionListing;
+  readonly turns: TurnBatch | undefined;
+}
+
+function* turnEnds(
+  { listing, turns }: TurnRead,
+  previous?: TurnRead,
+): Generator<RunView> {
+  if (!turns || previous?.turns === turns) return;
+  const runs =
+    previous && turns.ids.size && previous.turns?.ids === turns.prior
+      ? Iterable.map(turns.ids, (id) => runViewOf(listing, id))
+      : HashMap.values(listing.runs);
+  for (const run of runs)
+    if (run && (run.position === 'waiting' || run.outcome !== null)) yield run;
+}
+
+function attention([prior, next]: readonly [
+  Option.Option<TurnRead>,
+  TurnRead,
+]): Attention | undefined {
+  const previous = Option.getOrUndefined(prior);
+  const view = next.listing;
+  if (!previous) return { listing: view, arrived: [], finished: [] };
+  const beforeListing = previous.listing;
+  let arrived: readonly PendingRequest[] = [];
+  if (view.requests !== beforeListing.requests && view.requests.length) {
+    const known = new Set(beforeListing.requests.map((r) => r.requestId));
+    arrived = view.requests.filter((request) => !known.has(request.requestId));
+  }
+  const finished: RunView[] = [];
+  for (const run of turnEnds(next, previous)) {
+    const before = runViewOf(beforeListing, run.id);
+    // A single batch can cover another whole turn between two waits.
+    const sameActivation =
+      before?.activation === run.activation &&
+      before.createdAt === run.createdAt;
+    if (
+      sameActivation &&
+      before.position === 'waiting' &&
+      before.forkPoint === run.forkPoint
+    )
+      continue;
+    if (
+      run.position === 'waiting' ||
+      (run.outcome !== null &&
+        (!sameActivation || run.outcome !== before.outcome) &&
+        run.outcome !== RUN_OUTCOME.CANCELLED)
+    )
+      finished.push(run);
+  }
+  if (view.requests === beforeListing.requests && !finished.length)
+    return undefined;
+  return {
+    listing: view,
+    arrived,
+    finished: finished.sort((a, b) => a.createdAt - b.createdAt),
+  };
+}
+
 /** One session's live view. Readers share the union of their transcript sets. */
 export interface LiveSessionView {
   /** The latest snapshot published here. */
@@ -90,6 +169,12 @@ export interface LiveSessionView {
   ) => Stream.Stream<SessionListing>;
   /** All currently answerable requests, including the initial empty list. */
   readonly requests: Stream.Stream<SessionListing['requests']>;
+  /** The first listing without announcements, then changes to answerable
+   *  requests and to runs finishing a turn. A cancelled turn is silent. */
+  readonly attention: Stream.Stream<Attention>;
+  /** Runs at a wait or end on entry, then those that reach or change at
+   *  such a boundary. A run can appear again when its last approval closes. */
+  readonly turnEnds: Stream.Stream<RunView>;
   /** Subscribe for the caller's scope. The handle replaces just this caller's set. */
   readonly subscribe: SubscribeTranscripts;
 }
@@ -214,16 +299,18 @@ export const observeSession = Effect.fn('observeSession')(function* (
     return view === initial ? undefined : view.cursor;
   });
   let stopped: Exit.Exit<void> | undefined;
+  let turns: TurnBatch | undefined;
+  const summary = (id: RunId) => 'run/' + id;
+  const transcript = (id: RunId) => 'text/' + id;
   // Apply each complete batch inside its watch. A batch queued across
   // switchMap could remove a transcript after the next watch had already
   // used its sequence to skip the rows needed to rebuild it.
-  const summary = (id: RunId) => 'run/' + id;
-  const transcript = (id: RunId) => 'text/' + id;
   const consume = (batch: readonly SessionViewInput[]) =>
     Effect.sync(() => {
       const previous = current();
-      const { view: value, changed, transcripts } = apply(batch);
+      const { view: value, changed, transcripts, turns: ids } = apply(batch);
       if (value === previous) return;
+      if (ids) turns = { ids, prior: turns?.ids };
       const before = previous.listing;
       const { listing } = value;
       // The first complete batch releases every reader, including an
@@ -232,6 +319,7 @@ export const observeSession = Effect.fn('observeSession')(function* (
       if (previous === initial) views.invalidateUnsafe(['initial']);
       else if (listing !== before || transcripts) {
         const keys = ['view'];
+        if (ids) keys.push('turns');
         if (listing !== before) {
           keys.push('listing');
           if (changed) for (const id of changed) keys.push(summary(id));
@@ -293,12 +381,25 @@ export const observeSession = Effect.fn('observeSession')(function* (
     snapshots([summary(id), transcript(id)], (view) =>
       belongs(view) ? view : undefined,
     );
+  const boundary = (view: SessionView) => ({ listing: view.listing, turns });
   const reader: LiveSessionView = {
     current,
     changes: snapshots(['view'], (view) => view),
     listings: snapshots(['listing'], (view) => view.listing),
     listingsFor: (ids) => snapshots(ids.map(summary), (view) => view.listing),
     requests: snapshots(['requests'], (view) => view.listing.requests),
+    attention: snapshots(['turns', 'requests'], boundary).pipe(
+      Stream.zipWithPrevious,
+      Stream.map(attention),
+      Stream.filter((change) => change !== undefined),
+    ),
+    turnEnds: snapshots(['turns'], boundary).pipe(
+      Stream.zipWithPrevious,
+      Stream.map(([previous, next]) =>
+        turnEnds(next, Option.getOrUndefined(previous)),
+      ),
+      Stream.flattenIterable,
+    ),
     subscribe: Effect.fnUntraced(function* (ids) {
       const selection = { ids };
       yield* Effect.acquireRelease(

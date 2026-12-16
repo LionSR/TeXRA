@@ -3,24 +3,14 @@
 import * as path from 'node:path';
 
 import * as vscode from 'vscode';
-import {
-  Deferred,
-  Effect,
-  Exit,
-  FileSystem,
-  Option,
-  Scope,
-  Stream,
-} from 'effect';
+import { Deferred, Effect, Exit, FileSystem, Scope, Stream } from 'effect';
 
 import { scopedFork } from '@texra-ai/worldline/host';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import {
-  attentionOf,
   formatResultCount,
   type AgentConfig,
   type RunId,
-  type SessionListing,
   modelSelectionLabel,
 } from '@texra-ai/worldline/schemas';
 import { vscodeToolEditApprovalHost } from '@frontend/approval/VscodeToolEditApprovalHost';
@@ -81,10 +71,7 @@ function launchNotice(config: AgentConfig): string {
   return `"${config.label}" ${work} on ${modelSelectionLabel(config.model)}.`;
 }
 
-/** How many requests this window can answer in `view`. */
-const waitingCount = (view: SessionListing): number => view.requests.length;
-
-/** The sidebar's badge for that count; none at zero. */
+/** The sidebar counts requests that this window can answer. */
 const badgeOf = (count: number): vscode.ViewBadge | undefined =>
   count === 0
     ? undefined
@@ -339,7 +326,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
       localResourceRoots: this.contentProvider.localResourceRoots,
     };
     webviewView.badge = badgeOf(
-      waitingCount(this.runSession.view.current().listing),
+      this.runSession.view.current().listing.requests.length,
     );
     return this.runtime.runPromise(this.attach('sidebar', webviewView, token));
   }
@@ -524,26 +511,25 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
    *  screen without taking focus. The card stays the one place to
    *  answer; nothing here decides a request. */
   private followAttention(): Effect.Effect<void> {
-    const views = this.runSession.view.listings;
+    const { requests, attention } = this.runSession.view;
+    // Revealing the view can take time. Continue updating its badge while
+    // VS Code opens it.
     return Effect.all(
       [
         Stream.runForEach(
-          views.pipe(Stream.map(waitingCount), Stream.changes),
+          requests.pipe(
+            Stream.map((items) => items.length),
+            Stream.changes,
+          ),
           (count) =>
             Effect.sync(() => {
               const sidebar = this.surfaces.sidebar?.view;
               if (sidebar) sidebar.badge = badgeOf(count);
             }),
         ),
-        // Unseeded: the first view is what was already pending when the
-        // window subscribed, which nothing reveals.
-        Stream.runForEach(Stream.zipWithPrevious(views), ([previous, view]) => {
-          const [first] = attentionOf(
-            view,
-            Option.getOrUndefined(previous),
-          ).arrived;
-          return first ? this.bringForward(first.runId) : Effect.void;
-        }),
+        Stream.runForEach(attention, ({ arrived: [first] }) =>
+          first ? this.bringForward(first.runId) : Effect.void,
+        ),
       ],
       { concurrency: 'unbounded', discard: true },
     );

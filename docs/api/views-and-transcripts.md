@@ -9,6 +9,8 @@ Every [`Session`](./harness/#session) publishes a live view. A single call to `s
 - For the task list and activity indicators, read `session.view.listings`. A new fragment of text leaves the listing unchanged unless it also changes a summary.
 - To wait on particular runs, use `session.view.listingsFor([runId])`. It supplies the complete listing on entry, even if the run has yet to start. Changes to other runs reach this reader only if they affect the selected summaries, holders or requests.
 - To follow approvals, read `session.view.requests`. It supplies the initial list of answerable requests and a new list whenever that set changes.
+- To show notifications, follow `session.view.attention`. The first update carries the current listing and announces nothing. Later updates name newly answerable requests in `arrived` and runs that just finished a turn in `finished`, omitting cancellations. Each update includes the listing from the same observation.
+- To find an existing or future run at a wait or end, read `session.view.turnEnds`. A later change of approval at the same wait can update that run.
 - For a conversation, call `session.view.subscribe([runId])` in a scope and read `session.view.changes`. Use [`transcriptOf(view, runId)`](./harness/schemas#transcriptof) on each snapshot. An absent transcript and a subscribed transcript with no rows are distinct.
 - For a single snapshot, the session that owns the store also provides `session.view.read([runId])`. The read leaves the current selection unchanged.
 
@@ -111,7 +113,6 @@ A preview and a page of `/executions/{id}/conversation` read the source events f
 
 - **[`sessionActivity(listing)`](./harness/schemas#sessionactivity)**: returns `'approval' | 'running' | 'idle'` for window titles and status indicators.
 - **`listing.requests`** lists the pending [`PendingRequest`](./harness/schemas#pendingrequest)s this client can answer. Each names a run in the current view.
-- **[`attentionOf(listing, previous)`](./harness/schemas#attentionof)** returns newly answerable requests (`arrived`) and runs whose turn finished (`finished`). Pass `undefined` for the first observation to announce nothing.
 - **[`acceptsFollowUp(runView)`](./harness/schemas#acceptsfollowup)**: returns whether a composer should allow `followUp.send` on `runView`: true for a run this process holds that is running or waiting, and for a stopped agent run (not a program) with saved steps, which a resume continues from its history; false for a run launched taking no follow-ups or one this build cannot read.
 - [`runViewOf(listing, id)`](./harness/schemas#runviewof) looks up a run in the immutable Effect `HashMap` shared by successive views. Use `topRuns(listing)` and `childRuns(listing, run)` for display order.
 - `run.parentId` identifies the immediate parent in this listing, and `run.rootId` identifies the top-level task. For a root, `parentId` is `null` and `rootId` equals `run.id`. [`ancestorRuns(listing, run)`](./harness/schemas#ancestorruns) visits parents nearest first. [`inRunTree(listing, run, id)`](./harness/schemas#inruntree) includes the named run itself.

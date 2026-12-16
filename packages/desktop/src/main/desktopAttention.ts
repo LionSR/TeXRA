@@ -5,12 +5,11 @@
 // its run.
 
 import { app, Notification, type BrowserWindow } from 'electron';
-import { Effect, FiberMap, Option, Queue, Stream } from 'effect';
+import { Effect, FiberMap, Queue, Stream } from 'effect';
 
 import {
   isChildRun,
   runViewOf,
-  attentionOf,
   runStatusKey,
 } from '@texra-ai/worldline/schemas';
 import { logFailure } from '@texra-ai/worldline/plugins';
@@ -120,24 +119,15 @@ export const followDesktopAttention = Effect.fnUntraced(function* (
   const announce = Effect.fnUntraced(function* (project: DesktopProject) {
     let count = project.session.view.current().listing.requests.length;
     pending += count;
-    yield* project.session.view.listings.pipe(
-      Stream.zipWithPrevious,
-      Stream.runForEach(([previous, view]) =>
+    yield* project.session.view.attention.pipe(
+      Stream.runForEach(({ listing: view, arrived, finished }) =>
         Effect.sync(() => {
           if (count !== view.requests.length) {
             pending += view.requests.length - count;
             count = view.requests.length;
             updateBadge();
           }
-          const before = Option.getOrUndefined(previous);
-          if (!before) return;
-          if (
-            before.requests === view.requests &&
-            before.turnChanges === view.turnChanges
-          )
-            return;
           if (projects.state.active === project && port.windowFocused()) return;
-          const { arrived, finished } = attentionOf(view, before);
           const notices: { readonly runId: RunId; readonly line: string }[] =
             [];
           for (const { runId } of arrived) {

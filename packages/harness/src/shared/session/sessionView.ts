@@ -19,7 +19,6 @@ import {
   PendingRequestSchema,
   RunActionSchema,
   RunIdentitySchema,
-  RUN_OUTCOME,
   RunOutcomeSchema,
   RunPositionSchema,
   StageSchema,
@@ -480,9 +479,6 @@ const SessionListingSchema = Schema.Struct({
   local: Schema.ReadonlyMap(RunIdSchema, Schema.Boolean),
   /** Runs at their spend cap with work left in their tree. */
   atCap: Schema.ReadonlySet(RunIdSchema),
-  /** The two latest batches with a wait, an end or a change of approval
-   *  at a wait. An empty set denotes a batch covering the whole session. */
-  turnChanges: Schema.NullOr(RunBatch),
   /** Runs touched by the latest update. A change to the forest breaks
    *  the link to the previous batch. Read through `changedRunIds`. */
   runChanges: RunBatch,
@@ -628,64 +624,11 @@ export function changedRunIds(
     : undefined;
 }
 
-/**
- * Runs at a wait or end whose status may have changed. A first observation
- * or one that skipped finishes checks all runs. Adjacent observations read
- * only the latest batch, even across intervening live text and activations.
- */
-export function* finishedTurns(
-  view: SessionListing,
-  previous?: SessionListing['turnChanges'],
-): Generator<RunView> {
-  const { turnChanges } = view;
-  if (!turnChanges || turnChanges === previous) return;
-  const runs =
-    turnChanges.current.size && previous?.current === turnChanges.previous
-      ? Iterable.map(turnChanges.current, (id) => runViewOf(view, id))
-      : HashMap.values(view.runs);
-  for (const run of runs)
-    if (run && (run.position === 'waiting' || run.outcome !== null)) yield run;
-}
-
-/** Changes since an earlier view that may call for a notification. */
+/** One listing and the new requests and turn endings it can announce. */
 export interface Attention {
+  readonly listing: SessionListing;
   readonly arrived: readonly PendingRequest[];
   readonly finished: readonly RunView[];
-}
-
-/**
- * Newly answerable requests and runs whose turn finished since `previous`.
- * Announce each wait once, even if the run then ends. A stop somebody
- * asked for is not news. The first observation announces nothing.
- */
-export function attentionOf(
-  view: SessionListing,
-  previous: SessionListing | undefined,
-): Attention {
-  if (previous === undefined) return { arrived: [], finished: [] };
-  let arrived: readonly PendingRequest[] = [];
-  if (view.requests !== previous.requests && view.requests.length) {
-    const known = new Set(previous.requests.map((r) => r.requestId));
-    arrived = view.requests.filter((request) => !known.has(request.requestId));
-  }
-  const finished: RunView[] = [];
-  for (const run of finishedTurns(view, previous.turnChanges)) {
-    const before = runViewOf(previous, run.id);
-    // A single batch can cover another whole turn between two waits.
-    if (before?.position === 'waiting' && before.forkPoint === run.forkPoint)
-      continue;
-    if (
-      run.position === 'waiting' ||
-      (run.outcome !== null &&
-        run.outcome !== before?.outcome &&
-        run.outcome !== RUN_OUTCOME.CANCELLED)
-    )
-      finished.push(run);
-  }
-  return {
-    arrived,
-    finished: finished.sort((a, b) => a.createdAt - b.createdAt),
-  };
 }
 
 /** How busy a session reads in a title: idle, running, or awaiting approval. */
@@ -707,7 +650,6 @@ export function emptySessionView(): SessionView {
       runs: HashMap.empty(),
       local: new Map(),
       atCap: new Set(),
-      turnChanges: null,
       runChanges: { previous: null, current: new Set() },
       order: [],
       rollup: { running: 0, waiting: 0 },
