@@ -42,7 +42,7 @@ import {
   type RunHistoryDraft,
 } from '@shared/session/runState';
 import type { StoredBlobs } from '@shared/session/database';
-import { blobAddress } from '@utils/core/idHash';
+import { rowBlobs } from '@common/storage/textBlob';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
 import type { InputPart } from '@texra-ai/llm';
@@ -308,22 +308,19 @@ export function addressedMessages(messages: readonly AppendedMessage[]): {
   readonly messages: readonly HistoryMessage[];
   readonly blobs: readonly DraftBlob[];
 } {
-  const blobs = new Map<string, DraftBlob>();
+  const blobs = rowBlobs();
   const addressed = (part: InputPart | StoredInputPart): StoredInputPart => {
     if (part.kind === 'text') return part;
     if ('digest' in part) {
-      if (!blobs.has(part.digest))
-        blobs.set(part.digest, { digest: part.digest });
+      blobs.link(part.digest);
       return part;
     }
     const { base64, ...rest } = part;
-    const digest = blobAddress(base64);
-    blobs.set(digest, { digest, text: base64 });
-    return { ...rest, digest };
+    return { ...rest, digest: blobs.store(base64) };
   };
   return {
     messages: mapInputs(messages, addressed),
-    blobs: [...blobs.values()],
+    blobs: blobs.values(),
   };
 }
 

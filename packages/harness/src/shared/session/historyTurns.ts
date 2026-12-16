@@ -96,11 +96,9 @@ export function measureMessages(
   return { total, afterAssistant };
 }
 
-/** A string a draft stores with its row under its address (`blobAddress`):
- *  a media part's or a captured attachment's base64, which the row names by
- *  `digest`. One without `text` is already in the store and is linked to the
- *  row, so collection keeps it while the row lives. Never part of a
- *  committed row. */
+/** The base64 text of a media part or attachment. Its address is the
+ *  SHA-256 digest of `JSON.stringify(text)` in UTF-8. Omit `text` to link
+ *  an existing blob to the row. Only the address enters the committed row. */
 export interface DraftBlob {
   readonly digest: string;
   readonly text?: string;

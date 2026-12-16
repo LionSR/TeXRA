@@ -30,7 +30,7 @@ import {
 } from '@shared/schemas';
 import type { DraftBlob } from '@shared/session/historyTurns';
 import { Rejected } from '@shared/session/runtimeRequest';
-import { blobAddress } from '@utils/core/idHash';
+import { rowBlobs } from '@common/storage/textBlob';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { getBasename, getExtensionLowercase } from '@utils/core/pathBasics';
 import { getMimeType, isImageMimeType } from '@utils/files/mimeUtils';
@@ -284,11 +284,14 @@ export const attachedMedia = Effect.fn('mediaInput.attached')(
         ...Object.values(IMAGE_LIMITS).map((limits) => limits.maxDimension),
       ),
     );
-    const read = yield* Effect.forEach(
+    const blobs = rowBlobs();
+    const media = yield* Effect.forEach(
       entries,
       Effect.fnUntraced(function* (entry) {
-        if (typeof entry !== 'string')
-          return { media: entry, blob: { digest: entry.digest } };
+        if (typeof entry !== 'string') {
+          blobs.link(entry.digest);
+          return entry;
+        }
         const path = pathToLocationIn(roots.workspace, entry).absolutePath;
         const mimeType = getMimeType(path);
         // What a stored attachment may be is decided by its type, before its
@@ -309,18 +312,15 @@ export const attachedMedia = Effect.fn('mediaInput.attached')(
             message: `Unsupported media file: ${entry}`,
           });
         const base64 = yield* getBase64EncodedMedia(path, maxImageDimension);
-        const digest = blobAddress(base64);
         return {
-          media: { name: getBasename(path), mimeType, digest },
-          blob: { digest, text: base64 },
+          name: getBasename(path),
+          mimeType,
+          digest: blobs.store(base64),
         };
       }),
       { concurrency: 4 },
     );
-    return {
-      media: read.map((entry) => entry.media),
-      blobs: read.map((entry) => entry.blob),
-    };
+    return { media, blobs: blobs.values() };
   },
   Effect.mapError((error) => new Rejected({ reason: error.message })),
 );
@@ -395,7 +395,7 @@ export const captureAttachments = Effect.fn('toolUse.captureAttachments')(
   > {
     const fs = yield* FileSystem.FileSystem;
     const captured: ToolResultPayload['attachments'][number][] = [];
-    const blobs: DraftBlob[] = [];
+    const blobs = rowBlobs();
     for (const attachment of attachments) {
       const base = {
         path: attachment.path,
@@ -405,7 +405,7 @@ export const captureAttachments = Effect.fn('toolUse.captureAttachments')(
           : {}),
       };
       if (attachment.digest !== undefined) {
-        blobs.push({ digest: attachment.digest });
+        blobs.link(attachment.digest);
         captured.push({
           ...base,
           content: { kind: 'stored', digest: attachment.digest },
@@ -423,9 +423,10 @@ export const captureAttachments = Effect.fn('toolUse.captureAttachments')(
                 .pipe(Effect.map(toBase64)),
             );
       if (Exit.isSuccess(read)) {
-        const digest = blobAddress(read.value);
-        blobs.push({ digest, text: read.value });
-        captured.push({ ...base, content: { kind: 'stored', digest } });
+        captured.push({
+          ...base,
+          content: { kind: 'stored', digest: blobs.store(read.value) },
+        });
       } else
         captured.push({
           ...base,
@@ -435,6 +436,6 @@ export const captureAttachments = Effect.fn('toolUse.captureAttachments')(
           },
         });
     }
-    return { attachments: captured, blobs };
+    return { attachments: captured, blobs: blobs.values() };
   },
 );
