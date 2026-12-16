@@ -106,10 +106,10 @@ export const decodeStoredUsage = Schema.decodeUnknownSync(
 );
 
 /** The upkeep of a store's projections, in the caller's transaction on
- *  its connection: `read` decodes selected rows. */
+ *  its connection. */
 export function projectionUpkeep(
   { exec, path }: Pick<StoreConnection, 'exec' | 'path'>,
-  read: RowReader['read'],
+  reader: RowReader,
 ) {
   const states = Effect.map(
     exec(
@@ -322,7 +322,7 @@ export function projectionUpkeep(
          ORDER BY e."commit" LIMIT 1000`,
         [JSON.stringify([...types]), through, until],
       );
-      yield* project(yield* read(rows), names);
+      yield* project(yield* reader.readListed(rows), names);
       const reached =
         rows.length < 1000
           ? until
@@ -338,7 +338,10 @@ export function projectionUpkeep(
       const through = events.at(-1)?.commit;
       if (through === undefined) return;
       yield* project(events, PROJECTION_NAMES);
-      yield* setState(PROJECTION_NAMES, through);
+      // A restored row predates the readers' cursors. Keep all projections
+      // consistent with this session and rebuild on the next open.
+      if (reader.hasDeferred) yield* exec('DELETE FROM projection_state');
+      else yield* setState(PROJECTION_NAMES, through);
     }),
   };
 }

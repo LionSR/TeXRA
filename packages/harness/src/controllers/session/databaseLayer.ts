@@ -140,7 +140,7 @@ RETURNING "commit" AS "commit"
  *  missing digest needs compression and insertion. An existing reference
  *  to that digest means the write restores an older row too. */
 const MISSING_BLOBS = `SELECT j.value ->> 0 AS digest,
-    EXISTS (SELECT 1 FROM event_blob r WHERE r.digest = j.value ->> 0) AS linked
+    EXISTS (SELECT 1 FROM event_blob r WHERE r.digest = j.value ->> 0 AND r.inline = 1) AS linked
   FROM json_each(?) j
   WHERE NOT EXISTS (SELECT 1 FROM blob b WHERE b.digest = j.value ->> 0)`;
 /** Link a row to its blobs, bound as one `json_each(?)` array of
@@ -424,14 +424,13 @@ export const databaseLayer = (
             Schema.decodeUnknownSync(AggregateStateSchema)(row),
           ),
         );
-      const upkeep = projectionUpkeep(store, reader.readListed);
+      const upkeep = projectionUpkeep(store, reader);
       const catchUp = Effect.flatMap(currentCommit, upkeep.catchUp);
       const appendRows = Effect.fn('appendRows')(function* (
         prepared: readonly ReturnType<typeof prepareEventDraft>[],
         at: number,
       ) {
         const rows: SessionRow[] = [];
-        let repaired = false;
         for (const { draft, blobs } of prepared) {
           const columns = aggregateColumns(draft.aggregateId);
           const next = yield* draft.type === 'run.start'
@@ -498,7 +497,7 @@ export const databaseLayer = (
               ])) {
                 const compress = encoded.blobs.get(String(digest));
                 if (!compress) continue;
-                repaired ||= linked === 1;
+                if (linked === 1) yield* reader.deferRestored(String(digest));
                 yield* exec('INSERT INTO blob (digest, value) VALUES (?, ?)', [
                   digest,
                   compress(),
@@ -535,12 +534,7 @@ export const databaseLayer = (
             });
           } else rows.push({ ...body, seq, commit, at });
         }
-        if (repaired) {
-          // A string just written made earlier events readable again.
-          // Rebuild before recording that the batch has been projected.
-          yield* exec('DELETE FROM projection_state');
-          yield* catchUp.pipe(Effect.repeat({ until: (done) => done }));
-        } else yield* upkeep.follow(rows);
+        yield* upkeep.follow(rows);
         return yield* reader.withStages(rows);
       });
       // Every projection is caught up here, before the first read: from then

@@ -245,7 +245,11 @@ A page counts numbered positions and reads from the nearer end. An
 unpublished position has no role and does not enter the count.
 When several projections need the same interval on open, they read and
 decode its events together. Repairing an event or its linked data
-invalidates the projection checkpoints. Ordinary deletion removes the
+invalidates the projection checkpoints. If a new write restores text
+missing from an older row, the new row is readable at once. The older row
+rejoins the history on the next open, when all readers start together.
+This keeps a running session's usage, inbox and transcript consistent
+with its previously observed events. Ordinary deletion removes the
 aggregate and its derived records together (`controllers/session/storeSchema.ts`).
 The results projection indexes only calls with a reuse key or edited files.
 A script looks up prior answers by key within its launch group. Listing

@@ -187,6 +187,10 @@ const envelopeFiles = Schema.decodeUnknownResult(
 
 /** A selected row's reader. */
 export interface RowReader {
+  /** A later write supplied bytes missing at open. Older references can
+   * only take effect together, when the next session reads from zero. */
+  readonly deferRestored: (digest: string) => Effect.Effect<void, SqlError>;
+  readonly hasDeferred: boolean;
   /** The full contents this connection can read by address. */
   readonly reads: Pick<
     RunReads,
@@ -213,6 +217,7 @@ export function rowReader(
   { exec, path, query }: Pick<StoreConnection, 'exec' | 'path' | 'query'>,
   factKinds: FactKinds,
 ): RowReader {
+  const deferred = new Set<number>();
   const warned = new Set<string>();
   const warnOnce = (key: string, message: string) =>
     Effect.suspend(() => {
@@ -298,7 +303,13 @@ export function rowReader(
     const texts = yield* inlineTexts(rows);
     const events: SessionRow[] = [];
     for (const row of rows) {
-      const decoded = decodeRow(row, factKinds, texts);
+      const decoded =
+        deferred.size && deferred.has(decodeCommit(row.commit))
+          ? Result.fail({
+              type: String(row.type),
+              reason: 'restored bytes take effect on reopen',
+            })
+          : decodeRow(row, factKinds, texts);
       if (Result.isSuccess(decoded)) {
         events.push(decoded.success);
         continue;
@@ -319,6 +330,10 @@ export function rowReader(
   ) =>
     Effect.gen(function* () {
       const { aggregateId, seq, commit, type } = row;
+      if (deferred.has(commit))
+        return yield* new StoreCheckFailed({
+          message: `${path}: reopen the project to read the restored ${type} for ${aggregateId} at ${commit}`,
+        });
       const rows = yield* exec(READ_BODY, [commit, seq, type, aggregateId]);
       if (!rows.length) return null;
       const texts = yield* inlineTexts(rows);
@@ -331,6 +346,22 @@ export function rowReader(
       });
     });
   return {
+    get hasDeferred() {
+      return deferred.size > 0;
+    },
+    deferRestored: Effect.fnUntraced(function* (digest) {
+      // The writer has not linked the new row yet. Only the earlier
+      // unreadable rows must stay out of this session's prefix.
+      const refs = yield* exec(
+        'SELECT "commit" FROM event_blob WHERE digest = ? AND inline = 1',
+        [digest],
+      );
+      for (const row of refs) deferred.add(decodeCommit(row.commit));
+      yield* warnOnce(
+        'restored',
+        `${path}: missing text restored. Reopen the project to include previously skipped rows.`,
+      );
+    }),
     reads: {
       scriptCalls: Effect.fnUntraced(function* (id) {
         const rows = yield* exec(READ_SCRIPT_CALLS, [
