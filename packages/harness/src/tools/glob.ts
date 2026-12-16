@@ -7,7 +7,7 @@ import { ToolContext } from '@tools/core/ToolTypes';
 
 // Local imports
 import { ToolError, ToolResult } from '@shared/schemas';
-import { resolveToolPath } from '@tools/pathResolution';
+import { listedToolPaths, resolveToolPath } from '@tools/pathResolution';
 import { getGitignoreMatcher } from '@tools/gitignore';
 import { executed } from '@tools/core/result';
 import { listedEntryGone } from '@utils/files/fsEntryExists';
@@ -50,7 +50,10 @@ const runGlob = Effect.fn('GlobTool.execute')(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* resolveToolPath(call, input.path ?? undefined);
   const { display } = path;
-  const gitignore = yield* getGitignoreMatcher(call.roots.workspace);
+  const gitignore = yield* getGitignoreMatcher(
+    call.roots.workspace,
+    path.absolute,
+  );
 
   // Refused, not matched: these would be read as literal text and find
   // nothing.
@@ -63,28 +66,26 @@ const runGlob = Effect.fn('GlobTool.execute')(function* (
   // Refused before the walk: an absolute or `..` pattern, in any brace
   // alternative, would walk outside the search directory (the whole disk,
   // for `/**`).
-  const selection = yield* Effect.try({
-    try: () => gitignore.select(path.absolute, input.pattern),
+  const filter = yield* Effect.try({
+    try: () => gitignore.select(input.pattern),
     catch: () =>
       new ToolError(
         `Glob pattern must stay under the search directory: "${input.pattern}". ` +
           `Put an outside base in "path" instead (for example path ".." with pattern "**/*.md").`,
       ),
   });
-  // Interrupted with the call, so an abandoned walk stops.
+  const root = gitignore.root ?? path.absolute;
   const matches = yield* fs
-    .glob(selection.filter, { root: selection.root })
+    .glob(filter, { root })
     .pipe(
       Effect.mapError(
         (err) => new ToolError(`Glob failed under ${display}: ${err.message}`),
       ),
     );
 
-  const statMatch = Effect.fn('GlobTool.statMatch')(function* (match: string) {
-    const resolved = yield* resolveToolPath(
-      call,
-      nodePath.join(selection.root, match),
-    );
+  const resolveMatch = listedToolPaths(call, fs);
+  const statMatch = Effect.fnUntraced(function* (match: string) {
+    const resolved = yield* resolveMatch(nodePath.join(root, match));
 
     // `display` keeps the leading `/` of a match outside the workspace.
     const relativePath = resolved.display;
@@ -97,9 +98,9 @@ const runGlob = Effect.fn('GlobTool.execute')(function* (
     );
   });
 
-  // Process matches in parallel for better performance
+  // Bound in-flight metadata reads even on a project-wide wildcard.
   const results = yield* Effect.forEach(matches, statMatch, {
-    concurrency: 'unbounded',
+    concurrency: 32,
   });
   const lines = results
     .filter(Predicate.isNotNull)

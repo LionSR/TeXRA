@@ -1,15 +1,20 @@
 // Node imports
 import * as path from 'node:path';
+
+// Third-party imports
 import { Effect } from 'effect';
+import type { FileSystem } from 'effect';
 
 // Local imports
 import { asToolError, ToolError } from '@shared/schemas';
 import { normalizeFilePath } from '@utils/core/pathBasics';
 import { pathToLocationIn } from '@common/storage/fileLocation';
 import { canonicalizePath } from '@utils/files/canonicalPath';
+import { listedEntryGone } from '@utils/files/fsEntryExists';
 import {
   getPathSegments,
   isPathWithin,
+  relativeWithin,
   toPosixPath,
 } from '@utils/core/pathCore';
 
@@ -45,6 +50,20 @@ export const assertNoParentTraversal = (
   getPathSegments(targetPath).includes('..')
     ? Effect.fail(new ToolError(`path must not contain '..': ${targetPath}`))
     : Effect.void;
+
+function inRoot(
+  call: ToolPathCall,
+  absolute: string,
+  relativePath: string,
+): ToolPathResolution {
+  const relative = relativePath || '.';
+  return {
+    relative,
+    absolute,
+    fsPath: call.cwd === call.roots.workspace ? relative : absolute,
+    display: toPosixPath(relative),
+  };
+}
 
 /**
  * Resolve a tool path, relative or absolute, against the call's working
@@ -83,17 +102,46 @@ export const resolveToolPath = Effect.fn('resolveToolPath')(function* (
       // outside it, which the confined workspace view would refuse: such a
       // path is an outside one at its real location.
       const physical = canonicalizePath(resolved.absolutePath);
-      if (!isPathWithin(canonicalizePath(root), physical))
+      if (
+        resolved.absolutePath !== root &&
+        !isPathWithin(canonicalizePath(root), physical)
+      )
         return outside(physical);
-      const relative = resolved.relativePath || '.';
-      return {
-        relative,
-        absolute: resolved.absolutePath,
-        fsPath:
-          root === call.roots.workspace ? relative : resolved.absolutePath,
-        display: toPosixPath(relative),
-      };
+      return inRoot(call, resolved.absolutePath, resolved.relativePath);
     },
     catch: asToolError,
   });
 });
+
+/**
+ * Resolve the absolute entries of one walk. Check each entry's physical
+ * path in the filesystem pool, keeping only the root for this walk. When
+ * the spelling differs (links, mapped drives) or the entry has disappeared,
+ * use the ordinary resolver, including its handling of dangling links.
+ */
+export function listedToolPaths(call: ToolPathCall, fs: FileSystem.FileSystem) {
+  const root = call.cwd;
+  let physicalRoot: string | undefined;
+  return Effect.fnUntraced(function* (target: string) {
+    const absolute = target.trim();
+    const relative = root && relativeWithin(root, absolute);
+    // A literal backslash in a POSIX name must never turn into a separator.
+    if (
+      root &&
+      relative !== undefined &&
+      path.join(root, relative) === absolute
+    ) {
+      const physical = yield* fs.realPath(absolute).pipe(
+        Effect.catchIf(listedEntryGone, () => Effect.undefined),
+        Effect.mapError(asToolError),
+      );
+      physicalRoot ??= yield* Effect.try({
+        try: () => canonicalizePath(root),
+        catch: asToolError,
+      });
+      if (physical === path.join(physicalRoot, relative))
+        return inRoot(call, absolute, relative);
+    }
+    return yield* resolveToolPath(call, absolute);
+  });
+}
