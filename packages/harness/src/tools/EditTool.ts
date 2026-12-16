@@ -8,7 +8,6 @@ import { WorkspaceFs } from '@platform/rootedFs';
 import { ToolError, type ToolResult } from '@shared/schemas';
 import {
   applyApprovedFileEdit,
-  replaceLiteral,
   resolveWritableTarget,
 } from '@tools/fileEditFlow';
 import { pluralize } from '@utils/text/stringUtils';
@@ -58,23 +57,32 @@ const edit = Effect.fn('EditFileTool.execute')(function* (
     );
   }
 
-  // A missing or ambiguous match is the model's error to correct, so it stays
-  // a failure the tool runner reports rather than a defect.
-  const matches = original.split(old_str).length - 1;
-  if (matches === 0) {
+  // Keep the gaps between non-overlapping matches. A unique edit only
+  // needs the first gap, even if a common word occurs on every line.
+  const parts: string[] = [];
+  let count = 0;
+  let start = 0;
+  for (
+    let index = original.indexOf(old_str);
+    index !== -1;
+    index = original.indexOf(old_str, start)
+  ) {
+    if (replace_all || count === 0) parts.push(original.slice(start, index));
+    start = index + old_str.length;
+    count++;
+  }
+  if (count === 0)
     return yield* new ToolError(`old_str not found in ${displayPath}.`);
-  }
-  const replaceAll = replace_all ?? false;
-  if (!replaceAll && matches > 1) {
+  if (!replace_all && count > 1)
     return yield* new ToolError(
-      `old_str matches ${matches} locations in ${displayPath}.`,
+      `old_str matches ${count} locations in ${displayPath}.`,
     );
-  }
-  const count = replaceAll ? matches : 1;
+  parts.push(original.slice(start));
   const occurrenceWord = pluralize(count, 'occurrence');
   return yield* applyApprovedFileEdit({
     target: prepared,
-    proposedContent: replaceLiteral(original, old_str, new_str, replaceAll),
+    // join inserts dollar signs in LaTeX and code verbatim.
+    proposedContent: parts.join(new_str),
     sourceTool: 'edit_file',
     present: () => ({
       summary: `Edited ${displayPath}: replaced ${count} ${occurrenceWord}`,

@@ -30,6 +30,7 @@ import {
 import writeFileAtomicLib from 'write-file-atomic';
 
 import { withLogChannel } from '@logger/effectLog';
+import { countLines } from '@utils/text/stringUtils';
 
 const CHANNEL = 'fsDurability';
 
@@ -214,6 +215,19 @@ export interface EditorText {
   readonly crlf: boolean;
 }
 
+const readText = (fs: FileSystem.FileSystem, target: string) =>
+  fs.readFile(target).pipe(
+    Effect.map((bytes) => {
+      const raw = Buffer.from(
+        bytes.buffer,
+        bytes.byteOffset,
+        bytes.byteLength,
+      ).toString('utf-8');
+      const text = raw.replaceAll(/\r\n/g, '\n');
+      return { text, crlfCount: raw.length - text.length };
+    }),
+  );
+
 /**
  * The file's bytes decoded as UTF-8, as an editor holds them
  * ({@link EditorText}). `FileSystem.readFileString` is not this: it decodes
@@ -227,15 +241,14 @@ export const readEditorText = (
   fs: FileSystem.FileSystem,
   target: string,
 ): Effect.Effect<EditorText, PlatformError.PlatformError> =>
-  fs.readFile(target).pipe(
-    Effect.map((bytes) => {
-      const raw = Buffer.from(bytes).toString('utf-8');
-      const text = raw.replaceAll('\r\n', '\n');
-      // The file's ending is the one most of its lines use, as an editor
-      // reads it, so one stray CRLF does not rewrite every line of a file.
-      const crlfCount = raw.length - text.length;
-      const lfCount = text.split('\n').length - 1 - crlfCount;
-      return { text, crlf: crlfCount > lfCount };
+  readText(fs, target).pipe(
+    Effect.map(({ text, crlfCount }) => {
+      // Only a writer needs the prevailing line ending. An unterminated
+      // last line casts no vote.
+      const crlf =
+        crlfCount > 0 &&
+        crlfCount * 2 > countLines(text) - Number(!text.endsWith('\n'));
+      return { text, crlf };
     }),
   );
 
@@ -244,7 +257,7 @@ export const readNormalizedFile = (
   fs: FileSystem.FileSystem,
   target: string,
 ): Effect.Effect<string, PlatformError.PlatformError> =>
-  readEditorText(fs, target).pipe(Effect.map((file) => file.text));
+  readText(fs, target).pipe(Effect.map((file) => file.text));
 
 /**
  * Make the file at `target` hold `text`, an editor's LF text: written with

@@ -15,8 +15,7 @@ import {
 } from '@tools/attachments';
 import { formatFileView, LineRangeSchema } from '@tools/formatting';
 import { parseEml } from '@tools/emlParser';
-import { readNormalizedFile } from '@utils/files/fsDurability';
-import { formatBytes, splitContentLines } from '@utils/text/stringUtils';
+import { formatBytes } from '@utils/text/stringUtils';
 import { hasExtension, getExtensionLowercase } from '@utils/core/pathBasics';
 import {
   getMimeType,
@@ -92,40 +91,33 @@ const read = Effect.fn('ReadFileTool.execute')(function* (
   )
     return yield* returnBinaryAttachment(input, attachmentKind, resolved);
 
-  // EML files use complex MIME encoding (multipart, base64, quoted-printable).
-  // Parse into readable text and extract image attachments for vision models.
-  const isEml = hasExtension(resolved.absolute, '.eml');
-  if (isEml) {
-    const stats = yield* fs.stat(resolved.absolute);
-    // Guard against very large EML files exhausting memory during parsing.
-    if (Number(stats.size) > ATTACHMENT_MAX_BYTES) {
-      return yield* new ToolError(
-        `EML file exceeds the maximum size of ${formatBytes(ATTACHMENT_MAX_BYTES)}.`,
-      );
-    }
-  }
-  // An email goes to the MIME parser as bytes: each part names its own
-  // charset, which a UTF-8 read of the file would already have destroyed.
-  // Any other file is the read the edit tools make, so a line read here is a
-  // line an edit can match, a leading BOM included.
-  const { text, images: emlImages } = isEml
-    ? yield* parseEml(yield* fs.readFile(resolved.absolute))
-    : {
-        text: yield* readNormalizedFile(fs, resolved.absolute),
-        images: [],
-      };
-  const lines = splitContentLines(text);
+  if (!hasExtension(resolved.absolute, '.eml'))
+    return yield* formatFileView({
+      path: displayPath,
+      content: { fs, file: resolved.absolute },
+      range: input.range,
+    });
 
-  const result = formatFileView({
+  const stats = yield* fs.stat(resolved.absolute);
+  if (Number(stats.size) > ATTACHMENT_MAX_BYTES) {
+    return yield* new ToolError(
+      `EML file exceeds the maximum size of ${formatBytes(ATTACHMENT_MAX_BYTES)}.`,
+    );
+  }
+  // Each MIME part names its own charset. Decode it before selecting lines.
+  const { text, images } = yield* parseEml(
+    yield* fs.readFile(resolved.absolute),
+  );
+  const result = yield* formatFileView({
     path: displayPath,
-    lines,
+    content: text,
     range: input.range,
   });
 
-  if (emlImages.length === 0) return result;
+  if (images.length === 0) return result;
   return {
     ...result,
-    files: yield* Effect.forEach(emlImages, (img) =>
+    files: yield* Effect.forEach(images, (img) =>
       buildBytesAttachment({
         path: img.filename,
         mimeType: img.mimeType,

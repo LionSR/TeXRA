@@ -60,13 +60,11 @@ import {
 } from '@tools/core/result';
 import { readCompletedRunConversation } from '@agent/storage/completedRunArchive';
 import { toErrorMessage } from '@utils/errors/errorMessage';
-import { readNormalizedFile } from '@utils/files/fsDurability';
 import { getPathSegments } from '@utils/core/pathCore';
 import {
   formatBytes,
   formatUtcSecond,
   formatWordList,
-  splitContentLines,
 } from '@utils/text/stringUtils';
 
 // Local file imports
@@ -771,13 +769,10 @@ const readFileContent = Effect.fn('ExecutionsTool.readFileContent')(function* (
     );
   }
 
-  const content = yield* readNormalizedFile(fs, fullPath).pipe(
-    Effect.mapError(unreadable),
-  );
-  return formatFileView({
+  return yield* formatFileView({
     path: resultPath,
-    lines: splitContentLines(content),
+    content: { fs, file: fullPath },
     range: viewRange,
     maxLines: Infinity,
-  });
+  }).pipe(Effect.mapError(unreadable));
 });

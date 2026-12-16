@@ -1,7 +1,9 @@
 // Third-party imports
-import { Schema, SchemaGetter } from 'effect';
+import { Effect, type FileSystem, Schema, SchemaGetter } from 'effect';
+
+// Local imports
 import { OneBasedLineSchema } from '@shared/schemas';
-import { formatResultCount } from '@utils/text/stringUtils';
+import { formatResultCount, splitContentLines } from '@utils/text/stringUtils';
 import { optionalInput } from './core/inputSchema';
 import { executed } from './core/result';
 
@@ -48,92 +50,91 @@ export type LineRange = typeof LineRangeSchema.Type;
 /** Maximum lines returned in a single file view before truncation. */
 const READ_FILE_MAX_LINES = 2000;
 
-// ============================================================================
-// Shared file-view formatting
-// ============================================================================
-
 interface FileViewOptions {
-  /** Display path used in the summary (e.g., "src/foo.ts" or "/memories/notes.md"). */
   path: string;
-  /** All lines of the file. */
-  lines: string[];
-  /**
-   * The requested lines; the full file when omitted. An end past the file
-   * is clamped to it, and the summary says so.
-   */
+  /** A text file, or the already decoded body of a multipart email. */
+  content: { fs: FileSystem.FileSystem; file: string } | string;
   range?: LineRange | null;
-  /** Max visible lines before truncation. Defaults to READ_FILE_MAX_LINES (2000). */
   maxLines?: number;
 }
 
 /**
- * Shared pipeline for displaying file content with line numbers, truncation,
- * and a standardised "Read …" summary: read_file's, and the executions
- * tool's file reads.
+ * Read bounded ranges in blocks. An open range needs the whole file for
+ * the exact count of omitted lines. In either case, count LF bytes through
+ * the requested end and decode only the span of lines that will be shown.
  */
-export function formatFileView({
-  path: filePath,
-  lines,
+export const formatFileView = Effect.fn('formatFileView')(function* ({
+  path,
+  content,
   range,
   maxLines = READ_FILE_MAX_LINES,
 }: FileViewOptions) {
-  const totalLines = lines.length;
-  const rangeProvided = range != null;
-  const startLine = range?.start ?? 1;
-  const endLine = Math.min(range?.end ?? totalLines, totalLines);
-  // Lines in the requested range, clamped to the file bounds and floored at
-  // zero so an empty (start > end) range never reports negative lines.
-  const rangeSize = Math.max(endLine - startLine + 1, 0);
-  const truncated = rangeSize > maxLines;
-  const visibleEndLine = Math.min(endLine, startLine + maxLines - 1);
-  const visibleLines = lines.slice(startLine - 1, Math.max(visibleEndLine, 0));
-  const visibleCount = visibleLines.length;
-
-  // -- output ---------------------------------------------------------------
-  const segments: string[] = [];
-  if (visibleCount > 0) {
-    segments.push(
-      visibleLines
-        .map(
-          (line, index) => `${String(startLine + index).padStart(6)}\t${line}`,
-        )
-        .join('\n'),
-    );
-  }
-  if (truncated) {
-    segments.push(
-      `...(truncated, ${formatResultCount(rangeSize - maxLines, 'more line')})`,
-    );
-  }
-
-  // -- summary --------------------------------------------------------------
-  let summary: string;
-
-  if (visibleCount === 0) {
-    const reason =
-      totalLines === 0 ? 'file is empty' : 'no lines in requested range';
-    summary = `Read ${filePath} (${reason})`;
+  const start = range?.start ?? 1;
+  const end = range?.end ?? Infinity;
+  const last = Math.min(end, start + maxLines - 1);
+  let lines: string[];
+  let total: number;
+  if (typeof content === 'string') {
+    const all = splitContentLines(content);
+    lines = all.slice(start - 1, last);
+    total = Math.min(end, all.length);
   } else {
-    const lastVisibleLine = startLine + visibleCount - 1;
-    const isFullRead =
-      !rangeProvided &&
-      !truncated &&
-      startLine === 1 &&
-      lastVisibleLine === totalLines;
-
-    if (isFullRead) {
-      summary = `Read ${filePath}`;
-    } else {
-      const rangeLabel =
-        startLine === lastVisibleLine
-          ? `line ${startLine}`
-          : `lines ${startLine}-${lastVisibleLine}`;
-      summary = `Read ${rangeLabel} of ${filePath}`;
+    const { fs, file } = content;
+    const input = range?.end == null ? undefined : yield* fs.open(file);
+    const block = 64 * 1024;
+    let buffer = input ? Buffer.allocUnsafe(block) : yield* fs.readFile(file);
+    const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
+    let text = '';
+    let breaks = 0;
+    let partial = false;
+    while (breaks < end) {
+      const n = input ? yield* input.read(buffer) : buffer.length;
+      if (n === 0) break;
+      const bytes = buffer.subarray(0, n);
+      // LF cannot occur inside a multi-byte UTF-8 character. Skip the
+      // bytes outside the view without decoding them.
+      let from = breaks < start - 1 ? n : 0;
+      let to = breaks < last ? n : 0;
+      for (let i = bytes.indexOf(10); i !== -1; i = bytes.indexOf(10, i + 1)) {
+        breaks++;
+        if (breaks === start - 1) from = i + 1;
+        if (breaks === last) to = i + 1;
+        if (breaks === end) break;
+      }
+      if (to > from)
+        text += decoder.decode(bytes.subarray(from, to), { stream: true });
+      partial = bytes[n - 1] !== 10;
+      if (!input) break;
+      // Use a small first read for short ranges, then reuse one buffer
+      // for the rest of the scan.
+      if (breaks < end && buffer.length === block && n === block)
+        buffer = Buffer.allocUnsafe(2 * 1024 * 1024);
     }
+    total = Math.min(end, breaks + Number(partial));
+    lines = splitContentLines(
+      (text + decoder.decode()).replaceAll('\r\n', '\n'),
+    );
   }
+  const output = lines.map(
+    (line, i) => `${String(start + i).padStart(6)}\t${line}`,
+  );
+  const omitted = total - last;
+  if (omitted > 0)
+    output.push(`...(truncated, ${formatResultCount(omitted, 'more line')})`);
 
-  if (range?.end != null && range.end > totalLines)
-    summary += ` (requested end ${range.end} exceeds file length ${totalLines})`;
+  let summary = `Read ${path}`;
+  if (!lines.length) {
+    summary +=
+      total === 0 ? ' (file is empty)' : ' (no lines in requested range)';
+  } else if (range || omitted > 0) {
+    const label =
+      lines.length === 1
+        ? `line ${start}`
+        : `lines ${start}-${start + lines.length - 1}`;
+    summary = `Read ${label} of ${path}`;
+  }
+  if (range?.end != null && range.end > total)
+    summary += ` (requested end ${range.end} exceeds file length ${total})`;
 
-  return executed(segments.join('\n'), summary);
-}
+  return executed(output.join('\n'), summary);
+}, Effect.scoped);
