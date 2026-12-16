@@ -50,7 +50,10 @@ export {
   type SubscribeTranscripts,
   type TranscriptInterest,
 } from '@shared/session/sessionViews';
-export { changedRunIds } from '@shared/session/sessionViewUpdate';
+export {
+  changedRunIds,
+  requestsForRun,
+} from '@shared/session/sessionViewUpdate';
 export { transcriptPrefix } from '@shared/session/transcriptState';
 export { transcriptTail } from '@shared/session/transcriptReads';
 export {

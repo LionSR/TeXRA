@@ -53,7 +53,7 @@ function buildMcpToolName(server: string, tool: string): string
 
 ## changedRunIds
 
-IDs whose run may have changed between two snapshots of the same view.
+IDs whose run or pending requests may have changed between two listings.
 An iterable guarantees unchanged membership and parentage. On the first
 read, a missed update or a change to the tree, rebuild from the view.
 
@@ -373,6 +373,18 @@ interface ProgressStatusRow extends TranscriptRowBase {
   readonly kind: 'progressStatus';
   readonly summary: TranscriptText;
 }
+```
+
+## requestsForRun
+
+One run's pending requests in their original order. Unchanged groups
+keep their identity when another run receives a new request.
+
+```ts
+function requestsForRun(
+  requests: SessionListing['requests'],
+  id: RunId,
+): SessionListing['requests']
 ```
 
 ## rowHeadline

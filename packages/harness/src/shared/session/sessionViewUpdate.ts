@@ -20,7 +20,7 @@
  * the row writer. Live chunks repaint only their own rows.
  */
 
-import { Equal, HashMap, Iterable, Struct, type Types } from 'effect';
+import { Equal, Function, HashMap, Struct, type Types } from 'effect';
 import {
   listingKeyOf,
   isTranscriptEvent,
@@ -72,13 +72,35 @@ import type { SessionListing, SessionView, RunView } from './sessionView';
 type EventInput = Extract<SessionViewInput, { _tag: 'event' }>;
 type RunStartEvent = Extract<DisplayRow, { type: 'run.start' }>;
 
-// A pair of immutable maps identifies one edit. Neither snapshot needs
-// to retain the other, and copies made elsewhere have no such guarantee.
-type Runs = SessionListing['runs'];
-const edits = new WeakMap<Runs, WeakMap<Runs, ReadonlySet<RunId>>>();
+const NO_REQUESTS = Object.freeze([]);
+const groupedRequests = Function.memoize(
+  (requests: SessionListing['requests']) => {
+    const groups = Map.groupBy(requests, (r) => r.runId);
+    for (const group of groups.values()) Object.freeze(group);
+    return groups;
+  },
+);
+
+/** One run's pending requests in their original order. Unchanged groups
+ *  keep their identity when another run receives a new request. */
+export function requestsForRun(
+  requests: SessionListing['requests'],
+  id: RunId,
+): SessionListing['requests'] {
+  return requests.length
+    ? (groupedRequests(requests).get(id) ?? NO_REQUESTS)
+    : NO_REQUESTS;
+}
+
+// A request can change while its task stays blocked on an answer.
+// Neither listing needs to retain the other to identify that edit.
+const edits = new WeakMap<
+  SessionListing,
+  WeakMap<SessionListing, ReadonlySet<RunId>>
+>();
 
 /**
- * IDs whose run may have changed between two snapshots of the same view.
+ * IDs whose run or pending requests may have changed between two listings.
  * An iterable guarantees unchanged membership and parentage. On the first
  * read, a missed update or a change to the tree, rebuild from the view.
  */
@@ -87,8 +109,8 @@ export function changedRunIds(
   view: SessionListing,
 ): Iterable<RunId> | undefined {
   if (!previous) return undefined;
-  if (previous.runs === view.runs) return [];
-  return edits.get(view.runs)?.get(previous.runs);
+  if (previous === view) return [];
+  return edits.get(view)?.get(previous);
 }
 
 /** One session's view, and the state its updates keep beside it. */
@@ -240,11 +262,6 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
             }
           },
         );
-        if (!membershipChanged)
-          edits.set(
-            u.view.listing.runs,
-            new WeakMap([[previous.runs, u.changed]]),
-          );
       }
       // Requests can arrive before their runs. Publish the ones this client
       // can answer once the batch has established each run's conversation.
@@ -257,21 +274,27 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
           return run && !run.controlledElsewhere;
         });
         if (!Equal.equals(requests, previous.requests)) {
-          editListing(u).requests = requests;
-          const before = Map.groupBy(previous.requests, (r) => r.runId);
-          for (const [id, next] of Map.groupBy(requests, (r) => r.runId)) {
-            if (!Equal.equals(before.get(id), next))
-              (u.local ??= new Set()).add(id);
-            before.delete(id);
+          const before = groupedRequests(previous.requests);
+          const after = groupedRequests(requests);
+          // Keep the old groups intact for any readers of the previous view.
+          for (const [id, next] of after) {
+            const prior = before.get(id);
+            if (prior && Equal.equals(prior, next)) after.set(id, prior);
+            else (u.local ??= new Set()).add(id);
           }
-          for (const id of before.keys()) (u.local ??= new Set()).add(id);
+          for (const id of before.keys())
+            if (!after.has(id)) (u.local ??= new Set()).add(id);
+          editListing(u).requests = requests;
         }
       }
       view = u.view;
+      if (u.local) for (const id of u.local) u.changed.add(id);
+      if (!membershipChanged && view.listing !== previous)
+        edits.set(view.listing, new WeakMap([[previous, u.changed]]));
       return {
         view,
         reset,
-        changed: u.local ? Iterable.appendAll(u.changed, u.local) : u.changed,
+        changed: u.changed,
         activity:
           u.local !== undefined ||
           (view.listing.local.size > 0 &&

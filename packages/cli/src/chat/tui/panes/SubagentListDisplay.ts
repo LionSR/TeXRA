@@ -1,9 +1,7 @@
 // Local imports - shared formatting
 import { STATUS_DOT, TOKENS_GENERATED } from '@cli/tui/ui/glyphs';
-import { REQUEST_NOUN } from '@ui/copy/requestCards';
 
 import {
-  type RequestKind,
   type RunView,
   formatCompactTokenCount,
   formatResultCount,
@@ -37,20 +35,4 @@ export function childRowMetadataText(
       ? `${TOKENS_GENERATED}${formatCompactTokenCount(outputTokens)}`
       : undefined;
   return joinFacts([elapsed, toolCalls, tokens]) || undefined;
-}
-
-/** Compact "waiting on what" display for a row. The first kind and overflow
- * count are separate so narrow layouts can preserve the actionable kind while
- * allowing the informational count to yield. */
-export function pendingApprovalRowDisplay(
-  kinds: readonly RequestKind[] | undefined,
-):
-  | { readonly label: string; readonly overflow: string | undefined }
-  | undefined {
-  const first = kinds?.[0];
-  if (kinds === undefined || first === undefined) return undefined;
-  return {
-    label: REQUEST_NOUN[first],
-    overflow: kinds.length > 1 ? `+${kinds.length - 1}` : undefined,
-  };
 }

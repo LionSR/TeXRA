@@ -31,6 +31,7 @@ import {
   childRuns,
   requireRun,
 } from '@shared/session/sessionView';
+import { requestsForRun } from '@shared/session/sessionViewUpdate';
 import { compareByNewestCreationTime } from '@shared/runs/runOrdering';
 import { modelSelectionLabel } from '@shared/model/modelLabel';
 import type { ReadonlyDeep } from '@shared/session/readonlyDeep';
@@ -158,10 +159,9 @@ function askingRequest(
   run: RunView,
 ): SessionListing['requests'][number] | undefined {
   if (view.requests.length === 0 || run.approval === 'none') return undefined;
-  if (run.approval === 'own')
-    return view.requests.find((item) => item.runId === run.id);
-  for (const child of childRuns(view, run)) {
-    const request = askingRequest(view, child);
+  if (run.approval === 'own') return requestsForRun(view.requests, run.id)[0];
+  for (const id of run.childIds) {
+    const request = askingRequest(view, requireRun(view, id));
     if (request) return request;
   }
   return undefined;

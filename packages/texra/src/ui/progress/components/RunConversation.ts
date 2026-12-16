@@ -55,9 +55,6 @@ export class RunConversation extends LitElement {
     // explains who can continue it, as a chat would.
     const dock =
       !process && (chat || run.holder !== 'here' || run.controlledElsewhere);
-    const requests = process
-      ? []
-      : this.requests.filter((request) => request.runId === run.id);
 
     return html`
       <div class="conversation-content">
@@ -97,10 +94,10 @@ export class RunConversation extends LitElement {
               </div>`
         }
         ${
-          requests.length
+          !process && this.requests.length
             ? html`<div class="conversation-column conversation-approval-dock">
                 <request-panels
-                  .requests=${requests}
+                  .requests=${this.requests}
                   .drafts=${surface.requestDrafts}
                   .run=${run}
                 ></request-panels>

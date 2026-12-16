@@ -156,8 +156,7 @@ class StageList extends SignalWatcher(LitElement) {
     if (
       (this.readJobResult || transcript.stages.length) &&
       previous !== listing &&
-      (previous?.requests !== listing.requests ||
-        childrenChanged(previous, listing, this.run.id))
+      childrenChanged(previous, listing, this.run.id)
     )
       this.scriptInputs = Symbol();
     else if (!changed.size && transcript === this.source.transcript)

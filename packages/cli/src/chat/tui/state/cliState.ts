@@ -221,6 +221,7 @@ export interface SessionList {
   /** A string is a section heading. The selectable values are the runs. */
   readonly items: readonly SelectItem<SessionListRow | string>[];
   readonly runs: ReadonlyMap<RunId, SessionListRow>;
+  readonly requests: SessionListing['requests'];
 }
 
 // Moving the selection leaves the visible rows and their shortcuts alone.
@@ -276,7 +277,7 @@ function listSessions(): SessionList {
     items.push({ value: word, label: word, disabled: true });
     for (const run of group) append(run, 0);
   }
-  return { items, runs };
+  return { items, runs, requests: view.requests };
 }
 
 /** The child list's keyboard ownership and the row the user moved to, with

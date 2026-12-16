@@ -16,7 +16,6 @@ import {
   CHILD_ROW_METADATA_MIN_COLUMNS,
   CHILD_STATUS_MARKER,
   childRowMetadataText,
-  pendingApprovalRowDisplay,
 } from './SubagentListDisplay';
 import {
   actOnSurface,
@@ -24,14 +23,15 @@ import {
   highlightChildListRun,
   type SessionList,
 } from '../state/cliState';
-import { pendingApprovalKindsByRun } from '../state/approvalQueue';
+import { requestsForRun } from '@texra-ai/worldline/transcript';
+import { REQUEST_NOUN } from '@ui/copy/requestCards';
 import { useSignal } from '../state/useSignal';
 import {
   isChildRun,
   FACT_SEPARATOR,
   formatCompactDuration,
   formatResultCount,
-  type RequestKind,
+  type PendingRequest,
   type RunId,
   type RunView,
 } from '@texra-ai/worldline/schemas';
@@ -64,24 +64,25 @@ export function RowSegment({
 }
 
 function ApprovalSegments({
-  approval,
+  pending,
   bold,
   color,
 }: SegmentStyle & {
-  readonly approval: ReturnType<typeof pendingApprovalRowDisplay>;
+  readonly pending: readonly PendingRequest[];
 }): React.JSX.Element | null {
-  if (!approval) return null;
+  const first = pending[0];
+  if (!first) return null;
   return (
     <>
       <Box flexShrink={0}>
         <Text
           bold={bold}
           color={color}
-        >{`${FACT_SEPARATOR}${approval.label}`}</Text>
+        >{`${FACT_SEPARATOR}${REQUEST_NOUN[first.payload.kind]}`}</Text>
       </Box>
-      {approval.overflow ? (
+      {pending.length > 1 ? (
         <RowSegment bold={bold} color={color} flexShrink={3}>
-          {` ${approval.overflow}`}
+          {` +${pending.length - 1}`}
         </RowSegment>
       ) : null}
     </>
@@ -95,7 +96,7 @@ function SessionRow({
   depth,
   expanded,
   metadataColumn,
-  pendingKinds,
+  pending,
   run,
 }: {
   readonly active: boolean;
@@ -104,7 +105,7 @@ function SessionRow({
   readonly depth: number;
   readonly expanded: boolean;
   readonly metadataColumn: boolean;
-  readonly pendingKinds: readonly RequestKind[] | undefined;
+  readonly pending: readonly PendingRequest[];
   readonly run: RunView;
 }): React.JSX.Element {
   // The tool count comes from the transcript. Only visible rows with
@@ -125,7 +126,6 @@ function SessionRow({
     run.runStartedAt === null
       ? undefined
       : formatCompactDuration(nowMs - run.runStartedAt);
-  const approval = pendingApprovalRowDisplay(pendingKinds);
   const positionLabel = formatLoopPositionLabel(run.turn);
   const modelLabel = isChildRun(run) ? run.modelLabel : undefined;
   const metadataText = metadataColumn
@@ -167,7 +167,7 @@ function SessionRow({
           {`${FACT_SEPARATOR}${truncateSummaryToWidth(summary, SUBAGENT_SUMMARY_MAX_COLUMNS)}`}
         </RowSegment>
       ) : null}
-      <ApprovalSegments approval={approval} />
+      <ApprovalSegments pending={pending} />
       {focused && hiddenRowSummary ? (
         <RowSegment dimColor flexShrink={4}>
           {`${FACT_SEPARATOR}${hiddenRowSummary}`}
@@ -196,7 +196,6 @@ interface SubagentListProps {
 
 export function SubagentList(props: SubagentListProps): React.JSX.Element {
   const { list, activeRunId, contentRows } = props;
-  const pendingApprovals = useSignal(pendingApprovalKindsByRun);
   const highlighted = useSignal(childListHighlight);
   const selectedRow = highlighted && list.runs.get(highlighted);
   const { columns } = useWindowSize();
@@ -249,7 +248,7 @@ export function SubagentList(props: SubagentListProps): React.JSX.Element {
                   : undefined
               }
               metadataColumn={metadataColumn}
-              pendingKinds={pendingApprovals.get(row.run.id)}
+              pending={requestsForRun(list.requests, row.run.id)}
               run={row.run}
             />
           )

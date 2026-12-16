@@ -20,6 +20,7 @@
 // Third-party imports
 import { signal } from '@lit-labs/signals';
 import { runViewOf, getBasename, planOf } from '@texra-ai/worldline/schemas';
+import { requestsForRun } from '@texra-ai/worldline/transcript';
 import { String as Str } from 'effect';
 import { html, LitElement, noChange, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -213,7 +214,7 @@ export class ProgressApp extends LitElement {
                     .snapshots=${this.snapshots}
                     .readJobResult=${desktop ? this.readJobResult : undefined}
                     .run=${run}
-                    .requests=${view.requests}
+                    .requests=${requestsForRun(view.requests, run.id)}
                     .source=${runViewOf(view, run.forkedFrom?.id)}
                     .parent=${runViewOf(view, run.parentId)}
                     .surface=${surface}

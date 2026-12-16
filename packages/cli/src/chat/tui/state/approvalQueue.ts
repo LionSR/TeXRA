@@ -82,21 +82,6 @@ interface DecisionSurface {
   readonly chat: ScopeRunner;
 }
 
-/** Each run's pending request kinds in commit order: the badge the session
- *  list and the workflow popup paint on its row. */
-export const pendingApprovalKindsByRun = computed(
-  () =>
-    new Map(
-      Array.from(
-        Map.groupBy(chatRequests.get(), (request) => request.runId),
-        ([runId, requests]) => [
-          runId,
-          requests.map((request) => request.payload.kind),
-        ],
-      ),
-    ),
-);
-
 /** This surface's part of the chat's state, which a new conversation
  *  starts empty: the pending requests themselves are the session view's,
  *  closed by the runs they belong to. */
