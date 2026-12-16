@@ -227,6 +227,13 @@ export const designTokens: CSSResult = css`
     -webkit-app-region: no-drag;
   }
 
+  /* Web Awesome keeps the internal dialog flex box until its host updates.
+     Hide it when the browser closes it so returning focus skips a layout. */
+  wa-dialog::part(dialog):not(:open),
+  wa-drawer::part(dialog):not(:open) {
+    display: none;
+  }
+
   /* Tooltip text must never inherit a selected row's accent foreground. */
   wa-tooltip,
   wa-tooltip::part(body) {
@@ -253,6 +260,12 @@ export const designTokens: CSSResult = css`
      that adopts the token sheet: collapse animations and transitions to a
      single imperceptible frame instead of removing end states. */
   @media (prefers-reduced-motion: reduce) {
+    /* Even a zero-duration animation restyles every row in the dialog. */
+    wa-dialog::part(dialog),
+    wa-drawer::part(dialog) {
+      animation: none;
+    }
+
     *,
     *::before,
     *::after {

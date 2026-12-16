@@ -39,7 +39,7 @@ import {
   truncateDeclarations,
 } from '@ui/styles/controlStyles';
 import { renderEmptyMessage } from '@ui/wa/emptyState';
-import { popoverPanelStyles } from '@ui/styles/overlaySurfaceStyles';
+import { popoverPanelStyles } from '@ui/styles/popoverPanelStyles';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { handleFilterListKey } from '@ui/wa/keyActivation';
 import { matchesQuery } from '@ui/wa/listInteraction';
