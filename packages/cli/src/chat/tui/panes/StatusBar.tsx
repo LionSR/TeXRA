@@ -11,7 +11,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { COLOR_BADGE_TEXT } from '@cli/tui/ui/colors';
 import { KeyHints } from '@cli/tui/ui/KeyHints';
-import { useLiveNowMsSince } from '@cli/tui/useLiveNowMs';
+import { useLiveNowMs } from '@cli/tui/useLiveNowMs';
 import { currentUsageWindows } from '@ui/copy/subscriptionUsage';
 import { subscriptionUsage } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
 import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
@@ -172,7 +172,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
   );
   const quotaRead = useFollowedRead(mount, quotaPlan, readQuota, QUOTA_REFRESH);
   const runStartedAt = displayRun?.runStartedAt ?? undefined;
-  const now = useLiveNowMsSince([runStartedAt]);
+  const now = useLiveNowMs(runStartedAt !== undefined, runStartedAt);
   const quota =
     quotaRead !== undefined && Exit.isSuccess(quotaRead)
       ? quotaRead.value

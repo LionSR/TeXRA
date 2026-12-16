@@ -12,7 +12,7 @@
  * its answer is its card's typed result (`childAnswer`); its duration and
  * cost are its child's rows.
  */
-import { type HashMap, Array as Arr, Predicate } from 'effect';
+import { Array as Arr, Function, Predicate } from 'effect';
 import {
   AGENT_TOOL_NAME,
   PROGRAM_TOOL_NAME,
@@ -29,7 +29,9 @@ import {
   type SessionView,
   type TranscriptView,
   childRuns,
+  requireRun,
 } from '@shared/session/sessionView';
+import { compareByNewestCreationTime } from '@shared/runs/runOrdering';
 import { modelSelectionLabel } from '@shared/model/modelLabel';
 import type { ReadonlyDeep } from '@shared/session/readonlyDeep';
 import { toolCallTexts } from '@shared/toolUse';
@@ -294,20 +296,53 @@ export function isScriptCall(row: ReadonlyDeep<TranscriptRow>): row is Extract<
   return row.kind === 'tool' && row.stageId !== undefined;
 }
 
+const stageCalls = Function.memoize((rows: TranscriptView['rows']) =>
+  Map.groupBy(rows.filter(isScriptCall), (row) => row.stageId),
+);
+
+interface Launches {
+  readonly cards: Map<string, RunId[]>;
+  readonly stages: Map<string | undefined, RunId[]>;
+}
+
+function append<Key>(groups: Map<Key, RunId[]>, key: Key, id: RunId): void {
+  const ids = groups.get(key);
+  if (ids) ids.push(id);
+  else groups.set(key, [id]);
+}
+
+// A run's launch is immutable. Even a replacement with the same id
+// changes its parent's child list. Keep only ids, never an old run or view.
+const launches = new WeakMap<readonly RunId[], Launches>();
+
+function launchesOf(
+  { childIds }: Pick<RunView, 'childIds'>,
+  view: Pick<SessionView, 'runs'>,
+): Launches {
+  const held = launches.get(childIds);
+  if (held) return held;
+  const groups: Launches = { cards: new Map(), stages: new Map() };
+  for (const id of childIds) {
+    const launch = requireRun(view, id).launch;
+    append(groups.stages, launch?.stageId, id);
+    if (launch?.card != null) append(groups.cards, launch.card, id);
+  }
+  launches.set(childIds, groups);
+  return groups;
+}
+
 /**
- * The runs `run` launched that are not a script's calls: what its dispatch
- * card lists (a direct `subagent` call that detached, a background script's
- * run). A child whose card (`launch.card`) sits under a script stage, awaited
- * or sent to the background, has its one home in that stage's rows.
+ * The children launched under a script stage, in the view's order.
+ * An undefined stage selects direct dispatches outside a script.
  */
-export function dispatchedChildren<Run extends RunView>(
-  run: Run,
-  view: { readonly runs: HashMap.HashMap<RunId, Run> },
-): Run[] {
-  if (!run.childIds.length) return [];
-  return childRuns(view, run).filter(
-    (child) => child.launch?.stageId === undefined,
-  );
+export function stageChildIds(
+  run: RunView,
+  view: Pick<SessionView, 'runs'>,
+  stageId: string | undefined,
+): readonly RunId[] {
+  return run.childIds.length
+    ? Object.freeze(launchesOf(run, view).stages.get(stageId) ?? [])
+    : [];
 }
 
 /**
@@ -324,31 +359,28 @@ export function scriptStages(
 ): ScriptStageView[] {
   const { stages } = run.transcript;
   if (stages.length === 0) return [];
-  const cards = new Map(
-    run.transcript.rows.filter(isScriptCall).map((row) => [row.id, row]),
-  );
-  if (!cards.size) return [];
-  const byStage = Map.groupBy(cards.values(), (row) => row.stageId);
-  // A retry launches another child. The card shows the last matching
-  // child, while the stage pays for all attempts in the view's order.
-  const childByCard = new Map<string, RunView>();
-  const costs = new Map<string, number>();
-  for (const child of childRuns(view, run)) {
-    const id = child.launch?.card;
-    const card = id == null ? undefined : cards.get(id);
-    if (!card) continue;
-    childByCard.set(card.id, child);
-    costs.set(
-      card.stageId,
-      (costs.get(card.stageId) ?? 0) + child.treeUsage.cost,
-    );
-  }
+  const stageRows = stageCalls(run.transcript.rows);
+  if (!stageRows.size) return [];
+  const children = run.childIds.length
+    ? launchesOf(run, view).cards
+    : undefined;
   return stages.flatMap((stage) => {
-    const rows = byStage.get(stage.id);
+    const rows = stageRows.get(stage.id);
     if (!rows) return [];
-    const calls = rows.map((row) =>
-      callView(row, childByCard.get(row.id), view),
-    );
+    // Show the last matching child but count every attempt. Calls are
+    // listed in issue order, charges in the view's child order.
+    const attempts: RunView[] = [];
+    const calls = rows.map((row) => {
+      let child: RunView | undefined;
+      for (const id of children?.get(row.id) ?? []) {
+        child = requireRun(view, id);
+        attempts.push(child);
+      }
+      return callView(row, child, view);
+    });
+    const costUsd = attempts
+      .sort(compareByNewestCreationTime)
+      .reduce((sum, child) => sum + child.treeUsage.cost, 0);
     return [
       {
         id: stage.id,
@@ -360,7 +392,7 @@ export function scriptStages(
           (call) => childRunOf(call.toolName) !== undefined,
         ),
         needsYou: Arr.countBy(calls, (call) => call.detail?.kind === 'request'),
-        costUsd: costs.get(stage.id) ?? 0,
+        costUsd,
       },
     ];
   });

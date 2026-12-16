@@ -138,9 +138,7 @@ export function ScriptStagePopup({
               childIds: run.childIds,
               transcript: {
                 stages: [selected],
-                rows: run.transcript.rows.filter(
-                  (row) => row.stageId === selected.id,
-                ),
+                rows: run.transcript.rows,
               },
             },
             session,

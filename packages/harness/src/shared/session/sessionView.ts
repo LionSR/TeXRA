@@ -459,6 +459,11 @@ export function acceptsFollowUp(run: RunView): boolean {
   return run.identity.tool !== undefined || hasSavedSteps(run);
 }
 
+const RunBatch = Schema.Struct({
+  previous: Schema.NullOr(Schema.ReadonlySet(RunIdSchema)),
+  current: Schema.ReadonlySet(RunIdSchema),
+});
+
 /** One session's view at one moment: its runs and requests. */
 const SessionViewSchema = Schema.Struct({
   runs: Schema.HashMap(RunIdSchema, RunViewSchema),
@@ -469,12 +474,10 @@ const SessionViewSchema = Schema.Struct({
   atCap: Schema.ReadonlySet(RunIdSchema),
   /** The two latest batches with a wait, an end or a change of approval
    *  at a wait. An empty set denotes a batch covering the whole session. */
-  turnChanges: Schema.NullOr(
-    Schema.Struct({
-      previous: Schema.NullOr(Schema.ReadonlySet(RunIdSchema)),
-      current: Schema.ReadonlySet(RunIdSchema),
-    }),
-  ),
+  turnChanges: Schema.NullOr(RunBatch),
+  /** Runs touched by the latest update. A change to the forest breaks
+   *  the link to the previous batch. Read through `changedRunIds`. */
+  runChanges: RunBatch,
   /** Top-level ids, `runOrdering` rule. */
   order: Schema.Array(RunIdSchema),
   /** The drained tail position, including rows no longer materialized.
@@ -557,6 +560,22 @@ export const childRuns = <Run extends RunView = RunView>(
   view: { readonly runs: HashMap.HashMap<RunId, Run> },
   run: Pick<RunView, 'childIds'>,
 ): readonly Run[] => run.childIds.map((id) => requireRun(view, id));
+
+/**
+ * IDs whose run may have changed between two snapshots of the same view.
+ * An iterable guarantees unchanged membership and parentage. On the first
+ * read, a missed update or a change to the tree, rebuild from the view.
+ */
+export function changedRunIds(
+  previous: SessionView | undefined,
+  view: SessionView,
+): Iterable<RunId> | undefined {
+  if (!previous) return undefined;
+  if (previous.runChanges === view.runChanges) return [];
+  return previous.runChanges.current === view.runChanges.previous
+    ? view.runChanges.current
+    : undefined;
+}
 
 /**
  * Runs at a wait or end whose status may have changed. A first observation
@@ -653,6 +672,7 @@ export function emptySessionView(): SessionView {
     local: new Map(),
     atCap: new Set(),
     turnChanges: null,
+    runChanges: { previous: null, current: new Set() },
     order: [],
     cursor: 0,
     transcriptSeq: new Map(),

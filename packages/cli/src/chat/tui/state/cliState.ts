@@ -19,7 +19,6 @@ import { normalizeLineEndings } from '@texra/shared/utils/lineEndings';
 import {
   applySurfaceAction,
   emptySurface,
-  pruneSurface,
   runExpanded,
   shownRun,
   type Surface,
@@ -162,33 +161,32 @@ export function actOnSurface(action: SurfaceAction): void {
 
 /** This conversation and any runs the terminal still holds. A request
  * or selection needs just its run's ancestry, even in a large tree. */
-export function inChat(run: RunView | undefined): boolean {
+function inChat(root: RunId | undefined, run: RunView | undefined): boolean {
   return (
-    run !== undefined &&
-    (run.holder === 'here' || inConversation(run, rootRunId.get()))
+    run !== undefined && (run.holder === 'here' || inConversation(run, root))
   );
 }
 
 /** Decisions in this conversation or on another run the terminal holds. */
 export const chatRequests = computed((): readonly PendingRequest[] => {
   const view = listing.get();
-  return view.requests.filter(({ runId }) => inChat(runViewOf(view, runId)));
+  const root = rootRunId.get();
+  return view.requests.filter(({ runId }) =>
+    inChat(root, runViewOf(view, runId)),
+  );
 });
 
 /** The pre-run placeholder stays. A selection that left this conversation
  * lands on its root if the root is already present. */
-const surface: Signal.Computed<Surface> = computed(() => {
-  const view = listing.get();
-  return pruneSurface(surfaceChoice.get(), view, (selected) =>
-    selected === CLI_LOCAL_RUN_ID || inChat(runViewOf(view, selected))
-      ? selected
-      : (runViewOf(view, rootRunId.get())?.id ?? null),
-  );
-});
-
-/** The Surface's selection in the TUI's `undefined`-for-none spelling. */
 export const selectedRunId: Signal.Computed<RunId | undefined> = computed(
-  () => shownRun(surface.get()) ?? undefined,
+  () => {
+    const view = listing.get();
+    const selected = shownRun(surfaceChoice.get());
+    if (selected === CLI_LOCAL_RUN_ID) return selected;
+    const root = rootRunId.get();
+    const run = runViewOf(view, selected);
+    return run && inChat(root, run) ? run.id : runViewOf(view, root)?.id;
+  },
 );
 
 /** The one writer of `select`. `when` adopts a selection only from a prior
@@ -215,11 +213,15 @@ export type SessionListRow =
       readonly expanded: boolean;
     };
 
+// Moving the selection leaves the visible rows and their shortcuts alone.
+const treeControls = computed(() => surfaceChoice.get().runs);
+
 /** The visible tree, including section headings, shared by the list and its shortcuts. */
 export const sessionListRows = computed<readonly SessionListRow[]>(() => {
   const view = listing.get();
-  const root = runViewOf(view, rootRunId.get());
-  const shown = surface.get();
+  const rootId = rootRunId.get();
+  const root = runViewOf(view, rootId);
+  const shown = { runs: treeControls.get() };
   const rows: SessionListRow[] = [];
   // The terminal's roots, followed by any children it still holds under
   // parents outside this conversation. Each group is newest first.
@@ -227,7 +229,7 @@ export const sessionListRows = computed<readonly SessionListRow[]>(() => {
   const detached: RunView[] = [];
   const start = (run: RunView) => {
     if (run.parentId === null) roots.push(run);
-    else if (!inChat(runViewOf(view, run.parentId))) detached.push(run);
+    else if (!inChat(rootId, runViewOf(view, run.parentId))) detached.push(run);
   };
   if (root && root.holder !== 'here') start(root);
   for (const held of heldRuns(view)) start(held);
@@ -238,7 +240,7 @@ export const sessionListRows = computed<readonly SessionListRow[]>(() => {
     rows.push({ kind: 'run', run, depth, expanded: open });
     if (open) {
       for (const child of childRuns(view, run)) {
-        if (inChat(child)) append(child, depth + 1);
+        if (inChat(rootId, child)) append(child, depth + 1);
       }
     }
   };

@@ -12,7 +12,7 @@
  */
 
 // Third-party imports
-import { runViewOf, joinFacts } from '@texra-ai/worldline/schemas';
+import { joinFacts } from '@texra-ai/worldline/schemas';
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
@@ -43,7 +43,7 @@ import type {
   ScriptCallView,
   ScriptSectionView,
 } from '@texra-ai/worldline/transcript';
-import type { SessionView, RunId } from '@texra-ai/worldline/schemas';
+import type { RunId } from '@texra-ai/worldline/schemas';
 
 // Side-effect imports - register Web Awesome components
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
@@ -76,13 +76,10 @@ const scriptStageStyles = css`
     min-width: 0;
     padding: 0 var(--wa-space-2xs);
     border-radius: var(--border-radius);
-  }
-
-  .row.is-linked {
     cursor: pointer;
   }
 
-  .row.is-linked:hover {
+  .row:hover {
     background: var(--surface-hover);
   }
 
@@ -170,7 +167,6 @@ class ScriptStage extends LitElement {
 
   @property({ attribute: false }) summary!: string;
   @property({ attribute: false }) sections!: readonly ScriptSectionView[];
-  @property({ attribute: false }) view!: SessionView;
   @property({ attribute: false }) controls!: Surface['runs'];
 
   private select(runId: RunId): void {
@@ -223,35 +219,25 @@ class ScriptStage extends LitElement {
   private renderCall(call: ScriptCallView): TemplateResult {
     if (call.childRunId === undefined)
       return html`<div role="listitem"><slot name=${call.id}></slot></div>`;
-    const child = runViewOf(this.view, call.childRunId);
     // A row opens the run that is asking, else its child: for an agent,
     // its conversation, where the composer talks to it.
-    const target = call.askingRunId ?? child?.id;
+    const target = call.askingRunId ?? call.childRunId;
     const talk = call.talkable;
     const last = scriptCallSummary(call) ?? '';
-    const rejected =
-      child === undefined ? undefined : this.controls.get(child.id)?.rejected;
+    const rejected = this.controls.get(call.childRunId)?.rejected;
     const look = scriptCallLook(call);
     return html`<div
-      class=${classMap({
-        row: true,
-        [`tone-${look.tone}`]: true,
-        'is-linked': target !== undefined,
-      })}
+      class="row tone-${look.tone}"
       role="listitem"
       title=${talk ? TALK_TO_AGENT : nothing}
       data-call-id=${call.id}
-      tabindex=${target === undefined ? nothing : '0'}
-      @click=${target === undefined ? nothing : () => this.select(target)}
-      @keydown=${
-        target === undefined
-          ? nothing
-          : (event: KeyboardEvent) => {
-              if (!isActivationKey(event)) return;
-              event.preventDefault();
-              this.select(target);
-            }
-      }
+      tabindex="0"
+      @click=${() => this.select(target)}
+      @keydown=${(event: KeyboardEvent) => {
+        if (!isActivationKey(event)) return;
+        event.preventDefault();
+        this.select(target);
+      }}
     >
       <span class="row-icon"
         >${waIcon(statusGlyph(look), {
@@ -279,14 +265,10 @@ class ScriptStage extends LitElement {
           : nothing
       }
       ${this.renderActions(call)}
-      ${
-        target === undefined
-          ? nothing
-          : waIcon(talk ? 'comments' : 'chevron-right', {
-              className: talk ? 'row-open' : 'row-open mirror-in-rtl',
-              label: talk ? TALK_TO_AGENT : undefined,
-            })
-      }
+      ${waIcon(talk ? 'comments' : 'chevron-right', {
+        className: talk ? 'row-open' : 'row-open mirror-in-rtl',
+        label: talk ? TALK_TO_AGENT : undefined,
+      })}
     </div>`;
   }
 

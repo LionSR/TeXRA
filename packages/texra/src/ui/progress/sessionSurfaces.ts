@@ -220,14 +220,18 @@ export function createSessionSurfaces(options: {
         const current = surface$.get();
         const changed = !sameRunListing(listing, view);
         let next = current;
+        const checkedAt =
+          listing !== beforeReplay && surface.runs === current.runs
+            ? listing
+            : undefined;
         if (
           view !== beforeReplay &&
           (changed ||
+            !checkedAt ||
             surface.shown !== current.shown ||
-            surface.arriving !== current.arriving ||
-            surface.runs !== current.runs)
+            surface.arriving !== current.arriving)
         )
-          next = pruneSurface(next, view);
+          next = pruneSurface(next, view, checkedAt);
         if (
           snapshot &&
           (snapshot !== host ||

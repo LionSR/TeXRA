@@ -12,7 +12,7 @@ import { computed } from '@lit-labs/signals';
 import { Array as Arr, Cause, Effect } from 'effect';
 
 import { withLogChannel } from '@texra-ai/worldline/plugins';
-import { transcriptText } from '@texra-ai/worldline/transcript';
+import { stageChildIds, transcriptText } from '@texra-ai/worldline/transcript';
 import {
   isWorking,
   runViewOf,
@@ -59,8 +59,7 @@ export const paintedRunIds = computed((): readonly RunId[] => {
     const stages = parent?.transcript.stages ?? [];
     const stage = stages[scriptStageIndex(stages, chosenStageId.get())];
     if (parent && stage)
-      for (const id of parent.childIds)
-        if (runViewOf(view, id)?.launch?.stageId === stage.id) ids.add(id);
+      for (const id of stageChildIds(parent, view, stage.id)) ids.add(id);
   }
   return [...ids];
 });

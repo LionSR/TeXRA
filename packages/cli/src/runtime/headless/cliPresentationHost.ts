@@ -29,9 +29,6 @@ interface CliRuntimeHost {
     session: Session,
     runId: RunId,
   ): Effect.Effect<void, never, Scope.Scope>;
-  /** End the live status line where it stands, so a line written next
-   *  starts below it instead of over it. */
-  preserveStatusLine(): void;
   close(): Effect.Effect<void>;
 }
 
@@ -65,10 +62,6 @@ export function createCliRuntimeHost(context: CliContext): CliRuntimeHost {
    * than as a catch-all, so a future
    * `RuntimePresentationEventPayloads` addition is a compile error to decide
    * on rather than a silent fall-through.
-   *
-   * `runProgress?.preserve()` is inert in NDJSON mode: production never builds
-   * a renderer there (`shouldRenderRunProgress`), and where a test context
-   * does, `preserve()` no-ops behind its own `ansi && liveLine` guard.
    */
   const handlers: PresentationEventHandlers = {
     requestShowError: (payload) => {
@@ -93,7 +86,6 @@ export function createCliRuntimeHost(context: CliContext): CliRuntimeHost {
   return {
     attachRunProgressRenderer: (session, runId) =>
       runProgress ? runProgress.attach(session, runId) : Effect.void,
-    preserveStatusLine: () => runProgress?.preserve(),
     emit<K extends RuntimePresentationEvent>(
       event: K,
       payload: RuntimePresentationEventPayloads[K],

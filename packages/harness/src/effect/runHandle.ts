@@ -6,7 +6,7 @@
  * (`sessionPrograms.ts`), so a reader that leaves, or a handle nobody reads,
  * changes nothing about the run.
  */
-import { HashMap, Context, Effect, Stream } from 'effect';
+import { HashMap, Context, Effect, Iterable, Stream } from 'effect';
 
 import { awaitRunEnd, type RunRegistry } from '@agent/runtime/runRegistry';
 import { replayTrace } from '@controllers/session/runTrace';
@@ -19,7 +19,7 @@ import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import {
   runViewOf,
   descendantRuns,
-  sameRunListing,
+  changedRunIds,
 } from '@shared/session/sessionView';
 import type { SessionView } from '@shared/session/sessionView';
 import type { LiveSessionView } from '@shared/session/sessionViews';
@@ -50,22 +50,39 @@ function activationView(
         return tree.size ? [...tree.keys()] : [runId];
       };
       let previous = source.current();
-      const initial = idsOf(previous);
-      const held = yield* source.subscribe(initial);
-      let ready = initial.every((id) => previous.transcriptSeq.has(id));
+      let ids = idsOf(previous);
+      const held = yield* source.subscribe(ids);
+      let ready = ids.every((id) => previous.transcriptSeq.has(id));
       return source.changes.pipe(
         // A replay can still show the preceding activation. A removed run
         // has no transcript to wait for once the view passes its activation.
         Stream.dropWhile((level) => level.cursor < activation),
         Stream.filterEffect((level) => {
           if (!HashMap.has(level.runs, runId)) return Effect.succeed(true);
-          if (sameRunListing(previous, level)) return Effect.succeed(ready);
+          const before = previous;
+          previous = level;
+          const changes = changedRunIds(before, level);
+          // A previous reader's unsubscribe can still be in flight when
+          // this reader subscribes. It can drop a transcript without
+          // changing the tree, even in the batch that ends the run.
+          if (
+            changes &&
+            ready &&
+            (before.transcriptSeq === level.transcriptSeq ||
+              !Iterable.some(
+                changes,
+                (id) =>
+                  before.transcriptSeq.has(id) && !level.transcriptSeq.has(id),
+              ))
+          )
+            return Effect.succeed(true);
           // Another reader may already hold just the parent. Even a finished
           // run must wait for the full selection before its last publication.
-          previous = level;
-          const ids = idsOf(level);
+          if (!changes) ids = idsOf(level);
           ready = ids.every((id) => level.transcriptSeq.has(id));
-          return Effect.as(held.set(ids), ready);
+          return !changes
+            ? Effect.as(held.set(ids), ready)
+            : Effect.succeed(ready);
         }),
         Stream.takeUntil((level) => {
           const run = runViewOf(level, runId);

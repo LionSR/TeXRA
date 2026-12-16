@@ -34,10 +34,8 @@ import type { CliRunResult } from '@cli/schemas/cliOutput';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
 
 import { formatInterruptedResumeHint } from './interruptedResumeHint';
-import { attachScriptPlainOutput } from './scriptPlainOutput';
 import { attachCliSessionProgressProjection } from './sessionProgressSubscription';
 import { createCliRuntimeHost } from './cliPresentationHost';
-import { shouldRenderRunProgress } from './runProgressRenderer';
 import { CliExitCode } from '../platform/exitCodes';
 import { taskCommand } from '../resumeCommand';
 import { writeTextStderr, writeTextStderrAndWait } from '../platform/logSinks';
@@ -155,8 +153,6 @@ export const executeCliConfig: (
       Effect.sync(() => createCliRuntimeHost(runContext)),
       (host) => host.close(),
     ).pipe(Scope.provide(presentationScope));
-    const renderPlainProgress =
-      runContext.outputFormat === 'text' && shouldRenderRunProgress(runContext);
     yield* presentationHost
       .attachRunProgressRenderer(session, runId)
       .pipe(Scope.provide(presentationScope));
@@ -177,15 +173,6 @@ export const executeCliConfig: (
       yield* attachCliSessionProgressProjection(session).pipe(
         Scope.provide(presentationScope),
       );
-    }
-    if (renderPlainProgress) {
-      yield* attachScriptPlainOutput(session, {
-        runId,
-        writeLine: (line) => {
-          presentationHost.preserveStatusLine();
-          writeTextStderr(line);
-        },
-      }).pipe(Scope.provide(presentationScope));
     }
     // A shutdown step that fails changes what the exit waits for, so it is
     // said on stderr unless the user passed `--quiet`.
