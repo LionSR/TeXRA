@@ -5,7 +5,6 @@ import { Context, Effect, Schema } from 'effect';
 import {
   installedPluginId,
   readInstalledPluginLoad,
-  type InstalledPluginLoad,
   type LoadablePlugin,
 } from '@common/plugins/pluginTrust';
 
@@ -26,8 +25,8 @@ import { homeDirectory } from '@utils/system/platformPaths';
 import { issue } from './skillLoader';
 import {
   discoverSkillSources,
-  type DiscoverSkillSourcesResult,
   type SkillSource,
+  type SkillSourceTier,
   type SourcedSkill,
 } from './loadSkills';
 
@@ -83,16 +82,14 @@ export type SkillRoots = SettingsStores & {
 };
 
 /**
- * Discover the host's skill sources for one workspace, with the
- * installed plugins that load (`plugins`, as the caller read them): the
- * enabled ones the user trusts as they are. Why each other enabled plugin
- * loads nothing is a discovery issue, so every listing names it.
- * `additionalPaths` replaces the host's custom roots for one call: the
- * CLI's `skills list` flags.
+ * Group sources before scanning. Only an inventory needs the disabled
+ * folders and their diagnostics. Runs and explicit activations read the
+ * enabled folders in the same precedence order.
+ * The CLI's `skills list` flags replace the host's custom roots for one call.
  */
-const discoverRuntimeSkills = Effect.fn('discoverRuntimeSkills')(function* (
+const skillSources = Effect.fn('skills.sources')(function* (
   roots: Pick<SkillRoots, 'workspace' | 'storageRoot'>,
-  plugins: InstalledPluginLoad,
+  plugins: readonly LoadablePlugin[],
   disabled: DisabledSkills,
   additionalPaths?: readonly string[],
 ) {
@@ -109,27 +106,18 @@ const discoverRuntimeSkills = Effect.fn('discoverRuntimeSkills')(function* (
           cwd: roots.workspace,
           home,
           storageRoot: roots.storageRoot,
-          plugins: plugins.loadable,
+          plugins,
         });
-  // A switched-off source is read after every source that is on, so a skill
-  // it holds never takes the name of one a person can use.
-  const keep = (wanted: boolean) =>
-    tiers.map((tier) => ({
-      ...tier,
-      sources: tier.sources.filter(
-        (source) => sourceOff(source, disabled) === wanted,
-      ),
-    }));
-  const result = yield* discoverSkillSources([...keep(false), ...keep(true)]);
-  return {
-    skills: result.skills,
-    errors: [
-      ...plugins.withheld.map(({ reason }) =>
-        issue('warning', reason, { code: 'source_error' }),
-      ),
-      ...result.errors,
-    ],
-  } satisfies DiscoverSkillSourcesResult;
+  const active: SkillSourceTier[] = [];
+  const inactive: SkillSourceTier[] = [];
+  for (const tier of tiers) {
+    const groups = Object.groupBy(tier.sources, (source) =>
+      sourceOff(source, disabled) ? 'off' : 'on',
+    );
+    if (groups.on) active.push({ ...tier, sources: groups.on });
+    if (groups.off) inactive.push({ ...tier, sources: groups.off });
+  }
+  return { active, inactive };
 });
 
 /** The switch of the plugin that ships the source's skills, none for a
@@ -177,7 +165,7 @@ function readSkillSwitches(stores: SettingsStores) {
  * the tool catalog reads them: an unreadable record fails the listing
  * rather than showing every plugin's skills).
  */
-const discoverNow = Effect.fn('discoverNow')(function* (
+const hostSources = Effect.fn('skills.hostSources')(function* (
   roots: SkillRoots,
   additionalPaths?: readonly string[],
 ) {
@@ -185,12 +173,36 @@ const discoverNow = Effect.fn('discoverNow')(function* (
     ...(yield* readSkillSwitches(roots)),
     plugins: [...(yield* readDisabledTools(roots.globalState))],
   };
-  const result = yield* discoverRuntimeSkills(
+  const { loadable, withheld } = yield* readInstalledPluginLoad(roots);
+  const sources = yield* skillSources(
     roots,
-    yield* readInstalledPluginLoad(roots),
+    loadable,
     disabled,
     additionalPaths,
   );
+  return { ...sources, disabled, withheld };
+});
+
+/** Scan disabled sources last so they cannot take the name of an enabled
+ *  skill. Keep their issues visible in the settings and CLI listings. */
+const discoverNow = Effect.fn('discoverNow')(function* (
+  roots: SkillRoots,
+  additionalPaths?: readonly string[],
+) {
+  const { active, inactive, disabled, withheld } = yield* hostSources(
+    roots,
+    additionalPaths,
+  );
+  const found = yield* discoverSkillSources([...active, ...inactive]);
+  const result = {
+    skills: found.skills,
+    errors: [
+      ...withheld.map(({ reason }) =>
+        issue('warning', reason, { code: 'source_error' }),
+      ),
+      ...found.errors,
+    ],
+  };
   return { result, disabled };
 });
 
@@ -211,15 +223,17 @@ function skillDisplayItem(
   };
 }
 
-/** Only the skills that may be injected or explicitly activated. Every
- *  discovery issue stays, those of disabled sources included, so a source
- *  can be repaired before it is enabled again. */
-const enabledOnly = (
-  result: DiscoverSkillSourcesResult,
+// The selected sources have already passed the source and plugin switches.
+// Disable individual names after discovery so first-source precedence holds.
+const readActiveSkills = Effect.fn('skills.readActive')(function* (
+  active: readonly SkillSourceTier[],
   disabled: DisabledSkills,
-): DiscoverSkillSourcesResult => ({
-  skills: result.skills.filter((entry) => !isSkillDisabled(entry, disabled)),
-  errors: result.errors,
+) {
+  const { skills, errors } = yield* discoverSkillSources(active);
+  return {
+    skills: skills.filter(({ skill }) => !disabled.names.includes(skill.name)),
+    errors,
+  };
 });
 
 /**
@@ -256,10 +270,11 @@ export const Skills = Object.freeze({
     additionalPaths?: readonly string[],
   ) {
     const { result, disabled } = yield* discoverNow(roots, additionalPaths);
-    const { skills, errors } = enabledOnly(result, disabled);
     return {
-      skills: skills.map((entry) => skillDisplayItem(entry, disabled)),
-      issues: errors,
+      skills: result.skills
+        .filter((entry) => !isSkillDisabled(entry, disabled))
+        .map((entry) => skillDisplayItem(entry, disabled)),
+      issues: result.errors,
     };
   }),
 } as const);
@@ -317,8 +332,8 @@ export const skillActivationText = Effect.fn('skills.activationText')(
           new Rejected({ reason: `Activated skills: ${error.message}` }),
       ),
     );
-    const { result, disabled } = yield* discoverNow(roots);
-    const { skills } = enabledOnly(result, disabled);
+    const { active, disabled } = yield* hostSources(roots);
+    const { skills } = yield* readActiveSkills(active, disabled);
     const { namespace } = roots.config.catalog;
     const blocks: string[] = [];
     for (const name of new Set(wanted)) {
@@ -365,14 +380,8 @@ export const loadRuntimeSkillCatalog = Effect.fn('skills.runtimeCatalog')(
   }) {
     const { plugins, contributors } = run.skills;
     const disabled = { ...(yield* readSkillSwitches(run.roots)), plugins: [] };
-    const result = enabledOnly(
-      yield* discoverRuntimeSkills(
-        run.roots,
-        { loadable: plugins, withheld: [] },
-        disabled,
-      ),
-      disabled,
-    );
+    const { active } = yield* skillSources(run.roots, plugins, disabled);
+    const result = yield* readActiveSkills(active, disabled);
     const drawn = result.skills.filter((entry) => {
       const plugin = pluginIdOf(entry.source);
       return plugin === undefined || contributors.has(plugin);
