@@ -58,8 +58,11 @@ interface FileViewOptions {
   maxLines?: number;
 }
 
-/** Count through the requested end, keeping only the part that will be
- *  shown. An open range needs the exact number of omitted lines. */
+/**
+ * Read bounded ranges in blocks. An open range needs the whole file for
+ * the exact count of omitted lines. In either case, count LF bytes through
+ * the requested end and decode only the span of lines that will be shown.
+ */
 export const formatFileView = Effect.fn('formatFileView')(function* ({
   path,
   content,
@@ -76,8 +79,6 @@ export const formatFileView = Effect.fn('formatFileView')(function* ({
     lines = all.slice(start - 1, last);
     total = Math.min(end, all.length);
   } else {
-    // When the end is omitted we need the entire file to give an exact
-    // line count. Otherwise stop reading as soon as the range is complete.
     const { fs, file } = content;
     const input = range?.end == null ? undefined : yield* fs.open(file);
     const block = 64 * 1024;
