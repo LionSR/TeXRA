@@ -35,7 +35,16 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
   else if (m.method === 'session/set_mode') send({ id: m.id, result: {} });
   else if (m.method === 'session/prompt') {
     send({ method: 'session/update', params: { sessionId: 's-1', update: { sessionUpdate: 'agent_message_chunk', messageId: 'm-1', content: { type: 'text', text: 'agy heard: ' + m.params.prompt[0].text + ' (' + session + ', ' + model + ')' } } } });
-    send({ id: m.id, result: { stopReason: 'end_turn' } });
+    const finish = () => send({ id: m.id, result: { stopReason: 'end_turn' } });
+    // Hold the first turn until the test has inspected the running task.
+    const fs = require('node:fs');
+    const release = require('node:path').join(__dirname, 'finish');
+    if (fs.existsSync(release)) finish();
+    else fs.watchFile(release, { interval: 50 }, () => {
+      if (!fs.existsSync(release)) return;
+      fs.unwatchFile(release);
+      finish();
+    });
   }
 });
 `;
@@ -95,6 +104,23 @@ test('starts a task on a coding agent from the form, and a message continues its
   await form.locator('#composer-text').fill('First question');
   await form.getByRole('button', { name: 'Start task' }).click();
   const app = page.locator('progress-app');
+  const running = page.locator('.shell-project-runs run-tab');
+  await expect(
+    running.getByRole('button', { name: /Status: Running/ }),
+  ).toBeVisible();
+  await running.hover();
+  await expect(running.locator('#run-tab-actions')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Task actions', exact: true }).click();
+  const actions = page.locator('run-header wa-dropdown-item');
+  await expect(actions.filter({ hasText: 'Copy diagnostics' })).toBeVisible();
+  await expect(actions.filter({ hasText: /Rename/ })).toHaveCount(0);
+  await page.screenshot({
+    path: test.info().outputPath('running-actions.png'),
+    animations: 'disabled',
+  });
+  await page.keyboard.press('Escape');
+  writeFileSync(join(bin, 'finish'), '');
+
   await expect(app).toContainText(
     'agy heard: First question (new session, sample-low)',
     {

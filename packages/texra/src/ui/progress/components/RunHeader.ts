@@ -316,7 +316,10 @@ export class RunHeader extends TexraElement {
     `;
   }
 
-  private renderMenu(run: RunView, statusLabel: string): TemplateResult {
+  private renderMenu(
+    run: RunView,
+    statusLabel: string,
+  ): TemplateResult | typeof nothing {
     // Each entry is shown only while the run's `actions` holds it. The
     // task's forks are listed after them.
     const actions = RUN_MENU_ACTIONS.filter((action) =>
@@ -329,7 +332,7 @@ export class RunHeader extends TexraElement {
       .filter((candidate) => candidate.forkedFrom?.id === run.id)
       .reverse();
     const items: ActionMenuItem[] = [
-      ...(run.actions.includes('rename')
+      ...(this.placement !== 'embedded' && run.actions.includes('rename')
         ? [
             {
               icon: ACTION_ICON.rename,
@@ -364,24 +367,19 @@ export class RunHeader extends TexraElement {
       ...(this.placement === 'embedded'
         ? []
         : [windowAction(this.placement, this)]),
-      ...(run.actions.includes('delete')
-        ? [
-            {
-              icon: ACTION_ICON.delete,
-              label: TASK_ACTIONS.delete(run),
-              variant: 'danger',
-              dividerBefore: true,
-              activate: () =>
-                this.dispatchEvent(
-                  SessionUiEvents.runtime({
-                    kind: 'run.delete',
-                    runId: run.id,
-                  }),
-                ),
-            } as const,
-          ]
-        : []),
     ];
+    if (run.actions.includes('delete'))
+      items.push({
+        icon: ACTION_ICON.delete,
+        label: TASK_ACTIONS.delete(run),
+        variant: 'danger',
+        dividerBefore: items.length > 0,
+        activate: () =>
+          this.dispatchEvent(
+            SessionUiEvents.runtime({ kind: 'run.delete', runId: run.id }),
+          ),
+      });
+    if (!items.length) return nothing;
     return renderActionMenu({
       trigger: {
         id: 'headerMoreButton',
