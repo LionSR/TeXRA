@@ -342,8 +342,9 @@ export const serviceHandlers = (
         'task.result': ({ workspace, runId, activation }) =>
           session(workspace, (held) =>
             Effect.map(held.run(runId, activation).result, (end) =>
-              // The result arrives once the session's view shows the end.
-              ({ ...end, at: held.view.head() }),
+              // Every reader sees run.end in the listing. A later write to
+              // an unrelated transcript may never reach this window.
+              ({ ...end, at: held.view.listingHead() }),
             ),
           ),
         'session.listRuns': ({ workspace, query }) =>

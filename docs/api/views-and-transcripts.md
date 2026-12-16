@@ -117,7 +117,7 @@ Each read is an ordered batch of [view inputs](./harness/transcript#sessionviewi
 - `event` carries a [display row](./harness/schemas#displayrow). A full replay starts with listing rows in commit order, then `subscriptions` and the selected transcripts in subscription and sequence order.
 - `chunk` carries streaming text for active assistant, thinking and tool rows.
 - `replay.complete` marks the end of a full listing and its selected transcripts. A reader catching up can receive later changes in the same batch.
-- `drained` ends every watch batch, including the first. Its cursor records the commit the reader has reached. Control can change without a new commit, so two consecutive batches can carry the same cursor.
+- `drained` ends every watch batch, including the first. Its cursor records the commit the reader has reached. A write outside the listing and selected transcripts can advance the store without sending a batch. Control can change without a new commit, so two consecutive batches can carry the same cursor. A reader at or past `session.view.listingHead()` on a local session has the current task listing.
 
 ## `TranscriptRow` variants and `ToolRowModel`
 

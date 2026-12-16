@@ -42,6 +42,7 @@ export interface LiveSessionView {
 /** The local reader can also wait for a particular write and access its stored records. */
 export interface SessionViewAccessShape extends LiveSessionView {
   readonly watch: WatchSession;
+  readonly listingHead: () => CommitOrdinal;
   readonly applied: (commit: CommitOrdinal) => Effect.Effect<SessionView>;
   readonly latest: Effect.Effect<SessionView>;
   run(runId: RunId): RunView | undefined;

@@ -178,7 +178,9 @@ export interface Session<
   readonly view: LiveSessionView & {
     /** A separate reader's inputs. Start at cursor zero for a fresh view.
      *  A reader resuming from a recent commit reuses its listing and receives
-     *  the named transcripts and subsequent changes without changing this view. */
+     *  the named transcripts and subsequent changes without changing this view.
+     *  Writes outside the listing and selection can advance the store without
+     *  sending this reader a batch. */
     readonly watch: WatchSession;
   };
   /**
@@ -241,6 +243,8 @@ export interface LocalSession extends Session<Run> {
     /** The position of the store's latest write. Pass it to
      *  {@link events} to see only what is written from now on. */
     readonly head: () => CommitOrdinal;
+    /** A reader at this commit or later has the current task listing. */
+    readonly listingHead: () => CommitOrdinal;
     /**
      * Every displayable event of every run written after `from` (from
      * {@link head}, or a snapshot's `cursor`), in write order, then each

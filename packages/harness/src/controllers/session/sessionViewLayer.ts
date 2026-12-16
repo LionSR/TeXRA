@@ -154,6 +154,7 @@ export const sessionViewLayer = Layer.effect(
     return {
       ...reader,
       watch,
+      listingHead: events.listingHead,
       applied,
       record,
       latest: Effect.suspend(() => applied(events.head())),
