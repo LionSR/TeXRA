@@ -20,7 +20,10 @@ const MANAGED_DIRECTORIES = Object.freeze([
 
 const INPUT_EXTENSIONS = Object.freeze(['.txt', '.tex', '.md']);
 
-/** Built-in file discovery rules. These are product behavior, not settings. */
+/**
+ * Built-in file discovery rules. These are product behavior, not settings.
+ * Every name is lowercase: the listing compares a lowercased path to them.
+ */
 export const FILE_HANDLING_RULES = Object.freeze({
   /** Extensions listed per document file type (`DocumentFileType`). */
   included: Object.freeze({
@@ -56,24 +59,7 @@ export const FILE_HANDLING_RULES = Object.freeze({
     ]),
   }),
   ignored: Object.freeze({
-    fileExtensions: Object.freeze([
-      '.pdf',
-      '.bst',
-      '.json',
-      '.py',
-      '.ipynb',
-      '.png',
-      '.vsix',
-      '.ts',
-      '.js',
-      '.yaml',
-    ]),
-    inputFiles: Object.freeze([
-      'command.tex',
-      'commands.tex',
-      'preamble.tex',
-      'yaml',
-    ]),
+    inputFiles: Object.freeze(['command.tex', 'commands.tex', 'preamble.tex']),
     /** Skipped when listing the text files a run can take. */
     directories: Object.freeze([
       ...MANAGED_DIRECTORIES,
@@ -96,7 +82,7 @@ export const FILE_HANDLING_RULES = Object.freeze({
       'notes',
     ]),
     keywords: Object.freeze([
-      'Makefile',
+      'makefile',
       'template',
       '_thinking',
       // A latexdiff output is never a source to list.

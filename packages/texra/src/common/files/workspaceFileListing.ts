@@ -20,7 +20,6 @@ import {
 } from '@texra-ai/worldline/node';
 import {
   passesFileFilters,
-  prepareFileFilters,
   shouldVisitDirectory,
   type FileFilterConfig,
 } from '@texra/common/files/fileListingRules';
@@ -112,10 +111,9 @@ export function workspacePaths(
 /** Paths a file picker, label search or formatter accepts, relative to the root. */
 export function workspaceFiles(
   root: string,
-  config: FileFilterConfig,
+  filters: FileFilterConfig,
   links: 'follow' | 'skip',
 ) {
-  const filters = prepareFileFilters(config);
   return workspacePaths(
     root,
     filters,
