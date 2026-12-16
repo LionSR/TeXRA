@@ -1,4 +1,4 @@
-import { ByteSize, DateTime, Duration } from 'effect';
+import { ByteSize, DateTime, Duration, identity } from 'effect';
 
 const graphemeSegmenter = new Intl.Segmenter(undefined, {
   granularity: 'grapheme',
@@ -183,12 +183,10 @@ export function splitContentLines(text: string): string[] {
 
 /** The first non-blank line of `text`, trimmed; `''` when it has none. */
 export function firstLine(text: string): string {
-  return (
-    text
-      .split('\n')
-      .map((line) => line.trim())
-      .find((line) => line.length > 0) ?? ''
-  );
+  const start = text.search(/\S/);
+  if (start === -1) return '';
+  const end = text.indexOf('\n', start);
+  return text.slice(start, end === -1 ? undefined : end).trimEnd();
 }
 
 /**
@@ -215,6 +213,50 @@ export function countLines(text: string): number {
   return count;
 }
 
+// The segment iterator is lazy, but preparing a large input for it is
+// expensive. Grow the prefix until we see a grapheme beyond the budget
+// or have used all the text. A partial grapheme at the end can grow as
+// more text arrives, so only a boundary already inside the prefix counts.
+function clippedText(
+  text: string,
+  maxLen: number,
+  format: (source: string) => string,
+): string {
+  let size = Math.max(1, Math.ceil(maxLen) + 1) * 2;
+  for (;;) {
+    let source = text;
+    if (size < text.length) {
+      // A split surrogate could make the start of a combining mark look
+      // like an extra grapheme.
+      const pair = (text.codePointAt(size - 1) ?? 0) > 0xffff;
+      source = text.slice(0, pair ? size + 1 : size);
+    }
+    const value = format(source);
+    let length = value.length;
+    if (value && length > maxLen) {
+      if (maxLen <= 0) return '…';
+      // Each printable ASCII character and LF is one grapheme. Join the
+      // pieces so a short label does not retain a large source string.
+      if (Number.isInteger(maxLen) && !/[^ -~\n]/.test(value)) {
+        return [value.slice(0, maxLen - 1), '…'].join('');
+      }
+      const prefix: string[] = [];
+      for (const { segment } of graphemeSegmenter.segment(value)) {
+        if (prefix.length >= maxLen) {
+          prefix[maxLen - 1] = '…';
+          return prefix.join('');
+        }
+        prefix.push(segment);
+      }
+      length = prefix.length;
+    }
+    if (source.length === text.length) return value;
+    // A single run of whitespace or combining marks can occupy the
+    // entire prefix. Without an internal break, take one full pass.
+    size = length < 2 ? text.length : size * 4;
+  }
+}
+
 /**
  * Truncate a string to `maxLen` grapheme clusters with a trailing ellipsis (`…`).
  * Returns the original string unchanged if it fits within the limit.
@@ -228,20 +270,7 @@ export function countLines(text: string): number {
  * truncateWithEllipsis('a very long text', 10) // 'a very lo…'
  */
 export function truncateWithEllipsis(text: string, maxLen: number): string {
-  const prefix: string[] = [];
-
-  // Intl.Segmenter is lazy: stop after the first grapheme beyond the budget so
-  // truncating a large error or tool payload stays bounded by maxLen.
-  for (const { segment } of graphemeSegmenter.segment(text)) {
-    if (prefix.length >= maxLen) {
-      if (maxLen <= 0) return '…';
-      prefix[maxLen - 1] = '…';
-      return prefix.join('');
-    }
-    prefix.push(segment);
-  }
-
-  return text;
+  return clippedText(text, maxLen, identity);
 }
 
 // eslint-disable-next-line no-control-regex -- the C0/C1 control ranges are the match target
@@ -279,7 +308,7 @@ export function collapseWhitespace(text: string): string {
  * Collapse whitespace first, then truncate to a fixed-width one-line summary.
  */
 export function truncateSummary(text: string, maxLength: number): string {
-  return truncateWithEllipsis(collapseWhitespace(text), maxLength);
+  return clippedText(text, maxLength, collapseWhitespace);
 }
 
 /**

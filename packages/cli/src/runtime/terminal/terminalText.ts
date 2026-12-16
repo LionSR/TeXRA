@@ -1,20 +1,19 @@
 import { stripVTControlCharacters } from 'node:util';
 
-import {
-  collapseWhitespace,
-  stripControlCharacters,
-} from '@texra-ai/worldline/schemas';
+import { collapseWhitespace } from '@texra-ai/worldline/schemas';
 import { normalizeLineEndings } from '@texra/shared/utils/lineEndings';
 import cliTruncate from 'cli-truncate';
 import sliceAnsi from 'slice-ansi';
+
+// LF stays a line break. A tab is expanded in output and kept in approvals.
+// eslint-disable-next-line no-control-regex -- C0 and C1 control characters
+const TERMINAL_CONTROLS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
 
 /** Remove terminal control sequences while preserving printable text and line breaks. */
 export function safeTerminalText(text: string): string {
   return normalizeLineEndings(stripVTControlCharacters(text))
     .replaceAll('\t', '  ')
-    .split('\n')
-    .map((line) => stripControlCharacters(line))
-    .join('\n');
+    .replaceAll(TERMINAL_CONTROLS, '');
 }
 
 /**
@@ -25,8 +24,7 @@ export function safeTerminalText(text: string): string {
  */
 export function visibleControlText(text: string): string {
   return normalizeLineEndings(text).replaceAll(
-    // eslint-disable-next-line no-control-regex -- control characters are the subject
-    /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g,
+    TERMINAL_CONTROLS,
     (char) => `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`,
   );
 }
