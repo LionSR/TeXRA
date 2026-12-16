@@ -80,7 +80,12 @@ import { useSignal } from './state/useSignal';
 import type { Session } from '@texra-ai/worldline';
 import type { RuntimeCommand } from '@texra-ai/worldline/schemas';
 import type { InputHistory } from './history/inputHistory';
-import { EMPTY_DRAFT, type InputDraft } from './input/draftAttachments';
+import {
+  EMPTY_DRAFT,
+  resolveDraft,
+  type InputDraft,
+  type SubmittedDraft,
+} from './input/draftAttachments';
 import { useChatProcess } from './chatProcess';
 
 // Jump-to-waiting: surface the newly focused run's pending approval right
@@ -97,7 +102,7 @@ interface AppProps {
   readonly session: Session;
   /** The chat's draft, which the input bar edits. */
   readonly draft: SubscriptionRef.SubscriptionRef<InputDraft>;
-  readonly onSubmit: (draft: InputDraft, holdUntil?: 'turn') => void;
+  readonly onSubmit: (message: SubmittedDraft, holdUntil?: 'turn') => void;
   /** The chat's header and terminal restarts. */
   readonly scrollback: ChatScrollback;
   /** Hand the second Ctrl+C (the one no draft consumed) to the host's SIGINT
@@ -189,7 +194,9 @@ export function App(props: AppProps): React.JSX.Element {
     highlightChildListRun(runId);
     focusChildList(false);
     if (resumableRunId(runViewOf(view, runId))) {
-      props.onSubmit({ ...EMPTY_DRAFT, text: `/resume ${runId}` });
+      props.onSubmit(
+        resolveDraft({ ...EMPTY_DRAFT, text: `/resume ${runId}` }).message,
+      );
     } else {
       focusRunAndPromoteApprovals(runId);
     }

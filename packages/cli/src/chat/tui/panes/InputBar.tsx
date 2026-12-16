@@ -19,9 +19,8 @@ import { PROMPT_PREFIX_COLUMNS, TextInput } from '../input/TextInput';
 import { textInputLayout } from '../input/textInputDisplay';
 import {
   EMPTY_DRAFT,
-  expandText,
-  expandTextForHistory,
-  shouldCollapsePaste,
+  resolveDraft,
+  type SubmittedDraft,
   withPastedImage,
   withPastedText,
   withText,
@@ -58,7 +57,7 @@ interface InputBarProps {
   readonly draft: SubscriptionRef.SubscriptionRef<InputDraft>;
   /** Called with the submitted draft only on real (non-paste) Enter, or on
    *  Shift-Tab with `holdUntil: 'turn'`. */
-  readonly onSubmit: (draft: InputDraft, holdUntil?: 'turn') => void;
+  readonly onSubmit: (message: SubmittedDraft, holdUntil?: 'turn') => void;
   /** Disable the input while an approval modal is owning the screen. */
   readonly disabled: boolean;
   /** Inline reason shown when the disabled input remains visible. */
@@ -183,8 +182,8 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
   );
   const transformPaste = useCallback(
     (text: string): string => {
-      if (!shouldCollapsePaste(text)) return text;
       const pasted = withPastedText(readDraft(), text);
+      if (!pasted) return text;
       writeDraft(pasted.draft);
       return pasted.chip;
     },
@@ -227,21 +226,17 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
 
   const handleSubmit = useCallback(
     (submitted: string, holdUntil?: 'turn') => {
-      const message = withText(readDraft(), submitted);
-      if (expandText(message).trim().length === 0) {
-        clearDraft();
-        return;
-      }
-      const historyText = expandTextForHistory(message).trim();
+      const { message, historyText } = resolveDraft(
+        withText(readDraft(), submitted),
+      );
       clearDraft();
+      if (!message.line) return;
       // The chat's work, not the bar's: the entry is added even when a
       // foreground surface replaces the bar right after the submit. Storing
       // it never holds the submit; a failed store is reported on stderr.
-      const historyPersist =
-        historyText.length > 0 && !commands.shouldRedact(historyText)
-          ? history.push(historyText)
-          : undefined;
-      if (historyPersist) chat.fork(historyPersist);
+      if (historyText && !commands.shouldRedact(historyText)) {
+        chat.fork(history.push(historyText));
+      }
       onSubmit(message, holdUntil);
     },
     [chat, clearDraft, commands, history, onSubmit, readDraft],

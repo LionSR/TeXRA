@@ -63,7 +63,6 @@ import { type ChatLaunch, chatOf } from '@texra/shared/session/surface';
 import { type SlashCommandContext } from './commands/handlers/slashContext';
 import { builtinSlashCommands } from './commands/registerBuiltins';
 import { handleTuiSlashCommand } from './commands/handleSlashCommand';
-import { expandText } from './input/draftAttachments';
 import { SlashContextProvider } from './commands/slashRegistry';
 import { loadInputHistory } from './history/inputHistory';
 import { notify } from './notifications/terminalNotifier';
@@ -464,8 +463,8 @@ export async function runChat(
             // still being sent.
             untilShutdown.fork(
               Effect.gen(function* () {
-                const line = expandText(message).trim();
-                if (yield* handleTuiSlashCommand(line, slashContext)) return;
+                if (yield* handleTuiSlashCommand(message.line, slashContext))
+                  return;
                 yield* chatController.submit(message, holdUntil);
               }),
             );

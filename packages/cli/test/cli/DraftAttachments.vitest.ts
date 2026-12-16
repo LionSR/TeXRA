@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 // Local imports
 import {
   EMPTY_DRAFT,
-  resolveImages,
+  resolveDraft,
   withPastedImage,
   withText,
 } from '@cli/chat/tui/input/draftAttachments';
@@ -17,6 +17,6 @@ describe('Draft attachments', () => {
     // orphaned — chip removed from draft
     const orphaned = withPastedImage(kept.draft, img('b.png'));
     const draft = withText(orphaned.draft, `keep ${kept.chip}`);
-    expect(resolveImages(draft).map((e) => e.path)).toEqual(['/p/a.png']);
+    expect(resolveDraft(draft).message.mediaFiles).toEqual(['/p/a.png']);
   });
 });
