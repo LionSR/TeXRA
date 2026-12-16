@@ -351,6 +351,8 @@ export interface LoadablePlugin {
   /** The decision it loads under: what it ships or runs changes exactly
    *  when this does, so a loader keyed on it restarts what it started. */
   readonly trust: PluginTrust;
+  /** The per-install key its servers' env values are digested under. */
+  readonly envKey: string;
 }
 
 /** What the enabled plugins load: the trusted ones, and why each other is
@@ -358,9 +360,6 @@ export interface LoadablePlugin {
 export interface InstalledPluginLoad {
   readonly loadable: readonly LoadablePlugin[];
   readonly withheld: readonly { plugin: string | null; reason: string }[];
-  /** The per-install key their servers' env values are digested under,
-   *  read when any plugin is enabled. */
-  readonly envKey?: string;
 }
 
 /**
@@ -402,10 +401,11 @@ export const enabledPluginSources = Effect.fn('enabledPluginSources')(
           record,
           plugin,
           trust: key,
+          envKey,
         } satisfies LoadablePlugin);
       }),
     }));
-    return { sources, envKey };
+    return { sources };
   },
   Effect.catch((error: PluginError) =>
     Effect.succeed({
@@ -431,10 +431,6 @@ export const readInstalledPluginLoad = Effect.fn('readInstalledPluginLoad')(
       concurrency: 4,
     });
     const [loadable, withheld] = Arr.separate(reads);
-    return {
-      loadable,
-      withheld,
-      ...('envKey' in enabled && { envKey: enabled.envKey }),
-    };
+    return { loadable, withheld };
   },
 );
