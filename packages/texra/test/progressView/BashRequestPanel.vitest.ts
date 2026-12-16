@@ -32,16 +32,16 @@ describe('bash-request-panel', () => {
           payload: { kind: 'bash', data: { command: 'echo hi' } },
           answeredBy: 'person',
         },
-        surface: emptySurface('session-1'),
       },
     );
     // The note is the card's draft on the surface, which the root applies.
+    let surface = emptySurface('session-1');
     element.addEventListener('surface-action', (event) => {
-      const { surface } = element;
-      assert.exists(surface);
       // cast: the panel dispatches `surface-action` as a CustomEvent of an action.
       const action = (event as CustomEvent<SurfaceAction>).detail;
-      element.surface = applySurfaceAction(surface, action);
+      surface = applySurfaceAction(surface, action);
+      element.draft =
+        surface.requestDrafts.get(element.request.requestId) ?? {};
     });
     // The panel answers through the shell's `runtime-request` event.
     const actions: RuntimeCommand[] = [];

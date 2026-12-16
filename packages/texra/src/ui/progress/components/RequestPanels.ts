@@ -16,11 +16,12 @@ import { html as staticHtml, literal } from 'lit/static-html.js';
 
 // Local imports - shared schemas
 import {
+  offeredGrant,
   type PendingRequest,
   type RequestPayload,
+  type RunView,
 } from '@texra-ai/worldline/schemas';
-import type { Surface } from '@texra/shared/session/surface';
-import type { RunView } from '@texra-ai/worldline/schemas';
+import type { RequestDraft, Surface } from '@texra/shared/session/surface';
 import {
   isTypingKeystroke,
   latinKey,
@@ -53,6 +54,7 @@ const CARD_TAG: Record<RequestPayload['kind'], CardTag> = {
 
 /** Marks every rendered card so keyboard routing can find it. */
 const CARD_MARKER = 'data-request-panel';
+const EMPTY_DRAFT: RequestDraft = Object.freeze({});
 
 /** A pending request's identity: its id, a retry's as any other's. */
 const requestKey = (request: PendingRequest): string => request.requestId;
@@ -70,11 +72,11 @@ export class RequestPanels extends LitElement {
 
   @property({ attribute: false }) requests: readonly PendingRequest[] = [];
 
-  /** The run asking: each card reads whether this window can answer it. */
+  /** The run whose actions determine which grants are available. */
   @property({ attribute: false }) run!: RunView;
 
-  /** For every card's unsent answer (`Surface.requestDrafts`). */
-  @property({ attribute: false }) surface!: Surface;
+  /** Pass each card only its own answer so typing updates one card. */
+  @property({ attribute: false }) drafts!: Surface['requestDrafts'];
 
   /** Pending keys seen after the previous update — drives first-appearance focus. */
   private seenKeys = new Set<string>();
@@ -93,8 +95,8 @@ export class RequestPanels extends LitElement {
       return staticHtml`<${tag}
         data-request-panel
         .request=${request}
-        .surface=${this.surface}
-        .run=${this.run}
+        .draft=${this.drafts.get(request.requestId) ?? EMPTY_DRAFT}
+        .grantKind=${offeredGrant(request, this.run)}
       ></${tag}>`;
     })}`;
   }
