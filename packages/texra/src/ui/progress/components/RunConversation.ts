@@ -35,6 +35,7 @@ export class RunConversation extends LitElement {
 
   /** The app mounts a conversation only for a selected run, once the
    *  first snapshot is in (`ProgressApp.render`). */
+  @property({ type: Boolean }) desktop = false;
   @property({ attribute: false }) run!: RunView;
   @property({ attribute: false }) view!: SessionView;
   @property({ attribute: false }) surface!: Surface;
@@ -146,7 +147,8 @@ export class RunConversation extends LitElement {
         this.run.id,
         html`<stage-list
           .run=${this.run}
-          .view=${this.run.transcript.stages.length ? childView(this.view, this.run.id) : nothing}
+          .desktop=${this.desktop}
+          .view=${this.desktop || this.run.transcript.stages.length ? childView(this.view, this.run.id) : nothing}
           .controls=${this.surface.runs}
           .tools=${this.host.tools}
         ></stage-list>`,

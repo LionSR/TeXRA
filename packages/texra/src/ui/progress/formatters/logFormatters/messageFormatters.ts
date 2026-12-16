@@ -36,9 +36,10 @@ import {
   buildDetailsCard,
   buildDetailsSummary,
   SUMMARY_DETAIL_MAX_CHARS,
+  wrapInPre,
 } from '../htmlBuilders';
 import { renderMarkdownHtml } from '../markdownRenderer';
-import type { LogLevel } from '@texra-ai/worldline/schemas';
+import type { LogLevel, RunView } from '@texra-ai/worldline/schemas';
 import type {
   ErrorRow,
   LogRow,
@@ -80,17 +81,17 @@ const SENDER_ICON = {
 /**
  * A message the run took from another run, a host's notice or its own
  * note: one line, as a tool call is, naming who sent it and how it starts.
- * A message longer than that line opens to all of it. A run's line also
- * opens that run. It is never the person's bubble.
+ * A desktop job expands in place. Other runs link to their conversation.
  */
-function formatReceivedMessageTemplate(
+export function formatReceivedMessageTemplate(
   row: UserRow,
   sender: MessageSender,
+  job?: RunView,
 ): TemplateResult {
   const text = row.text.full.trim();
   const from = messageSenderLabel(sender);
   const open =
-    sender.kind === 'run' && sender.inSession
+    !job && sender.kind === 'run' && sender.inSession
       ? renderIconActionButton({
           id: `open-${row.id}`,
           icon: 'arrow-right',
@@ -112,8 +113,15 @@ function formatReceivedMessageTemplate(
     detail: head,
     extraContent: open,
   };
-  // Nothing to open when the line already says all of it.
-  if (head === text && head.length <= SUMMARY_DETAIL_MAX_CHARS)
+  // A script can also send instructions to an agent it starts. Only
+  // a delivery should include the script's result.
+  const result =
+    job && (row.scriptDelivery || job.identity.kind === 'process')
+      ? (job.resultPreview ?? job.latestLine)
+      : null;
+  const preview = result && !text.includes(result) ? result : '';
+  const fits = head === text && head.length <= SUMMARY_DETAIL_MAX_CHARS;
+  if (fits && !preview)
     return html`<div class="activity-row received-line">
       ${buildDetailsSummary(summary)}
     </div>`;
@@ -121,9 +129,11 @@ function formatReceivedMessageTemplate(
     summary,
     // renderMarkdownHtml uses MarkdownIt with html:false.
     body: () =>
-      html`<div class="banner-content markdown-content log-entry-content">
-        ${unsafeHTML(renderMarkdownHtml(text))}
-      </div>`,
+      job
+        ? wrapInPre([fits ? '' : text, preview].filter(Boolean).join('\n'))
+        : html`<div class="banner-content markdown-content log-entry-content">
+            ${unsafeHTML(renderMarkdownHtml(text))}
+          </div>`,
     classes: { 'activity-row': true },
   });
 }

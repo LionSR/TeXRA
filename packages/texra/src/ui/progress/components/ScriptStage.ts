@@ -166,6 +166,7 @@ class ScriptStage extends LitElement {
   ];
 
   @property({ attribute: false }) summary!: string;
+  @property({ attribute: false }) linkedCalls!: ReadonlySet<string>;
   @property({ attribute: false }) sections!: readonly ScriptSectionView[];
   @property({ attribute: false }) controls!: Surface['runs'];
 
@@ -217,7 +218,7 @@ class ScriptStage extends LitElement {
   }
 
   private renderCall(call: ScriptCallView): TemplateResult {
-    if (call.childRunId === undefined)
+    if (call.childRunId === undefined || !this.linkedCalls.has(call.id))
       return html`<div role="listitem"><slot name=${call.id}></slot></div>`;
     // A row opens the run that is asking, else its child: for an agent,
     // its conversation, where the composer talks to it.

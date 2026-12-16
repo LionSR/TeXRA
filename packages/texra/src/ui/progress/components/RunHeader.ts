@@ -12,6 +12,7 @@ import { repeat } from 'lit/directives/repeat.js';
 
 import { runViewOf, runBypasses, topRuns } from '@texra-ai/worldline/schemas';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
+import { agentAncestors } from '@ui/progress/desktopActivity';
 import { runListingProperty } from '@ui/progress/sessionProperties';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { CopyButtonController } from '@ui/litControllers/CopyButtonController';
@@ -400,11 +401,15 @@ export class RunHeader extends TexraElement {
     return html`<tool-timer .startTime=${run.runStartedAt}></tool-timer>`;
   }
 
-  /** The full ancestors path, root first, each segment a link to that
-   *  run. Laid out nearest-first in the DOM (see the styles). */
+  /** The path to this conversation, with a link to each ancestor.
+   *  Desktop skips intermediate scripts and commands. Laid out nearest-first in the DOM (see the styles). */
   private renderAncestors(run: RunView): TemplateResult | typeof nothing {
-    if (run.ancestors.length === 0) return nothing;
-    const nearestFirst = run.ancestors.toReversed();
+    const ancestors =
+      this.placement === 'embedded'
+        ? agentAncestors(this.view, run)
+        : run.ancestors;
+    if (ancestors.length === 0) return nothing;
+    const nearestFirst = ancestors.toReversed();
     return html`
       <nav class="ancestors" aria-label=${TASK_ACTIONS.ancestors}>
         ${repeat(
