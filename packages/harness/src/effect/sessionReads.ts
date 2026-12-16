@@ -112,15 +112,20 @@ export function sessionReads(
   // a write crossed the read, check again before returning the answer.
   const record = <A, E>(
     run: RunReference,
-    query: (id: RunId) => Effect.Effect<A, E, SessionServices>,
+    query: (
+      id: RunId,
+      facts: ReturnType<typeof log.facts>,
+    ) => Effect.Effect<A, E, SessionServices>,
   ) => {
-    if (typeof run === 'string') return read(query(run));
+    if (typeof run === 'string') return read(query(run, log.facts(run)));
     const { runId, historyId, createdAt } = run;
+    // Keep the facts that identified the selection. A damaged start can
+    // still identify a listed run, but cannot supply its records.
     const current = Effect.filterOrFail(
-      view.latest,
-      (listing) =>
+      log.facts(runId),
+      (facts) =>
         historyId === view.historyId &&
-        runViewOf(listing, runId)?.createdAt === createdAt,
+        (facts?.start?.commit ?? view.run(runId)?.createdAt) === createdAt,
       () =>
         new Unavailable({
           runId,
@@ -129,8 +134,8 @@ export function sessionReads(
     );
     return Effect.gen(function* () {
       const through = log.now();
-      yield* current;
-      const result = yield* read(query(runId));
+      const facts = yield* current;
+      const result = yield* read(query(runId, Effect.succeed(facts)));
       if (through !== log.now()) yield* current;
       return result;
     });
@@ -156,11 +161,10 @@ export function sessionReads(
     },
     records: {
       readSetup: (run) =>
-        record(run, (runId) =>
+        record(run, (runId, source) =>
           Effect.gen(function* () {
-            yield* view.latest;
+            const facts = yield* source;
             const listed = view.run(runId);
-            const facts = view.record(runId);
             if (!listed || !facts?.start) return null;
             const launch = continuationOf(facts);
             const config = yield* readAgentConfig(facts);
@@ -173,16 +177,18 @@ export function sessionReads(
           }),
         ),
       readReport: (run) =>
-        record(run, (id) => Effect.flatMap(log.facts(id), readRunReport)),
+        record(run, (_, facts) => Effect.flatMap(facts, readRunReport)),
       readRunEnd: (run) =>
-        record(run, (id) => Effect.flatMap(log.facts(id), readRunEnd)),
+        record(run, (_, facts) => Effect.flatMap(facts, readRunEnd)),
       readWorkspaceFiles: (run) =>
-        record(run, (id) =>
-          readRecordedWorkspaceFiles(id).pipe(
-            Effect.flatMap(([root, paths]) =>
-              listRunWorkspaceFiles(root, paths),
-            ),
-          ),
+        record(run, (id, source) =>
+          Effect.gen(function* () {
+            const [root, paths] = yield* readRecordedWorkspaceFiles(
+              id,
+              yield* source,
+            );
+            return yield* listRunWorkspaceFiles(root, paths);
+          }),
         ),
       readSkills: (run) =>
         record(run, (id) =>
@@ -196,12 +202,13 @@ export function sessionReads(
         ),
       readConversationPreview: (run) => record(run, log.conversationPreview),
       readLatestReply: (run) =>
-        record(run, (id) =>
-          Effect.flatMap(log.facts(id), (facts) =>
+        record(run, (id, source) =>
+          Effect.flatMap(source, (facts) =>
             facts ? log.latestReply(id) : Effect.succeed(null),
           ),
         ),
-      readTrace: (run) => record(run, assembleTrace),
+      readTrace: (run) =>
+        record(run, (_, facts) => Effect.flatMap(facts, assembleTrace)),
       readMessages: (run, query) =>
         record(run, (id) =>
           Effect.flatMap(

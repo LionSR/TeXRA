@@ -79,7 +79,8 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           { type: 'plugin.fact', aggregateId, ...planFact },
         ]);
 
-        const result = yield* assembleTrace(runId).pipe(
+        const facts = yield* Context.get(session, SessionLog).facts(runId);
+        const result = yield* assembleTrace(facts).pipe(
           Effect.provide(session),
         );
         assert(

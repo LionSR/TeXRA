@@ -292,7 +292,7 @@ const RUN_ROUTES: readonly RunRoute[] = [
     summary: 'Workspace files edited by tool-use runs',
     kinds: CALLING_KINDS,
     actions: {
-      view: ({ run }) => listWorkspaceFiles(run.id),
+      view: ({ run, facts }) => listWorkspaceFiles(run.id, facts),
     },
   },
   {
@@ -300,8 +300,8 @@ const RUN_ROUTES: readonly RunRoute[] = [
     summary: 'Read a workspace file edited by a tool-use run',
     kinds: CALLING_KINDS,
     actions: {
-      view: ({ input, run, rest }) =>
-        readWorkspaceFile(run.id, rest, input.view_range ?? undefined),
+      view: ({ input, run, facts, rest }) =>
+        readWorkspaceFile(run.id, facts, rest, input.view_range ?? undefined),
     },
   },
 ];
@@ -641,8 +641,8 @@ const readFile = Effect.fn('ExecutionsTool.readFile')(function* (
 });
 
 const listWorkspaceFiles = Effect.fn('ExecutionsTool.listWorkspaceFiles')(
-  function* (runId: RunId) {
-    const [root, paths] = yield* readRecordedWorkspaceFiles(runId);
+  function* (runId: RunId, facts: RunRows | null) {
+    const [root, paths] = yield* readRecordedWorkspaceFiles(runId, facts);
     const entries = yield* listRunWorkspaceFiles(root, paths);
 
     if (entries.length === 0) {
@@ -659,8 +659,13 @@ const listWorkspaceFiles = Effect.fn('ExecutionsTool.listWorkspaceFiles')(
 );
 
 const readWorkspaceFile = Effect.fn('ExecutionsTool.readWorkspaceFile')(
-  function* (runId: RunId, filePath: string, viewRange?: LineRange) {
-    const [root, paths] = yield* readRecordedWorkspaceFiles(runId);
+  function* (
+    runId: RunId,
+    facts: RunRows | null,
+    filePath: string,
+    viewRange?: LineRange,
+  ) {
+    const [root, paths] = yield* readRecordedWorkspaceFiles(runId, facts);
     const recordedPaths = new Set(
       paths.flatMap((candidate) => {
         const resolvedCandidate = resolveRunWorkspaceFilePath(root, candidate);
