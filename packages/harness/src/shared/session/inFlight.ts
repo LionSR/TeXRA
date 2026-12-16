@@ -29,7 +29,7 @@ export const outOfOrder = (
 
 /** What a request sent, by address: its recorded context, the binding's
  *  origin (`recordedRequest.ts`), and whether it went without the
- *  continuation the vendor had lost. */
+ *  continuation recorded for that origin. */
 export type SentRequest = {
   readonly request: string;
   readonly origin: ModelOrigin;

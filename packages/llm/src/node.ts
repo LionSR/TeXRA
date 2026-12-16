@@ -113,6 +113,8 @@ export interface Binding {
   readonly serviceTier: 'fast' | null;
   /** The route takes a tool choice naming one function. */
   readonly forcedToolChoice: boolean;
+  /** The route accepts a stored continuation on the next request. */
+  readonly acceptsContinuation: boolean;
 }
 
 /** The key of a non-Responses protocol: only a fixed API key serves one. */
@@ -197,6 +199,8 @@ export const bindModel = Effect.fn('llm.bindModel')(function* (
         ? configuration.defaults.serviceTier
         : null,
     forcedToolChoice: wire.forcedToolChoice(configuration),
+    acceptsContinuation:
+      'store' in configuration.defaults && configuration.defaults.store,
   };
 });
 
