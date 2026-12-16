@@ -134,6 +134,15 @@ const PROJECT_TABLES = [
   CURRENT_VALUE,
 ];
 
+/** The tables covered by each projection checkpoint. */
+export const PROJECTION_TABLES = Object.freeze({
+  listing: Object.freeze(['listing_entry', 'follow_up', 'run_display']),
+  usage: Object.freeze(['run_usage', 'model_activity']),
+  cards: Object.freeze(['call_card']),
+  conversation: Object.freeze(['conversation_part']),
+  results: Object.freeze(['tool_effect']),
+});
+
 /**
  * What a project store adds without a bump: the projection tables, which
  * carry their own versions in `projection_state` (`projections.ts`), the
@@ -146,6 +155,11 @@ const PROJECT_ADDITIVE = [
     version        INTEGER NOT NULL,
     through_commit INTEGER NOT NULL
   ) STRICT, WITHOUT ROWID`,
+  // A checkpoint cannot cover a table the open is about to recreate.
+  `DELETE FROM projection_state WHERE name IN (
+    SELECT p.key FROM json_each('${JSON.stringify(PROJECTION_TABLES)}') p, json_each(p.value) t
+    WHERE t.value NOT IN (SELECT name FROM sqlite_schema WHERE type='table')
+  )`,
   `CREATE TABLE IF NOT EXISTS listing_entry (
     aggregate INTEGER NOT NULL REFERENCES event_sequence(id) ON DELETE CASCADE,
     key       TEXT NOT NULL,

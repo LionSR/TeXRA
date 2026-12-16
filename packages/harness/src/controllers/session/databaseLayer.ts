@@ -136,8 +136,11 @@ VALUES (?, ?, ?, ?, ?, ?)
 RETURNING "commit" AS "commit"
 `;
 /** A fork often links a whole history of existing strings. Only a
- *  missing digest needs compression and insertion. */
-const MISSING_BLOBS = `SELECT j.value ->> 0 AS digest FROM json_each(?) j
+ *  missing digest needs compression and insertion. An existing reference
+ *  to that digest means the write restores an older row too. */
+const MISSING_BLOBS = `SELECT j.value ->> 0 AS digest,
+    EXISTS (SELECT 1 FROM event_blob r WHERE r.digest = j.value ->> 0) AS linked
+  FROM json_each(?) j
   WHERE NOT EXISTS (SELECT 1 FROM blob b WHERE b.digest = j.value ->> 0)`;
 /** Link a row to its blobs, bound as one `json_each(?)` array of
  *  `[digest, inline]` pairs. */
@@ -418,11 +421,13 @@ export const databaseLayer = (
           ),
         );
       const upkeep = projectionUpkeep(store, reader.readListed);
+      const catchUp = Effect.flatMap(currentCommit, upkeep.catchUp);
       const appendRows = Effect.fn('appendRows')(function* (
         prepared: readonly ReturnType<typeof prepareEventDraft>[],
         at: number,
       ) {
         const rows: SessionRow[] = [];
+        let repaired = false;
         for (const { draft, blobs } of prepared) {
           const columns = aggregateColumns(draft.aggregateId);
           const next = yield* draft.type === 'run.start'
@@ -484,13 +489,16 @@ export const databaseLayer = (
           if (encoded.links.size > 0) {
             const links = JSON.stringify([...encoded.links]);
             if (encoded.blobs.size > 0) {
-              for (const { digest } of yield* exec(MISSING_BLOBS, [links])) {
+              for (const { digest, linked } of yield* exec(MISSING_BLOBS, [
+                links,
+              ])) {
                 const compress = encoded.blobs.get(String(digest));
-                if (compress)
-                  yield* exec(
-                    'INSERT INTO blob (digest, value) VALUES (?, ?)',
-                    [digest, compress()],
-                  );
+                if (!compress) continue;
+                repaired ||= linked === 1;
+                yield* exec('INSERT INTO blob (digest, value) VALUES (?, ?)', [
+                  digest,
+                  compress(),
+                ]);
               }
             }
             // The foreign key refuses a reference whose bytes are missing.
@@ -523,16 +531,20 @@ export const databaseLayer = (
             });
           } else rows.push({ ...body, seq, commit, at });
         }
-        yield* upkeep.follow(rows);
+        if (repaired) {
+          // A string just written made earlier events readable again.
+          // Rebuild before recording that the batch has been projected.
+          yield* exec('DELETE FROM projection_state');
+          yield* catchUp.pipe(Effect.repeat({ until: (done) => done }));
+        } else yield* upkeep.follow(rows);
         return yield* reader.withStages(rows);
       });
       // Every projection is caught up here, before the first read: from then
       // on this process is the store's one writer, and each append keeps
       // them current (`follow`).
-      yield* transaction(
-        Effect.flatMap(currentCommit, upkeep.catchUp),
-        openFailed,
-      ).pipe(Effect.repeat({ until: (done) => done }));
+      yield* transaction(catchUp, openFailed).pipe(
+        Effect.repeat({ until: (done) => done }),
+      );
       const reads: RunReads = {
         movedAside,
         calls: (from, through) =>

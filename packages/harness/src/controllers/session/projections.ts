@@ -42,6 +42,7 @@ import {
   CONVERSATION_TYPES,
   CONVERSATION_LOGS,
 } from './conversation';
+import { PROJECTION_TABLES } from './storeSchema';
 import type { StoreConnection } from './storeConnection';
 
 const PROJECTORS = {
@@ -59,7 +60,6 @@ const PROJECTORS = {
     inputs: SessionRowDraftSchema.members
       .map((schema) => schema.fields.type.literal)
       .filter((type) => listingTypeOf({ type }) !== null),
-    tables: ['listing_entry', 'follow_up', 'run_display'],
   },
   usage: {
     // v2: the rows carry `TurnUsage`'s count names and no `elapsedTime`.
@@ -69,23 +69,19 @@ const PROJECTORS = {
     // v5: index model activity and its charges by commit.
     version: 5,
     inputs: [...PRICED_ROW_TYPES, 'usage'],
-    tables: ['run_usage', 'model_activity'],
   },
   cards: {
     version: 1,
     inputs: ['script.call', 'model.message'],
-    tables: ['call_card'],
   },
   conversation: {
     // v2: every numbered message has a role, including those omitted from previews.
     version: 2,
     inputs: CONVERSATION_TYPES,
-    tables: ['conversation_part'],
   },
   results: {
     version: 1,
     inputs: ['tool.result'],
-    tables: ['tool_effect'],
   },
 } as const;
 
@@ -292,7 +288,7 @@ export function projectionUpkeep(
             yield* Effect.logInfo(
               `Rebuilding the ${name} projection of ${path} (stored version ${state.version}, this build's ${PROJECTORS[name].version}).`,
             ).pipe(withLogChannel('sessionDatabase'));
-          for (const table of PROJECTORS[name].tables)
+          for (const table of PROJECTION_TABLES[name])
             yield* exec(`DELETE FROM ${table}`);
         }
         const through = own ? state.through : 0;
