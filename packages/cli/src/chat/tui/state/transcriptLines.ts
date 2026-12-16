@@ -3,19 +3,15 @@
 import { Chunk } from 'effect';
 import { useMemo, useState } from 'react';
 
+import type { DisplayLines } from '../render/ansiMarkdown';
 import type { TranscriptRows } from './transcript';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 import { isRenderableTranscriptEntry } from '../panes/transcriptEntries';
 import { transcriptEntryLines } from '../panes/transcriptEntryLayout';
 
-interface EntryLinesMemo {
-  readonly cols: number;
-  readonly lines: readonly string[];
-}
-
 // A replaced row takes its layout with it. Reopening at the same width
-// still has the wrapped lines of every unchanged row.
-const entryLinesCache = new WeakMap<TranscriptRow, EntryLinesMemo>();
+// reuses the lines. A new width can still use the rendered Markdown body.
+const entryLinesCache = new WeakMap<TranscriptRow, DisplayLines>();
 
 interface Layout {
   readonly lines: Chunk.Chunk<string>;
@@ -39,11 +35,10 @@ function appendRows(
   for (let i = from; i < rows.length; i++) {
     const entry = rows[i];
     let memo = entryLinesCache.get(entry);
-    if (!memo || memo.cols !== cols) {
-      const wrapped = isRenderableTranscriptEntry(entry)
-        ? transcriptEntryLines(entry, 'reader', cols)
-        : [];
-      memo = { cols, lines: wrapped };
+    if (!memo || memo.columns !== cols) {
+      memo = isRenderableTranscriptEntry(entry)
+        ? transcriptEntryLines(entry, 'reader', cols, memo)
+        : { columns: cols, lines: [] };
       entryLinesCache.set(entry, memo);
     }
     if (!memo.lines.length) continue;

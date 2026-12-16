@@ -15,7 +15,7 @@ import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 import { RESPONSE_CUT_NOTE } from '@ui/copy/responseCut';
 import { COMPACTION_ACTIVITY_TONE } from '@ui/copy/runStatus';
-import { renderAnsiMarkdown } from '../render/ansiMarkdown';
+import { renderAnsiMarkdown, type DisplayLines } from '../render/ansiMarkdown';
 import {
   TOOL_OUTPUT_INDENT,
   transcriptRowBodyLines,
@@ -48,14 +48,6 @@ interface RowGeometry {
   readonly marginTopRows: number;
 }
 
-const ACTIVITY_GEOMETRY: RowGeometry = {
-  firstPrefix: '',
-  continuationPrefix: '  ',
-  inset: 0,
-  marginBottomRows: 0,
-  marginTopRows: 0,
-};
-
 const PROSE_GEOMETRY: RowGeometry = {
   firstPrefix: '',
   continuationPrefix: '',
@@ -79,7 +71,13 @@ const DETAIL_GEOMETRY: RowGeometry = {
 /** Terminal geometry per row kind. Exhaustive by construction, so a new kind
  *  has to declare where it sits before it can be painted. */
 const ROW_GEOMETRY = {
-  compactionActivity: ACTIVITY_GEOMETRY,
+  compactionActivity: {
+    firstPrefix: '',
+    continuationPrefix: '  ',
+    inset: 0,
+    marginBottomRows: 0,
+    marginTopRows: 0,
+  },
   assistant: PROSE_GEOMETRY,
   log: PROSE_GEOMETRY,
   thinking: DETAIL_GEOMETRY,
@@ -224,57 +222,65 @@ export function transcriptEntryLines(
   row: TranscriptRow,
   mode: TranscriptEntryLayoutMode,
   columns: number,
-): readonly string[] {
-  const body = entryBodyLines(row, mode, columns);
+  previous?: DisplayLines,
+): DisplayLines {
   const headline = transcriptRowHeadline(row);
   switch (row.kind) {
-    case 'compactionActivity':
-      return [
-        ...wrapWithPrefix(
-          headline,
-          columns,
-          `${TONE_PAINT[COMPACTION_ACTIVITY_TONE[row.block.status]].marker} `,
-          ACTIVITY_GEOMETRY.continuationPrefix,
-        ),
-        ...body,
-      ];
     case 'assistant':
     case 'log': {
       if (row.kind === 'log' && row.origin === 'local') {
-        return wrapWithPrefix(
-          headline,
+        return {
           columns,
-          NOTICE_ENTRY_PREFIX,
-          hangingIndent(NOTICE_ENTRY_PREFIX),
-        );
+          lines: wrapWithPrefix(
+            headline,
+            columns,
+            NOTICE_ENTRY_PREFIX,
+            hangingIndent(NOTICE_ENTRY_PREFIX),
+          ),
+        };
       }
-      const lines =
+      const result =
         mode === 'live'
-          ? liveAssistantDisplayLines(headline, columns)
-          : renderAnsiMarkdown(headline, { width: columns }).split('\n');
+          ? { columns, lines: liveAssistantDisplayLines(headline, columns) }
+          : renderAnsiMarkdown(headline, columns, previous);
       // The cut note prints separately in dim text in scrollback.
       const note = mode === 'printed' ? undefined : cutNote(row);
       return note
-        ? [...lines, ...wrapAnsiToWidth(note, columns).split('\n')]
-        : lines;
+        ? {
+            ...result,
+            lines: [
+              ...result.lines,
+              ...wrapAnsiToWidth(note, columns).split('\n'),
+            ],
+          }
+        : result;
     }
     case 'tool':
       // Rich rows keep each display line on one terminal row; the reader's
       // full output is plain text, wrapped here.
-      if (mode === 'reader')
-        return wrapDisplayLines(toolUseDisplayLines(row, { mode }), columns);
-      return toolUseDisplayLines(row, { width: columns });
+      return {
+        columns,
+        lines:
+          mode === 'reader'
+            ? wrapDisplayLines(toolUseDisplayLines(row, { mode }), columns)
+            : toolUseDisplayLines(row, { width: columns }),
+      };
     default: {
       const geometry = ROW_GEOMETRY[row.kind];
-      return [
-        ...wrapWithPrefix(
-          headline,
-          columns,
-          geometry.firstPrefix,
-          geometry.continuationPrefix,
-        ),
-        ...body,
-      ];
+      return {
+        columns,
+        lines: [
+          ...wrapWithPrefix(
+            headline,
+            columns,
+            row.kind === 'compactionActivity'
+              ? `${TONE_PAINT[COMPACTION_ACTIVITY_TONE[row.block.status]].marker} `
+              : geometry.firstPrefix,
+            geometry.continuationPrefix,
+          ),
+          ...entryBodyLines(row, mode, columns),
+        ],
+      };
     }
   }
 }
@@ -320,7 +326,7 @@ export function transcriptEntryLayout(
   );
   return {
     columns,
-    lines: transcriptEntryLines(row, mode, columns),
+    lines: transcriptEntryLines(row, mode, columns).lines,
     note: mode === 'printed' ? cutNote(row) : undefined,
     inset,
     marginBottomRows,

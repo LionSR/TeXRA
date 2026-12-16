@@ -23,12 +23,9 @@ interface InfoPaneProps {
 export function InfoPane(props: InfoPaneProps): React.JSX.Element | null {
   const { columns } = useWindowSize();
   const textWidth = formFrameContentWidth(columns);
-  const rendered = renderAnsiMarkdown(props.lines.join('\n'), {
-    width: textWidth,
-  });
+  const { lines } = renderAnsiMarkdown(props.lines.join('\n'), textWidth);
   const fits =
-    formFrameChromeRows(props.title, CLOSE_HINTS, textWidth) +
-      rendered.split('\n').length <=
+    formFrameChromeRows(props.title, CLOSE_HINTS, textWidth) + lines.length <=
     props.availableRows;
 
   useInput((_input, key) => {
@@ -44,7 +41,7 @@ export function InfoPane(props: InfoPaneProps): React.JSX.Element | null {
   if (!fits) return null;
   return (
     <FormFrame title={props.title}>
-      <Text>{rendered}</Text>
+      <Text>{lines.join('\n')}</Text>
     </FormFrame>
   );
 }

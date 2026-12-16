@@ -12,49 +12,42 @@ import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 import { messageSenderHeading } from '@ui/copy/messageSender';
 import { errorRowText } from '@ui/copy/modelAccess';
 
-/**
- * The headline a row leads with: the one line its terminal paint starts from.
- * Body lines come from the row itself (`transcriptRowBodyLines`) at the
- * painter's own width — nothing is cut here.
- *
- * Memoized on the row object, which the session view replaces (never mutates) when its
- * content changes, so a hit is always current and a dropped row takes its
- * cache slot with it. Without the memo the renderable/split/scan walks would
- * re-run the terminal-sanitize pass for every row on every frame.
- */
+// Keep only the headlines that need terminal sanitizing or a sender label.
+// Ordinary model replies already carry the full text the terminal needs.
 const HEADLINE_CACHE = new WeakMap<TranscriptRow, string>();
 
+/** The shared headline, sanitized where a row carries process text. */
 export function transcriptRowHeadline(row: TranscriptRow): string {
   const cached = HEADLINE_CACHE.get(row);
   if (cached !== undefined) return cached;
-  const headline = deriveTranscriptRowHeadline(row);
-  HEADLINE_CACHE.set(row, headline);
-  return headline;
-}
-
-/** The shared {@link rowHeadline}, sanitized for the terminal where a row
- *  carries process text. */
-function deriveTranscriptRowHeadline(row: TranscriptRow): string {
+  let headline: string;
   switch (row.kind) {
     case 'log':
-      return safeTerminalText(row.text.full);
+      headline = safeTerminalText(row.text.full);
+      break;
     case 'error':
-      return safeTerminalText(errorRowText(row).summary);
+      headline = safeTerminalText(errorRowText(row).summary);
+      break;
     case 'progressStatus':
-      return safeTerminalText(row.summary.full);
+      headline = safeTerminalText(row.summary.full);
+      break;
     case 'user': {
-      // A received message is headed by its sender unless it names it
-      // itself; the person's is not.
       const text = rowHeadline(row);
-      const heading = row.sender && messageSenderHeading(row.sender, text);
-      return heading === undefined
-        ? text
-        : `${safeTerminalText(heading)}\n${text}`;
+      // A received message can already name its sender.
+      if (!row.sender) return text;
+      const heading = messageSenderHeading(row.sender, text);
+      headline =
+        heading === undefined ? text : `${safeTerminalText(heading)}\n${text}`;
+      break;
     }
     default:
       return rowHeadline(row);
   }
+  HEADLINE_CACHE.set(row, headline);
+  return headline;
 }
+
+const CONTROL = /\p{Control}/u;
 
 /**
  * Row kinds the terminal paints as a typed widget rather than as a headline,
@@ -89,7 +82,7 @@ export function isRenderableTranscriptEntry(row: TranscriptRow): boolean {
   // stripping an entire streaming answer to decide if its tail can paint.
   const first = text[0] ?? '';
   return (
-    (!/\p{Control}/u.test(first) && !paintsNothing(first)) ||
+    (!CONTROL.test(first) && !paintsNothing(first)) ||
     !paintsNothing(stripVTControlCharacters(text))
   );
 }

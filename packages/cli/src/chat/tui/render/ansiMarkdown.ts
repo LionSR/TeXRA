@@ -31,9 +31,8 @@ import { colorer } from '@cli/runtime/terminal/style';
 import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
 import { isTuiColorEnabled } from '@cli/tui/noColorOutput';
 import {
-  cacheMarkdown,
+  MARKDOWN_CACHE_LIMITS,
   createMarkdownProcessor,
-  type MarkdownProcessor,
 } from '@ui/markdown/createMarkdownProcessor';
 import {
   createMarkdownRenderer,
@@ -540,7 +539,7 @@ function applyHtmlTags(state: StateCore): void {
 
 function configureAnsi(
   md: MarkdownItInstance,
-  width: number,
+  width: () => number,
   style: AnsiMarkdownStyle,
 ): void {
   md.set({ html: true });
@@ -696,7 +695,7 @@ function configureAnsi(
 
   r.hr = (tokens, idx) =>
     `${quoteBlockStart(tokens, idx)}${style.dim(
-      RULE.repeat(Num.clamp(width, { minimum: 1, maximum: 40 })),
+      RULE.repeat(Num.clamp(width(), { minimum: 1, maximum: 40 })),
     )}\n`;
 
   // Emit raw SGR codes so the styling stays open across the link body. The
@@ -772,7 +771,7 @@ function configureAnsi(
         head,
         rows,
         aligns,
-        width - stringWidth(QUOTE_BAR) * enclosingQuotes,
+        width() - stringWidth(QUOTE_BAR) * enclosingQuotes,
         style,
       );
       collapsed.push(tableToken);
@@ -846,33 +845,54 @@ function configureAnsi(
   };
 }
 
-// Table layout needs the terminal width baked into the renderer (the shared
-// processor caches by content only), so each processor is bound to one
-// (width, colorEnabled) pair. A small LRU rather than one slot: panes differ
-// in width, and each rebuild would discard the processor's content LRU.
-const processorCache = new LRUCache<string, MarkdownProcessor>({ max: 4 });
-
-interface RenderAnsiMarkdownOptions {
-  /** Terminal columns the text wraps to; tables and rules fit inside it. */
-  readonly width: number;
-  /** Default: the TUI session mode, so measurers and painters agree. */
-  readonly colorEnabled?: boolean;
+/** The most recent line breaks and any text that can be wrapped again. */
+export interface DisplayLines {
+  readonly columns: number;
+  readonly lines: readonly string[];
+  readonly markdown?: {
+    readonly source: string;
+    readonly body: string;
+    readonly colorEnabled: boolean;
+  };
 }
 
-/** Render Markdown for an Ink text pane, including the final line wraps. */
-export function renderAnsiMarkdown(
-  content: string,
-  options: RenderAnsiMarkdownOptions,
-): string {
-  const { width, colorEnabled = isTuiColorEnabled() } = options;
-  const key = `${width}:${colorEnabled ? 'color' : 'plain'}`;
-  const cached = processorCache.get(key);
-  if (cached) return cached(content);
+// A single line of words starting with a letter can only be a paragraph.
+// Its punctuation can still form a bare link. Ask the configured linkifier
+// before treating the paragraph as plain text.
+const WORD_LINE =
+  /^\p{Letter}[\p{Letter}\p{Number}\p{Mark}\p{Space_Separator}\p{Terminal_Punctuation}]*$/u;
 
+const processors = new Map<boolean, ReturnType<typeof createAnsiProcessor>>();
+
+/** Lay out a pane at its current width. The reader keeps the last layout
+ *  with its row even after the bounded cache has evicted that source. */
+export function renderAnsiMarkdown(
+  source: string,
+  columns: number,
+  previous?: DisplayLines,
+): DisplayLines {
+  const colorEnabled = isTuiColorEnabled();
+  let processor = processors.get(colorEnabled);
+  if (!processor) {
+    processor = createAnsiProcessor(colorEnabled);
+    processors.set(colorEnabled, processor);
+  }
+  return processor(source, columns, previous);
+}
+
+function createAnsiProcessor(colorEnabled: boolean) {
+  // Only horizontal rules and tables read the width during rendering.
+  // A body that used it has to be rendered again when the pane changes size.
+  let width: number;
+  let fitted: boolean;
+  const layoutWidth = () => {
+    fitted = true;
+    return width;
+  };
   const style = ansiMarkdownStyle(colorEnabled);
   const renderer = createMarkdownRenderer({
     highlight: (code, lang) => highlightForTui(code, lang, style),
-    configure: (md) => configureAnsi(md, width, style),
+    configure: (md) => configureAnsi(md, layoutWidth, style),
   });
   const render = createMarkdownProcessor({
     renderer,
@@ -886,9 +906,39 @@ export function renderAnsiMarkdown(
     // otherwise strip `\(`→`(`, `\;`→`;` and eat `_{…}` subscripts.
     protectLatexMath: true,
   });
-  const processor = cacheMarkdown((source) =>
-    wrapAnsiToWidth(render(source), width, true).trimEnd(),
-  );
-  processorCache.set(key, processor);
-  return processor(content);
+  const cache = new LRUCache<string, DisplayLines>(MARKDOWN_CACHE_LIMITS);
+  return (
+    source: string,
+    columns: number,
+    previous?: DisplayLines,
+  ): DisplayLines => {
+    const cached = cache.get(source);
+    if (cached?.columns === columns) return cached;
+    let markdown = cached?.markdown ?? previous?.markdown;
+    fitted = false;
+    if (markdown?.source !== source || markdown.colorEnabled !== colorEnabled) {
+      width = columns;
+      const paragraph = WORD_LINE.test(source)
+        ? renderer.utils.asciiTrim(source)
+        : undefined;
+      const body =
+        paragraph !== undefined && !renderer.linkify.test(paragraph)
+          ? paragraph
+          : render(source);
+      markdown = { source, body, colorEnabled };
+    }
+    const wrapped = wrapAnsiToWidth(markdown.body, columns, true).trimEnd();
+    const result = {
+      columns,
+      lines: wrapped.split('\n'),
+      markdown: fitted ? undefined : markdown,
+    };
+    if (wrapped) {
+      cache.set(source, result, {
+        size:
+          source.length + wrapped.length + (result.markdown?.body.length ?? 0),
+      });
+    }
+    return result;
+  };
 }
