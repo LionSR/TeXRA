@@ -14,7 +14,6 @@ import {
   transcriptText,
   type TranscriptText,
 } from '@shared/transcript/transcriptText';
-import { finalizeCompactionActivities } from '@shared/runs/compactionActivityProjection';
 
 import { STREAMING_TEXT_ROW_KIND } from './transcriptLogRows';
 import {
@@ -25,7 +24,7 @@ import {
   open,
   slotRow,
   takesLiveText,
-  upsertCompactionRows,
+  finishCompactions,
   upsertRow,
   type TranscriptDraft,
   type TranscriptIndexes,
@@ -116,9 +115,7 @@ export function withTranscript(
   const thinking = rows[ix.last.thinking ?? -1];
   const thinkingActive =
     !turnOver && thinking?.kind === 'thinking' && thinking.streaming;
-  const compactingActive =
-    !turnOver &&
-    ix.compactionState.blocks.some((block) => block.status === 'running');
+  const compactingActive = !turnOver && !!ix.compactions?.running.size;
   const line = latestLine(transcript, ix.last, turnOver);
   const summary =
     run.toolCalls === ix.toolCalls &&
@@ -269,12 +266,9 @@ export function refreshTranscript(
     next ??= { ...transcript };
     upsertRow(work, next, row);
   }
-  if (work.interrupted) {
-    const changed = finalizeCompactionActivities(ix.compactionState);
-    if (changed.length) {
-      next ??= { ...transcript };
-      upsertCompactionRows(work, next, changed);
-    }
+  if (work.interrupted && ix.compactions) {
+    next ??= { ...transcript };
+    finishCompactions(work, next);
   }
   return withTranscript(work, run, next ?? transcript);
 }

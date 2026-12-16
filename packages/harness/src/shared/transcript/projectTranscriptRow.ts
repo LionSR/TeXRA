@@ -135,14 +135,15 @@ const MAX_TOKENS_REDUCED_DISPLAY_THRESHOLD = 32_768;
 // Log payload rows
 // ---------------------------------------------------------------------------
 
-/** The decoded `log` payloads the projection routes here: every one but the
- *  streaming text payloads, which it keeps open. */
+/** Payloads shown as individual logs. Text and compaction updates
+ *  have their own rows. */
 export type LogRowPayload = Exclude<
   LogPayload,
   {
     messageType:
       | typeof MESSAGE_TYPES.MODEL_RESPONSE
-      | typeof MESSAGE_TYPES.THINKING;
+      | typeof MESSAGE_TYPES.THINKING
+      | typeof MESSAGE_TYPES.CONTEXT_COMPACTION_ACTIVITY;
   }
 >;
 
@@ -237,13 +238,6 @@ export function logPayloadRow(
 
     case MESSAGE_TYPES.DEFAULT:
       return plainLogRow(base, text);
-
-    // ── No row ──────────────────────────────────────────────────────────
-    // A compaction lifecycle row is not a row of its own: the correlated
-    // block the projection builds from several of them is, via
-    // `compactionActivityRow`.
-    case MESSAGE_TYPES.CONTEXT_COMPACTION_ACTIVITY:
-      return undefined;
 
     default:
       // A persisted payload can carry a messageType this build does not

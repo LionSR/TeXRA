@@ -17,16 +17,13 @@ import {
   type ModelFailure,
   type MediaAttachmentKind,
   type LogLevel,
+  type CompactionActivityData,
+  type CompactionActivityOutcome,
   type ResponseCut,
   type RunId,
   type ToolCallLog,
   type StoredMedia,
 } from '@shared/schemas';
-import {
-  COMPACTION_ACTIVITY_LABEL,
-  isCompactionActivityFinal,
-  type CompactionActivityBlock,
-} from '@shared/runs/compactionActivityProjection';
 import type { ReadonlyDeep } from '@shared/session/readonlyDeep';
 import {
   formatCompactTokenCount,
@@ -203,6 +200,52 @@ export interface ProgressStatusRow extends TranscriptRowBase {
   readonly summary: TranscriptText;
 }
 
+/** Where a compaction stands: running, its outcome, or interrupted when
+ *  its run stopped before one. */
+export type CompactionActivityStatus =
+  | 'running'
+  | CompactionActivityOutcome
+  | 'interrupted';
+
+/** One stable transcript block projected from a correlated activity
+ *  lifecycle; its status says what else it carries. */
+export type CompactionActivityBlock = {
+  readonly operationId: string;
+  readonly startPosition: number;
+  readonly startedAt: number;
+} & (
+  | { readonly status: 'running' }
+  | {
+      readonly status: 'interrupted';
+      /** The result boundary that finalized an unmatched start; absent
+       *  while a later row only moved past it, when its outcome may still
+       *  replace the interruption. */
+      readonly finalThroughSeqNo?: number;
+    }
+  | {
+      readonly status: 'completed';
+      /** What the compaction freed. */
+      readonly freed: Extract<
+        CompactionActivityData,
+        { state: 'completed' }
+      >['freed'];
+      /** How many messages an edit the agent asked for replaced; absent
+       *  for a summary. */
+      readonly replaced?: number;
+    }
+  | { readonly status: 'failed' | 'cancelled' | 'skipped' }
+);
+
+const COMPACTION_ACTIVITY_LABEL: Record<CompactionActivityStatus, string> =
+  Object.freeze({
+    running: 'Compacting context…',
+    completed: 'Context compacted',
+    failed: 'Context compaction failed',
+    cancelled: 'Context compaction cancelled',
+    skipped: 'Context compaction was not needed',
+    interrupted: 'Context compaction interrupted',
+  });
+
 /** One compaction of the run's context, from its start to its outcome. */
 export interface CompactionActivityRow extends TranscriptRowBase {
   readonly kind: 'compactionActivity';
@@ -247,9 +290,13 @@ export const isFinishedTool = (row: TranscriptRow): boolean =>
  * the result that replaces an interrupted card.
  */
 export function isFinalRow(row: TranscriptRow, identity: RunIdentity): boolean {
-  if (row.kind === 'compactionActivity')
-    return isCompactionActivityFinal(row.block);
   switch (row.kind) {
+    case 'compactionActivity':
+      return (
+        row.block.status !== 'running' &&
+        (row.block.status !== 'interrupted' ||
+          row.block.finalThroughSeqNo !== undefined)
+      );
     case 'assistant':
     case 'thinking':
       return !row.streaming;

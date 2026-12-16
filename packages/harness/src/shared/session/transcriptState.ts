@@ -8,7 +8,6 @@
  * renders.
  */
 import { TOOL_CALL_STATUS, type LogLevel, type Stage } from '@shared/schemas';
-import type { CompactionActivityProjection } from '@shared/runs/compactionActivityProjection';
 import type { RunLabels } from '@shared/tools/executionsDisplay';
 import {
   toolRow,
@@ -20,6 +19,7 @@ import {
   compactionActivityRow,
   isFinishedTool,
   type StreamingTextRow,
+  type CompactionActivityBlock,
   type TranscriptRow,
   type TranscriptRowBase,
 } from '@shared/transcript/transcriptRow';
@@ -71,6 +71,10 @@ interface LiveRow extends LiveOutput {
   readonly shown: TranscriptText | undefined;
 }
 
+type CompactionStart = Pick<
+  CompactionActivityBlock,
+  'startPosition' | 'startedAt'
+>;
 export interface TranscriptIndexes {
   /** Row position by row id. */
   readonly rowIndex: Map<string, number>;
@@ -81,8 +85,13 @@ export interface TranscriptIndexes {
   toolCalls: number;
   /** Stage position by stage id. */
   readonly stageIndex: Map<string, number>;
-  /** The compaction projection's working state. */
-  readonly compactionState: CompactionActivityProjection;
+  /** Only starts still awaiting an outcome. A later user message or
+   * tool can interrupt one provisionally. A wait or end makes it final. */
+  compactions?: {
+    readonly running: Map<string, CompactionStart>;
+    readonly interrupted: Map<string, CompactionStart>;
+    through: number;
+  };
   readonly slots: Map<string, TranscriptSlot>;
   /** The last first-appearance position assigned to a row or stage. */
   appended: number;
@@ -107,11 +116,6 @@ export function emptyTranscriptIndexes(): TranscriptIndexes {
     last: {},
     toolCalls: 0,
     stageIndex: new Map(),
-    compactionState: {
-      blocks: [],
-      indexByOperationId: new Map(),
-      maxAppliedSeqNo: 0,
-    },
     slots: new Map(),
     appended: 0,
     previousRows: 0,
@@ -264,15 +268,27 @@ export function upsertRow(
   indexRows(ix, transcript, position);
 }
 
-export function upsertCompactionRows(
+export function finishCompactions(
   work: TranscriptWork,
   transcript: TranscriptDraft,
-  changedIndices: readonly number[],
 ): void {
-  for (const blockIndex of changedIndices) {
-    const block = work.ix.compactionState.blocks[blockIndex];
-    if (block) upsertRow(work, transcript, compactionActivityRow(block));
+  const pending = work.ix.compactions;
+  if (!pending) return;
+  for (const group of [pending.interrupted, pending.running]) {
+    for (const [operationId, start] of group) {
+      upsertRow(
+        work,
+        transcript,
+        compactionActivityRow({
+          operationId,
+          ...start,
+          status: 'interrupted',
+          finalThroughSeqNo: pending.through,
+        }),
+      );
+    }
   }
+  work.ix.compactions = undefined;
 }
 
 // ---------------------------------------------------------------------------

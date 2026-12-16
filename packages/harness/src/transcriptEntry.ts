@@ -73,7 +73,9 @@ export {
 // untruncated text a host elides to fit.
 export { rowHeadline } from '@shared/transcript/transcriptRow';
 export type {
+  CompactionActivityBlock,
   CompactionActivityRow,
+  CompactionActivityStatus,
   ContextManagementRow,
   ErrorDetailKey,
   ErrorRow,
@@ -141,9 +143,5 @@ export {
   transcriptTimeline,
   type TimelineEntry,
 } from '@shared/transcript/transcriptTimeline';
-// Run lists' order, and a compaction's status.
+// Run lists' order.
 export { compareByNewestCreationTime } from '@shared/runs/runOrdering';
-export type {
-  CompactionActivityBlock,
-  CompactionActivityStatus,
-} from '@shared/runs/compactionActivityProjection';

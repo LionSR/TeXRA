@@ -26,10 +26,7 @@ import {
   type ToolCallStatus,
   type TranscriptEvent,
 } from '@shared/schemas';
-import {
-  applyCompactionActivityEvent,
-  finalizeCompactionActivities,
-} from '@shared/runs/compactionActivityProjection';
+import { compactionActivityRow } from '@shared/transcript/transcriptRow';
 import { scriptTitle } from '@shared/tools/toolInputPreview';
 
 import { logRow, STREAMING_TEXT_ROW_KIND } from './transcriptLogRows';
@@ -40,7 +37,7 @@ import {
   slotRow,
   upsertRow,
   openSlots,
-  upsertCompactionRows,
+  finishCompactions,
   writableArray,
   rememberSlot,
   type TranscriptUpdate,
@@ -122,11 +119,15 @@ function record(
   const { ix } = d;
   switch (event.type) {
     case 'log':
-    case 'process.output':
-      d.written.push(
-        logRow(d, event, JSON.stringify([event.aggregateId, event.seq])),
+    case 'process.output': {
+      const row = logRow(
+        d,
+        event,
+        JSON.stringify([event.aggregateId, event.seq]),
       );
+      if (row) d.written.push(row);
       return;
+    }
 
     case 'tool.start': {
       if (ix.closed) return;
@@ -261,9 +262,8 @@ function closeWindow(
     slot.call = { ...slot.call, cutByRunEnd: true };
     write(d, slot);
   }
-  const compactions = finalizeCompactionActivities(ix.compactionState);
-  if (compactions.length > 0) {
-    upsertCompactionRows(d, d.next, compactions);
+  if (ix.compactions) {
+    finishCompactions(d, d.next);
     d.touched = true;
   }
   // Output can arrive before its card. A card opened after a wait or
@@ -308,21 +308,33 @@ export function recordTranscriptEvent(
     }
   } else if (isTranscriptEvent(event)) {
     record(d, event);
-    // A transcript event's position is the first slot it writes (a
-    // response writes two): the row's first appearance (a tool's first-seen
-    // one), so a tool that started before a compaction and ended after it
-    // never interrupts it.
-    const position = d.written[0]?.base.seqNo;
-    if (position !== undefined) {
-      const changed = applyCompactionActivityEvent(
-        d.ix.compactionState,
-        event,
-        position,
-        event.at,
-      );
-      if (changed.length > 0) {
-        upsertCompactionRows(d, d.next, changed);
-        d.touched = true;
+    const pending = d.ix.compactions;
+    if (!pending || !d.written.length) return d;
+    // A later tool result keeps its call's original position. It cannot
+    // interrupt a compaction that began after the call.
+    const position = d.written[0].base.seqNo;
+    pending.through = Math.max(pending.through, position);
+    if (
+      event.type === 'tool.start' ||
+      event.type === 'tool.end' ||
+      (event.type === 'log' &&
+        (event.messageType === MESSAGE_TYPES.USER_MESSAGE ||
+          event.messageType === MESSAGE_TYPES.ERROR))
+    ) {
+      // Starts enter the map in increasing order of position.
+      for (const [id, start] of pending.running) {
+        if (position <= start.startPosition) break;
+        pending.running.delete(id);
+        pending.interrupted.set(id, start);
+        upsertRow(
+          d,
+          d.next,
+          compactionActivityRow({
+            operationId: id,
+            status: 'interrupted',
+            ...start,
+          }),
+        );
       }
     }
   }
