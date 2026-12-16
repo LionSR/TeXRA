@@ -383,37 +383,40 @@ export const databaseLayer = (
       // A run can have gained at most as many rows as the entire store.
       // Seek at most that far back on its sequence index, then check
       // the exact commit boundary. Read both counts in this snapshot.
-      const displayAggregates = `SELECT ${DISPLAY_COLUMNS} FROM ${NAMED_AGGREGATES}
+      const displayAggregates = `SELECT l.key AS selection, ${DISPLAY_COLUMNS} FROM ${NAMED_AGGREGATES}
         CROSS JOIN event e ON e.aggregate = s.id
           AND e.seq >= max(l.value ->> 2, s.seq - ((${highWater}) - ?) + 1)
         WHERE s.closed_by IS NULL AND e."commit" > ? AND e."commit" <= ? AND ${MODEL_ACTIVITY}
-          AND e.type IN (SELECT value FROM json_each(?))
-        ORDER BY l.key, e.seq`;
-      const readByRun = (
+          AND e.type IN (SELECT value FROM json_each(?))`;
+      const readByRun = Effect.fnUntraced(function* (
         subscriptions: readonly TranscriptSubscription[],
         types: string,
         after: number,
         through = Number.MAX_SAFE_INTEGER,
-      ) =>
-        subscriptions.length === 0
-          ? Effect.succeed([])
-          : Effect.map(
-              decodedRows(displayAggregates, [
-                JSON.stringify(
-                  subscriptions.map(({ id, fromSeq }) => [
-                    ...aggregateColumns(id),
-                    // Past the initial read, commits identify the gap even
-                    // if a new run has started under the same id.
-                    after === 0 ? fromSeq : 0,
-                  ]),
-                ),
-                after,
-                after,
-                through,
-                types,
-              ]),
-              (rows) => rows.flatMap(shown),
-            );
+      ) {
+        if (!subscriptions.length) return [];
+        const selected = subscriptions.map(({ id, fromSeq }) => [
+          ...aggregateColumns(id),
+          // Past the initial read, commits identify the gap even
+          // if a new run has started under the same id.
+          after === 0 ? fromSeq : 0,
+        ]);
+        const rows = yield* exec(displayAggregates, [
+          JSON.stringify(selected),
+          after,
+          after,
+          through,
+          types,
+        ]);
+        // The type index skips private rows. Sort references here so SQLite
+        // need not copy entire message bodies into a temporary sort table.
+        const ordered = rows.toSorted(
+          (a, b) =>
+            Number(a.selection) - Number(b.selection) ||
+            Number(a.seq) - Number(b.seq),
+        );
+        return (yield* reader.read(ordered)).flatMap(shown);
+      });
       // A closed aggregate's sequence row, collected with its dependents
       // and rows by the foreign keys' cascade, and the blobs no other row
       // links by the schema's `event_blob_collect`.
