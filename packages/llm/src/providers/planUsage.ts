@@ -400,7 +400,7 @@ const codexRequests = (client: ClientIdentity) =>
 
 /** The ChatGPT plan's windows as a Codex CLI reads them, and the account
  *  it read them for. */
-export interface CodexCliPlanUsage extends PlanUsage {
+interface CodexCliPlanUsage extends PlanUsage {
   /** The workspace the CLI is signed in to; token sharing may omit it. */
   readonly accountId?: string | null;
   /** The account's email, trimmed and lower-cased. */
