@@ -2,11 +2,10 @@
  * Example 13 — A turn the provider refuses: what the run's history and its
  * result say, and what becomes of the messages that turn had taken.
  *
- * 1. Starts an interactive run whose first model request is held. While it
- *    is held, two messages are sent: both are queued, and the run takes
- *    them together as the message of its second turn (each
- *    `followup.consumed` row says `turn`, and that turn's request holds
- *    both).
+ * 1. Starts an interactive run and queues two messages for its second
+ *    turn. The first answer waits until both messages have arrived.
+ *    Each `followup.consumed` row says `turn`, and the second request
+ *    includes both messages.
  * 2. The provider refuses that turn's request with a 400. The run records
  *    the classified failure, stores no answer, and waits for input again.
  * 3. A third message starts the next turn: its request holds the two
@@ -61,8 +60,13 @@ const program = Effect.gen(function* () {
     model: route.model,
     interactive: true,
   });
-  const send = (text: string) =>
-    session.request({ kind: 'followUp.send', runId: run.runId, text });
+  const queueForNextTurn = (text: string) =>
+    session.request({
+      kind: 'followUp.send',
+      runId: run.runId,
+      holdUntil: 'turn',
+      text,
+    });
   /** The run's rows up to its wait after turn `turn`. */
   const rowsToWaitAfter = (turn: number) =>
     session.view.eventBatches(from).pipe(
@@ -78,9 +82,10 @@ const program = Effect.gen(function* () {
       Effect.timeout('10 seconds'),
     );
 
-  // 1. Two messages while the first turn waits on the model.
-  yield* send(FIRST);
-  yield* send(SECOND);
+  // Start can return before the first request leaves. Without holdUntil,
+  // the messages could then reach the first request itself.
+  yield* queueForNextTurn(FIRST);
+  yield* queueForNextTurn(SECOND);
   release();
 
   // 2. The turn that took them is refused; the run waits again.
@@ -113,7 +118,7 @@ const program = Effect.gen(function* () {
   );
 
   // 3. The next turn carries them once each, and is answered.
-  yield* send('Go on.');
+  yield* queueForNextTurn('Go on.');
   yield* rowsToWaitAfter(3);
   const answered = yield* session.records.readConversation(run.runId);
   if (
