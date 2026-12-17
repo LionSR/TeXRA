@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/host.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 81
+Exports: 80
 
 - `appSignalStream` — `function appSignalStream: <K extends AppSignal>(signal: K) => Stream<AppSignalPayloads[K], never, AppSignals>`
 - `AvailabilityResults` — `type AvailabilityResults = ReadonlyMap<string | undefined, readonly ExternalToolCheckResult[]>; ≡ AvailabilityResults`
@@ -83,5 +83,4 @@ Exports: 81
 - `UsageRecord` — `type UsageRecord = typeof UsageRecordSchema.Type; ≡ { readonly agentName?: string | undefined; readonly cachedInputTokens?: number | undefined; readonly inputTokens: number; readonly listCost: number; readonly model: string; readonly outputTokens: number; readonly provider: "anthropic-messages" | "google-interactions" | "openai-responses"; readonly reasoningTokens?: number | undefined; readonly responseTimeMs?: number | undefined; readonly runId?: (RunId) | undefined; readonly usageRoute?: "api-key" | "chatgpt-subscription" | "glm-coding-plan-subscription" | "kimi-code-subscription" | "xai-subscription" | undefined; }`
 - `UsageRecordSchema` — `const UsageRecordSchema: Struct<{ readonly agentName: optional<NonEmptyString>; readonly cachedInputTokens: optional<Int>; readonly inputTokens: Int; readonly listCost: Finite; readonly model: NonEmptyString; readonly outputTokens: Int; readonly provider: Literals<readonly ["google-interactions", "openai-responses", "anthropic-messages"]>; readonly reasoningTokens: optional<Int>; readonly responseTimeMs: optional<Int>; readonly runId: optional<brand<String, "RunId">>; readonly usageRoute: optional<Literals<readonly [...(PlanRoute)[], "api-key"]>>; }>`
 - `withProcessServices` — `function withProcessServices: <A, E, R = ProcessServices | Sessions>(runtime: ManagedRuntime<R, never>, effect: Effect<A, E, NoInfer<R>>) => Effect<A, E, never>`
-- `withSessionFs` — `function withSessionFs: <A, E, R>(roots: Pick<WorkspaceRoots, "storage" | "workspace">, program: Effect<A, E, R | StorageFs | WorkspaceFs>) => Effect<A, E, Exclude<R, StorageFs | WorkspaceFs> | FileSystem | Path>`
 - `workspaceEnvironmentLayer` — `const workspaceEnvironmentLayer: (workspace: string | undefined) => Layer<never, never, never>`

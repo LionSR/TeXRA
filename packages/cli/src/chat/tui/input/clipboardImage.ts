@@ -22,7 +22,7 @@ import { Effect, FileSystem, type Path, Result, Schema, Stream } from 'effect';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import * as CommandLine from 'effect/process/CommandLine';
 
-import { withSessionFs } from '@texra-ai/worldline/host';
+import { sessionFsLayer } from '@texra-ai/worldline/host';
 import { meansAbsent, executeCommand } from '@texra-ai/worldline/node';
 import { hostFailed } from '@texra/controllers/session/hostCallFailure';
 import type { HostFailed } from '@texra/hosts/uiHosts';
@@ -262,9 +262,9 @@ export function attachClipboardImage(
       );
     }
 
-    const path = yield* withSessionFs(
-      roots,
+    const path = yield* Effect.provide(
       savePastedImageBuffer(read, generatePastedImageName('png')),
+      sessionFsLayer(roots),
     );
     return { ok: true as const, path };
   }).pipe(Effect.scoped);

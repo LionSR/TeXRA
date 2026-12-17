@@ -109,7 +109,7 @@ export {
 } from '@shared/usageLog';
 // The layers of the rooted file systems plugins read (`./plugins`), for a
 // host that reads them outside a run.
-export { sessionFsLayer, withSessionFs } from '@platform/rootedFs';
+export { sessionFsLayer } from '@platform/rootedFs';
 // The user's MCP servers: their config file, and a namespaced tool's server.
 export { readMcpConfig } from '@tools/mcp/mcpConfig';
 export { mcpConfigPathOf } from '@common/plugins/mcpServers';

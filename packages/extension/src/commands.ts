@@ -4,7 +4,7 @@ import * as vscode from 'vscode';
 
 // Local imports
 import { API_KEY_PROVIDER_IDS, type ApiKeyProviderId } from '@texra-ai/llm';
-import { withSessionFs } from '@texra-ai/worldline/host';
+import { sessionFsLayer } from '@texra-ai/worldline/host';
 import {
   withLogChannel,
   type StorageFs,
@@ -137,7 +137,9 @@ export function registerHandlers(
           );
           return false;
         }
-        return runtime.runPromise(withSessionFs(roots, program.success));
+        return runtime.runPromise(
+          Effect.provide(program.success, sessionFsLayer(roots)),
+        );
       }),
     );
   }

@@ -27,9 +27,9 @@ import { type KeyPlanRoute, routedApiKeyProvider } from '@texra-ai/llm';
 import {
   modelPickerChanges,
   PlanQuotas,
+  sessionFsLayer,
   setModelEnabled,
   Skills,
-  withSessionFs,
 } from '@texra-ai/worldline/host';
 import {
   Settings,
@@ -383,7 +383,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
     const finish = <E>(
       work: Effect.Effect<void, E, ProcessServices | StorageFs>,
     ): Effect.Effect<void, never, ProcessServices> =>
-      withSessionFs(roots, work).pipe(
+      Effect.provide(work, sessionFsLayer(roots)).pipe(
         Effect.catchCause((cause) => {
           if (Cause.hasInterruptsOnly(cause)) return Effect.void;
           return report(
