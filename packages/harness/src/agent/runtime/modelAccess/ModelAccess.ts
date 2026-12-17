@@ -13,7 +13,12 @@
  */
 import { ConfigProvider, Context, Effect, Layer, type Scope } from 'effect';
 import { HttpClient } from 'effect/http';
-import { type ModelConfig, type ModelRoute, selectModel } from '@texra-ai/llm';
+import {
+  agentTurnLimit,
+  type ModelConfig,
+  type ModelRoute,
+  selectModel,
+} from '@texra-ai/llm';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 
 import { RouteUnavailable } from '@common/errors/agentErrors';
@@ -56,20 +61,18 @@ export interface BoundModel extends Binding {
 }
 
 /**
- * The local limit for a turn on a ChatGPT subscription. A retry or a
- * restored turn uses the same start time, including time spent in tools.
- * On the direct API, OpenAI supplies and enforces the deadline instead.
+ * When the turn that started at `startedAt` ends, on a route where the
+ * agent keeps the deadline (llm's `agentTurnLimit`). A retry or a restored
+ * turn uses the same start time, including time spent in tools.
  */
 export function subscriptionDeadline(
   bound: BoundModel,
   startedAt: number | null,
 ): number | undefined {
-  return startedAt !== null &&
-    bound.route.kind === 'session' &&
-    bound.route.plan === 'chatgpt-subscription' &&
-    selectModel(bound.modelId)?.request.mode === 'persistent'
-    ? startedAt + 86_400_000
-    : undefined;
+  const request = selectModel(bound.modelId)?.request;
+  if (startedAt === null || request === undefined) return undefined;
+  const limit = agentTurnLimit(request, bound.route);
+  return limit === undefined ? undefined : startedAt + limit;
 }
 
 /** What a run asks to bind. */

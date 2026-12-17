@@ -143,6 +143,29 @@ const IMAGE_INPUT: Readonly<
 });
 
 /**
+ * Whether each wire protocol carries audio a tool attached to its result.
+ * Every protocol has a row, so a new one does not compile without it.
+ */
+const TOOL_RESULT_AUDIO = Object.freeze({
+  // The codec takes no audio part anywhere.
+  'anthropic-messages': false,
+  // A function result's content is text, images and files; audio is a user
+  // message's part.
+  'openai-responses': false,
+  // The codec sends it in the user step that follows the results.
+  'google-interactions': true,
+} satisfies Record<typeof TurnProtocolSchema.Type, boolean>);
+
+/**
+ * Whether `protocol` carries audio in a tool's result: what a caller asks
+ * before it offers a tool's audio attachment as a part. Each codec refuses
+ * one it cannot carry as `invalid-request` before the request leaves.
+ */
+export const takesToolResultAudio = (
+  protocol: typeof TurnProtocolSchema.Type,
+): boolean => TOOL_RESULT_AUDIO[protocol];
+
+/**
  * How many image frames a GIF holds, by walking its blocks, or `null` when
  * the bytes are not a well-formed GIF. Only the structure is read: the
  * header, the optional colour tables, then extension and image blocks and

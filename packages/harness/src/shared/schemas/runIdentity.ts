@@ -11,7 +11,10 @@ export const RunIdentitySchema = Schema.Union([
     kind: Schema.Literal('agent'),
     /** The run's display name: the same value `AgentConfig.label` carries. */
     agent: Schema.NonEmptyString,
-    /** External CLI driving this agent ("codex", "claude_code", "antigravity"); absent for native. */
+    /** The external CLI driving this agent, absent for native: its
+     *  registered name ("codex", "claude_code", "antigravity") for a tool
+     *  call's child, and `<plugin id>:<name>` for a task started on the
+     *  agent, which only that plugin resumes ({@link externalAgentOf}). */
     tool: Schema.optional(Schema.NonEmptyString),
   }),
   Schema.Struct({
@@ -34,6 +37,19 @@ export function isPlainAgentIdentity(
   identity: RunIdentity | null | undefined,
 ): boolean {
   return identity?.kind === 'agent' && identity.tool === undefined;
+}
+
+/** The registered name an agent identity's `tool` carries, and the plugin
+ *  when it names one. */
+export function externalAgentOf(tool: string): {
+  readonly plugin: string | undefined;
+  readonly name: string;
+} {
+  const cut = tool.lastIndexOf(':');
+  return {
+    plugin: cut < 0 ? undefined : tool.slice(0, cut),
+    name: tool.slice(cut + 1),
+  };
 }
 
 /** Whether the harness's own loop drives the run, so a resume can continue

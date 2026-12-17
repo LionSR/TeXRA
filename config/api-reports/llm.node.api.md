@@ -2,7 +2,7 @@
 
 Generated from `packages/llm/src/node.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 29
+Exports: 30
 
 - `Binding` — `interface Binding { readonly model: Model; readonly origin: ModelOrigin; readonly config: ModelConfig; readonly billing: BillingRoute; readonly maxOutputTokens: number | null; readonly serviceTier: 'fast' | null; readonly forcedToolChoice: boolean; readonly acceptsContinuation: boolean; }`
 - `bindModel` — `const bindModel: (spec: BindSpec) => Effect<Binding, ModelError, Scope>`
@@ -10,6 +10,7 @@ Exports: 29
 - `ChatgptModel` — `interface ChatgptModel { readonly slug: string; readonly label: string; }`
 - `ChatgptSession` — `type ChatgptSession = typeof ChatgptSessionSchema.Type; ≡ { readonly accessToken: string; readonly accountId?: string | undefined; readonly clientId?: string | undefined; readonly email?: string | undefined; readonly expiresAtMs: number; readonly planType?: string | undefined; readonly refreshToken: string; }`
 - `ClientIdentity` — `interface ClientIdentity { readonly name: string; readonly id: string; }`
+- `codexCliPlanUsage` — `const codexCliPlanUsage: (binary: string, client: ClientIdentity) => Effect<undefined | { accountId: null | string | undefined; email: string | undefined; windows: PlanUsageWindow[]; }, PlatformError, ChildProcessSpawner>`
 - `EndpointPlanRoute` — `type EndpointPlanRoute = { [K in PlanRoute]: (typeof PLAN_QUOTA_SOURCES)[K] extends 'endpoint' ? K : never; }[PlanRoute]; ≡ EndpointPlanRoute`
 - `fetchPlanUsage` — `function fetchPlanUsage: (route: EndpointPlanRoute, region: keyof RegionalBaseUrl, apiKey: Redacted<string>) => Effect<PlanUsage, HttpClientError | TimeoutError, HttpClient>`
 - `LoopbackSignInFailed` — `class LoopbackSignInFailed extends Schema.TaggedError<LoopbackSignInFailed>()("LoopbackSignInFailed", { message: Schema.String, cause: Schema.optional(Schema.Defect()) }) { constructor: new (props: { readonly _tag?: "LoopbackSignInFailed" | undefined; readonly cause?: unknown; readonly message: string; }, options?: MakeOptions | undefined) => LoopbackSignInFailed; static: ; instance: cause: unknown; message: string }`

@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/schemas.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 278
+Exports: 279
 
 - `acceptsFollowUp` — `function acceptsFollowUp: (run: RunView) => boolean`
 - `ACTIVATED_SKILLS_MAX` — `const ACTIVATED_SKILLS_MAX: 20`
@@ -61,6 +61,7 @@ Exports: 278
 - `escapeAttr` — `function escapeAttr: (s: string) => string`
 - `escapeText` — `function escapeText: (s: string) => string`
 - `ExportNode` — `type ExportNode = typeof ExportNodeSchema.Type; ≡ { readonly input: unknown; readonly kind: "tool-call"; readonly name: string; } | { readonly kind: "assistant-text"; readonly text: string; } | { readonly kind: "thinking"; readonly text: string; } | { readonly kind: "tool-result"; readonly text: string; readonly value?: Json | undefined; } | { readonly kind: "user-message"; readonly parts: readonly ({ readonly attachmentType: MediaAttachmentKind; readonly type: "attachment"; } | { readonly text: string; readonly type: "text"; })[]; } | { readonly kind: "web-search"; readonly query: string; }`
+- `externalAgentOf` — `function externalAgentOf: (tool: string) => { readonly name: string; readonly plugin: string | undefined; }`
 - `FACT_SEPARATOR` — `const FACT_SEPARATOR: " · "`
 - `FactName` — `type FactName = typeof FactNameSchema.Type; ≡ string & Brand<"FactName">`
 - `fencedBlock` — `function fencedBlock: (body: string, info?: string) => string`

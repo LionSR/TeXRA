@@ -17,7 +17,6 @@ import {
   isPlainAgentIdentity,
   toErrorMessage,
   runViewOf,
-  runStatusKey,
   headExcerpt,
   Rejected,
   topRuns,
@@ -27,6 +26,8 @@ import {
 import type { Session } from '@texra-ai/worldline';
 import {
   defineTool,
+  formatRunStatus,
+  runDisplayCategory,
   ToolContext,
   ToolError,
 } from '@texra-ai/worldline/plugins';
@@ -36,7 +37,7 @@ import { entryAgent } from '@texra/agent/entryAgent';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
 import type { Dialogs } from '@texra/hosts/uiHosts';
 import { projectName } from '@texra/shared/session/hostSnapshot';
-import { runSection, runStatusLabel } from '@ui/copy/runStatus';
+import { runSection } from '@ui/copy/runStatus';
 import {
   CoordinateRequestSchema,
   ProjectsInput,
@@ -128,7 +129,7 @@ const projectTasks = Function.memoize((listing: SessionListing) => {
 const summary = (run: RunView) => ({
   task: run.id,
   title: headExcerpt(run.title, 160),
-  status: runStatusLabel(runStatusKey(run)),
+  status: formatRunStatus(run),
   updated: run.lastTimestamp,
   acceptsMessages: acceptsFollowUp(run),
 });
@@ -161,7 +162,7 @@ const readExecutions = Effect.fn('coordinate.readExecutions')(function* (
       ...paging(total),
       runs: page.map((run) => ({
         ...summary(run),
-        kind: run.identity.kind,
+        kind: runDisplayCategory(run),
         parent: run.parentId,
         model: run.model,
       })),
@@ -191,7 +192,7 @@ const readExecutions = Effect.fn('coordinate.readExecutions')(function* (
     return {
       project,
       task,
-      status: runStatusLabel(runStatusKey(run)),
+      status: formatRunStatus(run),
       reply: excerpt,
       truncated: !!reply && excerpt !== reply,
       files: end?.output.files ?? [],

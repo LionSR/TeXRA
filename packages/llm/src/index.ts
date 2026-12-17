@@ -50,12 +50,14 @@ export {
   sameModelOrigin,
   takesImageInput,
   takesImageType,
+  takesToolResultAudio,
   TurnProtocolSchema,
 } from './protocol.js';
 export type { ModelOrigin, TurnUsage } from './protocol.js';
 export {
   AssistantMessageSchema,
   checkPreparedHistory,
+  hostedDeadline,
   MessageSchema,
 } from './message.js';
 export type {
@@ -155,6 +157,7 @@ export type {
   RouteFacts,
 } from './models/modelRoute.js';
 export {
+  agentTurnLimit,
   chooseReasoning,
   nearestEffort,
   ReasoningChoiceError,

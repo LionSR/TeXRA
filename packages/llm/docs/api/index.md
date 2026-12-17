@@ -26,6 +26,17 @@ catalogs, route decisions, reasoning selection, turn cost, and `ModelError`.
 Binding a model to its wire protocol (`bindModel`) and running subscription
 OAuth flows live in [`@texra-ai/llm/node`](./node).
 
+## agentTurnLimit
+
+How long, in milliseconds, the agent itself lets a turn of `request` run
+on `route`: a persistent turn on a route whose provider keeps no deadline
+for it. `undefined` when the provider keeps the deadline or the request
+has none.
+
+```ts
+const agentTurnLimit: (request: ReasoningRequest, route: ModelRoute) => number | undefined
+```
+
 ## API_KEY_ENV_NAMES
 
 Every environment variable read as a provider API key, derived from the
@@ -423,6 +434,21 @@ Combines context window size and pricing info.
 
 ```ts
 declare function hint(model: ModelConfig | string): string;
+```
+
+## hostedDeadline
+
+What `message` says of the hosted reasoning deadline: the part that set
+one still running at the message's end, `'ended'` when the message closes
+every earlier deadline (it carries a final answer, or its protocol hosts
+no deadline), and `undefined` when it says nothing, so the message before
+it decides. A history edit that drops the stored response replays the
+deadline part alone, under the message's origin, to keep the cutoff.
+
+```ts
+function hostedDeadline(
+  message: AssistantMessage,
+): AssistantMessage['content'][number] | 'ended' | undefined
 ```
 
 ## IMAGE_LIMITS
@@ -1333,6 +1359,16 @@ an image. The bytes still decide ({@link takesImageInput}).
 
 ```ts
 const takesImageType: (protocol: "anthropic-messages" | "google-interactions" | "openai-responses", mimeType: string) => boolean
+```
+
+## takesToolResultAudio
+
+Whether `protocol` carries audio in a tool's result: what a caller asks
+before it offers a tool's audio attachment as a part. Each codec refuses
+one it cannot carry as `invalid-request` before the request leaves.
+
+```ts
+const takesToolResultAudio: (protocol: "anthropic-messages" | "google-interactions" | "openai-responses") => boolean
 ```
 
 ## turnCost

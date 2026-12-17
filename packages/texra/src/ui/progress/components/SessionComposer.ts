@@ -65,6 +65,7 @@ import { launcherChipMenus, type ChipMenu } from './composerChipMenus';
 import { chipTriggerStyles } from './ModelPicker';
 import {
   acceptsFollowUp,
+  externalAgentOf,
   type RunView,
   type RunId,
 } from '@texra-ai/worldline/schemas';
@@ -426,8 +427,8 @@ export class SessionComposer extends TexraElement {
     const name =
       run === null
         ? launch.agent
-        : run.identity.kind === 'agent'
-          ? run.identity.tool?.split(':').at(-1)
+        : run.identity.kind === 'agent' && run.identity.tool !== undefined
+          ? externalAgentOf(run.identity.tool).name
           : undefined;
     const agent = name
       ? host.agents.find((item) => item.name === name)

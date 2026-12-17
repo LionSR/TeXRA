@@ -285,6 +285,33 @@ export const AssistantMessageSchema = Schema.Struct({
 /** The content one turn produced, stamped with the turn's origin. */
 export type AssistantMessage = typeof AssistantMessageSchema.Type;
 
+/**
+ * What `message` says of the hosted reasoning deadline: the part that set
+ * one still running at the message's end, `'ended'` when the message closes
+ * every earlier deadline (it carries a final answer, or its protocol hosts
+ * no deadline), and `undefined` when it says nothing, so the message before
+ * it decides. A history edit that drops the stored response replays the
+ * deadline part alone, under the message's origin, to keep the cutoff.
+ */
+export function hostedDeadline(
+  message: AssistantMessage,
+): AssistantMessage['content'][number] | 'ended' | undefined {
+  if (message.origin?.protocol !== 'openai-responses') return 'ended';
+  for (const part of message.content.toReversed()) {
+    if (
+      part.evidence?.kind === 'openai-responses-message' &&
+      part.evidence.phase === 'final_answer'
+    )
+      return 'ended';
+    if (
+      part.evidence?.kind === 'openai-responses-timing' &&
+      part.evidence.item.type === 'reasoning_deadline'
+    )
+      return part;
+  }
+  return undefined;
+}
+
 /** One message of the history a turn sends (user, assistant, tool, system). */
 export const MessageSchema = Schema.Union([
   Schema.Struct({

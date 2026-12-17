@@ -11,6 +11,7 @@ import {
 import { turnInputs } from './turnInput.js';
 import { onOpenAiEndpoint } from './responsesConfiguration.js';
 import { invalidRequest, ModelError } from '../errors.js';
+import { PERSISTENT_DEADLINE } from '../models/reasoningChoice.js';
 import {
   finishResponsesTurn,
   responseHistory,
@@ -145,7 +146,11 @@ const responseRequestParameters = Effect.fn('llm.responses.parameters')(
             reasoning: {
               ...(sent.effort !== null ? { effort: sent.effort } : {}),
               ...(sentPersistent
-                ? { experimental: { persistent: { deadline: '24h' as const } } }
+                ? {
+                    experimental: {
+                      persistent: { deadline: PERSISTENT_DEADLINE.wire },
+                    },
+                  }
                 : sent.mode === 'pro'
                   ? { mode: sent.mode }
                   : {}),

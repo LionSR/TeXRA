@@ -54,6 +54,7 @@ import {
   runEndErrorMessage,
   RUN_OUTCOME,
   type ChildRunDelivery,
+  externalAgentOf,
   type ProcessExit,
   type RunEnd,
   type RunId,
@@ -313,11 +314,13 @@ export const externalAgentRun = (
     );
     // A conversation stays with the plugin that started it: its start
     // records the plugin beside the name, and only that plugin resumes it.
-    const cut = entry.kind === 'resume' ? agent.lastIndexOf(':') : -1;
-    const name = agent.slice(cut + 1);
+    const { plugin, name } =
+      entry.kind === 'resume'
+        ? externalAgentOf(agent)
+        : { plugin: undefined, name: agent };
     const owner = pinned.plugins.find(
       ({ id, externalAgents }) =>
-        (cut < 0 || id === agent.slice(0, cut)) &&
+        (plugin === undefined || id === plugin) &&
         externalAgents !== undefined &&
         Object.hasOwn(externalAgents, name),
     );
@@ -325,9 +328,9 @@ export const externalAgentRun = (
     if (owner === undefined || registered === undefined)
       return yield* new LaunchRefused({
         message:
-          cut < 0
+          plugin === undefined
             ? `No plugin that is on runs the agent "${name}". Turn its plugin on in the settings.`
-            : `This task runs on the agent "${name}" of the plugin "${agent.slice(0, cut)}", which is not on. Turn it on in the settings; the task answers what is queued at its next message.`,
+            : `This task runs on the agent "${name}" of the plugin "${plugin}", which is not on. Turn it on in the settings; the task answers what is queued at its next message.`,
       });
     const services = yield* pinned.services(new Set([owner.id]));
     const workingDirectory = yield* Effect.fromResult(
