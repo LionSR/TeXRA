@@ -111,7 +111,7 @@ export const backgroundScriptOf = (
  *  value and its children's spend are its output, its end its record, and
  *  it takes no later message. What its launch grants it (its tools, the
  *  runs it starts, the files it hands them) follows from where the program
- *  comes from ({@link programOrigin}). */
+ *  comes from (`programOrigin`). */
 export const programOf = (
   config: Pick<AgentConfig, 'script'> | typeof RunRecordFieldsSchema.Encoded,
 ): Extract<AgentConfig['script'], { kind: 'program' }> | null =>

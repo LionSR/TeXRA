@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  type FileFilterConfig,
   passesFileFilters,
-  prepareFileFilters,
   shouldVisitDirectory,
 } from '@texra/common/files/fileListingRules';
 
 describe('shared file-listing rules', () => {
-  it('normalizes filters once and applies file and directory rules', () => {
-    const filters = prepareFileFilters({
-      include: ['.TEX'],
-      excludeExtensions: ['.PDF'],
+  it('applies file and directory rules', () => {
+    const filters: FileFilterConfig = {
+      include: ['.tex'],
+      excludeExtensions: ['.pdf'],
       excludeDirs: ['node_modules', 'drafts/generated'],
       excludeKeywords: ['scratch', 'template'],
       excludeFiles: ['command.tex'],
-    });
+    };
 
     const directoryCases: ReadonlyArray<readonly [string, boolean]> = [
       ['sections', true],

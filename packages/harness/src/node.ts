@@ -12,7 +12,7 @@
  *   `storageDir`, `workspaceDir`, and `settings`.
  * - **Workspace roots & paths**:
  *   [`openNodeWorkspaceRoots`](#opennodeworkspaceroots),
- *   [`canonicalizeWorkspaceRoot`](#canonicalizeworkspacepath),
+ *   [`canonicalizeWorkspaceRoot`](#canonicalizeworkspaceroot),
  *   [`workspaceRelativePath`](#workspacerelativepath),
  *   [`resolveGlobalStoragePath`](#resolveglobalstoragepath), and
  *   [`resolveWorkspaceStoragePath`](#resolveworkspacestoragepath).
@@ -62,18 +62,20 @@ export {
   resolveGlobalStoragePath,
   resolveWorkspaceStoragePath,
 } from '@platform/defaults/workspaceStorage';
-// Running a program on this machine: run it, and extend the PATH for any
-// other child with the directories an app adds.
-// The home directory, logged at warn where none resolves, and whether a
-// process id is running.
+// Running a program on this machine: run it, in the project or outside it,
+// and probe a tool's version.
 export {
   executeCommand,
   executeOutsideProject,
   probeVersion,
+  type CommandOutput,
   type ExecEnd,
   type ExecResult,
   type ExecuteCommandBaseOptions,
 } from '@utils/system/execUtils';
+// The PATH any other child gets, extended with the directories an app adds;
+// the home directory, logged at warn where none resolves; and whether a
+// process id is running.
 export {
   CommandDirs,
   commandPath,
@@ -88,11 +90,13 @@ export {
   withCommandDirs,
 } from '@utils/system/platformPaths';
 export { runsInWsl } from '@utils/system/wslDetect';
+// The embedding app's name for what the harness persists and reads from the
+// environment: the settings catalog's namespace, as the process serves it.
+export { AppNamespace } from '@utils/system/appNamespace';
 // The process environment as the harness reads it: a flag (any value but
 // unset, empty, `0`, `false`, `no` or `off` is on), and the environment a
 // child agent CLI starts from (no provider key but the one it authenticates
 // with), and the person's shell.
-export { AppNamespace } from '@utils/system/appNamespace';
 export {
   approvalPolicyEnv,
   envFlag,

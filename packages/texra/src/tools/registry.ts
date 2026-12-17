@@ -26,7 +26,7 @@ import {
 
 // Local imports
 import { AskUserQuestionTool } from '@texra/tools/userQuestion/UserQuestionTool';
-import { texraPlugin } from '@texra/tools/texraPlugin';
+import { programsPrompt, texraPlugin } from '@texra/tools/texraPlugin';
 import type { ToolInstallAction } from '@texra/shared/settingsView/settingsViewMessages';
 import {
   THEORY_MODULES,
@@ -273,16 +273,7 @@ const setup = (
 /** The theorist's programs, which a person or a model starts by name. */
 const theory: TexraPlugin = texraPlugin({
   id: 'theory',
-  // The script tool's description lists the programs; a run offered
-  // `program` without it reads them here.
-  prompt: ({ offered }) =>
-    offered.includes('program') && !offered.includes('script')
-      ? `LaTeX programs you can start with the \`program\` tool: ${Object.entries(
-          THEORY_PROGRAMS,
-        )
-          .map(([name, { description }]) => `\`${name}\` (${description})`)
-          .join('; ')}.`
-      : '',
+  prompt: programsPrompt('LaTeX', THEORY_PROGRAMS),
   scriptModules: THEORY_MODULES,
   programs: THEORY_PROGRAMS,
   retiredFactKinds: THEORY_RETIRED_FACT_KINDS,

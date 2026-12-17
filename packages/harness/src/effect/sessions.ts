@@ -90,10 +90,9 @@ export interface SessionHost extends HostInteractions {
   readonly approve?: ApprovalHandler;
 }
 
-/** What starting a run takes: the start as data (`StartRequestSchema`:
- *  a system text, the tools it declares and its instruction, or a resolved
- *  `config`, with the optional `runId`, `continues`, `helperModel`,
- *  `approval` and `interactive`), and the run's own tools. */
+/** What starting a run takes: the start as data (`StartRequestSchema` on
+ *  `./schemas`, whose fields say what each takes), and the run's own
+ *  tools. */
 export type StartInput = typeof StartRequestSchema.Type & {
   /** Tools for this run only, made with `defineTool`: offered whatever the
    *  run declares. A resume needs the same tools passed again. */

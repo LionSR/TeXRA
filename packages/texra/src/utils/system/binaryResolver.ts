@@ -149,12 +149,8 @@ function needsPerlLauncher(
  */
 export const findCommand = Effect.fn('findCommand')(function* (
   name: string,
-  options: {
-    /** Launch this path instead of searching for the tool. */
-    readonly path?: string;
-  } = {},
 ): Effect.fn.Return<FoundCommand | null, never, ChildProcessSpawner> {
-  const resolvedPath = options.path ?? (yield* findTool(name));
+  const resolvedPath = yield* findTool(name);
   if (!resolvedPath) return null;
   return needsPerlLauncher(name, resolvedPath, IS_WINDOWS)
     ? { command: 'perl', args: [resolvedPath], resolvedPath }

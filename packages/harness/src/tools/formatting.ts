@@ -111,9 +111,7 @@ export const formatFileView = Effect.fn('formatFileView')(function* ({
         buffer = Buffer.allocUnsafe(2 * 1024 * 1024);
     }
     total = Math.min(end, breaks + Number(partial));
-    lines = splitContentLines(
-      (text + decoder.decode()).replaceAll('\r\n', '\n'),
-    );
+    lines = splitContentLines(text + decoder.decode());
   }
   const output = lines.map(
     (line, i) => `${String(start + i).padStart(6)}\t${line}`,

@@ -15,7 +15,7 @@ Node.js platform implementation and host building blocks for
   `storageDir`, `workspaceDir`, and `settings`.
 - **Workspace roots & paths**:
   [`openNodeWorkspaceRoots`](#opennodeworkspaceroots),
-  [`canonicalizeWorkspaceRoot`](#canonicalizeworkspacepath),
+  [`canonicalizeWorkspaceRoot`](#canonicalizeworkspaceroot),
   [`workspaceRelativePath`](#workspacerelativepath),
   [`resolveGlobalStoragePath`](#resolveglobalstoragepath), and
   [`resolveWorkspaceStoragePath`](#resolveworkspacestoragepath).
@@ -72,6 +72,22 @@ Absent, none.
 
 ```ts
 const CommandDirs: Reference<() => readonly string[]>
+```
+
+## CommandOutput
+
+A consumer for each output stream, called with each decoded chunk as it
+arrives. The command retains a stream only when the caller has no consumer
+for it: the result's `stdout` or `stderr` is then empty.
+
+```ts
+interface CommandOutput {
+  readonly stdout?: (chunk: string) => void;
+  readonly stderr?: (chunk: string) => void;
+  /** Decoded character ceiling on each stream, even when consumed; absent,
+   *  the shared ceiling of 100,000,000. */
+  readonly maxChars?: number;
+}
 ```
 
 ## commandPath
@@ -256,13 +272,8 @@ interface ExecuteCommandBaseOptions {
    * {@link executeOutsideProject} instead.
    */
   readonly cwd: string | undefined;
-  /**
-   * Called with each decoded chunk of either stream as it arrives. A caller
-   * that streams the output keeps what it needs itself: the result's
-   * `stdout` and `stderr` then retain nothing, and the output ceiling stops
-   * nothing.
-   */
-  readonly onOutput?: (stream: 'stdout' | 'stderr', chunk: string) => void;
+  /** Where each output stream goes; absent, both are retained. */
+  readonly output?: CommandOutput;
   /** Skip wrapper logging (pre-platform CLI callers whose sink is the console). */
   readonly quiet?: boolean;
   /**

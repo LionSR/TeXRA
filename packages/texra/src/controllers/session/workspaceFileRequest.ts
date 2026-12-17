@@ -38,8 +38,8 @@ import { FILE_HANDLING_RULES } from '@texra/common/files/fileHandlingRules';
 import type { WriteProjectFile } from '@texra/controllers/session/projectFileWrite';
 import { getIncludedExtensions } from '@texra/common/files/fileTypeUtils';
 import {
+  type FileFilterConfig,
   passesFileFilters,
-  prepareFileFilters,
   shouldVisitDirectory,
 } from '@texra/common/files/fileListingRules';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
@@ -134,9 +134,9 @@ const resolveWritable = Effect.fn('workspaceFileRequest.resolveWritable')(
 
 /**
  * One directory of the project tree. The tree is a code editor, not the
- * agent input picker: it shares the ignore policy but not the picker's
- * `.ts`/`.js`/`.json` exclusions, and hides only known binary media and
- * office formats. A symlink is not listed: its target is either a second
+ * agent input picker: it shares the picker's ignored directories but not
+ * its keyword and file-name exclusions, and hides only known binary media
+ * and office formats. A symlink is not listed: its target is either a second
  * entry for a file already in the tree or outside the project. The entries
  * come as the file system returns them: the tree that shows them sorts them.
  */
@@ -147,7 +147,7 @@ const listDirectory = Effect.fn('workspaceFileRequest.listDirectory')(
     const directory = normalizeFilePath(requested)
       .replace(/^\.\//, '')
       .replace(/\/$/, '');
-    const filters = prepareFileFilters({
+    const filters: FileFilterConfig = {
       include: [],
       excludeExtensions: [
         ...new Set([
@@ -156,10 +156,10 @@ const listDirectory = Effect.fn('workspaceFileRequest.listDirectory')(
           '.vsix',
         ]),
       ],
-      excludeDirs: [...FILE_HANDLING_RULES.ignored.directories],
+      excludeDirs: FILE_HANDLING_RULES.ignored.directories,
       excludeKeywords: [],
       excludeFiles: [],
-    });
+    };
     const absoluteDirectory = directory
       ? yield* resolveExisting(directory)
       : root;

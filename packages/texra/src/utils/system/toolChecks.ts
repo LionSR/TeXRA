@@ -83,17 +83,18 @@ export class ToolRunFailed extends Schema.TaggedError<ToolRunFailed>()(
 
 /**
  * Whether `tool` answers the version probe `args`, spawned directly or at the
- * path `findCommand` resolves. Every call spawns, so a status surface reports
- * what is installed now. A catalog tool is probed through {@link probeTool};
- * a plugin's binary outside the catalog (`wolframscript`) names its own
- * arguments.
+ * path `findCommand` resolves (`installed`), and that path as a lookup a
+ * report runs only when it shows it (`path`). Every call spawns, so a status
+ * surface reports what is installed now. A catalog tool is probed through
+ * {@link probeTool}; a plugin's binary outside the catalog (`wolframscript`)
+ * names its own arguments.
  *
  * A report that shows the path and the fallback probe share one lookup,
  * even on a miss. A fresh probe retries it after an installation.
  *
  * A probe that dies (the binary resolution and the PATH build are ordinary
- * code) answers `false`, logged at warn. Interruption is not a defect, so it
- * still unwinds the fiber and kills the spawned probe.
+ * code) answers `installed: false`, logged at warn. Interruption is not a
+ * defect, so it still unwinds the fiber and kills the spawned probe.
  */
 export const probeCommand = Effect.fn('toolChecks.probeCommand')(function* (
   tool: string,
@@ -231,18 +232,26 @@ export const runTool = Effect.fn('toolChecks.runTool')(function* (
  * Whether this platform's package manager, the one every install command is
  * written for (`installAdvice`), is installed: what `offeredInstallCommand`
  * offers a command on.
+ *
+ * A manager is installed when it is on the PATH extended by `appDirs` (the
+ * app's `CommandDirs`): a lookup of about 0.1 ms, not a spawn, made on each
+ * ask, so a manager installed mid-session is seen. A present but broken
+ * binary counts as installed, and the install command it picks then fails
+ * visibly.
  */
 export function platformManagerInstalled(appDirs: readonly string[]): boolean {
-  return hasPackageManager(
-    PLATFORM_PACKAGE_MANAGER[osPlatformOf(process.platform)],
-    appDirs,
+  return (
+    whichOnExtendedPath(
+      PLATFORM_PACKAGE_MANAGER[osPlatformOf(process.platform)],
+      appDirs,
+    ) !== null
   );
 }
 
 /**
  * Detect the first available package manager on the system.
  * Returns 'brew', 'apt', 'scoop', or null if none found. Each answer is a
- * {@link hasPackageManager} PATH lookup, made on each call.
+ * PATH lookup, made on each call, as {@link platformManagerInstalled}'s is.
  */
 export function detectPackageManager(
   appDirs: readonly string[],
@@ -255,28 +264,7 @@ export function detectPackageManager(
     ...SYSTEM_PACKAGE_MANAGERS.filter((name) => name !== first),
   ];
 
-  return managers.find((name) => hasPackageManager(name, appDirs)) ?? null;
-}
-
-/**
- * Whether one specific package manager is installed.
- *
- * Callers that only have an install command for some managers need this rather
- * than {@link detectPackageManager}: that one answers "which manager does this
- * platform use", so on a Linux box with both apt and Linuxbrew it returns
- * `apt` and a brew-only command map would never match. The answer is a PATH
- * lookup (about 0.1 ms), not a spawn, made on each ask: its callers are a
- * person's actions (an install click, the git advice, the setup probe), and a
- * manager installed mid-session is seen. `appDirs` is the app's
- * `CommandDirs`. It stays synchronous for the install-command getters, which
- * hold no runtime and compute the directories themselves; a present but
- * broken binary counts as installed, and the install command it picks
- * then fails visibly. Each caller surfaces the boolean (or
- * `detectPackageManager`'s null) itself.
- */
-export function hasPackageManager(
-  name: SystemPackageManager,
-  appDirs: readonly string[],
-): boolean {
-  return whichOnExtendedPath(name, appDirs) !== null;
+  return (
+    managers.find((name) => whichOnExtendedPath(name, appDirs) !== null) ?? null
+  );
 }

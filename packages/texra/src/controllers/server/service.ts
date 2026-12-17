@@ -171,13 +171,12 @@ export const serviceHandlers = (
         client: number,
         id: RunId,
       ) => {
-        const view = session.view.current().listing;
-        const root = rootOf(view, id);
+        const root = rootOf(session.view.current().listing, id);
         const owner = SubscriptionRef.getUnsafe(owners).get(root);
         return (
           owner !== undefined &&
           owner !== client &&
-          session.heldIds().some((held) => rootOf(view, held) === root)
+          liveRoots(session).has(root)
         );
       };
       const peerRoots = (

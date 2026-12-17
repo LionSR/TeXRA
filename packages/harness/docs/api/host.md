@@ -892,7 +892,7 @@ function redactSecrets(text: string): string
 ## RouteReasoning
 
 A model's reasoning on its decided route, as data: what the bind's own
-policy ({@link decideReasoning}, over the inputs the bind gives it) sends,
+policy ({@link chooseReasoning}, over the inputs the bind gives it) sends,
 so no surface words a level a run does not send.
 
 ```ts
@@ -1115,7 +1115,7 @@ installed plugins' as they load now, and the bundled ones the host
 installed. Every read answers with the discovery issues beside the skills.
 
 ```ts
-const Skills: Readonly<{ readonly display: (roots: SkillRoots) => Effect<{ issues: SkillDisplayIssue[]; skills: SkillDisplayItem[]; }, StateReadFailed, FileSystem>; readonly enabled: (roots: SkillRoots, additionalPaths?: readonly string[] | undefined) => Effect<{ issues: SkillLoadIssue[]; skills: SkillDisplayItem[]; }, StateReadFailed, FileSystem>; }>
+const Skills: Readonly<{ readonly display: (roots: SkillRoots) => Effect<{ issues: { readonly message: string; readonly path?: string | undefined; }[]; skills: SkillDisplayItem[]; }, StateReadFailed, FileSystem>; readonly enabled: (roots: SkillRoots, additionalPaths?: readonly string[] | undefined) => Effect<{ issues: SkillLoadIssue[]; skills: SkillDisplayItem[]; }, StateReadFailed, FileSystem>; }>
 ```
 
 ## StorageInventory
@@ -1290,23 +1290,6 @@ function withProcessServices<A, E, R = ProcessServices | Sessions>(
   runtime: ManagedRuntime.ManagedRuntime<R, never>,
   effect: Effect.Effect<A, E, NoInfer<R>>,
 ): Effect.Effect<A, E>
-```
-
-## withSessionFs
-
-Run `program` over the rooted filesystems of `roots` — the form a host
-boundary uses, so a file that only finishes a housekeeping program does not
-have to name `Effect` as a value to provide a layer.
-
-```ts
-function withSessionFs<A, E, R>(
-  roots: Pick<WorkspaceRoots, 'workspace' | 'storage'>,
-  program: Effect.Effect<A, E, R | WorkspaceFs | StorageFs>,
-): Effect.Effect<
-  A,
-  E,
-  Exclude<R, WorkspaceFs | StorageFs> | FileSystem.FileSystem | Path.Path
->
 ```
 
 ## workspaceEnvironmentLayer

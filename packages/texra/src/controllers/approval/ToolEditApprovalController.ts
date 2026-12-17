@@ -172,7 +172,7 @@ export interface ToolEditApprovalHost {
     unapplied: string | undefined,
     warn: (message: string) => Effect.Effect<void>,
   ): PreviewCall<void>;
-  /** The host's build display, which the LaTeX preview programs yield. */
+  /** The host's build display, which `previewLatex` yields. */
   readonly openBuildDisplay: BuildDisplayFn;
 }
 

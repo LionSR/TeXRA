@@ -99,19 +99,3 @@ export function sessionFsLayer(
     rootedLayer(StorageFs, roots.storage),
   );
 }
-
-/**
- * Run `program` over the rooted filesystems of `roots` — the form a host
- * boundary uses, so a file that only finishes a housekeeping program does not
- * have to name `Effect` as a value to provide a layer.
- */
-export function withSessionFs<A, E, R>(
-  roots: Pick<WorkspaceRoots, 'workspace' | 'storage'>,
-  program: Effect.Effect<A, E, R | WorkspaceFs | StorageFs>,
-): Effect.Effect<
-  A,
-  E,
-  Exclude<R, WorkspaceFs | StorageFs> | FileSystem.FileSystem | Path.Path
-> {
-  return Effect.provide(program, sessionFsLayer(roots));
-}

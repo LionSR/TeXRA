@@ -11,10 +11,6 @@ import { appendHead } from '@utils/text/appendTail';
 const MAX_ENTRIES = 8;
 const TEXT_LENGTH = 160;
 
-function compactText(value: string): string {
-  return appendHead('', value, TEXT_LENGTH);
-}
-
 /** A background script's calls by section, bounded for a model's context:
  *  sections still working first, then those with a failure, then issue
  *  order; within a section, the calls needing attention first. */
@@ -45,7 +41,7 @@ export function scriptCallsView(
     tool: call.toolName,
     status: status(call),
     ...('reusedFrom' in call && { reusedFrom: call.reusedFrom }),
-    ...('error' in call && { error: compactText(call.error) }),
+    ...('error' in call && { error: appendHead('', call.error, TEXT_LENGTH) }),
   });
   return {
     calls: calls.length,
@@ -54,7 +50,7 @@ export function scriptCallsView(
         .toSorted((left, right) => rank(left) - rank(right))
         .slice(0, MAX_ENTRIES);
       return {
-        title: title === '' ? null : compactText(title),
+        title: title === '' ? null : appendHead('', title, TEXT_LENGTH),
         calls: listed.map(callView),
         ...(members.length > listed.length && {
           omittedCalls: members.length - listed.length,

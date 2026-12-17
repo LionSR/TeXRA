@@ -111,25 +111,6 @@ export function servingBackend(
   return isProviderBackend(config.provider) ? config.provider : undefined;
 }
 
-/**
- * The run's reasoning decision: the model string's own request, else the
- * user's saved level for the model, else the default, for the reasoning the
- * route can control (`chooseReasoning`'s route rules). A level the model
- * lacks is substituted (the choice's `note` says so); a request the route
- * cannot carry is the failure.
- */
-export function decideReasoning(
-  config: ModelConfig,
-  request: ReasoningRequest,
-  userEffort: ReasoningEffort | undefined,
-  route: ModelRoute,
-): Result.Result<ReasoningChoice, ReasoningChoiceError> {
-  return chooseReasoning(config, request, {
-    userEffort,
-    route,
-  });
-}
-
 /** What a run sends for reasoning, or why its bind refuses the request. */
 export type SentReasoning =
   | {
@@ -142,7 +123,7 @@ export type SentReasoning =
 
 /**
  * A model's reasoning on its decided route, as data: what the bind's own
- * policy ({@link decideReasoning}, over the inputs the bind gives it) sends,
+ * policy ({@link chooseReasoning}, over the inputs the bind gives it) sends,
  * so no surface words a level a run does not send.
  */
 export interface RouteReasoning {
@@ -179,12 +160,12 @@ export function routeReasoningOf(input: {
     const sent = wireEffort(decided.success) ?? undefined;
     return note === undefined ? { effort: sent } : { effort: sent, note };
   };
-  const chosen = decideReasoning(config, request, saved, route);
+  const chosen = chooseReasoning(config, request, { userEffort: saved, route });
   const sent = sentOf(chosen);
   const fallback =
     saved === undefined
       ? sent
-      : sentOf(decideReasoning(config, request, undefined, route));
+      : sentOf(chooseReasoning(config, request, { route }));
   // The model does not reason on the route: no level, and no thinking.
   if (
     efforts.length === 0 &&

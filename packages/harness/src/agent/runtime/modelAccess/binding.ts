@@ -10,6 +10,7 @@
 
 import { Effect, type Scope } from 'effect';
 import {
+  chooseReasoning,
   type ModelConfig,
   type ReasoningRequest,
   selectModel,
@@ -21,7 +22,6 @@ import {
 
 import { RouteUnavailable } from '@common/errors/agentErrors';
 import { unknownModelSentence } from '@model/computeModelOptions';
-import { decideReasoning } from '@model/reasoningLevel';
 import type { ModelSettings } from '@model/modelSettings';
 import { runModelFetch } from '@platform/defaults/longRunningModelTransport';
 import type { Secrets } from '@platform/secrets';
@@ -55,12 +55,10 @@ interface BindPlan {
 const reasoningOf = Effect.fn('binding.reasoning')(function* (plan: BindPlan) {
   const { requested } = plan;
   const choice = yield* Effect.fromResult(
-    decideReasoning(
-      requested,
-      plan.ask,
-      plan.settings.reasoningLevels[requested.ref],
-      plan.decision.route,
-    ),
+    chooseReasoning(requested, plan.ask, {
+      userEffort: plan.settings.reasoningLevels[requested.ref],
+      route: plan.decision.route,
+    }),
   ).pipe(Effect.mapError(RouteUnavailable.of));
   if (choice.note !== undefined) yield* Effect.logInfo(choice.note);
   return choice;
