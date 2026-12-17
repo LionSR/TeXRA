@@ -3,10 +3,7 @@
  * pending calls of a response. A script starts with a `handed-down` call
  * that no model made, so its assistant message has a null origin.
  */
-import type {
-  DispatchFacts,
-  ToolResultPayload,
-} from '@shared/schemas';
+import type { DispatchFacts, ToolResultPayload } from '@shared/schemas';
 import { HashMap, Option, Result } from 'effect';
 
 import type { HistoryMessage, ModelMessagePayload } from './historyTurns';

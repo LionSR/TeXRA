@@ -158,7 +158,7 @@ landed on 2026-12-17.
     ten lines. `texra auth grok login --output-format json` then gains
     `accountId: null`, an output change the owner signs off.
 
-59. **A `run.children` progress entry carries `agentName` beside the
+17. **A `run.children` progress entry carries `agentName` beside the
     `identity` it is computed from.** `childRow`
     (`packages/cli/src/runtime/headless/sessionProgressSubscription.ts`)
     writes `runIdentityName(child.identity)` next to `identity`. No code
