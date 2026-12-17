@@ -169,8 +169,12 @@ function wrapDisplayLine(line: string, columns: number): readonly string[] {
       TOOL_OUTPUT_INDENT,
     );
   }
-  const prefix = leadingWhitespacePrefix(line);
-  return wrapWithPrefix(line.slice(prefix.length), columns, prefix, prefix);
+  const indent = leadingWhitespacePrefix(line);
+  // An indent past half the pane (a compiler's caret line, deep JSON) would
+  // leave a column or two to wrap in and rows wider than the pane.
+  const half = Math.floor(columns / 2);
+  const prefix = stringWidth(indent) > half ? ' '.repeat(half) : indent;
+  return wrapWithPrefix(line.slice(indent.length), columns, prefix, prefix);
 }
 
 function wrapDisplayLines(
