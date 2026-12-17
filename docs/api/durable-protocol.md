@@ -6,7 +6,9 @@ A run's state in [`@texra-ai/worldline`](./harness/) is the reduction of the app
 
 ### Attaching an approval handler and resuming interrupted runs
 
-Attach a [`SessionHost`](./harness/#sessionhost) with `session.attach({ approve })` to answer pending requests. Use [`session.resume(runId)`](./harness/#session) to continue an interrupted run. See the runnable examples for [approvals](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/04-approvals-and-requests.ts) and [resume](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/05-durable-resume-and-fork.ts).
+For interactive review, set `approval: 'ask'` on the run and attach a [`SessionHost`](./harness/#sessionhost) with `session.attach({ approve })`. The default `yolo` policy can allow named tools to run commands or edit files without prompting. Without a host that can answer, requests requiring a person are denied and approval-gated `runTools` cause launch to fail.
+
+Use [`session.resume(runId)`](./harness/#session) to continue an interrupted run. See the runnable examples for [approvals](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/04-approvals-and-requests.ts) and [resume](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/05-durable-resume-and-fork.ts).
 
 Each request awaiting a person has an opaque `requestId`. A reconnect sees the same id while the request is pending. A call that asks again receives a new id, even if its text is identical. Send back the original `runId` and `requestId` with each decision. Once the request has closed, its preview is unavailable and a late decision is rejected.
 
