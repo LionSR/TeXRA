@@ -2,11 +2,11 @@
  *  the lifecycle rows, each built by the transaction that commits it
  *  (record reads: `SessionLog.facts`). */
 
-import { Clock, Context, Effect, Result, Schema } from 'effect';
+import { Clock, Effect, Result, Schema } from 'effect';
 
 import { wakeNotes } from '@agent/followUp/followUpMessages';
 import { needsWake } from '@agent/followUp/FollowUpReader';
-import { cancelWakeRows, Inbox } from '@agent/followUp/Inbox';
+import { cancelWakeRows, queueMessage } from '@agent/followUp/Inbox';
 import { formatDelivery } from '@agent/runtime/deliveryEnvelope';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import { logFailure, withLogChannel } from '@logger/effectLog';
@@ -142,20 +142,11 @@ type EndedRun = {
   readonly delivered: readonly RunId[];
 } | null;
 
-/** What a run's end reads of its session. */
-type EndServices = SessionLog | Inbox;
-
 /** What a run's end fails with: its rows' read or commit. */
 export type EndError = CellError | LogWriteError;
 
 /** The log channel of a run's end: its verdict, its report and its rows. */
 export const RUN_LIFECYCLE_CHANNEL = 'agentRunLifecycle';
-
-/** The two services the end's transaction reads from the caller. */
-const endServices = Effect.map(
-  Effect.context<EndServices>(),
-  Context.pick(SessionLog, Inbox),
-);
 
 /**
  * The id a run's report is queued under on each recipient's input, one per
@@ -175,11 +166,11 @@ export const deliveryId = (runId: RunId, facts: RunRows): string =>
  * still commit.
  */
 const replyDelivery = Effect.fn('replyDelivery')(function* (
+  log: SessionLog['Service'],
   runId: RunId,
   facts: RunRows,
   delivery: ChildRunDelivery,
-): Effect.fn.Return<readonly RunInputDraft[], never, Inbox | SessionLog> {
-  const inbox = yield* Inbox;
+): Effect.fn.Return<readonly RunInputDraft[]> {
   const undelivered = (why: string, error?: Error) =>
     Effect.as(
       logFailure(
@@ -188,7 +179,7 @@ const replyDelivery = Effect.fn('replyDelivery')(function* (
       )(error),
       [],
     );
-  const input = yield* Effect.result((yield* SessionLog).asking(runId));
+  const input = yield* Effect.result(log.asking(runId));
   if (Result.isFailure(input))
     return yield* undelivered('its own input cannot be read', input.failure);
   const recipients = reportRecipients(
@@ -202,15 +193,10 @@ const replyDelivery = Effect.fn('replyDelivery')(function* (
   };
   const rows = yield* Effect.forEach(recipients, ({ id, current }) => {
     if (!current) return undelivered(`run ${id} was removed`);
-    return inbox.acceptance(id, item, {}).pipe(
-      Effect.matchEffect({
-        onSuccess: ({ sent, rows }) =>
-          sent.kind === 'refused'
-            ? undelivered(`the input of run ${id} is closed`)
-            : Effect.succeed(rows),
-        onFailure: (error) =>
-          undelivered(`run ${id} is closed or cannot be read`, error),
-      }),
+    return queueMessage(log, id, item).pipe(
+      Effect.catch((error) =>
+        undelivered(`run ${id} is closed or cannot be read`, error),
+      ),
     );
   });
   return rows.flat();
@@ -225,12 +211,13 @@ const replyDelivery = Effect.fn('replyDelivery')(function* (
  * lifecycle keeps that end.
  */
 const endIn = Effect.fn('endIn')(function* (
+  log: SessionLog['Service'],
   append: Append,
   runId: RunId,
   facts: RunRows,
   input: RunEnding,
   ahead: readonly NonStateDraft[] = [],
-): Effect.fn.Return<EndedRun, EndError, EndServices> {
+): Effect.fn.Return<EndedRun, EndError> {
   const { outcome, error, exit } = input;
   if (facts.end !== null) {
     if (error !== undefined)
@@ -255,7 +242,7 @@ const endIn = Effect.fn('endIn')(function* (
             aggregateId: runId,
             report: formatDelivery(input.report),
           },
-          ...(yield* replyDelivery(runId, facts, input.report)),
+          ...(yield* replyDelivery(log, runId, facts, input.report)),
         ];
   const committed = yield* append([
     ...ahead,
@@ -281,9 +268,8 @@ const endIn = Effect.fn('endIn')(function* (
 export const endRunRows = Effect.fn('endRunRows')(function* (
   runId: RunId,
   decide: (facts: RunRows) => RunEnding | null,
-): Effect.fn.Return<EndedRun, EndError, EndServices> {
+): Effect.fn.Return<EndedRun, EndError, SessionLog> {
   const log = yield* SessionLog;
-  const services = yield* endServices;
   return yield* log.transact((append) =>
     Effect.gen(function* () {
       const facts = yield* log.facts(runId);
@@ -291,8 +277,8 @@ export const endRunRows = Effect.fn('endRunRows')(function* (
       const ending = decide(facts);
       return ending === null
         ? null
-        : yield* endIn(append, runId, facts, ending);
-    }).pipe(Effect.provide(services)),
+        : yield* endIn(log, append, runId, facts, ending);
+    }),
   );
 });
 
@@ -310,9 +296,8 @@ export const stopRun = Effect.fn('stopRun')(function* (
   action: 'interrupt' | 'end' | 'finishOpening',
   expectedStart?: CommitOrdinal,
   waiting: readonly RunId[] = [],
-): Effect.fn.Return<readonly RunId[] | null, EndError, EndServices> {
+): Effect.fn.Return<readonly RunId[] | null, EndError, SessionLog> {
   const log = yield* SessionLog;
-  const services = yield* endServices;
   return yield* log.transact((append) =>
     Effect.gen(function* () {
       const facts = yield* log.facts(runId);
@@ -354,6 +339,7 @@ export const stopRun = Effect.fn('stopRun')(function* (
         return children;
       }
       yield* endIn(
+        log,
         append,
         runId,
         facts,
@@ -361,6 +347,6 @@ export const stopRun = Effect.fn('stopRun')(function* (
         stop,
       );
       return children;
-    }).pipe(Effect.provide(services)),
+    }),
   );
 });

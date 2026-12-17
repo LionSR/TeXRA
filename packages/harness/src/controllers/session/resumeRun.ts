@@ -106,7 +106,11 @@ export const resumeRun = Effect.fn('resumeRun')(function* (
 > {
   const runs = yield* RunRegistry;
   const view = yield* SessionViewAccess;
-  const { through, stopped } = yield* runs.resumeRequest(runId);
+  const {
+    through,
+    stopped,
+    holder: initial,
+  } = yield* runs.resumeRequest(runId);
   const current = (start: CommitOrdinal) => start <= through;
   return yield* Effect.raceFirst(
     Effect.as(stopped, REFUSED),
@@ -127,7 +131,13 @@ export const resumeRun = Effect.fn('resumeRun')(function* (
         if (!(yield* live.opened)) return REFUSED;
         yield* view.latest;
         const record = view.record(runId);
-        if (!record?.start || !current(record.start.commit)) return REFUSED;
+        // A fresh launch can already hold the id before its first commit.
+        // A later holder must prove it belongs to the original run.
+        if (
+          !record?.start ||
+          (live !== initial && !current(record.start.commit))
+        )
+          return REFUSED;
         const holder = runs.get(runId);
         if (!holder) return REFUSED;
         if (holder !== live) continue;

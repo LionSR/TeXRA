@@ -1,6 +1,5 @@
 /**
- * One run's reader, and the rules of a run's input: whether a message is
- * queued for it ({@link sendVerdict}), whether what is queued obliges a
+ * One run's reader. Whether its queued input requires a
  * resume ({@link needsWake}), and which queued messages a run reads at each
  * point of its loop. The rows are the authority for messages; the reader
  * holds no copy of them and nothing here takes a row: a batch is consumed
@@ -19,10 +18,9 @@ import { Clock, Effect, Latch, Option, Stream } from 'effect';
 import { COMPACTION_REQUEST } from '@agent/runtime/run/compaction';
 import type { CommitOrdinal, RunId } from '@shared/schemas';
 import type { QueuedFollowUp } from '@shared/session/runRows';
-import type { DeliveryState, InboxState } from '@shared/session/runRowsShape';
+import type { InboxState } from '@shared/session/runRowsShape';
 import type { SessionLogShape } from '@shared/session/sessionLog';
 import { wakeNoteOf } from './followUpMessages';
-import type { InboxItem } from './Inbox';
 
 /** Messages due by `now`, in commit order, and the next time a waiting
  *  reader must check again even if nothing else is sent. */
@@ -38,67 +36,25 @@ function readableMessages(rows: readonly QueuedFollowUp[], now: number) {
 }
 
 /**
- * Whether a message from `from`, committed at `commit`, obliges a resume of
- * a run no fiber drives. Only a new user message can wake a run after
- * the user stopped it. An activation clears that restriction, including
- * when the user explicitly resumed the run. A host's notification only
- * reaches a reader already running.
+ * A host notification reaches only an existing reader. After a Stop,
+ * only a newer user message can wake the run until its next activation.
+ * Earlier messages stay in order for that reader.
  */
-const wakes = (
-  { pausedAt }: Pick<InboxState, 'pausedAt'>,
-  from: QueuedFollowUp['content']['from'],
-  commit: number,
-): boolean => {
-  if (from.kind === 'notification') return false;
-  return pausedAt === null || (from.kind === 'user' && commit > pausedAt);
-};
-
-/**
- * Whether a run's pending input obliges a resume of it when no fiber here
- * drives it, over the messages readable at idle when the clock says
- * `now` ({@link wakes}). A closed input obliges none.
- */
-export function needsWake(input: InboxState, now: number): boolean {
+export function needsWake(
+  { inputClosed, pausedAt, followUps }: InboxState,
+  now: number,
+): boolean {
   return (
-    !input.inputClosed &&
-    input.followUps.some((row) => {
-      if (!wakes(input, row.content.from, row.commit)) return false;
+    !inputClosed &&
+    followUps.some((row) => {
+      const { kind } = row.content.from;
+      if (kind === 'notification') return false;
+      if (pausedAt !== null && (kind !== 'user' || row.commit <= pausedAt))
+        return false;
       const due = wakeNoteOf(row)?.due;
       return due === undefined || due <= now;
     })
   );
-}
-
-/**
- * What a run's input rows say of one send: the row is queued; it repeats a
- * row already sent under its id (`queued`: still unread); or it is refused,
- * writing nothing. `closed`: the run was deleted or its input closed.
- * `stopped`: a run's message to a run its user stopped, which would wait
- * unread until the user continues that run; a child's report is not such a
- * message and stays queued for that resume.
- */
-export type SendVerdict =
-  | { readonly kind: 'queue' }
-  | { readonly kind: 'replay'; readonly queued: boolean }
-  | { readonly kind: 'refused'; readonly reason: 'closed' | 'stopped' };
-
-/** The verdict on sending `item` to the run whose input rows are `input`:
- *  the one rule every send, a plugin's and a child's report included, is
- *  decided by, in the job that commits it. */
-export function sendVerdict(
-  input: DeliveryState | null,
-  item: InboxItem,
-): SendVerdict {
-  if (!input || input.inputClosed) return { kind: 'refused', reason: 'closed' };
-  if (input.previous) return { kind: 'replay', queued: input.previous.queued };
-  const { from } = item;
-  if (
-    from.kind === 'run' &&
-    !('delivery' in item) &&
-    !wakes(input, from, Infinity)
-  )
-    return { kind: 'refused', reason: 'stopped' };
-  return { kind: 'queue' };
 }
 
 /**

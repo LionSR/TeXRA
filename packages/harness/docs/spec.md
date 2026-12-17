@@ -394,7 +394,7 @@ The `model.message` arms:
 `run.end`, which also carries how a process run's command exited)
 (`shared/schemas/sessionEvent.ts#RunRecordEventDraftSchema`). No row closes a
 run's input: a message is refused by what the run's rows already say, a
-deletion (`run.removed`), a user's stop (`agent/followUp/FollowUpReader.ts#sendVerdict`),
+deletion (`run.removed`), a user's stop (`agent/followUp/Inbox.ts#queueMessage`),
 or a run with nothing to continue from, which has no `run.start` or no
 configuration or does not continue from its rows
 (`agent/storage/continuation.ts#continuationOf`).
@@ -464,6 +464,10 @@ also read by `applyRunRows`.
 - `followup.queued` (folded: no): Input not taken yet, whole: a message's
   text, or a child's delivery with its facts typed, rendered as its envelope
   where it becomes the run's message.
+- `followup.paused` records a user's Stop when the previous activation
+  already ended or already has a stop reason. It preserves the unread
+  messages. Until the next activation, only a user message committed
+  after this pause can start the run automatically.
 - `followup.consumed` (folded: no): A queued follow-up was taken: delivered as a
   turn's message, answered by a tool, or dropped unread (a wake note cancelled
   or ended by a stop). A person's `/compact` and model switch are no rows: the
@@ -845,6 +849,9 @@ A stop during opening writes its row, interrupts the fiber and refuses
 the resume (`agent/runtime/runRegistry.ts#RunStopped`). Unfinished rows,
 including any the opening committed while the stop was in progress, end
 cancelled with the stop's reason (`agent/runtime/runRegistry.ts#endUnopened`).
+A second user Stop during cleanup also covers messages accepted since
+the first Stop. The original reason for ending the activation remains
+unchanged. An explicit resume can still read all pending messages.
 
 A child resumes as itself,
 whoever asks. A resumed run first ends each run below it (a child, or a

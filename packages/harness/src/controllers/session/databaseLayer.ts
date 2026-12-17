@@ -769,12 +769,12 @@ export const databaseLayer = (
                 deliveryId === undefined
                   ? undefined
                   : yield* execOne(
-                      `SELECT consumed FROM follow_up WHERE aggregate = ${AGGREGATE} AND id = ?`,
+                      `SELECT 1 FROM follow_up WHERE aggregate = ${AGGREGATE} AND id = ?`,
                       [...aggregate, deliveryId],
                     );
               return {
                 ...inputStatus(rows),
-                previous: prior && { queued: prior.consumed === null },
+                delivered: prior !== undefined,
               };
             }),
           ),

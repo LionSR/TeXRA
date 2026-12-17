@@ -24,7 +24,6 @@ import { endRun } from '@agent/runtime/AgentRunLifecycle';
 import { type RunReport } from '@agent/runtime/runReport';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
-import { Inbox } from '@agent/followUp/Inbox';
 import { SessionLog } from '@shared/session/runHistory';
 import { startAwaited } from '@test/support/runHandleFixtures';
 import {
@@ -191,7 +190,7 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
         expect(yield* runEnds(session, runId)).toMatchObject([
           { outcome: RUN_OUTCOME.FAILED },
         ]);
-        const waiting = yield* Context.get(session, Inbox).read(asker);
+        const waiting = yield* Context.get(session, SessionLog).inbox(asker);
         expect(waiting.followUps.map((item) => item.content)).toMatchObject([
           { from: { kind: 'run', runId }, delivery: { runId } },
         ]);

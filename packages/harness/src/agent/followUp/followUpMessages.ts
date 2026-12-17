@@ -1,40 +1,6 @@
-import type { WithBlobs } from '@shared/session/historyTurns';
 import type { QueuedFollowUp } from '@shared/session/runRows';
 import { escapeText } from '@shared/utils/xmlEscape';
 import { formatLocalTime } from '@utils/text/stringUtils';
-import type { InboxItem } from './Inbox';
-
-/** The `followup.queued` row one send writes, with the blobs its media
- *  brings: its id is the delivery id when the producer gave one, a child's
- *  delivery keeps its facts typed, a message keeps the `displayText` its
- *  producer gave and the skills its user activated, and a host's
- *  notification waits for the turn's end. */
-export function queuedRow(
-  item: InboxItem,
-  hold: QueuedFollowUp['holdUntil'],
-  skills?: readonly string[],
-): WithBlobs<Omit<QueuedFollowUp, 'commit' | 'at'>> {
-  const { from, deliveryId } = item;
-  const holdUntil = hold ?? (from.kind === 'notification' ? 'turn' : undefined);
-  const row = {
-    followUpId: deliveryId ?? crypto.randomUUID(),
-    ...(holdUntil ? { holdUntil } : {}),
-  };
-  if ('delivery' in item)
-    return { ...row, content: { delivery: item.delivery, from } };
-  const { text, displayText, media, blobs } = item;
-  return {
-    ...row,
-    ...(blobs !== undefined && { blobs }),
-    content: {
-      text,
-      ...(displayText !== undefined && { displayText }),
-      ...(media !== undefined && { media: [...media] }),
-      ...(skills !== undefined && { skills: [...skills] }),
-      from,
-    },
-  };
-}
 
 /** A wake note: what a run wrote to itself for a later time (the `wake`
  *  tool), as its queued row holds it. Times are epoch milliseconds. */

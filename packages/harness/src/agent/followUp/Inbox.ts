@@ -22,25 +22,16 @@ import {
 import type { DatabaseReadFailed } from '@shared/session/database';
 import type { DraftBlob } from '@shared/session/historyTurns';
 import type { RunRows } from '@shared/session/runRowsShape';
-import type { RuntimeCommand } from '@shared/session/runtimeRequest';
+import { Rejected, type RuntimeCommand } from '@shared/session/runtimeRequest';
 import type { RunInputDraft } from '@shared/session/runState';
 import { consumedRow } from '@shared/session/runFacts';
 import type {
   LogWriteError,
   SessionLogShape,
 } from '@shared/session/sessionLog';
-import { sendVerdict, type SendVerdict } from './FollowUpReader';
-import { queuedRow, wakeNotes, type WakeNote } from './followUpMessages';
+import { wakeNotes, type WakeNote } from './followUpMessages';
 
-/** What a run's input rows refused a send for, as its sender is told. */
-const REFUSED_SEND = {
-  closed: describeRefusal({ kind: 'missing', record: 'run' }),
-  stopped:
-    "Its user stopped this run, and only the user's own message continues it.",
-} as const satisfies Record<
-  Extract<SendVerdict, { kind: 'refused' }>['reason'],
-  string
->;
+const CLOSED = describeRefusal({ kind: 'missing', record: 'run' });
 
 /** One message a producer sends: a text, with what surfaces show instead
  *  (`displayText`) and a user's media (e.g. pasted images) with its blobs
@@ -110,10 +101,6 @@ type SendOptions = Pick<UserMessage, 'holdUntil' | 'skills'> & {
   };
 };
 
-/** A send decided inside a job: the row it queues, if any, and the verdict
- *  that decided it. */
-type Acceptance = { rows: readonly RunInputDraft[]; sent: SendVerdict };
-
 /** Credentials travel only with the task that accepted the message. */
 export interface MessageKeys {
   readonly createdAt: CommitOrdinal;
@@ -135,8 +122,6 @@ export class SessionInbox {
       recipients?: readonly RunId[];
     }
   >();
-  /** Pending messages and the lifecycle that governs them. */
-  readonly read: SessionLogShape['inbox'];
 
   constructor(
     log: SessionLogShape,
@@ -144,7 +129,6 @@ export class SessionInbox {
     resume: SessionInbox['wake'],
   ) {
     this.log = log;
-    this.read = log.inbox;
     this.held = held;
     this.wake = (id, keys) => {
       const live = held(id);
@@ -178,7 +162,7 @@ export class SessionInbox {
         const view = yield* SessionViewAccess;
         const { target } = options;
         if (target && target.historyId !== view.historyId)
-          return failed(REFUSED_SEND.closed);
+          return failed(CLOSED);
         const through = this.log.now();
         const facts = yield* this.log.facts(runId);
         if (
@@ -186,7 +170,7 @@ export class SessionInbox {
           facts.start.commit > submitted ||
           (target && target.createdAt !== facts.start.commit)
         )
-          return failed(REFUSED_SEND.closed);
+          return failed(CLOSED);
         if (!facts.start.takesFollowUps) {
           return failed(
             `This run ran once and takes no messages. ${
@@ -212,9 +196,7 @@ export class SessionInbox {
           { ...item, ...prepared },
           { holdUntil, skills, accepted: { through, facts } },
         ).pipe(
-          Effect.map((sent) => {
-            if (sent.kind === 'refused')
-              return failed(REFUSED_SEND[sent.reason]);
+          Effect.map((queued) => {
             // The holder may have left during preparation. Schedule the wake
             // before releasing the sender, without waiting for the new run.
             this.wake(
@@ -224,9 +206,12 @@ export class SessionInbox {
                 : undefined,
             );
             return {
-              status: sent.kind === 'replay' || live ? 'sent' : 'queued',
+              status: queued && !live ? 'queued' : 'sent',
             } as const;
           }),
+          Effect.catchTag('Rejected', ({ reason }) =>
+            Effect.succeed(failed(reason)),
+          ),
           Effect.uninterruptible,
         );
       }).pipe(withPerKeyLane(this.sends, runId));
@@ -263,21 +248,12 @@ export class SessionInbox {
       if (id !== parent && id !== runId) this.wake(id);
   }
 
-  /** Append one message to the run's input in one job, as its rows decide
-   *  (`sendVerdict`): a refused send and a replay write nothing. A queued
-   *  row is read by the run a fiber here drives, or by its next resume,
-   *  which the session starts when the row requires one. */
-  send(
-    runId: RunId,
-    item: InboxItem,
-    options: SendOptions = {},
-  ): Effect.Effect<SendVerdict, LogWriteError | DatabaseReadFailed> {
+  /** Decide and append together. A repeated delivery writes nothing. */
+  send(runId: RunId, item: InboxItem, options: SendOptions = {}) {
     return this.log.transact((append) =>
-      Effect.gen({ self: this }, function* () {
-        const { rows, sent } = yield* this.acceptance(runId, item, options);
-        if (rows.length > 0) yield* append(rows);
-        return sent;
-      }),
+      Effect.flatMap(queueMessage(this.log, runId, item, options), (rows) =>
+        rows.length ? Effect.as(append(rows), true) : Effect.succeed(false),
+      ),
     );
   }
 
@@ -290,7 +266,7 @@ export class SessionInbox {
   ): Effect.Effect<WakeNote | null, LogWriteError | DatabaseReadFailed> {
     return this.log.transact((append) =>
       Effect.gen({ self: this }, function* () {
-        const note = wakeNotes((yield* this.read(runId)).followUps).find(
+        const note = wakeNotes((yield* this.log.inbox(runId)).followUps).find(
           (pending) => pending.id === id,
         );
         if (note === undefined) return null;
@@ -299,38 +275,60 @@ export class SessionInbox {
       }),
     );
   }
-
-  /** One send decided in the caller's job: the verdict of the run's input
-   *  rows on it, and the row the job appends with its own when the verdict
-   *  queues it (see {@link send}). */
-  acceptance(
-    runId: RunId,
-    item: InboxItem,
-    options: SendOptions,
-  ): Effect.Effect<Acceptance, DatabaseReadFailed> {
-    // The job cannot overlap a write. Reuse the status read at submission
-    // unless the log advanced or a delivery id needs its own replay check.
-    const { accepted } = options;
-    const unchanged = accepted && accepted.through === this.log.now();
-    const read: ReturnType<SessionLogShape['delivery']> =
-      unchanged && item.deliveryId === undefined
-        ? Effect.succeed(accepted.facts)
-        : this.log.delivery(
-            runId,
-            item.deliveryId,
-            unchanged ? undefined : accepted?.facts.start?.commit,
-          );
-    return Effect.map(read, (input) => {
-      const sent = sendVerdict(input, item);
-      if (sent.kind !== 'queue') return { rows: [], sent };
-      const row = queuedRow(item, options.holdUntil, options.skills);
-      return {
-        rows: [{ type: 'followup.queued', aggregateId: runId, ...row }],
-        sent,
-      };
-    });
-  }
 }
+
+/** Decide one send inside the transaction that will write it. A child
+ *  report uses its end transaction. Ordinary messages use their own. */
+export const queueMessage = Effect.fnUntraced(function* (
+  log: SessionLogShape,
+  runId: RunId,
+  item: InboxItem,
+  { accepted, holdUntil, skills }: SendOptions = {},
+): Effect.fn.Return<readonly RunInputDraft[], Rejected | DatabaseReadFailed> {
+  const { from, deliveryId } = item;
+  // With no intervening commit, only a repeated delivery needs a lookup.
+  const unchanged = accepted && accepted.through === log.now();
+  const input =
+    unchanged && deliveryId === undefined
+      ? accepted.facts
+      : yield* log.delivery(
+          runId,
+          deliveryId,
+          unchanged ? undefined : accepted?.facts.start?.commit,
+        );
+  if (!input || input.inputClosed)
+    return yield* new Rejected({ reason: CLOSED });
+  if ('delivered' in input && input.delivered) return [];
+  // A report may wait for an explicit resume. Another task cannot send
+  // new work to a task its user stopped.
+  if (input.pausedAt !== null && from.kind === 'run' && !('delivery' in item))
+    return yield* new Rejected({
+      reason:
+        "Its user stopped this run, and only the user's own message continues it.",
+    });
+  const row = {
+    type: 'followup.queued',
+    aggregateId: runId,
+    followUpId: deliveryId ?? crypto.randomUUID(),
+    holdUntil: holdUntil ?? (from.kind === 'notification' ? 'turn' : undefined),
+  } as const;
+  if ('delivery' in item)
+    return [{ ...row, content: { delivery: item.delivery, from } }];
+  const { text, displayText, media, blobs } = item;
+  return [
+    {
+      ...row,
+      blobs,
+      content: {
+        text,
+        displayText,
+        from,
+        media: media && [...media],
+        skills: skills && [...skills],
+      },
+    },
+  ];
+});
 
 /** The rows that drop `notes` from `runId`'s queue unread:
  *  what the run's own cancel commits, and a stop of the run for every note

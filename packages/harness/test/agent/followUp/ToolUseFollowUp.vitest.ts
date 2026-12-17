@@ -194,12 +194,12 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
             yield* inbox.submit(id, user(text)).pipe(Effect.provide(session));
           yield* runs.stop(parent, 'user');
           expect((yield* Effect.flip(opening.answer))._tag).toBe('RunStopped');
-          const stopped = yield* inbox.read(id);
           const log = Context.get(session, SessionLog);
+          const stopped = yield* log.inbox(id);
           expect((yield* log.facts(id))?.stop?.reason).toBe('cap');
           expect(needsWake(stopped, 0)).toBe(false);
           yield* inbox.send(id, user('continue'));
-          expect(needsWake(yield* inbox.read(id), 0)).toBe(true);
+          expect(needsWake(yield* log.inbox(id), 0)).toBe(true);
           const reader = new FollowUpReader(id, log);
           expect(yield* taken(reader)).toEqual(['one', 'two', 'continue']);
         }),
@@ -212,14 +212,12 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
           const session = yield* isolatedTestSession();
           const inbox = Context.get(session, Inbox);
           const id = yield* startedRun(session);
+          const log = Context.get(session, SessionLog);
           yield* inbox.send(id, user('during the first generation'));
           yield* inbox.send(id, user('between generations'));
-          expect(needsWake(yield* inbox.read(id), 0)).toBe(true);
+          expect(needsWake(yield* log.inbox(id), 0)).toBe(true);
 
-          const input = new FollowUpReader(
-            id,
-            Context.get(session, SessionLog),
-          );
+          const input = new FollowUpReader(id, log);
           expect(yield* taken(input)).toEqual([
             'during the first generation',
             'between generations',
@@ -249,7 +247,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
           );
 
           expect(Exit.isFailure(first)).toBe(true);
-          expect(second).toEqual(Exit.succeed({ kind: 'queue' }));
+          expect(second).toEqual(Exit.succeed(true));
           expect(yield* queuedTexts(session, id)).toEqual(['child result']);
         }),
     );

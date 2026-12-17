@@ -140,7 +140,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             );
             expect(userTexts(resumedState)).toContain(asked);
             expect(
-              (yield* Context.get(session, Inbox).read(runId)).followUps,
+              (yield* Context.get(session, SessionLog).inbox(runId)).followUps,
             ).toEqual([]);
             yield* Fiber.interrupt(resumed.fiber);
 

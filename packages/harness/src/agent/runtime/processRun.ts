@@ -36,7 +36,6 @@ import {
   registerRun,
   type RegistrationError,
 } from '@agent/storage/runLifecycle';
-import { Inbox } from '@agent/followUp/Inbox';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import { SessionRoots } from '@platform/rootedFs';
 import type { StateReadFailed } from '@shared/config/settings';
@@ -357,10 +356,9 @@ export const externalAgentRun = (
       activation = cell.opened.activatedAt;
       // The messages leave the queue before the turn that answers them
       // starts: a crash mid-turn does not send them twice.
-      const inbox = yield* Inbox;
       const queued = yield* log.transact((append) =>
         Effect.gen(function* () {
-          const messages = (yield* inbox.read(runId)).followUps;
+          const messages = (yield* log.inbox(runId)).followUps;
           yield* append(
             messages.map(({ followUpId }) =>
               consumedRow(runId, followUpId, 'turn'),

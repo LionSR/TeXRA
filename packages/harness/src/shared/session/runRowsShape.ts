@@ -18,8 +18,8 @@ export type InboxState = InputStatus & {
 
 /** A sender needs only its own delivery and whether the input accepts it. */
 export type DeliveryState = InputStatus & {
-  /** Absent on the first send. */
-  readonly previous?: { readonly queued: boolean };
+  /** The same delivery id was already accepted, even if it has since been read. */
+  readonly delivered?: boolean;
 };
 
 /**
