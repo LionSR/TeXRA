@@ -32,6 +32,7 @@ import {
   runNoun,
   runsScript,
 } from '@shared/schemas';
+import { mediaDigests } from '@shared/session/historyTurns';
 import type { RunRows } from '@shared/session/runRowsShape';
 import { type OutcomeOf, Rejected } from '@shared/session/runtimeRequest';
 import {
@@ -159,7 +160,7 @@ const forkRows = Effect.fn('forkRun.rows')(function* (
     system === undefined ? [] : [{ digest: system, value: contents[system] }];
   // A fork can add text to the source messages. It cannot change their
   // media, so all children can link the same addresses.
-  const blobs = messageStats.media.map((digest) => ({ digest }));
+  const blobs = mediaDigests(messageStats).map((digest) => ({ digest }));
   return (runId: RunId, history: RunState['messages']): RunHistoryDraft[] => [
     {
       type: 'context.edit',

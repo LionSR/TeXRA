@@ -30,12 +30,13 @@ import {
   type StoredInputPart,
   type StoredMessage,
 } from '@shared/schemas';
-import type {
-  DraftBlob,
-  HistoryMessage,
-  ModelMessagePayload,
-  RunHistoryRow,
-  WithBlobs,
+import {
+  type DraftBlob,
+  type HistoryMessage,
+  mediaDigests,
+  type ModelMessagePayload,
+  type RunHistoryRow,
+  type WithBlobs,
 } from '@shared/session/historyTurns';
 import {
   RunHistoryInconsistent,
@@ -328,7 +329,7 @@ export const providerMessages = <E>(
   read: (digests: readonly string[]) => Effect.Effect<StoredBlobs, E>,
   prefix?: readonly ProviderMessage[],
 ): Effect.Effect<readonly ProviderMessage[], E> =>
-  Effect.map(read(messageStats.media), (texts) => {
+  Effect.map(read(mediaDigests(messageStats)), (texts) => {
     if (prefix?.length === messages.length) return prefix;
     return mapInputs(
       messages,
