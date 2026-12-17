@@ -32,7 +32,6 @@ import type { SecretsFailed } from '@texra-ai/llm';
 import type { LogWriteError } from '@shared/session/sessionLog';
 import type { Interactions } from './HostInteractions';
 import type { ProjectTools } from './loop/step';
-import type { SessionRequests } from './requests';
 import type { HistoryQuery } from './historyQuery/HistoryQuery';
 
 /**
@@ -48,7 +47,6 @@ export type SessionServices =
   | HistoryQuery
   | Inbox
   | Interactions
-  | SessionRequests
   | ProjectTools
   | SessionRoots
   | WorkspaceFs

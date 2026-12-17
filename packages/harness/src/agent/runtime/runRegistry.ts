@@ -96,11 +96,6 @@ export class RunAdmissionClosed extends Schema.TaggedError<RunAdmissionClosed>()
   { message: Schema.String },
 ) {}
 
-/** The services the session captured for its run work before its
- *  registry existed: every service a run reads but the registry, which
- *  the registry gives each piece of that work itself. */
-type CapturedServices = Exclude<AgentRunServices, RunRegistry>;
-
 /** What the session hands its runs. They read a run's parent from the
  *  session's log and keep no copy of their own. */
 interface RunRegistryInit {
@@ -111,14 +106,9 @@ interface RunRegistryInit {
   /** Tell the session's view which runs are driven here (`runsHere`),
    *  called with the whole set as a fiber is forked or exits. */
   readonly runsHere: (runIds: readonly RunId[]) => void;
-  /** Run `effect` in the caller's fiber on the session's context, never
-   *  the caller's. A stop from a tool would otherwise see its run services. */
-  readonly inSession: <A, E>(
-    effect: Effect.Effect<A, E, CapturedServices>,
-  ) => Effect.Effect<A, E>;
   /** Fork on the session's context and for its lifetime. */
   readonly fork: <A, E>(
-    effect: Effect.Effect<A, E, CapturedServices>,
+    effect: Effect.Effect<A, E, Exclude<AgentRunServices, RunRegistry>>,
     options?: Effect.RunOptions,
   ) => Fiber.Fiber<A, E>;
   /** Launches waiting to claim an id, for instance during a file operation. */
@@ -276,21 +266,6 @@ export class SessionRunRegistry {
   }
 
   // --------------------------------------------------------------- queries
-
-  /** `effect` on this session's context, its runs included
-   *  (`RunRegistryInit.inSession`). */
-  inSession<A, E>(
-    effect: Effect.Effect<A, E, AgentRunServices>,
-  ): Effect.Effect<A, E> {
-    return this.init.inSession(this.provided(effect));
-  }
-
-  /** `effect` with this registry as its session's runs. */
-  private provided<A, E>(
-    effect: Effect.Effect<A, E, AgentRunServices>,
-  ): Effect.Effect<A, E, CapturedServices> {
-    return Effect.provideService(effect, RunRegistry, this);
-  }
 
   /** The runs opening or running here, in registration order. */
   readonly heldIds = () => this.held;
@@ -588,7 +563,10 @@ export class SessionRunRegistry {
           this.program(live, launch, answer),
         );
         const fiber = this.init.fork(
-          this.provided(program).pipe(Effect.provideService(LaunchKeys, keys)),
+          program.pipe(
+            Effect.provideService(RunRegistry, this),
+            Effect.provideService(LaunchKeys, keys),
+          ),
           // Even a stop before the first step must reach endUnopened.
           { uninterruptible: true },
         );
@@ -749,7 +727,7 @@ export class SessionRunRegistry {
    */
   private endUnopened({ runId, stop }: Live): Effect.Effect<void> {
     if (stop === null || this.session === 'disposed') return Effect.void;
-    return this.inSession(stopRun(runId, stop.reason, 'finishOpening')).pipe(
+    return stopRun(this.init.log, runId, stop.reason, 'finishOpening').pipe(
       Effect.catchCause(
         logFailure(
           CHANNEL,
@@ -834,8 +812,13 @@ export class SessionRunRegistry {
       const candidates = [...waiting].filter(
         (id) => id !== runId && !this.get(id),
       );
-      return this.inSession(
-        stopRun(runId, reason, action, expectedStart, candidates),
+      return stopRun(
+        this.init.log,
+        runId,
+        reason,
+        action,
+        expectedStart,
+        candidates,
       ).pipe(
         Effect.map((children) => {
           if (!children) return false;

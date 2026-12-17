@@ -22,7 +22,7 @@ import type { ToolRegistry } from '@tools/toolTable';
 import { RunRegistry } from './runRegistry';
 import { Interactions } from './HostInteractions';
 import { ProjectTools } from './loop/step';
-import { SessionRequests, workAutoApproved } from './requests';
+import { workAutoApproved } from './requests';
 import type { RunCallShape } from './RunCall';
 import type { PlanQuotas } from './modelAccess/planQuotas';
 import type { SessionServices } from './rootLaunch';
@@ -85,7 +85,7 @@ export interface ChildRunsShape {
 
 /** The session's services, picked from its run's fiber where the loop
  *  dispatches a response: what the doors a plugin's tool calls through
- *  ({@link childRuns}, its requests) run over. */
+ *  ({@link childRuns}) run over. */
 export const sessionServices = Effect.map(
   Effect.context<SessionServices>(),
   Context.pick(
@@ -97,7 +97,6 @@ export const sessionServices = Effect.map(
     HistoryQuery,
     Inbox,
     Interactions,
-    SessionRequests,
     ProjectTools,
     SessionRoots,
     WorkspaceFs,

@@ -296,13 +296,13 @@ export const endRunRows = Effect.fn('endRunRows')(function* (
  * descendants the registry must cancel, or null if the run has changed.
  */
 export const stopRun = Effect.fn('stopRun')(function* (
+  log: SessionLog['Service'],
   runId: RunId,
   reason: RunStopReason,
   action: 'interrupt' | 'end' | 'finishOpening',
   expectedStart?: CommitOrdinal,
   waiting: readonly RunId[] = [],
-): Effect.fn.Return<readonly RunId[] | null, EndError, SessionLog> {
-  const log = yield* SessionLog;
+): Effect.fn.Return<readonly RunId[] | null, EndError> {
   return yield* log.transact((append) =>
     Effect.gen(function* () {
       const facts = yield* log.facts(runId);

@@ -13,8 +13,8 @@ import { continuationOf } from '@agent/storage/continuation';
 import { readAgentConfig } from '@agent/storage/runOwnership';
 import { attachedMedia } from '@agent/runtime/run/mediaInput';
 import { RunLive, RunRegistry } from '@agent/runtime/runRegistry';
-import type { SessionRequestsShape } from '@agent/runtime/SessionHandle';
-import { sessionServices } from '@agent/runtime/ToolServices';
+import type { RunServices } from '@agent/runtime/ToolServices';
+import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { GlobalValues } from '@platform/processRuntime';
 import { SessionRoots } from '@platform/rootedFs';
 import {
@@ -28,10 +28,10 @@ import {
   type RunId,
   runNoun,
 } from '@shared/schemas';
-import type {
-  AggregateState,
+import {
+  type AggregateState,
   Database,
-  DatabaseReadFailed,
+  type DatabaseReadFailed,
 } from '@shared/session/database';
 import type { LogWriteError } from '@shared/session/sessionLog';
 import {
@@ -51,29 +51,10 @@ import {
 import { runActionRefusal } from '@shared/session/runActions';
 import { configRow, descriptionRow } from '@shared/session/runFacts';
 import { HostSkillSources, skillActivationText } from '@skills/runtimeSkills';
-import { ToolRegistry, type ToolTable } from '@tools/toolTable';
+import { ToolRegistry } from '@tools/toolTable';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
 const done: Outcome = Object.freeze({ kind: 'done' } as const);
-type RequestServices = GlobalValues | FileSystem.FileSystem | Path.Path;
-type SessionServices = Effect.Services<typeof sessionServices>;
-/** What a handler reads of `services`; never the whole captured context. */
-const servicesOf = Context.pick(GlobalValues, FileSystem.FileSystem, Path.Path);
-/** What a follow-up's media read takes of `services`. */
-const mediaReadOf = Context.pick(FileSystem.FileSystem, ChildProcessSpawner);
-/** What rendering a message's activated skills takes of `services`: the
- *  skill sources the process discovers. */
-const skillReadOf = Context.pick(FileSystem.FileSystem, HostSkillSources);
-
-/** What the session layer builds a session's requests over. */
-interface SessionRequestsInit {
-  readonly aggregateState: Context.Service.Shape<
-    typeof Database
-  >['aggregateState'];
-  readonly plugins: ToolTable;
-  readonly services: Context.Context<RequestServices | ChildProcessSpawner>;
-}
-
 /** What the request names the run by (`runNoun`), from the session's view. */
 const nounOf = (runId: RunId) =>
   SessionViewAccess.useSync((view) => runNoun(view.run(runId)));
@@ -141,11 +122,8 @@ const gateOf = (
 };
 
 /** The run's stored aggregate state; `undefined` while it has no rows. */
-const storedState = (
-  deps: SessionRequestsInit,
-  runId: RunId,
-): Effect.Effect<AggregateState | undefined> =>
-  deps.aggregateState([runId]).pipe(
+const storedState = (runId: RunId) =>
+  Database.use((store) => store.aggregateState([runId])).pipe(
     Effect.orDie,
     Effect.map((rows) => rows[0]),
   );
@@ -155,15 +133,6 @@ const noLongerOpen = (runId: RunId) =>
     Effect.fail(
       new Unavailable({ runId, reason: `The ${noun} is no longer open.` }),
     ),
-  );
-
-/** Accept on current sequence rows: the run exists and is open. */
-const accept = (
-  deps: SessionRequestsInit,
-  runId: RunId,
-): Effect.Effect<AggregateState, RequestError, SessionViewAccess> =>
-  Effect.flatMap(storedState(deps, runId), (state) =>
-    !state || state.closed ? noLongerOpen(runId) : Effect.succeed(state),
   );
 
 /** The user's title: the run's `run.description` row. */
@@ -273,175 +242,169 @@ const control = Effect.fn('SessionRequests.control')(function* (
   );
 });
 
-const handle = (
-  deps: SessionRequestsInit,
-  req: Exclude<
-    RuntimeCommand,
-    { kind: 'run.stop' | 'run.delete' | `followUp.${string}` }
-  >,
-  accepted: AggregateState,
-  runs: RunRegistry['Service'],
-): Effect.Effect<Outcome, RequestError, RequestServices | SessionServices> => {
+const request = Effect.fn('SessionRequests.request')(function* (
+  req: RuntimeCommand,
+) {
+  // The inbox checks the run when it takes the message, keeping the
+  // preparation of media and skills in the same order as the sends.
+  if (req.kind === 'followUp.send') {
+    const roots = yield* SessionRoots;
+    const skills = req.skills ?? [];
+    // The skills the user activated lead the text the run reads, read with
+    // the media in the run's send lane; the transcript shows what was
+    // typed.
+    const skillText =
+      skills.length === 0
+        ? Effect.succeed({})
+        : skillActivationText(roots, skills, req.text).pipe(
+            Effect.catchTag('StateReadFailed', (error) =>
+              Effect.fail(
+                new Unavailable({
+                  runId: req.runId,
+                  reason: `The activated skills could not be read: ${error.message}`,
+                }),
+              ),
+            ),
+            Effect.map((text) => ({
+              text,
+              displayText: req.text,
+            })),
+          );
+    const prepare = Effect.all([
+      attachedMedia(req.media ?? [], roots),
+      skillText,
+    ]).pipe(Effect.map(([media, text]) => ({ ...media, ...text })));
+    const result = yield* (yield* Inbox)
+      .submit(
+        req.runId,
+        {
+          text: req.text,
+          from: { kind: 'user' },
+        },
+        {
+          target: req.target,
+          holdUntil: req.holdUntil,
+          prepare,
+          apiKeys: req.apiKeys,
+          ...(skills.length > 0 && { skills }),
+        },
+      )
+      .pipe(
+        // The rejections a send states: its own, and a skill read that failed.
+        Effect.catchIf(
+          (e): e is DatabaseReadFailed | LogWriteError =>
+            !(e instanceof Rejected) && !(e instanceof Unavailable),
+          Effect.die,
+        ),
+      );
+    if (result.status === 'failed')
+      return yield* new Unavailable({
+        runId: req.runId,
+        reason: result.message,
+      });
+    return { kind: 'followUp' as const, ...result };
+  }
+  const runs = yield* RunRegistry;
+  if (req.kind === 'run.delete') {
+    const view = yield* SessionViewAccess;
+    const run = runViewOf(yield* view.latest, req.runId);
+    if (
+      !run ||
+      (req.target &&
+        (req.target.historyId !== view.reader.historyId ||
+          req.target.createdAt !== run.createdAt))
+    )
+      return yield* noLongerOpen(req.runId);
+    yield* runs.remove(run);
+    return done;
+  }
+  if (req.kind === 'run.stop') {
+    const { runId, target } = req;
+    // Only a bare id can stop a launch without rows. Once a run is
+    // identified, keep its creation commit across any registry wait.
+    let createdAt = target?.createdAt;
+    if (target) {
+      if (target.historyId !== (yield* SessionViewAccess).reader.historyId)
+        return yield* noLongerOpen(runId);
+    } else if (runs.get(runId) === undefined) {
+      const state = yield* storedState(runId);
+      if (state?.closed) return yield* noLongerOpen(runId);
+      createdAt = state?.startCommit ?? undefined;
+    }
+    const run = createdAt === undefined ? runId : { id: runId, createdAt };
+    return yield* runs.stop(run, req.reason).pipe(
+      // An unread setting or a refused row: the run is still in flight.
+      Effect.catch((error) =>
+        Effect.flatMap(nounOf(req.runId), (noun) =>
+          Effect.fail(
+            new Unavailable({
+              runId: req.runId,
+              reason: `The ${noun} could not be stopped: ${toErrorMessage(error)}`,
+            }),
+          ),
+        ),
+      ),
+      Effect.as(done),
+      Effect.uninterruptible,
+    );
+  }
+  const runId = req.kind === 'policy.set' ? req.change.runId : req.runId;
+  const gate = gateOf(req);
+  if (gate !== undefined) {
+    // A window can ask before this process has applied the commit it
+    // saw. All inputs to runActions are in the listing.
+    const view = yield* (yield* SessionViewAccess).latest;
+    const run = runViewOf(view, runId);
+    if (run !== undefined && !run.actions.includes(gate))
+      return yield* new Rejected({ reason: runActionRefusal(run, gate) });
+  }
+  const accepted = yield* storedState(runId);
+  if (!accepted || accepted.closed) return yield* noLongerOpen(runId);
   switch (req.kind) {
     case 'run.compact':
     case 'run.model':
-      return control(req, accepted, runs);
+      return yield* control(req, accepted, runs);
     case 'run.rename':
-      return rename(req);
+      return yield* rename(req);
     case 'run.fork':
-      return forkRun({ id: req.runId, uid: accepted.uid }, req.at ?? null).pipe(
-        Effect.provideService(ToolRegistry, deps.plugins),
-        Effect.catchIf((e) => !(e instanceof Rejected), Effect.die),
-      );
+      return yield* forkRun(
+        { id: req.runId, uid: accepted.uid },
+        req.at ?? null,
+      ).pipe(Effect.catchIf((e) => !(e instanceof Rejected), Effect.die));
     case 'request.decide':
-      return decideSurfaceRequest(req, runs);
+      return yield* decideSurfaceRequest(req, runs);
     case 'request.preview':
-      return Approvals.useSync((approvals): Outcome => ({
+      return yield* Approvals.useSync((approvals): Outcome => ({
         kind: 'preview',
         preview: approvals.waiting(req.runId, req.requestId)?.preview ?? null,
       }));
     case 'policy.set':
-      return Effect.as(setPolicy(req.change), done);
+      return yield* Effect.as(setPolicy(req.change), done);
   }
-};
+});
 
-/** The session's requests: the handler that accepts on the log's sequence
- *  table, and a run's questions to a person. One value per session. */
-export function sessionRequests(
-  deps: SessionRequestsInit,
-): SessionRequestsShape {
-  const request = Effect.fn('SessionRequests.request')(function* (
-    req: RuntimeCommand,
+/** Bind the host's command handler after the session has its run registry.
+ *  The runs themselves have no use for a host command handler. */
+export class SessionRequests extends Context.Service<
+  SessionRequests,
+  (command: RuntimeCommand) => Effect.Effect<Outcome, RequestError>
+>()('@texra-ai/worldline/session/SessionRequests') {
+  static readonly make = Effect.fnUntraced(function* (
+    session: Context.Context<SessionServices>,
   ) {
-    // The inbox checks the run when it takes the message, keeping the
-    // preparation of media and skills in the same order as the sends.
-    if (req.kind === 'followUp.send') {
-      const roots = yield* SessionRoots;
-      const skills = req.skills ?? [];
-      // The skills the user activated lead the text the run reads, read with
-      // the media in the run's send lane; the transcript shows what was
-      // typed.
-      const skillText =
-        skills.length === 0
-          ? Effect.succeed({})
-          : skillActivationText(roots, skills, req.text).pipe(
-              Effect.provideContext(skillReadOf(deps.services)),
-              Effect.catchTag('StateReadFailed', (error) =>
-                Effect.fail(
-                  new Unavailable({
-                    runId: req.runId,
-                    reason: `The activated skills could not be read: ${error.message}`,
-                  }),
-                ),
-              ),
-              Effect.map((text) => ({
-                text,
-                displayText: req.text,
-              })),
-            );
-      const prepare = Effect.all([
-        Effect.provideContext(
-          attachedMedia(req.media ?? [], roots),
-          mediaReadOf(deps.services),
-        ),
-        skillText,
-      ]).pipe(Effect.map(([media, text]) => ({ ...media, ...text })));
-      const result = yield* (yield* Inbox)
-        .submit(
-          req.runId,
-          {
-            text: req.text,
-            from: { kind: 'user' },
-          },
-          {
-            target: req.target,
-            holdUntil: req.holdUntil,
-            prepare,
-            apiKeys: req.apiKeys,
-            ...(skills.length > 0 && { skills }),
-          },
-        )
-        .pipe(
-          // The rejections a send states: its own, and a skill read that failed.
-          Effect.catchIf(
-            (e): e is DatabaseReadFailed | LogWriteError =>
-              !(e instanceof Rejected) && !(e instanceof Unavailable),
-            Effect.die,
-          ),
-        );
-      if (result.status === 'failed')
-        return yield* new Unavailable({
-          runId: req.runId,
-          reason: result.message,
-        });
-      return { kind: 'followUp' as const, ...result };
-    }
-    const runs = yield* RunRegistry;
-    if (req.kind === 'run.delete') {
-      const view = yield* SessionViewAccess;
-      const run = runViewOf(yield* view.latest, req.runId);
-      if (
-        !run ||
-        (req.target &&
-          (req.target.historyId !== view.reader.historyId ||
-            req.target.createdAt !== run.createdAt))
-      )
-        return yield* noLongerOpen(req.runId);
-      yield* runs.remove(run);
-      return done;
-    }
-    if (req.kind === 'run.stop') {
-      const { runId, target } = req;
-      // Only a bare id can stop a launch without rows. Once a run is
-      // identified, keep its creation commit across any registry wait.
-      let createdAt = target?.createdAt;
-      if (target) {
-        if (target.historyId !== (yield* SessionViewAccess).reader.historyId)
-          return yield* noLongerOpen(runId);
-      } else if (runs.get(runId) === undefined) {
-        const state = yield* storedState(deps, runId);
-        if (state?.closed) return yield* noLongerOpen(runId);
-        createdAt = state?.startCommit ?? undefined;
-      }
-      const run = createdAt === undefined ? runId : { id: runId, createdAt };
-      return yield* runs.stop(run, req.reason).pipe(
-        // An unread setting or a refused row: the run is still in flight.
-        Effect.catch((error) =>
-          Effect.flatMap(nounOf(req.runId), (noun) =>
-            Effect.fail(
-              new Unavailable({
-                runId: req.runId,
-                reason: `The ${noun} could not be stopped: ${toErrorMessage(error)}`,
-              }),
-            ),
-          ),
-        ),
-        Effect.as(done),
-        Effect.uninterruptible,
-      );
-    }
-    const runId = req.kind === 'policy.set' ? req.change.runId : req.runId;
-    const gate = gateOf(req);
-    if (gate !== undefined) {
-      // A window can ask before this process has applied the commit it
-      // saw. All inputs to runActions are in the listing.
-      const view = yield* (yield* SessionViewAccess).latest;
-      // A run the view does not hold is left to `accept`.
-      const run = runViewOf(view, runId);
-      if (run !== undefined && !run.actions.includes(gate))
-        return yield* new Rejected({ reason: runActionRefusal(run, gate) });
-    }
-    const accepted = yield* accept(deps, runId);
-    return yield* handle(deps, req, accepted, runs).pipe(
-      Effect.provideContext(
-        Context.merge(servicesOf(deps.services), yield* sessionServices),
-      ),
-    );
+    const process = Context.pick(
+      Database,
+      GlobalValues,
+      FileSystem.FileSystem,
+      Path.Path,
+      ChildProcessSpawner,
+      ToolRegistry,
+      HostSkillSources,
+    )(yield* Effect.context<RunServices | Database>());
+    const services = Context.merge(session, process);
+    return (command: RuntimeCommand) =>
+      Effect.provideContext(request(command), services);
   });
-
-  // cast: each case of `handle` answers with its own kind's outcome.
-  const perKind = request as SessionRequestsShape['request'];
-  return { request: perKind };
 }
 
 /** A decision for a request that does not wait here: answered already,

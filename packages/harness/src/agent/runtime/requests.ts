@@ -47,7 +47,6 @@ import { HostCapabilities, type StepToolInputs } from './agentToolResolution';
 import { Interactions } from './HostInteractions';
 import { runPolicy } from './runGrants';
 import type { AgentRunShape } from './run/AgentRun';
-import type { SessionRequestsShape } from './SessionHandle';
 
 /** The session's approvals and its presentation host: what the policy's
  *  answers read. */
@@ -384,10 +383,3 @@ export const openRequest = <P extends RequestPayload>(
       ));
     return yield* recordedDecision(payload, decision);
   });
-
-/** The session's requests ({@link SessionRequestsShape}): the one handler
- *  of every request a surface issues. */
-export class SessionRequests extends Context.Service<
-  SessionRequests,
-  SessionRequestsShape
->()('@texra-ai/worldline/session/SessionRequests') {}

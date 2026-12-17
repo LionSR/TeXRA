@@ -24,6 +24,7 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import { PlanQuotas } from '@agent/runtime/modelAccess/planQuotas';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
+import type { SessionRequests } from './SessionRequests';
 import {
   SESSION_CLOSE_DEADLINE_MS,
   sessionEventsLayer,
@@ -126,7 +127,7 @@ export class SessionMap extends Context.Service<
   ScopedCache.ScopedCache<
     SessionKey,
     {
-      readonly context: Context.Context<SessionServices>;
+      readonly context: Context.Context<SessionServices | SessionRequests>;
       readonly persistent: boolean;
     },
     DatabaseOpenFailed | DatabaseReadFailed

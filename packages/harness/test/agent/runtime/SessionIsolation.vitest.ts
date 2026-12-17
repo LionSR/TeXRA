@@ -30,11 +30,11 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
   'session isolation',
   (it) => {
     it.effect(
-      'keeps one launch environment across opening and execution without refreshing management',
+      'keeps one launch environment across opening and execution without changing the caller',
       () =>
         Effect.gen(function* () {
           // Failure modes: an edit during opening changes the executing
-          // run's environment; management rereads a launch-only file.
+          // run's environment; the caller inherits a run's variables.
           const host = yield* FakeHost;
           const workspace = host.path('launch-environment');
           const file = `${workspace}/.env`;
@@ -82,12 +82,12 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             }),
           );
           const executing = yield* Deferred.await(observed);
-          const management = yield* runs.inSession(ProjectEnvironment);
+          const caller = yield* ProjectEnvironment;
           expect(yield* runs.stop(runId, 'user')).toBe(true);
           yield* runs.awaitDrained(runId);
           expect(opened).toBe('opening');
           expect(executing).toBe('opening');
-          expect(management.TEXRA_TEST_LAUNCH_VALUE).toBeUndefined();
+          expect(caller.TEXRA_TEST_LAUNCH_VALUE).toBeUndefined();
         }),
     );
 

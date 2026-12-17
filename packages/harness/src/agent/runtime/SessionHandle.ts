@@ -1,23 +1,5 @@
-/**
- * What opening a session supplies (`OpenOptions`, `SessionHandleInit`) and
- * the shape of its requests (`SessionRequestsShape`, served as
- * `SessionRequests`). A session is one per workspace storage root, built
- * and held by the process's session map (`SessionMap`, which `Sessions`
- * reads); its layer serves each owner it built as its own service, which a
- * run-scoped caller reads from context, never through a module singleton.
- * A restored session can serve requests as soon as it opens, even when
- * none of its runs is executing in this process.
- */
-
+/** Options and workspace roots for opening a session. */
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
-import type {
-  RequestError,
-  OutcomeOf,
-  RuntimeCommand,
-} from '@shared/session/runtimeRequest';
-import type { Effect } from 'effect';
-
-import type { SessionServices } from './rootLaunch';
 
 /** How a root's session is opened. A later open of the same root gets the
  *  session already there, and must ask for the same store: one that
@@ -50,21 +32,4 @@ export interface SessionHandleInit extends OpenOptions {
   /** The workspace this session works on: the opener is the one caller that
    *  knows which project it opened. */
   readonly roots: WorkspaceRoots;
-}
-
-/**
- * Everything one session's requests are: the one handler of every request a
- * surface issues. A run's own questions to a person are rows of the run,
- * opened and decided through `agent/runtime/requests.ts`.
- * Built by the session layer over that session's log (`SessionRequests.ts`);
- * one value per session, so two sessions accept, serialize and answer
- * requests independently. A surface's request reads the session's runs and
- * owners from its caller's context: the session's own, which the SDK and
- * the session's fibers provide.
- */
-export interface SessionRequestsShape {
-  /** Answer a surface's request once, or report its error. */
-  readonly request: <R extends RuntimeCommand>(
-    req: R,
-  ) => Effect.Effect<OutcomeOf<R['kind']>, RequestError, SessionServices>;
 }

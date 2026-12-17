@@ -67,7 +67,7 @@ export type SubmitFollowUpResult =
 type UserMessage = Extract<RuntimeCommand, { kind: 'followUp.send' }>;
 
 /** The selected recipient and preparation of a user's message. */
-interface SubmitFollowUpOptions<E> extends Pick<
+interface SubmitFollowUpOptions<E, R> extends Pick<
   UserMessage,
   'target' | 'holdUntil' | 'apiKeys' | 'skills'
 > {
@@ -81,7 +81,8 @@ interface SubmitFollowUpOptions<E> extends Pick<
         'text' | 'displayText' | 'media' | 'blobs'
       >
     >,
-    E
+    E,
+    R
   >;
 }
 
@@ -144,14 +145,14 @@ export class SessionInbox {
 
   /** Accept a message in submission order, including any slow attachment
    *  reads. The session owns the wake once the message has committed. */
-  submit<E = never>(
+  submit<E = never, R = never>(
     runId: RunId,
     item: InboxItem,
-    options: SubmitFollowUpOptions<E> = {},
+    options: SubmitFollowUpOptions<E, R> = {},
   ): Effect.Effect<
     SubmitFollowUpResult,
     E | DatabaseReadFailed | LogWriteError,
-    SessionViewAccess
+    SessionViewAccess | R
   > {
     const failed = (message: string) =>
       ({ status: 'failed', message }) as const;

@@ -17,7 +17,6 @@ import {
   type PluginToolServices,
   WorkspaceFs,
 } from '@texra-ai/worldline/plugins';
-import { SessionRequests } from '@agent/runtime/requests';
 import { seedEditedFiles } from '@test/support/runRecordSeeds';
 import {
   setTestApprovalPolicy,
@@ -53,10 +52,8 @@ const setUp = (
   Effect.gen(function* () {
     const host = Context.get(yield* Layer.build(FakeHost.layer()), FakeHost);
     const workspaceRoot = host.path('workspace');
-    const session = yield* Effect.flatMap(
-      TestSession.open(host.roots, { answeredFromView: true }),
-      sessionHandleOf,
-    );
+    const api = yield* TestSession.open(host.roots, { answeredFromView: true });
+    const session = yield* sessionHandleOf(api);
     const approvalPolicy = (
       policy: Parameters<typeof setTestApprovalPolicy>[0],
     ) =>
@@ -87,6 +84,7 @@ const setUp = (
 
     return {
       workspaceRoot,
+      api,
       session,
       runId,
       approvalPolicy,
@@ -193,7 +191,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         // The same call can ask again. An old window must never approve
         // the next proposal, even on the same path under the same call id.
         const edits = yield* Queue.unbounded<void>();
-        const { session, runId, inRun, openedEdits } = yield* setUp(() => {
+        const { api, session, runId, inRun, openedEdits } = yield* setUp(() => {
           Queue.offerUnsafe(edits, undefined);
           return null;
         });
@@ -214,23 +212,20 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         const request = yield* ask('beta\n');
         yield* Queue.take(edits);
         const [earlier, opened] = openedEdits();
-        const requests = Context.get(session, SessionRequests);
-        const late = yield* requests
+        const late = yield* api
           .request({
             kind: 'request.decide',
             runId,
             requestId: earlier.requestId,
             decision: { action: 'approve' },
           })
-          .pipe(Effect.provide(session), Effect.exit);
+          .pipe(Effect.exit);
         assert.ok(Exit.isFailure(late));
-        const { preview } = yield* requests
-          .request({
-            kind: 'request.preview',
-            runId,
-            requestId: opened.requestId,
-          })
-          .pipe(Effect.provide(session));
+        const { preview } = yield* api.request({
+          kind: 'request.preview',
+          runId,
+          requestId: opened.requestId,
+        });
         assert.strictEqual(preview?.originalContent, 'alpha\n');
         assert.strictEqual(preview?.proposedContent, 'beta\n');
         yield* decideRequest(

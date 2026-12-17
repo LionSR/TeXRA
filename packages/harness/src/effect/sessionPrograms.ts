@@ -8,7 +8,7 @@ import { Context, Effect, Schema } from 'effect';
 // Each runtime value comes from the module that defines it.
 import { resumeRun } from '@controllers/session/resumeRun';
 import { Interactions } from '@agent/runtime/HostInteractions';
-import { SessionRequests } from '@agent/runtime/requests';
+import { SessionRequests } from '@controllers/session/SessionRequests';
 import { rootRun, type SessionServices } from '@agent/runtime/rootLaunch';
 import {
   LaunchKeys,
@@ -181,16 +181,16 @@ function resume(
  *  session's services the session map built, holding nothing the map
  *  already holds. */
 export function sessionOf(
-  session: Context.Context<SessionServices>,
+  session: Context.Context<SessionServices | SessionRequests>,
 ): LocalSession {
-  const requests = Context.get(session, SessionRequests);
   return {
     roots: Context.get(session, SessionRoots),
     ...sessionReads(session),
     start: (input) => start(session, input),
     resume: (runId, input) => resume(session, runId, input),
     runResult: (runId, activation) => runResult(session, runId, activation),
-    request: (req) => requests.request(req).pipe(Effect.provide(session)),
+    // The command switch returns the outcome specific to each command.
+    request: Context.get(session, SessionRequests) as LocalSession['request'],
     attach: (host) => attachHost(session, host),
   };
 }
