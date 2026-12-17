@@ -130,8 +130,13 @@ function projectSection(
 ): TemplateResult {
   const { key, name, root } = project.display;
   // Initials distinguish folders even when several share a suffix like "Lean".
+  // Composed, and with marks kept in their word: a decomposed accent or a
+  // Thai or Devanagari vowel sign is part of a letter, not a word break.
   const words =
-    name.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').match(/[\p{L}\p{N}]+/gu) ?? [];
+    name
+      .normalize('NFC')
+      .replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')
+      .match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
   const first = Array.from(words[0] ?? name);
   const initials = (
     words.length > 1
