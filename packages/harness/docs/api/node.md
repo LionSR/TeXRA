@@ -15,7 +15,7 @@ Node.js platform implementation and host building blocks for
   `storageDir`, `workspaceDir`, and `settings`.
 - **Workspace roots & paths**:
   [`openNodeWorkspaceRoots`](#opennodeworkspaceroots),
-  [`canonicalizeWorkspaceRoot`](#canonicalizeworkspacepath),
+  [`canonicalizeWorkspaceRoot`](#canonicalizeworkspaceroot),
   [`workspaceRelativePath`](#workspacerelativepath),
   [`resolveGlobalStoragePath`](#resolveglobalstoragepath), and
   [`resolveWorkspaceStoragePath`](#resolveworkspacestoragepath).
