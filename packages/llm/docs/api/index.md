@@ -401,19 +401,6 @@ function exposeApiKey(key: Redacted.Redacted<string>): string
 type FileUpload = typeof FileUploadSchema.Type;
 ```
 
-## fillModelError
-
-A `ModelError` completed with what an outer scope knows. A field the error
-already carries is never overwritten: the scope nearest the failure
-recorded it first.
-`message` and `cause` live on `Error` as own non-enumerable properties, so
-the spread that carries every other field would drop both; restating them
-keeps a re-thrown error's text and origin.
-
-```ts
-const fillModelError: (error: ModelError, known: Partial<ModelErrorFields>) => ModelError
-```
-
 ## hasUsableApiKey
 
 Check whether a usable API key is resolved for a provider (secret storage,
@@ -944,14 +931,6 @@ function nearestEffort(
   accepted: readonly ReasoningEffort[],
   wanted: ReasoningEffort,
 ): ReasoningEffort | undefined
-```
-
-## originOf
-
-The origin a wire model stamps on its turns: the one place `codecVersion` is written.
-
-```ts
-const originOf: <P extends ModelOrigin["protocol"]>(config: Pick<ModelOrigin, "deployment" | "requestedModel"> & { readonly protocol: P; }) => Readonly<{ codecVersion: 1; deployment: Readonly<{ credentialScope: string; endpoint: string; }>; protocol: P; requestedModel: string; }>
 ```
 
 ## OWN_KEY_ROUTE_FACTS

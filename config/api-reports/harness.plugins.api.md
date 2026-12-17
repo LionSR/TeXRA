@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/plugins.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 132
+Exports: 131
 
 - `AgentTrace` — `interface AgentTrace { emit(event: AgentEvent): void; info(message: string, options?: LogOptions): void; warn(message: string, options?: LogOptions): void; error(message: string, options?: LogOptions): void; output(stream: ProcessOutputStream, text: string): void; openStream(kind: StreamKind, id: string): StreamHandle; openToolCard(log: ToolUseLog): ToolCardHandle; }`
 - `ApprovedEditConflictError` — `class ApprovedEditConflictError extends ToolError { constructor: new (path: string) => ApprovedEditConflictError; static: ; instance: cause: unknown; message: string; summary: string | undefined }`
@@ -91,7 +91,6 @@ Exports: 132
 - `runDirUnder` — `function runDirUnder: (storageRoot: string, id: RunId) => string`
 - `runDisplayCategory` — `function runDisplayCategory: (run: RunView) => RunDisplayCategory`
 - `RunDisplayCategory` — `type RunDisplayCategory = 'task' | RunIdentity['kind']; ≡ RunDisplayCategory`
-- `RunHistoryInconsistent` — `class RunHistoryInconsistent extends Schema.TaggedError<RunHistoryInconsistent>()("RunHistoryInconsistent", { reason: Schema.Literals([ 'out-of-order', // commits not strictly increasing, or a row before the row it needs 'orphan-settlement', // a tool.result for no pending call 'unknown-run-row', // an unrecognized type on the run aggregate 'mismatched-delivery', // a delivering append does not match its response's results 'unreadable-turn', // a stored turn this build of the package cannot parse ]), detail: Schema.String, commit: Schema.NullOr(CommitOrdinalSchema), }) { constructor: new (props: { readonly _tag?: "RunHistoryInconsistent" | undefined; readonly commit: null | number; readonly detail: string; readonly reason: "mismatched-delivery" | "orphan-settlement" | "out-of-order" | "unknown-run-row" | "unreadable-turn"; }, options?: MakeOptions | undefined) => RunHistoryInconsistent; static: ; instance: commit: null | number; detail: string; reason: "mismatched-delivery" | "orphan-settlement" | "out-of-order" | "unknown-run-row" | "unreadable-turn" }`
 - `RunInbox` — `interface RunInbox { readonly send: (item: InboxItem) => Effect.Effect<SubmitFollowUpResult, Error>; }`
 - `scopedOkClient` — `const scopedOkClient: Effect<With<HttpClientError, Scope>, never, HttpClient>`
 - `Secrets` — `class Secrets extends Context.Service<Secrets, CredentialStore>()("@texra-ai/worldline/platform/Secrets") { constructor: new (_: never) => Secrets; static: announcing: (make: (announce: (key: string) => void) => CredentialStore, client: ClientIdentity) => Layer<Secrets | SubscriptionAccounts, never, AppSignals>; layer: (secrets: CredentialStore, client: ClientIdentity) => Layer<Secrets | SubscriptionAccounts, never, never>; instance:  }`

@@ -2,7 +2,7 @@
 
 Generated from `packages/llm/src/index.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 108
+Exports: 106
 
 - `agentTurnLimit` — `const agentTurnLimit: (request: ReasoningRequest, route: ModelRoute) => number | undefined`
 - `API_KEY_ENV_NAMES` — `const API_KEY_ENV_NAMES: readonly string[]`
@@ -39,7 +39,6 @@ Exports: 108
 - `endpointViolation` — `function endpointViolation: (endpoint: string) => null | string`
 - `exposeApiKey` — `function exposeApiKey: (key: Redacted<string>) => string`
 - `FileUpload` — `type FileUpload = typeof FileUploadSchema.Type; ≡ { readonly base64: string; readonly filename: string; readonly mimeType: string; }`
-- `fillModelError` — `const fillModelError: (error: ModelError, known: Partial<ModelErrorFields>) => ModelError`
 - `hasUsableApiKey` — `function hasUsableApiKey: (credentials: CredentialStore, provider: ApiKeyProviderId) => Effect<boolean, SecretsFailed, never>`
 - `hint` — `function hint: (model: ModelConfig | string) => string`
 - `hostedDeadline` — `function hostedDeadline: (message: AssistantMessage) => "ended" | undefined | { readonly argumentsText: string; readonly evidence?: undefined | { readonly itemId?: string | undefined; readonly kind: "openai-responses-function-call"; readonly status?: "completed" | undefined; }; readonly kind: "local-call"; readonly name: string; readonly providerCallId: string; } | { readonly content: readonly ({ readonly kind: "refusal"; readonly text: string; } | { readonly kind: "text"; readonly text: string; })[]; readonly evidence?: undefined | { readonly itemId: string; readonly kind: "openai-responses-message"; readonly phase?: "commentary" | "final_answer" | null | undefined; readonly status: "completed" | "incomplete"; }; readonly kind: "message"; } | { readonly content?: readonly { readonly kind: "text"; readonly text: string; }[] | undefined; readonly evidence: null | { readonly data: string; readonly kind: "anthropic-redacted-thinking"; } | { readonly encryptedContent?: null | string | undefined; readonly itemId: string; readonly kind: "openai-responses-reasoning"; readonly status?: "completed" | "incomplete" | undefined; } | { readonly item: { readonly call_id: string; readonly id: string; readonly output: string; readonly type: "clock_call_output"; } | { readonly call_id: string; readonly id: string; readonly type: "clock_call"; } | { readonly current_time: string; readonly id: string; readonly type: "current_time_reminder"; } | { readonly deadline: string; readonly id: string; readonly reason: "activated" | "turn_start" | "updated"; readonly type: "reasoning_deadline"; }; readonly kind: "openai-responses-timing"; } | { readonly kind: "anthropic-thinking-signature"; readonly signature: string; } | { readonly kind: "google-interactions-thought-signature"; readonly signature: string; } | { readonly kind: "openai-responses-reasoning-setting"; readonly setting: { readonly effort: "high" | "low" | "max" | "medium" | "minimal" | "none" | "xhigh" | null; readonly mode: "persistent" | null; }; }; readonly kind: "reasoning"; readonly summary: readonly { readonly kind: "text"; readonly text: string; }[]; }`
@@ -70,7 +69,6 @@ Exports: 108
 - `ModelRoute` — `type ModelRoute = { readonly kind: 'session'; readonly plan: 'chatgpt-subscription'; readonly endpoint: string; readonly contextWindow: number; } | { readonly kind: 'session'; readonly plan: Exclude<PlanRoute, KeyPlanRoute | 'chatgpt-subscription'>; readonly endpoint: string; } | { readonly kind: 'api-key'; readonly endpoint: string; readonly provider: ApiKeyProviderId; readonly plan: KeyPlanRoute | null; } | { readonly kind: 'no-api-key'; } | { readonly kind: 'unserved'; readonly reason: string; }; ≡ ModelRoute`
 - `MODELS` — `const MODELS: (ModelRef)[]`
 - `nearestEffort` — `function nearestEffort: (accepted: readonly ReasoningEffort[], wanted: ReasoningEffort) => ReasoningEffort | undefined`
-- `originOf` — `const originOf: <P extends ModelOrigin["protocol"]>(config: Pick<ModelOrigin, "deployment" | "requestedModel"> & { readonly protocol: P; }) => Readonly<{ codecVersion: 1; deployment: Readonly<{ credentialScope: string; endpoint: string; }>; protocol: P; requestedModel: string; }>`
 - `OWN_KEY_ROUTE_FACTS` — `const OWN_KEY_ROUTE_FACTS: RouteFacts`
 - `PLAN_ROUTES` — `const PLAN_ROUTES: Readonly<{ 'chatgpt-subscription': Readonly<{ credential: "session"; provider: "openai"; }>; 'glm-coding-plan-subscription': Readonly<{ credential: "key"; provider: "glm"; }>; 'kimi-code-subscription': Readonly<{ credential: "key"; provider: "kimiCode"; }>; 'xai-subscription': Readonly<{ credential: "session"; provider: "xai"; }>; }>`
 - `PlanRoute` — `type PlanRoute = keyof typeof PLAN_ROUTES; ≡ "chatgpt-subscription" | "glm-coding-plan-subscription" | "kimi-code-subscription" | "xai-subscription"`

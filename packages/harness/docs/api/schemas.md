@@ -643,27 +643,6 @@ Where a file is: in the workspace, in a run's storage, or outside both.
 type FileLocation = typeof FileLocationSchema.Type;
 ```
 
-## fileLocationDisplayPath
-
-How a location reads as a path: workspace and run-storage files by their
-relative path — that is how the user and the agent's file tools refer to
-them — and external files by their absolute path, the only path they have.
-
-This doubles as a location's comparable identity: two locations naming the
-same file agree here, so output-to-base maps key on it.
-
-```ts
-function fileLocationDisplayPath(location: FileLocation): string
-```
-
-## FileLocationSchema
-
-Discriminated union of all file location types
-
-```ts
-const FileLocationSchema: Union<readonly [Struct<{ readonly absolutePath: String; readonly kind: Literal<"workspace">; readonly relativePath: String; }>, Struct<{ readonly absolutePath: String; readonly kind: Literal<"runStorage">; readonly relativePath: String; readonly runId: brand<String, "RunId">; }>, Struct<{ readonly absolutePath: String; readonly kind: Literal<"external">; }>]>
-```
-
 ## filePathOfFileUrl
 
 The file path a `file:` URL names, or `null` when `url` is not one or its
@@ -685,14 +664,6 @@ A call's result as its `tool.result` row stores it.
 
 ```ts
 type FinishedToolResult = typeof FinishedToolResultSchema.Type;
-```
-
-## FollowUpContent
-
-One follow-up: a message, or a child run's delivery.
-
-```ts
-type FollowUpContent = typeof FollowUpContentSchema.Type;
 ```
 
 ## FollowUpSender
@@ -838,15 +809,6 @@ A time, in epoch milliseconds, in UTC to the second
 
 ```ts
 const formatUtcSecond: (millis: number) => string
-```
-
-## formatWallTime
-
-A wall time in seconds to one decimal (`1.2s`), as a child run's
-delivery and summary and a shell command's result read it.
-
-```ts
-function formatWallTime(durationMs: number): string
 ```
 
 ## formatWordList
@@ -1614,15 +1576,6 @@ limit, a millisecond timestamp.
 const PositiveIntSchema: Int
 ```
 
-## PREFER_SUBSCRIPTION_SETTINGS
-
-Each sign-in provider's "prefer my subscription" switch: the row its
-read, its write and its settings section name.
-
-```ts
-const PREFER_SUBSCRIPTION_SETTINGS: Readonly<{ chatgpt: { readonly description: "Run supported OpenAI models on your signed-in ChatGPT subscription. Turn off to bill your API key instead."; readonly key: "chatgptCodex.preferSubscription"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "ChatGPT subscription"; }; grok: { readonly description: "Run xAI models on your signed-in Grok subscription. Turn off to bill your API key instead."; readonly key: "xaiGrok.preferSubscription"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "Grok subscription"; }; }>
-```
-
 ## previewLabel
 
 Truncate `text` to a fixed preview width. Unlike {@link truncateSummary},
@@ -1650,43 +1603,10 @@ null for any other run. A program's run is a script that ends: its
 value and its children's spend are its output, its end its record, and
 it takes no later message. What its launch grants it (its tools, the
 runs it starts, the files it hands them) follows from where the program
-comes from ({@link programOrigin}).
+comes from (`programOrigin`).
 
 ```ts
 const programOf: (config: Pick<AgentConfig, "script"> | { readonly contextFiles?: readonly string[] | undefined; readonly displayInstruction?: string | undefined; readonly inputFiles?: readonly string[] | undefined; readonly instruction?: string | undefined; readonly label: string; readonly mediaFiles?: readonly string[] | undefined; readonly model: string; readonly outputSchema?: undefined | { readonly [x: string]: unknown; }; readonly script?: undefined | { readonly args: { readonly [x: string]: Json; }; readonly kind: "program"; readonly name: string; } | { readonly code: string; readonly kind: "background"; readonly timeoutMs?: number | undefined; readonly title: string; readonly tools: readonly string[]; }; readonly skills?: readonly string[] | undefined; readonly system?: string | undefined; readonly toolScope?: "declared" | "topLevel" | undefined; readonly tools?: readonly string[] | undefined; readonly workingDirectory?: string | undefined; } | { readonly instruction: string; readonly model?: string | undefined; readonly name: string; readonly workingDirectory?: string | undefined; }) => null | { readonly args: { readonly [x: string]: Json; }; readonly kind: "program"; readonly name: string; }
-```
-
-## programOrigin
-
-Where the program `name` comes from, which decides what its launch
-grants its run:
-
-| origin      | name              | its tools            | what it starts         | a child's files   |
-| ----------- | ----------------- | -------------------- | ---------------------- | ----------------- |
-| `listed`    | `<name>`          | fixed past switches  | approved by its launch | passed as written |
-| `installed` | `<plugin>:<name>` | through the switches | approved by the review | resolved          |
-| `own`       | `own:<name>`      | through the switches | asked about            | resolved          |
-
-A `listed` program is one the app's plugin list registers: the app wrote
-it. An `installed` one is read from an installed plugin's file, whose
-programs a person reviewed when they enabled it, but whose text is not
-the app's: its tools pass the user's switches, and the files it hands a
-child are resolved as a model's script's are. An `own` one is a file the
-agent wrote into its memory, which nobody reviewed: beside that, what it
-starts is asked about under the approval policy as a model's own
-script's is, and where no prompt can show, the tools that ask are
-withheld from it.
-
-```ts
-const programOrigin: (name: string) => ProgramOrigin
-```
-
-## ProgramOrigin
-
-Where a program comes from ({@link programOrigin}).
-
-```ts
-type ProgramOrigin = 'listed' | 'installed' | 'own';
 ```
 
 ## PROJECT_STORE_FORMAT
@@ -1697,28 +1617,12 @@ The project history format, shared by its filename and hosts that attach to a ru
 const PROJECT_STORE_FORMAT: "project-v1"
 ```
 
-## ProjectRunQuerySchema
-
-Select top-level runs, newest first.
-
-```ts
-const ProjectRunQuerySchema: Struct<{ readonly limit: optional<Int>; readonly prefix: optional<String>; }>
-```
-
 ## ProjectRunSchema
 
 A top-level run in the task list across projects.
 
 ```ts
 const ProjectRunSchema: Struct<{ readonly createdAt: Int; readonly historyId: NonEmptyString; readonly label: String; readonly launchedAt: Int; readonly live: Boolean; readonly runId: brand<String, "RunId">; readonly statusKey: Union<readonly [Literals<readonly ["ready", "running", "waiting"]>, Enum<{ readonly CANCELLED: "cancelled"; readonly COMPLETED: "completed"; readonly FAILED: "failed"; }>, Literals<readonly ["starting", "resuming", "interrupted", "waitingOnUser"]>]>; readonly workspace: String; }>
-```
-
-## ProposalEdit
-
-A proposal approval's changes ({@link ProposalEditSchema}).
-
-```ts
-type ProposalEdit = typeof ProposalEditSchema.Type;
 ```
 
 ## ProposalFileFields
@@ -2238,15 +2142,6 @@ A run's outcome, loop position or more specific status while in progress.
 type RunStatusKey = typeof RunStatusKeySchema.Type;
 ```
 
-## RunStorageFileLocation
-
-A file under a run's storage directory.
-
-```ts
-type RunStorageFileLocation =
-  (typeof RunStorageFileLocationSchema)['Type'];
-```
-
 ## RuntimeCommand
 
 One command a surface issues to its session's runtime.
@@ -2516,14 +2411,6 @@ for a managed plugin's git `commit` and a trust digest, so each reads the same w
 
 ```ts
 const shortPluginId: (id: string) => string
-```
-
-## SkillDisplayIssue
-
-A discovery problem as a settings display shows it.
-
-```ts
-type SkillDisplayIssue = typeof SkillDisplayIssueSchema.Type;
 ```
 
 ## SkillDisplayIssueSchema
