@@ -328,7 +328,7 @@ export class ProgressApp extends LitElement {
                   id: 'shell-activity',
                   icon: ACTION_ICON.activity,
                   text: 'Activity',
-                  tooltip: 'Plan, agents and unfinished jobs',
+                  tooltip: 'Plan, agents, and unfinished commands and scripts',
                   kind: 'ghost',
                   className: 'is-compact',
                   pressed: this.activityOpen,
