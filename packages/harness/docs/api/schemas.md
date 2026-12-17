@@ -799,15 +799,6 @@ A time, in epoch milliseconds, in UTC to the second
 const formatUtcSecond: (millis: number) => string
 ```
 
-## formatWallTime
-
-A wall time in seconds to one decimal (`1.2s`), as a child run's
-delivery and summary and a shell command's result read it.
-
-```ts
-function formatWallTime(durationMs: number): string
-```
-
 ## formatWordList
 
 Items as an English list joined by `and` or `or` (`a`, `a or b`,
@@ -1612,14 +1603,6 @@ The project history format, shared by its filename and hosts that attach to a ru
 
 ```ts
 const PROJECT_STORE_FORMAT: "project-v1"
-```
-
-## ProjectRunQuerySchema
-
-Select top-level runs, newest first.
-
-```ts
-const ProjectRunQuerySchema: Struct<{ readonly limit: optional<Int>; readonly prefix: optional<String>; }>
 ```
 
 ## ProjectRunSchema

@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/schemas.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 280
+Exports: 278
 
 - `acceptsFollowUp` — `function acceptsFollowUp: (run: RunView) => boolean`
 - `ACTIVATED_SKILLS_MAX` — `const ACTIVATED_SKILLS_MAX: 20`
@@ -82,7 +82,6 @@ Exports: 280
 - `formatResultCount` — `function formatResultCount: (count: number, singular: string, plural?: string | undefined) => string`
 - `FormattedIssue` — `interface FormattedIssue { readonly path: string; readonly message: string; }`
 - `formatUtcSecond` — `const formatUtcSecond: (millis: number) => string`
-- `formatWallTime` — `function formatWallTime: (durationMs: number) => string`
 - `formatWordList` — `function formatWordList: (items: Iterable<string>, conjunction: "and" | "or") => string`
 - `generateRunId` — `function generateRunId: () => RunId`
 - `getBasename` — `function getBasename: (filePath: null | string | undefined) => string`
@@ -166,7 +165,6 @@ Exports: 280
 - `ProcessExit` — `type ProcessExit = typeof ProcessExitSchema.Type; ≡ { readonly code: null | number; readonly timedOut: boolean; }`
 - `programOf` — `const programOf: (config: Pick<AgentConfig, "script"> | { readonly contextFiles?: readonly string[] | undefined; readonly displayInstruction?: string | undefined; readonly inputFiles?: readonly string[] | undefined; readonly instruction?: string | undefined; readonly label: string; readonly mediaFiles?: readonly string[] | undefined; readonly model: string; readonly outputSchema?: undefined | { readonly [x: string]: unknown; }; readonly script?: undefined | { readonly args: { readonly [x: string]: Json; }; readonly kind: "program"; readonly name: string; } | { readonly code: string; readonly kind: "background"; readonly timeoutMs?: number | undefined; readonly title: string; readonly tools: readonly string[]; }; readonly skills?: readonly string[] | undefined; readonly system?: string | undefined; readonly toolScope?: "declared" | "topLevel" | undefined; readonly tools?: readonly string[] | undefined; readonly workingDirectory?: string | undefined; } | { readonly instruction: string; readonly model?: string | undefined; readonly name: string; readonly workingDirectory?: string | undefined; }) => null | { readonly args: { readonly [x: string]: Json; }; readonly kind: "program"; readonly name: string; }`
 - `PROJECT_STORE_FORMAT` — `const PROJECT_STORE_FORMAT: "project-v1"`
-- `ProjectRunQuerySchema` — `const ProjectRunQuerySchema: Struct<{ readonly limit: optional<Int>; readonly prefix: optional<String>; }>`
 - `ProjectRunSchema` — `const ProjectRunSchema: Struct<{ readonly createdAt: Int; readonly historyId: NonEmptyString; readonly label: String; readonly launchedAt: Int; readonly live: Boolean; readonly runId: brand<String, "RunId">; readonly statusKey: Union<readonly [Literals<readonly ["ready", "running", "waiting"]>, Enum<{ readonly CANCELLED: "cancelled"; readonly COMPLETED: "completed"; readonly FAILED: "failed"; }>, Literals<readonly ["starting", "resuming", "interrupted", "waitingOnUser"]>]>; readonly workspace: String; }>`
 - `ProposalFileFields` — `interface ProposalFileFields { readonly inputFiles?: readonly string[]; readonly contextFiles?: readonly string[]; readonly mediaFiles?: readonly string[]; }`
 - `ProposalFileGroup` — `interface ProposalFileGroup { label: string; files: readonly string[]; }`
