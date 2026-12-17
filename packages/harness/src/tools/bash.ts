@@ -247,9 +247,7 @@ const executeBashTool = Effect.fn('executeBashTool')(function* (
   // one-shot run has no later turn to take it, so there the command runs in
   // the foreground under the same `timeout`, as a script and an agent do.
   if (input.run_in_background && !noLaterTurn(toolCall.env.run)) {
-    return yield* inRunSession((call) =>
-      executeBackground(call, input, input.timeout),
-    );
+    return yield* inRunSession((call) => executeBackground(call, input));
   }
 
   const result = yield* executeForeground(
@@ -324,8 +322,7 @@ const executeForeground = Effect.fn('BashTool.executeForeground')(function* (
 
 const executeBackground = Effect.fn('BashTool.executeBackground')(function* (
   call: RunToolCall,
-  input: BackgroundBashCall,
-  timeoutMs: number,
+  input: BashInput,
 ) {
   const { command } = input;
   const preview = previewLabel(command);
@@ -344,7 +341,7 @@ const executeBackground = Effect.fn('BashTool.executeBackground')(function* (
       backgroundBashTurn({
         runId,
         call: input,
-        timeoutMs,
+        timeoutMs: input.timeout,
         cwd: call.env.cwd,
         env,
         logger,
