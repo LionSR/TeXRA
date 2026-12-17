@@ -28,24 +28,14 @@ the tree on 2026-12-16 and is written to be read without them.
    which would delete the option and the grant copy, is a product
    decision. The owner's call; no design was written.
 
-2. **Two status types for one script call.** `ScriptCallStatus`
-   (`packages/harness/src/shared/transcript/scriptStage.ts`) has nine
-   values and is what a transcript row shows; `ScriptCallOutcome`
-   (`packages/harness/src/agent/runtime/scriptRun.ts`) has four and is
-   what the script's own result card says. Both are read from the same
-   call's rows by two `statusOf` functions that share no code, so a new
-   result state has to be added twice. A possible shape is one reading of
-   a call's rows, with the transcript adding only what it learns from the
-   child run. Nobody owns this.
-
-3. **The server functions exist in two copies.** The server half of the
+2. **The server functions exist in two copies.** The server half of the
    released 0.40 contracts (the functions under `supabase/functions/`)
    lives on two branches whose copies have diverged. The owner decides
    which copy is the deployed one and where the functions live from then
    on; the other copy is then deleted. Nothing in the tree can answer
    which one is deployed.
 
-4. **Sign-up when a GitHub account's age cannot be read.** The rule is
+3. **Sign-up when a GitHub account's age cannot be read.** The rule is
    decided in two places that disagree. `checkGitHubAccountAge`
    (`supabase/functions/before-user-created/emailPolicy.ts`) refuses a
    missing creation date. Its caller
@@ -55,7 +45,7 @@ the tree on 2026-12-16 and is written to be read without them.
    decides whether an unknown age allows or refuses; the rule then lives
    in the policy function alone and the caller's branch goes.
 
-5. **Context updates name a prompt section by a key the model never
+4. **Context updates name a prompt section by a key the model never
    saw.** `promptLines` and `stepInstructions`
    (`packages/harness/src/agent/prompt/PromptBuilder.ts`) key each
    plugin's section as `<id> plugin`. When a later step's section text
@@ -68,7 +58,7 @@ the tree on 2026-12-16 and is written to be read without them.
    withdraws a replaced section), so it is the owner's, reviewed as the
    final resolved prompt.
 
-6. **Row-kind versions go back to 1 at the storage freeze.** Thirteen row
+5. **Row-kind versions go back to 1 at the storage freeze.** Thirteen row
    kinds in `packages/harness/src/shared/schemas/rowVersions.ts` are
    above version 1 (`tool.result` is at 7), all from changes made before
    any release whose stores people keep. Before that release the owner
@@ -80,7 +70,7 @@ the tree on 2026-12-16 and is written to be read without them.
    are gone, since a retired kind is now deleted outright. Neither the
    release steps nor the harness guide records the step yet.
 
-7. **A script's own awaits as its call order.** The scheduler
+6. **A script's own awaits as its call order.** The scheduler
    (`packages/harness/src/agent/runtime/loop/callLanes.ts`) places a
    script's calls in the order they were issued and makes a `barrier`
    call wait for every call placed before it (the `places`, `barrier` and
@@ -94,7 +84,7 @@ the tree on 2026-12-16 and is written to be read without them.
    rely on the barrier to run alone. The tool description already says
    what happens today, so this is a choice, not a fix. The owner's call.
 
-8. **The wire suites build server-sent events by hand.**
+7. **The wire suites build server-sent events by hand.**
    `packages/llm/test/api/AnthropicMessages.vitest.ts`,
    `packages/llm/test/api/OpenaiResponses.vitest.ts` and
    `packages/llm/test/llm/GoogleInteractions.vitest.ts` (1,812 lines
@@ -103,10 +93,10 @@ the tree on 2026-12-16 and is written to be read without them.
    `packages/llm/test/api/WireContract.vitest.ts` already replays
    recorded cassettes. The plan is to express a hand-built case as a
    recorded cassette plus the one change the case is about, and delete
-   the hand-built helpers. It waits on item 9: there is too little
+   the hand-built helpers. It waits on item 8: there is too little
    recorded to replace them yet.
 
-9. **Cassettes recorded with provider keys.** A live run under
+8. **Cassettes recorded with provider keys.** A live run under
    `LLM_RECORD=1` (`npm run test:live`,
    `packages/llm/test-live/support.ts`) records what replay then
    serves. Only two cassettes exist, both a rejected credential
