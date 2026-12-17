@@ -66,6 +66,7 @@ import { dispatchDisclosureToggle } from './disclosureToggle';
 import {
   displayRow,
   groupToolRuns,
+  isTurnStart,
   updateTurnLayout,
   type LayoutItem,
   type ToolRunItem,
@@ -210,6 +211,16 @@ class StageList extends SignalWatcher(LitElement) {
       const excess = Math.max(0, this.layout.length - size);
       const added = minimum === before.minimum ? excess - this.hiddenItems : 0;
       this.hiddenItems = excess - (Math.max(0, added) % WINDOW_TRIM_STEP);
+      if (this.layout.length > 2 * minimum) {
+        // Keep a full window before the last turn in case its work
+        // collapses. If that turn alone fills the window, evict its
+        // start too. The next regroup will read it from the transcript.
+        const start = this.layout.findLastIndex(isTurnStart);
+        const recent = this.layout.length - minimum;
+        const drop = start < recent ? recent : start - minimum;
+        this.layout.splice(0, drop);
+        this.hiddenItems -= drop;
+      }
     }
     return true;
   }

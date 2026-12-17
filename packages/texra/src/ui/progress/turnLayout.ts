@@ -131,7 +131,8 @@ const endOf = (entry: Entry): number =>
     ? entry.row.timestamp
     : (entry.stage.end?.at ?? entry.stage.startTime);
 
-const isMessage = (
+/** A user message starts a turn whose work can later collapse. */
+export const isTurnStart = (
   entry: LayoutItem,
 ): entry is { kind: 'row'; row: RowOf<'user'> } =>
   entry.kind === 'row' && entry.row.kind === 'user';
@@ -210,7 +211,7 @@ export function updateTurnLayout(
   // Every user message contributes at least one item. Walk back to the
   // last reusable turn, or until enough complete turns cover the window.
   // A call belongs with its stage even across intervening messages.
-  const last = prefix ? layout.findLastIndex(isMessage) : -1;
+  const last = prefix ? layout.findLastIndex(isTurnStart) : -1;
   const anchor = layout[last];
   const pending = new Set<string>();
   let first = 0;
@@ -282,7 +283,7 @@ export function updateTurnLayout(
   while (index < timeline.length) {
     // What precedes the first message has no turn to stand behind.
     const first = timeline[index];
-    const message = isMessage(first) ? first : undefined;
+    const message = isTurnStart(first) ? first : undefined;
     if (message) {
       layout.push(message);
       index++;
@@ -291,7 +292,7 @@ export function updateTurnLayout(
     // Keep the last stretch of answers or errors and anything after it
     // (for example a Stop hook's warning) in view.
     let outcome: number | undefined;
-    while (index < timeline.length && !isMessage(timeline[index])) {
+    while (index < timeline.length && !isTurnStart(timeline[index])) {
       if (
         message &&
         isOutcome(timeline[index]) &&
