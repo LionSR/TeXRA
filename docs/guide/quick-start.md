@@ -104,7 +104,7 @@ view marked-up changes in the compiled document.
 ## From the CLI
 
 The same assistant and programs run from the terminal. After
-`npm install -g @texra-ai/cli` (Node.js 22.22.2 or later in 22.x, or Node.js 24.15 or later) or
+`npm install -g @texra-ai/cli@preview` (Node.js 22.22.2 or later in 22.x, or Node.js 24.15 or later) or
 `brew install texra-ai/tap/texra`:
 
 ```bash

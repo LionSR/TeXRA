@@ -7,7 +7,6 @@ import { parseArgs as parseNodeArgs } from 'node:util';
 import { readJson } from './extension-package-utils.mjs';
 import {
   formatVersion,
-  marketplaceVersion,
   nextTrainMinor,
   parseVersion,
 } from './release-version.mjs';
@@ -125,11 +124,10 @@ function main() {
       ? nextWorkspaceVersion(args.from)
       : normalizeVersion(args.version);
 
-  // Marketplace and Open VSX use a numeric version even for previews.
+  // Version badges stay the word "latest", and download links stay on the
+  // releases list. A bump still rewrites the install commands below.
   const version = parseReleaseVersion(newVersion, 'Version');
-  const app = newVersion.replace('-', '--');
   const preview = version.preview != null;
-  const extension = marketplaceVersion(version) + (preview ? '%20preview' : '');
   const mismatches = [];
 
   for (const manifestPath of MANIFEST_PATHS) {
@@ -150,32 +148,32 @@ function main() {
 
   for (const file of [
     'README.md',
+    'docs/index.md',
+    'docs/guide/installation.md',
+    'docs/guide/quick-start.md',
+    'docs/guide/texra-cli.md',
+    'packages/cli/README.md',
     'packages/cli/README.npm.md',
     'packages/extension/README.md',
   ]) {
     const current = fs.readFileSync(file, 'utf8');
     const updated = current
       .replaceAll(
-        /(shields\.io\/badge\/(?:Desktop|CLI)-)\S+?-6F387A/g,
-        `$1${app}-6F387A`,
+        /npm install -g @texra-ai\/cli(?:@preview)?/g,
+        preview
+          ? 'npm install -g @texra-ai/cli@preview'
+          : 'npm install -g @texra-ai/cli',
       )
       .replaceAll(
-        /(shields\.io\/badge\/(?:VS%20Code|Open%20VSX)-)\S+?-6F387A/g,
-        `$1${extension}-6F387A`,
-      )
-      .replace(
-        /^(npm install -g @texra-ai\/cli)(?:@preview)?$/m,
-        preview ? '$1@preview' : '$1',
-      )
-      .replace(
-        /^(code --install-extension texra-ai\.texra)(?: --pre-release)?$/m,
-        preview ? '$1 --pre-release' : '$1',
-      )
-      .replaceAll(/(TeXRA\/releases\/tag\/desktop-v)[^)]+/g, `$1${newVersion}`);
+        /code --install-extension texra-ai\.texra(?: --pre-release)?/g,
+        preview
+          ? 'code --install-extension texra-ai.texra --pre-release'
+          : 'code --install-extension texra-ai.texra',
+      );
     if (updated === current) continue;
     if (args.check)
       mismatches.push(
-        `${file}: release links or badges do not match ${newVersion}`,
+        `${file}: release links or install commands do not match ${newVersion}`,
       );
     else fs.writeFileSync(file, updated);
   }
