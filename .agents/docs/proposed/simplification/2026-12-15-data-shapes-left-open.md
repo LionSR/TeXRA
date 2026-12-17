@@ -8,33 +8,18 @@ stated twice, one state spelled as several fields, and fields no code reads,
 lands what fits a PR and records the rest. This note covers its runs from
 2026-11-18 to 2026-12-15 and replaces the daily notes, whose text is in git
 history. Every item below was checked against `main` at `825b3ab`: its files
-and symbols exist, and no later run took it.
+and symbols exist, and no later run took it. The run of 2026-12-17 took or
+closed items 1 to 3 and added item 59; the numbers of the others are
+unchanged.
 
 ## Open
 
 ### Ready to take
 
-The PRs these waited on (#15548, #15549, #15551) have merged.
+The PRs these waited on (#15548, #15549, #15551) have merged. Item 1 has a
+reader now (see "Checked and left"), item 2 had already landed, and item 3
+landed on 2026-12-17.
 
-1. **`RunParent.call.callId` has producers and no reader.** `RunParentSchema`
-   (`packages/harness/src/shared/schemas/sessionEvent.ts`): `childOf`
-   (`packages/harness/src/shared/session/runFacts.ts`) writes the launching
-   call's id on every child's `run.start`, and
-   `packages/harness/src/agent/runtime/ToolServices.ts` reads `ToolContext`
-   only to supply it. The product reads the edge's `awaited` and `card`
-   alone, and `card` names the same call and never repeats. The crash
-   conformance suite that read the id is gone, so nothing reads it. The field
-   is on the stored `run.start` row. About ten lines.
-2. **`AcceptedOperation` restates the `accepted` row under other names.**
-   `packages/harness/src/shared/session/inFlight.ts`: the `accepted` handler
-   in `packages/harness/src/shared/session/turnRowHandlers.ts` rebuilds the
-   row's payload field by field, renaming `invocation` to `ref` and grouping
-   `request`, `origin` and `unchained` as `sent`; the readers in
-   `packages/harness/src/agent/runtime/ModelInvoker.ts` unpack it again. The
-   run state could hold the payload as written. About twenty lines.
-3. **`CallStatus.finished.at` has no reader.**
-   `packages/harness/src/shared/session/inFlight.ts`, written once in
-   `turnRowHandlers.ts`. Three lines.
 4. **The Codex rate-limit reader builds llm's usage window by hand.**
    `askCodex` (`packages/harness/src/agent/runtime/modelAccess/planQuotas.ts`)
    maps `primary` and `secondary` into `PlanUsageWindow`, restating the clamp
@@ -172,6 +157,14 @@ The PRs these waited on (#15548, #15549, #15551) have merged.
     the shared login payload deletes the hook and the options object, about
     ten lines. `texra auth grok login --output-format json` then gains
     `accountId: null`, an output change the owner signs off.
+
+59. **A `run.children` progress entry carries `agentName` beside the
+    `identity` it is computed from.** `childRow`
+    (`packages/cli/src/runtime/headless/sessionProgressSubscription.ts`)
+    writes `runIdentityName(child.identity)` next to `identity`. No code
+    reads it, but the entry is the CLI's NDJSON progress output and
+    `docs/guide/texra-cli.md` lists the field, so dropping it is an output
+    change the owner signs off. One line and a line of the guide.
 
 ### Waits on a decision: app wire shapes and product behavior
 
@@ -403,8 +396,10 @@ Each was verified and is a few lines; take one with other work in its file.
 54. **`UserQuestionPromptLine.kind` has two values no reader tells apart.**
     `packages/cli/src/chat/tui/modals/UserQuestion.tsx`: `'context'` and
     `'overflow'`.
-55. **`SubmitFollowUpOptions.hold?: 'turn'` is a one-value literal used as
-    a flag.** `packages/harness/src/agent/followUp/ToolUseFollowUp.ts`.
+55. **A queued follow-up's `holdUntil?: 'turn'` is a one-value literal used
+    as a flag.** `packages/harness/src/shared/schemas/followUp.ts` and the
+    request beside it (`packages/harness/src/shared/session/runtimeRequest.ts`);
+    the field is on the stored queue row.
 56. **`ViewParts` is copied field by field onto private fields.**
     `packages/extension/src/progressView/ProgressViewProvider.ts`: holding
     the parts saves about ten lines and is a style choice.
@@ -421,6 +416,17 @@ Each was verified and is a few lines; take one with other work in its file.
 
 ### Harness and llm
 
+- **`RunParent.call.callId`**
+  (`packages/harness/src/shared/schemas/sessionEvent.ts`): listed here as
+  unread until 2026-12-17. `launchingCall`
+  (`packages/harness/src/controllers/session/rowReader.ts`) now compares it
+  with the call it finds by card, so the field has a reader. The card alone
+  already names the call; whether that second comparison is wanted is the
+  reader's author's call.
+- **`Launches.initialChildren`**
+  (`packages/harness/src/shared/transcript/scriptStage.ts`): a `WeakMap`
+  that only ever holds the one listing it was built from. A pair of fields
+  says the same and removes no line.
 - **`ExecResult.success`**
   (`packages/harness/src/utils/system/execUtils.ts`): derived from `end`,
   but read at about forty sites, each of which would spell
