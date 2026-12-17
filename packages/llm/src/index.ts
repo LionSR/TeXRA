@@ -51,6 +51,7 @@ export {
   sameModelOrigin,
   takesImageInput,
   takesImageType,
+  takesToolResultAudio,
   TurnProtocolSchema,
 } from './protocol.js';
 export type { ModelOrigin, TurnUsage } from './protocol.js';

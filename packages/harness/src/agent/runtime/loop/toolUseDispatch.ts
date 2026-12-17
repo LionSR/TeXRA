@@ -89,7 +89,11 @@ import { toErrorMessage } from '@utils/errors/errorMessage';
 
 import { AgentRun, type AgentRunShape } from '../run/AgentRun';
 import { captureAttachments, storedMediaParts } from '../run/mediaInput';
-import type { InputPart } from '@texra-ai/llm';
+import {
+  type InputPart,
+  PROTOCOL_API_NAMES,
+  takesToolResultAudio,
+} from '@texra-ai/llm';
 import {
   localCallsOf,
   parseCallArguments,
@@ -205,15 +209,6 @@ const resultContent = Effect.fn('toolUse.resultContent')(function* (
       );
       continue;
     }
-    if (
-      bound.origin.protocol === 'openai-responses' &&
-      mimeType.startsWith('audio/')
-    ) {
-      mentions.push(
-        `${mention}: not sent, Responses accepts audio only in user messages`,
-      );
-      continue;
-    }
     const sent = yield* storedMediaParts(
       { name: getBasename(path) || path, mimeType, digest: content.digest },
       bytes(content.digest),
@@ -221,6 +216,15 @@ const resultContent = Effect.fn('toolUse.resultContent')(function* (
     );
     if ('notSent' in sent) {
       mentions.push(`${mention}: not sent, ${sent.notSent}`);
+      continue;
+    }
+    if (
+      !takesToolResultAudio(bound.origin.protocol) &&
+      sent.parts.some((part) => part.kind === 'audio')
+    ) {
+      mentions.push(
+        `${mention}: not sent, the ${PROTOCOL_API_NAMES[bound.origin.protocol]} accepts audio only in user messages`,
+      );
       continue;
     }
     media.push({ path, parts: sent.parts });
