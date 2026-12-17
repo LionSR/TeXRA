@@ -842,8 +842,10 @@ wa-input.desktop-command-palette-input {
   min-width: 0;
 }
 
-/* The unsaved-file dot on an editor tab and a file-tree row. A dot that
-   shows a status is the kit's .status-indicator, coloured by its tone. */
+/* The unsaved-file dot on an editor tab and a file-tree row, in the row's
+   text colour on both: unsaved is no selection, so it takes no accent. A
+   dot that shows a status is the kit's .status-indicator, coloured by its
+   tone. */
 .status-dot {
   width: 6px;
   height: 6px;
@@ -853,10 +855,6 @@ wa-input.desktop-command-palette-input {
 
 .unsaved-dot {
   flex: none;
-}
-
-.desktop-editor-tree-row .unsaved-dot {
-  --dot-color: var(--wa-color-brand-fill-loud);
 }
 
 .desktop-editor-surface {

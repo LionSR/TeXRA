@@ -153,6 +153,9 @@ sizes are in their own notes and are not repeated here.
     (`packages/desktop/src/renderer/paneChrome.ts`) is the text colour on a
     tab and the accent on a file-tree row (`.unsaved-dot` in
     `packages/desktop/src/renderer/styles.css`).
+    Landed 2026-12-17: the tree row's accent override is gone, so the dot
+    is the row's text colour on both, as "Color says state" asks of a
+    state that is no selection.
 
 19. **Two loading lines are not the kit's.** The model picker shows
     "Loading models…" as an empty-list message
