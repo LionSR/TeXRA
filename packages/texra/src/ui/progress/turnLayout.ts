@@ -177,6 +177,8 @@ export function displayRow(
 interface LayoutSource {
   readonly transcript: TranscriptView;
   readonly running: boolean;
+  /** Enough items for the visible list and its next reveal. */
+  readonly minimum: number;
 }
 
 /** Update the list in place. A later message closes the preceding turn
@@ -184,13 +186,15 @@ interface LayoutSource {
 export function updateTurnLayout(
   layout: LayoutItem[],
   previous: LayoutSource,
-  { transcript, running }: LayoutSource,
+  { transcript, running, minimum }: LayoutSource,
 ): void {
   const before = transcriptTail(previous.transcript).base;
   transcript = transcriptTail(transcript).base;
-  if (previous.running === running && transcript === before) return;
+  const extending = minimum > previous.minimum;
+  if (!extending && previous.running === running && transcript === before)
+    return;
 
-  const prefix = transcriptPrefix(before, transcript);
+  const prefix = extending ? undefined : transcriptPrefix(before, transcript);
   const { rows, stages } = transcript;
   const stage = stages.at(-1);
   // A loose log cannot join a group or change a turn's outcome.
@@ -209,24 +213,36 @@ export function updateTurnLayout(
     }
   }
 
-  // Every message has its own entry. Reopen just the last turn
-  // unless one of its rows can still belong to an earlier stage.
-  const start = prefix
-    ? before.rows.findLastIndex((row) => row.kind === 'user')
-    : -1;
-  const tail =
-    prefix && start > 0 && start < prefix ? rows.slice(start) : undefined;
-  const reuse =
-    tail &&
-    (!stage ||
-      (stage.seqNo < tail[0].seqNo &&
-        tail.every((row) => row.stageId === undefined)));
-  layout.length = reuse ? layout.findLastIndex(isMessage) : 0;
+  // Every user message contributes at least one item. Walk back to the
+  // last reusable turn, or until enough complete turns cover the window.
+  // A call belongs with its stage even across intervening messages.
+  const last = prefix ? layout.findLastIndex(isMessage) : -1;
+  const anchor = layout[last];
+  const pending = new Set<string>();
+  let first = 0;
+  let firstStage = stages.length;
+  let messages = 0;
+  let keep = 0;
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const row = rows[i];
+    if (row.stageId !== undefined) pending.add(row.stageId);
+    while (firstStage > 0 && stages[firstStage - 1].seqNo >= row.seqNo)
+      pending.delete(stages[--firstStage].id);
+    if (row.kind !== 'user' || row.stageId !== undefined) continue;
+    messages++;
+    if (pending.size) continue;
+    if (prefix && i < prefix && anchor?.kind === 'row' && row === anchor.row)
+      keep = last;
+    if (keep || messages >= minimum) {
+      first = i;
+      break;
+    }
+  }
+  layout.length = keep;
   // A repeated call can open a stage without adding a row. Walk the two
   // sequences once, before grouping calls or pulling out completed edits.
-  const { rows: turnRows, stages: turnStages } = reuse
-    ? { rows: tail, stages: [] }
-    : transcript;
+  const turnRows = first ? rows.slice(first) : rows;
+  const turnStages = first ? stages.slice(firstStage) : stages;
   let grouped: DisplayRow[] | undefined;
   let stageIndex = 0;
   for (let i = 0; i < turnRows.length; i++) {

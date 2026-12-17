@@ -160,7 +160,7 @@ class StageList extends SignalWatcher(LitElement) {
   };
   private listing!: SessionListing;
   private scriptInputs?: symbol;
-  private source = { transcript: this.empty, running: false };
+  private source = { transcript: this.empty, running: false, minimum: 0 };
 
   private get rows() {
     return this.source.transcript.rows;
@@ -171,6 +171,7 @@ class StageList extends SignalWatcher(LitElement) {
   }
 
   private readonly layout: LayoutItem[] = [];
+  private hiddenItems = 0;
   updates = transcriptTail(this.empty).updates;
 
   /** The top-level list (undefined) and each disclosure grow independently. */
@@ -194,13 +195,21 @@ class StageList extends SignalWatcher(LitElement) {
       return false;
 
     const before = this.source;
-    this.source = { transcript, running: this.run.position === 'running' };
+    const running = this.run.position === 'running';
+    const { base, updates } = transcriptTail(transcript);
+    if (base.rows.length < transcriptTail(before.transcript).base.rows.length)
+      this.windows = new Map();
+    const size = this.windows.get(undefined) ?? TIMELINE_ITEM_WINDOW;
+    const minimum = size + TIMELINE_ITEM_WINDOW + WINDOW_TRIM_STEP;
+    this.source = { transcript, running, minimum };
     if (!this.terminal) {
-      const { base, updates } = transcriptTail(transcript);
       this.updates = updates;
       updateTurnLayout(this.layout, before, this.source);
-      if (base.rows.length < transcriptTail(before.transcript).base.rows.length)
-        this.windows = new Map();
+      // Loading earlier turns changes the length at the front. Start
+      // counting new arrivals from the requested number of visible items.
+      const excess = Math.max(0, this.layout.length - size);
+      const added = minimum === before.minimum ? excess - this.hiddenItems : 0;
+      this.hiddenItems = excess - (Math.max(0, added) % WINDOW_TRIM_STEP);
     }
     return true;
   }
@@ -220,7 +229,11 @@ class StageList extends SignalWatcher(LitElement) {
     // Removing the oldest item on every arrival restyles every later item.
     const excess = Math.max(0, entries.length - size);
     const hidden =
-      label === 'call' ? excess : excess - (excess % WINDOW_TRIM_STEP);
+      scope === undefined
+        ? this.hiddenItems
+        : label === 'call'
+          ? excess
+          : excess - (excess % WINDOW_TRIM_STEP);
     if (hidden === 0) return { visible: entries, reveal: nothing };
     const count = Math.min(hidden, step);
     return {
@@ -236,7 +249,7 @@ class StageList extends SignalWatcher(LitElement) {
               event.stopPropagation();
               this.windows = new Map(this.windows).set(
                 scope,
-                (this.windows.get(scope) ?? step) + step,
+                entries.length - hidden + count,
               );
             },
           })}
