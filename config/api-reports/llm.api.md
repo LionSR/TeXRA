@@ -2,8 +2,9 @@
 
 Generated from `packages/llm/src/index.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 105
+Exports: 108
 
+- `agentTurnLimit` — `const agentTurnLimit: (request: ReasoningRequest, route: ModelRoute) => number | undefined`
 - `API_KEY_ENV_NAMES` — `const API_KEY_ENV_NAMES: readonly string[]`
 - `API_KEY_PATTERN_SOURCE` — `const API_KEY_PATTERN_SOURCE: string`
 - `API_KEY_PROVIDER_IDS` — `const API_KEY_PROVIDER_IDS: readonly (ApiKeyProviderId)[]`
@@ -41,6 +42,7 @@ Exports: 105
 - `fillModelError` — `const fillModelError: (error: ModelError, known: Partial<ModelErrorFields>) => ModelError`
 - `hasUsableApiKey` — `function hasUsableApiKey: (credentials: CredentialStore, provider: ApiKeyProviderId) => Effect<boolean, SecretsFailed, never>`
 - `hint` — `function hint: (model: ModelConfig | string) => string`
+- `hostedDeadline` — `function hostedDeadline: (message: AssistantMessage) => "ended" | undefined | { readonly argumentsText: string; readonly evidence?: undefined | { readonly itemId?: string | undefined; readonly kind: "openai-responses-function-call"; readonly status?: "completed" | undefined; }; readonly kind: "local-call"; readonly name: string; readonly providerCallId: string; } | { readonly content: readonly ({ readonly kind: "refusal"; readonly text: string; } | { readonly kind: "text"; readonly text: string; })[]; readonly evidence?: undefined | { readonly itemId: string; readonly kind: "openai-responses-message"; readonly phase?: "commentary" | "final_answer" | null | undefined; readonly status: "completed" | "incomplete"; }; readonly kind: "message"; } | { readonly content?: readonly { readonly kind: "text"; readonly text: string; }[] | undefined; readonly evidence: null | { readonly data: string; readonly kind: "anthropic-redacted-thinking"; } | { readonly encryptedContent?: null | string | undefined; readonly itemId: string; readonly kind: "openai-responses-reasoning"; readonly status?: "completed" | "incomplete" | undefined; } | { readonly item: { readonly call_id: string; readonly id: string; readonly output: string; readonly type: "clock_call_output"; } | { readonly call_id: string; readonly id: string; readonly type: "clock_call"; } | { readonly current_time: string; readonly id: string; readonly type: "current_time_reminder"; } | { readonly deadline: string; readonly id: string; readonly reason: "activated" | "turn_start" | "updated"; readonly type: "reasoning_deadline"; }; readonly kind: "openai-responses-timing"; } | { readonly kind: "anthropic-thinking-signature"; readonly signature: string; } | { readonly kind: "google-interactions-thought-signature"; readonly signature: string; } | { readonly kind: "openai-responses-reasoning-setting"; readonly setting: { readonly effort: "high" | "low" | "max" | "medium" | "minimal" | "none" | "xhigh" | null; readonly mode: "persistent" | null; }; }; readonly kind: "reasoning"; readonly summary: readonly { readonly kind: "text"; readonly text: string; }[]; }`
 - `IMAGE_LIMITS` — `const IMAGE_LIMITS: Readonly<{ 'anthropic-messages': Readonly<{ manyImageMaxDimension: 2000; maxDimension: 8000; }>; 'google-interactions': Readonly<{ manyImageMaxDimension: 2000; maxDimension: 8000; }>; 'openai-responses': Readonly<{ manyImageMaxDimension: 2000; maxDimension: 8000; }>; }>`
 - `InputPart` — `type InputPart = Extract<ResolvedTurn['messages'][number], { role: 'user'; }>['content'][number]; ≡ { readonly base64: string; readonly kind: "audio" | "document" | "image" | "video"; readonly mimeType: string; } | { readonly kind: "text"; readonly text: string; }`
 - `isApiProvider` — `function isApiProvider: (provider: string) => provider is ApiKeyProviderId`
@@ -102,6 +104,7 @@ Exports: 105
 - `selectModel` — `function selectModel: (id: string) => SelectedModel | undefined`
 - `takesImageInput` — `const takesImageInput: (protocol: "anthropic-messages" | "google-interactions" | "openai-responses", image: { readonly base64: string; readonly mimeType: string; }) => boolean`
 - `takesImageType` — `const takesImageType: (protocol: "anthropic-messages" | "google-interactions" | "openai-responses", mimeType: string) => boolean`
+- `takesToolResultAudio` — `const takesToolResultAudio: (protocol: "anthropic-messages" | "google-interactions" | "openai-responses") => boolean`
 - `turnCost` — `function turnCost: (model: ModelConfig, usage: TurnUsage, billing: { readonly plan: boolean; readonly tier?: "fast" | undefined; }) => number`
 - `TurnEvent` — `type TurnEvent = typeof TurnEventSchema.Type; ≡ { readonly kind: "completed"; readonly result: TurnResult; } | { readonly kind: "delta"; readonly part: "reasoning" | "refusal" | "text"; readonly text: string; } | { readonly kind: "identified"; readonly providerResponseId: string; readonly requestedOrigin: ModelOrigin; readonly returnedModel: null | string; }`
 - `TurnProtocolSchema` — `const TurnProtocolSchema: Literals<readonly ["google-interactions", "openai-responses", "anthropic-messages"]>`

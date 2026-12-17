@@ -140,6 +140,21 @@ interface ClientIdentity {
 }
 ```
 
+## codexCliPlanUsage
+
+The ChatGPT plan's windows as the Codex CLI at `binary` reads them for
+the account it is signed in to (`codex app-server`,
+`account/rateLimits/read`), with that account's id and email: the same
+`primary` and `secondary` windows a reply's headers name. Codex makes the
+request with its own sign-in; nothing of `client` but its name is sent.
+Undefined when it is signed out, names no window, or does not answer in
+time. Fails when `binary` cannot start. Only a real executable can be
+spawned, so on Windows an npm shim is not one.
+
+```ts
+const codexCliPlanUsage: (binary: string, client: ClientIdentity) => Effect<undefined | { accountId: null | string | undefined; email: string | undefined; windows: PlanUsageWindow[]; }, PlatformError, ChildProcessSpawner>
+```
+
 ## EndpointPlanRoute
 
 A plan with a quota endpoint.

@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/plugins.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 129
+Exports: 132
 
 - `AgentTrace` — `interface AgentTrace { emit(event: AgentEvent): void; info(message: string, options?: LogOptions): void; warn(message: string, options?: LogOptions): void; error(message: string, options?: LogOptions): void; output(stream: ProcessOutputStream, text: string): void; openStream(kind: StreamKind, id: string): StreamHandle; openToolCard(log: ToolUseLog): ToolCardHandle; }`
 - `ApprovedEditConflictError` — `class ApprovedEditConflictError extends ToolError { constructor: new (path: string) => ApprovedEditConflictError; static: ; instance: cause: unknown; message: string; summary: string | undefined }`
@@ -41,6 +41,7 @@ Exports: 129
 - `ExternalTurn` — `interface ExternalTurn { readonly logger: AgentTrace; readonly runId: RunId; readonly prompt: string; readonly model: string; readonly previous: string | null; readonly autoApproved: boolean; readonly env: Pick<ToolEnv, 'roots' | 'workingDirectory' | 'cwd'>; }`
 - `FactKind` — `interface FactKind { readonly plugin: string; readonly kind: string; readonly version: number; readonly schema: Schema.Codec<unknown, unknown>; }`
 - `FactKinds` — `type FactKinds = Readonly<Record<FactName, FactKind | 'retired'>>; ≡ Readonly<Record<FactName, "retired" | FactKind>>`
+- `formatRunStatus` — `function formatRunStatus: (run: RunView) => string`
 - `GlobalStorageFs` — `class GlobalStorageFs extends Context.Service<GlobalStorageFs, RootedFileSystem>()("@texra-ai/worldline/platform/GlobalStorageFs") { constructor: new (_: never) => GlobalStorageFs; static: ; instance:  }`
 - `GlobalValues` — `class GlobalValues extends Context.Service<GlobalValues, CurrentValues>()("@texra-ai/worldline/GlobalValues") { constructor: new (_: never) => GlobalValues; static: ; instance:  }`
 - `HostCapabilities` — `class HostCapabilities extends Context.Service<HostCapabilities, { readonly of: (storage: string) => ReadonlySet<string>; }>()("@texra-ai/worldline/agent/HostCapabilities") { constructor: new (_: never) => HostCapabilities; static: ; instance:  }`
@@ -88,6 +89,8 @@ Exports: 129
 - `RetryTransientFetchOptions` — `interface RetryTransientFetchOptions<E> { readonly retries: number; readonly minTimeout: number; readonly timeout: Duration.Input; readonly onFailedAttempt?: (error: E | Cause.TimeoutError, retriesLeft: number) => Effect.Effect<void>; }`
 - `RootedFileSystem` — `interface RootedFileSystem extends FileSystem.FileSystem { readonly root: string | undefined; readonly resolve: (target: string) => Effect.Effect<string, PlatformError.PlatformError>; readonly writeFileAtomic: (target: string, data: Uint8Array) => Effect.Effect<void, PlatformError.PlatformError>; readonly readDirectoryTyped: (target: string) => Effect.Effect<ReadonlyArray<readonly [ string, FileSystem.File.Type ]>, PlatformError.PlatformError>; }`
 - `runDirUnder` — `function runDirUnder: (storageRoot: string, id: RunId) => string`
+- `runDisplayCategory` — `function runDisplayCategory: (run: RunView) => RunDisplayCategory`
+- `RunDisplayCategory` — `type RunDisplayCategory = 'task' | RunIdentity['kind']; ≡ RunDisplayCategory`
 - `RunHistoryInconsistent` — `class RunHistoryInconsistent extends Schema.TaggedError<RunHistoryInconsistent>()("RunHistoryInconsistent", { reason: Schema.Literals([ 'out-of-order', // commits not strictly increasing, or a row before the row it needs 'orphan-settlement', // a tool.result for no pending call 'unknown-run-row', // an unrecognized type on the run aggregate 'mismatched-delivery', // a delivering append does not match its response's results 'unreadable-turn', // a stored turn this build of the package cannot parse ]), detail: Schema.String, commit: Schema.NullOr(CommitOrdinalSchema), }) { constructor: new (props: { readonly _tag?: "RunHistoryInconsistent" | undefined; readonly commit: null | number; readonly detail: string; readonly reason: "mismatched-delivery" | "orphan-settlement" | "out-of-order" | "unknown-run-row" | "unreadable-turn"; }, options?: MakeOptions | undefined) => RunHistoryInconsistent; static: ; instance: commit: null | number; detail: string; reason: "mismatched-delivery" | "orphan-settlement" | "out-of-order" | "unknown-run-row" | "unreadable-turn" }`
 - `RunInbox` — `interface RunInbox { readonly send: (item: InboxItem) => Effect.Effect<SubmitFollowUpResult, Error>; }`
 - `scopedOkClient` — `const scopedOkClient: Effect<With<HttpClientError, Scope>, never, HttpClient>`

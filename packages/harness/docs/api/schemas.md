@@ -587,6 +587,18 @@ One node of a run's conversation as an export reads it.
 type ExportNode = typeof ExportNodeSchema.Type;
 ```
 
+## externalAgentOf
+
+The registered name an agent identity's `tool` carries, and the plugin
+when it names one.
+
+```ts
+function externalAgentOf(tool: string): {
+  readonly plugin: string | undefined;
+  readonly name: string;
+}
+```
+
 ## FACT_SEPARATOR
 
 What stands between two facts printed on one line, in every host.

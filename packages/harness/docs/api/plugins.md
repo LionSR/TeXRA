@@ -855,6 +855,19 @@ current version and schema, or `retired` for one its plugin retired
 type FactKinds = Readonly<Record<FactName, FactKind | 'retired'>>;
 ```
 
+## formatRunStatus
+
+What may be said about a run's status, in the session view's own words: how
+it ended or its status word (`runStatusWord`), plus the clause naming the fact that forbids a terminal
+reading — interrupted (nobody owns it and nothing recorded how it ended),
+held by another process, or unreadable. "No handle in this process" is never
+on its own a reason to call a run finished, and the session view is what
+knows the difference.
+
+```ts
+function formatRunStatus(run: RunView): string
+```
+
 ## GlobalStorageFs
 
 The cross-workspace global storage root, shared by every session of the
@@ -1772,6 +1785,22 @@ A run's directory under `storageRoot`.
 
 ```ts
 function runDirUnder(storageRoot: string, id: RunId): string
+```
+
+## runDisplayCategory
+
+```ts
+function runDisplayCategory(run: RunView): RunDisplayCategory
+```
+
+## RunDisplayCategory
+
+The display category of a run: an agent run is a conversation (`agent`)
+or a task (`task`, a run opened on a plugin's program); every other run
+shows what it IS (`process` / `script`).
+
+```ts
+type RunDisplayCategory = 'task' | RunIdentity['kind'];
 ```
 
 ## RunHistoryInconsistent
