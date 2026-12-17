@@ -446,19 +446,12 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
           continue;
         }
         const bound = yield* ScopedRef.get(run.model);
-        // A message typed while the turn ran joins the request after the tool
-        // results (past a context update), never a user message: read before
-        // the step opens, so a skill it activates is the step's, and before
-        // the boundary's compaction, whose summary then covers it. One sent
-        // after a `/compact` still pending waits for a later request.
-        const tail = state.messages.findLast((m) => m.role !== 'system');
-        if (tail?.role === 'tool') {
-          const queued = input.batch('request');
-          if (queued !== null)
-            state = yield* followUps.consume(cell, queued, {
-              position: false,
-            });
-        }
+        // A resumed request can still end in the user's unanswered input.
+        // Include corrections before choosing skills and compacting. The
+        // reader holds back messages deferred to the end of the turn.
+        const queued = input.batch('request');
+        if (queued !== null)
+          state = yield* followUps.consume(cell, queued, { position: false });
         // The step this request opens, its offered set recorded when changed.
         let step = yield* stepFor(run, state, false);
         if (step.rows.length > 0) state = yield* cell.append(step.rows);

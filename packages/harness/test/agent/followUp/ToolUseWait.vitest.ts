@@ -281,17 +281,23 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             Effect.provide(Layer.merge(nodePlatformLayer, nodeSpawnerLayer)),
           );
           rmSync(file);
-          yield* Context.get(session, Inbox).send(runId, {
+          const inbox = Context.get(session, Inbox);
+          yield* inbox.send(runId, {
             text: 'see the pixel',
             from: { kind: 'user' },
             ...attached,
           });
+          yield* inbox.send(
+            runId,
+            { text: 'after the answer', from: { kind: 'user' } },
+            { holdUntil: 'turn' },
+          );
 
           const run = yield* forkLoop({
             runId,
             session,
             bound: { supportsVision: true },
-            script: [textTurn('first'), textTurn('seen')],
+            script: [textTurn('seen'), textTurn('done')],
           });
           yield* run.park(1);
           yield* Fiber.interrupt(run.fiber);
@@ -300,13 +306,25 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             .pipe(Effect.orDie);
 
           const digest = attached.media?.[0]?.digest ?? '';
-          expect(state?.messages).toContainEqual({
-            role: 'user',
-            content: [
-              { kind: 'text', text: 'see the pixel' },
-              { kind: 'image', mimeType: 'image/png', digest },
-            ],
-          });
+          // Both messages were ready before the first request. Only the
+          // one explicitly held for the next turn waits for an answer.
+          expect(
+            state?.messages.filter((m) => m.role !== 'system').slice(-4),
+          ).toMatchObject([
+            {
+              role: 'user',
+              content: [
+                { kind: 'text', text: 'see the pixel' },
+                { kind: 'image', mimeType: 'image/png', digest },
+              ],
+            },
+            { role: 'assistant' },
+            {
+              role: 'user',
+              content: [{ kind: 'text', text: 'after the answer' }],
+            },
+            { role: 'assistant' },
+          ]);
           expect(
             (yield* Context.get(session, SessionLog).blobs([digest]))(digest),
           ).toBe(PIXEL);

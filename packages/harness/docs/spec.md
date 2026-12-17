@@ -852,6 +852,11 @@ the claim was rejected and no reader opened, the session checks again.
 A failed launch leaves the input queued
 (`controllers/session/resumeRun.ts#resumeForInput`).
 
+The next fresh model request includes readable input even when the last
+message was an unanswered instruction. A message held until the turn ends
+waits for that boundary. An already accepted background operation keeps
+its original input (`agent/runtime/loop/runLoop.ts#runToolUse`).
+
 The caller awaiting a child holds a claim on that fiber
 (`agent/runtime/runRegistry.ts#register`). Interrupting the caller can
 release that fiber only. A later activation under the same id continues.
