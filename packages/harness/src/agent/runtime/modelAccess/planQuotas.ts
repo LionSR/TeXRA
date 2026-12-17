@@ -19,13 +19,8 @@ import {
   Duration,
   Effect,
   Layer,
-  Number as Num,
-  Option,
-  Schema,
-  Stream,
   Struct,
 } from 'effect';
-import * as ChildProcess from 'effect/process/ChildProcess';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { HttpClientError } from 'effect/http';
 import type { HttpClient } from 'effect/http';
@@ -46,6 +41,7 @@ import {
   type SubscriptionSessionStatus,
   SubscriptionAccounts,
   type ClientIdentity,
+  codexCliPlanUsage,
 } from '@texra-ai/llm/node';
 
 import { logFailure } from '@logger/effectLog';
@@ -174,8 +170,8 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
         const codex = yield* Cache.makeWith(
           () =>
             SubscriptionAccounts.use(({ client }) =>
-              askCodex(spawner, dirs(), client),
-            ),
+              askCodex(dirs(), client),
+            ).pipe(Effect.provideService(ChildProcessSpawner, spawner)),
           {
             capacity: 1,
             timeToLive: () => CODEX_TTL,
@@ -290,144 +286,24 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
 /** How long the Codex CLI's answer serves before it is asked again. */
 const CODEX_TTL = Duration.seconds(60);
 
-const CodexWindow = Schema.NullOr(
-  Schema.Struct({
-    usedPercent: Schema.Finite,
-    windowDurationMins: Schema.optional(Schema.NullOr(Schema.Finite)),
-    /** Epoch seconds. */
-    resetsAt: Schema.optional(Schema.NullOr(Schema.Finite)),
-  }),
-);
-
-/** The two reads can finish in either order. Errors have no result. */
-const decodeCodexReply = Schema.decodeUnknownOption(
-  Schema.fromJsonString(
-    Schema.Union([
-      Schema.Struct({
-        id: Schema.Literal(2),
-        result: Schema.optional(
-          Schema.Struct({
-            accountId: Schema.optional(Schema.NullOr(Schema.String)),
-            rateLimits: Schema.Struct({
-              primary: Schema.optional(CodexWindow),
-              secondary: Schema.optional(CodexWindow),
-            }),
-          }),
-        ),
-      }),
-      Schema.Struct({
-        id: Schema.Literal(3),
-        result: Schema.optional(
-          Schema.Struct({
-            account: Schema.NullOr(
-              Schema.Struct({
-                email: Schema.optional(Schema.NullOr(Schema.String)),
-              }),
-            ),
-          }),
-        ),
-      }),
-    ]),
-  ),
-);
-
-const codexRequests = (client: ClientIdentity) =>
-  [
-    {
-      id: 1,
-      method: 'initialize',
-      params: {
-        clientInfo: { name: client.id, title: client.name, version: '1' },
-      },
-    },
-    { method: 'initialized', params: {} },
-    { id: 2, method: 'account/rateLimits/read' },
-    { id: 3, method: 'account/read', params: { refreshToken: false } },
-  ]
-    .map((message) => `${JSON.stringify(message)}\n`)
-    .join('');
-
 /**
  * The ChatGPT plan's windows as the Codex CLI installed on this machine
- * reads them for the account it is signed in to (`codex app-server`,
- * `account/rateLimits/read`), with that account's id and email. Codex makes the
- * request with its own sign-in; nothing of the app's but its name is sent. Undefined when
- * there is no `codex` to run, it is signed out, or it does not answer in
- * time: the plan then stays unobserved until a reply arrives.
+ * reads them (llm's `codexCliPlanUsage`), and when. Undefined when there
+ * is no `codex` to run, it is signed out, or it does not answer in time:
+ * the plan then stays unobserved until a reply arrives.
  *
  * The binary is looked up on the search path with the app's directories
  * (`appDirs`), where the other commands are: a desktop app started from the
  * dock has a search path without the folders a CLI is installed to. Only a
  * real executable can be spawned, so on Windows an npm shim is no find.
  */
-const askCodex = (
-  spawner: ChildProcessSpawner['Service'],
-  appDirs: readonly string[],
-  client: ClientIdentity,
-) =>
+const askCodex = (appDirs: readonly string[], client: ClientIdentity) =>
   Effect.gen(function* () {
     const binary = whichOnExtendedPath('codex', appDirs, { pathExt: '.EXE' });
     if (binary === null) return undefined;
-    const handle = yield* spawner.spawn(
-      ChildProcess.make(binary, ['app-server'], {
-        stdin: 'pipe',
-        stdout: 'pipe',
-        stderr: 'ignore',
-      }),
-    );
-    // Stdin stays open: the server exits when it closes.
-    yield* Stream.make(codexRequests(client)).pipe(
-      Stream.concat(Stream.never),
-      Stream.encodeText,
-      Stream.run(handle.stdin),
-      Effect.forkScoped,
-    );
-    const answers = yield* handle.stdout.pipe(
-      Stream.decodeText(),
-      Stream.splitLines,
-      Stream.map((line) => decodeCodexReply(line)),
-      Stream.filter(Option.isSome),
-      Stream.map((reply) => reply.value),
-      Stream.take(2),
-      Stream.runCollect,
-    );
-    const result = answers.find((answer) => answer.id === 2)?.result;
-    if (!result) return undefined;
-    const email = answers
-      .find((answer) => answer.id === 3)
-      ?.result?.account?.email?.trim()
-      .toLowerCase();
-    const { accountId, rateLimits } = result;
-    const windows = (['primary', 'secondary'] as const).flatMap(
-      (name): PlanUsageWindow[] => {
-        const window = rateLimits[name];
-        return window == null
-          ? []
-          : [
-              {
-                name,
-                percentUsed: Num.clamp(window.usedPercent, {
-                  minimum: 0,
-                  maximum: 100,
-                }),
-                ...(window.resetsAt != null &&
-                  window.resetsAt >= 0 && {
-                    resetAt: Math.trunc(window.resetsAt * 1000),
-                  }),
-                ...(window.windowDurationMins != null && {
-                  windowMinutes: window.windowDurationMins,
-                }),
-              },
-            ];
-      },
-    );
-    return windows.length
-      ? { accountId, email, at: yield* Clock.currentTimeMillis, windows }
-      : undefined;
+    const usage = yield* codexCliPlanUsage(binary, client);
+    return usage && { ...usage, at: yield* Clock.currentTimeMillis };
   }).pipe(
-    Effect.scoped,
-    Effect.timeoutOption('15 seconds'),
-    Effect.map(Option.getOrUndefined),
     // No Codex CLI, or one that cannot start, is an ordinary machine.
     Effect.catch((error) =>
       Effect.as(

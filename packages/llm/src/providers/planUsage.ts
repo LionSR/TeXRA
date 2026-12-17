@@ -1,7 +1,8 @@
 /**
  * What a plan says of its quota: a coding plan's quota endpoint, one GET per
- * plan at the host its routes already use, and the ChatGPT plan's reply
- * headers, each read into named usage windows. The caller keeps the cache
+ * plan at the host its routes already use, the ChatGPT plan's reply
+ * headers, and the Codex CLI's word for the account it is signed in to,
+ * each read into named usage windows. The caller keeps the cache
  * and the presentation, and classifies a failure on the HTTP client's own
  * reason (`StatusCodeError` 401/403 is a refused key, `DecodeError` over a
  * `SyntaxError` a malformed body).
@@ -19,12 +20,16 @@ import {
   Schema,
   SchemaGetter,
   SchemaIssue,
+  Stream,
 } from 'effect';
 import { HttpClient, HttpClientResponse } from 'effect/http';
+import * as ChildProcess from 'effect/process/ChildProcess';
+import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import type { Cause, SchemaAST } from 'effect';
 import type { HttpClientError } from 'effect/http';
 
 import type { PlanRoute } from '../errors.js';
+import type { ClientIdentity } from '../node.js';
 import {
   GLM_BASE_URLS,
   KIMI_CODE_BASE_URL,
@@ -331,6 +336,144 @@ function chatgptReplyUsage(
   });
   return windows.length === 0 ? null : { windows };
 }
+
+// ============================================================================
+// The Codex CLI
+// ============================================================================
+
+const CodexWindow = Schema.NullOr(
+  Schema.Struct({
+    usedPercent: Schema.Finite,
+    windowDurationMins: Schema.optional(Schema.NullOr(Schema.Finite)),
+    /** Epoch seconds. */
+    resetsAt: Schema.optional(Schema.NullOr(Schema.Finite)),
+  }),
+);
+
+/** The two reads can finish in either order. Errors have no result. */
+const decodeCodexReply = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Union([
+      Schema.Struct({
+        id: Schema.Literal(2),
+        result: Schema.optional(
+          Schema.Struct({
+            accountId: Schema.optional(Schema.NullOr(Schema.String)),
+            rateLimits: Schema.Struct({
+              primary: Schema.optional(CodexWindow),
+              secondary: Schema.optional(CodexWindow),
+            }),
+          }),
+        ),
+      }),
+      Schema.Struct({
+        id: Schema.Literal(3),
+        result: Schema.optional(
+          Schema.Struct({
+            account: Schema.NullOr(
+              Schema.Struct({
+                email: Schema.optional(Schema.NullOr(Schema.String)),
+              }),
+            ),
+          }),
+        ),
+      }),
+    ]),
+  ),
+);
+
+const codexRequests = (client: ClientIdentity) =>
+  [
+    {
+      id: 1,
+      method: 'initialize',
+      params: {
+        clientInfo: { name: client.id, title: client.name, version: '1' },
+      },
+    },
+    { method: 'initialized', params: {} },
+    { id: 2, method: 'account/rateLimits/read' },
+    { id: 3, method: 'account/read', params: { refreshToken: false } },
+  ]
+    .map((message) => `${JSON.stringify(message)}\n`)
+    .join('');
+
+/** The ChatGPT plan's windows as a Codex CLI reads them, and the account
+ *  it read them for. */
+export interface CodexCliPlanUsage extends PlanUsage {
+  /** The workspace the CLI is signed in to; token sharing may omit it. */
+  readonly accountId?: string | null;
+  /** The account's email, trimmed and lower-cased. */
+  readonly email?: string;
+}
+
+/**
+ * The ChatGPT plan's windows as the Codex CLI at `binary` reads them for
+ * the account it is signed in to (`codex app-server`,
+ * `account/rateLimits/read`), with that account's id and email: the same
+ * `primary` and `secondary` windows a reply's headers name. Codex makes the
+ * request with its own sign-in; nothing of `client` but its name is sent.
+ * Undefined when it is signed out, names no window, or does not answer in
+ * time. Fails when `binary` cannot start. Only a real executable can be
+ * spawned, so on Windows an npm shim is not one.
+ */
+export const codexCliPlanUsage = (binary: string, client: ClientIdentity) =>
+  Effect.gen(function* () {
+    const spawner = yield* ChildProcessSpawner;
+    const handle = yield* spawner.spawn(
+      ChildProcess.make(binary, ['app-server'], {
+        stdin: 'pipe',
+        stdout: 'pipe',
+        stderr: 'ignore',
+      }),
+    );
+    // Stdin stays open: the server exits when it closes.
+    yield* Stream.make(codexRequests(client)).pipe(
+      Stream.concat(Stream.never),
+      Stream.encodeText,
+      Stream.run(handle.stdin),
+      Effect.forkScoped,
+    );
+    const answers = yield* handle.stdout.pipe(
+      Stream.decodeText(),
+      Stream.splitLines,
+      Stream.map((line) => decodeCodexReply(line)),
+      Stream.filter(Option.isSome),
+      Stream.map((reply) => reply.value),
+      Stream.take(2),
+      Stream.runCollect,
+    );
+    const result = answers.find((answer) => answer.id === 2)?.result;
+    if (!result) return undefined;
+    const email = answers
+      .find((answer) => answer.id === 3)
+      ?.result?.account?.email?.trim()
+      .toLowerCase();
+    const windows = CHATGPT_WINDOWS.flatMap((name) => {
+      const stated = result.rateLimits[name];
+      const window =
+        stated == null
+          ? undefined
+          : usageWindow(
+              name,
+              { used: stated.usedPercent },
+              timestampField(stated, 'resetsAt'),
+              stated.windowDurationMins ?? undefined,
+            );
+      return window === undefined ? [] : [window];
+    });
+    return windows.length === 0
+      ? undefined
+      : ({
+          accountId: result.accountId,
+          email,
+          windows,
+        } satisfies CodexCliPlanUsage);
+  }).pipe(
+    Effect.scoped,
+    Effect.timeoutOption(REQUEST_TIMEOUT),
+    Effect.map(Option.getOrUndefined),
+  );
 
 // ============================================================================
 // Kimi Code

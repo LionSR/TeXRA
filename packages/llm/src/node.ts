@@ -228,6 +228,7 @@ export { SubscriptionAccounts } from './oauth/subscriptionAccounts.js';
 
 // Provider endpoints outside the turn contract.
 export {
+  codexCliPlanUsage,
   fetchPlanUsage,
   PLAN_QUOTA_SOURCES,
   replyPlanUsage,
