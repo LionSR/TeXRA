@@ -1,15 +1,15 @@
 cff-version: 1.2.0
-title: "TeXRA: An AI Theorist for Mathematics, Physics, and Computer Science"
-message: "If TeXRA helped with your research or manuscript, please cite this repository and the ICML 2026 position paper."
+title: 'TeXRA: An AI Theorist for Mathematics, Physics, and Computer Science'
+message: 'If TeXRA helped with your research or manuscript, please cite this repository and the ICML 2026 position paper.'
 type: software
 authors:
   - family-names: Lu
     given-names: Sirui
-    affiliation: "Max-Planck-Institut für Quantenoptik and Munich Center for Quantum Science and Technology"
-repository-code: "https://github.com/LionSR/TeXRA"
-url: "https://texra.ai/"
+    affiliation: 'Max-Planck-Institut für Quantenoptik and Munich Center for Quantum Science and Technology'
+repository-code: 'https://github.com/LionSR/TeXRA'
+url: 'https://texra.ai/'
 license: Apache-2.0
-date-released: "2026-12-17"
+date-released: '2026-12-17'
 keywords:
   - AI for science
   - language agents
@@ -18,23 +18,23 @@ keywords:
   - theoretical physics
 preferred-citation:
   type: conference-paper
-  title: "Position: LLM for Physics Research Requires Domain-Specialized Training and Tooling"
+  title: 'Position: LLM for Physics Research Requires Domain-Specialized Training and Tooling'
   authors:
     - family-names: Lu
       given-names: Sirui
     - family-names: Jin
       given-names: Zhijing
     - family-names: Zhang
-      given-names: "Terry Jingchen"
+      given-names: 'Terry Jingchen'
     - family-names: Kos
       given-names: Pavel
     - family-names: Cirac
-      given-names: "Juan Ignacio"
+      given-names: 'Juan Ignacio'
     - family-names: Schölkopf
       given-names: Bernhard
-  collection-title: "Proceedings of the 43rd International Conference on Machine Learning"
+  collection-title: 'Proceedings of the 43rd International Conference on Machine Learning'
   volume: 306
   start: 171388
   end: 171407
   year: 2026
-  url: "https://proceedings.mlr.press/v306/lu26av.html"
+  url: 'https://proceedings.mlr.press/v306/lu26av.html'
