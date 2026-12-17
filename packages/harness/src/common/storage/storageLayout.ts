@@ -82,7 +82,7 @@ export function sourceLocationUnder(
 }
 
 /** One run-relative entry of a run's storage, read without following a link. */
-type RunStorageEntry =
+export type RunStorageEntry =
   | { readonly kind: 'file'; readonly location: RunStorageFileLocation }
   | { readonly kind: 'symlink' | 'notFile' | 'missing' }
   | { readonly kind: 'invalid'; readonly reason: string };
