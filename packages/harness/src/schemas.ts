@@ -338,8 +338,6 @@ export {
   type BashRequest,
   cacheReadSplit,
   type ContextStateData,
-  fileLocationDisplayPath,
-  FileLocationSchema,
   // A fresh run id, for a caller that names a run before a session launches it.
   generateRunId,
   formatHunkLines,

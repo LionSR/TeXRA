@@ -631,27 +631,6 @@ Where a file is: in the workspace, in a run's storage, or outside both.
 type FileLocation = typeof FileLocationSchema.Type;
 ```
 
-## fileLocationDisplayPath
-
-How a location reads as a path: workspace and run-storage files by their
-relative path — that is how the user and the agent's file tools refer to
-them — and external files by their absolute path, the only path they have.
-
-This doubles as a location's comparable identity: two locations naming the
-same file agree here, so output-to-base maps key on it.
-
-```ts
-function fileLocationDisplayPath(location: FileLocation): string
-```
-
-## FileLocationSchema
-
-Discriminated union of all file location types
-
-```ts
-const FileLocationSchema: Union<readonly [Struct<{ readonly absolutePath: String; readonly kind: Literal<"workspace">; readonly relativePath: String; }>, Struct<{ readonly absolutePath: String; readonly kind: Literal<"runStorage">; readonly relativePath: String; readonly runId: brand<String, "RunId">; }>, Struct<{ readonly absolutePath: String; readonly kind: Literal<"external">; }>]>
-```
-
 ## filePathOfFileUrl
 
 The file path a `file:` URL names, or `null` when `url` is not one or its

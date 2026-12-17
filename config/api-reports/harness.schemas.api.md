@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/schemas.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 283
+Exports: 281
 
 - `acceptsFollowUp` — `function acceptsFollowUp: (run: RunView) => boolean`
 - `ACTIVATED_SKILLS_MAX` — `const ACTIVATED_SKILLS_MAX: 20`
@@ -66,8 +66,6 @@ Exports: 283
 - `fencedBlock` — `function fencedBlock: (body: string, info?: string) => string`
 - `FileFieldsSchema` — `const FileFieldsSchema: Struct<{ readonly contextFiles: withDecodingDefault<$Array<String>, never>; readonly inputFiles: withDecodingDefault<$Array<String>, never>; readonly mediaFiles: withDecodingDefault<$Array<String>, never>; }>`
 - `FileLocation` — `type FileLocation = typeof FileLocationSchema.Type; ≡ { readonly absolutePath: string; readonly kind: "external"; } | { readonly absolutePath: string; readonly kind: "runStorage"; readonly relativePath: string; readonly runId: RunId; } | { readonly absolutePath: string; readonly kind: "workspace"; readonly relativePath: string; }`
-- `fileLocationDisplayPath` — `function fileLocationDisplayPath: (location: FileLocation) => string`
-- `FileLocationSchema` — `const FileLocationSchema: Union<readonly [Struct<{ readonly absolutePath: String; readonly kind: Literal<"workspace">; readonly relativePath: String; }>, Struct<{ readonly absolutePath: String; readonly kind: Literal<"runStorage">; readonly relativePath: String; readonly runId: brand<String, "RunId">; }>, Struct<{ readonly absolutePath: String; readonly kind: Literal<"external">; }>]>`
 - `filePathOfFileUrl` — `function filePathOfFileUrl: (url: string) => null | string`
 - `FinishedToolResult` — `type FinishedToolResult = typeof FinishedToolResultSchema.Type; ≡ { readonly contextEdit?: undefined | { readonly from: number; readonly to: number; readonly with: string; }; readonly edits?: readonly { readonly lineChanges?: undefined | LineChanges; readonly path: string; readonly startLine?: number | undefined; }[] | undefined; readonly endTurn?: boolean | undefined; readonly files?: readonly { readonly description?: string | undefined; readonly mimeType: string; readonly path: string; }[] | undefined; readonly output?: string | undefined; readonly reuseKey?: string | undefined; readonly reusedFrom?: string | undefined; readonly status: "executed"; readonly submitsOutput?: true | undefined; readonly summary?: string | undefined; readonly userInstruction?: string | undefined; readonly value?: Json | undefined; } | { readonly error: string; readonly name?: string | undefined; readonly status: "error"; readonly summary?: string | undefined; readonly userInstruction?: string | undefined; }`
 - `FollowUpSender` — `type FollowUpSender = typeof FollowUpSenderSchema.Type; ≡ { readonly due: number; readonly kind: "self"; } | { readonly kind: "notification"; readonly source: string; } | { readonly kind: "run"; readonly runId: RunId; } | { readonly kind: "user"; }`
