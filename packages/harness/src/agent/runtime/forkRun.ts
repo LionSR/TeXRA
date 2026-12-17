@@ -29,7 +29,6 @@ import {
   type ToolFact,
   generateRunId,
   factName,
-  runNoun,
   runsScript,
 } from '@shared/schemas';
 import { mediaDigests } from '@shared/session/historyTurns';
@@ -40,7 +39,6 @@ import {
   type CellError,
   RunHistory,
   SessionLog,
-  SessionViewAccess,
 } from '@shared/session/runHistory';
 import type { RunHistoryDraft, RunState } from '@shared/session/runState';
 import {
@@ -74,7 +72,6 @@ const refused = (reason: string) => new Rejected({ reason });
 type ForkServices =
   | ToolRegistry
   | SessionLog
-  | SessionViewAccess
   | RunHistory
   | SessionRoots
   | Approvals;
@@ -178,28 +175,24 @@ const forkRows = Effect.fn('forkRun.rows')(function* (
 });
 
 /**
- * Fork run `from` at `at`, the `seq` of a position in its run
+ * Fork the selected run at `at`, the `seq` of a position in its run
  * history, or at the end of its last completed turn when `at` is null (a
  * run in a turn now is forked from before it). Returns its id and the commit
  * that holds the entire fork. The host can then resume it.
  */
 export const forkRun = Effect.fn('forkRun')(function* (
-  from: { readonly id: RunId; readonly uid: string },
+  facts: RunRows | undefined,
   at: number | null,
 ): Effect.fn.Return<
   OutcomeOf<'run.fork'>,
   Rejected | RegistrationError | CellError,
   ForkServices
 > {
-  const facts = yield* (yield* SessionLog).facts(from.id);
-  const configAtLaunch = yield* readAgentConfig(facts);
-  if (configAtLaunch === null)
+  const configAtLaunch = yield* readAgentConfig(facts ?? null);
+  if (!facts?.start || configAtLaunch === null)
     return yield* refused('Only a conversation can be forked.');
-  if (!facts?.start) {
-    const noun = runNoun((yield* SessionViewAccess).run(from.id));
-    return yield* refused(`The ${noun} ${from.id} has no recorded start.`);
-  }
   const { start, title } = facts;
+  const from = { id: start.aggregateId, uid: start.uid };
   const { seq: cut, state, record } = yield* cutOf(from.id, configAtLaunch, at);
   const runId = generateRunId();
   const { rows } = yield* registrationRows(runId, {

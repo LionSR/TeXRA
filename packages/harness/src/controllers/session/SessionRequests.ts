@@ -1,6 +1,7 @@
 /**
  * Handle a surface's request once, with an `Outcome` or request error.
- * Check sequence rows and ownership first; `SessionInbox.submit` checks messages.
+ * Check the listing once for ordinary commands. Stop can precede a start,
+ * and the inbox checks its recipient in submission order.
  */
 import { Context, Effect, FileSystem, Path } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
@@ -28,11 +29,7 @@ import {
   type RunId,
   runNoun,
 } from '@shared/schemas';
-import {
-  type AggregateState,
-  Database,
-  type DatabaseReadFailed,
-} from '@shared/session/database';
+import { Database, type DatabaseReadFailed } from '@shared/session/database';
 import type { LogWriteError } from '@shared/session/sessionLog';
 import {
   Rejected,
@@ -41,7 +38,7 @@ import {
   type RequestError,
   type RuntimeCommand,
 } from '@shared/session/runtimeRequest';
-import { runViewOf } from '@shared/session/sessionView';
+import type { RunView } from '@shared/session/sessionView';
 import {
   Approvals,
   runStateAppend,
@@ -121,13 +118,6 @@ const gateOf = (
   return GATED_ACTIONS[req.kind];
 };
 
-/** The run's stored aggregate state; `undefined` while it has no rows. */
-const storedState = (runId: RunId) =>
-  Database.use((store) => store.aggregateState([runId])).pipe(
-    Effect.orDie,
-    Effect.map((rows) => rows[0]),
-  );
-
 const noLongerOpen = (runId: RunId) =>
   Effect.flatMap(nounOf(runId), (noun) =>
     Effect.fail(
@@ -185,11 +175,11 @@ const decideSurfaceRequest = Effect.fn('SessionRequests.decide')(function* (
  */
 const control = Effect.fn('SessionRequests.control')(function* (
   req: Extract<RuntimeCommand, { kind: `run.${'compact' | 'model'}` }>,
-  accepted: AggregateState,
+  accepted: RunView,
   runs: RunRegistry['Service'],
 ): Effect.fn.Return<Outcome, RequestError, SessionLog | SessionViewAccess> {
   const { runId } = req;
-  const noun = yield* nounOf(runId);
+  const noun = runNoun(accepted);
   const unavailable = (reason: string) => new Unavailable({ runId, reason });
   const failed = Effect.mapError((error: Error) => unavailable(error.message));
   const controls = runs.get(runId)?.controls;
@@ -213,7 +203,7 @@ const control = Effect.fn('SessionRequests.control')(function* (
   const log = yield* SessionLog;
   const switched = Effect.gen(function* () {
     const facts = yield* log.facts(runId);
-    if (facts?.start?.commit !== accepted.startCommit)
+    if (facts?.start?.commit !== accepted.createdAt)
       return yield* noLongerOpen(runId);
     const continuation = continuationOf(facts);
     // A CLI validates its own model ids, just as on its first turn.
@@ -305,29 +295,19 @@ const request = Effect.fn('SessionRequests.request')(function* (
     return { kind: 'followUp' as const, ...result };
   }
   const runs = yield* RunRegistry;
-  if (req.kind === 'run.delete') {
-    const view = yield* SessionViewAccess;
-    const run = runViewOf(yield* view.latest, req.runId);
-    if (
-      !run ||
-      (req.target &&
-        (req.target.historyId !== view.reader.historyId ||
-          req.target.createdAt !== run.createdAt))
-    )
-      return yield* noLongerOpen(req.runId);
-    yield* runs.remove(run);
-    return done;
-  }
+  const view = yield* SessionViewAccess;
   if (req.kind === 'run.stop') {
     const { runId, target } = req;
     // Only a bare id can stop a launch without rows. Once a run is
     // identified, keep its creation commit across any registry wait.
     let createdAt = target?.createdAt;
     if (target) {
-      if (target.historyId !== (yield* SessionViewAccess).reader.historyId)
+      if (target.historyId !== view.reader.historyId)
         return yield* noLongerOpen(runId);
     } else if (runs.get(runId) === undefined) {
-      const state = yield* storedState(runId);
+      const [state] = yield* Database.use((store) =>
+        store.aggregateState([runId]),
+      ).pipe(Effect.orDie);
       if (state?.closed) return yield* noLongerOpen(runId);
       createdAt = state?.startCommit ?? undefined;
     }
@@ -349,28 +329,33 @@ const request = Effect.fn('SessionRequests.request')(function* (
     );
   }
   const runId = req.kind === 'policy.set' ? req.change.runId : req.runId;
+  // A window can ask before this process has applied the commit it saw.
+  // Read the summary, its actions and any fork source from the same listing.
+  yield* view.latest;
+  const run = view.run(runId);
+  if (!run) return yield* noLongerOpen(runId);
   const gate = gateOf(req);
-  if (gate !== undefined) {
-    // A window can ask before this process has applied the commit it
-    // saw. All inputs to runActions are in the listing.
-    const view = yield* (yield* SessionViewAccess).latest;
-    const run = runViewOf(view, runId);
-    if (run !== undefined && !run.actions.includes(gate))
-      return yield* new Rejected({ reason: runActionRefusal(run, gate) });
-  }
-  const accepted = yield* storedState(runId);
-  if (!accepted || accepted.closed) return yield* noLongerOpen(runId);
+  if (gate !== undefined && !run.actions.includes(gate))
+    return yield* new Rejected({ reason: runActionRefusal(run, gate) });
   switch (req.kind) {
+    case 'run.delete':
+      if (
+        req.target &&
+        (req.target.historyId !== view.reader.historyId ||
+          req.target.createdAt !== run.createdAt)
+      )
+        return yield* noLongerOpen(runId);
+      yield* runs.remove(run);
+      return done;
     case 'run.compact':
     case 'run.model':
-      return yield* control(req, accepted, runs);
+      return yield* control(req, run, runs);
     case 'run.rename':
       return yield* rename(req);
     case 'run.fork':
-      return yield* forkRun(
-        { id: req.runId, uid: accepted.uid },
-        req.at ?? null,
-      ).pipe(Effect.catchIf((e) => !(e instanceof Rejected), Effect.die));
+      return yield* forkRun(view.record(runId), req.at ?? null).pipe(
+        Effect.catchIf((e) => !(e instanceof Rejected), Effect.die),
+      );
     case 'request.decide':
       return yield* decideSurfaceRequest(req, runs);
     case 'request.preview':
