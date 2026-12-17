@@ -1,6 +1,6 @@
 # @texra-ai/cli
 
-[![npm version](https://img.shields.io/badge/CLI-1.0.0--preview.10-6F387A)](https://www.npmjs.com/package/@texra-ai/cli)
+[![npm version](https://img.shields.io/badge/CLI-latest-6F387A)](https://github.com/LionSR/TeXRA/releases?q=cli-v&expanded=true)
 [![CLI downloads](https://img.shields.io/npm/dm/@texra-ai/cli?label=CLI%20downloads)](https://www.npmjs.com/package/@texra-ai/cli)
 
 TeXRA in your terminal — an open-source AI theorist for derivations, Lean 4
@@ -44,7 +44,7 @@ runs directly from your machine to your chosen provider with no TeXRA account.
 Task history, settings (`.texra/config.json` and `~/.texra`), and credentials
 (`~/.texra/secrets/`) are shared with the
 [VS Code extension](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
-and the [Desktop App](https://github.com/LionSR/TeXRA/releases/tag/desktop-v1.0.0-preview.10).
+and the [Desktop App](https://github.com/LionSR/TeXRA/releases?q=desktop-v&expanded=true).
 
 ## Documentation & Support
 

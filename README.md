@@ -11,10 +11,10 @@
 **Derive it, check it, prove it.**<br />
 Open-source AI theorist for the desktop, VS Code, and the terminal.
 
-[![Desktop](https://img.shields.io/badge/Desktop-1.0.0--preview.10-6F387A)](https://github.com/LionSR/TeXRA/releases/tag/desktop-v1.0.0-preview.10)
-[![npm version](https://img.shields.io/badge/CLI-1.0.0--preview.10-6F387A)](https://www.npmjs.com/package/@texra-ai/cli)
-[![VS Code Marketplace](https://img.shields.io/badge/VS%20Code-1.1.10%20preview-6F387A)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
-[![Open VSX Version](https://img.shields.io/badge/Open%20VSX-1.1.10%20preview-6F387A)](https://open-vsx.org/extension/texra-ai/texra)
+[![Desktop](https://img.shields.io/badge/Desktop-latest-6F387A)](https://github.com/LionSR/TeXRA/releases?q=desktop-v&expanded=true)
+[![npm version](https://img.shields.io/badge/CLI-latest-6F387A)](https://github.com/LionSR/TeXRA/releases?q=cli-v&expanded=true)
+[![VS Code Marketplace](https://img.shields.io/badge/VS%20Code-latest-6F387A)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
+[![Open VSX Version](https://img.shields.io/badge/Open%20VSX-latest-6F387A)](https://open-vsx.org/extension/texra-ai/texra/versions)
 
 [![GitHub Stars](https://img.shields.io/github/stars/LionSR/TeXRA?style=flat&color=6F387A&logo=github)](https://github.com/LionSR/TeXRA/stargazers)
 [![Installs](https://vsmarketplacebadges.dev/installs-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
@@ -22,7 +22,7 @@ Open-source AI theorist for the desktop, VS Code, and the terminal.
 [![CLI downloads](https://img.shields.io/npm/dm/@texra-ai/cli?label=CLI%20downloads)](https://www.npmjs.com/package/@texra-ai/cli)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-6F387A?style=flat)](LICENSE)
 
-[Desktop App](https://github.com/LionSR/TeXRA/releases/tag/desktop-v1.0.0-preview.10) · [Docs](https://texra.ai/guide/) · [Install](#install) · [Programs](#programs) · [Models](#models) · [Work with TeXRA](#work-produced-with-texra) · [Worldline SDK](#build-on-texras-runtime) · [Sponsor](https://github.com/sponsors/texra-ai)
+[Desktop App](https://github.com/LionSR/TeXRA/releases?q=desktop-v&expanded=true) · [Docs](https://texra.ai/guide/) · [Install](#install) · [Programs](#programs) · [Models](#models) · [Work with TeXRA](#work-produced-with-texra) · [Worldline SDK](#build-on-texras-runtime) · [Sponsor](https://github.com/sponsors/texra-ai)
 
 </div>
 
@@ -45,19 +45,22 @@ subscriptions, and requests go straight from your machine to the provider.
   PDF.
 - **One assistant, parallel scripts, autonomous goals.** Describe the problem
   and files; there is no agent menu. For large jobs, the assistant writes sandboxed
-  JavaScript to fan out helper agents in parallel, delegates coding to Codex or
-  Claude Code, or runs multi-round goals checked by an independent judge.
+  JavaScript to fan out helper agents in parallel, hands coding to Codex, Claude
+  Code, or Antigravity, or runs multi-round goals checked by an independent judge.
 - **Built for multi-hour problems.** Tasks persist to SQLite, resume after a
-  crash without repeating finished work, fork at any turn, and stay alive in a
-  shared background service across Desktop, VS Code, and CLI.
+  crash without repeating finished work, and fork at any turn. On macOS and
+  Linux a background service keeps a task alive across Desktop, VS Code, and
+  the CLI. In the desktop app, **Activity** shows the plan, helper agents, and
+  scripts for the open conversation, and **Coordinator** reviews tasks across
+  open projects.
 - **Tailored to your project.** Add rules in `AGENTS.md`, Markdown memory,
-  `SKILL.md` skills, and Claude Code / Codex plugins (including MCP servers and
-  custom programs).
+  `SKILL.md` skills, and Claude Code, Codex, or Antigravity plugins (including
+  MCP servers and custom programs).
 
 ## Install
 
 - **Desktop App** (macOS and Linux): download from
-  [TeXRA Desktop releases](https://github.com/LionSR/TeXRA/releases/tag/desktop-v1.0.0-preview.10).
+  [TeXRA Desktop releases](https://github.com/LionSR/TeXRA/releases?q=desktop-v&expanded=true).
 - **VS Code extension & Terminal CLI:**
 
 ```sh

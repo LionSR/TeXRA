@@ -181,7 +181,7 @@ import { DESKTOP_RELEASE } from './.vitepress/downloads.js';
 
 <section class="bottom-cta">
   <h2>Get started</h2>
-  <p>Download the <a href="/guide/desktop">Desktop App</a> for macOS or Linux, install the VS Code extension from the Marketplace, or install the CLI (<code>npm install -g @texra-ai/cli</code>). Add an API key or connect a provider subscription to run your first task.</p>
+  <p>Download the <a href="/guide/desktop">Desktop App</a> for macOS or Linux, install the VS Code extension from the Marketplace, or install the CLI (<code>npm install -g @texra-ai/cli@preview</code>). Add an API key or connect a provider subscription to run your first task.</p>
   <div class="cta-buttons">
     <a :href="DESKTOP_RELEASE.macDmg.href" class="cta-button cta-primary">Download for macOS (.dmg)</a>
     <a href="/guide/desktop" class="cta-button cta-secondary">All desktop downloads</a>

@@ -15,7 +15,7 @@ supporting interactive chat, long-running autonomous tasks, and
 Install the CLI globally from npm (requires Node.js 22.22.2 or later in 22.x, or Node.js 24.15 or later):
 
 ```bash
-npm install -g @texra-ai/cli
+npm install -g @texra-ai/cli@preview
 ```
 
 Or with [Homebrew](https://github.com/texra-ai/homebrew-tap) on macOS and

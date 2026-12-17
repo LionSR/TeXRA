@@ -14,10 +14,17 @@ const secondaryDownloads = [
       <div class="ddc-copy">
         <div class="ddc-title-row">
           <span class="ddc-title">TeXRA Desktop</span>
-          <span class="ddc-version">v{{ DESKTOP_RELEASE.version }}</span>
+          <span class="ddc-version">{{
+            DESKTOP_RELEASE.version === 'latest'
+              ? 'latest'
+              : `v${DESKTOP_RELEASE.version}`
+          }}</span>
         </div>
         <p class="ddc-meta">
-          {{ DESKTOP_RELEASE.macDmg.note }} · {{ DESKTOP_RELEASE.macDmg.size }}
+          {{ DESKTOP_RELEASE.macDmg.note
+          }}<template v-if="DESKTOP_RELEASE.macDmg.size">
+            · {{ DESKTOP_RELEASE.macDmg.size }}</template
+          >
         </p>
       </div>
       <a class="ddc-primary" :href="DESKTOP_RELEASE.macDmg.href">

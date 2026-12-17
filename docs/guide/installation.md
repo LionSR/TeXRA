@@ -30,7 +30,11 @@ See the [Desktop App guide](./desktop.md) for setup details and platform notes.
 
 ### From extension marketplaces
 
-Search for **TeXRA** (`texra-ai.texra`) in the Extensions view (`Ctrl+Shift+X` / `Cmd+Shift+X`) of VS Code or any VSCodium-compatible editor and select **Install**.
+Search for **TeXRA** (`texra-ai.texra`) in the Extensions view (`Ctrl+Shift+X` / `Cmd+Shift+X`) of VS Code or any VSCodium-compatible editor and install the pre-release. That is the latest build. From a terminal:
+
+```bash
+code --install-extension texra-ai.texra --pre-release
+```
 
 TeXRA is published on the VS Code Marketplace and the Open VSX Registry:
 
@@ -49,7 +53,7 @@ You can also install TeXRA in your preferred editor through a protocol link:
 Install globally via npm (requires Node.js 22.22.2+ in 22.x, or 24.15+):
 
 ```bash
-npm install -g @texra-ai/cli
+npm install -g @texra-ai/cli@preview
 ```
 
 Or with [Homebrew](https://github.com/texra-ai/homebrew-tap) on macOS and Linux:
@@ -64,7 +68,7 @@ If a system-wide Node.js install fails with `EACCES`, use a version manager ([nv
 ```bash
 npm config set prefix ~/.npm-global
 export PATH="$HOME/.npm-global/bin:$PATH"   # add to ~/.bashrc or ~/.zshrc
-npm install -g @texra-ai/cli
+npm install -g @texra-ai/cli@preview
 ```
 :::
 
