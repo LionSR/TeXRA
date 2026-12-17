@@ -38,6 +38,7 @@ import {
   RunEndRowSchema,
   SessionRowDraftSchema,
   SessionRowSchema,
+  StoredTurnSchema,
   Sha256Schema,
   unavailableFactReason,
   type RunId,
@@ -47,6 +48,7 @@ import {
   PositiveIntSchema,
 } from '@shared/schemas';
 import type { DraftBlob, WithBlobs } from '@shared/session/historyTurns';
+import { turnText } from '@shared/session/runFacts';
 import type { FactKinds } from '@tools/plugins';
 import { TextBlob } from '@common/storage/textBlob';
 import { sha256Hex } from '@utils/core/idHash';
@@ -81,6 +83,23 @@ const EVENT_DATA = `CASE WHEN e.type IN ('run.config','run.end')
   THEN (SELECT data FROM run_display WHERE "commit" = e."commit")
   ELSE e.data END`;
 export const EVENT_COLUMNS = `${EVENT_POSITION}, e.type, e.version, ${EVENT_DATA} AS data`;
+
+// Only the messages in a response contribute to its displayed answer.
+// Keep their JSON strings intact, including escaped surrogates and links
+// to long text. A full export still reads the reasoning and arguments.
+const PROJECT_REPLY = `CASE WHEN e.type = 'model.message'
+  AND e.version = ${ROW_KINDS['model.message'].version} AND json_valid(e.data)
+  THEN e.data ->> '$.payload.kind' = 'response'
+    AND json_type(e.data, '$.payload.turn.content') = 'array' END`;
+export const ANSWER_COLUMNS = `${EVENT_POSITION}, e.type,
+  iif(${PROJECT_REPLY}, NULL, e.version) AS version,
+  CASE WHEN ${PROJECT_REPLY} THEN json_object(
+    'responseId', e.data -> '$.payload.responseId',
+    'content', json((SELECT json_group_array(json_object(
+      'kind', 'message', 'content', part.value -> '$.content') ORDER BY part.key)
+      FROM json_each(e.data, '$.payload.turn.content') part
+      WHERE part.type = 'object' AND part.value ->> '$.kind' = 'message')))
+  ELSE ${EVENT_DATA} END AS data`;
 
 /** A private message or context edit without a call or charge has
  *  nothing to show. Skip it before reading its data or its blobs. */
@@ -156,7 +175,7 @@ function skipReason(row: typeof RowSchema.Type): string | null {
   // Every aggregate this build writes is a run's.
   if (row.kind !== 'run') return `it belongs to a ${row.kind} aggregate`;
   if (!hasKind(row.type)) return 'this build has no such row kind';
-  // A charge or total read from this build's projection has no version.
+  // A value selected by this build's projection has no stored version.
   const { version } = ROW_KINDS[row.type];
   const at = row.version ?? version;
   return at === version
@@ -250,6 +269,7 @@ const jsonObject = Schema.decodeUnknownSync(Schema.JsonObject);
 const readText = Schema.decodeUnknownSync(Schema.String);
 const readDigest = Schema.decodeUnknownSync(Sha256Schema);
 const readEvent = Schema.decodeUnknownResult(SessionRowSchema);
+const readContent = Schema.decodeUnknownSync(StoredTurnSchema.fields.content);
 
 /** `data`, its references inflated from `blobs` (one that does not read
  *  throws why) and its escaped keys restored. */
@@ -307,6 +327,8 @@ export function decodeEnd(data: unknown, blobs: Blobs) {
 interface SkippedRow {
   readonly type: string;
   readonly reason: string;
+  /** A readable format whose stored content failed validation. */
+  readonly damaged?: true;
 }
 
 /** The event a projection indexes. Check the stored row and its blobs
@@ -315,14 +337,23 @@ export function decodeStoredRow(
   row: typeof RowSchema.Type,
   blobs: Blobs,
 ): Result.Result<SessionRow, SkippedRow> {
-  const skip = (reason: string) => Result.fail({ type: row.type, reason });
   const refused = skipReason(row);
-  if (refused !== null) return skip(refused);
+  if (refused !== null) return Result.fail({ type: row.type, reason: refused });
+  const skip = (reason: string) =>
+    Result.fail({ type: row.type, reason, damaged: true as const });
   if (row.data === null) return skip('its display projection is absent');
+  let { type } = row;
   let data: object;
   try {
     const stored = jsonObject(parseData(row.data, blobs));
     data = stored;
+    if (type === 'model.message' && row.version === null) {
+      type = 'response';
+      data = {
+        responseId: stored.responseId,
+        text: turnText({ content: readContent(stored.content) }),
+      };
+    }
     // Only a projection rebuild reads the original launch or end here.
     if (row.parent !== undefined) {
       const child = row.parent !== null;
@@ -349,7 +380,7 @@ export function decodeStoredRow(
     seq: row.seq,
     commit: row.commit,
     at: row.at,
-    type: row.type,
+    type,
   });
   return Result.isSuccess(parsed)
     ? Result.succeed(parsed.success)

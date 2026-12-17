@@ -464,6 +464,7 @@ export const databaseLayer = (
         prepared: readonly ReturnType<typeof prepareEventDraft>[],
         at: number,
       ) {
+        if (reader.damaged.size) yield* upkeep.repair;
         const rows: SessionRow[] = [];
         for (const { draft, blobs } of prepared) {
           const columns = aggregateColumns(draft.aggregateId);
@@ -822,7 +823,7 @@ export const databaseLayer = (
           ),
         display: (id) =>
           query(readByRun([{ id, fromSeq: 1 }], DISPLAY_READ_TYPES, 0)),
-        ...conversationReads(store, reader.read),
+        ...conversationReads(store, reader, upkeep.repair),
         transcripts: (subscriptions, after, through) =>
           query(
             readByRun(subscriptions, TRANSCRIPT_READ_TYPES, after, through),

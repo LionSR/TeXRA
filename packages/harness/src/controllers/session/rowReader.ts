@@ -189,6 +189,9 @@ const envelopeFiles = Schema.decodeUnknownResult(
 
 /** A selected row's reader. */
 export interface RowReader {
+  /** Unreadable sources found since open, and any broken inline texts
+   *  shared with other events. A version or plugin mismatch is separate. */
+  readonly damaged: ReadonlyMap<number, readonly string[]>;
   /** A later write supplied bytes missing at open. Older references can
    * only take effect together, when the next session reads from zero. */
   readonly deferRestored: (digest: string) => Effect.Effect<void, SqlError>;
@@ -223,6 +226,7 @@ export function rowReader(
   factKinds: FactKinds,
 ): RowReader {
   const deferred = new Set<number>();
+  const damaged = new Map<number, readonly string[]>();
   const warned = new Set<string>();
   const warnOnce = (key: string, message: string) =>
     Effect.suspend(() => {
@@ -273,14 +277,20 @@ export function rowReader(
   const inlineTexts = Effect.fnUntraced(function* (rows: readonly SqlRow[]) {
     // Only the codec writes a literal "$b" key. User keys have an
     // extra "$", and a quote inside a string is escaped.
-    const commits: number[] = [];
-    for (const { data, commit } of rows)
-      if (typeof data === 'string' && data.includes('"$b":'))
-        commits.push(decodeCommit(commit));
-    if (!commits.length) return () => empty;
+    const sources = new Map<number, Set<string>>();
+    for (const { data, commit } of rows) {
+      if (typeof data !== 'string' || !data.includes('"$b":')) continue;
+      const digests = new Set<string>();
+      for (const [, digest] of data.matchAll(/"\$b":"([^"]+)"/g))
+        digests.add(digest);
+      sources.set(decodeCommit(commit), digests);
+    }
+    if (!sources.size) return () => empty;
+    // A projected body can retain one linked text and omit many others.
+    // Each digest must belong to this event and occur in the selected data.
     const links = readLinks(
-      yield* exec(INLINE_LINKS, [JSON.stringify(commits)]),
-    );
+      yield* exec(INLINE_LINKS, [JSON.stringify([...sources.keys()])]),
+    ).filter(({ commit, digest }) => sources.get(commit)?.has(digest));
     const texts = yield* inflated([
       ...new Set(links.map((link) => link.digest)),
     ]);
@@ -321,10 +331,13 @@ export function rowReader(
     const events: SessionRow[] = [];
     for (const raw of rows) {
       const row = readSqlRow(raw);
-      const decoded = deferred.has(row.commit)
+      const decoded: ReturnType<typeof decodeStoredRow> = deferred.has(
+        row.commit,
+      )
         ? Result.fail({
             type: row.type,
             reason: 'restored bytes take effect on reopen',
+            damaged: true,
           })
         : target === 'projection'
           ? decodeStoredRow(row, texts(row.commit))
@@ -334,6 +347,16 @@ export function rowReader(
         continue;
       }
       const { type, reason } = decoded.failure;
+      if (
+        target !== 'projection' &&
+        decoded.failure.damaged &&
+        !damaged.has(row.commit)
+      ) {
+        const digests: string[] = [];
+        for (const [digest, text] of texts(row.commit))
+          if (Result.isFailure(text)) digests.push(digest);
+        damaged.set(row.commit, digests);
+      }
       yield* warnOnce(
         `${type}: ${reason}`,
         `${path}: skipped ${type} rows this build cannot read (${reason}); their runs read and resume from the rest.`,
@@ -365,6 +388,7 @@ export function rowReader(
       });
     });
   return {
+    damaged,
     get hasDeferred() {
       return deferred.size > 0;
     },
@@ -375,7 +399,13 @@ export function rowReader(
         'SELECT "commit" FROM event_blob WHERE digest = ? AND inline = 1',
         [digest],
       );
-      for (const row of refs) deferred.add(decodeCommit(row.commit));
+      for (const row of refs) {
+        const commit = decodeCommit(row.commit);
+        deferred.add(commit);
+        // The new write may be the first evidence of missing text. Even
+        // a page that skips this row must use the corrected count.
+        if (!damaged.has(commit)) damaged.set(commit, []);
+      }
       yield* warnOnce(
         'restored',
         `${path}: missing text restored. Reopen the project to include previously skipped rows.`,

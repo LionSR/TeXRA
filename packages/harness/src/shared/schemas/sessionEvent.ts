@@ -446,5 +446,5 @@ export const DISPLAY_ROW_TYPES: readonly string[] = Object.freeze(
 
 /** A run's private records and the profile-state rows never enter display transport. */
 export function isDisplayRow(event: SessionRow): event is DisplayRow {
-  return DISPLAY_ROW_TYPES.includes(event.type);
+  return event.type === 'response' || DISPLAY_ROW_TYPES.includes(event.type);
 }

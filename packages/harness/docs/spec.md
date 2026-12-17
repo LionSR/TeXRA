@@ -216,8 +216,9 @@ A new start under an old id invalidates the previous transcript position
 (`controllers/session/sessionViewLayer.ts#readReplay`,
 `controllers/session/rowReader.ts#READ_LISTING`,
 `shared/session/sessionViewUpdate.ts#applyInput`).
-Every projection is caught up when the store opens, and each append keeps it
-current in its own transaction, so a read never checks it
+Each projection records the versions of the event kinds it reads. On open
+the store rebuilds projections whose inputs or own versions changed and
+catches up the rest. Each append updates them in its own transaction
 (`controllers/session/databaseLayer.ts#upkeep.catchUp`,
 `controllers/session/projections.ts#follow`).
 For each launch and terminal result, the listing stores the display fields
@@ -246,13 +247,23 @@ records two totals before each block of at most 128 commits. Exports and
 numbered previews count all messages. Display pages (`session.readMessages`)
 exclude provider reasoning from both the total and the offset. SQLite counts
 both in one pass over the preceding block.
-A page starts in the block containing its first message. A preview counts
+A page starts in the block containing its first message. For display,
+SQLite merges the visible roles in position order using the existing
+reply index, so a page can skip a long gap of hidden messages.
+For display and preview SQLite selects the answer parts of a response
+before the reader loads linked text. An export retains the full response.
+A preview counts
 from the start of the selected message's block, and the total count uses
 the last block. If an earlier result appears or disappears, only the counts
 for later blocks change.
 When several projections need the same interval on open, they read and
-decode its events together. Repairing an event or its linked data
-invalidates the projection checkpoints. If a new write restores text
+decode its events together. If a reader encounters a damaged event or
+missing inline text, the store rebuilds the affected runs' projections
+from their readable events. A conversation read repeats its selection
+once with the corrected counts in the same transaction. An unexplained
+missing source remains an error (`controllers/session/projections.ts#repair`,
+`controllers/session/conversation.ts#indexed`).
+If a new write restores text
 missing from an older row, the new row is readable at once. The older row
 rejoins the history on the next open, when all readers start together.
 This keeps a running session's usage, inbox and transcript consistent
@@ -602,8 +613,9 @@ delivery its settlements do not match is a defect
 **W5.** The positions are `turn.ready`, `turn.begin` and `waiting`
 (`shared/schemas/runHistoryEvent.ts#PositionAtSchema`); none carries an
 outcome (`shared/schemas/runHistoryEvent.ts#RunPositionPayloadSchema`). A run's end
-is its `run.end` alone, committed in one transaction with its unread input
-dropped (`agent/storage/runLifecycle.ts#endIn`); a stop commits a `run.stop` row
+is its `run.end` alone, committed in one transaction with any report
+(`agent/storage/runLifecycle.ts#endIn`). A stop drops scheduled notes
+and leaves ordinary unread messages in the queue. It commits a `run.stop` row
 naming its reason first (`user`, `released` by the call that awaited
 it, or `cap`), and for a run no fiber here drives, the `run.end`
 in the same batch (`agent/storage/runLifecycle.ts#stopRun`). A process that
