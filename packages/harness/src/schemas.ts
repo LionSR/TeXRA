@@ -384,6 +384,7 @@ export {
   RequestShowErrorPayloadSchema,
   RUN_OUTCOME,
   RunEndSchema,
+  externalAgentOf,
   runIdentityName,
   isChildRun,
   runNoun,
