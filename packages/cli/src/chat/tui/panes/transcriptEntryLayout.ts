@@ -169,8 +169,12 @@ function wrapDisplayLine(line: string, columns: number): readonly string[] {
       TOOL_OUTPUT_INDENT,
     );
   }
-  const prefix = leadingWhitespacePrefix(line);
-  return wrapWithPrefix(line.slice(prefix.length), columns, prefix, prefix);
+  const indent = leadingWhitespacePrefix(line);
+  // An indent past half the pane (a compiler's caret line, deep JSON) would
+  // leave a column or two to wrap in and rows wider than the pane.
+  const half = Math.floor(columns / 2);
+  const prefix = stringWidth(indent) > half ? ' '.repeat(half) : indent;
+  return wrapWithPrefix(line.slice(indent.length), columns, prefix, prefix);
 }
 
 function wrapDisplayLines(
@@ -196,7 +200,13 @@ function liveAssistantDisplayLines(
   // Bound the work even for one long line. Newlines separate independent
   // wraps, so stop as soon as the visible rows are full.
   const budget = columns * LIVE_TAIL_ROWS * 2;
-  const lines = text.slice(-budget).split('\n');
+  // Start at a line break, or a whole number of budgets into a line longer
+  // than one. A start counted back from the end moves with every character
+  // that arrives, and the rows on screen would wrap anew each frame.
+  const cut = Math.max(0, text.length - budget);
+  const lineStart = cut === 0 ? 0 : text.lastIndexOf('\n', cut - 1) + 1;
+  const start = lineStart + Math.floor((cut - lineStart) / budget) * budget;
+  const lines = text.slice(start).split('\n');
   const visible: string[] = [];
   for (let i = lines.length - 1; i >= 0; i--) {
     const remaining = LIVE_TAIL_ROWS - visible.length;

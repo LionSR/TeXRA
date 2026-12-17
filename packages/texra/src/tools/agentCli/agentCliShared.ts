@@ -232,7 +232,11 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
   provider: AgentCliProvider<I, S, R>,
 ): ExternalAgent<R | S> {
   const { family, attribute } = deliveryNames(provider);
-  const threadIn = new RegExp(`^<[^>]* ${attribute}="([^"]+)"`);
+  // Read attribute by attribute: a value holds no `"` (the envelope escapes
+  // it) but may hold `>`, as the echoed prompt of "show x > 0" does.
+  const threadIn = new RegExp(
+    `^<[\\w-]+(?: [\\w-]+="[^"]*")*? ${attribute}="([^"]+)"`,
+  );
   return {
     turn: ({ logger, runId, prompt, model, previous, autoApproved, env }) => {
       const thread = previous?.match(threadIn)?.[1];

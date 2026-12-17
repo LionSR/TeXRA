@@ -5,12 +5,12 @@ Status: proposed
 
 Origin: the scheduled audit for brute-force or ad-hoc code that a
 well-maintained npm package (first of all one already installed), a Node
-built-in or Effect would replace. It read the tree eighteen times between
-2026-11-23 and 2026-12-15 and appended each run to this note; from the
+built-in or Effect would replace. It read the tree nineteen times between
+2026-11-23 and 2026-12-17 and appended each run to this note; from the
 sixth run on no package swap above ten lines turned up, and the runs fixed
 faults in hand-written code instead. This note keeps what is still open and
 what was checked and left; the run-by-run record is in git history. Checked
-against the tree on 2026-12-15.
+against the tree on 2026-12-17.
 
 ## Open
 
@@ -67,9 +67,26 @@ against the tree on 2026-12-15.
    underlined on its first line only
    (`packages/extension/src/frontend/latex/inlineCriticism.ts`).
 
+6. **Found projects are keyed by the folder's spelling, open ones by its
+   canonical path** (`packages/texra/src/controllers/onboarding/agentHistoryProjects.ts`:
+   `path.resolve(use.folder)` against folders from
+   `canonicalizeWorkspaceRoot`). On Windows a history that records
+   `c:\Users\me\paper` (the spelling of a `file:///c%3A/…` URI) would list
+   the folder beside `C:\Users\me\paper` and offer an open project again.
+   Whether any agent's history writes a lowercase drive needs a Windows
+   history to read.
+
 ### Needs a decision
 
-6. **A JavaScript lexer reads a program file's header** (`readDeclarations`
+7. **The caret of a scrolled one-row prompt sits one character late**
+   (`textInputDisplayWindow`, `packages/cli/src/chat/tui/input/textInputDisplay.ts`).
+   With the cursor on the first character of the visible row, the leading
+   ellipsis takes that character's place and the caret is drawn on the
+   next one, so two cursor positions look the same. Wrapping rows after
+   the first one column narrower would keep the ellipsis off the text; it
+   changes where every long prompt wraps, so it is the owner's choice.
+
+8. **A JavaScript lexer reads a program file's header** (`readDeclarations`
    in `packages/harness/src/common/plugins/pluginPrograms.ts`, about 135
    lines). A cursor walks whitespace, comments, quoted literals with
    escapes and `[...]` lists to read `export const description` and
@@ -82,26 +99,26 @@ against the tree on 2026-12-15.
    of the published SDK; and the header reader accepts strictly less than
    any engine, where a parser would accept or reject by acorn's grammar
    while the script sandbox runs QuickJS's. The owner's call.
-7. **Ctrl+Alt shortcuts do not answer under AltGr.** On a Windows layout
+9. **Ctrl+Alt shortcuts do not answer under AltGr.** On a Windows layout
    where Ctrl+Alt is AltGr (German, Polish), `ctrl+alt+e` reports `€` and
    `ctrl+alt+m` reports `µ`, so Run Task and New Task
    (`packages/texra/src/shared/commands/catalog.ts`) do not answer. Matching
    those by physical key would take the characters away from someone typing
    them; other chords for the two commands is the owner's choice.
-8. **A self-hosted Overleaf URL on `http:` is cloned over `https:`.**
-   `parseLatexGitUrl` accepts both protocols; `overleafGitClone`
-   (`packages/texra/src/latex/overleafProject.ts`) writes `https://` and
-   `protocol=https`. Either the remote carries its protocol, which sends
-   the token in the clear to anything but localhost, or `http:` is rejected
-   with a message.
-9. **A stable release cut from `release/0.40` would open a PR that sets
-   `main` to that version** (`.github/workflows/version-bump.yml` checks
-   out and targets `main` for any tag without a `-`). Run with
-   `--from v0.40.3 --check`, `scripts/bump-workspace-version.mjs` reports
-   that it expected 0.40.4 and found the preview version. A person merges
-   the PR, so the harm is a wrong PR; the target branch is the owner's
-   call.
-10. **The Codex limits read finds no npm-installed Codex on Windows.** The
+10. **A self-hosted Overleaf URL on `http:` is cloned over `https:`.**
+    `parseLatexGitUrl` accepts both protocols; `overleafGitClone`
+    (`packages/texra/src/latex/overleafProject.ts`) writes `https://` and
+    `protocol=https`. Either the remote carries its protocol, which sends
+    the token in the clear to anything but localhost, or `http:` is rejected
+    with a message.
+11. **A stable release cut from `release/0.40` would open a PR that sets
+    `main` to that version** (`.github/workflows/version-bump.yml` checks
+    out and targets `main` for any tag without a `-`). Run with
+    `--from v0.40.3 --check`, `scripts/bump-workspace-version.mjs` reports
+    that it expected 0.40.4 and found the preview version. A person merges
+    the PR, so the harm is a wrong PR; the target branch is the owner's
+    call.
+12. **The Codex limits read finds no npm-installed Codex on Windows.** The
     app's `codex` tool finds the native binary inside a global
     `@openai/codex` install (`findCliBinary`,
     `packages/texra/src/tools/agentCli/vendorPackages.ts`); the limits read
@@ -110,11 +127,11 @@ against the tree on 2026-12-15.
     before the first reply. The lookup is the app's and the read the
     harness's; a port for one binary is more than the read is worth unless
     a second harness caller appears.
-11. **MiniMax and Meta declare the `sk-` key shape for redaction**
+13. **MiniMax and Meta declare the `sk-` key shape for redaction**
     (`SK_KEYS`, `packages/llm/src/providers/providerPlugins.ts`). Whether
     either issues a key of another shape was not established; the GLM
     provider did, and its key went unredacted until its shape was added.
-12. **markdown-it-texmath inserts KaTeX's output as a replacement pattern**
+14. **markdown-it-texmath inserts KaTeX's output as a replacement pattern**
     (`rule.tmpl.replace(/\$1/, …)` in version 1.0.0): a `$&` or `$1` in the
     rendered HTML is read as one. KaTeX's output for `\$\&` holds no such
     pair today. It is the package's own line; report it upstream if a case
