@@ -116,6 +116,10 @@ export const AGENT_LIST = Object.freeze({
   parentAction: 'parent',
 } as const);
 
+/** Where a task is driven while this view can only show it: the task
+ *  list's row and the conversation's closing line both say it. */
+export const TASK_OPEN_ELSEWHERE = 'open in another TeXRA window or terminal';
+
 /** The task-level actions every host names the same way. */
 export const TASK_ACTIONS = Object.freeze({
   /** The header and row menus' destructive item, named for what it

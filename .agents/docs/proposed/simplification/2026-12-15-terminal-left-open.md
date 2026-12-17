@@ -59,6 +59,9 @@ the audit that found it.
    there to continue here."
    (`packages/texra/src/ui/progress/components/RunConversation.ts`). Both
    read `controlledElsewhere`; no copy module owns the sentence.
+   Landed 2026-12-17: `TASK_OPEN_ELSEWHERE` (`copy/nestedRuns.ts`) is the
+   clause both read; the terminal's row now names TeXRA as the web line
+   does.
 
 ## Checked and left
 

@@ -26,7 +26,7 @@ import {
   type ToolEditPreviewRead,
 } from '@texra/controllers/approval/ToolEditApprovalController';
 import type { ProjectRun } from '@texra-ai/worldline';
-import { EMPTY_TASK_LIST } from '@ui/copy/nestedRuns';
+import { EMPTY_TASK_LIST, TASK_OPEN_ELSEWHERE } from '@ui/copy/nestedRuns';
 import { runStatus, runStatusLabel } from '@ui/copy/runStatus';
 
 import { PROMPT_PREFIX_COLUMNS, PromptInput } from '../input/TextInput';
@@ -250,7 +250,7 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
     task.label,
     status,
     ...(level.run?.controlledElsewhere
-      ? ['View only', 'open in another window or terminal']
+      ? ['View only', TASK_OPEN_ELSEWHERE]
       : []),
   ]);
   // While a request is on screen its card owns Esc (reject or skip);

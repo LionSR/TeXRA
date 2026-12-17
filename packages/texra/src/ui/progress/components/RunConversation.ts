@@ -13,7 +13,7 @@ import type { Surface } from '@texra/shared/session/surface';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { runNoticeText, runStatus } from '@ui/copy/runStatus';
 import { acceptsFollowUp, runNoun } from '@texra-ai/worldline/schemas';
-import { TASK_ACTIONS } from '@ui/copy/nestedRuns';
+import { TASK_ACTIONS, TASK_OPEN_ELSEWHERE } from '@ui/copy/nestedRuns';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
@@ -170,10 +170,8 @@ export class RunConversation extends LitElement {
    */
   private renderEndedLine(run: RunView): TemplateResult {
     if (run.controlledElsewhere)
-      return html`<div class="conversation-ended" role="status">
-        This task is open in another TeXRA window or terminal. Close it there to
-        continue here.
-      </div>`;
+      // prettier-ignore
+      return html`<div class="conversation-ended" role="status">This task is ${TASK_OPEN_ELSEWHERE}. Close it there to continue here.</div>`;
     let explanation = `${runStatus(run).word}.`;
     if (run.holder === 'here')
       explanation = `You cannot send follow-up messages to this ${runNoun(run)}.`;
