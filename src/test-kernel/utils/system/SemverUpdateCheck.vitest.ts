@@ -7,7 +7,6 @@ import { FetchHttpClient, type HttpClient } from 'effect/http';
 import { TestClock } from 'effect/testing';
 import { GlobalValues } from '@texra-ai/worldline/plugins';
 import { globalValuesOver } from '@test/support/fsTestUtils';
-import { jsonResponse } from '@test/support/fetchTestUtils';
 import { checkForDesktopUpdate } from '@desktop/main/desktopUpdateChecker';
 import { UPDATE_CHECKS } from '@texra/utils/system/updateCheck';
 
@@ -19,7 +18,7 @@ describe('checkForDesktopUpdate', () => {
     Layer.provide(
       Layer.succeed(FetchHttpClient.Fetch)(() =>
         Promise.resolve(
-          jsonResponse([
+          Response.json([
             { tag_name: 'v1.2.0-preview.1' },
             { tag_name: 'v1.1.0' },
           ]),
