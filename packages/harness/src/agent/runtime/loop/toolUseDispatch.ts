@@ -1,94 +1,33 @@
 /**
  * Dispatch of one committed response's tool calls, from the run's state and
- * back into it. What it guarantees, by construction: contiguous parallel
- * calls run concurrently under a small window while every other call is a
- * barrier that runs alone and in order; a
- * result that ends the turn stops dispatch after its group; one interrupt
- * cancels the whole in-flight batch through the fiber; an ordinary tool
- * failure becomes a model-visible error result; and a durable write failure
- * halts dispatch, so an unfinished call is never recorded as done.
- *
- * One per-call program (`finishCall`) over one record per call
- * (`PendingCall`), whichever issued it: the response, whose calls are
- * partitioned into their groups up front, or a guest of one of its `script`
- * calls, whose calls take their lanes as the guest issues them. A call's rows
- * are its only facts, each written once: the `script.call` that issues a
- * script's call commits with the call's first row, under the script's own
- * card (the script's stage, which the transcript projects from those
- * cards); `tool.intent`, naming the call alone, as the body starts, after
- * the PreToolUse hooks, the guard and its approval, whose request waits in
- * memory and writes nothing; `tool.result`; and the delivering `append`
- * with the complete tool group once, when every call of the response has
- * its result. The row that issued a call (the response, or its
- * `script.call`) is the call's card opening as well, and its result the
- * card's close: a display read shows them so.
+ * back into it, then their delivery. What it guarantees, by construction:
+ * the calls run in their lanes (`callLanes`): contiguous parallel calls
+ * concurrently under a small window, every other call a barrier that runs
+ * alone and in order; a result that ends the turn skips the calls after
+ * its group; one interrupt cancels the whole in-flight batch through the
+ * fiber; and a call that fails the dispatch (a durable write the store
+ * refused) halts it. Each call finishes from where its rows left it
+ * (`toolCall`), and the delivering `append` commits the complete tool group
+ * once, when every call of the response has its result.
  */
-import {
-  Cause,
-  Context,
-  Deferred,
-  Effect,
-  Exit,
-  Fiber,
-  FiberMap,
-  Iterable,
-  Result,
-  Schema,
-  ScopedRef,
-  Semaphore,
-} from 'effect';
+import { Effect, ScopedRef } from 'effect';
 
-import type { ScriptOp } from '@agent/codeSandbox/codeSandbox';
-import {
-  ChildRuns,
-  childRuns,
-  sessionServices,
-} from '@agent/runtime/ToolServices';
-import { ToolContext } from '@tools/core/ToolTypes';
-import type { SessionServices } from '@agent/runtime/rootLaunch';
-import {
-  RunCall,
-  type RunCallShape,
-  type ScriptDoor,
-  type ScriptScope,
-  type ScriptSource,
-} from '@agent/runtime/RunCall';
-import { SessionRoots } from '@platform/rootedFs';
-import {
-  FinishedToolResultSchema,
-  ToolResultSchema,
-  toJsonValue,
-  type DispatchFacts,
-  type ScriptCallPayload,
-  type StoredMediaPart,
-  type ToolResult,
-  type ToolResultPayload,
-  scriptCallId,
-} from '@shared/schemas';
+import { sessionServices } from '@agent/runtime/ToolServices';
+import type { DispatchFacts, StoredMediaPart } from '@shared/schemas';
 import type { StoredBlobs } from '@shared/session/database';
-import type { DraftBlob } from '@shared/session/historyTurns';
-import { readCause } from '@agent/runtime/causeReading';
 import { SessionLog, type RunCell } from '@shared/session/runHistory';
-import { consumedRow } from '@shared/session/runFacts';
-import { type RunHistoryDraft, type RunState } from '@shared/session/runState';
+import { type RunState } from '@shared/session/runState';
 import {
   callResultOf,
-  pendingCallOf,
   deliveryEndsTurn,
   endsTurn,
   type ToolCallResult,
-  type CallStatus,
 } from '@shared/session/inFlight';
-import { errorResult, failedCall, logCrash } from '@tools/core/result';
 import { formatToolResultAsText } from '@tools/core/toolResultText';
-import { checkOwnFacts, factRows } from '@tools/plugins';
-import type { Alongside } from '@shared/session/sessionEvents';
-import { ToolRegistry } from '@tools/toolTable';
 import { getBasename } from '@utils/core/pathBasics';
-import { toErrorMessage } from '@utils/errors/errorMessage';
 
-import { AgentRun, type AgentRunShape } from '../run/AgentRun';
-import { captureAttachments, storedMediaParts } from '../run/mediaInput';
+import { AgentRun } from '../run/AgentRun';
+import { storedMediaParts } from '../run/mediaInput';
 import {
   type InputPart,
   PROTOCOL_API_NAMES,
@@ -100,84 +39,21 @@ import {
   SKIPPED_AFTER_END_TURN,
   SKIPPED_NOT_STARTED,
   SKIPPED_OUTCOME_UNKNOWN,
-  skippedByScriptEnd,
 } from '../run/tools';
+import { callLanes, MAX_PARALLEL_TOOL_CALLS } from './callLanes';
+import { openScript } from './scriptCalls';
 import {
-  callRequests,
-  guardedToolCall,
-  readCallInput,
-  type CallInput,
-} from './toolGuard';
+  type CallAttempt,
+  finishedCall,
+  endScriptCalls,
+  runCall,
+  skipCall,
+  statusOf,
+} from './toolCall';
 import { appendRow } from './rows';
 import type { AgentRunServices } from '../runRegistry';
 import type { StepTools } from './step';
 import type { InvokeError } from '../ModelInvoker';
-
-/** Max concurrently executing parallel tool calls. */
-const MAX_PARALLEL_TOOL_CALLS = 4;
-
-/** How much of a running tool's output streams to its card as transient
- *  text; the result carries the bounded capture whatever streamed. */
-const STREAMED_OUTPUT_MAX = 50_000;
-
-/** One response's dispatch: what every call of it runs under, the response's
- *  own and its scripts' guests' alike, read once from the opening state. */
-interface Dispatch {
-  readonly run: AgentRunShape;
-  readonly cell: RunCell;
-  readonly step: StepTools;
-  readonly responseId: string;
-  /** The response was pending when the cell opened and has a model to
-   *  report to: a call nothing of which ran is reported, not run. */
-  readonly recovered: boolean;
-  /** The session's services, picked where the loop dispatched the
-   *  response: what its calls' requests and child doors run over. */
-  readonly session: Context.Context<SessionServices>;
-}
-
-/** One call as the per-call program takes it: its facts (a response's
- *  dispatch fact, or a script's `script.call`), its input and its dispatch.
- *  `stage` is a script's call's stage, the id of the script's own card,
- *  which the call's card opens under; null for a response's call. */
-interface Call {
-  readonly dispatch: Dispatch;
-  readonly fact: DispatchFacts | ScriptCallPayload;
-  readonly input: unknown;
-  readonly stage: string | null;
-}
-
-/** A call that has a card: every call but a script's host function's,
- *  which answers from the catalog. */
-type CardCall = Call & {
-  readonly fact:
-    | DispatchFacts
-    | (ScriptCallPayload & { readonly logId: string });
-};
-
-/** The `script.call` a call carries, or null for a response's own. */
-const scriptOf = (fact: Call['fact']): ScriptCallPayload | null =>
-  'scriptCallId' in fact ? fact : null;
-
-/** The record of `callId` under the dispatch's response, or null. */
-const recordOf = (dispatch: Dispatch, state: RunState, callId: string) =>
-  state.pendingResponse?.responseId === dispatch.responseId
-    ? (pendingCallOf(state.pendingResponse, callId) ?? null)
-    : null;
-
-/** The result of `callId` the rows committed, or null. */
-const finishedCall = (dispatch: Dispatch, state: RunState, callId: string) =>
-  state.pendingResponse?.responseId === dispatch.responseId
-    ? callResultOf(state.pendingResponse, callId)
-    : null;
-
-/** The calls the `script` call `scriptCallId` issued, as rows record them. */
-const issuedBy = (state: RunState, scriptCallId: string) => {
-  const calls = [];
-  for (const [, { script, status }] of state.pendingResponse?.records ?? [])
-    if (script?.payload.scriptCallId === scriptCallId)
-      calls.push({ call: script.payload, commit: script.commit, status });
-  return calls;
-};
 
 /** How long delivery waits on the provider to take the uploads, an
  *  optimisation for later rounds; the bytes are delivered either way. */
@@ -239,488 +115,27 @@ const resultContent = Effect.fn('toolUse.resultContent')(function* (
   return { text: { kind: 'text', text } satisfies InputPart, media };
 });
 
-/** The stage a call's card rows open under: a script's call's, the
- *  script's own card; none for a response's call. */
-const stagedOf = ({ stage }: Call) =>
-  stage === null ? {} : { stageId: stage };
-
-/** Commit rows of the call, its `script.call` first while the run holds no
- *  record of it: a script's call exists from its first row, which opens its
- *  card under the script's stage. Concurrent results of one group commit
- *  one at a time. */
-const commit = (
-  call: Call,
-  rows: readonly RunHistoryDraft[],
-  alongside?: Alongside,
-) =>
-  call.dispatch.cell.append((state) => {
-    const { dispatch, fact } = call;
-    const script = scriptOf(fact);
-    return script !== null && recordOf(dispatch, state, fact.callId) === null
-      ? [
-          {
-            type: 'script.call',
-            aggregateId: dispatch.run.runId,
-            ...stagedOf(call),
-            payload: script,
-          },
-          ...rows,
-        ]
-      : rows;
-  }, alongside);
-
-/** The call's result row, which closes the card the row that issued it
- *  opened (none for a script's host function); `blobs` are the bytes it
- *  links. */
-const resultRow = (
-  call: Call,
-  result: ToolCallResult,
-  blobs: readonly DraftBlob[] = [],
-): RunHistoryDraft => ({
-  type: 'tool.result',
-  aggregateId: call.dispatch.run.runId,
-  ...(call.fact.logId !== null && stagedOf(call)),
-  payload: {
-    responseId: call.dispatch.responseId,
-    callId: call.fact.callId,
-    logId: call.fact.logId,
-    ...result,
-  },
-  ...(blobs.length > 0 && { blobs }),
-});
-
-/** Commit a result no body returned (a script's host function's answer, a
- *  skip). */
-const commitResult = (call: Call, result: ToolCallResult) =>
-  commit(call, [resultRow(call, result)]);
-
-/** Finish a call that has no result as skipped for `reason`. */
-const skipCall = (call: Call, reason: string) =>
-  commitResult(call, {
-    skipped: true,
-    result: { status: 'error', error: reason },
-    attachments: [],
-  });
-
-/**
- * Finish one call from where its rows left it, under `place`: the script
- * that issued it, or the door a `script` call issues its own through. A
- * finished call keeps its result; a call after a group that `ended` the
- * turn, one unstarted in a recovered response (whatever it was waiting
- * on: an approval waits in memory, so the model asks again), and a
- * started body that may have run (outcome unknown, as in Codex and
- * opencode) are skipped, closing their cards; any other runs. A throwing
- * tool is an error result; interruption leaves none.
- */
-const finishCall = Effect.fn('toolUse.finishCall')(function* (
-  call: CardCall,
-  place: Pick<RunCallShape, 'script' | 'scriptCalls'>,
-  ended = false,
-): Effect.fn.Return<void, InvokeError, AgentRunServices> {
-  const { dispatch, fact, input } = call;
-  const { run, cell, step, responseId, session } = dispatch;
-  const { runId } = run;
-  const log = yield* SessionLog;
-  const roots = yield* SessionRoots;
-  const script = scriptOf(fact);
-  const state = yield* cell.current;
-  const status: CallStatus = recordOf(dispatch, state, fact.callId)?.status ?? {
-    kind: 'issued',
-  };
-  if (status.kind === 'finished') return;
-  if (ended) {
-    yield* skipCall(call, SKIPPED_AFTER_END_TURN);
-    return;
-  }
-  // Started: it may have run, so it is not run again. A script cut short
-  // ends the calls it issued with it.
-  if (status.kind === 'started') {
-    yield* endScriptCalls(dispatch, fact);
-    yield* skipCall(call, SKIPPED_OUTCOME_UNKNOWN);
-    return;
-  }
-  // Unstarted in a recovered response: reported, not run.
-  if (dispatch.recovered && script === null) {
-    yield* skipCall(call, SKIPPED_NOT_STARTED);
-    return;
-  }
-  // The input read once by its tool's schema: what the hooks, the guard
-  // and the body read of it.
-  const registered = step.registry.get(fact.toolName);
-  const issued: CallInput = registered
-    ? readCallInput(registered.tool.definition, input)
-    : { raw: input, decoded: Exit.succeed(input) };
-  // A tool the step offers but did not send (a script's own function, or any
-  // tool beside `script`) is reached from inside a script alone: a
-  // response's call to it has no body.
-  const unsent = script === null && registered?.offer.sent === false;
-  const tool = unsent ? undefined : registered?.tool;
-  // What the tool prints once its body starts is transient text on its
-  // card, capped, never a row, refused once the call returned.
-  let accepting = false;
-  let streamed = 0;
-  const onToolOutput = (chunk: string): void => {
-    const text = accepting
-      ? chunk.slice(0, STREAMED_OUTPUT_MAX - streamed)
-      : '';
-    if (text.length === 0) return;
-    streamed += text.length;
-    const { logId: id } = fact;
-    log.publish(runId, { type: 'stream.chunk', id, text });
-  };
-  const requests = callRequests(runId, session);
-  // Its step's PreToolUse hooks, run before the chain decides.
-  const pre =
-    tool &&
-    (yield* step.hooks.preToolUse(
-      fact,
-      responseId,
-      Exit.isSuccess(issued.decoded) ? issued.decoded.value : input,
-    ));
-  let result: ToolResult;
-  if (!tool || !pre) {
-    result = {
-      status: 'error',
-      error: unsent
-        ? `tool_unavailable: "${fact.toolName}" is not a direct call in this run; call it from a script as tools.${fact.toolName}(...).`
-        : `tool_unavailable: the tool "${fact.toolName}" is not available in this run. Continue with the tools you were offered.`,
-    };
-  } else {
-    // From here the call may have run: its intent commits now.
-    const bodyStarts = Effect.fn('bodyStarts')(function* () {
-      yield* commit(call, [
-        {
-          type: 'tool.intent',
-          aggregateId: runId,
-          payload: {
-            origin:
-              script === null
-                ? { kind: 'response', responseId }
-                : { kind: 'script', scriptCallId: script.scriptCallId },
-            callId: fact.callId,
-          },
-        },
-      ]);
-      accepting = true;
-      yield* pre.bodyStarts;
-    });
-    // This call's place in its run, and the child door over exactly it.
-    const runCall: RunCallShape = {
-      run,
-      responseId,
-      logId: fact.logId,
-      state: cell.current,
-      ...place,
-    };
-    // The chain first, under the step's roots and plugin services: a call
-    // it stops ends with an error result before the body runs.
-    const invoked = yield* Effect.exit(
-      Effect.scoped(
-        guardedToolCall(tool, issued, pre, bodyStarts).pipe(
-          Effect.provideService(ToolContext, {
-            callId: fact.callId,
-            env: {
-              roots,
-              workingDirectory: run.workingDirectory,
-              cwd: run.cwd,
-              run: runCall.run,
-            },
-            requests,
-            emit: onToolOutput,
-          }),
-          Effect.provideService(ChildRuns, childRuns(runCall, session)),
-          Effect.provideService(RunCall, runCall),
-          Effect.provide(step.services),
-        ),
-      ),
-    );
-    accepting = false;
-    if (Exit.isSuccess(invoked)) {
-      result = invoked.value;
-    } else {
-      const failed = readCause(runId, invoked.cause);
-      if (failed.kind === 'interrupted')
-        // Keep a finalizer failure from the cancelled write beside the
-        // interrupt.
-        return yield* Effect.failCause(
-          Cause.fromReasons<never>(
-            invoked.cause.reasons.map((reason) =>
-              Cause.isFailReason(reason)
-                ? Cause.makeDieReason(reason.error)
-                : reason,
-            ),
-          ),
-        );
-      if (failed.kind === 'refused') return yield* failed.rejection;
-      if (failed.kind === 'defect') {
-        const plugin = registered?.offer.plugin;
-        yield* logCrash(
-          `${fact.toolName}${plugin === undefined ? '' : ` of plugin ${plugin}`}`,
-          failed.defect,
-        );
-      }
-      // The one writer of a failed call's text, whichever tool it was.
-      result = failedCall(
-        `${fact.toolName}: `,
-        failed.kind === 'error' ? failed.error : failed.defect,
-      );
-    }
-  }
-  // The result decoded once, at the tool boundary: one the schema refuses,
-  // or a fact its tool may not state (a tool no loaded plugin offers states
-  // none), becomes an error result the model can read.
-  const pluginId = registered?.offer.plugin;
-  const plugin =
-    pluginId === undefined
-      ? undefined
-      : (yield* ToolRegistry).entries.get(pluginId);
-  const checked = Result.try({
-    try: () => {
-      const decoded = Schema.decodeUnknownSync(ToolResultSchema)(result);
-      if (decoded.status === 'executed')
-        checkOwnFacts(fact.toolName, plugin, decoded.facts ?? []);
-      return decoded;
-    },
-    catch: toErrorMessage,
-  });
-  const valid = Result.isSuccess(checked)
-    ? checked.success
-    : errorResult(
-        `${fact.toolName}: Tool returned an invalid result (${checked.failure})`,
-      );
-  const executedResult = valid.status === 'executed' ? valid : undefined;
-  const { attachments, blobs } = captureAttachments(
-    executedResult?.files ?? [],
-  );
-  // As the run history stores it: `consumedFollowUps` (own rows) and
-  // `facts` dropped, `files` without their bytes.
-  const stored = Schema.decodeUnknownSync(FinishedToolResultSchema)(valid);
-  // An executed call's PostToolUse hooks read the stored result; the
-  // follow-ups its result answers and its facts about the run commit too.
-  if (pre) yield* pre.after(stored);
-  const answered = executedResult?.consumedFollowUps ?? [];
-  yield* commit(
-    call,
-    [
-      resultRow(call, { result: stored, attachments }, blobs),
-      ...answered.map((id) => consumedRow(runId, id, 'answered')),
-    ],
-    Effect.succeed(factRows(executedResult?.facts ?? [], runId)),
-  );
-});
-
-/**
- * Finish as skipped every call the `script` call `script` issued that has
- * no result: the script ended first, by its own end, or cut short by a
- * process that exited and settled as outcome unknown at the resume. A
- * request one was waiting on went with its fiber.
- */
-const endScriptCalls = Effect.fn('toolUse.endScriptCalls')(function* (
-  dispatch: Dispatch,
-  script: Pick<DispatchFacts, 'callId' | 'logId'>,
-) {
-  const { cell } = dispatch;
-  const state = yield* cell.current;
-  // Close in commit order, independent of the order of the map's keys.
-  const unfinished = issuedBy(state, script.callId)
-    .filter(({ status }) => status.kind !== 'finished')
-    .toSorted((a, b) => a.commit - b.commit);
-  for (const { call: fact, status } of unfinished) {
-    const call: Call = {
-      dispatch,
-      fact,
-      input: fact.input,
-      stage: script.logId,
-    };
-    yield* skipCall(call, skippedByScriptEnd(status.kind === 'started'));
-  }
-});
-
-/**
- * The door a `script` call's guest issues calls through: the same per-call
- * program, each call's card under the script's own card. Built in the call
- * body's scope, which owns the calls the guest issues and ends them
- * (`RunCallShape.scriptCalls`). `source` is the program the call runs.
- */
-const scriptDoor = Effect.fn('toolUse.scriptDoor')(function* (
-  dispatch: Dispatch,
-  script: DispatchFacts,
-  source: ScriptSource,
-) {
-  const { cell, step } = dispatch;
-  // The calls take their places in issue order (`seq`), whatever order their
-  // fibers arrive in. A barrier then follows every call placed before it, a
-  // parallel or own call the last barrier; a parallel call runs under the window.
-  const places = new Map<number, Deferred.Deferred<void>>();
-  const place = (seq: number) => {
-    const made = places.get(seq) ?? Deferred.makeUnsafe<void>();
-    places.set(seq, made);
-    return made;
-  };
-  let barrier: Deferred.Deferred<void> | null = null;
-  let since: Deferred.Deferred<void>[] = [];
-  const window = yield* Semaphore.make(MAX_PARALLEL_TOOL_CALLS);
-  /** Run `body` in `seq`'s place and `lane`, or only take the place (no lane). */
-  const inLane = Effect.fn('inLane')(function* <E, R>(
-    seq: number,
-    lane: DispatchFacts['lane'] | null,
-    body: Effect.Effect<void, E, R>,
-  ): Effect.fn.Return<void, E, R> {
-    if (seq > 0) yield* Deferred.await(place(seq - 1));
-    const after = lane === 'barrier' ? [barrier, ...since] : [barrier];
-    const done = lane === null ? null : Deferred.makeUnsafe<void>();
-    if (done !== null && lane === 'barrier') [barrier, since] = [done, []];
-    else if (done !== null) since.push(done);
-    yield* Deferred.succeed(place(seq), undefined);
-    if (done === null) return;
-    for (const call of after) if (call !== null) yield* Deferred.await(call);
-    // A call that did not finish (a stop, a durable write that failed)
-    // lets nothing after it run: what follows it is interrupted too.
-    yield* (lane === 'parallel' ? window.withPermits(1)(body) : body).pipe(
-      Effect.onExit((exit) =>
-        Exit.isSuccess(exit)
-          ? Deferred.succeed(done, undefined)
-          : Deferred.interrupt(done),
-      ),
-    );
-  });
-  yield* Effect.addFinalizer((exit) =>
-    Exit.hasInterrupts(exit)
-      ? Effect.void
-      : endScriptCalls(dispatch, script).pipe(Effect.orDie),
-  );
-  // Made after that finalizer, so it closes first: no call the guest
-  // issued still runs when the finalizer reads what it left.
-  const fork = yield* FiberMap.makeRuntime<AgentRunServices, string>();
-
-  // What the script's calls share while it runs (`ScriptScope.shared`).
-  let sharedValues = Context.empty();
-  const shared = <A, E, R>(
-    key: Context.Key<unknown, Deferred.Deferred<A, E>>,
-    make: Effect.Effect<A, E, R>,
-  ): Effect.Effect<A, E, R> =>
-    Effect.suspend(() => {
-      const existing = Context.getOrUndefined(sharedValues, key);
-      if (existing !== undefined) return Deferred.await(existing);
-      const made = Deferred.makeUnsafe<A, E>();
-      sharedValues = Context.add(sharedValues, key, made);
-      return make.pipe(Effect.onExit((exit) => Deferred.done(made, exit)));
-    });
-  const scope: ScriptScope = {
-    ...source,
-    callId: script.callId,
-    calls: Effect.map(cell.current, (state) =>
-      issuedBy(state, script.callId)
-        .map(({ call }) => call)
-        .toSorted((a, b) => a.seq - b.seq)
-        .map(({ toolName, input }) => ({ toolName, input })),
-    ),
-    shared,
-  };
-
-  /** Finishes `op`: by `answer`, one of the script's host functions,
-   *  recorded with no card (its `script.call` names none); else by running
-   *  its tool through the per-call program. */
-  const answerScriptCall = Effect.fn('toolUse.scriptCall')(function* (
-    op: ScriptOp,
-    answer?: () => ToolResultPayload['result'],
-  ) {
-    const callId = scriptCallId(script.callId, op.seq);
-    const input = toJsonValue(op.input);
-    const tool = step.registry.get(op.name)?.tool;
-    const fact = {
-      scriptCallId: script.callId,
-      seq: op.seq,
-      callId,
-      toolName: op.name,
-      input,
-      section: op.section,
-    } satisfies Omit<ScriptCallPayload, 'logId'>;
-    if (answer !== undefined) {
-      // Reads the pinned catalog only and runs no tool: no lane, one commit.
-      yield* inLane(op.seq, null, Effect.void);
-      const call = { dispatch, fact: { ...fact, logId: null }, input };
-      yield* commitResult(
-        { ...call, stage: script.logId },
-        {
-          result: answer(),
-          attachments: [],
-        },
-      );
-    } else
-      yield* inLane(
-        op.seq,
-        tool?.lane ?? 'barrier',
-        finishCall(
-          {
-            dispatch,
-            fact: { ...fact, logId: crypto.randomUUID() },
-            input,
-            stage: script.logId,
-          },
-          { script: scope, scriptCalls: null },
-        ),
-      );
-    const finished = finishedCall(dispatch, yield* cell.current, callId);
-    if (finished === null)
-      return yield* Effect.die(
-        new Error(`Script call ${callId} has no result after its run.`),
-      );
-    return { result: finished.result, attachments: finished.attachments };
-  });
-  return {
-    catalog: [...step.registry.values()]
-      .filter(({ offer }) => offer.name !== script.toolName)
-      .map(({ definition, offer, tool }) => ({
-        definition,
-        plugin: offer.plugin,
-        ...(tool.scriptGlobal !== undefined && {
-          positional: tool.scriptGlobal.positional,
-        }),
-      })),
-    modules: step.modules,
-    // On its own fiber of the door's map; an await the sandbox stops stops it.
-    call: (op: ScriptOp, answer?: () => ToolResultPayload['result']) =>
-      Effect.suspend(() => {
-        const fiber = fork(
-          scriptCallId(script.callId, op.seq),
-          answerScriptCall(op, answer),
-        );
-        return Effect.onInterrupt(Fiber.join(fiber), () =>
-          Fiber.interrupt(fiber),
-        );
-      }),
-  } satisfies ScriptDoor;
-});
-
-/** A response's calls in the order they run: contiguous parallel calls
- *  form one group that runs under the window; every other call is a group
- *  of its own, a barrier that runs alone. */
-const groupsOf = (calls: readonly DispatchFacts[]) =>
-  Iterable.groupWith(
-    calls,
-    (left, right) => left.lane === 'parallel' && right.lane === 'parallel',
-  );
-
 /** Delivery: the paid turn enters history once, with the complete tool
  *  group, each result as the model reads it. */
-const deliver = Effect.fn('toolUse.deliver')(function* (dispatch: Dispatch) {
-  const { run, cell, responseId } = dispatch;
+const deliver = Effect.fn('toolUse.deliver')(function* ({
+  run,
+  cell,
+  step,
+  responseId,
+}: Pick<CallAttempt, 'run' | 'cell' | 'step' | 'responseId'>) {
   const { runId, logger } = run;
   const latestState = yield* cell.current;
   const latestPending = latestState.pendingResponse;
-  if (latestPending === null || latestPending.responseId !== responseId) {
+  if (latestPending === null || latestPending.responseId !== responseId)
     return yield* Effect.die(
       new Error('The pending response changed during dispatch.'),
     );
-  }
   const endTurn = deliveryEndsTurn(latestState, latestPending);
   const bound = yield* ScopedRef.get(run.model);
   const recordedResults = latestPending.calls.map((fact) => {
     const recorded = callResultOf(latestPending, fact.callId);
-    if (recorded === null) {
+    if (recorded === null)
       throw new Error(`Call ${fact.callId} has no result at delivery.`);
-    }
     return { fact, recorded };
   });
   // The captured attachments' bytes, held by address: read once, for the
@@ -754,7 +169,7 @@ const deliver = Effect.fn('toolUse.deliver')(function* (dispatch: Dispatch) {
           content.text,
           ...content.media.flatMap(({ parts }) => parts),
           // What the call's hooks add, after its result.
-          ...dispatch.step.hooks.callText(responseId, fact.callId),
+          ...step.hooks.callText(responseId, fact.callId),
         ],
       };
     }),
@@ -802,12 +217,11 @@ const deliver = Effect.fn('toolUse.deliver')(function* (dispatch: Dispatch) {
       }),
     );
   }
-  const delivered = yield* cell.append([
+  return yield* cell.append([
     appendRow(runId, [{ role: 'tool', results }], {
       sourceResponse: responseId,
     }),
   ]);
-  return delivered;
 });
 
 /** Dispatch the pending response's unfinished calls under `step`'s tools,
@@ -820,46 +234,64 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
   const initial = yield* cell.current;
   const pending = initial.pendingResponse;
   if (pending === null) return initial;
-  const { responseId } = pending;
-  const dispatch: Dispatch = {
-    run,
-    cell,
-    step,
-    responseId,
-    recovered:
-      cell.opened.pendingResponse?.responseId === responseId &&
-      pending.assistant.origin !== null,
-    session: yield* sessionServices,
-  };
+  const { responseId, calls } = pending;
+  const session = yield* sessionServices;
+  const response = { run, cell, step, responseId, session };
+  // The response was pending when the cell opened and has a model to
+  // report to: a call nothing of which ran is reported, not run.
+  const recovered =
+    cell.opened.pendingResponse?.responseId === responseId &&
+    pending.assistant.origin !== null;
   const inputOf = new Map(
     localCallsOf(pending.assistant.content).map((call) => [
       call.callId,
       parseCallArguments(call.argumentsText),
     ]),
   );
-  // One call of the response, with the door its guest's calls go through.
-  const finish = (fact: DispatchFacts, ended: boolean) =>
-    finishCall(
-      { dispatch, fact, input: inputOf.get(fact.callId), stage: null },
-      {
-        script: null,
-        scriptCalls: (source) => scriptDoor(dispatch, fact, source),
-      },
-      ended,
-    );
-  // Each group in turn, its calls together under the window. A group after
-  // one that ended the turn sees that it did.
-  let ended = false;
-  for (const group of groupsOf(pending.calls)) {
-    const endedBefore = ended;
-    yield* Effect.forEach(group, (fact) => finish(fact, endedBefore), {
-      concurrency: MAX_PARALLEL_TOOL_CALLS,
-      discard: true,
-    });
+  /** Finish one call from where its rows left it, after the `follows`
+   *  calls before it: a finished call keeps its result; one after a group
+   *  that ended the turn, and one unstarted in a recovered response (an
+   *  approval it waited on lives in memory, so the model asks again), are
+   *  skipped, closing their cards; any other runs. */
+  const finishCall = Effect.fn('toolUse.finishCall')(function* (
+    fact: DispatchFacts,
+    follows: number,
+  ) {
+    const input = inputOf.get(fact.callId);
+    const call = { ...response, fact, input, stage: null };
     const state = yield* cell.current;
-    ended ||= group.some(({ callId }) =>
-      endsTurn(finishedCall(dispatch, state, callId)),
-    );
-  }
-  return yield* deliver(dispatch);
+    const status = statusOf(call, state);
+    if (status.kind === 'finished') return;
+    if (
+      calls
+        .slice(0, follows)
+        .some(({ callId }) => endsTurn(finishedCall(call, state, callId)))
+    )
+      return yield* skipCall(call, SKIPPED_AFTER_END_TURN);
+    // Started: it may have run, so it is not run again (outcome unknown,
+    // as in Codex and opencode). A script cut short ends its calls with it.
+    if (status.kind === 'started') {
+      yield* endScriptCalls(call);
+      return yield* skipCall(call, SKIPPED_OUTCOME_UNKNOWN);
+    }
+    if (recovered) return yield* skipCall(call, SKIPPED_NOT_STARTED);
+    yield* runCall(call, {
+      script: null,
+      scriptCalls: (source) => openScript(call, source),
+    });
+  });
+  // Every call in its lane at once; a response's call of an `own` tool is
+  // a barrier.
+  const lanes = yield* callLanes;
+  yield* Effect.forEach(
+    calls,
+    (fact, seq) =>
+      lanes.run(
+        seq,
+        fact.lane === 'parallel' ? 'parallel' : 'barrier',
+        (follows) => finishCall(fact, follows),
+      ),
+    { concurrency: 'unbounded', discard: true },
+  );
+  return yield* deliver(response);
 });

@@ -15,7 +15,7 @@ The key words MUST, MUST NOT, SHALL, SHALL NOT and MAY are used as in RFC 2119,
 and only in capitals. Every sentence that uses one cites the code that enforces
 it, as `path#name`. The name is a declaration or other text the file holds
 verbatim: a quoted literal, as in
-`agent/runtime/loop/toolUseDispatch.ts#'tool.intent'`, a test title, or the
+`agent/runtime/loop/toolCall.ts#'tool.intent'`, a test title, or the
 opening words of a message. A citation with no path names text in the file
 cited last.
 
@@ -354,7 +354,7 @@ The private rows themselves are never sent to a renderer
   it commits just before the body starts, so it does not prove the body ran,
   and once per call. It names the call (its origin and id) and nothing else
   (`shared/schemas/runHistoryEvent.ts#ToolIntentPayloadSchema`,
-  `agent/runtime/loop/toolUseDispatch.ts#bodyStarts`).
+  `agent/runtime/loop/toolCall.ts#bodyStarts`).
 - `script.call` (folded: yes): A call a `script` guest issued, with its
   arguments, under the script's stage (`stageId`), committed with the call's
   first row (`shared/schemas/runHistoryEvent.ts#ScriptCallPayloadSchema`).
@@ -514,11 +514,11 @@ write points are normative:
   `agent/runtime/loop/runLoop.ts#dispatchPendingResponse`).
 - **W3**, `tool.intent`: commits after PreToolUse hooks and the guard, before
   the body runs, once per call
-  (`agent/runtime/loop/toolUseDispatch.ts#bodyStarts`;
+  (`agent/runtime/loop/toolCall.ts#bodyStarts`;
   `agent/runtime/loop/toolGuard.ts#guardedToolCall`).
 - **W4**, `tool.result`: commits before the delivery that lets the loop
-  continue (`agent/runtime/loop/toolUseDispatch.ts#resultRow`,
-  `#'toolUse.deliver'`).
+  continue (`agent/runtime/loop/toolCall.ts#resultRow`,
+  `agent/runtime/loop/toolUseDispatch.ts#'toolUse.deliver'`).
 - **W5**, `run.position`: commits at every loop-boundary wait and every halt; a
   request's wait keeps the position in force and writes nothing
   (`agent/runtime/loop/runLoop.ts#positionRow`;
@@ -567,7 +567,7 @@ compaction summary, whose answer its caller lands as a `context.edit`, or a
 helper call, which records no row (W1).
 
 **W3.** A call's `tool.intent` MUST commit after its PreToolUse hooks and its
-guard, and before its body (`agent/runtime/loop/toolUseDispatch.ts#bodyStarts`,
+guard, and before its body (`agent/runtime/loop/toolCall.ts#bodyStarts`,
 `agent/runtime/loop/toolGuard.ts#guardedToolCall`). The guard asks for a
 command's approval (`agent/runtime/loop/toolGuard.ts#commandApproval`). The
 intent names the call (its origin and id) and nothing else: the call's tool,
@@ -588,7 +588,7 @@ function's, which has none: a call that ends before its body starts (its
 guard or a hook denied it, or its tool is not in the run), one a recovered
 response never started, one after the turn ended and a started call settled
 as outcome unknown each close the card their issuing row opened
-(`agent/runtime/loop/toolUseDispatch.ts#skipCall`, `#resultRow`). The
+(`agent/runtime/loop/toolCall.ts#skipCall`, `#resultRow`). The
 delivering `append` MUST
 commit only once every call of the response has settled, as one tool group bound
 to the response (`agent/runtime/loop/toolUseDispatch.ts#'toolUse.deliver'`). A
@@ -868,7 +868,7 @@ run's next append, with nothing written
 (`agent/runtime/makeRunHistory.ts#notOwner`,
 `shared/session/runHistory.ts#runWriteError`). A tool call that meets a storage
 refusal fails the dispatch instead of settling
-(`agent/runtime/loop/toolUseDispatch.ts#readCause`). A request on a
+(`agent/runtime/loop/toolCall.ts#readCause`). A request on a
 run a launch here holds that would need the run stopped first is refused as
 `RunActive` (`agent/runtime/runRegistry.ts#remove`).
 A deletion checks the start commit in the listing against the stored run.
@@ -1004,7 +1004,7 @@ What survives at each commit point follows from sections 2 to 8:
   on a request: it settles as outcome unknown, whatever its tool, as Codex
   (aborted) and opencode (errored) settle it; a `script` call ends the calls
   it left without a result with it
-  (`agent/runtime/loop/toolUseDispatch.ts#skipCall`, `#endScriptCalls`).
+  (`agent/runtime/loop/toolCall.ts#skipCall`, `#endScriptCalls`).
 - `tool.result`: The settlement is reused; the call is not run again
   (`agent/runtime/loop/toolUseDispatch.ts#finishCall`).
 - **delivery `append`**: The loop continues to the next step from
