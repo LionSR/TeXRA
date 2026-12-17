@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/schemas.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 281
+Exports: 280
 
 - `acceptsFollowUp` — `function acceptsFollowUp: (run: RunView) => boolean`
 - `ACTIVATED_SKILLS_MAX` — `const ACTIVATED_SKILLS_MAX: 20`
@@ -162,7 +162,6 @@ Exports: 281
 - `PluginTrustRequest` — `type PluginTrustRequest = typeof PluginTrustRequestSchema.Type; ≡ { readonly digest: string; readonly native: boolean; readonly path: string; readonly plugin: string; readonly review: readonly string[]; readonly version?: string | undefined; }`
 - `pluralize` — `function pluralize: (count: number, singular: string, plural?: string | undefined) => string`
 - `PositiveIntSchema` — `const PositiveIntSchema: Int`
-- `PREFER_SUBSCRIPTION_SETTINGS` — `const PREFER_SUBSCRIPTION_SETTINGS: Readonly<{ chatgpt: { readonly description: "Run supported OpenAI models on your signed-in ChatGPT subscription. Turn off to bill your API key instead."; readonly key: "chatgptCodex.preferSubscription"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "ChatGPT subscription"; }; grok: { readonly description: "Run xAI models on your signed-in Grok subscription. Turn off to bill your API key instead."; readonly key: "xaiGrok.preferSubscription"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "config"; readonly title: "Grok subscription"; }; }>`
 - `previewLabel` — `function previewLabel: (text: string) => string`
 - `ProcessExit` — `type ProcessExit = typeof ProcessExitSchema.Type; ≡ { readonly code: null | number; readonly timedOut: boolean; }`
 - `programOf` — `const programOf: (config: Pick<AgentConfig, "script"> | { readonly contextFiles?: readonly string[] | undefined; readonly displayInstruction?: string | undefined; readonly inputFiles?: readonly string[] | undefined; readonly instruction?: string | undefined; readonly label: string; readonly mediaFiles?: readonly string[] | undefined; readonly model: string; readonly outputSchema?: undefined | { readonly [x: string]: unknown; }; readonly script?: undefined | { readonly args: { readonly [x: string]: Json; }; readonly kind: "program"; readonly name: string; } | { readonly code: string; readonly kind: "background"; readonly timeoutMs?: number | undefined; readonly title: string; readonly tools: readonly string[]; }; readonly skills?: readonly string[] | undefined; readonly system?: string | undefined; readonly toolScope?: "declared" | "topLevel" | undefined; readonly tools?: readonly string[] | undefined; readonly workingDirectory?: string | undefined; } | { readonly instruction: string; readonly model?: string | undefined; readonly name: string; readonly workingDirectory?: string | undefined; }) => null | { readonly args: { readonly [x: string]: Json; }; readonly kind: "program"; readonly name: string; }`
