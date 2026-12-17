@@ -43,11 +43,7 @@ import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { renderLoadingState } from '@ui/wa/loadingState';
 import { renderSettingsBanner } from '@ui/wa/settingsBanner';
 import { renderSettingsSectionHeading } from '@ui/wa/settingsSection';
-import {
-  renderSetStatusIcon,
-  renderStatusBadge,
-  statusMarkStyles,
-} from '@ui/wa/statusIcons';
+import { renderSetStatusIcon, statusMarkStyles } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 // Registers <copy-button>, the one Copy every view draws.
 import '@ui/wa/CopyButton';
@@ -205,26 +201,21 @@ export class LaTeXTab extends TexraSignalElement {
       this.settings.platformManagerInstalled,
     );
 
-    let actionSlot: TemplateResult | typeof nothing;
-    if (installed) {
-      actionSlot = nothing;
-    } else if (workshop) {
-      actionSlot = renderLabeledActionButton({
-        icon: 'cloud-arrow-down',
-        text: 'Install',
-        kind: 'secondary',
-        onClick: () =>
-          postToHost({
-            command: SETTINGS_VIEW_COMMANDS.INSTALL_EXTENSION,
-            extensionId: LATEX_WORKSHOP_EXT_ID,
-          }),
-      });
-    } else {
-      actionSlot = renderStatusBadge({
-        label: 'Not found',
-        className: 'setting-badge',
-      });
-    }
+    // A missing tool's red mark and description say it is missing; only
+    // the editor extension has an install action here.
+    const actionSlot =
+      workshop && !installed
+        ? renderLabeledActionButton({
+            icon: 'cloud-arrow-down',
+            text: 'Install',
+            kind: 'secondary',
+            onClick: () =>
+              postToHost({
+                command: SETTINGS_VIEW_COMMANDS.INSTALL_EXTENSION,
+                extensionId: LATEX_WORKSHOP_EXT_ID,
+              }),
+          })
+        : nothing;
 
     return html`
       <div class="dependency-card">

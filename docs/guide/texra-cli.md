@@ -447,7 +447,7 @@ The NDJSON form is stable for scripts under the version 4 contract above.
 Each line has kind `history-entry` and contains the same task entry object used
 by JSON output, with the terminal `outcome` set to `completed`, `cancelled`, or
 `failed` (`null` when none was recorded), the `title` the text row shows, and a `continues` boolean indicating
-whether `texra resume` can continue it. The text status column matches the Tasks view (`Completed`, `Stopped`, `Error`, or `No outcome`), plus `(can continue)` or `(can resume)` when resumable.
+whether `texra resume` can continue it. The text status column matches the Tasks view (`Completed`, `Stopped`, `Failed`, `Interrupted`, …), plus `(can continue)` or `(can resume)` when resumable.
 
 Inspect, export, or delete tasks:
 

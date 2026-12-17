@@ -106,8 +106,4 @@ export const latexTabStyles: CSSResult = css`
     font-size: var(--font-size-sm);
     color: var(--color-text-link);
   }
-
-  wa-tag.setting-badge {
-    flex-shrink: 0;
-  }
 `;

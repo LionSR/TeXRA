@@ -28,7 +28,7 @@ import {
   NESTED_NOUNS,
   runNoun,
 } from '@texra-ai/worldline/schemas';
-import { sectionCountLabel } from '@ui/copy/runStatus';
+import { runStatusLabel, sectionCountLabel } from '@ui/copy/runStatus';
 
 /** The agents a task started. */
 export const NESTED_AGENT = Object.freeze({
@@ -73,6 +73,13 @@ export function nestedRollupLabel(rollup: RunView['rollup']): string {
   ]);
 }
 
+/** The order the dispatch card counts finished runs in. */
+const DISPATCH_OUTCOMES = [
+  'completed',
+  'failed',
+  'cancelled',
+] as const satisfies readonly RunOutcome[];
+
 /** The dispatch card's summary: what a task started, how many still run,
  *  and how the finished ones ended ("2 agents · 1 running · 1 completed").
  *  The counts include history. */
@@ -82,9 +89,11 @@ export function dispatchSummary(
 ): string {
   return joinFacts([
     nestedRollupLabel(rollup),
-    outcomes.completed > 0 && `${outcomes.completed} completed`,
-    outcomes.failed > 0 && `${outcomes.failed} failed`,
-    outcomes.cancelled > 0 && `${outcomes.cancelled} stopped`,
+    ...DISPATCH_OUTCOMES.map(
+      (outcome) =>
+        outcomes[outcome] > 0 &&
+        `${outcomes[outcome]} ${runStatusLabel(outcome).toLowerCase()}`,
+    ),
   ]);
 }
 
@@ -106,6 +115,10 @@ export const AGENT_LIST = Object.freeze({
   /** Status-bar Esc action while a nested agent is focused: walk to its parent. */
   parentAction: 'parent',
 } as const);
+
+/** Where a task is driven while this view can only show it: the task
+ *  list's row and the conversation's closing line both say it. */
+export const TASK_OPEN_ELSEWHERE = 'open in another TeXRA window or terminal';
 
 /** The task-level actions every host names the same way. */
 export const TASK_ACTIONS = Object.freeze({

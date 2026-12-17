@@ -78,6 +78,9 @@ sizes are in their own notes and are not repeated here.
    (`packages/texra/src/ui/settings/tabs/LaTeXTab.ts`): a neutral tag next
    to the danger glyph that already says it. Whether the row needs both is
    a visible call.
+   Landed 2026-12-17: the tag is gone; the red mark and the card's
+   missing description say it, and its neutral variant broke the rule that
+   a status badge takes its status's tone.
 9. **The dispatch card's outcome counts have their own words.**
    `dispatchSummary` (`packages/texra/src/ui/copy/nestedRuns.ts`) writes
    "completed", "failed" and "stopped", where a run's status reads
@@ -87,6 +90,8 @@ sizes are in their own notes and are not repeated here.
    "Failed" in the table, after which `dispatchSummary` reads the table's
    words for all three outcomes. The rename changes what every run row
    and the headless output print.
+   Landed 2026-12-17: `RUN_STATUS.failed` reads "Failed", and
+   `dispatchSummary` counts each outcome in `runStatusLabel`'s word.
 10. **The settings disclosure toggle keeps its own skin.**
     `renderDisclosureToggle` (`packages/texra/src/ui/wa/settingsSection.ts`,
     read by `ProviderKeyList.ts` and `ModelSelectionList.ts`) is a raw
@@ -121,6 +126,11 @@ sizes are in their own notes and are not repeated here.
     (`settings/tabs/ApprovalTab.ts`) and "Formatting and review"
     (`settings/tabs/LaTeXTab.ts`). Which name each keeps is a wording call;
     the heading should then read the nav table.
+    Checked 2026-12-17, left: the page headings do not restate their tabs
+    as a rule. The LaTeX tab's Compile & diff section is headed "Edit
+    previews" and its VS Code section "Recommended VS Code settings", so
+    a heading names what its section holds, and reading the nav table
+    would rename four headings, not two. It stays a wording call.
 14. **The theme change is heard two ways.** The desktop pushes `setTheme`
     from `packages/desktop/src/renderer/main.ts` through
     `projectWorkbench.ts` to each editor, the review pane and the terminal
@@ -148,6 +158,9 @@ sizes are in their own notes and are not repeated here.
     (`packages/desktop/src/renderer/paneChrome.ts`) is the text colour on a
     tab and the accent on a file-tree row (`.unsaved-dot` in
     `packages/desktop/src/renderer/styles.css`).
+    Landed 2026-12-17: the tree row's accent override is gone, so the dot
+    is the row's text colour on both, as "Color says state" asks of a
+    state that is no selection.
 
 19. **Two loading lines are not the kit's.** The model picker shows
     "Loading models…" as an empty-list message

@@ -45,7 +45,7 @@ const RUN_STATUS: Readonly<Record<RunStatusKey, StatusWord>> = Object.freeze({
   ready: Object.freeze({ word: 'Ready', tone: 'neutral' }),
   completed: Object.freeze({ word: 'Completed', tone: 'success' }),
   cancelled: Object.freeze({ word: 'Stopped', tone: 'neutral' }),
-  failed: Object.freeze({ word: 'Error', tone: 'danger' }),
+  failed: Object.freeze({ word: 'Failed', tone: 'danger' }),
   interrupted: Object.freeze({ word: 'Interrupted', tone: 'warning' }),
   waitingOnUser: Object.freeze({ word: 'Waiting for input', tone: 'warning' }),
 });
