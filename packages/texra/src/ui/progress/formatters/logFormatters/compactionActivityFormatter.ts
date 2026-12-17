@@ -9,7 +9,7 @@ export function formatCompactionActivityTemplate(
   row: CompactionActivityRow,
 ): TemplateResult {
   return html`<compaction-activity
-    .status=${row.block.status}
+    .status=${row.status}
     .label=${row.label}
   ></compaction-activity>`;
 }
