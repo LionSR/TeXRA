@@ -87,6 +87,8 @@ sizes are in their own notes and are not repeated here.
    "Failed" in the table, after which `dispatchSummary` reads the table's
    words for all three outcomes. The rename changes what every run row
    and the headless output print.
+   Landed 2026-12-17: `RUN_STATUS.failed` reads "Failed", and
+   `dispatchSummary` counts each outcome in `runStatusLabel`'s word.
 10. **The settings disclosure toggle keeps its own skin.**
     `renderDisclosureToggle` (`packages/texra/src/ui/wa/settingsSection.ts`,
     read by `ProviderKeyList.ts` and `ModelSelectionList.ts`) is a raw
