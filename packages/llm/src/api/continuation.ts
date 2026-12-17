@@ -15,25 +15,35 @@ import { sameModelOrigin, type ModelOrigin } from '../protocol.js';
 import type { ResolvedTurn, TurnResult } from '../turn.js';
 
 /**
- * Sort the JSON tree before serialization. That leaves JSON.stringify its
- * native traversal, including array order and the numeric order of index
- * keys. A stored anchor's fingerprint depends on the exact bytes.
+ * Sort the JSON tree before serialization, reading each value through its
+ * `toJSON` as JSON.stringify would (a Date is its ISO text). That leaves
+ * JSON.stringify its native traversal, including array order and the
+ * numeric order of index keys. A stored anchor's fingerprint depends on the
+ * exact bytes.
  */
-function ordered(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(ordered);
+function ordered(input: unknown, key: string): unknown {
+  const value =
+    Predicate.hasProperty(input, 'toJSON') && Predicate.isFunction(input.toJSON)
+      ? input.toJSON(key)
+      : input;
+  if (Array.isArray(value))
+    return value.map((item, index) => ordered(item, String(index)));
   if (!Predicate.isObject(value)) return value;
   // A JSON key named __proto__ is data, never a prototype assignment.
   const sorted: Record<string, unknown> = Object.hasOwn(value, '__proto__')
     ? Object.create(null)
     : {};
-  for (const key of Object.keys(value).toSorted())
-    sorted[key] = ordered(value[key]);
+  // JSON.stringify omits a function field; copied, a `toJSON` one would run
+  // a second time as the copy's hook.
+  for (const field of Object.keys(value).toSorted())
+    if (!Predicate.isFunction(value[field]))
+      sorted[field] = ordered(value[field], field);
   return sorted;
 }
 
 /** JSON text independent of object key order. */
 export const sortedJson = (value: unknown): string =>
-  JSON.stringify(ordered(value)) ?? 'null';
+  JSON.stringify(ordered(value, '')) ?? 'null';
 
 type Messages = ResolvedTurn['messages'];
 
@@ -81,7 +91,8 @@ function fingerprint(
         `${key.slice(0, -1)},${sortedJson(turn.system)},[`,
       );
   const added: unknown[] = [];
-  for (let i = start; i < length; ++i) added.push(ordered(turn.messages[i]));
+  for (let i = start; i < length; ++i)
+    added.push(ordered(turn.messages[i], String(i - start)));
   digest.update(JSON.stringify(added).slice(1, -1));
   const result = {
     domainAndOrigin: key,
