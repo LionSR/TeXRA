@@ -357,7 +357,7 @@ export interface LoadablePlugin {
 
 /** What the enabled plugins load: the trusted ones, and why each other is
  *  not loaded (`plugin` null: none could be read). */
-export interface InstalledPluginLoad {
+interface InstalledPluginLoad {
   readonly loadable: readonly LoadablePlugin[];
   readonly withheld: readonly { plugin: string | null; reason: string }[];
 }
