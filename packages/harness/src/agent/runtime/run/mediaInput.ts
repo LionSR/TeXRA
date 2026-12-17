@@ -12,7 +12,7 @@
  * its media is read once, as it is sent, and stored by address). Nothing
  * drops an attachment silently.
  */
-import { Effect, Exit, FileSystem, type PlatformError, Result } from 'effect';
+import { Effect, FileSystem, type PlatformError, Result } from 'effect';
 
 import { withLogChannel } from '@logger/effectLog';
 import { pathToLocationIn } from '@common/storage/fileLocation';
@@ -31,7 +31,6 @@ import {
 import type { DraftBlob } from '@shared/session/historyTurns';
 import { Rejected } from '@shared/session/runtimeRequest';
 import { rowBlobs } from '@common/storage/textBlob';
-import { toErrorMessage } from '@utils/errors/errorMessage';
 import { getBasename, getExtensionLowercase } from '@utils/core/pathBasics';
 import { getMimeType, isImageMimeType } from '@utils/files/mimeUtils';
 import {
@@ -375,28 +374,21 @@ export const storedMediaParts = Effect.fn('mediaInput.stored')(function* (
 });
 
 /**
- * Attachment bytes captured as immutable content before the result commits:
- * from the tool's own payload when it carried one, from the path otherwise,
- * each stored under its address with the result's row; one a script relays
- * by address is linked. A capture failure records the omission and its
- * reason.
+ * A result's attachments as its row stores them: the bytes a tool attached,
+ * each stored under its address with the result's row, and one a script
+ * relays by address, linked. An attachment that carries neither is one its
+ * tool withheld (an image over the binding's size limit): it is recorded
+ * with the tool's reason and nothing is read in its place.
  */
-export const captureAttachments = Effect.fn('toolUse.captureAttachments')(
-  function* (
-    attachments: readonly ToolFileAttachment[],
-    workspaceRoot: string | undefined,
-  ): Effect.fn.Return<
-    {
-      readonly attachments: ToolResultPayload['attachments'];
-      readonly blobs: readonly DraftBlob[];
-    },
-    never,
-    FileSystem.FileSystem
-  > {
-    const fs = yield* FileSystem.FileSystem;
-    const captured: ToolResultPayload['attachments'][number][] = [];
-    const blobs = rowBlobs();
-    for (const attachment of attachments) {
+export function captureAttachments(
+  attachments: readonly ToolFileAttachment[],
+): {
+  readonly attachments: ToolResultPayload['attachments'];
+  readonly blobs: readonly DraftBlob[];
+} {
+  const blobs = rowBlobs();
+  const captured = attachments.map(
+    (attachment): ToolResultPayload['attachments'][number] => {
       const base = {
         path: attachment.path,
         mimeType: attachment.mimeType,
@@ -406,36 +398,27 @@ export const captureAttachments = Effect.fn('toolUse.captureAttachments')(
       };
       if (attachment.digest !== undefined) {
         blobs.link(attachment.digest);
-        captured.push({
+        return {
           ...base,
           content: { kind: 'stored', digest: attachment.digest },
-        });
-        continue;
+        };
       }
-      const read =
-        attachment.bytes !== undefined
-          ? Exit.succeed(toBase64(attachment.bytes))
-          : yield* Effect.exit(
-              fs
-                .readFile(
-                  pathToLocationIn(workspaceRoot, attachment.path).absolutePath,
-                )
-                .pipe(Effect.map(toBase64)),
-            );
-      if (Exit.isSuccess(read)) {
-        captured.push({
-          ...base,
-          content: { kind: 'stored', digest: blobs.store(read.value) },
-        });
-      } else
-        captured.push({
+      if (attachment.bytes !== undefined)
+        return {
           ...base,
           content: {
-            kind: 'metadata-only',
-            reason: toErrorMessage(read.cause),
+            kind: 'stored',
+            digest: blobs.store(toBase64(attachment.bytes)),
           },
-        });
-    }
-    return { attachments: captured, blobs: blobs.values() };
-  },
-);
+        };
+      return {
+        ...base,
+        content: {
+          kind: 'metadata-only',
+          reason: attachment.description || 'The tool attached no bytes.',
+        },
+      };
+    },
+  );
+  return { attachments: captured, blobs: blobs.values() };
+}
