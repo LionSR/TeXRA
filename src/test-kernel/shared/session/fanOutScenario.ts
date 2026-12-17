@@ -140,7 +140,7 @@ export const ALL_RUNS: readonly RunId[] = [ROOT, CHILD, GRANDCHILD, PROCESS];
 export function local(
   runsHere: readonly RunId[],
   requests: readonly PendingRequest[] = [],
-): SessionViewInput {
+): Extract<SessionViewInput, { _tag: 'local' }> {
   return { _tag: 'local', runsHere, requests };
 }
 

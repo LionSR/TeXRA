@@ -95,11 +95,10 @@ describe('session view update', () => {
     expect(old.listing.atCap.has(GRANDCHILD)).toBe(true);
   });
 
-  it('reads a pending approval as waiting only with a held owner', () => {
-    const withOwner = viewOf([
-      ...scenario.pending,
-      local(ALL_RUNS, scenario.requests),
-    ]);
+  it('asks only the client that can answer a held run’s approval', () => {
+    const updater = makeSessionViewUpdater();
+    const held = local(ALL_RUNS, scenario.requests);
+    const withOwner = updater.apply([...scenario.pending, held]).view;
     expect(runView(withOwner, CHILD).holder).toBe('here');
     expect(runView(withOwner, CHILD).approval).toBe('own');
     expect(runView(withOwner, ROOT).approval).toBe('descendant');
@@ -115,6 +114,18 @@ describe('session view update', () => {
     expect(
       rollupOf([runView(withOwner, CHILD), runView(withOwner, PROCESS)]).kinds,
     ).toStrictEqual({ agent: 2, process: 1, script: 0 });
+
+    // Control can move without any change to the process's pending requests.
+    const peer = updater.apply({ ...held, controlledElsewhere: [ROOT] }).view;
+    expect(peer.listing.local.get(CHILD)).toBe(true);
+    expect(peer.listing.requests).toHaveLength(0);
+    expect(runView(peer, CHILD).approval).toBe('none');
+    expect(needsUser(runView(peer, ROOT))).toBe(false);
+    expect(peer.listing.rollup.waiting).toBe(0);
+    const returned = updater.apply(held).view;
+    expect(returned.listing.requests).toStrictEqual(withOwner.listing.requests);
+    expect(runView(returned, ROOT).approval).toBe('descendant');
+    expect(returned.listing.rollup.waiting).toBe(1);
 
     // The same log with nobody holding the owner: every in-flight run is
     // interrupted, never waiting. The phase stays running, nothing waits

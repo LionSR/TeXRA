@@ -263,11 +263,32 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
         u.view.transcripts = HashMap.endMutation(entries);
       }
       placeRuns(u);
-      if (u.activity.size || u.spend.size) updateTotals(u, previous);
       const membershipChanged =
         u.additions !== undefined ||
         state.runs.size !== HashMap.size(previous.runs);
       if (membershipChanged) ordered = undefined;
+      const controlledByPeer = (run: RunView) =>
+        state.controlledElsewhere.has(run.rootId);
+      // Requests can arrive before their runs. Publish the ones this client
+      // can answer once the batch has established each run's conversation.
+      if (
+        (state.local.requests.length || previous.requests.length) &&
+        (state.local !== previousLocal || membershipChanged)
+      ) {
+        const requests = state.local.requests.filter(({ runId }) => {
+          const run = state.runs.get(runId)?.run;
+          return run && !controlledByPeer(run);
+        });
+        const affected = indexRequests(previous.requests, requests);
+        if (affected) {
+          for (const id of affected) {
+            (u.local ??= new Set()).add(id);
+            u.activity.add(id);
+          }
+          editListing(u).requests = requests;
+        }
+      }
+      if (u.activity.size || u.spend.size) updateTotals(u, previous);
       if (u.changed.size) {
         // When most of a project disappeared, publish the survivors.
         const rebuild = state.runs.size < u.changed.size;
@@ -281,9 +302,7 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
                 continue;
               }
               const { run } = work;
-              const controlledElsewhere = state.controlledElsewhere.has(
-                run.rootId,
-              );
+              const controlledElsewhere = controlledByPeer(run);
               if (controlledElsewhere !== run.controlledElsewhere) {
                 const next = { ...run, controlledElsewhere };
                 work.run = { ...next, actions: runActions(next) };
@@ -295,22 +314,6 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
             }
           },
         );
-      }
-      // Requests can arrive before their runs. Publish the ones this client
-      // can answer once the batch has established each run's conversation.
-      if (
-        (state.local.requests.length || previous.requests.length) &&
-        (state.local !== previousLocal || membershipChanged)
-      ) {
-        const requests = state.local.requests.filter(({ runId }) => {
-          const run = state.runs.get(runId)?.run;
-          return run && !run.controlledElsewhere;
-        });
-        const affected = indexRequests(previous.requests, requests);
-        if (affected) {
-          for (const id of affected) (u.local ??= new Set()).add(id);
-          editListing(u).requests = requests;
-        }
       }
       view = u.view;
       if (u.local) for (const id of u.local) u.changed.add(id);
@@ -790,8 +793,8 @@ function updateRun(u: Update, run: RunView, before: RunView | undefined): void {
   (u.transcripts ??= new Map()).set(run.id, 'summary');
 }
 
-/** A run waits on a request only while held here: the process that
- *  holds it lists the requests its calls wait on. */
+/** A pending request pauses the timer for every client. Only the client
+ *  that can answer it needs to alert the user. */
 function withActivity(
   u: Update,
   run: RunView,
@@ -800,7 +803,8 @@ function withActivity(
   const work = runWork(u, run.id);
   const waiting = run.holder === 'here' && u.view.listing.local.get(run.id);
   let approval: RunView['approval'] = 'none';
-  if (waiting) approval = 'own';
+  if (waiting && requestsForRun(u.view.listing.requests, run.id).length)
+    approval = 'own';
   else if (work.childApprovals > 0) approval = 'descendant';
   // The result its end lost (a `result-lost` error), whatever its outcome:
   // its record holds no end once an activation started it over.
