@@ -53,6 +53,12 @@ the audit that found it.
    list's headings go through the same component with none
    (`packages/cli/src/chat/tui/panes/SubagentList.tsx`). Either the heading
    owns a mark or the popup drops it.
+   Decided 2026-12-17, no change: the diamond is how a script's section
+   reads in the terminal, in the popup and in the headless output
+   (`packages/cli/src/runtime/headless/scriptPlainOutput.ts`), which
+   prints the same `◆ <section>` line and must not change. The agent
+   list's headings are run sections, a different heading, so neither the
+   component nor the popup needs to change.
 6. **A task open elsewhere is said two ways.** "View only · open in another
    window or terminal" (`packages/cli/src/chat/tui/forms/TasksForm.tsx`)
    and "This task is open in another TeXRA window or terminal. Close it
