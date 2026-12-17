@@ -892,7 +892,7 @@ function redactSecrets(text: string): string
 ## RouteReasoning
 
 A model's reasoning on its decided route, as data: what the bind's own
-policy ({@link decideReasoning}, over the inputs the bind gives it) sends,
+policy ({@link chooseReasoning}, over the inputs the bind gives it) sends,
 so no surface words a level a run does not send.
 
 ```ts

@@ -2,12 +2,12 @@ import { describe, expect, it } from '@effect/vitest';
 import { Effect } from 'effect';
 
 import {
+  chooseReasoning,
   modelConfig,
   type ModelConfig,
   ReasoningEffort as E,
   type ReasoningRequest,
 } from '@texra-ai/llm';
-import { decideReasoning } from '@model/reasoningLevel';
 
 const model = (ref: string): ModelConfig => {
   const config = modelConfig(ref);
@@ -17,11 +17,13 @@ const model = (ref: string): ModelConfig => {
 
 const onKey = (config: ModelConfig, request: ReasoningRequest = {}) =>
   Effect.fromResult(
-    decideReasoning(config, request, undefined, {
-      kind: 'api-key',
-      endpoint: 'https://generativelanguage.googleapis.com',
-      provider: 'google',
-      plan: null,
+    chooseReasoning(config, request, {
+      route: {
+        kind: 'api-key',
+        endpoint: 'https://generativelanguage.googleapis.com',
+        provider: 'google',
+        plan: null,
+      },
     }),
   );
 
