@@ -95,7 +95,6 @@ export interface TranscriptIndexes {
   compactions?: {
     readonly running: Map<string, CompactionStart>;
     readonly interrupted: Map<string, CompactionStart>;
-    through: number;
   };
   readonly slots: Map<string, TranscriptSlot>;
   /** The last first-appearance position assigned to a row or stage. */
@@ -290,7 +289,7 @@ export function finishCompactions(
           operationId,
           ...start,
           status: 'interrupted',
-          finalThroughSeqNo: pending.through,
+          final: true,
         }),
       );
     }

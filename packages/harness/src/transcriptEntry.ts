@@ -76,7 +76,6 @@ export {
 // untruncated text a host elides to fit.
 export { rowHeadline } from '@shared/transcript/transcriptRow';
 export type {
-  CompactionActivityBlock,
   CompactionActivityRow,
   CompactionActivityStatus,
   ContextManagementRow,

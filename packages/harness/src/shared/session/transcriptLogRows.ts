@@ -85,7 +85,6 @@ export function logRow(
       const { operationId } = data;
       d.touched = true;
       const pending = ix.compactions;
-      if (pending) pending.through = base.seqNo;
       if (data.state === 'started') {
         const start = { startPosition: base.seqNo, startedAt: d.at };
         const row = compactionActivityRow({
@@ -98,7 +97,6 @@ export function logRow(
         ix.compactions ??= {
           running: new Map(),
           interrupted: new Map(),
-          through: base.seqNo,
         };
         ix.compactions.running.set(operationId, start);
         upsertRow(d, d.next, row);

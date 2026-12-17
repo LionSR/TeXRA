@@ -299,7 +299,7 @@ function transcriptEntryLines(
             headline,
             columns,
             row.kind === 'compactionActivity'
-              ? `${TONE_PAINT[COMPACTION_ACTIVITY_TONE[row.block.status]].marker} `
+              ? `${TONE_PAINT[COMPACTION_ACTIVITY_TONE[row.status]].marker} `
               : geometry.firstPrefix,
             geometry.continuationPrefix,
           ),
