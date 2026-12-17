@@ -5,7 +5,10 @@ import {
   getProviderKeyUrl,
 } from '@texra/model/providerPresentation';
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
-import { isSubscriptionAuthProvider } from '@texra-ai/worldline/schemas';
+import {
+  isSubscriptionAuthProvider,
+  joinFacts,
+} from '@texra-ai/worldline/schemas';
 import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
 import { setModelAccessPreference } from '@texra/controllers/modelAccess/modelAccessPreference';
 import { subscriptionProvider } from '@texra/controllers/modelAccess/subscriptionProviders';
@@ -57,7 +60,7 @@ export const updateCliModelAccess = Effect.fn(
       return SUBSCRIPTION_AUTH_COPY[provider].signedInEnabled(account.label);
     }
     const { active } = yield* subscriptionProvider(provider).getStatus();
-    return `${subscriptionLabel} enabled for ${modelFamily} (${subscriptionAccountLabel(provider, active ?? {})}).`;
+    return `${ACCOUNT_OUTCOME.planEnabled(subscriptionLabel, modelFamily)} (${subscriptionAccountLabel(provider, active ?? {})}).`;
   }
   const plan = codingPlanForUsageRoute(provider);
   const { title } = plan.preference;
@@ -68,6 +71,9 @@ export const updateCliModelAccess = Effect.fn(
       // The provider API key is the plan's credential: there is no sign-in.
       return `${ACCOUNT_OUTCOME.planNeedsKey(title, yield* getProviderDisplayName(stores, plan.apiProvider))} Use /key or /config → API keys (get one at ${yield* getProviderKeyUrl(stores, plan.apiProvider)}).`;
     default:
-      return `${title} enabled for ${plan.modelFamily} · other models still use ${OWN_API_KEYS.inline}.`;
+      return joinFacts([
+        ACCOUNT_OUTCOME.planEnabled(title, plan.modelFamily),
+        `other models still use ${OWN_API_KEYS.inline}.`,
+      ]);
   }
 });

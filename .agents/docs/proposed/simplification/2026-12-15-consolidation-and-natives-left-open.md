@@ -9,20 +9,14 @@ provide. It ran on most days from 2026-11-21 to 2026-12-15 and wrote one
 note per run. This note replaces those daily notes, whose text is in git
 history. Every item below was checked against the tree on 2026-12-15; the
 items about the validation scripts and the canned validation model went with
-that code (#15549).
+that code (#15549). The 2026-12-17 run took the inline `toErrorMessage` in
+llm and moved the CLI's sign-out lines to the checked list.
 
 ## Open
 
 ### Needs a run or a check, no decision
 
-1. **The CLI words a sign-out twice.** `logoutLines` in
-   `packages/cli/src/chat/tui/commands/handlers/loginCommands.ts` and the
-   `logout` command in
-   `packages/cli/src/commands/_helpers/subscriptionAuthCommand.ts` each write
-   the not-signed-in line and then the two report lines. The command also
-   builds a JSON payload from the same result, so the shared piece is the
-   lines only.
-2. **Reading a string field from an untyped tool input is written in each
+1. **Reading a string field from an untyped tool input is written in each
    transcript and preview module**: `asString` and `toStringArray` in
    `packages/harness/src/shared/transcript/toolRowSections.ts`, `stringOf`
    in `packages/harness/src/shared/transcript/scriptStage.ts`, the inline
@@ -32,29 +26,32 @@ that code (#15549).
    differ on whether `''` counts, so one helper needs two forms. A first
    step that stands alone: the executions input's `path` and `sql` reads
    move beside `executionsAction`.
-3. **`TuiApprovalRetry.vitest.ts` captures stderr inside one test**
+2. **`TuiApprovalRetry.vitest.ts` captures stderr inside one test**
    (`src/test-kernel/cli/TuiApprovalRetry.vitest.ts`), with its own
    `spyOnStreamWrite` call. `useCapturedStdio`
    (`src/test-kernel/cli/fixtures/streamWriteSpy.ts`) would capture for
    every test of a suite that mounts Ink, so the swap wants the TUI's own
    check.
-4. **The VSIX file name is decided three times**: the `build:fast` script
+3. **The VSIX file name is decided three times**: the `build:fast` script
    of `packages/extension/package.json`, `scripts/verify-vsix-contents.mjs`
    and the "Locate built VSIX" step of `.github/workflows/release.yml`. The
    script can write the path to `$GITHUB_OUTPUT`, as
    `scripts/release-version.mjs` does, and the workflow step goes. Only a
    release run confirms it.
 
-5. **llm's `toErrorMessage` is written inline once**: the transcription
-   loader's failure message in `packages/llm/src/node.ts` writes
-   `cause instanceof Error ? cause.message : String(cause)`, the body of
-   `toErrorMessage` in `packages/llm/src/errors.ts`. The swap was held back
-   by the fact-spread check, which counted every file naming the helper;
-   that check is gone, so nothing blocks it now.
+4. **"Cache only a success" is written three times.**
+   `Effect.cachedWithTTL((exit) => Exit.isSuccess(exit) ? Duration.infinity
+   : Duration.zero)` is in
+   `packages/harness/src/agent/codeSandbox/codeSandbox.ts`,
+   `packages/harness/src/tools/pluginCatalog.ts` and, since #15685,
+   `packages/harness/src/effect/runHandle.ts`. Effect has no built-in for
+   it. With two callers it was left; a third makes a `cachedOnSuccess` in
+   `packages/harness/src/utils/core/` worth its export, though the sites
+   get no shorter.
 
 ### Needs a decision: model access and subscriptions
 
-6. **The Codex rate-limit answer is turned into usage windows in the
+5. **The Codex rate-limit answer is turned into usage windows in the
    harness** (`askCodex`,
    `packages/harness/src/agent/runtime/modelAccess/planQuotas.ts`), beside
    `usageWindow` and `CHATGPT_WINDOWS` in
@@ -62,20 +59,20 @@ that code (#15549).
    from a reply's headers. Moving the mapping to llm adds an export to its
    entry. The Codex path also drops a negative reset time, which
    `usageWindow` does not, so the two rules have to be made one first.
-7. **"The subscription pays" is decided in two layers**: `subscriptionOn`
+6. **"The subscription pays" is decided in two layers**: `subscriptionOn`
    inside `readModelSettings` (`packages/harness/src/model/modelSettings.ts`)
    and `subscriptionOn` in
    `packages/texra/src/shared/model/subscriptionAuthStatus.ts`. They differ
    only for a session that cannot be read, which the harness counts as on
    and the app never sees. One exported predicate would do for both; it is
    a new name on the harness's public surface.
-8. **`claude_code` declares no call card, icon or terminal output**
+7. **`claude_code` declares no call card, icon or terminal output**
    (`packages/texra/src/tools/agentCli/claudeAgentPlugin.ts`), where `codex`
    and `antigravity` declare all three and share `agentCliCallCard`
    (`packages/texra/src/tools/agentCli/agentCliShared.ts`). If that is an
    omission, `agentCliTool` can own the card for all three. It changes how a
    Claude Code call renders, so it is the owner's call.
-9. **The llm package restates three harness definitions**: `envVar`
+8. **The llm package restates three harness definitions**: `envVar`
    (`packages/llm/src/providers/credentials.ts` and
    `packages/harness/src/utils/system/envFlags.ts`), and `PositiveIntSchema`
    and `CountSchema` (`packages/llm/src/protocol.ts`, against
@@ -86,19 +83,19 @@ that code (#15549).
    and the harness exports its `envVar` on `/node`, which would become a
    re-export. Earlier runs declined it for that cost; it stays open as a
    decision about llm's surface.
-10. **The Responses continuation check passes the continuation's own origin
-    to `coveredPrefix`** (`responseInput`,
-    `packages/llm/src/api/openaiResponsesLower.ts`), which makes that
-    function's origin test always true, and then repeats the test itself
-    with `sameModelOrigin`. Google passes the binding's origin
-    (`packages/llm/src/api/googleInteractions.ts`). Passing the binding's
-    origin here changes what the prefix fingerprint hashes, from the stored
-    origin to the binding's, and `sameModelOrigin` compares only part of
-    `deployment`: if a binding ever differs from the stored origin in a field
-    that comparison ignores, a continuation accepted today would be
-    rejected. It needs a decision on whether the two are equal field for
-    field, and a live Responses run.
-11. **Each codec normalizes an input part's media type its own way**
+9. **The Responses continuation check passes the continuation's own origin
+   to `coveredPrefix`** (`responseInput`,
+   `packages/llm/src/api/openaiResponsesLower.ts`), which makes that
+   function's origin test always true, and then repeats the test itself
+   with `sameModelOrigin`. Google passes the binding's origin
+   (`packages/llm/src/api/googleInteractions.ts`). Passing the binding's
+   origin here changes what the prefix fingerprint hashes, from the stored
+   origin to the binding's, and `sameModelOrigin` compares only part of
+   `deployment`: if a binding ever differs from the stored origin in a field
+   that comparison ignores, a continuation accepted today would be
+   rejected. It needs a decision on whether the two are equal field for
+   field, and a live Responses run.
+10. **Each codec normalizes an input part's media type its own way**
     (`packages/llm/src/api/anthropicMessages.ts`,
     `packages/llm/src/api/googleInteractions.ts`,
     `packages/llm/src/api/openaiResponsesCodec.ts`,
@@ -111,7 +108,7 @@ that code (#15549).
 
 ### Needs a decision: hosts and the app
 
-12. **"Report a failure, pass an interrupt" is written per host.**
+11. **"Report a failure, pass an interrupt" is written per host.**
     `reportingFailure`
     (`packages/extension/src/frontend/ui/errorHandlingUtils.ts`) is the
     extension's owner; `reported` in
@@ -126,7 +123,7 @@ that code (#15549).
     keeps the caught error in the error channel, where each site promises
     `never`, and it would propagate an inner fiber's interruption that the
     `Effect.void` sites swallow.
-13. **"Emit once on subscribing if the window has focus" is written by each
+12. **"Emit once on subscribing if the window has focus" is written by each
     GUI host** (`packages/extension/src/progressView/ProgressViewProvider.ts`,
     `packages/desktop/src/main/desktopProjectBindings.ts`) against the
     `focus.gained` contract in
@@ -134,7 +131,7 @@ that code (#15549).
     into `openGuiWindow` is one change with the desktop reporting focus
     twice on subscribe, which the evening design audit holds open; take
     both together.
-14. **The settings view opens a file in an editor its own way.**
+13. **The settings view opens a file in an editor its own way.**
     `showDocument` in
     `packages/extension/src/settingsView/SettingsViewProvider.ts` calls
     `showTextDocument` beside `openFileInEditor`
@@ -143,20 +140,20 @@ that code (#15549).
     copy opens in the active one, and its failure reads differently; both
     want a yes first. The tool-edit approval's `openProposed` shows an
     in-memory copy, not a file, and is not part of this.
-15. **`defaultNodeStorageRoot`**
+14. **`defaultNodeStorageRoot`**
     (`packages/texra/src/platform/defaults/nodeStorage.ts`) calls
     `os.homedir()` bare, the last caller outside `readHomeDirectory`
     (`packages/harness/src/utils/system/platformPaths.ts`), and
     `os.homedir()` can throw. What the storage root is where no home
     resolves is a product decision.
-16. **xterm's font size is read two ways.** The desktop terminal pane
+15. **xterm's font size is read two ways.** The desktop terminal pane
     (`packages/desktop/src/renderer/terminalPane.ts`) reads the body's
     computed size, fallback 14; the progress view's terminal output
     (`packages/texra/src/ui/progress/components/TerminalOutput.ts`) reads
     `--wa-editor-font-size`, fallback 12. Both take the font family from
     `resolveXtermTheme` (`packages/texra/src/ui/wa/xtermTheme.ts`); the size
     could join it once one source is chosen.
-17. **The background service compares `ifCurrent` as JSON text** (the
+16. **The background service compares `ifCurrent` as JSON text** (the
     `state.set` handler in `packages/texra/src/controllers/server/service.ts`).
     Two equal values whose keys were written in a different order read as
     changed. `isDeepStrictEqual` ignores key order but tells
@@ -165,7 +162,7 @@ that code (#15549).
 
 ### Needs a decision: what a model reads
 
-18. **The programs a `program` call starts are listed by two plugin
+17. **The programs a `program` call starts are listed by two plugin
     prompts.** `packages/texra/src/tools/registry.ts` (theory) and
     `packages/texra/src/tools/lean/plugin.ts` each write the same sentence
     over their own table for a run offered `program` without `script`. The
@@ -178,7 +175,7 @@ that code (#15549).
     (`packages/harness/src/agent/runtime/loop/step.ts`) leaves out every
     tool that describes itself. The change is that filter and two prompts,
     to review as the resolved prompt.
-19. **Strings are ordered by two rules.** Listings sort with `localeCompare`
+18. **Strings are ordered by two rules.** Listings sort with `localeCompare`
     (locale- and ICU-dependent) in some places and `Order.String` (code
     units) in others. A run's workspace files
     (`packages/harness/src/agent/storage/runWorkspaceFiles.ts`), its
@@ -273,10 +270,6 @@ that code (#15549).
   but the key is random bytes, not a digest.
 - **A `Map` built from `flatMap` in `listRunWorkspaceFiles`**
   (`packages/harness/src/agent/storage/runWorkspaceFiles.ts`): no shorter.
-- **A `cachedOnSuccess` for the two `Effect.cachedWithTTL` calls that keep
-  only a success** (`packages/harness/src/agent/codeSandbox/codeSandbox.ts`,
-  `packages/harness/src/tools/pluginCatalog.ts`): two callers of one
-  expression.
 - **A shared `{ size, mtimeMs }` stamp for
   `packages/harness/src/common/plugins/pluginHooks.ts` and
   `packages/harness/src/common/plugins/pluginDigest.ts`**, and
@@ -310,6 +303,22 @@ that code (#15549).
   separately.
 - **One `builtIn:` specifier builder**: an export for three template
   literals.
+
+- **`SchemaGetter.forbiddenEncoding` for llm's six
+  `SchemaGetter.forbidden(() => 'decode-only')`** (the wire schemas under
+  `packages/llm/src/api/`, `packages/llm/src/providers/planUsage.ts` and
+  the two OAuth providers): the same length, and the issue text changes.
+- **`history.slice(previous.length)` for the `Array.from` over the added
+  messages** (`packages/llm/src/api/turnInput.ts`): the history is the
+  caller's array, read by index on purpose; `slice` would call a method the
+  caller's object can replace.
+- **One path field for the read, edit and write tools**
+  (`packages/harness/src/tools/ReadTool.ts`,
+  `packages/harness/src/tools/EditTool.ts`,
+  `packages/harness/src/tools/WriteTool.ts`): the same schema and
+  description today, but each is that tool's own input a model reads; the
+  agent SDK note already declined a shared described string for path
+  fields.
 
 ### The app and its UI
 
@@ -389,6 +398,19 @@ that code (#15549).
   the terminal's code span**: one expression at two sites.
 
 ### The hosts
+
+- **One sign-out lines function for the CLI's `logout` command and the
+  chat's `/logout`**
+  (`packages/cli/src/commands/_helpers/subscriptionAuthCommand.ts`,
+  `packages/cli/src/chat/tui/commands/handlers/loginCommands.ts`): the
+  words are already `ACCOUNT_OUTCOME` and `signOutReport`. What repeats is
+  a three-line branch on "no account was signed in", and the command builds
+  a JSON payload in the same branch, so a shared function is as long as
+  the two sites.
+- **The trace viewer's in-memory `KeyValueStore`**
+  (`packages/trace-viewer/src/main.ts`) **on `createWebviewStorage`**
+  (`packages/texra/src/ui/progress/PersistedState.ts`): it would pass a
+  host bridge that reads nothing and writes nowhere to save six lines.
 
 - **`executeCommand` for the CLI's three direct `ChildProcess.make` sites**
   (`packages/cli/src/runtime/platform/foregroundCommand.ts`,

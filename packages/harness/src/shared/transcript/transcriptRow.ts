@@ -208,8 +208,8 @@ export type CompactionActivityStatus =
   | CompactionActivityOutcome
   | 'interrupted';
 
-/** One stable transcript block projected from a correlated activity
- *  lifecycle; its status says what else it carries. */
+/** What the transcript knows of one compaction, from which its row is
+ *  built; its status says what else it carries. */
 export type CompactionActivityBlock = {
   readonly operationId: string;
   readonly startPosition: number;
@@ -218,10 +218,9 @@ export type CompactionActivityBlock = {
   | { readonly status: 'running' }
   | {
       readonly status: 'interrupted';
-      /** The result boundary that finalized an unmatched start; absent
-       *  while a later row only moved past it, when its outcome may still
-       *  replace the interruption. */
-      readonly finalThroughSeqNo?: number;
+      /** False while a later row only moved past an unmatched start,
+       *  when its outcome may still replace the interruption. */
+      readonly final: boolean;
     }
   | {
       readonly status: 'completed';
@@ -250,7 +249,9 @@ const COMPACTION_ACTIVITY_LABEL: Record<CompactionActivityStatus, string> =
 /** One compaction of the run's context, from its start to its outcome. */
 export interface CompactionActivityRow extends TranscriptRowBase {
   readonly kind: 'compactionActivity';
-  readonly block: CompactionActivityBlock;
+  readonly status: CompactionActivityStatus;
+  /** No later row replaces this one. */
+  readonly final: boolean;
   readonly label: string;
 }
 
@@ -293,11 +294,7 @@ export const isFinishedTool = (row: TranscriptRow): boolean =>
 export function isFinalRow(row: TranscriptRow, identity: RunIdentity): boolean {
   switch (row.kind) {
     case 'compactionActivity':
-      return (
-        row.block.status !== 'running' &&
-        (row.block.status !== 'interrupted' ||
-          row.block.finalThroughSeqNo !== undefined)
-      );
+      return row.final;
     case 'assistant':
     case 'thinking':
       return !row.streaming;
@@ -357,7 +354,9 @@ export function compactionActivityRow(
     seqNo: block.startPosition,
     timestamp: block.startedAt,
     level: 'info',
-    block,
+    status: block.status,
+    final:
+      block.status === 'interrupted' ? block.final : block.status !== 'running',
     // `Context compacted · freed 41k tokens (78% → 22%)`; an edit the
     // agent asked for, `Agent edited its context · replaced 12 messages · …`.
     label:

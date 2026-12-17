@@ -3,11 +3,7 @@
  * pending calls of a response. A script starts with a `handed-down` call
  * that no model made, so its assistant message has a null origin.
  */
-import type {
-  CommitOrdinal,
-  DispatchFacts,
-  ToolResultPayload,
-} from '@shared/schemas';
+import type { DispatchFacts, ToolResultPayload } from '@shared/schemas';
 import { HashMap, Option, Result } from 'effect';
 
 import type { HistoryMessage, ModelMessagePayload } from './historyTurns';
@@ -35,14 +31,11 @@ export type ToolCallResult = Pick<
 
 /** How far one call got, as its rows say: `issued`, no body started;
  *  `started`, its `tool.intent` committed, so the body may have run;
- *  `finished`, its `tool.result` committed at `at`. */
+ *  `finished`, its `tool.result` committed. */
 export type CallStatus =
   | { readonly kind: 'issued' }
   | { readonly kind: 'started' }
-  | ({
-      readonly kind: 'finished';
-      readonly at: CommitOrdinal;
-    } & ToolCallResult);
+  | ({ readonly kind: 'finished' } & ToolCallResult);
 
 /** One call of the pending response, the same record whichever issued it:
  *  the response (`script` null) or one of its `script` calls' guests, whose

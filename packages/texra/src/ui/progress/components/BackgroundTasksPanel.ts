@@ -258,7 +258,7 @@ export class BackgroundTasksPanel extends TexraElement {
         },
       );
     const rollup = visit(owner, 0);
-    this.summary = html`${waIcon('diagram-project', { className: 'dispatch-icon' })}
+    this.summary = html`${waIcon(ACTION_ICON.activity, { className: 'dispatch-icon' })}
     ${dispatchSummary(rollup, outcomes)}${
       approval
         ? html`<span class="dispatch-waiting tone-${WAITING.tone}"
@@ -352,14 +352,7 @@ export class BackgroundTasksPanel extends TexraElement {
                 icon: ACTION_ICON.stop,
                 label: `Stop ${child.title}`,
                 onClick: () =>
-                  this.dispatchEvent(
-                    SessionUiEvents.runtime({
-                      kind: 'run.stop',
-                      runId: child.id,
-                      createdAt: child.createdAt,
-                      reason: 'user',
-                    }),
-                  ),
+                  this.dispatchEvent(SessionUiEvents.stopTask(child)),
               })
             : renderClock(child, now)
         }

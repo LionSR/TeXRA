@@ -16,9 +16,9 @@ import { Effect, FileSystem, type PlatformError } from 'effect';
 import { runDirUnder } from '@common/storage/storageLayout';
 import { logFailure } from '@logger/effectLog';
 import type { RunFileEntry, RunId } from '@shared/schemas';
-// toPosixPath also trims and resolves `.`/`..` segments beyond a bare slash
-// swap; safe here since the input is a storage-relative path produced by the
-// walk below, not raw user input.
+// toPosixPath also resolves `.`/`..` segments beyond a bare slash swap; safe
+// here since the input is a storage-relative path produced by the walk
+// below, not raw user input.
 import { toPosixPath } from '@utils/core/pathCore';
 import {
   listedEntryGone,

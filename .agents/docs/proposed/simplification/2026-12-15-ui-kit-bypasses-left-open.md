@@ -7,7 +7,7 @@ inline styles, one-off components, terminal layout done by hand) and its
 Monday and Thursday sweeps of `packages/texra/src/ui`,
 `packages/desktop/src/renderer` and `packages/trace-viewer`, with the
 terminal (`packages/cli/src/tui`, `packages/cli/src/chat/tui`) as a second
-theme. It covers the runs from 2026-11-22 to 2026-12-15 and replaces the
+theme. It covers the runs from 2026-11-22 to 2026-12-17 and replaces the
 nine daily notes of that name, whose text is in git history. The same
 audit's findings on settings rows, icons, pointer-only controls and fixed
 sizes are in their own notes and are not repeated here.
@@ -16,32 +16,31 @@ sizes are in their own notes and are not repeated here.
 
 ### No decision needed
 
-1. **The queued-messages panel truncates its rows by hand.**
-   `packages/cli/src/chat/tui/panes/QueuedFollowUpsPanel.tsx` calls
-   `truncateSummaryToWidth` on strings it then paints, at widths that work
-   out the padding of the box around them again; Ink's
-   `wrap="truncate-end"` uses the same `cli-truncate`. The panel builds its
-   rows in a display function its row budget reads, so it is not the
-   one-line change the request cards were.
-2. **The question card bounds its prompt lines with its own function.**
+1. **The question card bounds its prompt lines with its own function.**
    `boundedUserQuestionPromptLines`
    (`packages/cli/src/chat/tui/modals/UserQuestion.tsx`) is a second
    version of `boundedScrollableLines`
    (`packages/cli/src/chat/tui/render/scrollBounds.ts`). Its version keeps
    the question and drops the oldest context, which the shared one cannot
    do today.
-3. **The desktop's no-project panel builds what `renderEmptyState`
+   Checked on 2026-12-17: `boundedScrollableLines` scrolled to the end of
+   the context gives the same rows on a roomy card whose question fits. It
+   differs where the card is short: at two or three prompt rows the
+   "previous rows" marker moves under the question, and a question longer
+   than its rows loses one or two of them to marker rows. Those want an Ink
+   render at the short heights, and no frame test pins the card.
+2. **The desktop's no-project panel builds what `renderEmptyState`
    renders** (`packages/desktop/src/renderer/main.ts`): the icon surface,
    heading and paragraph. It also holds a capabilities list and a primary
    action, which the helper has no slot for;
    `packages/desktop/src/renderer/workbenchController.ts` puts its actions
    beside the empty state, and the panel could do the same and keep only
    the list and its card frame.
-4. **The terminal output's focus ring restates the inset ring** under a
+3. **The terminal output's focus ring restates the inset ring** under a
    `:has(.xterm-helper-textarea:focus-visible)` selector
    (`packages/texra/src/ui/progress/components/TerminalOutput.ts`). The
    rule belongs in `focusRingStyles` once a second canvas widget needs it.
-5. **Five native-button rows sit beside the kit's row.** `.choice` and
+4. **Five native-button rows sit beside the kit's row.** `.choice` and
    `.level` in `packages/texra/src/ui/progress/components/ModelPicker.ts`,
    `.chips` in `PlanUsageMeters.ts`, `.task-row` in
    `BackgroundTasksPanel.ts`, `.run-chip` in `RunHeader.ts`, `.tab` in
@@ -56,7 +55,7 @@ sizes are in their own notes and are not repeated here.
 
 ### Needs a design or wording call
 
-6. **A request card's keyed buttons keep a native `title`.** Approve,
+5. **A request card's keyed buttons keep a native `title`.** Approve,
    decline and the plan card's goal button state their key and take no
    `id`, so the kit shows a `title`
    (`packages/texra/src/ui/progress/components/BaseRequestPanel.ts` says
@@ -64,7 +63,7 @@ sizes are in their own notes and are not repeated here.
    cover the evidence above it). `wa-tooltip`'s `trigger` takes `hover`, so
    a hover-only tooltip is one option on the anchor; it changes what a
    person sees.
-7. **Some icons have a hover-only native `title`**: the model list's key
+6. **Some icons have a hover-only native `title`**: the model list's key
    and warning marks
    (`packages/texra/src/ui/settings/components/profile/ModelSelectionList.ts`),
    the task row's maker mark (`progress/components/RunTab.ts`) and the green
@@ -72,23 +71,23 @@ sizes are in their own notes and are not repeated here.
    `label`, so the words reach assistive technology; a touch screen shows
    none. `renderTooltipAnchor` would make each a tab stop, which the audit
    declined for the neighbouring marks.
-8. **The account row's avatar sizes itself** (`wa-avatar { --size: 2rem }`,
+7. **The account row's avatar sizes itself** (`wa-avatar { --size: 2rem }`,
    `packages/texra/src/ui/settings/components/profile/SubscriptionAccountRow.ts`).
    It is the kit's only avatar, so a token has no second reader yet.
-9. **"Not found" sits beside a red mark** on a missing LaTeX dependency
+8. **"Not found" sits beside a red mark** on a missing LaTeX dependency
    (`packages/texra/src/ui/settings/tabs/LaTeXTab.ts`): a neutral tag next
    to the danger glyph that already says it. Whether the row needs both is
    a visible call.
-10. **The dispatch card's outcome counts have their own words.**
-    `dispatchSummary` (`packages/texra/src/ui/copy/nestedRuns.ts`) writes
-    "completed", "failed" and "stopped", where a run's status reads
-    Completed, Error and Stopped (`RUN_STATUS`,
-    `packages/texra/src/ui/copy/runStatus.ts`) and a tool call's Failed.
-    Decided on 2026-12-15 and not landed: a failed run's word becomes
-    "Failed" in the table, after which `dispatchSummary` reads the table's
-    words for all three outcomes. The rename changes what every run row
-    and the headless output print.
-11. **The settings disclosure toggle keeps its own skin.**
+9. **The dispatch card's outcome counts have their own words.**
+   `dispatchSummary` (`packages/texra/src/ui/copy/nestedRuns.ts`) writes
+   "completed", "failed" and "stopped", where a run's status reads
+   Completed, Error and Stopped (`RUN_STATUS`,
+   `packages/texra/src/ui/copy/runStatus.ts`) and a tool call's Failed.
+   Decided on 2026-12-15 and not landed: a failed run's word becomes
+   "Failed" in the table, after which `dispatchSummary` reads the table's
+   words for all three outcomes. The rename changes what every run row
+   and the headless output print.
+10. **The settings disclosure toggle keeps its own skin.**
     `renderDisclosureToggle` (`packages/texra/src/ui/wa/settingsSection.ts`,
     read by `ProviderKeyList.ts` and `ModelSelectionList.ts`) is a raw
     `wa-button` classed `.settings-disclosure-toggle`
@@ -98,7 +97,7 @@ sizes are in their own notes and are not repeated here.
     `renderLabeledActionButton({ expanded })` is a labeled button with the
     chevron in its `start` slot; moving it restyles the row and wants the
     Models scenes of the design harness side by side.
-12. **The reasoning levels are drawn three ways.** The web picker
+11. **The reasoning levels are drawn three ways.** The web picker
     (`progress/components/ModelPicker.ts`) writes `role="radio"` buttons in
     a `role="radiogroup"` with no arrow-key movement and no roving tab
     stop; the kit's control for a few visible options is `wa-radio-group`
@@ -111,18 +110,18 @@ sizes are in their own notes and are not repeated here.
     level in effect have one owner
     (`packages/texra/src/shared/model/modelPicker.ts`); the control does
     not.
-13. **The script stage's section label is not the kit's group heading.**
+12. **The script stage's section label is not the kit's group heading.**
     `.section` in `packages/texra/src/ui/progress/components/ScriptStage.ts`
     is small secondary text over a group of rows; `overlineDeclarations`
     (`styles/commonViewStyles.ts`) would make it uppercase. The terminal
     draws the same sections with `SelectGroupHeading`.
-14. **Two settings tabs and the headings under them differ.** The nav
+13. **Two settings tabs and the headings under them differ.** The nav
     table (`packages/texra/src/ui/settings/settingsNav.ts`) says "Approval"
     and "Formatting"; the pages say "Approval & safety"
     (`settings/tabs/ApprovalTab.ts`) and "Formatting and review"
     (`settings/tabs/LaTeXTab.ts`). Which name each keeps is a wording call;
     the heading should then read the nav table.
-15. **The theme change is heard two ways.** The desktop pushes `setTheme`
+14. **The theme change is heard two ways.** The desktop pushes `setTheme`
     from `packages/desktop/src/renderer/main.ts` through
     `projectWorkbench.ts` to each editor, the review pane and the terminal
     pane; the transcript's `TerminalOutput.ts` subscribes to
@@ -131,24 +130,77 @@ sizes are in their own notes and are not repeated here.
     kind (high contrast is not a colour scheme), so the subscription cannot
     replace the push as it stands; one of the two should carry the kind and
     the other go.
-16. **The desktop's dialogs read a palette token.**
+15. **The desktop's dialogs read a palette token.**
     `packages/desktop/src/renderer/styles.css` paints both dialogs with
     `--desktop-shadow-lg`, which has no `--wa-*` name; `--wa-shadow-l` is a
     shorter, lighter shadow. Either the bridge gets the larger step or the
     dialogs take `--wa-shadow-l`.
-17. **`.btn-primary`'s pressed fill mixes toward `#000000`**
+16. **`.btn-primary`'s pressed fill mixes toward `#000000`**
     (`packages/texra/src/ui/styles/controlStyles.ts`), the one colour
     literal in a skin. The mix kept white-on-blue at AA, and no token names
     "darker".
-18. **Monaco's context menu and quick input keep their own radius.** They
+17. **Monaco's context menu and quick input keep their own radius.** They
     take `--menu-border`, `--wa-shadow-m` and the edge highlight as the
     popover and the listbox do, but round with `--border-radius-medium`
     (`packages/texra/src/ui/monaco/monacoStyles.ts`) where the listbox
     uses `--border-radius`.
-19. **The unsaved-file dot has two colours.** `unsavedDot`
+18. **The unsaved-file dot has two colours.** `unsavedDot`
     (`packages/desktop/src/renderer/paneChrome.ts`) is the text colour on a
     tab and the accent on a file-tree row (`.unsaved-dot` in
     `packages/desktop/src/renderer/styles.css`).
+
+19. **Two loading lines are not the kit's.** The model picker shows
+    "Loading models…" as an empty-list message
+    (`packages/texra/src/ui/progress/components/ModelPicker.ts`) and the
+    project finder writes its own status paragraph
+    (`packages/texra/src/ui/progress/components/ProjectFinder.ts`), where a
+    region waiting for its content is `renderLoadingState`
+    (`packages/texra/src/ui/wa/loadingState.ts`): a spinner, `aria-busy` and
+    the 200 ms hold. Its padding is the pane's, roomier than a 20rem popover
+    or a settings row, so the helper wants a compact form first.
+20. **The usage footer draws its own disclosure.** `.run-summary` in
+    `packages/texra/src/ui/progress/components/UsagePanel.ts` is a
+    `<details>` whose `<summary>` names `chevron-down` and turns it half a
+    turn; the kit's toggle passes `expanded` and draws a `chevron-right`
+    that turns a quarter. Moving it changes which way the mark points and
+    replaces the only `<details>` in the kit with a button and a region.
+21. **The sidebar's collapse toggle can never show on a touch screen.**
+    `.shell-project-toggle` (`packages/desktop/src/renderer/desktopShell.css`)
+    rests at `opacity: 0`, where its neighbour `.shell-project-menu` rests
+    at `--opacity-hover-reveal`. Reading the token would draw the toggle
+    under the project's mark, which hides only on hover or focus, so the
+    two need one rule for what a screen with nothing to hover shows.
+22. **The project mark names its own size.** `.shell-project-mark` (same
+    sheet) is 1.45rem square with 0.6875rem type, beside
+    `--height-control-compact` (the column it sits in) and `--font-size-xs`;
+    each token moves it about a pixel, and unlike the rem values follows
+    the font-size preference. It also centres with
+    `inset-inline-start: 50%` and `translateX(-50%)`, which lands one width
+    off in a right-to-left view.
+23. **The Activity list's selected row has a fill and no ink.**
+    `.task-row[aria-current='true']` in
+    `packages/texra/src/ui/progress/components/BackgroundTasksPanel.ts`
+    takes `--wa-color-brand-fill-quiet` alone; the kit's selected row is
+    `--surface-selected` (`packages/texra/src/ui/styles/controlStyles.ts`)
+    and the task list pairs `--wa-color-list-active-bg` with its `-fg`
+    (`packages/texra/src/ui/progress/components/RunTab.styles.ts`). Which
+    pair the row takes changes its colour.
+24. **The sidebar's waiting count has its own words.** "2 waiting"
+    (`packages/desktop/src/renderer/desktopShell.ts`) beside
+    `sectionCountLabel`'s "2 waiting for input"
+    (`packages/texra/src/ui/copy/runStatus.ts`). The badge counts requests
+    and the label counts runs, so the shared word is a wording call.
+25. **Adding a key is worded three ways.** "Add key" and "Set key"
+    (`packages/texra/src/ui/settings/components/profile/ProviderKeyList.ts`)
+    and "Add a key"
+    (`packages/texra/src/ui/progress/components/WelcomePage.ts`);
+    `PROVIDER_KEY_COPY` (`packages/texra/src/ui/copy/credentials.ts`) holds
+    only the long forms.
+26. **The task dock's width is written twice.** `300px` in
+    `packages/texra/src/ui/progress/components/SessionDrawer.ts` and in
+    `packages/texra/src/ui/progress/progressAppStyles.ts` must stay equal;
+    no token names it. The second reader is a media query's neighbour, so
+    the owner is a custom property on the app's host.
 
 ## Checked and left
 

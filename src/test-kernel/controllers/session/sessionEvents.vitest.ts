@@ -68,6 +68,7 @@ import { runStateAppend, SessionViewAccess } from '@shared/session/runHistory';
 import { SessionRowSchema } from '@shared/schemas';
 import { Database } from '@shared/session/database';
 import { SessionEvents, type Append } from '@shared/session/sessionEvents';
+import { ToolRegistry, toolTable } from '@tools/toolTable';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { createFakeWorkspaceRoots } from '@test/support/FakePlatform';
 import { runStart } from '@test/support/sessionRows';
@@ -481,10 +482,10 @@ describe('the session event table and its one publisher', () => {
     for (const root of roots) rmSync(root, { recursive: true, force: true });
   });
 
-  const substrate = (storage: string) =>
+  const substrate = (storage: string, plugins = storePluginsLayer) =>
     databaseLayer('persistent').pipe(
       Layer.provideMerge(Layer.succeed(SessionWorkspace)({ storage })),
-      Layer.provide(storePluginsLayer),
+      Layer.provide(plugins),
       Layer.provide(nodePlatformLayer),
       Layer.fresh,
     );
@@ -584,6 +585,52 @@ describe('the session event table and its one publisher', () => {
         rmSync(storage, { recursive: true });
       });
     }),
+  );
+
+  it.effect(
+    'keeps a plugin fact for the next process when the one rebuilding the listing skips its version',
+    () =>
+      Effect.gen(function* () {
+        const storage = workspace();
+        const kind = { plugin: 'notes', kind: 'note' };
+        const note = { ...kind, version: 1, value: 'Check the proof.' };
+        const before = yield* Effect.flatMap(Database, (db) =>
+          db
+            .appendAll([
+              runStartRow,
+              { type: 'plugin.fact', aggregateId: RUN, ...note },
+            ])
+            .pipe(Effect.as(db.revision)),
+        ).pipe(Effect.provide(substrate(storage)));
+
+        execOn(
+          storage,
+          "UPDATE projection_state SET version = version - 1 WHERE name = 'listing'",
+        );
+        const v2 = Layer.succeed(ToolRegistry)(
+          toolTable([
+            {
+              id: 'notes',
+              factKinds: [{ ...kind, version: 2, schema: Schema.String }],
+            },
+          ]),
+        );
+        const record = Effect.flatMap(Database, (db) => db.reads.facts(RUN));
+        yield* Effect.gen(function* () {
+          expect((yield* record)?.facts).toEqual({});
+          // A window reconnecting at the old cursor must read the listing again.
+          expect.soft((yield* Database).revision).not.toBe(before);
+        }).pipe(Effect.provide(substrate(storage, v2)));
+
+        // Without the plugin the record must still tell resume what is missing.
+        const next = yield* record.pipe(Effect.provide(substrate(storage)));
+        expect(next?.facts).toMatchObject({
+          'notes/note': {
+            ...note,
+            unavailable: expect.stringContaining('version 1'),
+          },
+        });
+      }),
   );
 
   it.effect(

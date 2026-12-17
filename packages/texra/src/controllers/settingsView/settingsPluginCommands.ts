@@ -34,7 +34,7 @@ import type {
 /** What a person asks to install: a source, the plugins to take from a
  *  marketplace (none: its one plugin), and a git ref given apart from the
  *  source (`texra plugin install --ref`). */
-export interface PluginInstall {
+interface PluginInstall {
   readonly source: string;
   readonly plugins: readonly string[];
   readonly ref?: string | undefined;

@@ -13,6 +13,7 @@ import { isWorking, rootRunOf } from '@texra-ai/worldline/schemas';
 import {
   keyHintsText,
   LEFT_RIGHT_KEYS,
+  TRANSCRIPT_HINT,
   UP_DOWN_KEYS,
   type KeyHint,
 } from '@cli/tui/ui/KeyHints';
@@ -403,9 +404,7 @@ function statusBarKeyHints(
   const childList = childNavigationAvailable
     ? { key: 'Tab', action: AGENT_LIST.openAction }
     : undefined;
-  const fullOutput = transcriptAvailable
-    ? { key: 'Ctrl-T', action: 'transcript' }
-    : undefined;
+  const fullOutput = transcriptAvailable ? TRANSCRIPT_HINT : undefined;
   const script = scriptAvailable
     ? { key: 'Ctrl-O', action: 'script' }
     : undefined;

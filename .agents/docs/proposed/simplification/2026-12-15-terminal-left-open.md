@@ -5,7 +5,7 @@ Status: proposed
 Origin: the Tuesday and Friday terminal sweeps (`packages/cli/src/tui`,
 `packages/cli/src/chat/tui`, the headless `texra run` output, the CLI
 flags, help text and exit codes). It covers the runs from 2026-11-27 to
-2026-12-15 and replaces the five daily notes of that name, whose text is in
+2026-12-17 and replaces the five daily notes of that name, whose text is in
 git history. The 2026-12-15 run also listed open decisions about web copy,
 the kit and settings rows; each of those is recorded once, in the note of
 the audit that found it.
@@ -31,6 +31,26 @@ the audit that found it.
    differ in what an unmatched id is: not found, against "stands as given
    when it reads as an id". Whether the two answers for an unknown id
    should be one is a wording decision.
+
+4. **The plugin trust card colours its warning by hand.** The native-code
+   line in `packages/cli/src/chat/tui/modals/PluginTrustRequest.tsx` is a
+   `Text` in the warning colour, where a tone's line is `ToneLine`
+   (`packages/cli/src/tui/ui/ToneLine.tsx`) and the web card draws the same
+   words as a warning mark. The card counts one row for the line and
+   `ToneLine` wraps, so it needs a truncating form first; the swap adds the
+   `⚠` mark.
+5. **The script popup's group heading carries the status bar's mark.**
+   `packages/cli/src/chat/tui/panes/ScriptStagePopup.tsx` puts
+   `STATUS_DIAMOND` in the label it hands `SelectGroupHeading`; the agent
+   list's headings go through the same component with none
+   (`packages/cli/src/chat/tui/panes/SubagentList.tsx`). Either the heading
+   owns a mark or the popup drops it.
+6. **A task open elsewhere is said two ways.** "View only · open in another
+   window or terminal" (`packages/cli/src/chat/tui/forms/TasksForm.tsx`)
+   and "This task is open in another TeXRA window or terminal. Close it
+   there to continue here."
+   (`packages/texra/src/ui/progress/components/RunConversation.ts`). Both
+   read `controlledElsewhere`; no copy module owns the sentence.
 
 ## Checked and left
 

@@ -203,15 +203,7 @@ class ScriptStage extends LitElement {
           {
             icon: ACTION_ICON.stop,
             label: 'Stop this agent',
-            activate: () =>
-              this.dispatchEvent(
-                SessionUiEvents.runtime({
-                  kind: 'run.stop',
-                  runId: child.id,
-                  createdAt: child.createdAt,
-                  reason: 'user',
-                }),
-              ),
+            activate: () => this.dispatchEvent(SessionUiEvents.stopTask(child)),
           },
         ],
       })}</span

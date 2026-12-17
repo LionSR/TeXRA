@@ -92,40 +92,6 @@ stores one.
 const CommitOrdinalSchema: Int
 ```
 
-## CompactionActivityBlock
-
-One stable transcript block projected from a correlated activity
-lifecycle; its status says what else it carries.
-
-```ts
-type CompactionActivityBlock = {
-  readonly operationId: string;
-  readonly startPosition: number;
-  readonly startedAt: number;
-} & (
-  | { readonly status: 'running' }
-  | {
-      readonly status: 'interrupted';
-      /** The result boundary that finalized an unmatched start; absent
-       *  while a later row only moved past it, when its outcome may still
-       *  replace the interruption. */
-      readonly finalThroughSeqNo?: number;
-    }
-  | {
-      readonly status: 'completed';
-      /** What the compaction freed. */
-      readonly freed: Extract<
-        CompactionActivityData,
-        { state: 'completed' }
-      >['freed'];
-      /** How many messages an edit the agent asked for replaced; absent
-       *  for a summary. */
-      readonly replaced?: number;
-    }
-  | { readonly status: 'failed' | 'cancelled' | 'skipped' }
-);
-```
-
 ## CompactionActivityRow
 
 One compaction of the run's context, from its start to its outcome.
@@ -133,7 +99,9 @@ One compaction of the run's context, from its start to its outcome.
 ```ts
 interface CompactionActivityRow extends TranscriptRowBase {
   readonly kind: 'compactionActivity';
-  readonly block: CompactionActivityBlock;
+  readonly status: CompactionActivityStatus;
+  /** No later row replaces this one. */
+  readonly final: boolean;
   readonly label: string;
 }
 ```

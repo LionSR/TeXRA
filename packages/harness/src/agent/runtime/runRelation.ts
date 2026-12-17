@@ -13,7 +13,7 @@ type Facts = Pick<SessionLogShape, 'facts'>;
 /** A run's parent as the store holds it at this call, null for a root or a
  *  run that is not there. A store that cannot be read is a defect: nothing
  *  that reads a line of launchers can be decided without it. */
-export const storedParent = (log: Facts, runId: RunId) =>
+const storedParent = (log: Facts, runId: RunId) =>
   log.facts(runId).pipe(
     Effect.orDie,
     Effect.map((facts) => facts?.start?.parent?.id ?? null),

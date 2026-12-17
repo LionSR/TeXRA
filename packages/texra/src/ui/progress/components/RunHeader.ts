@@ -333,14 +333,7 @@ export class RunHeader extends TexraElement {
                 icon: ACTION_ICON.stop,
                 label: 'Stop',
                 onClick: () =>
-                  this.dispatchEvent(
-                    SessionUiEvents.runtime({
-                      kind: 'run.stop',
-                      runId: run.id,
-                      createdAt: run.createdAt,
-                      reason: 'user',
-                    }),
-                  ),
+                  this.dispatchEvent(SessionUiEvents.stopTask(run)),
               })
             : nothing
         }
@@ -428,14 +421,7 @@ export class RunHeader extends TexraElement {
         label: TASK_ACTIONS.delete(run),
         variant: 'danger',
         dividerBefore: items.length > 0,
-        activate: () =>
-          this.dispatchEvent(
-            SessionUiEvents.runtime({
-              kind: 'run.delete',
-              runId,
-              createdAt: run.createdAt,
-            }),
-          ),
+        activate: () => this.dispatchEvent(SessionUiEvents.deleteTask(run)),
       });
     return items;
   }

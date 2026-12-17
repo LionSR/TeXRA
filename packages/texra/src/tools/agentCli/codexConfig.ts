@@ -18,6 +18,7 @@ import {
   isCodexModel,
   type ModelRef,
   ReasoningEffort,
+  ReasoningEffortSchema,
 } from '@texra-ai/llm';
 import { executeOutsideProject } from '@texra-ai/worldline/node';
 import {
@@ -149,9 +150,6 @@ const BundledCodexModelSchema = Schema.Struct({
   ),
 });
 
-const isReasoningEffort = (value: unknown): value is ReasoningEffort =>
-  EFFORT_SCALE.some((effort) => effort === value);
-
 /** One read of the installed binary answers for every model in the picker. */
 export const probeRouteEfforts = Effect.fn('codexConfig.probeRouteEfforts')(
   function* (
@@ -212,7 +210,7 @@ export const probeRouteEfforts = Effect.fn('codexConfig.probeRouteEfforts')(
         .map((level) =>
           Predicate.hasProperty(level, 'effort') ? level.effort : undefined,
         )
-        .filter(isReasoningEffort);
+        .filter(Schema.is(ReasoningEffortSchema));
       if (levels.length) bySlug.set(entry.value.slug, levels);
     }
     return {

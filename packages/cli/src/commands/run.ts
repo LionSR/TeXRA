@@ -51,7 +51,7 @@ interface HeadlessRunInit {
  * name the entry agent takes a required instruction (`--instruction`,
  * `--instruction-file`, or both) and runs one model/tool cycle.
  */
-export const runHeadlessAgent = Effect.fn('runHeadlessAgent')(function* (
+const runHeadlessAgent = Effect.fn('runHeadlessAgent')(function* (
   context: CliContext,
   init: HeadlessRunInit,
 ): Effect.fn.Return<

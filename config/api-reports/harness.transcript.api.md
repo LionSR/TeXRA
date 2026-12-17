@@ -2,15 +2,14 @@
 
 Generated from `packages/harness/src/transcriptEntry.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 75
+Exports: 74
 
 - `buildMcpToolName` — `function buildMcpToolName: (server: string, tool: string) => string`
 - `changedRunIds` — `function changedRunIds: (previous: undefined | SessionListing, view: SessionListing) => Iterable<RunId> | undefined`
 - `childRunOf` — `const childRunOf: (toolName: string) => "agent" | "program" | undefined`
 - `CommitOrdinal` — `type CommitOrdinal = typeof CommitOrdinalSchema.Type; ≡ number`
 - `CommitOrdinalSchema` — `const CommitOrdinalSchema: Int`
-- `CompactionActivityBlock` — `type CompactionActivityBlock = { readonly operationId: string; readonly startPosition: number; readonly startedAt: number; } & ({ readonly status: 'running'; } | { readonly status: 'interrupted'; readonly finalThroughSeqNo?: number; } | { readonly status: 'completed'; readonly freed: Extract<CompactionActivityData, { state: 'completed'; }>['freed']; readonly replaced?: number; } | { readonly status: 'failed' | 'cancelled' | 'skipped'; }); ≡ CompactionActivityBlock`
-- `CompactionActivityRow` — `interface CompactionActivityRow extends TranscriptRowBase { readonly kind: 'compactionActivity'; readonly block: CompactionActivityBlock; readonly label: string; }`
+- `CompactionActivityRow` — `interface CompactionActivityRow extends TranscriptRowBase { readonly kind: 'compactionActivity'; readonly status: CompactionActivityStatus; readonly final: boolean; readonly label: string; }`
 - `CompactionActivityStatus` — `type CompactionActivityStatus = 'running' | CompactionActivityOutcome | 'interrupted'; ≡ CompactionActivityStatus`
 - `compareByNewestCreationTime` — `function compareByNewestCreationTime: (a: { readonly createdAt: number; readonly id: string; }, b: { readonly createdAt: number; readonly id: string; }) => number`
 - `ContextManagementRow` — `interface ContextManagementRow extends TranscriptRowBase { readonly kind: 'contextManagement'; readonly label: string; readonly items: readonly StatItem[]; }`

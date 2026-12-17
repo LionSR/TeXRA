@@ -59,7 +59,7 @@ export function TranscriptEntry({
   if (entry.kind === 'error') {
     rowColor = TONE_PAINT.danger.color;
   } else if (entry.kind === 'compactionActivity') {
-    rowColor = TONE_PAINT[COMPACTION_ACTIVITY_TONE[entry.block.status]].color;
+    rowColor = TONE_PAINT[COMPACTION_ACTIVITY_TONE[entry.status]].color;
   }
 
   return (

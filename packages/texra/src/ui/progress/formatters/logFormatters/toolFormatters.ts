@@ -86,7 +86,7 @@ export function formatToolUseTemplate(
   const stoppedTemplate = stopped ? html`<span class="tool-interrupted">${TOOL_STATUS.interrupted.word}</span>` : nothing;
   // The failure icon is decorative. Announce the state on the summary too.
   const failed = showAsError
-    ? html`<span class="visually-hidden"> — Failed</span>`
+    ? html`<span class="visually-hidden"> — ${TOOL_STATUS.failed.word}</span>`
     : nothing;
 
   // A row says what its call did once. Beside the tool's own icon, the

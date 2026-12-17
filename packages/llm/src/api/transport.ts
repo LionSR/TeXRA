@@ -13,7 +13,7 @@ import {
 import { JsonObjectSchema } from '../protocol.js';
 
 // Local imports - canonical model errors
-import { ModelError } from '../errors.js';
+import { invalidRequest, ModelError } from '../errors.js';
 
 /**
  * The value a pull source yields while it is not done: the `value` of the
@@ -92,14 +92,11 @@ export const parseOutboundToolArguments = (
   argumentsText: string,
 ): Effect.Effect<typeof JsonObjectSchema.Type, ModelError> =>
   decodeToolArguments(argumentsText).pipe(
-    Effect.mapError(
-      (cause) =>
-        new ModelError({
-          kind: 'invalid-request',
-          message:
-            'History carries local-call arguments that are not a JSON object.',
-          cause,
-        }),
+    Effect.mapError((cause) =>
+      invalidRequest(
+        'History carries local-call arguments that are not a JSON object.',
+        cause,
+      ),
     ),
   );
 
@@ -319,7 +316,5 @@ export const refuseAmbientHeaders = (
   message: string,
 ): Effect.Effect<void, ModelError> =>
   Effect.suspend(() =>
-    process.env[envVar]
-      ? Effect.fail(new ModelError({ kind: 'invalid-request', message }))
-      : Effect.void,
+    process.env[envVar] ? Effect.fail(invalidRequest(message)) : Effect.void,
   );

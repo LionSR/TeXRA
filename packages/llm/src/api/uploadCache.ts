@@ -13,7 +13,7 @@ import {
 
 // Local imports - canonical model contract
 import { FileUploadSchema, type FileUpload } from '../turn.js';
-import { ModelError } from '../errors.js';
+import { invalidRequest, ModelError } from '../errors.js';
 
 /**
  * Time allowed between lowering a turn and the provider resolving its file
@@ -190,12 +190,7 @@ export const filesApiUploads = Effect.fn('llm.uploads')(function* (
   ) {
     const upload = yield* Effect.mapError(
       Schema.decodeUnknownEffect(FileUploadSchema)(file),
-      (cause) =>
-        new ModelError({
-          kind: 'invalid-request',
-          message: 'The file to upload is invalid.',
-          cause,
-        }),
+      (cause) => invalidRequest('The file to upload is invalid.', cause),
     );
     const digest = digestOf(upload);
     // Only the request is interruptible: once it answers, the id has one

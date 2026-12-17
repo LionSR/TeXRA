@@ -10,7 +10,7 @@ import {
 } from '../turn.js';
 import { turnInputs } from './turnInput.js';
 import { onOpenAiEndpoint } from './responsesConfiguration.js';
-import { ModelError } from '../errors.js';
+import { invalidRequest, ModelError } from '../errors.js';
 import { PERSISTENT_DEADLINE } from '../models/reasoningChoice.js';
 import {
   finishResponsesTurn,
@@ -83,10 +83,9 @@ const responseRequestParameters = Effect.fn('llm.responses.parameters')(
         )) ||
       (turn.controls.toolChoice !== 'auto' && !config.supportsForcedToolChoice)
     )
-      return yield* new ModelError({
-        kind: 'invalid-request',
-        message: 'The prepared controls are unsupported by the selected route.',
-      });
+      return yield* invalidRequest(
+        'The prepared controls are unsupported by the selected route.',
+      );
     const history = responseHistory(config, turn, previous);
     const { settings } = history;
     const {
@@ -233,10 +232,9 @@ const tokenOf = (bearer: string | SessionToken) =>
       Effect.mapError(
         Schema.decodeUnknownEffect(BearerTokenSchema)(token),
         () =>
-          new ModelError({
-            kind: 'invalid-request',
-            message: 'The Responses credential is not a single-line token.',
-          }),
+          invalidRequest(
+            'The Responses credential is not a single-line token.',
+          ),
       ),
     ),
   );

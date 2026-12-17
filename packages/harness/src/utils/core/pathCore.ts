@@ -26,12 +26,16 @@ export function getPathSegments(input: string): string[] {
   return normalizeFilePath(input.trim()).split('/').filter(Boolean);
 }
 
-/** Convert a path to POSIX style (forward slashes, collapsed separators, resolved `.` and `..`). */
+/**
+ * Convert a path to POSIX style (forward slashes, collapsed separators,
+ * resolved `.` and `..`). Names keep their spaces: a caller with typed text
+ * trims it before resolving.
+ */
 export function toPosixPath(relativePath: string): string {
   if (!relativePath || relativePath === '.') {
     return '.';
   }
-  return normalize(relativePath.trim()).split('/').filter(Boolean).join('/');
+  return normalize(relativePath).split('/').filter(Boolean).join('/');
 }
 
 /**

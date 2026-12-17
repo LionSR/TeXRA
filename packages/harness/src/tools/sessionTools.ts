@@ -96,7 +96,7 @@ export interface SessionTools {
 
 /** The installed plugins as one read found them, with the table the
  *  listed plugins and their native plugins make. */
-export interface CatalogRead {
+interface CatalogRead {
   readonly installed: Effect.Success<InstalledToolReader>;
   readonly table: ToolTable;
   /** Why an installed plugin, or its native entry, is not loaded. */

@@ -1,27 +1,13 @@
 import { Box, Text } from 'ink';
-import stringWidth from 'string-width';
 
 import { hiddenRowsText } from '@cli/tui/overflowText';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
-import { truncateSummaryToWidth } from '@cli/runtime/terminal/terminalText';
-import type { RunView } from '@texra-ai/worldline/schemas';
+import { collapseWhitespace, type RunView } from '@texra-ai/worldline/schemas';
 import { queuedMessagesTitle } from '@ui/copy/queuedMessages';
 
 const QUEUED_FOLLOW_UP_PANEL_MAX_ROWS = 3;
 
 type QueuedFollowUps = RunView['queuedFollowUps'];
-
-interface QueuedFollowUpPanelRow {
-  /** The follow-up's own id; the overflow row's is `overflow`. */
-  readonly key: string;
-  readonly kind: 'message' | 'overflow';
-  readonly text: string;
-}
-
-interface QueuedFollowUpPanelDisplay {
-  readonly title: string | undefined;
-  readonly rows: readonly QueuedFollowUpPanelRow[];
-}
 
 export function queuedFollowUpPanelRowCount(
   followUps: QueuedFollowUps,
@@ -30,85 +16,42 @@ export function queuedFollowUpPanelRowCount(
   return Math.min(QUEUED_FOLLOW_UP_PANEL_MAX_ROWS, followUps.length + 1);
 }
 
-function queuedFollowUpPanelDisplay({
-  maxRows,
-  followUps,
-  width,
-}: {
-  readonly maxRows: number;
-  readonly followUps: QueuedFollowUps;
-  readonly width: number;
-}): QueuedFollowUpPanelDisplay {
-  if (followUps.length === 0 || maxRows <= 0) {
-    return { title: undefined, rows: [] };
-  }
-
-  const contentWidth = Math.max(0, width - 2);
-  const title = truncateSummaryToWidth(
-    queuedMessagesTitle(followUps.length),
-    contentWidth,
-  );
-  const messageSlots = Math.max(0, maxRows - 1);
-  if (messageSlots === 0) {
-    return { title, rows: [] };
-  }
-
-  const hasOverflow = followUps.length > messageSlots;
-  // On overflow, reserve the last slot for the hidden-count row.
-  const visibleMessageCount = hasOverflow ? messageSlots - 1 : followUps.length;
-  const rows: QueuedFollowUpPanelRow[] = followUps
-    .slice(0, visibleMessageCount)
-    .map(({ followUpId, text }, index) => {
-      const prefix = `${index + 1}. `;
-      const bodyColumns = Math.max(0, contentWidth - stringWidth(prefix));
-      return {
-        key: followUpId,
-        kind: 'message',
-        text: `${prefix}${truncateSummaryToWidth(text, bodyColumns)}`,
-      };
-    });
-
-  const hiddenCount = followUps.length - visibleMessageCount;
-  if (hiddenCount > 0) {
-    rows.push({
-      key: 'overflow',
-      kind: 'overflow',
-      text: truncateSummaryToWidth(
-        hiddenRowsText(hiddenCount, 'queued message'),
-        contentWidth,
-      ),
-    });
-  }
-
-  return { title, rows };
-}
-
+/**
+ * The queued messages under a title, `maxRows` rows in all. Each row is one
+ * line that Ink cuts at the box's edge; when the messages outnumber the rows,
+ * the last row counts the hidden ones.
+ */
 export function QueuedFollowUpsPanel({
   maxRows,
   followUps,
-  width,
 }: {
   readonly maxRows: number;
   readonly followUps: QueuedFollowUps;
-  readonly width: number;
 }): React.JSX.Element | null {
-  const display = queuedFollowUpPanelDisplay({ maxRows, followUps, width });
-  if (!display.title) return null;
+  if (followUps.length === 0 || maxRows <= 0) return null;
+  const messageSlots = maxRows - 1;
+  const shown =
+    followUps.length > messageSlots
+      ? Math.max(0, messageSlots - 1)
+      : followUps.length;
+  const hidden = followUps.length - shown;
 
   return (
     <Box flexDirection="column" paddingX={1}>
       <Text color={TONE_PAINT.warning.color} wrap="truncate-end">
-        {display.title}
+        {queuedMessagesTitle(followUps.length)}
       </Text>
-      {display.rows.map((row) => (
-        <Text
-          key={row.key}
-          dimColor={row.kind === 'overflow'}
-          wrap="truncate-end"
-        >
-          {row.text}
+      {followUps.slice(0, shown).map(({ followUpId, text }, index) => (
+        // A line break in the message would take a second row.
+        <Text key={followUpId} wrap="truncate-end">
+          {`${index + 1}. ${collapseWhitespace(text)}`}
         </Text>
       ))}
+      {messageSlots > 0 && hidden > 0 ? (
+        <Text dimColor wrap="truncate-end">
+          {hiddenRowsText(hidden, 'queued message')}
+        </Text>
+      ) : null}
     </Box>
   );
 }

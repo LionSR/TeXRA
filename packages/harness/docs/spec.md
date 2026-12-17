@@ -284,24 +284,32 @@ Each row kind carries its own version
 current version (`controllers/session/rowCodec.ts#encodeDraft`) and is
 read at that version only. A plugin's fact kind versions its own `value` the
 same way (`tools/plugins.ts#FactKind`, `controllers/session/rowCodec.ts#decodeRow`).
-Nothing converts a stored row: a kind's version is bumped when an older
-build's row would read wrong, and a deleted kind is simply gone.
+When an older build's row would read incorrectly, bump the kind's version.
+Stored rows are never converted.
+
+The listing MUST index the latest structurally valid `plugin.fact` for each
+run, plugin and kind, both on append and on rebuild. The store checks the
+row version, envelope and linked text before indexing
+(`controllers/session/rowCodec.ts#decodeStoredRow`). Only the process reading
+the fact applies its plugin's schema and version. Skipping a value cannot
+remove its index entry or bring back an earlier value.
 
 A stored row this build cannot read is skipped, never refused
 (`controllers/session/rowCodec.ts#decodeRow`): a kind it lacks, another
 version (lower or higher), a payload or blob that does not decode, a row under
 another aggregate kind, or a plugin fact of a kind its plugin retired
 (`tools/plugins.ts#retiredFactKinds`). The reader logs one warning per kind
-and reason, and the read returns the rest; a skipped `run.start` reads as a
+and reason and returns the rest. A skipped `run.start` reads as a
 bare one of `unknown` identity, so its run still lists
 (`controllers/session/rowReader.ts#bareStart`). A run therefore lists, reads
-and resumes from the rows this build can read; no row makes a run or the
-store unreadable. A plugin fact whose plugin this build does not load is read
-as written, its value not checked, with `unavailable` saying why; a run
-holding one is refused resume as `pluginUnavailable`, naming the plugin, until
-a process loads it (`controllers/session/rowCodec.ts#unavailableFactReason`,
-`agent/storage/continuation.ts#'pluginUnavailable'`). The one refusal of a
-whole store is its schema stamp (section 7).
+and resumes from the rows this build can read.
+
+If no loaded plugin registers a fact kind, the reader keeps the value as
+written and marks it `unavailable`. Resume fails with `pluginUnavailable`,
+naming the plugin, fact kind and stored fact version
+(`shared/schemas/rowVersions.ts#unavailableFactReason`,
+`agent/storage/continuation.ts#'pluginUnavailable'`). Only the schema stamp
+can prevent opening the whole store (section 7).
 
 ## 3. Row kinds
 

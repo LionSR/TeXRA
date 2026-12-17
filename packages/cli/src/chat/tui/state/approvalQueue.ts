@@ -60,7 +60,7 @@ export type TuiRequest =
 /** Where a decision lands: the chat's session, here or in the service. */
 export type SessionRequests = Pick<Session, 'request'>;
 
-export interface PendingApproval {
+interface PendingApproval {
   /** The asking run and the request's id, as the view lists them. */
   readonly runId: RunId;
   readonly requestId: string;

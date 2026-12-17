@@ -4,7 +4,7 @@
  * that identity is made of.
  */
 // Third-party imports
-import { Predicate, Schema } from 'effect';
+import { Function, Predicate, Schema } from 'effect';
 import { JsonObjectSchema, type TurnRequest } from '@texra-ai/llm';
 
 // Local imports - agent runtime
@@ -13,17 +13,9 @@ import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import { convertToolSchema, mapSubschemas } from '@tools/core/toolSchema';
 import type { ToolDefinition } from '@shared/schemas';
 import { sha256 } from '@utils/core/idHash';
+import { frozenLiterals } from '@tools/plugins';
 
 type ToolDefinitions = NonNullable<TurnRequest['tools']>;
-
-/** A JSON value frozen through every level. */
-const deepFrozen = <T>(value: T): T => {
-  if (Predicate.isObjectOrArray(value) && !Object.isFrozen(value)) {
-    for (const child of Object.values(value)) deepFrozen(child);
-    Object.freeze(value);
-  }
-  return value;
-};
 
 /** One tool in the catalog, with the identity a step records. */
 export interface ToolEntry {
@@ -66,14 +58,35 @@ function withoutSchemaDescriptions(node: unknown): unknown {
   return mapSubschemas(rest, withoutSchemaDescriptions);
 }
 
+const readParameters = Schema.decodeUnknownSync(JsonObjectSchema);
+
 // A native plugin and a run-scoped tool can be pinned at many steps. Only
 // the immutable definition owns these values. Eligibility, revision and
 // the implementation come from the current registration.
-const declarations = new WeakMap<
-  ToolDefinition,
-  Pick<ToolEntry, 'declaration' | 'shown' | 'digest'>
->();
-const readParameters = Schema.decodeUnknownSync(JsonObjectSchema);
+const declared = Function.memoize(
+  (
+    definition: ToolDefinition,
+  ): Pick<ToolEntry, 'declaration' | 'shown' | 'digest'> => {
+    const parameters = readParameters(
+      convertToolSchema(definition) ?? { type: 'object', properties: {} },
+    );
+    const declaration = frozenLiterals({
+      name: definition.name,
+      description: definition.description ?? '',
+      // Both raw schemas and Effect annotations can share values with
+      // the plugin. Freeze only the catalog's own copy.
+      parameters: structuredClone(parameters),
+    });
+    return {
+      declaration,
+      shown: sha256(declaration),
+      digest: sha256({
+        name: definition.name,
+        parameters: withoutSchemaDescriptions(parameters),
+      }),
+    };
+  },
+);
 
 /**
  * Register the tool's identity once. The declaration a step shows can
@@ -83,32 +96,7 @@ export const toolEntry = (
   plugin: string,
   tool: ToolEntry['tool'],
   revision: string,
-): ToolEntry => {
-  const { definition } = tool;
-  let declared = declarations.get(definition);
-  if (declared === undefined) {
-    const parameters = readParameters(
-      convertToolSchema(definition) ?? { type: 'object', properties: {} },
-    );
-    const declaration = deepFrozen({
-      name: definition.name,
-      description: definition.description ?? '',
-      // Both raw schemas and Effect annotations can share values with
-      // the plugin. Freeze only the catalog's own copy.
-      parameters: structuredClone(parameters),
-    });
-    declared = {
-      declaration,
-      shown: sha256(declaration),
-      digest: sha256({
-        name: definition.name,
-        parameters: withoutSchemaDescriptions(parameters),
-      }),
-    };
-    declarations.set(definition, declared);
-  }
-  return { tool, plugin, revision, ...declared };
-};
+): ToolEntry => ({ tool, plugin, revision, ...declared(tool.definition) });
 
 /** A plugin's tools as catalog entries under one revision. */
 export const entriesOf = (

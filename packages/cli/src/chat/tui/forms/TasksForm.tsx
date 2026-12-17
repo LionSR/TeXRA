@@ -16,8 +16,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import { previousRowsText } from '@cli/tui/overflowText';
-import { ToneLine } from '@cli/tui/ui/ToneLine';
-import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
+import { ToneLine, toneLineText } from '@cli/tui/ui/ToneLine';
 import {
   runDecisionRequest,
   type RunDecision,
@@ -251,7 +250,7 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
     task.label,
     status,
     ...(level.run?.controlledElsewhere
-      ? ['View only · open in another window or terminal']
+      ? ['View only', 'open in another window or terminal']
       : []),
   ]);
   // While a request is on screen its card owns Esc (reject or skip);
@@ -267,7 +266,7 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
   const lines = useTranscriptLines(transcript, contentWidth);
   // The notice wraps, so it takes the rows its words need at this width.
   const noticeRows = notice
-    ? wrappedRowCount(`${TONE_PAINT.warning.marker} ${notice}`, contentWidth)
+    ? wrappedRowCount(toneLineText('warning', notice), contentWidth)
     : 0;
   // The transcript gets what the frame, the composer, the notice and a
   // request's card leave.

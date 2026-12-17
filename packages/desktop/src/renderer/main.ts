@@ -40,6 +40,7 @@ import type { OsPlatform } from '@texra/shared/osPlatform';
 import { type Shell } from './shell';
 
 import {
+  COORDINATOR_ICON,
   DESKTOP_LOCAL_COMMANDS,
   desktopCommandEntry,
   desktopCommandIcon,
@@ -378,7 +379,7 @@ const noWorkspacePlaceholder: HTMLElement = document.createElement('section');
         </p>
         <div class="desktop-empty-workspace-actions">
           ${renderLabeledActionButton({
-            icon: 'comments',
+            icon: COORDINATOR_ICON,
             text: 'Open Coordinator',
             kind: 'primary',
             onClick: openCoordinator,

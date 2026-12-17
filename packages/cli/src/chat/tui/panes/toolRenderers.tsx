@@ -25,8 +25,10 @@ import { STATUS_DOT, TOOL_OUTPUT_PREFIX } from '@cli/tui/ui/glyphs';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import type { ToolRow } from '@cli/chat/tui/state/sessionView';
 import {
+  TOOL_NO_OUTPUT,
   TOOL_STATUS,
   TOOL_USER_FEEDBACK_LABEL,
+  toolExitLabel,
   toolRowLook,
 } from '@ui/copy/runStatus';
 import { formatLineChanges, formatLineRange } from '@ui/copy/format';
@@ -363,7 +365,7 @@ function buildStyledLines(
       ? [
           row([
             CORNER_PREFIX_SPAN,
-            { text: `exit ${exitCode}`, color: TONE_PAINT.danger.color },
+            { text: toolExitLabel(exitCode), color: TONE_PAINT.danger.color },
           ]),
         ]
       : []),
@@ -371,7 +373,7 @@ function buildStyledLines(
     ...interruptedRows,
     ...feedbackRows,
     ...(model.showsNoOutputMarker
-      ? [row([CORNER_PREFIX_SPAN, { text: '(no output)', dim: true }])]
+      ? [row([CORNER_PREFIX_SPAN, { text: TOOL_NO_OUTPUT, dim: true }])]
       : []),
   ];
 }

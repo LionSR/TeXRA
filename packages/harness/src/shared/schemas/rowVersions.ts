@@ -43,8 +43,9 @@ const V1 = { version: 1 } as const;
 export const unavailableFactReason = (fact: {
   readonly plugin: string;
   readonly kind: string;
+  readonly version: number;
 }): string =>
-  `Plugin "${fact.plugin}" is unavailable: nothing loaded here registers its fact kind ${fact.kind}, so the fact is kept as written and not interpreted.`;
+  `Plugin "${fact.plugin}" is unavailable for fact "${fact.kind}" version ${fact.version}. The stored value is preserved.`;
 
 /** Every case of `SessionRowDraftSchema`: a new case without an entry, its
  *  version and its listing class, does not compile. */

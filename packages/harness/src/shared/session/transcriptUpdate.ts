@@ -314,7 +314,6 @@ export function recordTranscriptEvent(
     // A later tool result keeps its call's original position. It cannot
     // interrupt a compaction that began after the call.
     const position = d.written[0].base.seqNo;
-    pending.through = Math.max(pending.through, position);
     if (
       event.type === 'tool.start' ||
       event.type === 'tool.end' ||
@@ -333,6 +332,7 @@ export function recordTranscriptEvent(
           compactionActivityRow({
             operationId: id,
             status: 'interrupted',
+            final: false,
             ...start,
           }),
         );

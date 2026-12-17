@@ -189,6 +189,11 @@ export class ModelError extends Schema.TaggedError<ModelError>()('ModelError', {
   }
 }
 
+/** The failure of a request this package will not send: its input, its
+ *  settings or its credential cannot make a turn on the bound route. */
+export const invalidRequest = (message: string, cause?: unknown): ModelError =>
+  new ModelError({ kind: 'invalid-request', message, cause });
+
 /**
  * A `ModelError` completed with what an outer scope knows. A field the error
  * already carries is never overwritten: the scope nearest the failure

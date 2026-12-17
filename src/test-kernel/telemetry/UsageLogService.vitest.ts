@@ -15,7 +15,6 @@ import {
   usageLogLayer,
 } from '@texra/telemetry/UsageLogService';
 import { telemetryNoticeIfDue } from '@texra/telemetry/telemetryNotice';
-import { jsonResponse } from '@test/support/fetchTestUtils';
 import { FakeHost } from '@test/support/testKernel';
 import {
   TELEMETRY_ENABLED_SETTING,
@@ -41,7 +40,7 @@ type BatchFetch = (
 /** The usage endpoint; a case asserts it is never reached. */
 function batchFetch(): Mock<BatchFetch> {
   return vi.fn<BatchFetch>(async () =>
-    jsonResponse({ success: true, accepted: 1 }),
+    Response.json({ success: true, accepted: 1 }),
   );
 }
 
@@ -208,7 +207,7 @@ describe('UsageLogService', () => {
             bodies.push(body);
             firstSent.resolve();
             return body.entries.some(({ model }) => model === 'skewed')
-              ? jsonResponse({
+              ? Response.json({
                   success: false,
                   accepted: 0,
                   error: 'Invalid batch format or entry data',
@@ -217,7 +216,7 @@ describe('UsageLogService', () => {
                   issueCount: 1,
                   issues: [{ path: ['entries', '0', 'model'], message: 'x' }],
                 })
-              : jsonResponse({ success: true, accepted: body.entries.length });
+              : Response.json({ success: true, accepted: body.entries.length });
           },
         );
 

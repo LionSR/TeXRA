@@ -21,7 +21,12 @@ import { assembleTurn } from './assembleTurn.js';
 import { replayPrefix, turnInputs } from './turnInput.js';
 import { replayableHistory, systemUpdateText } from '../message.js';
 import { ImageMimeTypeSchema, originOf, takesImageInput } from '../protocol.js';
-import { ModelError, sdkHttpFailure, sdkModelError } from '../errors.js';
+import {
+  invalidRequest,
+  ModelError,
+  sdkHttpFailure,
+  sdkModelError,
+} from '../errors.js';
 import {
   decodeStreamEvent,
   parseOutboundToolArguments,
@@ -98,11 +103,9 @@ const inputPart = Effect.fnUntraced(function* (
           },
         } as const);
   }
-  return yield* new ModelError({
-    kind: 'invalid-request',
-    message:
-      'Anthropic supports materialized text, exact image MIME types and PDF bytes.',
-  });
+  return yield* invalidRequest(
+    'Anthropic supports materialized text, exact image MIME types and PDF bytes.',
+  );
 });
 
 /** The assistant message replayed in history or added to an open thread. */
@@ -116,10 +119,9 @@ const assistantMessage = Effect.fnUntraced(function* (
     if (part.kind === 'message') {
       for (const child of part.content) {
         if (child.kind !== 'text')
-          return yield* new ModelError({
-            kind: 'invalid-request',
-            message: 'Anthropic cannot replay foreign refusal content.',
-          });
+          return yield* invalidRequest(
+            'Anthropic cannot replay foreign refusal content.',
+          );
         content.push({ type: 'text', text: child.text });
       }
     } else if (part.kind === 'local-call') {
@@ -147,11 +149,9 @@ const assistantMessage = Effect.fnUntraced(function* (
           data: part.evidence.data,
         });
       } else
-        return yield* new ModelError({
-          kind: 'invalid-request',
-          message:
-            'Anthropic reasoning requires exact signed or redacted provider evidence.',
-        });
+        return yield* invalidRequest(
+          'Anthropic reasoning requires exact signed or redacted provider evidence.',
+        );
     }
   }
   return { role: 'assistant', content };
@@ -169,11 +169,9 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
     controls.thinking.mode === 'enabled' &&
     controls.thinking.budgetTokens >= controls.maxOutputTokens
   ) {
-    return yield* new ModelError({
-      kind: 'invalid-request',
-      message:
-        'Anthropic manual thinking requires a budget below the output limit.',
-    });
+    return yield* invalidRequest(
+      'Anthropic manual thinking requires a budget below the output limit.',
+    );
   }
   const prefix = replayPrefix(turn, previous, encoded);
   const messages: MessageParam[] = prefix?.value.messages.slice() ?? [];
@@ -217,10 +215,9 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
   const tools: NonNullable<MessageCreateParamsStreaming['tools']> = [];
   for (const tool of turn.tools) {
     if (tool.parameters.type !== 'object')
-      return yield* new ModelError({
-        kind: 'invalid-request',
-        message: `Tool "${tool.name}": Anthropic local tools require JSON object parameter schemas.`,
-      });
+      return yield* invalidRequest(
+        `Tool "${tool.name}": Anthropic local tools require JSON object parameter schemas.`,
+      );
     tools.push({
       name: tool.name,
       description: tool.description,
@@ -515,10 +512,9 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
     transport: { readonly apiKey: string; readonly fetch?: typeof fetch },
   ): Effect.fn.Return<Model, ModelError, Scope.Scope> {
     if (!transport.apiKey) {
-      return yield* new ModelError({
-        kind: 'invalid-request',
-        message: 'Anthropic Messages requires an explicit API key.',
-      });
+      return yield* invalidRequest(
+        'Anthropic Messages requires an explicit API key.',
+      );
     }
     // The SDK otherwise lets these ambient headers override selected credentials and protocol.
     yield* refuseAmbientHeaders(

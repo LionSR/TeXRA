@@ -164,6 +164,10 @@ export const SIGN_IN_PROMPT = Object.freeze({
  * account gets one sentence.
  */
 export const ACCOUNT_OUTCOME = Object.freeze({
+  /** A plan's switch turned on; the caller adds which account or what the
+   *  other models use. */
+  planEnabled: (planName: string, modelFamily: string): string =>
+    `${planName} enabled for ${modelFamily}`,
   /** A plan's switch turned off (`planName`: the switch's own name, "ChatGPT
    *  subscription", "Kimi Code subscription"), by a sign-out or by hand. */
   planDisabled: (planName: string, modelFamily: string): string =>

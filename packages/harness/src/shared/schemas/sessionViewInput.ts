@@ -52,7 +52,7 @@ export type TextChunk = typeof TextChunkSchema.Type;
  * aggregate entering it starts at `fromSeq`, one leaving it loses its
  * transcript and its read position.
  */
-export const TranscriptSubscriptionSchema = Schema.Struct({
+const TranscriptSubscriptionSchema = Schema.Struct({
   id: RunIdSchema,
   fromSeq: NonNegativeIntSchema,
 });

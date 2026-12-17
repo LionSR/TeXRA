@@ -81,7 +81,7 @@ export interface SourcedSkill {
   source: SkillSource;
 }
 
-export interface DiscoverSkillSourcesResult {
+interface DiscoverSkillSourcesResult {
   skills: SourcedSkill[];
   errors: SkillLoadIssue[];
 }

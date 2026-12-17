@@ -8,7 +8,6 @@ import { PlanQuotas } from '@agent/runtime/modelAccess/planQuotas';
 import { nodePlatformServices } from '@platform/defaults/nodeServices';
 import { Secrets } from '@texra-ai/worldline/plugins';
 import { FakeSecrets } from '@test/support/FakePlatform';
-import { jsonResponse } from '@test/support/fetchTestUtils';
 import { makeFakeSettingsStores } from '@test/support/settingsStoresFake';
 import type { HttpClient } from 'effect/http';
 
@@ -65,7 +64,7 @@ layer(Layer.merge(FetchHttpClient.layer, nodePlatformServices), {
     () =>
       Effect.gen(function* () {
         const http = vi.fn<UsageFetch>(async () =>
-          jsonResponse({ secret: 'must not escape' }, 401),
+          Response.json({ secret: 'must not escape' }, { status: 401 }),
         );
         const quotas = yield* PlanQuotas;
         const quota = yield* usage(
@@ -104,8 +103,8 @@ layer(Layer.merge(FetchHttpClient.layer, nodePlatformServices), {
       const newAccountRequest = yield* Effect.forkChild(usage(read, http));
       yield* Effect.promise(() => secondRequest.promise);
 
-      responses[0]?.(jsonResponse({ usage: { limit: 100, remaining: 90 } }));
-      responses[1]?.(jsonResponse({ usage: { limit: 100, remaining: 20 } }));
+      responses[0]?.(Response.json({ usage: { limit: 100, remaining: 90 } }));
+      responses[1]?.(Response.json({ usage: { limit: 100, remaining: 20 } }));
 
       const oldCallerQuota = yield* Fiber.join(oldAccountRequest);
       const newCallerQuota = yield* Fiber.join(newAccountRequest);

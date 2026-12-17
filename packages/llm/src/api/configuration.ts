@@ -8,7 +8,7 @@
 import { Result, Schema } from 'effect';
 import { ModelProvider, ReasoningEffort, type ModelConfig } from 'llm-zoo';
 
-import { ModelError, PLAN_ROUTES } from '../errors.js';
+import { invalidRequest, ModelError, PLAN_ROUTES } from '../errors.js';
 import { routeConfig } from '../models/modelRoute.js';
 import {
   chooseReasoning,
@@ -149,10 +149,7 @@ export function configurationFor(spec: BindSpec): Result.Result<
   const protocol = PROTOCOL_OF[config.provider];
   if (protocol === undefined)
     return Result.fail(
-      new ModelError({
-        kind: 'invalid-request',
-        message: `No protocol serves ${config.provider} models.`,
-      }),
+      invalidRequest(`No protocol serves ${config.provider} models.`),
     );
   // The model's default reasoning on the route, unless the spec names one;
   // a default the route cannot carry is the spec's invalid request.
@@ -160,12 +157,7 @@ export function configurationFor(spec: BindSpec): Result.Result<
   if (reasoning === undefined) {
     const chosen = chooseReasoning(config, {}, { route });
     if (Result.isFailure(chosen))
-      return Result.fail(
-        new ModelError({
-          kind: 'invalid-request',
-          message: chosen.failure.message,
-        }),
-      );
+      return Result.fail(invalidRequest(chosen.failure.message));
     reasoning = chosen.success;
   }
   if (
@@ -177,11 +169,9 @@ export function configurationFor(spec: BindSpec): Result.Result<
       !reasoning.thinking)
   )
     return Result.fail(
-      new ModelError({
-        kind: 'invalid-request',
-        message:
-          'Persistent reasoning requires a supported API model with no fixed effort.',
-      }),
+      invalidRequest(
+        'Persistent reasoning requires a supported API model with no fixed effort.',
+      ),
     );
   const options: Options = {
     maxOutputTokens: config.maxOutputTokens,

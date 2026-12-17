@@ -263,14 +263,7 @@ export class RunTab extends LitElement {
         icon: ACTION_ICON.delete,
         label: TASK_ACTIONS.delete(run),
         variant: 'danger',
-        activate: () =>
-          this.dispatchEvent(
-            SessionUiEvents.runtime({
-              kind: 'run.delete',
-              runId: run.id,
-              createdAt: run.createdAt,
-            }),
-          ),
+        activate: () => this.dispatchEvent(SessionUiEvents.deleteTask(run)),
       });
     }
     return html`
