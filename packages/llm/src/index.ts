@@ -159,6 +159,7 @@ export type {
   RouteFacts,
 } from './models/modelRoute.js';
 export {
+  agentTurnLimit,
   chooseReasoning,
   nearestEffort,
   ReasoningChoiceError,

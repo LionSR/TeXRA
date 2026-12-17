@@ -10,6 +10,7 @@ import {
 } from '../message.js';
 import { sameModelOrigin } from '../protocol.js';
 import { ModelError } from '../errors.js';
+import { PERSISTENT_DEADLINE } from '../models/reasoningChoice.js';
 import {
   anchoredPrefix,
   anchorResponseId,
@@ -150,7 +151,9 @@ const configurationUpdate = (
   type: 'configuration_update',
   reasoning:
     setting.mode === 'persistent'
-      ? { experimental: { persistent: { deadline: '24h' } } }
+      ? {
+          experimental: { persistent: { deadline: PERSISTENT_DEADLINE.wire } },
+        }
       : { effort: setting.effort },
 });
 

@@ -117,6 +117,35 @@ function snapped(
   });
 }
 
+/**
+ * How long a persistent turn may run: the deadline a direct API request
+ * states (`wire`), and the same span in milliseconds for an agent that
+ * keeps the deadline itself.
+ */
+export const PERSISTENT_DEADLINE = Object.freeze({
+  wire: '24h',
+  ms: 86_400_000,
+} as const);
+
+/** A ChatGPT plan uses the agent's deadline and instructions. Only a direct
+ *  API request asks the provider for a clock and a deadline. */
+const agentKeepsDeadline = (route: ModelRoute | undefined): boolean =>
+  route?.kind === 'session' && route.plan === 'chatgpt-subscription';
+
+/**
+ * How long, in milliseconds, the agent itself lets a turn of `request` run
+ * on `route`: a persistent turn on a route whose provider keeps no deadline
+ * for it. `undefined` when the provider keeps the deadline or the request
+ * has none.
+ */
+export const agentTurnLimit = (
+  request: ReasoningRequest,
+  route: ModelRoute,
+): number | undefined =>
+  request.mode === 'persistent' && agentKeepsDeadline(route)
+    ? PERSISTENT_DEADLINE.ms
+    : undefined;
+
 /** How {@link chooseReasoning} resolves a request the model cannot serve. */
 export interface ChooseReasoningOptions {
   /** The user's saved level for this model, used when the selection names none. */
@@ -170,16 +199,10 @@ export function chooseReasoning(
             'Persistent reasoning cannot be combined with a fixed effort.',
         }),
       );
-    // A ChatGPT plan uses the agent's deadline and instructions. Only a
-    // direct API request asks the provider for a clock and a deadline.
     return Result.succeed({
       thinking: true,
       effort: null,
-      mode:
-        options.route?.kind === 'session' &&
-        options.route.plan === 'chatgpt-subscription'
-          ? null
-          : mode,
+      mode: agentKeepsDeadline(options.route) ? null : mode,
     });
   }
   const wanted = explicit ?? options.userEffort ?? DEFAULT_EFFORT;
