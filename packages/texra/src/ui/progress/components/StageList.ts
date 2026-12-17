@@ -120,12 +120,12 @@ class OpenRow extends AsyncDirective {
     this.host = host;
     this.base = row;
     if (this.isConnected) host.addController(this);
-    this.current = displayRow(row, host.updates);
+    this.current = displayRow(row, host.tail.current);
     return formatLogEntry(this.current, host.tools);
   }
 
   hostUpdated() {
-    const row = displayRow(this.base, this.host.updates);
+    const row = displayRow(this.base, this.host.tail.current);
     if (row === this.current) return;
     this.current = row;
     this.setValue(formatLogEntry(row, this.host.tools));
@@ -160,10 +160,11 @@ class StageList extends SignalWatcher(LitElement) {
   };
   private listing!: SessionListing;
   private scriptInputs?: symbol;
-  private source = { transcript: this.empty, running: false, minimum: 0 };
+  private transcript = this.empty;
+  private source = { base: this.empty, running: false, minimum: 0 };
 
   private get rows() {
-    return this.source.transcript.rows;
+    return this.transcript.rows;
   }
 
   private get terminal(): boolean {
@@ -172,7 +173,7 @@ class StageList extends SignalWatcher(LitElement) {
 
   private readonly layout: LayoutItem[] = [];
   private hiddenItems = 0;
-  updates = transcriptTail(this.empty).updates;
+  tail = transcriptTail(this.empty);
 
   /** The top-level list (undefined) and each disclosure grow independently. */
   @state() private windows = new Map<string | undefined, number>();
@@ -191,19 +192,18 @@ class StageList extends SignalWatcher(LitElement) {
     // transcript has no children or script stages of its own.
     if (previous !== listing && childrenChanged(previous, listing, this.run.id))
       this.scriptInputs = Symbol();
-    else if (!changed.size && transcript === this.source.transcript)
-      return false;
+    else if (!changed.size && transcript === this.transcript) return false;
 
     const before = this.source;
     const running = this.run.position === 'running';
-    const { base, updates } = transcriptTail(transcript);
-    if (base.rows.length < transcriptTail(before.transcript).base.rows.length)
-      this.windows = new Map();
+    this.transcript = transcript;
+    this.tail = transcriptTail(transcript);
+    const { base } = this.tail;
+    if (base.rows.length < before.base.rows.length) this.windows = new Map();
     const size = this.windows.get(undefined) ?? TIMELINE_ITEM_WINDOW;
     const minimum = size + TIMELINE_ITEM_WINDOW + WINDOW_TRIM_STEP;
-    this.source = { transcript, running, minimum };
+    this.source = { base, running, minimum };
     if (!this.terminal) {
-      this.updates = updates;
       updateTurnLayout(this.layout, before, this.source);
       // Loading earlier turns changes the length at the front. Start
       // counting new arrivals from the requested number of visible items.

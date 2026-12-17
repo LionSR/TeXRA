@@ -2,15 +2,9 @@
  * Reads and live inputs over a run's transcript working state: live text
  * chunks, repainting open cards, and finishing open compactions.
  */
-import { HashMap } from 'effect';
-
 import type { TextChunk } from '@shared/schemas';
 import { toolCallTexts } from '@shared/toolUse';
-import {
-  isFinalRow,
-  rowHeadline,
-  type TranscriptRow,
-} from '@shared/transcript/transcriptRow';
+import { isFinalRow, rowHeadline } from '@shared/transcript/transcriptRow';
 import { shownText } from '@shared/transcript/projectTranscriptRow';
 import {
   transcriptText,
@@ -19,7 +13,8 @@ import {
 
 import { STREAMING_TEXT_ROW_KIND } from './transcriptLogRows';
 import {
-  continueRows,
+  continueText,
+  transcriptTail,
   hideStream,
   openSlots,
   rememberSlot,
@@ -99,9 +94,7 @@ export function publishTranscript(
   if (!ix) return run;
   // Until a turn ends, further text in an open row changes
   // neither its headline nor its printable prefix.
-  const transcript = turnOver
-    ? content
-    : (continuations.get(content)?.base ?? content);
+  const transcript = turnOver ? content : transcriptTail(content).base;
   const { rows, finalRows } = transcript;
   let index = finalRows;
   let stop: number | undefined;
@@ -141,29 +134,6 @@ export function publishTranscript(
         compactingActive,
         latestLine: line,
       };
-}
-
-// Keep the first snapshot and one replacement per open row. Readers can
-// skip frames without holding on to any intermediate snapshots.
-const continuations = new WeakMap<
-  TranscriptView,
-  ReturnType<typeof transcriptTail>
->();
-
-/** The base fixes row positions, stages, call summaries and the printable
- * prefix. Only open rows can have new text. A reader of the whole transcript
- * can use view.rows directly, which applies all replacements once. */
-export function transcriptTail(view: TranscriptView): {
-  readonly base: TranscriptView;
-  readonly updates: HashMap.HashMap<
-    string,
-    {
-      readonly index: number;
-      readonly row: TranscriptRow;
-    }
-  >;
-} {
-  return continuations.get(view) ?? { base: view, updates: HashMap.empty() };
 }
 
 /**
@@ -232,7 +202,7 @@ export function applyLiveText(
     hideStream(work, next, id);
     return next;
   }
-  const { base, updates } = transcriptTail(transcript);
+  const { base } = transcriptTail(transcript);
   const index = ix.rowIndex.get(id);
   const prior = index === undefined ? undefined : base.rows[index];
   // An open call may receive output after other calls have started. Keep
@@ -255,24 +225,8 @@ export function applyLiveText(
         prior.model.headerLabel === row.model.headerLabel &&
         prior.model.headerPreview === row.model.headerPreview
       : index === base.rows.length - 1)
-  ) {
-    const next = HashMap.set(updates, id, { index, row });
-    let rows: TranscriptView['rows'] | undefined;
-    const content: TranscriptView = {
-      get rows() {
-        if (rows) return rows;
-        const copy = base.rows.slice();
-        for (const [, update] of next) copy[update.index] = update.row;
-        if (HashMap.size(next) === 1 && index === copy.length - 1)
-          continueRows(base.rows, copy);
-        return (rows = copy);
-      },
-      stages: base.stages,
-      finalRows: base.finalRows,
-    };
-    continuations.set(content, { base, updates: next });
-    return content;
-  }
+  )
+    return continueText(transcript, index, row);
   const next: TranscriptDraft = { ...transcript };
   upsertRow(work, next, row);
   return next;

@@ -46,12 +46,12 @@ import {
   applyLiveText,
   refreshTranscript,
   publishTranscript,
-  transcriptTail,
   type SelectedTranscript,
 } from './transcriptReads';
 import {
   emptyTranscript,
   emptyTranscriptIndexes,
+  transcriptTail,
   type TranscriptWork,
 } from './transcriptState';
 
@@ -356,7 +356,7 @@ function applyInput(u: Update, input: SessionViewInput): boolean {
       );
       if (!next) return false;
       selected.content = next;
-      // Further text in the last open row leaves the summary intact.
+      // Further text in an open row leaves the summary intact.
       // An earlier change in this batch may still require it.
       const touched = (u.transcripts ??= new Map());
       if (transcriptTail(next).base === next) touched.set(run.id, 'summary');

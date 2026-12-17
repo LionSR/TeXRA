@@ -225,8 +225,9 @@ export interface TranscriptRows {
   /** The source of the unchanged rows, including their notice positions. */
   readonly base: TranscriptView | undefined;
   readonly notices: readonly LocalNotice[] | undefined;
-  readonly before: Chunk.Chunk<TranscriptRow>;
-  readonly tail: Chunk.Chunk<TranscriptRow>;
+  readonly length: number;
+  readonly prefix: number;
+  readonly rowAt: (index: number) => TranscriptRow;
   readonly finalRows: number;
 }
 
@@ -240,8 +241,8 @@ export function keepsTranscriptRows(
 ): boolean {
   if (
     previous.notices !== current.notices ||
-    count > previous.before.length ||
-    count > current.before.length
+    count > previous.prefix ||
+    count > current.prefix
   )
     return false;
   const before = previous.base;
@@ -267,21 +268,28 @@ export function useTranscriptRows(
   transcript: TranscriptView | undefined,
   runNotices?: readonly LocalNotice[],
 ): TranscriptRows {
-  return useMemo(() => {
-    const tail = transcript && transcriptTail(transcript);
-    const source = tail?.base;
-    const rows = source?.rows ?? [];
-    let finalRows = source?.finalRows ?? 0;
+  const tail = useMemo(
+    () => transcript && transcriptTail(transcript),
+    [transcript],
+  );
+  const base = tail?.base;
+  // Leave the last open stream out of the cached lines from the start.
+  // Concurrent calls can also change an earlier row.
+  const first =
+    base && transcript
+      ? Math.max(
+          base.finalRows,
+          Math.min(
+            base.rows.length - 1,
+            transcriptPrefix(base, transcript) ?? 0,
+          ),
+        )
+      : 0;
+  const merged = useMemo(() => {
+    const rows = base?.rows ?? [];
+    let finalRows = base?.finalRows ?? 0;
     const through = finalRows === 0 ? 0 : rows[finalRows - 1].seqNo;
     let rest = Chunk.fromArrayUnsafe(rows);
-    // Keep the usual last stream out of the reusable prefix from the
-    // start. An earlier open call can also receive output.
-    let first = Math.max(finalRows, rows.length - 1);
-    for (const [, { index, row }] of tail?.updates ?? []) {
-      first = Math.min(first, index);
-      const [left, right] = Chunk.splitAt(rest, index);
-      rest = Chunk.appendAll(Chunk.append(left, row), Chunk.drop(right, 1));
-    }
     let joined = Chunk.empty<TranscriptRow>();
     let next = 0;
     let prefix = first;
@@ -302,14 +310,26 @@ export function useTranscriptRows(
       if (next <= first) prefix++;
       if (row.seqNo <= through) finalRows++;
     }
-    const [before, live] = Chunk.splitAt(Chunk.appendAll(joined, rest), prefix);
-    return { base: source, notices: runNotices, before, tail: live, finalRows };
-  }, [transcript, runNotices]);
+    return { rows: Chunk.appendAll(joined, rest), prefix, finalRows };
+  }, [base, first, runNotices]);
+  return useMemo(
+    () => ({
+      base,
+      notices: runNotices,
+      length: merged.rows.length,
+      prefix: merged.prefix,
+      finalRows: merged.finalRows,
+      rowAt(index: number) {
+        const row = Chunk.getUnsafe(merged.rows, index);
+        return tail && index >= merged.prefix ? tail.current(row) : row;
+      },
+    }),
+    [base, runNotices, merged, tail],
+  );
 }
 
 /** The conversation shared by the finalized and live panes. */
 export interface ConversationRows extends TranscriptRows {
-  readonly rows: Chunk.Chunk<TranscriptRow>;
   readonly working: boolean;
 }
 
@@ -343,14 +363,7 @@ export function useConversationRows(
     [runId, createdAt, all],
   );
   const source = useTranscriptRows(transcript, runNotices);
-  return useMemo(
-    () => ({
-      ...source,
-      rows: Chunk.appendAll(source.before, source.tail),
-      working,
-    }),
-    [source, working],
-  );
+  return useMemo(() => ({ ...source, working }), [source, working]);
 }
 
 /** A refused runtime request, worded into the run it named. The user's own

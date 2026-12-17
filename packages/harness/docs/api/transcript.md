@@ -952,19 +952,13 @@ type TranscriptSubscription =
 ## transcriptTail
 
 The base fixes row positions, stages, call summaries and the printable
-prefix. Only open rows can have new text. A reader of the whole transcript
-can use view.rows directly, which applies all replacements once.
+prefix. Pass a row from base.rows to current for its latest text in this
+snapshot. Reading view.rows applies all replacements once instead.
 
 ```ts
 function transcriptTail(view: TranscriptView): {
   readonly base: TranscriptView;
-  readonly updates: HashMap.HashMap<
-    string,
-    {
-      readonly index: number;
-      readonly row: TranscriptRow;
-    }
-  >;
+  readonly current: (row: TranscriptRow) => TranscriptRow;
 }
 ```
 

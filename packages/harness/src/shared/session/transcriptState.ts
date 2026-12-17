@@ -7,6 +7,8 @@
  * event at a time; `paint` turns a written slot into the row every host
  * renders.
  */
+import { HashMap, Option } from 'effect';
+
 import { TOOL_CALL_STATUS, type LogLevel, type Stage } from '@shared/schemas';
 import type { RunLookup } from '@shared/tools/executionsDisplay';
 import {
@@ -194,16 +196,78 @@ const hasMessageText = (row: TranscriptRow) =>
 // that guarantee. The symbol holds no earlier arrays alive.
 const sequences = new WeakMap<readonly TranscriptRow[], symbol>();
 
-export function continueRows(
+function continueRows(
   before: readonly TranscriptRow[],
   after: TranscriptRow[],
-): TranscriptRow[] {
+): void {
   if (before !== after) {
     const sequence = sequences.get(before) ?? Symbol();
     sequences.set(before, sequence);
     sequences.set(after, sequence);
   }
-  return after;
+}
+
+// Keep the first snapshot and one replacement per open row. Skipping
+// frames never requires keeping an intermediate snapshot alive.
+interface Continuation {
+  readonly base: TranscriptView;
+  readonly prefix: number;
+  readonly updates: HashMap.HashMap<
+    string,
+    { readonly index: number; readonly row: TranscriptRow }
+  >;
+}
+
+const continuations = new WeakMap<TranscriptView, Continuation>();
+
+/** The base fixes row positions, stages, call summaries and the printable
+ * prefix. Pass a row from base.rows to current for its latest text in this
+ * snapshot. Reading view.rows applies all replacements once instead. */
+export function transcriptTail(view: TranscriptView): {
+  readonly base: TranscriptView;
+  readonly current: (row: TranscriptRow) => TranscriptRow;
+} {
+  const changes = continuations.get(view);
+  if (!changes) return { base: view, current: (row) => row };
+  const { base, updates } = changes;
+  return {
+    base,
+    current(original) {
+      const update = Option.getOrUndefined(HashMap.get(updates, original.id));
+      return update && base.rows[update.index] === original
+        ? update.row
+        : original;
+    },
+  };
+}
+
+/** A text-only change preserves the layout of every row in the base. */
+export function continueText(
+  view: TranscriptView,
+  index: number,
+  row: TranscriptRow,
+): TranscriptView {
+  const prior = continuations.get(view);
+  const base = prior?.base ?? view;
+  const updates = HashMap.set(prior?.updates ?? HashMap.empty(), row.id, {
+    index,
+    row,
+  });
+  const prefix = Math.min(prior?.prefix ?? index, index);
+  let rows: TranscriptView['rows'] | undefined;
+  const content: TranscriptView = {
+    get rows() {
+      if (rows) return rows;
+      const copy = base.rows.slice();
+      for (const [, update] of updates) copy[update.index] = update.row;
+      if (prefix === copy.length - 1) continueRows(base.rows, copy);
+      return (rows = copy);
+    },
+    stages: base.stages,
+    finalRows: base.finalRows,
+  };
+  continuations.set(content, { base, prefix, updates });
+  return content;
 }
 
 /** Number of leading rows known to be unchanged, or undefined if
@@ -214,14 +278,20 @@ export function transcriptPrefix(
   after: TranscriptView,
 ): number | undefined {
   if (before.stages !== after.stages) return undefined;
-  const previous = before.rows;
-  const next = after.rows;
+  const left = continuations.get(before);
+  const previous = (left?.base ?? before).rows;
   const length = previous.length;
-  if (previous === next || length === 0) return length;
+  if (before === after || length === 0) return length;
+  const right = continuations.get(after);
+  const next = (right?.base ?? after).rows;
+  const prefix = Math.min(left?.prefix ?? length, right?.prefix ?? length);
+  if (previous === next) return prefix;
   const sequence = sequences.get(previous);
   if (!sequence || sequence !== sequences.get(next) || length > next.length)
     return 0;
-  return previous[length - 1] === next[length - 1] ? length : length - 1;
+  return previous[length - 1] === next[length - 1]
+    ? prefix
+    : Math.min(prefix, length - 1);
 }
 
 /** Write a visible row in place by id, else insert it in sequence order. */

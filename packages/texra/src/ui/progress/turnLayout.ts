@@ -5,12 +5,9 @@
  * read as one sentence. Both are computed from the rows; which groups are open is the
  * surface's.
  */
-import { HashMap, Option } from 'effect';
-
 import {
   childRunOf,
   transcriptPrefix,
-  transcriptTail,
   normalizeToolName,
   transcriptTimeline,
   type StreamingTextRow,
@@ -21,7 +18,10 @@ import type { TranscriptView } from '@texra-ai/worldline/schemas';
 import type { ToolRunClause, ToolRunCounts } from '@ui/copy/toolRun';
 
 type DisplayRow = TranscriptRow & {
-  readonly priorThoughts?: { readonly text: string; readonly lastId: string };
+  readonly priorThoughts?: {
+    readonly text: string;
+    readonly last: StreamingTextRow;
+  };
 };
 type Entry = TimelineEntry<DisplayRow>;
 type RowOf<K extends TranscriptRow['kind']> = TranscriptRow & { kind: K };
@@ -151,31 +151,27 @@ function joinedThought(
   return {
     ...last,
     id,
-    priorThoughts: streaming
-      ? { text: priorThoughts, lastId: last.id }
-      : undefined,
+    priorThoughts: streaming ? { text: priorThoughts, last } : undefined,
     streaming,
     text: { full: priorThoughts + last.text.full.trim() },
   };
 }
 
-/** Resolve live text after grouping. Joined thoughts retain the first
- * id for the display and read the final stream by its own id. */
+/** Joined thoughts keep their first id and follow the final stream. */
 export function displayRow(
   row: DisplayRow,
-  updates: ReturnType<typeof transcriptTail>['updates'],
+  current: (row: TranscriptRow) => TranscriptRow,
 ): TranscriptRow {
   const prior = row.priorThoughts;
-  const live = Option.getOrUndefined(
-    HashMap.get(updates, prior?.lastId ?? row.id),
-  )?.row;
-  return live?.kind === 'thinking' && prior
-    ? joinedThought(live, row.id, prior.text, live.streaming)
-    : (live ?? row);
+  if (!prior) return current(row);
+  const last = current(prior.last);
+  return last !== prior.last && last.kind === 'thinking'
+    ? joinedThought(last, row.id, prior.text, last.streaming)
+    : row;
 }
 
 interface LayoutSource {
-  readonly transcript: TranscriptView;
+  readonly base: TranscriptView;
   readonly running: boolean;
   /** Enough items for the visible list and its next reveal. */
   readonly minimum: number;
@@ -186,16 +182,14 @@ interface LayoutSource {
 export function updateTurnLayout(
   layout: LayoutItem[],
   previous: LayoutSource,
-  { transcript, running, minimum }: LayoutSource,
+  { base, running, minimum }: LayoutSource,
 ): void {
-  const before = transcriptTail(previous.transcript).base;
-  transcript = transcriptTail(transcript).base;
+  const before = previous.base;
   const extending = minimum > previous.minimum;
-  if (!extending && previous.running === running && transcript === before)
-    return;
+  if (!extending && previous.running === running && base === before) return;
 
-  const prefix = extending ? undefined : transcriptPrefix(before, transcript);
-  const { rows, stages } = transcript;
+  const prefix = extending ? undefined : transcriptPrefix(before, base);
+  const { rows, stages } = base;
   const stage = stages.at(-1);
   // A loose log cannot join a group or change a turn's outcome.
   if (prefix === before.rows.length && previous.running === running) {

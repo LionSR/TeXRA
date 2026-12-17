@@ -1,5 +1,5 @@
 // Third-party imports
-import { Chunk, Result } from 'effect';
+import { Result } from 'effect';
 import { Box } from 'ink';
 import { memo } from 'react';
 
@@ -20,18 +20,18 @@ import {
  * newest entry can be clipped. Each entry paints the layout that fit. */
 export const ConversationPane = memo(function ConversationPane({
   maxRows,
-  transcript: { rows, finalRows, working },
+  transcript,
   width,
 }: {
   readonly transcript: ConversationRows;
   readonly width: number;
   readonly maxRows: number;
 }): React.JSX.Element {
-  const from = scrollbackEnd(rows, 0, finalRows, working);
+  const from = scrollbackEnd(transcript, 0);
   const entries: React.JSX.Element[] = [];
   let remaining = Number.isFinite(maxRows) ? maxRows : 0;
-  for (let i = rows.length - 1; i >= from && remaining > 0; i -= 1) {
-    const entry = Chunk.getUnsafe(rows, i);
+  for (let i = transcript.length - 1; i >= from && remaining > 0; i -= 1) {
+    const entry = transcript.rowAt(i);
     if (!isRenderableTranscriptEntry(entry)) continue;
     // A failed layout uses the one line its boundary will print. Unwrap
     // inside the boundary so it reports the original error.

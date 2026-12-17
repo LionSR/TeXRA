@@ -54,8 +54,10 @@ export {
   changedRunIds,
   requestsForRun,
 } from '@shared/session/sessionViewUpdate';
-export { transcriptPrefix } from '@shared/session/transcriptState';
-export { transcriptTail } from '@shared/session/transcriptReads';
+export {
+  transcriptPrefix,
+  transcriptTail,
+} from '@shared/session/transcriptState';
 export {
   CommitOrdinalSchema,
   SessionSubscriptionSchema,

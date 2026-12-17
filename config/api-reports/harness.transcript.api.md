@@ -69,7 +69,7 @@ Exports: 74
 - `TranscriptRowBase` — `interface TranscriptRowBase { readonly id: string; readonly seqNo: number; readonly timestamp: number; readonly level: LogLevel; readonly stageId?: string; readonly origin?: 'local'; }`
 - `TranscriptRowKind` — `type TranscriptRowKind = TranscriptRow['kind']; ≡ "assistant" | "compactionActivity" | "contextManagement" | "error" | "log" | "progressStatus" | "thinking" | "tool" | "user" | "webSearch"`
 - `TranscriptSubscription` — `type TranscriptSubscription = (typeof TranscriptSubscriptionSchema)['Type']; ≡ { readonly fromSeq: number; readonly id: RunId; }`
-- `transcriptTail` — `function transcriptTail: (view: TranscriptView) => { readonly base: TranscriptView; readonly updates: HashMap<string, { readonly index: number; readonly row: TranscriptRow; }>; }`
+- `transcriptTail` — `function transcriptTail: (view: TranscriptView) => { readonly base: TranscriptView; readonly current: (row: TranscriptRow) => TranscriptRow; }`
 - `transcriptText` — `function transcriptText: (raw: string) => TranscriptText`
 - `TranscriptText` — `interface TranscriptText { readonly full: string; }`
 - `transcriptTimeline` — `function transcriptTimeline: <Row extends Pick<TranscriptRow, "id" | "seqNo" | "stageId">, S extends Stage>(transcript: { readonly rows: readonly Row[]; readonly stages: readonly S[]; }) => TimelineEntry<Row, S>[]`

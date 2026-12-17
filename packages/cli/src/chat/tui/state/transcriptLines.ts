@@ -17,15 +17,16 @@ interface Layout {
  *  Append all the new rows as a single chunk, preserving earlier lines. */
 function appendRows(
   prefix: Layout | undefined,
-  rows: Chunk.Chunk<TranscriptRow>,
+  source: TranscriptRows,
+  start: number,
+  end: number,
   cols: number,
 ): Layout {
   const lines: string[] = [];
   let previous = prefix?.previous;
   let compact = prefix?.compact ?? false;
-  // The iterator materializes the entire slice of source rows.
-  for (let index = 0; index < rows.length; index++) {
-    const entry = Chunk.getUnsafe(rows, index);
+  for (let index = start; index < end; index++) {
+    const entry = source.rowAt(index);
     const text = readerEntryLines(entry, cols);
     if (!text.length) continue;
     const nextCompact = entry.kind === 'tool' && text.length === 1;
@@ -45,8 +46,6 @@ function appendRows(
   };
 }
 
-const sameEntries = Chunk.makeEquivalence<TranscriptRow>((a, b) => a === b);
-
 interface Prefix extends Layout {
   readonly source: TranscriptRows;
   readonly cols: number;
@@ -58,29 +57,37 @@ export function useTranscriptLines(
   source: TranscriptRows,
   cols: number,
 ): Chunk.Chunk<string> {
-  const { before, tail } = source;
   const [held, setHeld] = useState<Prefix>();
   const prefix = useMemo(() => {
-    if (held?.cols === cols) {
-      const earlier = held.source.before;
-      const kept = keepsTranscriptRows(held.source, source, earlier.length);
-      if (kept || sameEntries(earlier, Chunk.take(before, earlier.length))) {
-        // After a full comparison, remember the checked source so a
-        // trailing notice cannot force another comparison per fragment.
-        if (earlier.length === before.length)
-          return kept ? held : { ...held, source };
+    if (held?.cols === cols && held.source.prefix <= source.prefix) {
+      const count = held.source.prefix;
+      const kept = keepsTranscriptRows(held.source, source, count);
+      let matched = kept ? count : 0;
+      while (
+        matched < count &&
+        held.source.rowAt(matched) === source.rowAt(matched)
+      )
+        matched++;
+      if (matched === count) {
+        // Remember the checked source so a trailing notice cannot force
+        // another full comparison on every fragment.
+        if (count === source.prefix) return kept ? held : { ...held, source };
         return {
-          ...appendRows(held, Chunk.drop(before, earlier.length), cols),
+          ...appendRows(held, source, count, source.prefix, cols),
           source,
           cols,
         };
       }
     }
-    return { ...appendRows(undefined, before, cols), source, cols };
-  }, [held, source, before, cols]);
+    return {
+      ...appendRows(undefined, source, 0, source.prefix, cols),
+      source,
+      cols,
+    };
+  }, [held, source, cols]);
   if (prefix !== held) setHeld(prefix);
   return useMemo(
-    () => appendRows(prefix, tail, cols).lines,
-    [prefix, tail, cols],
+    () => appendRows(prefix, source, source.prefix, source.length, cols).lines,
+    [prefix, source, cols],
   );
 }
