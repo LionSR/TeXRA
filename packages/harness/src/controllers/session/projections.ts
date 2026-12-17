@@ -56,7 +56,8 @@ const PROJECTORS = {
     // v7: index pending messages and report recipients by delivery id.
     // v8: private reports need only the event index, like tool offers.
     // v9: compact display bodies for launches and ends, including child replies.
-    version: 9,
+    // v10: index the latest plugin fact even if this process skips its value.
+    version: 10,
     inputs: SessionRowDraftSchema.members
       .map((schema) => schema.fields.type.literal)
       .filter((type) => listingTypeOf({ type }) !== null),
@@ -289,10 +290,14 @@ export function projectionUpkeep(
         // A fresh store's first read writes nothing.
         if (state ? own && state.through >= top : top === 0) continue;
         if (!own) {
-          if (state)
+          if (state) {
             yield* Effect.logInfo(
               `Rebuilding the ${name} projection of ${path} (stored version ${state.version}, this build's ${PROJECTORS[name].version}).`,
             ).pipe(withLogChannel('sessionDatabase'));
+            // Removing the listing checkpoint also invalidates cursors
+            // issued before this rebuild, just as a repair does.
+            yield* exec('DELETE FROM projection_state WHERE name = ?', [name]);
+          }
           for (const table of PROJECTION_TABLES[name])
             yield* exec(`DELETE FROM ${table}`);
         }
@@ -325,7 +330,7 @@ export function projectionUpkeep(
          ORDER BY e."commit" LIMIT 1000`,
         [JSON.stringify([...types]), through, until],
       );
-      yield* project(yield* reader.readListed(rows), names);
+      yield* project(yield* reader.readForProjection(rows), names);
       const reached =
         rows.length < 1000
           ? until

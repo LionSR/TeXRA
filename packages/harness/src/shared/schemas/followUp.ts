@@ -159,9 +159,9 @@ export type FollowUpDisposition = typeof FollowUpDispositionSchema.Type;
  * `missing` (the run or its configuration is absent), `finished` (nothing
  * left to continue from), `unusableCheckpoint` (its saved state is
  * there but cannot be continued: never `finished`, which would say it ended
- * normally), `pluginUnavailable` (it holds a fact of `plugin`, which this process does
- * not load, `cause` the fact's reason: it continues once a process loads
- * it), or `notResumable` (e.g. its input is closed).
+ * normally), `pluginUnavailable` (no loaded plugin registers a fact kind
+ * the run holds, and `cause` names its plugin, kind and stored version),
+ * or `notResumable` (e.g. its input is closed).
  */
 export const ResumeRefusalSchema = Schema.Union([
   Schema.Struct({
@@ -192,7 +192,7 @@ export function describeRefusal(reason: ResumeRefusal): string {
     case 'unusableCheckpoint':
       return "This run's saved state could not be loaded, so it cannot be continued. Delete it from history and start a new agent task.";
     case 'pluginUnavailable':
-      return `This run needs the ${reason.plugin} plugin, which is not loaded here (${reason.cause}). It can continue once the plugin loads.`;
+      return `${reason.cause} Load a compatible plugin to resume this run.`;
     case 'notResumable':
       return 'This run cannot accept messages right now. Resume it, or start a new agent task.';
   }
