@@ -79,6 +79,17 @@ type AntigravityInput = typeof AntigravityInputSchema.Type;
 /** The tool's name, and the agent and driving tool its runs carry. */
 const ANTIGRAVITY_AGENT_NAME = 'antigravity';
 
+/** The reference a launch names one of the CLI's models by. The CLI serves
+ *  other makers' models too; the reference names the CLI's own id under
+ *  Google, whose plan pays for the turn. */
+const MODEL_REF_PREFIX = 'google/';
+export const antigravityModelRef = (id: string) => `${MODEL_REF_PREFIX}${id}`;
+
+/** The model the CLI is set to: what a launch that names none runs. */
+export const ANTIGRAVITY_DEFAULT_MODEL = antigravityModelRef(
+  ANTIGRAVITY_AGENT_NAME,
+);
+
 /** The card name of an Antigravity tool call that is not a command. */
 const ANTIGRAVITY_STEP_TOOL = 'antigravity_step';
 
@@ -502,9 +513,10 @@ const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
   };
   const spawner = yield* ChildProcessSpawner;
   return {
-    // The CLI serves other makers' models too; the reference names the
-    // CLI's own id under Google, whose plan pays for the turn.
-    modelRef: `google/${model ?? ANTIGRAVITY_AGENT_NAME}`,
+    modelRef:
+      model === undefined
+        ? ANTIGRAVITY_DEFAULT_MODEL
+        : antigravityModelRef(model),
     launchedLine: `Antigravity agent launched (model: ${model ?? "the CLI's current model"}, permission: ${autoApproved ? 'every request granted' : 'file edits only'}).`,
     turn: (logger: AgentTrace) =>
       runTurn(launch, logger).pipe(
@@ -521,14 +533,16 @@ const antigravity = agentCliTool({
   store: AntigravitySessions,
   resumeId: (input: AntigravityInput) => input.session_id ?? undefined,
   // A task's model is the CLI's own id, with or without the launch
-  // reference's `google/`; `google/antigravity` is the model the CLI is
-  // set to. Any other name reaches the CLI, which refuses one it lacks.
+  // reference's prefix. Any other name reaches the CLI, which refuses one
+  // it lacks.
   input: ({ prompt, model, thread }) => ({
     prompt,
     model:
-      model === `google/${ANTIGRAVITY_AGENT_NAME}`
+      model === ANTIGRAVITY_DEFAULT_MODEL
         ? null
-        : model.replace(/^google\//, ''),
+        : model.startsWith(MODEL_REF_PREFIX)
+          ? model.slice(MODEL_REF_PREFIX.length)
+          : model,
     session_id: thread,
   }),
   prepare: prepareLaunch,

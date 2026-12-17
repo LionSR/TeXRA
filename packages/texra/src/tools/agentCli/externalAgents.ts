@@ -15,7 +15,11 @@ import { ToolError } from '@texra-ai/worldline/plugins';
 import { modelReleaseDate } from '@texra/model/modelReleaseDate';
 import type { AgentModelOption } from '@texra/shared/pickerOptions';
 import { AgentCliEffortSchema } from './agentCliModel';
-import { findAntigravityBinary } from './antigravity';
+import {
+  ANTIGRAVITY_DEFAULT_MODEL,
+  antigravityModelRef,
+  findAntigravityBinary,
+} from './antigravity';
 import { CLAUDE_AGENT_DEFAULT_MODEL, CLAUDE_AGENT_MODELS } from './claudeAgent';
 import {
   CODEX_DEFAULT_MODEL,
@@ -29,7 +33,7 @@ export const EXTERNAL_AGENT_MODELS: Readonly<Record<string, string>> =
   Object.freeze({
     claude_code: CLAUDE_AGENT_DEFAULT_MODEL,
     codex: CODEX_DEFAULT_MODEL,
-    antigravity: 'google/antigravity',
+    antigravity: ANTIGRAVITY_DEFAULT_MODEL,
   });
 
 /** Read a CLI's catalog only when the user chooses that agent. */
@@ -70,7 +74,7 @@ export const agentModelOptions = Effect.fn('agentModelOptions')(function* (
           id.endsWith(`-${level}`) && name.toLowerCase().endsWith(`(${level})`),
       );
       const key = level ? id.slice(0, -level.length - 1) : id;
-      const value = 'google/' + id;
+      const value = antigravityModelRef(id);
       const group = groups.get(key) ?? {
         label: level ? name.slice(0, -level.length - 2).trimEnd() : name,
         value,
