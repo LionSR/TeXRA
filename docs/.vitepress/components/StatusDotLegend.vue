@@ -6,7 +6,7 @@
 // Colors mirror packages/texra/src/ui/styles/toneStyles.ts and the status
 // words of packages/texra/src/ui/copy/runStatus.ts: running and completed =
 // green, waiting on you or interrupted = yellow, ready or stopped = grey,
-// error = red. No state
+// failed = red. No state
 // pulses in the live UI. Root carries `.mockup` so every --mk-* token
 // resolves and the figure flips with the theme.
 const states = [
@@ -30,7 +30,7 @@ const states = [
     label: 'Ready',
     desc: 'Ready for your next message, or stopped',
   },
-  { cls: 'd-err', label: 'Error', desc: 'The task failed with an error' },
+  { cls: 'd-err', label: 'Failed', desc: 'The task ended in an error' },
 ];
 </script>
 
