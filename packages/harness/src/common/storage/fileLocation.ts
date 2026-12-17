@@ -12,18 +12,18 @@ import { workspaceRelativePath } from '@utils/files/workspaceFS';
  * `workspace` when it lies inside `workspaceRoot` (an absolute path by its
  * symlink-aware relative form, a relative one read against the root with
  * either separator), `external` otherwise, never `runStorage`. With no folder
- * open (`workspaceRoot` undefined) every path is external, a relative one
- * resolved against the process's working directory, and an empty one throws.
+ * open (`workspaceRoot` undefined) an absolute path is external and a relative
+ * one throws: nothing stands in for the missing root.
  */
 export function pathToLocationIn(
   workspaceRoot: string | undefined,
   target: string,
 ): Exclude<FileLocation, { kind: 'runStorage' }> {
   if (!workspaceRoot) {
-    if (!target) {
-      throw new Error('Cannot resolve empty path without workspace');
+    if (!path.isAbsolute(target)) {
+      throw new Error('Workspace path is not available.');
     }
-    return { kind: 'external', absolutePath: path.resolve(target) };
+    return { kind: 'external', absolutePath: target };
   }
 
   if (path.isAbsolute(target)) {

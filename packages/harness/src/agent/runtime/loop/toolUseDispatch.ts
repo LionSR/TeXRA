@@ -485,9 +485,8 @@ const finishCall = Effect.fn('toolUse.finishCall')(function* (
         `${fact.toolName}: Tool returned an invalid result (${checked.failure})`,
       );
   const executedResult = valid.status === 'executed' ? valid : undefined;
-  const { attachments, blobs } = yield* captureAttachments(
+  const { attachments, blobs } = captureAttachments(
     executedResult?.files ?? [],
-    roots.workspace,
   );
   // As the run history stores it: `consumedFollowUps` (own rows) and
   // `facts` dropped, `files` without their bytes.

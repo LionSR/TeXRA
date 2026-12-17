@@ -8,7 +8,7 @@ import { NonNegativeIntSchema, PositiveIntSchema } from './nonNegativeInt';
 
 /** The fields every file attachment names: its path, type and description. */
 const FileReferenceFieldsSchema = Schema.Struct({
-  /** Workspace-relative or descriptive path for the file */
+  /** The file's name as the tool shows it; never read back. */
   path: Schema.String,
   mimeType: Schema.String,
   /** Optional human readable description */
@@ -20,8 +20,8 @@ const anyExtraKeys = [Schema.Record(Schema.String, Schema.Unknown)] as const;
  *  address of bytes the store holds. */
 const ToolFileAttachmentFieldsSchema = FileReferenceFieldsSchema.mapFields(
   Struct.assign({
-    /** The file's bytes, when the tool holds them; absent, the file is read
-     *  from `path`. */
+    /** The file's bytes. A tool that withholds them (an image too large for
+     *  the model) says why in `description`, and none are stored. */
     bytes: Schema.optional(Schema.instanceOf(Uint8Array)),
     /** Bytes the session store already holds under this address: a file a
      *  script relays from one of its calls' finished attachments. */

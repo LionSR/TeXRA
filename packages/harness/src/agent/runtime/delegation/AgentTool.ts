@@ -21,7 +21,6 @@ import { readRunReport } from '@agent/storage/runOwnership';
 import { inRunSession, noLaterTurn } from '@agent/runtime/RunCall';
 import type { RunToolCall, ScriptScope } from '@agent/runtime/RunCall';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
-import { sourceLocationUnder } from '@common/storage/storageLayout';
 import {
   AgentConfigSchema,
   type AgentConfig,
@@ -40,6 +39,7 @@ import { deriveToolInputPreview } from '@shared/tools/toolInputPreview';
 import { defineTool, type DefinedTool } from '@tools/core/definition';
 import { optionalInput } from '@tools/core/inputSchema';
 import { errorResult, executed } from '@tools/core/result';
+import { resolveToolPath } from '@tools/pathResolution';
 import { sha256 } from '@utils/core/idHash';
 import { truncateWithEllipsis } from '@utils/text/stringUtils';
 import { toErrorMessage } from '@utils/errors/errorMessage';
@@ -66,6 +66,7 @@ import {
   CHILD_TIMING,
   fileList,
   rejectUnusableWorkingDirectory,
+  handedPath,
   resolveInvocationFileList,
 } from './inputFields';
 import { pluginAgent } from './pluginAgents';
@@ -326,10 +327,11 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   const outputSchema = yield* childOutputSchema(
     launch.program === null ? launch.schema : null,
   );
-  // The call's files, the program's file arguments among them: a
-  // run-storage file must be this run's own; a listed program's files pass
-  // as named, those
-  // of a program read from a file are resolved like a model's.
+  // The call's files, the program's file arguments among them, each read
+  // against the directory the call works in, as its file tools read a path:
+  // a run-storage file must be this run's own; a listed program's files pass
+  // unchecked, those of a program read from a file are checked like a
+  // model's.
   const verbatim = programGrants(run.config).appAuthored;
   const resolved = yield* Effect.result(
     Effect.all(
@@ -339,14 +341,19 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
         ['Media file', files.mediaFiles] as const,
       ].map(([label, list]) =>
         verbatim
-          ? Effect.succeed(
-              list.map((file) => ({
-                file,
-                absolutePath: sourceLocationUnder(call.env.roots, file)
-                  .absolutePath,
+          ? Effect.forEach(list, (file) =>
+              Effect.map(resolveToolPath(call.env, file), (path) => ({
+                file: handedPath(call.env, launch.working_directory, path),
+                absolutePath: path.absolute,
               })),
             )
-          : resolveInvocationFileList(parentId, label, list),
+          : resolveInvocationFileList(
+              call.env,
+              launch.working_directory,
+              parentId,
+              label,
+              list,
+            ),
       ),
       { concurrency: 'unbounded' },
     ),
