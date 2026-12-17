@@ -10,7 +10,7 @@ import {
   type ModelOrigin,
   PositiveIntSchema,
 } from './protocol.js';
-import { ModelError } from './errors.js';
+import { invalidRequest, ModelError } from './errors.js';
 
 const TextPartSchema = Schema.Struct({
   kind: Schema.Literal('text'),
@@ -453,11 +453,9 @@ export const replayableHistory = Effect.fn('llm.replayableHistory')(function* (
       for (const result of message.results) {
         const call = calls[result.callOrdinal];
         if (call === undefined)
-          return yield* new ModelError({
-            kind: 'invalid-request',
-            message:
-              'A tool result answers no local call of the assistant message before it.',
-          });
+          return yield* invalidRequest(
+            'A tool result answers no local call of the assistant message before it.',
+          );
         answered.push({ call, result });
       }
       next = { role: 'tool', answered };
@@ -471,11 +469,9 @@ export const replayableHistory = Effect.fn('llm.replayableHistory')(function* (
             (part) => part.kind === 'reasoning' || part.evidence != null,
           )
         )
-          return yield* new ModelError({
-            kind: 'invalid-request',
-            message:
-              'Content another protocol wrote replays only as plain text and calls, without its reasoning or provider evidence.',
-          });
+          return yield* invalidRequest(
+            'Content another protocol wrote replays only as plain text and calls, without its reasoning or provider evidence.',
+          );
         next = message;
       } else {
         const content = plainContent(message);

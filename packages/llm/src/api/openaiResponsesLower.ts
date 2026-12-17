@@ -9,7 +9,7 @@ import {
   type ResponsesReasoningSettingSchema,
 } from '../message.js';
 import { sameModelOrigin } from '../protocol.js';
-import { ModelError } from '../errors.js';
+import { invalidRequest } from '../errors.js';
 import {
   anchoredPrefix,
   anchorResponseId,
@@ -170,8 +170,6 @@ const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
 ) {
   const dialect = config.requestDialect;
   const content = (part: InputPart) => responsesContent(part, documents);
-  const invalidRequest = (message: string) =>
-    new ModelError({ kind: 'invalid-request', message });
   const input: OpenAI.Responses.ResponseInput = prior?.slice() ?? [];
   let inForce = settings?.inherited;
   // We learn of a past change from the assistant's reply, after reading
@@ -440,10 +438,9 @@ export const responseInput = Effect.fn('llm.responses.input')(function* (
     continuation,
   );
   if (prefix === undefined || continuation.anchor.coveredItems !== coveredItems)
-    return yield* new ModelError({
-      kind: 'invalid-request',
-      message: 'Continuation does not cover the exact prefix the request sent.',
-    });
+    return yield* invalidRequest(
+      'Continuation does not cover the exact prefix the request sent.',
+    );
   // The stored response already holds the covered prefix, so only the
   // uncovered suffix is lowered: a covered document's bytes are never
   // materialized again. Its results still name the calls the prefix made.

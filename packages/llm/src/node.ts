@@ -24,7 +24,12 @@
  *   [`transcribeAudio`](#transcribeaudio) a recording's text.
  */
 import { Effect, type Scope } from 'effect';
-import { ModelError, type BillingRoute } from './errors.js';
+import {
+  invalidRequest,
+  ModelError,
+  toErrorMessage,
+  type BillingRoute,
+} from './errors.js';
 import { originOf, type ModelOrigin } from './protocol.js';
 import type { ModelConfig } from 'llm-zoo';
 
@@ -122,10 +127,9 @@ const fixedKey = (bearer: string | SessionToken, protocol: string) =>
   typeof bearer === 'string'
     ? Effect.succeed(bearer)
     : Effect.fail(
-        new ModelError({
-          kind: 'invalid-request',
-          message: `A subscription session token cannot authenticate the ${protocol} protocol.`,
-        }),
+        invalidRequest(
+          `A subscription session token cannot authenticate the ${protocol} protocol.`,
+        ),
       );
 
 /** The model one configuration builds, over its protocol's module. */
@@ -249,7 +253,7 @@ export const transcribeAudio = (
       catch: (cause) =>
         new ModelError({
           kind: 'transport',
-          message: `The transcription module failed to load: ${cause instanceof Error ? cause.message : String(cause)}`,
+          message: `The transcription module failed to load: ${toErrorMessage(cause)}`,
           retryable: false,
           cause,
         }),
