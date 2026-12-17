@@ -309,15 +309,13 @@ interface SkippedRow {
   readonly reason: string;
 }
 
-/** A selected row as its event, or why it is skipped; a plugin fact of a
- *  plugin this process does not load reads as written (`unavailable`). */
-export function decodeRow(
+/** The event a projection indexes. Check the stored row and its blobs
+ *  independently of which plugins the process rebuilding the index loads. */
+export function decodeStoredRow(
   row: typeof RowSchema.Type,
-  factKinds: FactKinds,
   blobs: Blobs,
 ): Result.Result<SessionRow, SkippedRow> {
-  const skip = (reason: string, type = row.type) =>
-    Result.fail({ type, reason });
+  const skip = (reason: string) => Result.fail({ type: row.type, reason });
   const refused = skipReason(row);
   if (refused !== null) return skip(refused);
   if (row.data === null) return skip('its display projection is absent');
@@ -353,25 +351,36 @@ export function decodeRow(
     at: row.at,
     type: row.type,
   });
-  if (!Result.isSuccess(parsed)) return skip(causeOf(parsed.failure));
+  return Result.isSuccess(parsed)
+    ? Result.succeed(parsed.success)
+    : skip(causeOf(parsed.failure));
+}
+
+/** Interpret a fact only when reading it for this process. A skipped
+ *  version must not hide the latest commit from another reader. */
+export function decodeRow(
+  row: typeof RowSchema.Type,
+  factKinds: FactKinds,
+  blobs: Blobs,
+): Result.Result<SessionRow, SkippedRow> {
+  const parsed = decodeStoredRow(row, blobs);
+  if (Result.isFailure(parsed)) return parsed;
   const event = parsed.success;
-  if (event.type !== 'plugin.fact') return Result.succeed(event);
-  // A plugin fact against its kind: read as written when this process does
-  // not load its plugin, skipped at another version or once retired.
-  const type = `plugin.fact/${factName(event)}`;
-  const factKind = factKinds[factName(event)];
+  if (event.type !== 'plugin.fact') return parsed;
+  const name = factName(event);
+  const factKind = factKinds[name];
   if (factKind === undefined)
     return Result.succeed({
       ...event,
       unavailable: unavailableFactReason(event),
     });
-  if (factKind === 'retired') return skip('its plugin retired the kind', type);
+  const skip = (reason: string) =>
+    Result.fail({ type: `plugin.fact/${name}`, reason });
+  if (factKind === 'retired') return skip('its plugin retired the kind');
   if (event.version !== factKind.version)
     return skip(
       `it is at version ${event.version}; this build reads version ${factKind.version}`,
-      type,
     );
   const checked = Schema.decodeUnknownResult(factKind.schema)(event.value);
-  if (Result.isFailure(checked)) return skip(causeOf(checked.failure), type);
-  return Result.succeed(event);
+  return Result.isFailure(checked) ? skip(causeOf(checked.failure)) : parsed;
 }

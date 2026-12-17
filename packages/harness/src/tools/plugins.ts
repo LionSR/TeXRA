@@ -46,14 +46,12 @@ import type {
 } from '@tools/toolTable';
 
 /**
- * One row kind a plugin owns (`plugin.fact`): the version it writes and
- * reads, and the schema of that version's value; a stored row at a lower
- * version is an earlier build's, and one at a higher version refuses the
- * store. The store checks every row of the kind against its fact kind, and
- * reads a row whose fact kind the process's plugins lack (its plugin
- * removed, or not listed here) as written, marked `unavailable`; a run
- * holding one does not resume. Fact kinds live beside their readers, in
- * modules webviews can import.
+ * The version and value schema a plugin reads and writes for one kind of
+ * `plugin.fact`. The store indexes the latest fact of each kind per run.
+ * A reader skips a different version or an invalid value with a warning.
+ * If no loaded plugin registers the kind, the reader keeps the fact as
+ * written and marks it `unavailable`. The run cannot resume here.
+ * Fact kinds live beside their readers, in modules webviews can import.
  */
 export interface FactKind {
   /** The plugin's id: a fact kind is its own plugin's, never another's. */

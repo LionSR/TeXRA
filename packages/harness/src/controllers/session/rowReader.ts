@@ -36,6 +36,7 @@ import {
   blobText,
   causeOf,
   decodeRow,
+  decodeStoredRow,
   decodeEnd,
   decodeConfig,
   READ_BODY,
@@ -204,9 +205,12 @@ export interface RowReader {
   readonly read: (
     rows: readonly SqlRow[],
   ) => Effect.Effect<readonly SessionRow[], SqlError>;
-  /** {@link read} for the listing and its projection: a skipped `run.start`
-   *  reads bare, so its run still lists. */
+  /** {@link read} for the listing. A skipped `run.start` reads bare, so
+   *  its run still lists. */
   readonly readListed: RowReader['read'];
+  /** Rebuild shared indexes from the stored events, including bare starts,
+   *  before applying the current process's plugin readers. */
+  readonly readForProjection: RowReader['read'];
   /** Add the launching stage to each child in a new or decoded batch. */
   readonly withStages: (
     events: SessionRow[],
@@ -311,7 +315,7 @@ export function rowReader(
   });
   const decode = Effect.fnUntraced(function* (
     rows: readonly SqlRow[],
-    listed: boolean,
+    target: 'record' | 'listing' | 'projection',
   ) {
     const texts = yield* inlineTexts(rows);
     const events: SessionRow[] = [];
@@ -322,7 +326,9 @@ export function rowReader(
             type: row.type,
             reason: 'restored bytes take effect on reopen',
           })
-        : decodeRow(row, factKinds, texts(row.commit));
+        : target === 'projection'
+          ? decodeStoredRow(row, texts(row.commit))
+          : decodeRow(row, factKinds, texts(row.commit));
       if (Result.isSuccess(decoded)) {
         events.push(decoded.success);
         continue;
@@ -332,10 +338,10 @@ export function rowReader(
         `${type}: ${reason}`,
         `${path}: skipped ${type} rows this build cannot read (${reason}); their runs read and resume from the rest.`,
       );
-      const start = listed ? bareStart(row) : null;
+      const start = target === 'record' ? null : bareStart(row);
       if (start !== null) events.push(start);
     }
-    return yield* withStages(events);
+    return target === 'projection' ? events : yield* withStages(events);
   });
   const body = <T>(
     row: Extract<SessionRow, { type: 'run.end' | 'run.config' }>,
@@ -383,7 +389,7 @@ export function rowReader(
         ]);
         const visible: ScriptCallPayload[] = [];
         const latest = new Map<string, ToolResultPayload>();
-        for (const row of yield* decode(rows, false)) {
+        for (const row of yield* decode(rows, 'record')) {
           if (row.type === 'tool.result')
             latest.set(row.payload.callId, row.payload);
           // The script's own catalog functions open no card.
@@ -433,7 +439,7 @@ export function rowReader(
           parent.id,
           commit,
         ]);
-        const [response, nested] = yield* decode(rows, false);
+        const [response, nested] = yield* decode(rows, 'record');
         if (
           response?.type !== 'model.message' ||
           response.payload.kind !== 'response' ||
@@ -458,8 +464,9 @@ export function rowReader(
       blobs: (digests) => query(blobs(digests)),
     },
     withStages,
-    read: (rows) => decode(rows, false),
-    readListed: (rows) => decode(rows, true),
+    read: (rows) => decode(rows, 'record'),
+    readListed: (rows) => decode(rows, 'listing'),
+    readForProjection: (rows) => decode(rows, 'projection'),
   };
 }
 
