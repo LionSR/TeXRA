@@ -91,7 +91,7 @@ export const holdTestRun = (
           runs.awaitDrained(runId),
         ),
     );
-    yield* Context.get(session, SessionViewAccess).listings.pipe(
+    yield* Context.get(session, SessionViewAccess).reader.listings.pipe(
       Stream.takeUntil((view) => runViewOf(view, runId)?.holder === 'here'),
       Stream.runDrain,
     );

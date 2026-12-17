@@ -3,7 +3,7 @@
  * workspace. The attached host answers requests. Starting or resuming a
  * run hands it to the registry and returns a view of that activation.
  */
-import { HashMap, Context, Effect, Schema } from 'effect';
+import { Context, Effect, Schema } from 'effect';
 
 // Each runtime value comes from the module that defines it.
 import { resumeRun } from '@controllers/session/resumeRun';
@@ -120,10 +120,7 @@ const start = Effect.fn('start')(function* (
   // still opens, its activation refuses (`RunLive`).
   if (
     input.runId !== undefined &&
-    (HashMap.has(
-      Context.get(session, SessionViewAccess).current().listing.runs,
-      runId,
-    ) ||
+    (Context.get(session, SessionViewAccess).run(runId) !== undefined ||
       Context.get(session, RunRegistry).get(runId) !== undefined)
   )
     return yield* new LaunchRefused({

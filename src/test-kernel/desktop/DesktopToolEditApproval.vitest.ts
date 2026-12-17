@@ -121,7 +121,7 @@ const review = Effect.gen(function* () {
     });
   }
   const pendingRequestId = () =>
-    Context.get(session, SessionViewAccess).current().listing.requests[0]
+    Context.get(session, SessionViewAccess).reader.current().listing.requests[0]
       .requestId;
   return {
     onRuntime,

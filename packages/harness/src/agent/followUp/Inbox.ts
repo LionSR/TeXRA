@@ -21,7 +21,7 @@ import {
 } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import type { DraftBlob } from '@shared/session/historyTurns';
-import type { RunRows } from '@shared/session/runRowsShape';
+import type { DeliveryState, RunRows } from '@shared/session/runRowsShape';
 import { Rejected, type RuntimeCommand } from '@shared/session/runtimeRequest';
 import type { RunInputDraft } from '@shared/session/runState';
 import { consumedRow } from '@shared/session/runFacts';
@@ -161,7 +161,7 @@ export class SessionInbox {
       return Effect.gen({ self: this }, function* () {
         const view = yield* SessionViewAccess;
         const { target } = options;
-        if (target && target.historyId !== view.historyId)
+        if (target && target.historyId !== view.reader.historyId)
           return failed(CLOSED);
         const through = this.log.now();
         const facts = yield* this.log.facts(runId);
@@ -288,7 +288,7 @@ export const queueMessage = Effect.fnUntraced(function* (
   const { from, deliveryId } = item;
   // With no intervening commit, only a repeated delivery needs a lookup.
   const unchanged = accepted && accepted.through === log.now();
-  const input =
+  const input: DeliveryState | null =
     unchanged && deliveryId === undefined
       ? accepted.facts
       : yield* log.delivery(
@@ -298,7 +298,7 @@ export const queueMessage = Effect.fnUntraced(function* (
         );
   if (!input || input.inputClosed)
     return yield* new Rejected({ reason: CLOSED });
-  if ('delivered' in input && input.delivered) return [];
+  if (input.delivered) return [];
   // A report may wait for an explicit resume. Another task cannot send
   // new work to a task its user stopped.
   if (input.pausedAt !== null && from.kind === 'run' && !('delivery' in item))

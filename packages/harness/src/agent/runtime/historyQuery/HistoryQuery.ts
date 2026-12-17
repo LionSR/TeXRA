@@ -284,7 +284,7 @@ export class HistoryQuery extends Context.Service<
     ) {
       // Every table describes the same commit, including calls issued by
       // a run whose title and status have not changed.
-      const { listing, cursor } = yield* views.applied(log.now());
+      const { listing, cursor } = yield* views.reader.applied(log.now());
       const { runs, local } = listing;
       // A cleared database restarts its commits below what the store holds.
       const current = yield* RcRef.get(active);

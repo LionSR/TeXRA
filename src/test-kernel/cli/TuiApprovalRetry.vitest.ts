@@ -52,7 +52,7 @@ import {
  */
 const cancelOpenRequests = Effect.gen(function* () {
   const session = yield* testSessionHandle;
-  for (const request of Context.get(session, SessionViewAccess).current()
+  for (const request of Context.get(session, SessionViewAccess).reader.current()
     .listing.requests) {
     yield* (yield* TestSession)
       .request({
@@ -165,7 +165,10 @@ const storedOf = (runId: RunId, type: string) =>
  *  entry binds it. */
 const boundSessionView = Layer.effectDiscard(
   Effect.gen(function* () {
-    const view = Context.get(yield* testSessionHandle, SessionViewAccess);
+    const view = Context.get(
+      yield* testSessionHandle,
+      SessionViewAccess,
+    ).reader;
     const unbind = bindSessionView(yield* SessionGraph.runtime, view);
     yield* Effect.addFinalizer(() => Effect.sync(unbind));
   }),

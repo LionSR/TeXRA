@@ -383,7 +383,7 @@ export function sessionRequests(
       if (
         !run ||
         (req.target &&
-          (req.target.historyId !== view.historyId ||
+          (req.target.historyId !== view.reader.historyId ||
             req.target.createdAt !== run.createdAt))
       )
         return yield* noLongerOpen(req.runId);
@@ -396,7 +396,7 @@ export function sessionRequests(
       // identified, keep its creation commit across any registry wait.
       let createdAt = target?.createdAt;
       if (target) {
-        if (target.historyId !== (yield* SessionViewAccess).historyId)
+        if (target.historyId !== (yield* SessionViewAccess).reader.historyId)
           return yield* noLongerOpen(runId);
       } else if (runs.get(runId) === undefined) {
         const state = yield* storedState(deps, runId);

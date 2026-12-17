@@ -22,6 +22,7 @@ import {
   type SessionSubscription,
   type SessionViewInput,
 } from '@shared/schemas';
+import type { SessionEventsShape } from './sessionEvents';
 import {
   runViewOf,
   type Attention,
@@ -184,9 +185,16 @@ export interface LiveSessionView {
   readonly subscribe: SubscribeTranscripts;
 }
 
-/** The local reader can also wait for a particular write and access its stored records. */
-export interface SessionViewAccessShape extends LiveSessionView {
-  readonly historyId: string;
+/** The reader is shared with the host. Record lookups and the queries
+ * used by the running session remain private. */
+export interface SessionViewAccessShape {
+  readonly reader: LiveSessionView &
+    Pick<SessionEventsShape, 'head' | 'eventBatches'> & {
+      readonly historyId: string;
+      readonly watch: WatchSession;
+      readonly applied: (commit: CommitOrdinal) => Effect.Effect<SessionView>;
+      read(runIds: readonly RunId[]): Effect.Effect<SessionView>;
+    };
   /** Listings with a reached cap and open work under it. */
   readonly capped: Stream.Stream<SessionListing>;
   /** Stop before the first snapshot outside a run's activation. */
@@ -194,11 +202,8 @@ export interface SessionViewAccessShape extends LiveSessionView {
     id: RunId,
     belongs: (view: SessionView) => boolean,
   ) => Stream.Stream<SessionView>;
-  readonly watch: WatchSession;
-  readonly applied: (commit: CommitOrdinal) => Effect.Effect<SessionView>;
   readonly latest: Effect.Effect<SessionListing>;
   run(runId: RunId): RunView | undefined;
-  read(runIds: readonly RunId[]): Effect.Effect<SessionView>;
   readonly record: SessionViewUpdater['record'];
   /** Select the page and its surrounding listing at the same commit. */
   runPage(

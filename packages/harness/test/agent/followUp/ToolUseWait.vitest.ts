@@ -15,7 +15,11 @@ import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
 import { attachedMedia, storedMediaParts } from '@agent/runtime/run/mediaInput';
 import { Inbox } from '@agent/followUp/Inbox';
 import { SessionRoots } from '@platform/rootedFs';
-import { RunHistory, SessionLog } from '@shared/session/runHistory';
+import {
+  RunHistory,
+  SessionLog,
+  SessionViewAccess,
+} from '@shared/session/runHistory';
 import { type RunState } from '@shared/session/runState';
 import {
   scriptedModel,
@@ -58,24 +62,23 @@ function loopProgram(init: LoopInit, model: ScriptedModel['model']) {
  */
 const forkLoop = Effect.fn('test.forkLoop')(function* (init: LoopInit) {
   const scripted = scriptedModel(init.script);
-  const from = Context.get(init.session, SessionLog).now();
+  const { reader } = Context.get(init.session, SessionViewAccess);
+  const from = reader.head();
   const fiber = yield* Effect.forkChild(loopProgram(init, scripted.model));
   const run = init.runId;
   const park = (n: number) =>
-    Context.get(init.session, SessionLog)
-      .eventBatches(from)
-      .pipe(
-        Stream.map((batch) => batch.rows),
-        Stream.flattenIterable,
-        Stream.filter(
-          (row) =>
-            row.aggregateId === run &&
-            row.type === 'run.position' &&
-            row.payload.at === 'waiting',
-        ),
-        Stream.take(n + 1),
-        Stream.runDrain,
-      );
+    reader.eventBatches(from).pipe(
+      Stream.map((batch) => batch.rows),
+      Stream.flattenIterable,
+      Stream.filter(
+        (row) =>
+          row.aggregateId === run &&
+          row.type === 'run.position' &&
+          row.payload.at === 'waiting',
+      ),
+      Stream.take(n + 1),
+      Stream.runDrain,
+    );
   return { fiber, attempts: scripted.attempts, park };
 });
 

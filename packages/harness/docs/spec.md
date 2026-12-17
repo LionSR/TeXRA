@@ -276,7 +276,7 @@ edited files reads their paths without fetching tool output
 
 Above the publisher, the session's own door (`SessionLog.transact`) SHALL return
 only after the session's view has applied every commit the job made
-(`controllers/session/sessionStore.ts#view.applied`).
+(`controllers/session/sessionStore.ts#view.reader.applied`).
 A trace row emitted on its own reaches the publisher through
 `SessionLog.publish` (`shared/session/sessionLog.ts#SessionLogShape`). A call's
 card is no row of its own: a display read shows the row that issued the call

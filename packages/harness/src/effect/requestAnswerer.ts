@@ -142,26 +142,28 @@ const answerRequests = (
   session: Context.Context<SessionServices>,
   host: AnsweringHost,
 ): Effect.Effect<void, never, Scope.Scope> =>
-  followPendingRequests(Context.get(session, SessionViewAccess), (pending) =>
-    decisionOf(host, pending).pipe(
-      Effect.flatMap((decision) =>
-        Context.get(session, SessionRequests)
-          .request({
-            kind: 'request.decide',
-            runId: pending.runId,
-            requestId: pending.requestId,
-            decision,
-          })
-          .pipe(Effect.provide(session)),
+  followPendingRequests(
+    Context.get(session, SessionViewAccess).reader,
+    (pending) =>
+      decisionOf(host, pending).pipe(
+        Effect.flatMap((decision) =>
+          Context.get(session, SessionRequests)
+            .request({
+              kind: 'request.decide',
+              runId: pending.runId,
+              requestId: pending.requestId,
+              decision,
+            })
+            .pipe(Effect.provide(session)),
+        ),
+        // The session took no decision: the request was decided meanwhile.
+        // An interrupt, a withdrawal, passes.
+        Effect.catch((error) =>
+          Effect.logInfo(
+            `The decision on request ${pending.requestId} was not taken: ${toErrorMessage(error)}`,
+          ).pipe(withLogChannel(CHANNEL)),
+        ),
       ),
-      // The session took no decision: the request was decided meanwhile.
-      // An interrupt, a withdrawal, passes.
-      Effect.catch((error) =>
-        Effect.logInfo(
-          `The decision on request ${pending.requestId} was not taken: ${toErrorMessage(error)}`,
-        ).pipe(withLogChannel(CHANNEL)),
-      ),
-    ),
   );
 
 /**

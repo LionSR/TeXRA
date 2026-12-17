@@ -1,17 +1,13 @@
 /**
- * One run's reader. Whether its queued input requires a
- * resume ({@link needsWake}), and which queued messages a run reads at each
- * point of its loop. The rows are the authority for messages; the reader
- * holds no copy of them and nothing here takes a row: a batch is consumed
- * by the `followup.consumed` rows its reader commits with the message it
- * became. A person's own requests of a running loop (a `/compact`, a model
- * switch) are no rows: the reader holds them in memory until the loop takes
- * them, as Codex holds them, and a process that exits first drops them.
- * A reader hands a step of the loop one reading of the input
- * ({@link InputReading}); with nothing to read it waits on the session log for
- * the next message queued for its run, for the time a note the run wrote to
- * itself is due, or for a request. Stopping a run interrupts its reader
- * with the rest of the loop.
+ * The session uses {@link needsWake} to decide when to resume a run. At
+ * each step its reader selects the messages due from the durable queue.
+ * They remain there until the step commits the corresponding
+ * `followup.consumed` rows with the message it constructed.
+ *
+ * A model switch or a `/compact` request belongs only to the running loop.
+ * The reader keeps these requests in memory. When there is nothing to read,
+ * it waits for a new message, a scheduled note or a request. Stopping the
+ * run interrupts the wait.
  */
 import { Clock, Effect, Latch, Option, Stream } from 'effect';
 

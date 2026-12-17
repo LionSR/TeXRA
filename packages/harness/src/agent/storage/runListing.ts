@@ -24,10 +24,10 @@ export const listRuns = Effect.fn('listRuns')(function* (
   const view = yield* SessionViewAccess;
   // Wait for replay. Read the order, records and selected summaries
   // together before logging can yield to another commit.
-  yield* view.latest;
+  const listing = yield* view.latest;
   const corrupt: RunId[] = [];
   function* matches() {
-    for (const id of view.current().listing.order) {
+    for (const id of listing.order) {
       if (!id.startsWith(prefix)) continue;
       const facts = view.record(id) ?? null;
       const identity = facts?.start?.identity;

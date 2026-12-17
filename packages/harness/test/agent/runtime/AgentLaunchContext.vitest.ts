@@ -70,9 +70,10 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             });
 
             // The human's grant stands; the goal's ends with the activation.
-            const view = yield* Context.get(session, SessionViewAccess).read(
-              [],
-            );
+            const view = yield* Context.get(
+              session,
+              SessionViewAccess,
+            ).reader.read([]);
             expect(runBypasses(view.listing, EXECUTION_ID)).toEqual({
               bash: false,
               toolEdit: true,
