@@ -91,12 +91,11 @@ export const resolveToolPath = Effect.fn('resolveToolPath')(function* (
         const relative = normalizeFilePath(absolute);
         return { relative, absolute, fsPath: absolute, display: relative };
       };
-      if (!root) {
-        if (input && path.isAbsolute(input)) return outside(input);
-        throw new ToolError('Workspace path is not available.');
-      }
+      // With no root an absolute path is an outside one and a relative one
+      // throws.
       const resolved = pathToLocationIn(root, input);
-      if (resolved.kind === 'external') return outside(resolved.absolutePath);
+      if (!root || resolved.kind === 'external')
+        return outside(resolved.absolutePath);
       // A symlink inside the root (`ln -s .. up`) makes `up/x` name a file
       // outside it, which the confined workspace view would refuse: such a
       // path is an outside one at its real location.

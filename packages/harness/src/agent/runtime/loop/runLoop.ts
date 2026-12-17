@@ -30,6 +30,7 @@ import { buildOpeningSystemPrompt } from '@agent/prompt/PromptBuilder';
 import { getDisplayedInstruction } from '@agent/runtime/sessionDescription';
 import { logUserMessage } from '@agent/trace/traceLogs';
 import { withLogChannel } from '@logger/effectLog';
+import { ensureError } from '@utils/errors/errorMessage';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import { sourceLocationUnder } from '@common/storage/storageLayout';
 import type {
@@ -322,12 +323,19 @@ export const openToolUse = Effect.fn('toolUse.open')(
               const content: InputPart[] = [];
               const media = yield* Effect.exit(
                 run.config.mediaFiles.length
-                  ? mediaInputParts(
-                      run.config.mediaFiles.map((p) =>
-                        sourceLocationUnder(roots, p),
+                  ? Effect.try({
+                      try: () =>
+                        run.config.mediaFiles.map((p) =>
+                          sourceLocationUnder(roots, p),
+                        ),
+                      catch: (cause) =>
+                        new LaunchRefused({
+                          message: ensureError(cause).message,
+                        }),
+                    }).pipe(
+                      Effect.flatMap((files) =>
+                        mediaInputParts(files, bound, roots.config),
                       ),
-                      bound,
-                      roots.config,
                     )
                   : Effect.succeed({ parts: [], kinds: [] }),
               );

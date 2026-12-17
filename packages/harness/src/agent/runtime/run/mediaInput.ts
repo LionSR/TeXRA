@@ -31,6 +31,7 @@ import {
 import type { DraftBlob } from '@shared/session/historyTurns';
 import { Rejected } from '@shared/session/runtimeRequest';
 import { rowBlobs } from '@common/storage/textBlob';
+import { ensureError } from '@utils/errors/errorMessage';
 import { getBasename, getExtensionLowercase } from '@utils/core/pathBasics';
 import { getMimeType, isImageMimeType } from '@utils/files/mimeUtils';
 import {
@@ -291,7 +292,14 @@ export const attachedMedia = Effect.fn('mediaInput.attached')(
           blobs.link(entry.digest);
           return entry;
         }
-        const path = pathToLocationIn(roots.workspace, entry).absolutePath;
+        const path = yield* Effect.try({
+          try: () => pathToLocationIn(roots.workspace, entry).absolutePath,
+          catch: (cause) =>
+            new MediaConversionFailed({
+              message: `${entry}: ${ensureError(cause).message}`,
+              cause,
+            }),
+        });
         const mimeType = getMimeType(path);
         // What a stored attachment may be is decided by its type, before its
         // bytes are read: some protocol takes it. Whether a turn's binding
