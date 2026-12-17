@@ -9,7 +9,12 @@
  * for the capability and its code.
  */
 import { Context, type Effect, Schema } from 'effect';
-import { MessagePageSchema, RunIdSchema } from '@texra-ai/worldline/schemas';
+import {
+  MessagePageSchema,
+  NonNegativeIntSchema,
+  RUN_RECORDS,
+  RunIdSchema,
+} from '@texra-ai/worldline/schemas';
 
 import {
   CriticismConfidenceSchema,
@@ -89,9 +94,7 @@ export const ProjectsResult = Schema.Union([
 ]);
 
 const page = {
-  offset: Schema.optional(
-    Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
-  ),
+  offset: Schema.optional(Schema.NullOr(NonNegativeIntSchema)),
   limit: Schema.optional(
     Schema.NullOr(
       Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 })),
@@ -137,13 +140,7 @@ export const ProjectExecutionsResult = Schema.Union([
   Schema.Struct({
     ...destination,
     ...paging,
-    files: Schema.Array(
-      Schema.Struct({
-        path: Schema.String,
-        size: Schema.Int,
-        isDirectory: Schema.Boolean,
-      }),
-    ),
+    files: RUN_RECORDS.readWorkspaceFiles,
   }),
   Schema.Struct({
     ...destination,
