@@ -9,7 +9,7 @@ import {
   Semaphore,
 } from 'effect';
 
-import { callRequests, readCallInput } from '@agent/runtime/loop/toolGuard';
+import { readCallInput } from '@agent/runtime/loop/toolGuard';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import {
   ToolContext,
@@ -23,7 +23,7 @@ import type { AgentRunShape } from '@agent/runtime/run/AgentRun';
 import { ProjectTools, type OpenStep } from '@agent/runtime/loop/step';
 import {
   ChildRuns,
-  childRuns,
+  toolServices,
   type PluginToolServices,
 } from '@agent/runtime/ToolServices';
 import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
@@ -144,6 +144,9 @@ export function nativeToolTestLayer(
         scriptCalls: null,
         ...origin,
       };
+      const { requests, children } = yield* toolServices(toolRun.runId).pipe(
+        Effect.provide(session),
+      );
       return Layer.mergeAll(
         // A run's call is dispatched in its session's fiber, which the
         // loop's guard and a built-in (`inRunSession`) read the session's
@@ -160,10 +163,10 @@ export function nativeToolTestLayer(
             run: runCall.run,
           },
           emit: options.emit ?? (() => undefined),
-          requests: callRequests(toolRun.runId, session),
+          requests,
         } satisfies ToolContextShape),
         Layer.succeed(RunCall)(runCall),
-        Layer.succeed(ChildRuns)(childRuns(runCall, session)),
+        Layer.succeed(ChildRuns)(children),
         // The session's plugin services as a step pins them for the call, every
         // plugin on, built in this layer's scope.
         Layer.effectContext(

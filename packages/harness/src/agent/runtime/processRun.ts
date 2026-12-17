@@ -244,11 +244,11 @@ export const launchProcessChild = Effect.fn('launchProcessChild')(function* (
 ): Effect.fn.Return<
   RunId,
   RegistrationError | CellError | Schema.SchemaError | LaunchRejection,
-  AgentRunServices
+  RunRegistry
 > {
   const runId = generateRunId();
-  const log = yield* SessionLog;
   const open = Effect.gen(function* () {
+    const log = yield* SessionLog;
     yield* registerRun(runId, launch.config, {
       identity: launch.identity,
       takesFollowUps: false,

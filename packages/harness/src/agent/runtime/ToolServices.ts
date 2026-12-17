@@ -1,5 +1,5 @@
-import { Context, Effect, type Scope } from 'effect';
-import { ToolContext } from '@tools/core/ToolTypes';
+import { Context, Effect, Option, type Scope } from 'effect';
+import type { CallRequests, ToolContext } from '@tools/core/ToolTypes';
 import { Inbox, type RunInbox } from '@agent/followUp/Inbox';
 import { readRunEnd } from '@agent/storage/runOwnership';
 import {
@@ -7,11 +7,10 @@ import {
   type ProcessChildLaunch,
 } from '@agent/runtime/processRun';
 import type { PlatformServices } from '@platform/processRuntime';
-import { SessionRoots, StorageFs, WorkspaceFs } from '@platform/rootedFs';
+import type { StorageFs, WorkspaceFs } from '@platform/rootedFs';
 import { type RunEnd, type RunId } from '@shared/schemas';
 import {
   Approvals,
-  RunHistory,
   SessionLog,
   SessionViewAccess,
 } from '@shared/session/runHistory';
@@ -19,14 +18,11 @@ import { childOf } from '@shared/session/runFacts';
 import type { ToolAvailability } from '@tools/toolAvailabilityService';
 import type { ToolRegistry } from '@tools/toolTable';
 
-import { RunRegistry } from './runRegistry';
 import { Interactions } from './HostInteractions';
-import { ProjectTools } from './loop/step';
-import { workAutoApproved } from './requests';
-import type { RunCallShape } from './RunCall';
+import { inRunSession, RunCall } from './RunCall';
+import { openRequest, workAutoApproved } from './requests';
 import type { PlanQuotas } from './modelAccess/planQuotas';
 import type { SessionServices } from './rootLaunch';
-import { HistoryQuery } from './historyQuery/HistoryQuery';
 
 /**
  * What a run's program requires of the process: the platform services every
@@ -59,15 +55,14 @@ export type PluginToolServices =
 
 /**
  * A plugin tool's one door to the session's runs. It launches an external
- * process as a child of its call's run (`launchProcess`: its run id,
- * outside the child-run budget); a plugin's tool reaches no other launch.
- * And it reaches a run of the session by id: its input, its records and
- * the plugin's own facts on it, each over the call's run.
+ * process as a child of its call's run and returns the child's run id.
+ * The launch is outside the child-run budget. A tool can also send
+ * input and read the result of a run of this session by id.
  */
 export interface ChildRunsShape {
   readonly launchProcess: (
     launch: ProcessChildLaunch,
-  ) => Effect.Effect<RunId, Error, ToolContext | RunServices>;
+  ) => Effect.Effect<RunId, Error, ToolContext>;
   /** The run's input: what a tool sends it. */
   readonly inbox: (runId: RunId) => Effect.Effect<RunInbox, Error>;
   /** Its records: whether the store still lists it, and its terminal
@@ -83,61 +78,50 @@ export interface ChildRunsShape {
   readonly autoApproved: Effect.Effect<boolean, Error>;
 }
 
-/** The session's services, picked from its run's fiber where the loop
- *  dispatches a response: what the doors a plugin's tool calls through
- *  ({@link childRuns}) run over. */
-export const sessionServices = Effect.map(
-  Effect.context<SessionServices>(),
-  Context.pick(
-    RunRegistry,
-    SessionLog,
-    SessionViewAccess,
-    Approvals,
-    RunHistory,
-    HistoryQuery,
-    Inbox,
-    Interactions,
-    ProjectTools,
-    SessionRoots,
-    WorkspaceFs,
-    StorageFs,
-  ),
-);
-
-/** The door, as the run loop provides it beside each call ({@link childRuns}). */
+/** What a plugin's tool can ask of the session in its own call. */
 export class ChildRuns extends Context.Service<ChildRuns, ChildRunsShape>()(
   '@texra-ai/worldline/agent/ChildRuns',
 ) {}
 
-/** The door of one call: over the call's place in its run and the
- *  session's services, which the loop picked where it dispatched the call.
- *  A launch is provided those session services; its other requirements
- *  still resolve from the dispatching fiber. A plugin's tool sees neither. */
-export const childRuns = (
-  call: RunCallShape,
-  session: Context.Context<SessionServices>,
-): ChildRunsShape => {
-  const { runId } = call.run;
-  const inSession = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-    Effect.provide(effect, session);
-  return {
+/** Calls in a response share a run and a session. A hook's answer and a
+ * child's parent card belong to the individual call that uses them. */
+export const toolServices = Effect.fnUntraced(function* (runId: RunId) {
+  const session = Context.pick(
+    SessionLog,
+    SessionViewAccess,
+    Approvals,
+    Inbox,
+    Interactions,
+  )(yield* Effect.context<SessionServices>());
+  const log = Context.get(session, SessionLog);
+  const inbox = Context.get(session, Inbox);
+  const requests: CallRequests = {
+    // Hooks belong to the calling tool, even when a script runs calls concurrently.
+    open: (payload, opening) =>
+      Effect.gen(function* () {
+        const call = yield* Effect.serviceOption(RunCall);
+        return yield* openRequest(runId, payload, {
+          ...opening,
+          hook: Option.getOrUndefined(call)?.hook,
+        });
+      }).pipe(Effect.provide(session)),
+    present: Context.get(session, Interactions).emit,
+  };
+  const children: ChildRunsShape = {
     launchProcess: (launch) =>
-      ToolContext.use(({ callId }) =>
-        inSession(
-          launchProcessChild(childOf({ ...call, callId }, false), launch),
-        ),
-      ),
+      inRunSession((call) => launchProcessChild(childOf(call, false), launch)),
     inbox: (id) =>
       Effect.succeed<RunInbox>({
-        send: (item) => inSession(Context.get(session, Inbox).submit(id, item)),
+        send: (item) => Effect.provide(inbox.submit(id, item), session),
       }),
     records: (id) => {
-      const facts = Context.get(session, SessionLog).facts(id);
+      const facts = log.facts(id);
       return {
         exists: Effect.map(facts, (held) => held !== null),
-        end: inSession(Effect.flatMap(facts, readRunEnd)),
+        end: Effect.provide(Effect.flatMap(facts, readRunEnd), session),
       };
     },
-    autoApproved: inSession(workAutoApproved(runId)),
+    autoApproved: Effect.provide(workAutoApproved(runId), session),
   };
-};
+  return { requests, children };
+});

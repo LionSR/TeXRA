@@ -14,9 +14,8 @@
  */
 import { Cause, type Context, Effect, Exit, Result, Schema } from 'effect';
 
-import { ChildRuns, childRuns } from '@agent/runtime/ToolServices';
-import { ToolContext } from '@tools/core/ToolTypes';
-import type { SessionServices } from '@agent/runtime/rootLaunch';
+import type { ChildRuns } from '@agent/runtime/ToolServices';
+import { type CallRequests, ToolContext } from '@tools/core/ToolTypes';
 import { RunCall, type RunCallShape } from '@agent/runtime/RunCall';
 import { SessionRoots } from '@platform/rootedFs';
 import {
@@ -46,12 +45,7 @@ import { toErrorMessage } from '@utils/errors/errorMessage';
 import type { AgentRunShape } from '../run/AgentRun';
 import { captureAttachments } from '../run/mediaInput';
 import { skippedByScriptEnd } from '../run/tools';
-import {
-  callRequests,
-  guardedToolCall,
-  readCallInput,
-  type CallInput,
-} from './toolGuard';
+import { guardedToolCall, readCallInput, type CallInput } from './toolGuard';
 import type { AgentRunServices } from '../runRegistry';
 import type { StepTools } from './step';
 import type { InvokeError } from '../ModelInvoker';
@@ -61,9 +55,8 @@ import type { InvokeError } from '../ModelInvoker';
 const STREAMED_OUTPUT_MAX = 50_000;
 
 /** One attempt at one call: the response it belongs to, as the loop
- *  dispatched it (the run, its cell, the step, the session's services its
- *  requests and child doors run over), and the call's facts, input and
- *  stage (the script's own card a script's call opens under; else null). */
+ *  dispatched it, with the requests and services shared by its calls.
+ *  A script's call names the script's card as its stage. */
 export interface CallAttempt<
   Fact extends DispatchFacts | ScriptCallPayload =
     | DispatchFacts
@@ -73,7 +66,8 @@ export interface CallAttempt<
   readonly cell: RunCell;
   readonly step: StepTools;
   readonly responseId: string;
-  readonly session: Context.Context<SessionServices>;
+  readonly requests: CallRequests;
+  readonly services: Context.Context<ChildRuns>;
   readonly fact: Fact;
   readonly input: unknown;
   readonly stage: string | null;
@@ -191,7 +185,7 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
   call: CardCall,
   place: Pick<RunCallShape, 'script' | 'scriptCalls'>,
 ): Effect.fn.Return<void, InvokeError, AgentRunServices> {
-  const { run, cell, step, responseId, session, fact, input } = call;
+  const { run, cell, step, responseId, requests, services, fact, input } = call;
   const { runId } = run;
   const log = yield* SessionLog;
   const roots = yield* SessionRoots;
@@ -220,7 +214,6 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
     const { logId: id } = fact;
     log.publish(runId, { type: 'stream.chunk', id, text });
   };
-  const requests = callRequests(runId, session);
   // Its step's PreToolUse hooks, run before the chain decides.
   const pre =
     tool &&
@@ -256,7 +249,7 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
       accepting = true;
       yield* pre.bodyStarts;
     });
-    // This call's place in its run, and the child door over exactly it.
+    // This call's place in its run, including the card a child names.
     const placed: RunCallShape = {
       run,
       responseId,
@@ -280,9 +273,8 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
             requests,
             emit: onToolOutput,
           }),
-          Effect.provideService(ChildRuns, childRuns(placed, session)),
           Effect.provideService(RunCall, placed),
-          Effect.provide(step.services),
+          Effect.provide(services),
         ),
       ),
     );

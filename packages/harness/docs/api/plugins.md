@@ -418,7 +418,7 @@ type ChildRunDelivery = typeof ChildRunDeliverySchema.Type;
 
 ## ChildRuns
 
-The door, as the run loop provides it beside each call ({@link childRuns}).
+What a plugin's tool can ask of the session in its own call.
 
 ```ts
 class ChildRuns extends Context.Service<ChildRuns, ChildRunsShape>()(
@@ -429,16 +429,15 @@ class ChildRuns extends Context.Service<ChildRuns, ChildRunsShape>()(
 ## ChildRunsShape
 
 A plugin tool's one door to the session's runs. It launches an external
-process as a child of its call's run (`launchProcess`: its run id,
-outside the child-run budget); a plugin's tool reaches no other launch.
-And it reaches a run of the session by id: its input, its records and
-the plugin's own facts on it, each over the call's run.
+process as a child of its call's run and returns the child's run id.
+The launch is outside the child-run budget. A tool can also send
+input and read the result of a run of this session by id.
 
 ```ts
 interface ChildRunsShape {
   readonly launchProcess: (
     launch: ProcessChildLaunch,
-  ) => Effect.Effect<RunId, Error, ToolContext | RunServices>;
+  ) => Effect.Effect<RunId, Error, ToolContext>;
   /** The run's input: what a tool sends it. */
   readonly inbox: (runId: RunId) => Effect.Effect<RunInbox, Error>;
   /** Its records: whether the store still lists it, and its terminal

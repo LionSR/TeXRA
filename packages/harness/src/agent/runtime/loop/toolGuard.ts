@@ -8,11 +8,11 @@
  * for the whole call: a tool whose body opens its own request (an edit's
  * review, a plan, a delegation proposal) is decided there, after its
  * proposal exists; a question it asks is no permission. A body's own
- * requests go through `callRequests`.
+ * requests read the same hook from the calling fiber.
  */
 import { isDeepStrictEqual } from 'node:util';
 
-import { Cause, Context, Effect, Exit, Option, Result, Schema } from 'effect';
+import { Cause, Effect, Exit, Result, Schema } from 'effect';
 
 import {
   ToolContext,
@@ -34,7 +34,7 @@ import type {
 import { previewLabel } from '@utils/text/stringUtils';
 
 import { Interactions } from '../HostInteractions';
-import { openRequest, operationPermission } from '../requests';
+import { operationPermission } from '../requests';
 import { RunCall } from '../RunCall';
 import type { SessionServices } from '../rootLaunch';
 import type { PluginToolServices } from '../ToolServices';
@@ -267,22 +267,3 @@ export const guardedToolCall = (
     );
   }).pipe(Effect.updateService(RunCall, (call) => ({ ...call, hook })));
 };
-
-/** Read the hook from the calling fiber. A plugin needs only the public
- *  `CallRequests` supplied to its tool. */
-export const callRequests = (
-  runId: RunId,
-  session: Context.Context<SessionServices>,
-): CallRequests => ({
-  open: (payload, opening) =>
-    Effect.gen(function* () {
-      const call = yield* Effect.serviceOption(RunCall);
-      const hook = Option.isSome(call) ? call.value.hook : undefined;
-      return yield* openRequest(runId, payload, {
-        ...(opening?.preview && { preview: opening.preview }),
-        ...(opening?.operation && { operation: opening.operation }),
-        ...(hook && { hook }),
-      });
-    }).pipe(Effect.provide(session)),
-  present: Context.get(session, Interactions).emit,
-});

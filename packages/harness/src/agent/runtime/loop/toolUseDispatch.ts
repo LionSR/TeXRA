@@ -10,9 +10,9 @@
  * (`toolCall`), and the delivering `append` commits the complete tool group
  * once, when every call of the response has its result.
  */
-import { Effect, ScopedRef } from 'effect';
+import { Context, Effect, ScopedRef } from 'effect';
 
-import { sessionServices } from '@agent/runtime/ToolServices';
+import { ChildRuns, toolServices } from '@agent/runtime/ToolServices';
 import type { DispatchFacts, StoredMediaPart } from '@shared/schemas';
 import type { StoredBlobs } from '@shared/session/database';
 import { SessionLog, type RunCell } from '@shared/session/runHistory';
@@ -235,8 +235,15 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
   const pending = initial.pendingResponse;
   if (pending === null) return initial;
   const { responseId, calls } = pending;
-  const session = yield* sessionServices;
-  const response = { run, cell, step, responseId, session };
+  const { requests, children } = yield* toolServices(run.runId);
+  const response = {
+    run,
+    cell,
+    step,
+    responseId,
+    requests,
+    services: Context.add(step.services, ChildRuns, children),
+  };
   // The response was pending when the cell opened and has a model to
   // report to: a call nothing of which ran is reported, not run.
   const recovered =
