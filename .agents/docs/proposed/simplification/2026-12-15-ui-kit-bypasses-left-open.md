@@ -78,6 +78,9 @@ sizes are in their own notes and are not repeated here.
    (`packages/texra/src/ui/settings/tabs/LaTeXTab.ts`): a neutral tag next
    to the danger glyph that already says it. Whether the row needs both is
    a visible call.
+   Landed 2026-12-17: the tag is gone; the red mark and the card's
+   missing description say it, and its neutral variant broke the rule that
+   a status badge takes its status's tone.
 9. **The dispatch card's outcome counts have their own words.**
    `dispatchSummary` (`packages/texra/src/ui/copy/nestedRuns.ts`) writes
    "completed", "failed" and "stopped", where a run's status reads
