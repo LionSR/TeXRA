@@ -223,7 +223,7 @@ const resultContent = Effect.fn('toolUse.resultContent')(function* (
       sent.parts.some((part) => part.kind === 'audio')
     ) {
       mentions.push(
-        `${mention}: not sent, the ${PROTOCOL_API_NAMES[bound.origin.protocol]} accepts audio only in user messages`,
+        `${mention}: not sent, the ${PROTOCOL_API_NAMES[bound.origin.protocol]} carries no audio in a tool result`,
       );
       continue;
     }
