@@ -28,6 +28,11 @@ import type {
 } from '@shared/session/runHistory';
 import { parseWorkingDirectory } from '@agent/runtime/AgentLaunchContext';
 import { errorResult } from '@tools/core/result';
+import type { ToolEnv } from '@tools/core/ToolTypes';
+import {
+  resolveToolPath,
+  type ToolPathResolution,
+} from '@tools/pathResolution';
 import type { ToolRegistry } from '@tools/toolTable';
 import {
   nullishWithDefault,
@@ -140,27 +145,30 @@ export const CALL_FIELDS = Object.freeze({
 });
 
 /**
- * The absolute form of `target` against the session's workspace folder: a
- * relative path joins it, and with no folder open only an absolute path
- * resolves.
+ * The spelling a child is handed for a file its caller named: the caller's
+ * own root-relative one while both work in the workspace folder, where the
+ * child's tools and the loop read it as the caller does, and the absolute
+ * path otherwise, since a relative one would name another file there.
  */
-const absoluteWorkspacePath = (
-  workspaceRoot: string | undefined,
-  target: string,
-): Effect.Effect<string, ToolError> => {
-  if (path.isAbsolute(target)) return Effect.succeed(target);
-  if (!workspaceRoot)
-    return Effect.fail(new ToolError('Workspace path is not available.'));
-  return Effect.succeed(path.join(workspaceRoot, target));
-};
+export const handedPath = (
+  env: ToolEnv,
+  childDirectory: string | undefined,
+  resolved: ToolPathResolution,
+): string =>
+  env.cwd === env.roots.workspace && (childDirectory ?? env.cwd) === env.cwd
+    ? resolved.fsPath
+    : resolved.absolute;
 
 /**
- * Resolve input files against their owning session's roots, read once from
- * the session's `SessionRoots`. Each must exist: resolving its real path
- * fails for one that does not.
+ * Resolve a call's input files as its file tools would, against the
+ * directory the call works in. Each must exist: resolving its real path
+ * fails for one that does not. A file in workspace storage must be the
+ * calling run's own.
  */
 export const resolveInvocationFileList = Effect.fn('resolveInvocationFileList')(
   function* (
+    env: ToolEnv,
+    childDirectory: string | undefined,
     parentId: RunId,
     label: string,
     files: readonly string[],
@@ -176,7 +184,7 @@ export const resolveInvocationFileList = Effect.fn('resolveInvocationFileList')(
   > {
     const fs = yield* FileSystem.FileSystem;
     return yield* Effect.gen(function* () {
-      const { storage, workspace } = yield* SessionRoots;
+      const { storage } = env.roots;
       // Storage is created by the first store that writes to it, so a
       // session that has not written (an ephemeral one) may have none yet;
       // then no referenced file can lie under it.
@@ -184,7 +192,8 @@ export const resolveInvocationFileList = Effect.fn('resolveInvocationFileList')(
       const references = yield* Effect.forEach(
         files,
         Effect.fnUntraced(function* (file) {
-          const absolutePath = yield* absoluteWorkspacePath(workspace, file);
+          const resolved = yield* resolveToolPath(env, file);
+          const absolutePath = resolved.absolute;
           const canonicalPath = yield* fs.realPath(absolutePath);
           const relative =
             storageRoot === undefined
@@ -206,7 +215,11 @@ export const resolveInvocationFileList = Effect.fn('resolveInvocationFileList')(
             runStorageLocationUnder(storage, absolutePath) !== undefined
               ? absolutePath
               : storagePath;
-          return { file, absolutePath: canonicalPath, runStoragePath };
+          return {
+            file: handedPath(env, childDirectory, resolved),
+            absolutePath: canonicalPath,
+            runStoragePath,
+          };
         }),
         { concurrency: 'unbounded' },
       );
