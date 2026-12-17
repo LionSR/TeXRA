@@ -188,6 +188,13 @@ export type { LogOptions } from '@shared/schemas/logPayload';
 export type { ProcessOutputStream } from '@shared/schemas/traceEvent';
 export type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
 // A run's directory under a storage root.
+// A run's status and kind as a model reads them, for a tool that tells a
+// model of runs.
+export {
+  formatRunStatus,
+  runDisplayCategory,
+  type RunDisplayCategory,
+} from '@tools/executionFormatters';
 export { runDirUnder } from '@common/storage/storageLayout';
 // A path's `FileLocation` against the workspace root a caller holds: workspace
 // or external.
