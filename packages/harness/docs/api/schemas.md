@@ -675,14 +675,6 @@ A call's result as its `tool.result` row stores it.
 type FinishedToolResult = typeof FinishedToolResultSchema.Type;
 ```
 
-## FollowUpContent
-
-One follow-up: a message, or a child run's delivery.
-
-```ts
-type FollowUpContent = typeof FollowUpContentSchema.Type;
-```
-
 ## FollowUpSender
 
 Who sent a run a follow-up message.
@@ -1701,14 +1693,6 @@ A top-level run in the task list across projects.
 const ProjectRunSchema: Struct<{ readonly createdAt: Int; readonly historyId: NonEmptyString; readonly label: String; readonly launchedAt: Int; readonly live: Boolean; readonly runId: brand<String, "RunId">; readonly statusKey: Union<readonly [Literals<readonly ["ready", "running", "waiting"]>, Enum<{ readonly CANCELLED: "cancelled"; readonly COMPLETED: "completed"; readonly FAILED: "failed"; }>, Literals<readonly ["starting", "resuming", "interrupted", "waitingOnUser"]>]>; readonly workspace: String; }>
 ```
 
-## ProposalEdit
-
-A proposal approval's changes ({@link ProposalEditSchema}).
-
-```ts
-type ProposalEdit = typeof ProposalEditSchema.Type;
-```
-
 ## ProposalFileFields
 
 File fields shape consumed by {@link getProposalFileGroups} — the helper
@@ -2226,15 +2210,6 @@ A run's outcome, loop position or more specific status while in progress.
 type RunStatusKey = typeof RunStatusKeySchema.Type;
 ```
 
-## RunStorageFileLocation
-
-A file under a run's storage directory.
-
-```ts
-type RunStorageFileLocation =
-  (typeof RunStorageFileLocationSchema)['Type'];
-```
-
 ## RuntimeCommand
 
 One command a surface issues to its session's runtime.
@@ -2504,14 +2479,6 @@ for a managed plugin's git `commit` and a trust digest, so each reads the same w
 
 ```ts
 const shortPluginId: (id: string) => string
-```
-
-## SkillDisplayIssue
-
-A discovery problem as a settings display shows it.
-
-```ts
-type SkillDisplayIssue = typeof SkillDisplayIssueSchema.Type;
 ```
 
 ## SkillDisplayIssueSchema
