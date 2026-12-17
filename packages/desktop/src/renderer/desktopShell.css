@@ -113,7 +113,7 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
 }
 .shell-waiting {
   margin-inline-start: var(--wa-space-s);
-  color: var(--wa-color-warning-on-quiet);
+  color: var(--color-warning);
   font-size: var(--font-size);
 }
 .shell-sidebar-scroll {
@@ -163,7 +163,7 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
   flex: none;
   width: 1.45rem;
   height: 1.45rem;
-  border-radius: var(--wa-border-radius-s, 5px);
+  border-radius: var(--border-radius);
   font-size: 0.6875rem;
   font-weight: var(--font-weight-semibold);
   line-height: 1;

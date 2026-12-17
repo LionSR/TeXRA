@@ -7,6 +7,9 @@ import type { IconName } from '@ui/wa/iconNames';
  * is `statusGlyph` (`copy/runStatus.ts`), a log level's `copy/logLevels.ts`.
  */
 export const ACTION_ICON = Object.freeze({
+  /** What a task's agents and jobs are doing: open the Activity panel, or
+   *  head its summary line. */
+  activity: 'diagram-project',
   /** Start something new or add to a list: a task, a plugin, a file. */
   add: 'plus',
   /** An API key: set one, use your own for a call, or say one is missing. */

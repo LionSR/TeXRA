@@ -192,7 +192,6 @@ export function ConversationRegion({
           <QueuedFollowUpsPanel
             maxRows={queuedFollowUpPanelRows}
             followUps={queuedFollowUps}
-            width={columns}
           />
         ) : null}
         {footer}

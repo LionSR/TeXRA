@@ -258,7 +258,7 @@ export class BackgroundTasksPanel extends TexraElement {
         },
       );
     const rollup = visit(owner, 0);
-    this.summary = html`${waIcon('diagram-project', { className: 'dispatch-icon' })}
+    this.summary = html`${waIcon(ACTION_ICON.activity, { className: 'dispatch-icon' })}
     ${dispatchSummary(rollup, outcomes)}${
       approval
         ? html`<span class="dispatch-waiting tone-${WAITING.tone}"

@@ -183,6 +183,10 @@ const settingsPageIcons = new Map<string, IconName>(
   SETTINGS_NAV_ENTRIES.map(({ panel, icon }) => [panel, icon]),
 );
 
+/** Opening Coordinator is a project message, not a palette command, so its
+ *  buttons read their icon here. */
+export const COORDINATOR_ICON: IconName = 'comments';
+
 /** Command `id`'s icon, on the palette and on every button that runs it. */
 export function desktopCommandIcon(id: DesktopCommandId): IconName {
   if (!isSettingsCommand(id)) return DESKTOP_COMMAND_ICONS[id];

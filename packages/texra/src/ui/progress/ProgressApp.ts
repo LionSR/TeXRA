@@ -326,7 +326,7 @@ export class ProgressApp extends LitElement {
             hasActivity
               ? renderLabeledActionButton({
                   id: 'shell-activity',
-                  icon: 'diagram-project',
+                  icon: ACTION_ICON.activity,
                   text: 'Activity',
                   tooltip: 'Plan, agents and unfinished jobs',
                   kind: 'ghost',

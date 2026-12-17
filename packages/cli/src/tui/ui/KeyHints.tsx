@@ -54,6 +54,12 @@ export const CLOSE_HINT: KeyHint = Object.freeze({
   action: 'close',
 });
 
+/** Ctrl-T opens the run's full transcript in the reader. */
+export const TRANSCRIPT_HINT: KeyHint = Object.freeze({
+  key: 'Ctrl-T',
+  action: 'transcript',
+});
+
 /** The whole footer of a surface Esc only closes. */
 export const CLOSE_HINTS: readonly KeyHint[] = Object.freeze([CLOSE_HINT]);
 

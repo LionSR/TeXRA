@@ -100,7 +100,8 @@ interface SelectProps<T> {
     state: {
       readonly active: boolean;
       readonly focused: boolean;
-      readonly hiddenItemCount: number;
+      /** On the focused row, what the list hides (`+1 earlier, +2 more`). */
+      readonly overflowText: string | undefined;
     },
   ) => ReactNode;
 }
@@ -415,7 +416,7 @@ export function Select<T>(props: SelectProps<T>): React.JSX.Element {
                 {props.renderItem(item, {
                   active,
                   focused,
-                  hiddenItemCount: hiddenBefore + hiddenAfter,
+                  overflowText: showInlineOverflow || undefined,
                 })}
               </>
             ) : (

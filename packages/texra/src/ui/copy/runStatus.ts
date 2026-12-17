@@ -118,6 +118,12 @@ export const TOOL_STATUS: Readonly<Record<ToolRowStatus, StatusWord>> =
 /** The label of what the user told the model when deciding a tool call. */
 export const TOOL_USER_FEEDBACK_LABEL = 'Feedback:';
 
+/** What a tool card shows for a finished call that printed nothing. */
+export const TOOL_NO_OUTPUT = '(no output)';
+
+/** The shell exit status a failed call reported, as a tool card states it. */
+export const toolExitLabel = (exitCode: number): string => `exit ${exitCode}`;
+
 /** The look of a call the user answered with an instruction: their word,
  *  neither a success nor a failure of the tool. */
 const TOOL_USER_FEEDBACK_LOOK: StatusLook = Object.freeze({

@@ -20,7 +20,12 @@ import {
 } from '@ui/progress/formatters/htmlBuilders';
 import { formatLineRange } from '@ui/copy/format';
 import { highlightLanguageForPath } from '@ui/highlighting/languageForPath';
-import { TOOL_STATUS, TOOL_USER_FEEDBACK_LABEL } from '@ui/copy/runStatus';
+import {
+  TOOL_NO_OUTPUT,
+  TOOL_STATUS,
+  TOOL_USER_FEEDBACK_LABEL,
+  toolExitLabel,
+} from '@ui/copy/runStatus';
 import { renderStatusBadge } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
@@ -222,7 +227,7 @@ export function renderToolSections(
   // The shell exit status a failed call reported.
   if (model.exitCode !== undefined) {
     // prettier-ignore
-    sections.push(html`<div class="tool-use-section tool-exit-code" dir="ltr">exit ${model.exitCode}</div>`);
+    sections.push(html`<div class="tool-use-section tool-exit-code" dir="ltr">${toolExitLabel(model.exitCode)}</div>`);
   }
 
   const errorText = model.errorPreview?.full;
@@ -243,7 +248,7 @@ export function renderToolSections(
 
   if (model.showsNoOutputMarker) {
     // prettier-ignore
-    sections.push(html`<div class="tool-use-section tool-no-output">(no output)</div>`);
+    sections.push(html`<div class="tool-use-section tool-no-output">${TOOL_NO_OUTPUT}</div>`);
   }
 
   return html`<div class="banner-content log-entry-content">${sections}</div>`;

@@ -16,7 +16,10 @@ import {
   confirmCardLayout,
   type ConfirmCardKeyRow,
 } from './ConfirmCardState';
-import type { PlanApprovalRequest } from '@texra-ai/worldline/schemas';
+import {
+  joinFacts,
+  type PlanApprovalRequest,
+} from '@texra-ai/worldline/schemas';
 
 /** The blank row above the spacious card's goal notice. */
 const GOAL_NOTICE_MARGIN_ROWS = 1;
@@ -103,7 +106,7 @@ function PlanApprovalBody({
   const goalNotice = goalActionVisible && !feedbackMode && (
     <Box width={contentWidth}>
       <Text wrap="truncate-end">
-        {budget} · {PLAN_GOAL_COPY.cliNotice}
+        {joinFacts([budget, PLAN_GOAL_COPY.cliNotice])}
       </Text>
     </Box>
   );
