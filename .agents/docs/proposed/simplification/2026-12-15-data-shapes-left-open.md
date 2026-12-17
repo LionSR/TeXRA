@@ -158,14 +158,6 @@ landed on 2026-12-17.
     ten lines. `texra auth grok login --output-format json` then gains
     `accountId: null`, an output change the owner signs off.
 
-17. **A `run.children` progress entry carries `agentName` beside the
-    `identity` it is computed from.** `childRow`
-    (`packages/cli/src/runtime/headless/sessionProgressSubscription.ts`)
-    writes `runIdentityName(child.identity)` next to `identity`. No code
-    reads it, but the entry is the CLI's NDJSON progress output and
-    `docs/guide/texra-cli.md` lists the field, so dropping it is an output
-    change the owner signs off. One line and a line of the guide.
-
 ### Waits on a decision: app wire shapes and product behavior
 
 17. **`PlanUsage.account` puts two collections in one list.**
@@ -411,6 +403,14 @@ Each was verified and is a few lines; take one with other work in its file.
     (`packages/desktop/src/renderer/logsPane.ts`) is `'loading'` only
     there, always with no entries. `snapshot: { entries; meta } |
     undefined` would say so, for about the same line count.
+59. **A `run.children` progress entry carries `agentName` beside the
+    `identity` it is computed from.** `childRow`
+    (`packages/cli/src/runtime/headless/sessionProgressSubscription.ts`)
+    writes `runIdentityName(child.identity)` next to `identity`. No code
+    reads it, but the entry is the CLI's NDJSON progress output and
+    `docs/guide/texra-cli.md` lists the field, so dropping it is an output
+    change the owner signs off. One line and a line of the guide.
+    It waits on a decision, as the CLI output items above do.
 
 ## Checked and left
 
