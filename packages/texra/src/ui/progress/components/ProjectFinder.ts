@@ -73,7 +73,7 @@ export class ProjectFinder extends TexraSignalElement {
 
       .project-path {
         grid-column: 1 / -1;
-        font-family: var(--wa-font-family-code);
+        font-family: var(--wa-font-family-mono);
         ${captionDeclarations}
         overflow-wrap: anywhere;
       }
