@@ -308,7 +308,6 @@ export const TURN_ROW_HANDLERS: {
           ...call,
           status: {
             kind: 'finished',
-            at: row.commit,
             ...(p.skipped === true && { skipped: true }),
             result: p.result,
             attachments: p.attachments,
