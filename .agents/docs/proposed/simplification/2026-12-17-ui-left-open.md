@@ -37,7 +37,7 @@ It then read the UI merged since 2026-12-15 (#15679, #15683, #15685 to
    `ScriptStage.ts` are held by open PR #15693, and the disclosure chevron
    already flips by its own rule, so the two rules must not stack.
 3. **Monaco's menus round with a different radius than the kit's
-   listbox** (entry 18 of `2026-12-15-ui-kit-bypasses-left-open.md`):
+   listbox** (entry 17 of `2026-12-15-ui-kit-bypasses-left-open.md`):
    `--border-radius-medium` against `--border-radius`. The design system
    says overlays are 10px, which neither is on the desktop, so the right
    step is a design call before either moves.
