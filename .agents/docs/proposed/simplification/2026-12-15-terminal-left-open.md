@@ -31,6 +31,14 @@ the audit that found it.
    differ in what an unmatched id is: not found, against "stands as given
    when it reads as an id". Whether the two answers for an unknown id
    should be one is a wording decision.
+   Decided 2026-12-17, no change: both already read one matcher
+   (`taskFromMatches`), and what is left differs by scope, not wording.
+   The service lists every project's tasks, so an unmatched id there is
+   not found anywhere; the history store lists one project's, so an
+   id-shaped miss stands as given and `taskNotFoundText` names the
+   project and `--cwd`, which a service-wide miss cannot say. A full-id
+   child run, which no listing carries, is reachable only through the
+   second. Merging them would put a project's hint on a service lookup.
 
 4. **The plugin trust card colours its warning by hand.** The native-code
    line in `packages/cli/src/chat/tui/modals/PluginTrustRequest.tsx` is a

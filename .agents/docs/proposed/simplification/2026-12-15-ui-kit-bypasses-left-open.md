@@ -126,6 +126,11 @@ sizes are in their own notes and are not repeated here.
     (`settings/tabs/ApprovalTab.ts`) and "Formatting and review"
     (`settings/tabs/LaTeXTab.ts`). Which name each keeps is a wording call;
     the heading should then read the nav table.
+    Checked 2026-12-17, left: the page headings do not restate their tabs
+    as a rule. The LaTeX tab's Compile & diff section is headed "Edit
+    previews" and its VS Code section "Recommended VS Code settings", so
+    a heading names what its section holds, and reading the nav table
+    would rename four headings, not two. It stays a wording call.
 14. **The theme change is heard two ways.** The desktop pushes `setTheme`
     from `packages/desktop/src/renderer/main.ts` through
     `projectWorkbench.ts` to each editor, the review pane and the terminal
