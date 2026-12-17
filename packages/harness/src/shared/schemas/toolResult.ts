@@ -277,3 +277,38 @@ export const readsSkipped = (
 ): boolean =>
   skipped ||
   (result?.status === 'error' && result.name === SKIPPED_RESULT_NAME);
+
+/**
+ * Where a script's call stands by its latest result: none yet
+ * (`unfinished`: whether it is running, waiting or was cut short is what its
+ * reader knows of the run), executed (`completed`, naming the call whose
+ * result it took when it reused one), or an error result that reads skipped
+ * ({@link readsSkipped}) or failed.
+ */
+export type ScriptCallOutcome =
+  | { readonly status: 'unfinished' }
+  | { readonly status: 'completed'; readonly reusedFrom?: string }
+  | { readonly status: 'skipped' | 'failed'; readonly error: string };
+
+/** The one reading of a script call's result, which its stage's row and its
+ *  background run's summary both apply: a `tool.result` payload, or the
+ *  card the transcript closed with it. */
+export const scriptCallOutcome = (
+  answer:
+    | {
+        readonly result?: FinishedToolResult;
+        readonly skipped?: true;
+      }
+    | undefined,
+): ScriptCallOutcome => {
+  const result = answer?.result;
+  if (result === undefined) return { status: 'unfinished' };
+  if (result.status === 'error')
+    return {
+      status: readsSkipped(answer?.skipped === true, result)
+        ? 'skipped'
+        : 'failed',
+      error: result.error,
+    };
+  return { status: 'completed', reusedFrom: result.reusedFrom };
+};
