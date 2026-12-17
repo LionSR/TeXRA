@@ -1,25 +1,18 @@
 import { getBasename, normalizeFilePath } from '@texra-ai/worldline/schemas';
 import { FILE_HANDLING_RULES } from '@texra/common/files/fileHandlingRules';
-import { getIncludedExtensions } from '@texra/common/files/fileTypeUtils';
 import type { DocumentFileType } from '@texra/shared/launcher/fileTypes';
 
 /**
- * One include/exclude file-filter shape, shared verbatim from category
- * selection through to normalization — `prepareFileFilters` fills these same
- * fields in place rather than renaming them.
+ * One include/exclude file-filter shape. Every list is a product constant
+ * already in the form the checks compare: lowercase, extensions with their
+ * leading dot, directories without a leading or trailing slash.
  */
 export interface FileFilterConfig {
-  include: string[];
-  excludeExtensions: string[];
-  excludeDirs: string[];
-  excludeKeywords: string[];
-  excludeFiles: string[];
-}
-
-function normalizeList(values: readonly string[]): string[] {
-  return values
-    .map((value) => value.trim().toLowerCase())
-    .filter((value) => value.length > 0);
+  readonly include: readonly string[];
+  readonly excludeExtensions: readonly string[];
+  readonly excludeDirs: readonly string[];
+  readonly excludeKeywords: readonly string[];
+  readonly excludeFiles: readonly string[];
 }
 
 const { ignored } = FILE_HANDLING_RULES;
@@ -29,23 +22,11 @@ export function getFileListConfig(
   fileType: Exclude<DocumentFileType, 'media'>,
 ): FileFilterConfig {
   return {
-    include: getIncludedExtensions(fileType),
-    excludeExtensions: [...ignored.fileExtensions],
-    excludeDirs: [...ignored.directories],
-    excludeKeywords: [...ignored.keywords],
-    excludeFiles: [...ignored.inputFiles],
-  };
-}
-
-export function prepareFileFilters(config: FileFilterConfig): FileFilterConfig {
-  return {
-    include: normalizeList(config.include),
-    excludeExtensions: normalizeList(config.excludeExtensions),
-    excludeKeywords: normalizeList(config.excludeKeywords),
-    excludeDirs: normalizeList(config.excludeDirs).map((dir) =>
-      normalizeFilePath(dir).replace(/^\//, '').replace(/\/$/, ''),
-    ),
-    excludeFiles: normalizeList(config.excludeFiles),
+    include: FILE_HANDLING_RULES.included[fileType],
+    excludeExtensions: [],
+    excludeDirs: ignored.directories,
+    excludeKeywords: ignored.keywords,
+    excludeFiles: ignored.inputFiles,
   };
 }
 

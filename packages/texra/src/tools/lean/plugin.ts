@@ -8,7 +8,7 @@ import { Clock, Effect, Option } from 'effect';
 import { definePlugin } from '@texra-ai/worldline/plugins';
 import { formatResultCount } from '@texra-ai/worldline/schemas';
 import type { TexraPlugin } from '@texra/tools/registry';
-import { texraPlugin } from '@texra/tools/texraPlugin';
+import { programsPrompt, texraPlugin } from '@texra/tools/texraPlugin';
 import { findCommand } from '@texra/utils/system/binaryResolver';
 import { directLeanLanguageServices } from './direct/leanServerPool';
 import { LeanLanguageServices } from './leanLanguageServices';
@@ -40,16 +40,7 @@ export const lean4: TexraPlugin = texraPlugin({
       LeanInspectTool,
       LeanLoogleTool,
     ],
-    // The script tool's description lists the programs; a run offered
-    // `program` without it reads them here.
-    prompt: ({ offered }) =>
-      offered.includes('program') && !offered.includes('script')
-        ? `Lean programs you can start with the \`program\` tool: ${Object.entries(
-            LEAN_PROGRAMS,
-          )
-            .map(([name, { description }]) => `\`${name}\` (${description})`)
-            .join('; ')}.`
-        : '',
+    prompt: programsPrompt('Lean', LEAN_PROGRAMS),
     scriptModules: LEAN_MODULES,
     programs: LEAN_PROGRAMS,
     availability: {

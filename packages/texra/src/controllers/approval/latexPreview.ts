@@ -39,8 +39,8 @@ import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 const CHANNEL = 'latexPreview';
 
 /**
- * The host's build-and-show display, as the program it is: the preview
- * programs below yield it, and the approval controller forks it so a build
+ * The host's build-and-show display, as the program it is: `previewLatex`
+ * below yields it, and the approval controller forks it so a build
  * outlives the preview whose completion race interrupts it.
  */
 export type BuildDisplayFn = (
@@ -134,7 +134,7 @@ export interface LatexPreviewEntry {
 const TEMP_ID_LENGTH = 8;
 
 /**
- * What the preview programs and the host build they call take from the
+ * What `previewLatex` and the host build it calls take from the
  * runtime a host runs them on: the temp files this module stages, and the
  * workspace-rooted compile a build display runs behind them. A host provides
  * them once, where it forks the approval controller's `follow`.

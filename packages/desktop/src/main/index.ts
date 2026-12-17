@@ -115,12 +115,11 @@ export const startDesktop = (mainDir: string): void => {
       // The process's shutdown is this scope's close. Its finalizers run in
       // the reverse of their registration: the window releases everything it
       // held including any recording, every session closes (its runs stopped
-      // and finished, its artifacts flushed), the external-editor patch
-      // directories every window's diff host recorded are removed, every
-      // project is released (or, before the registry opened, the fallback
-      // project's scope), and the runtime goes last. The window's release is
-      // registered once the windows exist, after every other step, so it runs
-      // first: the sessions never close under a window still tearing down.
+      // and finished, its artifacts flushed), every project is released (or,
+      // before the registry opened, the fallback project's scope), and the
+      // runtime goes last. The window's release is registered once the
+      // windows exist, after every other step, so it runs first: the sessions
+      // never close under a window still tearing down.
       const shutdownScope = Scope.makeUnsafe();
       const shutdown = yield* Effect.cached(
         Scope.close(shutdownScope, Exit.void),

@@ -70,6 +70,7 @@ export {
   executeCommand,
   executeOutsideProject,
   probeVersion,
+  type CommandOutput,
   type ExecEnd,
   type ExecResult,
   type ExecuteCommandBaseOptions,

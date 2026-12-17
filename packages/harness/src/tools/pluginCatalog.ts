@@ -79,11 +79,7 @@ export const pluginCatalogLayer = (
       // out. One that ships only skills or programs loads with no servers;
       // the catalog loads a native entry's plugin (`toolCatalogLayer`).
       const installed = Effect.gen(function* () {
-        const {
-          loadable,
-          withheld,
-          envKey: installedKey,
-        } = yield* readInstalledPluginLoad({
+        const { loadable, withheld } = yield* readInstalledPluginLoad({
           globalState: appState,
         }).pipe(Effect.provideService(FileSystem.FileSystem, fs));
         return {
@@ -91,12 +87,9 @@ export const pluginCatalogLayer = (
             const id = installedPluginId(source.record.name);
             return {
               id,
-              servers:
-                installedKey === undefined
-                  ? []
-                  : source.plugin.mcpServers.map((server) =>
-                      mcpPlugin(server, installedKey, id),
-                    ),
+              servers: source.plugin.mcpServers.map((server) =>
+                mcpPlugin(server, source.envKey, id),
+              ),
               source,
             };
           }),

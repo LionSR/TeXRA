@@ -121,7 +121,8 @@ const resolveSoxCommand = Effect.fnUntraced(function* (
         message: `Configured sox path does not exist: ${configuredPath}`,
       });
     }
-    return yield* findCommand('sox', { path: configuredPath });
+    // sox is a binary, never a Perl script: the path is launched as it is.
+    return { command: configuredPath, args: [], resolvedPath: configuredPath };
   }
   return yield* findCommand('sox');
 });

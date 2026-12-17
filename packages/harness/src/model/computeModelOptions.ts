@@ -376,6 +376,7 @@ export const modelOptionsFor = Effect.fn('modelOptionsFor')(function* (
   const accounts = yield* SubscriptionAccounts;
   const keyStatus = yield* Cache.make({
     capacity: Infinity,
+    // The settings read already checked Kimi Code to decide its route.
     lookup: (provider: ApiKeyProviderId) =>
       provider === 'kimiCode'
         ? Effect.succeed(settings.kimiCodeKey)
@@ -391,7 +392,7 @@ export const modelOptionsFor = Effect.fn('modelOptionsFor')(function* (
           ),
   });
   const catalog = yield* Effect.cached(
-    Effect.suspend(() => accounts.chatgptModels).pipe(
+    accounts.chatgptModels.pipe(
       Effect.map(
         (models) =>
           models && new Map(models.map(({ slug, label }) => [slug, label])),

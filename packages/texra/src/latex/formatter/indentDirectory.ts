@@ -28,9 +28,9 @@ import type { ToolMissing } from '@texra/utils/system/toolChecks';
 
 /** Every LaTeX file outside the directories bulk operations skip. */
 const TEX_SOURCES: FileFilterConfig = {
-  include: [...LATEX_EXTENSIONS],
+  include: LATEX_EXTENSIONS,
   excludeExtensions: [],
-  excludeDirs: [...FILE_HANDLING_RULES.ignored.bulkOperationDirectories],
+  excludeDirs: FILE_HANDLING_RULES.ignored.bulkOperationDirectories,
   excludeKeywords: [],
   excludeFiles: [],
 };

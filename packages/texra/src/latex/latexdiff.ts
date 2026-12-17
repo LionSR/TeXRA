@@ -192,10 +192,10 @@ const requireDocument = Effect.fn('latexdiff.requireDocument')(function* ({
 
 /**
  * latexdiff of `revised` against `base`, cleaned up for compiling and
- * written to `outputPath`: the caller names the file, so it can register
- * the file's removal before the run starts. The diff runs in the workspace
- * of `roots` and reads that workspace's settings, never the calling
- * fiber's.
+ * written to `outputPath`: the caller names the file, so the cleanup it
+ * registers once the run ends removes it whether or not the run wrote it.
+ * The diff runs in the workspace of `roots` and reads that workspace's
+ * settings, never the calling fiber's.
  */
 export const latexdiff = Effect.fn('latexdiff')(function* (
   base: StagedDocument,

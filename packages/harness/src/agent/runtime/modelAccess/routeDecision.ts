@@ -8,6 +8,7 @@
 import { Effect, Schema } from 'effect';
 
 import {
+  chooseReasoning,
   decideModelRoute,
   type ModelConfig,
   type ModelRoute,
@@ -19,7 +20,7 @@ import {
 import { RouteUnavailable } from '@common/errors/agentErrors';
 import { unservedModelSentence } from '@model/computeModelOptions';
 import { type ModelSettings } from '@model/modelSettings';
-import { decideReasoning, servingBackend } from '@model/reasoningLevel';
+import { servingBackend } from '@model/reasoningLevel';
 import { ModelBackendSchema, type ModelBackend } from '@shared/schemas';
 
 /** Whether a stored backend name is one this build serves. */
@@ -107,12 +108,10 @@ export const acceptSwitch = Effect.fn('acceptSwitch')(
       mode: selected.request.mode,
     });
     yield* Effect.fromResult(
-      decideReasoning(
-        selected.config,
-        selected.request,
-        settings.reasoningLevels[selected.config.ref],
-        decision.route,
-      ),
+      chooseReasoning(selected.config, selected.request, {
+        userEffort: settings.reasoningLevels[selected.config.ref],
+        route: decision.route,
+      }),
     );
     return null;
   },
