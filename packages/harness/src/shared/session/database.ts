@@ -23,6 +23,7 @@ import type {
   DisplayRow,
   ExportNode,
   FinishedToolResult,
+  ScriptCallOutcome,
   ScriptCallPayload,
   SessionRow,
   SessionRowDraft,
@@ -192,11 +193,7 @@ export type ScriptCallCard = Pick<
   ScriptCallPayload,
   'seq' | 'toolName' | 'section'
 > &
-  (
-    | { readonly status: 'unfinished' }
-    | { readonly status: 'completed'; readonly reusedFrom?: string }
-    | { readonly status: 'skipped' | 'failed'; readonly error: string }
-  );
+  ScriptCallOutcome;
 
 /** A page's place in the complete conversation. A request past the
  *  last message returns an empty page at the end. */

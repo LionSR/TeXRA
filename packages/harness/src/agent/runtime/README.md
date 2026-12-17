@@ -11,7 +11,12 @@ file, so `npm run gate:docs` fails when one moves.
 - `loop/`: the run program.
   [`runLoop`](loop/runLoop.ts) (the run's entry, which opens its cell, the
   loop, and the exit every run takes) and
-  [`toolUseDispatch`](loop/toolUseDispatch.ts) (a response's tool calls);
+  [`toolUseDispatch`](loop/toolUseDispatch.ts) (a response's tool calls
+  and their delivery); [`toolCall`](loop/toolCall.ts) (one call's rows:
+  run, skip, end what a script left); [`callLanes`](loop/callLanes.ts)
+  (the order a response's or a script's calls run in);
+  [`scriptCalls`](loop/scriptCalls.ts) (the door a script's calls go
+  through);
   [`rows`](loop/rows.ts) (every draft the loop appends);
   [`step`](loop/step.ts) (where tools and prompt contributions change, and
   the change is recorded); [`hooks`](loop/hooks.ts) (plugin hooks at loop

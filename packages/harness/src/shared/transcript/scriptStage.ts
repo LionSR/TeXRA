@@ -5,9 +5,9 @@
  * (`RunView.launch.card`). One model for the progress view, the terminal
  * popup and a headless run; a host only decides how a row looks.
  *
- * Nothing here is a fact of its own: a status is the card's, read with its
- * result (`reusedFrom`, a `Skipped` error, a cut by the run's end) and
- * whether a child exists;
+ * Nothing here is a fact of its own: a status is the card's result as
+ * `scriptCallOutcome` reads it, and before a result, a cut by the run's end
+ * and whether a child exists;
  * a row's agent, model and files are its input's and its card's;
  * its answer is its card's typed result (`childAnswer`); its duration and
  * cost are its child's rows.
@@ -16,9 +16,8 @@ import { Array as Arr, Function, Predicate } from 'effect';
 import {
   AGENT_TOOL_NAME,
   PROGRAM_TOOL_NAME,
-  readsSkipped,
+  scriptCallOutcome,
   SELF_TOOL_NAME,
-  TOOL_CALL_STATUS,
   type RequestPayload,
   type RunId,
   type RunOutcome,
@@ -181,31 +180,25 @@ const namesOf = (value: unknown): string[] =>
       )
     : [];
 
+// The call's own result decides it once it has one (`scriptCallOutcome`,
+// what its run's summary reads too). Before that, the transcript adds what
+// it knows of the run and the child: a run whose process died leaves the
+// call waiting for Resume, which reissues it; a run's end cuts it short; a
+// call that starts a child waits for its turn under the child-run budget
+// (or for its script's request) until the child starts.
 function statusOf(
   row: ToolRow,
   agent: boolean,
   child: RunView | undefined,
 ): ScriptCallStatus {
-  const { result } = row.log;
-  switch (row.model.status) {
-    case TOOL_CALL_STATUS.COMPLETED:
-      return result?.status === 'executed' && result.reusedFrom !== undefined
-        ? 'reused'
-        : 'finished';
-    case TOOL_CALL_STATUS.FAILED:
-      if (readsSkipped(row.log.skipped === true, result)) return 'skipped';
-      if (row.cutByRunEnd === true)
-        return agent && child === undefined ? 'not run' : 'cancelled';
-      return 'failed';
-    // Nothing works on an open call of a run whose process died: it waits
-    // for Resume, which reissues it.
-    case 'interrupted':
-      return 'interrupted';
-    case TOOL_CALL_STATUS.IN_PROGRESS:
-      // A `subagent` call waits for its turn under the child-run budget (or
-      // for its script's request) until its child starts.
-      return agent && child === undefined ? 'queued' : 'running';
-  }
+  const outcome = scriptCallOutcome(row.log);
+  if (outcome.status === 'completed')
+    return outcome.reusedFrom === undefined ? 'finished' : 'reused';
+  if (outcome.status !== 'unfinished') return outcome.status;
+  if (row.model.status === 'interrupted') return 'interrupted';
+  const started = !agent || child !== undefined;
+  if (row.cutByRunEnd === true) return started ? 'cancelled' : 'not run';
+  return started ? 'running' : 'queued';
 }
 
 function callView(

@@ -16,7 +16,7 @@ import {
   RunIdSchema,
   SCRIPT_CALL_ID,
   TOOL_CALL_STATUS,
-  readsSkipped,
+  scriptCallOutcome,
   type ScriptCallPayload,
   type ToolResultPayload,
   responseCalls,
@@ -399,28 +399,16 @@ export function rowReader(
         const files = new Set<string>();
         const calls = visible.map(
           ({ seq, toolName, section, callId }): ScriptCallCard => {
-            const card = { seq, toolName, section };
             const answer = latest.get(callId);
-            if (!answer) return { ...card, status: 'unfinished' };
-            const { result, skipped } = answer;
-            if (result.status === 'error')
-              return {
-                ...card,
-                status: readsSkipped(skipped === true, result)
-                  ? 'skipped'
-                  : 'failed',
-                error: result.error,
-              };
-            if (result.value !== undefined) {
-              const envelope = envelopeFiles(result.value);
+            if (
+              answer?.result.status === 'executed' &&
+              answer.result.value !== undefined
+            ) {
+              const envelope = envelopeFiles(answer.result.value);
               if (Result.isSuccess(envelope))
                 for (const path of envelope.success.files) files.add(path);
             }
-            return {
-              ...card,
-              status: 'completed',
-              reusedFrom: result.reusedFrom,
-            };
+            return { seq, toolName, section, ...scriptCallOutcome(answer) };
           },
         );
         return {
