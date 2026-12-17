@@ -46,7 +46,6 @@ export {
   IMAGE_LIMITS,
   JsonObjectSchema,
   ModelOriginSchema,
-  originOf,
   PROTOCOL_API_NAMES,
   sameModelOrigin,
   takesImageInput,
@@ -67,7 +66,6 @@ export type {
 export {
   ModelError,
   ModelErrorFieldsSchema,
-  fillModelError,
   isAuthFailureStatus,
   BillingRouteSchema,
   PLAN_ROUTES,
