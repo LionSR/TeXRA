@@ -354,8 +354,6 @@ export {
   isRunId,
   isPlainAgentIdentity,
   programOf,
-  programOrigin,
-  type ProgramOrigin,
   LaunchNoticeSchema,
   NonNegativeIntSchema,
   PositiveIntSchema,

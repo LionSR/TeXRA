@@ -1630,43 +1630,10 @@ null for any other run. A program's run is a script that ends: its
 value and its children's spend are its output, its end its record, and
 it takes no later message. What its launch grants it (its tools, the
 runs it starts, the files it hands them) follows from where the program
-comes from ({@link programOrigin}).
+comes from (`programOrigin`).
 
 ```ts
 const programOf: (config: Pick<AgentConfig, "script"> | { readonly contextFiles?: readonly string[] | undefined; readonly displayInstruction?: string | undefined; readonly inputFiles?: readonly string[] | undefined; readonly instruction?: string | undefined; readonly label: string; readonly mediaFiles?: readonly string[] | undefined; readonly model: string; readonly outputSchema?: undefined | { readonly [x: string]: unknown; }; readonly script?: undefined | { readonly args: { readonly [x: string]: Json; }; readonly kind: "program"; readonly name: string; } | { readonly code: string; readonly kind: "background"; readonly timeoutMs?: number | undefined; readonly title: string; readonly tools: readonly string[]; }; readonly skills?: readonly string[] | undefined; readonly system?: string | undefined; readonly toolScope?: "declared" | "topLevel" | undefined; readonly tools?: readonly string[] | undefined; readonly workingDirectory?: string | undefined; } | { readonly instruction: string; readonly model?: string | undefined; readonly name: string; readonly workingDirectory?: string | undefined; }) => null | { readonly args: { readonly [x: string]: Json; }; readonly kind: "program"; readonly name: string; }
-```
-
-## programOrigin
-
-Where the program `name` comes from, which decides what its launch
-grants its run:
-
-| origin      | name              | its tools            | what it starts         | a child's files   |
-| ----------- | ----------------- | -------------------- | ---------------------- | ----------------- |
-| `listed`    | `<name>`          | fixed past switches  | approved by its launch | passed as written |
-| `installed` | `<plugin>:<name>` | through the switches | approved by the review | resolved          |
-| `own`       | `own:<name>`      | through the switches | asked about            | resolved          |
-
-A `listed` program is one the app's plugin list registers: the app wrote
-it. An `installed` one is read from an installed plugin's file, whose
-programs a person reviewed when they enabled it, but whose text is not
-the app's: its tools pass the user's switches, and the files it hands a
-child are resolved as a model's script's are. An `own` one is a file the
-agent wrote into its memory, which nobody reviewed: beside that, what it
-starts is asked about under the approval policy as a model's own
-script's is, and where no prompt can show, the tools that ask are
-withheld from it.
-
-```ts
-const programOrigin: (name: string) => ProgramOrigin
-```
-
-## ProgramOrigin
-
-Where a program comes from ({@link programOrigin}).
-
-```ts
-type ProgramOrigin = 'listed' | 'installed' | 'own';
 ```
 
 ## PROJECT_STORE_FORMAT
