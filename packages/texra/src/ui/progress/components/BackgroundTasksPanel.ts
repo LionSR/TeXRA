@@ -352,14 +352,7 @@ export class BackgroundTasksPanel extends TexraElement {
                 icon: ACTION_ICON.stop,
                 label: `Stop ${child.title}`,
                 onClick: () =>
-                  this.dispatchEvent(
-                    SessionUiEvents.runtime({
-                      kind: 'run.stop',
-                      runId: child.id,
-                      createdAt: child.createdAt,
-                      reason: 'user',
-                    }),
-                  ),
+                  this.dispatchEvent(SessionUiEvents.stopTask(child)),
               })
             : renderClock(child, now)
         }
