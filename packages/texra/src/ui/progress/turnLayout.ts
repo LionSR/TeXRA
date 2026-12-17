@@ -5,6 +5,8 @@
  * read as one sentence. Both are computed from the rows; which groups are open is the
  * surface's.
  */
+import { HashMap, Option } from 'effect';
+
 import {
   childRunOf,
   transcriptPrefix,
@@ -18,7 +20,9 @@ import {
 import type { TranscriptView } from '@texra-ai/worldline/schemas';
 import type { ToolRunClause, ToolRunCounts } from '@ui/copy/toolRun';
 
-type DisplayRow = TranscriptRow & { readonly priorThoughts?: string };
+type DisplayRow = TranscriptRow & {
+  readonly priorThoughts?: { readonly text: string; readonly lastId: string };
+};
 type Entry = TimelineEntry<DisplayRow>;
 type RowOf<K extends TranscriptRow['kind']> = TranscriptRow & { kind: K };
 /** A row a tool run holds: a call, a web search, or a thought between. */
@@ -147,10 +151,27 @@ function joinedThought(
   return {
     ...last,
     id,
-    priorThoughts: streaming ? priorThoughts : undefined,
+    priorThoughts: streaming
+      ? { text: priorThoughts, lastId: last.id }
+      : undefined,
     streaming,
     text: { full: priorThoughts + last.text.full.trim() },
   };
+}
+
+/** Resolve live text after grouping. Joined thoughts retain the first
+ * id for the display and read the final stream by its own id. */
+export function displayRow(
+  row: DisplayRow,
+  updates: ReturnType<typeof transcriptTail>['updates'],
+): TranscriptRow {
+  const prior = row.priorThoughts;
+  const live = Option.getOrUndefined(
+    HashMap.get(updates, prior?.lastId ?? row.id),
+  )?.row;
+  return live?.kind === 'thinking' && prior
+    ? joinedThought(live, row.id, prior.text, live.streaming)
+    : (live ?? row);
 }
 
 interface LayoutSource {
@@ -165,32 +186,9 @@ export function updateTurnLayout(
   previous: LayoutSource,
   { transcript, running }: LayoutSource,
 ): void {
-  const before = previous.transcript;
-  if (previous.running === running) {
-    if (transcript === before) return;
-    const { base, last: row } = transcriptTail(transcript);
-    const last = layout.at(-1);
-    if (
-      row &&
-      last?.kind === 'row' &&
-      last.row.seqNo === row.seqNo &&
-      base === transcriptTail(before).base
-    ) {
-      layout[layout.length - 1] = {
-        kind: 'row',
-        row:
-          row.kind === 'thinking' && last.row.priorThoughts
-            ? joinedThought(
-                row,
-                last.row.id,
-                last.row.priorThoughts,
-                row.streaming,
-              )
-            : row,
-      };
-      return;
-    }
-  }
+  const before = transcriptTail(previous.transcript).base;
+  transcript = transcriptTail(transcript).base;
+  if (previous.running === running && transcript === before) return;
 
   const prefix = transcriptPrefix(before, transcript);
   const { rows, stages } = transcript;

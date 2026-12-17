@@ -2,6 +2,8 @@
  * Reads and live inputs over a run's transcript working state: live text
  * chunks, repainting open cards, and finishing open compactions.
  */
+import { HashMap } from 'effect';
+
 import type { TextChunk } from '@shared/schemas';
 import { toolCallTexts } from '@shared/toolUse';
 import {
@@ -95,7 +97,7 @@ export function publishTranscript(
 ): RunView {
   const { ix, content } = selected;
   if (!ix) return run;
-  // Until a turn ends, further text in an open last row changes
+  // Until a turn ends, further text in an open row changes
   // neither its headline nor its printable prefix.
   const transcript = turnOver
     ? content
@@ -141,22 +143,27 @@ export function publishTranscript(
       };
 }
 
-// Consecutive fragments share the same starting snapshot. Keep only the
-// initial row array and the newest row, even when a reader skips frames.
+// Keep the first snapshot and one replacement per open row. Readers can
+// skip frames without holding on to any intermediate snapshots.
 const continuations = new WeakMap<
   TranscriptView,
-  { readonly base: TranscriptView; readonly last: TranscriptRow }
+  ReturnType<typeof transcriptTail>
 >();
 
-/** Read the last row without copying the conversation. Two snapshots
- * with the same base differ at most in the last open row's text.
- * The row's id and position, stages and printable prefix stay
- * fixed even when a reader skips intermediate updates. */
+/** The base fixes row positions, stages, call summaries and the printable
+ * prefix. Only open rows can have new text. A reader of the whole transcript
+ * can use view.rows directly, which applies all replacements once. */
 export function transcriptTail(view: TranscriptView): {
   readonly base: TranscriptView;
-  readonly last: TranscriptRow | undefined;
+  readonly updates: HashMap.HashMap<
+    string,
+    {
+      readonly index: number;
+      readonly row: TranscriptRow;
+    }
+  >;
 } {
-  return continuations.get(view) ?? { base: view, last: view.rows.at(-1) };
+  return continuations.get(view) ?? { base: view, updates: HashMap.empty() };
 }
 
 /**
@@ -225,33 +232,45 @@ export function applyLiveText(
     hideStream(work, next, id);
     return next;
   }
-  const { base, last } = transcriptTail(transcript);
-  // Text in the still-open last row leaves the
-  // headline, activity and printable prefix unchanged. Only a reader
-  // asking for all the rows needs an array with the replacement in it.
+  const { base, updates } = transcriptTail(transcript);
+  const index = ix.rowIndex.get(id);
+  const prior = index === undefined ? undefined : base.rows[index];
+  // An open call may receive output after other calls have started. Keep
+  // its position and header stable. Consecutive thoughts can be displayed
+  // together, so only the last text row can grow independently.
   if (
     !work.interrupted &&
     !chunk.ended &&
-    last?.id === id &&
-    last.kind === row.kind &&
-    last.seqNo === row.seqNo &&
-    (row.kind !== 'tool' ||
-      (last.kind === 'tool' &&
-        last.log === row.log &&
-        last.model.status === 'in_progress' &&
-        row.model.status === 'in_progress')) &&
-    base.finalRows < base.rows.length &&
-    !work.owned.has(base.rows)
+    index !== undefined &&
+    index >= base.finalRows &&
+    !work.owned.has(base.rows) &&
+    prior?.id === id &&
+    prior.kind === row.kind &&
+    prior.seqNo === row.seqNo &&
+    (row.kind === 'tool'
+      ? prior.kind === 'tool' &&
+        prior.log === row.log &&
+        prior.model.status === 'in_progress' &&
+        row.model.status === 'in_progress' &&
+        prior.model.headerLabel === row.model.headerLabel &&
+        prior.model.headerPreview === row.model.headerPreview
+      : index === base.rows.length - 1)
   ) {
+    const next = HashMap.set(updates, id, { index, row });
     let rows: TranscriptView['rows'] | undefined;
     const content: TranscriptView = {
       get rows() {
-        return (rows ??= continueRows(base.rows, base.rows.with(-1, row)));
+        if (rows) return rows;
+        const copy = base.rows.slice();
+        for (const [, update] of next) copy[update.index] = update.row;
+        if (HashMap.size(next) === 1 && index === copy.length - 1)
+          continueRows(base.rows, copy);
+        return (rows = copy);
       },
       stages: base.stages,
       finalRows: base.finalRows,
     };
-    continuations.set(content, { base, last: row });
+    continuations.set(content, { base, updates: next });
     return content;
   }
   const next: TranscriptDraft = { ...transcript };

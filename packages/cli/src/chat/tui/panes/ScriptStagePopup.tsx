@@ -53,7 +53,7 @@ import type { IconName } from '@ui/wa/iconNames';
 // Local imports - TUI state
 import { scriptStageIndex, type ScriptPopupView } from '../state/cliState';
 import { listing } from '../state/sessionView';
-import { useTranscript } from '../state/transcript';
+import { useScriptTranscript } from '../state/transcript';
 import { useSignal } from '../state/useSignal';
 import { RowSegment } from './SubagentList';
 import type { RunId, RunView } from '@texra-ai/worldline/schemas';
@@ -127,7 +127,7 @@ export function ScriptStagePopup({
 }: ScriptStagePopupProps): React.JSX.Element | null {
   const { columns } = useWindowSize();
   const session = useSignal(listing);
-  const transcript = useTranscript(runId);
+  const transcript = useScriptTranscript(runId);
   const run = runViewOf(session, runId);
   // Select the stage before projecting its calls, sections, costs and child previews.
   const stages = transcript?.stages ?? [];

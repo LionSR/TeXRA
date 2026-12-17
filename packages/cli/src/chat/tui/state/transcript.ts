@@ -49,19 +49,19 @@ export const scriptAvailable = computed(() =>
 );
 export const transcriptAvailable = computed(() => {
   const view = selectedTranscript.get();
-  return view !== undefined && transcriptTail(view).last !== undefined;
+  return view !== undefined && transcriptTail(view).base.rows.length > 0;
 });
 
-/** Follow only the run whose text the reader shows. */
-export function useTranscript(runId: RunId | undefined) {
+/** The script popup lists calls and their status. Output in an open
+ * card changes neither, so the popup can keep the same snapshot. */
+export function useScriptTranscript(runId: RunId) {
   return useSignal(
     useMemo(
       () =>
-        computed(() =>
-          runId === undefined
-            ? undefined
-            : transcriptOf(sessionView().get(), runId),
-        ),
+        computed(() => {
+          const transcript = transcriptOf(sessionView().get(), runId);
+          return transcript && transcriptTail(transcript).base;
+        }),
       [runId],
     ),
   );
@@ -176,7 +176,7 @@ function appendLocalTranscriptEntry(
   focusRun(runId, { when: 'unset' });
   const snapshot = sessionView().get();
   const transcript = transcriptOf(snapshot, runId);
-  const last = transcript && transcriptTail(transcript).last;
+  const last = transcript && transcriptTail(transcript).base.rows.at(-1);
   notices.set([
     ...notices.get(),
     {
@@ -219,8 +219,8 @@ export function clearLocalTranscript(): void {
   focusRun(null, { when: 'local' });
 }
 
-/** The last transcript row can still be changing. Notices after it
- *  stay in the tail so a fragment updates the right row. */
+/** Rows before the first live edit retain their rendered lines.
+ * The remainder includes any notices interleaved with open calls. */
 export interface TranscriptRows {
   /** The source of the unchanged rows, including their notice positions. */
   readonly base: TranscriptView | undefined;
@@ -238,7 +238,12 @@ export function keepsTranscriptRows(
   current: TranscriptRows,
   count: number,
 ): boolean {
-  if (previous.notices !== current.notices) return false;
+  if (
+    previous.notices !== current.notices ||
+    count > previous.before.length ||
+    count > current.before.length
+  )
+    return false;
   const before = previous.base;
   const after = current.base;
   if (before?.rows === after?.rows) return true;
@@ -257,53 +262,49 @@ export function keepsTranscriptRows(
   );
 }
 
-/** Local notices keep their positions as the last row grows. */
+/** Local notices keep their positions as open rows grow. */
 export function useTranscriptRows(
   transcript: TranscriptView | undefined,
   runNotices?: readonly LocalNotice[],
 ): TranscriptRows {
-  const tail = transcript && transcriptTail(transcript);
-  const source = tail?.base;
-  const last = source === transcript ? undefined : tail?.last;
-
-  const base = useMemo(() => {
+  return useMemo(() => {
+    const tail = transcript && transcriptTail(transcript);
+    const source = tail?.base;
     const rows = source?.rows ?? [];
     let finalRows = source?.finalRows ?? 0;
     const through = finalRows === 0 ? 0 : rows[finalRows - 1].seqNo;
     let rest = Chunk.fromArrayUnsafe(rows);
+    // Keep the usual last stream out of the reusable prefix from the
+    // start. An earlier open call can also receive output.
+    let first = Math.max(finalRows, rows.length - 1);
+    for (const [, { index, row }] of tail?.updates ?? []) {
+      first = Math.min(first, index);
+      const [left, right] = Chunk.splitAt(rest, index);
+      rest = Chunk.appendAll(Chunk.append(left, row), Chunk.drop(right, 1));
+    }
     let joined = Chunk.empty<TranscriptRow>();
     let next = 0;
-    let lastIndex = rows.length - 1;
+    let prefix = first;
     // A notice follows the rows already in view, even when parallel
     // calls finish out of order. A stream temporarily hidden by a
     // whitespace replacement can still return before its notice.
     for (const { row } of runNotices ?? []) {
-      const first = next;
+      const start = next;
       let end = rows.length;
       while (next < end) {
         const mid = Math.floor((next + end) / 2);
         if (rows[mid].seqNo <= row.seqNo) next = mid + 1;
         else end = mid;
       }
-      const [before, after] = Chunk.splitAt(rest, next - first);
+      const [before, after] = Chunk.splitAt(rest, next - start);
       joined = Chunk.append(Chunk.appendAll(joined, before), row);
       rest = after;
-      if (next < rows.length) lastIndex++;
+      if (next <= first) prefix++;
       if (row.seqNo <= through) finalRows++;
     }
-    const [before, tail] = Chunk.splitAt(
-      Chunk.appendAll(joined, rest),
-      Math.max(0, lastIndex),
-    );
-    return { base: source, notices: runNotices, before, tail, finalRows };
-  }, [source, runNotices]);
-  return useMemo(
-    () =>
-      last
-        ? { ...base, tail: Chunk.prepend(Chunk.drop(base.tail, 1), last) }
-        : base,
-    [base, last],
-  );
+    const [before, live] = Chunk.splitAt(Chunk.appendAll(joined, rest), prefix);
+    return { base: source, notices: runNotices, before, tail: live, finalRows };
+  }, [transcript, runNotices]);
 }
 
 /** The conversation shared by the finalized and live panes. */
@@ -316,7 +317,17 @@ export function useConversationRows(
   runId: RunId | undefined,
 ): ConversationRows {
   const run = useRun(runId);
-  const transcript = useTranscript(runId);
+  const transcript = useSignal(
+    useMemo(
+      () =>
+        computed(() =>
+          runId === undefined
+            ? undefined
+            : transcriptOf(sessionView().get(), runId),
+        ),
+      [runId],
+    ),
+  );
   const all = useSignal(notices);
   const working = run !== undefined && isWorking(run);
   const createdAt = run?.createdAt;

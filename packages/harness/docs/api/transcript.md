@@ -951,15 +951,20 @@ type TranscriptSubscription =
 
 ## transcriptTail
 
-Read the last row without copying the conversation. Two snapshots
-with the same base differ at most in the last open row's text.
-The row's id and position, stages and printable prefix stay
-fixed even when a reader skips intermediate updates.
+The base fixes row positions, stages, call summaries and the printable
+prefix. Only open rows can have new text. A reader of the whole transcript
+can use view.rows directly, which applies all replacements once.
 
 ```ts
 function transcriptTail(view: TranscriptView): {
   readonly base: TranscriptView;
-  readonly last: TranscriptRow | undefined;
+  readonly updates: HashMap.HashMap<
+    string,
+    {
+      readonly index: number;
+      readonly row: TranscriptRow;
+    }
+  >;
 }
 ```
 
