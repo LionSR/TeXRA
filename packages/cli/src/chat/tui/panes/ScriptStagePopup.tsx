@@ -27,6 +27,7 @@ import {
   CLOSE_HINT,
   KeyHints,
   LEFT_RIGHT_KEYS,
+  TRANSCRIPT_HINT,
   UP_DOWN_KEYS,
   type KeyHint,
 } from '@cli/tui/ui/KeyHints';
@@ -184,7 +185,7 @@ export function ScriptStagePopup({
         ]
       : []),
     ...(stoppable ? [{ key: 's', action: 'stop agent' }] : []),
-    { key: 'Ctrl-T', action: 'transcript' },
+    TRANSCRIPT_HINT,
     CLOSE_HINT,
   ];
   const title = joinFacts([
