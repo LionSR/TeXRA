@@ -15,6 +15,7 @@ import {
   Iterable,
   Number as Num,
   Option,
+  RcMap,
   Result,
   Schema,
   Scope,
@@ -75,7 +76,9 @@ export type ConversationOwners = ReadonlyMap<
 /** The session and command ordering shared by every connection to a project. */
 export interface ServiceProject {
   readonly session: LocalSession;
-  readonly commands: Semaphore.Semaphore;
+  /** Calls sharing a conversation keep their order. A slow attachment
+   * read must not delay a Stop in an unrelated conversation. */
+  readonly commands: RcMap.RcMap<RunId, Semaphore.Semaphore>;
   /** A conversation's root and the connection controlling it. */
   readonly owners: SubscriptionRef.SubscriptionRef<ConversationOwners>;
 }
@@ -237,7 +240,46 @@ export const serviceHandlers = (
         );
       const busy =
         'Another TeXRA window or terminal controls this task. Close it there and try again.';
-      // Reserve control under the command permit. Model setup can block
+      const withControl = <A, E, R>(
+        project: ServiceProject,
+        client: number,
+        id: RunId,
+        continues: RunId | undefined,
+        perform: (root: RunId) => Effect.Effect<A, E, R>,
+      ) =>
+        Effect.gen(function* () {
+          const { view } = project.session;
+          // The first command after reopening can be for a child.
+          if (!view.current().historyId) yield* view.applied(view.head());
+          const { listing } = view.current();
+          const targets = continues ? [id, continues] : [id];
+          const roots = targets.map((target) => rootOf(listing, target));
+          let command = Effect.suspend(
+            (): Effect.Effect<A, E | Rejected, R> => {
+              const current = view.current().listing;
+              for (const [index, target] of targets.entries()) {
+                // A removal can change a child's root while the command waits.
+                if (rootOf(current, target) !== roots[index])
+                  return Effect.fail(
+                    new Rejected({
+                      reason: 'The selected conversation changed.',
+                    }),
+                  );
+                if (controlledByPeer(project, client, roots[index]))
+                  return Effect.fail(new Rejected({ reason: busy }));
+              }
+              return perform(roots[0]);
+            },
+          );
+          // A continuation reads another conversation's grants. Acquire
+          // both in a fixed order even when two starts name one another.
+          for (const key of [...new Set(roots)].sort()) {
+            const permit = yield* RcMap.get(project.commands, key);
+            command = permit.withPermit(command);
+          }
+          return yield* command;
+        });
+      // Only the reservation needs the permit. Model setup can block
       // until a Stop from that very window gets through.
       const launch = <E>(
         workspace: string,
@@ -253,21 +295,9 @@ export const serviceHandlers = (
                 message: 'The service is shutting down; start the task again.',
               });
             const project = yield* open(workspace);
-            const { session: held, commands, owners } = project;
-            // The first call after reopening can resume a child. Resolve
-            // its conversation from the first complete listing.
-            if (!held.view.current().historyId)
-              yield* held.view.applied(held.view.head());
-            yield* Effect.gen(function* () {
-              const { listing } = held.view.current();
-              const root = rootOf(listing, id);
-              if (
-                controlledByPeer(project, client, root) ||
-                (continues &&
-                  controlledByPeer(project, client, rootOf(listing, continues)))
-              )
-                return yield* new TaskFailed({ message: busy });
-              yield* Effect.acquireRelease(
+            const { session: held, owners } = project;
+            yield* withControl(project, client, id, continues, (root) =>
+              Effect.acquireRelease(
                 claim(project, client, root, 'launch'),
                 (_, exit) =>
                   SubscriptionRef.updateSome(owners, (current) => {
@@ -292,8 +322,8 @@ export const serviceHandlers = (
                     else next.delete(root);
                     return Option.some(next);
                   }),
-              );
-            }).pipe(commands.withPermit);
+              ),
+            ).pipe(Effect.mapError(failed));
             const { runId, activation } = yield* start(held).pipe(
               Effect.tapCause((cause) =>
                 Cause.hasInterruptsOnly(cause)
@@ -431,26 +461,22 @@ export const serviceHandlers = (
                 (error) => new Rejected({ reason: error.message }),
               ),
               Effect.flatMap((project) => {
-                const { session: held, commands } = project;
+                const command = project.session.request(request);
+                if (request.kind === 'request.preview') return command;
                 const id =
                   request.kind === 'policy.set'
                     ? request.change.runId
                     : request.runId;
-                return Effect.gen(function* () {
-                  const root = rootOf(held.view.current().listing, id);
-                  if (
-                    request.kind !== 'request.preview' &&
-                    controlledByPeer(project, client.id, root)
-                  )
-                    return yield* new Rejected({ reason: busy });
-                  const result = yield* held.request(request);
-                  if (
-                    request.kind === 'followUp.send' ||
-                    request.kind === 'request.decide'
-                  )
-                    yield* claim(project, client.id, root, 'command');
-                  return result;
-                }).pipe(commands.withPermit);
+                return withControl(project, client.id, id, undefined, (root) =>
+                  command.pipe(
+                    Effect.tap(() =>
+                      request.kind === 'followUp.send' ||
+                      request.kind === 'request.decide'
+                        ? claim(project, client.id, root, 'command')
+                        : Effect.void,
+                    ),
+                  ),
+                );
               }),
               Effect.catchDefect((defect) =>
                 internal(Cause.die(defect)).pipe(Effect.flatMap(Effect.fail)),

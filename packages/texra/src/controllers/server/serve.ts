@@ -51,6 +51,7 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { RpcSerialization, RpcServer } from 'effect/rpc';
 
 import { Sessions } from '@texra-ai/worldline';
+import type { RunId } from '@texra-ai/worldline/schemas';
 import {
   canonicalizeWorkspaceRoot,
   IS_WINDOWS,
@@ -256,7 +257,10 @@ const openProjects = Effect.fn('server.openProjects')(function* (
         Stream.runDrain,
       ),
     );
-    return { session, commands: yield* Semaphore.make(1), owners };
+    const commands = yield* RcMap.make({
+      lookup: (_root: RunId) => Semaphore.make(1),
+    });
+    return { session, commands, owners };
   });
   const projects: RcMap.RcMap<string, ServiceProject, Error> =
     yield* RcMap.make({
