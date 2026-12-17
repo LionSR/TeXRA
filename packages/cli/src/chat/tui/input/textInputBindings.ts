@@ -170,7 +170,7 @@ export function textInputEditingHelp(): string {
     .join(FACT_SEPARATOR);
 }
 
-export interface TextInputChunkEdit extends TextEdit {
+interface TextInputChunkEdit extends TextEdit {
   readonly submit: boolean;
 }
 

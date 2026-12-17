@@ -51,7 +51,7 @@ export type BuildDisplayFn = (
  * A TeX file a host could not compile to show it. The message is the whole
  * sentence the user reads.
  */
-export class DisplayCompileFailed extends Schema.TaggedError<DisplayCompileFailed>()(
+class DisplayCompileFailed extends Schema.TaggedError<DisplayCompileFailed>()(
   'DisplayCompileFailed',
   { message: Schema.String },
 ) {}

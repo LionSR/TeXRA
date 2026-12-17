@@ -99,7 +99,7 @@ export type RefusalDecision = Extract<
 
 /** What a pending request shows (diff, command, question), never host
  *  handles. */
-export const RequestPayloadSchema = Schema.Union([
+const RequestPayloadSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('toolEdit'),
     data: ToolEditRequestSchema,
@@ -174,7 +174,7 @@ export type DecisionOf<K extends RequestKind> =
  * operation it asks about and what the call's hooks said: a request a hook
  * asked about and a question are a person's.
  */
-export const AnsweredBySchema = Schema.Union([
+const AnsweredBySchema = Schema.Union([
   Schema.Literal('person'),
   Schema.Literals(APPROVAL_BYPASS_KINDS),
 ]);

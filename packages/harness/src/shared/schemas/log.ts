@@ -7,7 +7,7 @@ export const LOG_LEVELS = {
   DEBUG: 'debug',
 } as const;
 
-export const LogLevelSchema = Schema.Enum(LOG_LEVELS);
+const LogLevelSchema = Schema.Enum(LOG_LEVELS);
 /** A log entry's level. */
 export type LogLevel = typeof LogLevelSchema.Type;
 

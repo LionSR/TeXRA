@@ -31,7 +31,7 @@ import type { createTerminalPane } from './terminalPane';
  * of its kind is open: `edge` at the dock's left edge, `navigator` left of the
  * documents, `document` with them, `bottom` below them.
  */
-export interface PaneKind<T extends WorkbenchTab = WorkbenchTab> {
+interface PaneKind<T extends WorkbenchTab = WorkbenchTab> {
   readonly zone: 'edge' | 'navigator' | 'document' | 'bottom';
   /** The panel's size when its tab is first added. */
   readonly size?: { readonly width?: number; readonly height?: number };
