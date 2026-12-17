@@ -25,7 +25,7 @@ katexStyleSheet.replaceSync(katexStyles);
  * Layout styles for Shadow DOM host and child elements.
  * These ensure proper flex layout for the log display hierarchy.
  */
-export const layoutStyles = css`
+const layoutStyles = css`
   :host {
     display: flex;
     flex-direction: column;

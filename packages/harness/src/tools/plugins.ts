@@ -150,7 +150,10 @@ export interface PluginDefinition<RProcess, RSession = never> extends Omit<
  *  to the first value of another kind (a schema, a layer, a function), which
  *  is its own module's to keep. One its owner froze at the top is still
  *  read through; `seen` ends a cycle. */
-const frozenLiterals = <T>(value: T, seen = new WeakSet<object>()): T => {
+export const frozenLiterals = <T>(
+  value: T,
+  seen = new WeakSet<object>(),
+): T => {
   if (typeof value !== 'object' || value === null || seen.has(value))
     return value;
   seen.add(value);

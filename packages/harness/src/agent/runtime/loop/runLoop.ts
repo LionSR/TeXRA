@@ -145,7 +145,7 @@ type TurnServices = AgentRun | AgentRunServices | ModelAccess;
 /** Why a run's opening fails: its rows refused or unreadable, its launch
  *  refused (an empty task, a skill it cannot activate), or what its first
  *  step reads (settings, `AGENTS.md`, the attached media). */
-export type OpeningError =
+type OpeningError =
   | CellError
   | Schema.SchemaError
   | LaunchRefused

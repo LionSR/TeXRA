@@ -6,7 +6,7 @@
 import { Effect, Exit, FiberSet, Scope, type ManagedRuntime } from 'effect';
 
 /** What {@link componentScope} hands its component. */
-export interface ComponentScope<A> {
+interface ComponentScope<A> {
   /** What `setup` returned, made in the component's scope. */
   readonly value: A;
   /** `program`, with a defect sent to `onError` instead of ending its fiber

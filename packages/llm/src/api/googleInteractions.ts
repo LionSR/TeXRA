@@ -37,6 +37,7 @@ import {
   remoteOperation,
   sdkModelError,
   type RemoteOperation,
+  invalidRequest,
 } from '../errors.js';
 import { backgroundLifecycle } from './background.js';
 import {
@@ -58,29 +59,24 @@ const lowerInputPart = Effect.fnUntraced(function* (part: InputPart) {
   }
   const mimeType = part.mimeType.split(';', 1)[0].trim().toLowerCase();
   if (part.kind !== 'document' && !mimeType.startsWith(`${part.kind}/`)) {
-    return yield* new ModelError({
-      kind: 'invalid-request',
-      message: 'Google media kind disagrees with its MIME type.',
-    });
+    return yield* invalidRequest(
+      'Google media kind disagrees with its MIME type.',
+    );
   }
   const data = { data: part.base64, mime_type: part.mimeType };
   switch (part.kind) {
     case 'image': {
       if (!takesImageInput('google-interactions', { ...part, mimeType }))
-        return yield* new ModelError({
-          kind: 'invalid-request',
-          message:
-            'Google takes PNG, JPEG, WEBP, GIF, HEIC, HEIF, BMP and TIFF images; this image attachment is none of those.',
-        });
+        return yield* invalidRequest(
+          'Google takes PNG, JPEG, WEBP, GIF, HEIC, HEIF, BMP and TIFF images; this image attachment is none of those.',
+        );
       return { type: 'image', ...data } satisfies Interactions.ImageContent;
     }
     case 'audio':
       if (['audio/l16', 'audio/alaw', 'audio/mulaw'].includes(mimeType)) {
-        return yield* new ModelError({
-          kind: 'invalid-request',
-          message:
-            'Raw Google audio requires channel and sample-rate metadata outside the implemented input vocabulary.',
-        });
+        return yield* invalidRequest(
+          'Raw Google audio requires channel and sample-rate metadata outside the implemented input vocabulary.',
+        );
       }
       return { type: 'audio', ...data } satisfies Interactions.AudioContent;
     case 'video':
@@ -155,10 +151,9 @@ const lowerMessages = Effect.fn('llm.google.lowerMessages')(function* (
         switch (part.kind) {
           case 'message': {
             if (part.content.some((child) => child.kind !== 'text')) {
-              return yield* new ModelError({
-                kind: 'invalid-request',
-                message: 'Google requires ordinary text message groups.',
-              });
+              return yield* invalidRequest(
+                'Google requires ordinary text message groups.',
+              );
             }
             steps.push({
               type: 'model_output',
@@ -168,10 +163,9 @@ const lowerMessages = Effect.fn('llm.google.lowerMessages')(function* (
           }
           case 'reasoning':
             if (part.content !== undefined) {
-              return yield* new ModelError({
-                kind: 'invalid-request',
-                message: 'Google reasoning needs supported thought evidence.',
-              });
+              return yield* invalidRequest(
+                'Google reasoning needs supported thought evidence.',
+              );
             }
             steps.push({
               type: 'thought',
@@ -299,10 +293,9 @@ const stepPart = Effect.fn('llm.google.stepPart')(function* (
       };
     case 'model_output':
       if ((step.content?.length ?? 0) > 1)
-        return yield* new ModelError({
-          kind: 'invalid-request',
-          message: 'Google returned unsupported assistant content.',
-        });
+        return yield* invalidRequest(
+          'Google returned unsupported assistant content.',
+        );
       return {
         kind: 'message',
         content: (step.content ?? []).map(({ text }) => ({
@@ -523,11 +516,9 @@ function googleHistory(origin: ModelOrigin) {
           .slice(continuation.coveredMessages)
           .some((message) => message.role === 'assistant')
       )
-        return yield* new ModelError({
-          kind: 'invalid-request',
-          message:
-            'The Google continuation does not cover this exact history and system input.',
-        });
+        return yield* invalidRequest(
+          'The Google continuation does not cover this exact history and system input.',
+        );
     }
     const steps = yield* lowerMessages(
       turn.messages,
@@ -594,10 +585,9 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
   transport: { readonly apiKey: string; readonly fetch?: typeof fetch },
 ): Effect.fn.Return<Model, ModelError> {
   if (!transport.apiKey)
-    return yield* new ModelError({
-      kind: 'invalid-request',
-      message: 'Google Interactions requires an explicit API key.',
-    });
+    return yield* invalidRequest(
+      'Google Interactions requires an explicit API key.',
+    );
   const origin = originOf(config);
   const { invocationInput, withContinuation } = googleHistory(origin);
   const client = new GoogleGenAI({
@@ -708,11 +698,9 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
     origin,
     submit: Effect.fnUntraced(function* (turn, learned) {
       if (!turn.controls.store)
-        return yield* new ModelError({
-          kind: 'invalid-request',
-          message:
-            'Google background execution requires an enabled route and store:true.',
-        });
+        return yield* invalidRequest(
+          'Google background execution requires an enabled route and store:true.',
+        );
       const { encoded: inputSteps } = yield* wire(turn, 'background');
       const raw = yield* googleRequest((options) =>
         client.interactions.create(

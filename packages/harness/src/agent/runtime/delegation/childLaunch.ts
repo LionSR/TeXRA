@@ -52,7 +52,7 @@ export const childLaunch = (
 
 /** What awaiting a child fails with: its launch, or its end not read or
  *  not recorded, as the call's error. */
-export type ChildWaitError =
+type ChildWaitError =
   | AgentOpeningError
   | LaunchRejection
   | DatabaseReadFailed

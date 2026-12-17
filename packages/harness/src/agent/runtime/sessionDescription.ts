@@ -58,13 +58,6 @@ function cleanSessionDescription(text: string): string {
 const SYSTEM_PROMPT = `Write a specific session label from the run's name and the user's instruction. Start with an -ing verb, as in "Reviewing the introduction" or "Refactoring retry logic". Use at most 10 words. Return only the phrase without quotes or a final period.`;
 
 /**
- * Build a user prompt for session description generation.
- */
-function buildUserPrompt(label: string, instruction: string): string {
-  return `<agent>${escapeText(label)}</agent>\n<instruction>${escapeText(instruction)}</instruction>`;
-}
-
-/**
  * The instruction text shown to the user for a run: the display override when
  * it carries content, otherwise the real instruction. Single owner of that
  * derivation for both the stream-tab user message and the session description,
@@ -145,7 +138,7 @@ const generateSessionDescription = Effect.fn('generateSessionDescription')(
       const answered = yield* helperCall(
         roots,
         {
-          userPrompt: buildUserPrompt(config.label, instruction),
+          userPrompt: `<agent>${escapeText(config.label)}</agent>\n<instruction>${escapeText(instruction)}</instruction>`,
           systemPrompt: SYSTEM_PROMPT,
         },
         {

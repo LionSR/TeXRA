@@ -15,6 +15,13 @@ import type {
   SurfaceCommand,
 } from '@texra/shared/session/surface';
 
+type TaskCommand = Extract<SurfaceCommand, { kind: 'run.stop' | 'run.delete' }>;
+/** The task a row was rendered for. */
+type ListedTask = {
+  readonly id: TaskCommand['runId'];
+  readonly createdAt: TaskCommand['createdAt'];
+};
+
 const SESSION_UI_EVENT = {
   runtime: 'runtime-request',
   host: 'host-request',
@@ -29,6 +36,21 @@ function uiEvent<T>(type: string, detail: T): CustomEvent<T> {
 export const SessionUiEvents = {
   runtime: (detail: SurfaceCommand) =>
     uiEvent(SESSION_UI_EVENT.runtime, detail),
+  /** Stop the task a row shows, as its user. */
+  stopTask: ({ id, createdAt }: ListedTask) =>
+    uiEvent<SurfaceCommand>(SESSION_UI_EVENT.runtime, {
+      kind: 'run.stop',
+      runId: id,
+      createdAt,
+      reason: 'user',
+    }),
+  /** Delete the task a row shows. */
+  deleteTask: ({ id, createdAt }: ListedTask) =>
+    uiEvent<SurfaceCommand>(SESSION_UI_EVENT.runtime, {
+      kind: 'run.delete',
+      runId: id,
+      createdAt,
+    }),
   host: (detail: HostCommand) => uiEvent(SESSION_UI_EVENT.host, detail),
   surface: (detail: SurfaceAction) => uiEvent(SESSION_UI_EVENT.surface, detail),
   submit: () => uiEvent(SESSION_UI_EVENT.submit, undefined),

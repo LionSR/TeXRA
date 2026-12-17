@@ -16,7 +16,7 @@ import { ResponsesWS } from 'openai/resources/responses/ws';
 
 // Local imports - canonical model contract
 import { type Model, type OpenAIResponsesConfiguration } from '../turn.js';
-import { ModelError, sdkModelError } from '../errors.js';
+import { invalidRequest, ModelError, sdkModelError } from '../errors.js';
 import { responseEvents } from './openaiResponsesCodec.js';
 import {
   WebSocketEnvelopeSchema,
@@ -335,16 +335,13 @@ export const openaiResponsesWebSocketModel = Effect.fn(
   yield* refuseAmbientOpenAiHeaders;
   const endpoint = new URL(config.deployment.endpoint);
   if (endpoint.username || endpoint.password)
-    return yield* new ModelError({
-      kind: 'invalid-request',
-      message:
-        'Responses endpoint credentials cannot override the selected authentication.',
-    });
+    return yield* invalidRequest(
+      'Responses endpoint credentials cannot override the selected authentication.',
+    );
   if (endpoint.protocol !== 'https:' && endpoint.protocol !== 'http:')
-    return yield* new ModelError({
-      kind: 'invalid-request',
-      message: 'The Responses endpoint must use HTTP or HTTPS.',
-    });
+    return yield* invalidRequest(
+      'The Responses endpoint must use HTTP or HTTPS.',
+    );
   // Each connection opens on the token current then; one the handshake
   // rejects is handed back and the next tried once.
   const { prepareTurn, wire } = responseRequests(config, origin, null, false);

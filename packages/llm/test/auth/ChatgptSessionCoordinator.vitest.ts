@@ -15,7 +15,6 @@ import type {
 import { chatgptPolicy } from '../../src/oauth/chatgpt/chatgptProvider.js';
 import { SubscriptionOAuthCoordinator } from '../../src/oauth/SubscriptionOAuthCoordinator.js';
 import type { SubscriptionTokenResponse } from '../../src/oauth/subscriptionCoordinator.js';
-import { jsonResponse } from '@test/support/fetchTestUtils';
 import type { CredentialStore } from '@texra-ai/llm';
 import type { HttpClient } from 'effect/http';
 
@@ -103,7 +102,8 @@ function tokenResponse(
 }
 
 /** The token endpoint's answer to a revoked refresh token. */
-const revoked = () => jsonResponse({ error: 'invalid_grant' }, 401);
+const revoked = () =>
+  Response.json({ error: 'invalid_grant' }, { status: 401 });
 
 /** One token-endpoint grant, as the test answers it. */
 type Grant = () => Promise<Response>;
@@ -200,7 +200,7 @@ describe('ChatGPT session coordinator', () => {
       // finds the refreshed session.
       yield* refreshStarted;
 
-      pending.resolve(jsonResponse(tokenResponse()));
+      pending.resolve(Response.json(tokenResponse()));
       const [ra, rb] = yield* Effect.all([Fiber.join(a), Fiber.join(b)]);
 
       expect(ra).toBe('access-1');
@@ -214,7 +214,7 @@ describe('ChatGPT session coordinator', () => {
       const storage = memoryStorage(
         session({ expiresAtMs: NOW + FIVE_MIN + 60_000 }),
       );
-      const refreshTokens = vi.fn(async () => jsonResponse(tokenResponse()));
+      const refreshTokens = vi.fn(async () => Response.json(tokenResponse()));
       const coordinator = yield* makeCoordinator(storage, { refreshTokens });
 
       // Two calls sent access-0 and both got a 401, one after the other:
@@ -239,7 +239,7 @@ describe('ChatGPT session coordinator', () => {
       // The sign-out waits for the exchange in flight, then drops the tokens
       // it stored, keeping the account to sign in to again.
       const signedOut = yield* forkNow(coordinator.signOut(ACCOUNT));
-      pending.resolve(jsonResponse(tokenResponse()));
+      pending.resolve(Response.json(tokenResponse()));
 
       expect(yield* Fiber.join(token)).toBe('access-1');
       yield* Fiber.join(signedOut);
@@ -323,7 +323,7 @@ describe('ChatGPT session coordinator', () => {
       Effect.gen(function* () {
         const storage = memoryStorage(expiredSession());
         const refreshTokens = async () =>
-          jsonResponse(tokenResponse({ refresh_token: undefined }));
+          Response.json(tokenResponse({ refresh_token: undefined }));
         const coordinator = yield* makeCoordinator(storage, { refreshTokens });
         yield* withHttp(freshToken(coordinator));
         expect(storage.peek()).toMatchObject({ refreshToken: 'refresh-0' });
@@ -334,7 +334,7 @@ describe('ChatGPT session coordinator', () => {
     Effect.gen(function* () {
       const storage = memoryStorage(expiredSession());
       const refreshTokens = async () =>
-        jsonResponse({ error: 'upstream' }, 502);
+        Response.json({ error: 'upstream' }, { status: 502 });
       const coordinator = yield* makeCoordinator(storage, { refreshTokens });
 
       const error = yield* Effect.flip(withHttp(freshToken(coordinator)));

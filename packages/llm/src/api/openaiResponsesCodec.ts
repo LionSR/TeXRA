@@ -8,6 +8,7 @@ import {
   sdkHttpFailure,
   sdkModelError,
   type RemoteOperation,
+  invalidRequest,
 } from '../errors.js';
 import {
   decodeWireOrFail,
@@ -275,11 +276,9 @@ export const responsesContent = Effect.fnUntraced(function* (
       return { type: 'input_text', text: part.text };
     case 'image': {
       if (!takesImageInput('openai-responses', part))
-        return yield* new ModelError({
-          kind: 'invalid-request',
-          message:
-            'Responses takes PNG, JPEG, WEBP and single-frame GIF images; this image attachment is none of those.',
-        });
+        return yield* invalidRequest(
+          'Responses takes PNG, JPEG, WEBP and single-frame GIF images; this image attachment is none of those.',
+        );
       return {
         type: 'input_image',
         // The provider's own choice, rather than forcing high-detail cost.
@@ -289,11 +288,9 @@ export const responsesContent = Effect.fnUntraced(function* (
     }
     case 'document': {
       if (!documents.accepted)
-        return yield* new ModelError({
-          kind: 'invalid-request',
-          message:
-            'This Responses route takes no input files, so the document cannot be sent.',
-        });
+        return yield* invalidRequest(
+          'This Responses route takes no input files, so the document cannot be sent.',
+        );
       const fileId = documents.fileIdFor(part);
       if (fileId !== null) return { type: 'input_file', file_id: fileId };
       return {
@@ -305,16 +302,13 @@ export const responsesContent = Effect.fnUntraced(function* (
       };
     }
     case 'audio':
-      return yield* new ModelError({
-        kind: 'invalid-request',
-        message:
-          'Attach audio in a user message. Responses function results cannot contain audio.',
-      });
+      return yield* invalidRequest(
+        'Attach audio in a user message. Responses function results cannot contain audio.',
+      );
     case 'video':
-      return yield* new ModelError({
-        kind: 'invalid-request',
-        message: 'Video attachments are not supported on Responses routes.',
-      });
+      return yield* invalidRequest(
+        'Video attachments are not supported on Responses routes.',
+      );
   }
 });
 

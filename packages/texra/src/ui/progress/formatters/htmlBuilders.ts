@@ -128,15 +128,6 @@ export function buildCopyButton(
   return html`<copy-button .text=${content} .label=${title} .look=${'labeled'}></copy-button>`;
 }
 
-/** A `<wa-icon>`, or a `<wa-spinner>` in its place while `running`. */
-export function renderIconOrSpinner(
-  running: boolean,
-  iconName: IconName,
-  className?: string,
-): TemplateResult {
-  return running ? waSpinner(className) : waIcon(iconName, { className });
-}
-
 /** Build a neutral filled badge with a leading icon. */
 export function buildStatusBadge(
   iconName: IconName,
@@ -192,7 +183,9 @@ export function buildDetailsSummary(
     options.detail === undefined
       ? undefined
       : truncateWithEllipsis(options.detail, SUMMARY_DETAIL_MAX_CHARS);
-  const iconTemplate = renderIconOrSpinner(running, iconName, 'icon');
+  const iconTemplate = running
+    ? waSpinner('icon')
+    : waIcon(iconName, { className: 'icon' });
   const copyTemplate = copyButton
     ? html`<copy-button
         .text=${copyButton.content}

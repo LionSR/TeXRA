@@ -27,6 +27,7 @@ import {
   RemoteOperationSchema,
   type ModelErrorFields,
   type RemoteOperation,
+  invalidRequest,
 } from '../errors.js';
 import { boundTurn } from './turnInput.js';
 
@@ -40,10 +41,9 @@ const boundOperation = Effect.fn('llm.boundOperation')(function* (
     !Result.isSuccess(parsed) ||
     !sameModelOrigin(parsed.success.origin, origin)
   )
-    return yield* new ModelError({
-      kind: 'invalid-request',
-      message: 'The remote operation belongs to another model binding.',
-    });
+    return yield* invalidRequest(
+      'The remote operation belongs to another model binding.',
+    );
   return parsed.success;
 });
 

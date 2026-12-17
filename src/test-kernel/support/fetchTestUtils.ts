@@ -1,19 +1,10 @@
 /**
- * Shared fetch response builders for suites that drive HTTP clients through an
- * injected `fetch`.
+ * HTTP client support for suites that must not reach the network.
  */
 
 // Third-party imports
 import { Effect, Layer } from 'effect';
 import { HttpClient } from 'effect/http';
-
-/**
- * Builds a fetch-compatible `Response` from a JSON-serializable body, for
- * tests that serve a scripted fetch through `FetchHttpClient.Fetch`.
- */
-export function jsonResponse(body: unknown, status = 200): Response {
-  return Response.json(body, { status });
-}
 
 /** The HTTP client of a suite that answers no HTTP: any request dies, so an
  *  unexpected one fails the test instead of reaching the network. */

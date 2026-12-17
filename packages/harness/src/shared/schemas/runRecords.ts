@@ -49,7 +49,6 @@ const ListedAgentConfigSchema = AgentConfigSchema.mapFields(
     program: Schema.NullOr(Schema.NonEmptyString),
   }),
 );
-export type ListedAgentConfig = typeof ListedAgentConfigSchema.Type;
 export const ListedConfigSchema = Schema.Union([
   NonAgentRunRecordSchema,
   ListedAgentConfigSchema,

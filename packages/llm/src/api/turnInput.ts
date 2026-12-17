@@ -12,11 +12,8 @@ import {
 import { PreparedHistorySchema } from '../message.js';
 import { carryPrefix } from './continuation.js';
 import type { FileIdFor, FileSource, UploadCache } from './uploadCache.js';
-import { ModelError } from '../errors.js';
+import { invalidRequest, ModelError } from '../errors.js';
 import { sameModelOrigin, type ModelOrigin } from '../protocol.js';
-
-const invalidRequest = (message: string, cause?: unknown) =>
-  new ModelError({ kind: 'invalid-request', message, cause });
 
 type Messages = ResolvedTurn['messages'];
 type BoundTurn<
