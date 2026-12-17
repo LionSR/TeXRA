@@ -13,7 +13,7 @@ import {
   type RunId,
 } from '@texra-ai/worldline/schemas';
 import { Inbox } from '@agent/followUp/Inbox';
-import { FollowUpReader } from '@agent/followUp/FollowUpReader';
+import { FollowUpReader, needsWake } from '@agent/followUp/FollowUpReader';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
@@ -177,6 +177,34 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
         }),
     );
 
+    // A child's last activation has already ended. A second message during
+    // its next opening must not undo the parent's Stop after the fiber exits.
+    it.effect(
+      'keeps a stopped child’s unread messages for the next user request',
+      () =>
+        Effect.gen(function* () {
+          const session = yield* isolatedTestSession();
+          const parent = RunIdSchema.make('2f2d6d73f290');
+          const id = yield* startedRun(session, parent);
+          const runs = Context.get(session, RunRegistry);
+          const inbox = Context.get(session, Inbox);
+          yield* runs.stop(id, 'cap');
+          const opening = yield* runs.register(id, Effect.never);
+          for (const text of ['one', 'two'])
+            yield* inbox.submit(id, user(text)).pipe(Effect.provide(session));
+          yield* runs.stop(parent, 'user');
+          expect((yield* Effect.flip(opening.answer))._tag).toBe('RunStopped');
+          const stopped = yield* inbox.read(id);
+          const log = Context.get(session, SessionLog);
+          expect((yield* log.facts(id))?.stop?.reason).toBe('cap');
+          expect(needsWake(stopped, 0)).toBe(false);
+          yield* inbox.send(id, user('continue'));
+          expect(needsWake(yield* inbox.read(id), 0)).toBe(true);
+          const reader = new FollowUpReader(id, log);
+          expect(yield* taken(reader)).toEqual(['one', 'two', 'continue']);
+        }),
+    );
+
     it.effect(
       'delivers a successor reader every row still queued, in commit order',
       () =>
@@ -186,7 +214,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
           const id = yield* startedRun(session);
           yield* inbox.send(id, user('during the first generation'));
           yield* inbox.send(id, user('between generations'));
-          yield* inbox.owesResume(id);
+          expect(needsWake(yield* inbox.read(id), 0)).toBe(true);
 
           const input = new FollowUpReader(
             id,

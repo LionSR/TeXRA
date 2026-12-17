@@ -39,38 +39,33 @@ function readableMessages(rows: readonly QueuedFollowUp[], now: number) {
 
 /**
  * Whether a message from `from`, committed at `commit`, obliges a resume of
- * a run no fiber drives. While the run's current lifecycle has not ended
- * (it waits on a child, or its fiber left without an end), any run's
- * message wakes it, as the user's does, and so it does once the run ended,
- * except after a user's Stop (that lifecycle's `run.stop` says `user`):
- * then only the user's message committed after that stop wakes it, so no
- * run undoes a person's stop. A resumed run that crashed carries no end, so
- * no earlier Stop of it holds a message back. A host's notification wakes
- * nothing: it is read by a run already running. A run's own note wakes it
- * as a run's message does, once it is readable.
+ * a run no fiber drives. Only a new user message can wake a run after
+ * the user stopped it. An activation clears that restriction, including
+ * when the user explicitly resumed the run. A host's notification only
+ * reaches a reader already running.
  */
 const wakes = (
-  { end, stop }: Pick<InboxState, 'end' | 'stop'>,
+  { pausedAt }: Pick<InboxState, 'pausedAt'>,
   from: QueuedFollowUp['content']['from'],
   commit: number,
 ): boolean => {
   if (from.kind === 'notification') return false;
-  const stopped = end !== null && stop?.reason === 'user';
-  return !stopped || (from.kind === 'user' && commit > stop.commit);
+  return pausedAt === null || (from.kind === 'user' && commit > pausedAt);
 };
 
 /**
  * Whether a run's pending input obliges a resume of it when no fiber here
- * drives it, from its input rows (`followup.queued`, `followup.consumed`,
- * `run.activate`, `run.end`), over the messages readable at idle when the
- * clock says `now` ({@link wakes}). A closed input obliges none.
+ * drives it, over the messages readable at idle when the clock says
+ * `now` ({@link wakes}). A closed input obliges none.
  */
 export function needsWake(input: InboxState, now: number): boolean {
   return (
     !input.inputClosed &&
-    readableMessages(input.followUps, now).ready.some(({ commit, content }) =>
-      wakes(input, content.from, commit),
-    )
+    input.followUps.some((row) => {
+      if (!wakes(input, row.content.from, row.commit)) return false;
+      const due = wakeNoteOf(row)?.due;
+      return due === undefined || due <= now;
+    })
   );
 }
 

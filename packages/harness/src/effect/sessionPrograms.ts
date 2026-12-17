@@ -6,7 +6,7 @@
 import { HashMap, Context, Effect, Schema } from 'effect';
 
 // Each runtime value comes from the module that defines it.
-import { resumeRun } from '@agent/runtime/resumeRun';
+import { resumeRun } from '@controllers/session/resumeRun';
 import { Interactions } from '@agent/runtime/HostInteractions';
 import { SessionRequests } from '@agent/runtime/requests';
 import { rootRun, type SessionServices } from '@agent/runtime/rootLaunch';

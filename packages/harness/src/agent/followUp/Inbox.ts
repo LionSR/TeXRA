@@ -4,14 +4,13 @@
  * check the recipient, so a message arriving as a run exits cannot be lost.
  */
 // Third-party imports
-import { Clock, Context, Effect } from 'effect';
+import { Context, Effect } from 'effect';
 
 // Local imports
 import type { LiveRun } from '@agent/runtime/runs';
 import { continuationOf } from '@agent/storage/continuation';
 import { type PerKeyLane, withPerKeyLane } from '@utils/core/perKeyQueue';
 import { SessionViewAccess } from '@shared/session/runHistory';
-import { logFailure } from '@logger/effectLog';
 import {
   describeRefusal,
   type ChildRunDelivery,
@@ -30,10 +29,8 @@ import type {
   LogWriteError,
   SessionLogShape,
 } from '@shared/session/sessionLog';
-import { needsWake, sendVerdict, type SendVerdict } from './FollowUpReader';
+import { sendVerdict, type SendVerdict } from './FollowUpReader';
 import { queuedRow, wakeNotes, type WakeNote } from './followUpMessages';
-
-const CHANNEL = 'Inbox';
 
 /** What a run's input rows refused a send for, as its sender is told. */
 const REFUSED_SEND = {
@@ -118,7 +115,7 @@ type SendOptions = Pick<UserMessage, 'holdUntil' | 'skills'> & {
 type Acceptance = { rows: readonly RunInputDraft[]; sent: SendVerdict };
 
 /** Credentials travel only with the task that accepted the message. */
-interface MessageKeys {
+export interface MessageKeys {
   readonly createdAt: CommitOrdinal;
   readonly values: Readonly<Record<string, string>>;
 }
@@ -129,9 +126,8 @@ export class SessionInbox {
   private readonly held: (runId: RunId) => LiveRun | undefined;
   private readonly wake: (runId: RunId, keys?: MessageKeys) => void;
   private readonly sends = new Map<RunId, PerKeyLane>();
-  // Once a loop exits it can no longer read new input. The client
-  // sending it then and the recipients of its report wait for this
-  // particular fiber to release the id, even if a finalizer fails.
+  // An opening may fail before it reads any input. A loop that has exited
+  // cannot read it either. Hand off once on release of this precise fiber.
   private readonly pending = new WeakMap<
     LiveRun,
     {
@@ -152,9 +148,13 @@ export class SessionInbox {
     this.held = held;
     this.wake = (id, keys) => {
       const live = held(id);
-      if (!live || live.phase === 'opening') resume(id, keys);
-      else if (live.phase === 'ending' && keys)
-        this.pending.set(live, { ...this.pending.get(live), keys });
+      if (!live) return resume(id, keys);
+      if (live.phase === 'running' && !live.stopping) return;
+      const pending = this.pending.get(live);
+      this.pending.set(live, {
+        ...pending,
+        keys: keys ?? pending?.keys,
+      });
     };
   }
 
@@ -200,7 +200,7 @@ export class SessionInbox {
         if (!live) {
           const { failed: reason } = continuationOf(facts);
           if (reason) return failed(describeRefusal(reason));
-        } else if (facts.stop !== null && facts.end === null) {
+        } else if (live.stopping && facts.stop !== null && facts.end === null) {
           // A message arriving during a stop must see the committed end.
           yield* live.drained;
         }
@@ -217,7 +217,12 @@ export class SessionInbox {
               return failed(REFUSED_SEND[sent.reason]);
             // The holder may have left during preparation. Schedule the wake
             // before releasing the sender, without waiting for the new run.
-            this.wake(runId, apiKeys && { createdAt, values: apiKeys });
+            this.wake(
+              runId,
+              item.from.kind === 'user'
+                ? { createdAt, values: apiKeys ?? {} }
+                : undefined,
+            );
             return {
               status: sent.kind === 'replay' || live ? 'sent' : 'queued',
             } as const;
@@ -226,6 +231,12 @@ export class SessionInbox {
         );
       }).pipe(withPerKeyLane(this.sends, runId));
     });
+  }
+
+  /** The loop will read its own queue. No later activation can use the
+   *  credentials of a message that joined this opening. */
+  opened(run: LiveRun): void {
+    this.pending.delete(run);
   }
 
   /** A report waits for its sender to release its id. A recovered child
@@ -242,6 +253,10 @@ export class SessionInbox {
   released(runId: RunId, sender: LiveRun, parent: RunId | undefined): void {
     const pending = this.pending.get(sender);
     this.pending.delete(sender);
+    if (sender.phase === 'opening') {
+      if (pending) this.wake(runId, pending.keys);
+      return;
+    }
     this.wake(runId, pending?.keys);
     if (parent !== undefined) this.wake(parent);
     for (const id of pending?.recipients ?? [])
@@ -251,7 +266,7 @@ export class SessionInbox {
   /** Append one message to the run's input in one job, as its rows decide
    *  (`sendVerdict`): a refused send and a replay write nothing. A queued
    *  row is read by the run a fiber here drives, or by its next resume,
-   *  which the session starts when the row obliges one ({@link owesResume}). */
+   *  which the session starts when the row requires one. */
   send(
     runId: RunId,
     item: InboxItem,
@@ -263,26 +278,6 @@ export class SessionInbox {
         if (rows.length > 0) yield* append(rows);
         return sent;
       }),
-    );
-  }
-
-  /** Whether pending input requires the idle run to resume. A failed
-   *  read leaves the input in place and reports the failure. */
-  owesResume(runId: RunId): Effect.Effect<boolean | undefined> {
-    // The sender has committed its input and a departing holder has
-    // committed its end. Presentation of unrelated notices can lag both.
-    return Effect.flatMap(this.read(runId), (input) =>
-      Effect.map(Clock.currentTimeMillis, (now) => needsWake(input, now)),
-    ).pipe(
-      Effect.catch((error) =>
-        Effect.as(
-          logFailure(
-            CHANNEL,
-            `Run ${runId} was not woken; an explicit Resume delivers what is queued`,
-          )(error),
-          undefined,
-        ),
-      ),
     );
   }
 

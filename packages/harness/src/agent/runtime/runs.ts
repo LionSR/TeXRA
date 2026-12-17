@@ -26,6 +26,8 @@ export interface RunControls {
 
 /** A run held in this process, from registration through finalization. */
 export interface LiveRun {
+  /** A stop has claimed this fiber, even if its children are still running. */
+  readonly stopping: boolean;
   /** The opening has answered. A failed opening has no activation to join. */
   readonly opened: Effect.Effect<boolean>;
   /** A running loop can read input. An opening may fail and a loop

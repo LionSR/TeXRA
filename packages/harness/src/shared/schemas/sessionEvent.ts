@@ -262,6 +262,10 @@ const DisplayRowDraftSchema = Schema.Union([
     followUpId: Schema.NonEmptyString,
     disposition: FollowUpDispositionSchema,
   }),
+  /** The user stopped a resume before it activated. Keep the last
+   *  activation's result and all unread messages. Only later user input
+   *  can wake the run until the next activation. */
+  durable('followup.paused', {}),
   durable('approval.policy', { snapshot: ApprovalGrantsSchema }),
   /**
    * The loop's position: `at`, and its coordinates. The one run-history row

@@ -48,6 +48,7 @@ export const RECORD_ROW_TYPES = Object.freeze([
   'approval.policy',
   'run.activate',
   'run.stop',
+  'followup.paused',
   'run.end',
   'run.removed',
   'run.config',
@@ -66,6 +67,7 @@ export const NO_RUN_ROWS: RunRows = Object.freeze({
   activation: null,
   end: null,
   stop: null,
+  pausedAt: null,
   inputClosed: false,
   launch: null,
   position: null,
@@ -93,9 +95,21 @@ export function recordAfter(record: RunRows, row: SessionRow): RunRows {
       return { ...record, grants: row.snapshot };
     // A resumed run never carries the previous lifecycle's end or stop.
     case 'run.activate':
-      return { ...record, activation: row, end: null, stop: null };
+      return {
+        ...record,
+        activation: row,
+        end: null,
+        stop: null,
+        pausedAt: null,
+      };
     case 'run.stop':
-      return { ...record, stop: row };
+      return {
+        ...record,
+        stop: row,
+        pausedAt: row.reason === 'user' ? row.commit : record.pausedAt,
+      };
+    case 'followup.paused':
+      return { ...record, pausedAt: row.commit };
     case 'run.end':
       return { ...record, end: row };
     case 'run.removed':

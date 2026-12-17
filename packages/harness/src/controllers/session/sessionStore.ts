@@ -140,8 +140,7 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
             const recorded = view.record(id);
             if (recorded?.start)
               return Effect.succeed({
-                end: recorded.end,
-                stop: recorded.stop,
+                pausedAt: recorded.pausedAt,
                 inputClosed: recorded.inputClosed,
                 followUps: [],
               });

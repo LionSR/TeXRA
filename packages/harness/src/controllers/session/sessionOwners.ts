@@ -19,7 +19,7 @@ import {
 import * as path from 'node:path';
 
 import { Inbox, SessionInbox } from '@agent/followUp/Inbox';
-import { resumeForInput } from '@agent/runtime/resumeRun';
+import { inputResumes } from './resumeRun';
 import { stopRunsAtCap } from '@agent/runtime/spendCap';
 import {
   ChildRunBudget,
@@ -36,7 +36,6 @@ import { ProjectTools } from '@agent/runtime/loop/step';
 import { makeRunHistory } from '@agent/runtime/makeRunHistory';
 import {
   RunRegistry,
-  LaunchKeys,
   SessionRunRegistry,
   type AgentRunServices,
 } from '@agent/runtime/runRegistry';
@@ -132,7 +131,13 @@ export const sessionOwnersLayer = (
         Context.add(SessionViewAccess, view),
         Context.add(ProjectTools, tools),
         Context.add(HistoryQuery, history),
-        Context.add(RunHistory, makeRunHistory(log)),
+        Context.add(
+          RunHistory,
+          makeRunHistory(
+            log,
+            (id) => runs.closing || runs.get(id)?.stopping === true,
+          ),
+        ),
         Context.add(SessionRoots, roots),
         Context.merge(yield* Layer.build(sessionFsLayer(roots))),
       );
@@ -149,16 +154,13 @@ export const sessionOwnersLayer = (
       ).pipe(Effect.provide(project));
       // A wake belongs to the session, even when a tool requested it. Carry
       // only the keys supplied for this message into the new run.
+      const resumes = inputResumes(log, (work) =>
+        fork(Effect.provideService(work, RunRegistry, runs)),
+      );
       const inbox = new SessionInbox(
         log,
         (id) => runs.get(id),
-        (id, keys) =>
-          fork(
-            resumeForInput(id, keys?.createdAt).pipe(
-              Effect.provideService(RunRegistry, runs),
-              Effect.provideService(LaunchKeys, keys?.values ?? {}),
-            ),
-          ),
+        resumes.request,
       );
       const withPolicy = project.pipe(
         Context.add(Inbox, inbox),
@@ -208,6 +210,8 @@ export const sessionOwnersLayer = (
         runsHere: (runIds) => events.setLocal({ runsHere: runIds }),
         inSession: (effect) => Effect.provide(effect, services),
         fork,
+        waiting: resumes.waiting,
+        opened: (run) => inbox.opened(run),
         released: (id, run) =>
           inbox.released(id, run, view.record(id)?.start?.parent?.id),
       });

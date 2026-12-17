@@ -816,6 +816,7 @@ function applyRunEvent(
     case 'approval.policy':
     case 'run.removed':
     case 'run.stop':
+    case 'followup.paused':
     case 'run.end':
       // `applyEvent` creates and removes the run; the rest change the
       // transcript or session-level fields, and a stop's interruption

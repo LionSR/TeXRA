@@ -709,7 +709,7 @@ same program, `runToolUse`, opening with an activation instead of a
 registration (`agent/runtime/loop/runLoop.ts#openToolUse`), through the same
 run program as a fresh launch, `executeAgent`
 (`agent/runtime/executeAgent.ts#executeAgent`), reached from `resumeRun`
-(`agent/runtime/resumeRun.ts#resumeRun`).
+(`controllers/session/resumeRun.ts#resumeRun`).
 
 A resume MUST be refused when the rows hold no opened run
 (`agent/runtime/loop/runLoop.ts#NOT_RESUMABLE_MESSAGE`). A fresh launch MUST
@@ -824,13 +824,13 @@ The check survives a failure during cleanup
 (`agent/followUp/Inbox.ts#released`).
 
 A host request and an automatic wake use the same opening
-(`agent/runtime/resumeRun.ts#openResume`). The registry holds the id
+(`controllers/session/resumeRun.ts#openResume`). The registry holds the id
 before the fiber reads the stored configuration. A missing record or
 closed input prevents activation. An automatic wake waits for any competing
 opening or stop to finish. A successful opening reads its own input. If
 the claim was rejected and no reader opened, the session checks again.
 A failed launch leaves the input queued
-(`agent/runtime/resumeRun.ts#resumeForInput`).
+(`controllers/session/resumeRun.ts#resumeForInput`).
 
 The caller awaiting a child holds a claim on that fiber
 (`agent/runtime/runRegistry.ts#register`). Interrupting the caller can
@@ -838,7 +838,7 @@ release that fiber only. A later activation under the same id continues.
 
 A concurrent host request waits for the opening and joins the same
 activation. If the end has already committed, the resume waits for the
-fiber to exit and tries again (`agent/runtime/resumeRun.ts#resumeRun`).
+fiber to exit and tries again (`controllers/session/resumeRun.ts#resumeRun`).
 A fresh launch under the same id is refused
 (`agent/runtime/runRegistry.ts#RunLive`).
 A stop during opening writes its row, interrupts the fiber and refuses

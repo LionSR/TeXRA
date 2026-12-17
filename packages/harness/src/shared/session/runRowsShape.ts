@@ -1,5 +1,5 @@
 /** The records and pending messages the store reads from the listing. */
-import type { SessionRow, FactName } from '@shared/schemas';
+import type { CommitOrdinal, SessionRow, FactName } from '@shared/schemas';
 import type { ApprovalGrants } from '@shared/approvalBypassKind';
 import type { QueuedFollowUp } from './runRows';
 
@@ -9,14 +9,14 @@ export type RowOf<T extends SessionRow['type']> = Extract<
   { type: T }
 >;
 
-type InputStatus = Pick<RunRows, 'end' | 'stop' | 'inputClosed'>;
+type InputStatus = Pick<RunRows, 'pausedAt' | 'inputClosed'>;
 
 /** Pending input and the latest lifecycle rows that govern when it wakes the run. */
 export type InboxState = InputStatus & {
   readonly followUps: readonly QueuedFollowUp[];
 };
 
-/** A sender needs only its own delivery and the run's stop and end. */
+/** A sender needs only its own delivery and whether the input accepts it. */
 export type DeliveryState = InputStatus & {
   /** Absent on the first send. */
   readonly previous?: { readonly queued: boolean };
@@ -38,6 +38,9 @@ export type RunRows = {
   /** The stop asked of this lifecycle (`run.stop`), null until one is:
    *  why the run stopped, or is stopping. */
   readonly stop: RowOf<'run.stop'> | null;
+  /** The user's last Stop since activation. It can come after the end,
+   *  while a new opening still has no activation of its own. */
+  readonly pausedAt: CommitOrdinal | null;
   /** Its input is closed: it was deleted (`run.removed`). */
   readonly inputClosed: boolean;
   /** Its latest `run.config` and `run.position`. */
