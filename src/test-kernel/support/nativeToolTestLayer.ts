@@ -17,15 +17,12 @@ import {
   type ToolContextShape,
   type ToolEnv,
 } from '@tools/core/ToolTypes';
+import { callRequests } from '@agent/runtime/requests';
 import { RunCall, type RunCallShape } from '@agent/runtime/RunCall';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import type { AgentRunShape } from '@agent/runtime/run/AgentRun';
 import { ProjectTools, type OpenStep } from '@agent/runtime/loop/step';
-import {
-  ChildRuns,
-  toolServices,
-  type PluginToolServices,
-} from '@agent/runtime/ToolServices';
+import { type PluginToolServices } from '@agent/runtime/ToolServices';
 import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
 import { sessionFsLayer } from '@platform/rootedFs';
 import { RunHistory } from '@shared/session/runHistory';
@@ -144,7 +141,7 @@ export function nativeToolTestLayer(
         scriptCalls: null,
         ...origin,
       };
-      const { requests, children } = yield* toolServices(toolRun.runId).pipe(
+      const requests = yield* callRequests(toolRun.runId).pipe(
         Effect.provide(session),
       );
       return Layer.mergeAll(
@@ -166,7 +163,6 @@ export function nativeToolTestLayer(
           requests,
         } satisfies ToolContextShape),
         Layer.succeed(RunCall)(runCall),
-        Layer.succeed(ChildRuns)(children),
         // The session's plugin services as a step pins them for the call, every
         // plugin on, built in this layer's scope.
         Layer.effectContext(

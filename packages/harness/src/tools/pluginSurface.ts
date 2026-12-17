@@ -99,11 +99,7 @@ export {
 // An agent's memory folders, for a host that opens them outside a run.
 export { memoryFolders, type MemoryFolder } from '@agent/memory/memoryLayout';
 export { noLaterTurn } from '@agent/runtime/RunCall';
-export {
-  ChildRuns,
-  type ChildRunsShape,
-  type PluginToolServices,
-} from '@agent/runtime/ToolServices';
+export type { PluginToolServices } from '@agent/runtime/ToolServices';
 // What a tool body and a plugin layer read beyond their call: the rooted
 // file systems, catalog settings against the caller's stores, the
 // process's secrets and app signals, and the log channel its entries name.
@@ -153,27 +149,19 @@ export {
 } from '@utils/core/perKeyQueue';
 export { withFileWriteLane } from '@utils/files/fileWriteLane';
 export { SESSION_CLOSE_DEADLINE_MS } from '@agent/runtime/sessionEventsLayer';
-// What `ChildRuns` launches: an external process's child, with the one
+// What `launchProcessChild` launches: an external process's child, with the one
 // turn it runs; and an agent a plugin registers to answer a task itself
 // (`Plugin.externalAgents`), whose turns are the same.
-export type {
-  ExternalAgent,
-  ExternalTurn,
-  ProcessChildLaunch,
-  ProcessReport,
-  ProcessTurn,
+export {
+  launchProcessChild,
+  type ExternalAgent,
+  type ExternalTurn,
+  type ProcessChildLaunch,
+  type ProcessReport,
+  type ProcessTurn,
 } from '@agent/runtime/processRun';
 // What a process child's turn delivers to its parent, typed.
 export type { ChildRunDelivery } from '@shared/schemas';
-// A run's input as a plugin sends it, and how the send landed.
-export type {
-  InboxItem,
-  RunInbox,
-  SubmitFollowUpResult,
-} from '@agent/followUp/Inbox';
-// A blob a draft stores or links by digest, as a call's request and an
-// inbox item carry it.
-export type { DraftBlob } from '@shared/session/historyTurns';
 // The run a plugin's tool reads (`ToolRun`) and the pieces it names: its
 // policy, trace and stages, model binding and run files.
 export type { ToolRun } from '@tools/core/ToolTypes';

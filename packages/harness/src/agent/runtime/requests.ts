@@ -1,7 +1,7 @@
 /**
  * A run's questions to a person. Every asker (a tool call's request, a
  * script's shared agent request) opens through the one door
- * ({@link openRequest}): when the session's policy answers the request (a
+ * ({@link callRequests}): when the session's policy answers the request (a
  * `yolo` policy, a grant that covers it, nobody to ask) the asker takes
  * that answer at once; otherwise the request waits in the session's memory
  * (`SessionApprovals.ask`), listed in the session view, until a surface
@@ -34,17 +34,18 @@ import {
   type RequestPayload,
   type RequestDecision,
   type RunId,
-  type ToolEditContent,
 } from '@shared/schemas';
 import type {
   ApprovalOperation,
   HookAnswer,
   SessionApprovals,
 } from '@shared/session/sessionApprovals';
+import type { CallRequests } from '@tools/core/ToolTypes';
 import type { ToolStep } from '@tools/sessionTools';
 
 import { HostCapabilities, type StepToolInputs } from './agentToolResolution';
 import { Interactions } from './HostInteractions';
+import { RunCall } from './RunCall';
 import { runPolicy } from './runGrants';
 import type { AgentRunShape } from './run/AgentRun';
 
@@ -337,49 +338,36 @@ export const recordedDecision = <P extends Parameters<typeof decisionFits>[0]>(
         ),
       );
 
-/** How {@link openRequest} opens a request: what it asks about beside its
- *  payload. */
-interface RequestOpening {
-  /** What `request.preview` shows of it: a tool edit's content. */
-  readonly preview?: ToolEditContent;
-  /** What the call's `PreToolUse` hooks said. */
-  readonly hook?: HookAnswer;
-  /** What the request asks permission for, where its kind does not say:
-   *  a command's operation. */
-  readonly operation?: ApprovalOperation;
-}
-
-/**
- * Ask `payload` on behalf of `runId`, naming who answers
- * it ({@link answererOf}): the policy's own answer when the policy answers
- * it, else a person's, waited for while the request is listed in the
- * session's memory (`SessionApprovals.ask`). The one door every asker opens
- * through. Nothing is written: the request's outcome reaches the model as
- * the asking call's result, and a call interrupted while it waits (its run
- * stopped, its process exited) leaves nothing behind.
- */
-export const openRequest = <P extends RequestPayload>(
+/** Calls in a response share the session's policy and host. Read the
+ *  grant and the calling tool's hook when it asks, since each can change
+ *  between calls and a script may issue several calls concurrently. */
+export const callRequests = (
   runId: RunId,
-  payload: P,
-  opening: RequestOpening = {},
-): Effect.Effect<DecisionOf<P['kind']>, never, Approvals | Interactions> =>
-  Effect.gen(function* () {
-    const owners = yield* policyOwners;
-    const { hook } = opening;
-    const answeredBy = answererOf(
-      opening.operation ?? operationOf(payload),
-      hook,
-    );
-    const answer = answerFor(owners, runId, payload, answeredBy, hook);
-    if (answer?.action === 'deny')
-      yield* Effect.logWarning(
-        `Denied ${payload.kind} request on run ${runId}. ${answer.reason}`,
-      ).pipe(withLogChannel(CHANNEL));
-    const decision =
-      answer ??
-      (yield* owners.approvals.ask(
-        { runId, payload, answeredBy },
-        opening.preview,
-      ));
-    return yield* recordedDecision(payload, decision);
-  });
+): Effect.Effect<CallRequests, never, Approvals | Interactions> =>
+  Effect.map(policyOwners, (owners): CallRequests => ({
+    autoApproved: Effect.sync(
+      () => decideExecutable(owners, runId) === 'allow',
+    ),
+    present: owners.interactions.emit,
+    open: (payload, opening) =>
+      Effect.gen(function* () {
+        const call = yield* Effect.serviceOption(RunCall);
+        const hook = Option.getOrUndefined(call)?.hook;
+        const answeredBy = answererOf(
+          opening?.operation ?? operationOf(payload),
+          hook,
+        );
+        const answer = answerFor(owners, runId, payload, answeredBy, hook);
+        if (answer?.action === 'deny')
+          yield* Effect.logWarning(
+            `Denied ${payload.kind} request on run ${runId}. ${answer.reason}`,
+          ).pipe(withLogChannel(CHANNEL));
+        const decision =
+          answer ??
+          (yield* owners.approvals.ask(
+            { runId, payload, answeredBy },
+            opening?.preview,
+          ));
+        return yield* recordedDecision(payload, decision);
+      }),
+  }));

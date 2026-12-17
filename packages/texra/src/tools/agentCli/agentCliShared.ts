@@ -11,8 +11,7 @@ import { Clock, Effect, Exit, Schema, Scope, type Context } from 'effect';
 // Local imports
 import { isStrictlyWithin } from '@texra-ai/worldline/node';
 import {
-  asToolError,
-  ChildRuns,
+  launchProcessChild,
   noLaterTurn,
   type AgentTrace,
   type ExternalAgent,
@@ -356,56 +355,51 @@ function agentCliExecute<I extends { readonly prompt: string }, S, R>(
 }
 
 /** Prepare the provider's launch and start its child run through the
- *  plugin's run door; the receipt is the tool's result. */
+ *  calling tool. Return the run id in the tool's result. */
 function launchTurn<I extends { readonly prompt: string }, S, R>(
   provider: AgentCliProvider<I, S, R>,
   input: I,
   claim: Scope.Closeable | undefined,
 ): Effect.Effect<ToolResult, ToolError, R | PluginToolServices> {
   return Effect.gen(function* () {
-    const childRuns = yield* ChildRuns;
-    const autoApproved = yield* childRuns.autoApproved.pipe(
-      Effect.mapError(asToolError),
-    );
+    const { env, requests } = yield* ToolContext;
     const launch = yield* provider.prepare(
       input,
-      (yield* ToolContext).env,
-      autoApproved,
+      env,
+      yield* requests.autoApproved,
     );
     // An external CLI drives this agent: the CLI is both the agent name and
     // the driving tool, and `identity.tool` is what gates native-only
     // affordances (resume/rerun) off for this cohort.
-    const runId = yield* childRuns
-      .launchProcess({
-        identity: { kind: 'agent', agent: provider.name, tool: provider.name },
-        // Synthetic run metadata: the CLI runs outside the normal run loop,
-        // so the model's reference is stated here rather than inherited
-        // from the generic AgentConfig defaults.
-        config: Schema.decodeUnknownSync(AgentConfigSchema)({
-          label: provider.name,
-          model: launch.modelRef,
-          instruction: input.prompt,
+    const runId = yield* launchProcessChild({
+      identity: { kind: 'agent', agent: provider.name, tool: provider.name },
+      // Synthetic run metadata: the CLI runs outside the normal run loop,
+      // so the model's reference is stated here rather than inherited
+      // from the generic AgentConfig defaults.
+      config: Schema.decodeUnknownSync(AgentConfigSchema)({
+        label: provider.name,
+        model: launch.modelRef,
+        instruction: input.prompt,
+      }),
+      description: input.prompt,
+      turn: ({ logger, runId }) =>
+        childTurn({
+          ...deliveryNames(provider),
+          prompt: input.prompt,
+          runId,
+          logger,
+          turn: launch.turn(logger),
+          claim,
         }),
-        description: input.prompt,
-        turn: ({ logger, runId }) =>
-          childTurn({
-            ...deliveryNames(provider),
-            prompt: input.prompt,
-            runId,
-            logger,
-            turn: launch.turn(logger),
-            claim,
-          }),
-      })
-      .pipe(
-        Effect.mapError(
-          (error) =>
-            new ToolError(
-              `Failed to register ${provider.label} run. ${toErrorMessage(error)}`,
-              { cause: error },
-            ),
-        ),
-      );
+    }).pipe(
+      Effect.mapError(
+        (error) =>
+          new ToolError(
+            `Failed to register ${provider.label} run. ${toErrorMessage(error)}`,
+            { cause: error },
+          ),
+      ),
+    );
     return executed(
       [
         launch.launchedLine,

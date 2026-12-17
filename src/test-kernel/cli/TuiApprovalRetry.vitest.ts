@@ -1,5 +1,5 @@
 // The TUI host's side of the request protocol: the bypass a decision turns
-// on. A run asks through the session's one door (`openRequest`); the
+// on. A run asks through the session's one door (`callRequests`); the
 // surface answers with `request.decide`, which gives the waiting asker its
 // decision.
 
@@ -16,7 +16,7 @@ import {
   attachInteractions,
   Interactions,
 } from '@agent/runtime/HostInteractions';
-import { openRequest as openRunRequest } from '@agent/runtime/requests';
+import { callRequests } from '@agent/runtime/requests';
 import { currentApproval } from '@cli/chat/tui/state/approvalQueue';
 import { scopeRunner } from '@cli/chat/scopeRunner';
 import { notices } from '@cli/chat/tui/state/transcript';
@@ -124,9 +124,10 @@ function openRequest(runId: RunId, payload: RequestPayload) {
   return Effect.gen(function* () {
     yield* ensureRun(runId);
     const session = yield* testSessionHandle;
-    return yield* openRunRequest(runId, payload, {
+    const requests = yield* callRequests(runId).pipe(Effect.provide(session));
+    return yield* requests.open(payload, {
       ...(payload.kind === 'bash' && { operation: 'bash' }),
-    }).pipe(Effect.provide(session));
+    });
   });
 }
 

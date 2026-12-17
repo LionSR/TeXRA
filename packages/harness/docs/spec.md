@@ -73,7 +73,7 @@ its kind is its `type` column.
   (`answeredBy`): held in the memory of the process whose run asks it for as
   long as the asking call waits, and listed in the session view. Nothing of
   it is stored; its outcome reaches the model as the call's result
-  (`agent/runtime/requests.ts#openRequest`,
+  (`agent/runtime/requests.ts#callRequests`,
   `agent/runtime/runGrants.ts#sessionApprovals`).
 - **Fold**: `applyRunRows`, the pure function from a run's rows to the
   `RunState` the loop continues from
@@ -941,13 +941,13 @@ A decision is one of `approve`, `approve_and_goal`, `submit`, `skip`,
   long as its asker waits (`agent/runtime/runGrants.ts#sessionApprovals`),
   as in Codex and opencode. It is listed in the session view's local
   snapshot beside the runs held there, which crosses to every window
-  attached to the service
-  (`shared/session/sessionEvents.ts#SessionEvents`, its `local`), and
-  nothing of it is written: its outcome reaches the model as the asking
-  call's result. A grant ("approve all in this task") stays durable as the
+  attached to the service (`shared/session/sessionEvents.ts#SessionEvents`,
+  its `local`). A client lists and counts only the requests it can answer
+  (`shared/session/sessionViewUpdate.ts#requestsForRun`). The outcome reaches
+  the model as the asking call's result. A grant ("approve all in this task") stays durable as the
   run's `approval.policy` row.
 - The approval policy answers a request as it opens when it can, and then
-  nothing is listed (`agent/runtime/requests.ts#openRequest`). A grant turned
+  nothing is listed (`agent/runtime/requests.ts#callRequests`). A grant turned
   on answers every waiting request it covers once its `approval.policy` row
   is durable, and a request listed after its asker read the policy is checked
   against the grants as it is listed

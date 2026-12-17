@@ -5,11 +5,7 @@ import { Clock, Duration, Effect, Schema, type Scope } from 'effect';
 import type { AgentTrace } from '@agent/trace/AgentTrace';
 import { TOOL_RESULT_TRUNCATION } from '@tools/core/toolResultText';
 import { ToolContext } from '@tools/core/ToolTypes';
-import {
-  noLaterTurn,
-  inRunSession,
-  type RunToolCall,
-} from '@agent/runtime/RunCall';
+import { noLaterTurn } from '@agent/runtime/RunCall';
 import {
   BACKGROUND_OUTPUT,
   BASH_BACKGROUND_LOG_CAP_CHARS,
@@ -39,7 +35,6 @@ import {
   GIT_AUTHOR_NAME_SETTING,
   GIT_MARK_COMMITS_SETTING,
 } from '@shared/state/stateSettings';
-import { childOf } from '@shared/session/runFacts';
 import { executed } from '@tools/core/result';
 import {
   formatCount,
@@ -247,7 +242,7 @@ const executeBashTool = Effect.fn('executeBashTool')(function* (
   // one-shot run has no later turn to take it, so there the command runs in
   // the foreground under the same `timeout`, as a script and an agent do.
   if (input.run_in_background && !noLaterTurn(toolCall.env.run)) {
-    return yield* inRunSession((call) => executeBackground(call, input));
+    return yield* executeBackground(toolCall, input);
   }
 
   const result = yield* executeForeground(
@@ -321,7 +316,7 @@ const executeForeground = Effect.fn('BashTool.executeForeground')(function* (
 });
 
 const executeBackground = Effect.fn('BashTool.executeBackground')(function* (
-  call: RunToolCall,
+  call: ToolContext['Service'],
   input: BashInput,
 ) {
   const { command } = input;
@@ -330,7 +325,7 @@ const executeBackground = Effect.fn('BashTool.executeBackground')(function* (
   // The durable record states only what a shell command has: no run mode,
   // no model. The run's name reaches terminals (the task list): no control
   // characters.
-  const runId = yield* launchProcessChild(childOf(call, false), {
+  const runId = yield* launchProcessChild({
     identity: { kind: 'process', tool: 'bash' },
     config: { name: 'bash', instruction: command },
     description: stripControlCharacters(

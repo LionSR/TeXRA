@@ -36,7 +36,7 @@ const CLOSED = describeRefusal({ kind: 'missing', record: 'run' });
  *  (`displayText`) and a user's media (e.g. pasted images) with its blobs
  *  (`attachedMedia`); or a child's delivery to its parent, whose facts its
  *  row keeps typed. */
-export type InboxItem = (
+type InboxItem = (
   | {
       readonly text: string;
       readonly displayText?: string;
@@ -58,7 +58,7 @@ export type InboxItem = (
  * acceptance boundary had already accepted is `sent`. A resume the input
  * started that the run refused is told by the resume itself.
  */
-export type SubmitFollowUpResult =
+type SubmitFollowUpResult =
   | { status: 'sent' }
   | { status: 'queued' }
   | { status: 'failed'; message: string };
@@ -83,15 +83,6 @@ interface SubmitFollowUpOptions<E, R> extends Pick<
     E,
     R
   >;
-}
-
-/** A plugin submits input to one run. The session queues the message and
- *  starts the run if it needs to read it. */
-export interface RunInbox {
-  /** Deliver `item` to the run. */
-  readonly send: (
-    item: InboxItem,
-  ) => Effect.Effect<SubmitFollowUpResult, Error>;
 }
 
 /** Credentials travel only with the task that accepted the message. */

@@ -30,8 +30,8 @@ plugin is written with. The built-in plugins are
   running. Restart the process to apply later changes, even when you
   disable a module.
 - **Runtime callbacks inside a tool**: the call's run and requests on
-  [`ToolContext`](#toolcontext), [`ChildRuns`](#childruns), and
-  [`RunInbox`](#runinbox).
+  [`ToolContext`](#toolcontext) and child process launches through
+  [`launchProcessChild`](#launchprocesschild).
 - **Settings, stores & signals**: [`Settings`](#settings) over a
   [`ConfigProvider`](#configprovider) and a [`StateStore`](#statestore)
   (failing with [`StateReadFailed`](#statereadfailed),
@@ -364,6 +364,9 @@ late answers, even if the same call asks again.
 
 ```ts
 interface CallRequests {
+  /** Whether the run's policy or a current grant allows delegated work
+   *  without asking. Read this when choosing a child process's permissions. */
+  readonly autoApproved: Effect.Effect<boolean>;
   /** Open the request and wait for its decision. It waits in the session's
    *  memory and writes nothing: its outcome reaches the model as the
    *  call's result.
@@ -414,44 +417,6 @@ A child run's report to its parent ({@link ChildRunDeliverySchema}).
 
 ```ts
 type ChildRunDelivery = typeof ChildRunDeliverySchema.Type;
-```
-
-## ChildRuns
-
-What a plugin's tool can ask of the session in its own call.
-
-```ts
-class ChildRuns extends Context.Service<ChildRuns, ChildRunsShape>()(
-  '@texra-ai/worldline/agent/ChildRuns',
-)
-```
-
-## ChildRunsShape
-
-A plugin tool's one door to the session's runs. It launches an external
-process as a child of its call's run and returns the child's run id.
-The launch is outside the child-run budget. A tool can also send
-input and read the result of a run of this session by id.
-
-```ts
-interface ChildRunsShape {
-  readonly launchProcess: (
-    launch: ProcessChildLaunch,
-  ) => Effect.Effect<RunId, Error, ToolContext>;
-  /** The run's input: what a tool sends it. */
-  readonly inbox: (runId: RunId) => Effect.Effect<RunInbox, Error>;
-  /** Its records: whether the store still lists it, and its terminal
-   *  result (null before it ends). */
-  readonly records: (runId: RunId) => {
-    readonly exists: Effect.Effect<boolean, Error>;
-    readonly end: Effect.Effect<RunEnd | null, Error>;
-  };
-  /** Whether the launching run's work runs unasked (the Auto-approve policy,
-   *  or an all-agent-work grant on it or an ancestor), read on each call,
-   *  since a grant may land mid-run: what a child's own sandbox or
-   *  permissions follow. */
-  readonly autoApproved: Effect.Effect<boolean, Error>;
-}
 ```
 
 ## ConfigProvider
@@ -738,19 +703,6 @@ interface DiffHunks {
 }
 ```
 
-## DraftBlob
-
-The base64 text of a media part or attachment. Its address is the
-SHA-256 digest of `JSON.stringify(text)` in UTF-8. Omit `text` to link
-an existing blob to the row. Only the address enters the committed row.
-
-```ts
-interface DraftBlob {
-  readonly digest: string;
-  readonly text?: string;
-}
-```
-
 ## emitAppSignal
 
 Publish `signal` from a program: {@link AppSignals}' `emit`.
@@ -914,30 +866,6 @@ A hunk as its readers see it: jsdiff's, or one carried as data.
 ```ts
 type Hunk = Readonly<Omit<StructuredPatchHunk, 'lines'>> & {
   readonly lines: readonly string[];
-};
-```
-
-## InboxItem
-
-One message a producer sends: a text, with what surfaces show instead
-(`displayText`) and a user's media (e.g. pasted images) with its blobs
-(`attachedMedia`); or a child's delivery to its parent, whose facts its
-row keeps typed.
-
-```ts
-type InboxItem = (
-  | {
-      readonly text: string;
-      readonly displayText?: string;
-      readonly media?: readonly StoredMedia[];
-      readonly blobs?: readonly DraftBlob[];
-    }
-  | { readonly delivery: ChildRunDelivery }
-) & {
-  readonly from: FollowUpSender;
-  /** Identity of a delivery its producer may repeat (a child's result):
-   *  the row's `followUpId`, so a replay writes nothing. */
-  readonly deliveryId?: string;
 };
 ```
 
@@ -1148,6 +1076,18 @@ class JsonRpcRequestError extends Schema.TaggedError<JsonRpcRequestError>()(
     cause: Schema.Defect(),
   },
 )
+```
+
+## launchProcessChild
+
+Launch a process child of the calling run on the session's registry: its
+fiber registers it under the call, builds its turn around its trace and
+runs it. Answers its run id once the registration committed, so a launch
+that fails before the run exists fails here with no run behind it; the
+turn's own failure is the run's end, never the launch's.
+
+```ts
+const launchProcessChild: (launch: ProcessChildLaunch) => Effect<RunId, ToolError, ToolContext>
 ```
 
 ## logFailure
@@ -1496,20 +1436,14 @@ type PluginLayerServices =
 
 ## PluginToolServices
 
-The services the runtime supplies to a tool's call, a plugin's and a
-built-in's alike: the process's, the rooted filesystems of the session
-the call works in, the call (`ToolContext`, the run included) and its
-child-launch door (`ChildRuns`). A tool takes `WorkspaceFs` from context
-instead of resolving a static against whichever roots its fiber happens
-to carry. A plugin's tool reads the door and never the session's own
-services or the call's place in its run (`RunCall`), which only the
-harness's built-ins reach (`inRunSession`).
+Every tool reads its call through `ToolContext`, with the process's
+services and the session's rooted filesystems. Only built-ins reach
+the session itself or the call's place in its run (`RunCall`).
 
 ```ts
 type PluginToolServices =
   | RunServices
   | ToolContext
-  | ChildRuns
   | WorkspaceFs
   | StorageFs
   | Scope.Scope;
@@ -1800,20 +1734,6 @@ shows what it IS (`process` / `script`).
 type RunDisplayCategory = 'task' | RunIdentity['kind'];
 ```
 
-## RunInbox
-
-A plugin submits input to one run. The session queues the message and
-starts the run if it needs to read it.
-
-```ts
-interface RunInbox {
-  /** Deliver `item` to the run. */
-  readonly send: (
-    item: InboxItem,
-  ) => Effect.Effect<SubmitFollowUpResult, Error>;
-}
-```
-
 ## scopedOkClient
 
 The process client for one attempt under `withRequestTimeout`, where
@@ -1873,8 +1793,7 @@ const SESSION_CLOSE_DEADLINE_MS: 5000
 A plugin's session-lifetime services (its `sessionLayer`): one build
 per open session, up while the plugin is switched on, a step of that
 session pins it, or work it started holds it (`PluginHold`), and closed
-with the session. It reads no run: a plugin reaches runs through its
-tools' `ChildRuns`.
+with the session. A tool gets its run from the call's `ToolContext`.
 
 ```ts
 type SessionPluginLayer = Layer.Layer<never, never, PluginHold>;
@@ -2017,21 +1936,6 @@ interface StreamHandle {
    */
   end(): void;
 }
-```
-
-## SubmitFollowUpResult
-
-Three outcomes: the input reached a running loop, it waits in the run's
-queue for its next turn (the resume the send started, or an explicit
-one), or it was not accepted, with the words that say why. A delivery the
-acceptance boundary had already accepted is `sent`. A resume the input
-started that the run refused is told by the resume itself.
-
-```ts
-type SubmitFollowUpResult =
-  | { status: 'sent' }
-  | { status: 'queued' }
-  | { status: 'failed'; message: string };
 ```
 
 ## ToolAnswer
@@ -2403,8 +2307,8 @@ than copied onto the call: exactly the fields the app's tools read. Its
 id, policy, configuration (which holds its delegation scope), model,
 scope (a tool that starts something the run should stop registers that
 stop there) and trace (what a plugin's own stages nest under). Never its
-session: a plugin reaches the session's runs through `ChildRuns`, and
-shows the person something through its call's `requests.present`.
+session. A plugin launches a child with `launchProcessChild` and shows
+the person something through its call's `requests.present`.
 What only the harness's built-in tools read stays internal.
 
 ```ts

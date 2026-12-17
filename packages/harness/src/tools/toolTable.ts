@@ -103,8 +103,7 @@ export type ProcessPluginLayer<ROut = never> = Layer.Layer<
  * A plugin's session-lifetime services (its `sessionLayer`): one build
  * per open session, up while the plugin is switched on, a step of that
  * session pins it, or work it started holds it (`PluginHold`), and closed
- * with the session. It reads no run: a plugin reaches runs through its
- * tools' `ChildRuns`.
+ * with the session. A tool gets its run from the call's `ToolContext`.
  */
 export type SessionPluginLayer = Layer.Layer<never, never, PluginHold>;
 

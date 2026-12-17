@@ -12,9 +12,8 @@
  * becomes a model-visible error result; a durable write failure fails the
  * call, so an unfinished call is never recorded as done.
  */
-import { Cause, type Context, Effect, Exit, Result, Schema } from 'effect';
+import { Cause, Effect, Exit, Result, Schema } from 'effect';
 
-import type { ChildRuns } from '@agent/runtime/ToolServices';
 import { type CallRequests, ToolContext } from '@tools/core/ToolTypes';
 import { RunCall, type RunCallShape } from '@agent/runtime/RunCall';
 import { SessionRoots } from '@platform/rootedFs';
@@ -67,7 +66,6 @@ export interface CallAttempt<
   readonly step: StepTools;
   readonly responseId: string;
   readonly requests: CallRequests;
-  readonly services: Context.Context<ChildRuns>;
   readonly fact: Fact;
   readonly input: unknown;
   readonly stage: string | null;
@@ -185,7 +183,7 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
   call: CardCall,
   place: Pick<RunCallShape, 'script' | 'scriptCalls'>,
 ): Effect.fn.Return<void, InvokeError, AgentRunServices> {
-  const { run, cell, step, responseId, requests, services, fact, input } = call;
+  const { run, cell, step, responseId, requests, fact, input } = call;
   const { runId } = run;
   const log = yield* SessionLog;
   const roots = yield* SessionRoots;
@@ -274,7 +272,7 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
             emit: onToolOutput,
           }),
           Effect.provideService(RunCall, placed),
-          Effect.provide(services),
+          Effect.provide(step.services),
         ),
       ),
     );

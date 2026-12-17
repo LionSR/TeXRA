@@ -13,7 +13,7 @@ import { Context, Effect } from 'effect';
 import { expect } from 'vitest';
 
 import { RunRegistry } from '@agent/runtime/runRegistry';
-import { ChildRuns } from '@agent/runtime/ToolServices';
+import { launchProcessChild } from '@agent/runtime/processRun';
 import { readRunReport, readRunEnd } from '@agent/storage/runOwnership';
 import { SessionLog } from '@shared/session/runHistory';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
@@ -34,30 +34,28 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const session = yield* persistentTestSession();
           const parentId = yield* publishTestRunStart(session);
           yield* failNextAppend(roots.storage, 'process.output');
-          const runId = yield* Effect.flatMap(ChildRuns, (children) =>
-            children.launchProcess({
-              identity: { kind: 'process', tool: 'echo' },
-              config: { name: 'echo', instruction: 'echo done' },
-              description: 'Echo',
-              turn: ({ logger, runId }) => ({
-                run: Effect.sync(() => {
-                  logger.output('stdout', 'done\n');
-                  return {
-                    report: {
-                      family: 'background',
-                      runId,
-                      response: 'Echoed.',
-                    },
-                  };
-                }),
-                reportError: (error) => ({
-                  family: 'background',
-                  runId,
-                  message: error.message,
-                }),
+          const runId = yield* launchProcessChild({
+            identity: { kind: 'process', tool: 'echo' },
+            config: { name: 'echo', instruction: 'echo done' },
+            description: 'Echo',
+            turn: ({ logger, runId }) => ({
+              run: Effect.sync(() => {
+                logger.output('stdout', 'done\n');
+                return {
+                  report: {
+                    family: 'background',
+                    runId,
+                    response: 'Echoed.',
+                  },
+                };
+              }),
+              reportError: (error) => ({
+                family: 'background',
+                runId,
+                message: error.message,
               }),
             }),
-          ).pipe(
+          }).pipe(
             Effect.provide(
               nativeToolTestLayer({
                 run: { session, runId: parentId, toolPolicy: {} },

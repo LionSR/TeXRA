@@ -150,6 +150,9 @@ export interface ITool<E = Error, R = never> {
  * late answers, even if the same call asks again.
  */
 export interface CallRequests {
+  /** Whether the run's policy or a current grant allows delegated work
+   *  without asking. Read this when choosing a child process's permissions. */
+  readonly autoApproved: Effect.Effect<boolean>;
   /** Open the request and wait for its decision. It waits in the session's
    *  memory and writes nothing: its outcome reaches the model as the
    *  call's result.
@@ -200,8 +203,8 @@ export interface ToolEnv {
  * id, policy, configuration (which holds its delegation scope), model,
  * scope (a tool that starts something the run should stop registers that
  * stop there) and trace (what a plugin's own stages nest under). Never its
- * session: a plugin reaches the session's runs through `ChildRuns`, and
- * shows the person something through its call's `requests.present`.
+ * session. A plugin launches a child with `launchProcessChild` and shows
+ * the person something through its call's `requests.present`.
  * What only the harness's built-in tools read stays internal.
  */
 export interface ToolRun {
