@@ -18,16 +18,16 @@
  * leave when the hosts stop needing them.
  */
 
-// The process every host composes: one `processLayer`, built once.
+// The process every host composes: one `processLayer`, built once, and
+// what it is composed from.
 export { processLayer } from './effect/processLayer.js';
-// What launches a program as a run of its own: the config a host or an
-// app's command starts it with, and the programs there are to start now
-// (the plugin list's, the installed plugins' and the project's agent's own).
-export { programLaunch } from '@agent/runtime/programRun';
-export { formatConversationMessage } from '@shared/transcript/conversationFormat';
-// The process the hosts compose: one `processLayer` for every host.
 export type { ProcessLayerOptions } from './effect/processLayer.js';
 export type { ProcessServicesOptions } from '@controllers/session/sessionLayer';
+// What launches a program as a run of its own: the config a host or an
+// app's command starts it with.
+export { programLaunch } from '@agent/runtime/programRun';
+// A stored conversation's node as one message of a host's history.
+export { formatConversationMessage } from '@shared/transcript/conversationFormat';
 // A project's `.env` over the process environment, for a one-project host.
 export { workspaceEnvironmentLayer } from '@platform/defaults/nodeServices';
 export {
@@ -109,7 +109,7 @@ export {
 } from '@shared/usageLog';
 // The layers of the rooted file systems plugins read (`./plugins`), for a
 // host that reads them outside a run.
-export { sessionFsLayer, withSessionFs } from '@platform/rootedFs';
+export { sessionFsLayer } from '@platform/rootedFs';
 // The user's MCP servers: their config file, and a namespaced tool's server.
 export { readMcpConfig } from '@tools/mcp/mcpConfig';
 export { mcpConfigPathOf } from '@common/plugins/mcpServers';

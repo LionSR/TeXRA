@@ -877,10 +877,9 @@ class Sessions extends Context.Service<
 
 ## StartInput
 
-What starting a run takes: the start as data (`StartRequestSchema`:
-a system text, the tools it declares and its instruction, or a resolved
-`config`, with the optional `runId`, `continues`, `helperModel`,
-`approval` and `interactive`), and the run's own tools.
+What starting a run takes: the start as data (`StartRequestSchema` on
+`./schemas`, whose fields say what each takes), and the run's own
+tools.
 
 ```ts
 type StartInput = typeof StartRequestSchema.Type & {

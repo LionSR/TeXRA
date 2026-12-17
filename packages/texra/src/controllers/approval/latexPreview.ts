@@ -21,7 +21,7 @@ import type {
   ApprovalFileContents,
   ApprovalTempFiles,
 } from '@texra/controllers/approval/tempFileManager';
-import { withSessionFs } from '@texra-ai/worldline/host';
+import { sessionFsLayer } from '@texra-ai/worldline/host';
 import {
   logFailure,
   pathToLocationIn,
@@ -78,9 +78,9 @@ export const compileForDisplay = Effect.fn('latexPreview.compileForDisplay')(
     outputDirectory: string,
   ): Effect.fn.Return<string, DisplayCompileFailed, PreviewServices> {
     const sourcePath = location.absolutePath;
-    const built = yield* withSessionFs(
-      roots,
+    const built = yield* Effect.provide(
       compileLatex2Pdf(location, roots, { outputDirectory }),
+      sessionFsLayer(roots),
     ).pipe(
       // No compiler to drive: the message names it and how to install one.
       Effect.catchTag('ToolMissing', (missing) =>

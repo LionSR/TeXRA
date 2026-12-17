@@ -1774,28 +1774,6 @@ A run's directory under `storageRoot`.
 function runDirUnder(storageRoot: string, id: RunId): string
 ```
 
-## RunHistoryInconsistent
-
-A run's stored rows break the order or shape its history keeps; the
-`reason` says how and `commit` where, when a row names one.
-
-```ts
-class RunHistoryInconsistent extends Schema.TaggedError<RunHistoryInconsistent>()(
-  'RunHistoryInconsistent',
-  {
-    reason: Schema.Literals([
-      'out-of-order', // commits not strictly increasing, or a row before the row it needs
-      'orphan-settlement', // a tool.result for no pending call
-      'unknown-run-row', // an unrecognized type on the run aggregate
-      'mismatched-delivery', // a delivering append does not match its response's results
-      'unreadable-turn', // a stored turn this build of the package cannot parse
-    ]),
-    detail: Schema.String,
-    commit: Schema.NullOr(CommitOrdinalSchema),
-  },
-)
-```
-
 ## RunInbox
 
 A plugin submits input to one run. The session queues the message and

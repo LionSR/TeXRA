@@ -174,7 +174,6 @@ export type {
 // A blob a draft stores or links by digest, as a call's request and an
 // inbox item carry it.
 export type { DraftBlob } from '@shared/session/historyTurns';
-export type { RunHistoryInconsistent } from '@shared/session/runState';
 // The run a plugin's tool reads (`ToolRun`) and the pieces it names: its
 // policy, trace and stages, model binding and run files.
 export type { ToolRun } from '@tools/core/ToolTypes';
