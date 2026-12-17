@@ -73,7 +73,7 @@ its kind is its `type` column.
   (`answeredBy`): held in the memory of the process whose run asks it for as
   long as the asking call waits, and listed in the session view. Nothing of
   it is stored; its outcome reaches the model as the call's result
-  (`agent/runtime/requests.ts#callRequests`,
+  (`agent/runtime/requests.ts#openRequest`,
   `agent/runtime/runGrants.ts#sessionApprovals`).
 - **Fold**: `applyRunRows`, the pure function from a run's rows to the
   `RunState` the loop continues from
@@ -947,19 +947,17 @@ A decision is one of `approve`, `approve_and_goal`, `submit`, `skip`,
   the model as the asking call's result. A grant ("approve all in this task") stays durable as the
   run's `approval.policy` row.
 - The approval policy answers a request as it opens when it can, and then
-  nothing is listed (`agent/runtime/requests.ts#callRequests`). A grant turned
+  nothing is listed (`agent/runtime/requests.ts#openRequest`). A grant turned
   on answers every waiting request it covers once its `approval.policy` row
   is durable, and a request listed after its asker read the policy is checked
   against the grants as it is listed
   (`agent/runtime/runGrants.ts#sessionApprovals`).
-- Who answers a request is decided once, as it opens, as its `answeredBy`: a
-  person when a `PreToolUse` hook asked or the request asks about no
-  operation (a question), else the grant its operation takes, a person alone
-  for trusting a plugin that carries native code
-  (`agent/runtime/requests.ts#answererOf`, `#OPERATIONS`). The policy's
-  answer at open and a grant turned on while it waits both read it, so a
-  grant answers a waiting request exactly when it would have approved it at
-  open.
+- The runtime sets `answeredBy` when the request opens
+  (`agent/runtime/requests.ts#answererOf`). A user question, a request to
+  trust native code and an explicit `ask` from a `PreToolUse` hook require
+  a person. Only a command whose tool declares the shell grant can use
+  that grant. The initial check and any change to the run's grants while
+  the request waits use the same `answeredBy`.
 - The first decision a waiting request is given wins. A later one, or one for
   a request that does not wait here (answered already, never asked, or of a
   run this process does not run), is rejected with the reason

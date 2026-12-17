@@ -572,10 +572,8 @@ belonged to another sweep that evening.
   it stripped from `decideDelegation` moves the destructure without
   deleting a decision.
 - **The public ports stay `Error`**: `RunRecords` and `Session.listRuns`
-  (`packages/harness/src/effect/sessionReads.ts`), the plugin-facing
-  `ChildRunsShape` and its `RunInbox`
-  (`packages/harness/src/agent/runtime/ToolServices.ts`) and
-  `HostPresentation`. Their in-harness implementations fail with tagged
+  (`packages/harness/src/effect/sessionReads.ts`) and `HostPresentation`.
+  Their in-harness implementations fail with tagged
   errors; the declared type is what an outside implementation writes
   against. `LiveRun.drained` answers an `Error` too: it is the run fiber's
   exit cause rendered for a message, not an error channel.
@@ -637,10 +635,6 @@ belonged to another sweep that evening.
 
 ### Approvals and settings
 
-- **`answerFor`'s switch over the payload kind beside `operationOf`'s**
-  (`requests.ts`): reading "is it an operation" from the resolved
-  operation would make a `bash` request opened without its operation ask
-  as a question; the switch stays as the stated rule.
 - **`requestAnswerer.ts` checks `answerMismatch` before the session does**
   (`packages/harness/src/effect/requestAnswerer.ts`): the first turns a
   handler's unusable answer into a denial, so the session's rejection

@@ -1,5 +1,5 @@
 // The TUI host's side of the request protocol: the bypass a decision turns
-// on. A run asks through the session's one door (`callRequests`); the
+// on. A run asks through the session's one door (`requestApproval`); the
 // surface answers with `request.decide`, which gives the waiting asker its
 // decision.
 
@@ -7,16 +7,12 @@ import { layer } from '@effect/vitest';
 import { Context, Effect, Fiber, Layer, Schema } from 'effect';
 import { expect, vi } from 'vitest';
 
-import {
-  RunIdSchema,
-  type RequestPayload,
-  type RunId,
-} from '@texra-ai/worldline/schemas';
+import { RunIdSchema, type RunId } from '@texra-ai/worldline/schemas';
 import {
   attachInteractions,
   Interactions,
 } from '@agent/runtime/HostInteractions';
-import { callRequests } from '@agent/runtime/requests';
+import { requestApproval } from '@agent/runtime/requests';
 import { currentApproval } from '@cli/chat/tui/state/approvalQueue';
 import { scopeRunner } from '@cli/chat/scopeRunner';
 import { notices } from '@cli/chat/tui/state/transcript';
@@ -120,14 +116,14 @@ function ensureRun(runId: RunId) {
 /** Ask through the protocol the TUI host answers: a request of the run the
  *  session view lists, answered by the decision a surface gives. A command
  *  is the shell's, which the run's command grant answers. */
-function openRequest(runId: RunId, payload: RequestPayload) {
+function openRequest(runId: RunId) {
   return Effect.gen(function* () {
     yield* ensureRun(runId);
     const session = yield* testSessionHandle;
-    const requests = yield* callRequests(runId).pipe(Effect.provide(session));
-    return yield* requests.open(payload, {
-      ...(payload.kind === 'bash' && { operation: 'bash' }),
-    });
+    return yield* requestApproval(
+      { runId },
+      { kind: 'bash', data: { command: 'echo ok' }, grant: 'bash' },
+    ).pipe(Effect.provide(session));
   });
 }
 
@@ -189,12 +185,7 @@ layer(
     Effect.gen(function* () {
       yield* tui;
       const runId = runIdFor('bash-bypass');
-      const pending = yield* Effect.forkChild(
-        openRequest(runId, {
-          kind: 'bash',
-          data: { command: 'echo ok' },
-        }),
-      );
+      const pending = yield* Effect.forkChild(openRequest(runId));
 
       yield* untilApproval('bash', { runId });
       yield* decideCurrent({ action: APPROVE_SESSION_ACTION });

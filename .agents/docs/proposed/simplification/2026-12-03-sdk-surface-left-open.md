@@ -39,8 +39,8 @@ Both need an owner's decision, because each changes a published surface.
   `Error`**: a window of the background service holds a plain `Session` whose
   members answer over RPC
   (`packages/texra/src/controllers/server/serviceSession.ts`), so the port's
-  hosts fail differently. The same holds for `RunRecords`, `ChildRunsShape`,
-  `RunInbox`, `ApprovalHandler`, `HostPresentation`, `ConfigStore` and a
+  hosts fail differently. The same holds for `RunRecords`, `ApprovalHandler`,
+  `HostPresentation`, `ConfigStore` and a
   tool's own `execute`.
 - **`helperCall`'s `{ retries, runModel }`**
   (`packages/harness/src/agent/runtime/helperModel.ts`): one of its two

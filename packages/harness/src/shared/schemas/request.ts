@@ -170,7 +170,7 @@ export type DecisionOf<K extends RequestKind> =
 /**
  * Who answers a request: a person, or the run grant that answers it
  * unasked, as it opens or, turned on while it waits, once the grant is
- * recorded. Decided once as the request opens (`callRequests`), from the
+ * recorded. Decided once as the request opens (`openRequest`), from the
  * operation it asks about and what the call's hooks said: a request a hook
  * asked about and a question are a person's.
  */

@@ -96,8 +96,9 @@ An availability `check(inputs)` returns `{ available, statusLabel?, statusDetail
 
 Inside `execute`, yield services from [`@texra-ai/worldline/plugins`](./harness/plugins):
 
-- **[`ToolContext`](./harness/plugins#toolcontext)** identifies the call (`callId`) and its run (`runId`). Use `env` for the workspace and working directories, `runScope` for resources shared by the run, `requests` for host interaction, and `emit` for transient card output. Check `canReceiveReplies` before starting work that returns its result in a later turn.
-- **[`launchProcessChild`](./harness/plugins#launchprocesschild)** starts a process under the calling tool's card and returns the child's run id. Read `yield* requests.autoApproved` when choosing the child's permissions. The runtime delivers its report to the parent. User messages and record reads belong to the host's session.
+- **[`ToolContext`](./harness/plugins#toolcontext)** identifies the call (`callId`) and its run (`runId`). Use `env` for the workspace and working directories, `runScope` for resources shared by the run, `askUser` for questions, and `emit` for transient card output. Check `canReceiveReplies` before starting work that returns its result in a later turn.
+- Use `command` on a tool to let the runtime approve its final input. Only tools that run a shell command should declare `grant: 'bash'`. Other command prompts require their own approval or a grant for delegated work. For a question, use `yield* askUser({ questions })`. A grant cannot supply a person's answer.
+- **[`launchProcessChild`](./harness/plugins#launchprocesschild)** starts a process under the calling tool's card and returns the child's run id. Read `yield* autoApproved` when choosing the child's permissions. The runtime delivers its report to the parent. User messages and record reads belong to the host's session.
 - **[`resolveToolPath`](./harness/plugins#resolvetoolpath)**: resolve a path against the call's workspace root and reject parent-traversal escapes.
 - **[`requestToolEditApproval`](./harness/plugins#requesttooleditapproval)** and **[`approvedWriteConflict`](./harness/plugins#approvedwriteconflict)**: open a `toolEdit` diff-approval request, await the user's decision (including manual edits in the diff view), and detect three-way write conflicts.
 

@@ -18,6 +18,7 @@ import { RunRegistry } from '@agent/runtime/runRegistry';
 import { programLaunch } from '@agent/runtime/programRun';
 import { unfinishedChildMessage } from '@agent/runtime/childDelivery';
 import { readRunReport } from '@agent/storage/runOwnership';
+import { requestApproval } from '@agent/runtime/requests';
 import { inRunSession } from '@agent/runtime/RunCall';
 import type { RunToolCall, ScriptScope } from '@agent/runtime/RunCall';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
@@ -157,7 +158,7 @@ const scriptRequest = Effect.fn('AgentTool.scriptRequest')(function* (
   proposal: AgentProposalRequest,
 ) {
   const calls = yield* script.calls;
-  return yield* call.requests.open({
+  return yield* requestApproval(call, {
     kind: 'proposal',
     data: {
       ...proposal,

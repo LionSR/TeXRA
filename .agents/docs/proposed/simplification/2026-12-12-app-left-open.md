@@ -122,10 +122,6 @@ whose text is in git history.
 - **`UsageLogService.ts` and `installId.ts`**
   (`packages/texra/src/telemetry/`): the install-id read is a separate
   state concern with its own key schema.
-- **Both agent CLIs' `prepareLaunch`** read `ChildRuns.autoApproved` and
-  the tool's `env` (`packages/texra/src/tools/agentCli/claudeAgent.ts`,
-  `codex.ts`); passing them in saves no element, since Codex keeps its own
-  workspace rule for a resumed thread.
 - **`CodexThreads` and `ClaudeAgentSessions`** are one implementation
   under two services because each plugin's session layer serves its own.
 - **`UPDATABLE_ROWS.get`** (`packages/texra/src/tools/setup/ConfigTools.ts`)

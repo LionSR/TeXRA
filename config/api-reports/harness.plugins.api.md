@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/plugins.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 122
+Exports: 121
 
 - `AgentTrace` — `interface AgentTrace { emit(event: AgentEvent): void; info(message: string, options?: LogOptions): void; warn(message: string, options?: LogOptions): void; error(message: string, options?: LogOptions): void; output(stream: ProcessOutputStream, text: string): void; openStream(kind: StreamKind, id: string): StreamHandle; openToolCard(log: ToolUseLog): ToolCardHandle; }`
 - `ApprovedEditConflictError` — `class ApprovedEditConflictError extends ToolError { constructor: new (path: string) => ApprovedEditConflictError; static: ; instance: cause: unknown; message: string; summary: string | undefined }`
@@ -15,7 +15,6 @@ Exports: 122
 - `AppStateStore` — `interface AppStateStore extends StateStore { changes(keys: readonly string[]): Stream.Stream<void>; }`
 - `asToolError` — `const asToolError: (cause: unknown) => ToolError`
 - `buildDiffHunks` — `function buildDiffHunks: (oldText: string, newText: string) => DiffHunks`
-- `CallRequests` — `interface CallRequests { readonly autoApproved: Effect.Effect<boolean>; readonly open: <P extends RequestPayload>(payload: P, opening?: { readonly preview?: ToolEditContent; readonly operation?: 'bash' | 'call'; }) => Effect.Effect<DecisionOf<P['kind']>>; readonly present: <K extends RuntimePresentationEvent>(event: K, payload: RuntimePresentationEventPayloads[K]) => Effect.Effect<void>; }`
 - `cappedBackoff` — `function cappedBackoff: <E = never, R = never>(inner: Schedule<Duration, unknown, E, R>, cap: Input) => Schedule<Duration, unknown, E, R>`
 - `ChildRunDelivery` — `type ChildRunDelivery = typeof ChildRunDeliverySchema.Type; ≡ { readonly attributes?: readonly { readonly name: string; readonly value: string; }[] | undefined; readonly exit?: undefined | ProcessExit; readonly family: string; readonly lines?: readonly string[] | undefined; readonly message?: string | undefined; readonly output?: undefined | { readonly files: readonly string[]; readonly response: string; }; readonly response?: string | undefined; readonly runId: string; readonly summary?: undefined | ScriptDeliverySummary; readonly usage?: undefined | { readonly inputTokens: number; readonly outputTokens: number; }; readonly wallTimeMs?: number | undefined; }`
 - `ConfigProvider` — `interface ConfigProvider { get<T>(key: string): T; update<T>(key: string, value: T, target?: ConfigTarget): Effect.Effect<void, ConfigWriteFailed>; inspect<T = unknown>(key: string): ConfigInspection<T>; readonly catalog: SettingsCatalog; }`
@@ -106,7 +105,7 @@ Exports: 122
 - `ToolCatalogShape` — `interface ToolCatalogShape { readonly processServices: (plugin: string) => Effect.Effect<Option.Option<PluginContext>, never, Scope.Scope>; readonly setEnabled: (plugin: string, enabled: boolean) => Effect.Effect<void, StateReadFailed | StateWriteFailed>; readonly disabled: Effect.Effect<ReadonlySet<string>, StateReadFailed>; }`
 - `ToolCommand` — `interface ToolCommand<T> { readonly text: (input: T) => string; readonly grant?: 'bash'; readonly cwd?: 'unknown'; }`
 - `ToolContext` — `class ToolContext extends Context.Service<ToolContext, ToolContextShape>()("@texra-ai/worldline/agent/ToolContext") { constructor: new (_: never) => ToolContext; static: ; instance:  }`
-- `ToolContextShape` — `interface ToolContextShape { readonly callId: string; readonly runId: RunId; readonly runScope: Scope.Scope; readonly canReceiveReplies: boolean; readonly env: ToolEnv; readonly requests: CallRequests; readonly emit: (text: string) => void; }`
+- `ToolContextShape` — `interface ToolContextShape { readonly callId: string; readonly runId: RunId; readonly runScope: Scope.Scope; readonly canReceiveReplies: boolean; readonly env: ToolEnv; readonly autoApproved: Effect.Effect<boolean>; readonly askUser: (question: UserQuestionRequest) => Effect.Effect<DecisionOf<'userQuestion'>>; readonly emit: (text: string) => void; }`
 - `ToolEditApprovalResult` — `type ToolEditApprovalResult = { readonly action: 'apply'; readonly appliedContent: string; readonly originalContent: string | null; readonly proposedContent: string; readonly lineChanges?: LineChanges; readonly startLine?: number; } | RefusalDecision; ≡ ToolEditApprovalResult`
 - `ToolEditProposal` — `interface ToolEditProposal { readonly path: string; readonly originalContent: string | null; readonly proposedContent: string; readonly sourceTool: string; }`
 - `ToolEnv` — `interface ToolEnv { readonly roots: WorkspaceRoots; readonly workingDirectory?: string; readonly cwd: string | undefined; }`

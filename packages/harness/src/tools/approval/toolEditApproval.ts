@@ -1,6 +1,6 @@
 import { Effect } from 'effect';
 
-import { operationPermission } from '@agent/runtime/requests';
+import { operationPermission, requestApproval } from '@agent/runtime/requests';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { ToolContext } from '@tools/core/ToolTypes';
 import type {
@@ -93,8 +93,7 @@ export const requestToolEditApproval = (
 ): Effect.Effect<ToolEditApprovalResult, never, ToolContext> =>
   inRunSession(
     Effect.fn('requestToolEditApproval')(function* (call: RunToolCall) {
-      const { run, requests, hook } = call;
-      const { runId } = run;
+      const { runId, hook } = call;
       const answer = yield* operationPermission(runId, 'toolEdit', hook);
       if (answer !== 'present' && answer !== 'allow') return answer;
 
@@ -113,15 +112,14 @@ export const requestToolEditApproval = (
           sourceTool,
           lineChanges,
         };
-        const decision = yield* requests.open(
-          { kind: 'toolEdit', data: permission },
-          {
-            preview: {
-              ...reviewed,
-              originalContent: reviewed.originalContent ?? '',
-            },
+        const decision = yield* requestApproval(call, {
+          kind: 'toolEdit',
+          data: permission,
+          preview: {
+            ...reviewed,
+            originalContent: reviewed.originalContent ?? '',
           },
-        );
+        });
         if (decision.action !== 'approve') return decision;
         appliedContent = toLf(decision.edit?.content ?? proposedContent);
       }

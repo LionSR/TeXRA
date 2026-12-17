@@ -29,7 +29,7 @@ plugin is written with. The built-in plugins are
   first reads the plugin table. Cancelling that read leaves the load
   running. Restart the process to apply later changes, even when you
   disable a module.
-- **Runtime callbacks inside a tool**: the run id, lifetime and requests on
+- **Runtime callbacks inside a tool**: the run id, lifetime, approval policy and user questions on
   [`ToolContext`](#toolcontext) and child process launches through
   [`launchProcessChild`](#launchprocesschild).
 - **Settings, stores & signals**: [`Settings`](#settings) over a
@@ -326,44 +326,6 @@ names the cause, and the caller that owns the edit reports it through
 
 ```ts
 function buildDiffHunks(oldText: string, newText: string): DiffHunks
-```
-
-## CallRequests
-
-The requests one tool call raises. Each request that waits for a person
-gets a fresh id. The session lists it while the call waits and rejects
-late answers, even if the same call asks again.
-
-```ts
-interface CallRequests {
-  /** Whether the run's policy or a current grant allows delegated work
-   *  without asking. Read this when choosing a child process's permissions. */
-  readonly autoApproved: Effect.Effect<boolean>;
-  /** Open the request and wait for its decision. It waits in the session's
-   *  memory and writes nothing: its outcome reaches the model as the
-   *  call's result.
-   *  `preview` is what `request.preview` shows of it: a tool edit's
-   *  content. `operation` is what a command (`bash`) asks permission for:
-   *  the shell's (`'bash'`, which the run's command grant answers) or
-   *  another tool's call (`'call'`, which only the delegated-work grant
-   *  answers). An edit, a plan, a proposal or a plugin's trust asks about
-   *  its own kind (`operationOf`); with the call's hooks, the operation
-   *  decides who answers the request, and a request about none is a
-   *  person's. */
-  readonly open: <P extends RequestPayload>(
-    payload: P,
-    opening?: {
-      readonly preview?: ToolEditContent;
-      readonly operation?: 'bash' | 'call';
-    },
-  ) => Effect.Effect<DecisionOf<P['kind']>>;
-  /** Show the person something on the session's host (a file opened
-   *  beside what they are looking at, a notice), answered by nothing. */
-  readonly present: <K extends RuntimePresentationEvent>(
-    event: K,
-    payload: RuntimePresentationEventPayloads[K],
-  ) => Effect.Effect<void>;
-}
 ```
 
 ## cappedBackoff
@@ -2063,8 +2025,13 @@ interface ToolContextShape {
   readonly canReceiveReplies: boolean;
   /** Where the call works. */
   readonly env: ToolEnv;
-  /** Where the call's requests to a person open. */
-  readonly requests: CallRequests;
+  /** Whether the run's policy or a current grant allows delegated work
+   *  without asking. Read this when choosing a child process's permissions. */
+  readonly autoApproved: Effect.Effect<boolean>;
+  /** Ask a person for input. A grant cannot answer a question. */
+  readonly askUser: (
+    question: UserQuestionRequest,
+  ) => Effect.Effect<DecisionOf<'userQuestion'>>;
   /** Transient output for the call's card while it runs, never a row. */
   readonly emit: (text: string) => void;
 }

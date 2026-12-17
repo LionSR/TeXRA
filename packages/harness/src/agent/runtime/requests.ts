@@ -1,24 +1,9 @@
 /**
- * A run's questions to a person. Every asker (a tool call's request, a
- * script's shared agent request) opens through the one door
- * ({@link callRequests}): when the session's policy answers the request (a
- * `yolo` policy, a grant that covers it, nobody to ask) the asker takes
- * that answer at once; otherwise the request waits in the session's memory
- * (`SessionApprovals.ask`), listed in the session view, until a surface
- * answers it or a grant turned on meanwhile covers it. Nothing of a
- * request is stored, as in Codex and opencode: its outcome reaches the
- * model as the asking call's result, and a call that was waiting when its
- * run stopped or its process exited asks again only if it runs again.
- *
- * Who answers a request (`answeredBy`) is decided once, as it opens
- * ({@link answererOf}): its operation's grant ({@link OPERATIONS}), or a
- * person when the call's hooks asked or it asks about no operation. The
- * policy's answer as it opens and a grant turned on while it waits
- * (`SessionApprovals.change`) both read it, so they agree. A command, an
- * edit, a plugin's trust and a delegation proposal reach the door already
- * decided by {@link operationPermission}, so they present.
+ * A tool can ask the user a question. The runtime decides who can approve
+ * an operation, from the request itself, the command a tool declared and
+ * the call's hooks. A grant must cover the same operation on opening and
+ * while it waits. Only the result of the call reaches stored history.
  */
-
 import { Context, Effect, HashMap, Option, Scope } from 'effect';
 import { withLogChannel } from '@logger/effectLog';
 import { SessionRoots } from '@platform/rootedFs';
@@ -34,18 +19,18 @@ import {
   type RequestPayload,
   type RequestDecision,
   type RunId,
+  type ToolEditContent,
 } from '@shared/schemas';
 import type {
-  ApprovalOperation,
   HookAnswer,
   SessionApprovals,
 } from '@shared/session/sessionApprovals';
-import type { CallRequests } from '@tools/core/ToolTypes';
+import type { ToolCommand, ToolContextShape } from '@tools/core/ToolTypes';
 import type { ToolStep } from '@tools/sessionTools';
 
 import { HostCapabilities, type StepToolInputs } from './agentToolResolution';
 import { Interactions } from './HostInteractions';
-import { RunCall } from './RunCall';
+import type { RunToolCall } from './RunCall';
 import { runPolicy } from './runGrants';
 import type { AgentRunShape } from './run/AgentRun';
 
@@ -158,49 +143,39 @@ export const workAutoApproved = (
     (owners) => decideExecutable(owners, runId) === 'allow',
   );
 
-/** Each operation a run asks permission for: the grant that answers it, or
- *  a person. A call of a tool that declares no `command.grant` takes the
- *  run's delegated-work grant, so a command grant never approves it.
- *  Trusting a plugin's native code is a person's own answer, whatever the
- *  policy, a grant or a hook says. */
-const OPERATIONS = {
-  bash: 'bash',
-  call: 'superYolo',
-  toolEdit: 'toolEdit',
-  plan: 'superYolo',
-  proposal: 'superYolo',
-  trust: 'person',
-} as const satisfies Record<ApprovalOperation, AnsweredBy>;
+// A command brings the grant from its declaration, and a pending edit
+// has a separate preview. Neither belongs in the published payload.
+type Approval =
+  | (Extract<RequestPayload, { kind: 'bash' }> &
+      Pick<ToolCommand<never>, 'grant'>)
+  | (Extract<RequestPayload, { kind: 'toolEdit' }> & {
+      readonly preview: ToolEditContent;
+    })
+  | Exclude<RequestPayload, { kind: 'bash' | 'toolEdit' | 'userQuestion' }>;
 
-/** The operation `payload` asks permission for, where its kind says which;
- *  a command names its own as it opens (the guard's `commandApproval`).
- *  Trusting a plugin is a call's, unless the plugin carries native code. */
-export const operationOf = (
-  payload: RequestPayload,
-): ApprovalOperation | undefined => {
-  switch (payload.kind) {
+type Question = Extract<RequestPayload, { kind: 'userQuestion' }>;
+
+/** Only a shell command can use the shell grant. Trusting native code and
+ * answering questions always take a person, as does a hook's explicit ask. */
+function answererOf(
+  request: Approval | Question | { readonly kind: 'toolEdit' | 'proposal' },
+  hook: HookAnswer,
+): AnsweredBy {
+  if (hook === 'ask') return 'person';
+  switch (request.kind) {
+    case 'bash':
+      return request.grant ?? 'superYolo';
     case 'toolEdit':
       return 'toolEdit';
     case 'planApproval':
-      return 'plan';
     case 'proposal':
-      return 'proposal';
+      return 'superYolo';
     case 'pluginTrust':
-      return payload.data.native ? 'trust' : 'call';
-    case 'bash':
+      return request.data.native ? 'person' : 'superYolo';
     case 'userQuestion':
-      return undefined;
+      return 'person';
   }
-};
-
-/** Who answers a request about `operation`, given what the call's hooks
- *  said: a person when a hook asked or there is no operation (a question),
- *  else the operation's grant or a person. */
-const answererOf = (
-  operation: ApprovalOperation | undefined,
-  hook: HookAnswer,
-): AnsweredBy =>
-  operation === undefined || hook === 'ask' ? 'person' : OPERATIONS[operation];
+}
 
 /** What a request about an operation asks the policy: whether a grant
  *  answers the request `answeredBy` names, and what the call's
@@ -221,49 +196,20 @@ const operationAsk = (
   hook: answeredBy === 'person' ? 'ask' : hook,
 });
 
-/** The session's one reading of the policy for an operation of a run
- *  before a request about it opens: what such a request would be answered
- *  with as it opens, under what the call's hooks said. */
+/** Check before computing an edit preview or sharing a script's proposal.
+ * A request that goes on to open reads the live policy again. */
 export const operationPermission = (
   runId: RunId,
-  operation: ApprovalOperation,
+  kind: 'toolEdit' | 'proposal',
   hook: HookAnswer,
 ): Effect.Effect<ApprovalDecision, never, Approvals | Interactions> =>
   Effect.map(policyOwners, (owners) =>
     policyAnswer(
       owners,
       runId,
-      operationAsk(owners.approvals, runId, answererOf(operation, hook), hook),
+      operationAsk(owners.approvals, runId, answererOf({ kind }, hook), hook),
     ),
   );
-
-/** The policy's answer for one request, or undefined when a person
- *  answers: a plan, a command, an edit or a proposal is an operation a
- *  grant may answer; a question is denied under `yolo` rather than
- *  answered on a person's behalf. */
-function answerFor(
-  owners: PolicyOwners,
-  runId: RunId,
-  payload: RequestPayload,
-  answeredBy: AnsweredBy,
-  hook: HookAnswer,
-): RequestDecision | undefined {
-  const ask = ((): ApprovalAsk => {
-    switch (payload.kind) {
-      case 'planApproval':
-      case 'proposal':
-      case 'toolEdit':
-      case 'bash':
-      case 'pluginTrust':
-        return operationAsk(owners.approvals, runId, answeredBy, hook);
-      case 'userQuestion':
-        return { kind: 'question' };
-    }
-  })();
-  const answer = policyAnswer(owners, runId, ask);
-  if (answer === 'present') return undefined;
-  return answer === 'allow' ? { action: 'approve' } : answer;
-}
 
 /** Whether a step's approval-gated tools are withheld, read live from its
  *  session's policy, its grants and its host. A fresh run's opening reads
@@ -338,36 +284,67 @@ export const recordedDecision = <P extends Parameters<typeof decisionFits>[0]>(
         ),
       );
 
-/** Calls in a response share the session's policy and host. Read the
- *  grant and the calling tool's hook when it asks, since each can change
- *  between calls and a script may issue several calls concurrently. */
+/** Decide once, then wait for a person or a newly recorded grant. */
+function openRequest<P extends Approval | Question>(
+  owners: PolicyOwners,
+  { runId, hook }: Pick<RunToolCall, 'runId' | 'hook'>,
+  request: P,
+): Effect.Effect<DecisionOf<P['kind']>> {
+  return Effect.gen(function* () {
+    const answeredBy = answererOf(request, hook);
+    const answer = policyAnswer(
+      owners,
+      runId,
+      request.kind === 'userQuestion'
+        ? { kind: 'question' }
+        : operationAsk(owners.approvals, runId, answeredBy, hook),
+    );
+    if (typeof answer === 'object')
+      yield* Effect.logWarning(
+        `Denied ${request.kind} request on run ${runId}. ${answer.reason}`,
+      ).pipe(withLogChannel(CHANNEL));
+    if (answer !== 'present')
+      return yield* recordedDecision(
+        request,
+        answer === 'allow' ? { action: 'approve' } : answer,
+      );
+    const payload: RequestPayload =
+      request.kind === 'bash'
+        ? { kind: 'bash', data: request.data }
+        : request.kind === 'toolEdit'
+          ? { kind: 'toolEdit', data: request.data }
+          : request;
+    const decision = yield* owners.approvals.ask(
+      { runId, payload, answeredBy },
+      request.kind === 'toolEdit' ? request.preview : undefined,
+    );
+    return yield* recordedDecision(request, decision);
+  });
+}
+
+/** Built-in tools ask under the hook of the call making the request. */
+export function requestApproval<P extends Approval>(
+  call: Pick<RunToolCall, 'runId' | 'hook'>,
+  request: P,
+): Effect.Effect<DecisionOf<P['kind']>, never, Approvals | Interactions> {
+  return Effect.flatMap(policyOwners, (owners) =>
+    openRequest(owners, call, request),
+  );
+}
+
+/** The two interactions a plugin can use directly, shared by a response.
+ * Read grants at use time so changes apply to the next call. */
 export const callRequests = (
   runId: RunId,
-): Effect.Effect<CallRequests, never, Approvals | Interactions> =>
-  Effect.map(policyOwners, (owners): CallRequests => ({
+): Effect.Effect<
+  Pick<ToolContextShape, 'autoApproved' | 'askUser'>,
+  never,
+  Approvals | Interactions
+> =>
+  Effect.map(policyOwners, (owners) => ({
     autoApproved: Effect.sync(
       () => decideExecutable(owners, runId) === 'allow',
     ),
-    present: owners.interactions.emit,
-    open: (payload, opening) =>
-      Effect.gen(function* () {
-        const call = yield* Effect.serviceOption(RunCall);
-        const hook = Option.getOrUndefined(call)?.hook;
-        const answeredBy = answererOf(
-          opening?.operation ?? operationOf(payload),
-          hook,
-        );
-        const answer = answerFor(owners, runId, payload, answeredBy, hook);
-        if (answer?.action === 'deny')
-          yield* Effect.logWarning(
-            `Denied ${payload.kind} request on run ${runId}. ${answer.reason}`,
-          ).pipe(withLogChannel(CHANNEL));
-        const decision =
-          answer ??
-          (yield* owners.approvals.ask(
-            { runId, payload, answeredBy },
-            opening?.preview,
-          ));
-        return yield* recordedDecision(payload, decision);
-      }),
+    askUser: (data) =>
+      openRequest(owners, { runId }, { kind: 'userQuestion', data }),
   }));

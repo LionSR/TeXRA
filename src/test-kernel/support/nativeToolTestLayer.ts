@@ -160,7 +160,7 @@ export function nativeToolTestLayer(
             cwd: workingDirectory ?? roots.workspace,
           },
           emit: options.emit ?? (() => undefined),
-          requests,
+          ...requests,
         } satisfies ToolContextShape),
         Layer.succeed(RunCall)(runCall),
         // The session's plugin services as a step pins them for the call, every

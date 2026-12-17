@@ -255,7 +255,7 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
         workingDirectory: run.workingDirectory,
         cwd: run.cwd,
       },
-      requests: yield* callRequests(run.runId),
+      ...(yield* callRequests(run.runId)),
     },
   };
   // The response was pending when the cell opened and has a model to

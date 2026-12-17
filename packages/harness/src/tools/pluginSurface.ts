@@ -42,11 +42,9 @@ export {
   type ToolProbeInputs,
   type ToolProbeServices,
 } from '@tools/toolProbes';
-// What a tool's body reads from its call: the run, its roots and its
-// requests (`ToolContext`), and the command it must get approved first.
+// The call, its workspace and user input, and the command the guard approves.
 export {
   ToolContext,
-  type CallRequests,
   type ToolContextShape,
   type ToolEnv,
   type ToolCommand,

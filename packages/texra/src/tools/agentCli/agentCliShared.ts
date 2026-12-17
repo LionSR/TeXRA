@@ -358,12 +358,8 @@ function launchTurn<I extends { readonly prompt: string }, S, R>(
   claim: Scope.Closeable | undefined,
 ): Effect.Effect<ToolResult, ToolError, R | PluginToolServices> {
   return Effect.gen(function* () {
-    const { env, requests } = yield* ToolContext;
-    const launch = yield* provider.prepare(
-      input,
-      env,
-      yield* requests.autoApproved,
-    );
+    const { env, autoApproved } = yield* ToolContext;
+    const launch = yield* provider.prepare(input, env, yield* autoApproved);
     // An external CLI drives this agent: the CLI is both the agent name and
     // the driving tool, and `identity.tool` is what gates native-only
     // affordances (resume/rerun) off for this cohort.

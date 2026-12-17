@@ -12,6 +12,7 @@ import { hasOpenWork, runViewOf } from '@shared/session/sessionView';
 import { Effect, Schema } from 'effect';
 
 // Local imports
+import { requestApproval } from '@agent/runtime/requests';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { goalGrant } from '@agent/runtime/runGrants';
@@ -177,7 +178,7 @@ const runPlanAsGoal = Effect.fn('PlanTool.runPlanAsGoal')(function* (
 /**
  * Request user approval for a new plan. Pauses run until approved/rejected.
  */
-const requestApproval = Effect.fn('PlanTool.requestApproval')(function* (
+const proposePlan = Effect.fn('PlanTool.proposePlan')(function* (
   call: RunToolCall,
   input: PlanToolInput,
 ) {
@@ -192,7 +193,7 @@ const requestApproval = Effect.fn('PlanTool.requestApproval')(function* (
         (yield* Settings.get(call.env.roots, GOAL_MAX_COST_SETTING)));
   yield* Effect.logInfo('Requesting approval for plan objective');
 
-  const result = yield* call.requests.open({
+  const result = yield* requestApproval(call, {
     kind: 'planApproval',
     // The tool is offered only while the goal plugin is on, so the user can
     // always run an approved plan as a goal.
@@ -241,5 +242,5 @@ export const PlanTool = defineTool({
   // A plan run as a goal answers a script the goal's run.
   returns: Schema.Union([LaunchedSchema, ToolOutputSchema]),
   execute: (input: PlanToolInput) =>
-    inRunSession((call) => requestApproval(call, input)),
+    inRunSession((call) => proposePlan(call, input)),
 });
