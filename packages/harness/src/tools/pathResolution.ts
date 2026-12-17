@@ -79,11 +79,22 @@ export const resolveToolPath = Effect.fn('resolveToolPath')(function* (
   call: ToolPathCall,
   targetPath?: string,
 ): Effect.fn.Return<ToolPathResolution, ToolError> {
-  const root = call.cwd;
-  return yield* Effect.try({
+  // A path a model typed: the space around it is not part of the name.
+  const trimmed = targetPath?.trim();
+  return yield* resolveExactPath(
+    call,
+    !trimmed || trimmed === '.' ? '' : trimmed,
+  );
+});
+
+/** Resolve `input` as it is spelled; `''` is the root itself. */
+const resolveExactPath = (
+  call: ToolPathCall,
+  input: string,
+): Effect.Effect<ToolPathResolution, ToolError> =>
+  Effect.try({
     try: (): ToolPathResolution => {
-      const trimmed = targetPath?.trim();
-      const input = !trimmed || trimmed === '.' ? '' : trimmed;
+      const root = call.cwd;
       // `relative` of an outside path is the full absolute path, so it never
       // reads as a workspace one, even when basenames collide. Already
       // forward-slashed; `toPosixPath` would drop the leading `/`.
@@ -110,7 +121,6 @@ export const resolveToolPath = Effect.fn('resolveToolPath')(function* (
     },
     catch: asToolError,
   });
-});
 
 /**
  * Resolve the absolute entries of one walk. Check each entry's physical
@@ -121,8 +131,9 @@ export const resolveToolPath = Effect.fn('resolveToolPath')(function* (
 export function listedToolPaths(call: ToolPathCall, fs: FileSystem.FileSystem) {
   const root = call.cwd;
   let physicalRoot: string | undefined;
-  return Effect.fnUntraced(function* (target: string) {
-    const absolute = target.trim();
+  // An entry is a name the directory holds, so nothing is trimmed from it:
+  // `notes.md ` and `notes.md` are two files.
+  return Effect.fnUntraced(function* (absolute: string) {
     const relative = root && relativeWithin(root, absolute);
     // A literal backslash in a POSIX name must never turn into a separator.
     if (
@@ -141,6 +152,6 @@ export function listedToolPaths(call: ToolPathCall, fs: FileSystem.FileSystem) {
       if (physical === path.join(physicalRoot, relative))
         return inRoot(call, absolute, relative);
     }
-    return yield* resolveToolPath(call, absolute);
+    return yield* resolveExactPath(call, absolute);
   });
 }
