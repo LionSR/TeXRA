@@ -921,6 +921,50 @@ describe('the session event table and its one publisher', () => {
     },
   );
 
+  it.effect(
+    'only a committed text restoration invalidates earlier read positions',
+    () => {
+      const storage = workspace();
+      const card = (logId: string): SessionRowDraft => ({
+        type: 'tool.start',
+        aggregateId: RUN,
+        logId,
+        toolName: 'script',
+        input: { script: 'x'.repeat(4096) },
+      });
+      return Effect.gen(function* () {
+        yield* Effect.flatMap(Database, (db) =>
+          db.appendAll([runStartRow, card('original')]),
+        ).pipe(Effect.provide(substrate(storage)));
+        execOn(storage, 'PRAGMA foreign_keys = OFF; DELETE FROM blob');
+
+        const before = yield* Effect.gen(function* () {
+          const db = yield* Database;
+          // The text was written, then a duplicate start rolled back the batch.
+          const failed = yield* Effect.exit(
+            db.appendAll([card('retry'), runStartRow]),
+          );
+          expect(Exit.isFailure(failed)).toBe(true);
+          yield* db.appendAll([begun]);
+          return db.revision;
+        }).pipe(Effect.provide(substrate(storage)));
+
+        yield* Effect.gen(function* () {
+          const db = yield* Database;
+          expect(db.revision).toBe(before);
+          yield* db.appendAll([card('retry')]);
+          expect((yield* db.reads.conversation(RUN, 'all')).count).toBe(1);
+        }).pipe(Effect.provide(substrate(storage)));
+
+        yield* Effect.gen(function* () {
+          const db = yield* Database;
+          expect(db.revision).not.toBe(before);
+          expect((yield* db.reads.conversation(RUN, 'all')).count).toBe(2);
+        }).pipe(Effect.provide(substrate(storage)));
+      });
+    },
+  );
+
   it.effect('closes a run tree with its dependents and collects it', () => {
     const storage = workspace();
     return Effect.gen(function* () {

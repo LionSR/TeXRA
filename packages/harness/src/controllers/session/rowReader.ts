@@ -195,7 +195,6 @@ export interface RowReader {
   /** A later write supplied bytes missing at open. Older references can
    * only take effect together, when the next session reads from zero. */
   readonly deferRestored: (digest: string) => Effect.Effect<void, SqlError>;
-  readonly hasDeferred: boolean;
   /** The full contents this connection can read by address. */
   readonly reads: Pick<
     RunReads,
@@ -222,7 +221,12 @@ export interface RowReader {
 
 /** The reader of a store's rows, over the process's plugin `factKinds`. */
 export function rowReader(
-  { exec, path, query }: Pick<StoreConnection, 'exec' | 'path' | 'query'>,
+  {
+    exec,
+    path,
+    query,
+    afterCommit,
+  }: Pick<StoreConnection, 'exec' | 'path' | 'query' | 'afterCommit'>,
   factKinds: FactKinds,
 ): RowReader {
   const deferred = new Set<number>();
@@ -336,7 +340,7 @@ export function rowReader(
       )
         ? Result.fail({
             type: row.type,
-            reason: 'restored bytes take effect on reopen',
+            reason: 'previously missing text requires reopening the project',
             damaged: true,
           })
         : target === 'projection'
@@ -389,9 +393,6 @@ export function rowReader(
     });
   return {
     damaged,
-    get hasDeferred() {
-      return deferred.size > 0;
-    },
     deferRestored: Effect.fnUntraced(function* (digest) {
       // The writer has not linked the new row yet. Only the earlier
       // unreadable rows must stay out of this session's prefix.
@@ -399,16 +400,21 @@ export function rowReader(
         'SELECT "commit" FROM event_blob WHERE digest = ? AND inline = 1',
         [digest],
       );
-      for (const row of refs) {
-        const commit = decodeCommit(row.commit);
-        deferred.add(commit);
-        // The new write may be the first evidence of missing text. Even
-        // a page that skips this row must use the corrected count.
-        if (!damaged.has(commit)) damaged.set(commit, []);
-      }
-      yield* warnOnce(
-        'restored',
-        `${path}: missing text restored. Reopen the project to include previously skipped rows.`,
+      const commits = refs.map((row) => decodeCommit(row.commit));
+      // These rows already lacked text before the write. Keep them out
+      // of reads inside the transaction, even if it later rolls back.
+      for (const commit of commits) deferred.add(commit);
+      yield* afterCommit(
+        Effect.suspend(() => {
+          // A write can be the first evidence of missing text. Even a
+          // page that skips these rows must use the corrected count.
+          for (const commit of commits)
+            if (!damaged.has(commit)) damaged.set(commit, []);
+          return warnOnce(
+            'restored',
+            `${path}: missing text restored. Reopen the project to include previously skipped rows.`,
+          );
+        }),
       );
     }),
     reads: {
