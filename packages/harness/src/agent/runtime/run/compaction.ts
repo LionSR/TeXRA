@@ -15,6 +15,7 @@
  * writer of a `context.edit`, as a run's first row.
  */
 import { Cause, Effect, Exit, ScopedRef } from 'effect';
+import { hostedDeadline } from '@texra-ai/llm';
 
 import { startCompactionActivity } from '@agent/trace/traceLogs';
 import { withLogChannel } from '@logger/effectLog';
@@ -55,9 +56,9 @@ export const agentReplacement = (text: string): HistoryMessage => ({
   content: [{ kind: 'text', text: `${AGENT_REPLACEMENT_PREFIX}${text}` }],
 });
 
-// Edits invalidate the stored response ID. If the replacement removes
-// the active deadline, replay just that item with its original identity.
-// A later deadline or a final answer ends the earlier window.
+// An edit invalidates the stored response ID. If it removes the message
+// that set the deadline still running, that part is replayed alone with its
+// original identity.
 function retainedDeadline(
   messages: readonly HistoryMessage[],
   from: number,
@@ -66,19 +67,11 @@ function retainedDeadline(
   for (let i = messages.length - 1; i >= from; i--) {
     const message = messages[i];
     if (message?.role !== 'assistant') continue;
-    if (message.origin?.protocol !== 'openai-responses') return [];
-    for (const part of message.content.toReversed()) {
-      if (
-        part.evidence?.kind === 'openai-responses-message' &&
-        part.evidence.phase === 'final_answer'
-      )
-        return [];
-      if (
-        part.evidence?.kind === 'openai-responses-timing' &&
-        part.evidence.item.type === 'reasoning_deadline'
-      )
-        return i < to ? [{ ...message, content: [part] }] : [];
-    }
+    const deadline = hostedDeadline(message);
+    if (deadline === undefined) continue;
+    return deadline !== 'ended' && i < to
+      ? [{ ...message, content: [deadline] }]
+      : [];
   }
   return [];
 }

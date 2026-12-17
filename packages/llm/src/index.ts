@@ -57,6 +57,7 @@ export type { ModelOrigin, TurnUsage } from './protocol.js';
 export {
   AssistantMessageSchema,
   checkPreparedHistory,
+  hostedDeadline,
   MessageSchema,
 } from './message.js';
 export type {
