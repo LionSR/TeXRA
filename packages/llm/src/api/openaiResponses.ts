@@ -116,7 +116,7 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
       })
     : null;
   const supportsBackground = backgroundCapable(config);
-  const { prepareTurn, wire, preparedInput } = responseRequests(
+  const { prepareTurn, wire, preparedFinalizer } = responseRequests(
     config,
     origin,
     uploads,
@@ -315,7 +315,7 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
     // The same anchor the foreground completion builds: an observed or
     // submitted turn chains on `previous_response_id` too.
     finalize: (turn, result) =>
-      preparedInput(turn)?.finalize(result) ??
+      preparedFinalizer(turn)?.(result) ??
       Effect.succeed(
         finishResponsesTurn(responseHistory(config, turn), turn, result),
       ),

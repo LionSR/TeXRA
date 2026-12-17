@@ -10,12 +10,14 @@ import {
   type TurnRequest,
 } from '../turn.js';
 import { PreparedHistorySchema } from '../message.js';
+import type { AssemblyOptions } from './assembleTurn.js';
 import { carryPrefix } from './continuation.js';
 import type { FileIdFor, FileSource, UploadCache } from './uploadCache.js';
 import { invalidRequest, ModelError } from '../errors.js';
 import { sameModelOrigin, type ModelOrigin } from '../protocol.js';
 
 type Messages = ResolvedTurn['messages'];
+type Completion = Pick<AssemblyOptions, 'finalize'>;
 type BoundTurn<
   P extends ResolvedTurn['protocol'],
   M extends ResolvedTurn['mode'] = ResolvedTurn['mode'],
@@ -89,11 +91,16 @@ export function turnInputs<P extends ResolvedTurn['protocol'], Wire, Encoded>(
     fileIdFor: FileIdFor,
     previous?: Messages,
     encoded?: Encoded,
-  ) => Effect.Effect<Wire & { readonly encoded?: Encoded }, ModelError>,
+  ) => Effect.Effect<
+    Wire & Completion & { readonly encoded?: Encoded },
+    ModelError
+  >,
 ) {
   const prepared = new WeakMap<
     ResolvedTurn,
-    { value: Wire; files: Map<FileSource, string | null> }
+    Completion & {
+      request?: { value: Wire; files: Map<FileSource, string | null> };
+    }
   >();
   const fileIds = uploads?.fileIds ?? Effect.succeed(() => null);
   // Only the latest prepared messages can extend. Replace their weak
@@ -196,7 +203,7 @@ export function turnInputs<P extends ResolvedTurn['protocol'], Wire, Encoded>(
       prefix,
       prefix && earlier?.get(prefix),
     );
-    prepared.set(turn, { value, files });
+    prepared.set(turn, { request: { value, files }, finalize: value.finalize });
     last = new WeakRef(turn.messages);
     // A stored response can send just a suffix. A file id can expire
     // or replace inline bytes. Neither makes a reusable full input.
@@ -208,13 +215,24 @@ export function turnInputs<P extends ResolvedTurn['protocol'], Wire, Encoded>(
         : new WeakMap([[turn.messages, value.encoded]]);
     return turn;
   });
+  // The first send consumes the request, or the first result if another
+  // process sent it. Later observations need only the completion function.
+  const take = (turn: ResolvedTurn) => {
+    const saved = prepared.get(turn);
+    if (saved?.request) {
+      if (turn.mode === 'background')
+        prepared.set(turn, { finalize: saved.finalize });
+      else prepared.delete(turn);
+    }
+    return saved;
+  };
   const wire = Effect.fnUntraced(function* (
     input: ResolvedTurn,
     mode: ResolvedTurn['mode'],
   ) {
     const turn = yield* boundTurn(input, origin, mode);
     const lookup = yield* fileIds;
-    const ready = prepared.get(turn);
+    const ready = take(turn)?.request;
     if (!ready) {
       const prior = encoded?.get(turn.messages);
       return yield* lower(
@@ -224,9 +242,6 @@ export function turnInputs<P extends ResolvedTurn['protocol'], Wire, Encoded>(
         prior,
       );
     }
-    // A background response can be observed separately from submission.
-    // It uses the checked prefix until the caller releases this turn.
-    if (mode === 'foreground') prepared.delete(turn);
     // An upload may have finished, or its id expired, since preparation.
     for (const [file, id] of ready.files)
       if (lookup(file) !== id) return yield* lower(turn, lookup);
@@ -235,7 +250,7 @@ export function turnInputs<P extends ResolvedTurn['protocol'], Wire, Encoded>(
   return {
     prepareTurn,
     wire,
-    preparedInput: (turn: ResolvedTurn) => prepared.get(turn)?.value,
+    preparedFinalizer: (turn: ResolvedTurn) => take(turn)?.finalize,
   };
 }
 
