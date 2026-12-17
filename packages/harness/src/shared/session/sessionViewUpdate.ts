@@ -76,38 +76,29 @@ type Requests = SessionListing['requests'];
 const NO_REQUESTS = Object.freeze([]);
 const requestsByRun = new WeakMap<Requests, ReadonlyMap<RunId, Requests>>();
 
-/** The process sends the whole queue. At a mismatch, skip a request
- *  from the longer side, or one from each if equally long. Every run
- *  we never skip has exactly the same ordered requests. */
+/** Compare each run's own queue. Removing one request and appending
+ * another in the same frame can shift every global position. */
 function indexRequests(before: Requests, after: Requests) {
-  const changed = new Set<RunId>();
-  let i = 0;
-  let j = 0;
-  while (i < before.length || j < after.length) {
-    if (Equal.equals(before[i], after[j])) {
-      i++;
-      j++;
-      continue;
-    }
-    const oldLeft = before.length - i;
-    const newLeft = after.length - j;
-    if (oldLeft >= newLeft) changed.add(before[i++].runId);
-    if (newLeft >= oldLeft) changed.add(after[j++].runId);
-  }
-  if (!changed.size) return;
-
+  if (Equal.equals(before, after)) return;
   const groups = new Map(requestsByRun.get(before));
+  const changed = new Set<RunId>();
+  const seen = new Map<RunId, number>();
+  for (const request of after) {
+    const id = request.runId;
+    const index = seen.get(id) ?? 0;
+    if (!Equal.equals(groups.get(id)?.[index], request)) changed.add(id);
+    seen.set(id, index + 1);
+  }
+  for (const [id, prior] of groups) {
+    if (seen.get(id) !== prior.length) changed.add(id);
+  }
+
+  for (const id of changed) groups.delete(id);
   const next = Map.groupBy(
     after.filter(({ runId }) => changed.has(runId)),
     (r) => r.runId,
   );
-  // The queue can change order while every individual group stays the same.
-  for (const id of changed) {
-    const group = next.get(id);
-    if (Equal.equals(groups.get(id), group)) changed.delete(id);
-    else if (group) groups.set(id, Object.freeze(group));
-    else groups.delete(id);
-  }
+  for (const [id, group] of next) groups.set(id, Object.freeze(group));
   requestsByRun.set(after, groups);
   return changed;
 }
