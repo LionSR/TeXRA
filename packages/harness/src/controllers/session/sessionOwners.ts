@@ -18,7 +18,7 @@ import {
 } from 'effect';
 import * as path from 'node:path';
 
-import { Inbox, SessionInbox } from '@agent/followUp/Inbox';
+import { Inbox } from '@agent/followUp/Inbox';
 import { inputResumes } from './resumeRun';
 import { stopRunsAtCap } from '@agent/runtime/spendCap';
 import {
@@ -152,13 +152,11 @@ export const sessionOwnersLayer = (
       ).pipe(Effect.provide(project));
       // A wake belongs to the session, even when a tool requested it. Carry
       // only the keys supplied for this message into the new run.
-      const resumes = inputResumes(log, (work) =>
-        fork(Effect.provideService(work, RunRegistry, runs)),
-      );
-      const inbox = new SessionInbox(
+      const { inbox, ...schedule } = inputResumes(
         log,
-        (id) => runs.get(id),
-        resumes.request,
+        view,
+        () => runs,
+        (work) => fork(work),
       );
       const withPolicy = project.pipe(
         Context.add(Inbox, inbox),
@@ -193,10 +191,7 @@ export const sessionOwnersLayer = (
           ).pipe(Effect.uninterruptible),
         runsHere: (runIds) => events.setLocal({ runsHere: runIds }),
         fork,
-        waiting: resumes.waiting,
-        opened: (run) => inbox.opened(run),
-        released: (id, run) =>
-          inbox.released(id, run, view.record(id)?.start?.parent?.id),
+        ...schedule,
       });
       yield* Effect.addFinalizer(() => Effect.sync(() => runs.dispose()));
       const session: Context.Context<SessionServices> = withBudget.pipe(

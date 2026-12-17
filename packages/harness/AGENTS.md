@@ -28,8 +28,8 @@ the session stores and the SDK exposes `Sessions` and `processLayer`.
 
 The lint gate checks all source packages for runtime import cycles.
 Tools submit messages to the session's inbox. The inbox commits each send
-and checks for work again when an opened run releases its id. The session
-supplies the resume operation at construction. The registry owns the fibers
+in order. The session checks for input after a send and again when a run
+releases its id (`inputResumes`). The registry owns the fibers
 and knows nothing of messages or report recipients. Keep the plugin-facing
 catalog service with the table contracts so loading the authoring surface
 does not load its native loader.

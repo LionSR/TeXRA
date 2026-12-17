@@ -56,6 +56,12 @@ const taken = (input: FollowUpReader) =>
         );
   });
 
+const chat = () =>
+  Schema.decodeUnknownSync(AgentConfigSchema)({
+    label: 'chat',
+    model: 'test-model',
+  });
+
 const user = (text: string) => ({ text, from: { kind: 'user' as const } });
 
 const childResult = (deliveryId: string) => ({
@@ -73,14 +79,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
           const session = yield* isolatedTestSession();
           const runId = yield* startedRun(session);
           // A run with a configuration to continue under takes a message.
-          yield* seedRunRecord(
-            session,
-            runId,
-            Schema.decodeUnknownSync(AgentConfigSchema)({
-              label: 'chat',
-              model: 'test-model',
-            }),
-          );
+          yield* seedRunRecord(session, runId, chat());
 
           const fibers = [];
           for (const text of ['one', 'two', 'three']) {
@@ -188,6 +187,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
           const id = yield* startedRun(session, parent);
           const runs = Context.get(session, RunRegistry);
           const inbox = Context.get(session, Inbox);
+          yield* seedRunRecord(session, id, chat());
           yield* runs.stop(id, 'cap');
           const opening = yield* runs.register(id, Effect.never);
           for (const text of ['one', 'two'])
@@ -198,7 +198,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
           const stopped = yield* log.inbox(id);
           expect((yield* log.facts(id))?.stop?.reason).toBe('cap');
           expect(needsWake(stopped, 0)).toBe(false);
-          yield* inbox.send(id, user('continue'));
+          yield* inbox
+            .submit(id, user('continue'))
+            .pipe(Effect.provide(session));
           expect(needsWake(yield* log.inbox(id), 0)).toBe(true);
           const reader = new FollowUpReader(id, log);
           expect(yield* taken(reader)).toEqual(['one', 'two', 'continue']);
@@ -213,8 +215,12 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
           const inbox = Context.get(session, Inbox);
           const id = yield* startedRun(session);
           const log = Context.get(session, SessionLog);
-          yield* inbox.send(id, user('during the first generation'));
-          yield* inbox.send(id, user('between generations'));
+          yield* holdTestRun(session, id);
+          for (const text of [
+            'during the first generation',
+            'between generations',
+          ])
+            yield* inbox.submit(id, user(text)).pipe(Effect.provide(session));
           expect(needsWake(yield* log.inbox(id), 0)).toBe(true);
 
           const input = new FollowUpReader(id, log);
@@ -235,19 +241,19 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
           const session = yield* persistentTestSession();
           const inbox = Context.get(session, Inbox);
           const id = yield* startedRun(session);
+          yield* holdTestRun(session, id);
           yield* failNextAppend(roots.storage, 'followup.queued');
           const delivery = childResult('exec-2:turn:1:delivery');
 
-          const [first, second] = yield* Effect.all(
-            [
-              Effect.exit(inbox.send(id, delivery)),
-              Effect.exit(inbox.send(id, delivery)),
-            ],
-            { concurrency: 'unbounded' },
-          );
+          const submit = inbox
+            .submit(id, delivery)
+            .pipe(Effect.provide(session), Effect.exit);
+          const [first, second] = yield* Effect.all([submit, submit], {
+            concurrency: 'unbounded',
+          });
 
           expect(Exit.isFailure(first)).toBe(true);
-          expect(second).toEqual(Exit.succeed(true));
+          expect(second).toEqual(Exit.succeed({ status: 'sent' }));
           expect(yield* queuedTexts(session, id)).toEqual(['child result']);
         }),
     );

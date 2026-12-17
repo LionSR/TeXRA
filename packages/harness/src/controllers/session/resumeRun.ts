@@ -6,7 +6,12 @@
 import { Cause, Clock, Effect, Schema, type Scope } from 'effect';
 
 // Local imports
-import type { MessageKeys } from '@agent/followUp/Inbox';
+import {
+  type Inbox,
+  type MessageKeys,
+  runMessages,
+} from '@agent/followUp/Inbox';
+import type { LiveRun } from '@agent/runtime/runs';
 import { needsWake } from '@agent/followUp/FollowUpReader';
 import { continuationOf } from '@agent/storage/continuation';
 import { readAgentConfig, readRunReport } from '@agent/storage/runOwnership';
@@ -35,6 +40,7 @@ import type { LogWriteError } from '@shared/session/sessionLog';
 import {
   LaunchKeys,
   type RunAdmissionClosed,
+  type RunSchedule,
   RunRegistry,
 } from '@agent/runtime/runRegistry';
 
@@ -158,10 +164,10 @@ export const resumeRun = Effect.fn('resumeRun')(function* (
  */
 export function inputResumes(
   log: SessionLog['Service'],
-  fork: (
-    work: Effect.Effect<void, never, RunRegistry | SessionViewAccess>,
-  ) => void,
-) {
+  view: SessionViewAccess['Service'],
+  registry: () => RunRegistry['Service'],
+  fork: (work: Effect.Effect<void>) => void,
+): RunSchedule & { readonly inbox: Inbox['Service'] } {
   interface Wake {
     keys?: MessageKeys;
     again: boolean;
@@ -176,7 +182,7 @@ export function inputResumes(
     id: RunId,
     wake: Wake,
   ) {
-    const runs = yield* RunRegistry;
+    const runs = registry();
     if (runs.closing || (yield* runs.opens(id))) return;
     // The following read includes every send that completed while waiting.
     const { keys } = wake;
@@ -238,7 +244,53 @@ export function inputResumes(
       ),
     );
   };
-  return { request, waiting: () => scheduled.keys() };
+
+  // An opening may fail before it reads any input. A loop that has exited
+  // cannot read it either. Hand off once on release of this precise fiber.
+  const pending = new WeakMap<
+    LiveRun,
+    { keys?: MessageKeys; recipients?: readonly RunId[] }
+  >();
+  const held = (id: RunId) => registry().get(id);
+  const wake = (id: RunId, keys?: MessageKeys) => {
+    const live = held(id);
+    if (!live) return request(id, keys);
+    if (live.phase === 'running' && !live.stopping) return;
+    const prior = pending.get(live);
+    pending.set(live, { ...prior, keys: keys ?? prior?.keys });
+  };
+
+  return {
+    inbox: {
+      ...runMessages(log, held, wake),
+      delivered(id, recipients) {
+        // A report waits for its sender to release its id. A recovered child
+        // has no sender left here, so its recipients can run immediately.
+        const sender = id === undefined ? undefined : held(id);
+        if (sender) pending.set(sender, { ...pending.get(sender), recipients });
+        else for (const recipient of recipients) wake(recipient);
+      },
+    },
+    waiting: () => scheduled.keys(),
+    // An opened loop reads its own queue. A later activation cannot reuse
+    // credentials sent during this opening.
+    opened: (run) => pending.delete(run),
+    released(id, sender) {
+      const after = pending.get(sender);
+      pending.delete(sender);
+      if (sender.phase === 'opening') {
+        if (after) wake(id, after.keys);
+        return;
+      }
+      // Check the sender, its parent even for an awaited call, and every
+      // other recipient once the sender can no longer read its queue.
+      const parent = view.record(id)?.start?.parent?.id;
+      wake(id, after?.keys);
+      if (parent !== undefined) wake(parent);
+      for (const recipient of after?.recipients ?? [])
+        if (recipient !== parent && recipient !== id) wake(recipient);
+    },
+  };
 }
 
 /** Read the stored launch once, after the registry holds the id. A

@@ -96,9 +96,19 @@ export class RunAdmissionClosed extends Schema.TaggedError<RunAdmissionClosed>()
   { message: Schema.String },
 ) {}
 
+/** How the session tracks work that needs the next free run id. */
+export interface RunSchedule {
+  /** Launches waiting to claim an id, for instance during a file operation. */
+  readonly waiting: () => Iterable<RunId>;
+  /** The opening succeeded and the loop can read its own input. */
+  readonly opened: (run: LiveRun) => void;
+  /** Called after a fiber releases its id, even if opening or cleanup failed. */
+  readonly released: (id: RunId, run: LiveRun) => void;
+}
+
 /** What the session hands its runs. They read a run's parent from the
  *  session's log and keep no copy of their own. */
-interface RunRegistryInit {
+interface RunRegistryInit extends RunSchedule {
   /** The session's log: each run's parent edge. */
   readonly log: SessionLog['Service'];
   /** Remove one tree, provided the same run still owns its root. */
@@ -111,12 +121,6 @@ interface RunRegistryInit {
     effect: Effect.Effect<A, E, Exclude<AgentRunServices, RunRegistry>>,
     options?: Effect.RunOptions,
   ) => Fiber.Fiber<A, E>;
-  /** Launches waiting to claim an id, for instance during a file operation. */
-  readonly waiting: () => Iterable<RunId>;
-  /** The opening succeeded and the loop can read its own input. */
-  readonly opened: (run: LiveRun) => void;
-  /** Called after a fiber releases its id, even if opening or cleanup failed. */
-  readonly released: (id: RunId, run: LiveRun) => void;
 }
 
 type AnyFiber = Fiber.Fiber<unknown, unknown>;

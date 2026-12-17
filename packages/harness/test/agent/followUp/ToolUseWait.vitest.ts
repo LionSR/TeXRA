@@ -32,7 +32,7 @@ import {
 } from '@test/support/scriptedRunLayers';
 import { nodeSpawnerLayer } from '@test/support/childProcessTestLayer';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
-import { publishTestRows } from '@test/support/sessionTestUtils';
+import { holdTestRun, publishTestRows } from '@test/support/sessionTestUtils';
 import { isolatedTestSession, SessionGraph } from '@test/support/testKernel';
 
 // ---------------------------------------------------------------------------
@@ -282,16 +282,21 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           );
           rmSync(file);
           const inbox = Context.get(session, Inbox);
-          yield* inbox.send(runId, {
-            text: 'see the pixel',
-            from: { kind: 'user' },
-            ...attached,
-          });
-          yield* inbox.send(
-            runId,
-            { text: 'after the answer', from: { kind: 'user' } },
-            { holdUntil: 'turn' },
-          );
+          yield* holdTestRun(session, runId);
+          yield* inbox
+            .submit(runId, {
+              text: 'see the pixel',
+              from: { kind: 'user' },
+              ...attached,
+            })
+            .pipe(Effect.provide(session));
+          yield* inbox
+            .submit(
+              runId,
+              { text: 'after the answer', from: { kind: 'user' } },
+              { holdUntil: 'turn' },
+            )
+            .pipe(Effect.provide(session));
 
           const run = yield* forkLoop({
             runId,
