@@ -80,12 +80,13 @@ the tree on 2026-12-16 and is written to be read without them.
    are gone, since a retired kind is now deleted outright. Neither the
    release steps nor the harness guide records the step yet.
 
-7. **A script's own awaits as its call order.** The dispatcher
-   (`packages/harness/src/agent/runtime/loop/toolUseDispatch.ts`) places
-   a script's calls in the order they were issued and makes a `barrier`
+7. **A script's own awaits as its call order.** The scheduler
+   (`packages/harness/src/agent/runtime/loop/callLanes.ts`) places a
+   script's calls in the order they were issued and makes a `barrier`
    call wait for every call placed before it (the `places`, `barrier` and
-   `since` state, about 25 lines). A script already states its order: it
-   awaits what must finish first and starts together what may overlap.
+   `since` state, about 25 lines, which a response's calls share). A
+   script already states its order: it awaits what must finish first and
+   starts together what may overlap.
    The simpler rule is that inside a script the guest's awaits are the
    order, a call takes one slot of the concurrency window unless its lane
    is `own`, and no barrier applies. Two risks to check first: one script
@@ -93,20 +94,7 @@ the tree on 2026-12-16 and is written to be read without them.
    rely on the barrier to run alone. The tool description already says
    what happens today, so this is a choice, not a fix. The owner's call.
 
-8. **The dispatcher is one 866-line file doing three jobs.**
-   `packages/harness/src/agent/runtime/loop/toolUseDispatch.ts` runs one
-   call, schedules a response's calls, and serves a script's calls. The
-   target keeps behaviour and splits by owner: a per-call module with an
-   explicit record for one attempt and four functions (run a call, resume
-   one, skip one, end what was left without a result) that take the run
-   cell, the step and the response id as data; one scheduler that takes
-   the list of calls to replay, which the response path passes empty; and
-   the script's entry as a scoped value that owns the fibers of its
-   nested calls, with one finalizer that ends what the script left on any
-   exit but interruption. The 1.0 release requirements list this in their
-   order as not done.
-
-9. **The wire suites build server-sent events by hand.**
+8. **The wire suites build server-sent events by hand.**
    `packages/llm/test/api/AnthropicMessages.vitest.ts`,
    `packages/llm/test/api/OpenaiResponses.vitest.ts` and
    `packages/llm/test/llm/GoogleInteractions.vitest.ts` (1,812 lines
@@ -115,19 +103,19 @@ the tree on 2026-12-16 and is written to be read without them.
    `packages/llm/test/api/WireContract.vitest.ts` already replays
    recorded cassettes. The plan is to express a hand-built case as a
    recorded cassette plus the one change the case is about, and delete
-   the hand-built helpers. It waits on item 10: there is too little
+   the hand-built helpers. It waits on item 9: there is too little
    recorded to replace them yet.
 
-10. **Cassettes recorded with provider keys.** A live run under
-    `LLM_RECORD=1` (`npm run test:live`,
-    `packages/llm/test-live/support.ts`) records what replay then
-    serves. Only two cassettes exist, both a rejected credential
-    (`packages/llm/test-live/cassettes/anthropicMessages/rejected-credential.json`
-    and its Google counterpart); none for OpenAI Responses, and none of a
-    successful turn on any route. Recording needs each provider's key,
-    which only the owner holds. The cases planned first are for OpenAI
-    Responses: a background operation, a cancel, a file upload and a
-    rejected credential.
+9. **Cassettes recorded with provider keys.** A live run under
+   `LLM_RECORD=1` (`npm run test:live`,
+   `packages/llm/test-live/support.ts`) records what replay then
+   serves. Only two cassettes exist, both a rejected credential
+   (`packages/llm/test-live/cassettes/anthropicMessages/rejected-credential.json`
+   and its Google counterpart); none for OpenAI Responses, and none of a
+   successful turn on any route. Recording needs each provider's key,
+   which only the owner holds. The cases planned first are for OpenAI
+   Responses: a background operation, a cancel, a file upload and a
+   rejected credential.
 
 ### Owner decisions the planning snapshot still listed
 
