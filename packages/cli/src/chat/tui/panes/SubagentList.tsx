@@ -30,7 +30,6 @@ import {
   isChildRun,
   FACT_SEPARATOR,
   formatCompactDuration,
-  formatResultCount,
   type PendingRequest,
   type RunId,
   type RunView,
@@ -91,8 +90,7 @@ function ApprovalSegments({
 
 function SessionRow({
   active,
-  focused,
-  hiddenRowSummary,
+  overflowText,
   depth,
   expanded,
   metadataColumn,
@@ -100,8 +98,7 @@ function SessionRow({
   run,
 }: {
   readonly active: boolean;
-  readonly focused: boolean;
-  readonly hiddenRowSummary: string | undefined;
+  readonly overflowText: string | undefined;
   readonly depth: number;
   readonly expanded: boolean;
   readonly metadataColumn: boolean;
@@ -168,9 +165,9 @@ function SessionRow({
         </RowSegment>
       ) : null}
       <ApprovalSegments pending={pending} />
-      {focused && hiddenRowSummary ? (
+      {overflowText ? (
         <RowSegment dimColor flexShrink={4}>
-          {`${FACT_SEPARATOR}${hiddenRowSummary}`}
+          {`${FACT_SEPARATOR}${overflowText}`}
         </RowSegment>
       ) : null}
       {metadataText ? (
@@ -241,12 +238,7 @@ export function SubagentList(props: SubagentListProps): React.JSX.Element {
               depth={row.depth}
               expanded={row.expanded}
               active={state.active}
-              focused={state.focused}
-              hiddenRowSummary={
-                state.hiddenItemCount > 0
-                  ? `+${formatResultCount(state.hiddenItemCount, 'row')}`
-                  : undefined
-              }
+              overflowText={state.overflowText}
               metadataColumn={metadataColumn}
               pending={requestsForRun(list.requests, row.run.id)}
               run={row.run}
