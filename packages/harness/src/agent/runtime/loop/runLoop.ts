@@ -247,12 +247,14 @@ export const openToolUse = Effect.fn('toolUse.open')(
     // kinds of the media its opening inserts (a conversation's; a fork's
     // history or a script's call inserts none).
     // A child's instruction is its parent's message, not the person's.
-    const parent = run.entry.start.parent?.id ?? null;
+    const parent = run.entry.start.parent;
     const echo = (attachments: readonly MediaAttachmentKind[] = []) => {
       const text = getDisplayedInstruction(run.config);
       if (text)
         logUserMessage(logger, text, {
-          ...(parent !== null && { from: { kind: 'run', runId: parent } }),
+          ...(parent && {
+            from: { kind: 'run', runId: parent.id, uid: parent.uid },
+          }),
           attachments,
         });
     };

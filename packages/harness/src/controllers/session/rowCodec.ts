@@ -76,7 +76,8 @@ const renameRefShaped = (value: object, rename: (key: string) => string) =>
 
 /** The event's position and time, shared with each projection it produces. */
 export const EVENT_POSITION = `e."commit" AS "commit", s.kind AS kind,
-  s.logical_id AS logicalId, e.seq AS seq, e.at AS at`;
+  s.logical_id AS logicalId, e.seq AS seq, e.at AS at,
+  CASE WHEN e.type = 'run.start' THEN s.uid END AS uid`;
 /** These two rows have a compact display body at the same commit. The
  * original body stays in the event for setup, execution and result reads. */
 const EVENT_DATA = `CASE WHEN e.type IN ('run.config','run.end')
@@ -245,6 +246,7 @@ const RowSchema = Schema.Struct({
   commit: Schema.Int,
   kind: Schema.String,
   logicalId: Schema.String,
+  uid: Schema.NullOr(Schema.String),
   seq: Schema.Int,
   type: Schema.String,
   version: Schema.NullOr(PositiveIntSchema),
@@ -376,6 +378,7 @@ export function decodeStoredRow(
   }
   const parsed = readEvent({
     ...data,
+    ...(type === 'run.start' && { uid: row.uid }),
     aggregateId: row.logicalId,
     seq: row.seq,
     commit: row.commit,

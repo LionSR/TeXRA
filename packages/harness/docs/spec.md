@@ -474,7 +474,11 @@ also read by `applyRunRows`.
 - `plugin.fact` (folded: no): A plugin's own kind about its run; core never reads `value`.
 - `followup.queued` (folded: no): Input not taken yet, whole: a message's
   text, or a child's delivery with its facts typed, rendered as its envelope
-  where it becomes the run's message.
+  where it becomes the run's message. A message from another run carries
+  the sender’s `uid` at submission. The display reads that identifier on
+  `run.start` from `event_sequence`. Only the same sender may receive a
+  reply or be opened from the message. A name without an identifier can
+  still appear as text.
 - `followup.paused` records a user's Stop when the previous activation
   already ended or already has a stop reason. It preserves the unread
   messages. Until the next activation, only a user message committed

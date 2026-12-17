@@ -17,6 +17,7 @@ export function executionsAction(input: Record<string, unknown>): string {
 /** The run a transcript can name when writing a row. */
 export type RunLookup = (
   id: string,
+  uid?: string,
 ) => Pick<RunView, 'label' | 'createdAt'> | undefined;
 
 interface RunPathTarget {

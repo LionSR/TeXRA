@@ -69,7 +69,7 @@ const ROOT_POLICY: ApprovalGrants = {
  *  aggregate, seq, commit and clock are stamped on. */
 type DisplaySessionEventBody = DisplayRow extends infer E
   ? E extends unknown
-    ? Omit<E, 'aggregateId' | 'seq' | 'commit' | 'at'>
+    ? Omit<E, 'aggregateId' | 'seq' | 'commit' | 'at' | 'uid'>
     : never
   : never;
 
@@ -98,6 +98,7 @@ export class Log {
       seq,
       commit: this.commit,
       at,
+      ...(body.type === 'run.start' && { uid: this.uid.get(runId) }),
       ...body,
     } as DisplayRow;
     this.events.push(event);

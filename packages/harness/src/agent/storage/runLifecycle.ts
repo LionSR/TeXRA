@@ -24,6 +24,7 @@ import {
   type RunEndOutput,
   type RunId,
   type RunOutcome,
+  type RunParent,
   type RunStopReason,
   type RunRecord,
 } from '@shared/schemas';
@@ -47,7 +48,9 @@ import type { LogWriteError } from '@shared/session/sessionLog';
 /** The registration batch and the start the opening reads from it. */
 export interface Registration {
   readonly rows: readonly SessionRowDraft[];
-  readonly start: Extract<SessionRowDraft, { type: 'run.start' }>;
+  readonly start: Extract<SessionRowDraft, { type: 'run.start' }> & {
+    readonly parent: RunParent | null;
+  };
 }
 
 /** A launch reads its parent and refuses a stopped parent or an existing id. */
@@ -87,10 +90,11 @@ export const registrationRows = Effect.fn('registrationRows')(function* (
     return yield* new LaunchRefused({
       message: `Run ${runId} already exists; resume it.`,
     });
-  const parentId = options.parent?.id;
-  if (parentId !== undefined) {
+  let origin: RunParent | null = null;
+  if (options.parent) {
+    const parentId = options.parent.id;
     const parent = yield* log.facts(parentId);
-    if (parent === null)
+    if (!parent?.start)
       return yield* new LaunchRefused({
         message: `Parent run ${parentId} is unavailable.`,
       });
@@ -98,13 +102,14 @@ export const registrationRows = Effect.fn('registrationRows')(function* (
       return yield* new LaunchRefused({
         message: `Cannot launch child run ${runId} under run ${parentId}: that run was stopped.`,
       });
+    origin = { ...options.parent, uid: parent.start.uid };
   }
   const start = {
     type: 'run.start',
     aggregateId: runId,
     identity: options.identity,
     takesFollowUps: options.takesFollowUps,
-    parent: options.parent ?? null,
+    parent: origin,
     provenance: options.provenance ?? null,
     grants: options.grants ?? NO_APPROVAL_GRANTS,
     maxCostUsd: options.maxCostUsd ?? null,
@@ -188,7 +193,7 @@ const replyDelivery = Effect.fn('replyDelivery')(function* (
   );
   const item = {
     delivery,
-    from: { kind: 'run', runId } as const,
+    from: { kind: 'run', runId, uid: facts.start?.uid } as const,
     deliveryId: deliveryId(runId, facts),
   };
   const rows = yield* Effect.forEach(recipients, ({ id, current }) => {

@@ -125,7 +125,7 @@ const invariant = (message: string) => Effect.die(new Error(message));
 /** Only a start can create a sequence. Only an existing open sequence
  *  can advance. The run's uid is generated once. */
 const START_SEQUENCE = `INSERT INTO event_sequence (kind, logical_id, uid, seq)
-  VALUES (?, ?, ?, 1) ON CONFLICT(kind, logical_id) DO NOTHING RETURNING id, seq`;
+  VALUES (?, ?, ?, 1) ON CONFLICT(kind, logical_id) DO NOTHING RETURNING id, seq, uid`;
 const NEXT_SEQ = `UPDATE event_sequence SET seq = seq + 1
   WHERE kind = ? AND logical_id = ? AND closed_by IS NULL RETURNING id, seq, parent_id AS parent`;
 const OPEN_PARENT = `SELECT id, uid FROM event_sequence
@@ -552,7 +552,9 @@ export const databaseLayer = (
             yield* exec(closeDependents, [...columns, commit]);
           }
           const child = next?.parent != null;
-          if (body.type === 'run.config') {
+          if (body.type === 'run.start') {
+            rows.push({ ...body, uid: readUid(next?.uid), seq, commit, at });
+          } else if (body.type === 'run.config') {
             rows.push({
               ...body,
               config: listedConfig(body.config, child),
@@ -723,18 +725,17 @@ export const databaseLayer = (
               // A new run can reuse a deleted sender's id. It earns a report
               // only if work from that run was consumed in this activation.
               const senders = yield* exec(
-                `SELECT sender, MAX(queued) > (
-                   SELECT start_commit FROM event_sequence
-                   WHERE kind = 'run' AND logical_id = sender AND closed_by IS NULL
-                 ) AS current
-                 FROM follow_up
-                 WHERE aggregate = ${AGGREGATE} AND sender IS NOT NULL AND consumed > ?
-                 GROUP BY sender ORDER BY MIN(consumed)`,
+                `SELECT f.sender ->> 0 AS name, MAX(f.sender ->> 1 = s.uid) AS current
+                 FROM follow_up f LEFT JOIN event_sequence s
+                   ON s.kind = 'run' AND s.logical_id = f.sender ->> 0
+                     AND s.closed_by IS NULL
+                 WHERE f.aggregate = ${AGGREGATE} AND f.sender IS NOT NULL AND f.consumed > ?
+                 GROUP BY name ORDER BY MIN(f.consumed)`,
                 [...aggregate, last?.commit ?? 0],
               );
               return {
-                since: senders.map(({ sender, current }) => ({
-                  id: runIdOf(sender),
+                since: senders.map(({ name, current }) => ({
+                  id: runIdOf(name),
                   current: current === 1,
                 })),
                 firstEnd: last === undefined,

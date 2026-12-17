@@ -126,7 +126,11 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
                   ...ctx.entry,
                   start: {
                     ...ctx.entry.start,
-                    parent: { id: PARENT_RUN_ID, call: null },
+                    parent: {
+                      id: PARENT_RUN_ID,
+                      uid: crypto.randomUUID(),
+                      call: null,
+                    },
                   },
                 },
               },
@@ -160,6 +164,7 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
       Effect.gen(function* () {
         const { runId, ctx, session } = yield* lifecycleFixture();
         const asker = yield* publishTestRunStart(session);
+        const sender = yield* Context.get(session, SessionLog).facts(asker);
         // The root took another run's message as a turn's work.
         yield* publishTestRows(session, [
           {
@@ -168,7 +173,11 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
             followUpId: 'asked',
             content: {
               text: 'check the boundary case',
-              from: { kind: 'run' as const, runId: asker },
+              from: {
+                kind: 'run' as const,
+                runId: asker,
+                uid: sender?.start?.uid,
+              },
             },
           },
           {

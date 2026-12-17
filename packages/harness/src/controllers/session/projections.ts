@@ -58,7 +58,8 @@ const PROJECTORS = {
     // v8: private reports need only the event index, like tool offers.
     // v9: compact display bodies for launches and ends, including child replies.
     // v10: index the latest plugin fact even if this process skips its value.
-    version: 10,
+    // v11: identify a sender by the run that submitted its message.
+    version: 11,
     inputs: SessionRowDraftSchema.members
       .map((schema) => schema.fields.type.literal)
       .filter((type) => listingTypeOf({ type }) !== null),
@@ -205,7 +206,7 @@ export function projectionUpkeep(
         // for an answer. Retain the first copy even after consumption.
         const sender =
           !('delivery' in content) && content.from.kind === 'run'
-            ? content.from.runId
+            ? JSON.stringify([content.from.runId, content.from.uid])
             : null;
         yield* exec(
           `INSERT INTO follow_up (aggregate, id, queued, sender)

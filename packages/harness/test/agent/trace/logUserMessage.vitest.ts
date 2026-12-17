@@ -56,6 +56,7 @@ describe('logUserMessage', () => {
         read: 'all',
         event: {
           ...runStart(draft.aggregateId, { takesFollowUps: true }),
+          uid: crypto.randomUUID(),
           seq: 1,
           commit: 1,
           at: 0,

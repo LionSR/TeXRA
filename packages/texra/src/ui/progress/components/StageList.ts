@@ -186,14 +186,9 @@ class StageList extends SignalWatcher(LitElement) {
     const { listing } = snapshot;
     this.listing = listing;
     const transcript = transcriptOf(snapshot, this.run.id) ?? this.empty;
-    // Compare adjacent listings even when there was nothing to render.
-    // The guard remembers only whether a script input changed, so it
-    // need not keep a previous copy of the project alive.
-    if (
-      (this.readJobResult || transcript.stages.length) &&
-      previous !== listing &&
-      childrenChanged(previous, listing, this.run.id)
-    )
+    // A change to the tree can remove a message's sender even when this
+    // transcript has no children or script stages of its own.
+    if (previous !== listing && childrenChanged(previous, listing, this.run.id))
       this.scriptInputs = Symbol();
     else if (!changed.size && transcript === this.source.transcript)
       return false;
@@ -278,7 +273,7 @@ class StageList extends SignalWatcher(LitElement) {
       const job = runViewOf(this.listing, sender.runId);
       if (!job || job.createdAt !== sender.createdAt)
         return guard([row, false], () =>
-          formatReceivedMessageTemplate(row, sender, null),
+          formatReceivedMessageTemplate(row, sender),
         );
       if (read && job.identity.kind !== 'agent') {
         const { id, createdAt, identity } = job;
@@ -304,10 +299,24 @@ class StageList extends SignalWatcher(LitElement) {
                 }
               : preview && !row.text.full.includes(preview)
                 ? () => html`<pre>${preview}</pre>`
-                : null,
+                : undefined,
           ),
         );
       }
+      const historyId = this.snapshots.get()?.historyId;
+      return guard([row, historyId], () =>
+        formatReceivedMessageTemplate(
+          row,
+          sender,
+          historyId
+            ? {
+                kind: 'select',
+                runId: job.id,
+                target: { historyId, createdAt: job.createdAt },
+              }
+            : undefined,
+        ),
+      );
     }
     if (
       (row.kind === 'tool' && row.model.status === 'in_progress') ||

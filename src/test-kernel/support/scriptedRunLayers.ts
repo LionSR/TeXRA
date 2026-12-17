@@ -225,7 +225,10 @@ const testEntry = (
     aggregateId: runId,
     identity: { kind: 'agent', agent: config.label },
     takesFollowUps: false,
-    parent: parentId === null ? null : { id: parentId, call: null },
+    parent:
+      parentId === null
+        ? null
+        : { id: parentId, uid: crypto.randomUUID(), call: null },
     provenance: null,
     grants: NO_APPROVAL_GRANTS,
   },

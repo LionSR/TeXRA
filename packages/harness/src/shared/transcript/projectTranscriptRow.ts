@@ -13,7 +13,6 @@
  */
 import {
   MESSAGE_TYPES,
-  type CommitOrdinal,
   type ErrorLogData,
   type FollowUpSender,
   modelFailureMessage,
@@ -153,18 +152,17 @@ export type LogRowPayload = Exclude<
 function messageSender(
   from: FollowUpSender | undefined,
   lookupRun: RunLookup | undefined,
-  commit: CommitOrdinal | undefined,
 ): MessageSender | undefined {
   if (from === undefined || from.kind === 'user') return undefined;
   if (from.kind === 'self') return { kind: 'self' };
   if (from.kind === 'notification') return from;
-  const sender = lookupRun?.(from.runId);
-  // A replay can include a later run under a deleted sender's id.
-  if (!sender || commit === undefined || sender.createdAt >= commit)
-    return from;
+  const { kind, runId, uid } = from;
+  const sender = uid && lookupRun?.(runId, uid);
+  if (!sender) return { kind, runId };
   const label = sender.label.trim();
   return {
-    ...from,
+    kind,
+    runId,
     createdAt: sender.createdAt,
     ...(label && label !== from.runId ? { label } : {}),
   };
@@ -176,11 +174,10 @@ export function logPayloadRow(
   payload: LogRowPayload,
   forkAt?: number,
   lookupRun?: RunLookup,
-  commit?: CommitOrdinal,
 ): TranscriptRow | undefined {
   switch (payload.messageType) {
     case MESSAGE_TYPES.USER_MESSAGE: {
-      const sender = messageSender(payload.data?.from, lookupRun, commit);
+      const sender = messageSender(payload.data?.from, lookupRun);
       return {
         ...base,
         kind: 'user',

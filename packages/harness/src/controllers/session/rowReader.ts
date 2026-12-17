@@ -494,10 +494,11 @@ export function rowReader(
 function bareStart(
   row: ReturnType<typeof readSqlRow>,
 ): (SessionRow & { [BARE_START]: true }) | null {
-  if (row.type !== 'run.start' || row.kind !== 'run') return null;
+  if (row.type !== 'run.start' || row.kind !== 'run' || !row.uid) return null;
   return {
     type: 'run.start',
     [BARE_START]: true,
+    uid: row.uid,
     maxCostUsd: null,
     aggregateId: decodeRunId(row.logicalId),
     seq: row.seq,

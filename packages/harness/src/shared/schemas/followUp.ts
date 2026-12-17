@@ -25,6 +25,9 @@ export const FollowUpSenderSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('run'),
     runId: RunIdSchema,
+    /** A link requires the sender's identity when the message was sent.
+     *  A source known only by name can still be displayed. */
+    uid: Schema.optional(Schema.String.check(Schema.isUUID())),
   }),
   /** A host notice about the run's world (a watched PR's CI or review). It
    *  informs the run and never becomes its instruction. */

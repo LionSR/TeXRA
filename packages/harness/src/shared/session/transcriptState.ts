@@ -7,12 +7,7 @@
  * event at a time; `paint` turns a written slot into the row every host
  * renders.
  */
-import {
-  TOOL_CALL_STATUS,
-  type CommitOrdinal,
-  type LogLevel,
-  type Stage,
-} from '@shared/schemas';
+import { TOOL_CALL_STATUS, type LogLevel, type Stage } from '@shared/schemas';
 import type { RunLookup } from '@shared/tools/executionsDisplay';
 import {
   toolRow,
@@ -162,8 +157,6 @@ export interface TranscriptWork {
   /** The session's runs by id, for the `executions` tool header and a
    *  message's sender; a cold read has none. */
   readonly lookupRun?: RunLookup;
-  /** Position of the event being applied. Live text has no commit. */
-  readonly commit?: CommitOrdinal;
   /** Nobody drives the run's turn: a card still open paints as
    *  interrupted. A cold read, which knows no holder, says false. */
   readonly interrupted: boolean;
@@ -384,7 +377,6 @@ export function slotRow(
         slot.payload,
         slot.forkAt,
         work.lookupRun,
-        work.commit,
       );
   }
 }

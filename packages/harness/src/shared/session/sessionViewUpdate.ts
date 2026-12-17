@@ -538,7 +538,7 @@ interface SessionState {
   readonly runs: Map<RunId, RunWork>;
   /** A watch can subscribe before a run starts and outlive its removal. */
   readonly transcripts: Map<RunId, SelectedTranscript>;
-  readonly lookupRun: (id: string) => RunView | undefined;
+  readonly lookupRun: (id: string, uid?: string) => RunView | undefined;
   /** A cursor covers the entire listing only after the first replay.
    *  Until then a reader can still open an older task for the first time. */
   hasListing: boolean;
@@ -555,7 +555,12 @@ function emptySessionState(): SessionState {
     listed: new Set(),
     transcripts: new Map(),
     runs,
-    lookupRun: (id) => byName.get(id)?.run,
+    lookupRun: (id, uid) => {
+      const work = byName.get(id);
+      return uid === undefined || work?.record.start?.uid === uid
+        ? work?.run
+        : undefined;
+    },
     hasListing: false,
   };
 }

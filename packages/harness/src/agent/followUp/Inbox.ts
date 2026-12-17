@@ -190,10 +190,20 @@ export class SessionInbox {
         }
         const { prepare, holdUntil, skills, apiKeys } = options;
         const createdAt = facts.start.commit;
+        // A send may wait for another send or an attachment. Only a run
+        // that already existed at submission can be the sender.
+        let { from } = item;
+        if (from.kind === 'run') {
+          const sender = view.record(from.runId)?.start;
+          from = {
+            ...from,
+            uid: sender && sender.commit <= submitted ? sender.uid : undefined,
+          };
+        }
         const prepared = prepare === undefined ? {} : yield* prepare;
         return yield* this.send(
           runId,
-          { ...item, ...prepared },
+          { ...item, ...prepared, from },
           { holdUntil, skills, accepted: { through, facts } },
         ).pipe(
           Effect.map((queued) => {
