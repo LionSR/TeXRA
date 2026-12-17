@@ -131,7 +131,7 @@ export interface ExternalTurn {
   /** Whether the run's work runs unasked (`workAutoApproved`). */
   readonly autoApproved: boolean;
   /** Where the run works, as a tool's call reads it. */
-  readonly env: Pick<ToolEnv, 'roots' | 'workingDirectory' | 'cwd'>;
+  readonly env: ToolEnv;
 }
 
 /**

@@ -112,8 +112,7 @@ const endsAfterCycle = Effect.fn('wake.endsAfterCycle')(function* (
   call: RunToolCall,
   runId: RunId,
 ) {
-  if (runId === call.run.runId)
-    return call.run.toolPolicy.stopAfterCycle === true;
+  if (runId === call.run.runId) return call.run.stopAfterCycle;
   const facts = yield* (yield* SessionLog).facts(runId);
   return facts?.start?.parent != null;
 });

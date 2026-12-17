@@ -28,6 +28,7 @@ import {
   ToolError,
   withLogChannel,
   type AgentTrace,
+  type ToolEnv,
   type ToolCardHandle,
 } from '@texra-ai/worldline/plugins';
 import {
@@ -52,7 +53,6 @@ import { CodexThreads } from './agentCliSessionStores';
 import {
   agentCliCallCard,
   agentCliTool,
-  type AgentCliPlace,
   buildAgentWorkspaceOptions,
   StreamedToolCards,
   type AgentCliTurn,
@@ -501,7 +501,7 @@ function runStreamedTurn(
 const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
   input: CodexInput,
   sandboxMode: SandboxMode,
-  env: AgentCliPlace,
+  env: ToolEnv,
 ) {
   const { codex, codexPath } = yield* openCodexClient();
   // Resumed threads keep their stored workspace unless the run names its
@@ -541,7 +541,7 @@ const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
  *  thread the turn runs on. */
 const prepareLaunch = Effect.fn('codex.prepareLaunch')(function* (
   input: CodexInput,
-  env: AgentCliPlace,
+  env: ToolEnv,
   autoApproved: boolean,
 ) {
   // The workspace when a person approved the launch; everything when the

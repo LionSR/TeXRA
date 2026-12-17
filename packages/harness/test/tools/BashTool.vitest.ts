@@ -98,7 +98,7 @@ function launchBackgroundBash(
   }).pipe(
     Effect.provide(
       nativeToolTestLayer({
-        run: { session, runId: parentId, toolPolicy: {} },
+        run: { session, runId: parentId },
       }),
     ),
   );

@@ -22,7 +22,7 @@ import { RunCall, type RunCallShape } from '@agent/runtime/RunCall';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import type { AgentRunShape } from '@agent/runtime/run/AgentRun';
 import { ProjectTools, type OpenStep } from '@agent/runtime/loop/step';
-import { type PluginToolServices } from '@agent/runtime/ToolServices';
+import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
 import { sessionFsLayer } from '@platform/rootedFs';
 import { RunHistory } from '@shared/session/runHistory';
@@ -33,7 +33,7 @@ import { FakeHost, isolatedTestSession } from '@test/support/testKernel';
 
 /** The run a test call is made under: what every fixture names, plus whatever
  *  else of the run the case under test actually reads. */
-type TestCallRun = Pick<RunCallShape['run'], 'runId' | 'toolPolicy'> &
+type TestCallRun = Pick<RunCallShape['run'], 'runId'> &
   Partial<RunCallShape['run']> & {
     readonly session: Context.Context<SessionServices>;
   };
@@ -74,7 +74,7 @@ export const callTool = <R>(tool: ITool<Error, R>, raw: unknown) => {
  *  the calling fiber's: a suite provides this layer inside its
  *  `SessionGraph` block. */
 export function nativeToolTestLayer(
-  options: Partial<Omit<ToolEnv, 'run' | 'cwd'>> &
+  options: Partial<Omit<ToolEnv, 'cwd'>> &
     Partial<Pick<ToolContextShape, 'callId' | 'emit'>> & {
       run?: TestCallRun;
       origin?: Partial<Pick<RunCallShape, 'responseId' | 'logId' | 'script'>>;
@@ -90,7 +90,6 @@ export function nativeToolTestLayer(
           const fresh = yield* isolatedTestSession().pipe(Effect.orDie);
           return {
             runId: yield* publishTestRunStart(fresh),
-            toolPolicy: {},
             session: fresh,
           };
         }));
@@ -116,11 +115,9 @@ export function nativeToolTestLayer(
         steps: yield* noStep(),
         scope: yield* Effect.scope,
         awaitedCalls: Semaphore.makeUnsafe(Number.MAX_SAFE_INTEGER),
-        // A root unless the fixture names its parent edge.
-        entry: { start: { parent: null } },
+        stopAfterCycle: false,
         ...runFields,
         runId: run.runId,
-        toolPolicy: run.toolPolicy,
       };
       // A test call is no script's unless its origin names one, and issues
       // none; it launches children through the door over its own place in
@@ -153,11 +150,14 @@ export function nativeToolTestLayer(
         sessionFsLayer(roots),
         Layer.succeed(ToolContext)({
           callId,
+          runId: toolRun.runId,
+          runScope: toolRun.scope,
+          // A test call belongs to a root.
+          canReceiveReplies: !toolRun.stopAfterCycle,
           env: {
             roots,
             ...(workingDirectory !== undefined && { workingDirectory }),
             cwd: workingDirectory ?? roots.workspace,
-            run: runCall.run,
           },
           emit: options.emit ?? (() => undefined),
           requests,

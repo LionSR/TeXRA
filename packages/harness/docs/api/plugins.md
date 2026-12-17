@@ -29,7 +29,7 @@ plugin is written with. The built-in plugins are
   first reads the plugin table. Cancelling that read leaves the load
   running. Restart the process to apply later changes, even when you
   disable a module.
-- **Runtime callbacks inside a tool**: the call's run and requests on
+- **Runtime callbacks inside a tool**: the run id, lifetime and requests on
   [`ToolContext`](#toolcontext) and child process launches through
   [`launchProcessChild`](#launchprocesschild).
 - **Settings, stores & signals**: [`Settings`](#settings) over a
@@ -311,34 +311,6 @@ thrown `ToolError` as it is, anything else under its own message.
 
 ```ts
 const asToolError: (cause: unknown) => ToolError
-```
-
-## BoundModel
-
-One bound model: llm's `Binding` and the facts
-of the run the binding serves. Everything else a binding needs (its
-credential, its reasoning choice, the toggles it was bound under) stays
-inside model access.
-
-```ts
-interface BoundModel extends Binding {
-  /** The run's model string (`provider/id[@effort][+mode]`), as its rows name it. */
-  readonly modelId: string;
-  /** The catalog entry the model string names, before any route's overlay:
-   *  the id and list prices the usage log reports each call under. */
-  readonly catalogEntry: ModelConfig;
-  /** The backend its `run.config` records. */
-  readonly backend: ModelBackend;
-  /** The route decision this binding carries out. */
-  readonly route: ModelRoute;
-  /** Automatic retries after a failed attempt, read with the binding. */
-  readonly automaticRetries: number;
-  /** Bound for a text-only run, with the model's whole output budget; a
-   *  rebinding keeps it. */
-  readonly textOnly: boolean;
-  /** The ChatGPT plan the subscription's token names; display-only. */
-  readonly plan?: string;
-}
 ```
 
 ## buildDiffHunks
@@ -771,7 +743,7 @@ interface ExternalTurn {
   /** Whether the run's work runs unasked (`workAutoApproved`). */
   readonly autoApproved: boolean;
   /** Where the run works, as a tool's call reads it. */
-  readonly env: Pick<ToolEnv, 'roots' | 'workingDirectory' | 'cwd'>;
+  readonly env: ToolEnv;
 }
 ```
 
@@ -1189,17 +1161,6 @@ interface NativePluginHost {
    *  concurrency modules beside them, by their `effect` names. */
   readonly effect: typeof EFFECT;
 }
-```
-
-## noLaterTurn
-
-Whether no later turn reaches `run`: a root that stops after its cycle,
-or a child its parent's call awaits (the call reads its end and goes
-on). A background child stops after its cycle too, but a delivery or a
-message resumes it, so a result sent to it as a follow-up arrives.
-
-```ts
-const noLaterTurn: (run: Pick<ToolRun, "entry" | "toolPolicy">) => boolean
 ```
 
 ## nullishWithDefault
@@ -2087,12 +2048,19 @@ class ToolContext extends Context.Service<
 
 ## ToolContextShape
 
-What every tool call knows of itself.
+What a plugin tool needs from its call.
 
 ```ts
 interface ToolContextShape {
-  /** The call's id, as the model (or the host) issued it. */
+  /** The call's id within the response or script that issued it. */
   readonly callId: string;
+  /** The run that issued this call. */
+  readonly runId: RunId;
+  /** Resources shared by this run's calls end with the run. */
+  readonly runScope: Scope.Scope;
+  /** Whether a later turn can receive a background result. When false,
+   *  finish the work in this call or decline to start it. */
+  readonly canReceiveReplies: boolean;
   /** Where the call works. */
   readonly env: ToolEnv;
   /** Where the call's requests to a person open. */
@@ -2155,8 +2123,6 @@ interface ToolEnv {
    *  commands it runs start from: {@link workingDirectory}, else the
    *  workspace folder; absent when the run has neither. */
   readonly cwd: string | undefined;
-  /** The run the call works for. */
-  readonly run: ToolRun;
 }
 ```
 
@@ -2205,23 +2171,6 @@ interface ToolPathResolution {
    */
   readonly fsPath: string;
   readonly display: string;
-}
-```
-
-## ToolPolicy
-
-Immutable per-run tool policy, resolved by the launch and read from the
-run's `AgentRun` service.
-
-A readonly value the loop takes from context, with no ambient frame
-anywhere beneath it — the property an SDK embedder wants.
-
-```ts
-interface ToolPolicy {
-  /** Stop a tool-use run after one model/tool cycle instead of waiting.
-   *  Whether a later turn can still reach the run is read off this and the
-   *  launch's parent edge. */
-  readonly stopAfterCycle?: boolean;
 }
 ```
 
@@ -2298,40 +2247,6 @@ A tool call's answer as the model reads it ({@link ToolResultSchema}).
 
 ```ts
 type ToolResult = typeof ToolResultSchema.Type;
-```
-
-## ToolRun
-
-What a tool reads of the run its call works for, read from the run rather
-than copied onto the call: exactly the fields the app's tools read. Its
-id, policy, configuration (which holds its delegation scope), model,
-scope (a tool that starts something the run should stop registers that
-stop there) and trace (what a plugin's own stages nest under). Never its
-session. A plugin launches a child with `launchProcessChild` and shows
-the person something through its call's `requests.present`.
-What only the harness's built-in tools read stays internal.
-
-```ts
-interface ToolRun {
-  readonly runId: RunId;
-  readonly toolPolicy: ToolPolicy;
-  /** The parent edge this activation runs under, as the run's
-   *  `run.start` holds it less a parent the store no longer lists (null for
-   *  a root, or a resumed child whose parent is gone), and whether the
-   *  parent's call awaits it: with the policy, what `noLaterTurn` reads. */
-  readonly entry: {
-    readonly start: {
-      readonly parent: {
-        readonly id: RunId;
-        readonly call: { readonly awaited: boolean } | null;
-      } | null;
-    };
-  };
-  readonly config: AgentConfig;
-  readonly model: ScopedRef.ScopedRef<BoundModel>;
-  readonly scope: Scope.Scope;
-  readonly logger: AgentTrace;
-}
 ```
 
 ## ToolTable

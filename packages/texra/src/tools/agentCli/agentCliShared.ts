@@ -12,7 +12,6 @@ import { Clock, Effect, Exit, Schema, Scope, type Context } from 'effect';
 import { isStrictlyWithin } from '@texra-ai/worldline/node';
 import {
   launchProcessChild,
-  noLaterTurn,
   type AgentTrace,
   type ExternalAgent,
   type PluginToolServices,
@@ -198,13 +197,10 @@ interface AgentCliProvider<I, S, R> {
    *  launch lets the CLI do unasked. */
   prepare(
     input: I,
-    place: AgentCliPlace,
+    place: ToolEnv,
     autoApproved: boolean,
   ): Effect.Effect<AgentCliLaunch, ToolError, R>;
 }
-
-/** Where a launch works: the run's roots and directories. */
-export type AgentCliPlace = Pick<ToolEnv, 'roots' | 'workingDirectory' | 'cwd'>;
 
 /** A provider's envelope family and the attribute that holds its thread in
  *  a delivery: its `name` and `idField` with `-` for `_`. */
@@ -321,10 +317,10 @@ function agentCliExecute<I extends { readonly prompt: string }, S, R>(
   input: I,
 ) => Effect.Effect<ToolResult, ToolError, R | S | PluginToolServices> {
   return Effect.fn(`${provider.name}.execute`)(function* (input) {
-    const { run } = (yield* ToolContext).env;
+    const { canReceiveReplies } = yield* ToolContext;
     // A one-shot run has no later turn to take the delivery: refuse rather
     // than launch work nobody collects.
-    if (noLaterTurn(run)) {
+    if (!canReceiveReplies) {
       return yield* new ToolError(
         `${provider.name} is unavailable in one-shot runs: it delivers its result as a follow-up message, and this run ends after the current cycle so no follow-up can be collected. Delegate with \`subagent\`, which returns the child's result directly.`,
       );

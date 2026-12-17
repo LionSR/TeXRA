@@ -531,7 +531,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         }
         // A one-shot run ends when it waits, unless a message queued for it
         // starts its cycle: a child resumed for its parent's message.
-        if (run.toolPolicy.stopAfterCycle && !queued) {
+        if (run.stopAfterCycle && !queued) {
           return {
             state,
             outcome: afterError ? RUN_OUTCOME.FAILED : RUN_OUTCOME.COMPLETED,
@@ -568,8 +568,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       );
       blocked = block !== null;
       const goesOn =
-        !run.toolPolicy.stopAfterCycle &&
-        turn.outcome === RUN_OUTCOME.COMPLETED;
+        !run.stopAfterCycle && turn.outcome === RUN_OUTCOME.COMPLETED;
       const ending = [positionRow(runId, state, 'waiting')];
       const next =
         block ?? (goesOn ? (yield* followUps.reader.read).batch('turn') : null);
@@ -589,10 +588,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       if (block !== null) continue;
       // A one-shot run ends with its completed turn; a handed-down call's
       // run ends when it waits, however its turn ended.
-      if (
-        run.toolPolicy.stopAfterCycle &&
-        turn.outcome === RUN_OUTCOME.COMPLETED
-      )
+      if (run.stopAfterCycle && turn.outcome === RUN_OUTCOME.COMPLETED)
         return { state, outcome: turn.outcome };
     }
   });

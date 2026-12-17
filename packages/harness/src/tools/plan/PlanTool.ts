@@ -12,11 +12,7 @@ import { hasOpenWork, runViewOf } from '@shared/session/sessionView';
 import { Effect, Schema } from 'effect';
 
 // Local imports
-import {
-  inRunSession,
-  noLaterTurn,
-  type RunToolCall,
-} from '@agent/runtime/RunCall';
+import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { goalGrant } from '@agent/runtime/runGrants';
 import { withLogChannel } from '@logger/effectLog';
@@ -112,7 +108,7 @@ const runPlanAsGoal = Effect.fn('PlanTool.runPlanAsGoal')(function* (
   // A goal forks a conversation and reports to its later turns: a run no
   // later turn reaches has none, and a script's run is no conversation to
   // fork.
-  if (noLaterTurn(call.run) || runsScript(call.run.config))
+  if (!call.canReceiveReplies || runsScript(call.run.config))
     return executed(
       'A goal runs from a conversation, forks it and reports to its later turns; this run is not one: work on the approved plan in this run instead.',
       'Plan approved: no goal outside a conversation',

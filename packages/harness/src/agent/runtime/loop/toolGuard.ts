@@ -221,7 +221,7 @@ const rejection = Effect.fn('toolUse.guard')(function* (
   // what a shell-shaped tool runs in.
   const cwd = declared && declared.cwd !== 'unknown' ? call.env.cwd : undefined;
 
-  return yield* commandApproval(call.env.run.runId, call.requests, hook, {
+  return yield* commandApproval(call.runId, call.requests, hook, {
     command,
     cwd,
     operation: declared?.grant ?? 'call',

@@ -5,7 +5,6 @@ import { Clock, Duration, Effect, Schema, type Scope } from 'effect';
 import type { AgentTrace } from '@agent/trace/AgentTrace';
 import { TOOL_RESULT_TRUNCATION } from '@tools/core/toolResultText';
 import { ToolContext } from '@tools/core/ToolTypes';
-import { noLaterTurn } from '@agent/runtime/RunCall';
 import {
   BACKGROUND_OUTPUT,
   BASH_BACKGROUND_LOG_CAP_CHARS,
@@ -241,7 +240,7 @@ const executeBashTool = Effect.fn('executeBashTool')(function* (
   // A background shell delivers its result as a follow-up message; a
   // one-shot run has no later turn to take it, so there the command runs in
   // the foreground under the same `timeout`, as a script and an agent do.
-  if (input.run_in_background && !noLaterTurn(toolCall.env.run)) {
+  if (input.run_in_background && toolCall.canReceiveReplies) {
     return yield* executeBackground(toolCall, input);
   }
 

@@ -150,7 +150,7 @@ layer(texraHosted, { excludeTestServices: true })(
             ]);
 
             const toolLayer = nativeToolTestLayer({
-              run: { session, runId, toolPolicy: {} },
+              run: { session, runId },
               roots: Context.get(session, SessionRoots),
             });
 

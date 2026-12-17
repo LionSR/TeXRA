@@ -144,7 +144,7 @@ const setUp = (
             nativeToolTestLayer({
               callId: 'write',
               workingDirectory: workspaceRoot,
-              run: { runId, session, toolPolicy: {} },
+              run: { runId, session },
             }),
           ),
         ),

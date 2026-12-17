@@ -1,14 +1,7 @@
 // Third-party imports
-import {
-  Effect,
-  FileSystem,
-  type PlatformError,
-  Result,
-  ScopedRef,
-} from 'effect';
+import { Effect, FileSystem, type PlatformError, Result } from 'effect';
 import { imageSize } from 'image-size';
-import { IMAGE_LIMITS } from '@texra-ai/llm';
-import { ToolContext } from '@tools/core/ToolTypes';
+import { IMAGE_LIMITS, type TurnProtocolSchema } from '@texra-ai/llm';
 
 // Local imports
 import { ToolError, type ToolFileAttachment } from '@shared/schemas';
@@ -57,38 +50,19 @@ interface BuildBytesAttachmentOptions {
  * hint. The returned attachment owns a copy of `bytes`, so callers may zero
  * their own buffer afterwards.
  */
-export const buildBytesAttachment = Effect.fn('buildBytesAttachment')(
-  function* ({
-    path,
-    mimeType,
-    bytes,
-    description,
-  }: BuildBytesAttachmentOptions): Effect.fn.Return<
-    ToolFileAttachment,
-    never,
-    ToolContext
-  > {
-    if (isImageMimeType(mimeType)) {
-      const { origin } = yield* ScopedRef.get(
-        (yield* ToolContext).env.run.model,
-      );
-      const limit = IMAGE_LIMITS[origin.protocol].manyImageMaxDimension;
-      if (isOversizedImage(bytes, limit))
-        return {
-          path,
-          mimeType,
-          description: `${description}: Image exceeds ${limit}px dimension limit; binary data stripped`,
-        };
-    }
-
+export function buildBytesAttachment(
+  { path, mimeType, bytes, description }: BuildBytesAttachmentOptions,
+  protocol: typeof TurnProtocolSchema.Type,
+): ToolFileAttachment {
+  const limit = IMAGE_LIMITS[protocol].manyImageMaxDimension;
+  if (isImageMimeType(mimeType) && isOversizedImage(bytes, limit))
     return {
       path,
       mimeType,
-      bytes: Uint8Array.from(bytes),
-      description,
+      description: `${description}: Image exceeds ${limit}px dimension limit; binary data stripped`,
     };
-  },
-);
+  return { path, mimeType, bytes: Uint8Array.from(bytes), description };
+}
 
 /**
  * Build a tool attachment by reading a resolved workspace file and packaging
@@ -97,11 +71,8 @@ export const buildBytesAttachment = Effect.fn('buildBytesAttachment')(
 export const buildFileAttachment = Effect.fn('buildFileAttachment')(function* (
   path: ToolPathResolution,
   description: string,
-): Effect.fn.Return<
-  ToolFileAttachment,
-  ToolError,
-  ToolContext | FileSystem.FileSystem
-> {
+  protocol: typeof TurnProtocolSchema.Type,
+): Effect.fn.Return<ToolFileAttachment, ToolError, FileSystem.FileSystem> {
   const { display } = path;
   const fs = yield* FileSystem.FileSystem;
   const present = yield* entryExists(fs, path.absolute).pipe(
@@ -135,12 +106,15 @@ export const buildFileAttachment = Effect.fn('buildFileAttachment')(function* (
       ),
     );
 
-  const attachment = yield* buildBytesAttachment({
-    path: display,
-    mimeType: getMimeType(path.fsPath) ?? 'application/octet-stream',
-    bytes: buffer,
-    description,
-  });
+  const attachment = buildBytesAttachment(
+    {
+      path: display,
+      mimeType: getMimeType(path.fsPath) ?? 'application/octet-stream',
+      bytes: buffer,
+      description,
+    },
+    protocol,
+  );
   buffer.fill(0);
 
   return attachment;

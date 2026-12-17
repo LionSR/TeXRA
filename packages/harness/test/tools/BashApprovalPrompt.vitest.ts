@@ -69,7 +69,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             ).pipe(
               Effect.provide(
                 nativeToolTestLayer({
-                  run: { runId, session, toolPolicy: {} },
+                  run: { runId, session },
                 }),
               ),
             );
@@ -115,7 +115,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             ).pipe(
               Effect.provide(
                 nativeToolTestLayer({
-                  run: { runId, session, toolPolicy: {} },
+                  run: { runId, session },
                 }),
               ),
             ),

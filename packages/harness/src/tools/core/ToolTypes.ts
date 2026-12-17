@@ -1,23 +1,13 @@
-/**
- * The tool contract: a tool (`ITool`), its registry, its guard, and what
- * its body reads of its own call (`ToolContext`: its id, where it works, how
- * it asks a person, the run it works for, where its transient output goes).
- * A tool is only ever called under a run: its call always carries the run
- * (`ToolRun`) and where its requests open (`CallRequests`).
- */
+/** A tool, its call, and the requests it can make of a host. */
 
-import { Context, type Effect, type Scope, type ScopedRef } from 'effect';
+import { Context, type Effect, type Scope } from 'effect';
 
-import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
-import type { ToolPolicy } from '@agent/runtime/run/AgentRun';
 import type {
   RuntimePresentationEvent,
   RuntimePresentationEventPayloads,
 } from '@agent/runtime/runtimePresentationEvents';
-import type { AgentTrace } from '@agent/trace/AgentTrace';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import type {
-  AgentConfig,
   DispatchFacts,
   RequestPayload,
   DecisionOf,
@@ -193,45 +183,19 @@ export interface ToolEnv {
    *  commands it runs start from: {@link workingDirectory}, else the
    *  workspace folder; absent when the run has neither. */
   readonly cwd: string | undefined;
-  /** The run the call works for. */
-  readonly run: ToolRun;
 }
 
-/**
- * What a tool reads of the run its call works for, read from the run rather
- * than copied onto the call: exactly the fields the app's tools read. Its
- * id, policy, configuration (which holds its delegation scope), model,
- * scope (a tool that starts something the run should stop registers that
- * stop there) and trace (what a plugin's own stages nest under). Never its
- * session. A plugin launches a child with `launchProcessChild` and shows
- * the person something through its call's `requests.present`.
- * What only the harness's built-in tools read stays internal.
- */
-export interface ToolRun {
-  readonly runId: RunId;
-  readonly toolPolicy: ToolPolicy;
-  /** The parent edge this activation runs under, as the run's
-   *  `run.start` holds it less a parent the store no longer lists (null for
-   *  a root, or a resumed child whose parent is gone), and whether the
-   *  parent's call awaits it: with the policy, what `noLaterTurn` reads. */
-  readonly entry: {
-    readonly start: {
-      readonly parent: {
-        readonly id: RunId;
-        readonly call: { readonly awaited: boolean } | null;
-      } | null;
-    };
-  };
-  readonly config: AgentConfig;
-  readonly model: ScopedRef.ScopedRef<BoundModel>;
-  readonly scope: Scope.Scope;
-  readonly logger: AgentTrace;
-}
-
-/** What every tool call knows of itself. */
+/** What a plugin tool needs from its call. */
 export interface ToolContextShape {
-  /** The call's id, as the model (or the host) issued it. */
+  /** The call's id within the response or script that issued it. */
   readonly callId: string;
+  /** The run that issued this call. */
+  readonly runId: RunId;
+  /** Resources shared by this run's calls end with the run. */
+  readonly runScope: Scope.Scope;
+  /** Whether a later turn can receive a background result. When false,
+   *  finish the work in this call or decline to start it. */
+  readonly canReceiveReplies: boolean;
   /** Where the call works. */
   readonly env: ToolEnv;
   /** Where the call's requests to a person open. */

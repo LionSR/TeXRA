@@ -34,6 +34,7 @@ import {
   optionalInput,
   ToolError,
   type AgentTrace,
+  type ToolEnv,
 } from '@texra-ai/worldline/plugins';
 import {
   cacheReadSplit,
@@ -49,7 +50,6 @@ import { AntigravitySessions } from './agentCliSessionStores';
 import {
   agentCliCallCard,
   agentCliTool,
-  type AgentCliPlace,
   buildAgentWorkspaceOptions,
   StreamedToolCards,
   type AgentCliTurn,
@@ -486,7 +486,7 @@ export const findAntigravityBinary = Effect.map(
 
 const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
   input: AntigravityInput,
-  env: AgentCliPlace,
+  env: ToolEnv,
   autoApproved: boolean,
 ) {
   const binary = yield* findAntigravityBinary;

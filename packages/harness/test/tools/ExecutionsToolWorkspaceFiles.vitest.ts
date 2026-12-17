@@ -36,7 +36,7 @@ const toolTestCall = Layer.unwrap(
   Effect.map(testSessionHandle, (session) =>
     nativeToolTestLayer({
       // cast: a fixture run id; no stored run is read under it.
-      run: { session, runId: generateRunId(), toolPolicy: {} },
+      run: { session, runId: generateRunId() },
     }),
   ),
 );

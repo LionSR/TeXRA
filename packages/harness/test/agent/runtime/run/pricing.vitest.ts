@@ -16,7 +16,7 @@ import {
   testBinding,
 } from '@test/support/modelConfigTestUtils';
 import { makeFakeSettingsStores } from '@test/support/settingsStoresFake';
-import type { BoundModel } from '@texra-ai/worldline/plugins';
+import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
 import type { UsageLog } from '@shared/usageLog';
 
 import type { Model, TurnResult } from '@texra-ai/llm';

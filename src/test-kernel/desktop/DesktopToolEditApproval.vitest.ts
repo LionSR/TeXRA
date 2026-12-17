@@ -113,7 +113,7 @@ const review = Effect.gen(function* () {
             nativeToolTestLayer({
               roots,
               workingDirectory: '/workspace',
-              run: { runId, session, toolPolicy: {} },
+              run: { runId, session },
             }),
           ),
         ),

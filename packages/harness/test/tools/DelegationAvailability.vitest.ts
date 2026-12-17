@@ -126,9 +126,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             };
             return yield* decideDelegation(parent, proposal);
           }).pipe(
-            Effect.provide(
-              nativeToolTestLayer({ run: { runId, session, toolPolicy: {} } }),
-            ),
+            Effect.provide(nativeToolTestLayer({ run: { runId, session } })),
           ),
         );
         const view = yield* Fiber.join(opened);

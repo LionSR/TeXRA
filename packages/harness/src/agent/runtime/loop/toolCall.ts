@@ -14,9 +14,8 @@
  */
 import { Cause, Effect, Exit, Result, Schema } from 'effect';
 
-import { type CallRequests, ToolContext } from '@tools/core/ToolTypes';
+import { type ToolContextShape, ToolContext } from '@tools/core/ToolTypes';
 import { RunCall, type RunCallShape } from '@agent/runtime/RunCall';
-import { SessionRoots } from '@platform/rootedFs';
 import {
   FinishedToolResultSchema,
   ToolResultSchema,
@@ -65,7 +64,7 @@ export interface CallAttempt<
   readonly cell: RunCell;
   readonly step: StepTools;
   readonly responseId: string;
-  readonly requests: CallRequests;
+  readonly toolContext: Omit<ToolContextShape, 'callId' | 'emit'>;
   readonly fact: Fact;
   readonly input: unknown;
   readonly stage: string | null;
@@ -183,10 +182,9 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
   call: CardCall,
   place: Pick<RunCallShape, 'script' | 'scriptCalls'>,
 ): Effect.fn.Return<void, InvokeError, AgentRunServices> {
-  const { run, cell, step, responseId, requests, fact, input } = call;
+  const { run, cell, step, responseId, toolContext, fact, input } = call;
   const { runId } = run;
   const log = yield* SessionLog;
-  const roots = yield* SessionRoots;
   const script = scriptOf(fact);
   // The input read once by its tool's schema: what the hooks, the guard
   // and the body read of it.
@@ -261,14 +259,8 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
       Effect.scoped(
         guardedToolCall(tool, issued, pre, bodyStarts).pipe(
           Effect.provideService(ToolContext, {
+            ...toolContext,
             callId: fact.callId,
-            env: {
-              roots,
-              workingDirectory: run.workingDirectory,
-              cwd: run.cwd,
-              run: placed.run,
-            },
-            requests,
             emit: onToolOutput,
           }),
           Effect.provideService(RunCall, placed),

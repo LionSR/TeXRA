@@ -1,22 +1,11 @@
-/**
- * A tool call made under a run, as only the harness's built-in tools read
- * it (`RunCall`): the run's step and callbacks, the session's runs, the response the call belongs to, the script that
- * issued it, and, for a `script` call, the door its guest calls the run's
- * tools through. The run loop provides it beside every call's `ToolContext`,
- * whose `env.run` is the same run, as a plugin's tool sees it. The public
- * contract every tool reads, the run included, is `ToolContext`; an app's
- * tool reads nothing else.
- */
+/** Built-ins read a call's position in the run and its internal services.
+ *  Plugins see the public call through `ToolContext`. */
 import { Context, type Deferred, Effect } from 'effect';
 
 import type { ScriptOp } from '@agent/codeSandbox/codeSandbox';
 import { type ToolDefinition, type ToolResultPayload } from '@shared/schemas';
 import type { RunState } from '@shared/session/runState';
-import {
-  ToolContext,
-  type ToolContextShape,
-  type ToolRun,
-} from '@tools/core/ToolTypes';
+import { ToolContext, type ToolContextShape } from '@tools/core/ToolTypes';
 
 import type { InvokeError } from './ModelInvoker';
 import type { SessionServices } from './rootLaunch';
@@ -88,12 +77,19 @@ export interface ScriptScope extends ScriptSource {
   ) => Effect.Effect<A, E, R>;
 }
 
-/** The run as the harness's built-in tools read it: what a plugin's tool
- *  sees (`ToolRun`), with its open step, its progress callback and the bound
- *  on the calls it awaits children in. A built-in reads its session's
- *  owners from its run's context. */
-type BuiltinRun = ToolRun &
-  Pick<AgentRunShape, 'steps' | 'onProgress' | 'awaitedCalls'>;
+/** Run internals used by built-in tools. */
+type BuiltinRun = Pick<
+  AgentRunShape,
+  | 'runId'
+  | 'config'
+  | 'model'
+  | 'scope'
+  | 'logger'
+  | 'stopAfterCycle'
+  | 'steps'
+  | 'onProgress'
+  | 'awaitedCalls'
+>;
 
 /** A call made under a run, as its loop dispatched it (`RunCall`). */
 export interface RunCallShape {
@@ -132,22 +128,6 @@ export interface RunCallShape {
    *  opens (an edit, a plan, a delegation proposal); absent: no answer. */
   readonly hook?: 'allow' | 'ask';
 }
-
-/**
- * Whether no later turn reaches `run`: a root that stops after its cycle,
- * or a child its parent's call awaits (the call reads its end and goes
- * on). A background child stops after its cycle too, but a delivery or a
- * message resumes it, so a result sent to it as a follow-up arrives.
- */
-export const noLaterTurn = (
-  run: Pick<ToolRun, 'toolPolicy' | 'entry'>,
-): boolean => {
-  const { parent } = run.entry.start;
-  return (
-    run.toolPolicy.stopAfterCycle === true &&
-    (parent === null || parent.call?.awaited === true)
-  );
-};
 
 /** The current call's place in its run, which the run loop provides beside
  *  each call. */

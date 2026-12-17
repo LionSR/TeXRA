@@ -206,7 +206,7 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
     workingDirectory,
     cwd,
     config,
-    toolPolicy: { stopAfterCycle },
+    stopAfterCycle,
     logger,
     entry: { ...entered, enter },
   };

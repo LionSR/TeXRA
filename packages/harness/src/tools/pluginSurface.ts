@@ -98,7 +98,6 @@ export {
 } from '@tools/pathResolution';
 // An agent's memory folders, for a host that opens them outside a run.
 export { memoryFolders, type MemoryFolder } from '@agent/memory/memoryLayout';
-export { noLaterTurn } from '@agent/runtime/RunCall';
 export type { PluginToolServices } from '@agent/runtime/ToolServices';
 // What a tool body and a plugin layer read beyond their call: the rooted
 // file systems, catalog settings against the caller's stores, the
@@ -162,10 +161,7 @@ export {
 } from '@agent/runtime/processRun';
 // What a process child's turn delivers to its parent, typed.
 export type { ChildRunDelivery } from '@shared/schemas';
-// The run a plugin's tool reads (`ToolRun`) and the pieces it names: its
-// policy, trace and stages, model binding and run files.
-export type { ToolRun } from '@tools/core/ToolTypes';
-export type { ToolPolicy } from '@agent/runtime/run/AgentRun';
+// A process turn's trace and the cards it can open.
 export type {
   AgentTrace,
   StreamHandle,
@@ -173,7 +169,6 @@ export type {
 } from '@agent/trace/AgentTrace';
 export type { LogOptions } from '@shared/schemas/logPayload';
 export type { ProcessOutputStream } from '@shared/schemas/traceEvent';
-export type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
 // A run's status and kind as a model reads them, for a tool that tells a
 // model of runs.
 export {
