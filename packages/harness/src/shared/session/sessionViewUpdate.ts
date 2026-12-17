@@ -20,7 +20,7 @@
  * the row writer. Live chunks repaint only their own rows.
  */
 
-import { Equal, Function, HashMap, Struct, type Types } from 'effect';
+import { Equal, HashMap, Struct, type Types } from 'effect';
 import {
   listingKeyOf,
   isTranscriptEvent,
@@ -72,14 +72,45 @@ import type { SessionListing, SessionView, RunView } from './sessionView';
 type EventInput = Extract<SessionViewInput, { _tag: 'event' }>;
 type RunStartEvent = Extract<DisplayRow, { type: 'run.start' }>;
 
+type Requests = SessionListing['requests'];
 const NO_REQUESTS = Object.freeze([]);
-const groupedRequests = Function.memoize(
-  (requests: SessionListing['requests']) => {
-    const groups = Map.groupBy(requests, (r) => r.runId);
-    for (const group of groups.values()) Object.freeze(group);
-    return groups;
-  },
-);
+const requestsByRun = new WeakMap<Requests, ReadonlyMap<RunId, Requests>>();
+
+/** The process sends the whole queue. At a mismatch, skip a request
+ *  from the longer side, or one from each if equally long. Every run
+ *  we never skip has exactly the same ordered requests. */
+function indexRequests(before: Requests, after: Requests) {
+  const changed = new Set<RunId>();
+  let i = 0;
+  let j = 0;
+  while (i < before.length || j < after.length) {
+    if (Equal.equals(before[i], after[j])) {
+      i++;
+      j++;
+      continue;
+    }
+    const oldLeft = before.length - i;
+    const newLeft = after.length - j;
+    if (oldLeft >= newLeft) changed.add(before[i++].runId);
+    if (newLeft >= oldLeft) changed.add(after[j++].runId);
+  }
+  if (!changed.size) return;
+
+  const groups = new Map(requestsByRun.get(before));
+  const next = Map.groupBy(
+    after.filter(({ runId }) => changed.has(runId)),
+    (r) => r.runId,
+  );
+  // The queue can change order while every individual group stays the same.
+  for (const id of changed) {
+    const group = next.get(id);
+    if (Equal.equals(groups.get(id), group)) changed.delete(id);
+    else if (group) groups.set(id, Object.freeze(group));
+    else groups.delete(id);
+  }
+  requestsByRun.set(after, groups);
+  return changed;
+}
 
 /** One run's pending requests in their original order. Unchanged groups
  *  keep their identity when another run receives a new request. */
@@ -87,9 +118,9 @@ export function requestsForRun(
   requests: SessionListing['requests'],
   id: RunId,
 ): SessionListing['requests'] {
-  return requests.length
-    ? (groupedRequests(requests).get(id) ?? NO_REQUESTS)
-    : NO_REQUESTS;
+  if (requests.length && !requestsByRun.has(requests))
+    indexRequests(NO_REQUESTS, requests);
+  return requestsByRun.get(requests)?.get(id) ?? NO_REQUESTS;
 }
 
 // A request can change while its task stays blocked on an answer.
@@ -184,7 +215,8 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
       const reset =
         state.hasListing &&
         first?._tag === 'local' &&
-        first.revision !== state.local.revision;
+        (first.historyId !== state.local.historyId ||
+          first.revision !== state.local.revision);
       if (reset) {
         state = emptySessionState();
         view = emptySessionView();
@@ -198,6 +230,7 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
         activity: new Set(),
         spend: new Set(),
       };
+      const previousLocal = state.local;
       let changed = false;
       for (const each of batch) {
         if (applyInput(u, each)) changed = true;
@@ -267,23 +300,15 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
       // can answer once the batch has established each run's conversation.
       if (
         (state.local.requests.length || previous.requests.length) &&
-        (u.view.listing.local !== previous.local || membershipChanged)
+        (state.local !== previousLocal || membershipChanged)
       ) {
         const requests = state.local.requests.filter(({ runId }) => {
           const run = state.runs.get(runId)?.run;
           return run && !run.controlledElsewhere;
         });
-        if (!Equal.equals(requests, previous.requests)) {
-          const before = groupedRequests(previous.requests);
-          const after = groupedRequests(requests);
-          // Keep the old groups intact for any readers of the previous view.
-          for (const [id, next] of after) {
-            const prior = before.get(id);
-            if (prior && Equal.equals(prior, next)) after.set(id, prior);
-            else (u.local ??= new Set()).add(id);
-          }
-          for (const id of before.keys())
-            if (!after.has(id)) (u.local ??= new Set()).add(id);
+        const affected = indexRequests(previous.requests, requests);
+        if (affected) {
+          for (const id of affected) (u.local ??= new Set()).add(id);
           editListing(u).requests = requests;
         }
       }
@@ -1097,7 +1122,8 @@ function removeRuns(u: Update, removed: ReadonlySet<RunId>): void {
 /** Changes of holder and requests affect a run's ancestors. A change of
  *  control affects the root's descendants. */
 function applyLocal(u: Update, local: LocalSnapshot): boolean {
-  if (Equal.equals(local, u.state.local)) return false;
+  const prior = u.state.local;
+  if (Equal.equals(local, prior)) return false;
   u.state.local = local;
   u.view.historyId = local.historyId;
   const { runsHere, requests, controlledElsewhere = [] } = local;
@@ -1110,9 +1136,14 @@ function applyLocal(u: Update, local: LocalSnapshot): boolean {
     u.state.controlledElsewhere = next;
   }
   const previous = u.view.listing.local;
+  const asking = new Set(requests.map(({ runId }) => runId));
+  if (
+    Equal.equals(prior.runsHere, runsHere) &&
+    runsHere.every((id) => previous.get(id) === asking.has(id))
+  )
+    return true;
   const held = new Map<RunId, boolean>();
-  for (const id of runsHere) held.set(id, false);
-  for (const { runId } of requests) if (held.has(runId)) held.set(runId, true);
+  for (const id of runsHere) held.set(id, asking.has(id));
   editListing(u).local = held;
   for (const id of previous.keys()) {
     if (held.has(id)) continue;

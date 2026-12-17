@@ -90,8 +90,7 @@ interface TurnBatch {
   readonly prior: ReadonlySet<RunId> | undefined;
 }
 
-interface TurnRead {
-  readonly listing: SessionListing;
+interface TurnRead extends Pick<SessionView, 'historyId' | 'listing'> {
   readonly turns: TurnBatch | undefined;
 }
 
@@ -114,7 +113,10 @@ function attention([prior, next]: readonly [
 ]): Attention | undefined {
   const previous = Option.getOrUndefined(prior);
   const view = next.listing;
-  if (!previous) return { listing: view, arrived: [], finished: [] };
+  // A replacement history has its own tasks. Its first listing updates
+  // the badge, but none of its existing requests or results is news.
+  if (!previous || previous.historyId !== next.historyId)
+    return { listing: view, arrived: [], finished: [] };
   const beforeListing = previous.listing;
   let arrived: readonly PendingRequest[] = [];
   if (view.requests !== beforeListing.requests && view.requests.length) {
@@ -412,7 +414,11 @@ export const observeSession = Effect.fn('observeSession')(function* (
     snapshots([summary(id), transcript(id)], (view) =>
       belongs(view) ? view : undefined,
     );
-  const boundary = (view: SessionView) => ({ listing: view.listing, turns });
+  const boundary = ({ listing, historyId }: SessionView) => ({
+    listing,
+    historyId,
+    turns,
+  });
   const reader: LiveSessionView = {
     current,
     changes: snapshots(['view'], (view) => view),
