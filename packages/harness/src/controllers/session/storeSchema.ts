@@ -142,6 +142,9 @@ export const LIFECYCLE_ROWS = "type IN ('run.activate', 'run.end')";
 /** A reasoning message has a position only in the full export. */
 export const THINKING_ROLE = 3;
 
+/** Counts at a block boundary let a page skip earlier commits. */
+const CONVERSATION_BLOCK = 128;
+
 /** The tables covered by each projection checkpoint. */
 export const PROJECTION_TABLES = Object.freeze({
   listing: Object.freeze(['listing_entry', 'follow_up', 'run_display']),
@@ -162,6 +165,10 @@ const PROJECT_ADDITIVE = [
     name           TEXT PRIMARY KEY,
     version        INTEGER NOT NULL,
     through_commit INTEGER NOT NULL
+  ) STRICT, WITHOUT ROWID`,
+  `CREATE TABLE IF NOT EXISTS projection_inputs (
+    name     TEXT PRIMARY KEY REFERENCES projection_state(name) ON DELETE CASCADE,
+    versions TEXT NOT NULL
   ) STRICT, WITHOUT ROWID`,
   // Replacing a database invalidates task handles as well as read positions.
   // Repairing this one invalidates only the positions.
@@ -191,6 +198,7 @@ const PROJECT_ADDITIVE = [
   ) STRICT`,
   // Keep the delivery id after consumption. Only pending deliveries
   // belong to the listing, and only work from a run can earn a report.
+  // The sender is [runId, uid]. A name alone cannot receive a report.
   `CREATE TABLE IF NOT EXISTS follow_up (
     aggregate INTEGER NOT NULL REFERENCES event_sequence(id) ON DELETE CASCADE,
     id        TEXT NOT NULL,
@@ -260,7 +268,7 @@ const PROJECT_ADDITIVE = [
   `CREATE INDEX IF NOT EXISTS conversation_shown
     ON conversation_counts(aggregate, shown)`,
   `CREATE TRIGGER IF NOT EXISTS conversation_counts_append AFTER INSERT ON conversation_part
-    WHEN NEW.first >= coalesce((SELECT max(start) + 128 FROM conversation_counts
+    WHEN NEW.first >= coalesce((SELECT max(start) + ${CONVERSATION_BLOCK} FROM conversation_counts
       WHERE aggregate=NEW.aggregate), 0)
     BEGIN
       INSERT INTO conversation_counts (aggregate, start, skipped, shown)

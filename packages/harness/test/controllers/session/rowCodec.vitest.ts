@@ -28,6 +28,7 @@ const read = (
       ),
       commit: 1,
       kind: 'run',
+      uid: null,
       logicalId: 'aa0001',
       seq: 1,
       at: 0,
@@ -104,6 +105,7 @@ it('reads a run.config bound to a backend this build does not have', () => {
     {
       commit: 2,
       kind: 'run',
+      uid: null,
       logicalId: 'aa0001',
       seq: 2,
       type: 'run.config',

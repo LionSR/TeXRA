@@ -28,8 +28,8 @@ the session stores and the SDK exposes `Sessions` and `processLayer`.
 
 The lint gate checks all source packages for runtime import cycles.
 Tools submit messages to the session's inbox. The inbox commits each send
-and checks for work again when an opened run releases its id. The session
-supplies the resume operation at construction. The registry owns the fibers
+in order. The session checks for input after a send and again when a run
+releases its id (`inputResumes`). The registry owns the fibers
 and knows nothing of messages or report recipients. Keep the plugin-facing
 catalog service with the table contracts so loading the authoring surface
 does not load its native loader.
@@ -117,10 +117,9 @@ started call again: it ends with its outcome unknown. Trusting a native
 module is a person's own answer whatever the policy, and so is enabling
 again one a person trusted and then disabled: `plugin_manager` opens that
 request, a `pluginTrust` request (what the plugin is, where, what it
-contributes and whether it carries native code). One that carries native
-code asks the `trust` operation (`operationOf`, `agent/runtime/requests.ts`),
-which only a person answers (`answeredBy: 'person'`), and where no person
-can be asked it is denied.
+contributes and whether it carries native code). Only a person can answer
+a request to trust native code (`answererOf` in `agent/runtime/requests.ts`
+sets `answeredBy: 'person'`). If no person can be asked, it is denied.
 
 ## Event channels and cards
 

@@ -42,6 +42,7 @@ import {
   ToolError,
   withLogChannel,
   type AgentTrace,
+  type ToolEnv,
 } from '@texra-ai/worldline/plugins';
 import {
   cacheReadSplit,
@@ -63,7 +64,6 @@ import { buildClaudeAgentEnv } from './claudeAgentConfig';
 import { ClaudeAgentSessions } from './agentCliSessionStores';
 import {
   agentCliTool,
-  type AgentCliPlace,
   buildAgentWorkspaceOptions,
   StreamedToolCards,
   type AgentCliTurn,
@@ -578,7 +578,7 @@ function extractToolErrorMessage(content: unknown): string | undefined {
  *  turn runs with. */
 const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
   input: ClaudeAgentInput,
-  { roots, cwd }: AgentCliPlace,
+  { roots, cwd }: ToolEnv,
   autoApproved: boolean,
 ) {
   // File edits auto-accepted when a person approved the launch; every

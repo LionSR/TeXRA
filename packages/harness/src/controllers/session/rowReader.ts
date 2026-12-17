@@ -142,7 +142,7 @@ export const READ_CHILD_RECORDS = records(`IN (
 export const READ_INPUT_STATUS = `WITH target(id) AS (SELECT ${AGGREGATE})
   SELECT ${EVENT_COLUMNS} FROM ${LISTED}
   WHERE l.aggregate = (SELECT id FROM target)
-    AND e.type IN ('run.activate', 'run.stop', 'run.end', 'run.removed')`;
+    AND e.type IN ('run.activate', 'run.stop', 'followup.paused', 'run.removed')`;
 /** A reader also needs the messages that are still pending. */
 export const READ_INBOX = `${READ_INPUT_STATUS}
   UNION ALL
@@ -189,10 +189,12 @@ const envelopeFiles = Schema.decodeUnknownResult(
 
 /** A selected row's reader. */
 export interface RowReader {
+  /** Unreadable sources found since open, and any broken inline texts
+   *  shared with other events. A version or plugin mismatch is separate. */
+  readonly damaged: ReadonlyMap<number, readonly string[]>;
   /** A later write supplied bytes missing at open. Older references can
    * only take effect together, when the next session reads from zero. */
   readonly deferRestored: (digest: string) => Effect.Effect<void, SqlError>;
-  readonly hasDeferred: boolean;
   /** The full contents this connection can read by address. */
   readonly reads: Pick<
     RunReads,
@@ -219,10 +221,16 @@ export interface RowReader {
 
 /** The reader of a store's rows, over the process's plugin `factKinds`. */
 export function rowReader(
-  { exec, path, query }: Pick<StoreConnection, 'exec' | 'path' | 'query'>,
+  {
+    exec,
+    path,
+    query,
+    afterCommit,
+  }: Pick<StoreConnection, 'exec' | 'path' | 'query' | 'afterCommit'>,
   factKinds: FactKinds,
 ): RowReader {
   const deferred = new Set<number>();
+  const damaged = new Map<number, readonly string[]>();
   const warned = new Set<string>();
   const warnOnce = (key: string, message: string) =>
     Effect.suspend(() => {
@@ -273,14 +281,20 @@ export function rowReader(
   const inlineTexts = Effect.fnUntraced(function* (rows: readonly SqlRow[]) {
     // Only the codec writes a literal "$b" key. User keys have an
     // extra "$", and a quote inside a string is escaped.
-    const commits: number[] = [];
-    for (const { data, commit } of rows)
-      if (typeof data === 'string' && data.includes('"$b":'))
-        commits.push(decodeCommit(commit));
-    if (!commits.length) return () => empty;
+    const sources = new Map<number, Set<string>>();
+    for (const { data, commit } of rows) {
+      if (typeof data !== 'string' || !data.includes('"$b":')) continue;
+      const digests = new Set<string>();
+      for (const [, digest] of data.matchAll(/"\$b":"([^"]+)"/g))
+        digests.add(digest);
+      sources.set(decodeCommit(commit), digests);
+    }
+    if (!sources.size) return () => empty;
+    // A projected body can retain one linked text and omit many others.
+    // Each digest must belong to this event and occur in the selected data.
     const links = readLinks(
-      yield* exec(INLINE_LINKS, [JSON.stringify(commits)]),
-    );
+      yield* exec(INLINE_LINKS, [JSON.stringify([...sources.keys()])]),
+    ).filter(({ commit, digest }) => sources.get(commit)?.has(digest));
     const texts = yield* inflated([
       ...new Set(links.map((link) => link.digest)),
     ]);
@@ -321,10 +335,13 @@ export function rowReader(
     const events: SessionRow[] = [];
     for (const raw of rows) {
       const row = readSqlRow(raw);
-      const decoded = deferred.has(row.commit)
+      const decoded: ReturnType<typeof decodeStoredRow> = deferred.has(
+        row.commit,
+      )
         ? Result.fail({
             type: row.type,
-            reason: 'restored bytes take effect on reopen',
+            reason: 'previously missing text requires reopening the project',
+            damaged: true,
           })
         : target === 'projection'
           ? decodeStoredRow(row, texts(row.commit))
@@ -334,6 +351,16 @@ export function rowReader(
         continue;
       }
       const { type, reason } = decoded.failure;
+      if (
+        target !== 'projection' &&
+        decoded.failure.damaged &&
+        !damaged.has(row.commit)
+      ) {
+        const digests: string[] = [];
+        for (const [digest, text] of texts(row.commit))
+          if (Result.isFailure(text)) digests.push(digest);
+        damaged.set(row.commit, digests);
+      }
       yield* warnOnce(
         `${type}: ${reason}`,
         `${path}: skipped ${type} rows this build cannot read (${reason}); their runs read and resume from the rest.`,
@@ -365,9 +392,7 @@ export function rowReader(
       });
     });
   return {
-    get hasDeferred() {
-      return deferred.size > 0;
-    },
+    damaged,
     deferRestored: Effect.fnUntraced(function* (digest) {
       // The writer has not linked the new row yet. Only the earlier
       // unreadable rows must stay out of this session's prefix.
@@ -375,10 +400,21 @@ export function rowReader(
         'SELECT "commit" FROM event_blob WHERE digest = ? AND inline = 1',
         [digest],
       );
-      for (const row of refs) deferred.add(decodeCommit(row.commit));
-      yield* warnOnce(
-        'restored',
-        `${path}: missing text restored. Reopen the project to include previously skipped rows.`,
+      const commits = refs.map((row) => decodeCommit(row.commit));
+      // These rows already lacked text before the write. Keep them out
+      // of reads inside the transaction, even if it later rolls back.
+      for (const commit of commits) deferred.add(commit);
+      yield* afterCommit(
+        Effect.suspend(() => {
+          // A write can be the first evidence of missing text. Even a
+          // page that skips these rows must use the corrected count.
+          for (const commit of commits)
+            if (!damaged.has(commit)) damaged.set(commit, []);
+          return warnOnce(
+            'restored',
+            `${path}: missing text restored. Reopen the project to include previously skipped rows.`,
+          );
+        }),
       );
     }),
     reads: {
@@ -464,10 +500,11 @@ export function rowReader(
 function bareStart(
   row: ReturnType<typeof readSqlRow>,
 ): (SessionRow & { [BARE_START]: true }) | null {
-  if (row.type !== 'run.start' || row.kind !== 'run') return null;
+  if (row.type !== 'run.start' || row.kind !== 'run' || !row.uid) return null;
   return {
     type: 'run.start',
     [BARE_START]: true,
+    uid: row.uid,
     maxCostUsd: null,
     aggregateId: decodeRunId(row.logicalId),
     seq: row.seq,

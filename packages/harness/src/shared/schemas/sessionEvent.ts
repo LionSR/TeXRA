@@ -195,7 +195,7 @@ const RunRemovedEventSchema = durable('run.removed', {
   runIds: Schema.Array(RunIdSchema),
 });
 
-/** A launcher names the parent; the database stamps its creation commit. */
+/** The database resolves the launching run in the registration transaction. */
 const RunStartDraftSchema = RunStartEventSchema.mapFields(
   Struct.omit(['parent']),
 ).mapFields(
@@ -262,6 +262,10 @@ const DisplayRowDraftSchema = Schema.Union([
     followUpId: Schema.NonEmptyString,
     disposition: FollowUpDispositionSchema,
   }),
+  /** The user stopped a resume before it activated. Keep the last
+   *  activation's result and all unread messages. Only later user input
+   *  can wake the run until the next activation. */
+  durable('followup.paused', {}),
   durable('approval.policy', { snapshot: ApprovalGrantsSchema }),
   /**
    * The loop's position: `at`, and its coordinates. The one run-history row
@@ -329,7 +333,11 @@ export const DisplayRowSchema = Schema.Union([
   /** A child's launching card can belong to a script. Only the script's
    *  call stores the stage. A display read includes it with the child. */
   RunStartEventSchema.mapFields(
-    Struct.assign({ ...envelope, stageId: CardStageIdSchema }),
+    Struct.assign({
+      ...envelope,
+      uid: RunParentSchema.fields.uid,
+      stageId: CardStageIdSchema,
+    }),
   ),
   RunRemovedEventSchema.mapFields(Struct.assign(envelope)),
   RunConfigDraftSchema.mapFields(
@@ -442,5 +450,5 @@ export const DISPLAY_ROW_TYPES: readonly string[] = Object.freeze(
 
 /** A run's private records and the profile-state rows never enter display transport. */
 export function isDisplayRow(event: SessionRow): event is DisplayRow {
-  return DISPLAY_ROW_TYPES.includes(event.type);
+  return event.type === 'response' || DISPLAY_ROW_TYPES.includes(event.type);
 }

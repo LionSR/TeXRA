@@ -1,7 +1,5 @@
 import { stripVTControlCharacters } from 'node:util';
 
-import { Chunk } from 'effect';
-
 import {
   paintsNothing,
   rowHeadline,
@@ -9,6 +7,7 @@ import {
 } from '@texra-ai/worldline/transcript';
 import { safeTerminalText } from '@cli/runtime/terminal/terminalText';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
+import type { ConversationRows } from '../state/transcript';
 import { messageSenderHeading } from '@ui/copy/messageSender';
 import { errorRowText } from '@ui/copy/modelAccess';
 
@@ -91,16 +90,14 @@ export function isRenderableTranscriptEntry(row: TranscriptRow): boolean {
  *  its first visible continuation. Only the last renderable row can be
  *  that prompt, even when trailing control sequences paint nothing. */
 export function scrollbackEnd(
-  rows: Chunk.Chunk<TranscriptRow>,
+  { length, finalRows, working, rowAt }: ConversationRows,
   from: number,
-  finalRows: number,
-  working: boolean,
 ): number {
-  const end = Math.min(finalRows, rows.length);
+  const end = Math.min(finalRows, length);
   if (from >= end) return from;
   if (!working) return end;
-  for (let i = rows.length - 1; i >= from; i--) {
-    const row = Chunk.getUnsafe(rows, i);
+  for (let i = length - 1; i >= from; i--) {
+    const row = rowAt(i);
     if (isRenderableTranscriptEntry(row))
       return i < end && row.kind === 'user' ? i : end;
   }

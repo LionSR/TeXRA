@@ -13,13 +13,14 @@
  *
  * All read decoded events only, never `event.data`.
  */
-import { Effect, Schema, Struct } from 'effect';
+import { Effect, Record, Schema, Struct } from 'effect';
 import { withLogChannel } from '@logger/effectLog';
 import {
   listingKeyOf,
   listingTypeOf,
   PRICED_ROW_TYPES,
   pricedUsage,
+  ROW_KINDS,
   SessionRowDraftSchema,
   sumUsageStats,
   TokenUsageStatsSchema,
@@ -36,7 +37,7 @@ import {
   MODEL_ACTIVITY,
   aggregateColumns,
 } from './rowCodec';
-import { AGGREGATE, type RowReader } from './rowReader';
+import { AGGREGATE, PAGE_ROWS, type RowReader } from './rowReader';
 import {
   indexConversation,
   CONVERSATION_TYPES,
@@ -57,7 +58,8 @@ const PROJECTORS = {
     // v8: private reports need only the event index, like tool offers.
     // v9: compact display bodies for launches and ends, including child replies.
     // v10: index the latest plugin fact even if this process skips its value.
-    version: 10,
+    // v11: identify a sender by the run that submitted its message.
+    version: 11,
     inputs: SessionRowDraftSchema.members
       .map((schema) => schema.fields.type.literal)
       .filter((type) => listingTypeOf({ type }) !== null),
@@ -92,7 +94,27 @@ const PROJECTORS = {
 } as const;
 
 const PROJECTION_NAMES = Struct.keys(PROJECTORS);
+const RAW_COLUMNS = `${EVENT_POSITION}, e.type, e.version, e.data, s.parent_id AS parent`;
 type ProjectionName = keyof typeof PROJECTORS;
+
+// Repair and catch-up read the same event kinds. A damaged row outside
+// those inputs can matter only through text shared with an indexed row.
+const inputTypes = (names: readonly ProjectionName[]) =>
+  JSON.stringify([
+    ...new Set(names.flatMap((name) => [...PROJECTORS[name].inputs])),
+  ]);
+const ALL_INPUTS = inputTypes(PROJECTION_NAMES);
+const INPUT_ROWS = `e.type IN (SELECT value FROM json_each(?)) AND ${CONVERSATION_LOGS}`;
+
+// Changing which rows a build can read can change a projection even
+// when the computation on those rows is unchanged.
+const inputVersions = Record.map(PROJECTORS, ({ inputs }) =>
+  JSON.stringify(
+    [...new Set<keyof typeof ROW_KINDS>(inputs)]
+      .toSorted()
+      .map((type) => [type, ROW_KINDS[type].version]),
+  ),
+);
 
 /** One projection's checkpoint: its projector's version and the commit it
  *  read through. A name this build does not know (a later build's, or one
@@ -100,6 +122,7 @@ type ProjectionName = keyof typeof PROJECTORS;
 const ProjectionStateSchema = Schema.Struct({
   name: Schema.String,
   version: Schema.Int,
+  inputs: Schema.NullOr(Schema.String),
   through: NonNegativeIntSchema,
 });
 
@@ -112,12 +135,17 @@ export const decodeStoredUsage = Schema.decodeUnknownSync(
 /** The upkeep of a store's projections, in the caller's transaction on
  *  its connection. */
 export function projectionUpkeep(
-  { exec, path }: Pick<StoreConnection, 'exec' | 'path'>,
+  {
+    exec,
+    path,
+    afterCommit,
+  }: Pick<StoreConnection, 'exec' | 'path' | 'afterCommit'>,
   reader: RowReader,
 ) {
   const states = Effect.map(
     exec(
-      'SELECT name, version, through_commit AS through FROM projection_state',
+      `SELECT name, version, through_commit AS through, versions AS inputs
+       FROM projection_state LEFT JOIN projection_inputs USING (name)`,
     ),
     (rows) =>
       new Map(
@@ -126,12 +154,13 @@ export function projectionUpkeep(
         ),
       ),
   );
-  const setState = (names: readonly ProjectionName[], through: number) =>
+  // Only opening a store creates checkpoints. When a write restores old
+  // text, SQLite deletes the checkpoints so the next open rebuilds them.
+  const advance = (names: readonly ProjectionName[], through: number) =>
     exec(
-      `INSERT INTO projection_state (name, version, through_commit)
-       VALUES ${names.map(() => '(?, ?, ?)').join(', ')} ON CONFLICT(name) DO UPDATE SET
-       version = excluded.version, through_commit = excluded.through_commit`,
-      names.flatMap((name) => [name, PROJECTORS[name].version, through]),
+      `UPDATE projection_state SET through_commit = ?
+       WHERE name IN (${names.map(() => '?').join(', ')})`,
+      [through, ...names],
     );
   const project = Effect.fnUntraced(function* (
     events: readonly SessionRow[],
@@ -187,7 +216,7 @@ export function projectionUpkeep(
         // for an answer. Retain the first copy even after consumption.
         const sender =
           !('delivery' in content) && content.from.kind === 'run'
-            ? content.from.runId
+            ? JSON.stringify([content.from.runId, content.from.uid])
             : null;
         yield* exec(
           `INSERT INTO follow_up (aggregate, id, queued, sender)
@@ -277,7 +306,61 @@ export function projectionUpkeep(
       );
     }
   });
+  // A damaged source can invalidate more than one message, including a
+  // call's result or a previous version of a restated reply. Replay each
+  // affected run through the same computation as an append.
+  let repaired = 0;
+  const repair = Effect.gen(function* () {
+    const seen = reader.damaged.size;
+    if (repaired === seen) return;
+    const failures = [...reader.damaged].slice(repaired);
+    const owners = yield* exec(
+      `SELECT DISTINCT e.aggregate FROM event e NOT INDEXED ${EVENT_JOINS}
+       WHERE s.closed_by IS NULL AND ${INPUT_ROWS} AND e."commit" IN (
+         SELECT value FROM json_each(?)
+         UNION SELECT "commit" FROM event_blob
+           WHERE inline=1 AND digest IN (SELECT value FROM json_each(?))
+       )`,
+      [
+        ALL_INPUTS,
+        JSON.stringify(failures.map(([at]) => at)),
+        JSON.stringify(failures.flatMap(([, digests]) => digests)),
+      ],
+    );
+    for (const { aggregate } of owners) {
+      for (const table of Object.values(PROJECTION_TABLES).flat()) {
+        const byCommit =
+          table === 'model_activity' ||
+          table === 'run_display' ||
+          table === 'tool_effect';
+        const selector = byCommit
+          ? '"commit" IN (SELECT "commit" FROM event WHERE aggregate=?)'
+          : 'aggregate=?';
+        yield* exec(`DELETE FROM ${table} WHERE ${selector}`, [aggregate]);
+      }
+      let seq = 0;
+      for (;;) {
+        const rows = yield* exec(
+          `SELECT ${RAW_COLUMNS} FROM event e ${EVENT_JOINS}
+           WHERE e.aggregate=? AND e.seq>? AND ${INPUT_ROWS} ORDER BY e.seq LIMIT ?`,
+          [aggregate, seq, ALL_INPUTS, PAGE_ROWS],
+        );
+        yield* project(yield* reader.readForProjection(rows), PROJECTION_NAMES);
+        if (rows.length < PAGE_ROWS) break;
+        seq = Schema.decodeUnknownSync(Schema.Int)(rows.at(-1)?.seq);
+      }
+    }
+    if (owners.length)
+      yield* exec('UPDATE history_revision SET revision=hex(randomblob(16))');
+    // A failed read rolls its repair back too.
+    yield* afterCommit(
+      Effect.sync(() => {
+        repaired = seen;
+      }),
+    );
+  });
   return {
+    repair,
     /** One catch-up step: a projection another build versioned is emptied
      *  and rebuilt; one behind `top` reads up to 1,000 rows on. Whether
      *  every projection reached `top`. */
@@ -286,20 +369,33 @@ export function projectionUpkeep(
       const groups = new Map<number, ProjectionName[]>();
       for (const name of PROJECTION_NAMES) {
         const state = current.get(name);
-        const own = state?.version === PROJECTORS[name].version;
-        // A fresh store's first read writes nothing.
-        if (state ? own && state.through >= top : top === 0) continue;
+        const own =
+          state?.version === PROJECTORS[name].version &&
+          state.inputs === inputVersions[name];
+        if (own && state.through >= top) continue;
         if (!own) {
           if (state) {
             yield* Effect.logInfo(
-              `Rebuilding the ${name} projection of ${path} (stored version ${state.version}, this build's ${PROJECTORS[name].version}).`,
+              `Rebuilding the ${name} projection of ${path} after a change to its computation or input rows.`,
             ).pipe(withLogChannel('sessionDatabase'));
             // Removing the listing checkpoint also invalidates cursors
             // issued before this rebuild, just as a repair does.
             yield* exec('DELETE FROM projection_state WHERE name = ?', [name]);
+            if (name !== 'listing' && state.inputs !== inputVersions[name])
+              yield* exec(
+                'UPDATE history_revision SET revision=hex(randomblob(16))',
+              );
           }
           for (const table of PROJECTION_TABLES[name])
             yield* exec(`DELETE FROM ${table}`);
+          yield* exec(
+            'INSERT INTO projection_state (name, version, through_commit) VALUES (?, ?, 0)',
+            [name, PROJECTORS[name].version],
+          );
+          yield* exec(
+            'INSERT OR REPLACE INTO projection_inputs (name, versions) VALUES (?, ?)',
+            [name, inputVersions[name]],
+          );
         }
         const through = own ? state.through : 0;
         const names = groups.get(through);
@@ -312,30 +408,23 @@ export function projectionUpkeep(
       const [[through, names], [until] = [top]] = [...groups].toSorted(
         ([a], [b]) => a - b,
       );
-      const types = new Set(
-        names.flatMap((name) => [...PROJECTORS[name].inputs]),
-      );
       // A projection not in this group covers the entire selected interval.
       // Use its compact display rows and skip private model appends.
-      const columns = names.includes('listing')
-        ? `${EVENT_POSITION}, e.type, e.version, e.data, s.parent_id AS parent`
-        : EVENT_COLUMNS;
+      const columns = names.includes('listing') ? RAW_COLUMNS : EVENT_COLUMNS;
       const rows = yield* exec(
         `SELECT ${columns}
          FROM event e NOT INDEXED ${EVENT_JOINS}
-         WHERE e.type IN (SELECT value FROM json_each(?))
-           AND e."commit" > ? AND e."commit" <= ?
+         WHERE ${INPUT_ROWS} AND e."commit" > ? AND e."commit" <= ?
            ${names.includes('usage') ? '' : `AND ${MODEL_ACTIVITY}`}
-           ${types.has('log') ? `AND ${CONVERSATION_LOGS}` : ''}
          ORDER BY e."commit" LIMIT 1000`,
-        [JSON.stringify([...types]), through, until],
+        [inputTypes(names), through, until],
       );
       yield* project(yield* reader.readForProjection(rows), names);
       const reached =
         rows.length < 1000
           ? until
           : Schema.decodeUnknownSync(Schema.Int)(rows.at(-1)?.commit);
-      yield* setState(names, reached);
+      yield* advance(names, reached);
       return reached >= top;
     }),
     /** A batch just appended: every projection, caught up at open, follows
@@ -346,10 +435,7 @@ export function projectionUpkeep(
       const through = events.at(-1)?.commit;
       if (through === undefined) return;
       yield* project(events, PROJECTION_NAMES);
-      // A restored row predates the readers' cursors. Keep all projections
-      // consistent with this session and rebuild on the next open.
-      if (reader.hasDeferred) yield* exec('DELETE FROM projection_state');
-      else yield* setState(PROJECTION_NAMES, through);
+      yield* advance(PROJECTION_NAMES, through);
     }),
   };
 }

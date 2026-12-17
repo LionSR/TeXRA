@@ -2,9 +2,9 @@
  * One session's services, built by one scoped program over the root's
  * graph (`sessionLayer.ts` builds that graph and holds the session in its
  * map): the store, the view, the project's side, the inbox, the
- * presentation host, the approvals, the requests, the child-run budget,
- * the runs, whose fork captures every service built before them, and what
- * reads the session as it runs. Acquired in that order; the scope releases
+ * presentation host, the approvals, the child-run budget,
+ * the runs, whose fork captures every service built before them, and the
+ * host's command handler. Acquired in that order; the scope releases
  * them in reverse, so the runs go first and the publisher's doors last.
  */
 import {
@@ -18,8 +18,8 @@ import {
 } from 'effect';
 import * as path from 'node:path';
 
-import { Inbox, SessionInbox } from '@agent/followUp/Inbox';
-import { resumeForInput } from '@agent/runtime/resumeRun';
+import { Inbox } from '@agent/followUp/Inbox';
+import { inputResumes } from './resumeRun';
 import { stopRunsAtCap } from '@agent/runtime/spendCap';
 import {
   ChildRunBudget,
@@ -31,12 +31,10 @@ import {
 } from '@agent/runtime/HostInteractions';
 import { HistoryQuery } from '@agent/runtime/historyQuery/HistoryQuery';
 import { sessionApprovals } from '@agent/runtime/runGrants';
-import { SessionRequests } from '@agent/runtime/requests';
 import { ProjectTools } from '@agent/runtime/loop/step';
 import { makeRunHistory } from '@agent/runtime/makeRunHistory';
 import {
   RunRegistry,
-  LaunchKeys,
   SessionRunRegistry,
   type AgentRunServices,
 } from '@agent/runtime/runRegistry';
@@ -59,9 +57,8 @@ import { SessionEvents } from '@shared/session/sessionEvents';
 import type { SessionWorkspace } from './sessionWorkspace';
 import { ToolCatalogOwner } from '@tools/liveTools';
 import { ToolAvailability } from '@tools/toolAvailabilityService';
-import { ToolRegistry } from '@tools/toolTable';
 import { deletionCollector } from './deletionCleanup';
-import { sessionRequests } from './SessionRequests';
+import { SessionRequests } from './SessionRequests';
 import { makeSessionStore } from './sessionStore';
 import { sweepLeftoverRuns } from './sweepLeftoverRuns';
 
@@ -96,7 +93,7 @@ export const stopSessionRuns = (
 export const sessionOwnersLayer = (
   open: SessionHandleInit,
 ): Layer.Layer<
-  SessionServices,
+  SessionServices | SessionRequests,
   DatabaseReadFailed,
   | Database
   | SessionEvents
@@ -132,7 +129,13 @@ export const sessionOwnersLayer = (
         Context.add(SessionViewAccess, view),
         Context.add(ProjectTools, tools),
         Context.add(HistoryQuery, history),
-        Context.add(RunHistory, makeRunHistory(log)),
+        Context.add(
+          RunHistory,
+          makeRunHistory(
+            log,
+            (id) => runs.closing || runs.get(id)?.stopping === true,
+          ),
+        ),
         Context.add(SessionRoots, roots),
         Context.merge(yield* Layer.build(sessionFsLayer(roots))),
       );
@@ -149,28 +152,17 @@ export const sessionOwnersLayer = (
       ).pipe(Effect.provide(project));
       // A wake belongs to the session, even when a tool requested it. Carry
       // only the keys supplied for this message into the new run.
-      const inbox = new SessionInbox(
+      const { inbox, ...schedule } = inputResumes(
         log,
-        (id) => runs.get(id),
-        (id, keys) =>
-          fork(
-            resumeForInput(id, keys?.createdAt).pipe(
-              Effect.provideService(RunRegistry, runs),
-              Effect.provideService(LaunchKeys, keys?.values ?? {}),
-            ),
-          ),
+        view,
+        () => runs,
+        (work) => fork(work),
       );
       const withPolicy = project.pipe(
         Context.add(Inbox, inbox),
         Context.add(Interactions, interactions),
         Context.add(Approvals, approvals),
       );
-      const database = yield* Database;
-      const requests = sessionRequests({
-        aggregateState: database.aggregateState,
-        plugins: yield* ToolRegistry,
-        services: yield* Effect.context<RunServices>(),
-      });
       // The child-run budget, sized from the setting at open; a setting
       // that cannot be read leaves the default and says so.
       const budget = yield* resolveChildRunConcurrencyBudget(roots).pipe(
@@ -182,21 +174,13 @@ export const sessionOwnersLayer = (
           )(error).pipe(Effect.as(ChildRunBudget.defaultValue())),
         ),
       );
-      const withRequests = withPolicy.pipe(
-        Context.add(SessionRequests, requests),
-        Context.add(ChildRunBudget, budget),
-      );
+      const withBudget = withPolicy.pipe(Context.add(ChildRunBudget, budget));
 
-      // The runs: their fork captures the context built so far, over every
-      // service a run reads, one fiber per run under its id. Disposed
-      // first, so no run is accepted over a session that is unwinding.
-      // The context the runs' forks capture: the process's services and
-      // every service built so far.
-      const services: Context.Context<Exclude<AgentRunServices, RunRegistry>> =
-        Context.merge(yield* Effect.context<RunServices>(), withRequests);
+      // Capture the process and session once for launches and message wakes.
+      // The registry supplies itself to each fiber.
       const fork = yield* FiberSet.runtime(fibers)<
         Exclude<AgentRunServices, RunRegistry>
-      >().pipe(Effect.provide(services));
+      >().pipe(Effect.provide(withBudget));
       const runs: SessionRunRegistry = new SessionRunRegistry({
         log,
         // Hand the committed marker to the collector before an interrupt.
@@ -206,13 +190,11 @@ export const sessionOwnersLayer = (
             (marker) => (marker ? deletions.removed(marker) : Effect.void),
           ).pipe(Effect.uninterruptible),
         runsHere: (runIds) => events.setLocal({ runsHere: runIds }),
-        inSession: (effect) => Effect.provide(effect, services),
         fork,
-        released: (id, run) =>
-          inbox.released(id, run, view.record(id)?.start?.parent?.id),
+        ...schedule,
       });
       yield* Effect.addFinalizer(() => Effect.sync(() => runs.dispose()));
-      const session: Context.Context<SessionServices> = withRequests.pipe(
+      const session: Context.Context<SessionServices> = withBudget.pipe(
         Context.add(RunRegistry, runs),
       );
 
@@ -279,6 +261,10 @@ export const sessionOwnersLayer = (
       yield* stopRunsAtCap.pipe(Effect.provide(session), Effect.forkScoped);
       yield* Effect.forkScoped(deletions.pending);
       yield* (yield* ToolAvailability).hold(roots);
-      return session;
+      return Context.add(
+        session,
+        SessionRequests,
+        yield* SessionRequests.make(session),
+      );
     }),
   );

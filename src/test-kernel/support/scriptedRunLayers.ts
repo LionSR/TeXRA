@@ -225,7 +225,10 @@ const testEntry = (
     aggregateId: runId,
     identity: { kind: 'agent', agent: config.label },
     takesFollowUps: false,
-    parent: parentId === null ? null : { id: parentId, call: null },
+    parent:
+      parentId === null
+        ? null
+        : { id: parentId, uid: crypto.randomUUID(), call: null },
     provenance: null,
     grants: NO_APPROVAL_GRANTS,
   },
@@ -249,7 +252,7 @@ export function testLaunch(
     startedAt: 0,
     config,
     logger,
-    toolPolicy: {},
+    stopAfterCycle: false,
     entry: testEntry(runId, config),
     ...over,
     // A fixture names no session roots: it works in its working directory.
@@ -320,7 +323,7 @@ export function agentRunTestLayer(init: ScriptedRunInit) {
         { runId: init.runId, logger, model, steps: yield* noStep(), scope },
         {
           config,
-          toolPolicy: { stopAfterCycle: init.stopAfterCycle === true },
+          stopAfterCycle: init.stopAfterCycle === true,
           ...testRunTools(tools),
           entry: testEntry(
             init.runId,
@@ -345,7 +348,7 @@ export const toolUseLoopLayer = (
   invoker.pipe(
     Layer.provideMerge(
       nativeToolTestLayer({
-        run: { runId: init.runId, session: init.session, toolPolicy: {} },
+        run: { runId: init.runId, session: init.session },
       }),
     ),
     Layer.provideMerge(agentRunTestLayer(init)),

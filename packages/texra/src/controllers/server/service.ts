@@ -11,9 +11,11 @@ import {
   Cause,
   Effect,
   Equal,
+  Exit,
   Iterable,
   Number as Num,
   Option,
+  RcMap,
   Result,
   Schema,
   Scope,
@@ -31,6 +33,7 @@ import {
   Sessions,
 } from '@texra-ai/worldline';
 import {
+  generateRunId,
   runViewOf,
   RUN_RECORDS,
   type RunId,
@@ -59,13 +62,25 @@ import { Internal } from '@texra/shared/session/bridgeErrors';
 /** The newest tasks shown together, with live tasks always included. */
 const TASK_LIST_LIMIT = 200;
 
-/** A start publishes the run before returning its id. Serialize the
- * acceptance of commands with that publication, never the task itself. */
+/** A conversation stays with the same window through every opening and
+ * while any of its runs is held. Child runs share their root's owner. */
+export type ConversationOwners = ReadonlyMap<
+  RunId,
+  {
+    readonly client: number;
+    readonly openings: number;
+    readonly accepted: boolean;
+  }
+>;
+
+/** The session and command ordering shared by every connection to a project. */
 export interface ServiceProject {
   readonly session: LocalSession;
-  readonly commands: Semaphore.Semaphore;
+  /** Calls sharing a conversation keep their order. A slow attachment
+   * read must not delay a Stop in an unrelated conversation. */
+  readonly commands: RcMap.RcMap<RunId, Semaphore.Semaphore>;
   /** A conversation's root and the connection controlling it. */
-  readonly owners: SubscriptionRef.SubscriptionRef<ReadonlyMap<RunId, number>>;
+  readonly owners: SubscriptionRef.SubscriptionRef<ConversationOwners>;
 }
 
 /** The projects the service serves: one session per folder, opened on
@@ -169,14 +184,13 @@ export const serviceHandlers = (
       const controlledByPeer = (
         { session, owners }: ServiceProject,
         client: number,
-        id: RunId,
+        root: RunId,
       ) => {
-        const root = rootOf(session.view.current().listing, id);
         const owner = SubscriptionRef.getUnsafe(owners).get(root);
         return (
           owner !== undefined &&
-          owner !== client &&
-          liveRoots(session).has(root)
+          owner.client !== client &&
+          (owner.openings > 0 || liveRoots(session).has(root))
         );
       };
       const peerRoots = (
@@ -186,37 +200,92 @@ export const serviceHandlers = (
         const roots: RunId[] = [];
         let live: Set<RunId> | undefined;
         for (const [root, owner] of SubscriptionRef.getUnsafe(owners)) {
-          if (owner === client) continue;
-          live ??= liveRoots(session);
-          if (live.has(root)) roots.push(root);
+          if (owner.client === client) continue;
+          if (owner.openings || (live ??= liveRoots(session)).has(root))
+            roots.push(root);
         }
         return roots;
       };
       const claim = (
         { session, owners }: ServiceProject,
         client: number,
-        id: RunId,
+        root: RunId,
+        reason: 'launch' | 'command',
       ) =>
         SubscriptionRef.updateSomeEffect(owners, (current) =>
           Effect.map(control.clients, (connected) => {
             if (!connected.has(client)) return Option.none();
-            const root = rootOf(session.view.current().listing, id);
-            if (current.get(root) === client) return Option.none();
+            const owner = current.get(root);
+            if (
+              owner?.client === client &&
+              owner.accepted &&
+              reason === 'command'
+            )
+              return Option.none();
             const live = liveRoots(session);
             const next = new Map(
-              Iterable.filter(current, ([candidate]) => live.has(candidate)),
+              Iterable.filter(
+                current,
+                ([candidate, claim]) =>
+                  claim.openings > 0 || live.has(candidate),
+              ),
             );
-            return Option.some(next.set(root, client));
+            const previous = next.get(root);
+            const openings =
+              (previous?.openings ?? 0) + (reason === 'launch' ? 1 : 0);
+            const accepted =
+              reason === 'command' || previous?.accepted === true;
+            return Option.some(next.set(root, { client, openings, accepted }));
           }),
         );
       const busy =
         'Another TeXRA window or terminal controls this task. Close it there and try again.';
-      // A drain waits for a launch until the session holds the run.
-      // Only accepting the launch and assigning control need the permit.
+      const withControl = <A, E, R>(
+        project: ServiceProject,
+        client: number,
+        id: RunId,
+        continues: RunId | undefined,
+        perform: (root: RunId) => Effect.Effect<A, E, R>,
+      ) =>
+        Effect.gen(function* () {
+          const { view } = project.session;
+          // The first command after reopening can be for a child.
+          if (!view.current().historyId) yield* view.applied(view.head());
+          const { listing } = view.current();
+          const targets = continues ? [id, continues] : [id];
+          const roots = targets.map((target) => rootOf(listing, target));
+          let command = Effect.suspend(
+            (): Effect.Effect<A, E | Rejected, R> => {
+              const current = view.current().listing;
+              for (const [index, target] of targets.entries()) {
+                // A removal can change a child's root while the command waits.
+                if (rootOf(current, target) !== roots[index])
+                  return Effect.fail(
+                    new Rejected({
+                      reason: 'The selected conversation changed.',
+                    }),
+                  );
+                if (controlledByPeer(project, client, roots[index]))
+                  return Effect.fail(new Rejected({ reason: busy }));
+              }
+              return perform(roots[0]);
+            },
+          );
+          // A continuation reads another conversation's grants. Acquire
+          // both in a fixed order even when two starts name one another.
+          for (const key of [...new Set(roots)].sort()) {
+            const permit = yield* RcMap.get(project.commands, key);
+            command = permit.withPermit(command);
+          }
+          return yield* command;
+        });
+      // Only the reservation needs the permit. Model setup can block
+      // until a Stop from that very window gets through.
       const launch = <E>(
         workspace: string,
         client: number,
-        id: RunId | undefined,
+        id: RunId,
+        continues: RunId | undefined,
         start: (held: LocalSession) => Effect.Effect<Run, E>,
       ) =>
         Effect.scoped(
@@ -226,28 +295,51 @@ export const serviceHandlers = (
                 message: 'The service is shutting down; start the task again.',
               });
             const project = yield* open(workspace);
-            const { session: held, commands } = project;
-            return yield* Effect.gen(function* () {
-              if (id && controlledByPeer(project, client, id))
-                return yield* new TaskFailed({ message: busy });
-              const { runId, activation } = yield* start(held).pipe(
-                Effect.tapCause((cause) =>
-                  Cause.hasInterruptsOnly(cause)
-                    ? Effect.void
-                    : Effect.logWarning(
-                        'A service task ended with a failure',
-                        cause,
-                      ),
+            const { session: held, owners } = project;
+            yield* withControl(project, client, id, continues, (root) =>
+              Effect.acquireRelease(
+                claim(project, client, root, 'launch'),
+                (_, exit) =>
+                  SubscriptionRef.updateSome(owners, (current) => {
+                    // A disconnect releases control immediately. An old
+                    // answer never claims it back from another window.
+                    const owner = current.get(root);
+                    if (owner?.client !== client) return Option.none();
+                    const next = new Map(current);
+                    const openings = owner.openings - 1;
+                    // Giving up a wait leaves a registered run with its
+                    // caller. A refused launch cannot take another run.
+                    const registered = held.held(id) !== undefined;
+                    const accepted =
+                      owner.accepted ||
+                      Exit.isSuccess(exit) ||
+                      (registered && Cause.hasInterruptsOnly(exit.cause));
+                    if (
+                      openings > 0 ||
+                      (accepted && (registered || liveRoots(held).has(root)))
+                    )
+                      next.set(root, { client, openings, accepted });
+                    else next.delete(root);
+                    return Option.some(next);
+                  }),
+              ),
+            ).pipe(Effect.mapError(failed));
+            const { runId, activation } = yield* start(held).pipe(
+              Effect.tapCause((cause) =>
+                Cause.hasInterruptsOnly(cause)
+                  ? Effect.void
+                  : Effect.logWarning(
+                      'A service task ended with a failure',
+                      cause,
+                    ),
+              ),
+              Effect.catchDefect((defect) =>
+                Effect.fail(
+                  new TaskFailed({ message: toErrorMessage(defect) }),
                 ),
-                Effect.catchDefect((defect) =>
-                  Effect.fail(
-                    new TaskFailed({ message: toErrorMessage(defect) }),
-                  ),
-                ),
-              );
-              yield* claim(project, client, runId);
-              return { historyId: held.view.historyId, runId, activation };
-            }).pipe(commands.withPermit);
+              ),
+            );
+            return { historyId: held.view.historyId, runId, activation };
           }),
         );
       const sessions = yield* Sessions;
@@ -369,35 +461,34 @@ export const serviceHandlers = (
                 (error) => new Rejected({ reason: error.message }),
               ),
               Effect.flatMap((project) => {
-                const { session: held, commands } = project;
+                const command = project.session.request(request);
+                if (request.kind === 'request.preview') return command;
                 const id =
                   request.kind === 'policy.set'
                     ? request.change.runId
                     : request.runId;
-                return Effect.gen(function* () {
-                  if (
-                    request.kind !== 'request.preview' &&
-                    controlledByPeer(project, client.id, id)
-                  )
-                    return yield* new Rejected({ reason: busy });
-                  const result = yield* held.request(request);
-                  if (
-                    request.kind === 'followUp.send' ||
-                    request.kind === 'request.decide'
-                  )
-                    yield* claim(project, client.id, id);
-                  return result;
-                }).pipe(commands.withPermit);
+                return withControl(project, client.id, id, undefined, (root) =>
+                  command.pipe(
+                    Effect.tap(() =>
+                      request.kind === 'followUp.send' ||
+                      request.kind === 'request.decide'
+                        ? claim(project, client.id, root, 'command')
+                        : Effect.void,
+                    ),
+                  ),
+                );
               }),
               Effect.catchDefect((defect) =>
                 internal(Cause.die(defect)).pipe(Effect.flatMap(Effect.fail)),
               ),
             ),
           ),
-        'task.start': ({ workspace, start }, { client }) =>
-          launch(workspace, client.id, start.continues, (held) =>
-            held.start({ ...start, interactive: true }),
-          ),
+        'task.start': ({ workspace, start }, { client }) => {
+          const runId = start.runId ?? generateRunId();
+          return launch(workspace, client.id, runId, start.continues, (held) =>
+            held.start({ ...start, runId, interactive: true }),
+          );
+        },
         'host.attach': ({ workspace, capabilities }) =>
           // The window's stream leases its project's session while it runs.
           Stream.unwrap(
@@ -454,7 +545,7 @@ export const serviceHandlers = (
         'host.answer': ({ attachment, message }) =>
           hosts.answer(attachment, message),
         'task.resume': ({ workspace, runId, apiKeys }, { client }) =>
-          launch(workspace, client.id, runId, (held) =>
+          launch(workspace, client.id, runId, undefined, (held) =>
             held.resume(runId, { interactive: true, apiKeys }),
           ),
       };

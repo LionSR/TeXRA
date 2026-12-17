@@ -71,6 +71,7 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     'followup.queued': Object.freeze({ version: 2, listing: 'pending' }),
     // v2: a disposition is its kind alone, with no turn or reason.
     'followup.consumed': Object.freeze({ version: 2, listing: 'pending' }),
+    'followup.paused': Object.freeze({ ...V1, listing: 'own' }),
     // v2: a run's grants carry no `never` limit.
     'approval.policy': Object.freeze({ version: 2, listing: 'own' }),
     'run.position': Object.freeze({ ...V1, listing: 'own' }),

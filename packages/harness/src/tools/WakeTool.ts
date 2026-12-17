@@ -112,8 +112,7 @@ const endsAfterCycle = Effect.fn('wake.endsAfterCycle')(function* (
   call: RunToolCall,
   runId: RunId,
 ) {
-  if (runId === call.run.runId)
-    return call.run.toolPolicy.stopAfterCycle === true;
+  if (runId === call.run.runId) return call.run.stopAfterCycle;
   const facts = yield* (yield* SessionLog).facts(runId);
   return facts?.start?.parent != null;
 });
@@ -124,7 +123,9 @@ const answer = Effect.fn('wake.answer')(function* (
   done: { readonly text?: string; readonly summary: string },
   set?: { readonly id: string; readonly due: number },
 ) {
-  const pending = wakeNotes((yield* (yield* Inbox).read(runId)).followUps);
+  const pending = wakeNotes(
+    (yield* (yield* SessionLog).inbox(runId)).followUps,
+  );
   const lines =
     pending.length === 0
       ? ['No wake is pending.']
@@ -191,7 +192,9 @@ const runWake = Effect.fn('wake.call')(function* (
     return yield* new ToolError(
       `A wake is at least ${MIN_DELAY_SECONDS} seconds from now. Now is ${formatLocalTime(now)}, and it was asked for ${formatLocalTime(due)}.`,
     );
-  const held = wakeNotes((yield* inbox.read(runId)).followUps).length;
+  const held = wakeNotes(
+    (yield* (yield* SessionLog).inbox(runId)).followUps,
+  ).length;
   if (held >= MAX_PENDING)
     return yield* new ToolError(
       `This run already has ${held} wakes pending, the most it may hold. Cancel one first; \`list\` answers them.`,

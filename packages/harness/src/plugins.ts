@@ -26,9 +26,9 @@
  *   first reads the plugin table. Cancelling that read leaves the load
  *   running. Restart the process to apply later changes, even when you
  *   disable a module.
- * - **Runtime callbacks inside a tool**: the call's run and requests on
- *   [`ToolContext`](#toolcontext), [`ChildRuns`](#childruns), and
- *   [`RunInbox`](#runinbox).
+ * - **Runtime callbacks inside a tool**: the run id, lifetime, approval policy and user questions on
+ *   [`ToolContext`](#toolcontext) and child process launches through
+ *   [`launchProcessChild`](#launchprocesschild).
  * - **Settings, stores & signals**: [`Settings`](#settings) over a
  *   [`ConfigProvider`](#configprovider) and a [`StateStore`](#statestore)
  *   (failing with [`StateReadFailed`](#statereadfailed),

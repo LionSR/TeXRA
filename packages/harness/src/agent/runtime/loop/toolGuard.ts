@@ -3,21 +3,21 @@
  * permission cover the operation that actually runs: what the call's
  * `PreToolUse` hooks said and how they rewrote it (`StepHooks.preToolUse`),
  * the final input as its tool's schema reads it (`readCallInput`), then the
- * policy's one reading (`operationPermission`) over that input, whose ask
+ * policy's one reading (`requestApproval`) over that input, whose ask
  * opens the call's request. The hooks' answer is on `RunCall.hook`
  * for the whole call: a tool whose body opens its own request (an edit's
  * review, a plan, a delegation proposal) is decided there, after its
  * proposal exists; a question it asks is no permission. A body's own
- * requests go through `callRequests`.
+ * requests read the same hook from the calling fiber.
  */
 import { isDeepStrictEqual } from 'node:util';
 
-import { Cause, Context, Effect, Exit, Option, Result, Schema } from 'effect';
+import { Cause, Effect, Exit, Result, Schema } from 'effect';
 
 import {
   ToolContext,
-  type CallRequests,
   type ITool,
+  type ToolCommand,
 } from '@tools/core/ToolTypes';
 import {
   type HookOutcome,
@@ -27,56 +27,35 @@ import {
 } from '@shared/schemas';
 import { refusalResult } from '@tools/approval/refusalCopy';
 import type { Approvals, CellError } from '@shared/session/runHistory';
-import type {
-  ApprovalOperation,
-  HookAnswer,
-} from '@shared/session/sessionApprovals';
+import type { HookAnswer } from '@shared/session/sessionApprovals';
 import { previewLabel } from '@utils/text/stringUtils';
 
 import { Interactions } from '../HostInteractions';
-import { openRequest, operationPermission } from '../requests';
+import { requestApproval } from '../requests';
 import { RunCall } from '../RunCall';
 import type { SessionServices } from '../rootLaunch';
 import type { PluginToolServices } from '../ToolServices';
 import type { ToolCallHooks } from './hooks';
 
-/**
- * Ask about `ask.command` under the session's policy
- * (`operationPermission`) and, when it presents, the person: a `bash`
- * request of the run, answered by a surface's `request.decide`, or by the
- * grant that answers it turned on meanwhile, which answers every waiting
- * request it covers. `operation` says which grant that is: the shell's
- * command grant (`'bash'`), or, for another tool's call, the delegated-work
- * grant; a `PreToolUse` hook that asked leaves it to a person. The result
- * replaces the call when it is refused, `undefined` when it may run. The
- * guard's question for a guarded call, and a tool's own for a change it
- * asks about as a command.
- */
+/** A command is covered by the shell grant only if the tool declared it.
+ * A rejection replaces the call's result before its body starts. */
 export const commandApproval = Effect.fn('commandApproval')(function* (
   runId: RunId,
-  requests: CallRequests,
   hook: HookAnswer,
-  ask: {
+  ask: Pick<ToolCommand<never>, 'grant'> & {
     readonly command: string;
     readonly cwd: string | undefined;
-    readonly operation: Extract<ApprovalOperation, 'bash' | 'call'>;
   },
 ): Effect.fn.Return<ToolResult | undefined, never, Approvals | Interactions> {
-  const answer = yield* operationPermission(runId, ask.operation, hook);
-  if (answer === 'allow') return undefined;
-  // The payload every host lists: a blank directory is dropped, so no
-  // renderer decides what an empty `cwd` means.
   const cwd = ask.cwd?.trim();
-  const decision =
-    answer === 'present'
-      ? yield* requests.open(
-          {
-            kind: 'bash',
-            data: { command: ask.command, ...(cwd && { cwd }) },
-          },
-          { operation: ask.operation },
-        )
-      : answer;
+  const decision = yield* requestApproval(
+    { runId, hook },
+    {
+      kind: 'bash',
+      data: { command: ask.command, ...(cwd && { cwd }) },
+      grant: ask.grant,
+    },
+  );
   if (decision.action === 'approve') return undefined;
   const preview = previewLabel(ask.command);
   return refusalResult('Command', decision, {
@@ -221,10 +200,10 @@ const rejection = Effect.fn('toolUse.guard')(function* (
   // what a shell-shaped tool runs in.
   const cwd = declared && declared.cwd !== 'unknown' ? call.env.cwd : undefined;
 
-  return yield* commandApproval(call.env.run.runId, call.requests, hook, {
+  return yield* commandApproval(call.runId, hook, {
     command,
     cwd,
-    operation: declared?.grant ?? 'call',
+    grant: declared?.grant,
   });
 });
 
@@ -267,22 +246,3 @@ export const guardedToolCall = (
     );
   }).pipe(Effect.updateService(RunCall, (call) => ({ ...call, hook })));
 };
-
-/** Read the hook from the calling fiber. A plugin needs only the public
- *  `CallRequests` supplied to its tool. */
-export const callRequests = (
-  runId: RunId,
-  session: Context.Context<SessionServices>,
-): CallRequests => ({
-  open: (payload, opening) =>
-    Effect.gen(function* () {
-      const call = yield* Effect.serviceOption(RunCall);
-      const hook = Option.isSome(call) ? call.value.hook : undefined;
-      return yield* openRequest(runId, payload, {
-        ...(opening?.preview && { preview: opening.preview }),
-        ...(opening?.operation && { operation: opening.operation }),
-        ...(hook && { hook }),
-      });
-    }).pipe(Effect.provide(session)),
-  present: Context.get(session, Interactions).emit,
-});

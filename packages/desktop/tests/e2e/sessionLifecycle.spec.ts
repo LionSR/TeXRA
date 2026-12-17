@@ -216,6 +216,7 @@ async function writeCanonicalRunFixtures(
           },
         ]);
       }
+      const [check] = yield* database.aggregateState([CHECK]);
       yield* database.appendAll([
         // The script can finish before a job it started. This one was
         // interrupted, so its parent never received a result from it.
@@ -242,7 +243,10 @@ async function writeCanonicalRunFixtures(
           level: 'info',
           messageType: 'userMessage',
           message: 'Check signs completed',
-          data: { from: { kind: 'run', runId: CHECK }, scriptDelivery: true },
+          data: {
+            from: { kind: 'run', runId: CHECK, uid: check.uid },
+            scriptDelivery: true,
+          },
         },
         {
           type: 'run.end',
@@ -360,8 +364,9 @@ test('a new desktop process loads waiting and orphaned histories without rewriti
   await sidebar.getByRole('button', { name: /^Show .*'s tasks$/ }).click();
   await expect(railRow(launched, ORPHAN_RUN)).toBeVisible();
   await expect(railRow(launched, WAITING_RUN)).toBeVisible();
-  await railRow(launched, WAITING_RUN).locator('.tab-expand').click();
+  // The interrupted script under the review opens its ancestors on load.
   const review = railRow(launched, REVIEW);
+  await expect(review).toBeVisible();
   await expect(review.locator('.tab-title')).toHaveText(
     'Review the derivation',
   );

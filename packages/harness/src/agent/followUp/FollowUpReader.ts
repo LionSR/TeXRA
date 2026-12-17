@@ -1,28 +1,22 @@
 /**
- * One run's reader, and the rules of a run's input: whether a message is
- * queued for it ({@link sendVerdict}), whether what is queued obliges a
- * resume ({@link needsWake}), and which queued messages a run reads at each
- * point of its loop. The rows are the authority for messages; the reader
- * holds no copy of them and nothing here takes a row: a batch is consumed
- * by the `followup.consumed` rows its reader commits with the message it
- * became. A person's own requests of a running loop (a `/compact`, a model
- * switch) are no rows: the reader holds them in memory until the loop takes
- * them, as Codex holds them, and a process that exits first drops them.
- * A reader hands a step of the loop one reading of the input
- * ({@link InputReading}); with nothing to read it waits on the session log for
- * the next message queued for its run, for the time a note the run wrote to
- * itself is due, or for a request. Stopping a run interrupts its reader
- * with the rest of the loop.
+ * The session uses {@link needsWake} to decide when to resume a run. At
+ * each step its reader selects the messages due from the durable queue.
+ * They remain there until the step commits the corresponding
+ * `followup.consumed` rows with the message it constructed.
+ *
+ * A model switch or a `/compact` request belongs only to the running loop.
+ * The reader keeps these requests in memory. When there is nothing to read,
+ * it waits for a new message, a scheduled note or a request. Stopping the
+ * run interrupts the wait.
  */
 import { Clock, Effect, Latch, Option, Stream } from 'effect';
 
 import { COMPACTION_REQUEST } from '@agent/runtime/run/compaction';
 import type { CommitOrdinal, RunId } from '@shared/schemas';
 import type { QueuedFollowUp } from '@shared/session/runRows';
-import type { DeliveryState, InboxState } from '@shared/session/runRowsShape';
+import type { InboxState } from '@shared/session/runRowsShape';
 import type { SessionLogShape } from '@shared/session/sessionLog';
 import { wakeNoteOf } from './followUpMessages';
-import type { InboxItem } from './Inbox';
 
 /** Messages due by `now`, in commit order, and the next time a waiting
  *  reader must check again even if nothing else is sent. */
@@ -38,72 +32,25 @@ function readableMessages(rows: readonly QueuedFollowUp[], now: number) {
 }
 
 /**
- * Whether a message from `from`, committed at `commit`, obliges a resume of
- * a run no fiber drives. While the run's current lifecycle has not ended
- * (it waits on a child, or its fiber left without an end), any run's
- * message wakes it, as the user's does, and so it does once the run ended,
- * except after a user's Stop (that lifecycle's `run.stop` says `user`):
- * then only the user's message committed after that stop wakes it, so no
- * run undoes a person's stop. A resumed run that crashed carries no end, so
- * no earlier Stop of it holds a message back. A host's notification wakes
- * nothing: it is read by a run already running. A run's own note wakes it
- * as a run's message does, once it is readable.
+ * A host notification reaches only an existing reader. After a Stop,
+ * only a newer user message can wake the run until its next activation.
+ * Earlier messages stay in order for that reader.
  */
-const wakes = (
-  { end, stop }: Pick<InboxState, 'end' | 'stop'>,
-  from: QueuedFollowUp['content']['from'],
-  commit: number,
-): boolean => {
-  if (from.kind === 'notification') return false;
-  const stopped = end !== null && stop?.reason === 'user';
-  return !stopped || (from.kind === 'user' && commit > stop.commit);
-};
-
-/**
- * Whether a run's pending input obliges a resume of it when no fiber here
- * drives it, from its input rows (`followup.queued`, `followup.consumed`,
- * `run.activate`, `run.end`), over the messages readable at idle when the
- * clock says `now` ({@link wakes}). A closed input obliges none.
- */
-export function needsWake(input: InboxState, now: number): boolean {
+export function needsWake(
+  { inputClosed, pausedAt, followUps }: InboxState,
+  now: number,
+): boolean {
   return (
-    !input.inputClosed &&
-    readableMessages(input.followUps, now).ready.some(({ commit, content }) =>
-      wakes(input, content.from, commit),
-    )
+    !inputClosed &&
+    followUps.some((row) => {
+      const { kind } = row.content.from;
+      if (kind === 'notification') return false;
+      if (pausedAt !== null && (kind !== 'user' || row.commit <= pausedAt))
+        return false;
+      const due = wakeNoteOf(row)?.due;
+      return due === undefined || due <= now;
+    })
   );
-}
-
-/**
- * What a run's input rows say of one send: the row is queued; it repeats a
- * row already sent under its id (`queued`: still unread); or it is refused,
- * writing nothing. `closed`: the run was deleted or its input closed.
- * `stopped`: a run's message to a run its user stopped, which would wait
- * unread until the user continues that run; a child's report is not such a
- * message and stays queued for that resume.
- */
-export type SendVerdict =
-  | { readonly kind: 'queue' }
-  | { readonly kind: 'replay'; readonly queued: boolean }
-  | { readonly kind: 'refused'; readonly reason: 'closed' | 'stopped' };
-
-/** The verdict on sending `item` to the run whose input rows are `input`:
- *  the one rule every send, a plugin's and a child's report included, is
- *  decided by, in the job that commits it. */
-export function sendVerdict(
-  input: DeliveryState | null,
-  item: InboxItem,
-): SendVerdict {
-  if (!input || input.inputClosed) return { kind: 'refused', reason: 'closed' };
-  if (input.previous) return { kind: 'replay', queued: input.previous.queued };
-  const { from } = item;
-  if (
-    from.kind === 'run' &&
-    !('delivery' in item) &&
-    !wakes(input, from, Infinity)
-  )
-    return { kind: 'refused', reason: 'stopped' };
-  return { kind: 'queue' };
 }
 
 /**

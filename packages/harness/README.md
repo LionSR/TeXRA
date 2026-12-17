@@ -25,13 +25,13 @@ Worldline is an embeddable agent runtime built on Effect 4 and SQLite. Write mul
 Worldline is the embeddable agent runtime powering [TeXRA](https://texra.ai) across VS Code,
 Electron Desktop, and the terminal.
 
-| Challenge                                        | How Worldline handles it                                                                                                                                                                             |
-| :----------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Crashes waste spend & duplicate side effects** | Every turn, tool result, approval, and child run commits to SQLite. A run resumed from any commit point is designed to hold 9 invariants ([I1–I9](#durable-invariants)); no suite checks them today. |
-| **Graph DSLs break on real workflows**           | With `codemode`, agents write plain JavaScript (`Promise.all`, loops, `try`/`catch`) in a QuickJS worker calling `subagent()`, `self()`, `program()`, and tools. Every call is recorded in SQLite.   |
-| **Linear history blocks branching**              | Every settled turn records a `forkPoint`. Fork any run (`run.fork`), steer live runs (`followUp.send`), or let agents rewrite their own context (`context`) without losing the transcript.           |
-| **Agent loops are hard to test cleanly**         | Native Effect 4: scoped lifetimes, typed tagged errors, zero internal `Effect.runPromise`, and one-line `ModelFetch` swapping for zero-key offline tests.                                            |
-| **UI hosts rebuild state from scratch**          | Immutable copy-on-touch `SessionView`, `RunView`, and `TranscriptView` snapshots with browser-safe `./schemas` and `./transcript` entries.                                                           |
+| Challenge                                        | How Worldline handles it                                                                                                                                                                           |
+| :----------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Crashes waste spend & duplicate side effects** | SQLite records turns, tool results, approval grants and child runs. Pending questions live in memory. See the [recovery design](#durable-invariants).                                              |
+| **Graph DSLs break on real workflows**           | With `codemode`, agents write plain JavaScript (`Promise.all`, loops, `try`/`catch`) in a QuickJS worker calling `subagent()`, `self()`, `program()`, and tools. Every call is recorded in SQLite. |
+| **Linear history blocks branching**              | Every settled turn records a `forkPoint`. Fork any run (`run.fork`), steer live runs (`followUp.send`), or let agents rewrite their own context (`context`) without losing the transcript.         |
+| **Agent loops are hard to test cleanly**         | Native Effect 4: scoped lifetimes, typed tagged errors, zero internal `Effect.runPromise`, and one-line `ModelFetch` swapping for zero-key offline tests.                                          |
+| **UI hosts rebuild state from scratch**          | Immutable copy-on-touch `SessionView`, `RunView`, and `TranscriptView` snapshots with browser-safe `./schemas` and `./transcript` entries.                                                         |
 
 ## Quick start
 
@@ -41,7 +41,9 @@ Node.js 22.22.2+ (22.x) or 24.15+, ESM only.
 npm install @texra-ai/worldline @texra-ai/llm effect @effect/platform-node @effect/sql-sqlite-node
 ```
 
-Run an agent in 25 lines (no agent files; a run is plain data):
+This example asks the model to propose an edit in its reply. The default
+`yolo` policy allows commands and edits without a prompt. To review them,
+set `approval: 'ask'` and [attach an approval handler](example/04-approvals-and-requests.ts).
 
 ```ts
 import { Effect, Stream } from 'effect';
@@ -56,8 +58,9 @@ const program = Effect.gen(function* () {
   const run = yield* session.start({
     label: 'polish',
     system: 'You edit prose for concision. Keep every claim.',
-    tools: ['read_file', 'edit_file'],
-    instruction: 'Tighten the summary in notes.md.',
+    tools: ['read_file'],
+    approval: 'ask',
+    instruction: 'Read notes.md and suggest a shorter summary in your reply.',
     model: 'anthropic/claude-sonnet-5-5',
   });
   yield* Stream.runForEach(run.events.pipe(responseText), (text) =>

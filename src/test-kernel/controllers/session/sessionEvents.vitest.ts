@@ -220,7 +220,7 @@ describe('session events and view', () => {
   it.effect('shows complete history before the live updates', () =>
     Effect.gen(function* () {
       const events = yield* SessionEvents;
-      const view = yield* SessionViewAccess;
+      const { reader: view } = yield* SessionViewAccess;
       const states = yield* Effect.forkScoped(
         view.changes.pipe(
           Stream.filterMap((level) => {
@@ -252,7 +252,7 @@ describe('session events and view', () => {
   // fork cuts at has a key of its own: one newer position must not hide it.
   it.effect('keeps the fork point of a run read cold in a later turn', () =>
     Effect.gen(function* () {
-      const view = yield* SessionViewAccess;
+      const { reader: view } = yield* SessionViewAccess;
       yield* viewReaches(view.changes, (v) => HashMap.has(v.listing.runs, RUN));
       const run = runViewOf(view.current().listing, RUN);
       expect(run).toMatchObject({ position: 'running', forkPoint: 2 });
@@ -289,7 +289,7 @@ describe('session events and view', () => {
         usage: { inputTokens: 3, outputTokens: 4, cost: 0.5 },
       });
       expect(rows.at(-1)).not.toHaveProperty('usage.provider');
-      const view = yield* SessionViewAccess;
+      const { reader: view } = yield* SessionViewAccess;
       yield* viewReaches(view.changes, (v) => HashMap.has(v.listing.runs, RUN));
       expect(runViewOf(view.current().listing, RUN)?.usage.cost).toBe(0.5);
     }).pipe(
@@ -370,7 +370,7 @@ describe('session events and view', () => {
     () =>
       Effect.gen(function* () {
         const events = yield* SessionEvents;
-        const view = yield* SessionViewAccess;
+        const { reader: view } = yield* SessionViewAccess;
         const database = yield* Database;
         // The view is following before the jobs, so it falls behind too.
         yield* viewReaches(view.changes, (v) =>
@@ -674,7 +674,7 @@ describe('the session event table and its one publisher', () => {
         // A fresh session lists both runs, neither marked: the run with the
         // skipped rows offers what any idle run offers, not only deletion.
         yield* Effect.gen(function* () {
-          const view = yield* SessionViewAccess;
+          const { reader: view } = yield* SessionViewAccess;
           yield* viewReaches(
             view.changes,
             (v) =>
@@ -698,7 +698,7 @@ describe('the session event table and its one publisher', () => {
           ).pipe(Effect.provide(substrate(storage))),
         ).toBeNull();
         yield* Effect.gen(function* () {
-          const view = yield* SessionViewAccess;
+          const { reader: view } = yield* SessionViewAccess;
           yield* viewReaches(view.changes, (v) =>
             HashMap.has(v.listing.runs, RUN),
           );
@@ -917,6 +917,50 @@ describe('the session event table and its one publisher', () => {
           yield* remove(OLDER);
           expect(yield* count('blob')).toBe(0);
         }).pipe(Effect.provide(opened));
+      });
+    },
+  );
+
+  it.effect(
+    'only a committed text restoration invalidates earlier read positions',
+    () => {
+      const storage = workspace();
+      const card = (logId: string): SessionRowDraft => ({
+        type: 'tool.start',
+        aggregateId: RUN,
+        logId,
+        toolName: 'script',
+        input: { script: 'x'.repeat(4096) },
+      });
+      return Effect.gen(function* () {
+        yield* Effect.flatMap(Database, (db) =>
+          db.appendAll([runStartRow, card('original')]),
+        ).pipe(Effect.provide(substrate(storage)));
+        execOn(storage, 'PRAGMA foreign_keys = OFF; DELETE FROM blob');
+
+        const before = yield* Effect.gen(function* () {
+          const db = yield* Database;
+          // The text was written, then a duplicate start rolled back the batch.
+          const failed = yield* Effect.exit(
+            db.appendAll([card('retry'), runStartRow]),
+          );
+          expect(Exit.isFailure(failed)).toBe(true);
+          yield* db.appendAll([begun]);
+          return db.revision;
+        }).pipe(Effect.provide(substrate(storage)));
+
+        yield* Effect.gen(function* () {
+          const db = yield* Database;
+          expect(db.revision).toBe(before);
+          yield* db.appendAll([card('retry')]);
+          expect((yield* db.reads.conversation(RUN, 'all')).count).toBe(1);
+        }).pipe(Effect.provide(substrate(storage)));
+
+        yield* Effect.gen(function* () {
+          const db = yield* Database;
+          expect(db.revision).not.toBe(before);
+          expect((yield* db.reads.conversation(RUN, 'all')).count).toBe(2);
+        }).pipe(Effect.provide(substrate(storage)));
       });
     },
   );

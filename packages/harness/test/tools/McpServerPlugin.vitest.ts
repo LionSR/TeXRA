@@ -260,7 +260,7 @@ describe('MCP server plugins', () => {
               ).pipe(
                 Effect.provide(
                   nativeToolTestLayer({
-                    run: { session, runId, toolPolicy: {} },
+                    run: { session, runId },
                   }),
                 ),
               ),

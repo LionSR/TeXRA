@@ -516,7 +516,7 @@ export type SurfaceAction =
       readonly kind: 'select';
       readonly runId: RunId | null;
       /** A link in a transcript names the original run even if its id is reused. */
-      readonly createdAt?: CommitOrdinal;
+      readonly target?: TaskCommand['target'];
     }
   /** Select a run once the view holds it (`Surface.arriving`). */
   | {

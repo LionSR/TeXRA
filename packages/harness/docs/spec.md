@@ -216,8 +216,9 @@ A new start under an old id invalidates the previous transcript position
 (`controllers/session/sessionViewLayer.ts#readReplay`,
 `controllers/session/rowReader.ts#READ_LISTING`,
 `shared/session/sessionViewUpdate.ts#applyInput`).
-Every projection is caught up when the store opens, and each append keeps it
-current in its own transaction, so a read never checks it
+Each projection records the versions of the event kinds it reads. On open
+the store rebuilds projections whose inputs or own versions changed and
+catches up the rest. Each append updates them in its own transaction
 (`controllers/session/databaseLayer.ts#upkeep.catchUp`,
 `controllers/session/projections.ts#follow`).
 For each launch and terminal result, the listing stores the display fields
@@ -246,13 +247,23 @@ records two totals before each block of at most 128 commits. Exports and
 numbered previews count all messages. Display pages (`session.readMessages`)
 exclude provider reasoning from both the total and the offset. SQLite counts
 both in one pass over the preceding block.
-A page starts in the block containing its first message. A preview counts
+A page starts in the block containing its first message. For display,
+SQLite merges the visible roles in position order using the existing
+reply index, so a page can skip a long gap of hidden messages.
+For display and preview SQLite selects the answer parts of a response
+before the reader loads linked text. An export retains the full response.
+A preview counts
 from the start of the selected message's block, and the total count uses
 the last block. If an earlier result appears or disappears, only the counts
 for later blocks change.
 When several projections need the same interval on open, they read and
-decode its events together. Repairing an event or its linked data
-invalidates the projection checkpoints. If a new write restores text
+decode its events together. If a reader encounters a damaged event or
+missing inline text, the store rebuilds the affected runs' projections
+from their readable events. A conversation read repeats its selection
+once with the corrected counts in the same transaction. An unexplained
+missing source remains an error (`controllers/session/projections.ts#repair`,
+`controllers/session/conversation.ts#indexed`).
+If a new write restores text
 missing from an older row, the new row is readable at once. The older row
 rejoins the history on the next open, when all readers start together.
 This keeps a running session's usage, inbox and transcript consistent
@@ -265,7 +276,7 @@ edited files reads their paths without fetching tool output
 
 Above the publisher, the session's own door (`SessionLog.transact`) SHALL return
 only after the session's view has applied every commit the job made
-(`controllers/session/sessionStore.ts#view.applied`).
+(`controllers/session/sessionStore.ts#view.reader.applied`).
 A trace row emitted on its own reaches the publisher through
 `SessionLog.publish` (`shared/session/sessionLog.ts#SessionLogShape`). A call's
 card is no row of its own: a display read shows the row that issued the call
@@ -394,7 +405,7 @@ The `model.message` arms:
 `run.end`, which also carries how a process run's command exited)
 (`shared/schemas/sessionEvent.ts#RunRecordEventDraftSchema`). No row closes a
 run's input: a message is refused by what the run's rows already say, a
-deletion (`run.removed`), a user's stop (`agent/followUp/FollowUpReader.ts#sendVerdict`),
+deletion (`run.removed`), a user's stop (`agent/followUp/Inbox.ts#queueMessage`),
 or a run with nothing to continue from, which has no `run.start` or no
 configuration or does not continue from its rows
 (`agent/storage/continuation.ts#continuationOf`).
@@ -463,7 +474,15 @@ also read by `applyRunRows`.
 - `plugin.fact` (folded: no): A plugin's own kind about its run; core never reads `value`.
 - `followup.queued` (folded: no): Input not taken yet, whole: a message's
   text, or a child's delivery with its facts typed, rendered as its envelope
-  where it becomes the run's message.
+  where it becomes the run's message. A message from another run carries
+  the sender’s `uid` at submission. The display reads that identifier on
+  `run.start` from `event_sequence`. Only the same sender may receive a
+  reply or be opened from the message. A name without an identifier can
+  still appear as text.
+- `followup.paused` records a user's Stop when the previous activation
+  already ended or already has a stop reason. It preserves the unread
+  messages. Until the next activation, only a user message committed
+  after this pause can start the run automatically.
 - `followup.consumed` (folded: no): A queued follow-up was taken: delivered as a
   turn's message, answered by a tool, or dropped unread (a wake note cancelled
   or ended by a stop). A person's `/compact` and model switch are no rows: the
@@ -598,8 +617,9 @@ delivery its settlements do not match is a defect
 **W5.** The positions are `turn.ready`, `turn.begin` and `waiting`
 (`shared/schemas/runHistoryEvent.ts#PositionAtSchema`); none carries an
 outcome (`shared/schemas/runHistoryEvent.ts#RunPositionPayloadSchema`). A run's end
-is its `run.end` alone, committed in one transaction with its unread input
-dropped (`agent/storage/runLifecycle.ts#endIn`); a stop commits a `run.stop` row
+is its `run.end` alone, committed in one transaction with any report
+(`agent/storage/runLifecycle.ts#endIn`). A stop drops scheduled notes
+and leaves ordinary unread messages in the queue. It commits a `run.stop` row
 naming its reason first (`user`, `released` by the call that awaited
 it, or `cap`), and for a run no fiber here drives, the `run.end`
 in the same batch (`agent/storage/runLifecycle.ts#stopRun`). A process that
@@ -709,7 +729,7 @@ same program, `runToolUse`, opening with an activation instead of a
 registration (`agent/runtime/loop/runLoop.ts#openToolUse`), through the same
 run program as a fresh launch, `executeAgent`
 (`agent/runtime/executeAgent.ts#executeAgent`), reached from `resumeRun`
-(`agent/runtime/resumeRun.ts#resumeRun`).
+(`controllers/session/resumeRun.ts#resumeRun`).
 
 A resume MUST be refused when the rows hold no opened run
 (`agent/runtime/loop/runLoop.ts#NOT_RESUMABLE_MESSAGE`). A fresh launch MUST
@@ -821,16 +841,21 @@ A tool submits its message to the session inbox. The session commits sends
 in order for each run. After an opened run releases its id, the session
 checks the run's pending input, its parent and each recipient of its report.
 The check survives a failure during cleanup
-(`agent/followUp/Inbox.ts#released`).
+(`controllers/session/resumeRun.ts#released`).
 
 A host request and an automatic wake use the same opening
-(`agent/runtime/resumeRun.ts#openResume`). The registry holds the id
+(`controllers/session/resumeRun.ts#openResume`). The registry holds the id
 before the fiber reads the stored configuration. A missing record or
 closed input prevents activation. An automatic wake waits for any competing
 opening or stop to finish. A successful opening reads its own input. If
 the claim was rejected and no reader opened, the session checks again.
 A failed launch leaves the input queued
-(`agent/runtime/resumeRun.ts#resumeForInput`).
+(`controllers/session/resumeRun.ts#resumeForInput`).
+
+The next fresh model request includes readable input even when the last
+message was an unanswered instruction. A message held until the turn ends
+waits for that boundary. An already accepted background operation keeps
+its original input (`agent/runtime/loop/runLoop.ts#runToolUse`).
 
 The caller awaiting a child holds a claim on that fiber
 (`agent/runtime/runRegistry.ts#register`). Interrupting the caller can
@@ -838,13 +863,16 @@ release that fiber only. A later activation under the same id continues.
 
 A concurrent host request waits for the opening and joins the same
 activation. If the end has already committed, the resume waits for the
-fiber to exit and tries again (`agent/runtime/resumeRun.ts#resumeRun`).
+fiber to exit and tries again (`controllers/session/resumeRun.ts#resumeRun`).
 A fresh launch under the same id is refused
 (`agent/runtime/runRegistry.ts#RunLive`).
 A stop during opening writes its row, interrupts the fiber and refuses
 the resume (`agent/runtime/runRegistry.ts#RunStopped`). Unfinished rows,
 including any the opening committed while the stop was in progress, end
 cancelled with the stop's reason (`agent/runtime/runRegistry.ts#endUnopened`).
+A second user Stop during cleanup also covers messages accepted since
+the first Stop. The original reason for ending the activation remains
+unchanged. An explicit resume can still read all pending messages.
 
 A child resumes as itself,
 whoever asks. A resumed run first ends each run below it (a child, or a
@@ -913,10 +941,10 @@ A decision is one of `approve`, `approve_and_goal`, `submit`, `skip`,
   long as its asker waits (`agent/runtime/runGrants.ts#sessionApprovals`),
   as in Codex and opencode. It is listed in the session view's local
   snapshot beside the runs held there, which crosses to every window
-  attached to the service
-  (`shared/session/sessionEvents.ts#SessionEvents`, its `local`), and
-  nothing of it is written: its outcome reaches the model as the asking
-  call's result. A grant ("approve all in this task") stays durable as the
+  attached to the service (`shared/session/sessionEvents.ts#SessionEvents`,
+  its `local`). A client lists and counts only the requests it can answer
+  (`shared/session/sessionViewUpdate.ts#requestsForRun`). The outcome reaches
+  the model as the asking call's result. A grant ("approve all in this task") stays durable as the
   run's `approval.policy` row.
 - The approval policy answers a request as it opens when it can, and then
   nothing is listed (`agent/runtime/requests.ts#openRequest`). A grant turned
@@ -924,14 +952,12 @@ A decision is one of `approve`, `approve_and_goal`, `submit`, `skip`,
   is durable, and a request listed after its asker read the policy is checked
   against the grants as it is listed
   (`agent/runtime/runGrants.ts#sessionApprovals`).
-- Who answers a request is decided once, as it opens, as its `answeredBy`: a
-  person when a `PreToolUse` hook asked or the request asks about no
-  operation (a question), else the grant its operation takes, a person alone
-  for trusting a plugin that carries native code
-  (`agent/runtime/requests.ts#answererOf`, `#OPERATIONS`). The policy's
-  answer at open and a grant turned on while it waits both read it, so a
-  grant answers a waiting request exactly when it would have approved it at
-  open.
+- The runtime sets `answeredBy` when the request opens
+  (`agent/runtime/requests.ts#answererOf`). A user question, a request to
+  trust native code and an explicit `ask` from a `PreToolUse` hook require
+  a person. Only a command whose tool declares the shell grant can use
+  that grant. The initial check and any change to the run's grants while
+  the request waits use the same `answeredBy`.
 - The first decision a waiting request is given wins. A later one, or one for
   a request that does not wait here (answered already, never asked, or of a
   run this process does not run), is rejected with the reason

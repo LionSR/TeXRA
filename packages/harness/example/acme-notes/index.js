@@ -12,7 +12,6 @@ export const NoteSchema = Schema.Struct({ text: Schema.String });
 const noteAdd = defineTool({
   name: 'note_add',
   description: 'Keep a note about the draft.',
-  replay: 'safe',
   schema: Schema.Struct({ text: Schema.String }),
   // What a script's call resolves to: the result's `value`.
   returns: NoteSchema,

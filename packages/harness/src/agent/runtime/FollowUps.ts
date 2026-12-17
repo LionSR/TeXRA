@@ -8,12 +8,9 @@
  * leaves the rows queued, so the next consumer delivers them again; after
  * it, nothing re-delivers them.
  *
- * One batch enters the conversation as **one** user message carrying every
- * queued item as its own text part, not one message per item. The retired
- * engine appended a message per item and left each provider's handler to
- * merge them, because chat protocols reject consecutive user turns; the one
- * message is that merge, done once, where the row is written. The
- * provider-visible difference is the message count of a multi-item batch.
+ * One batch enters the conversation as one user message. Its parts keep
+ * the queued items in order. A later batch can follow an unanswered user
+ * message when the run resumes before the model has replied.
  *
  * The run's conversation opens its own reader (`claimFollowUps`, from its
  * own `AgentRun`); it is never a context service. A child's launch opens in

@@ -80,7 +80,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 'run.config',
               ]);
               expect(
-                Context.get(session, SessionViewAccess).current().cursor,
+                Context.get(session, SessionViewAccess).reader.current().cursor,
               ).toBe(log.now());
             }),
           ),

@@ -70,6 +70,7 @@ it.effect('reads every event of a shared sequence once', () =>
         event: {
           ...runStart(runId),
           ...envelope(1),
+          uid: crypto.randomUUID(),
           parent: null,
           provenance: null,
         },

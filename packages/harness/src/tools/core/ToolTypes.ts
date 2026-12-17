@@ -1,29 +1,14 @@
-/**
- * The tool contract: a tool (`ITool`), its registry, its guard, and what
- * its body reads of its own call (`ToolContext`: its id, where it works, how
- * it asks a person, the run it works for, where its transient output goes).
- * A tool is only ever called under a run: its call always carries the run
- * (`ToolRun`) and where its requests open (`CallRequests`).
- */
+/** A tool, its call, and the requests it can make of a host. */
 
-import { Context, type Effect, type Scope, type ScopedRef } from 'effect';
+import { Context, type Effect, type Scope } from 'effect';
 
-import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
-import type { ToolPolicy } from '@agent/runtime/run/AgentRun';
-import type {
-  RuntimePresentationEvent,
-  RuntimePresentationEventPayloads,
-} from '@agent/runtime/runtimePresentationEvents';
-import type { AgentTrace } from '@agent/trace/AgentTrace';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import type {
-  AgentConfig,
   DispatchFacts,
-  RequestPayload,
   DecisionOf,
   RunId,
   ToolDefinition,
-  ToolEditContent,
+  UserQuestionRequest,
   ToolResult,
 } from '@shared/schemas';
 
@@ -145,38 +130,6 @@ export interface ITool<E = Error, R = never> {
 }
 
 /**
- * The requests one tool call raises. Each request that waits for a person
- * gets a fresh id. The session lists it while the call waits and rejects
- * late answers, even if the same call asks again.
- */
-export interface CallRequests {
-  /** Open the request and wait for its decision. It waits in the session's
-   *  memory and writes nothing: its outcome reaches the model as the
-   *  call's result.
-   *  `preview` is what `request.preview` shows of it: a tool edit's
-   *  content. `operation` is what a command (`bash`) asks permission for:
-   *  the shell's (`'bash'`, which the run's command grant answers) or
-   *  another tool's call (`'call'`, which only the delegated-work grant
-   *  answers). An edit, a plan, a proposal or a plugin's trust asks about
-   *  its own kind (`operationOf`); with the call's hooks, the operation
-   *  decides who answers the request, and a request about none is a
-   *  person's. */
-  readonly open: <P extends RequestPayload>(
-    payload: P,
-    opening?: {
-      readonly preview?: ToolEditContent;
-      readonly operation?: 'bash' | 'call';
-    },
-  ) => Effect.Effect<DecisionOf<P['kind']>>;
-  /** Show the person something on the session's host (a file opened
-   *  beside what they are looking at, a notice), answered by nothing. */
-  readonly present: <K extends RuntimePresentationEvent>(
-    event: K,
-    payload: RuntimePresentationEventPayloads[K],
-  ) => Effect.Effect<void>;
-}
-
-/**
  * Where a call works: the session's roots (its workspace folder, the
  * setting slots and its storage) and the run's working directory, both
  * decided once where the run is launched (`openAgent`, `executeAgent.ts`).
@@ -190,49 +143,28 @@ export interface ToolEnv {
    *  commands it runs start from: {@link workingDirectory}, else the
    *  workspace folder; absent when the run has neither. */
   readonly cwd: string | undefined;
-  /** The run the call works for. */
-  readonly run: ToolRun;
 }
 
-/**
- * What a tool reads of the run its call works for, read from the run rather
- * than copied onto the call: exactly the fields the app's tools read. Its
- * id, policy, configuration (which holds its delegation scope), model,
- * scope (a tool that starts something the run should stop registers that
- * stop there) and trace (what a plugin's own stages nest under). Never its
- * session: a plugin reaches the session's runs through `ChildRuns`, and
- * shows the person something through its call's `requests.present`.
- * What only the harness's built-in tools read stays internal.
- */
-export interface ToolRun {
-  readonly runId: RunId;
-  readonly toolPolicy: ToolPolicy;
-  /** The parent edge this activation runs under, as the run's
-   *  `run.start` holds it less a parent the store no longer lists (null for
-   *  a root, or a resumed child whose parent is gone), and whether the
-   *  parent's call awaits it: with the policy, what `noLaterTurn` reads. */
-  readonly entry: {
-    readonly start: {
-      readonly parent: {
-        readonly id: RunId;
-        readonly call: { readonly awaited: boolean } | null;
-      } | null;
-    };
-  };
-  readonly config: AgentConfig;
-  readonly model: ScopedRef.ScopedRef<BoundModel>;
-  readonly scope: Scope.Scope;
-  readonly logger: AgentTrace;
-}
-
-/** What every tool call knows of itself. */
+/** What a plugin tool needs from its call. */
 export interface ToolContextShape {
-  /** The call's id, as the model (or the host) issued it. */
+  /** The call's id within the response or script that issued it. */
   readonly callId: string;
+  /** The run that issued this call. */
+  readonly runId: RunId;
+  /** Resources shared by this run's calls end with the run. */
+  readonly runScope: Scope.Scope;
+  /** Whether a later turn can receive a background result. When false,
+   *  finish the work in this call or decline to start it. */
+  readonly canReceiveReplies: boolean;
   /** Where the call works. */
   readonly env: ToolEnv;
-  /** Where the call's requests to a person open. */
-  readonly requests: CallRequests;
+  /** Whether the run's policy or a current grant allows delegated work
+   *  without asking. Read this when choosing a child process's permissions. */
+  readonly autoApproved: Effect.Effect<boolean>;
+  /** Ask a person for input. A grant cannot answer a question. */
+  readonly askUser: (
+    question: UserQuestionRequest,
+  ) => Effect.Effect<DecisionOf<'userQuestion'>>;
   /** Transient output for the call's card while it runs, never a row. */
   readonly emit: (text: string) => void;
 }

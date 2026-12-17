@@ -83,6 +83,7 @@ import {
 } from './discovery';
 import {
   type ServiceControl,
+  type ConversationOwners,
   type ServiceProject,
   type ServiceProjects,
   serviceHandlers,
@@ -200,9 +201,7 @@ const openProjects = Effect.fn('server.openProjects')(function* (
     // A project still opening at the idle deadline keeps the service
     // alive. Closing its scope, even after a failed open, releases its
     // place and all claims on its conversations.
-    const owners = yield* SubscriptionRef.make<ReadonlyMap<RunId, number>>(
-      new Map(),
-    );
+    const owners = yield* SubscriptionRef.make<ConversationOwners>(new Map());
     yield* Effect.acquireRelease(
       SubscriptionRef.update(active, (open) => [...open, owners]),
       () =>
@@ -258,7 +257,10 @@ const openProjects = Effect.fn('server.openProjects')(function* (
         Stream.runDrain,
       ),
     );
-    return { session, commands: yield* Semaphore.make(1), owners };
+    const commands = yield* RcMap.make({
+      lookup: (_root: RunId) => Semaphore.make(1),
+    });
+    return { session, commands, owners };
   });
   const projects: RcMap.RcMap<string, ServiceProject, Error> =
     yield* RcMap.make({
@@ -401,10 +403,14 @@ export const serve = Effect.fn('server.serve')(function* (
           SubscriptionRef.getUnsafe(projects.active),
           (owners) =>
             SubscriptionRef.updateSome(owners, (current) => {
-              if (!Iterable.contains(current.values(), id))
+              if (
+                !Iterable.some(current.values(), (owner) => owner.client === id)
+              )
                 return Option.none();
               return Option.some(
-                new Map(Iterable.filter(current, ([, owner]) => owner !== id)),
+                new Map(
+                  Iterable.filter(current, ([, owner]) => owner.client !== id),
+                ),
               );
             }),
           { discard: true },

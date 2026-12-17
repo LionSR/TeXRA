@@ -12,7 +12,8 @@
  */
 import { Effect, ScopedRef } from 'effect';
 
-import { sessionServices } from '@agent/runtime/ToolServices';
+import { callRequests } from '@agent/runtime/requests';
+import { SessionRoots } from '@platform/rootedFs';
 import type { DispatchFacts, StoredMediaPart } from '@shared/schemas';
 import type { StoredBlobs } from '@shared/session/database';
 import { SessionLog, type RunCell } from '@shared/session/runHistory';
@@ -235,8 +236,28 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
   const pending = initial.pendingResponse;
   if (pending === null) return initial;
   const { responseId, calls } = pending;
-  const session = yield* sessionServices;
-  const response = { run, cell, step, responseId, session };
+  const { parent } = run.entry.start;
+  const response = {
+    run,
+    cell,
+    step,
+    responseId,
+    toolContext: {
+      runId: run.runId,
+      runScope: run.scope,
+      // A background child ends each cycle but resumes on a reply.
+      // An awaited child returns its result directly and has no later turn.
+      canReceiveReplies:
+        !run.stopAfterCycle ||
+        (parent !== null && parent.call?.awaited !== true),
+      env: {
+        roots: yield* SessionRoots,
+        workingDirectory: run.workingDirectory,
+        cwd: run.cwd,
+      },
+      ...(yield* callRequests(run.runId)),
+    },
+  };
   // The response was pending when the cell opened and has a model to
   // report to: a call nothing of which ran is reported, not run.
   const recovered =

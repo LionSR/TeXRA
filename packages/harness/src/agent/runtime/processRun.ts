@@ -29,18 +29,16 @@ import {
   type AgentRunServices,
   type Launch,
   openedRun,
-  type LaunchRejection,
 } from '@agent/runtime/runRegistry';
 import {
   type EndError,
   registerRun,
   type RegistrationError,
 } from '@agent/storage/runLifecycle';
-import { Inbox } from '@agent/followUp/Inbox';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import { SessionRoots } from '@platform/rootedFs';
 import type { StateReadFailed } from '@shared/config/settings';
-import type { ToolEnv } from '@tools/core/ToolTypes';
+import type { ToolContext, ToolEnv } from '@tools/core/ToolTypes';
 import { readDisabledTools } from '@shared/state/disabledTools';
 import type { AgentTrace } from '@agent/trace/AgentTrace';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
@@ -49,6 +47,7 @@ import {
   exitFailure,
   type AgentConfig,
   type CommitOrdinal,
+  asToolError,
   type ToolError,
   generateRunId,
   runEndErrorMessage,
@@ -61,7 +60,11 @@ import {
   type RunIdentity,
   type RunRecord,
 } from '@shared/schemas';
-import { consumedRow, type RegisterRunOptions } from '@shared/session/runFacts';
+import {
+  childOf,
+  consumedRow,
+  type RegisterRunOptions,
+} from '@shared/session/runFacts';
 import type { LogWriteError } from '@shared/session/sessionLog';
 import {
   type CellError,
@@ -71,6 +74,7 @@ import {
 import { parseWorkingDirectory } from './AgentLaunchContext';
 import { formatDelivery } from './deliveryEnvelope';
 import { ProjectTools } from './loop/step';
+import { inRunSession } from './RunCall';
 import { workAutoApproved } from './requests';
 
 /** What one process turn reports as it returns. */
@@ -127,7 +131,7 @@ export interface ExternalTurn {
   /** Whether the run's work runs unasked (`workAutoApproved`). */
   readonly autoApproved: boolean;
   /** Where the run works, as a tool's call reads it. */
-  readonly env: Pick<ToolEnv, 'roots' | 'workingDirectory' | 'cwd'>;
+  readonly env: ToolEnv;
 }
 
 /**
@@ -239,31 +243,28 @@ const endingOf = (
  * that fails before the run exists fails here with no run behind it; the
  * turn's own failure is the run's end, never the launch's.
  */
-export const launchProcessChild = Effect.fn('launchProcessChild')(function* (
-  parent: NonNullable<RegisterRunOptions['parent']>,
-  launch: ProcessChildLaunch,
-): Effect.fn.Return<
-  RunId,
-  RegistrationError | CellError | Schema.SchemaError | LaunchRejection,
-  AgentRunServices
-> {
-  const runId = generateRunId();
-  const log = yield* SessionLog;
-  const open = Effect.gen(function* () {
-    yield* registerRun(runId, launch.config, {
-      identity: launch.identity,
-      takesFollowUps: false,
-      parent,
-      description: launch.description,
-    });
-    const logger = new TraceEmitter((event) => log.publish(runId, event));
-    const turn = launch.turn({ logger, runId });
-    return openedRun(runId, turn.run, (exit) =>
-      endProcessChild(runId, { logger, turn }, exit),
-    );
-  });
-  return yield* (yield* RunRegistry).start(runId, open, parent.id);
-});
+export const launchProcessChild = Effect.fn('launchProcessChild')(
+  (launch: ProcessChildLaunch): Effect.Effect<RunId, ToolError, ToolContext> =>
+    inRunSession((call) => {
+      const parent = childOf(call, false);
+      const runId = generateRunId();
+      const open = Effect.gen(function* () {
+        const log = yield* SessionLog;
+        yield* registerRun(runId, launch.config, {
+          identity: launch.identity,
+          takesFollowUps: false,
+          parent,
+          description: launch.description,
+        });
+        const logger = new TraceEmitter((event) => log.publish(runId, event));
+        const turn = launch.turn({ logger, runId });
+        return openedRun(runId, turn.run, (exit) =>
+          endProcessChild(runId, { logger, turn }, exit),
+        );
+      });
+      return RunRegistry.use((runs) => runs.start(runId, open, parent.id));
+    }).pipe(Effect.mapError(asToolError)),
+);
 
 /** How an external agent's conversation is entered: started, with what its
  *  registration records beside its identity, or resumed for the messages
@@ -357,10 +358,9 @@ export const externalAgentRun = (
       activation = cell.opened.activatedAt;
       // The messages leave the queue before the turn that answers them
       // starts: a crash mid-turn does not send them twice.
-      const inbox = yield* Inbox;
       const queued = yield* log.transact((append) =>
         Effect.gen(function* () {
-          const messages = (yield* inbox.read(runId)).followUps;
+          const messages = (yield* log.inbox(runId)).followUps;
           yield* append(
             messages.map(({ followUpId }) =>
               consumedRow(runId, followUpId, 'turn'),

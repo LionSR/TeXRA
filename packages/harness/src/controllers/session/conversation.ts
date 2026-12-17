@@ -5,6 +5,7 @@
  * a wait cuts it or a resume reopens it.
  */
 import { Array as Arr, Effect, Schema, absurd } from 'effect';
+import type { SqlError } from 'effect/sql/SqlError';
 
 import {
   toJsonValue,
@@ -40,7 +41,7 @@ import {
 import { CUT_BY_RUN_END_NOTE } from '@shared/transcript/transcriptRow';
 import { formatToolResultAsText } from '@tools/core/toolResultText';
 
-import { EVENT_COLUMNS, EVENT_JOINS } from './rowCodec';
+import { ANSWER_COLUMNS, EVENT_COLUMNS, EVENT_JOINS } from './rowCodec';
 import {
   CARD_HISTORY_TYPES,
   PAGE_ROWS,
@@ -79,11 +80,8 @@ const INPUTS = new Set<SessionRow['type']>(CONVERSATION_TYPES);
 const USER = 0;
 const ASSISTANT = 1;
 const OTHER = 2;
-type MessageRole =
-  | typeof USER
-  | typeof ASSISTANT
-  | typeof OTHER
-  | typeof THINKING_ROLE;
+const DISPLAY_ROLES = [USER, ASSISTANT, OTHER] as const;
+type MessageRole = (typeof DISPLAY_ROLES)[number] | typeof THINKING_ROLE;
 
 /** Decide membership and preview visibility from the transcript row.
  * Build the export value only for a selected message. */
@@ -403,6 +401,16 @@ const excerpts = Schema.decodeUnknownSync(
 );
 const OWNER = `WHERE c.aggregate=(SELECT id FROM event_sequence WHERE kind='run'
     AND logical_id=? AND closed_by IS NULL)`;
+// The role index is already in position order for each role. Merge just
+// the keys for the visible roles, then look up only the requested page.
+// In particular, two answers can be separated by any number of hidden
+// rows without walking those rows or issuing another query.
+const VISIBLE_POSITIONS = DISPLAY_ROLES.map(
+  (
+    role,
+  ) => `SELECT first, ordinal, part FROM conversation_part INDEXED BY conversation_replies
+    WHERE aggregate=?1 AND role=${role} AND first>=?2`,
+).join(' UNION ALL ');
 // The last block gives the total. For a page, skip all the blocks
 // before its first message and walk only the offset within its block.
 function pageQueries(count: 'skipped' | 'shown') {
@@ -418,12 +426,19 @@ function pageQueries(count: 'skipped' | 'shown') {
   return {
     fields,
     size,
+    columns: count === 'shown' ? ANSWER_COLUMNS : EVENT_COLUMNS,
     start: `SELECT c.aggregate, c.start, c.${count} AS skipped, ${size} AS size
       FROM conversation_counts c ${OWNER} AND c.${count}<=?
       ORDER BY c.${count} DESC, c.start DESC LIMIT 1`,
-    page: `SELECT ${fields} FROM conversation_part
-      WHERE aggregate=? AND ${role} AND first>=?
-      ORDER BY first, ordinal, part LIMIT ? OFFSET ?`,
+    page:
+      count === 'shown'
+        ? `SELECT ${fields} FROM (
+          ${VISIBLE_POSITIONS} ORDER BY first, ordinal, part LIMIT ?3 OFFSET ?4
+        ) CROSS JOIN conversation_part USING (first, ordinal, part)
+        WHERE aggregate=?1 ORDER BY first, ordinal, part`
+        : `SELECT ${fields} FROM conversation_part
+        WHERE aggregate=? AND ${role} AND first>=?
+        ORDER BY first, ordinal, part LIMIT ? OFFSET ?`,
   };
 }
 const EXPORT = pageQueries('skipped');
@@ -442,14 +457,33 @@ const EXCERPT = `SELECT ${EXPORT.fields}, ${EXPORT.size} AS size, (
  * selected by it. A body shared by two calls is decoded only once. */
 export function conversationReads(
   { exec, snapshot }: Pick<StoreConnection, 'exec' | 'snapshot'>,
-  read: RowReader['read'],
+  reader: RowReader,
+  repair: Effect.Effect<void, SqlError>,
 ): Pick<
   RunReads,
   'conversation' | 'readMessages' | 'conversationPreview' | 'latestReply'
 > {
+  // A display read can discover damage first. If this selection finds
+  // a new unreadable source, repeat the complete query once so counts,
+  // offsets and the choice of the latest reply all refer to the same rows.
+  const indexed = <A>(query: Effect.Effect<A, SqlError | StoreCheckFailed>) =>
+    snapshot(
+      Effect.suspend(() => {
+        const before = reader.damaged.size;
+        const selected = query.pipe(
+          Effect.catchTag('StoreCheckFailed', (error) =>
+            reader.damaged.size === before
+              ? Effect.fail(error)
+              : Effect.andThen(repair, query),
+          ),
+        );
+        return before ? Effect.andThen(repair, selected) : selected;
+      }),
+    );
   const messages = Effect.fnUntraced(function* (
     id: RunId,
     picks: readonly SelectedMessage[],
+    columns: string,
   ) {
     if (!picks.length) return [];
     // The selected messages are local to this read. Fill them in source
@@ -473,14 +507,14 @@ export function conversationReads(
     // the raw rows and inflated strings held alongside its output.
     for (const batch of Arr.chunksOf([...commits], PAGE_ROWS)) {
       const rows = yield* exec(
-        `SELECT ${EVENT_COLUMNS} FROM json_each(?) j
+        `SELECT ${columns} FROM json_each(?) j
         CROSS JOIN event e ON e."commit" = j.value ${EVENT_JOINS}
         WHERE s.kind='run' AND s.logical_id=? AND s.closed_by IS NULL`,
         [JSON.stringify(batch), id],
       );
       const state = coldTranscriptWork();
       const empty = emptyTranscript();
-      for (const event of yield* read(rows)) {
+      for (const event of yield* reader.read(rows)) {
         const { commit } = event;
         const parts = displayParts(event, (id, _, readInput) =>
           wanted.get(id)?.source === commit
@@ -540,8 +574,16 @@ export function conversationReads(
     const picks = selected(
       yield* exec(queries.page, [aggregate, start, limit, offset - skipped]),
     );
-    return { count: size, offset, messages: yield* messages(id, picks) };
-  }, snapshot);
+    if (picks.length !== limit)
+      return yield* new StoreCheckFailed({
+        message: `Missing conversation page at position ${offset + picks.length}`,
+      });
+    return {
+      count: size,
+      offset,
+      messages: yield* messages(id, picks, queries.columns),
+    };
+  }, indexed);
   return {
     conversation: (id, range) => readPage(id, range, EXPORT),
     readMessages: (id, query) =>
@@ -559,7 +601,7 @@ export function conversationReads(
             yield* exec(EXCERPT, [id, USER, PREVIEW_MESSAGE_LIMIT]),
           ).toReversed();
       if (!picks.length) return null;
-      const nodes = yield* messages(id, picks);
+      const nodes = yield* messages(id, picks, ANSWER_COLUMNS);
       return {
         messageCount: picks[0].size,
         messages: picks.map(({ position }, i) => ({
@@ -567,13 +609,13 @@ export function conversationReads(
           ...messageExcerpt(nodes[i], PREVIEW_TEXT_LIMIT),
         })),
       };
-    }, snapshot),
+    }, indexed),
     latestReply: Effect.fnUntraced(function* (id) {
       const picks = selected(
         yield* exec(`SELECT ${EXPORT.fields} ${TAIL}`, [id, ASSISTANT, 1]),
       );
-      const [node] = yield* messages(id, picks);
+      const [node] = yield* messages(id, picks, ANSWER_COLUMNS);
       return node?.kind === 'assistant-text' ? node.text.trim() : null;
-    }, snapshot),
+    }, indexed),
   };
 }

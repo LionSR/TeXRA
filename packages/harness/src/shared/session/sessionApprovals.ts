@@ -3,8 +3,8 @@
  * requests are decided under, and the requests waiting on a person here.
  * Built by `sessionApprovals`
  * (`runGrants.ts`); its tag is `Approvals`
- * (`shared/session/runHistory.ts`). The one reading of the policy for an
- * operation is `operationPermission` (`agent/runtime/requests.ts`).
+ * (`shared/session/runHistory.ts`). The runtime decides which grant can
+ * answer each request (`agent/runtime/requests.ts`).
  */
 
 import type {
@@ -26,17 +26,6 @@ import type {
   DatabaseWriteFailed,
 } from './database';
 import type { PendingRequest } from './sessionView';
-
-/** Each operation a run asks permission for (`OPERATIONS` in
- *  `agent/runtime/requests.ts`, which names who answers it): `trust` is
- *  trusting a plugin's native code, which only a person answers. */
-export type ApprovalOperation =
-  | 'bash'
-  | 'call'
-  | 'toolEdit'
-  | 'plan'
-  | 'proposal'
-  | 'trust';
 
 /** What a call's `PreToolUse` hooks answered, if anything: a denial ends
  *  the call before it asks. */

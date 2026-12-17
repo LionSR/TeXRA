@@ -11,9 +11,7 @@ import { Clock, Effect, Exit, Schema, Scope, type Context } from 'effect';
 // Local imports
 import { isStrictlyWithin } from '@texra-ai/worldline/node';
 import {
-  asToolError,
-  ChildRuns,
-  noLaterTurn,
+  launchProcessChild,
   type AgentTrace,
   type ExternalAgent,
   type PluginToolServices,
@@ -199,13 +197,10 @@ interface AgentCliProvider<I, S, R> {
    *  launch lets the CLI do unasked. */
   prepare(
     input: I,
-    place: AgentCliPlace,
+    place: ToolEnv,
     autoApproved: boolean,
   ): Effect.Effect<AgentCliLaunch, ToolError, R>;
 }
-
-/** Where a launch works: the run's roots and directories. */
-export type AgentCliPlace = Pick<ToolEnv, 'roots' | 'workingDirectory' | 'cwd'>;
 
 /** A provider's envelope family and the attribute that holds its thread in
  *  a delivery: its `name` and `idField` with `-` for `_`. */
@@ -322,10 +317,10 @@ function agentCliExecute<I extends { readonly prompt: string }, S, R>(
   input: I,
 ) => Effect.Effect<ToolResult, ToolError, R | S | PluginToolServices> {
   return Effect.fn(`${provider.name}.execute`)(function* (input) {
-    const { run } = (yield* ToolContext).env;
+    const { canReceiveReplies } = yield* ToolContext;
     // A one-shot run has no later turn to take the delivery: refuse rather
     // than launch work nobody collects.
-    if (noLaterTurn(run)) {
+    if (!canReceiveReplies) {
       return yield* new ToolError(
         `${provider.name} is unavailable in one-shot runs: it delivers its result as a follow-up message, and this run ends after the current cycle so no follow-up can be collected. Delegate with \`subagent\`, which returns the child's result directly.`,
       );
@@ -356,56 +351,47 @@ function agentCliExecute<I extends { readonly prompt: string }, S, R>(
 }
 
 /** Prepare the provider's launch and start its child run through the
- *  plugin's run door; the receipt is the tool's result. */
+ *  calling tool. Return the run id in the tool's result. */
 function launchTurn<I extends { readonly prompt: string }, S, R>(
   provider: AgentCliProvider<I, S, R>,
   input: I,
   claim: Scope.Closeable | undefined,
 ): Effect.Effect<ToolResult, ToolError, R | PluginToolServices> {
   return Effect.gen(function* () {
-    const childRuns = yield* ChildRuns;
-    const autoApproved = yield* childRuns.autoApproved.pipe(
-      Effect.mapError(asToolError),
-    );
-    const launch = yield* provider.prepare(
-      input,
-      (yield* ToolContext).env,
-      autoApproved,
-    );
+    const { env, autoApproved } = yield* ToolContext;
+    const launch = yield* provider.prepare(input, env, yield* autoApproved);
     // An external CLI drives this agent: the CLI is both the agent name and
     // the driving tool, and `identity.tool` is what gates native-only
     // affordances (resume/rerun) off for this cohort.
-    const runId = yield* childRuns
-      .launchProcess({
-        identity: { kind: 'agent', agent: provider.name, tool: provider.name },
-        // Synthetic run metadata: the CLI runs outside the normal run loop,
-        // so the model's reference is stated here rather than inherited
-        // from the generic AgentConfig defaults.
-        config: Schema.decodeUnknownSync(AgentConfigSchema)({
-          label: provider.name,
-          model: launch.modelRef,
-          instruction: input.prompt,
+    const runId = yield* launchProcessChild({
+      identity: { kind: 'agent', agent: provider.name, tool: provider.name },
+      // Synthetic run metadata: the CLI runs outside the normal run loop,
+      // so the model's reference is stated here rather than inherited
+      // from the generic AgentConfig defaults.
+      config: Schema.decodeUnknownSync(AgentConfigSchema)({
+        label: provider.name,
+        model: launch.modelRef,
+        instruction: input.prompt,
+      }),
+      description: input.prompt,
+      turn: ({ logger, runId }) =>
+        childTurn({
+          ...deliveryNames(provider),
+          prompt: input.prompt,
+          runId,
+          logger,
+          turn: launch.turn(logger),
+          claim,
         }),
-        description: input.prompt,
-        turn: ({ logger, runId }) =>
-          childTurn({
-            ...deliveryNames(provider),
-            prompt: input.prompt,
-            runId,
-            logger,
-            turn: launch.turn(logger),
-            claim,
-          }),
-      })
-      .pipe(
-        Effect.mapError(
-          (error) =>
-            new ToolError(
-              `Failed to register ${provider.label} run. ${toErrorMessage(error)}`,
-              { cause: error },
-            ),
-        ),
-      );
+    }).pipe(
+      Effect.mapError(
+        (error) =>
+          new ToolError(
+            `Failed to register ${provider.label} run. ${toErrorMessage(error)}`,
+            { cause: error },
+          ),
+      ),
+    );
     return executed(
       [
         launch.launchedLine,

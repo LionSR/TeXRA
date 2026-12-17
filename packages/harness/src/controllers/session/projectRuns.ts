@@ -73,7 +73,7 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
   const held = new Map(
     (yield* listSessions).map((session) => [
       Context.get(session, SessionRoots).storage,
-      Context.get(session, SessionViewAccess),
+      Context.get(session, SessionViewAccess).reader,
     ]),
   );
   const { prefix = '', limit = Number.MAX_SAFE_INTEGER } =
@@ -84,7 +84,10 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
     const active = held.get(storage);
     if (!active && limit === 0) continue;
     const view = active
-      ? { historyId: active.historyId, listing: active.current().listing }
+      ? {
+          historyId: active.historyId,
+          listing: active.current().listing,
+        }
       : yield* Effect.gen(function* () {
           const current = yield* RcMap.getOption(databases, storage);
           const database = Option.isSome(current)

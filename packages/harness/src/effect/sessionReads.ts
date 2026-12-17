@@ -124,7 +124,7 @@ export function sessionReads(
     const current = Effect.filterOrFail(
       log.facts(runId),
       (facts) =>
-        historyId === view.historyId &&
+        historyId === view.reader.historyId &&
         (facts?.start?.commit ?? view.run(runId)?.createdAt) === createdAt,
       () =>
         new Unavailable({
@@ -142,23 +142,7 @@ export function sessionReads(
   };
   return {
     storeMovedAside: log.movedAside,
-    view: {
-      historyId: view.historyId,
-      current: view.current,
-      changes: view.changes,
-      listings: view.listings,
-      listingsFor: view.listingsFor,
-      activity: view.activity,
-      requests: view.requests,
-      attention: view.attention,
-      turnEnds: view.turnEnds,
-      subscribe: view.subscribe,
-      watch: view.watch,
-      read: view.read,
-      head: log.now,
-      applied: view.applied,
-      eventBatches: log.eventBatches,
-    },
+    view: view.reader,
     records: {
       readSetup: (run) =>
         record(run, (runId, source) =>

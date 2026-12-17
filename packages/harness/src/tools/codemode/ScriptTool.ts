@@ -18,11 +18,7 @@ import { RunRegistry } from '@agent/runtime/runRegistry';
 import { RUN_LOG_MAX_LINES } from '@agent/codeSandbox/limits';
 import { SCRIPT_RETURNED_HEADING } from '@shared/transcript/scriptCall';
 import { ToolContext } from '@tools/core/ToolTypes';
-import {
-  noLaterTurn,
-  inRunSession,
-  type ScriptDoor,
-} from '@agent/runtime/RunCall';
+import { inRunSession, type ScriptDoor } from '@agent/runtime/RunCall';
 import {
   FinishedToolResultSchema,
   ToolError,
@@ -181,10 +177,10 @@ const shown = (value: unknown): string =>
   value === undefined ? 'undefined' : JSON.stringify(value, null, 2);
 
 const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
-  const { emit, env } = yield* ToolContext;
+  const { emit, canReceiveReplies } = yield* ToolContext;
   const title = scriptTitle(input);
   // A one-shot run has no later turn for a follow-up to reach.
-  if (input.run_in_background === true && !noLaterTurn(env.run))
+  if (input.run_in_background === true && canReceiveReplies)
     return yield* inRunSession((call) =>
       Effect.gen(function* () {
         const { runId, launch, receipt } = yield* backgroundScript(

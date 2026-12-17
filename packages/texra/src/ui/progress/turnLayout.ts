@@ -8,7 +8,6 @@
 import {
   childRunOf,
   transcriptPrefix,
-  transcriptTail,
   normalizeToolName,
   transcriptTimeline,
   type StreamingTextRow,
@@ -18,7 +17,12 @@ import {
 import type { TranscriptView } from '@texra-ai/worldline/schemas';
 import type { ToolRunClause, ToolRunCounts } from '@ui/copy/toolRun';
 
-type DisplayRow = TranscriptRow & { readonly priorThoughts?: string };
+type DisplayRow = TranscriptRow & {
+  readonly priorThoughts?: {
+    readonly text: string;
+    readonly last: StreamingTextRow;
+  };
+};
 type Entry = TimelineEntry<DisplayRow>;
 type RowOf<K extends TranscriptRow['kind']> = TranscriptRow & { kind: K };
 /** A row a tool run holds: a call, a web search, or a thought between. */
@@ -127,7 +131,8 @@ const endOf = (entry: Entry): number =>
     ? entry.row.timestamp
     : (entry.stage.end?.at ?? entry.stage.startTime);
 
-const isMessage = (
+/** A user message starts a turn whose work can later collapse. */
+export const isTurnStart = (
   entry: LayoutItem,
 ): entry is { kind: 'row'; row: RowOf<'user'> } =>
   entry.kind === 'row' && entry.row.kind === 'user';
@@ -147,15 +152,30 @@ function joinedThought(
   return {
     ...last,
     id,
-    priorThoughts: streaming ? priorThoughts : undefined,
+    priorThoughts: streaming ? { text: priorThoughts, last } : undefined,
     streaming,
     text: { full: priorThoughts + last.text.full.trim() },
   };
 }
 
+/** Joined thoughts keep their first id and follow the final stream. */
+export function displayRow(
+  row: DisplayRow,
+  current: (row: TranscriptRow) => TranscriptRow,
+): TranscriptRow {
+  const prior = row.priorThoughts;
+  if (!prior) return current(row);
+  const last = current(prior.last);
+  return last !== prior.last && last.kind === 'thinking'
+    ? joinedThought(last, row.id, prior.text, last.streaming)
+    : row;
+}
+
 interface LayoutSource {
-  readonly transcript: TranscriptView;
+  readonly base: TranscriptView;
   readonly running: boolean;
+  /** Enough items for the visible list and its next reveal. */
+  readonly minimum: number;
 }
 
 /** Update the list in place. A later message closes the preceding turn
@@ -163,37 +183,14 @@ interface LayoutSource {
 export function updateTurnLayout(
   layout: LayoutItem[],
   previous: LayoutSource,
-  { transcript, running }: LayoutSource,
+  { base, running, minimum }: LayoutSource,
 ): void {
-  const before = previous.transcript;
-  if (previous.running === running) {
-    if (transcript === before) return;
-    const { base, last: row } = transcriptTail(transcript);
-    const last = layout.at(-1);
-    if (
-      row &&
-      last?.kind === 'row' &&
-      last.row.seqNo === row.seqNo &&
-      base === transcriptTail(before).base
-    ) {
-      layout[layout.length - 1] = {
-        kind: 'row',
-        row:
-          row.kind === 'thinking' && last.row.priorThoughts
-            ? joinedThought(
-                row,
-                last.row.id,
-                last.row.priorThoughts,
-                row.streaming,
-              )
-            : row,
-      };
-      return;
-    }
-  }
+  const before = previous.base;
+  const extending = minimum > previous.minimum;
+  if (!extending && previous.running === running && base === before) return;
 
-  const prefix = transcriptPrefix(before, transcript);
-  const { rows, stages } = transcript;
+  const prefix = extending ? undefined : transcriptPrefix(before, base);
+  const { rows, stages } = base;
   const stage = stages.at(-1);
   // A loose log cannot join a group or change a turn's outcome.
   if (prefix === before.rows.length && previous.running === running) {
@@ -211,24 +208,36 @@ export function updateTurnLayout(
     }
   }
 
-  // Every message has its own entry. Reopen just the last turn
-  // unless one of its rows can still belong to an earlier stage.
-  const start = prefix
-    ? before.rows.findLastIndex((row) => row.kind === 'user')
-    : -1;
-  const tail =
-    prefix && start > 0 && start < prefix ? rows.slice(start) : undefined;
-  const reuse =
-    tail &&
-    (!stage ||
-      (stage.seqNo < tail[0].seqNo &&
-        tail.every((row) => row.stageId === undefined)));
-  layout.length = reuse ? layout.findLastIndex(isMessage) : 0;
+  // Every user message contributes at least one item. Walk back to the
+  // last reusable turn, or until enough complete turns cover the window.
+  // A call belongs with its stage even across intervening messages.
+  const last = prefix ? layout.findLastIndex(isTurnStart) : -1;
+  const anchor = layout[last];
+  const pending = new Set<string>();
+  let first = 0;
+  let firstStage = stages.length;
+  let messages = 0;
+  let keep = 0;
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const row = rows[i];
+    if (row.stageId !== undefined) pending.add(row.stageId);
+    while (firstStage > 0 && stages[firstStage - 1].seqNo >= row.seqNo)
+      pending.delete(stages[--firstStage].id);
+    if (row.kind !== 'user' || row.stageId !== undefined) continue;
+    messages++;
+    if (pending.size) continue;
+    if (prefix && i < prefix && anchor?.kind === 'row' && row === anchor.row)
+      keep = last;
+    if (keep || messages >= minimum) {
+      first = i;
+      break;
+    }
+  }
+  layout.length = keep;
   // A repeated call can open a stage without adding a row. Walk the two
   // sequences once, before grouping calls or pulling out completed edits.
-  const { rows: turnRows, stages: turnStages } = reuse
-    ? { rows: tail, stages: [] }
-    : transcript;
+  const turnRows = first ? rows.slice(first) : rows;
+  const turnStages = first ? stages.slice(firstStage) : stages;
   let grouped: DisplayRow[] | undefined;
   let stageIndex = 0;
   for (let i = 0; i < turnRows.length; i++) {
@@ -274,7 +283,7 @@ export function updateTurnLayout(
   while (index < timeline.length) {
     // What precedes the first message has no turn to stand behind.
     const first = timeline[index];
-    const message = isMessage(first) ? first : undefined;
+    const message = isTurnStart(first) ? first : undefined;
     if (message) {
       layout.push(message);
       index++;
@@ -283,7 +292,7 @@ export function updateTurnLayout(
     // Keep the last stretch of answers or errors and anything after it
     // (for example a Stop hook's warning) in view.
     let outcome: number | undefined;
-    while (index < timeline.length && !isMessage(timeline[index])) {
+    while (index < timeline.length && !isTurnStart(timeline[index])) {
       if (
         message &&
         isOutcome(timeline[index]) &&

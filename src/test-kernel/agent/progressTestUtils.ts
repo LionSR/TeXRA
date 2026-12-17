@@ -10,11 +10,7 @@ import {
   type RunId,
 } from '@texra-ai/worldline/schemas';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import {
-  Approvals,
-  SessionLog,
-  SessionViewAccess,
-} from '@shared/session/runHistory';
+import { Approvals, SessionViewAccess } from '@shared/session/runHistory';
 import type { HostInteractions } from '@texra-ai/worldline';
 
 /**
@@ -27,7 +23,7 @@ type RecordedProgressEvent = {
   payload: unknown;
 };
 
-type SessionEventReader = Context.Context<SessionLog>;
+type SessionEventReader = Context.Context<SessionViewAccess>;
 
 /**
  * Read the committed prefix using its drain coordinate, including private rows
@@ -40,10 +36,10 @@ const readSessionEvents = (
   fromCommit: number,
 ): Effect.Effect<DisplayRow[]> =>
   Effect.suspend(() => {
-    const log = Context.get(session, SessionLog);
-    const through = log.now();
+    const { reader } = Context.get(session, SessionViewAccess);
+    const through = reader.head();
     if (through <= fromCommit) return Effect.succeed([]);
-    return log.eventBatches(fromCommit).pipe(
+    return reader.eventBatches(fromCommit).pipe(
       Stream.takeUntil((batch) => batch.through >= through),
       Stream.map((batch) => batch.rows),
       Stream.flattenIterable,
@@ -61,7 +57,7 @@ export function recordSessionEvents(
   session: SessionEventReader,
   filter: { readonly aggregateId?: string } = {},
 ): { readonly read: Effect.Effect<DisplayRow[]> } {
-  const start = Context.get(session, SessionLog).now();
+  const start = Context.get(session, SessionViewAccess).reader.head();
   return {
     read: Effect.map(readSessionEvents(session, start), (events) =>
       filter.aggregateId === undefined
@@ -128,7 +124,7 @@ export const autoDecideRequests = (
   Effect.suspend(() => {
     const opened: PendingRequest[] = [];
     return followPendingRequests(
-      Context.get(session, SessionViewAccess),
+      Context.get(session, SessionViewAccess).reader,
       (request) => {
         opened.push(request);
         const decision = decide(request);

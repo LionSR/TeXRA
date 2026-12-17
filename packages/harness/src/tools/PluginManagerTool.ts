@@ -28,14 +28,10 @@ import {
   type PluginListing,
 } from '@common/plugins/pluginTrust';
 import { commandApproval } from '@agent/runtime/loop/toolGuard';
-import { operationOf, operationPermission } from '@agent/runtime/requests';
+import { requestApproval } from '@agent/runtime/requests';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { refusalCopy } from '@tools/approval/refusalCopy';
-import {
-  ToolError,
-  type PluginTrustRequest,
-  type RequestPayload,
-} from '@shared/schemas';
+import { ToolError, type PluginTrustRequest } from '@shared/schemas';
 import { defineTool } from '@tools/core/definition';
 import { executed } from '@tools/core/result';
 import { nullishWithDefault } from '@tools/core/inputSchema';
@@ -133,29 +129,19 @@ const listingLine = (plugin: PluginListing, table: ToolTable): string => {
   ].join('\n');
 };
 
-/**
- * Whether the person trusts `review`'s plugin as it is now, asked as
- * itself: the session's policy first, as for any call
- * (`operationPermission`), and then the person, asked once. A denial is
- * the call's failure, with its reason. Trusting native code is a person's
- * own answer, whatever the policy and grants (`operationOf`); where no
- * person can be asked, the call fails and says who can enable it.
- */
+/** A plugin carrying native code always needs a person's own answer. */
 const trusted = Effect.fn('plugin_manager.trusted')(function* (
   call: RunToolCall,
   review: PluginTrustRequest,
 ) {
-  const { runId } = call.run;
-  const payload: RequestPayload = { kind: 'pluginTrust', data: review };
-  const operation = operationOf(payload) ?? 'call';
-  const answer = yield* operationPermission(runId, operation, call.hook);
-  if (answer === 'allow') return true;
-  if (operation === 'trust' && answer !== 'present')
+  const decision = yield* requestApproval(call, {
+    kind: 'pluginTrust',
+    data: review,
+  });
+  if (review.native && decision.action === 'deny')
     return yield* new ToolError(
-      `Trusting the native module of ${review.plugin} takes the user's own answer, and this run cannot ask them: ${answer.reason.replace(/\.$/, '')}. The user must enable ${review.plugin} themselves, outside this run.`,
+      `Trusting the native module of ${review.plugin} takes the user's own answer, and this run cannot ask them: ${decision.reason.replace(/\.$/, '')}. The user must enable ${review.plugin} themselves, outside this run.`,
     );
-  const decision =
-    answer === 'present' ? yield* call.requests.open(payload) : answer;
   if (decision.action === 'approve') return true;
   const copy = refusalCopy('Plugin change', decision);
   return yield* new ToolError(
@@ -167,10 +153,9 @@ const trusted = Effect.fn('plugin_manager.trusted')(function* (
  *  guard asks a guarded call: the result that answers a denial, or
  *  `undefined` when it is approved. */
 const asCommand = (call: RunToolCall, command: string) =>
-  commandApproval(call.run.runId, call.requests, call.hook, {
+  commandApproval(call.runId, call.hook, {
     command,
     cwd: undefined,
-    operation: 'call',
   });
 
 /** What a change answers: what happened, and when it reaches the run. */

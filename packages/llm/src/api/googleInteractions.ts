@@ -526,14 +526,17 @@ function googleHistory(origin: ModelOrigin) {
       encoded ? earlier?.length : continuation?.coveredMessages,
       encoded,
     );
-    return {
-      turn,
-      encoded: steps,
+    const history = {
       prefix,
       // An imported prefix ending in user input may join the next step.
       sent: previous?.endsInInput
         ? undefined
         : (previous?.length ?? 0) + steps.length,
+    };
+    return {
+      turn,
+      encoded: steps,
+      finalize: (result: TurnResult) => withContinuation(turn, result, history),
     };
   });
 
@@ -601,7 +604,7 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
   });
 
   const supportsBackground = backgroundCapable(config);
-  const { prepareTurn, wire, preparedInput } = turnInputs(
+  const { prepareTurn, wire, preparedFinalizer } = turnInputs(
     origin,
     supportsBackground,
     // A background turn on a binding that does not store is refused
@@ -622,7 +625,7 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
         const {
           turn,
           encoded: inputSteps,
-          ...history
+          finalize,
         } = yield* wire(input, 'foreground');
         let reader: ReadableStreamDefaultReader<unknown> | undefined =
           undefined;
@@ -652,7 +655,7 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
             origin,
             provider: 'Google',
             allowMissingResponseId: !turn.controls.store,
-            finalize: (result) => withContinuation(turn, result, history),
+            finalize,
           },
         );
       }),
@@ -755,7 +758,7 @@ export const googleInteractionsModel = Effect.fn('llm.google.model')(function* (
         Effect.map((interaction) => interaction.status),
       ),
     finalize: (turn, result) =>
-      withContinuation(turn, result, preparedInput(turn)),
+      preparedFinalizer(turn)?.(result) ?? withContinuation(turn, result),
   });
   const background = supportsBackground ? lifecycle : undefined;
   return Object.freeze({

@@ -95,7 +95,7 @@ const taskCall = Effect.fn('TaskTool.taskCall')(function* (
     );
   // A root launched to run once ends with its process, and a task started
   // under it, by the root or by a run it started, would be cut off there.
-  const view = (yield* SessionViewAccess).current().listing;
+  const view = (yield* SessionViewAccess).reader.current().listing;
   const root = rootRunOf(view, runViewOf(view, run.runId));
   if (root?.takesFollowUps === false)
     return errorResult(

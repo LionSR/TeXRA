@@ -6,6 +6,10 @@
  * the two, so nothing above it sees a
  * stored turn and nothing below it sees a package type.
  */
+// Third-party imports
+import { HashMap } from 'effect';
+
+// Local imports
 import type {
   ContextEditPayloadSchema,
   ModelMessagePayloadSchema,
@@ -54,8 +58,18 @@ const MEDIA_PART_TOKENS = 1_600;
 interface MessageStats {
   readonly total: number;
   readonly afterAssistant: number;
-  /** Media addresses in first-use order, for model calls and forks. */
-  readonly media: readonly string[];
+  /** Position of each distinct address in order of first use. */
+  readonly media: HashMap.HashMap<string, number>;
+}
+
+/** Only model calls and forks need the complete list. Older snapshots
+ *  share the unchanged parts of the map as messages arrive. */
+export function mediaDigests({ media }: MessageStats): readonly string[] {
+  const digests: string[] = [];
+  // Hash order can visit a high index first. Allocate the final length once.
+  digests.length = HashMap.size(media);
+  for (const [digest, index] of media) digests[index] = digest;
+  return digests;
 }
 
 /** Measure the messages being appended. If a provider omits usage, the
@@ -66,13 +80,14 @@ export function measureMessages(
 ): MessageStats {
   let total = previous?.total ?? 0;
   let afterAssistant = previous?.afterAssistant ?? 0;
-  let media: Set<string> | undefined;
+  let media = previous?.media ?? HashMap.empty<string, number>();
   const inputs = (parts: readonly StoredInputPart[]) => {
     for (const part of parts) {
       if (part.kind === 'text') total += part.text.length / 4;
       else {
         total += MEDIA_PART_TOKENS;
-        (media ??= new Set(previous?.media)).add(part.digest);
+        if (!HashMap.has(media, part.digest))
+          media = HashMap.set(media, part.digest, HashMap.size(media));
       }
     }
   };
@@ -101,11 +116,7 @@ export function measureMessages(
     }
     afterAssistant += total - before;
   }
-  return {
-    total,
-    afterAssistant,
-    media: media ? [...media] : (previous?.media ?? []),
-  };
+  return { total, afterAssistant, media };
 }
 
 /** The base64 text of a media part or attachment. Its address is the

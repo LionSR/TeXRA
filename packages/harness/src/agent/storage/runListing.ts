@@ -27,7 +27,7 @@ export const listRuns = Effect.fn('listRuns')(function* (
   yield* view.latest;
   const corrupt: RunId[] = [];
   function* matches() {
-    for (const id of view.current().listing.order) {
+    for (const id of view.reader.current().listing.order) {
       if (!id.startsWith(prefix)) continue;
       const facts = view.record(id) ?? null;
       const identity = facts?.start?.identity;

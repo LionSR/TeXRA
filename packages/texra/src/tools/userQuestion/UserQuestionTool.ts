@@ -84,7 +84,7 @@ type AskUserQuestionInput = typeof AskUserQuestionInputSchema.Type;
 const askUserQuestion = Effect.fn('AskUserQuestionTool.execute')(function* (
   input: AskUserQuestionInput,
 ) {
-  const { requests } = yield* ToolContext;
+  const { askUser } = yield* ToolContext;
   yield* Effect.logInfo('User question requested').pipe(
     Effect.annotateLogs({
       data: input.questions[0]?.question.slice(0, 100) ?? '',
@@ -92,12 +92,9 @@ const askUserQuestion = Effect.fn('AskUserQuestionTool.execute')(function* (
     withLogChannel(CHANNEL),
   );
 
-  const decision = yield* requests.open({
-    kind: 'userQuestion',
-    data: {
-      questions: input.questions.map(storedQuestion),
-      ...(input.context != null && { context: input.context }),
-    },
+  const decision = yield* askUser({
+    questions: input.questions.map(storedQuestion),
+    ...(input.context != null && { context: input.context }),
   });
 
   switch (decision.action) {
@@ -116,7 +113,6 @@ const askUserQuestion = Effect.fn('AskUserQuestionTool.execute')(function* (
       );
   }
 
-  // `requests.open` answers with the decision its row decoded to.
   const { answers } = decision;
   const answerCount = Object.keys(answers).length;
   if (answerCount === 0) {

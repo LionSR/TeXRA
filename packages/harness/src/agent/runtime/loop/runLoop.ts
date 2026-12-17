@@ -247,12 +247,14 @@ export const openToolUse = Effect.fn('toolUse.open')(
     // kinds of the media its opening inserts (a conversation's; a fork's
     // history or a script's call inserts none).
     // A child's instruction is its parent's message, not the person's.
-    const parent = run.entry.start.parent?.id ?? null;
+    const parent = run.entry.start.parent;
     const echo = (attachments: readonly MediaAttachmentKind[] = []) => {
       const text = getDisplayedInstruction(run.config);
       if (text)
         logUserMessage(logger, text, {
-          ...(parent !== null && { from: { kind: 'run', runId: parent } }),
+          ...(parent && {
+            from: { kind: 'run', runId: parent.id, uid: parent.uid },
+          }),
           attachments,
         });
     };
@@ -444,19 +446,12 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
           continue;
         }
         const bound = yield* ScopedRef.get(run.model);
-        // A message typed while the turn ran joins the request after the tool
-        // results (past a context update), never a user message: read before
-        // the step opens, so a skill it activates is the step's, and before
-        // the boundary's compaction, whose summary then covers it. One sent
-        // after a `/compact` still pending waits for a later request.
-        const tail = state.messages.findLast((m) => m.role !== 'system');
-        if (tail?.role === 'tool') {
-          const queued = input.batch('request');
-          if (queued !== null)
-            state = yield* followUps.consume(cell, queued, {
-              position: false,
-            });
-        }
+        // A resumed request can still end in the user's unanswered input.
+        // Include corrections before choosing skills and compacting. The
+        // reader holds back messages deferred to the end of the turn.
+        const queued = input.batch('request');
+        if (queued !== null)
+          state = yield* followUps.consume(cell, queued, { position: false });
         // The step this request opens, its offered set recorded when changed.
         let step = yield* stepFor(run, state, false);
         if (step.rows.length > 0) state = yield* cell.append(step.rows);
@@ -536,7 +531,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         }
         // A one-shot run ends when it waits, unless a message queued for it
         // starts its cycle: a child resumed for its parent's message.
-        if (run.toolPolicy.stopAfterCycle && !queued) {
+        if (run.stopAfterCycle && !queued) {
           return {
             state,
             outcome: afterError ? RUN_OUTCOME.FAILED : RUN_OUTCOME.COMPLETED,
@@ -573,8 +568,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       );
       blocked = block !== null;
       const goesOn =
-        !run.toolPolicy.stopAfterCycle &&
-        turn.outcome === RUN_OUTCOME.COMPLETED;
+        !run.stopAfterCycle && turn.outcome === RUN_OUTCOME.COMPLETED;
       const ending = [positionRow(runId, state, 'waiting')];
       const next =
         block ?? (goesOn ? (yield* followUps.reader.read).batch('turn') : null);
@@ -594,10 +588,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       if (block !== null) continue;
       // A one-shot run ends with its completed turn; a handed-down call's
       // run ends when it waits, however its turn ended.
-      if (
-        run.toolPolicy.stopAfterCycle &&
-        turn.outcome === RUN_OUTCOME.COMPLETED
-      )
+      if (run.stopAfterCycle && turn.outcome === RUN_OUTCOME.COMPLETED)
         return { state, outcome: turn.outcome };
     }
   });

@@ -120,7 +120,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const log = Context.get(session, SessionLog);
           yield* log.drained;
           const view = Context.get(session, SessionViewAccess);
-          const before = view.current();
+          const before = view.reader.current();
           const id = yield* publishTestRunStart(session);
           const child = yield* publishTestRunStart(session, undefined, {
             parent: id,
@@ -130,7 +130,10 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           ]);
           // A synchronous snapshot can lag a commit. Keep the real
           // session's wait for the latest committed view.
-          const lagging = { ...view, current: () => before };
+          const lagging = {
+            ...view,
+            reader: { ...view.reader, current: () => before },
+          };
           const history = yield* HistoryQuery.make.pipe(
             Effect.provideService(SessionLog, log),
             Effect.provideService(SessionViewAccess, lagging),

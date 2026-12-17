@@ -2,10 +2,11 @@
  *  the lifecycle rows, each built by the transaction that commits it
  *  (record reads: `SessionLog.facts`). */
 
-import { Context, Effect, Result, Schema } from 'effect';
+import { Clock, Effect, Result, Schema } from 'effect';
 
 import { wakeNotes } from '@agent/followUp/followUpMessages';
-import { cancelWakeRows, Inbox } from '@agent/followUp/Inbox';
+import { needsWake } from '@agent/followUp/FollowUpReader';
+import { cancelWakeRows, queueMessage } from '@agent/followUp/Inbox';
 import { formatDelivery } from '@agent/runtime/deliveryEnvelope';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import { logFailure, withLogChannel } from '@logger/effectLog';
@@ -23,6 +24,7 @@ import {
   type RunEndOutput,
   type RunId,
   type RunOutcome,
+  type RunParent,
   type RunStopReason,
   type RunRecord,
 } from '@shared/schemas';
@@ -46,7 +48,9 @@ import type { LogWriteError } from '@shared/session/sessionLog';
 /** The registration batch and the start the opening reads from it. */
 export interface Registration {
   readonly rows: readonly SessionRowDraft[];
-  readonly start: Extract<SessionRowDraft, { type: 'run.start' }>;
+  readonly start: Extract<SessionRowDraft, { type: 'run.start' }> & {
+    readonly parent: RunParent | null;
+  };
 }
 
 /** A launch reads its parent and refuses a stopped parent or an existing id. */
@@ -86,10 +90,11 @@ export const registrationRows = Effect.fn('registrationRows')(function* (
     return yield* new LaunchRefused({
       message: `Run ${runId} already exists; resume it.`,
     });
-  const parentId = options.parent?.id;
-  if (parentId !== undefined) {
+  let origin: RunParent | null = null;
+  if (options.parent) {
+    const parentId = options.parent.id;
     const parent = yield* log.facts(parentId);
-    if (parent === null)
+    if (!parent?.start)
       return yield* new LaunchRefused({
         message: `Parent run ${parentId} is unavailable.`,
       });
@@ -97,13 +102,14 @@ export const registrationRows = Effect.fn('registrationRows')(function* (
       return yield* new LaunchRefused({
         message: `Cannot launch child run ${runId} under run ${parentId}: that run was stopped.`,
       });
+    origin = { ...options.parent, uid: parent.start.uid };
   }
   const start = {
     type: 'run.start',
     aggregateId: runId,
     identity: options.identity,
     takesFollowUps: options.takesFollowUps,
-    parent: options.parent ?? null,
+    parent: origin,
     provenance: options.provenance ?? null,
     grants: options.grants ?? NO_APPROVAL_GRANTS,
     maxCostUsd: options.maxCostUsd ?? null,
@@ -141,20 +147,11 @@ type EndedRun = {
   readonly delivered: readonly RunId[];
 } | null;
 
-/** What a run's end reads of its session. */
-type EndServices = SessionLog | Inbox;
-
 /** What a run's end fails with: its rows' read or commit. */
 export type EndError = CellError | LogWriteError;
 
 /** The log channel of a run's end: its verdict, its report and its rows. */
 export const RUN_LIFECYCLE_CHANNEL = 'agentRunLifecycle';
-
-/** The two services the end's transaction reads from the caller. */
-const endServices = Effect.map(
-  Effect.context<EndServices>(),
-  Context.pick(SessionLog, Inbox),
-);
 
 /**
  * The id a run's report is queued under on each recipient's input, one per
@@ -174,11 +171,11 @@ export const deliveryId = (runId: RunId, facts: RunRows): string =>
  * still commit.
  */
 const replyDelivery = Effect.fn('replyDelivery')(function* (
+  log: SessionLog['Service'],
   runId: RunId,
   facts: RunRows,
   delivery: ChildRunDelivery,
-): Effect.fn.Return<readonly RunInputDraft[], never, Inbox | SessionLog> {
-  const inbox = yield* Inbox;
+): Effect.fn.Return<readonly RunInputDraft[]> {
   const undelivered = (why: string, error?: Error) =>
     Effect.as(
       logFailure(
@@ -187,7 +184,7 @@ const replyDelivery = Effect.fn('replyDelivery')(function* (
       )(error),
       [],
     );
-  const input = yield* Effect.result((yield* SessionLog).asking(runId));
+  const input = yield* Effect.result(log.asking(runId));
   if (Result.isFailure(input))
     return yield* undelivered('its own input cannot be read', input.failure);
   const recipients = reportRecipients(
@@ -196,20 +193,15 @@ const replyDelivery = Effect.fn('replyDelivery')(function* (
   );
   const item = {
     delivery,
-    from: { kind: 'run', runId } as const,
+    from: { kind: 'run', runId, uid: facts.start?.uid } as const,
     deliveryId: deliveryId(runId, facts),
   };
   const rows = yield* Effect.forEach(recipients, ({ id, current }) => {
     if (!current) return undelivered(`run ${id} was removed`);
-    return inbox.acceptance(id, item, {}).pipe(
-      Effect.matchEffect({
-        onSuccess: ({ sent, rows }) =>
-          sent.kind === 'refused'
-            ? undelivered(`the input of run ${id} is closed`)
-            : Effect.succeed(rows),
-        onFailure: (error) =>
-          undelivered(`run ${id} is closed or cannot be read`, error),
-      }),
+    return queueMessage(log, id, item).pipe(
+      Effect.catch((error) =>
+        undelivered(`run ${id} is closed or cannot be read`, error),
+      ),
     );
   });
   return rows.flat();
@@ -224,12 +216,13 @@ const replyDelivery = Effect.fn('replyDelivery')(function* (
  * lifecycle keeps that end.
  */
 const endIn = Effect.fn('endIn')(function* (
+  log: SessionLog['Service'],
   append: Append,
   runId: RunId,
   facts: RunRows,
   input: RunEnding,
   ahead: readonly NonStateDraft[] = [],
-): Effect.fn.Return<EndedRun, EndError, EndServices> {
+): Effect.fn.Return<EndedRun, EndError> {
   const { outcome, error, exit } = input;
   if (facts.end !== null) {
     if (error !== undefined)
@@ -254,7 +247,7 @@ const endIn = Effect.fn('endIn')(function* (
             aggregateId: runId,
             report: formatDelivery(input.report),
           },
-          ...(yield* replyDelivery(runId, facts, input.report)),
+          ...(yield* replyDelivery(log, runId, facts, input.report)),
         ];
   const committed = yield* append([
     ...ahead,
@@ -280,9 +273,8 @@ const endIn = Effect.fn('endIn')(function* (
 export const endRunRows = Effect.fn('endRunRows')(function* (
   runId: RunId,
   decide: (facts: RunRows) => RunEnding | null,
-): Effect.fn.Return<EndedRun, EndError, EndServices> {
+): Effect.fn.Return<EndedRun, EndError, SessionLog> {
   const log = yield* SessionLog;
-  const services = yield* endServices;
   return yield* log.transact((append) =>
     Effect.gen(function* () {
       const facts = yield* log.facts(runId);
@@ -290,28 +282,27 @@ export const endRunRows = Effect.fn('endRunRows')(function* (
       const ending = decide(facts);
       return ending === null
         ? null
-        : yield* endIn(append, runId, facts, ending);
-    }).pipe(Effect.provide(services)),
+        : yield* endIn(log, append, runId, facts, ending);
+    }),
   );
 });
 
 /**
- * The rows a stop commits for `runId`: its `run.stop` row, and, for a run
- * no fiber here drives (`end`), its CANCELLED end in the same batch, and
- * the drop of the wake notes it has pending. A run whose lifecycle ended
- * gets no stop row: only its pending wake notes are left to stop. The first stop
- * of a lifecycle stands, and a second ask adds no row. Answers whether
- * the addressed run exists. A caller stopping an idle task checks its
- * creation in the same transaction that would write the stop.
+ * A stop interrupts a live run or ends one without a reader here. If
+ * the previous activation already ended, a user's Stop applies only to
+ * its input. Finishing an interrupted opening can close newly committed
+ * rows but must never move that Stop past a later message.
+ * The creation check and the write are one transaction. Return the waiting
+ * descendants the registry must cancel, or null if the run has changed.
  */
 export const stopRun = Effect.fn('stopRun')(function* (
+  log: SessionLog['Service'],
   runId: RunId,
   reason: RunStopReason,
-  end: boolean,
+  action: 'interrupt' | 'end' | 'finishOpening',
   expectedStart?: CommitOrdinal,
-): Effect.fn.Return<boolean, EndError, EndServices> {
-  const log = yield* SessionLog;
-  const services = yield* endServices;
+  waiting: readonly RunId[] = [],
+): Effect.fn.Return<readonly RunId[] | null, EndError> {
   return yield* log.transact((append) =>
     Effect.gen(function* () {
       const facts = yield* log.facts(runId);
@@ -319,41 +310,48 @@ export const stopRun = Effect.fn('stopRun')(function* (
         !facts ||
         (expectedStart !== undefined && facts.start?.commit !== expectedStart)
       )
-        return false;
-      // A stop also ends what the run arranged for itself: the wake notes
-      // it has pending are dropped, so a stopped run does not continue on
-      // its own later. One that had ended already has only those to stop.
-      const wakes = cancelWakeRows(
-        runId,
-        wakeNotes((yield* (yield* Inbox).read(runId)).followUps),
-      );
-      if (facts.end !== null) {
-        if (wakes.length > 0) yield* append(wakes);
-        return true;
+        return null;
+      if (action === 'finishOpening' && facts.end !== null) return [];
+      const input = yield* log.inbox(runId);
+      const now = yield* Clock.currentTimeMillis;
+      const stop: NonStateDraft[] = [];
+      if (facts.end === null && facts.stop === null) {
+        stop.push({ type: 'run.stop', aggregateId: runId, reason });
+      } else if (
+        action !== 'finishOpening' &&
+        reason === 'user' &&
+        facts.start?.takesFollowUps &&
+        ((action === 'interrupt' && input.pausedAt === null) ||
+          needsWake(input, now))
+      ) {
+        stop.push({ type: 'followup.paused', aggregateId: runId });
       }
-      const stop =
-        facts.stop === null
-          ? [
-              {
-                type: 'run.stop',
-                aggregateId: runId,
-                reason,
-              } as const,
-              ...wakes,
-            ]
-          : wakes;
-      if (!end) {
+      // Discard the run's own scheduled notes. Keep ordinary messages.
+      stop.push(...cancelWakeRows(runId, wakeNotes(input.followUps)));
+      // These children have work but no fiber to interrupt yet. Their
+      // requests must see the same Stop when they finally claim the id.
+      const children = waiting.length
+        ? yield* log.descendants(runId, waiting)
+        : [];
+      for (const id of children) {
+        const child = yield* log.inbox(id);
+        if (needsWake(child, now))
+          stop.push({ type: 'followup.paused', aggregateId: id });
+        stop.push(...cancelWakeRows(id, wakeNotes(child.followUps)));
+      }
+      if (action === 'interrupt' || facts.end !== null) {
         if (stop.length > 0) yield* append(stop);
-        return true;
+        return children;
       }
       yield* endIn(
+        log,
         append,
         runId,
         facts,
         { outcome: RUN_OUTCOME.CANCELLED },
         stop,
       );
-      return true;
-    }).pipe(Effect.provide(services)),
+      return children;
+    }),
   );
 });

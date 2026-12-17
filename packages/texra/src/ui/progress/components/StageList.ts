@@ -11,6 +11,7 @@ import {
   type PropertyValues,
   type TemplateResult,
 } from 'lit';
+import { AsyncDirective, directive } from 'lit/async-directive.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import { guard } from 'lit/directives/guard.js';
 import { repeat } from 'lit/directives/repeat.js';
@@ -63,7 +64,9 @@ import { TIME_OF_DAY } from '../formatters/timestampUtils';
 import { childrenChanged } from '../sessionProperties';
 import { dispatchDisclosureToggle } from './disclosureToggle';
 import {
+  displayRow,
   groupToolRuns,
+  isTurnStart,
   updateTurnLayout,
   type LayoutItem,
   type ToolRunItem,
@@ -107,6 +110,39 @@ const stageListStyles = css`
 type Entry = TimelineEntry<TranscriptRow>;
 type StageEntry = Extract<Entry, { kind: 'stage' }>;
 
+/** An open row can receive text while the enclosing stage or disclosure
+ * keeps its layout. Follow the list's updates only while the row is shown. */
+class OpenRow extends AsyncDirective {
+  private host!: StageList;
+  private base!: TranscriptRow;
+  private current!: TranscriptRow;
+
+  render(host: StageList, row: TranscriptRow) {
+    this.host = host;
+    this.base = row;
+    if (this.isConnected) host.addController(this);
+    this.current = displayRow(row, host.tail.current);
+    return formatLogEntry(this.current, host.tools);
+  }
+
+  hostUpdated() {
+    const row = displayRow(this.base, this.host.tail.current);
+    if (row === this.current) return;
+    this.current = row;
+    this.setValue(formatLogEntry(row, this.host.tools));
+  }
+
+  protected override disconnected() {
+    this.host.removeController(this);
+  }
+
+  protected override reconnected() {
+    this.host.addController(this);
+  }
+}
+
+const openRow = directive(OpenRow);
+
 @customElement('stage-list')
 class StageList extends SignalWatcher(LitElement) {
   static override styles = [designTokens, ...logStyles, stageListStyles];
@@ -125,10 +161,11 @@ class StageList extends SignalWatcher(LitElement) {
   };
   private listing!: SessionListing;
   private scriptInputs?: symbol;
-  private source = { transcript: this.empty, running: false };
+  private transcript = this.empty;
+  private source = { base: this.empty, running: false, minimum: 0 };
 
   private get rows() {
-    return this.source.transcript.rows;
+    return this.transcript.rows;
   }
 
   private get terminal(): boolean {
@@ -136,6 +173,8 @@ class StageList extends SignalWatcher(LitElement) {
   }
 
   private readonly layout: LayoutItem[] = [];
+  private hiddenItems = 0;
+  tail = transcriptTail(this.empty);
 
   /** The top-level list (undefined) and each disclosure grow independently. */
   @state() private windows = new Map<string | undefined, number>();
@@ -150,27 +189,38 @@ class StageList extends SignalWatcher(LitElement) {
     const { listing } = snapshot;
     this.listing = listing;
     const transcript = transcriptOf(snapshot, this.run.id) ?? this.empty;
-    // Compare adjacent listings even when there was nothing to render.
-    // The guard remembers only whether a script input changed, so it
-    // need not keep a previous copy of the project alive.
-    if (
-      (this.readJobResult || transcript.stages.length) &&
-      previous !== listing &&
-      childrenChanged(previous, listing, this.run.id)
-    )
+    // A change to the tree can remove a message's sender even when this
+    // transcript has no children or script stages of its own.
+    if (previous !== listing && childrenChanged(previous, listing, this.run.id))
       this.scriptInputs = Symbol();
-    else if (!changed.size && transcript === this.source.transcript)
-      return false;
+    else if (!changed.size && transcript === this.transcript) return false;
 
     const before = this.source;
-    this.source = { transcript, running: this.run.position === 'running' };
+    const running = this.run.position === 'running';
+    this.transcript = transcript;
+    this.tail = transcriptTail(transcript);
+    const { base } = this.tail;
+    if (base.rows.length < before.base.rows.length) this.windows = new Map();
+    const size = this.windows.get(undefined) ?? TIMELINE_ITEM_WINDOW;
+    const minimum = size + TIMELINE_ITEM_WINDOW + WINDOW_TRIM_STEP;
+    this.source = { base, running, minimum };
     if (!this.terminal) {
       updateTurnLayout(this.layout, before, this.source);
-      if (
-        transcriptTail(transcript).base.rows.length <
-        transcriptTail(before.transcript).base.rows.length
-      )
-        this.windows = new Map();
+      // Loading earlier turns changes the length at the front. Start
+      // counting new arrivals from the requested number of visible items.
+      const excess = Math.max(0, this.layout.length - size);
+      const added = minimum === before.minimum ? excess - this.hiddenItems : 0;
+      this.hiddenItems = excess - (Math.max(0, added) % WINDOW_TRIM_STEP);
+      if (this.layout.length > 2 * minimum) {
+        // Keep a full window before the last turn in case its work
+        // collapses. If that turn alone fills the window, evict its
+        // start too. The next regroup will read it from the transcript.
+        const start = this.layout.findLastIndex(isTurnStart);
+        const recent = this.layout.length - minimum;
+        const drop = start < recent ? recent : start - minimum;
+        this.layout.splice(0, drop);
+        this.hiddenItems -= drop;
+      }
     }
     return true;
   }
@@ -190,7 +240,11 @@ class StageList extends SignalWatcher(LitElement) {
     // Removing the oldest item on every arrival restyles every later item.
     const excess = Math.max(0, entries.length - size);
     const hidden =
-      label === 'call' ? excess : excess - (excess % WINDOW_TRIM_STEP);
+      scope === undefined
+        ? this.hiddenItems
+        : label === 'call'
+          ? excess
+          : excess - (excess % WINDOW_TRIM_STEP);
     if (hidden === 0) return { visible: entries, reveal: nothing };
     const count = Math.min(hidden, step);
     return {
@@ -206,7 +260,7 @@ class StageList extends SignalWatcher(LitElement) {
               event.stopPropagation();
               this.windows = new Map(this.windows).set(
                 scope,
-                (this.windows.get(scope) ?? step) + step,
+                entries.length - hidden + count,
               );
             },
           })}
@@ -243,7 +297,7 @@ class StageList extends SignalWatcher(LitElement) {
       const job = runViewOf(this.listing, sender.runId);
       if (!job || job.createdAt !== sender.createdAt)
         return guard([row, false], () =>
-          formatReceivedMessageTemplate(row, sender, null),
+          formatReceivedMessageTemplate(row, sender),
         );
       if (read && job.identity.kind !== 'agent') {
         const { id, createdAt, identity } = job;
@@ -269,10 +323,30 @@ class StageList extends SignalWatcher(LitElement) {
                 }
               : preview && !row.text.full.includes(preview)
                 ? () => html`<pre>${preview}</pre>`
-                : null,
+                : undefined,
           ),
         );
       }
+      const historyId = this.snapshots.get()?.historyId;
+      return guard([row, historyId], () =>
+        formatReceivedMessageTemplate(
+          row,
+          sender,
+          historyId
+            ? {
+                kind: 'select',
+                runId: job.id,
+                target: { historyId, createdAt: job.createdAt },
+              }
+            : undefined,
+        ),
+      );
+    }
+    if (
+      (row.kind === 'tool' && row.model.status === 'in_progress') ||
+      ((row.kind === 'assistant' || row.kind === 'thinking') && row.streaming)
+    ) {
+      return guard([row], () => openRow(this, row));
     }
     return guard([row], () => formatLogEntry(row, this.tools));
   }

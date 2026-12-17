@@ -25,6 +25,7 @@ import {
 import { errorRowText } from '@ui/copy/modelAccess';
 import { statusGlyph } from '@ui/copy/runStatus';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
+import type { SurfaceAction } from '@texra/shared/session/surface';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import type { IconName } from '@ui/wa/iconNames';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
@@ -86,14 +87,13 @@ const SENDER_ICON = {
 export function formatReceivedMessageTemplate(
   row: UserRow,
   sender: MessageSender,
-  result?: (() => TemplateResult) | null,
+  action?: Extract<SurfaceAction, { kind: 'select' }> | (() => TemplateResult),
 ): TemplateResult {
   const text = row.text.full.trim();
   const from = messageSenderLabel(sender);
+  const result = typeof action === 'function' ? action : undefined;
   const open =
-    result === undefined &&
-    sender.kind === 'run' &&
-    sender.createdAt !== undefined
+    action && typeof action !== 'function'
       ? renderIconActionButton({
           id: `open-${row.id}`,
           icon: 'arrow-right',
@@ -101,13 +101,7 @@ export function formatReceivedMessageTemplate(
           onClick: (event) => {
             // The line's own click opens the message; this opens the run.
             event.stopPropagation();
-            event.currentTarget?.dispatchEvent(
-              SessionUiEvents.surface({
-                kind: 'select',
-                runId: sender.runId,
-                createdAt: sender.createdAt,
-              }),
-            );
+            event.currentTarget?.dispatchEvent(SessionUiEvents.surface(action));
           },
         })
       : undefined;

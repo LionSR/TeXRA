@@ -11,7 +11,11 @@ import { Context, type Deferred, Effect, Exit } from 'effect';
 // Local imports
 import type { RunToolCall } from '@agent/runtime/RunCall';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { operationPermission, recordedDecision } from '@agent/runtime/requests';
+import {
+  operationPermission,
+  recordedDecision,
+  requestApproval,
+} from '@agent/runtime/requests';
 import {
   NO_APPROVAL_GRANTS,
   type ApprovalGrants,
@@ -128,7 +132,7 @@ const requestDelegationProposal = Effect.fn('requestDelegationProposal')(
     }
 
     // A call made under a run opens its requests through the loop's door.
-    const result = yield* parent.requests.open({
+    const result = yield* requestApproval(parent, {
       kind: 'proposal',
       data: proposal,
     });

@@ -18,7 +18,8 @@ import { RunRegistry } from '@agent/runtime/runRegistry';
 import { programLaunch } from '@agent/runtime/programRun';
 import { unfinishedChildMessage } from '@agent/runtime/childDelivery';
 import { readRunReport } from '@agent/storage/runOwnership';
-import { inRunSession, noLaterTurn } from '@agent/runtime/RunCall';
+import { requestApproval } from '@agent/runtime/requests';
+import { inRunSession } from '@agent/runtime/RunCall';
 import type { RunToolCall, ScriptScope } from '@agent/runtime/RunCall';
 import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import {
@@ -157,7 +158,7 @@ const scriptRequest = Effect.fn('AgentTool.scriptRequest')(function* (
   proposal: AgentProposalRequest,
 ) {
   const calls = yield* script.calls;
-  return yield* call.requests.open({
+  return yield* requestApproval(call, {
     kind: 'proposal',
     data: {
       ...proposal,
@@ -365,9 +366,9 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
 
   // Awaited in a script unless sent to the background, and always in a
   // one-shot run, which has no later turn for a follow-up to reach.
-  const oneShot = noLaterTurn(run);
   const awaited =
-    oneShot || (script !== undefined && launch.background !== true);
+    !call.canReceiveReplies ||
+    (script !== undefined && launch.background !== true);
   // A time limit is how long a call waits: a background child has no such
   // call, and a limit nothing enforces is rejected. Its spend cap is the
   // run's own and holds either way.

@@ -165,22 +165,26 @@ export const sessionViewLayer = Layer.effect(
     );
     const listed = Effect.suspend(() => applied(events.listingHead()));
     return {
-      ...reader,
-      historyId: log.historyId,
-      watch: watch('listing'),
-      applied,
       ...queries,
       latest: Effect.map(listed, (snapshot) => snapshot.listing),
       runPage: (offset, limit) =>
         Effect.map(listed, () => runPage(offset, limit)),
-      read: Effect.fnUntraced(function* (ids) {
-        const { state, batch } = yield* readReplay({
-          cursor: 0,
-          aggregates: ids.map((id) => ({ id, fromSeq: 0 })),
-        });
-        batch.push({ _tag: 'drained', cursor: state.cursor });
-        return makeSessionViewUpdater().apply(batch).view;
-      }),
+      reader: {
+        ...reader,
+        head: events.head,
+        eventBatches: events.eventBatches,
+        historyId: log.historyId,
+        watch: watch('listing'),
+        applied,
+        read: Effect.fnUntraced(function* (ids) {
+          const { state, batch } = yield* readReplay({
+            cursor: 0,
+            aggregates: ids.map((id) => ({ id, fromSeq: 0 })),
+          });
+          batch.push({ _tag: 'drained', cursor: state.cursor });
+          return makeSessionViewUpdater().apply(batch).view;
+        }),
+      },
     };
   }),
 );

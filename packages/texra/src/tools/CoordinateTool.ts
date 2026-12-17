@@ -55,13 +55,13 @@ const call = Effect.fn('coordinate.call')(function* <A extends Schema.Json>(
   input: typeof CoordinateRequestSchema.fields.input.Type,
   returns: Schema.Schema<A>,
 ) {
-  const { env } = yield* ToolContext;
+  const { env, runId } = yield* ToolContext;
   const coordinate = (yield* EditorHost).at(env.roots.storage).coordinate;
   if (!coordinate)
     return yield* new ToolError(
       'Open Coordinator in TeXRA desktop to manage projects.',
     );
-  const result = yield* coordinate({ input, runId: env.run.runId }).pipe(
+  const result = yield* coordinate({ input, runId }).pipe(
     Effect.mapError((error) => new ToolError(error.message)),
   );
   if (!Schema.is(returns)(result))

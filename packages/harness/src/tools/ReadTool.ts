@@ -1,7 +1,8 @@
 // Third-party imports
-import { Effect, FileSystem, Option, Schema } from 'effect';
+import { Effect, FileSystem, Option, Schema, ScopedRef } from 'effect';
 
 // Local imports
+import { inRunSession } from '@agent/runtime/RunCall';
 import { ToolContext } from '@tools/core/ToolTypes';
 import { ToolError, type ToolResult } from '@shared/schemas';
 import {
@@ -72,6 +73,10 @@ const ATTACHMENT_COPY: Record<
   },
 };
 
+const attachmentProtocol = inRunSession(({ run }) =>
+  Effect.map(ScopedRef.get(run.model), ({ origin }) => origin.protocol),
+);
+
 const read = Effect.fn('ReadFileTool.execute')(function* (
   input: ReadInput,
 ): Effect.fn.Return<ToolResult, Error, ToolContext | FileSystem.FileSystem> {
@@ -115,15 +120,19 @@ const read = Effect.fn('ReadFileTool.execute')(function* (
   });
 
   if (images.length === 0) return result;
+  const protocol = yield* attachmentProtocol;
   return {
     ...result,
-    files: yield* Effect.forEach(images, (img) =>
-      buildBytesAttachment({
-        path: img.filename,
-        mimeType: img.mimeType,
-        bytes: img.bytes,
-        description: `Image attachment from email: ${img.filename}`,
-      }),
+    files: images.map((img) =>
+      buildBytesAttachment(
+        {
+          path: img.filename,
+          mimeType: img.mimeType,
+          bytes: img.bytes,
+          description: `Image attachment from email: ${img.filename}`,
+        },
+        protocol,
+      ),
     ),
   };
 });
@@ -195,6 +204,7 @@ const returnBinaryAttachment = Effect.fn('ReadFileTool.returnBinaryAttachment')(
     const attachment = yield* buildFileAttachment(
       resolved,
       `${copy.label} returned by read_file tool.`,
+      yield* attachmentProtocol,
     );
 
     const baseSummary = `Attached ${copy.label} ${attachment.path}.`;

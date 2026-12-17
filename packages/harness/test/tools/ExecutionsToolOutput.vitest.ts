@@ -48,7 +48,7 @@ const PARENT_RUN_ID = Schema.decodeUnknownSync(RunIdSchema)('ba5e00000001');
 /** A call made under the parent run of `session`. */
 const parentRunCall = (session: Context.Context<SessionServices>) =>
   nativeToolTestLayer({
-    run: { session, runId: PARENT_RUN_ID, toolPolicy: {} },
+    run: { session, runId: PARENT_RUN_ID },
   });
 
 /** What the block's scripted processes do; each case sets its own. */

@@ -20,7 +20,7 @@
  * the row writer. Live chunks repaint only their own rows.
  */
 
-import { Equal, Function, HashMap, Struct, type Types } from 'effect';
+import { Equal, HashMap, Struct, type Types } from 'effect';
 import {
   listingKeyOf,
   isTranscriptEvent,
@@ -46,12 +46,12 @@ import {
   applyLiveText,
   refreshTranscript,
   publishTranscript,
-  transcriptTail,
   type SelectedTranscript,
 } from './transcriptReads';
 import {
   emptyTranscript,
   emptyTranscriptIndexes,
+  transcriptTail,
   type TranscriptWork,
 } from './transcriptState';
 
@@ -72,14 +72,36 @@ import type { SessionListing, SessionView, RunView } from './sessionView';
 type EventInput = Extract<SessionViewInput, { _tag: 'event' }>;
 type RunStartEvent = Extract<DisplayRow, { type: 'run.start' }>;
 
+type Requests = SessionListing['requests'];
 const NO_REQUESTS = Object.freeze([]);
-const groupedRequests = Function.memoize(
-  (requests: SessionListing['requests']) => {
-    const groups = Map.groupBy(requests, (r) => r.runId);
-    for (const group of groups.values()) Object.freeze(group);
-    return groups;
-  },
-);
+const requestsByRun = new WeakMap<Requests, ReadonlyMap<RunId, Requests>>();
+
+/** Compare each run's own queue. Removing one request and appending
+ * another in the same frame can shift every global position. */
+function indexRequests(before: Requests, after: Requests) {
+  if (Equal.equals(before, after)) return;
+  const groups = new Map(requestsByRun.get(before));
+  const changed = new Set<RunId>();
+  const seen = new Map<RunId, number>();
+  for (const request of after) {
+    const id = request.runId;
+    const index = seen.get(id) ?? 0;
+    if (!Equal.equals(groups.get(id)?.[index], request)) changed.add(id);
+    seen.set(id, index + 1);
+  }
+  for (const [id, prior] of groups) {
+    if (seen.get(id) !== prior.length) changed.add(id);
+  }
+
+  for (const id of changed) groups.delete(id);
+  const next = Map.groupBy(
+    after.filter(({ runId }) => changed.has(runId)),
+    (r) => r.runId,
+  );
+  for (const [id, group] of next) groups.set(id, Object.freeze(group));
+  requestsByRun.set(after, groups);
+  return changed;
+}
 
 /** One run's pending requests in their original order. Unchanged groups
  *  keep their identity when another run receives a new request. */
@@ -87,9 +109,9 @@ export function requestsForRun(
   requests: SessionListing['requests'],
   id: RunId,
 ): SessionListing['requests'] {
-  return requests.length
-    ? (groupedRequests(requests).get(id) ?? NO_REQUESTS)
-    : NO_REQUESTS;
+  if (requests.length && !requestsByRun.has(requests))
+    indexRequests(NO_REQUESTS, requests);
+  return requestsByRun.get(requests)?.get(id) ?? NO_REQUESTS;
 }
 
 // A request can change while its task stays blocked on an answer.
@@ -184,7 +206,8 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
       const reset =
         state.hasListing &&
         first?._tag === 'local' &&
-        first.revision !== state.local.revision;
+        (first.historyId !== state.local.historyId ||
+          first.revision !== state.local.revision);
       if (reset) {
         state = emptySessionState();
         view = emptySessionView();
@@ -198,6 +221,7 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
         activity: new Set(),
         spend: new Set(),
       };
+      const previousLocal = state.local;
       let changed = false;
       for (const each of batch) {
         if (applyInput(u, each)) changed = true;
@@ -230,11 +254,32 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
         u.view.transcripts = HashMap.endMutation(entries);
       }
       placeRuns(u);
-      if (u.activity.size || u.spend.size) updateTotals(u, previous);
       const membershipChanged =
         u.additions !== undefined ||
         state.runs.size !== HashMap.size(previous.runs);
       if (membershipChanged) ordered = undefined;
+      const controlledByPeer = (run: RunView) =>
+        state.controlledElsewhere.has(run.rootId);
+      // Requests can arrive before their runs. Publish the ones this client
+      // can answer once the batch has established each run's conversation.
+      if (
+        (state.local.requests.length || previous.requests.length) &&
+        (state.local !== previousLocal || membershipChanged)
+      ) {
+        const requests = state.local.requests.filter(({ runId }) => {
+          const run = state.runs.get(runId)?.run;
+          return run && !controlledByPeer(run);
+        });
+        const affected = indexRequests(previous.requests, requests);
+        if (affected) {
+          for (const id of affected) {
+            (u.local ??= new Set()).add(id);
+            u.activity.add(id);
+          }
+          editListing(u).requests = requests;
+        }
+      }
+      if (u.activity.size || u.spend.size) updateTotals(u, previous);
       if (u.changed.size) {
         // When most of a project disappeared, publish the survivors.
         const rebuild = state.runs.size < u.changed.size;
@@ -248,9 +293,7 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
                 continue;
               }
               const { run } = work;
-              const controlledElsewhere = state.controlledElsewhere.has(
-                run.rootId,
-              );
+              const controlledElsewhere = controlledByPeer(run);
               if (controlledElsewhere !== run.controlledElsewhere) {
                 const next = { ...run, controlledElsewhere };
                 work.run = { ...next, actions: runActions(next) };
@@ -262,30 +305,6 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
             }
           },
         );
-      }
-      // Requests can arrive before their runs. Publish the ones this client
-      // can answer once the batch has established each run's conversation.
-      if (
-        (state.local.requests.length || previous.requests.length) &&
-        (u.view.listing.local !== previous.local || membershipChanged)
-      ) {
-        const requests = state.local.requests.filter(({ runId }) => {
-          const run = state.runs.get(runId)?.run;
-          return run && !run.controlledElsewhere;
-        });
-        if (!Equal.equals(requests, previous.requests)) {
-          const before = groupedRequests(previous.requests);
-          const after = groupedRequests(requests);
-          // Keep the old groups intact for any readers of the previous view.
-          for (const [id, next] of after) {
-            const prior = before.get(id);
-            if (prior && Equal.equals(prior, next)) after.set(id, prior);
-            else (u.local ??= new Set()).add(id);
-          }
-          for (const id of before.keys())
-            if (!after.has(id)) (u.local ??= new Set()).add(id);
-          editListing(u).requests = requests;
-        }
       }
       view = u.view;
       if (u.local) for (const id of u.local) u.changed.add(id);
@@ -328,7 +347,7 @@ function applyInput(u: Update, input: SessionViewInput): boolean {
       );
       if (!next) return false;
       selected.content = next;
-      // Further text in the last open row leaves the summary intact.
+      // Further text in an open row leaves the summary intact.
       // An earlier change in this batch may still require it.
       const touched = (u.transcripts ??= new Map());
       if (transcriptTail(next).base === next) touched.set(run.id, 'summary');
@@ -513,7 +532,7 @@ interface SessionState {
   readonly runs: Map<RunId, RunWork>;
   /** A watch can subscribe before a run starts and outlive its removal. */
   readonly transcripts: Map<RunId, SelectedTranscript>;
-  readonly lookupRun: (id: string) => RunView | undefined;
+  readonly lookupRun: (id: string, uid?: string) => RunView | undefined;
   /** A cursor covers the entire listing only after the first replay.
    *  Until then a reader can still open an older task for the first time. */
   hasListing: boolean;
@@ -530,7 +549,12 @@ function emptySessionState(): SessionState {
     listed: new Set(),
     transcripts: new Map(),
     runs,
-    lookupRun: (id) => byName.get(id)?.run,
+    lookupRun: (id, uid) => {
+      const work = byName.get(id);
+      return uid === undefined || work?.record.start?.uid === uid
+        ? work?.run
+        : undefined;
+    },
     hasListing: false,
   };
 }
@@ -760,8 +784,8 @@ function updateRun(u: Update, run: RunView, before: RunView | undefined): void {
   (u.transcripts ??= new Map()).set(run.id, 'summary');
 }
 
-/** A run waits on a request only while held here: the process that
- *  holds it lists the requests its calls wait on. */
+/** A pending request pauses the timer for every client. Only the client
+ *  that can answer it needs to alert the user. */
 function withActivity(
   u: Update,
   run: RunView,
@@ -770,7 +794,8 @@ function withActivity(
   const work = runWork(u, run.id);
   const waiting = run.holder === 'here' && u.view.listing.local.get(run.id);
   let approval: RunView['approval'] = 'none';
-  if (waiting) approval = 'own';
+  if (waiting && requestsForRun(u.view.listing.requests, run.id).length)
+    approval = 'own';
   else if (work.childApprovals > 0) approval = 'descendant';
   // The result its end lost (a `result-lost` error), whatever its outcome:
   // its record holds no end once an activation started it over.
@@ -816,6 +841,7 @@ function applyRunEvent(
     case 'approval.policy':
     case 'run.removed':
     case 'run.stop':
+    case 'followup.paused':
     case 'run.end':
       // `applyEvent` creates and removes the run; the rest change the
       // transcript or session-level fields, and a stop's interruption
@@ -1096,7 +1122,8 @@ function removeRuns(u: Update, removed: ReadonlySet<RunId>): void {
 /** Changes of holder and requests affect a run's ancestors. A change of
  *  control affects the root's descendants. */
 function applyLocal(u: Update, local: LocalSnapshot): boolean {
-  if (Equal.equals(local, u.state.local)) return false;
+  const prior = u.state.local;
+  if (Equal.equals(local, prior)) return false;
   u.state.local = local;
   u.view.historyId = local.historyId;
   const { runsHere, requests, controlledElsewhere = [] } = local;
@@ -1109,9 +1136,14 @@ function applyLocal(u: Update, local: LocalSnapshot): boolean {
     u.state.controlledElsewhere = next;
   }
   const previous = u.view.listing.local;
+  const asking = new Set(requests.map(({ runId }) => runId));
+  if (
+    Equal.equals(prior.runsHere, runsHere) &&
+    runsHere.every((id) => previous.get(id) === asking.has(id))
+  )
+    return true;
   const held = new Map<RunId, boolean>();
-  for (const id of runsHere) held.set(id, false);
-  for (const { runId } of requests) if (held.has(runId)) held.set(runId, true);
+  for (const id of runsHere) held.set(id, asking.has(id));
   editListing(u).local = held;
   for (const id of previous.keys()) {
     if (held.has(id)) continue;

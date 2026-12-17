@@ -88,7 +88,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           Effect.provide(
             nativeToolTestLayer({
               roots: project.roots,
-              run: { session, runId, toolPolicy: {} },
+              run: { session, runId },
             }),
           ),
         );

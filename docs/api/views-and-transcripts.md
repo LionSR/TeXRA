@@ -185,7 +185,7 @@ print the remaining visible rows as they stand.
 
 ### Updating a long conversation
 
-A renderer can keep the previous transcript and its layout. Check [`transcriptTail`](./harness/transcript#transcripttail) before reading `rows`. Two snapshots with the same `base` can differ only in the last open row's text. Use `last` to redraw that row, even when the reader missed several frames.
+For a full snapshot, read `view.rows`. A renderer that retains its layout can call [`transcriptTail(view)`](./harness/transcript#transcripttail) first. While `base` stays the same, any open tool call can receive more output and the last text row can grow. Positions, stages and the printable prefix stay fixed. Pass each visible row from `base.rows` to `current` to read its latest text, even after skipped frames. An unchanged row keeps its identity.
 
 [`transcriptPrefix(before, after)`](./harness/transcript#transcriptprefix) gives the number of initial rows known to be unchanged. It can return zero after an earlier edit, or `undefined` when the stages differ. If all the earlier rows remain intact, an appended row can still join the last group. Reconsider that group and any decisions that depend on the run's position or the window width.
 

@@ -125,7 +125,7 @@ const invariant = (message: string) => Effect.die(new Error(message));
 /** Only a start can create a sequence. Only an existing open sequence
  *  can advance. The run's uid is generated once. */
 const START_SEQUENCE = `INSERT INTO event_sequence (kind, logical_id, uid, seq)
-  VALUES (?, ?, ?, 1) ON CONFLICT(kind, logical_id) DO NOTHING RETURNING id, seq`;
+  VALUES (?, ?, ?, 1) ON CONFLICT(kind, logical_id) DO NOTHING RETURNING id, seq, uid`;
 const NEXT_SEQ = `UPDATE event_sequence SET seq = seq + 1
   WHERE kind = ? AND logical_id = ? AND closed_by IS NULL RETURNING id, seq, parent_id AS parent`;
 const OPEN_PARENT = `SELECT id, uid FROM event_sequence
@@ -154,6 +154,34 @@ const NAMED_AGGREGATES = `json_each(?) l
   CROSS JOIN event_sequence s
     ON s.kind = l.value ->> 0 AND s.logical_id = l.value ->> 1`;
 const AGGREGATE_LIST = `SELECT s.id FROM ${NAMED_AGGREGATES}`;
+/**
+ * Stop and the check before deletion concern just the candidates. Collect
+ * their parent edges upwards, once per distinct ancestor (UNION). A parent
+ * starts before its children, so earlier starts cannot lead back to the
+ * requested root. Walk down only those edges to distinguish other trees.
+ */
+const READ_DESCENDANTS = `WITH RECURSIVE
+  root(id, started) AS (
+    SELECT id, start_commit FROM event_sequence r
+    WHERE kind = ? AND logical_id = ?
+      AND EXISTS (SELECT 1 FROM event_sequence c WHERE c.parent_id = r.id)
+  ),
+  candidates(ordinal, runId, parent) AS MATERIALIZED (
+    SELECT l.key, s.logical_id, s.parent_id FROM root r CROSS JOIN ${NAMED_AGGREGATES}
+    WHERE s.closed_by IS NULL AND s.parent_id IS NOT NULL AND s.start_commit > r.started
+  ),
+  lineage(id, parent) AS (
+    SELECT p.id, p.parent_id FROM candidates c CROSS JOIN event_sequence p ON p.id = c.parent
+    WHERE p.closed_by IS NULL AND p.start_commit > (SELECT started FROM root)
+    UNION
+    SELECT p.id, p.parent_id FROM lineage a JOIN event_sequence p ON p.id = a.parent
+    WHERE p.closed_by IS NULL AND p.start_commit > (SELECT started FROM root)
+  ),
+  below(id) AS (
+    SELECT id FROM root
+    UNION ALL SELECT a.id FROM below b CROSS JOIN lineage a ON a.parent = b.id
+  )
+  SELECT runId FROM candidates WHERE parent IN (SELECT id FROM below) ORDER BY ordinal`;
 /** Runs' existence, the list bound as `AGGREGATE_LIST` binds: a run's
  *  parent is a run. */
 const READ_STATE = `
@@ -166,8 +194,8 @@ WHERE s.id IN (${AGGREGATE_LIST})`;
 /** The kinds a run's record reads, as the JSON list its read binds. */
 const RECORD_TYPES = JSON.stringify(RECORD_ROW_TYPES);
 const inputStatus = (rows: readonly SessionRow[]) => {
-  const { end, stop, inputClosed } = rows.reduce(recordAfter, NO_RUN_ROWS);
-  return { end, stop, inputClosed };
+  const { pausedAt, inputClosed } = rows.reduce(recordAfter, NO_RUN_ROWS);
+  return { pausedAt, inputClosed };
 };
 /** A run's aggregate `logical_id` column as the `RunId` it is. */
 const runIdOf = Schema.decodeUnknownSync(RunIdSchema);
@@ -436,6 +464,7 @@ export const databaseLayer = (
         prepared: readonly ReturnType<typeof prepareEventDraft>[],
         at: number,
       ) {
+        if (reader.damaged.size) yield* upkeep.repair;
         const rows: SessionRow[] = [];
         for (const { draft, blobs } of prepared) {
           const columns = aggregateColumns(draft.aggregateId);
@@ -523,7 +552,9 @@ export const databaseLayer = (
             yield* exec(closeDependents, [...columns, commit]);
           }
           const child = next?.parent != null;
-          if (body.type === 'run.config') {
+          if (body.type === 'run.start') {
+            rows.push({ ...body, uid: readUid(next?.uid), seq, commit, at });
+          } else if (body.type === 'run.config') {
             rows.push({
               ...body,
               config: listedConfig(body.config, child),
@@ -694,18 +725,17 @@ export const databaseLayer = (
               // A new run can reuse a deleted sender's id. It earns a report
               // only if work from that run was consumed in this activation.
               const senders = yield* exec(
-                `SELECT sender, MAX(queued) > (
-                   SELECT start_commit FROM event_sequence
-                   WHERE kind = 'run' AND logical_id = sender AND closed_by IS NULL
-                 ) AS current
-                 FROM follow_up
-                 WHERE aggregate = ${AGGREGATE} AND sender IS NOT NULL AND consumed > ?
-                 GROUP BY sender ORDER BY MIN(consumed)`,
+                `SELECT f.sender ->> 0 AS name, MAX(f.sender ->> 1 = s.uid) AS current
+                 FROM follow_up f LEFT JOIN event_sequence s
+                   ON s.kind = 'run' AND s.logical_id = f.sender ->> 0
+                     AND s.closed_by IS NULL
+                 WHERE f.aggregate = ${AGGREGATE} AND f.sender IS NOT NULL AND f.consumed > ?
+                 GROUP BY name ORDER BY MIN(f.consumed)`,
                 [...aggregate, last?.commit ?? 0],
               );
               return {
-                since: senders.map(({ sender, current }) => ({
-                  id: runIdOf(sender),
+                since: senders.map(({ name, current }) => ({
+                  id: runIdOf(name),
                   current: current === 1,
                 })),
                 firstEnd: last === undefined,
@@ -741,12 +771,12 @@ export const databaseLayer = (
                 deliveryId === undefined
                   ? undefined
                   : yield* execOne(
-                      `SELECT consumed FROM follow_up WHERE aggregate = ${AGGREGATE} AND id = ?`,
+                      `SELECT 1 FROM follow_up WHERE aggregate = ${AGGREGATE} AND id = ?`,
                       [...aggregate, deliveryId],
                     );
               return {
                 ...inputStatus(rows),
-                previous: prior && { queued: prior.consumed === null },
+                delivered: prior !== undefined,
               };
             }),
           ),
@@ -794,7 +824,7 @@ export const databaseLayer = (
           ),
         display: (id) =>
           query(readByRun([{ id, fromSeq: 1 }], DISPLAY_READ_TYPES, 0)),
-        ...conversationReads(store, reader.read),
+        ...conversationReads(store, reader, upkeep.repair),
         transcripts: (subscriptions, after, through) =>
           query(
             readByRun(subscriptions, TRANSCRIPT_READ_TYPES, after, through),
@@ -802,15 +832,10 @@ export const databaseLayer = (
         descendants: (id, candidates) =>
           query(
             Effect.map(
-              // A stop and a deletion cover the same tree. Testing the
-              // parent excludes the root, even if it is itself running.
-              exec(
-                `${dependents}
-                 SELECT s.logical_id AS runId FROM ${NAMED_AGGREGATES}
-                 WHERE s.closed_by IS NULL AND s.parent_id IN (SELECT id FROM dependents)
-                 ORDER BY l.key`,
-                [...aggregateColumns(id), aggregateList(candidates)],
-              ),
+              exec(READ_DESCENDANTS, [
+                ...aggregateColumns(id),
+                aggregateList(candidates),
+              ]),
               (rows) => rows.map(({ runId }) => runIdOf(runId)),
             ),
           ),

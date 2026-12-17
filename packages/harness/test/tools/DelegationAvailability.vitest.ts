@@ -101,7 +101,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         const opened = yield* Effect.forkScoped(
           Stream.runHead(
             Stream.filter(
-              Context.get(session, SessionViewAccess).listings,
+              Context.get(session, SessionViewAccess).reader.listings,
               (view) => view.requests.length > 0,
             ),
           ),
@@ -126,9 +126,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             };
             return yield* decideDelegation(parent, proposal);
           }).pipe(
-            Effect.provide(
-              nativeToolTestLayer({ run: { runId, session, toolPolicy: {} } }),
-            ),
+            Effect.provide(nativeToolTestLayer({ run: { runId, session } })),
           ),
         );
         const view = yield* Fiber.join(opened);

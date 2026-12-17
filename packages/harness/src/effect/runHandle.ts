@@ -65,10 +65,10 @@ export const runView = Effect.fnUntraced(function* (
         const current = (level: SessionView) =>
           level.cursor < activation ||
           runViewOf(level.listing, runId)?.activation === activation;
-        if (!current(view.current())) return Stream.empty;
+        if (!current(view.reader.current())) return Stream.empty;
         // A child can start, finish and disappear between two reads.
         // Its transcript cannot be a condition for seeing this run's end.
-        yield* view.subscribe([runId]);
+        yield* view.reader.subscribe([runId]);
         return view.whileCurrent(runId, current).pipe(
           Stream.filter(
             (level) =>

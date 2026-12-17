@@ -49,11 +49,11 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       Effect.flatMap(events.transact(job), ({ value, through }) =>
         through === null
           ? Effect.succeed(value)
-          : Effect.as(view.applied(through), value),
+          : Effect.as(view.reader.applied(through), value),
       );
     // With no further notice pending, the view alone determines readiness.
     const shown = (commit: CommitOrdinal) =>
-      Effect.andThen(view.applied(commit), () =>
+      Effect.andThen(view.reader.applied(commit), () =>
         presenter.through(Math.min(commit, events.noticeHead())),
       );
     const advance = (through: CommitOrdinal) => {
@@ -61,7 +61,6 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       presented = through;
       presenter.advance();
     };
-    const trace = makeRunTrace(storage, events);
     const log: SessionLogShape = {
       ...database.reads,
       transact: <A, E>(
@@ -74,8 +73,7 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
           ? Effect.succeed([])
           : transact((append) => append(work));
       },
-      publish: trace.publish,
-      lost: trace.lost,
+      ...makeRunTrace(storage, events),
       drained: Effect.suspend(() => shown(events.head())),
       presented: shown,
       beforeRemoval: Effect.fnUntraced(function* (id) {
@@ -84,7 +82,7 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
         if (from >= through) return through;
         // The presenter still needs the old working directory and launch
         // edge. Only notices for this tree can lose them in the deletion.
-        const { listing } = yield* view.applied(through);
+        const { listing } = yield* view.reader.applied(through);
         const last = yield* events.notices(from).pipe(
           Stream.takeUntil((batch) => batch.through >= through),
           Stream.runFold(
@@ -134,14 +132,13 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
         Effect.flatMap(InPublisherJob, (writing) => {
           if (
             !writing &&
-            view.current().cursor >= events.listingHead() &&
+            view.reader.current().cursor >= events.listingHead() &&
             view.run(id)?.queuedFollowUps.length === 0
           ) {
             const recorded = view.record(id);
             if (recorded?.start)
               return Effect.succeed({
-                end: recorded.end,
-                stop: recorded.stop,
+                pausedAt: recorded.pausedAt,
                 inputClosed: recorded.inputClosed,
                 followUps: [],
               });
@@ -151,7 +148,6 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
       changed: events.changed,
       liveText: events.liveText,
       recentRows: events.recentRows,
-      eventBatches: events.eventBatches,
     };
     return {
       log,
@@ -164,7 +160,7 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
               for (const notice of rows) {
                 // A slow host must not hold up the result of an earlier run.
                 advance(notice.commit - 1);
-                yield* view.applied(notice.commit);
+                yield* view.reader.applied(notice.commit);
                 yield* show(notice);
               }
               advance(through);

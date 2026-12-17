@@ -365,7 +365,7 @@ Goal queries return Lean's proof-state text, or a "no goals" message when none r
 function forCallerRun<A, E>(
   call: Effect.Effect<A, E, Scope.Scope>,
 ): Effect.Effect<A, E, ToolContext> {
-  return Effect.flatMap(ToolContext, ({ env }) =>
-    call.pipe(Scope.provide(env.run.scope)),
+  return Effect.flatMap(ToolContext, ({ runScope }) =>
+    call.pipe(Scope.provide(runScope)),
   );
 }

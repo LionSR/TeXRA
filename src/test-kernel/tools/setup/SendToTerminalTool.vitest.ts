@@ -54,7 +54,7 @@ const setupTool = Effect.gen(function* () {
       Effect.provide(
         withSetup(
           nativeToolTestLayer({
-            run: { runId, session, toolPolicy: {} },
+            run: { runId, session },
           }),
           setup,
         ),

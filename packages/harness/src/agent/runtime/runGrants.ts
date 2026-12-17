@@ -120,7 +120,7 @@ export const sessionApprovals = (
   SessionViewAccess | SessionLog | SessionRoots
 > =>
   Effect.gen(function* () {
-    const { current } = yield* SessionViewAccess;
+    const { current } = (yield* SessionViewAccess).reader;
     const log = yield* SessionLog;
     const roots = yield* SessionRoots;
     const bypass: SessionApprovals['bypass'] = (runId, kind) =>

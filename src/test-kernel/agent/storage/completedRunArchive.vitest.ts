@@ -11,7 +11,7 @@ import {
   MESSAGE_TYPES,
   RunIdSchema,
 } from '@texra-ai/worldline/schemas';
-import { resumeRun } from '@agent/runtime/resumeRun';
+import { resumeRun } from '@controllers/session/resumeRun';
 import { SessionRoots } from '@platform/rootedFs';
 import { SessionLog } from '@shared/session/runHistory';
 import { createTempDirPlatform } from '@test/support/tempDirPlatform';
@@ -150,7 +150,7 @@ layer(texraHosted, { excludeTestServices: true })(
             ]);
 
             const toolLayer = nativeToolTestLayer({
-              run: { session, runId, toolPolicy: {} },
+              run: { session, runId },
               roots: Context.get(session, SessionRoots),
             });
 

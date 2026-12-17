@@ -44,7 +44,7 @@ function oneShotLaunch(runId: RunId, config: RunLaunch['config']): RunLaunch {
   return testLaunch(runId, {
     config: { ...config, instruction: 'Do the thing.' },
     // Headless: the turn ends the run instead of waiting for input.
-    toolPolicy: { stopAfterCycle: true },
+    stopAfterCycle: true,
   });
 }
 
@@ -70,7 +70,7 @@ function runLayer(session: Context.Context<SessionServices>, ctx: RunLaunch) {
   return Layer.mergeAll(
     failingInvokerLayer,
     nativeToolTestLayer({
-      run: { runId: ctx.runId, session, toolPolicy: {} },
+      run: { runId: ctx.runId, session },
     }),
   ).pipe(
     Layer.provideMerge(agentRunLayer(ctx, { tools: [] })),

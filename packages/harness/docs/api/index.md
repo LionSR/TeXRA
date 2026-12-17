@@ -802,11 +802,11 @@ interface SessionHistory {
 
 ## SessionHost
 
-A host attached to a session ({@link Session.attach}): the presentation
-surface it serves, and the answer it gives the runs' requests. With no
-host attached that answers (`approve`, or a surface that can prompt), the
-session cannot ask: its policy denies every request and offers no
-approval-gated tool.
+A host attached with {@link Session.attach} presents requests or answers
+them through `approve`. Without either, requests that need a person are
+denied and a launch with approval-gated `runTools` is refused. Named
+plugin tools follow the run's policy. The default `yolo` policy allows
+commands and edits without asking. Set `approval: 'ask'` to require review.
 
 ```ts
 interface SessionHost extends HostInteractions {

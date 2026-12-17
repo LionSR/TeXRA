@@ -41,7 +41,7 @@ describe('agent package sessions', () => {
           facts: () => Effect.as(applied(activation.commit + 1), null),
         } as never).pipe(
           // cast: the run reads only the live view before the failure.
-          Context.add(SessionViewAccess, { ...reader, whileCurrent } as never),
+          Context.add(SessionViewAccess, { reader, whileCurrent } as never),
           // cast: the activation has left the registry.
           Context.add(RunRegistry, { get: () => undefined } as never),
         );

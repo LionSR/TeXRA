@@ -22,6 +22,7 @@ import {
   type SessionSubscription,
   type SessionViewInput,
 } from '@shared/schemas';
+import type { SessionEventsShape } from './sessionEvents';
 import {
   runViewOf,
   type Attention,
@@ -90,8 +91,7 @@ interface TurnBatch {
   readonly prior: ReadonlySet<RunId> | undefined;
 }
 
-interface TurnRead {
-  readonly listing: SessionListing;
+interface TurnRead extends Pick<SessionView, 'historyId' | 'listing'> {
   readonly turns: TurnBatch | undefined;
 }
 
@@ -114,7 +114,10 @@ function attention([prior, next]: readonly [
 ]): Attention | undefined {
   const previous = Option.getOrUndefined(prior);
   const view = next.listing;
-  if (!previous) return { listing: view, arrived: [], finished: [] };
+  // A replacement history has its own tasks. Its first listing updates
+  // the badge, but none of its existing requests or results is news.
+  if (!previous || previous.historyId !== next.historyId)
+    return { listing: view, arrived: [], finished: [] };
   const beforeListing = previous.listing;
   let arrived: readonly PendingRequest[] = [];
   if (view.requests !== beforeListing.requests && view.requests.length) {
@@ -182,9 +185,16 @@ export interface LiveSessionView {
   readonly subscribe: SubscribeTranscripts;
 }
 
-/** The local reader can also wait for a particular write and access its stored records. */
-export interface SessionViewAccessShape extends LiveSessionView {
-  readonly historyId: string;
+/** The reader is shared with the host. Record lookups and the queries
+ * used by the running session remain private. */
+export interface SessionViewAccessShape {
+  readonly reader: LiveSessionView &
+    Pick<SessionEventsShape, 'head' | 'eventBatches'> & {
+      readonly historyId: string;
+      readonly watch: WatchSession;
+      readonly applied: (commit: CommitOrdinal) => Effect.Effect<SessionView>;
+      read(runIds: readonly RunId[]): Effect.Effect<SessionView>;
+    };
   /** Listings with a reached cap and open work under it. */
   readonly capped: Stream.Stream<SessionListing>;
   /** Stop before the first snapshot outside a run's activation. */
@@ -192,11 +202,8 @@ export interface SessionViewAccessShape extends LiveSessionView {
     id: RunId,
     belongs: (view: SessionView) => boolean,
   ) => Stream.Stream<SessionView>;
-  readonly watch: WatchSession;
-  readonly applied: (commit: CommitOrdinal) => Effect.Effect<SessionView>;
   readonly latest: Effect.Effect<SessionListing>;
   run(runId: RunId): RunView | undefined;
-  read(runIds: readonly RunId[]): Effect.Effect<SessionView>;
   readonly record: SessionViewUpdater['record'];
   /** Select the page and its surrounding listing at the same commit. */
   runPage(
@@ -412,7 +419,11 @@ export const observeSession = Effect.fn('observeSession')(function* (
     snapshots([summary(id), transcript(id)], (view) =>
       belongs(view) ? view : undefined,
     );
-  const boundary = (view: SessionView) => ({ listing: view.listing, turns });
+  const boundary = ({ listing, historyId }: SessionView) => ({
+    listing,
+    historyId,
+    turns,
+  });
   const reader: LiveSessionView = {
     current,
     changes: snapshots(['view'], (view) => view),

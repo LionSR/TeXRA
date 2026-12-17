@@ -60,7 +60,7 @@ import {
   SessionGraph,
 } from '@test/support/testKernel';
 
-import type { BoundModel } from '@texra-ai/worldline/plugins';
+import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
 
 /** A draw at the middle of [0, 1): the backoff's ±20 % jitter scales by
  *  exactly 1, so a resend waits its exact backoff (1 s, doubling). */

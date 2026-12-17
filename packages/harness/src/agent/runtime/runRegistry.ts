@@ -96,14 +96,19 @@ export class RunAdmissionClosed extends Schema.TaggedError<RunAdmissionClosed>()
   { message: Schema.String },
 ) {}
 
-/** The services the session captured for its run work before its
- *  registry existed: every service a run reads but the registry, which
- *  the registry gives each piece of that work itself. */
-type CapturedServices = Exclude<AgentRunServices, RunRegistry>;
+/** How the session tracks work that needs the next free run id. */
+export interface RunSchedule {
+  /** Launches waiting to claim an id, for instance during a file operation. */
+  readonly waiting: () => Iterable<RunId>;
+  /** The opening succeeded and the loop can read its own input. */
+  readonly opened: (run: LiveRun) => void;
+  /** Called after a fiber releases its id, even if opening or cleanup failed. */
+  readonly released: (id: RunId, run: LiveRun) => void;
+}
 
 /** What the session hands its runs. They read a run's parent from the
  *  session's log and keep no copy of their own. */
-interface RunRegistryInit {
+interface RunRegistryInit extends RunSchedule {
   /** The session's log: each run's parent edge. */
   readonly log: SessionLog['Service'];
   /** Remove one tree, provided the same run still owns its root. */
@@ -111,18 +116,11 @@ interface RunRegistryInit {
   /** Tell the session's view which runs are driven here (`runsHere`),
    *  called with the whole set as a fiber is forked or exits. */
   readonly runsHere: (runIds: readonly RunId[]) => void;
-  /** Run `effect` in the caller's fiber on the session's context, never
-   *  the caller's. A stop from a tool would otherwise see its run services. */
-  readonly inSession: <A, E>(
-    effect: Effect.Effect<A, E, CapturedServices>,
-  ) => Effect.Effect<A, E>;
   /** Fork on the session's context and for its lifetime. */
   readonly fork: <A, E>(
-    effect: Effect.Effect<A, E, CapturedServices>,
+    effect: Effect.Effect<A, E, Exclude<AgentRunServices, RunRegistry>>,
     options?: Effect.RunOptions,
   ) => Fiber.Fiber<A, E>;
-  /** Called after an opened run releases its id, even if cleanup failed. */
-  readonly released: (id: RunId, run: LiveRun) => void;
 }
 
 type AnyFiber = Fiber.Fiber<unknown, unknown>;
@@ -141,11 +139,9 @@ interface Live<O = unknown> extends LiveRun {
   /** Available with the activation, until its loop exits. */
   controls: RunControls | undefined;
   phase: LiveRun['phase'];
-  /** Its stop: the reason asked, read again if the stop cut the run's
-   *  opening, and whether its rows are in. With rows still committing, the
-   *  fiber exiting holds a launch off until they are; a second stop
-   *  records nothing, so the first one's reason stands. */
-  stop: { readonly reason: RunStopReason; committed: boolean } | null;
+  /** The first reason stands. A later user Stop can pause input received
+   *  while this fiber is closing. Its write holds the id even on exit. */
+  stop: (Ending & { readonly reason: RunStopReason }) | null;
 }
 
 /** A launcher's claim on this fiber, through its opening and its run. */
@@ -156,8 +152,7 @@ interface Claim<A, O> {
 
 /** A stop's rows commit for a run no fiber here drives, its end among
  *  them, or for one whose fiber exited as they did: a launch is refused
- *  meanwhile, a second stop records nothing, and a file operation waits
- *  for `done`. */
+ *  meanwhile. A later user Stop or a file operation waits for `done`. */
 interface Ending {
   readonly kind: 'ending';
   readonly done: Deferred.Deferred<void>;
@@ -191,7 +186,12 @@ type RunEntry = Pending | Live | Ending | Busy;
 type StopClaim =
   | { readonly kind: 'done'; readonly took: boolean }
   | { readonly kind: 'again'; readonly after: Effect.Effect<void> }
-  | { readonly kind: 'live'; readonly live: Live; readonly end: boolean }
+  | {
+      readonly kind: 'live';
+      readonly live: Live;
+      readonly prior: Live['stop'];
+      readonly end: boolean;
+    }
   | { readonly kind: 'ending'; readonly ending: Ending };
 
 /** How a stop went: a fiber here took it, none did, or none did and the
@@ -243,6 +243,10 @@ export class SessionRunRegistry {
   private held: readonly RunId[] = Object.freeze([]);
 
   private readonly openings = new Map<RunId, PerKeyLane>();
+  private readonly requests = new Map<
+    RunId,
+    { callers: number; stopped: Deferred.Deferred<void> }
+  >();
 
   /** Serialize a check on a parent's children with the opening it allows.
    *  The child holds the permit even if the caller leaves during its opening. */
@@ -267,23 +271,43 @@ export class SessionRunRegistry {
 
   // --------------------------------------------------------------- queries
 
-  /** `effect` on this session's context, its runs included
-   *  (`RunRegistryInit.inSession`). */
-  inSession<A, E>(
-    effect: Effect.Effect<A, E, AgentRunServices>,
-  ): Effect.Effect<A, E> {
-    return this.init.inSession(this.provided(effect));
-  }
-
-  /** `effect` with this registry as its session's runs. */
-  private provided<A, E>(
-    effect: Effect.Effect<A, E, AgentRunServices>,
-  ): Effect.Effect<A, E, CapturedServices> {
-    return Effect.provideService(effect, RunRegistry, this);
-  }
-
   /** The runs opening or running here, in registration order. */
   readonly heldIds = () => this.held;
+
+  /** Concurrent callers may wait for one activation. Stop withdraws all
+   *  outstanding requests for this id, including those still waiting to
+   *  register. A later caller belongs to a fresh group. */
+  resumeRequest(id: RunId) {
+    return Effect.acquireRelease(
+      Effect.sync(() => {
+        const group = this.requests.get(id) ?? {
+          callers: 0,
+          stopped: Deferred.makeUnsafe<void>(),
+        };
+        group.callers++;
+        this.requests.set(id, group);
+        return { group, through: this.init.log.now(), holder: this.get(id) };
+      }),
+      ({ group }) =>
+        Effect.sync(() => {
+          if (--group.callers === 0 && this.requests.get(id) === group)
+            this.requests.delete(id);
+        }),
+    ).pipe(
+      Effect.map(({ group, through, holder }) => ({
+        through,
+        holder,
+        stopped: Deferred.await(group.stopped),
+      })),
+    );
+  }
+
+  private withdraw(id: RunId): void {
+    const group = this.requests.get(id);
+    if (!group) return;
+    this.requests.delete(id);
+    Deferred.doneUnsafe(group.stopped, Effect.void);
+  }
 
   /** The controls and exit of a run this process holds. */
   get(runId: RunId): LiveRun | undefined {
@@ -295,8 +319,10 @@ export class SessionRunRegistry {
    *  the id while it finishes its cascade opens none. */
   opens(runId: RunId): Effect.Effect<boolean> {
     const entry = this.entries.get(runId);
-    if (entry?.kind === 'ending')
-      return Effect.as(Deferred.await(entry.done), false);
+    if (entry?.kind === 'ending' || entry?.kind === 'busy')
+      return Effect.andThen(Deferred.await(entry.done), () =>
+        this.opens(runId),
+      );
     return entry?.kind === 'live' ? entry.opened : Effect.succeed(false);
   }
 
@@ -353,7 +379,10 @@ export class SessionRunRegistry {
           runId,
           this.init.removeRun(runId, run.createdAt, checked),
         );
-        if (marker) return marker.runIds;
+        if (marker) {
+          for (const id of marker.runIds) this.withdraw(id);
+          return marker.runIds;
+        }
       }
     }).pipe(
       Effect.mapError((error): RequestError => {
@@ -538,7 +567,10 @@ export class SessionRunRegistry {
           this.program(live, launch, answer),
         );
         const fiber = this.init.fork(
-          this.provided(program).pipe(Effect.provideService(LaunchKeys, keys)),
+          program.pipe(
+            Effect.provideService(RunRegistry, this),
+            Effect.provideService(LaunchKeys, keys),
+          ),
           // Even a stop before the first step must reach endUnopened.
           { uninterruptible: true },
         );
@@ -546,6 +578,9 @@ export class SessionRunRegistry {
           kind: 'live',
           runId,
           fiber,
+          get stopping() {
+            return this.stop !== null;
+          },
           opened: Effect.map(
             Effect.exit(Deferred.await(answer)),
             Exit.isSuccess,
@@ -596,16 +631,13 @@ export class SessionRunRegistry {
     const opened = Deferred.isDoneUnsafe(answer);
     if (this.entries.get(runId) === live) {
       // A stop still committing holds a launch off until its rows are in.
-      if (live.stop !== null && !live.stop.committed)
-        this.entries.set(runId, {
-          kind: 'ending',
-          done: Deferred.makeUnsafe<void>(),
-        });
+      if (live.stop && !Deferred.isDoneUnsafe(live.stop.done))
+        this.entries.set(runId, live.stop);
       else this.entries.delete(runId);
       const remaining = [...this.held];
       remaining.splice(remaining.indexOf(runId), 1);
       this.publishHeld(remaining);
-      if (opened && !this.closing) this.init.released(runId, live);
+      if (!this.closing) this.init.released(runId, live);
     }
     // Once the run has left: a launcher told the run did not open finds
     // the id free.
@@ -671,6 +703,7 @@ export class SessionRunRegistry {
         const { value } = opened;
         live.phase = 'running';
         live.controls = value.controls;
+        this.init.opened(live);
         return Effect.andThen(
           Deferred.succeed(answer, value.answer),
           value.run(() => {
@@ -698,7 +731,7 @@ export class SessionRunRegistry {
    */
   private endUnopened({ runId, stop }: Live): Effect.Effect<void> {
     if (stop === null || this.session === 'disposed') return Effect.void;
-    return this.inSession(stopRun(runId, stop.reason, true)).pipe(
+    return stopRun(this.init.log, runId, stop.reason, 'finishOpening').pipe(
       Effect.catchCause(
         logFailure(
           CHANNEL,
@@ -774,6 +807,30 @@ export class SessionRunRegistry {
         reason: 'The selected task changed before it could be stopped.',
       });
     const under = cascade ? this.stopUnder(runId, reason) : Effect.void;
+    const record = (action: 'interrupt' | 'end') => {
+      const waiting = new Set<RunId>();
+      if (cascade && reason === 'user') {
+        for (const id of this.init.waiting()) waiting.add(id);
+        for (const id of this.requests.keys()) waiting.add(id);
+      }
+      const candidates = [...waiting].filter(
+        (id) => id !== runId && !this.get(id),
+      );
+      return stopRun(
+        this.init.log,
+        runId,
+        reason,
+        action,
+        expectedStart,
+        candidates,
+      ).pipe(
+        Effect.map((children) => {
+          if (!children) return false;
+          for (const id of children) this.withdraw(id);
+          return true;
+        }),
+      );
+    };
     return Effect.acquireUseRelease(
       Effect.gen({ self: this }, function* (): Effect.fn.Return<
         StopClaim,
@@ -784,14 +841,20 @@ export class SessionRunRegistry {
           return { kind: 'done', took: false };
         // A busy operation will retry and an idle run is checked in
         // stopRun's transaction. Check a holder before marking its fiber.
-        if (expectedStart !== undefined && holder && holder.kind !== 'busy') {
+        if (
+          expectedStart !== undefined &&
+          holder?.kind !== 'busy' &&
+          (holder || this.requests.has(runId))
+        ) {
           const facts = yield* this.init.log.facts(runId);
           if (this.entries.get(runId) !== holder)
             return { kind: 'again', after: Effect.void };
           if (facts?.start?.commit !== expectedStart) return yield* changed();
         }
         if (this.closing) return { kind: 'done', took: this.interrupt(runId) };
-        return this.claimStop(runId, reason, cascade);
+        const claim = this.claimStop(runId, reason, cascade);
+        if (claim.kind !== 'again') this.withdraw(runId);
+        return claim;
       }),
       (claim): Effect.Effect<StopResult, StopError> => {
         switch (claim.kind) {
@@ -811,7 +874,7 @@ export class SessionRunRegistry {
           // runs read as interrupted at their next open, and the failure
           // goes to the caller.
           case 'live':
-            return this.inSession(stopRun(runId, reason, claim.end)).pipe(
+            return record(claim.end ? 'end' : 'interrupt').pipe(
               Effect.andThen(under),
               Effect.onError(() =>
                 cascade ? this.interruptUnder(runId) : Effect.void,
@@ -824,9 +887,7 @@ export class SessionRunRegistry {
           // No fiber here drives it: its end commits with its stop. No
           // rows: the launch has not registered yet.
           case 'ending':
-            return this.inSession(
-              stopRun(runId, reason, true, expectedStart),
-            ).pipe(
+            return record('end').pipe(
               Effect.flatMap((known): Effect.Effect<StopResult, StopError> => {
                 if (known) return Effect.as(under, 'none');
                 return expectedStart === undefined
@@ -839,16 +900,9 @@ export class SessionRunRegistry {
       (claim, exit) =>
         Effect.sync(() => {
           if (claim.kind === 'live') {
-            const entry = this.entries.get(runId);
-            // Committed, it holds until the fiber it interrupted ends; one
-            // that failed can be asked again.
-            if (entry === claim.live)
-              claim.live.stop = Exit.isSuccess(exit)
-                ? { reason, committed: true }
-                : null;
-            // The fiber exited as the rows committed: what waited for them
-            // goes on.
-            else if (entry?.kind === 'ending') this.pass(runId, entry);
+            const writing = claim.live.stop;
+            if (Exit.isFailure(exit)) claim.live.stop = claim.prior;
+            if (writing) this.pass(runId, writing);
           } else if (claim.kind === 'ending')
             // A run with no rows: its launch is refused when it arrives.
             this.pass(
@@ -862,8 +916,8 @@ export class SessionRunRegistry {
     ).pipe(Effect.map((result) => result === 'took'));
   }
 
-  /** A stop's first step: what the run's state here makes of it, marked on
-   *  the run so a second stop records nothing and a launch waits. */
+  /** A user Stop also covers input accepted since the previous Stop.
+   *  Serialize the writes without waiting for the run's cleanup. */
   private claimStop(
     runId: RunId,
     reason: RunStopReason,
@@ -871,15 +925,29 @@ export class SessionRunRegistry {
   ): StopClaim {
     const entry = this.entries.get(runId);
     switch (entry?.kind) {
-      case 'live':
-        if (entry.stop !== null) return { kind: 'done', took: true };
-        entry.stop = { reason, committed: false };
+      case 'live': {
+        const prior = entry.stop;
+        if (prior) {
+          if (reason !== 'user') return { kind: 'done', took: true };
+          if (!Deferred.isDoneUnsafe(prior.done))
+            return { kind: 'again', after: Deferred.await(prior.done) };
+        }
+        entry.stop = {
+          kind: 'ending',
+          reason: prior?.reason ?? reason,
+          done: Deferred.makeUnsafe<void>(),
+        };
         return {
           kind: 'live',
           live: entry,
+          prior,
           end: entry.openingFailure !== undefined,
         };
+      }
       case 'ending':
+        return reason === 'user'
+          ? { kind: 'again', after: Deferred.await(entry.done) }
+          : { kind: 'done', took: false };
       case 'pending':
         return { kind: 'done', took: false };
       case 'busy':

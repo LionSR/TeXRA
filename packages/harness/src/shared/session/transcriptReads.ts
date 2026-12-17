@@ -4,11 +4,7 @@
  */
 import type { TextChunk } from '@shared/schemas';
 import { toolCallTexts } from '@shared/toolUse';
-import {
-  isFinalRow,
-  rowHeadline,
-  type TranscriptRow,
-} from '@shared/transcript/transcriptRow';
+import { isFinalRow, rowHeadline } from '@shared/transcript/transcriptRow';
 import { shownText } from '@shared/transcript/projectTranscriptRow';
 import {
   transcriptText,
@@ -17,7 +13,8 @@ import {
 
 import { STREAMING_TEXT_ROW_KIND } from './transcriptLogRows';
 import {
-  continueRows,
+  continueText,
+  transcriptTail,
   hideStream,
   openSlots,
   rememberSlot,
@@ -95,11 +92,9 @@ export function publishTranscript(
 ): RunView {
   const { ix, content } = selected;
   if (!ix) return run;
-  // Until a turn ends, further text in an open last row changes
+  // Until a turn ends, further text in an open row changes
   // neither its headline nor its printable prefix.
-  const transcript = turnOver
-    ? content
-    : (continuations.get(content)?.base ?? content);
+  const transcript = turnOver ? content : transcriptTail(content).base;
   const { rows, finalRows } = transcript;
   let index = finalRows;
   let stop: number | undefined;
@@ -139,24 +134,6 @@ export function publishTranscript(
         compactingActive,
         latestLine: line,
       };
-}
-
-// Consecutive fragments share the same starting snapshot. Keep only the
-// initial row array and the newest row, even when a reader skips frames.
-const continuations = new WeakMap<
-  TranscriptView,
-  { readonly base: TranscriptView; readonly last: TranscriptRow }
->();
-
-/** Read the last row without copying the conversation. Two snapshots
- * with the same base differ at most in the last open row's text.
- * The row's id and position, stages and printable prefix stay
- * fixed even when a reader skips intermediate updates. */
-export function transcriptTail(view: TranscriptView): {
-  readonly base: TranscriptView;
-  readonly last: TranscriptRow | undefined;
-} {
-  return continuations.get(view) ?? { base: view, last: view.rows.at(-1) };
 }
 
 /**
@@ -225,35 +202,31 @@ export function applyLiveText(
     hideStream(work, next, id);
     return next;
   }
-  const { base, last } = transcriptTail(transcript);
-  // Text in the still-open last row leaves the
-  // headline, activity and printable prefix unchanged. Only a reader
-  // asking for all the rows needs an array with the replacement in it.
+  const { base } = transcriptTail(transcript);
+  const index = ix.rowIndex.get(id);
+  const prior = index === undefined ? undefined : base.rows[index];
+  // An open call may receive output after other calls have started. Keep
+  // its position and header stable. Consecutive thoughts can be displayed
+  // together, so only the last text row can grow independently.
   if (
     !work.interrupted &&
     !chunk.ended &&
-    last?.id === id &&
-    last.kind === row.kind &&
-    last.seqNo === row.seqNo &&
-    (row.kind !== 'tool' ||
-      (last.kind === 'tool' &&
-        last.log === row.log &&
-        last.model.status === 'in_progress' &&
-        row.model.status === 'in_progress')) &&
-    base.finalRows < base.rows.length &&
-    !work.owned.has(base.rows)
-  ) {
-    let rows: TranscriptView['rows'] | undefined;
-    const content: TranscriptView = {
-      get rows() {
-        return (rows ??= continueRows(base.rows, base.rows.with(-1, row)));
-      },
-      stages: base.stages,
-      finalRows: base.finalRows,
-    };
-    continuations.set(content, { base, last: row });
-    return content;
-  }
+    index !== undefined &&
+    index >= base.finalRows &&
+    !work.owned.has(base.rows) &&
+    prior?.id === id &&
+    prior.kind === row.kind &&
+    prior.seqNo === row.seqNo &&
+    (row.kind === 'tool'
+      ? prior.kind === 'tool' &&
+        prior.log === row.log &&
+        prior.model.status === 'in_progress' &&
+        row.model.status === 'in_progress' &&
+        prior.model.headerLabel === row.model.headerLabel &&
+        prior.model.headerPreview === row.model.headerPreview
+      : index === base.rows.length - 1)
+  )
+    return continueText(transcript, index, row);
   const next: TranscriptDraft = { ...transcript };
   upsertRow(work, next, row);
   return next;

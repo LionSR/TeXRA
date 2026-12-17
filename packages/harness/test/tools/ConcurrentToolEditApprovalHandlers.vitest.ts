@@ -69,7 +69,7 @@ layer(perTest, { buildPerTest: true, excludeTestServices: true })(
           requestToolEditApproval(request).pipe(
             Effect.provide(
               nativeToolTestLayer({
-                run: { runId, session, toolPolicy: {} },
+                run: { runId, session },
               }),
             ),
           );

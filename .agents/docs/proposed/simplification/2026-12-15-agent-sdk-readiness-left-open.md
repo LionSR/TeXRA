@@ -112,16 +112,6 @@ step a scheduled run could land.
    `packages/harness/src/shared/schemas/rowVersions.ts`, now 2, and the
    `policy.set` command across the harness, the CLI and the app; about five
    files), which is the reason to decide before the 1.0 format freeze.
-6. **`ToolPolicy` wraps one field.** The interface
-   (`packages/harness/src/agent/runtime/run/AgentRun.ts`) is
-   `{ stopAfterCycle? }`, read as `run.toolPolicy.stopAfterCycle` at a handful
-   of sites. Its doc comment presents the wrapper as headroom for an SDK
-   embedder, so whether the named concept stays is the owner's call. It is on
-   the public `./plugins` surface
-   (`packages/harness/src/tools/pluginSurface.ts`) and on `ToolContext`, and
-   about two dozen files construct it, most of them tests, so the saving in
-   the sources is largely cancelled by fixture edits. Flattening it is a
-   pre-1.0 surface change (the API reports regenerate) plus that sweep.
 
 ## Checked and left
 

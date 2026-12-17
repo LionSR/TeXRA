@@ -89,20 +89,6 @@ interface LaunchEntry {
   ) => Effect.Effect<A, E, R>;
 }
 
-/**
- * Immutable per-run tool policy, resolved by the launch and read from the
- * run's `AgentRun` service.
- *
- * A readonly value the loop takes from context, with no ambient frame
- * anywhere beneath it — the property an SDK embedder wants.
- */
-export interface ToolPolicy {
-  /** Stop a tool-use run after one model/tool cycle instead of waiting.
-   *  Whether a later turn can still reach the run is read off this and the
-   *  launch's parent edge. */
-  readonly stopAfterCycle?: boolean;
-}
-
 /** What a launch resolved for its run (`openAgent`, `executeAgent.ts`), which
  *  the run's `AgentRun` carries whole. */
 export interface RunLaunch {
@@ -111,7 +97,9 @@ export interface RunLaunch {
   readonly startedAt: number;
   readonly config: AgentConfig;
   readonly logger: AgentTrace;
-  readonly toolPolicy: ToolPolicy;
+  /** End this activation after its cycle. A background child can still
+   *  resume on delivery of a later message. */
+  readonly stopAfterCycle: boolean;
   /** Absolute or absent, parsed once at launch. */
   readonly workingDirectory?: string;
   /** The directory the run works in: its working directory, else its

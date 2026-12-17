@@ -4,7 +4,7 @@
 import path from 'node:path';
 
 import { useMemo, useState } from 'react';
-import { Chunk, Result } from 'effect';
+import { Result } from 'effect';
 import { Box, Static, Text } from 'ink';
 
 import { COLOR_HINT } from '@cli/tui/ui/colors';
@@ -178,7 +178,7 @@ export function StaticConversationTranscript({
             </EntryErrorBoundary>
           );
         // A pre-agent local row keeps its id when it joins the real stream.
-        const entry = Chunk.getUnsafe(transcript.rows, item.index);
+        const entry = transcript.rowAt(item.index);
         return (
           <EntryErrorBoundary key={entry.id} label={entry.kind}>
             <TranscriptEntry

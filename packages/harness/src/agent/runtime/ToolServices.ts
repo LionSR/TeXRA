@@ -1,32 +1,13 @@
-import { Context, Effect, type Scope } from 'effect';
-import { ToolContext } from '@tools/core/ToolTypes';
-import { Inbox, type RunInbox } from '@agent/followUp/Inbox';
-import { readRunEnd } from '@agent/storage/runOwnership';
-import {
-  launchProcessChild,
-  type ProcessChildLaunch,
-} from '@agent/runtime/processRun';
+// Third-party imports
+import type { Scope } from 'effect';
+
+// Local imports
+import type { ToolContext } from '@tools/core/ToolTypes';
 import type { PlatformServices } from '@platform/processRuntime';
-import { SessionRoots, StorageFs, WorkspaceFs } from '@platform/rootedFs';
-import { type RunEnd, type RunId } from '@shared/schemas';
-import {
-  Approvals,
-  RunHistory,
-  SessionLog,
-  SessionViewAccess,
-} from '@shared/session/runHistory';
-import { childOf } from '@shared/session/runFacts';
+import type { StorageFs, WorkspaceFs } from '@platform/rootedFs';
 import type { ToolAvailability } from '@tools/toolAvailabilityService';
 import type { ToolRegistry } from '@tools/toolTable';
-
-import { RunRegistry } from './runRegistry';
-import { Interactions } from './HostInteractions';
-import { ProjectTools } from './loop/step';
-import { SessionRequests, workAutoApproved } from './requests';
-import type { RunCallShape } from './RunCall';
 import type { PlanQuotas } from './modelAccess/planQuotas';
-import type { SessionServices } from './rootLaunch';
-import { HistoryQuery } from './historyQuery/HistoryQuery';
 
 /**
  * What a run's program requires of the process: the platform services every
@@ -41,104 +22,12 @@ export type RunServices =
   | ToolRegistry
   | ToolAvailability;
 
-/** The services the runtime supplies to a tool's call, a plugin's and a
- *  built-in's alike: the process's, the rooted filesystems of the session
- *  the call works in, the call (`ToolContext`, the run included) and its
- *  child-launch door (`ChildRuns`). A tool takes `WorkspaceFs` from context
- *  instead of resolving a static against whichever roots its fiber happens
- *  to carry. A plugin's tool reads the door and never the session's own
- *  services or the call's place in its run (`RunCall`), which only the
- *  harness's built-ins reach (`inRunSession`). */
+/** Every tool reads its call through `ToolContext`, with the process's
+ *  services and the session's rooted filesystems. Only built-ins reach
+ *  the session itself or the call's place in its run (`RunCall`). */
 export type PluginToolServices =
   | RunServices
   | ToolContext
-  | ChildRuns
   | WorkspaceFs
   | StorageFs
   | Scope.Scope;
-
-/**
- * A plugin tool's one door to the session's runs. It launches an external
- * process as a child of its call's run (`launchProcess`: its run id,
- * outside the child-run budget); a plugin's tool reaches no other launch.
- * And it reaches a run of the session by id: its input, its records and
- * the plugin's own facts on it, each over the call's run.
- */
-export interface ChildRunsShape {
-  readonly launchProcess: (
-    launch: ProcessChildLaunch,
-  ) => Effect.Effect<RunId, Error, ToolContext | RunServices>;
-  /** The run's input: what a tool sends it. */
-  readonly inbox: (runId: RunId) => Effect.Effect<RunInbox, Error>;
-  /** Its records: whether the store still lists it, and its terminal
-   *  result (null before it ends). */
-  readonly records: (runId: RunId) => {
-    readonly exists: Effect.Effect<boolean, Error>;
-    readonly end: Effect.Effect<RunEnd | null, Error>;
-  };
-  /** Whether the launching run's work runs unasked (the Auto-approve policy,
-   *  or an all-agent-work grant on it or an ancestor), read on each call,
-   *  since a grant may land mid-run: what a child's own sandbox or
-   *  permissions follow. */
-  readonly autoApproved: Effect.Effect<boolean, Error>;
-}
-
-/** The session's services, picked from its run's fiber where the loop
- *  dispatches a response: what the doors a plugin's tool calls through
- *  ({@link childRuns}, its requests) run over. */
-export const sessionServices = Effect.map(
-  Effect.context<SessionServices>(),
-  Context.pick(
-    RunRegistry,
-    SessionLog,
-    SessionViewAccess,
-    Approvals,
-    RunHistory,
-    HistoryQuery,
-    Inbox,
-    Interactions,
-    SessionRequests,
-    ProjectTools,
-    SessionRoots,
-    WorkspaceFs,
-    StorageFs,
-  ),
-);
-
-/** The door, as the run loop provides it beside each call ({@link childRuns}). */
-export class ChildRuns extends Context.Service<ChildRuns, ChildRunsShape>()(
-  '@texra-ai/worldline/agent/ChildRuns',
-) {}
-
-/** The door of one call: over the call's place in its run and the
- *  session's services, which the loop picked where it dispatched the call.
- *  A launch is provided those session services; its other requirements
- *  still resolve from the dispatching fiber. A plugin's tool sees neither. */
-export const childRuns = (
-  call: RunCallShape,
-  session: Context.Context<SessionServices>,
-): ChildRunsShape => {
-  const { runId } = call.run;
-  const inSession = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-    Effect.provide(effect, session);
-  return {
-    launchProcess: (launch) =>
-      ToolContext.use(({ callId }) =>
-        inSession(
-          launchProcessChild(childOf({ ...call, callId }, false), launch),
-        ),
-      ),
-    inbox: (id) =>
-      Effect.succeed<RunInbox>({
-        send: (item) => inSession(Context.get(session, Inbox).submit(id, item)),
-      }),
-    records: (id) => {
-      const facts = Context.get(session, SessionLog).facts(id);
-      return {
-        exists: Effect.map(facts, (held) => held !== null),
-        end: inSession(Effect.flatMap(facts, readRunEnd)),
-      };
-    },
-    autoApproved: inSession(workAutoApproved(runId)),
-  };
-};

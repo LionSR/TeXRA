@@ -9,7 +9,7 @@ import {
 } from '@texra-ai/llm';
 
 // Local imports
-import type { BoundModel } from '@texra-ai/worldline/plugins';
+import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
 import { MODEL_RETRY_MAX_ATTEMPTS_SETTING } from '@texra-ai/worldline/schemas';
 
 type TestModelConfig = Partial<Omit<ModelConfig, 'capabilities'>> & {

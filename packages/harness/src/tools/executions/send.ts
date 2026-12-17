@@ -45,7 +45,7 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
     escapeText(message),
     '</run-message>',
   ].join('\n');
-  const { historyId } = yield* SessionViewAccess;
+  const { historyId } = (yield* SessionViewAccess).reader;
   const result = yield* (yield* Inbox).submit(
     target,
     {

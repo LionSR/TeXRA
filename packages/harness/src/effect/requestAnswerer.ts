@@ -23,7 +23,7 @@ import {
   Interactions,
   type HostInteractions,
 } from '@agent/runtime/HostInteractions';
-import { SessionRequests } from '@agent/runtime/requests';
+import { SessionRequests } from '@controllers/session/SessionRequests';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import { SessionViewAccess } from '@shared/session/runHistory';
@@ -139,30 +139,32 @@ export const followPendingRequests = Effect.fn('followPendingRequests')(
  * request that left the view is interrupted.
  */
 const answerRequests = (
-  session: Context.Context<SessionServices>,
+  session: Context.Context<SessionServices | SessionRequests>,
   host: AnsweringHost,
-): Effect.Effect<void, never, Scope.Scope> =>
-  followPendingRequests(Context.get(session, SessionViewAccess), (pending) =>
-    decisionOf(host, pending).pipe(
-      Effect.flatMap((decision) =>
-        Context.get(session, SessionRequests)
-          .request({
+): Effect.Effect<void, never, Scope.Scope> => {
+  const request = Context.get(session, SessionRequests);
+  return followPendingRequests(
+    Context.get(session, SessionViewAccess).reader,
+    (pending) =>
+      decisionOf(host, pending).pipe(
+        Effect.flatMap((decision) =>
+          request({
             kind: 'request.decide',
             runId: pending.runId,
             requestId: pending.requestId,
             decision,
-          })
-          .pipe(Effect.provide(session)),
+          }),
+        ),
+        // The session took no decision: the request was decided meanwhile.
+        // An interrupt, a withdrawal, passes.
+        Effect.catch((error) =>
+          Effect.logInfo(
+            `The decision on request ${pending.requestId} was not taken: ${toErrorMessage(error)}`,
+          ).pipe(withLogChannel(CHANNEL)),
+        ),
       ),
-      // The session took no decision: the request was decided meanwhile.
-      // An interrupt, a withdrawal, passes.
-      Effect.catch((error) =>
-        Effect.logInfo(
-          `The decision on request ${pending.requestId} was not taken: ${toErrorMessage(error)}`,
-        ).pipe(withLogChannel(CHANNEL)),
-      ),
-    ),
   );
+};
 
 /**
  * Attach `host` to `session` for the caller's scope, the session's one host:
@@ -171,7 +173,7 @@ const answerRequests = (
  * surface says.
  */
 export const attachHost = Effect.fn('attachHost')(function* (
-  session: Context.Context<SessionServices>,
+  session: Context.Context<SessionServices | SessionRequests>,
   host: SessionHost,
 ): Effect.fn.Return<void, never, Scope.Scope> {
   const interactions = Context.get(session, Interactions);

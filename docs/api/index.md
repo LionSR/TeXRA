@@ -8,12 +8,12 @@
 
 ### 1. The SQLite log is the execution state
 
-Session runs are not stored in an in-memory conversation array or sidecar checkpoint files. Every model call, tool execution, human approval, context edit, and child delegation commits append-only rows to the project database (`<namespace>.project-v1.db`, named for the settings catalog's namespace: `harness.project-v1.db` for `nodePlatform`'s default catalog, `texra.project-v1.db` in TeXRA; or an in-memory SQLite database when opened without `{ persistent: true }`):
+The harness appends model responses, tool results, approval grants, context edits and child launches to the project's SQLite database. A persistent session uses `<namespace>.project-v1.db` (`harness.project-v1.db` by default, `texra.project-v1.db` in TeXRA). Without `{ persistent: true }`, the database lives in memory.
 
 - **One writer per storage root.** Each project store is locked exclusively by the process that opened it (opening the same store from a second process is refused), and all durable writes go through the session publisher in enqueue order. Each run is one aggregate of that store, keyed by its run id; a plugin's durable state is a versioned `plugin.fact` row on a run ([`FactKind`](./harness/plugins#factkind)).
 - **One reducer for live steps and recovery.** Appending a batch of rows updates the run's state through the run reducer, and the loop reads its next action from that returned state. Resuming an interrupted run in a later process replays the committed rows through the same reducer.
 - **Three authorities, kept separate:**
-  1. **History rows** hold resumable execution facts (messages, tool intents and results, model bindings, context edits, approval grants, and terminal outcomes). A pending approval request is not one: it lives in the process that runs the call asking it, as in Codex and opencode, and its outcome is the call's result.
+  1. **History rows** hold the facts needed for recovery. A pending question lives in the process running the tool. Its answer affects the tool result, and a grant remains in force through the `approval.policy` row.
   2. **Current values** ([`Settings`](./harness/plugins#settings), [`CurrentValues`](./harness/plugins#currentvalues)) hold mutable configuration and feature switches.
   3. **Live trace events** ([`run.events`](./harness/#run)) carry transient streaming chunks (`stream.chunk`) that are never stored as rows.
 
@@ -33,7 +33,7 @@ Neither package calls `Effect.runPromise`, `runSync`, or `runFork`; the host or 
 4. **Step**: pins the current tool catalog generation and approval policy for one model round.
 5. **Call**: one model attempt or one tool execution, scoped so its stream, file uploads, and request waits close when the call ends.
 
-Service tags hold capabilities fixed for their scope; per-run values (`runId`, a run's inbox, a request's wait handle) are passed as arguments.
+Service tags hold capabilities fixed for their scope; per-run values (`runId`, a request's wait handle) are passed as arguments.
 
 ### 4. Single execution loop and plugin architecture
 
@@ -63,7 +63,7 @@ Exports are split by runtime environment so browser and webview bundles never pu
 | [`@texra-ai/worldline/schemas`](./harness/schemas)       | Browser-safe | Effect Schemas, `SessionView` / `RunView` / `TranscriptView` types, view queries, `RuntimeCommandSchema`, approval policies, `TraceDocumentSchema` | [Views & Transcripts](./views-and-transcripts) · [Reference](./harness/schemas)    |
 | [`@texra-ai/worldline/transcript`](./harness/transcript) | Browser-safe | `openSessionView`, `WatchSession`, `TranscriptRow`, `ToolRowModel` sections, `rowHeadline`, `transcriptText`, `elideText`                          | [Views & Transcripts](./views-and-transcripts) · [Reference](./harness/transcript) |
 | [`@texra-ai/worldline/builtins`](./harness/builtins)     | Any (Effect) | `harnessBuiltins` (`codemode`, `fileOps`, `goal`, `memoryWorkflow`, `multiAgent`, `web`)                                                           | [Plugins & Codemode](./plugins-and-codemode) · [Reference](./harness/builtins)     |
-| [`@texra-ai/worldline/plugins`](./harness/plugins)       | Any (Effect) | `defineTool`, `definePlugin`, `ToolContext`, `ChildRuns`, `Settings`, `WorkspaceFs`, `Secrets`, edit approvals                                     | [Plugins & Codemode](./plugins-and-codemode) · [Reference](./harness/plugins)      |
+| [`@texra-ai/worldline/plugins`](./harness/plugins)       | Any (Effect) | `defineTool`, `definePlugin`, `ToolContext`, `launchProcessChild`, `Settings`, `WorkspaceFs`, `Secrets`, edit approvals                            | [Plugins & Codemode](./plugins-and-codemode) · [Reference](./harness/plugins)      |
 | [`@texra-ai/worldline/node`](./harness/node)             | Node.js      | `nodePlatform(options)`, workspace roots, SQLite database handles, command execution, binary probing, atomic file writes                           | [Reference](./harness/node)                                                        |
 | [`@texra-ai/worldline/host`](./harness/host)             | Node.js      | `processLayer`, program launches, skills, installed plugins, and model options for full application hosts (no stability guarantee)                 | [Reference](./harness/host)                                                        |
 | [`@texra-ai/llm`](./llm/)                                | Browser-safe | `Model` (`prepareTurn`, `streamTurn`), `completedTurn`, `ModelError`, `selectModel`, `decideModelRoute`, `turnCost`                                | [Model Layer](./model-layer) · [Reference](./llm/)                                 |
@@ -98,6 +98,7 @@ const program = Effect.gen(function* () {
     label: 'summary_editor',
     system: 'Tighten technical notes while preserving every claim.',
     tools: ['read_file', 'grep'],
+    approval: 'ask',
     instruction: 'Summarize the findings in notes.md.',
     model: 'anthropic/claude-sonnet-5-5',
   });

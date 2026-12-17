@@ -464,9 +464,6 @@ Each was verified and is a few lines; take one with other work in its file.
 - **`WebSearchPayloadSchema.query`**
   (`packages/harness/src/shared/schemas/toolCard.ts`): always set by its
   one producer, but it can be empty, so the readers' checks stay.
-- **`ToolPolicy`** (`packages/harness/src/agent/runtime/run/AgentRun.ts`):
-  a one-field bag with one production producer, but about 28 fixtures write
-  `toolPolicy: {}` and the type is on the plugin surface.
 - **`AgentRuntimeEmitOptions`**
   (`packages/harness/src/agent/runtime/runtimePresentationEvents.ts`): a
   one-field bag with one producer, but it and `Notices.emit` are public.

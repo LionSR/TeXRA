@@ -1,7 +1,6 @@
 // The terminal retains only a bounded tail of finalized entries. React owns
 // one such tail for the conversation on screen.
 
-import { Chunk } from 'effect';
 import type { Signal } from '@lit-labs/signals';
 
 import {
@@ -97,7 +96,7 @@ const COMPACT_SESSION_HEADER_ROWS = 1;
  */
 function appendRows(
   held: Tail,
-  entries: Chunk.Chunk<TranscriptRow>,
+  source: ConversationRows,
   from: number,
   through: number,
   width: number,
@@ -106,7 +105,7 @@ function appendRows(
   let rows = 0;
   let bytes = 0;
   for (let i = through - 1; i >= from; i -= 1) {
-    const entry = Chunk.getUnsafe(entries, i);
+    const entry = source.rowAt(i);
     if (!isRenderableTranscriptEntry(entry)) continue;
     const layout = transcriptEntryLayout(entry, { mode: 'printed', width });
     let size = Buffer.byteLength(layout.note ?? '');
@@ -190,7 +189,6 @@ export function advanceScrollback(
   current: Scrollback,
   { identityLine, maxRows, processFacts, source, width }: ScrollbackInput,
 ): Scrollback {
-  const { rows: entries } = source;
   const checked = current.checked?.deref();
   // Streaming changes the tail. An append preserves the earlier entries
   // if the notices did not move. Otherwise check the retained rows: even
@@ -204,7 +202,7 @@ export function advanceScrollback(
     // Even a row skipped for being invisible can become visible.
     let at = current.items[0]?.kind === 'header' ? 1 : 0;
     for (let i = current.firstRow; i < current.printedThrough; i++) {
-      const row = Chunk.getUnsafe(entries, i);
+      const row = source.rowAt(i);
       const item = current.items[at];
       if (item?.kind === 'entry' && item.index === i) {
         fresh = item.row.deref() !== row;
@@ -228,7 +226,7 @@ export function advanceScrollback(
         items: header ? [header] : [],
         totals: header ?? EMPTY_TOTALS,
       },
-      entries,
+      source,
       first.index,
       prior.printedThrough,
       width,
@@ -272,14 +270,9 @@ export function advanceScrollback(
   }
 
   const from = prior.printedThrough;
-  const through = scrollbackEnd(
-    entries,
-    from,
-    source.finalRows,
-    source.working,
-  );
+  const through = scrollbackEnd(source, from);
   if (through > from || (!header && tail.items[0]?.kind === 'header')) {
-    tail = appendRows(tail, entries, from, through, width);
+    tail = appendRows(tail, source, from, through, width);
     if (!fresh && tail.firstRow !== prior.firstRow) origin += 1;
   }
   if (

@@ -15,7 +15,11 @@ import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
 import { attachedMedia, storedMediaParts } from '@agent/runtime/run/mediaInput';
 import { Inbox } from '@agent/followUp/Inbox';
 import { SessionRoots } from '@platform/rootedFs';
-import { RunHistory, SessionLog } from '@shared/session/runHistory';
+import {
+  RunHistory,
+  SessionLog,
+  SessionViewAccess,
+} from '@shared/session/runHistory';
 import { type RunState } from '@shared/session/runState';
 import {
   scriptedModel,
@@ -28,7 +32,7 @@ import {
 } from '@test/support/scriptedRunLayers';
 import { nodeSpawnerLayer } from '@test/support/childProcessTestLayer';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
-import { publishTestRows } from '@test/support/sessionTestUtils';
+import { holdTestRun, publishTestRows } from '@test/support/sessionTestUtils';
 import { isolatedTestSession, SessionGraph } from '@test/support/testKernel';
 
 // ---------------------------------------------------------------------------
@@ -58,24 +62,23 @@ function loopProgram(init: LoopInit, model: ScriptedModel['model']) {
  */
 const forkLoop = Effect.fn('test.forkLoop')(function* (init: LoopInit) {
   const scripted = scriptedModel(init.script);
-  const from = Context.get(init.session, SessionLog).now();
+  const { reader } = Context.get(init.session, SessionViewAccess);
+  const from = reader.head();
   const fiber = yield* Effect.forkChild(loopProgram(init, scripted.model));
   const run = init.runId;
   const park = (n: number) =>
-    Context.get(init.session, SessionLog)
-      .eventBatches(from)
-      .pipe(
-        Stream.map((batch) => batch.rows),
-        Stream.flattenIterable,
-        Stream.filter(
-          (row) =>
-            row.aggregateId === run &&
-            row.type === 'run.position' &&
-            row.payload.at === 'waiting',
-        ),
-        Stream.take(n + 1),
-        Stream.runDrain,
-      );
+    reader.eventBatches(from).pipe(
+      Stream.map((batch) => batch.rows),
+      Stream.flattenIterable,
+      Stream.filter(
+        (row) =>
+          row.aggregateId === run &&
+          row.type === 'run.position' &&
+          row.payload.at === 'waiting',
+      ),
+      Stream.take(n + 1),
+      Stream.runDrain,
+    );
   return { fiber, attempts: scripted.attempts, park };
 });
 
@@ -140,7 +143,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             );
             expect(userTexts(resumedState)).toContain(asked);
             expect(
-              (yield* Context.get(session, Inbox).read(runId)).followUps,
+              (yield* Context.get(session, SessionLog).inbox(runId)).followUps,
             ).toEqual([]);
             yield* Fiber.interrupt(resumed.fiber);
 
@@ -278,17 +281,28 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             Effect.provide(Layer.merge(nodePlatformLayer, nodeSpawnerLayer)),
           );
           rmSync(file);
-          yield* Context.get(session, Inbox).send(runId, {
-            text: 'see the pixel',
-            from: { kind: 'user' },
-            ...attached,
-          });
+          const inbox = Context.get(session, Inbox);
+          yield* holdTestRun(session, runId);
+          yield* inbox
+            .submit(runId, {
+              text: 'see the pixel',
+              from: { kind: 'user' },
+              ...attached,
+            })
+            .pipe(Effect.provide(session));
+          yield* inbox
+            .submit(
+              runId,
+              { text: 'after the answer', from: { kind: 'user' } },
+              { holdUntil: 'turn' },
+            )
+            .pipe(Effect.provide(session));
 
           const run = yield* forkLoop({
             runId,
             session,
             bound: { supportsVision: true },
-            script: [textTurn('first'), textTurn('seen')],
+            script: [textTurn('seen'), textTurn('done')],
           });
           yield* run.park(1);
           yield* Fiber.interrupt(run.fiber);
@@ -297,13 +311,25 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             .pipe(Effect.orDie);
 
           const digest = attached.media?.[0]?.digest ?? '';
-          expect(state?.messages).toContainEqual({
-            role: 'user',
-            content: [
-              { kind: 'text', text: 'see the pixel' },
-              { kind: 'image', mimeType: 'image/png', digest },
-            ],
-          });
+          // Both messages were ready before the first request. Only the
+          // one explicitly held for the next turn waits for an answer.
+          expect(
+            state?.messages.filter((m) => m.role !== 'system').slice(-4),
+          ).toMatchObject([
+            {
+              role: 'user',
+              content: [
+                { kind: 'text', text: 'see the pixel' },
+                { kind: 'image', mimeType: 'image/png', digest },
+              ],
+            },
+            { role: 'assistant' },
+            {
+              role: 'user',
+              content: [{ kind: 'text', text: 'after the answer' }],
+            },
+            { role: 'assistant' },
+          ]);
           expect(
             (yield* Context.get(session, SessionLog).blobs([digest]))(digest),
           ).toBe(PIXEL);
