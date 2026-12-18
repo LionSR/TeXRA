@@ -24,12 +24,19 @@ replaces the two daily notes of that name, whose text is in git history.
    `/login` use `ToneLine`. The frame already says error twice (its colour
    and its title), so the marker would be a third; which form stays is a
    visible call.
+   Decided 2026-12-18, no change: a framed failure and an inline one are
+   different layouts. The frame is a form that has nothing but its error
+   to show, so its tone and title already mark it; a `ToneLine` is an
+   error under a form that keeps its fields, where the mark is what sets
+   the line apart.
 3. **The tool edit card's diff stops short of its frame.**
    `EDIT_DIFF_PADDING = 6`
    (`packages/cli/src/chat/tui/modals/ToolEditRequest.tsx`) is neither the
    bordered card's four columns of chrome nor the compact card's none, so
    the diff bands end two and six columns early. The card hands its body
    the right width; whether the diff takes it is a visible call.
+   Landed 2026-12-18: the diff takes `bodyWidth`, and the constant and the
+   card's own window-size read are gone.
 4. **The model list's warning mark names its own colour.**
    `packages/texra/src/ui/settings/components/profile/ModelSelectionList.ts`
    builds a warning icon classed `model-row-icon--warning`, coloured by

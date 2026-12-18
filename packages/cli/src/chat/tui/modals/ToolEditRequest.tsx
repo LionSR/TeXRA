@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Text, useWindowSize } from 'ink';
+import { Box, Text } from 'ink';
 
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import { KeyHints, scrollKeyHints } from '@cli/tui/ui/KeyHints';
@@ -33,7 +33,6 @@ import { formatLineChanges } from '@ui/copy/format';
 import { REQUEST_ASK } from '@ui/copy/requestCards';
 import { previewUnavailable } from '@ui/copy/toolEditPreview';
 
-const EDIT_DIFF_PADDING = 6;
 /** The blank row above and below a spacious diff. */
 const DIFF_MARGIN_ROWS = 1;
 /** The scroll-hint row under a spacious diff. */
@@ -84,7 +83,7 @@ function ToolEditDiff({
 }: {
   readonly availableRows: number;
   readonly bodyRows: number;
-  /** The columns the summary line wraps in. */
+  /** The columns the summary line wraps in and the diff takes. */
   readonly bodyWidth: number;
   /** The card is compact: the diff takes every row it has, with no
    *  margins or scroll hints. */
@@ -93,12 +92,10 @@ function ToolEditDiff({
   readonly content: ToolEditContent;
   readonly payload: ToolEditTuiRequest;
 }): React.JSX.Element {
-  const { columns } = useWindowSize();
   const feedbackMode = useContext(ConfirmCardFeedback);
   const [feedbackExitCount, setFeedbackExitCount] = useState(0);
   const feedbackWasCompactRef = useRef(false);
   const { data } = payload;
-  const diffWidth = columns - EDIT_DIFF_PADDING;
   // The request's own diff, shared by the summary line and the inline view.
   const { hunks } = content;
   const summary = joinFacts([
@@ -118,8 +115,8 @@ function ToolEditDiff({
 
   const diff = useMemo(() => diffDisplayLines(hunks), [hunks]);
   const lines = useMemo(
-    () => wrapDiffDisplayLines(diff, diffWidth),
-    [diff, diffWidth],
+    () => wrapDiffDisplayLines(diff, bodyWidth),
+    [diff, bodyWidth],
   );
   const maxScrollOffset = compactAwareMaxScrollOffset({
     maxDisplayLines: maxDiffLines,
@@ -140,8 +137,8 @@ function ToolEditDiff({
     }
   }, [compactDiffLayout, feedbackMode]);
   const scrollResetKey = useMemo(
-    () => ({ availableRows, columns, feedbackExitCount, hunks, payload }),
-    [availableRows, columns, feedbackExitCount, hunks, payload],
+    () => ({ availableRows, bodyWidth, feedbackExitCount, hunks, payload }),
+    [availableRows, bodyWidth, feedbackExitCount, hunks, payload],
   );
   const { scrollOffset, scrollable: diffScrollable } = useScrollableOffset({
     // The rejection note owns ↑/↓ while it is open.
@@ -163,7 +160,7 @@ function ToolEditDiff({
           lines={lines}
           maxDisplayLines={maxDiffLines}
           scrollOffset={scrollOffset}
-          width={diffWidth}
+          width={bodyWidth}
         />
       </Box>
       {diffScrollable && !compactDiffLayout && !feedbackMode ? (

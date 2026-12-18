@@ -68,7 +68,7 @@ import {
   createTuiHostInteractions,
   presentInTranscript,
 } from './tui/state/subscribeApprovals';
-import { chatOf } from '@texra/shared/session/surface';
+import { chatOf, SELECTED_TASK_GONE } from '@texra/shared/session/surface';
 import {
   appendLocalErrorTranscript,
   appendLocalNotice,
@@ -605,8 +605,7 @@ export function createChatSessionController(
     mediaFiles: readonly string[],
     holdUntil: 'turn' | undefined,
   ) {
-    if (!recipient || !historyId)
-      return returned('The selected task is no longer available.');
+    if (!recipient || !historyId) return returned(SELECTED_TASK_GONE);
     const { id: target, createdAt, holder } = recipient;
     const wasHeld = holder === 'here';
     // The request and its presentation are one uninterruptible step: a

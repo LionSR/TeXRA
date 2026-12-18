@@ -25,6 +25,8 @@ It then read the UI merged since 2026-12-15 (#15679, #15683, #15685 to
    the projector to emit a joined row (one owner, read by both hosts) or
    the terminal to hold a thought back until the next row is known, a
    change to what the live region keeps.
+   Checked 2026-12-18 and still open (entry 2 of
+   `2026-12-18-terminal-left-open.md`): neither design is clearly simpler.
 2. **The received message's open arrow does not turn in a right-to-left
    view.** `formatReceivedMessageTemplate`
    (`packages/texra/src/ui/progress/formatters/logFormatters/messageFormatters.ts`)

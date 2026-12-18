@@ -8,6 +8,7 @@ import { Result } from 'effect';
 import { Box, Static, Text } from 'ink';
 
 import { COLOR_HINT } from '@cli/tui/ui/colors';
+import { TEXRA_WORDMARK } from '@cli/tui/ui/glyphs';
 
 import {
   sessionMeta as sessionMetaSignal,
@@ -86,17 +87,15 @@ function SessionHeaderBlock({
   readonly processFacts: ChatProcessFacts;
   readonly width: number;
 }): React.JSX.Element {
-  const wordmark = (
-    <Text bold color={COLOR_HINT}>
-      {'{ T } TeXRA'}
-    </Text>
-  );
-  const version = <Text dimColor>v{processFacts.version}</Text>;
   if (compact) {
     return (
       <Box paddingX={1}>
         <Text wrap="truncate-end">
-          {wordmark} {version} <Text>{identityLine}</Text>
+          <Text bold color={COLOR_HINT}>
+            {TEXRA_WORDMARK}
+          </Text>{' '}
+          <Text dimColor>v{processFacts.version}</Text>{' '}
+          <Text>{identityLine}</Text>
         </Text>
       </Box>
     );
@@ -116,8 +115,10 @@ function SessionHeaderBlock({
       />
       <Box flexDirection="column" paddingX={1}>
         <Box gap={2}>
-          {wordmark}
-          {version}
+          <Text bold color={COLOR_HINT}>
+            {TEXRA_WORDMARK}
+          </Text>
+          <Text dimColor>v{processFacts.version}</Text>
         </Box>
         <Box>
           <Text wrap="truncate-end">{identityLine}</Text>
