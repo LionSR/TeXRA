@@ -41,7 +41,6 @@ import {
 import {
   cacheReadSplit,
   collapseWhitespace,
-  MESSAGE_TYPES,
   previewLabel,
   type ToolCallStatus,
   type ToolUseLog,
@@ -53,8 +52,8 @@ import { AntigravitySessions } from './agentCliSessionStores';
 import {
   agentCliCallCard,
   agentCliTool,
+  AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
-  StreamedToolCards,
   type AgentCliTurn,
 } from './agentCliShared';
 
@@ -241,12 +240,10 @@ function runTurn(
   logger: AgentTrace,
 ): Effect.Effect<AgentCliTurn, ToolError, ChildProcessSpawner> {
   return Effect.gen(function* () {
-    const cards = yield* StreamedToolCards.make(logger);
-    logger.info(launch.prompt, { messageType: MESSAGE_TYPES.USER_MESSAGE });
+    const turn = yield* AgentCliTurnRecord.make(logger, launch.prompt);
 
     // Text arrives in chunks under a message id; a message is logged whole
     // when the next one, a tool call or the turn's end follows it.
-    const responses: string[] = [];
     let open:
       | { readonly thought: boolean; readonly id: string; text: string }
       | undefined;
@@ -254,13 +251,8 @@ function runTurn(
       if (open === undefined) return;
       const { thought, text } = open;
       open = undefined;
-      if (text.trim() === '') return;
-      logger.info(text, {
-        messageType: thought
-          ? MESSAGE_TYPES.THINKING
-          : MESSAGE_TYPES.MODEL_RESPONSE,
-      });
-      if (!thought) responses.push(text);
+      if (thought) turn.thought(text);
+      else turn.said(text);
     };
     // An update names only the fields that changed, so each call's card is
     // built from everything said about it so far.
@@ -302,17 +294,9 @@ function runTurn(
           closeMessage();
           const call = { ...calls.get(update.toolCallId), ...update };
           const log = antigravityToolLog(call);
-          if (log.status === 'in_progress') {
-            calls.set(update.toolCallId, call);
-            cards.openOrUpdate(update.toolCallId, log);
-          } else {
-            calls.delete(update.toolCallId);
-            // A call first heard of as it ends still gets its card, which
-            // its opening already ends.
-            if (cards.get(update.toolCallId) === undefined)
-              cards.open(update.toolCallId, log);
-            else cards.close(update.toolCallId, log);
-          }
+          if (log.status === 'in_progress') calls.set(update.toolCallId, call);
+          else calls.delete(update.toolCallId);
+          turn.show(update.toolCallId, log);
         } else if ('content' in update) {
           const thought = update.sessionUpdate === 'agent_thought_chunk';
           const id = update.messageId ?? '';
@@ -453,8 +437,7 @@ function runTurn(
     // them inside it.
     const cached = usage?.cachedReadTokens ?? null;
     const input = (usage?.inputTokens ?? 0) + (cached ?? 0);
-    return {
-      response: responses.join('\n\n'),
+    return turn.result({
       usage: usage
         ? {
             inputTokens: input,
@@ -472,7 +455,7 @@ function runTurn(
           (title) => `Refused, as this launch was not auto-approved: ${title}`,
         ),
       ],
-    };
+    });
   }).pipe(Effect.scoped);
 }
 

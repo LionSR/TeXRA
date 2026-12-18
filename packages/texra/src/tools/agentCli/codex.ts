@@ -53,8 +53,8 @@ import { CodexThreads } from './agentCliSessionStores';
 import {
   agentCliCallCard,
   agentCliTool,
+  AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
-  StreamedToolCards,
   type AgentCliTurn,
 } from './agentCliShared';
 
@@ -288,19 +288,23 @@ function buildCodexTurnToolLog({
 // ============================================================================
 
 /**
- * Log a completed codex thread item that has no tool card, straight to the
- * child stream's logger. Every item type `buildCodexLiveToolLog` renders
- * (command_execution, mcp_tool_call, and a file_change carrying at
- * least one change) is already on screen by the time an item completes: the
- * `item.completed` handler calls this only for an item it built no card for.
+ * Record a completed codex thread item that has no tool card on the turn.
+ * Every item type `buildCodexLiveToolLog` renders (command_execution,
+ * mcp_tool_call, and a file_change carrying at least one change) is already
+ * on screen by the time an item completes: the `item.completed` handler
+ * calls this only for an item it built no card for.
  */
-function logCodexItem(item: ThreadItem, logger: AgentTrace): void {
+function logCodexItem(
+  item: ThreadItem,
+  turn: AgentCliTurnRecord,
+  logger: AgentTrace,
+): void {
   switch (item.type) {
     case 'agent_message':
-      logger.info(item.text, { messageType: MESSAGE_TYPES.MODEL_RESPONSE });
+      turn.said(item.text);
       break;
     case 'reasoning':
-      logger.info(item.text, { messageType: MESSAGE_TYPES.THINKING });
+      turn.thought(item.text);
       break;
     case 'web_search':
       logger.info('', {
@@ -375,18 +379,16 @@ function runStreamedTurn(
   logger: AgentTrace,
 ): Effect.Effect<AgentCliTurn, ToolError> {
   return Effect.clockWith((clock) =>
-    Effect.flatMap(StreamedToolCards.make(logger), (itemCards) => {
-      logger.info(prompt, { messageType: MESSAGE_TYPES.USER_MESSAGE });
-      const responseParts: string[] = [];
+    Effect.flatMap(AgentCliTurnRecord.make(logger, prompt), (turn) => {
       let usage: RunResult['usage'] = null;
       const unknownItemTypes = new Set<string>();
 
       // The live "Codex Turn" card is opened on turn.started and closed on
       // turn.completed / turn.failed with the measured wall time. The
       // `Effect.ensuring` below closes it on any other exit (stream error,
-      // abort, early end), so no dead turn keeps a Running card, as the item
-      // cards' scope does for them. finalizeTurnCard is a no-op once the card
-      // is closed.
+      // abort, early end), so no dead turn keeps a Running card, as the turn
+      // record's scope does for the item cards. finalizeTurnCard is a no-op
+      // once the card is closed.
       let turnCard: ToolCardHandle | null = null;
       let turnStartedMs = clock.currentTimeMillisUnsafe();
       const finalizeTurnCard = (
@@ -436,10 +438,8 @@ function runStreamedTurn(
               item,
               completed ? 'completed' : 'in_progress',
             );
-            if (toolLog) itemCards.openOrUpdate(item.id, toolLog);
-            if (!completed) break;
-            if (!toolLog) logCodexItem(item, logger);
-            if (item.type === 'agent_message') responseParts.push(item.text);
+            if (toolLog) turn.show(item.id, toolLog);
+            else if (completed) logCodexItem(item, turn, logger);
             break;
           }
           case 'turn.completed':
@@ -474,11 +474,12 @@ function runStreamedTurn(
             (e) => Effect.suspend(() => onEvent(e)),
           ),
         ),
-        Effect.map((): AgentCliTurn => ({
-          response: responseParts.join('\n\n'),
-          usage: codexTurnUsage(usage),
-          ...(thread.id && { thread: thread.id }),
-        })),
+        Effect.map(() =>
+          turn.result({
+            usage: codexTurnUsage(usage),
+            thread: thread.id || undefined,
+          }),
+        ),
         Effect.ensuring(Effect.sync(() => finalizeTurnCard('failed'))),
       );
     }),

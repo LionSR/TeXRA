@@ -39,7 +39,7 @@ Each item waits on a decision.
    cards (`packages/texra/src/tools/agentCli/claudeAgent.ts`) show no
    summary or output until their next event. Proposed: `openToolCard` states
    an in-progress log's summary and output when it opens the card, and the
-   tracker becomes a one-card `StreamedToolCards`
+   tracker becomes one card of the turn's `AgentCliTurnRecord`
    (`packages/texra/src/tools/agentCli/agentCliShared.ts`). The general fix
    changes the events every streamed card writes: either a field on
    `tool.start`, which is a stored row, or one more event for every card

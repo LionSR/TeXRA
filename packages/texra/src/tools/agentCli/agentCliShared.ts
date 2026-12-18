@@ -1,6 +1,6 @@
 // What the agent-CLI tools (codex.ts, claudeAgent.ts, antigravity.ts) share:
-// the tool's whole call over a provider record, the card of a call, the tool
-// cards a streamed turn opens, and the directories a CLI runs in. Host-agnostic, VS Code-free.
+// the tool's whole call over a provider record, the card of a call, the
+// record a streamed turn keeps, and the directories a CLI runs in. Host-agnostic, VS Code-free.
 
 // Standard library imports
 import * as path from 'node:path';
@@ -25,6 +25,7 @@ import {
 } from '@texra-ai/worldline/plugins';
 import {
   AgentConfigSchema,
+  MESSAGE_TYPES,
   toErrorMessage,
   previewLabel,
   truncateWithEllipsis,
@@ -40,58 +41,80 @@ import type { ClaimThread } from './agentCliSessionStores';
 const DELIVERY_PROMPT_MAX = 200;
 
 /**
- * The tool cards one streamed agent-CLI turn opens, keyed by the id its SDK
- * assigns each tool call. Both drivers open a card when a tool call appears
- * and update or close it as results arrive. The set is acquired in the
- * turn's scope ({@link StreamedToolCards.make}), whose close fails every
- * card still open, so no dead card keeps a "Running" spinner whichever way
- * the turn ends.
+ * What one streamed agent-CLI turn records on its child's trace: the prompt
+ * it was sent, the text and thinking the agent says, the tool cards its SDK
+ * reports (keyed by the id the SDK assigns each tool call), and the response
+ * the turn delivers. The record is acquired in the turn's scope
+ * ({@link AgentCliTurnRecord.make}), whose close fails every card still
+ * open, so no dead card keeps a "Running" spinner whichever way the turn
+ * ends.
  */
-export class StreamedToolCards {
+export class AgentCliTurnRecord {
   private readonly cards = new Map<string, ToolCardHandle>();
+  private readonly responses: string[] = [];
 
   private readonly logger: AgentTrace;
   private constructor(logger: AgentTrace) {
     this.logger = logger;
   }
 
-  /** A card set whose open cards fail when the enclosing scope closes. */
+  /** A record that has logged `prompt`, whose open cards fail when the
+   *  enclosing scope closes. */
   static make(
     logger: AgentTrace,
-  ): Effect.Effect<StreamedToolCards, never, Scope.Scope> {
+    prompt: string,
+  ): Effect.Effect<AgentCliTurnRecord, never, Scope.Scope> {
     return Effect.acquireRelease(
-      Effect.sync(() => new StreamedToolCards(logger)),
-      (cards) =>
+      Effect.sync(() => {
+        logger.info(prompt, { messageType: MESSAGE_TYPES.USER_MESSAGE });
+        return new AgentCliTurnRecord(logger);
+      }),
+      (record) =>
         Effect.sync(() => {
-          for (const card of cards.cards.values()) card.failIfOpen();
-          cards.cards.clear();
+          for (const card of record.cards.values()) card.failIfOpen();
+          record.cards.clear();
         }),
     );
   }
 
-  /** Open a card for `id` with its first log. */
-  open(id: string, log: ToolUseLog): void {
-    this.cards.set(id, this.logger.openToolCard(log));
-  }
-
-  /** Update the card for `id` if one is open, else open one. */
-  openOrUpdate(id: string, log: ToolUseLog): void {
+  /** Show `log` on the card of `id`, opening it on the first log. A log with
+   *  a final status closes the card. */
+  show(id: string, log: ToolUseLog): void {
     const card = this.cards.get(id);
     if (card) card.update(log);
-    else this.open(id, log);
+    else this.cards.set(id, this.logger.openToolCard(log));
   }
 
-  /** The card open for `id`, if any — for a caller that merges onto its last log. */
-  get(id: string): ToolCardHandle | undefined {
-    return this.cards.get(id);
+  /** The log the card of `id` shows, for a caller that merges onto it. */
+  last(id: string): ToolUseLog | undefined {
+    return this.cards.get(id)?.log;
   }
 
-  /** Show `id`'s final log and drop its card; a no-op when none is open for `id`. */
-  close(id: string, log: ToolUseLog): void {
-    const card = this.cards.get(id);
-    if (!card) return;
-    card.update(log);
-    this.cards.delete(id);
+  /** Text the agent said: logged, and part of the response. Blank text is
+   *  neither. */
+  said(text: string): void {
+    if (text.trim() === '') return;
+    this.logger.info(text, { messageType: MESSAGE_TYPES.MODEL_RESPONSE });
+    this.responses.push(text);
+  }
+
+  /** The agent's thinking, logged unless blank. */
+  thought(text: string): void {
+    if (text.trim() === '') return;
+    this.logger.info(text, { messageType: MESSAGE_TYPES.THINKING });
+  }
+
+  /** The turn's final answer, added to the response without logging it:
+   *  skipped when blank or when it repeats the text said last, as a turn
+   *  that ended on its answer reports it twice. */
+  answer(text: string): void {
+    if (text.trim() === '' || text === this.responses.at(-1)) return;
+    this.responses.push(text);
+  }
+
+  /** The turn as the provider reported it, its response what was said. */
+  result(turn: Omit<AgentCliTurn, 'response'>): AgentCliTurn {
+    return { response: this.responses.join('\n\n'), ...turn };
   }
 }
 

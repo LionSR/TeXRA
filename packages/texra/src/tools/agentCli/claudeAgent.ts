@@ -48,7 +48,6 @@ import {
 import {
   cacheReadSplit,
   collapseWhitespace,
-  MESSAGE_TYPES,
   previewLabel,
   type TokenUsageStats,
   type ToolCallStatus,
@@ -65,8 +64,8 @@ import { buildClaudeAgentEnv } from './claudeAgentConfig';
 import { ClaudeAgentSessions } from './agentCliSessionStores';
 import {
   agentCliTool,
+  AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
-  StreamedToolCards,
   type AgentCliTurn,
 } from './agentCliShared';
 import {
@@ -399,7 +398,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   options: ClaudeTurnOptions;
 }): Effect.fn.Return<AgentCliTurn, ToolError, Scope.Scope> {
   const { logger, prompt, options } = params;
-  logger.info(prompt, { messageType: MESSAGE_TYPES.USER_MESSAGE });
+  const turn = yield* AgentCliTurnRecord.make(logger, prompt);
 
   const query = yield* importClaudeAgentSdk().pipe(
     Effect.mapError(asToolError),
@@ -410,8 +409,6 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   const abortController = new AbortController();
   const sdkOptions: ClaudeAgentSdkOptions = { ...options, abortController };
 
-  const responseParts: string[] = [];
-  const toolCards = yield* StreamedToolCards.make(logger);
   const backgroundTasks = new ClaudeBackgroundTaskTracker(logger);
   let usage: AgentCliTurn['usage'] = null;
   let sessionId: string | undefined;
@@ -423,30 +420,18 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
     if ('session_id' in raw && raw.session_id) sessionId = raw.session_id;
     switch (raw.type) {
       case 'assistant':
-        handleAssistantBlocks(
-          raw.message.content,
-          logger,
-          toolCards,
-          responseParts,
-        );
+        handleAssistantBlocks(raw.message.content, logger, turn);
         break;
       case 'user':
         if (Array.isArray(raw.message.content)) {
-          handleToolResults(raw.message.content, toolCards);
+          handleToolResults(raw.message.content, turn);
         }
         break;
       case 'result':
         usage = claudeResultUsage(raw);
         totalCostUsd = raw.total_cost_usd;
         if (raw.subtype === 'success') {
-          // The result repeats the last assistant text when the turn
-          // ended on one.
-          if (
-            typeof raw.result === 'string' &&
-            raw.result.trim() !== '' &&
-            raw.result !== responseParts.at(-1)
-          )
-            responseParts.push(raw.result);
+          if (typeof raw.result === 'string') turn.answer(raw.result);
         } else {
           failure =
             raw.errors?.join('\n') || raw.subtype || 'Claude Code error';
@@ -492,41 +477,29 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
     failure = failure?.trim() ? `${failure}\n${forkFailure}` : forkFailure;
   }
 
-  return {
-    response: responseParts.join('\n\n'),
+  return turn.result({
     usage,
     thread: sessionId,
-    ...(typeof totalCostUsd === 'number' &&
-      totalCostUsd > 0 && {
-        lines: [`<cost-usd>${totalCostUsd.toFixed(4)}</cost-usd>`],
-      }),
-    ...(failure !== undefined && { failure }),
-  };
+    lines:
+      typeof totalCostUsd === 'number' && totalCostUsd > 0
+        ? [`<cost-usd>${totalCostUsd.toFixed(4)}</cost-usd>`]
+        : undefined,
+    failure,
+  });
 }, Effect.scoped);
 
 function handleAssistantBlocks(
   blocks: SDKAssistantMessage['message']['content'],
   logger: AgentTrace,
-  cards: StreamedToolCards,
-  responseParts: string[],
+  turn: AgentCliTurnRecord,
 ): void {
   for (const block of blocks) {
     switch (block.type) {
       case 'text':
-        if (typeof block.text === 'string' && block.text.trim() !== '') {
-          logger.info(block.text, {
-            messageType: MESSAGE_TYPES.MODEL_RESPONSE,
-          });
-          responseParts.push(block.text);
-        }
+        if (typeof block.text === 'string') turn.said(block.text);
         break;
       case 'thinking':
-        if (
-          typeof block.thinking === 'string' &&
-          block.thinking.trim() !== ''
-        ) {
-          logger.info(block.thinking, { messageType: MESSAGE_TYPES.THINKING });
-        }
+        if (typeof block.thinking === 'string') turn.thought(block.thinking);
         break;
       case 'tool_use': {
         if (typeof block.name !== 'string') break;
@@ -539,7 +512,7 @@ function handleAssistantBlocks(
         // The run's own trace: this runs inside the SDK stream's drain,
         // where no fiber is current.
         if (violation !== undefined) logger.warn(violation);
-        cards.open(block.id, log);
+        turn.show(block.id, log);
         break;
       }
     }
@@ -548,14 +521,14 @@ function handleAssistantBlocks(
 
 function handleToolResults(
   blocks: Exclude<SDKUserMessage['message']['content'], string>,
-  cards: StreamedToolCards,
+  turn: AgentCliTurnRecord,
 ): void {
   for (const block of blocks) {
     if (block.type !== 'tool_result') continue;
     const id = block.tool_use_id;
     if (typeof id !== 'string') continue;
-    const card = cards.get(id);
-    if (!card) continue;
+    const log = turn.last(id);
+    if (!log) continue;
 
     const isError = block.is_error === true;
     const update: Partial<ToolUseLog> = {
@@ -564,8 +537,8 @@ function handleToolResults(
         error: extractToolErrorMessage(block.content) ?? 'Tool error',
       }),
     };
-    cards.close(id, {
-      ...card.log,
+    turn.show(id, {
+      ...log,
       ...update,
       status: isError ? 'failed' : 'completed',
     });
