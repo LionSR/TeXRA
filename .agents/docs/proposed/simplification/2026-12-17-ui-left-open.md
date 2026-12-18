@@ -51,6 +51,13 @@ It then read the UI merged since 2026-12-15 (#15679, #15683, #15685 to
    counterparts are in `ScriptStage.ts` and `copy/onboarding.ts`, which
    PR #15693 held while this run read them; it has since merged, so the
    next run can compare the words.
+   Checked 2026-12-18, no change: the words differ. The web script stage
+   draws no empty state at all, and the web's no-model line is
+   `CREDENTIAL_LOST_NOTICE`'s sentence ("No model is available. Connect a
+   subscription or add an API key to continue.") where the bar shows a
+   short chip beside `/login`; the extension's status pill says
+   `ONBOARDING_CARD_TITLE`. One owner means rewording one surface, which is
+   a wording call.
 
 ## Checked and left
 
