@@ -307,10 +307,11 @@ function runTurn(
             cards.openOrUpdate(update.toolCallId, log);
           } else {
             calls.delete(update.toolCallId);
-            // A call first heard of as it ends still gets its card.
+            // A call first heard of as it ends still gets its card, which
+            // its opening already ends.
             if (cards.get(update.toolCallId) === undefined)
               cards.open(update.toolCallId, log);
-            cards.close(update.toolCallId, log);
+            else cards.close(update.toolCallId, log);
           }
         } else if ('content' in update) {
           const thought = update.sessionUpdate === 'agent_thought_chunk';

@@ -8,6 +8,7 @@
  *   session id a later call continues with;
  * - a launch that was not auto-approved lets the agent run what it asked
  *   permission for;
+ * - a tool call first heard of as it ends stores its card's end twice;
  * - a task Antigravity answers itself takes no second message, or answers
  *   it in a new session that has forgotten the first.
  */
@@ -34,9 +35,9 @@ import { AntigravityTool } from '@texra/tools/agentCli/antigravity';
 import { texraHosted } from '@test/support/texraApp';
 import { sessionHandleOf, TestSession } from '@test/support/testKernel';
 
-/** An ACP agent: one command it asks permission for, then two chunks of one
- *  message that say how the request was answered, whether the session was
- *  resumed, and what it was asked. */
+/** An ACP agent: one command it asks permission for, one step first heard of
+ *  as it ends, then two chunks of one message that say how the request was
+ *  answered, whether the session was resumed, and what it was asked. */
 const FAKE_AGY = `#!/usr/bin/env node
 const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\\n');
 const update = (update) => send({ method: 'session/update', params: { sessionId: 's-1', update } });
@@ -56,6 +57,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
     send({ id: 'p-1', method: 'session/request_permission', params: { sessionId: 's-1', toolCall: { title: 'ls' }, options: [{ optionId: 'yes', kind: 'allow_once' }, { optionId: 'no', kind: 'reject_once' }] } });
   } else if (m.id === 'p-1') {
     update({ sessionUpdate: 'tool_call_update', toolCallId: 'c-1', status: 'failed' });
+    update({ sessionUpdate: 'tool_call', toolCallId: 'c-2', kind: 'read', title: 'README.md', status: 'completed' });
     update({ sessionUpdate: 'agent_message_chunk', messageId: 'm-1', content: { type: 'text', text: 'answered: ' } });
     update({ sessionUpdate: 'agent_message_chunk', messageId: 'm-1', content: { type: 'text', text: m.result.outcome.optionId + ', ' + session + ', asked: ' + text } });
     send({ id: prompt, result: { stopReason: 'end_turn', usage: { inputTokens: 10, outputTokens: 2, cachedReadTokens: 5 } } });
@@ -97,15 +99,28 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             expect(runId).toBeDefined();
             const registry = Context.get(session, RunRegistry);
             yield* registry.get(runId as never)?.drained ?? Effect.void;
-            const facts = yield* Context.get(session, SessionLog).facts(
-              runId as never,
-            );
+            const log = Context.get(session, SessionLog);
+            const facts = yield* log.facts(runId as never);
             const report = yield* readRunReport(facts).pipe(
               Effect.provide(session),
             );
             expect(report).toContain('answered: no');
             expect(report).toContain('s-1');
             expect(report).toContain('Refused, as this launch was not');
+            const cards = yield* log.rows(runId as never, [
+              'tool.start',
+              'tool.end',
+            ]);
+            const step = cards.find(
+              (row) =>
+                row.type === 'tool.start' &&
+                row.toolName === 'antigravity_step',
+            );
+            expect(
+              cards.filter(
+                (row) => row.type === 'tool.end' && row.logId === step?.logId,
+              ),
+            ).toHaveLength(1);
           }),
       );
     });
