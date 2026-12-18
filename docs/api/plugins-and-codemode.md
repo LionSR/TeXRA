@@ -103,9 +103,11 @@ Inside `execute`, yield services from [`@texra-ai/worldline/plugins`](./harness/
 - **[`resolveToolPath`](./harness/plugins#resolvetoolpath)**: resolve a path against the call's workspace root and reject parent-traversal escapes.
 - **[`requestToolEditApproval`](./harness/plugins#requesttooleditapproval)** and **[`approvedWriteConflict`](./harness/plugins#approvedwriteconflict)**: open a `toolEdit` diff-approval request, await the user's decision (including manual edits in the diff view), and detect three-way write conflicts.
 
-## Step-pinned catalog generations
+## Plugin switches and active steps
 
-When a step starts, it pins the current [`ToolRegistry`](./harness/plugins#toolregistry) generation and computes the offered tool set. If the offered tools, system prompt, or hooks changed since the previous step, the run commits a `tools.offered` row before calling the model. Toggling a plugin in settings creates a new generation for subsequent steps without disturbing in-flight calls.
+Follow [`ToolCatalog.enabled`](./harness/plugins#toolcatalogshape) for the current listed plugins and changes to their switches. The desktop and extension use it to update the agent menu even when no task is running. An active step keeps its plugins until it finishes. The next step reads the switches again and records any change to the offered tools, skills, prompt context or script modules in `tools.offered` before calling the model.
+
+An installed plugin's native `harness.mjs` loads once per process. Restart the process to change which native entries are loaded. The native entry's `provides` header cannot declare external agents.
 
 ## Codemode (`script`) and tool discovery
 

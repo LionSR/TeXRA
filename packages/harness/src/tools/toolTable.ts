@@ -18,6 +18,7 @@ import {
   type Path,
   Result,
   type Scope,
+  type Stream,
 } from 'effect';
 
 // Local imports
@@ -32,6 +33,7 @@ import type {
   StateWriteFailed,
 } from '@shared/config/settings';
 import {
+  type externalAgentOf,
   factName,
   programOrigin,
   RUN_TOOLS_PLUGIN,
@@ -49,6 +51,9 @@ export interface ToolCatalog {
 /** The process's tool catalog as a host, or a plugin's process layer,
  *  reads it. */
 export interface ToolCatalogShape {
+  /** The listed plugins whose switches are on, now and on each change.
+   *  Following them starts no native plugin and holds no layer open. */
+  readonly enabled: Stream.Stream<readonly Plugin[]>;
   /** Borrow a plugin's process services for the caller's scope without
    *  starting them; none while its layer is down. */
   readonly processServices: (
@@ -181,6 +186,22 @@ export interface ToolTable {
 export interface NativePlugin {
   readonly plugin: Plugin;
   readonly digest: string;
+}
+
+/** A new task names an agent. An existing task also names the only plugin
+ *  that can answer it, even if a different plugin now uses the same name. */
+export function registeredAgent(
+  plugins: Iterable<Plugin>,
+  { plugin, name }: ReturnType<typeof externalAgentOf>,
+) {
+  for (const owner of plugins) {
+    if (plugin !== undefined && owner.id !== plugin) continue;
+    const agents = owner.externalAgents;
+    const agent =
+      agents && Object.hasOwn(agents, name) ? agents[name] : undefined;
+    if (agent !== undefined) return { owner, agent };
+  }
+  return undefined;
 }
 
 /** The probe of a switched plugin that names none: it needs nothing. */

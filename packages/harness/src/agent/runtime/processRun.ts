@@ -39,6 +39,7 @@ import { LaunchRefused } from '@common/errors/agentErrors';
 import { SessionRoots } from '@platform/rootedFs';
 import type { StateReadFailed } from '@shared/config/settings';
 import type { ToolContext, ToolEnv } from '@tools/core/ToolTypes';
+import { registeredAgent } from '@tools/toolTable';
 import { readDisabledTools } from '@shared/state/disabledTools';
 import type { AgentTrace } from '@agent/trace/AgentTrace';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
@@ -315,25 +316,20 @@ export const externalAgentRun = (
     );
     // A conversation stays with the plugin that started it: its start
     // records the plugin beside the name, and only that plugin resumes it.
-    const { plugin, name } =
+    const target =
       entry.kind === 'resume'
         ? externalAgentOf(agent)
         : { plugin: undefined, name: agent };
-    const owner = pinned.plugins.find(
-      ({ id, externalAgents }) =>
-        (plugin === undefined || id === plugin) &&
-        externalAgents !== undefined &&
-        Object.hasOwn(externalAgents, name),
-    );
-    const registered = owner?.externalAgents?.[name];
-    if (owner === undefined || registered === undefined)
+    const { plugin, name } = target;
+    const registered = registeredAgent(pinned.plugins, target);
+    if (registered === undefined)
       return yield* new LaunchRefused({
         message:
           plugin === undefined
             ? `No plugin that is on runs the agent "${name}". Turn its plugin on in the settings.`
             : `This task runs on the agent "${name}" of the plugin "${plugin}", which is not on. Turn it on in the settings; the task answers what is queued at its next message.`,
       });
-    const services = yield* pinned.services(new Set([owner.id]));
+    const services = yield* pinned.services(new Set([registered.owner.id]));
     const workingDirectory = yield* Effect.fromResult(
       parseWorkingDirectory(config.workingDirectory),
     );
@@ -346,7 +342,7 @@ export const externalAgentRun = (
         identity: {
           kind: 'agent',
           agent: config.label,
-          tool: `${owner.id}:${name}`,
+          tool: `${registered.owner.id}:${name}`,
         },
         takesFollowUps: true,
       });
@@ -379,7 +375,7 @@ export const externalAgentRun = (
         )
         .join('\n\n');
     }
-    const turn = registered.turn({
+    const turn = registered.agent.turn({
       logger,
       runId,
       prompt,

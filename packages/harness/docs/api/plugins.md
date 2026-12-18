@@ -1948,6 +1948,9 @@ reads it.
 
 ```ts
 interface ToolCatalogShape {
+  /** The listed plugins whose switches are on, now and on each change.
+   *  Following them starts no native plugin and holds no layer open. */
+  readonly enabled: Stream.Stream<readonly Plugin[]>;
   /** Borrow a plugin's process services for the caller's scope without
    *  starting them; none while its layer is down. */
   readonly processServices: (

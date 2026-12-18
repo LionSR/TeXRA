@@ -119,12 +119,18 @@ with the `session_id` returned in the previous result.
 ## A coding agent as the task's own agent
 
 A task can run on one of these agents directly, with no TeXRA model in
-between, so it needs no API key of your own. In the desktop app and the VS
-Code extension, pick the agent from the agent menu under the new-task box
+between, so it needs no API key of your own. Turn on its plugin under
+**Settings → Plugins**. In the desktop app and the VS Code extension,
+pick the agent from the agent menu under the new-task box
 (it reads **TeXRA** until you change it). Open the model menu next to it
 to choose a model and its reasoning effort. The launcher remembers a separate
 choice for each agent. To change either setting for the next turn, open the
 same menu below the conversation after the agent finishes replying.
+
+Turning the plugin off removes the agent from the menu and hides its model
+picker. The task keeps its model and any queued messages. Turn the plugin
+back on to continue the conversation. For an unsent draft, you can also
+choose **TeXRA** from the agent menu.
 
 Antigravity lists the models available to your signed-in account. Choose
 **CLI default** to use its current setting. In the terminal, include the

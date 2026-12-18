@@ -422,14 +422,16 @@ export class SessionComposer extends TexraElement {
     const run = this.run;
     if (!host) return nothing;
     const { launch } = this.surface;
-    const name =
-      run === null
-        ? launch.agent
-        : run.identity.kind === 'agent' && run.identity.tool !== undefined
-          ? externalAgentOf(run.identity.tool).name
-          : undefined;
+    const { name, plugin } =
+      run?.identity.kind === 'agent' && run.identity.tool !== undefined
+        ? externalAgentOf(run.identity.tool)
+        : { name: run === null ? launch.agent : '', plugin: undefined };
     const agent = name
-      ? host.agents.find((item) => item.name === name)
+      ? host.agents.find(
+          (item) =>
+            item.name === name &&
+            (plugin === undefined || item.plugin === plugin),
+        )
       : undefined;
     if (name && !agent) return nothing;
     const selected = run

@@ -283,10 +283,13 @@ export class ModelPicker extends TexraElement {
   }
 
   protected override updated(changed: PropertyValues<this>): void {
+    const previous = changed.get('agent');
     if (
       changed.has('agent') &&
       this.agent &&
-      changed.get('agent')?.name !== this.agent.name &&
+      (previous?.name !== this.agent.name ||
+        previous.models ||
+        previous.error) &&
       !this.agent.models &&
       !this.agent.error
     ) {
