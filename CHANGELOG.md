@@ -8,6 +8,14 @@ TeXRA 1.0. Everything below is relative to 0.40.10.
 
 ### Breaking Changes
 
+- **Auto-approved Claude Code agents run in Claude Code's auto mode.**
+  Under **Auto-approve** or an all-agent-work grant, a `claude_code` agent
+  no longer skips every permission check: Claude Code's classifier runs what
+  the agent was asked to do and refuses actions beyond it, and the agent
+  reports what was refused. A model without auto mode, such as Claude Haiku
+  4.5, starts in Claude Code's default mode, which refuses edits; the run log
+  warns when that happens. Codex is unchanged.
+
 - **The `agent` tool is now `subagent`.** A script calls
   `await subagent("...", { system: "..." })`, and a plugin agent or program
   that lists its tools names `subagent`. The name `agent` is no longer a
