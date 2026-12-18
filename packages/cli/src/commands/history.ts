@@ -6,12 +6,11 @@ import {
   type RunId,
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
-import { formatChatAsMarkdown } from '@texra/controllers/export/chatExport/markdown';
-import { loadChatExportInput } from '@texra/controllers/export/loadChatExportInput';
 import {
-  traceHtml,
-  type TraceUnavailable,
-} from '@texra/controllers/export/standaloneTraceHtml';
+  renderTranscript,
+  TRANSCRIPT_FORMATS,
+  type TranscriptFormat,
+} from '@texra/controllers/export/renderTranscript';
 
 import { EMPTY_TASK_LIST } from '@ui/copy/nestedRuns';
 import { CliExitCode } from '../runtime/platform/exitCodes';
@@ -91,50 +90,36 @@ const runHistoryShow = Effect.fn('runHistoryShow')(function* (
 });
 
 /**
- * Export a stored conversation to stdout as a standalone document.
- *
- * `md` uses the same input loader and formatter as the progress view, so
- * the CLI and the GUI render the same conversation identically. A run the
+ * Export a stored conversation to stdout as a standalone document, rendered
+ * by the same `renderTranscript` as the progress view's "Export transcript",
+ * so the CLI and the GUI render the same conversation identically. A run the
  * store does not list is not found, as `history show` says; one that exists
- * without the config and conversation an export needs has nothing to
- * export yet.
- *
- * `html` assembles the run's trace (`assembleTrace`, shared with the
- * progress-view "Export transcript" button) and embeds it into the
- * trace-viewer — the same faithful Progress View replay, not a separate
- * hand-written exporter. It writes one self-contained page to stdout (JS/CSS/
- * fonts all inlined, so `> out.html` opens correctly via `file://` with no
- * server).
+ * without the config and conversation an export needs has nothing to export
+ * yet. An `html` page inlines its JS, CSS and fonts, so `> out.html` opens
+ * correctly via `file://` with no server.
  */
 const runHistoryExport = Effect.fn('runHistoryExport')(function* (
   context: CliContext,
   id: RunId,
-  format: 'html' | 'md',
+  format: TranscriptFormat,
 ) {
   const stores = yield* cliPlatform;
   const session = yield* stores.history;
-  // Both formats read the run the same way, so one status reads one way.
-  const unavailable = ({ status }: TraceUnavailable) =>
+  const missingTemplate = () =>
     failUsage(
-      status === 'no_record'
-        ? taskNotFoundText(id, context)
-        : `Task ${id} has no saved conversation to export. Run \`${taskCommand(context, `history show ${id}`)}\` to inspect it.`,
+      'HTML export template is missing from this CLI install. Reinstall @texra-ai/cli to restore it.',
     );
-  if (format === 'md') {
-    const input = yield* loadChatExportInput(id, session).pipe(
-      Effect.catchTag('TraceUnavailable', unavailable),
-    );
-    writeRawStdout(formatChatAsMarkdown(input));
-    return;
-  }
-
-  const page = yield* traceHtml(session, id, context.resourcesPath).pipe(
+  const { text } = yield* renderTranscript(session, id, format).pipe(
     Effect.catchTags({
-      TraceUnavailable: unavailable,
-      TraceViewerMissing: () =>
+      // Both formats read the run the same way, so one status reads one way.
+      TraceUnavailable: ({ status }) =>
         failUsage(
-          'HTML export template is missing from this CLI install. Reinstall @texra-ai/cli to restore it.',
+          status === 'no_record'
+            ? taskNotFoundText(id, context)
+            : `Task ${id} has no saved conversation to export. Run \`${taskCommand(context, `history show ${id}`)}\` to inspect it.`,
         ),
+      ExportAssetsMissing: missingTemplate,
+      TraceViewerMissing: missingTemplate,
       // Any other failure to read the bundle (EACCES, a transient I/O
       // error) is not "rebuild the CLI": it names the real cause.
       PlatformError: (error) =>
@@ -143,7 +128,7 @@ const runHistoryExport = Effect.fn('runHistoryExport')(function* (
         ),
     }),
   );
-  writeRawStdout(page.html);
+  writeRawStdout(text);
 });
 
 const runHistoryDelete = Effect.fn('runHistoryDelete')(function* (
@@ -268,7 +253,7 @@ const historyShowCommand = cliCommand('show', {
       'full',
       'Show the full stored conversation instead of only the final preview',
     ),
-    export: Flag.Literals('export', ['html', 'md']).pipe(
+    export: Flag.Literals('export', TRANSCRIPT_FORMATS).pipe(
       Flag.withDescription(
         'Export the run to stdout: html is a self-contained trace-viewer replay, md is the conversation as Markdown',
       ),

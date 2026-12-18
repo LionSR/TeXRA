@@ -24,6 +24,7 @@ import { cloneOverleafProject } from '@commands/git/gitCommands';
 import { openGettingStarted } from '@commands/system/walkthroughCommands';
 import type { CommentCommandId } from '@frontend/comments/inlineComments';
 import { showLoggedMessage } from '@frontend/ui/errorHandlingUtils';
+import { MAIN_VIEW_ID } from '@frontend/ui/mainView';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
 import {
   settingsTabByCommand,
@@ -184,8 +185,7 @@ export function registerCommands(
       settingsViewProvider.signInSubscription('chatgpt'),
     'texra.runSetupAssistant': () => progressViewProvider.window.runSetup,
     'texra.openGettingStarted': () => openGettingStarted(context.extension.id),
-    'texra.createSampleProject': () =>
-      createSampleProject(context.extensionPath),
+    'texra.createSampleProject': createSampleProject,
     'texra.downloadArXivSource': () => downloadArXivSource(roots),
     'texra.openProgressViewInTab': () => progressViewProvider.popOutToEditor(),
     'texra.indentCurrentTeX': () => handleIndentCurrentTeX(roots),
@@ -218,7 +218,7 @@ export function registerCommands(
 
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(
-      ProgressViewProvider.viewType,
+      MAIN_VIEW_ID,
       progressViewProvider,
       {
         webviewOptions: {

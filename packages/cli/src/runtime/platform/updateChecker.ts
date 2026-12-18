@@ -1,17 +1,15 @@
 import { fileURLToPath } from 'node:url';
 
 import { Cause, Effect, Exit, Option, Result, Schema } from 'effect';
-import { executeCommand, envFlag } from '@texra-ai/worldline/node';
+import { executeCommand } from '@texra-ai/worldline/node';
 import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
 import {
   fetchUpdateSource,
-  UPDATE_CHECK_SKIP_ENV,
   runDailyUpdateCheck,
   type UpdateCheckFetchResult,
 } from '@texra/utils/system/updateCheck';
 
 import {
-  cliEnvValue,
   isQuiet,
   readCliAmbientState,
   readCliEntrypointPath,
@@ -267,11 +265,6 @@ export function notifyCliUpdate(
 
   const style = createCliStyle(context.stderrColorEnabled);
   return Effect.gen(function* () {
-    // The opt-out is the user's, so a project's `.env` must not shadow it.
-    const skip = {
-      [UPDATE_CHECK_SKIP_ENV]: cliEnvValue(UPDATE_CHECK_SKIP_ENV),
-    };
-    if (yield* envFlag(UPDATE_CHECK_SKIP_ENV, skip)) return;
     // A typed failure or interruption leaves the update decision unset.
     // A defect is logged before the check exits.
     const decision = yield* runDailyUpdateCheck<

@@ -17,6 +17,7 @@ import {
   CLI_OUTPUT_FORMAT_SETTING,
   TEXRA_SETTINGS,
 } from '@texra/shared/settings/texraSettings';
+import { CLI_OUTPUT_FORMAT_DEFAULT } from '@texra/shared/cliOutputFormat';
 import { cliPlatform } from '../runtime/platform/initPlatform';
 import { writeTextStderr } from '../runtime/platform/logSinks';
 import { interactiveTerminalFailure } from '../runtime/terminal/terminalRequirements';
@@ -160,7 +161,7 @@ const runInit = Effect.fn('runInit')(function* (
     answers = result.answers;
     gitignore = result.gitignore;
   } else {
-    answers = { model: defaultModel, outputFormat: 'text' };
+    answers = { model: defaultModel, outputFormat: CLI_OUTPUT_FORMAT_DEFAULT };
     gitignore = opts.gitignore ?? false;
   }
 
