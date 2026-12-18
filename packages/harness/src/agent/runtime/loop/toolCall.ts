@@ -39,6 +39,7 @@ import { checkOwnFacts, factRows } from '@tools/plugins';
 import type { Alongside } from '@shared/session/sessionEvents';
 import { ToolRegistry } from '@tools/toolTable';
 import { toErrorMessage } from '@utils/errors/errorMessage';
+import { appendHead } from '@utils/text/appendTail';
 
 import type { AgentRunShape } from '../run/AgentRun';
 import { captureAttachments } from '../run/mediaInput';
@@ -202,11 +203,13 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
   let accepting = false;
   let streamed = 0;
   const onToolOutput = (chunk: string): void => {
-    const text = accepting
-      ? chunk.slice(0, STREAMED_OUTPUT_MAX - streamed)
-      : '';
+    if (!accepting) return;
+    const text = appendHead('', chunk, STREAMED_OUTPUT_MAX - streamed);
+    // A chunk cut short is the last one: a cut moved off a surrogate pair
+    // stops one short of the cap, and the next chunk must not fill it.
+    streamed =
+      text.length < chunk.length ? STREAMED_OUTPUT_MAX : streamed + text.length;
     if (text.length === 0) return;
-    streamed += text.length;
     const { logId: id } = fact;
     log.publish(runId, { type: 'stream.chunk', id, text });
   };
