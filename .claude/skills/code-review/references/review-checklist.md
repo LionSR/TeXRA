@@ -27,7 +27,7 @@ Design rules in `AGENTS.md` → "Effect Schema Patterns" (compat rules in "Compa
 - **`Schema.declare<T>()` without a comment** justifying why a real schema isn't possible; `Schema.Top` as a public parameter type where the value type is known (use `Schema.Codec<T>` or a generic).
 - **`withDecodingDefault` vs `withDecodingDefaultType` vs `catchDecoding`** misuse: the first substitutes _before_ decoding (the stored form); the second fills a missing field with a decoded value; the third recovers from a decoding failure. Wrong choice silently corrupts state.
 - **A decode-only transform (`SchemaGetter.forbidden` as the encode) on a persisted or wire shape** → both directions, or the shape cannot be written back.
-- **Tool parameter required despite having an obvious default** → make it `Schema.optional(Schema.NullOr(S))` plus a dispatch-time default; a required param that models routinely omit is a tool bug, not a model error. Also check description strings that enumerate dispatch behavior ("every command except X") against the actual dispatch table whenever either changes. Precedent: the memory tool's required `path` on `view`, and its own fix's `rename` description drifting from the dispatch table.
+- **Tool parameter required despite having an obvious default** → make it `Schema.optional(Schema.NullOr(S))` plus a dispatch-time default; a required param that models routinely omit is a tool bug, not a model error. Also check description strings that enumerate dispatch behavior ("every command except X") against the actual dispatch table whenever either changes.
 
 ## 3. Run loop / agent runtime
 
@@ -37,7 +37,7 @@ Design rules in `AGENTS.md` → "Effect Schema Patterns" (compat rules in "Compa
 - **A retry outside the one retry loop** (a `p-retry` around a model call, a provider SDK retry re-enabled, a hand-rolled prompt loop) → a turn retries in `ModelInvoker.invoke` (`packages/harness/src/agent/runtime/ModelInvoker.ts`), in memory, a call off the rows in `callModel` (`packages/harness/src/agent/runtime/run/modelCall.ts`).
 - **Plain `console.log` or untagged `logger.info` in agent flows** → use `AgentTrace` (`@agent/trace`) for grouped, tool-use-aware channels; log elsewhere with `Effect.log*` on a channel named by `withLogChannel` (`@logger/effectLog`).
 - **Log payloads built by string interpolation** (file lists, missing outputs, latexdiff results, usage stats) → pass via the structured `data` argument so the progress view can render them.
-- **Commands invoking flow factories directly** → must launch via `session.start` (`packages/harness/src/effect/sessionPrograms.ts`, which runs `rootRun`) so the run gets a `runId`, is registered in storage, and session filters and resume actions stay coherent. `executeAgent` is correct only when the caller already owns the `runId` (subagent dispatch, resume paths); a resume goes through `resumeRun`, which runs `executeAgent` without a registration.
+- **A command that starts a run without `session.start`** → must launch via `session.start` (`packages/harness/src/effect/sessionPrograms.ts`, which runs `rootRun`) so the run gets a `runId`, is registered in storage, and session filters and resume actions stay coherent. `executeAgent` is correct only when the caller already owns the `runId` (subagent dispatch, resume paths); a resume goes through `resumeRun`, which runs `executeAgent` without a registration.
 
 ## 4. Configuration, storage, files
 
@@ -96,7 +96,7 @@ Design rules in `AGENTS.md` → "Effect Schema Patterns" (compat rules in "Compa
 - **New legacy readers, aliases, migrations, or dual-format unions** → finding. 1.0 keeps no compat with earlier persisted data, config shapes, YAML fields, or flags; only external export formats and wire protocols normalize old input (`AGENTS.md` → "Compatibility and format retirement").
 - **Provider-handler `switch` over a discriminated union** → default branch should `assertNever` / `satisfies never` so adding a provider compile-fails.
 
-## 12. Modern TypeScript (ES2023)
+## 12. Modern TypeScript (ES2022 target, ES2024 library)
 
 Full pattern list in `AGENTS.md` → "Code style". Greps for the diff:
 
@@ -110,9 +110,9 @@ Full pattern list in `AGENTS.md` → "Code style". Greps for the diff:
 - **`new Promise((resolve) => setTimeout(resolve, ms))`** in Node-only code → `setTimeout` from `node:timers/promises`.
 - **Don't flag** the legitimate index loops: token consumers that advance `i` by variable strides, queue/BFS loops that append mid-iteration, and `charCodeAt(i)` hash loops (code-point iteration would change persisted hash output).
 
-## 13. Abstraction-cost guardrails (2026-07 calibration)
+## 13. Abstraction-cost guardrails
 
-A 2026-07 audit found 22 PRs pitched as reductions netted +5,046 production LoC. Apply these whenever a PR adds a port/facade/projector/strategy/template-method, or is titled `refactor:` / `simplify:` / `consolidate` / `dedupe` / `extract`:
+PRs pitched as reductions often grow production code. Apply these whenever a PR adds a port/facade/projector/strategy/template-method, or is titled `refactor:` / `simplify:` / `consolidate` / `dedupe` / `extract`:
 
 - **Build implies delete in the same PR.** A new port/facade/projector/strategy/template-method merges only if it deletes the path it replaces in that same PR. Deferral is allowed only with a ledger row **and** a concrete removal-trigger issue that is a merge-blocker for the next stage.
 - **No leapfrogging a migration.** A staged migration may not merge stage N+1 scaffolding while stage N's deletion issue is still open.
@@ -120,28 +120,28 @@ A 2026-07 audit found 22 PRs pitched as reductions netted +5,046 production LoC.
 - **No trivial-identity or single-caller extractions.** Grep the caller count before approving any new shared helper — one caller is not DRY. Extends `AGENTS.md` → "Discouraged factory patterns".
 - **Don't reward activity.** A program/migration that opens more follow-up issues than it retires pauses further building until its tail closes.
 
-## 14. Fewer-elements rulings (2026-07-07)
+## 14. Fewer-elements rulings
 
-These rules (R1, R5-R8) are owned here; the 2026-07-07 note they came from is retired. On conflict, #6951's single-ownership section wins. Correctness and security fixes are exempt from sequencing, never from these checks.
+These rules (R1, R5-R8) are owned here. On conflict, #6951's single-ownership section wins. Correctness and security fixes are exempt from sequencing, never from these checks.
 
 - **No dual-system resting state (R1).** A code-to-code shim/projection/dual-write/alias merges only if the PR that deletes it is already open and cited in the PR body. Persisted-data read shims get no exception under 1.0 (§11).
-- **Churn-class ban (R5).** Reject reflow/reformat of files the PR does not functionally touch (check: files in the diff with only whitespace/formatting hunks). Reject styles/file splits without net element accounting. Single-caller extractions remain banned (§13); #7070 is the canonical violation.
+- **Churn-class ban (R5).** Reject reflow/reformat of files the PR does not functionally touch (check: files in the diff with only whitespace/formatting hunks). Reject styles/file splits without net element accounting. Single-caller extractions remain banned (§13).
 - **Net-element accounting (R6).** A `refactor:`/`simplify:`/`consolidate`/`dedupe`/`extract` PR body must report constructs added vs deleted (files from diffstat; exported symbols via `^[+-]export` over the diff; class/interface/enum declarations likewise) alongside net LoC. Positive element delta without a stated, staged reason is a merge blocker.
 - **Test budget (R7).** New test file only when the product module has no existing suite (one suite per module, path-mirrored under `src/test-kernel/`; or one suite per named cross-module scenario, stated in the PR body); otherwise extend. ≥4 structurally identical cases use `test.each`.
-- **Consumer-grep before emitter deletion (R8).** A PR deleting or re-routing an emit path states the grepped subscriber count for every affected key in its body. Missing count on a deletion PR is a merge blocker (#7398 precedent: a live `bus.on` consumer was severed for 3.5h on main).
-- **Template enforcement.** Reject any `refactor:`/`simplify:`/`consolidate`/`dedupe`/`extract` PR whose body is missing the `## Net elements (R6)` or `## Consumer counts (R8)` sections from `.github/PULL_REQUEST_TEMPLATE.md` — letter-level compliance, not just spirit (#7736).
+- **Consumer-grep before emitter deletion (R8).** A PR deleting or re-routing an emit path states the grepped subscriber count for every affected key in its body. Missing count on a deletion PR is a merge blocker: a missed live `bus.on` consumer breaks `main` silently.
+- **Template enforcement.** Reject any `refactor:`/`simplify:`/`consolidate`/`dedupe`/`extract` PR whose body is missing the `## Net elements (R6)` or `## Consumer counts (R8)` sections from `.github/PULL_REQUEST_TEMPLATE.md` — letter-level compliance, not just spirit.
 
-## 15. Error-handling and fallback discipline (2026-07 audit)
+## 15. Error-handling and fallback discipline
 
-Standing rules from the 2026-07 error-handling audit: 880 catch sites read across six scopes, ~87% legitimate; the 115 masking sites concentrate in silent decoding defaults on persisted data, per-call-site "best-effort" re-derivation, and defaulted reads feeding destructive rewrites. On persisted data this section **overrides** §2's `catchDecoding` idiom. End-state companion: "Catch budget" in [`.agents/docs/implemented/architecture/2026-06-10-error-pipeline-and-ownership.md`](../../../../.agents/docs/implemented/architecture/2026-06-10-error-pipeline-and-ownership.md). Apply whenever a diff adds `catch`, `.catch(`, a `catchDecoding`, a `resolve*`/`derive*`/`infer*`/`ensure*`/`fallback*` function, or a `??`/`||`/try-else chain over data sources.
+Masking catch sites concentrate in silent decoding defaults on persisted data, per-call-site "best-effort" re-derivation, and defaulted reads feeding destructive rewrites. On persisted data this section **overrides** §2's `catchDecoding` idiom. End-state companion: "Catch budget" in [`.agents/docs/implemented/architecture/2026-06-10-error-pipeline-and-ownership.md`](../../../../.agents/docs/implemented/architecture/2026-06-10-error-pipeline-and-ownership.md). Apply whenever a diff adds `catch`, `.catch(`, a `catchDecoding`, a `resolve*`/`derive*`/`infer*`/`ensure*`/`fallback*` function, or a `??`/`||`/try-else chain over data sources.
 
 **Taxonomy.** Every new catch/fallback/resolver must classify, stated in the PR or self-evident at the site. Legitimate: **L1** boundary guard (host command/entry handler, run-lifecycle/listener fan-out, process exit); **L2** cleanup (`finally`, dispose-on-error, saga compensation); **L3** documented best-effort side write (comment required, never run-critical); **L4** provider/IO boundary with a single classifier (`normalizeProviderError`, `classifyAgentError`); **L5** decide-once precedence owner (`decideRunModel`, `deriveResumability`). Masking (flag): **M1** catch-and-continue in core logic; **M2** silent swallow; **M3** silent decoding default on persisted/parsed data; **M4** fallback chain with no decided owner; **M5** re-derive resolver; **M6** defensive wrapper around code that cannot throw.
 
-- **`catch {}` / `.catch(() => {})` without a best-effort comment is a blocker.** Grep the diff for `catch {`, `catch (_`, `.catch(() =>`. The comment must say why failure is safe to ignore and why it cannot hide a programming error. Precedent: `runToolUseFlow.ts`'s bare `catch { logger.debug('Resume parse failed, starting fresh') }` silently converted a resume into an empty-history run.
-- **New `catchDecoding` default on persisted or user-authored data is a blocker** (loud-reads rule, #6966 bullet 5). A malformed present value must fail: propagate the parse failure and surface it with its cause. Defaults are only for genuinely absent data or explicitly non-authoritative view state.
-- **A defaulted read feeding a later whole-file write must prove round-trip.** If a catch or decoding default flows into a save of the same file, corrupt-parse becomes permanent data loss. Precedent: the CLI's former single-file credential store (read failure returned `{}`, the next `set()` rewrote `secrets.json` with only the mutated key).
+- **`catch {}` / `.catch(() => {})` without a best-effort comment is a blocker.** Grep the diff for `catch {`, `catch (_`, `.catch(() =>`. The comment must say why failure is safe to ignore and why it cannot hide a programming error.
+- **New `catchDecoding` default on persisted or user-authored data is a blocker**. A malformed present value must fail: propagate the parse failure and surface it with its cause. Defaults are only for genuinely absent data or explicitly non-authoritative view state.
+- **A defaulted read feeding a later whole-file write must prove round-trip.** If a catch or decoding default flows into a save of the same file, corrupt-parse becomes permanent data loss.
 - **A catch defaulting a persisted read must distinguish `meansAbsent` from everything else.** ENOENT/ENOTDIR→default is fine; EACCES/corrupt-JSON→default is masking. Grep new catch blocks returning `{}`/`[]`/`null`/`''` for the missing absence predicate, and for an inline `reason._tag === 'NotFound'` that should be `meansAbsent`.
-- **New `resolve*`/`derive*`/`infer*`/`fallback*` over an already-decided fact needs the #6951 "Single source of truth" justification** in the PR body; if the fact exists upstream or can be carried as data, carry it.
+- **New `resolve*`/`derive*`/`infer*`/`fallback*` over an already-decided fact needs a justification in the PR body** for why it cannot read the fact from its one owner; if the fact exists upstream or can be carried as data, carry it.
 - **A `??`/`||`/try-else chain over >2 sources needs a named single owner** (one function/table owns the precedence; consumers take its output). Display defaults (`?? 'unknown'`) exempt.
 - **No downgrade below `warn` on a resume/persisted-state read failure.** `logger.debug` in a catch that changes run behavior (fresh start, dropped history, zeroed usage) is a blocker.
 - **Fire-and-forget writes get exactly one logging rejection owner.** A chain-keep-alive `.catch(() => {})` on a write queue is legal only paired with one shared observer that logs the rejection.

@@ -222,10 +222,7 @@ const ClaudeAgentInputSchema = Schema.Struct({
 type ClaudeAgentInput = typeof ClaudeAgentInputSchema.Type;
 
 /** The two of the SDK's permission modes a launch runs under. */
-type ClaudePermissionMode = Extract<
-  PermissionMode,
-  'acceptEdits' | 'bypassPermissions'
->;
+type ClaudePermissionMode = Extract<PermissionMode, 'acceptEdits' | 'auto'>;
 
 // ============================================================================
 // Cards and usage
@@ -447,6 +444,12 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
         switch (raw.subtype) {
           case 'init':
             logger.info(`Claude session ${raw.session_id} started`);
+            // Claude Code starts a model or account without auto mode in
+            // its default mode, which refuses edits and most commands.
+            if (raw.permissionMode !== options.permissionMode)
+              logger.warn(
+                `Claude Code started in ${raw.permissionMode} mode, not ${options.permissionMode}: auto mode is unavailable for ${raw.model} or for this account, so edits and commands that need approval are refused. The default model, ${CLAUDE_AGENT_DEFAULT_MODEL}, has auto mode.`,
+              );
             break;
           case 'background_tasks_changed':
             backgroundTasks.replace(raw.tasks);
@@ -581,10 +584,12 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
   { roots, cwd }: ToolEnv,
   autoApproved: boolean,
 ) {
-  // File edits auto-accepted when a person approved the launch; every
-  // permission bypassed when the run's work is auto-approved.
+  // File edits auto-accepted when a person approved the launch. When the
+  // run's work is auto-approved, auto mode: its classifier runs what the
+  // prompt asks for and refuses actions that go beyond it. No person
+  // answers Claude Code's own prompts, so a call that would ask is refused.
   const permissionMode: ClaudePermissionMode = autoApproved
-    ? 'bypassPermissions'
+    ? 'auto'
     : 'acceptEdits';
   const claudeRun = yield* readClaudeCodeRun(input);
   // Mirrors codex so subagents can see the project: a call from inside the
@@ -621,9 +626,6 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
     settingSources: ['user', 'project', 'local'],
     ...(claudeRun.effort ? { effort: claudeRun.effort } : {}),
     ...(claudeRun.thinking ? { thinking: claudeRun.thinking } : {}),
-    ...(permissionMode === 'bypassPermissions'
-      ? { allowDangerouslySkipPermissions: true }
-      : {}),
     ...(workingDirectory ? { cwd: workingDirectory } : {}),
     ...(additionalDirectories?.length ? { additionalDirectories } : {}),
     ...(input.session_id ? { resume: input.session_id } : {}),
@@ -658,7 +660,7 @@ export const ClaudeAgentTool = defineTool({
   name: CLAUDE_AGENT_NAME,
   description:
     'Spin off a Claude Code agent (via @anthropic-ai/claude-agent-sdk) to perform code analysis, generation, or research. ' +
-    "The agent runs the native `claude` binary locally and can read files, run commands, and make edits within the permissions this run's approval policy grants: file edits auto-accepted when the launch was approved, every permission bypassed under Auto-approve or an all-agent-work grant. " +
+    "The agent runs the native `claude` binary locally and can read files, run commands, and make edits within the permissions this run's approval policy grants: file edits auto-accepted when the launch was approved, and Claude Code's auto mode under Auto-approve or an all-agent-work grant, which runs what the prompt asks for and refuses actions beyond it. " +
     'Auth: ANTHROPIC_API_KEY (the Anthropic key TeXRA stores, or the env var), CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`), or `claude login` OAuth session. ' +
     'Requires follow-up support. The launch returns a run ID. The follow-up includes the result and session_id. ' +
     'Pass session_id on a later call to continue that session with a follow-up, one turn per call. ' +
