@@ -146,8 +146,9 @@ export { listRunGeneratedFiles } from '@tools/executions/runGeneratedFiles';
 // root entry).
 export { normalizeProviderError } from '@common/errors/sdkError/providerErrorFormat';
 export type { ProviderError } from '@shared/schemas';
-// The office formats the Read tool converts to text.
-export { OFFICE_EXTENSIONS } from '@utils/files/mimeUtils';
+// Whether a file is a binary office document, which the Read tool attaches
+// and no text view lists.
+export { isOfficeDocument } from '@utils/files/mimeUtils';
 // Which external tools this machine has, as plugins' `availability` probes
 // answered; a host reads it and asks for a refresh.
 export {

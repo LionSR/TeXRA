@@ -23,7 +23,7 @@ import {
   Rejected,
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
-import { OFFICE_EXTENSIONS } from '@texra-ai/worldline/host';
+import { isOfficeDocument } from '@texra-ai/worldline/host';
 import {
   entryTypeIn,
   meansAbsent,
@@ -149,13 +149,7 @@ const listDirectory = Effect.fn('workspaceFileRequest.listDirectory')(
       .replace(/\/$/, '');
     const filters: FileFilterConfig = {
       include: [],
-      excludeExtensions: [
-        ...new Set([
-          ...getIncludedExtensions('media'),
-          ...OFFICE_EXTENSIONS,
-          '.vsix',
-        ]),
-      ],
+      excludeExtensions: [...getIncludedExtensions('media'), '.vsix'],
       excludeDirs: FILE_HANDLING_RULES.ignored.directories,
       excludeKeywords: [],
       excludeFiles: [],
@@ -175,7 +169,9 @@ const listDirectory = Effect.fn('workspaceFileRequest.listDirectory')(
           ? [{ path, isDirectory: true }]
           : [];
       }
-      return type === 'File' && passesFileFilters(path, filters)
+      return type === 'File' &&
+        !isOfficeDocument(path) &&
+        passesFileFilters(path, filters)
         ? [{ path, isDirectory: false }]
         : [];
     });
