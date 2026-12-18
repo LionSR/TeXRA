@@ -355,9 +355,11 @@ export function firstScreen(page: Page): Promise<void> {
 export async function dismissOnboarding(page: Page): Promise<void> {
   await firstScreen(page);
   const skip = page.locator(SKIP_ONBOARDING);
-  if (!(await skip.isVisible())) return;
-  // Programmatic activation: the card may sit under a transient overlay.
-  await skip.evaluate((button: HTMLElement) => button.click());
+  // A saved task can replace the welcome page between a visibility check
+  // and a click. Activate the button in one read, even under an overlay.
+  await skip
+    .filter({ visible: true })
+    .evaluateAll(([button]: HTMLElement[]) => button?.click());
   await skip.waitFor({ state: 'detached', timeout: 5000 });
 }
 
