@@ -5,7 +5,7 @@ Status: proposed
 Origin: the scheduled audit for confused or overlapping responsibilities,
 which compares the hosts, the app, the harness and llm for a rule that has
 an owner and is decided again at a second site. It covers the runs of
-2026-11-15 and of 2026-11-19 to 2026-12-17. This note replaces the daily
+2026-11-15 and of 2026-11-19 to 2026-12-18. This note replaces the daily
 notes of that audit, whose text is in git history; each item below was
 checked against the tree when the notes were merged, and the ones already
 done or whose code is gone were left out.
@@ -85,36 +85,23 @@ come first.
    macOS;
    `packages/extension/src/frontend/system/unhandledRejectionSurface.ts`
    says Windows only. Whether macOS counts is the call.
-9. **"Is this an office document" is two lists.** `OFFICE_EXTENSIONS` and
-   `OFFICE_MIME_TYPES` (`packages/harness/src/utils/files/mimeUtils.ts`):
-   `read_file` reads both, and the app's file tree
-   (`packages/texra/src/controllers/session/workspaceFileRequest.ts`)
-   reads the extensions only. `slides.pps` is a document to one and text
-   to the other. The choice is which list stays.
 
 ### What a tool returns to the model
 
-10. **`grep` names files in ripgrep's spelling.** Every other file tool
-    shows `ToolPathResolution.display`
-    (`packages/harness/src/tools/pathResolution.ts`); `grep`
-    (`packages/harness/src/tools/grep.ts`) prints ripgrep's lines, so a
-    match reads `./sub/a.txt` where `glob` says `sub/a.txt`, and an
-    absolute path when the call's directory is not the workspace. Rewriting
-    the prefix needs `--null` or `--json` output, which changes how the
-    lines are counted and paged.
-11. **`web_search` and Loogle ignore a project's `.env` proxy.**
+9. **`grep` names files in ripgrep's spelling.** Every other file tool
+   shows `ToolPathResolution.display`
+   (`packages/harness/src/tools/pathResolution.ts`); `grep`
+   (`packages/harness/src/tools/grep.ts`) prints ripgrep's lines, so a
+   match reads `./sub/a.txt` where `glob` says `sub/a.txt`, and an
+   absolute path when the call's directory is not the workspace. Rewriting
+   the prefix needs `--null` or `--json` output, which changes how the
+   lines are counted and paged.
+10. **`web_search` and Loogle ignore a project's `.env` proxy.**
     `scopedOkClient` (`packages/harness/src/tools/timeouts.ts`) uses the
     process dispatcher; `web_fetch`
     (`packages/harness/src/tools/web/WebFetchTool.ts`) builds `proxyAgent`
     from the project environment.
-12. **A heading mark on a first line is stripped by two patterns.**
-    `planSummaryLine` (`packages/harness/src/shared/schemas/plan.ts`) and
-    the skill loader (`packages/harness/src/skills/skillLoader.ts`) each
-    take the first non-blank line and remove its heading mark with their
-    own pattern, beside `firstLine`
-    (`packages/harness/src/utils/text/stringUtils.ts`). One pattern has to
-    be chosen.
-13. **"This text was cut" has two spellings left outside the rule.** A text
+11. **"This text was cut" has two spellings left outside the rule.** A text
     a model or a log reads carries `elidedNote`'s
     `[... N characters elided ...]`
     (`packages/harness/src/utils/text/appendTail.ts`), and a one-line
@@ -125,14 +112,14 @@ come first.
     (`packages/harness/src/shared/subagentFollowup.ts`) cuts a child's
     response by lines and says where the rest is; it moves only with a
     decision on whether lines or characters are the unit there.
-14. **`glob` and `grep` cover different files.** `glob` applies the
+12. **`glob` and `grep` cover different files.** `glob` applies the
     harness's ignore files only and lists dot-entries
     (`packages/harness/src/tools/gitignore.ts`). `grep` passes the same
     files to ripgrep but leaves its defaults on, so it skips dot-entries
     and applies nested `.gitignore`, `.ignore` and `.rgignore` files.
     `.github/workflows/ci.yml` is listed by one and not searched by the
     other. Decision: which direction wins. It is one flag either way.
-15. **Which files `read_file` attaches and which attachments a model
+13. **Which files `read_file` attaches and which attachments a model
     receives are decided apart.** `getAttachmentConfig`
     (`packages/harness/src/tools/ReadTool.ts`) attaches office documents,
     and `storedMediaPart`
@@ -143,11 +130,11 @@ come first.
     executions file read decodes a PDF or an image as text. The set belongs
     beside `storedMediaPart`. It changes what a model reads, and whether an
     office document is extracted or rejected is a product call.
-16. **`web_fetch` never asks whether the body is text**: a PDF or an image
+14. **`web_fetch` never asks whether the body is text**: a PDF or an image
     is decoded as UTF-8 and returned, where `read_file` returns an
     attachment for the same bytes. Which media types it rejects, or
     attaches, is the call.
-17. **A path stated to the model is escaped three ways.** The workspace
+15. **A path stated to the model is escaped three ways.** The workspace
     lines (`packages/harness/src/agent/prompt/workspaceInfo.ts`) use
     `escapeTextStrict`, a skill's activation block and the child delivery
     (`packages/harness/src/skills/runtimeSkills.ts`,
@@ -157,22 +144,16 @@ come first.
     raw. A project under `R&D/` reads `R&amp;D` in one block and `R&D` in
     the next, and a tool takes its input literally. Raw everywhere or
     escaped everywhere is the decision.
-18. **Two dollar formats reach a model.** `formatCostUsd` (three decimals)
+16. **Two dollar formats reach a model.** `formatCostUsd` (three decimals)
     reports a child's cost, and `formatSpendUsd`
     (`packages/harness/src/agent/runtime/spendCap.ts`, four significant
     digits) reports the cap, so $0.0004 reads "$0.000" in one and "$0.0004"
     in the other. Which format wins changes model-facing text.
-19. **"The first sentence" is cut two ways.** Code-mode discovery
-    (`packages/harness/src/tools/codemode/declarations.ts`) stops at a
-    newline; the delegation card
-    (`packages/texra/src/ui/copy/delegationApproval.ts`) collapses
-    whitespace first. One agent description gets two summaries, and the
-    first is model-facing.
-20. **A program's run is `task` in the `executions` listing and `agent` in
+17. **A program's run is `task` in the `executions` listing and `agent` in
     the history query's `runs.kind`**
     (`packages/harness/src/agent/runtime/historyQuery/views.ts`). Changing
     either changes a documented model-facing contract.
-21. **`update_config` writes a setting past `applyStateSettingUpdate`**
+18. **`update_config` writes a setting past `applyStateSettingUpdate`**
     (`packages/texra/src/tools/setup/ConfigTools.ts`,
     `packages/texra/src/controllers/settingsView/stateSettingWrite.ts`): no
     open-folder guard, and it spells the `texra.` namespace beside
@@ -181,13 +162,13 @@ come first.
 
 ### Runs, delegation and the session view
 
-22. **A failed record read becomes a rejection twice.** `deriveContinuation`
+19. **A failed record read becomes a rejection twice.** `deriveContinuation`
     (`packages/harness/src/agent/storage/continuation.ts`) and `refusalFor`
     (`packages/harness/src/agent/runtime/resumeRun.ts`) both branch on
     `unusableRows`; only the first carries the cause on
     `unusableCheckpoint`. One reader needs the call on whether a resume's
     rejection carries it.
-23. **A run's tool calls are counted by two rules.** `RunState.toolCalls`
+20. **A run's tool calls are counted by two rules.** `RunState.toolCalls`
     (`packages/harness/src/shared/session/runFacts.ts`) counts results that
     were not skipped and feeds the awaiting `agent` card's progress phrase;
     `RunView.toolCalls`
@@ -195,19 +176,19 @@ come first.
     finished transcript rows and feeds the terminal's subagent list. A call
     cut short by the run's end, or a skipped call that opened a card, is in
     one count only. Whether such a call counts is the decision.
-24. **A child run's duration has two clocks.** The script card
+21. **A child run's duration has two clocks.** The script card
     (`packages/harness/src/shared/transcript/scriptStage.ts`) measures from
     first launch to last row; the delivery
     (`packages/harness/src/agent/runtime/deliveryEnvelope.ts`) reports the
     last activation with `formatWallTime`. A child resumed an hour later
     reads 1h on one and seconds on the other.
-25. **An estimate becomes tokens two ways.** `rangeOf`
+22. **An estimate becomes tokens two ways.** `rangeOf`
     (`packages/harness/src/agent/runtime/run/compaction.ts`) scales the
     character estimate by the provider's last count; `contextTokens`
     (`packages/harness/src/agent/runtime/run/contextTokens.ts`) and the
     `context` tool use it raw after an edit. Keeping the last counted ratio
     on the run state is a design change to the state.
-26. **What a delegated child is called has four deciders.** The `label`
+23. **What a delegated child is called has four deciders.** The `label`
     input (`packages/harness/src/agent/runtime/delegation/inputFields.ts`)
     is documented as "its card's title and its run's name". The runtime
     (`packages/harness/src/agent/runtime/delegation/AgentTool.ts`) names a
@@ -224,7 +205,7 @@ come first.
     prompt. Decision: either `label` names the run for every child kind, or
     the field's description says it titles the card only. One name function
     under the three display sites follows from that answer, not before it.
-27. **An ended one-shot run reads as "can continue" in the run listing**
+24. **An ended one-shot run reads as "can continue" in the run listing**
     (`continuationOf`, `packages/harness/src/agent/storage/continuation.ts`,
     through `continuesFromRows` in
     `packages/harness/src/shared/session/runActions.ts`). `texra resume`
@@ -238,7 +219,7 @@ come first.
     means. (`.agents/docs/refuted-candidates.json` records why the listing
     keeps `continuesFromRows` and does not read the view's actions; this
     item changes the rule, not its reader.)
-28. **Whether a run counts as running has two answers.** The harness's
+25. **Whether a run counts as running has two answers.** The harness's
     `isLive` (`packages/harness/src/shared/session/sessionView.ts`), which
     every count reads, excludes a held run idle between turns. The app's
     `runSection` (`packages/texra/src/ui/copy/runStatus.ts`)
@@ -248,28 +229,28 @@ come first.
     and "Recent" at every turn in the tab strip and the terminal's run
     tree. Decision: whether the section follows the count, or a list
     section is meant to stay put across turns.
-29. **The rail's unseen mark reads an outcome only** (`isRunUnseen`,
+26. **The rail's unseen mark reads an outcome only** (`isRunUnseen`,
     `packages/texra/src/shared/session/surface.ts`), so a conversation that
     answered and waits is announced but not marked. Decide whether the mark
     follows the attention rule.
 
 ### Models, plans, credentials and cost
 
-30. **A missing Anthropic cache count is unknown in the usage and zero in
+27. **A missing Anthropic cache count is unknown in the usage and zero in
     the cost** (`packages/llm/src/api/anthropicMessages.ts`,
     `packages/llm/src/models/turnCost.ts`).
-31. **The list of models a person can enable is ordered twice**
+28. **The list of models a person can enable is ordered twice**
     (`packages/cli/src/runtime/models/enabledModels.ts`,
     `packages/texra/src/controllers/settingsView/modelSelection.ts`), over
     the one catalog, with two sort orders.
-32. **`packages/llm/src/errors.ts` also holds the plan catalog**
+29. **`packages/llm/src/errors.ts` also holds the plan catalog**
     (`PLAN_ROUTES`, `PlanRoute`, `BillingRoute`) and the
     background-operation identity (`RemoteOperationSchema`), because
     `ModelError.quota` needs the plan route's schema. A plan module that
     `errors.ts` imports would make each file say one thing. About eleven
     import lines; do it with the change that makes a subscription plan one
     table row, which rewrites the same table.
-33. **"Is this plan on?" has three deciders.** The harness decides it in
+30. **"Is this plan on?" has three deciders.** The harness decides it in
     `packages/harness/src/model/modelSettings.ts` (the `on` table behind
     `route.plans`). The app decides it again in `subscriptionOn`
     (`packages/texra/src/shared/model/subscriptionAuthStatus.ts`),
@@ -281,14 +262,14 @@ come first.
     "preferred · key required". Decision first: should a key plan without
     its key fail the bind, as a session plan without its sign-in does? The
     surfaces reading the harness's decided set is safe either way.
-34. **The ChatGPT account's model list is checked by the picker only**
+31. **The ChatGPT account's model list is checked by the picker only**
     (`packages/harness/src/model/computeModelOptions.ts`). A mid-run switch
     or a resume to a model the account does not list is accepted
     (`acceptSwitch`,
     `packages/harness/src/agent/runtime/modelAccess/routeDecision.ts`) and
     fails later with the vendor's words. Moving the check into the route
     decision adds a network read to bind and switch.
-35. **A billing route's name has three writers.** In
+32. **A billing route's name has three writers.** In
     `packages/texra/src/ui/copy/modelAccess.ts`, `PLAN_NAMES` reads a coding
     plan's preference title ("Kimi Code subscription") and `usageRouteBadge`
     its display name ("Kimi Code"), and the badge writes the ChatGPT
@@ -297,7 +278,7 @@ come first.
     label, so `texra models list` prints "chatgpt subscription". One name
     per route means choosing between the two Kimi names, and the
     tab-separated `models list` column is read by scripts.
-36. **Plan and key preference status is worded three ways.**
+33. **Plan and key preference status is worded three ways.**
     `packages/cli/src/runtime/models/modelAccessRoute.ts` ("On · sign in
     required"), `formatModelPreferenceLine` in
     `packages/cli/src/chat/tui/apiStatus.ts` ("preferred · sign in
@@ -305,7 +286,7 @@ come first.
     `packages/texra/src/ui/settings/components/profile/SubscriptionSection.ts`.
     So `/login` and `/login status` word one preference two ways. This is a
     copy decision.
-37. **OAuth expiry, transient statuses and revocation are decided per
+34. **OAuth expiry, transient statuses and revocation are decided per
     provider.** ChatGPT requires `expires_in` and ignores the token's `exp`;
     xAI defaults it and prefers `exp`
     (`packages/llm/src/oauth/chatgpt/chatgptProvider.ts`,
@@ -316,30 +297,30 @@ come first.
     `.agents/docs/refuted-candidates.json` records why xAI's default expiry
     stays in its own schema; the status and revocation rules are not
     covered there.
-38. **MiniMax sends a temperature on a thinking request**
+35. **MiniMax sends a temperature on a thinking request**
     (`packages/llm/src/api/responsesConfiguration.ts`), where every other
     row reads `controls.temperature`. It needs the provider's own answer.
-39. **The Claude Code launch prefers the environment's Anthropic key, the
+36. **The Claude Code launch prefers the environment's Anthropic key, the
     credential owner the stored one**
     (`packages/texra/src/tools/agentCli/claudeAgentConfig.ts`,
     `packages/llm/src/providers/credentials.ts`), and the status line
     reports the owner's answer.
-40. **An agent CLI turn's cost is decided outside `turnCost`, two ways.**
+37. **An agent CLI turn's cost is decided outside `turnCost`, two ways.**
     The Claude Code turn records the SDK's dollar figure whatever the
     credential (`packages/texra/src/tools/agentCli/claudeAgent.ts`); the
     Codex turn records zero always
     (`packages/texra/src/tools/agentCli/codex.ts`). Neither names a usage
     route. What a delegated CLI's spend reads under a subscription is a
     product call.
-41. **The two agent CLIs end a failed turn on two channels.** Claude Code
+38. **The two agent CLIs end a failed turn on two channels.** Claude Code
     returns `failure`; Codex fails with a `ToolError`. A failed Codex turn
     reports no usage, so no spend is lost, but its delivery drops the thread
     id a later call continues with.
-42. **The `codex` description says it runs in the caller's working
+39. **The `codex` description says it runs in the caller's working
     directory**; a call that continues a thread keeps the thread's own,
     while `claude_code` passes the caller's on every call. One rule for
     both, stated in both descriptions, is a prompt change.
-43. **`texra setup` and the GUI's setup assistant start the same agent
+40. **`texra setup` and the GUI's setup assistant start the same agent
     differently.** The GUI (`packages/texra/src/controllers/session/openGuiWindow.ts`) picks a
     setup model and sends a first instruction; the terminal
     (`packages/cli/src/chat/tui/runChatTui.tsx`) uses the chat default and
@@ -347,35 +328,35 @@ come first.
 
 ### Plugins, skills, hooks and child processes
 
-44. **`CLAUDE_CONFIG_DIR` and `CODEX_HOME` move the session history read,
+41. **`CLAUDE_CONFIG_DIR` and `CODEX_HOME` move the session history read,
     not the skill folders**
     (`packages/texra/src/controllers/onboarding/agentHistoryProjects.ts`,
     `packages/harness/src/skills/skillSources.ts`).
-45. **`ENTRY_TOOLS` names the entry agent's tools by hand**
+42. **`ENTRY_TOOLS` names the entry agent's tools by hand**
     (`packages/texra/src/agent/entryAgent.ts`); a renamed tool drops out of
     the entry agent silently.
-46. **How long an exited child's pipes are waited for differs.** A hook
+43. **How long an exited child's pipes are waited for differs.** A hook
     passes `drainGrace`
     (`packages/harness/src/common/plugins/pluginHooks.ts`) to `runProcess`
     (`packages/harness/src/utils/system/execUtils.ts`); a command and git
     wait for the pipes, so a command that exits 0 while a process it
     started still holds its output is not read as failed. One bounded wait
     for all three would change that answer.
-47. **A credential-looking variable name is three patterns**: the MCP
+44. **A credential-looking variable name is three patterns**: the MCP
     spawn's (`packages/harness/src/tools/mcp/mcpServer.ts`) and the two in
     `packages/harness/src/logger/redaction.ts`. Sharing the wider one
     redacts more log text, which is a call.
-48. **An outside file is pinned by content for a hook and by size and mtime
+45. **An outside file is pinned by content for a hook and by size and mtime
     for an MCP server**
     (`packages/harness/src/common/plugins/pluginHooks.ts`,
     `packages/harness/src/common/plugins/pluginDigest.ts`). Which rule wins
     is a security call.
-49. **`texra plugin list` names a plugin and its contents by hand**
+46. **`texra plugin list` names a plugin and its contents by hand**
     (`formatPluginList`, `packages/cli/src/commands/plugin.ts`) beside
     `pluginRowName` and `pluginRowSummary`
     (`packages/texra/src/ui/copy/plugins.ts`), which the GUI and `/plugins`
     read. It shows zero counts and other nouns. Scripts may read its text.
-50. **`TEXRA_DESKTOP_HEADLESS` accepts only `1`**
+47. **`TEXRA_DESKTOP_HEADLESS` accepts only `1`**
     (`packages/desktop/src/main/desktopPresentation.ts`), where `envFlag`
     (`packages/harness/src/utils/system/envFlags.ts`) also takes `true`. It
     is read synchronously at module load, and `envFlag` is an Effect whose
@@ -386,7 +367,7 @@ come first.
 
 ### The terminal
 
-51. **The terminal says an unreachable service twice.** `linkCliService`
+48. **The terminal says an unreachable service twice.** `linkCliService`
     (`packages/cli/src/runtime/platform/cliService.ts`) prefixes the link's
     reason, prints it and fails with the prefixed text;
     `packages/cli/src/commands/resumeRun.ts` and
@@ -397,7 +378,7 @@ come first.
     one form before the prefix goes. `resumeRun`, the TUI and
     `openProjectSession` also show the banner for a `none` failure, which
     the link documents as nothing to say.
-52. **The `texra` program name is hard-coded in runtime hints**
+49. **The `texra` program name is hard-coded in runtime hints**
     (`packages/cli/src/commands/tasks.ts`,
     `packages/cli/src/runtime/platform/cliService.ts`,
     `packages/cli/src/runtime/platform/cliConfig.ts`,
@@ -406,18 +387,18 @@ come first.
     `packages/cli/src/chat/tui/commands/handlers/modelCommands.ts`).
     `taskCommand` names the program the user ran; these hints do not. It
     matters only under the development build's other name.
-53. **`texra models show` matches a name before the owner does**
+50. **`texra models show` matches a name before the owner does**
     (`packages/cli/src/commands/models.ts`,
     `packages/cli/src/runtime/platform/cliConfig.ts`): the same two steps,
     and no input was found on which they differ.
-54. **The terminal title decides session activity itself.**
+51. **The terminal title decides session activity itself.**
     `packages/cli/src/chat/tui/terminalTitle.ts` counts this terminal's
     root runs and a launch in flight. `sessionActivity`
     (`packages/harness/src/shared/session/sessionView.ts`) counts every run
     in the view. In service mode the view also holds other terminals' runs
     and the terminal's own scope is deliberate, so the fix is a scoped form
     of the owner, not a swap.
-55. **The chat's model after a resume or a fallback is reported wrongly.**
+52. **The chat's model after a resume or a fallback is reported wrongly.**
     A `/resume` inside a chat adopts the stored run's model as `history`
     (`packages/cli/src/chat/chatSessionController.ts`); a model that can no
     longer run is said nothing about until the turn fails. At startup,
@@ -425,7 +406,7 @@ come first.
     candidate's reason as the model source even when
     `selectCliRunnableModel` fell back to another, because that function
     returns the model and a notice, not the reason the choice ended on.
-56. **Model-written text is stripped of control sequences per print site.**
+53. **Model-written text is stripped of control sequences per print site.**
     `safeTerminalText` (`packages/cli/src/runtime/terminal/terminalText.ts`)
     has dozens of callers, and the TUI's agent list, tasks form, resume
     form (`packages/cli/src/chat/tui/forms/ResumeListForm.tsx`), status bar
@@ -433,61 +414,63 @@ come first.
     rendered text, which is why the forms were left. The choice is between
     stripping once where the session view writes the text and stripping at
     the TUI's row primitive.
-57. **`/status` says the effort twice** when a selection names one: in the
+54. **`/status` says the effort twice** when a selection names one: in the
     `model:` line and the `reasoning:` line beside it
     (`packages/cli/src/chat/tui/sessionStatus.ts`). Which line stays is a
     copy decision.
-58. **Whether a command may prompt is decided per command.**
+55. **Whether a command may prompt is decided per command.**
     `packages/cli/src/commands/clone.ts` requires an interactive mode and
     text output, `packages/cli/src/runtime/pruneStorage.ts` the mode alone,
     `packages/cli/src/runtime/platform/updateChecker.ts` its own terminal
     test. The call: whether a non-text output format forbids a prompt.
-59. **The reader and `/tasks` keep a denser blank-row rule**
+56. **The reader and `/tasks` keep a denser blank-row rule**
     (`packages/cli/src/chat/tui/state/transcriptLines.ts`) than the
     scrollback's per-kind margins
     (`packages/cli/src/chat/tui/panes/transcriptEntryLayout.ts`). The
     denser rule is deliberate; whether it stays is a design call.
-60. **`history delete <prefix>` deletes by a unique prefix**, as every
+57. **`history delete <prefix>` deletes by a unique prefix**, as every
     other id argument reads one. If a deletion should require the full id,
     `runHistoryDelete` (`packages/cli/src/commands/history.ts`) is the one
     place to say so.
-61. **`texra history list`'s JSON entry carries `inputBasename` and
+58. **`texra history list`'s JSON entry carries `inputBasename` and
     `description`** (`packages/cli/src/runtime/history.ts`), which no
     surface reads now that rows are titled by `title`. Scripts read that
     output (`docs/guide/texra-cli.md`), so dropping them is a contract
     change.
-62. **A silenced instruction notice still prints in the terminal.**
+59. **A silenced instruction notice still prints in the terminal.**
     `packages/texra/src/controllers/session/windowNotices.ts` checks the
     global `instruction.<key>` flag; the CLI's two handlers
     (`packages/cli/src/runtime/headless/cliPresentationHost.ts`,
     `packages/cli/src/chat/tui/state/subscribeApprovals.ts`) do not.
     Whether the terminal honours a choice made in a window is a product
     call.
-63. **`texra init` writes the config file itself** (`writeInitConfig`,
+60. **`texra init` writes the config file itself** (`writeInitConfig`,
     `packages/cli/src/runtime/platform/initConfig.ts`), replacing the whole
     file, where every other setting write goes through `Settings.set` and
     merges. The written object is part of the command's JSON result.
     Decision: whether `--force` replaces or merges.
-64. **`texra run --input <dir>` lists LaTeX files with a raw glob**
-    (`packages/texra/src/controllers/session/taskFiles.ts`): case-sensitive
-    on POSIX, and it enters `build/` and `node_modules/`.
-    `listWorkspaceFiles` is the owner. The call: which directory set it
-    skips for an input, the launch form's or the bulk operations', which
-    also skips `notes/` and `figures/`.
+61. **`texra run --input <dir>` lists LaTeX files by its own rule**
+    (`packages/texra/src/controllers/session/taskFiles.ts`): it now skips
+    the directories every listing skips (`build/`, `node_modules/`) and
+    takes an extension in any case, but `workspaceFiles`
+    (`packages/texra/src/common/files/workspaceFileListing.ts`) is the
+    owner. The call: which further set it skips for an input, the launch
+    form's (`figures/`, `draft/`, the keyword list) or the bulk
+    operations', which also skip `notes/`.
 
 ### The windowed hosts and the trace viewer
 
-65. **The extension registers `Sessions.closeAll` twice**
+62. **The extension registers `Sessions.closeAll` twice**
     (`packages/extension/src/extension.ts`), and the second site's comment,
     "registered last", is false: more scoped work is registered after it.
     The second call closes sessions before the fibers forked earlier are
     interrupted, so check the order before deleting it.
-66. **The desktop renderer guesses the platform** from `navigator.platform`
+63. **The desktop renderer guesses the platform** from `navigator.platform`
     (`packages/desktop/src/renderer/main.ts`) while the main process reads
     `process.platform` for the same accelerator glyphs. The preload can
     pass the main process's answer; that needs a new member on the preload
     bridge and a value for the design harness, which has no preload.
-67. **The exported trace page's inline document is named on both ends.**
+64. **The exported trace page's inline document is named on both ends.**
     `packages/texra/src/controllers/export/standaloneTraceHtml.ts` writes
     `window.__TEXRA_TRACE__` and
     `packages/trace-viewer/src/traceHostBridge.ts` declares and reads it; a
@@ -496,7 +479,7 @@ come first.
     writer emitting a typed element the viewer reads
     (`<script type="application/json" id=…>`) with the id shared. That
     changes the exported page.
-68. **The trace viewer rebuilds the store's table of fact kinds.**
+65. **The trace viewer rebuilds the store's table of fact kinds.**
     `readTraceFacts`
     (`packages/harness/src/shared/schemas/traceDocument.ts`) hard-codes the
     goal plugin's kinds and takes the app's retired list as a parameter,
@@ -508,7 +491,7 @@ come first.
     as unavailable in the viewer. The fix is one app-level list the
     registry exports. The viewer is a browser bundle, so check what
     importing the registry pulls in, or give the table a browser-safe form.
-69. **Edits made outside TeXRA reach only the extension's launcher.** The
+66. **Edits made outside TeXRA reach only the extension's launcher.** The
     snapshot source
     (`packages/texra/src/controllers/session/hostSnapshotSource.ts`) follows
     `workspaceFilesWritten` for TeXRA's own writes on every host, and takes
@@ -522,7 +505,7 @@ come first.
     Linux, one inotify watch per directory, `.git` and dependency folders
     included. Decision: accept that cost, take a watcher backend with
     exclusions, or leave the desktop without one.
-70. **A sign-in prompt that cannot be shown is handled by each windowed
+67. **A sign-in prompt that cannot be shown is handled by each windowed
     host.** The presenter port
     (`packages/texra/src/controllers/modelAccess/subscriptionProviders.ts`)
     gives `presentDeviceCode` an empty error channel, so each host reports
@@ -536,17 +519,17 @@ come first.
     already logs and shows on both hosts. Decision: a prompt that cannot be
     shown ends the sign-in instead of leaving the poll running. The empty
     channel was recorded as deliberate earlier, so this reverses it.
-71. **A file the settings view opens lands in another kind of tab** than
+68. **A file the settings view opens lands in another kind of tab** than
     one the window opens, in the extension:
     `packages/extension/src/settingsView/SettingsViewProvider.ts` opens a
     pinned text editor, while `openFile`
     (`packages/extension/src/progressView/openFile.ts`) runs `vscode.open`.
     On the extension, "open a folder" reveals it in its parent; on the
     desktop it opens the folder. Which one is meant is a product call.
-72. **A welcome-page sign-in while settings load** is rejected on the
+69. **A welcome-page sign-in while settings load** is rejected on the
     desktop (`packages/desktop/src/main/desktopHostRequests.ts`) and waited
     for in the extension (`packages/extension/src/extension.ts`).
-73. **A fatal error is headlined three ways.** The extension
+70. **A fatal error is headlined three ways.** The extension
     (`packages/extension/src/frontend/system/unhandledRejectionSurface.ts`),
     the desktop (`packages/desktop/src/main/fatalStartupError.ts`) and the
     CLI (`formatCrashReportLine`,
@@ -554,7 +537,7 @@ come first.
     not the headline, and what each does next differs (rethrow to Node,
     quit the app). Only the CLI links the issue tracker. This is a copy
     decision.
-74. **A desktop project's name has two owners.** The renderer stores a
+71. **A desktop project's name has two owners.** The renderer stores a
     rename in its shell state
     (`packages/desktop/src/shared/desktopShellState.ts`) and overlays it on
     the display (`packages/desktop/src/renderer/main.ts`); the window
@@ -563,14 +546,14 @@ come first.
     (`packages/texra/src/shared/session/hostSnapshot.ts`). A renamed
     project is "Thesis" in the rail and `paper-v2` everywhere else. The
     name belongs in main's project records, which moves where it is stored.
-75. **Two rules guard the desktop's `shell.openExternal`.**
+72. **Two rules guard the desktop's `shell.openExternal`.**
     `isAllowedExternalUrl`
     (`packages/desktop/src/main/desktopNavigationPolicy.ts`) allows a fixed
     set of hosts over https; the `OPEN_LINK` route
     (`packages/desktop/src/main/desktopWindow.ts`) allows any web address.
     A left click on an arXiv link opens it and a middle click is dropped.
     Which rule holds is a security call.
-76. **Whether the desktop window is dark is decided three times.** The
+73. **Whether the desktop window is dark is decided three times.** The
     renderer (`packages/desktop/src/renderer/main.ts`) treats a light
     high-contrast theme as light; `themeIsDark`
     (`packages/texra/src/ui/wa/waColorScheme.ts`) and the Monaco theme
@@ -578,42 +561,37 @@ come first.
     dark; main (`packages/desktop/src/main/desktopBrowserWindow.ts`) takes
     the renderer's answer and also computes its own. Not run under forced
     colors.
-77. **Two sample-project paths in the extension**
+74. **Two sample-project paths in the extension**
     (`packages/extension/src/commands/system/sampleProjectCommands.ts`): an
     existing `texra-sample` folder is opened when no folder is open and
     rejected inside a workspace. Low value.
-78. **No screenshot covers the plan usage card.**
+75. **No screenshot covers the plan usage card.**
     `packages/desktop/tests/e2e/screenshots.spec.ts` shoots the
     subscription section; the usage card itself (`subscription-usage-row`,
     on a coding plan's key row) is in no screenshot.
 
 ### LaTeX
 
-79. **Preview cleanup looks beside the source and in `build/`**
+76. **Preview cleanup looks beside the source and in `build/`**
     (`packages/texra/src/housekeeping/artifactFiles.ts`); the extension
     builds where LaTeX Workshop's `outDir` says
     (`packages/extension/src/frontend/latex/openBuild.ts`), so another
     `outDir` keeps every preview's files. The host that builds should hand
     its output directory to the cleanup.
-80. **The `\criticize` confidence scale is worded twice for a model**
+77. **The `\criticize` confidence scale is worded twice for a model**
     (`packages/texra/src/tools/theory/programs/annotate.js`,
     `packages/texra/src/tools/DiagnosticsTool.ts`), and `annotate.js`
     carries its own brace scanner and `.tex`-only test.
-81. **The LaTeX extensions have two homes.** `LATEX_EXTENSIONS`
-    (`packages/texra/src/shared/latexFileTypes.ts`) counts `.ltx` and
-    `.latex`; the launch form's lists
-    (`packages/texra/src/common/files/fileHandlingRules.ts`) name only
-    `.tex`. Which list the form offers is a product call.
 
 ### Logging, errors and small text rules
 
-82. **A log entry's level is mapped to an Effect severity in three
+78. **A log entry's level is mapped to an Effect severity in three
     tables**: `ENTRY_LEVEL` (`packages/harness/src/logger/logSink.ts`), its
     inverse `ENTRY_LOG_LEVEL` in
     `packages/cli/src/runtime/platform/logSinks.ts`, and the row level in
     `packages/desktop/src/renderer/logsPane.ts`. They agree today; sharing
     means one more export on a public entry.
-83. **llm's `toErrorMessage` is shallow** (`packages/llm/src/errors.ts`):
+79. **llm's `toErrorMessage` is shallow** (`packages/llm/src/errors.ts`):
     an OAuth failure shows `fetch failed` without the cause the harness's
     version (`packages/harness/src/utils/errors/errorMessage.ts`) would
     show. llm sits below the harness and cannot import it, and the
@@ -622,7 +600,7 @@ come first.
     browser-safe. The
     [storage errors note](2026-11-03-storage-errors-and-stop-paths.md)
     records the two helpers as kept apart.
-84. **CRLF on a string is normalized inline** at about seven sites
+80. **CRLF on a string is normalized inline** at about seven sites
     (`packages/harness/src/tools/approval/toolEditApproval.ts`,
     `packages/texra/src/controllers/approval/ToolEditApprovalController.ts`,
     `packages/harness/src/tools/gitignore.ts`,
@@ -631,35 +609,35 @@ come first.
     display rule that also takes a lone CR
     (`packages/texra/src/shared/utils/lineEndings.ts`). Each is one
     `replaceAll`; a shared export is not clearly worth it.
-85. **Hashed ids outside `truncatedHexId`**: the service protocol's digest
+81. **Hashed ids outside `truncatedHexId`**: the service protocol's digest
     (`digest12`, `packages/texra/src/controllers/server/protocol.ts`) and
     the service paths' tag
     (`packages/texra/src/controllers/server/discovery.ts`) slice their own
     sha256. `truncatedHexId` is not on a public entry, and one more export
     for two app sites was not worth it on its own.
-86. **`formatError`'s 500-character cap** has a few callers, while most
+82. **`formatError`'s 500-character cap** has a few callers, while most
     sites write `${prefix}: ${toErrorMessage(e)}` by hand without a cap.
     The choice is to delete the cap or to apply it where a notice renders.
 
 ### Build, packaging and aliases
 
-87. **Harness aliases share names with app directories**: `@model/*` and
+83. **Harness aliases share names with app directories**: `@model/*` and
     `@controllers/*` (`tsconfig.json`) sit beside
     `packages/texra/src/model` and `packages/texra/src/controllers`.
     Renaming the harness's `controllers/` to what it holds (the session
     store) is the step.
-88. **Which SDK entries are browser-safe is written beside `exports`**: a
+84. **Which SDK entries are browser-safe is written beside `exports`**: a
     denylist in `oxlint.config.mts`, an allowlist in
     `packages/harness/scripts/validate-artifacts.mjs` and the entry files
     of `CORE`. A new subpath is in none of them, and the llm root entry,
     which the webviews import, is browser-built nowhere.
-89. **The extension's webview list is written at six sites**
+85. **The extension's webview list is written at six sites**
     (`packages/extension/vite.config.mts`, three scripts of
     `packages/extension/package.json`, `scripts/verify-vsix-contents.mjs`,
     `scripts/extension-package-utils.mjs`,
     `scripts/verify-extension-package-invariants.mjs`). An entry added to
     the Vite config alone is never built.
-90. **The SDK pair is packed by two routines**
+86. **The SDK pair is packed by two routines**
     (`packages/harness/scripts/publish-npm.mjs`,
     `packages/harness/scripts/example-packed.mjs`), and the release job
     packs three times, so the tarball the example tests is not the one
