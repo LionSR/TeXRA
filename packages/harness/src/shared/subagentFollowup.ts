@@ -95,7 +95,7 @@ function deliverySummary(delivery: ChildRunDelivery): string {
   // A background shell command (bashDelivery.ts) is named by the model's
   // description, else its command, and judged by its exit: it carries
   // neither `agent` nor `status`.
-  if (delivery.family === DELIVERY_FAMILY.background) {
+  if (delivery.family === DELIVERY_FAMILY.process) {
     // Model-written text reaches terminals: drop control characters so a
     // crafted description or command cannot emit escape sequences.
     const label = (name: string) =>

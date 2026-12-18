@@ -3,13 +3,15 @@
 // (`formatDelivery`). The harness names only the families its own child runs
 // deliver in; a plugin's family is any name of the same shape.
 
-/** The families the harness's own child runs deliver in, referenced by
- *  their producers instead of string literals. */
+import type { RunIdentity } from '@shared/schemas/runIdentity';
+
+/** The family each kind of child run delivers in. Producers and readers
+ *  name a family by its kind instead of a string literal. */
 export const DELIVERY_FAMILY = Object.freeze({
-  subagent: 'subagent',
-  background: 'background',
+  agent: 'subagent',
+  process: 'background',
   script: 'script',
-} as const);
+} as const satisfies Record<RunIdentity['kind'], string>);
 
 /** The attributes a harness delivery's summary line is read from: their
  *  producers write them and `deliverySummary` reads them by these names. */

@@ -17,10 +17,13 @@ import {
   type ModelRef,
   type ReasoningChoice,
   ReasoningEffort,
+  reasoningOnRoute,
   type SelectedModel,
   selectModel,
 } from '@texra-ai/llm';
 import { ToolError } from '@texra-ai/worldline/plugins';
+import { modelReleaseDate } from '@texra/model/modelReleaseDate';
+import type { AgentModelOption } from '@texra/shared/pickerOptions';
 
 /**
  * An effort level either agent CLI takes. A level the model lacks is snapped
@@ -56,6 +59,32 @@ export const listedAgentCliModels = (
       .filter((config) => rule.eligible(config) && config.deprecated !== true)
       .map((config) => config.ref),
   );
+
+/** What a picker offers for a CLI's registry models, newest first: each
+ *  model with the levels `takes` keeps of those its route accepts, and the
+ *  level a launch that names none sends. */
+export function agentCliModelOptions(
+  models: readonly ModelRef[],
+  takes: (config: ModelConfig, level: ReasoningEffort) => boolean,
+): AgentModelOption[] {
+  return models
+    .map((ref) => MODEL_CONFIGS[ref])
+    .toSorted((a, b) => modelReleaseDate(b).localeCompare(modelReleaseDate(a)))
+    .flatMap((config) => {
+      const levels = reasoningOnRoute(config).acceptedEfforts.filter((level) =>
+        takes(config, level),
+      );
+      const choice = chooseReasoning(config, {}, { routeEfforts: levels });
+      if (Result.isFailure(choice)) return [];
+      return {
+        value: config.ref,
+        label: config.label,
+        efforts: levels.length
+          ? { levels, sent: choice.success.effort ?? undefined }
+          : undefined,
+      };
+    });
+}
 
 interface AgentCliModel {
   readonly choice: ReasoningChoice;

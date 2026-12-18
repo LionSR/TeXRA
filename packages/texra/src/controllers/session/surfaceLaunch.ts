@@ -2,7 +2,7 @@ import { Effect } from 'effect';
 
 import { type AgentConfig, Rejected } from '@texra-ai/worldline/schemas';
 import { entryAgent } from '@texra/agent/entryAgent';
-import { EXTERNAL_AGENT_MODELS } from '@texra/tools/agentCli/externalAgents';
+import { codingAgent } from '@texra/tools/agentCli/externalAgents';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import { chatOf, type LaunchPatchSchema } from '@texra/shared/session/surface';
@@ -18,9 +18,7 @@ export const prepareSurfaceLaunch = Effect.fn('prepareSurfaceLaunch')(
     launch,
   }: LaunchRequest): Effect.fn.Return<AgentConfig, Rejected> {
     // A coding agent supplies its own prompt, tools and model access.
-    const agentModel = Object.hasOwn(EXTERNAL_AGENT_MODELS, launch.agent)
-      ? EXTERNAL_AGENT_MODELS[launch.agent]
-      : undefined;
+    const agentModel = codingAgent(launch.agent)?.defaultModel;
     if (launch.agent !== '' && agentModel === undefined)
       return yield* new Rejected({
         reason: `No agent named "${launch.agent}" is installed.`,
