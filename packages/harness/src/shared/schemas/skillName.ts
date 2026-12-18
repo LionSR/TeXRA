@@ -1,5 +1,5 @@
 // Third-party imports
-import { Result, Schema, SchemaGetter } from 'effect';
+import { Schema, SchemaGetter } from 'effect';
 
 // Local imports
 import { collapseWhitespace } from '@utils/text/stringUtils';
@@ -54,10 +54,7 @@ export const splitQualifiedName = (
     : { plugin: qualified.slice(0, colon), name: qualified.slice(colon + 1) };
 };
 
-const isSkillName = (part: string): boolean => {
-  const name = Schema.decodeUnknownResult(SkillNameSchema)(part);
-  return Result.isSuccess(name) && name.success === part;
-};
+const isSkillName = Schema.is(SkillNameSchema);
 
 /**
  * A skill's name as the catalog, the switches and the transcript carry it:

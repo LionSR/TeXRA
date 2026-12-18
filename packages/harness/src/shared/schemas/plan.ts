@@ -1,5 +1,7 @@
 import { Schema } from 'effect';
 
+import { factName } from './identifiers';
+
 /** A goal checks this amount between rounds. Zero disables the limit. */
 export const GoalBudgetUsdSchema = Schema.Finite.check(
   Schema.isBetween({ minimum: 0, maximum: 10_000 }),
@@ -108,7 +110,7 @@ export const GoalResultSchema = Schema.Union([
 export function planOf(run: {
   readonly facts: Readonly<Record<string, unknown>>;
 }): Plan | null {
-  const value = run.facts[`${GOAL_PLAN_KIND.plugin}/${GOAL_PLAN_KIND.kind}`];
+  const value = run.facts[factName(GOAL_PLAN_KIND)];
   return value === undefined
     ? null
     : Schema.decodeUnknownSync(PlanSchema)(value);

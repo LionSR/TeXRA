@@ -2,15 +2,15 @@
  * The new-task composer's chip menus beside its model picker: the agent
  * that runs the task, when a plugin registers a coding agent, and the
  * working directory, when there are two or more roots. A chip is a menu over the
- * launcher's selections; the composer renders it and owns the dispatch.
+ * launcher's selections, each item setting its own; the composer renders it.
  */
-import { html, type TemplateResult } from 'lit';
-import { live } from 'lit/directives/live.js';
-import { repeat } from 'lit/directives/repeat.js';
+import type { TemplateResult } from 'lit';
+import type { WaSelectEvent } from '@awesome.me/webawesome/dist/events/events.js';
 
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import type { Surface } from '@texra/shared/session/surface';
 import { WORKING_DIRECTORY_LABEL } from '@ui/copy/requestCards';
+import { actionMenu } from '@ui/wa/actionMenu';
 import type { IconName } from '@ui/wa/iconNames';
 
 export interface ChipMenu {
@@ -19,7 +19,7 @@ export interface ChipMenu {
   readonly label: string;
   readonly title: string;
   readonly items: TemplateResult;
-  readonly onSelect: (value: string) => void;
+  readonly onSelect: (event: WaSelectEvent) => void;
 }
 
 type Launch = Surface['launch'];
@@ -41,22 +41,13 @@ export function launcherChipMenus(
         options.find((option) => option.name === launch.agent)?.label ??
         launch.agent,
       title: 'Agent that runs the task',
-      items: html`${repeat(
-        options,
-        (option) => option.name,
-        (option) =>
-          html`<wa-dropdown-item
-            value=${`agent:${option.name}`}
-            type="checkbox"
-            .checked=${live(option.name === launch.agent)}
-            >${option.label}</wa-dropdown-item
-          >`,
-      )}`,
-      onSelect: (value) => {
-        if (value.startsWith('agent:')) {
-          actions.setLaunch({ agent: value.slice(6) });
-        }
-      },
+      ...actionMenu(
+        options.map((option) => ({
+          label: option.label,
+          checked: option.name === launch.agent,
+          activate: () => actions.setLaunch({ agent: option.name }),
+        })),
+      ),
     });
   }
   if (host.workspaceRoots.length >= 2) {
@@ -68,22 +59,13 @@ export function launcherChipMenus(
       icon: 'folder-open',
       label: root?.label ?? host.workspaceRoots[0].label,
       title: WORKING_DIRECTORY_LABEL,
-      items: html`${repeat(
-        host.workspaceRoots,
-        (option) => option.value,
-        (option) =>
-          html`<wa-dropdown-item
-            value=${`root:${option.value}`}
-            type="checkbox"
-            .checked=${live(option.value === launch.workingDirectory)}
-            >${option.label}</wa-dropdown-item
-          >`,
-      )}`,
-      onSelect: (value) => {
-        if (value.startsWith('root:')) {
-          actions.setLaunch({ workingDirectory: value.slice(5) });
-        }
-      },
+      ...actionMenu(
+        host.workspaceRoots.map((option) => ({
+          label: option.label,
+          checked: option.value === launch.workingDirectory,
+          activate: () => actions.setLaunch({ workingDirectory: option.value }),
+        })),
+      ),
     });
   }
   return menus;

@@ -16,7 +16,6 @@ import * as path from 'node:path';
 import {
   Effect,
   FileSystem,
-  type PlatformError,
   Predicate,
   Record as EffectRecord,
   Result,
@@ -137,8 +136,8 @@ const IGNORED_COMPONENTS = [
   { label: 'apps', field: 'apps', files: ['.app.json'] },
 ] as const;
 
-/** A filesystem failure, as a plugin error the user reads. */
-export const ioError = (error: PlatformError.PlatformError) =>
+/** A file or state-store failure, as a plugin error the user reads. */
+export const ioError = (error: { readonly message: string }) =>
   new PluginError({ message: error.message });
 
 /** Whether `target` is there (a link followed), as a plugin read asks. */
@@ -547,11 +546,7 @@ export const readPlugin = Effect.fn('readPlugin')(function* (
   }
   // A plugin's MCP servers are named plugin_<plugin>_<server>: the plugin
   // name must fit a server name on its own.
-  if (
-    !Result.isSuccess(
-      Schema.decodeUnknownResult(ServerNameSchema)(name.success),
-    )
-  ) {
+  if (!Schema.is(ServerNameSchema)(name.success)) {
     return yield* failPlugin(
       `Plugin name "${name.success}" is too long: use at most 32 characters.`,
     );

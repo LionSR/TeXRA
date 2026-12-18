@@ -2,7 +2,7 @@
 import * as nodePath from 'node:path';
 
 // Third-party imports
-import { Effect, FileSystem, Option, Predicate, Schema } from 'effect';
+import { Effect, FileSystem, Option, Order, Predicate, Schema } from 'effect';
 import { ToolContext } from '@tools/core/ToolTypes';
 
 // Local imports
@@ -108,7 +108,7 @@ const runGlob = Effect.fn('GlobTool.execute')(function* (
       if (b.mtime !== a.mtime) {
         return b.mtime - a.mtime;
       }
-      return a.relativePath.localeCompare(b.relativePath);
+      return Order.String(a.relativePath, b.relativePath);
     })
     .map((item) => item.relativePath);
   const count = lines.length;

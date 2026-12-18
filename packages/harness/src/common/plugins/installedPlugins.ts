@@ -381,12 +381,11 @@ const removePlugin = Effect.fn('removePlugin')(function* (
   if (plugin === undefined) {
     // Only a name a plugin could have had names a managed directory: `..`
     // or `.` would name the plugins directory's parent or itself. The name
-    // must already be canonical: the schema collapses whitespace, and
-    // `notes ` is not the directory `notes`.
-    const canonical = Schema.decodeUnknownResult(SkillNameSchema)(name);
+    // must already be canonical, since `notes ` is not the directory
+    // `notes`: `Schema.is` tests the name as given, without the whitespace
+    // collapse a decode would apply first.
     const leftover =
-      Result.isSuccess(canonical) &&
-      canonical.success === name &&
+      Schema.is(SkillNameSchema)(name) &&
       (yield* FileSystem.FileSystem.use((fs) =>
         Effect.all([pathExists(fs, dir), pathExists(fs, dataDir)], {
           concurrency: 2,

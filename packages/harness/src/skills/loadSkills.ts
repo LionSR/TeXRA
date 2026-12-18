@@ -2,7 +2,7 @@
 import * as path from 'node:path';
 
 // Third-party imports
-import { Effect, FileSystem } from 'effect';
+import { Effect, FileSystem, Order } from 'effect';
 
 // Local imports - common
 import {
@@ -119,7 +119,7 @@ const scanSkillRoot = Effect.fn('skills.scanSkillRoot')(function* (
   // Each entry resolves and loads in one concurrent pass; its issues are
   // reported afterwards in name order.
   const entries = yield* Effect.forEach(
-    names.toSorted((a, b) => a.localeCompare(b)),
+    names.toSorted(),
     (name) => {
       const skillDir = path.join(root, name);
       const skillPath = path.join(skillDir, SKILL_FILE_NAME);
@@ -312,7 +312,11 @@ export const discoverSkillSources = Effect.fn('skills.discoverSkillSources')(
         if (tier.pooled === true) pooled.push(...found);
         else accept(found);
       }
-      accept(pooled.toSorted((a, b) => a.entryName.localeCompare(b.entryName)));
+      accept(
+        pooled.toSorted(
+          Order.mapInput(Order.String, (skill) => skill.entryName),
+        ),
+      );
     }
 
     return { skills, errors };

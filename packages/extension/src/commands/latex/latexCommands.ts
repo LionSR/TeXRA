@@ -129,9 +129,7 @@ export function handleGetTeXCount(
       // is a step of this program rather than a nested run.
       yield* withVSCodeProgress(
         {
-          location: vscode.ProgressLocation.Notification,
           title: 'Counting words…',
-          cancellable: false,
         },
         Effect.fnUntraced(function* (progress) {
           progress.report({ message: 'Running texcount…' });

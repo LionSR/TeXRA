@@ -87,7 +87,6 @@ export const downloadArXivSource: (
 
     const extractedPath = yield* withVSCodeProgress(
       {
-        location: vscode.ProgressLocation.Notification,
         title: 'Downloading arXiv source…',
         cancellable: true,
       },

@@ -6,16 +6,7 @@
  */
 
 // Third-party imports
-import {
-  Duration,
-  Effect,
-  Exit,
-  FileSystem,
-  Layer,
-  Result,
-  Schedule,
-  Stream,
-} from 'effect';
+import { Effect, FileSystem, Layer, Result, Schedule, Stream } from 'effect';
 
 // Local imports
 import { revisionKey } from '@common/plugins/mcpServers';
@@ -28,6 +19,7 @@ import { AppState } from '@platform/interfaces';
 import { toolCatalogLayer } from '@tools/liveTools';
 import { mcpPlugin, mcpPluginLoader } from '@tools/mcp/mcpConfig';
 import type { ToolTable } from '@tools/toolTable';
+import { cachedOnSuccess } from '@utils/core/cachedOnSuccess';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import {
   DISABLED_TOOLS_KEY,
@@ -70,9 +62,7 @@ export const pluginCatalogLayer = (
             `The MCP revision key could not be read; no MCP server starts until it can: ${error.message}`,
           ).pipe(withLogChannel('mcp')),
         ),
-        Effect.cachedWithTTL((exit) =>
-          Exit.isSuccess(exit) ? Duration.infinity : Duration.zero,
-        ),
+        cachedOnSuccess,
       );
       // The installed plugins a step loads: the enabled, trusted ones, and
       // why each other enabled one loads nothing or leaves a program file

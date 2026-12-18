@@ -541,9 +541,6 @@ the later sections keep their numbers.
   the terminal; moving it needs `glob` in the CLI's dependencies.
 - **`packages/texra/src/tools/editorHost.ts`** is the plugins' declared
   port; in `hosts/` it would make that directory import `tools/`.
-- **The working-directory menu's `root:` prefix**
-  (`packages/texra/src/ui/progress/components/composerChipMenus.ts`) also
-  guards against the empty value a non-item selection reports.
 - **The desktop rail's seen-set**
   (`packages/desktop/src/renderer/projectRail.ts`) tracks requests that are
   off screen, which the view's attention read does not know.

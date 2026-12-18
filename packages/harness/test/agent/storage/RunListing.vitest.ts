@@ -1,7 +1,6 @@
 /** A damaged record must leave its run in history with Resume blocked. A
  *  healthy run in the same listing must still be able to continue. */
 import { DatabaseSync } from 'node:sqlite';
-import { join } from 'node:path';
 
 import { layer } from '@effect/vitest';
 import { Context, Effect, Schema } from 'effect';
@@ -13,7 +12,7 @@ import { listRuns } from '@agent/storage/runListing';
 import { SessionLog } from '@shared/session/runHistory';
 import { runStart } from '@test/support/sessionRows';
 import { seedRows } from '@test/support/sessionTestUtils';
-import { persistentTestSession } from '@test/support/storeFaults';
+import { persistentTestSession, storeFile } from '@test/support/storeFaults';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
 
 layer(SessionGraph.hosted, { excludeTestServices: true })(
@@ -42,9 +41,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           yield* Sessions.use((sessions) => sessions.close(roots));
           // Break a private record row between opens. It is absent from the
           // displayed rows even on a healthy run.
-          const db = new DatabaseSync(
-            join(roots.storage, 'texra.project-v1.db'),
-          );
+          const db = new DatabaseSync(storeFile(roots.storage));
           try {
             db.exec("UPDATE event SET data = '{' WHERE type = 'run.report'");
           } finally {

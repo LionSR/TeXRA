@@ -12,7 +12,6 @@ import {
   Context,
   Duration,
   Effect,
-  Exit,
   FiberSet,
   Layer,
   Queue,
@@ -21,6 +20,7 @@ import {
 } from 'effect';
 import * as Worker from 'effect/workers/Worker';
 
+import { cachedOnSuccess } from '@utils/core/cachedOnSuccess';
 import { ensureError } from '@utils/errors/errorMessage';
 import { formatBytes } from '@utils/text/stringUtils';
 
@@ -195,11 +195,7 @@ const make = Effect.gen(function* () {
   const compiled = yield* Effect.tryPromise({
     try: () => WebAssembly.compile(Uint8Array.from(quickJsWasm)),
     catch: (cause) => new SandboxUnavailable({ cause: ensureError(cause) }),
-  }).pipe(
-    Effect.cachedWithTTL((exit) =>
-      Exit.isSuccess(exit) ? Duration.infinity : Duration.zero,
-    ),
-  );
+  }).pipe(cachedOnSuccess);
 
   const run = <E, R>(
     request: ScriptRequest<E, R>,

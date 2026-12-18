@@ -52,6 +52,7 @@ import { pluginDigest, type PluginRuns } from './pluginDigest';
 import { hookShell, NO_SHELL } from './pluginHooks';
 import {
   countSkills,
+  ioError,
   PluginError,
   pluginServerName,
   readPlugin,
@@ -83,9 +84,7 @@ type PluginNow = Effect.Success<ReturnType<typeof readNow>>;
 
 /** The per-install key env values are digested under, as a plugin error. */
 const envKeyOf = (stores: Pick<SettingsStores, 'globalState'>) =>
-  revisionKey(stores.globalState).pipe(
-    Effect.mapError((error) => new PluginError({ message: error.message })),
-  );
+  revisionKey(stores.globalState).pipe(Effect.mapError(ioError));
 
 /** Why a plugin with LSP servers is refused. */
 const codeRejection = (name: string, plugin: ResolvedPlugin) =>
