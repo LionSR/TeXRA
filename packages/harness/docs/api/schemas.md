@@ -1543,6 +1543,15 @@ labels the plan, markers stripped, only when the plan has no prose.
 function planSummaryLine(objective: string): string
 ```
 
+## pluginSourceText
+
+Where an installed plugin came from, as people read it: its source and
+the commit a managed checkout is pinned to, or `(local)` for a folder.
+
+```ts
+const pluginSourceText: (record: Pick<InstalledPlugin, "commit" | "source">) => string
+```
+
 ## PluginTrustRequest
 
 A request to trust an installed plugin, native code included.

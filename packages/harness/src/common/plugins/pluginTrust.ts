@@ -26,7 +26,7 @@ import {
 
 // Local imports - shared contracts
 import {
-  shortPluginId,
+  pluginSourceText,
   type InstalledPlugin,
   type PluginTrust,
   type PluginTrustRequest,
@@ -125,7 +125,7 @@ const reviewLines = Effect.fn('pluginTrust.reviewLines')(function* (
 ) {
   const skillCount = yield* pluginSkillCount(record, plugin);
   const lines = [
-    `Source: ${record.commit ? `${record.source} at ${shortPluginId(record.commit)}` : `${record.source} (local)`}`,
+    `Source: ${pluginSourceText(record)}`,
     `Skills: ${skillCount}; commands: ${plugin.commands.length}; agents: ${plugin.agents.length} (loaded as ${plugin.name}:<name>)`,
   ];
   if (runs.servers.length === 0) lines.push('MCP servers: none');
