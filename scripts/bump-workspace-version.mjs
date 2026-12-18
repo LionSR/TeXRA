@@ -152,7 +152,6 @@ function main() {
     'docs/guide/installation.md',
     'docs/guide/quick-start.md',
     'docs/guide/texra-cli.md',
-    'packages/cli/README.md',
     'packages/cli/README.npm.md',
     'packages/extension/README.md',
   ]) {

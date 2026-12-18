@@ -18,12 +18,21 @@ const STOP_WORDS = new Set(
   ),
 );
 
-/** A plural applied to its singular: `entries` to `entry`, `files` to `file`. */
+/** A plural applied to its singular: `entries` to `entry`, `files` to
+ *  `file`. An `e` after a sibilant goes too, from every term: `searches`
+ *  leaves `searche` and `caches` leaves `cache`, and nothing here can tell
+ *  which `e` the plural added, so `search` and `cache` (as `cach`) each
+ *  meet their plural. */
 const singular = (term: string): string => {
-  if (term.length > 4 && term.endsWith('ies')) return `${term.slice(0, -3)}y`;
-  if (term.length > 3 && term.endsWith('s') && !term.endsWith('ss'))
-    return term.slice(0, -1);
-  return term;
+  const base =
+    term.length > 4 && term.endsWith('ies')
+      ? `${term.slice(0, -3)}y`
+      : term.length > 3 && term.endsWith('s') && !term.endsWith('ss')
+        ? term.slice(0, -1)
+        : term;
+  return base.length > 3 && /(?:ss|sh|ch|x|z)e$/.test(base)
+    ? base.slice(0, -1)
+    : base;
 };
 
 /** Lowercase terms, split at camelCase humps and every non-alphanumeric
