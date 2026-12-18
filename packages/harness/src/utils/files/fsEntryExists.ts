@@ -24,6 +24,18 @@ export const meansAbsent = (error: unknown): boolean =>
       (Predicate.hasProperty(error, 'code') && error.code === 'ENOENT');
 
 /**
+ * Whether a failure means the path is there but this process may not read
+ * it: `EACCES` or `EPERM`, which the standard library's `PlatformError`
+ * reports as `PermissionDenied`. It answers for that error and for a bare
+ * Node error, as {@link meansAbsent} does.
+ */
+export const meansUnreadable = (error: unknown): boolean =>
+  PlatformError.isPlatformError(error)
+    ? error.reason._tag === 'PermissionDenied'
+    : Predicate.hasProperty(error, 'code') &&
+      (error.code === 'EACCES' || error.code === 'EPERM');
+
+/**
  * Whether the stat of an entry a walk just listed failed because the path no
  * longer names something a stat can follow: it vanished in between
  * ({@link meansAbsent}), or any `BadResource` (a link that now loops, say).

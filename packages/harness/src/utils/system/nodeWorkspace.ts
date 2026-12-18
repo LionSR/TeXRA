@@ -9,6 +9,7 @@ import { Context, Effect, Record as EffectRecord, String as Str } from 'effect';
 
 import { relativeWithin } from '@utils/core/pathCore';
 import { canonicalizePath } from '@utils/files/canonicalPath';
+import { meansUnreadable } from '@utils/files/fsEntryExists';
 import { envNameKey } from '@utils/system/platformPaths';
 
 /**
@@ -23,9 +24,7 @@ export function canonicalizeWorkspaceRoot(workspaceRoot: string): string {
   try {
     canonical = canonicalizePath(workspaceRoot);
   } catch (error) {
-    const code =
-      error instanceof Error && 'code' in error ? error.code : undefined;
-    if (code !== 'EACCES' && code !== 'EPERM') throw error;
+    if (!meansUnreadable(error)) throw error;
     canonical = path.resolve(workspaceRoot);
   }
   return /^[a-z]:[\\/]/.test(canonical) ? Str.capitalize(canonical) : canonical;
