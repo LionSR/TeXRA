@@ -467,7 +467,7 @@ test('a fork omits the plan when its latest version is unreadable', async ({
   await page.getByRole('button', { name: 'Task actions', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Fork', exact: true }).click();
   await expect(
-    page.getByRole('button', { name: 'Forked from e2e-waiting', exact: true }),
+    page.getByText('Forked from e2e-waiting (step 8).', { exact: true }),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Activity', exact: true }).click();
   const activity = page.getByRole('complementary', { name: 'Activity' });
