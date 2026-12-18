@@ -16,7 +16,8 @@ the search tools named in the turn layout, the stage list's second reading
 of "working", the delivery family decided in three files, the walkthrough's
 wording) and dropped two that no longer held: both painters already read
 `TOOL_NO_OUTPUT` for the "no output" marker, and the desktop's shell state
-module is read by its main process too. The items were renumbered.
+module is read by its main process too. The first section was renumbered;
+the later sections keep their numbers.
 
 ## Open
 
