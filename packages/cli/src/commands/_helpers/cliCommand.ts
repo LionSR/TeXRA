@@ -33,7 +33,10 @@ import {
   formatWordList,
 } from '@texra-ai/worldline/schemas';
 import { withForkFailureReporting } from '@texra-ai/worldline/transcript';
-import { CLI_OUTPUT_FORMATS } from '@texra/shared/cliOutputFormat';
+import {
+  CLI_OUTPUT_FORMAT_DEFAULT,
+  CLI_OUTPUT_FORMATS,
+} from '@texra/shared/cliOutputFormat';
 import { approvalPolicyLabel } from '@ui/copy/approvalPolicy';
 
 // Local imports - CLI
@@ -123,7 +126,9 @@ const Cwd = GlobalFlag.Setting('cwd')({
 });
 const OutputFormat = GlobalFlag.Setting('output-format')({
   flag: Flag.Literals('output-format', CLI_OUTPUT_FORMATS).pipe(
-    Flag.withDescription('Output format for headless commands (default: text)'),
+    Flag.withDescription(
+      `Output format for headless commands (default: ${CLI_OUTPUT_FORMAT_DEFAULT})`,
+    ),
     Flag.optional,
   ),
 });
