@@ -1,9 +1,7 @@
 import { Effect, Schema } from 'effect';
 
-import { envFlag } from '@texra-ai/worldline/node';
 import {
   fetchUpdateSource,
-  UPDATE_CHECK_SKIP_ENV,
   recordUpdateCheck,
   runDailyUpdateCheck,
 } from '@texra/utils/system/updateCheck';
@@ -67,7 +65,7 @@ export const checkForDesktopUpdate = Effect.fn('checkForDesktopUpdate')(
     isPackaged,
     notify,
   }: CheckForDesktopUpdateOptions) {
-    if (!isPackaged || (yield* envFlag(UPDATE_CHECK_SKIP_ENV))) return;
+    if (!isPackaged) return;
     const found = yield* runDailyUpdateCheck({
       currentVersion,
       host: 'desktop',
