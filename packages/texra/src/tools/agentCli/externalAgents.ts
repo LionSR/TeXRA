@@ -15,18 +15,18 @@ import { CODEX_DEFAULT_MODEL, codexModelOptions } from './codexConfig';
  * the CLI only when they choose that agent.
  */
 export const CODING_AGENTS = Object.freeze({
-  claude_code: {
+  claude_code: Object.freeze({
     defaultModel: CLAUDE_AGENT_DEFAULT_MODEL,
     listModels: claudeAgentModelOptions,
-  },
-  codex: {
+  }),
+  codex: Object.freeze({
     defaultModel: CODEX_DEFAULT_MODEL,
     listModels: codexModelOptions(),
-  },
-  antigravity: {
+  }),
+  antigravity: Object.freeze({
     defaultModel: ANTIGRAVITY_DEFAULT_MODEL,
     listModels: antigravityModelOptions(),
-  },
+  }),
 });
 
 /** The coding agent registered as `name`, if there is one. */
