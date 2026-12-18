@@ -32,7 +32,6 @@ import {
 import {
   asToolError,
   connectJsonRpcProcess,
-  defineTool,
   optionalInput,
   ToolError,
   type AgentTrace,
@@ -41,7 +40,6 @@ import {
 import {
   cacheReadSplit,
   collapseWhitespace,
-  MESSAGE_TYPES,
   previewLabel,
   type ToolCallStatus,
   type ToolUseLog,
@@ -53,8 +51,9 @@ import { AntigravitySessions } from './agentCliSessionStores';
 import {
   agentCliCallCard,
   agentCliTool,
+  AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
-  StreamedToolCards,
+  namedThread,
   type AgentCliTurn,
 } from './agentCliShared';
 
@@ -241,12 +240,10 @@ function runTurn(
   logger: AgentTrace,
 ): Effect.Effect<AgentCliTurn, ToolError, ChildProcessSpawner> {
   return Effect.gen(function* () {
-    const cards = yield* StreamedToolCards.make(logger);
-    logger.info(launch.prompt, { messageType: MESSAGE_TYPES.USER_MESSAGE });
+    const turn = yield* AgentCliTurnRecord.make(logger, launch.prompt);
 
     // Text arrives in chunks under a message id; a message is logged whole
     // when the next one, a tool call or the turn's end follows it.
-    const responses: string[] = [];
     let open:
       | { readonly thought: boolean; readonly id: string; text: string }
       | undefined;
@@ -254,13 +251,8 @@ function runTurn(
       if (open === undefined) return;
       const { thought, text } = open;
       open = undefined;
-      if (text.trim() === '') return;
-      logger.info(text, {
-        messageType: thought
-          ? MESSAGE_TYPES.THINKING
-          : MESSAGE_TYPES.MODEL_RESPONSE,
-      });
-      if (!thought) responses.push(text);
+      if (thought) turn.thought(text);
+      else turn.said(text);
     };
     // An update names only the fields that changed, so each call's card is
     // built from everything said about it so far.
@@ -302,16 +294,9 @@ function runTurn(
           closeMessage();
           const call = { ...calls.get(update.toolCallId), ...update };
           const log = antigravityToolLog(call);
-          if (log.status === 'in_progress') {
-            calls.set(update.toolCallId, call);
-            cards.openOrUpdate(update.toolCallId, log);
-          } else {
-            calls.delete(update.toolCallId);
-            // A call first heard of as it ends still gets its card.
-            if (cards.get(update.toolCallId) === undefined)
-              cards.open(update.toolCallId, log);
-            cards.close(update.toolCallId, log);
-          }
+          if (log.status === 'in_progress') calls.set(update.toolCallId, call);
+          else calls.delete(update.toolCallId);
+          turn.show(update.toolCallId, log);
         } else if ('content' in update) {
           const thought = update.sessionUpdate === 'agent_thought_chunk';
           const id = update.messageId ?? '';
@@ -452,8 +437,7 @@ function runTurn(
     // them inside it.
     const cached = usage?.cachedReadTokens ?? null;
     const input = (usage?.inputTokens ?? 0) + (cached ?? 0);
-    return {
-      response: responses.join('\n\n'),
+    return turn.result({
       usage: usage
         ? {
             inputTokens: input,
@@ -471,7 +455,7 @@ function runTurn(
           (title) => `Refused, as this launch was not auto-approved: ${title}`,
         ),
       ],
-    };
+    });
   }).pipe(Effect.scoped);
 }
 
@@ -577,7 +561,7 @@ const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
     binary,
     cwd: workspace.workingDirectory,
     additionalDirectories: workspace.additionalDirectories ?? [],
-    sessionId: input.session_id ?? undefined,
+    sessionId: namedThread(input.session_id),
     model,
     prompt: input.prompt,
     autoApproved,
@@ -596,13 +580,27 @@ const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
   };
 });
 
-const antigravity = agentCliTool({
+/** Antigravity as a tool and as a task's own agent. */
+export const antigravityCli = agentCliTool({
   name: ANTIGRAVITY_AGENT_NAME,
+  description:
+    'Spin off a Google Antigravity agent to perform code analysis, generation, or research. ' +
+    "The agent runs the Antigravity CLI locally on the user's own Google sign-in and can read files, make edits, and run commands. Under Auto-approve or an all-agent-work grant every request it makes is granted; otherwise it edits files and is refused whatever it asks permission for. " +
+    'Requires follow-up support. The launch returns a run ID. The follow-up includes the result and session_id. ' +
+    'Pass session_id on a later call to continue that session with a follow-up instruction, one turn per call.',
+  schema: AntigravityInputSchema,
+  cwd: 'unknown',
+  card: (input) =>
+    agentCliCallCard(
+      ANTIGRAVITY_AGENT_NAME,
+      input.prompt,
+      namedThread(input.session_id) !== undefined,
+    ),
   label: 'Antigravity',
   threadLabel: 'Antigravity session',
   idField: 'session_id',
   store: AntigravitySessions,
-  resumeId: (input: AntigravityInput) => input.session_id ?? undefined,
+  resumeId: (input: AntigravityInput) => namedThread(input.session_id),
   // A task's model is the CLI's own id, with or without the launch
   // reference's prefix. Any other name reaches the CLI, which refuses one
   // it lacks.
@@ -619,26 +617,9 @@ const antigravity = agentCliTool({
   prepare: prepareLaunch,
 });
 
-/** Antigravity as a task's own agent. */
-export const antigravityAgent = antigravity.agent;
-
-export const AntigravityTool = defineTool({
-  name: ANTIGRAVITY_AGENT_NAME,
-  description:
-    'Spin off a Google Antigravity agent to perform code analysis, generation, or research. ' +
-    "The agent runs the Antigravity CLI locally on the user's own Google sign-in and can read files, make edits, and run commands. Under Auto-approve or an all-agent-work grant every request it makes is granted; otherwise it edits files and is refused whatever it asks permission for. " +
-    'Requires follow-up support. The launch returns a run ID. The follow-up includes the result and session_id. ' +
-    'Pass session_id on a later call to continue that session with a follow-up instruction, one turn per call.',
-  schema: AntigravityInputSchema,
-  card: (input) =>
-    agentCliCallCard(
-      ANTIGRAVITY_AGENT_NAME,
-      input.prompt,
-      Boolean(input.session_id),
-    ),
-  command: {
-    text: antigravity.commandText,
-    cwd: 'unknown',
-  },
-  execute: antigravity.execute,
-});
+/** The icons of the tool's own call and of the steps it reports as calls. */
+export const ANTIGRAVITY_ICONS: Readonly<Record<string, string>> =
+  Object.freeze({
+    [ANTIGRAVITY_AGENT_NAME]: 'robot',
+    [ANTIGRAVITY_STEP_TOOL]: 'wrench',
+  });

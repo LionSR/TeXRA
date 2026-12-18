@@ -6,14 +6,14 @@ import { Effect, Layer } from 'effect';
 
 // Local imports
 import { definePlugin } from '@texra-ai/worldline/plugins';
-import { CodexThreads } from './agentCliSessionStores';
+import type { CodexThreads } from './agentCliSessionStores';
 import {
   installCommandLines,
   preferredInstallCommand,
   probeSdkBinaryStatus,
   type InstallCommands,
 } from './availabilityProbes';
-import { codexAgent, CodexTool } from './codex';
+import { CODEX_ICONS, codexCli } from './codex';
 import { CodexRouteEfforts, codexRouteEffortsLayer } from './codexConfig';
 import { findCodexBinaryPath, importCodexClass } from './codexImport';
 import { CliBinaries, cliBinariesLayer } from './vendorPackages';
@@ -34,11 +34,8 @@ const CODEX_INSTALL: InstallCommands = {
 
 export const codex: TexraPlugin = texraPlugin({
   ...definePlugin<CliBinaries | CodexRouteEfforts, CodexThreads>({
+    ...codexCli.plugin,
     id: 'codex',
-    tools: [CodexTool],
-    externalAgents: { [CodexTool.definition.name]: codexAgent },
-    toggle: 'off',
-    sessionLayer: CodexThreads.layer,
     // The binary found and the levels each binary serves, kept while the
     // plugin is on.
     processLayer: Layer.merge(cliBinariesLayer, codexRouteEffortsLayer),
@@ -64,14 +61,8 @@ export const codex: TexraPlugin = texraPlugin({
         ),
     },
   }),
-  // The tool's own call, and the steps of a Codex turn it reports as calls.
-  icons: {
-    codex: 'robot',
-    codex_patch: 'code-compare',
-    codex_thread: 'comments',
-    codex_turn: 'check-double',
-  },
-  terminalOutput: ['codex'],
+  icons: CODEX_ICONS,
+  terminalOutput: [codexCli.tool.definition.name],
   dashboard: {
     name: 'OpenAI Codex CLI',
     description:

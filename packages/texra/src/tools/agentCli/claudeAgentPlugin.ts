@@ -11,14 +11,14 @@ import {
   Secrets,
   withLogChannel,
 } from '@texra-ai/worldline/plugins';
-import { ClaudeAgentSessions } from './agentCliSessionStores';
+import type { ClaudeAgentSessions } from './agentCliSessionStores';
 import {
   installCommandLines,
   preferredInstallCommand,
   probeSdkBinaryStatus,
   type InstallCommands,
 } from './availabilityProbes';
-import { claudeCodeAgent, ClaudeAgentTool } from './claudeAgent';
+import { claudeCodeCli } from './claudeAgent';
 import {
   findClaudeBinaryPath,
   importClaudeAgentSdk,
@@ -40,11 +40,8 @@ const CLAUDE_CODE_INSTALL: InstallCommands = {
 
 export const claudeAgent: TexraPlugin = texraPlugin({
   ...definePlugin<CliBinaries, ClaudeAgentSessions>({
+    ...claudeCodeCli.plugin,
     id: 'claude-code',
-    tools: [ClaudeAgentTool],
-    externalAgents: { [ClaudeAgentTool.definition.name]: claudeCodeAgent },
-    toggle: 'off',
-    sessionLayer: ClaudeAgentSessions.layer,
     // The binary found, kept while the plugin is on.
     processLayer: cliBinariesLayer,
     availability: {

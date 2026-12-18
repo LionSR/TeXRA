@@ -127,7 +127,7 @@ whose text is in git history.
 - **`UPDATABLE_ROWS.get`** (`packages/texra/src/tools/setup/ConfigTools.ts`)
   answers `undefined` only in type; a record keyed by the four literals
   needs a cast to build.
-- **`ClaudeBackgroundTaskTracker` as a one-card `StreamedToolCards`**
+- **`ClaudeBackgroundTaskTracker` as one card of the turn's `AgentCliTurnRecord`**
   (`packages/texra/src/tools/agentCli/claudeAgentBackgroundTasks.ts`):
   replacing the class drops a `tool.update` the transcript reads for an
   in-progress call's summary and output.
