@@ -37,13 +37,15 @@ const tokenize = (text: string): string[] =>
     .filter((term) => term !== '' && !STOP_WORDS.has(term))
     .map(singular);
 
-// A registration can supply new wording, a different plugin or edited
-// raw JSON parameters. Only identical search text has the same counts.
+// A definition's text is read once, as the catalog reads it
+// (`catalogEntries.ts`); a step that rewords one offers a new object. The
+// plugin it is offered under is the one other part of its search text, so
+// the counts are reused while that plugin is the same.
 const documentsByTool = new WeakMap<
   ToolDefinition,
   {
     readonly definition: ToolDefinition;
-    readonly text: string;
+    readonly plugin: string;
     readonly counts: ReadonlyMap<string, number>;
     readonly length: number;
   }
@@ -59,18 +61,19 @@ export function searchTools(
   const terms = [...new Set(tokenize(query))];
   if (terms.length === 0) return [];
   const documents = catalog.map(({ definition, plugin }) => {
-    const text = [
-      definition.name,
-      definition.description ?? '',
-      plugin,
-      parameterText(definition),
-    ].join(' ');
     const previous = documentsByTool.get(definition);
-    if (previous?.text === text) return previous;
+    if (previous?.plugin === plugin) return previous;
     const counts = new Map<string, number>();
-    const words = tokenize(text);
+    const words = tokenize(
+      [
+        definition.name,
+        definition.description ?? '',
+        plugin,
+        parameterText(definition),
+      ].join(' '),
+    );
     for (const word of words) counts.set(word, (counts.get(word) ?? 0) + 1);
-    const document = { definition, text, counts, length: words.length };
+    const document = { definition, plugin, counts, length: words.length };
     documentsByTool.set(definition, document);
     return document;
   });

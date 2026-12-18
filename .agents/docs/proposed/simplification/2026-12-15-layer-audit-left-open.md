@@ -104,6 +104,10 @@ result) and added the items marked 2026-12-17, read against `d6e82d9`.
 16. **A desktop "shared" module only the renderer reads.**
     `packages/desktop/src/shared/desktopShellState.ts` belongs under
     `packages/desktop/src/renderer/`.
+    Checked 2026-12-18, wrong: the main process reads it too, through
+    `packages/desktop/src/shared/desktopCommandSurface.ts`
+    (`WORKBENCH_KIND_META`), which `desktopShellIpc.ts` and
+    `desktopMenuTemplate.ts` import, so it is shared.
 17. **`GlobalStorageFs` has no reader.** The process builds it
     (`globalStorageFsLayer`, `packages/harness/src/platform/rootedFs.ts`)
     and the platform services list it, but no program in any package reads

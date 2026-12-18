@@ -168,23 +168,19 @@ export const buttonStyles: CSSResult = css`
     }
   }
 
-  /* Closed, it points along the line, so it points left in a right-to-left
-     one; open, it points down either way (the rule below comes later at
-     the same specificity). */
-  :dir(rtl) .disclosure-chevron {
-    transform: scaleX(-1);
-  }
-
-  [aria-expanded='true'] .disclosure-chevron {
-    transform: rotate(90deg);
-  }
-
   /* An icon that points along the line of text (a row's "opens" chevron, a
-     breadcrumb separator, a nested row's marker) points the other way when
-     the line runs right to left. It applies only in a component whose sheet
-     includes buttonStyles (every TexraElement does). */
+     breadcrumb separator, a nested row's marker, a closed disclosure
+     chevron) points the other way when the line runs right to left. waIcon
+     and iconGlyph add the class by the icon's name. It applies only in a
+     component whose sheet includes buttonStyles (every TexraElement does). */
   :dir(rtl) .mirror-in-rtl {
     transform: scaleX(-1);
+  }
+
+  /* Open, a disclosure chevron points down either way: this rule comes
+     after the mirror at the same specificity. */
+  [aria-expanded='true'] .disclosure-chevron {
+    transform: rotate(90deg);
   }
 
   /* Native WA buttons and semantic skins share the same geometry. Without

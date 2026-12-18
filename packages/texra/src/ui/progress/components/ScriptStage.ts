@@ -260,7 +260,7 @@ class ScriptStage extends LitElement {
       }
       ${this.renderActions(call)}
       ${waIcon(talk ? 'comments' : 'chevron-right', {
-        className: talk ? 'row-open' : 'row-open mirror-in-rtl',
+        className: 'row-open',
         label: talk ? TALK_TO_AGENT : undefined,
       })}
     </div>`;
