@@ -14,13 +14,10 @@ import { pluralize } from '@utils/text/stringUtils';
 
 // Local file imports
 import { defineTool } from './core/definition';
-import { optionalInput } from './core/inputSchema';
+import { optionalInput, toolPathField } from './core/inputSchema';
 
 const EditInputSchema = Schema.Struct({
-  path: Schema.String.annotate({
-    description:
-      'Absolute path or path relative to the run’s working directory.',
-  }),
+  path: toolPathField,
   old_str: Schema.String.annotate({
     description:
       'Exact literal text to replace, without read_file line-number prefixes.',

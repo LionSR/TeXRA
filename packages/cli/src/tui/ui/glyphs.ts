@@ -19,6 +19,10 @@ export const TOKENS_GENERATED = '↓';
 /** Status dot for tool rows and subagent rows; the on-beat of the approval pulse. */
 export const STATUS_DOT = '●';
 
+/** The TeXRA mark (a T between braces) and name, as the session header
+ *  prints them; the web views draw the mark as `TEXRA_MARK_SVG`. */
+export const TEXRA_WORDMARK = '{ T } TeXRA';
+
 /** Decorative brand marker at the head of the status bar (aria-hidden). */
 export const STATUS_DIAMOND = '◆';
 

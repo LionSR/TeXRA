@@ -177,6 +177,9 @@ export type SurfaceCommand =
   | Exclude<RuntimeCommand, TaskCommand>
   | (TaskCommand & { readonly createdAt: CommitOrdinal });
 
+/** What a host says when the task a request names has left its view. */
+export const SELECTED_TASK_GONE = 'The selected task is no longer available.';
+
 /** Bind a listed task before the request leaves the window. An absent
  *  selection must never become a stop for a future launch under its id. */
 export function commandFromView(
@@ -193,7 +196,7 @@ export function commandFromView(
   const run = runViewOf(listing, command.runId);
   if (!run || !historyId || createdAt !== run.createdAt)
     return new Rejected({
-      reason: 'The selected task is no longer available.',
+      reason: SELECTED_TASK_GONE,
     });
   return { ...request, target: { historyId, createdAt: run.createdAt } };
 }

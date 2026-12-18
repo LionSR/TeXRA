@@ -402,7 +402,7 @@ user's private file for the workspace, under the storage root and never in
 the project; `global` is the user's file for every workspace.
 
 ```ts
-type ConfigTarget = 'global' | 'workspace' | 'local';
+type ConfigTarget = typeof ConfigTargetSchema.Type;
 ```
 
 ## ContextStateData
@@ -1555,6 +1555,15 @@ labels the plan, markers stripped, only when the plan has no prose.
 
 ```ts
 function planSummaryLine(objective: string): string
+```
+
+## pluginSourceText
+
+Where an installed plugin came from, as people read it: its source and
+the commit a managed checkout is pinned to, or `(local)` for a folder.
+
+```ts
+const pluginSourceText: (record: Pick<InstalledPlugin, "commit" | "source">) => string
 ```
 
 ## PluginTrustRequest

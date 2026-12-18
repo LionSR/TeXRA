@@ -12,7 +12,8 @@
  *   validation switch would go unseen. `fromEnvRecord` looks each leaf up live.
  * - Not `Config.Boolean`: it accepts only a fixed case-sensitive vocabulary and
  *   fails on anything else. Harness flags read "any non-off value is on".
- * - `orDie`: `Config.String` under `Config.option` fails only on a provider
+ * - `orDie` in `envVar` (`@texra-ai/llm`, the one read of a variable):
+ *   `Config.String` under `Config.option` fails only on a provider
  *   source error, which `fromEnvRecord` never raises, so the unreachable case is
  *   a loud defect rather than a widened error channel.
  *
@@ -24,12 +25,13 @@
 import { userInfo } from 'node:os';
 
 // Third-party imports
-import { Config, Effect, Option, Record as EffectRecord, Schema } from 'effect';
+import { Effect, Option, Record as EffectRecord, Schema } from 'effect';
 
 import {
   API_KEY_ENV_NAMES,
   apiKeyEnvName,
   type ApiKeyProviderId,
+  envVar,
 } from '@texra-ai/llm';
 
 import { AppNamespace, appEnvName } from '@utils/system/appNamespace';
@@ -52,14 +54,6 @@ function isEnvFlagValueOn(value: string | undefined): boolean {
   if (value == null) return false;
   return !ENV_FLAG_OFF_VALUES.has(value.trim().toLowerCase());
 }
-
-/** One variable; unset and `''` both read as undefined. */
-export const envVar = (name: string): Effect.Effect<string | undefined> =>
-  Config.String(name).pipe(
-    Config.option,
-    Config.map(Option.getOrUndefined),
-    Effect.orDie,
-  );
 
 /**
  * Whether `name` is set to something that means "on" (see

@@ -2,7 +2,7 @@
 
 Generated from `packages/llm/src/index.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 106
+Exports: 108
 
 - `agentTurnLimit` — `const agentTurnLimit: (request: ReasoningRequest, route: ModelRoute) => number | undefined`
 - `API_KEY_ENV_NAMES` — `const API_KEY_ENV_NAMES: readonly string[]`
@@ -37,6 +37,7 @@ Exports: 106
 - `DEFAULT_MODEL_CAPABILITIES` — `const DEFAULT_MODEL_CAPABILITIES: ModelCapabilities`
 - `EFFORT_SCALE` — `const EFFORT_SCALE: readonly ReasoningEffort[]`
 - `endpointViolation` — `function endpointViolation: (endpoint: string) => null | string`
+- `envVar` — `const envVar: (name: string) => Effect<string | undefined, never, never>`
 - `exposeApiKey` — `function exposeApiKey: (key: Redacted<string>) => string`
 - `FileUpload` — `type FileUpload = typeof FileUploadSchema.Type; ≡ { readonly base64: string; readonly filename: string; readonly mimeType: string; }`
 - `hasUsableApiKey` — `function hasUsableApiKey: (credentials: CredentialStore, provider: ApiKeyProviderId) => Effect<boolean, SecretsFailed, never>`
@@ -100,6 +101,7 @@ Exports: 106
 - `SecretsOperation` — `type SecretsOperation = typeof SecretsOperationSchema.Type; ≡ "delete" | "get" | "listStoredKeys" | "set"`
 - `SelectedModel` — `interface SelectedModel { readonly id: string; readonly config: ModelConfig; readonly request: ReasoningRequest; }`
 - `selectModel` — `function selectModel: (id: string) => SelectedModel | undefined`
+- `takesAudioType` — `const takesAudioType: (protocol: "anthropic-messages" | "google-interactions" | "openai-responses", mimeType: string) => boolean`
 - `takesImageInput` — `const takesImageInput: (protocol: "anthropic-messages" | "google-interactions" | "openai-responses", image: { readonly base64: string; readonly mimeType: string; }) => boolean`
 - `takesImageType` — `const takesImageType: (protocol: "anthropic-messages" | "google-interactions" | "openai-responses", mimeType: string) => boolean`
 - `takesToolResultAudio` — `const takesToolResultAudio: (protocol: "anthropic-messages" | "google-interactions" | "openai-responses") => boolean`

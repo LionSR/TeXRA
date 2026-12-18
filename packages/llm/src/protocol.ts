@@ -142,6 +142,45 @@ const IMAGE_INPUT: Readonly<
   },
 });
 
+/** What a wire protocol takes as input audio: exactly its MIME types, or
+ *  every audio type but those it refuses. Lowercased. */
+type AudioInput =
+  | { readonly types: readonly string[] }
+  | { readonly refused: readonly string[] };
+
+/**
+ * The audio each wire protocol takes as input. Every protocol has a row, so
+ * a new one does not compile without its types.
+ */
+const AUDIO_INPUT = Object.freeze({
+  // The codec takes no audio part.
+  'anthropic-messages': { types: [] },
+  'openai-responses': {
+    types: ['audio/wav', 'audio/mpeg', 'audio/mp4', 'audio/webm', 'audio/ogg'],
+  },
+  // Raw audio requires channel and sample-rate metadata the input part
+  // does not carry.
+  'google-interactions': {
+    refused: ['audio/l16', 'audio/alaw', 'audio/mulaw'],
+  },
+} satisfies Record<typeof TurnProtocolSchema.Type, AudioInput>);
+
+/**
+ * Whether `protocol` takes audio of this MIME type as input: what a caller
+ * asks before it offers a file as an audio part, and each codec refuses any
+ * other audio as `invalid-request` before the request leaves.
+ */
+export const takesAudioType = (
+  protocol: typeof TurnProtocolSchema.Type,
+  mimeType: string,
+): boolean => {
+  const input: AudioInput = AUDIO_INPUT[protocol];
+  const type = mimeType.toLowerCase();
+  return 'types' in input
+    ? input.types.includes(type)
+    : type.startsWith('audio/') && !input.refused.includes(type);
+};
+
 /**
  * Whether each wire protocol carries audio a tool attached to its result.
  * Every protocol has a row, so a new one does not compile without it.

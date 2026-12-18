@@ -260,8 +260,7 @@ const noFolderCommands = (
   ({
     // A first-time user without a LaTeX project can create the sample and
     // land directly in a working workspace.
-    'texra.createSampleProject': () =>
-      createSampleProjectWithoutWorkspace(context.extensionPath),
+    'texra.createSampleProject': createSampleProjectWithoutWorkspace,
     'texra.openGettingStarted': () => openGettingStarted(context.extension.id),
     // This window has no settings view to tell the user how the sign-in
     // ended, so the command does, in the same sentence.
@@ -298,7 +297,7 @@ type WalkthroughCommandNeedingWorkspace = Exclude<
 const WALKTHROUGH_WORKSPACE_ACTION_COMMAND = 'texra.walkthroughWorkspaceAction';
 
 const explainWorkspaceRequired = Effect.fn('explainWorkspaceRequired')(
-  function* (extensionPath: string) {
+  function* () {
     const openFolder = 'Open Folder';
     const createSample = commandCatalogById['texra.createSampleProject'].title;
     const choice = yield* vscodeUi.ask(
@@ -309,7 +308,7 @@ const explainWorkspaceRequired = Effect.fn('explainWorkspaceRequired')(
     if (choice === openFolder) {
       yield* safeExecuteCommand('workbench.action.files.openFolder');
     } else if (choice === createSample) {
-      yield* createSampleProjectWithoutWorkspace(extensionPath);
+      yield* createSampleProjectWithoutWorkspace();
     }
   },
   withLogChannel(EXTENSION_CHANNEL),
@@ -385,7 +384,7 @@ const activateExtension = Effect.fn('activateExtension')(function* (
       noFolderCommands(context, roots),
     );
     registerWalkthroughWorkspaceAction(context, () =>
-      runtime.runPromise(explainWorkspaceRequired(context.extensionPath)),
+      runtime.runPromise(explainWorkspaceRequired()),
     );
     return;
   }

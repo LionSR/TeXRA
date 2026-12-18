@@ -9,6 +9,7 @@ import {
   type PluginUpdate,
 } from '@texra-ai/worldline/host';
 import {
+  pluginSourceText,
   shortPluginId,
   type PluginTrustRequest,
 } from '@texra-ai/worldline/schemas';
@@ -93,9 +94,7 @@ function formatPluginList(plugins: readonly PluginListing[]): string {
         const header = [
           `${plugin.name} (${pluginRowState(row)}${trust === null ? '' : `, ${trust}`})`,
           plugin.version,
-          plugin.commit
-            ? `${plugin.source} @ ${shortPluginId(plugin.commit)}`
-            : `${plugin.source} (local)`,
+          pluginSourceText(plugin),
         ]
           .filter(Boolean)
           .join('  ');

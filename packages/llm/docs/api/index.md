@@ -380,6 +380,15 @@ the endpoint itself.
 function endpointViolation(endpoint: string): string | null
 ```
 
+## envVar
+
+One variable of the ambient environment, read through the ambient
+`ConfigProvider`; unset and `''` read as undefined.
+
+```ts
+const envVar: (name: string) => Effect<string | undefined, never, never>
+```
+
 ## exposeApiKey
 
 Unwrap a sealed key at the one point it is handed to a foreign runtime: a
@@ -1338,6 +1347,16 @@ The model and reasoning request a stored model string names, or `undefined` when
 
 ```ts
 function selectModel(id: string): SelectedModel | undefined
+```
+
+## takesAudioType
+
+Whether `protocol` takes audio of this MIME type as input: what a caller
+asks before it offers a file as an audio part, and each codec refuses any
+other audio as `invalid-request` before the request leaves.
+
+```ts
+const takesAudioType: (protocol: "anthropic-messages" | "google-interactions" | "openai-responses", mimeType: string) => boolean
 ```
 
 ## takesImageInput

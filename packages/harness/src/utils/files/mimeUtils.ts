@@ -129,7 +129,8 @@ const OFFICE_MIME_TYPES: ReadonlySet<string> = new Set([
  * Whether the file is a binary office document, which cannot be read as
  * text: by its extension, or by the type that extension resolves to, which
  * also covers the formats' less common spellings (`.pps`, `.dot`, `.xlt`).
- * A name with no extension is none, whatever it spells (`pages`, `key`).
+ * A name with no extension is none, whatever it spells: `pages`, `key`, or
+ * a dotfile with no stem (`.doc`).
  */
 export function isOfficeDocument(filePath: string): boolean {
   const extension = getExtensionLowercase(filePath);

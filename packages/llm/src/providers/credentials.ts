@@ -62,8 +62,9 @@ export const CredentialOriginSchema = Schema.Literals([
 /** {@link CredentialOriginSchema}'s value. */
 export type CredentialOrigin = typeof CredentialOriginSchema.Type;
 
-/** One variable of the ambient environment; unset and `''` read as undefined. */
-const envVar = (name: string): Effect.Effect<string | undefined> =>
+/** One variable of the ambient environment, read through the ambient
+ *  `ConfigProvider`; unset and `''` read as undefined. */
+export const envVar = (name: string): Effect.Effect<string | undefined> =>
   Config.String(name).pipe(
     Config.option,
     Config.map(Option.getOrUndefined),

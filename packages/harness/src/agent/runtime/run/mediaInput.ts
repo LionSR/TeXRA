@@ -47,6 +47,7 @@ import {
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import {
   IMAGE_LIMITS,
+  takesAudioType,
   takesImageInput,
   takesImageType,
   TurnProtocolSchema,
@@ -55,7 +56,7 @@ import {
 import type { BoundModel } from '../modelAccess/ModelAccess';
 
 /** What decides which media a model is sent: the media its configuration
- *  takes, and the image types its wire protocol does. */
+ *  takes, and the image and audio types its wire protocol does. */
 interface MediaModel {
   readonly config: {
     readonly capabilities: {
@@ -151,10 +152,12 @@ function mediaRoute(
     if (!capabilities.supportsVision) return { as: 'none', what: 'documents' };
     return { as: capabilities.supportsNativePdf ? 'document' : 'pages' };
   }
-  if (mimeType.startsWith('audio/'))
-    return capabilities.supportsNativeAudio
+  if (mimeType.startsWith('audio/')) {
+    if (!capabilities.supportsNativeAudio) return { as: 'none', what: 'audio' };
+    return takesAudioType(origin.protocol, mimeType)
       ? { as: 'audio' }
-      : { as: 'none', what: 'audio' };
+      : { as: 'none', what: `${mimeType} audio` };
+  }
   if (isImageMimeType(mimeType)) {
     if (!capabilities.supportsVision) return { as: 'none', what: 'images' };
     return takesImageType(origin.protocol, mimeType)
@@ -303,6 +306,10 @@ export const attachedMedia = Effect.fn('mediaInput.attached')(
         // takes these bytes is asked when the turn is built.
         if (
           !isMediaMimeType(mimeType) ||
+          (mimeType.startsWith('audio/') &&
+            !TurnProtocolSchema.literals.some((protocol) =>
+              takesAudioType(protocol, mimeType),
+            )) ||
           (isImageMimeType(mimeType) &&
             !TurnProtocolSchema.literals.some((protocol) =>
               takesImageType(protocol, mimeType),

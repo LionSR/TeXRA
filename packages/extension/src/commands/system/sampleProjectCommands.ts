@@ -2,7 +2,7 @@
 import * as path from 'node:path';
 
 // Third-party imports
-import { Cause, Effect, FileSystem, type PlatformError } from 'effect';
+import { Cause, Effect, FileSystem, Schema, type PlatformError } from 'effect';
 import * as vscode from 'vscode';
 
 // Local imports - fs
@@ -16,6 +16,7 @@ import {
 } from '@frontend/ui/errorHandlingUtils';
 import { selectFolder } from '@frontend/ui/dialogs';
 import { openFileInEditor } from '@frontend/vscode/vscodeEditor';
+import { ResourcesRoot } from '@texra/hosts/resourcesRoot';
 import type { ProcessServices } from '@texra-ai/worldline/host';
 
 const CHANNEL = 'SampleProjectCommands';
@@ -24,9 +25,23 @@ const CHANNEL = 'SampleProjectCommands';
  *  open project. */
 const SAMPLE_FOLDER = 'texra-sample';
 
-/** The bundled sample the extension ships. */
-const sampleSource = (extensionPath: string): string =>
-  path.join(extensionPath, 'resources', 'examples');
+/** The process serves no packaged resources, so there is no bundled sample
+ *  to copy. */
+class SampleProjectUnavailable extends Schema.TaggedError<SampleProjectUnavailable>()(
+  'SampleProjectUnavailable',
+  { message: Schema.String },
+) {}
+
+/** The bundled sample the extension ships, in its packaged resources. */
+const sampleSource = Effect.gen(function* () {
+  const resourcesRoot = yield* ResourcesRoot;
+  if (resourcesRoot === undefined)
+    return yield* new SampleProjectUnavailable({
+      message:
+        'TeXRA resources are not available in this window, so the bundled sample cannot be copied.',
+    });
+  return path.join(resourcesRoot, 'examples');
+});
 
 /** Both entries report a failed creation the same way. */
 const reportFailure = (err: unknown) =>
@@ -38,12 +53,12 @@ const reportFailure = (err: unknown) =>
  * activation, so the regular onboarding takes over). Must not touch a
  * session — the no-workspace activation path returns before one exists.
  */
-export const createSampleProjectWithoutWorkspace: (
-  extensionPath: string,
-) => Effect.Effect<void, never, FileSystem.FileSystem> = Effect.fn(
-  'createSampleProjectWithoutWorkspace',
-)(
-  function* (extensionPath: string) {
+export const createSampleProjectWithoutWorkspace: () => Effect.Effect<
+  void,
+  never,
+  FileSystem.FileSystem
+> = Effect.fn('createSampleProjectWithoutWorkspace')(
+  function* () {
     const fs = yield* FileSystem.FileSystem;
     const parentPath = yield* selectFolder({
       openLabel: 'Create sample project here',
@@ -59,14 +74,15 @@ export const createSampleProjectWithoutWorkspace: (
         `A ${SAMPLE_FOLDER} folder already exists there — opening it.`,
       );
     } else {
-      yield* fs.copy(sampleSource(extensionPath), dest);
+      yield* fs.copy(yield* sampleSource, dest);
     }
     yield* executeVscodeCommand('vscode.openFolder', vscode.Uri.file(dest), {
       forceNewWindow: false,
     });
   },
-  Effect.catch((error: PlatformError.PlatformError | Error) =>
-    reportFailure(error),
+  Effect.catch(
+    (error: PlatformError.PlatformError | SampleProjectUnavailable | Error) =>
+      reportFailure(error),
   ),
   withLogChannel(CHANNEL),
 );
@@ -77,12 +93,12 @@ export const createSampleProjectWithoutWorkspace: (
  * workspace view; the bundled source lives in the extension, outside every
  * session root, so the tree copy runs at the two absolute paths.
  */
-export const createSampleProject: (
-  extensionPath: string,
-) => Effect.Effect<void, never, ProcessServices | WorkspaceFs> = Effect.fn(
-  'createSampleProject',
-)(
-  function* (extensionPath: string) {
+export const createSampleProject: () => Effect.Effect<
+  void,
+  never,
+  ProcessServices | WorkspaceFs
+> = Effect.fn('createSampleProject')(
+  function* () {
     const fs = yield* FileSystem.FileSystem;
     const workspaceFs = yield* WorkspaceFs;
     if (!workspaceFs.root) {
@@ -102,7 +118,7 @@ export const createSampleProject: (
     const destPath = yield* workspaceFs.resolve(SAMPLE_FOLDER);
 
     yield* workspaceFs.makeDirectory(SAMPLE_FOLDER, { recursive: true });
-    yield* fs.copy(sampleSource(extensionPath), destPath, { overwrite: true });
+    yield* fs.copy(yield* sampleSource, destPath, { overwrite: true });
 
     yield* showLoggedInfoMessage('Created TeXRA sample project.');
 

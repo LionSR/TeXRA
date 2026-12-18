@@ -48,6 +48,7 @@ export {
   ModelOriginSchema,
   PROTOCOL_API_NAMES,
   sameModelOrigin,
+  takesAudioType,
   takesImageInput,
   takesImageType,
   takesToolResultAudio,
@@ -98,6 +99,7 @@ export { ReasoningEffortSchema } from 'llm-zoo/schemas';
 // Credentials and the provider manifest over llm-zoo.
 export {
   CredentialOriginSchema,
+  envVar,
   SecretsFailed,
 } from './providers/credentials.js';
 export type {

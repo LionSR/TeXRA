@@ -16,7 +16,7 @@ import type { RunId } from '@texra-ai/worldline/schemas';
  * unchanged, so a caller's dialog classifies and words what the read
  * produced, exactly as it did when the bare error reached it.
  */
-class ChatExportInputUnreadable extends Schema.TaggedError<ChatExportInputUnreadable>()(
+export class ChatExportInputUnreadable extends Schema.TaggedError<ChatExportInputUnreadable>()(
   'ChatExportInputUnreadable',
   {
     message: Schema.String,

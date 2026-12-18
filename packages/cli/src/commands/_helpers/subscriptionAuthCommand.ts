@@ -260,15 +260,15 @@ export function defineSubscriptionAuthCommand(
       );
       if (!statusResult.ok) return CliExitCode.ModelOrNetworkError;
       const status = statusResult.value;
-      // One line per account: its name, its key, and whether it is in use
-      // or signed out.
+      // One line per account: its name, its key, and the badges Settings
+      // shows beside it (in use, sign-in needed).
       const lines = status.accounts.map((account) =>
         [
           account.key === status.active?.key ? '*' : ' ',
           subscriptionAccountLabel(options.providerId, account),
           `(${account.key})`,
           account.key === status.active?.key ? ACCOUNT_LIST.inUse : '',
-          account.signedIn ? '' : '· signed out',
+          account.signedIn ? '' : ACCOUNT_LIST.signInNeeded,
         ]
           .filter(Boolean)
           .join(' '),

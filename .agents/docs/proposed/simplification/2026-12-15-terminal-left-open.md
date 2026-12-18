@@ -18,12 +18,23 @@ the audit that found it.
    `metadataLinesRows`
    (`packages/cli/src/chat/tui/modals/AgentProposal.tsx`), still spends a
    row there. Dropping it wants an Ink render at the short heights.
+   Landed 2026-12-18: a compact card draws neither the block's blank row
+   nor the one above its file groups, and counts neither. An Ink render
+   at 6, 9 and 14 rows and 40 and 80 columns gives the prompt the two rows
+   back and changes nothing on a bordered card. The same render shows the
+   compact card still taller than its rows when the metadata alone
+   overflows them (entry 1 of `2026-12-18-terminal-left-open.md`).
 2. **A text body keeps a row for its scroll hint while the rejection note
    is open.** The hint row hides while the note owns the keys, so a
    scrolling bash or plan body shows one row fewer than fits with the note
    open (never more than fits). Giving the row back needs the body to know
    it scrolls before it counts its lines, a layout change in
    `packages/cli/src/chat/tui/modals/ScrollableModalText.tsx`.
+   Decided 2026-12-18, no change: a spacious body with margins already
+   reserves two rows, so the row is lost only on a body without margins,
+   and giving it back would grow the scroll window by a row the moment
+   the note opens and shrink it when the note closes, moving the text
+   under the person typing the note. A steady window is worth the row.
 3. **Two functions resolve a task id.** `taskNamed`
    (`packages/cli/src/commands/tasks.ts`) reads an id among the service's
    tasks and `resolveTaskId` (`packages/cli/src/runtime/history.ts`) among
@@ -47,6 +58,9 @@ the audit that found it.
    words as a warning mark. The card counts one row for the line and
    `ToneLine` wraps, so it needs a truncating form first; the swap adds the
    `⚠` mark.
+   Landed 2026-12-18: `ToneLine` takes Ink's `wrap`, and the card draws
+   the line as a truncating `ToneLine`, so it keeps its one row and gains
+   the mark.
 5. **The script popup's group heading carries the status bar's mark.**
    `packages/cli/src/chat/tui/panes/ScriptStagePopup.tsx` puts
    `STATUS_DIAMOND` in the label it hands `SelectGroupHeading`; the agent

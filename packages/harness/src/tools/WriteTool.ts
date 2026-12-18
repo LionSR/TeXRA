@@ -6,6 +6,7 @@ import { ToolContext } from '@tools/core/ToolTypes';
 import type { AppSignals } from '@platform/appSignals';
 import { WorkspaceFs } from '@platform/rootedFs';
 import type { ToolResult } from '@shared/schemas';
+import { TRIVIAL_WRITE_OUTPUT } from '@shared/transcript/toolRowModel';
 import {
   applyApprovedFileEdit,
   resolveWritableTarget,
@@ -14,12 +15,10 @@ import { countLines, formatResultCount } from '@utils/text/stringUtils';
 
 // Local file imports
 import { defineTool } from './core/definition';
+import { toolPathField } from './core/inputSchema';
 
 const WriteInputSchema = Schema.Struct({
-  path: Schema.String.annotate({
-    description:
-      'Absolute path or path relative to the run’s working directory.',
-  }),
+  path: toolPathField,
   content: Schema.String.annotate({
     description: 'The full file contents to write.',
   }),
@@ -51,7 +50,9 @@ const write = Effect.fn('WriteFileTool.execute')(function* (
           : undefined;
       return {
         summary: `${action} ${displayPath} (${formatResultCount(newLineCount, 'line')})`,
-        output: replacementNote ? `written\n\n${replacementNote}` : 'written',
+        output: replacementNote
+          ? `${TRIVIAL_WRITE_OUTPUT}\n\n${replacementNote}`
+          : TRIVIAL_WRITE_OUTPUT,
       };
     },
   });

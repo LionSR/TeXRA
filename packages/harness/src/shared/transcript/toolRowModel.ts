@@ -217,7 +217,7 @@ interface ToolRowModelContext {
 }
 
 /** Entire output of a `write`-kind tool that wrote a file and said so. */
-const TRIVIAL_WRITE_OUTPUT = 'written';
+export const TRIVIAL_WRITE_OUTPUT = 'written';
 
 // ---------------------------------------------------------------------------
 // Header

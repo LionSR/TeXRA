@@ -363,6 +363,38 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           });
         }),
       );
+
+      // Raw L16 audio was sent to Google and Opus to Responses, and each
+      // codec failed the turn for it.
+      it.effect('is an audio part only where the protocol takes its type', () =>
+        Effect.gen(function* () {
+          const sentTo = (
+            protocol: typeof TurnProtocolSchema.Type,
+            mimeType: string,
+          ) =>
+            storedMediaParts({ name: 'clip', mimeType, digest: 'digest' }, '', {
+              config: {
+                capabilities: {
+                  supportsVision: true,
+                  supportsNativePdf: true,
+                  supportsNativeAudio: true,
+                },
+              },
+              origin: { protocol },
+            });
+          expect(
+            yield* sentTo('google-interactions', 'audio/l16'),
+          ).toHaveProperty('notSent');
+          expect(
+            yield* sentTo('openai-responses', 'audio/opus'),
+          ).toHaveProperty('notSent');
+          expect(yield* sentTo('google-interactions', 'audio/opus')).toEqual({
+            parts: [
+              { kind: 'audio', mimeType: 'audio/opus', digest: 'digest' },
+            ],
+          });
+        }),
+      );
     });
   },
 );

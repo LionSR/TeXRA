@@ -16,10 +16,9 @@ import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import type { Dialogs, ExternalOpener, HostFailed } from '@texra/hosts/uiHosts';
 import type { HostVerb } from '@texra/controllers/session/hostCallFailure';
 import type { RunId } from '@texra-ai/worldline/schemas';
+import type { TranscriptFormat } from '@texra/controllers/export/renderTranscript';
 import { TRANSCRIPT_EXPORT_COPY } from '@ui/copy/transcriptExport';
 import type { writeTranscript } from './ChatExportController';
-
-export type TranscriptExportFormat = Parameters<typeof writeTranscript>[1];
 
 /**
  * A step of the transcript export could not be carried out: the writer's
@@ -40,10 +39,7 @@ export class TranscriptExportFailed extends Schema.TaggedError<TranscriptExportF
 
 type TranscriptExportPorts = Parameters<typeof writeTranscript>[2] & {
   /** A cancelled format picker answers `undefined`. */
-  readonly pickFormat: Effect.Effect<
-    TranscriptExportFormat | undefined,
-    HostFailed
-  >;
+  readonly pickFormat: Effect.Effect<TranscriptFormat | undefined, HostFailed>;
   /** A written file, in the window's viewer for it. */
   readonly openPath: (filePath: string) => HostVerb<void>;
   /** A written page, in the browser. */

@@ -1,6 +1,7 @@
 /** Descriptive filename generation for chat exports. */
 
 import { getModelLabel } from '@texra-ai/worldline/schemas';
+import type { TranscriptFormat } from '@texra/controllers/export/renderTranscript';
 
 /**
  * Minimal fields these generators read. `ChatExportInput` satisfies this
@@ -19,7 +20,7 @@ interface ExportFilenameInput {
  */
 export function generateExportFilename(
   input: ExportFilenameInput,
-  extension: 'md' | 'html',
+  extension: TranscriptFormat,
 ): string {
   // The local day, as the export's own header states the time: the UTC day
   // names an evening export west of Greenwich for the day after.
