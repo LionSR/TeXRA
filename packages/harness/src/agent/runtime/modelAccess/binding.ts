@@ -21,7 +21,10 @@ import {
 } from '@texra-ai/llm/node';
 
 import { RouteUnavailable } from '@common/errors/agentErrors';
-import { unknownModelSentence } from '@model/computeModelOptions';
+import {
+  noApiKeyProviderSentence,
+  unknownModelSentence,
+} from '@model/computeModelOptions';
 import type { ModelSettings } from '@model/modelSettings';
 import { runModelFetch } from '@platform/defaults/longRunningModelTransport';
 import type { Secrets } from '@platform/secrets';
@@ -114,7 +117,7 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
   const { route } = decision;
   if (route.kind === 'no-api-key') {
     return yield* new RouteUnavailable({
-      message: `Model "${requested.label}" has no direct API-key provider.`,
+      message: noApiKeyProviderSentence(requested),
     });
   }
   const credential = yield* routeCredential(route);

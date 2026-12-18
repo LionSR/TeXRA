@@ -14,7 +14,6 @@ import {
   type ModelConfig,
   ModelError,
   OWN_KEY_ROUTE_FACTS,
-  providerDisplayName,
 } from '@texra-ai/llm';
 import {
   type SessionToken,
@@ -24,6 +23,11 @@ import {
 import { HttpClient } from 'effect/http';
 
 import { RouteUnavailable } from '@common/errors/agentErrors';
+import {
+  keyUnreadableSentence,
+  missingKeySentence,
+  noApiKeyProviderSentence,
+} from '@model/computeModelOptions';
 import { readEndpointFacts } from '@model/modelSettings';
 import { Secrets } from '@platform/secrets';
 import type { SettingsStores } from '@shared/config/settings';
@@ -119,7 +123,7 @@ const apiKeyCredential = Effect.fn('credentials.apiKey')(function* (
     Effect.mapError(
       (cause) =>
         new RouteUnavailable({
-          message: `Could not read the ${providerDisplayName(provider)} API key: ${cause.message}`,
+          message: keyUnreadableSentence(provider, cause.message),
           cause,
         }),
     ),
@@ -127,7 +131,7 @@ const apiKeyCredential = Effect.fn('credentials.apiKey')(function* (
   if (key === undefined) {
     return yield* new RouteUnavailable({
       missingApiKey: true,
-      message: `Missing API key for ${providerDisplayName(provider)}. Set a provider API key in settings.`,
+      message: missingKeySentence(provider),
     });
   }
   return { bearer: exposeApiKey(key) };
@@ -169,7 +173,7 @@ export const ownKeyCredential = Effect.fn('ownKeyCredential')(function* (
   });
   if (route.kind !== 'api-key') {
     return yield* new RouteUnavailable({
-      message: `Model "${config.label}" has no direct API-key provider.`,
+      message: noApiKeyProviderSentence(config),
     });
   }
   const credential = yield* apiKeyCredential(route);

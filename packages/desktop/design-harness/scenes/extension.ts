@@ -103,7 +103,7 @@ function host(): HostSnapshot {
         label: 'Opus 5.5',
         availability: 'missing-key',
         unavailableReason:
-          'Model "claude-opus-5-5" requires your Anthropic API key. Provide it to continue.',
+          'Missing API key for Anthropic. Set a provider API key in settings.',
       },
     ],
     workspaceRoots: [{ value: '/paper', label: 'ldt-lean' }],
