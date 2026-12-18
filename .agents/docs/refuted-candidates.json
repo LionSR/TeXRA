@@ -914,6 +914,60 @@
           "signature": "export function dispatchSections(input: InputSections, result: ToolOutput, failed: boolean, mcp: boolean): { sections: readonly ToolSection[]; output?: SectionsOutput; }"
         }
       ]
+    },
+    {
+      "id": "LLM-anthropic-threads-on-continuation",
+      "candidate": "Anthropic message threads (packages/llm/src/api/anthropicThreads.ts) carried on the persisted turn Continuation, as the Responses and Google anchors are, instead of the binding's in-memory thread table",
+      "why": "A thread is not an anchor. A response id continues one thread once (taking a thread removes it; the API answers a second continue with thread_already_continued or thread_continue_in_flight), while a stored Continuation is reusable: a retry resends it, a fork shares its history, and the harness ModelInvoker's continuation-gone outcome unchains and resends the turn once without it. The thread's fingerprint covers every request field but max_tokens, stop_sequences and the messages, so tools, thinking and effort too, where coveredPrefix fingerprints only the domain, origin, system text and messages. The server keeps a thread five minutes after its last response and the table expires it locally (THREAD_LIFETIME_MS). Persisting it would send continues the API rejects, each a round trip before the replay, and change the stored continuation format for a fact that dies with the process.",
+      "ruling": "packages/llm/src/api/anthropicThreads.ts#messageThreads",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/anthropicThreads.ts",
+          "symbol": "messageThreads",
+          "signature": "export function messageThreads(options: { readonly endpoint: string; readonly open: ( body: MessageCreateParamsStreaming, thread?: BetaMessageThreadParam, ) => Effect.Effect<SdkSource, ModelError, Scope.Scope>; readonly assistantMessage: ( content: TurnResult['content'], ) => Effect.Effect<MessageParam, ModelError>; }) {…}"
+        },
+        {
+          "file": "packages/llm/src/api/continuation.ts",
+          "symbol": "coveredPrefix",
+          "signature": "export function coveredPrefix( domain: string, origin: ModelOrigin, turn: ResolvedTurn, continuation: { readonly origin: ModelOrigin; readonly coveredMessages: number; readonly prefixFingerprint: string; }, ): VerifiedPrefix | undefined {…}"
+        }
+      ]
+    },
+    {
+      "id": "LLM-credential-rejection-in-verdict",
+      "candidate": "moving the codecs' readings of a rejected credential (the `authentication` kind sdkModelError sets from the status or a credentialRejected reply) into the verdict (packages/llm/src/api/verdict.ts), beside the other readings of a vendor's reply",
+      "why": "The reading is needed before the verdict runs. authorized (packages/llm/src/api/openaiResponsesRequest.ts) catches an `authentication` failure of a request sent with a session token, tells the token it was rejected and sends the request once more with the renewed one, inside the model; the Responses WebSocket retries the same way before anything streamed. judgedModel wraps the finished model and judges a failure only after that retry has or has not happened, so a kind it alone assigned would never reach authorized and a rejected session token would end the turn instead of being renewed. The readings stay in the codec.",
+      "ruling": "packages/llm/src/api/openaiResponsesRequest.ts#authorized",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/openaiResponsesRequest.ts",
+          "symbol": "authorized",
+          "signature": "export const authorized = <A, R>( bearer: string | SessionToken, request: (token: string) => Effect.Effect<A, ModelError, R>, ): Effect.Effect<A, ModelError, R> => Effect.gen(function* () {…});"
+        },
+        {
+          "file": "packages/llm/src/api/verdict.ts",
+          "symbol": "judgedModel",
+          "signature": "export function judgedModel(model: Model, billing: BillingRoute): Model {…}"
+        }
+      ]
+    },
+    {
+      "id": "LLM-google-snapshot-through-finish-snapshot",
+      "candidate": "assembling a completed Google background interaction through the Responses path, its steps handed to assembleTurn as the finish event's `snapshot` instead of as one batch of opened and closed parts",
+      "why": "The snapshot path matches each snapshot entry to the streamed part it names by keyOf (packages/llm/src/api/parts.ts), a part's response item id or else its call id. Google's steps carry no item id: stepPart gives a thought and a model output no id at all, and only a function call its call id. Every reasoning and message part of a Google snapshot keys to undefined, so finishedContent would read them as one repeated item and reject the response. The batch of open and close events assembles them by position, which is what Google's steps have.",
+      "ruling": "packages/llm/src/api/parts.ts#keyOf",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/parts.ts",
+          "symbol": "keyOf",
+          "signature": "export const keyOf = (part: Part): string | undefined => responseItemId(part) ?? (part.kind === 'local-call' ? part.providerCallId : undefined);"
+        },
+        {
+          "file": "packages/llm/src/api/googleInteractions.ts",
+          "symbol": "stepPart",
+          "signature": "const stepPart = Effect.fn('llm.google.stepPart')(function* ( step: typeof WireCompletedStepSchema.Type, ): Effect.fn.Return<Part, ModelError> {…});"
+        }
+      ]
     }
   ]
 }
