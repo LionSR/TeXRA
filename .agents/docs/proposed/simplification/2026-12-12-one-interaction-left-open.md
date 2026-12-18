@@ -30,6 +30,10 @@ first.
    on you" (`sectionCountLabel`, `packages/texra/src/ui/copy/runStatus.ts`).
    The bar counts requests and the rail counts runs, so taking the rail's
    words changes what the bar counts.
+   Decided 2026-12-18, no change: "1 waiting on you" on the bar would
+   count requests where the rail's same words count runs, so one phrase
+   would carry two counts; the bar's nouns say which kind waits, which
+   the rail does not.
 3. **Two predicates say whether a turn is collapsed.**
    `packages/texra/src/ui/progress/components/StageList.ts` collapses a
    turn by `position === 'running'` beside the same file's `isWorking`.
