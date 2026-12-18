@@ -27,7 +27,8 @@ import { ConfirmCard, type RequestCardProps } from './ConfirmCard';
 import { ScrollableModalText } from './ScrollableModalText';
 
 const FILE_LIMIT = 5;
-/** The blank row above the metadata block. */
+/** The blank row above the metadata block and above its file groups; a
+ *  compact card draws neither. */
 const METADATA_MARGIN_ROWS = 1;
 const AGENT_PROPOSAL_HIDDEN_NOUN = 'prompt row';
 
@@ -40,9 +41,8 @@ interface MetadataSegment {
  * One line of the proposal card's metadata block. Segments (rather than a
  * single bold prefix) let a line carry a bold label and its plain value
  * (`Working directory: paper/`). `dim` marks a line as secondary;
- * `marginTop` reproduces a blank spacer row
- * (not text) above the line, matching the plain-approval branch's file-group
- * Box marginTop.
+ * `marginTop` puts a blank spacer row (not text) above the line on a
+ * spacious card.
  *
  * This is the single enumeration of the proposal card's content: both the
  * rendered JSX and the row-budget count (agentProposalMetadataRows) derive
@@ -170,13 +170,15 @@ function agentProposalMetadataLines({
 function metadataLinesRows(
   lines: readonly MetadataLine[],
   width: number,
+  compact: boolean,
 ): number {
+  const margin = compact ? 0 : METADATA_MARGIN_ROWS;
   return (
-    METADATA_MARGIN_ROWS +
+    margin +
     lines.reduce(
       (rows, line) =>
         rows +
-        (line.marginTop ? 1 : 0) +
+        (line.marginTop ? margin : 0) +
         wrappedRowCount(
           line.segments.map((segment) => segment.text).join(''),
           width,
@@ -187,9 +189,10 @@ function metadataLinesRows(
 }
 
 function MetadataLineRow(props: {
+  readonly compact: boolean;
   readonly line: MetadataLine;
 }): React.JSX.Element {
-  const { line } = props;
+  const { compact, line } = props;
   const text = (
     <Text dimColor={line.dim}>
       {line.segments.map((segment, index) =>
@@ -203,7 +206,11 @@ function MetadataLineRow(props: {
       )}
     </Text>
   );
-  return line.marginTop ? <Box marginTop={1}>{text}</Box> : text;
+  return line.marginTop && !compact ? (
+    <Box marginTop={METADATA_MARGIN_ROWS}>{text}</Box>
+  ) : (
+    text
+  );
 }
 
 /** The text a proposal scrolls: a script's code or the agent's task, after
@@ -238,15 +245,20 @@ export function AgentProposal(
     >
       {(bodyRows, bodyWidth, compact) => (
         <>
-          <Box marginTop={METADATA_MARGIN_ROWS} flexDirection="column">
+          <Box
+            marginTop={compact ? 0 : METADATA_MARGIN_ROWS}
+            flexDirection="column"
+          >
             {metadataLines.map((line, index) => (
-              <MetadataLineRow key={index} line={line} />
+              <MetadataLineRow key={index} compact={compact} line={line} />
             ))}
           </Box>
           <ScrollableModalText
             hiddenNoun={script ? 'code row' : AGENT_PROPOSAL_HIDDEN_NOUN}
             marginWhenSpacious={!compact}
-            rows={bodyRows - metadataLinesRows(metadataLines, bodyWidth)}
+            rows={
+              bodyRows - metadataLinesRows(metadataLines, bodyWidth, compact)
+            }
             scrollHint={script ? 'scroll code' : 'scroll prompt'}
             showScrollHints={!compact}
             text={proposalText(props.payload)}

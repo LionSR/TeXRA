@@ -1,6 +1,6 @@
 import { Text } from 'ink';
 
-import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
+import { ToneLine } from '@cli/tui/ui/ToneLine';
 
 import {
   pluginTrustAsk,
@@ -30,9 +30,11 @@ export function PluginTrustRequest(
       {(bodyRows, bodyWidth, compact) => (
         <>
           {payload.native && (
-            <Text color={TONE_PAINT.warning.color} wrap="truncate-end">
-              {REQUEST_ASK.nativeCode}
-            </Text>
+            <ToneLine
+              tone="warning"
+              text={REQUEST_ASK.nativeCode}
+              wrap="truncate-end"
+            />
           )}
           <Text dimColor wrap="truncate-end">
             {facts.location}

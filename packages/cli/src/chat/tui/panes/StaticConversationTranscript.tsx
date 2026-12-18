@@ -8,6 +8,7 @@ import { Result } from 'effect';
 import { Box, Static, Text } from 'ink';
 
 import { COLOR_HINT } from '@cli/tui/ui/colors';
+import { TEXRA_WORDMARK } from '@cli/tui/ui/glyphs';
 
 import {
   sessionMeta as sessionMetaSignal,
@@ -92,7 +93,7 @@ function SessionHeaderBlock({
       <Box paddingX={1}>
         <Text wrap="truncate-end">
           <Text bold color={COLOR_HINT}>
-            {'{ T } TeXRA'}
+            {TEXRA_WORDMARK}
           </Text>{' '}
           <Text dimColor>v{processFacts.version}</Text>{' '}
           <Text>{identityLine}</Text>
@@ -116,7 +117,7 @@ function SessionHeaderBlock({
       <Box flexDirection="column" paddingX={1}>
         <Box gap={2}>
           <Text bold color={COLOR_HINT}>
-            {'{ T } TeXRA'}
+            {TEXRA_WORDMARK}
           </Text>
           <Text dimColor>v{processFacts.version}</Text>
         </Box>
