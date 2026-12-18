@@ -184,8 +184,7 @@ export function registerCommands(
       settingsViewProvider.signInSubscription('chatgpt'),
     'texra.runSetupAssistant': () => progressViewProvider.window.runSetup,
     'texra.openGettingStarted': () => openGettingStarted(context.extension.id),
-    'texra.createSampleProject': () =>
-      createSampleProject(context.extensionPath),
+    'texra.createSampleProject': createSampleProject,
     'texra.downloadArXivSource': () => downloadArXivSource(roots),
     'texra.openProgressViewInTab': () => progressViewProvider.popOutToEditor(),
     'texra.indentCurrentTeX': () => handleIndentCurrentTeX(roots),

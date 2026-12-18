@@ -36,7 +36,6 @@ import { openFile } from './openFile';
 
 export interface ExtensionHostRequestsOptions {
   readonly roots: WorkspaceRoots;
-  readonly extensionPath: string;
   /** The extension's id, which names its getting-started walkthrough. */
   readonly extensionId: string;
   /** The settings view at a target (`texra.showDashboard`). */
@@ -110,7 +109,7 @@ export function createExtensionHostRequests(
   const gettingStarted = (action: GettingStartedAction) => {
     switch (action) {
       case 'createSampleProject':
-        return createSampleProject(options.extensionPath);
+        return createSampleProject();
       case 'cloneOverleaf':
         return cloneOverleafProject();
       case 'downloadArxiv':
