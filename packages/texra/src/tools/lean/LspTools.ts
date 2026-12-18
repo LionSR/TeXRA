@@ -50,6 +50,12 @@ const PROJECT_COMMAND_GROUP_INDEX = [...PROJECT_COMMAND_GROUPS]
   .map(([group, entries]) => `${group}: ${entries.map(([n]) => n).join(', ')}`)
   .join('\n');
 
+const LeanFileInputSchema = Schema.Struct({
+  file: Schema.String.annotate({ description: 'Path to the .lean file' }),
+});
+
+type LeanFileInput = typeof LeanFileInputSchema.Type;
+
 const LeanDiagnosticsInputSchema = Schema.Struct({
   /** Command: list for full messages, count for summary */
   command: nullishWithDefault(
@@ -57,16 +63,10 @@ const LeanDiagnosticsInputSchema = Schema.Struct({
     'list',
     'Use "list" (default) for full messages or "count" for summary counts only.',
   ),
-  file: Schema.String.annotate({ description: 'Path to the .lean file' }),
+  ...LeanFileInputSchema.fields,
 });
 
 type LeanDiagnosticsInput = typeof LeanDiagnosticsInputSchema.Type;
-
-const LeanFileInputSchema = Schema.Struct({
-  file: Schema.String.annotate({ description: 'Path to the .lean file' }),
-});
-
-type LeanFileInput = typeof LeanFileInputSchema.Type;
 
 const LeanProjectInputSchema = Schema.Struct({
   /** Command to execute */
@@ -85,7 +85,7 @@ const LeanInspectInputSchema = Schema.Struct({
     description:
       'Information to inspect. Use "goal" for tactic proof state, "term_goal" for expected type in term mode, or "hover" for type and docs.',
   }),
-  file: Schema.String.annotate({ description: 'Path to the .lean file' }),
+  ...LeanFileInputSchema.fields,
   /** 1-indexed line number */
   line: OneBasedLineSchema.annotate({
     description: 'Line number (1-indexed)',
