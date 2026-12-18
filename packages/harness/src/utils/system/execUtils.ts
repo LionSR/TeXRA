@@ -32,7 +32,12 @@ import type { PlatformError } from 'effect/PlatformError';
 export type ExecEnd =
   | { readonly _tag: 'Exited'; readonly code: number }
   | { readonly _tag: 'TimedOut' }
-  | { readonly _tag: 'LimitExceeded'; readonly stream: 'stdout' | 'stderr' }
+  /** A stream passed `limit`, the decoded characters the call allowed it. */
+  | {
+      readonly _tag: 'LimitExceeded';
+      readonly stream: 'stdout' | 'stderr';
+      readonly limit: number;
+    }
   /** It could not start: no cwd, a missing program, a refused spawn. */
   | { readonly _tag: 'NotStarted' }
   /** It started but has no exit code of its own: it died by a signal, or
@@ -55,10 +60,9 @@ const CHANNEL = 'execUtils';
 /** SIGTERM to SIGKILL escalation for every teardown the scope runs, one
  *  grace for every child process. */
 const FORCE_KILL_AFTER = Duration.seconds(5);
-/** Decoded characters a command's output stream may retain before the
- *  command is stopped: one ceiling for every command, since no caller wants
- *  another. */
-export const MAX_OUTPUT_CHARS = 100_000_000;
+/** Decoded characters a command's output stream may carry before the
+ *  command is stopped, unless the call sets its own (`CommandOutput`). */
+const MAX_OUTPUT_CHARS = 100_000_000;
 /**
  * A POSIX shell's script around `command`: a sentinel reading the lifeline
  * on fd 3, then the command in a subshell, so a `wait` in it does not wait
@@ -167,6 +171,7 @@ class OutputLimitExceeded extends Schema.TaggedError<OutputLimitExceeded>()(
   'OutputLimitExceeded',
   {
     stream: Schema.Literals(['stdout', 'stderr']),
+    limit: Schema.Number,
   },
 ) {}
 
@@ -181,7 +186,7 @@ type ProcessEnd =
    *  once the drain grace had passed: a process it started holds them. */
   | { readonly _tag: 'OutputHeld'; readonly code: ExitCode | null }
   | { readonly _tag: 'TimedOut' }
-  | { readonly _tag: 'LimitExceeded'; readonly stream: 'stdout' | 'stderr' }
+  | Extract<ExecEnd, { readonly _tag: 'LimitExceeded' }>
   | { readonly _tag: 'SpawnFailed'; readonly error: PlatformError };
 
 /** What one run of a child process read, and how it ended. */
@@ -295,13 +300,14 @@ function drain(
     ((text: string) => {
       captured[name] += text;
     });
-  let room = options.maxChars ?? MAX_OUTPUT_CHARS;
+  const limit = options.maxChars ?? MAX_OUTPUT_CHARS;
+  let room = limit;
   const emit = (text: string): Effect.Effect<void, OutputLimitExceeded> => {
     if (text === '') return Effect.void;
     consume(text.slice(0, Math.max(room, 0)));
     room -= text.length;
     return room < 0
-      ? Effect.fail(new OutputLimitExceeded({ stream: name }))
+      ? Effect.fail(new OutputLimitExceeded({ stream: name, limit }))
       : Effect.void;
   };
   return source.pipe(Stream.decodeText(), Stream.runForEach(emit));
@@ -354,7 +360,7 @@ function resultFromOutcome(
       return execResult(
         stdout,
         stderr ||
-          `Command's ${outcome.stream} was larger than ${MAX_OUTPUT_CHARS} characters: ${displayCommand(command)}`,
+          `Command's ${outcome.stream} was larger than ${outcome.limit} characters: ${displayCommand(command)}`,
         outcome,
       );
     case 'SpawnFailed': {
@@ -413,6 +419,7 @@ const awaitEnd = Effect.fnUntraced(function* (
         Effect.succeed<ProcessEnd>({
           _tag: 'LimitExceeded',
           stream: error.stream,
+          limit: error.limit,
         }),
       // A stream read failed while the child may still run: the scope's
       // release, not an unref, ends it.
@@ -433,7 +440,7 @@ const awaitEnd = Effect.fnUntraced(function* (
 /**
  * Run `command`, built by the caller (its program or shell, environment and
  * cwd), as a child of this call: write `input` to its stdin, read both
- * streams to the ceiling of {@link MAX_OUTPUT_CHARS} decoded characters each,
+ * streams to their ceiling of decoded characters each ({@link CommandOutput}),
  * and answer how it ended. Never fails.
  *
  * The child lives exactly as long as this call's scope. A deadline, an

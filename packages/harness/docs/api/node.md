@@ -203,7 +203,12 @@ How a command ended.
 type ExecEnd =
   | { readonly _tag: 'Exited'; readonly code: number }
   | { readonly _tag: 'TimedOut' }
-  | { readonly _tag: 'LimitExceeded'; readonly stream: 'stdout' | 'stderr' }
+  /** A stream passed `limit`, the decoded characters the call allowed it. */
+  | {
+      readonly _tag: 'LimitExceeded';
+      readonly stream: 'stdout' | 'stderr';
+      readonly limit: number;
+    }
   /** It could not start: no cwd, a missing program, a refused spawn. */
   | { readonly _tag: 'NotStarted' }
   /** It started but has no exit code of its own: it died by a signal, or

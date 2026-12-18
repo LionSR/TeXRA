@@ -40,6 +40,9 @@ the owner is changing.
    shared default. Only the default can trip today: `bash` passes
    `Infinity`, and `grep` streams with the default; the message should read
    the ceiling the call set once a caller sets a finite one.
+   Landed 2026-12-18 (the `LimitExceeded` end carries the call's `limit`,
+   which the command, `grep` and `git` messages read; the default is
+   file-local).
 4. **Two comments disagree on whether a tool definition can change.**
    `packages/harness/src/tools/catalogEntries.ts` says only the immutable
    definition owns its memoized values;

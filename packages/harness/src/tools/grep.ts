@@ -11,7 +11,7 @@ import {
 import { resolveToolPath, type ToolPathCall } from '@tools/pathResolution';
 import { getGitignoreMatcher } from '@tools/gitignore';
 import { executed } from '@tools/core/result';
-import { executeCommand, MAX_OUTPUT_CHARS } from '@utils/system/execUtils';
+import { executeCommand } from '@utils/system/execUtils';
 import { withLogChannel } from '@logger/effectLog';
 import { formatCount, formatResultCount } from '@utils/text/stringUtils';
 
@@ -206,7 +206,7 @@ const runGrep = Effect.fn('GrepTool.execute')(function* (
 
   if (result.end._tag === 'LimitExceeded') {
     return yield* new ToolError(
-      `Search output exceeded the ${formatCount(MAX_OUTPUT_CHARS)}-character retained-output ceiling.\n` +
+      `Search output exceeded the ${formatCount(result.end.limit)}-character retained-output ceiling.\n` +
         `Narrow the search path or pattern, or use glob/type filters. ` +
         `Pagination with offset/head_limit does not avoid draining the total ripgrep output.`,
     );

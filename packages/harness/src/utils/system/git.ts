@@ -22,7 +22,7 @@ import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 // Local imports
 import { withLogChannel } from '@logger/effectLog';
-import { MAX_OUTPUT_CHARS, runProcess } from './execUtils';
+import { runProcess } from './execUtils';
 import { withCommandDirs } from './platformPaths';
 import { argvCommand } from './windowsCommandLine';
 
@@ -271,7 +271,7 @@ export const machineGit = Effect.fn('git.machineGit')(function* (
         method: 'git',
         description:
           end._tag === 'LimitExceeded'
-            ? `its ${end.stream} was larger than ${MAX_OUTPUT_CHARS} characters`
+            ? `its ${end.stream} was larger than ${end.limit} characters`
             : 'its output was not read to its end',
       });
   }
