@@ -13,9 +13,13 @@ export const CLI_OUTPUT_FORMATS = Object.freeze([
   'ndjson',
 ] as const);
 
+/** The format a command emits when nothing names one. */
+export const CLI_OUTPUT_FORMAT_DEFAULT =
+  'text' satisfies (typeof CLI_OUTPUT_FORMATS)[number];
+
 export const CliOutputFormatSchema = decodingDefault(
   Schema.Literals(CLI_OUTPUT_FORMATS),
-  'text',
+  CLI_OUTPUT_FORMAT_DEFAULT,
 );
 
 export type CliOutputFormat = typeof CliOutputFormatSchema.Type;

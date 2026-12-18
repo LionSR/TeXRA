@@ -10,9 +10,14 @@ import { useState } from 'react';
 import type { SelectItem } from '@cli/tui/ui/Select';
 import { renderCliPrompt } from '@cli/tui/renderCliPrompt';
 import {
+  CLI_OUTPUT_FORMAT_DEFAULT,
   CLI_OUTPUT_FORMATS,
   type CliOutputFormat,
 } from '@texra/shared/cliOutputFormat';
+import {
+  CLI_MODEL_SETTING,
+  CLI_OUTPUT_FORMAT_SETTING,
+} from '@texra/shared/settings/texraSettings';
 import type { InitAnswers } from '../runtime/platform/initConfig';
 import { isModelOptionAvailable, joinFacts } from '@texra-ai/worldline/schemas';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
@@ -33,7 +38,7 @@ interface InitWizardResult {
 }
 
 const OUTPUT_DESCRIPTIONS: Record<CliOutputFormat, string> = {
-  text: 'human-readable text (default)',
+  text: 'human-readable text',
   json: 'a single JSON object',
   ndjson: 'newline-delimited JSON stream',
 };
@@ -42,8 +47,8 @@ const STEPS = Object.freeze(['model', 'output', 'gitignore'] as const);
 type Step = (typeof STEPS)[number];
 
 const STEP_TITLES: Record<Step, string> = {
-  model: 'Default model',
-  output: 'Default output format',
+  model: CLI_MODEL_SETTING.title,
+  output: CLI_OUTPUT_FORMAT_SETTING.title,
   gitignore: 'Add .texra/ to .gitignore?',
 };
 
@@ -117,7 +122,10 @@ function WizardApp(props: WizardAppProps): React.JSX.Element {
           items={CLI_OUTPUT_FORMATS.map((format) => ({
             value: format,
             label: format,
-            description: OUTPUT_DESCRIPTIONS[format],
+            description:
+              format === CLI_OUTPUT_FORMAT_DEFAULT
+                ? `${OUTPUT_DESCRIPTIONS[format]} (default)`
+                : OUTPUT_DESCRIPTIONS[format],
           }))}
           onSelect={(outputFormat) =>
             setState({

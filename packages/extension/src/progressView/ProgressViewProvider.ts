@@ -17,6 +17,7 @@ import { vscodeToolEditApprovalHost } from '@frontend/approval/VscodeToolEditApp
 import { openBuilt } from '@frontend/latex/openBuild';
 import { getLinterMessages } from '@frontend/latex/linter';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
+import { MAIN_VIEW_ID } from '@frontend/ui/mainView';
 import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
 import {
   eventStream,
@@ -85,7 +86,7 @@ const badgeOf = (count: number): vscode.ViewBadge | undefined =>
 
 /** Focus the sidebar view. */
 const showInSidebar: Effect.Effect<void, HostFailed> = executeVscodeCommand(
-  'texra.mainView.focus',
+  `${MAIN_VIEW_ID}.focus`,
 ).pipe(
   Effect.asVoid,
   Effect.mapError((cause) => hostFailed('showInSidebar', cause)),
@@ -127,8 +128,6 @@ interface ViewParts {
 }
 
 export class ProgressViewProvider implements vscode.WebviewViewProvider {
-  public static readonly viewType = 'texra.mainView';
-
   /**
    * Build the view in a child of the caller's scope, which owns all of it:
    * the recorder, the window (bridge, snapshot, tool-edit previews), the
@@ -246,7 +245,6 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
         host: {
           ...createExtensionHostRequests({
             roots,
-            extensionPath: context.extensionPath,
             extensionId: context.extension.id,
             ...settings,
           }),

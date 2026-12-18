@@ -5,6 +5,7 @@ import {
   HttpIncomingMessage,
 } from 'effect/http';
 
+import { envFlag } from '@texra-ai/worldline/node';
 import {
   withLogChannel,
   GlobalValues,
@@ -67,7 +68,7 @@ const DAILY_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
  * Env var that disables both the CLI's and desktop's update checks. Read with
  * `envFlag` (`@texra-ai/worldline/node`), so `=0` / `=false` leave the check on.
  */
-export const UPDATE_CHECK_SKIP_ENV = 'TEXRA_NO_UPDATE_CHECK';
+const UPDATE_CHECK_SKIP_ENV = 'TEXRA_NO_UPDATE_CHECK';
 
 /** The global root's update-check record of each host, keyed by the host. */
 export const UPDATE_CHECKS: ValueFamily<UpdateCheckRecord> = Object.freeze({
@@ -124,8 +125,9 @@ interface DailyUpdateCheckOptions<R> {
   fetchLatest: Effect.Effect<UpdateCheckFetchResult, Error, R>;
 }
 
-/** Consult the source, unless `host` checked within the day; undefined when
- *  it did, or the source named no release. */
+/** Consult the source, unless the user opted out (`TEXRA_NO_UPDATE_CHECK`)
+ *  or `host` checked within the day; undefined when either holds, or the
+ *  source named no release. */
 export const runDailyUpdateCheck = Effect.fn('updateCheck.runDailyUpdateCheck')(
   function* <R>({
     currentVersion,
@@ -136,6 +138,9 @@ export const runDailyUpdateCheck = Effect.fn('updateCheck.runDailyUpdateCheck')(
     Error,
     R | GlobalValues
   > {
+    // The opt-out is the user's, read from the process environment, so a
+    // project's `.env` must not shadow it.
+    if (yield* envFlag(UPDATE_CHECK_SKIP_ENV, process.env)) return undefined;
     const values = yield* GlobalValues;
     const previous = yield* values.get(UPDATE_CHECKS, host);
     const nowMs = yield* Clock.currentTimeMillis;

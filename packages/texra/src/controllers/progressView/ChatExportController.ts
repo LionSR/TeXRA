@@ -10,12 +10,13 @@ import { Effect } from 'effect';
 // Local imports - export data and storage
 import { StorageFs } from '@texra-ai/worldline/plugins';
 import { toErrorMessage, Rejected } from '@texra-ai/worldline/schemas';
-import { ResourcesRoot } from '@texra/hosts/resourcesRoot';
-import { formatChatAsMarkdown } from '@texra/controllers/export/chatExport/markdown';
-import { generateExportFilename } from '@texra/controllers/export/chatExport/filenames';
-import { loadChatExportInput } from '@texra/controllers/export/loadChatExportInput';
+import { ChatExportInputUnreadable } from '@texra/controllers/export/loadChatExportInput';
 import {
-  traceHtml,
+  ExportAssetsMissing,
+  renderTranscript,
+  type TranscriptFormat,
+} from '@texra/controllers/export/renderTranscript';
+import {
   TraceUnavailable,
   TraceViewerMissing,
 } from '@texra/controllers/export/standaloneTraceHtml';
@@ -40,49 +41,50 @@ const writeExport = Effect.fn('writeTranscript.writeExport')(function* (
   };
 });
 
-/** A run with nothing to export, in every format: the reason the surface
- *  presents. */
-const unavailable = ({ status }: TraceUnavailable) =>
-  Effect.fail(
-    new Rejected({ reason: TRANSCRIPT_EXPORT_COPY.unavailable[status] }),
-  );
-
 /**
  * Load the run's records and write its transcript. Missing records reject
  * with the reason the surface presents.
  */
 export const writeTranscript = Effect.fn('writeTranscript')(function* (
   runId: RunId,
-  format: 'html' | 'md',
+  format: TranscriptFormat,
   options: {
     /** The run's session, whose records the export reads: this process's
      *  own, or the service's. */
     readonly session: Session;
   },
 ) {
-  if (format === 'md') {
-    const exportInput = yield* loadChatExportInput(runId, options.session).pipe(
-      Effect.catchTag('TraceUnavailable', unavailable),
-    );
-    return yield* writeExport(
-      runId,
-      generateExportFilename(exportInput, 'md'),
-      formatChatAsMarkdown(exportInput),
-    );
-  }
-
-  // The packaged resources hold the trace-viewer bundle the page embeds.
-  const resourcesRoot = yield* ResourcesRoot;
-  if (resourcesRoot === undefined) {
-    return yield* new TranscriptExportFailed({
-      message:
-        'Export assets are missing in this build, so this conversation cannot be exported.',
-    });
-  }
-  const page = yield* traceHtml(options.session, runId, resourcesRoot).pipe(
+  const { filename, text } = yield* renderTranscript(
+    options.session,
+    runId,
+    format,
+  ).pipe(
     Effect.catch(
-      (error): Effect.Effect<never, Rejected | TranscriptExportFailed> => {
-        if (error instanceof TraceUnavailable) return unavailable(error);
+      (
+        error,
+      ): Effect.Effect<
+        never,
+        Rejected | TranscriptExportFailed | ChatExportInputUnreadable
+      > => {
+        // A run with nothing to export, in every format: the reason the
+        // surface presents.
+        if (error instanceof TraceUnavailable)
+          return Effect.fail(
+            new Rejected({
+              reason: TRANSCRIPT_EXPORT_COPY.unavailable[error.status],
+            }),
+          );
+        // The Markdown input's own read failure reaches the caller as it is.
+        if (error instanceof ChatExportInputUnreadable)
+          return Effect.fail(error);
+        // The packaged resources hold the trace-viewer bundle the page embeds.
+        if (error instanceof ExportAssetsMissing)
+          return Effect.fail(
+            new TranscriptExportFailed({
+              message:
+                'Export assets are missing in this build, so this conversation cannot be exported.',
+            }),
+          );
         if (error instanceof TraceViewerMissing)
           return Effect.fail(
             new TranscriptExportFailed({
@@ -99,9 +101,5 @@ export const writeTranscript = Effect.fn('writeTranscript')(function* (
       },
     ),
   );
-  return yield* writeExport(
-    runId,
-    generateExportFilename(page, 'html'),
-    page.html,
-  );
+  return yield* writeExport(runId, filename, text);
 });
