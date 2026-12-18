@@ -167,6 +167,12 @@ export function buildAgentWorkspaceOptions(
     : { workingDirectory: cwd };
 }
 
+/** The thread a call's id field names: none when the id is absent or
+ *  empty, as the tools' schemas take an empty string. */
+export const namedThread = (
+  id: string | null | undefined,
+): string | undefined => (id === '' ? undefined : (id ?? undefined));
+
 /** One provider turn as the provider's SDK reported it. */
 export interface AgentCliTurn {
   readonly response: string;

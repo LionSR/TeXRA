@@ -54,6 +54,7 @@ import {
   agentCliTool,
   AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
+  namedThread,
   type AgentCliTurn,
 } from './agentCliShared';
 
@@ -561,7 +562,7 @@ const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
     binary,
     cwd: workspace.workingDirectory,
     additionalDirectories: workspace.additionalDirectories ?? [],
-    sessionId: input.session_id ?? undefined,
+    sessionId: namedThread(input.session_id),
     model,
     prompt: input.prompt,
     autoApproved,
@@ -586,7 +587,7 @@ const antigravity = agentCliTool({
   threadLabel: 'Antigravity session',
   idField: 'session_id',
   store: AntigravitySessions,
-  resumeId: (input: AntigravityInput) => input.session_id ?? undefined,
+  resumeId: (input: AntigravityInput) => namedThread(input.session_id),
   // A task's model is the CLI's own id, with or without the launch
   // reference's prefix. Any other name reaches the CLI, which refuses one
   // it lacks.
@@ -618,7 +619,7 @@ export const AntigravityTool = defineTool({
     agentCliCallCard(
       ANTIGRAVITY_AGENT_NAME,
       input.prompt,
-      Boolean(input.session_id),
+      namedThread(input.session_id) !== undefined,
     ),
   command: {
     text: antigravity.commandText,

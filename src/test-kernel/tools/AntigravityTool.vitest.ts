@@ -9,6 +9,7 @@
  * - a launch that was not auto-approved lets the agent run what it asked
  *   permission for;
  * - a tool call first heard of as it ends stores its card's end twice;
+ * - an empty session id is taken as a session to resume;
  * - a task Antigravity answers itself takes no second message, or answers
  *   it in a new session that has forgotten the first.
  */
@@ -69,6 +70,13 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+/** Put {@link FAKE_AGY} first on the search path. */
+const installFakeAgy = () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'fake-agy-'));
+  fs.writeFileSync(path.join(bin, 'agy'), FAKE_AGY, { mode: 0o755 });
+  vi.stubEnv('PATH', `${bin}${path.delimiter}${process.env.PATH}`);
+};
+
 layer(SessionGraph.hosted, { excludeTestServices: true })(
   'antigravity tool',
   (it) => {
@@ -77,9 +85,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         'delivers the turn with its session id, and refuses what the agent asks for',
         () =>
           Effect.gen(function* () {
-            const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'fake-agy-'));
-            fs.writeFileSync(path.join(bin, 'agy'), FAKE_AGY, { mode: 0o755 });
-            vi.stubEnv('PATH', `${bin}${path.delimiter}${process.env.PATH}`);
+            installFakeAgy();
             const session = yield* persistentTestSession();
             const parentId = yield* publishTestRunStart(session);
             const result = yield* callTool(AntigravityTool, {
@@ -123,6 +129,41 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             ).toHaveLength(1);
           }),
       );
+      it.effect.skipIf(process.platform === 'win32')(
+        'starts a new session for an empty session id',
+        () =>
+          Effect.gen(function* () {
+            installFakeAgy();
+            const session = yield* persistentTestSession();
+            const parentId = yield* publishTestRunStart(session);
+            // Every session counts as busy: a call that claims one fails.
+            const result = yield* callTool(AntigravityTool, {
+              prompt: 'List the files.',
+              session_id: '',
+            }).pipe(
+              Effect.provideService(
+                AntigravitySessions,
+                () => Effect.undefined,
+              ),
+              Effect.provide(
+                nativeToolTestLayer({
+                  run: { session, runId: parentId },
+                }),
+              ),
+            );
+            const runId = /Run ID: ([\w-]+)/.exec(JSON.stringify(result))?.[1];
+            expect(runId).toBeDefined();
+            const registry = Context.get(session, RunRegistry);
+            yield* registry.get(runId as never)?.drained ?? Effect.void;
+            const facts = yield* Context.get(session, SessionLog).facts(
+              runId as never,
+            );
+            const report = yield* readRunReport(facts).pipe(
+              Effect.provide(session),
+            );
+            expect(report).toContain('answered: no, new session');
+          }),
+      );
     });
   },
 );
@@ -134,9 +175,7 @@ layer(texraHosted, { excludeTestServices: true })(
       'answers a second message in the session of the first',
       () =>
         Effect.gen(function* () {
-          const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'fake-agy-'));
-          fs.writeFileSync(path.join(bin, 'agy'), FAKE_AGY, { mode: 0o755 });
-          vi.stubEnv('PATH', `${bin}${path.delimiter}${process.env.PATH}`);
+          installFakeAgy();
           const session = yield* TestSession.open(undefined, {
             persistent: true,
             answeredFromView: true,

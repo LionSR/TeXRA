@@ -55,6 +55,7 @@ import {
   agentCliTool,
   AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
+  namedThread,
   type AgentCliTurn,
 } from './agentCliShared';
 
@@ -477,7 +478,7 @@ function runStreamedTurn(
         Effect.map(() =>
           turn.result({
             usage: codexTurnUsage(usage),
-            thread: thread.id || undefined,
+            thread: namedThread(thread.id),
           }),
         ),
         Effect.ensuring(Effect.sync(() => finalizeTurnCard('failed'))),
@@ -496,10 +497,11 @@ const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
   env: ToolEnv,
 ) {
   const { codex, codexPath } = yield* openCodexClient();
+  const threadId = namedThread(input.thread_id);
   // Resumed threads keep their stored workspace unless the run names its
   // own working directory.
   const workspace =
-    env.workingDirectory || !input.thread_id
+    env.workingDirectory || threadId === undefined
       ? buildAgentWorkspaceOptions(env.roots.workspace, env.cwd)
       : {};
   const run = yield* codexRun(codexPath, input);
@@ -518,9 +520,9 @@ const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
   // The Codex SDK's own thread constructors, which answer synchronously. One
   // that throws is a defect.
   const thread = yield* Effect.sync((): Thread =>
-    input.thread_id
-      ? codex.resumeThread(input.thread_id, threadOptions)
-      : codex.startThread(threadOptions),
+    threadId === undefined
+      ? codex.startThread(threadOptions)
+      : codex.resumeThread(threadId, threadOptions),
   );
   return { thread, run };
 });
@@ -555,7 +557,7 @@ const codex = agentCliTool({
   threadLabel: 'Codex thread',
   idField: 'thread_id',
   store: CodexThreads,
-  resumeId: (input: CodexInput) => input.thread_id ?? undefined,
+  resumeId: (input: CodexInput) => namedThread(input.thread_id),
   input: ({ prompt, model, thread }) => ({ prompt, model, thread_id: thread }),
   prepare: prepareLaunch,
 });
@@ -574,7 +576,11 @@ export const CodexTool = defineTool({
     'New threads share your working directory. Resumed threads keep their stored workspace unless your run specifies a working directory.',
   schema: CodexInputSchema,
   card: (input) =>
-    agentCliCallCard(CODEX_AGENT_NAME, input.prompt, Boolean(input.thread_id)),
+    agentCliCallCard(
+      CODEX_AGENT_NAME,
+      input.prompt,
+      namedThread(input.thread_id) !== undefined,
+    ),
   command: {
     text: codex.commandText,
     // A resumed thread keeps its stored workspace: name none, not the wrong one.
