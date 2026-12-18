@@ -100,7 +100,7 @@ unions, or compatibility writers; delete existing ones on sight, with their
 schemas, fixtures and tests. The only exceptions are formats with consumers
 outside TeXRA and wire protocols TeXRA still supports: normalize those once at
 the boundary and reject anything else with a clear error. `trace.json` is not
-an exception: a document from an older build fails loudly at parse (#12359).
+an exception: a document from an older build fails loudly at parse.
 `config.json` is additive-only from 1.0: a key may be added, and a released key
 keeps its meaning. The session database's format stamp and row versions:
 `packages/harness/AGENTS.md` "Storage format".
@@ -151,10 +151,8 @@ zone, ban or exemption is one entry. The host-layer, app, harness-internal
 and llm alias bans are read from the `tsconfig.json` `paths`, so a new alias needs no lint edit.
 
 `npm run docgen` keeps the core's public-surface reports current
-(`packages/harness/AGENTS.md` "Core quality"). oxlint holds the VS Code-free zones, the host-layer, harness-no-app,
-harness-internal, browser-bundle and llm import rules, and the core syntax bans. The other boundaries (no
-`@shared/schemas/<leaf>` import, one owner per fact) are conventions with no mechanical check; there
-are no baseline files and no architecture tests. `.agents/docs/refuted-candidates.json` records refactors
+(`packages/harness/AGENTS.md` "Core quality"). The other boundaries (no
+`@shared/schemas/<leaf>` import, one owner per fact) are conventions with no mechanical check. `.agents/docs/refuted-candidates.json` records refactors
 investigated and refused; landing one on new evidence rewrites its entry in
 the same PR. The open work is the public surface in
 `.agents/docs/proposed/architecture/2026-10-21-harness-general-package-design.md`,
@@ -326,8 +324,7 @@ in `node_modules/effect` instead of guessing a pattern.
 ## Effect Schema Patterns
 
 Schemas are Effect Schema (`import { Schema } from 'effect'`) and the single
-source of truth. Zod is gone (ruled 2026-10-24); do not add it back for any
-shape. Normalize external input once at the boundary; downstream code never
+source of truth; do not add Zod for any shape. Normalize external input once at the boundary; downstream code never
 branches on format version.
 
 - Derive types: `typeof S.Type` (decoded), `typeof S.Encoded` (stored or wire).
@@ -383,7 +380,7 @@ Decode with `{ errors: 'all' }`. Union branches and defaults:
 
 ## Design guardrails
 
-- **Modern, scalable, not over-engineered (owner rule).** Use what SQLite and
+- **Modern, scalable, not over-engineered.** Use what SQLite and
   Effect provide instead of a hand-written version. Prefer shapes that keep
   working as data grows: content addressing, a version per record kind,
   projections rebuilt from history, one owner per fact. Then write the fewest

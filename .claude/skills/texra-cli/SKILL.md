@@ -105,7 +105,7 @@ search, and mouse-scroll for finalized history, so don't reinvent them.
   webview/desktop or the OS opener. The terminal is for chat, text, and diffs;
   rebuilding a document viewer in cells is out of scope.
 
-- **Headless parity is sacred.** The TUI runs only on an interactive TTY.
+- **Headless output stays byte-identical.** The TUI runs only on an interactive TTY.
   `texra run`, `--print/-p`, and `--output-format json|ndjson` must stay
   byte-identical — never let Ink rendering, ANSI chrome, or spinners leak into
   the piped / non-TTY path.
@@ -125,28 +125,6 @@ terminal is present, and handle EPIPE globally.
 ## CLI design (clig.dev)
 
 The CLI follows the [Command Line Interface Guidelines](https://clig.dev).
-Design to the guide's philosophy rather than ad-hoc choices: human-first design;
-composable parts (stdin/stdout, exit codes, signals); consistency across
-programs; saying just enough; ease of discovery; conversation as the norm;
-robustness; empathy.
-
-- **The basics.** Use the arg-parsing library; zero exit on success, non-zero on
-  failure; primary/machine-readable output to stdout, logs and errors to stderr.
-- **Help & documentation.** `-h`/`--help` everywhere, concise by default and full
-  on request; lead with examples; link to web docs; suggest a command when the
-  user mistypes.
-- **Output & errors.** Human-readable by default, machine-readable (JSON) where
-  it doesn't hurt usability; rewrite errors for humans; make bug reports easy;
-  use color with intention and disable it off-TTY / `NO_COLOR` / `TERM=dumb`.
-- **Arguments & flags.** Prefer flags to args; full-length plus short forms;
-  standard names; `-` for stdin/stdout; confirm destructive actions.
-- **Interactivity.** Only prompt on a TTY; honor `--no-input`; never require a
-  prompt.
-- **Subcommands, robustness, future-proofing, signals.** Consistent naming;
-  validate input and stay responsive; keep changes additive; handle Ctrl-C.
-- **Configuration & environment.** Precedence flags > env > project > user >
-  system; honor general-purpose vars (`NO_COLOR`/`FORCE_COLOR`, `PAGER`, …).
-
 Lean on `effect/cli` (parsing, help, suggestions; a command is a
 `cliCommand` in `commands/_helpers/cliCommand.ts`) and `node:util` `styleText` (color)
 rather than hand-rolling. Global flags are `GlobalFlag.Setting`s on the root;

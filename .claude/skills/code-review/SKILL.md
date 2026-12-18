@@ -5,7 +5,7 @@ description: TeXRA-aware code review. Use for /review, PR audits, or any code re
 
 # TeXRA Code Review
 
-A "no issues found" review on this repo is almost always wrong. AGENTS.md and the nested AGENTS.md files encode many narrow conventions; this skill turns them into a targeted check list.
+AGENTS.md and the nested AGENTS.md files encode many narrow conventions that a generic review misses; this skill turns them into a targeted check list.
 
 ## When to use this skill
 

@@ -36,17 +36,17 @@ if (!A.area) {
 
 const GROUND_RULES = `
 Repository: the current TeXRA working tree (VS Code extension + Electron desktop + Ink CLI over one shared core). Resolve every path from the repository root; never assume a user name or absolute checkout path.
-STRICTLY READ-ONLY: never edit files, never run git-mutating commands (no stash/checkout/commit), never run installs/builds/tests. Greps, wc, git log/show/diff (read-only) are fine. The repo is live; other sessions may commit. Use HEAD as-is.
+Read-only: never edit files, never run git-mutating commands (no stash/checkout/commit), never run installs/builds/tests. Greps, wc, git log/show/diff (read-only) are fine. The repo is live; other sessions may commit. Use HEAD as-is.
 Include TypeScript sources in every glob and grep (\`--include="*.ts" --include="*.tsx"\`); test-kernel suites are \`*.vitest.ts\` and are covered by plain \`*.ts\` globs.
 Cite evidence as file:line. Count with grep -c / wc -l rather than estimating. Your final structured output is data for a downstream program, not prose for a human.`
 
 const PHILOSOPHY = `
 Maintainer's standing design criteria (judge everything against these):
-1. FEWER ELEMENTS: element = any named construct that must be managed (file, export, class, interface, registry, shim, wrapper). Element count is the metric; LoC is the symptom.
-2. NO DUAL SYSTEMS as a resting state (two subsystems doing the same job = top-priority debt).
-3. DEEP MODULES, CLEAN INTERFACES (Ousterhout): one owner with real logic inside, minimal surface. Shallow-module proliferation (micro-files, pass-through wrappers, per-kind type pairs, single-caller extractions, one Deps interface per class) is the failure mode.
+1. Fewer elements: element = any named construct that must be managed (file, export, class, interface, registry, shim, wrapper). Element count is the metric; LoC is the symptom.
+2. No dual systems as a resting state (two subsystems doing the same job = top-priority debt).
+3. Deep modules, clean interfaces (Ousterhout): one owner with real logic inside, minimal surface. Shallow-module proliferation (micro-files, pass-through wrappers, per-kind type pairs, single-caller extractions, one Deps interface per class) is the failure mode.
 4. Error discipline: catches only at named boundaries; no fallback chains; no resolveX() re-derivers.
-5. HARD-WON LESSON (verified on shipped PRs): converging two hosts behind a typed-port abstraction is net-POSITIVE LoC whenever the duplicated surface is smaller than the seam replacing it. A real win must DELETE components; adding ports/adapters/facades to unify is usually a loss. Renames and relocations are NOT deletions; every claimed deletion must name the symbol that ceases to exist.
+5. Converging two hosts behind a typed-port abstraction is net-positive LoC whenever the duplicated surface is smaller than the seam replacing it. A real win deletes components; adding ports/adapters/facades to unify is usually a loss. Renames and relocations are not deletions; every claimed deletion must name the symbol that ceases to exist.
 ${A.doNotRedo ? '\nADJUDICATED DO-NOT-REDO (skip these; they were verified NET_LOSS or won\'t-do):\n' + A.doNotRedo : ''}`
 
 const MEASURED = A.measured ? '\nNumbers measured by the caller at HEAD:\n' + A.measured : ''
@@ -330,7 +330,7 @@ const mapDigest = JSON.stringify(maps)
 const ideaResults = await parallel(
   IDEATORS.map((l) => () =>
     agent(
-      `You are an architect generating DEEP simplification ideas for the "${A.area}" area of the TeXRA repo. Not nitpicks; structural ideas that remove whole components.
+      `You are an architect generating deep simplification ideas for the "${A.area}" area of the TeXRA repo. Not nitpicks; structural ideas that remove whole components.
 ${GROUND_RULES}
 ${PHILOSOPHY}
 ${MEASURED}
