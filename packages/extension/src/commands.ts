@@ -24,6 +24,7 @@ import { cloneOverleafProject } from '@commands/git/gitCommands';
 import { openGettingStarted } from '@commands/system/walkthroughCommands';
 import type { CommentCommandId } from '@frontend/comments/inlineComments';
 import { showLoggedMessage } from '@frontend/ui/errorHandlingUtils';
+import { MAIN_VIEW_ID } from '@frontend/ui/mainView';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
 import {
   settingsTabByCommand,
@@ -217,7 +218,7 @@ export function registerCommands(
 
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(
-      ProgressViewProvider.viewType,
+      MAIN_VIEW_ID,
       progressViewProvider,
       {
         webviewOptions: {

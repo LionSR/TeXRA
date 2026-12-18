@@ -5,6 +5,7 @@ import type { ScopedFork } from '@texra-ai/worldline/host';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import type { CommandId } from '@texra/shared/commands/catalog';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
+import { MAIN_VIEW_ID } from '@frontend/ui/mainView';
 import { TEXRA_SITE_URL } from '@ui/copy/guide';
 import {
   GETTING_STARTED_ACTION_PRESENTATION,
@@ -198,7 +199,7 @@ export function registerWelcomeView(
 ): void {
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(
-      'texra.mainView',
+      MAIN_VIEW_ID,
       new WelcomeWebviewProvider(),
     ),
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
