@@ -5,7 +5,6 @@ import { customElement, property, state } from 'lit/decorators.js';
 // Local imports - shared styles
 import { providerEndpointSetting } from '@texra-ai/worldline/schemas';
 import WaInput from '@awesome.me/webawesome/dist/components/input/input.js';
-import WaSwitch from '@awesome.me/webawesome/dist/components/switch/switch.js';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { openExternalUrl, postToHost } from '@ui/settings/messageDispatcher';
@@ -168,10 +167,7 @@ export class ProviderKeyList extends TexraSignalElement {
       label: setting.label,
       description: html`${setting.description}${note}`,
       checked: setting.value,
-      onChange: (e: Event) => {
-        if (e.target instanceof WaSwitch)
-          postStateSetting(setting.key, e.target.checked);
-      },
+      onChange: (checked) => postStateSetting(setting.key, checked),
     });
   }
 

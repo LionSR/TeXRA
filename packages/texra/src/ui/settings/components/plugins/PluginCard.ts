@@ -17,7 +17,6 @@ import {
 } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
-import WaSwitch from '@awesome.me/webawesome/dist/components/switch/switch.js';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { openExternalUrl, postToHost } from '@ui/settings/messageDispatcher';
@@ -356,11 +355,7 @@ export class PluginCard extends TexraElement {
       label: PLUGINS_PAGE.availableToAgents,
       checked,
       disabled,
-      onChange: (event: Event) =>
-        onChange(
-          event.currentTarget instanceof WaSwitch &&
-            event.currentTarget.checked,
-        ),
+      onChange,
     });
   }
 
