@@ -7,7 +7,7 @@
  */
 import { zstdDecompressSync } from 'node:zlib';
 
-import { Array as Arr, Effect, Result, Schema } from 'effect';
+import { Array as Arr, Effect, Result, Schema, Struct } from 'effect';
 import type { SqlError } from 'effect/sql/SqlError';
 
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
@@ -16,6 +16,8 @@ import {
   RunIdSchema,
   SCRIPT_CALL_ID,
   TOOL_CALL_STATUS,
+  factName,
+  type ToolFact,
   scriptCallOutcome,
   type ScriptCallPayload,
   type ToolResultPayload,
@@ -37,6 +39,7 @@ import {
   causeOf,
   decodeRow,
   decodeStoredRow,
+  readPluginFact,
   decodeEnd,
   decodeConfig,
   READ_BODY,
@@ -198,7 +201,12 @@ export interface RowReader {
   /** The full contents this connection can read by address. */
   readonly reads: Pick<
     RunReads,
-    'config' | 'result' | 'blobs' | 'launchingCall' | 'scriptCalls'
+    | 'config'
+    | 'result'
+    | 'blobs'
+    | 'launchingCall'
+    | 'scriptCalls'
+    | 'pluginFactsAt'
   >;
   /** The events of `rows`, each row this build cannot read skipped (one
    *  warning per kind and reason). An absent plugin's fact reads
@@ -238,6 +246,11 @@ export function rowReader(
       warned.add(key);
       return Effect.logWarning(message).pipe(withLogChannel('sessionDatabase'));
     });
+  const warnSkipped = (type: string, reason: string) =>
+    warnOnce(
+      `${type}: ${reason}`,
+      `${path}: skipped ${type} rows this build cannot read (${reason}); their runs read and resume from the rest.`,
+    );
   const empty: Blobs = new Map();
   const inflated = (keys: readonly string[]) =>
     keys.length === 0
@@ -361,10 +374,7 @@ export function rowReader(
           if (Result.isFailure(text)) digests.push(digest);
         damaged.set(row.commit, digests);
       }
-      yield* warnOnce(
-        `${type}: ${reason}`,
-        `${path}: skipped ${type} rows this build cannot read (${reason}); their runs read and resume from the rest.`,
-      );
+      yield* warnSkipped(type, reason);
       const start = target === 'record' ? null : bareStart(row);
       if (start !== null) events.push(start);
     }
@@ -418,6 +428,33 @@ export function rowReader(
       );
     }),
     reads: {
+      pluginFactsAt: Effect.fnUntraced(function* (id, through) {
+        // The listing only knows today's values. At an earlier cut the
+        // newest structurally valid row still wins, even if its plugin
+        // cannot read it. Never fall back to a superseded value.
+        const remaining = new Set(Object.keys(factKinds));
+        const facts: ToolFact[] = [];
+        while (remaining.size > 0) {
+          const page = yield* exec(
+            `${LAST_OF_TYPE} ORDER BY e.seq DESC LIMIT ${PAGE_ROWS}`,
+            [...aggregateColumns(id), 'plugin.fact', through],
+          );
+          for (const row of yield* decode(page, 'projection')) {
+            if (row.type !== 'plugin.fact' || !remaining.delete(factName(row)))
+              continue;
+            const read = readPluginFact(row, factKinds);
+            if (Result.isFailure(read))
+              yield* warnSkipped(read.failure.type, read.failure.reason);
+            else
+              facts.push(
+                Struct.pick(row, ['plugin', 'kind', 'version', 'value']),
+              );
+          }
+          if (page.length < PAGE_ROWS) break;
+          through = readSqlRow(page[PAGE_ROWS - 1]).seq - 1;
+        }
+        return facts.reverse();
+      }, query),
       scriptCalls: Effect.fnUntraced(function* (id) {
         const rows = yield* exec(READ_SCRIPT_CALLS, [
           SCRIPT_CALL_ID,

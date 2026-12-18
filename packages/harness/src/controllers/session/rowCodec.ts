@@ -398,9 +398,16 @@ export function decodeRow(
   blobs: Blobs,
 ): Result.Result<SessionRow, SkippedRow> {
   const parsed = decodeStoredRow(row, blobs);
-  if (Result.isFailure(parsed)) return parsed;
-  const event = parsed.success;
-  if (event.type !== 'plugin.fact') return parsed;
+  if (Result.isFailure(parsed) || parsed.success.type !== 'plugin.fact')
+    return parsed;
+  return readPluginFact(parsed.success, factKinds);
+}
+
+/** Apply this process's plugin reader to an already selected fact. */
+export function readPluginFact(
+  event: Extract<SessionRow, { type: 'plugin.fact' }>,
+  factKinds: FactKinds,
+): Result.Result<SessionRow, SkippedRow> {
   const name = factName(event);
   const factKind = factKinds[name];
   if (factKind === undefined)
@@ -416,5 +423,7 @@ export function decodeRow(
       `it is at version ${event.version}; this build reads version ${factKind.version}`,
     );
   const checked = Schema.decodeUnknownResult(factKind.schema)(event.value);
-  return Result.isFailure(checked) ? skip(causeOf(checked.failure)) : parsed;
+  return Result.isFailure(checked)
+    ? skip(causeOf(checked.failure))
+    : Result.succeed(event);
 }

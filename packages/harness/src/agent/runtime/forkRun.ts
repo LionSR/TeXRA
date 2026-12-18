@@ -25,10 +25,7 @@ import type { SessionRoots } from '@platform/rootedFs';
 import {
   type AgentConfig,
   type RunId,
-  type FactName,
-  type ToolFact,
   generateRunId,
-  factName,
   runsScript,
 } from '@shared/schemas';
 import { mediaDigests } from '@shared/session/historyTurns';
@@ -47,7 +44,6 @@ import {
   type RegisterRunOptions,
 } from '@shared/session/runFacts';
 import { factRows } from '@tools/plugins';
-import { ToolRegistry } from '@tools/toolTable';
 
 import { positionRow } from './loop/rows';
 
@@ -69,12 +65,7 @@ const isAtTurnBoundary = (state: RunState): boolean =>
 const refused = (reason: string) => new Rejected({ reason });
 
 /** What a fork reads and writes of its session. */
-type ForkServices =
-  | ToolRegistry
-  | SessionLog
-  | RunHistory
-  | SessionRoots
-  | Approvals;
+type ForkServices = SessionLog | RunHistory | SessionRoots | Approvals;
 
 /** The latest quiet position or the one named by `at`, and the launch
  *  configured for the model at that position. */
@@ -135,23 +126,7 @@ const forkRows = Effect.fn('forkRun.rows')(function* (
   seq: number,
   { input, contents, messageStats }: RunState,
 ) {
-  const copied = new Set(
-    [...(yield* ToolRegistry).entries.values()].flatMap(({ factKinds = [] }) =>
-      factKinds.map(factName),
-    ),
-  );
-  const latest = new Map<FactName, ToolFact>();
-  if (copied.size > 0) {
-    const rows = yield* (yield* SessionLog).rows(from, ['plugin.fact'], seq);
-    for (const row of rows) {
-      const key = factName(row);
-      if (copied.has(key)) {
-        const { plugin, kind, version, value } = row;
-        latest.set(key, { plugin, kind, version, value });
-      }
-    }
-  }
-  const kept = [...latest.values()];
+  const kept = yield* (yield* SessionLog).pluginFactsAt(from, seq);
   const system = input.system;
   const named =
     system === undefined ? [] : [{ digest: system, value: contents[system] }];

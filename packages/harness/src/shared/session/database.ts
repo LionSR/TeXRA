@@ -30,6 +30,7 @@ import type {
   SessionSubscription,
   TranscriptSubscription,
   TokenUsageStats,
+  ToolFact,
   ToolResultPayload,
 } from '@shared/schemas';
 import { toErrorMessage } from '@utils/errors/errorMessage';
@@ -253,6 +254,12 @@ export interface RunReads {
   readonly result: (end: RowOf<'run.end'>) => Read<RunEnd | null>;
   /** The record of an open run, from the latest rows of each record kind. */
   readonly facts: (id: RunId) => Read<RunRows | null>;
+  /** Each registered kind's value at this sequence, if its plugin can
+   *  read that value. A later unreadable version supersedes an earlier one. */
+  readonly pluginFactsAt: (
+    id: RunId,
+    through: number,
+  ) => Read<readonly ToolFact[]>;
   /** Children started during this activation, newest first. */
   readonly childRecords: (
     parent: RunId,
