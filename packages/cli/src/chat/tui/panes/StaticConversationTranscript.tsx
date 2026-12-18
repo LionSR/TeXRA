@@ -86,15 +86,17 @@ function SessionHeaderBlock({
   readonly processFacts: ChatProcessFacts;
   readonly width: number;
 }): React.JSX.Element {
+  const wordmark = (
+    <Text bold color={COLOR_HINT}>
+      {'{ T } TeXRA'}
+    </Text>
+  );
+  const version = <Text dimColor>v{processFacts.version}</Text>;
   if (compact) {
     return (
       <Box paddingX={1}>
         <Text wrap="truncate-end">
-          <Text bold color={COLOR_HINT}>
-            {'{ T } TeXRA'}
-          </Text>{' '}
-          <Text dimColor>v{processFacts.version}</Text>{' '}
-          <Text>{identityLine}</Text>
+          {wordmark} {version} <Text>{identityLine}</Text>
         </Text>
       </Box>
     );
@@ -114,10 +116,8 @@ function SessionHeaderBlock({
       />
       <Box flexDirection="column" paddingX={1}>
         <Box gap={2}>
-          <Text bold color={COLOR_HINT}>
-            {'{ T } TeXRA'}
-          </Text>
-          <Text dimColor>v{processFacts.version}</Text>
+          {wordmark}
+          {version}
         </Box>
         <Box>
           <Text wrap="truncate-end">{identityLine}</Text>

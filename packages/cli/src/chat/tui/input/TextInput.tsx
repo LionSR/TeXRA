@@ -107,13 +107,21 @@ export function useTextInputLayout(
 
 export function PromptInput({
   marginTop,
-  displayWidth,
+  width,
   ...props
 }: Omit<TextInputProps, 'layout'> & {
   readonly marginTop?: number;
-  readonly displayWidth?: number;
+  /** The columns the prompt has, its gutter included. Given one, the input
+   *  stays on one row and a long draft scrolls. */
+  readonly width?: number;
 }): React.JSX.Element {
-  const layout = useTextInputLayout(props.value, displayWidth, 1);
+  const layout = useTextInputLayout(
+    props.value,
+    width === undefined
+      ? undefined
+      : Math.max(1, width - PROMPT_PREFIX_COLUMNS),
+    1,
+  );
   return (
     <Box marginTop={marginTop ?? 0}>
       <Text>{PROMPT_PREFIX}</Text>

@@ -260,10 +260,7 @@ export function shellSidebarTemplate(
         }
       </nav>
       <div class="shell-sidebar-scroll">
-        <section
-          class="shell-sidebar-section"
-          aria-label="Open projects"
-        >
+        <section class="shell-sidebar-section" aria-label="Open projects">
           <div class="shell-sidebar-section-heading">
             <span class="overline">Projects</span>
             ${waiting ? html`<span class="shell-waiting">${waiting} waiting</span>` : nothing}

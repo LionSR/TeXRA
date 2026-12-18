@@ -25,7 +25,7 @@ import {
   userQuestionDecision,
   type UserQuestionEntry,
 } from '@texra/shared/session/userQuestionAnswer';
-import { PROMPT_PREFIX_COLUMNS, PromptInput } from '../input/TextInput';
+import { PromptInput } from '../input/TextInput';
 import { REQUEST_CARD_COLOR, type RequestCardProps } from './ConfirmCard';
 import type {
   UserQuestionRequest,
@@ -416,7 +416,7 @@ function FreeTextQuestion(props: QuestionVariantProps): React.JSX.Element {
       </Box>
       <PromptInput
         marginTop={optionRows > 0 ? 1 : 0}
-        displayWidth={Math.max(1, contentWidth - PROMPT_PREFIX_COLUMNS)}
+        width={contentWidth}
         value={answer}
         onChange={setAnswer}
         // Esc cancels; App clears a non-empty answer before applying its

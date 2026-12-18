@@ -5,10 +5,7 @@ import { Text, useInput, useWindowSize } from 'ink';
 // Local imports - TUI layout, input, and markdown rendering
 import { borderedPanelContentWidth } from '@cli/tui/ui/BorderedPanel';
 import { CLOSE_HINTS } from '@cli/tui/ui/KeyHints';
-import {
-  FormFrame,
-  formFrameChromeRows,
-} from '../forms/_shared/FormFrame';
+import { FormFrame, formFrameChromeRows } from '../forms/_shared/FormFrame';
 import { renderAnsiMarkdown } from '../render/ansiMarkdown';
 
 interface InfoPaneProps {

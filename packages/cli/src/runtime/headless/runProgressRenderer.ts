@@ -166,7 +166,7 @@ class RunProgressRenderer {
       // cursor is on, so a line that wrapped would leave its first row
       // behind at every repaint. One column is kept free, since a terminal
       // wraps a row filled to its last column.
-      const columns = normalizeTerminalColumns(this.getColumns());
+      const columns = this.getColumns();
       const fitted =
         columns == null ? line : truncateSummaryToWidth(line, columns - 1);
       if (fitted === this.lastLine) return;
@@ -245,7 +245,7 @@ class RunProgressRenderer {
     nameOnlySubagents: string,
     elapsed: string | undefined,
   ): number {
-    const columns = normalizeTerminalColumns(this.getColumns());
+    const columns = this.getColumns();
     if (!this.ansi || columns == null) {
       return ACTIVE_CHILD_DESCRIPTION_MAX_LENGTH;
     }
@@ -284,11 +284,4 @@ function formatInputLabel(files: readonly string[]): string | undefined {
     files.map((file) => path.basename(file)),
     1,
   );
-}
-
-function normalizeTerminalColumns(
-  columns: number | undefined,
-): number | undefined {
-  if (columns == null || !Number.isFinite(columns)) return undefined;
-  return Math.max(0, Math.floor(columns));
 }

@@ -30,7 +30,7 @@ import type { ProjectRun } from '@texra-ai/worldline';
 import { EMPTY_TASK_LIST, TASK_OPEN_ELSEWHERE } from '@ui/copy/nestedRuns';
 import { runStatus, runStatusLabel } from '@ui/copy/runStatus';
 
-import { PROMPT_PREFIX_COLUMNS, PromptInput } from '../input/TextInput';
+import { PromptInput } from '../input/TextInput';
 import { ApprovalModal } from '../modals/ApprovalModal';
 import {
   followAttachedTask,
@@ -42,10 +42,7 @@ import { useTranscriptRows } from '../state/transcript';
 import { useTranscriptLines } from '../state/transcriptLines';
 import { useChatProcess } from '../chatProcess';
 import { useMountScope } from '../state/useMountScope';
-import {
-  FormFrame,
-  formFrameChromeRows,
-} from './_shared/FormFrame';
+import { FormFrame, formFrameChromeRows } from './_shared/FormFrame';
 import { AsyncListForm } from './_shared/ListForm';
 import { presentedPayload } from '../state/approvalQueue';
 
@@ -293,13 +290,14 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
       >
         {hiddenRows > 0 && <Text dimColor>{previousRowsText(hiddenRows)}</Text>}
         {shown.map((line, index) => (
-          <Text key={index}>{line}</Text>
+          // An empty line still takes its row, as the budget counts it.
+          <Text key={index}>{line || ' '}</Text>
         ))}
         {composing && (
           <PromptInput
             marginTop={1}
             // One row, as the budget counts it: a long draft scrolls.
-            displayWidth={Math.max(1, contentWidth - PROMPT_PREFIX_COLUMNS)}
+            width={contentWidth}
             value={draft}
             placeholder="Message this task"
             onChange={setDraft}
