@@ -24,6 +24,11 @@ the audit that found it.
    open (never more than fits). Giving the row back needs the body to know
    it scrolls before it counts its lines, a layout change in
    `packages/cli/src/chat/tui/modals/ScrollableModalText.tsx`.
+   Decided 2026-12-18, no change: a spacious body with margins already
+   reserves two rows, so the row is lost only on a body without margins,
+   and giving it back would grow the scroll window by a row the moment
+   the note opens and shrink it when the note closes, moving the text
+   under the person typing the note. A steady window is worth the row.
 3. **Two functions resolve a task id.** `taskNamed`
    (`packages/cli/src/commands/tasks.ts`) reads an id among the service's
    tasks and `resolveTaskId` (`packages/cli/src/runtime/history.ts`) among
