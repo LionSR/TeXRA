@@ -24,6 +24,11 @@ replaces the two daily notes of that name, whose text is in git history.
    `/login` use `ToneLine`. The frame already says error twice (its colour
    and its title), so the marker would be a third; which form stays is a
    visible call.
+   Decided 2026-12-18, no change: a framed failure and an inline one are
+   different layouts. The frame is a form that has nothing but its error
+   to show, so its tone and title already mark it; a `ToneLine` is an
+   error under a form that keeps its fields, where the mark is what sets
+   the line apart.
 3. **The tool edit card's diff stops short of its frame.**
    `EDIT_DIFF_PADDING = 6`
    (`packages/cli/src/chat/tui/modals/ToolEditRequest.tsx`) is neither the
