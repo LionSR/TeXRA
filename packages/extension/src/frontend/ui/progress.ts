@@ -10,7 +10,7 @@ type ProgressReporter = vscode.Progress<{
 
 /**
  * VS Code's `withProgress`, wrapped exactly once for the whole extension:
- * the notification (or view badge) lives for exactly as long as the body,
+ * the notification lives for exactly as long as the body,
  * and the body is an Effect rather than a promise.
  *
  * `withProgress` only knows how to wait on a promise, so it is handed one
@@ -24,7 +24,7 @@ type ProgressReporter = vscode.Progress<{
  */
 export const withVSCodeProgress = Effect.fn('progress.withVSCodeProgress')(
   function* <A, E, R>(
-    options: vscode.ProgressOptions,
+    options: Omit<vscode.ProgressOptions, 'location'>,
     body: (
       progress: ProgressReporter,
       token: vscode.CancellationToken,
@@ -38,10 +38,13 @@ export const withVSCodeProgress = Effect.fn('progress.withVSCodeProgress')(
       token: vscode.CancellationToken;
     }>();
 
-    const dismissed = vscode.window.withProgress(options, (progress, token) => {
-      Deferred.doneUnsafe(started, Effect.succeed({ progress, token }));
-      return bodyDone;
-    });
+    const dismissed = vscode.window.withProgress(
+      { ...options, location: vscode.ProgressLocation.Notification },
+      (progress, token) => {
+        Deferred.doneUnsafe(started, Effect.succeed({ progress, token }));
+        return bodyDone;
+      },
+    );
 
     return yield* Effect.gen(function* () {
       const { progress, token } = yield* Deferred.await(started);
