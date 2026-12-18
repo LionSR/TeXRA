@@ -61,10 +61,8 @@ import {
   launchFormOf,
   prepareSurfaceLaunch,
 } from '@texra/controllers/session/surfaceLaunch';
-import {
-  exportRunTranscript,
-  type TranscriptExportFormat,
-} from '@texra/controllers/progressView/exportTranscript';
+import { exportRunTranscript } from '@texra/controllers/progressView/exportTranscript';
+import type { TranscriptFormat } from '@texra/controllers/export/renderTranscript';
 import type { WindowHost } from '@texra/controllers/server/windowHost';
 import { texraGuideUrl } from '@ui/copy/guide';
 import { pickLauncherFiles, type OpenFilesDialog } from './launcherFilePicker';
@@ -213,7 +211,7 @@ export interface GuiWindowHost {
   /** The transcript export's format picker; a cancelled pick answers
    *  `undefined`. The export opens what it wrote with the verbs above. */
   readonly pickExportFormat: Effect.Effect<
-    TranscriptExportFormat | undefined,
+    TranscriptFormat | undefined,
     HostFailed
   >;
 }
