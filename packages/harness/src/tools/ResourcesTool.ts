@@ -14,6 +14,7 @@ import type { PlanUsageWindow } from '@texra-ai/llm/node';
 
 // Local imports
 import {
+  isEndpointPlan,
   PlanQuotas,
   type PlanQuota,
 } from '@agent/runtime/modelAccess/planQuotas';
@@ -222,9 +223,8 @@ const plansNow = Effect.fn('resources.plans')(function* (
     Struct.keys(PLAN_ROUTES),
     Effect.fnUntraced(function* (plan) {
       const on = plans.includes(plan);
-      const asksEndpoint = PLAN_ROUTES[plan].credential === 'key';
       const { quota, text } = quotaOf(
-        asksEndpoint && !on
+        isEndpointPlan(plan) && !on
           ? { state: 'off' }
           : yield* quotas.read(plan, call.env.roots),
       );
