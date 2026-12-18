@@ -666,6 +666,16 @@ A call's result as its `tool.result` row stores it.
 type FinishedToolResult = typeof FinishedToolResultSchema.Type;
 ```
 
+## firstSentence
+
+The first sentence of `text`: through the first `.`, `!` or `?` that ends
+a word, or to the end of its first line when that comes sooner. All of
+`text`, trimmed, when it has neither.
+
+```ts
+function firstSentence(text: string): string
+```
+
 ## FollowUpSender
 
 Who sent a run a follow-up message.

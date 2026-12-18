@@ -9,8 +9,9 @@
 import { Array as Arr, Number as Num } from 'effect';
 import type { ToolDefinition } from '@shared/schemas';
 import { type ScriptDoor } from '@agent/runtime/RunCall';
+import { firstSentence } from '@utils/text/stringUtils';
 
-import { declarationOf, firstSentence, parameterText } from './declarations';
+import { declarationOf, parameterText } from './declarations';
 
 const STOP_WORDS = new Set(
   'a an and are as at be by for from in is it of on or that the this to with'.split(
@@ -102,7 +103,7 @@ export function searchTools(
     .slice(0, limit)
     .map(({ definition }) => ({
       name: definition.name,
-      line: firstSentence(definition.description),
+      line: firstSentence(definition.description ?? ''),
     }));
 }
 

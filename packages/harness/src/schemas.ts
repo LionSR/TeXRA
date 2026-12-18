@@ -280,6 +280,7 @@ export {
   countLines,
   DETAIL_SEPARATOR,
   fencedBlock,
+  firstSentence,
   formatCount,
   FACT_SEPARATOR,
   formatClippedList,

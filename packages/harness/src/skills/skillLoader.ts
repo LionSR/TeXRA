@@ -9,7 +9,7 @@ import { readFrontmatter } from '@common/parsing/frontmatterFence';
 import { SKILL_FILE_NAME, SkillNameSchema } from '@shared/schemas';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { readNormalizedFile } from '@utils/files/fsDurability';
-import { collapseWhitespace } from '@utils/text/stringUtils';
+import { collapseWhitespace, headingText } from '@utils/text/stringUtils';
 
 import { appendHead } from '@utils/text/appendTail';
 
@@ -216,7 +216,7 @@ export function loadCommandFile(
         };
       const firstLine = body
         .split('\n')
-        .map((line) => line.replace(/^#+\s*/, '').trim())
+        .map((line) => (headingText(line) ?? line).trim())
         .find(Boolean);
       const descriptionResult = normalizeSkillDescription(
         frontmatter.description ?? firstLine,
