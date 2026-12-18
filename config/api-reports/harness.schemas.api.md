@@ -41,7 +41,7 @@ Exports: 279
 - `CompactionActivityData` — `type CompactionActivityData = (typeof CompactionActivityDataSchema)['Type']; ≡ { readonly freed: { readonly tokens: number; readonly utilizationAfter: number; readonly utilizationBefore: number; }; readonly operationId: string; readonly replaced?: number | undefined; readonly state: "completed"; } | { readonly operationId: string; readonly state: "cancelled" | "failed" | "skipped" | "started"; }`
 - `CompactionActivityOutcome` — `type CompactionActivityOutcome = Exclude<CompactionActivityData['state'], 'started'>; ≡ CompactionActivityOutcome`
 - `ConfigInspection` — `type ConfigInspection<T = unknown> = Partial<Record<'globalValue' | 'workspaceValue', T>>; ≡ Partial<Record<"globalValue" | "workspaceValue", T>>`
-- `ConfigTarget` — `type ConfigTarget = 'global' | 'workspace' | 'local'; ≡ ConfigTarget`
+- `ConfigTarget` — `type ConfigTarget = typeof ConfigTargetSchema.Type; ≡ "global" | "local" | "workspace"`
 - `ContextStateData` — `type ContextStateData = typeof ContextStateDataSchema.Type; ≡ { readonly contextWindow: number; readonly inputTokens: number; readonly utilizationPercent: number; }`
 - `countLines` — `function countLines: (text: string) => number`
 - `DASHSCOPE_REGION_SETTING` — `const DASHSCOPE_REGION_SETTING: { readonly description: "Use the China region endpoint instead of the international one. Display name switches to \"Bailian\"."; readonly key: "dashscope.useChina"; readonly provider: "dashscope"; readonly schema: withDecodingDefault<Boolean, never>; readonly slot: "globalState"; readonly title: "Qwen China region (Bailian)"; }`

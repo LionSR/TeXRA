@@ -395,14 +395,10 @@ type ConfigInspection<T = unknown> = Partial<
 
 ## ConfigTarget
 
-Where a config write lands. `workspace` is the project's committable
-config file (TeXRA's `.texra/config.json`), which a cloned repository
-controls; `local` is this
-user's private file for the workspace, under the storage root and never in
-the project; `global` is the user's file for every workspace.
+{@link ConfigTargetSchema}'s value.
 
 ```ts
-type ConfigTarget = 'global' | 'workspace' | 'local';
+type ConfigTarget = typeof ConfigTargetSchema.Type;
 ```
 
 ## ContextStateData

@@ -420,7 +420,7 @@ class ConfigWriteFailed extends Schema.TaggedError<ConfigWriteFailed>()(
   'ConfigWriteFailed',
   {
     key: Schema.String,
-    target: Schema.Literals(['global', 'workspace', 'local']),
+    target: ConfigTargetSchema,
     message: Schema.String,
     cause: Schema.Defect(),
   },
@@ -1727,7 +1727,7 @@ type SessionPluginLayer = Layer.Layer<never, never, PluginHold>;
 Every read and write of a setting; see the module comment.
 
 ```ts
-const Settings: Readonly<{ readonly defaultOf: <A>(catalog: SettingsCatalog, row: SettingRow<A>) => A; readonly get: <A>(stores: SettingsStores, row: SettingRow<A>) => Effect<A, StateReadFailed, never>; readonly getConfig: <A>(config: ConfigProvider, row: SettingRow<A>) => A; readonly modifyState: <V, A, E>(store: Pick<StateStore, "modify">, key: StateKey<V>, change: (current: Result<V | undefined, StateValueInvalid>) => Result<readonly [A, V] | readonly [A], E>) => Effect<A, E | StateWriteFailed, never>; readonly reset: (stores: SettingsStores, row: SettingRow<unknown>, target?: ConfigTarget | undefined) => Effect<void, ConfigWriteFailed | StateWriteFailed, never>; readonly set: <A>(stores: SettingsStores, row: SettingRow<A>, value: A, target?: ConfigTarget | undefined) => Effect<void, ConfigWriteFailed | StateWriteFailed, never>; readonly setState: <A>(store: Pick<StateStore, "update">, key: StateKey<A>, value: A) => Effect<void, StateWriteFailed, never>; readonly state: <A>(store: Pick<StateStore, "get">, key: StateKey<A>) => Effect<A, StateReadFailed, never>; readonly stateOrCreate: <A>(store: Pick<StateStore, "get" | "modify">, key: StateKey<A>, make: () => A) => Effect<A, StateReadFailed | StateWriteFailed, never>; readonly stored: <A>(store: Pick<StateStore, "get">, key: StateKey<A>) => Effect<A | undefined, StateReadFailed | StateValueInvalid, never>; }>
+const Settings: Readonly<{ readonly defaultOf: <A>(catalog: SettingsCatalog, row: SettingRow<A>) => A; readonly get: <A>(stores: SettingsStores, row: SettingRow<A>) => Effect<A, StateReadFailed, never>; readonly getConfig: <A>(config: ConfigProvider, row: SettingRow<A>) => A; readonly modifyState: <V, A, E>(store: Pick<StateStore, "modify">, key: StateKey<V>, change: (current: Result<V | undefined, StateValueInvalid>) => Result<readonly [A, V] | readonly [A], E>) => Effect<A, E | StateWriteFailed, never>; readonly reset: (stores: SettingsStores, row: SettingRow<unknown>, target?: "global" | "local" | "workspace" | undefined) => Effect<void, ConfigWriteFailed | StateWriteFailed, never>; readonly set: <A>(stores: SettingsStores, row: SettingRow<A>, value: A, target?: "global" | "local" | "workspace" | undefined) => Effect<void, ConfigWriteFailed | StateWriteFailed, never>; readonly setState: <A>(store: Pick<StateStore, "update">, key: StateKey<A>, value: A) => Effect<void, StateWriteFailed, never>; readonly state: <A>(store: Pick<StateStore, "get">, key: StateKey<A>) => Effect<A, StateReadFailed, never>; readonly stateOrCreate: <A>(store: Pick<StateStore, "get" | "modify">, key: StateKey<A>, make: () => A) => Effect<A, StateReadFailed | StateWriteFailed, never>; readonly stored: <A>(store: Pick<StateStore, "get">, key: StateKey<A>) => Effect<A | undefined, StateReadFailed | StateValueInvalid, never>; }>
 ```
 
 ## SettingsStores
