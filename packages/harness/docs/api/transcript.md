@@ -644,7 +644,13 @@ interface ToolDiffSection extends ToolSectionBase {
 The display treatment a tool's name selects.
 
 ```ts
-type ToolDisplayKind = 'edit' | 'read' | 'write' | 'bash' | 'script';
+type ToolDisplayKind =
+  | 'edit'
+  | 'read'
+  | 'write'
+  | 'search'
+  | 'bash'
+  | 'script';
 ```
 
 ## ToolFileGroupsSection

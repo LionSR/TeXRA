@@ -8,7 +8,6 @@
 import {
   childRunOf,
   transcriptPrefix,
-  normalizeToolName,
   transcriptTimeline,
   type StreamingTextRow,
   type TimelineEntry,
@@ -56,8 +55,6 @@ function clauseOf(row: RowOf<'tool' | 'webSearch'>): ToolRunClause {
   if (row.kind === 'webSearch') return 'web';
   const child = childRunOf(row.log.toolName);
   if (child) return child;
-  const name = normalizeToolName(row.log.toolName);
-  if (name === 'grep' || name === 'glob') return 'search';
   return row.model.kind ?? 'other';
 }
 

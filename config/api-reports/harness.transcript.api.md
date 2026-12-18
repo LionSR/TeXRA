@@ -48,7 +48,7 @@ Exports: 74
 - `ToolBadgesSection` — `interface ToolBadgesSection extends ToolSectionBase { readonly kind: 'badges'; readonly badges: readonly string[]; }`
 - `ToolCodeSection` — `interface ToolCodeSection extends ToolSectionBase { readonly kind: 'code'; readonly text: TranscriptText; readonly language: string | PayloadLanguage; }`
 - `ToolDiffSection` — `interface ToolDiffSection extends ToolSectionBase { readonly kind: 'diff'; readonly oldText: string; readonly newText: string; readonly fileLabel?: string; }`
-- `ToolDisplayKind` — `type ToolDisplayKind = 'edit' | 'read' | 'write' | 'bash' | 'script'; ≡ ToolDisplayKind`
+- `ToolDisplayKind` — `type ToolDisplayKind = 'edit' | 'read' | 'write' | 'search' | 'bash' | 'script'; ≡ ToolDisplayKind`
 - `ToolFileGroupsSection` — `interface ToolFileGroupsSection extends ToolSectionBase { readonly kind: 'fileGroups'; readonly groups: readonly ProposalFileGroup[]; }`
 - `ToolFileListSection` — `interface ToolFileListSection extends ToolSectionBase { readonly kind: 'fileList'; readonly files: readonly ToolSectionFile[]; }`
 - `ToolFileNamespace` — `type ToolFileNamespace = 'workspace' | 'run'; ≡ ToolFileNamespace`
