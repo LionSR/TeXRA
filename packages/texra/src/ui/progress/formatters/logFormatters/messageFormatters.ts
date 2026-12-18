@@ -33,7 +33,6 @@ import { waIcon } from '@ui/wa/webAwesomeIcons';
 // Local imports - formatter helpers
 import { formatDisplayTimestamp, messageTimestamp } from '../timestampUtils';
 import {
-  buildCopyButton,
   buildDetailsCard,
   buildDetailsSummary,
   SUMMARY_DETAIL_MAX_CHARS,
@@ -179,7 +178,7 @@ export function formatErrorTemplate(row: ErrorRow): TemplateResult {
   // prettier-ignore
   const labelSpan = html`<span class="label">${summaryText}</span>`;
   // prettier-ignore
-  const copyButton = buildCopyButton('Copy error details', rawContent);
+  const copyButton = html`<copy-button .text=${rawContent} .label=${'Copy error details'} .look=${'labeled'}></copy-button>`;
   // prettier-ignore
   const summaryTemplate = html`<div slot="summary" class="details-summary message-header"><span class="message-label">${waIcon(statusGlyph({ tone: 'danger' }), { className: 'icon' })}${labelSpan}</span>${messageTimestamp(timestamp)}${copyButton}</div>`;
   // prettier-ignore

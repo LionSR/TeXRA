@@ -40,7 +40,7 @@ import { BaseRequestPanel } from './BaseRequestPanel';
 import { proposalRequestPanelStyles } from './ProposalRequestPanel.styles';
 import {
   buildFileLinkSpan,
-  buildStatusBadge,
+  buildImageBadge,
   FILE_LINK,
   fileLinkTarget,
 } from '../formatters/htmlBuilders';
@@ -237,11 +237,7 @@ export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
     const flags = proposalOptionFlags(data);
     if (flags.length === 0) return nothing;
     return html`<div class="workflow-proposal__option-badges">
-      ${repeat(
-        flags,
-        (flag) => flag,
-        (flag) => buildStatusBadge('image', flag),
-      )}
+      ${repeat(flags, (flag) => flag, buildImageBadge)}
     </div>`;
   }
 

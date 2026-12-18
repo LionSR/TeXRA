@@ -19,10 +19,12 @@ import { waIcon } from '@ui/wa/webAwesomeIcons';
  * folder with no LaTeX files gets is one.
  */
 export const welcomeBandStyles = css`
-  .bands {
+  :host {
     /* A row's leading column, and where its text starts past it. */
     --row-lead-width: 1.25rem;
     --row-text-inset: calc(var(--row-lead-width) + var(--wa-space-s));
+  }
+  .bands {
     container: welcome / inline-size;
     border-top: var(--border-thin) solid var(--color-border);
   }
