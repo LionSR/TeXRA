@@ -15,12 +15,10 @@ import { countLines, formatResultCount } from '@utils/text/stringUtils';
 
 // Local file imports
 import { defineTool } from './core/definition';
+import { toolPathField } from './core/inputSchema';
 
 const WriteInputSchema = Schema.Struct({
-  path: Schema.String.annotate({
-    description:
-      'Absolute path or path relative to the run’s working directory.',
-  }),
+  path: toolPathField,
   content: Schema.String.annotate({
     description: 'The full file contents to write.',
   }),

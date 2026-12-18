@@ -27,13 +27,10 @@ import {
 
 // Local file imports
 import { defineTool } from './core/definition';
-import { optionalInput } from './core/inputSchema';
+import { optionalInput, toolPathField } from './core/inputSchema';
 
 const ReadInputSchema = Schema.Struct({
-  path: Schema.String.annotate({
-    description:
-      'Absolute path or path relative to the run’s working directory.',
-  }),
+  path: toolPathField,
   range: optionalInput(
     LineRangeSchema,
     'Optional inclusive line range to read. Supported for text files only.',
