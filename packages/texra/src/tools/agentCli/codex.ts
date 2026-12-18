@@ -58,6 +58,9 @@ import {
   type AgentCliTurn,
 } from './agentCliShared';
 
+// Local imports - UI copy
+import { TOOL_STATUS } from '@ui/copy/runStatus';
+
 // Third-party type imports (import/order places these after local imports)
 import type {
   CommandExecutionItem,
@@ -241,18 +244,6 @@ function buildCodexThreadToolLog(event: ThreadStartedEvent): ToolUseLog {
   };
 }
 
-/** Human-readable label for a Codex turn state. */
-function codexTurnSummary(state: ToolCallStatus): string {
-  switch (state) {
-    case 'in_progress':
-      return 'Running';
-    case 'failed':
-      return 'Failed';
-    case 'completed':
-      return 'Completed';
-  }
-}
-
 function buildCodexTurnToolLog({
   state,
   wallTimeMs,
@@ -266,7 +257,7 @@ function buildCodexTurnToolLog({
     wallTimeMs == null ? undefined : Math.max(0, Math.round(wallTimeMs));
   return {
     toolName: CODEX_TURN_TOOL,
-    summary: codexTurnSummary(state),
+    summary: TOOL_STATUS[state].word,
     input: { state, ...(roundedMs != null && { wallTimeMs: roundedMs }) },
     card: {
       title: 'Codex Turn',
