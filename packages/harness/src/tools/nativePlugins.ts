@@ -219,6 +219,8 @@ const NativeShape = Schema.Struct({
 
 /** What a native plugin may not declare, and why, by field. */
 const REFUSED_FIELDS = {
+  externalAgents:
+    'it registers external agents, which a native entry cannot declare in provides',
   factKinds:
     'it declares row kinds, which a store reads when it opens and which outlive the plugin',
   retiredFactKinds:
