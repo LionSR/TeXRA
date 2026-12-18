@@ -9,26 +9,11 @@ lands what fits a PR and records the rest. This note covers its runs from
 2026-11-18 to 2026-12-15 and replaces the daily notes, whose text is in git
 history. Every item below was checked against `main` at `825b3ab`: its files
 and symbols exist, and no later run took it. The run of 2026-12-17 took or
-closed items 1 to 3 and added item 59; the numbers of the others are
-unchanged.
+closed items 1 to 3. The run of 2026-12-18 closed the old items 4 and 33,
+which had landed, so every item after 32 moved up by one, and added items
+59 and 60.
 
 ## Open
-
-### Ready to take
-
-The PRs these waited on (#15548, #15549, #15551) have merged. Item 1 has a
-reader now (see "Checked and left"), item 2 had already landed, and item 3
-landed on 2026-12-17.
-
-4. **The Codex rate-limit reader builds llm's usage window by hand.**
-   `askCodex` (`packages/harness/src/agent/runtime/modelAccess/planQuotas.ts`)
-   maps `primary` and `secondary` into `PlanUsageWindow`, restating the clamp
-   and the window names of `usageWindow` and `CHATGPT_WINDOWS`
-   (`packages/llm/src/providers/planUsage.ts`), and `replyPlanUsage` returns
-   a `PlanUsage` whose `planName` this producer never sets. A
-   `codexRateLimitsUsage` beside `chatgptReplyUsage` would own both. About
-   fifteen lines; it changes a signature on llm's node entry, and part of
-   the mapping is the Codex wire's own.
 
 ### Waits on a decision: stored rows and stored values
 
@@ -289,14 +274,7 @@ Each was verified and is a few lines; take one with other work in its file.
     `packages/cli/src/chat/tui/runChatTui.tsx`: `setup`, `modelOverride`
     and `initialResume`, of which each producer sets exactly one. A union
     on `kind` states the rule in the type and deletes no reader branch.
-33. **`AsyncListFormProps.isEmpty` restates what the list answers.**
-    `packages/cli/src/chat/tui/forms/_shared/ListForm.tsx`: two pickers
-    pass it (`packages/cli/src/chat/tui/forms/ModelListForm.tsx`,
-    `packages/cli/src/chat/tui/forms/PluginsListForm.tsx`), each with the
-    length of the rows its `list` maps one to one, which is the default.
-    The default calls `list` a second time per render, and the model
-    picker's `list` builds its rows' elements; four lines for that cost.
-34. **`AssemblyOptions.provider` restates the protocol.**
+33. **`AssemblyOptions.provider` restates the protocol.**
     `packages/llm/src/api/assembleTurn.ts`: each codec passes a fixed label
     per protocol ('Anthropic', 'Google', 'The model') and passes the same
     label by hand to its argument and stream decoders
@@ -305,14 +283,14 @@ Each was verified and is a few lines; take one with other work in its file.
     `packages/llm/src/api/openaiResponsesCodec.ts`). A label table keyed by
     `origin.protocol` gives it one source at an equal line count, and the
     Responses protocol serves several vendors under one generic label.
-35. **`TextInputDisplayRow.breakKind` has a value no reader tells apart.**
+34. **`TextInputDisplayRow.breakKind` has a value no reader tells apart.**
     `packages/cli/src/chat/tui/input/textInputDisplay.ts`: `'soft' | 'hard'
     | 'end'`, of which the readers test `'soft'` alone. A `soft: boolean`
     says the same; no line comes out.
-36. **The `read_error` to `source_error` promotion tests what its producers
+35. **The `read_error` to `source_error` promotion tests what its producers
     always set.** `packages/harness/src/skills/loadSkills.ts` tests a
     severity and a path that its two producers always set.
-37. **The brand icon names are written twice.** The `brand-*` names in
+36. **The brand icon names are written twice.** The `brand-*` names in
     `ICON_NAMES` (`packages/texra/src/ui/wa/iconNames.ts`) repeat the keys
     of `MAKER_MARKS` (`packages/texra/src/ui/wa/makerMarks.ts`), held in
     step by a `satisfies`. The names file is the light one that code
@@ -320,90 +298,90 @@ Each was verified and is a few lines; take one with other work in its file.
     into it. The resolver's two maps
     (`packages/texra/src/ui/wa/webAwesomeIcons.ts`) could be one map of
     rendered SVG, built for every icon at load instead of on demand.
-38. **The three agent CLIs each build a turn's token usage their own way.**
+37. **The three agent CLIs each build a turn's token usage their own way.**
     `packages/texra/src/tools/agentCli/antigravity.ts`,
     `packages/texra/src/tools/agentCli/codex.ts` and
     `packages/texra/src/tools/agentCli/claudeAgent.ts`. One helper in
     `packages/texra/src/tools/agentCli/agentCliShared.ts` is about fifteen
     lines; the usage rules differ by provider (reads inside or beside the
     input, cache writes), so it takes most of them as arguments.
-39. **The settings tabs' `section` defaults are always overwritten.**
+38. **The settings tabs' `section` defaults are always overwritten.**
     `ModelsTab`, `AgentsTab` and `LaTeXTab`
     (`packages/texra/src/ui/settings/tabs/ModelsTab.ts` and its siblings)
     restate the first entry of `SETTINGS_PAGE_SECTIONS`, and
     `packages/texra/src/ui/settings/SettingsApp.ts` always sets the
     property. A property with no default needs a definite-assignment `!`.
-40. **The extension's `signInSubscription(providerId)` receives `'chatgpt'`
+39. **The extension's `signInSubscription(providerId)` receives `'chatgpt'`
     at both starts.**
     `packages/extension/src/progressView/extensionHostRequests.ts`. Four
     lines.
-41. **`RailProject.pending` stores `attentionOf(view).requests` beside
+40. **`RailProject.pending` stores `attentionOf(view).requests` beside
     `view`.** `packages/desktop/src/renderer/desktopShell.ts`: a one-render
     cache added for speed.
-42. **`ConfirmCard`'s `extraActions` has one producer.**
+41. **`ConfirmCard`'s `extraActions` has one producer.**
     `packages/cli/src/chat/tui/modals/ConfirmCardState.ts`: only the plan
     card passes it; its labels and its compact rule are the plan's own.
-43. **`TurnParts` restates the content parts of two turn types.**
+42. **`TurnParts` restates the content parts of two turn types.**
     `packages/harness/src/shared/session/runFacts.ts`: it lists the parts
     of llm's turn and the stored turn so one function reads both. A `Pick`
     over the union of the two would replace its fourteen lines; not tried,
     and it ties the helper to both packages' part lists.
-44. **`EditorFileEntry` restates a wire element.**
+43. **`EditorFileEntry` restates a wire element.**
     `packages/desktop/src/renderer/editorTree.ts` restates the `entries`
     element of `packages/texra/src/shared/session/sessionFrames.ts` and
     turns `isDirectory` into a `kind`.
-45. **`StatusBarChrome.subscriptionProbeFailed` is true only when
+44. **`StatusBarChrome.subscriptionProbeFailed` is true only when
     `modelAccess` is undefined.**
     `packages/cli/src/chat/tui/panes/statusBarDisplay.ts`: one
     `'probeFailed'` value would say both.
-46. **Two CLI key types restate Ink's `Key` by hand.** `ReturnKeyInput`
+45. **Two CLI key types restate Ink's `Key` by hand.** `ReturnKeyInput`
     (`packages/cli/src/tui/inputKeys.ts`) and `TextInputKey`
     (`packages/cli/src/chat/tui/input/textInputBindings.ts`).
-47. **`DeclarationSchema` restates llm's tool-definition schema.**
+46. **`DeclarationSchema` restates llm's tool-definition schema.**
     `packages/harness/src/agent/runtime/run/recordedRequest.ts`; llm does
     not export its schema.
-48. **`renderSettingsBanner`'s `className` and `variant` have one caller
+47. **`renderSettingsBanner`'s `className` and `variant` have one caller
     and one value each.** `packages/texra/src/ui/wa/settingsBanner.ts`. The
     helper is in the UI kit, so whether it keeps the two knobs or moves
     into its one tab is a kit decision.
-49. **`UpdateCheckFetchResult.refreshed` restates "a version came back".**
+48. **`UpdateCheckFetchResult.refreshed` restates "a version came back".**
     `packages/texra/src/utils/system/updateCheck.ts`: the desktop producer
     (`packages/desktop/src/main/desktopUpdateChecker.ts`) sets it to what
     its one reader has already tested; only the CLI's Homebrew path
     (`packages/cli/src/runtime/platform/updateChecker.ts`) can say
     otherwise. A `stale` mark set by that path alone says the same, at an
     equal line count.
-50. **`CliRuntimeHost` is an interface with one implementation.**
+49. **`CliRuntimeHost` is an interface with one implementation.**
     `packages/cli/src/runtime/headless/cliPresentationHost.ts`: used as
     that function's return type. Inferring it loses the members' comments.
-51. **`FolderDialogOptions` is an options type with one caller.**
+50. **`FolderDialogOptions` is an options type with one caller.**
     `packages/extension/src/frontend/ui/dialogs.ts`.
-52. **`LatexToolchainProbe.installed` is a set built from `tools` beside
+51. **`LatexToolchainProbe.installed` is a set built from `tools` beside
     it.** `packages/texra/src/latex/latexToolchain.ts`; two readers, so
     dropping it moves the derivation to both.
-53. **`Placement.openForm?: 'skills'` is a one-value literal the reader
+52. **`Placement.openForm?: 'skills'` is a one-value literal the reader
     names again.** `packages/texra/src/shared/settings/settingSurfaces.ts`:
     the CLI's config form tests it for truth and then names `'skills'`
     itself (`packages/cli/src/chat/tui/forms/CliConfigForm.tsx`).
-54. **`UserQuestionPromptLine.kind` has two values no reader tells apart.**
+53. **`UserQuestionPromptLine.kind` has two values no reader tells apart.**
     `packages/cli/src/chat/tui/modals/UserQuestion.tsx`: `'context'` and
     `'overflow'`.
-55. **A queued follow-up's `holdUntil?: 'turn'` is a one-value literal used
+54. **A queued follow-up's `holdUntil?: 'turn'` is a one-value literal used
     as a flag.** `packages/harness/src/shared/schemas/followUp.ts` and the
     request beside it (`packages/harness/src/shared/session/runtimeRequest.ts`);
     the field is on the stored queue row.
-56. **`ViewParts` is copied field by field onto private fields.**
+55. **`ViewParts` is copied field by field onto private fields.**
     `packages/extension/src/progressView/ProgressViewProvider.ts`: holding
     the parts saves about ten lines and is a style choice.
-57. **`chatgptReplyUsage` puts four headers into a record and picks them
+56. **`chatgptReplyUsage` puts four headers into a record and picks them
     back out by key.** The `fields` record in
     `packages/llm/src/providers/planUsage.ts`.
-58. **The desktop logs pane's `loading` status occurs only in the initial
+57. **The desktop logs pane's `loading` status occurs only in the initial
     literal.** `LogViewerState.status`
     (`packages/desktop/src/renderer/logsPane.ts`) is `'loading'` only
     there, always with no entries. `snapshot: { entries; meta } |
     undefined` would say so, for about the same line count.
-59. **A `run.children` progress entry carries `agentName` beside the
+58. **A `run.children` progress entry carries `agentName` beside the
     `identity` it is computed from.** `childRow`
     (`packages/cli/src/runtime/headless/sessionProgressSubscription.ts`)
     writes `runIdentityName(child.identity)` next to `identity`. No code
@@ -411,6 +389,25 @@ Each was verified and is a few lines; take one with other work in its file.
     `docs/guide/texra-cli.md` lists the field, so dropping it is an output
     change the owner signs off. One line and a line of the guide.
     It waits on a decision, as the CLI output items above do.
+
+59. **`SubscriptionCoordinator.signInWithDeviceCode` is optional beside a
+    `signInWithBrowser` that fails for a device-code provider.**
+    `packages/llm/src/oauth/subscriptionCoordinator.ts`: the policy behind
+    it states its sign-in as one `signIn` union (`browser` or `device`)
+    since 2026-12-18, but the coordinator still offers two methods, one
+    absent and one that fails, and its one caller
+    (`packages/texra/src/controllers/modelAccess/subscriptionProviders.ts`)
+    picks by testing the optional. One `signIn` member of the same two
+    cases would delete the failing path and the test. The interface is on
+    llm's node entry, so it waits on a decision, as the public items above
+    do; about twenty lines.
+60. **The `/tasks` form keeps three collections per request id with three
+    lifetimes.** `packages/cli/src/chat/tui/forms/TasksForm.tsx`: `decided`
+    (never pruned), `previews` (pruned to the open requests) and the
+    `asked` ref (never pruned). One map of `{ decided, preview? }` pruned
+    by the existing effect says "asked" as "an entry exists"; about ten
+    lines, and the fetch-once rule of a tool edit's preview needs a run in
+    the terminal.
 
 ## Checked and left
 
@@ -603,6 +600,10 @@ Each was verified and is a few lines; take one with other work in its file.
 
 ### CLI
 
+- **`ListFormProps.selectMarginTop`**
+  (`packages/cli/src/chat/tui/forms/_shared/ListForm.tsx`): a number that
+  is 1 at its six producers and absent elsewhere; a boolean changes two
+  readers and removes no line.
 - **`slashPaletteOpen` and `reverseSearchOpen`**
   (`packages/cli/src/chat/tui/state/cliState.ts`): never both true, but one
   `inputOverlay` field would need the palette's effect to leave a reverse
