@@ -6,14 +6,11 @@ import { useLayoutEffect, useState } from 'react';
 
 import { writeTerminalSequence } from '@cli/tui/terminalCleanup';
 import { osc } from '@cli/runtime/terminal/ansiEscapes';
+import { borderedPanelContentWidth } from '@cli/tui/ui/BorderedPanel';
 import { CANCEL_HINT } from '@cli/tui/ui/KeyHints';
 import { LoadingIndicator } from '@cli/tui/ui/LoadingIndicator';
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
-import {
-  FormFrame,
-  formFrameChromeRows,
-  formFrameContentWidth,
-} from '../forms/_shared/FormFrame';
+import { FormFrame, formFrameChromeRows } from '../forms/_shared/FormFrame';
 import { formProgress, type FormProgress } from '../state/cliState';
 import { takeActiveForm } from '../state/formSlot';
 import { useSignal } from '../state/useSignal';
@@ -105,7 +102,7 @@ function FormBusyFrame(props: {
     progress.status === 'succeeded' && 'complete',
     progress.status === 'failed' && 'error',
   ]);
-  const innerWidth = formFrameContentWidth(columns);
+  const innerWidth = borderedPanelContentWidth(columns);
   const hints = [
     ...(liveCopyable
       ? [{ key: 'c', action: copied ? 'copied' : 'copy link' }]

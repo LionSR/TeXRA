@@ -14,7 +14,6 @@ import {
   type BareWorkbenchKind,
   type WorkbenchTab,
 } from '../shared/desktopShellState';
-import { unsavedDot } from './paneChrome';
 import type {
   DockviewApi,
   DockviewGroupPanel,
@@ -136,7 +135,15 @@ export function dockTab(id: string, actions: DockActions): ITabRenderer {
           title=${'target' in tab ? tab.target : tab.title}
           >${tab.title}</span
         >
-        ${actions.isDirty(id) ? unsavedDot() : nothing}
+        ${
+          actions.isDirty(id)
+            ? html`<span
+                class="unsaved-dot"
+                role="img"
+                aria-label="Unsaved changes"
+              ></span>`
+            : nothing
+        }
         <span
           class="shell-dock-tab-close"
           @pointerdown=${(event: Event) => event.stopPropagation()}

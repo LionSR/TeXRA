@@ -6,7 +6,7 @@ import { live } from 'lit/directives/live.js';
 // Web Awesome switch, radio group + input (the rows render them; the input
 // and the group are checked by class)
 import '@awesome.me/webawesome/dist/components/radio/radio.js';
-import '@awesome.me/webawesome/dist/components/switch/switch.js';
+import WaSwitch from '@awesome.me/webawesome/dist/components/switch/switch.js';
 import WaInput from '@awesome.me/webawesome/dist/components/input/input.js';
 import WaRadioGroup from '@awesome.me/webawesome/dist/components/radio-group/radio-group.js';
 
@@ -128,7 +128,8 @@ interface SettingsToggleRowOptions {
   readonly description?: string | TemplateResult;
   readonly checked: boolean;
   readonly disabled?: boolean;
-  readonly onChange: (event: Event) => void;
+  /** Called with the switch's new state. */
+  readonly onChange: (checked: boolean) => void;
 }
 
 /** Stable per-row id derived from the label, so the `for`/`id` pair does not
@@ -168,7 +169,10 @@ export function renderSettingsToggleRow(
       id=${id}
       .checked=${live(options.checked)}
       ?disabled=${options.disabled}
-      @change=${options.onChange}
+      @change=${(event: Event) => {
+        if (event.currentTarget instanceof WaSwitch)
+          options.onChange(event.currentTarget.checked);
+      }}
       ><span class="visually-hidden">${options.label}</span></wa-switch
     >`,
   });

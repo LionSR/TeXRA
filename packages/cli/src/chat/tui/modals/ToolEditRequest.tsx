@@ -2,6 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Text } from 'ink';
 
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
+import { KeyHints, scrollKeyHints } from '@cli/tui/ui/KeyHints';
 import { ToneLine } from '@cli/tui/ui/ToneLine';
 
 import {
@@ -9,7 +10,6 @@ import {
   ConfirmCardFeedback,
   type RequestCardProps,
 } from './ConfirmCard';
-import { ScrollHints } from './ScrollableModalText';
 import {
   DiffView,
   initialDiffScrollOffset,
@@ -164,7 +164,7 @@ function ToolEditDiff({
         />
       </Box>
       {diffScrollable && !compactDiffLayout && !feedbackMode ? (
-        <ScrollHints action="scroll diff" />
+        <KeyHints hints={scrollKeyHints('scroll diff')} />
       ) : null}
     </>
   );

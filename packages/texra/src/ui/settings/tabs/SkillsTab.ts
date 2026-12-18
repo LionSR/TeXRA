@@ -152,14 +152,8 @@ export class SkillsTab extends TexraSignalElement {
         label: PLUGINS_PAGE.availableToAgents,
         checked: item.enabled,
         disabled: !this.masterEnabled || item.locked,
-        onChange: (event: Event) => {
-          if (event.target instanceof WaSwitch)
-            this.setEnabled(
-              DISABLED_SKILLS_SETTING.key,
-              item.name,
-              event.target.checked,
-            );
-        },
+        onChange: (checked) =>
+          this.setEnabled(DISABLED_SKILLS_SETTING.key, item.name, checked),
       })}
       <dl class="catalog-detail-meta">
         <dt class="catalog-detail-meta-label">Instructions</dt>

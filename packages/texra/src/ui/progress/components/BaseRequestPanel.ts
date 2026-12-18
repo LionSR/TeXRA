@@ -14,7 +14,6 @@
 import {
   css,
   html,
-  LitElement,
   nothing,
   type CSSResult,
   type CSSResultGroup,
@@ -40,7 +39,7 @@ import type { RequestDraft } from '@texra/shared/session/surface';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import type { IconName } from '@ui/wa/iconNames';
 import { isSendChord } from '@ui/wa/keyActivation';
-import { commonViewStyles, designTokens } from '@ui/styles';
+import { TexraElement } from '@ui/litBase';
 import { requestCardStyles } from './BaseRequestPanel.styles';
 import {
   renderLabeledActionButton,
@@ -82,10 +81,9 @@ const requestCardHostStyles: CSSResult = css`
 
 export abstract class BaseRequestPanel<
   K extends RequestPayload['kind'] = RequestPayload['kind'],
-> extends LitElement {
+> extends TexraElement {
   static override styles: CSSResultGroup = [
-    designTokens,
-    commonViewStyles,
+    TexraElement.styles,
     splitButtonTriggerStyles,
     requestCardStyles,
     requestCardHostStyles,

@@ -47,13 +47,6 @@ body {
   }
 }
 
-/* Custom elements need an explicit `[hidden]` rule — the user-agent
-   stylesheet's `[hidden] { display: none }` doesn't reach into wa-button's
-   shadow DOM consistently. */
-wa-button[hidden] {
-  display: none !important;
-}
-
 /* =====================================================================
    Overlay dialogs (overlayDialog.ts): the text/password prompt, the
    discard-changes confirmation and the Settings popup share one shell
@@ -270,7 +263,7 @@ wa-input.desktop-command-palette-input {
   background: transparent;
   color: var(--wa-color-text-normal);
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   transition: background-color var(--transition-fast);
 }
@@ -279,7 +272,7 @@ wa-input.desktop-command-palette-input {
   display: block;
   width: 100%;
   min-width: 0;
-  text-align: left;
+  text-align: start;
 }
 
 .desktop-command-palette-item::part(end) {
@@ -325,12 +318,6 @@ wa-input.desktop-command-palette-input {
   width: 1em;
   height: 1em;
   place-items: center;
-}
-
-.desktop-command-palette-copy {
-  display: grid;
-  min-width: 0;
-  gap: 1px;
 }
 
 .desktop-command-palette-label {
@@ -424,18 +411,18 @@ wa-input.desktop-command-palette-input {
   font-size: var(--font-size);
   line-height: var(--line-height-normal);
   list-style: none;
-  text-align: left;
+  text-align: start;
 }
 
 .desktop-empty-workspace-capabilities li {
   position: relative;
-  padding-left: var(--wa-space-m);
+  padding-inline-start: var(--wa-space-m);
 }
 
 .desktop-empty-workspace-capabilities li::before {
   content: '';
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   top: 0.5em;
   width: 5px;
   height: 5px;
@@ -842,19 +829,15 @@ wa-input.desktop-command-palette-input {
   min-width: 0;
 }
 
-/* The unsaved-file dot on an editor tab and a file-tree row, in the row's
-   text colour on both: unsaved is no selection, so it takes no accent. A
-   dot that shows a status is the kit's .status-indicator, coloured by its
-   tone. */
-.status-dot {
+/* The unsaved-file dot on an editor tab, in the tab's text colour: unsaved
+   is no selection, so it takes no accent. A dot that shows a status is the
+   kit's .status-indicator, coloured by its tone. */
+.unsaved-dot {
+  flex: none;
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--dot-color, currentColor);
-}
-
-.unsaved-dot {
-  flex: none;
+  background: currentColor;
 }
 
 .desktop-editor-surface {
@@ -886,14 +869,10 @@ wa-input.desktop-command-palette-input {
 .desktop-terminal-exit-actions {
   position: absolute;
   z-index: var(--layer-pinned);
-  right: var(--wa-space-m);
+  inset-inline-end: var(--wa-space-m);
   bottom: var(--wa-space-m);
 }
 
 .desktop-terminal-exit-actions:empty {
-  display: none;
-}
-
-.desktop-terminal-surface[hidden] {
   display: none;
 }

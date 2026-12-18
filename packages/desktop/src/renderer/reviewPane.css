@@ -17,7 +17,7 @@
   align-items: center;
   gap: var(--wa-space-s);
   padding: var(--wa-space-2xs) var(--wa-space-s);
-  border-bottom: var(--border-thin) solid var(--wa-color-neutral-border-quiet);
+  border-bottom: var(--border-thin) solid var(--color-border);
   background: var(--wa-color-surface-raised);
 }
 
@@ -35,7 +35,7 @@
 
 .desktop-review-file-count {
   flex: none;
-  margin-left: auto;
+  margin-inline-start: auto;
   color: var(--color-text-secondary);
   font-size: var(--font-size-xs);
 }
@@ -64,7 +64,7 @@
   min-width: 0;
   min-height: 0;
   padding: var(--wa-space-xs);
-  border-left: var(--border-thin) solid var(--wa-color-neutral-border-quiet);
+  border-inline-start: var(--border-thin) solid var(--color-border);
   background: var(--wa-color-surface-raised);
 }
 
@@ -100,7 +100,7 @@
 
   .desktop-review-sidebar {
     grid-row: 1;
-    border-bottom: var(--border-thin) solid var(--wa-color-neutral-border-quiet);
-    border-left: 0;
+    border-bottom: var(--border-thin) solid var(--color-border);
+    border-inline-start: 0;
   }
 }

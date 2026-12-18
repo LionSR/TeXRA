@@ -15,7 +15,7 @@ import {
   buildCodeBlock,
   buildFileLinkSpan,
   buildEditDiffSection,
-  buildStatusBadge,
+  buildImageBadge,
   buildLineChangeStats,
 } from '@ui/progress/formatters/htmlBuilders';
 import { formatLineRange } from '@ui/copy/format';
@@ -166,7 +166,7 @@ function renderToolSection(
       );
     case 'badges':
       // prettier-ignore
-      return buildToolUseSection(section.label, html`${section.badges.map((badge) => buildStatusBadge('image', badge))}`);
+      return buildToolUseSection(section.label, html`${section.badges.map(buildImageBadge)}`);
     case 'status': {
       const status = TOOL_STATUS[section.status];
       return buildToolUseSection(

@@ -279,7 +279,6 @@
     system-ui,
     sans-serif
   );
-  --wa-font-family-heading: var(--wa-font-family-body);
   --wa-font-family-mono: var(
     --vscode-editor-font-family,
     ui-monospace,
@@ -302,9 +301,6 @@
   --wa-border-radius-m: 3px;
   --wa-border-radius-l: 4px;
   --wa-border-radius-xl: 6px;
-  --wa-border-radius-pill: 9999px;
-  --wa-border-radius-circle: 50%;
-  --wa-border-radius-square: 0px;
 
   /* ==========================================================================
      Shared control layer — the extension's density for the tokens declared in
@@ -328,22 +324,6 @@
   --wa-row-padding: 2px 6px;
   --wa-height-option: 22px;
   --letter-spacing-tight: -0.005em;
-
-  /* Web Awesome canonical space scale. Mirrors the values from the WA default
-     theme so consumers can rely on --wa-space-* even if the WA color-scheme
-     class hasn't been mounted yet. */
-  --wa-space-scale: 1;
-  --wa-space-3xs: calc(var(--wa-space-scale) * 0.125rem); /* 2px */
-  --wa-space-2xs: calc(var(--wa-space-scale) * 0.25rem); /* 4px */
-  --wa-space-xs: calc(var(--wa-space-scale) * 0.5rem); /* 8px */
-  --wa-space-s: calc(var(--wa-space-scale) * 0.75rem); /* 12px */
-  --wa-space-m: calc(var(--wa-space-scale) * 1rem); /* 16px */
-  --wa-space-l: calc(var(--wa-space-scale) * 1.5rem); /* 24px */
-  --wa-space-xl: calc(var(--wa-space-scale) * 2rem); /* 32px */
-  --wa-space-2xl: calc(var(--wa-space-scale) * 2.5rem); /* 40px */
-  --wa-space-3xl: calc(var(--wa-space-scale) * 3rem); /* 48px */
-  --wa-space-4xl: calc(var(--wa-space-scale) * 4rem); /* 64px */
-  --wa-space-5xl: calc(var(--wa-space-scale) * 5rem); /* 80px */
 }
 
 body {

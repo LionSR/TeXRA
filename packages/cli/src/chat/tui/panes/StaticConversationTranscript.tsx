@@ -87,7 +87,6 @@ function SessionHeaderBlock({
   readonly processFacts: ChatProcessFacts;
   readonly width: number;
 }): React.JSX.Element {
-  const columns = transcriptColumns(width);
   if (compact) {
     return (
       <Box paddingX={1}>
@@ -106,7 +105,7 @@ function SessionHeaderBlock({
     <Box flexDirection="column">
       <Box
         aria-hidden
-        width={columns}
+        width={width}
         borderStyle="single"
         borderTop
         borderBottom={false}

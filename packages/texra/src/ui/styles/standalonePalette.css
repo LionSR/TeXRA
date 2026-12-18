@@ -112,7 +112,6 @@
   --wa-font-family-body:
     'Geist Variable', ui-sans-serif, system-ui, -apple-system,
     BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --wa-font-family-heading: var(--wa-font-family-body);
   --wa-font-family-mono:
     'JetBrains Mono Variable', ui-monospace, 'SF Mono', SFMono-Regular, Menlo,
     Monaco, Consolas, monospace;
@@ -138,7 +137,6 @@
   --wa-font-weight-normal: var(--desktop-font-weight, 400);
   --wa-font-weight-semibold: 600;
   --wa-font-weight-action: 500;
-  --wa-button-transform-hover: none;
   --wa-button-transform-active: none;
   --wa-editor-font-size: var(--desktop-font-size, 14px);
 
@@ -163,7 +161,6 @@
   --wa-shadow-l: 0 14px 36px light-dark(rgb(0 0 0 / 12%), rgb(0 0 0 / 54%));
 
   --wa-color-focus: var(--desktop-color-focus);
-  --wa-focus-ring-style: solid;
   --wa-focus-ring-width: 2px;
   --wa-focus-ring: var(--wa-focus-ring-style) var(--wa-focus-ring-width)
     var(--wa-color-focus);
@@ -264,9 +261,6 @@
   --wa-border-radius-m: 6px;
   --wa-border-radius-l: 8px;
   --wa-border-radius-xl: 10px;
-  --wa-border-radius-pill: 9999px;
-  --wa-border-radius-circle: 50%;
-  --wa-border-radius-square: 0px;
   --wa-tooltip-arrow-size: 0px;
   --wa-tooltip-background-color: var(--desktop-color-menu-background);
   --wa-tooltip-content-color: var(--desktop-color-foreground);
@@ -286,7 +280,6 @@
   --wa-row-height: 30px;
   --wa-row-padding: 4px 8px;
   --wa-control-padding-inline: 8px;
-  --wa-form-control-border-radius: var(--wa-border-radius-m);
   --wa-field-focus-halo: 0 0 0 3px
     light-dark(
       color-mix(in srgb, var(--desktop-color-focus) 20%, transparent),
@@ -383,20 +376,6 @@
   --wa-color-terminal-ansi-bright-red: var(--desktop-color-error);
   --wa-color-terminal-ansi-bright-white: light-dark(#57606a, #f3f5f8);
   --wa-color-terminal-ansi-bright-yellow: var(--desktop-color-yellow);
-
-  /* Web Awesome canonical space scale — kept in sync with WA default theme. */
-  --wa-space-scale: 1;
-  --wa-space-3xs: calc(var(--wa-space-scale) * 0.125rem);
-  --wa-space-2xs: calc(var(--wa-space-scale) * 0.25rem);
-  --wa-space-xs: calc(var(--wa-space-scale) * 0.5rem);
-  --wa-space-s: calc(var(--wa-space-scale) * 0.75rem);
-  --wa-space-m: calc(var(--wa-space-scale) * 1rem);
-  --wa-space-l: calc(var(--wa-space-scale) * 1.5rem);
-  --wa-space-xl: calc(var(--wa-space-scale) * 2rem);
-  --wa-space-2xl: calc(var(--wa-space-scale) * 2.5rem);
-  --wa-space-3xl: calc(var(--wa-space-scale) * 3rem);
-  --wa-space-4xl: calc(var(--wa-space-scale) * 4rem);
-  --wa-space-5xl: calc(var(--wa-space-scale) * 5rem);
 
   /* Motion follows one timing language across Web Awesome and the custom
      desktop shell. The reduced-motion override below collapses both. */

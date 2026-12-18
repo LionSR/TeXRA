@@ -24,6 +24,7 @@ import {
 // Local imports - TUI input and presentation
 import { COLOR_HINT } from './colors';
 import { POINTER, TICK } from './glyphs';
+import { RowSegment } from './RowSegment';
 import { DETAIL_SEPARATOR } from '@texra-ai/worldline/schemas';
 import { clampListIndex, nextListIndex } from '@ui/wa/listInteraction';
 
@@ -447,12 +448,10 @@ export function Select<T>(props: SelectProps<T>): React.JSX.Element {
                   </Box>
                 ) : null}
                 {item.description && !showInlineOverflow ? (
-                  <Box minWidth={0} flexShrink={1}>
-                    <Text
-                      dimColor
-                      wrap="truncate-end"
-                    >{`${DETAIL_SEPARATOR}${item.description}`}</Text>
-                  </Box>
+                  <RowSegment
+                    dimColor
+                    flexShrink={1}
+                  >{`${DETAIL_SEPARATOR}${item.description}`}</RowSegment>
                 ) : null}
               </>
             )}

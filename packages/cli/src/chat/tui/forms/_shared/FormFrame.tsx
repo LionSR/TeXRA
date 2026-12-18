@@ -7,7 +7,6 @@ import { Text, useWindowSize } from 'ink';
 
 import { CLOSE_HINTS, KeyHints, type KeyHint } from '@cli/tui/ui/KeyHints';
 import {
-  BORDERED_PANEL_CHROME_COLUMNS,
   BorderedPanel,
   borderedPanelChromeRows,
 } from '@cli/tui/ui/BorderedPanel';
@@ -15,9 +14,6 @@ import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import { COLOR_HINT } from '@cli/tui/ui/colors';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import { LoadingIndicator } from '@cli/tui/ui/LoadingIndicator';
-
-// Before Ink reports a size (a non-TTY render), frame at a classic 80 columns.
-const FORM_FRAME_FALLBACK_WIDTH = 80;
 
 interface FormFrameProps {
   /** The status the frame shows, painted in its tone's colour: a failure
@@ -28,18 +24,6 @@ interface FormFrameProps {
   /** The footer's keys, `Esc close` by default; an empty list paints no
    *  footer. */
   readonly hints?: readonly KeyHint[];
-}
-
-/** Forms span the terminal's full width, like the readers and modals. */
-function formFrameWidth(columns: number | undefined): number {
-  return columns != null && Number.isFinite(columns) && columns > 0
-    ? Math.floor(columns)
-    : FORM_FRAME_FALLBACK_WIDTH;
-}
-
-/** Width a form frame's body paints at, inside the border. */
-export function formFrameContentWidth(columns: number | undefined): number {
-  return Math.max(1, formFrameWidth(columns) - BORDERED_PANEL_CHROME_COLUMNS);
 }
 
 /** Rows a form frame paints besides its body at `contentWidth`: the border,
@@ -63,7 +47,7 @@ export function FormFrame(props: FormFrameProps): React.JSX.Element {
     <BorderedPanel
       color={props.tone ? TONE_PAINT[props.tone].color : COLOR_HINT}
       title={props.title}
-      width={formFrameWidth(columns)}
+      width={columns}
       footer={hints.length === 0 ? undefined : <KeyHints hints={hints} />}
     >
       {props.children}

@@ -23,7 +23,7 @@ import type {
   SessionView,
 } from '@texra-ai/worldline/schemas';
 import type { ForkFromHere } from './UserMessage';
-import { focusRingStyles } from '@ui/styles/controlStyles';
+import { buttonStyles, focusRingStyles } from '@ui/styles/controlStyles';
 import { conversationContentStyles } from './ConversationContent.styles';
 import './SessionComposer';
 import './RequestPanels';
@@ -32,7 +32,11 @@ import './UsagePanel';
 
 @customElement('run-conversation')
 export class RunConversation extends LitElement {
-  static override styles = [conversationContentStyles, focusRingStyles];
+  static override styles = [
+    conversationContentStyles,
+    buttonStyles,
+    focusRingStyles,
+  ];
 
   @property({ attribute: false })
   readJobResult?: SessionSurface['readJobResult'];

@@ -456,7 +456,6 @@ function shellWorkspaceToolbarTemplate(
         id: 'shellSidebarToggle',
         icon: 'table-columns',
         label,
-        className: 'shell-header-button',
         size: 's',
         onClick: () =>
           currentWorkbench().updateState(toggleSidebar(shellState())),
@@ -526,8 +525,6 @@ function rememberSidebarWidth(event: Event): void {
     ?.updateState(setSidebarWidth(shellState(), width));
 }
 
-const CLOSED_SPLIT_STYLE = '--divider-width: 0px; --min: 0px';
-
 function projectWorkbenchesTemplate(): TemplateResult {
   return html`${repeat(
     projectWorkbenches.values(),
@@ -555,7 +552,6 @@ function shellTemplate(projects: readonly RailProject[]): TemplateResult {
         primary="start"
         position-in-pixels=${sidebarCollapsed ? 0 : sidebarWidth}
         ?disabled=${sidebarCollapsed}
-        style=${sidebarCollapsed ? CLOSED_SPLIT_STYLE : nothing}
         @wa-reposition=${rememberSidebarWidth}
       >
         <div

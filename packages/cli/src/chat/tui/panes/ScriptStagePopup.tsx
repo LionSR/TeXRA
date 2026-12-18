@@ -23,6 +23,7 @@ import {
 } from '@texra-ai/worldline/transcript';
 import { isCtrlInput } from '@cli/tui/inputKeys';
 import { ReaderPanel, readerLayout } from '@cli/tui/ui/BorderedPanel';
+import { RowSegment } from '@cli/tui/ui/RowSegment';
 import {
   CLOSE_HINT,
   KeyHints,
@@ -55,7 +56,6 @@ import { scriptStageIndex, type ScriptPopupView } from '../state/cliState';
 import { listing } from '../state/sessionView';
 import { useScriptTranscript } from '../state/transcript';
 import { useSignal } from '../state/useSignal';
-import { RowSegment } from './SubagentList';
 import type { RunId, RunView } from '@texra-ai/worldline/schemas';
 
 /** Rows the popup paints besides its list: the focused call's facts. */
@@ -197,7 +197,7 @@ export function ScriptStagePopup({
   const layout = readerLayout({
     availableRows,
     extraRows: POPUP_EXTRA_ROWS,
-    frameWidth: Math.max(1, columns),
+    frameWidth: columns,
     hints,
     title,
   });

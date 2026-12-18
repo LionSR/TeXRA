@@ -88,7 +88,7 @@ function sidebarAction(options: {
     icon: options.icon,
     text: options.label,
     kind: 'ghost',
-    className: 'shell-sidebar-action is-row',
+    className: 'is-row',
     onClick: options.onClick,
   } as const;
   return options.hint
@@ -166,7 +166,7 @@ function projectSection(
     },
   ];
   return html`
-    <div class="shell-project-item ${active ? 'is-active' : ''}">
+    <div class="shell-project-item">
       ${revealButton(
         collapsed ? `Show ${name}'s tasks` : `Hide ${name}'s tasks`,
         collapsed && project.view.requests.length > 0,
@@ -253,17 +253,14 @@ export function shellSidebarTemplate(
                 icon: desktopCommandIcon('texra.showMainView'),
                 text: desktopCommandEntry('texra.showMainView').title,
                 kind: 'ghost',
-                className: 'shell-sidebar-action is-row',
+                className: 'is-row',
                 onClick: callbacks.onNewTask,
               })
             : nothing
         }
       </nav>
       <div class="shell-sidebar-scroll">
-        <section
-          class="shell-sidebar-section shell-project-section"
-          aria-label="Open projects"
-        >
+        <section class="shell-sidebar-section" aria-label="Open projects">
           <div class="shell-sidebar-section-heading">
             <span class="overline">Projects</span>
             ${waiting ? html`<span class="shell-waiting">${waiting} waiting</span>` : nothing}
@@ -271,7 +268,6 @@ export function shellSidebarTemplate(
               id: 'shellProjectAdd',
               icon: ACTION_ICON.add,
               label: OPEN_FOLDER_TITLE,
-              className: 'shell-project-add',
               onClick: callbacks.onOpenFolder,
             })}
           </div>
