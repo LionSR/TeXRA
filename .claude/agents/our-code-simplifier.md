@@ -68,14 +68,11 @@ Never build a compat shim for an internal-only surface.
 | Registry/dispatcher as contract | **Keep + type exhaustively** so gaps compile-fail |
 | Facade owning a real public surface | **Keep** |
 | Platform port / host bridge | **Keep** — the indirection is the contract |
-| Vocabulary alias | **CANON per surface** (ruling doc first, #9816) or **ISOLATE per host** (#7622) — never unify one grammar across hosts (debunked, #8758 ledger) |
+| Vocabulary alias (two words for one fact) | **Collapse** to one word, which every host reads from the shared UI copy (`packages/texra/src/ui/copy/`) |
 | Legacy compat arm | **Delete** (1.0 keeps no compat; external export/wire formats excepted) |
 
-**Never successfully collapsed — do not propose:** ApprovalRequestHandler
-settle table; terminal-renderer dual; wrapApiCall convergence (WASH); global
-progress-vocabulary unification; Google GenAI handler (freeze-over-delete,
-#7097). Check the do-not-do ledger (issue #8758) before proposing anything
-big.
+Check `.agents/docs/refuted-candidates.json` before proposing anything big:
+it records the refactors already investigated and refused, with the evidence.
 
 ## Boundaries and migration (how the repo actually does it)
 
@@ -206,9 +203,8 @@ the same policy implemented per host, the simplification is to hoist it:
   The same prefix on *wiring/presentation* (`cliContext`, `cliState`,
   terminal rendering, `vscodeSecrets`/`electronSecrets` as thin port
   adapters) = legitimate host surface — leave it.
-- **The adjudicated KEEP line**: per-host *vocabulary* isolation (#7622) and
-  Platform ports are deliberate — never unify UI strings across hosts and
-  never collapse a port. Share logic, not grammar.
+- **Platform ports are deliberate**: never collapse a port. Words are not
+  per host either: one word per fact, read from the shared UI copy.
 - No new `@agent/*` deep-import specifier from a host (type-only included):
   route through a harness entry or extend the port.
 
@@ -252,6 +248,6 @@ the same policy implemented per host, the simplification is to hoist it:
 Structured output: `edited[]` (file, symbol/element that ceased to exist,
 why equivalence is certain), `skipped[]` (candidate + why: speculative /
 divergent-call-sites / retirement-window / load-bearing-port / already-done
-/ do-not-do-ledger), `crossFile[]` (leads beyond your assignment), `risk`
+/ refuted-candidate), `crossFile[]` (leads beyond your assignment), `risk`
 (low/med/high + one line). An honest empty `edited[]` with useful
 `skipped[]`/`crossFile[]` is a successful run.

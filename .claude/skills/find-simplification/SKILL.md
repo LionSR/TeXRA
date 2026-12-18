@@ -20,7 +20,7 @@ Treat these as intentional by default; removing an unused method _inside_ one ca
 
 - The frozen harness SDK surface (`@texra-ai/worldline`, `packages/harness/`). There is no `@texra/core` workspace package; do not propose recreating it.
 - The one run program (`packages/harness/src/agent/runtime/loop/runLoop.ts`; a document task is a run of it opened on one of the programs in `packages/texra/src/tools/theory/programs.ts`) over the run history. There is deliberately no flow engine, cursor, or services bag — do not propose reintroducing one, and do not propose a second writer of the run history.
-- The three hosts (extension, desktop, CLI), the trace viewer, and each host's composition root over `processLayer()`. Desktop has had no public release, which makes desktop state a _simplification_ source (no migration machinery allowed), not a target.
+- The three hosts (extension, desktop, CLI), the trace viewer, and each host's composition root over `processLayer()`.
 - The two browser entries (`@texra-ai/worldline/schemas`, `@texra-ai/worldline/transcript`), whose closure the browser build proves; the webview frontends import no `@utils/*`. Adding Node built-ins to that closure is a regression.
 
 ## What Counts As A Strong Candidate
@@ -30,7 +30,7 @@ A strong simplification removes, folds, or demotes something real and has clear 
 - An exported symbol, command, config key, event, manager method, or packaged resource has no production consumer.
 - Tests or docs are the only consumers, and the behavior they pin is not load-bearing. Per "Testing discipline", tests pinning retired behavior get deleted with the behavior, not rewritten around the new implementation.
 - Compatibility machinery for earlier internal formats: readers, aliases, migrations, or dual-format unions. Under 1.0, "Compatibility and format retirement" makes these deletable by policy, with no window; only external export formats and wire protocols are exempt.
-- Two representations mirror the same fact — e.g. a fact derivable upstream that is instead re-derived by a `resolve*`/`derive*`/`infer*` helper at multiple call sites (checklist §15 names the precedents).
+- Two representations mirror the same fact — e.g. a fact derivable upstream that is instead re-derived by a `resolve*`/`derive*`/`infer*` helper at multiple call sites (checklist §15 has the rule).
 - Speculative product generality with no product owner: multi-workspace abstraction used by one workspace, configurable registries with one registration, staged-migration scaffolding whose tail never closed.
 - A wrapper, facade, or factory that only relocates complexity: single-caller extractions, trivial identity factories, two-layer factories called once, convenience barrels with no documented public surface.
 - Hand-rolled code reimplementing a Node builtin at the repo's engine floor (ES2022 target, ES2024 library; see "Code style" in `AGENTS.md`) or an _existing_ root dependency — hand-rolled serialized async work that Effect concurrency or `withPerKeyLane` already covers is the canonical case (`chain = chain.then(...)` chains and new `p-queue` use are banned).
@@ -42,7 +42,7 @@ Thin candidates are not enough: deleting one typo, a single `knip` run's raw out
 
 Use parallel subagents when the user asks for breadth or many candidates. Give each agent a domain and require evidence, not guesses. Useful domains for this repo:
 
-- Agent runtime: the run loop, the model-call retry loop (`run/invocation.ts`), session resume paths, `packages/harness/src/agent/runtime/`.
+- Agent runtime: the run loop, the model-call retry loop (`ModelInvoker.invoke` in `packages/harness/src/agent/runtime/ModelInvoker.ts`), session resume paths, `packages/harness/src/agent/runtime/`.
 - Model protocol and binding: `packages/llm/src/`, `packages/harness/src/agent/runtime/modelAccess/`.
 - Tools: `packages/harness/src/tools/`, delegation, tool schema defaults.
 - Platform and hosts: port interfaces versus their actual consumers, `packages/texra/src/hosts/`, per-host wiring in `packages/*/`.
@@ -112,7 +112,7 @@ When opening or updating the survey PR or reporting back, summarize:
 
 - How many candidates were filed as proposals, filed as issues, consolidated into existing records, or rejected with evidence.
 - The main areas surveyed.
-- What was intentionally excluded (settled surfaces, do-not-do list entries).
+- What was intentionally excluded (settled surfaces, entries in `.agents/docs/refuted-candidates.json`).
 - Which checks passed.
 
 Use a draft PR while the survey is still expanding; mark ready only when the candidate set and validation are settled.
