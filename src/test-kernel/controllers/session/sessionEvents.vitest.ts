@@ -72,7 +72,7 @@ import { ToolRegistry, toolTable } from '@tools/toolTable';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { createFakeWorkspaceRoots } from '@test/support/FakePlatform';
 import { runStart } from '@test/support/sessionRows';
-import { readStoreSnapshot } from '@test/support/storeFaults';
+import { readStoreSnapshot, storeFile } from '@test/support/storeFaults';
 import { storePluginsLayer } from '@test/support/texraApp';
 import { REPO_ROOT } from '@test/support/repoRoot';
 
@@ -495,7 +495,7 @@ describe('the session event table and its one publisher', () => {
   /** A connection of the kind another host process would open, on the file
    *  name a session root gives its database. */
   const reader = (storage: string): DatabaseSync => {
-    const db = new DatabaseSync(join(storage, 'texra.project-v1.db'));
+    const db = new DatabaseSync(storeFile(storage));
     db.exec('PRAGMA busy_timeout = 5000');
     db.exec('PRAGMA foreign_keys = ON');
     return db;
@@ -559,7 +559,7 @@ describe('the session event table and its one publisher', () => {
       const storage = workspace();
       return Effect.gen(function* () {
         yield* storeOfFormat(storage, 101);
-        const file = join(storage, 'texra.project-v1.db');
+        const file = storeFile(storage);
         const truncated = readFileSync(file).subarray(0, length);
         rmSync(`${file}-wal`, { force: true });
         rmSync(`${file}-shm`, { force: true });
