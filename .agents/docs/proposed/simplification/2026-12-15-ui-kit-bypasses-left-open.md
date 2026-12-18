@@ -154,13 +154,16 @@ sizes are in their own notes and are not repeated here.
     popover and the listbox do, but round with `--border-radius-medium`
     (`packages/texra/src/ui/monaco/monacoStyles.ts`) where the listbox
     uses `--border-radius`.
-18. **The unsaved-file dot has two colours.** `unsavedDot`
-    (`packages/desktop/src/renderer/paneChrome.ts`) is the text colour on a
+18. **The unsaved-file dot has two colours.** The unsaved dot
+    (then in the renderer's `paneChrome.ts`) is the text colour on a
     tab and the accent on a file-tree row (`.unsaved-dot` in
     `packages/desktop/src/renderer/styles.css`).
     Landed 2026-12-17: the tree row's accent override is gone, so the dot
     is the row's text colour on both, as "Color says state" asks of a
     state that is no selection.
+    Corrected 2026-12-18: only the tab draws the dot (the file tree
+    never did), so `paneChrome.ts` is gone and the dot is drawn in
+    `packages/desktop/src/renderer/dockControls.ts` under one class.
 
 19. **Two loading lines are not the kit's.** The model picker shows
     "Loading models…" as an empty-list message
