@@ -35,6 +35,8 @@ replaces the two daily notes of that name, whose text is in git history.
    bordered card's four columns of chrome nor the compact card's none, so
    the diff bands end two and six columns early. The card hands its body
    the right width; whether the diff takes it is a visible call.
+   Landed 2026-12-18: the diff takes `bodyWidth`, and the constant and the
+   card's own window-size read are gone.
 4. **The model list's warning mark names its own colour.**
    `packages/texra/src/ui/settings/components/profile/ModelSelectionList.ts`
    builds a warning icon classed `model-row-icon--warning`, coloured by
