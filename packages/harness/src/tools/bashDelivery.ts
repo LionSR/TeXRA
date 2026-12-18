@@ -106,7 +106,7 @@ export function bashResultDelivery(
     }
   }
   return {
-    family: DELIVERY_FAMILY.background,
+    family: DELIVERY_FAMILY.process,
     runId,
     attributes: callAttributes(call),
     exit,
@@ -122,7 +122,7 @@ export function bashErrorDelivery(
   err: unknown,
 ): ChildRunDelivery {
   return {
-    family: DELIVERY_FAMILY.background,
+    family: DELIVERY_FAMILY.process,
     runId,
     attributes: callAttributes(call),
     message: toErrorMessage(err),
