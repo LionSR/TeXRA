@@ -8,7 +8,10 @@ import {
 } from '../runtime/platform/cliContext';
 import { selectCliRunModel } from '../runtime/models/launchDefaults';
 import { entryAgent } from '@texra/agent/entryAgent';
-import { EXTERNAL_AGENT_MODELS } from '@texra/tools/agentCli/externalAgents';
+import {
+  CODING_AGENTS,
+  codingAgent,
+} from '@texra/tools/agentCli/externalAgents';
 import {
   cliPlatform,
   type CliPlatform,
@@ -133,17 +136,19 @@ const runToolUseAgent = Effect.fn('runToolUseAgent')(function* (
   }
 
   const { agent } = init;
-  if (agent !== undefined && !Object.hasOwn(EXTERNAL_AGENT_MODELS, agent)) {
+  const agentModel =
+    agent === undefined ? undefined : codingAgent(agent)?.defaultModel;
+  if (agent !== undefined && agentModel === undefined) {
     return yield* failUsage(
-      `Unknown --agent "${agent}". Choose one of: ${Object.keys(EXTERNAL_AGENT_MODELS).join(', ')}.`,
+      `Unknown --agent "${agent}". Choose one of: ${Object.keys(CODING_AGENTS).join(', ')}.`,
     );
   }
   // An agent CLI reaches its model on its own sign-in, so no route of
   // TeXRA's has to serve the model the task names.
   const model =
-    agent === undefined
+    agentModel === undefined
       ? yield* selectCliRunModel(context, init.model, 'chat', services.roots)
-      : (init.model ?? EXTERNAL_AGENT_MODELS[agent]);
+      : (init.model ?? agentModel);
 
   return yield* withExpandedRunInputs(
     init.inputFiles,

@@ -18,12 +18,14 @@
 
 // Third-party imports
 import { Effect, Option, Schema } from 'effect';
+import { EFFORT_SCALE, type ReasoningEffort } from '@texra-ai/llm';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 // Local imports
 import {
   CommandDirs,
+  executeOutsideProject,
   inheritedEnv,
   whichOnExtendedPath,
 } from '@texra-ai/worldline/node';
@@ -46,6 +48,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 
 // Local file imports
+import type { AgentModelOption } from '@texra/shared/pickerOptions';
 import { AntigravitySessions } from './agentCliSessionStores';
 import {
   agentCliCallCard,
@@ -83,7 +86,7 @@ const ANTIGRAVITY_AGENT_NAME = 'antigravity';
  *  other makers' models too; the reference names the CLI's own id under
  *  Google, whose plan pays for the turn. */
 const MODEL_REF_PREFIX = 'google/';
-export const antigravityModelRef = (id: string) => `${MODEL_REF_PREFIX}${id}`;
+const antigravityModelRef = (id: string) => `${MODEL_REF_PREFIX}${id}`;
 
 /** The model the CLI is set to: what a launch that names none runs. */
 export const ANTIGRAVITY_DEFAULT_MODEL = antigravityModelRef(
@@ -482,6 +485,74 @@ export const findAntigravityBinary = Effect.map(
   CommandDirs,
   (dirs) =>
     whichOnExtendedPath('agy', dirs(), { pathExt: '.EXE' }) ?? undefined,
+);
+
+/** The models the installed CLI lists, read when a person picks this agent:
+ *  its own setting first, then each model with the levels it names. */
+export const antigravityModelOptions = Effect.fn('antigravityModelOptions')(
+  function* () {
+    const binary = yield* findAntigravityBinary;
+    if (!binary)
+      return yield* new ToolError(
+        'Install the Antigravity CLI to list models.',
+      );
+    const result = yield* executeOutsideProject([binary, 'models'], {
+      env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
+      quiet: true,
+      timeout: 10000,
+    });
+    if (!result.success)
+      return yield* new ToolError(
+        `Could not list Antigravity models. ${result.stderr.trim() || result.end._tag}`,
+      );
+    // agy models emits tab-separated ids and names. Group only explicit
+    // level suffixes, preserving the exact id the CLI accepts for each.
+    const groups = new Map<
+      string,
+      {
+        label: string;
+        value: string;
+        variants: { level: ReasoningEffort; value: string }[];
+      }
+    >();
+    for (const line of result.stdout.split(/\r?\n/)) {
+      const [id, name] = line.split('\t');
+      if (!id || !name) continue;
+      const level = EFFORT_SCALE.find(
+        (level) =>
+          id.endsWith(`-${level}`) && name.toLowerCase().endsWith(`(${level})`),
+      );
+      const key = level ? id.slice(0, -level.length - 1) : id;
+      const value = antigravityModelRef(id);
+      const group = groups.get(key) ?? {
+        label: level ? name.slice(0, -level.length - 2).trimEnd() : name,
+        value,
+        variants: [],
+      };
+      if (level) group.variants.push({ level, value });
+      groups.set(key, group);
+    }
+    if (!groups.size)
+      return yield* new ToolError(
+        'No models returned by agy models. Check your Antigravity sign-in.',
+      );
+    const options: AgentModelOption[] = [
+      { value: ANTIGRAVITY_DEFAULT_MODEL, label: 'CLI default' },
+    ];
+    for (const { label, value, variants } of groups.values()) {
+      const levels = EFFORT_SCALE.filter((level) =>
+        variants.some((v) => v.level === level),
+      );
+      options.push({
+        label,
+        value,
+        efforts: levels.length
+          ? { levels, variants, sent: variants[0].level }
+          : undefined,
+      });
+    }
+    return options;
+  },
 );
 
 const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (

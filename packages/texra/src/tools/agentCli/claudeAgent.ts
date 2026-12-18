@@ -34,6 +34,7 @@ import {
   isClaudeCodeModel,
   type ModelConfig,
   type ModelRef,
+  ReasoningEffort,
 } from '@texra-ai/llm';
 import {
   asToolError,
@@ -70,6 +71,7 @@ import {
 } from './agentCliShared';
 import {
   AgentCliEffortSchema,
+  agentCliModelOptions,
   agentCliReasoning,
   listedAgentCliModels,
   selectAgentCliModel,
@@ -121,7 +123,17 @@ const CLAUDE_CODE_MODEL_RULE: AgentCliModelRule = {
 };
 
 /** The current models the `claude_code` tool's `model` input lists. */
-export const CLAUDE_AGENT_MODELS = listedAgentCliModels(CLAUDE_CODE_MODEL_RULE);
+const CLAUDE_AGENT_MODELS = listedAgentCliModels(CLAUDE_CODE_MODEL_RULE);
+
+/** The models a person picks from for a Claude Code launch. The CLI also
+ *  takes "no thinking", which is not an effort level it is sent. */
+export const claudeAgentModelOptions = Effect.sync(() =>
+  agentCliModelOptions(
+    CLAUDE_AGENT_MODELS,
+    (_, level) =>
+      Schema.is(AgentCliEffortSchema)(level) || level === ReasoningEffort.NONE,
+  ),
+);
 
 /** The model a Claude Code call runs when it names none. */
 export const CLAUDE_AGENT_DEFAULT_MODEL: ModelRef =
