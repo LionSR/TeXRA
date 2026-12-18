@@ -251,6 +251,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
             return agent
               ? [
                   {
+                    offerId: crypto.randomUUID(),
                     plugin: plugin.id,
                     name,
                     label: plugin.dashboard?.name ?? name,
@@ -680,13 +681,15 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
         switch (request.kind) {
           case 'agentModels': {
             const agent = (yield* SubscriptionRef.get(inputs)).agents.find(
-              ({ name }) => name === request.agent,
+              ({ offerId }) => offerId === request.offerId,
             );
-            const listModels = codingAgent(request.agent)?.listModels;
             const unavailable = new Rejected({
-              reason: `Coding agent "${request.agent}" is unavailable. Check its plugin in Settings.`,
+              reason:
+                'This coding agent is unavailable. Check its plugin in Settings.',
             });
-            if (!agent || !listModels) return yield* unavailable;
+            if (!agent) return yield* unavailable;
+            const listModels = codingAgent(agent.name)?.listModels;
+            if (!listModels) return yield* unavailable;
             // A switch can reach the store before this window sees it.
             const off =
               listed.get(agent.plugin)?.toggle === undefined

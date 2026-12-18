@@ -145,6 +145,9 @@ export const HostSnapshotSchema = Schema.Struct({
    *  an existing task also names the plugin it belongs to. */
   agents: Schema.Array(
     Schema.Struct({
+      /** Identifies this choice until it leaves the menu. A window can
+       *  receive two offers of the same name without seeing it disappear. */
+      offerId: Schema.NonEmptyString,
       plugin: Schema.String,
       name: Schema.String,
       label: Schema.String,
