@@ -249,12 +249,8 @@ export function createDesktopCommandPalette({
                           <span class="desktop-command-palette-item-icon">
                             ${waIcon(entry.icon)}
                           </span>
-                          <span class="desktop-command-palette-copy">
-                            <span
-                              class="desktop-command-palette-label truncate"
-                            >
-                              ${entry.label}
-                            </span>
+                          <span class="desktop-command-palette-label truncate">
+                            ${entry.label}
                           </span>
                         </span>
                         ${

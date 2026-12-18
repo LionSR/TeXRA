@@ -51,7 +51,6 @@ export function createDesktopPromptOverlay(
     renderLabeledActionButton({
       text: 'Cancel',
       kind: 'secondary',
-      className: 'desktop-prompt-cancel',
       onClick: () => answer(null),
     }),
   );
@@ -60,7 +59,6 @@ export function createDesktopPromptOverlay(
     renderLabeledActionButton({
       text: 'Save',
       kind: 'primary',
-      className: 'desktop-prompt-submit',
       // The shared button helper always renders type="button", so submit is
       // driven explicitly rather than relying on native type="submit".
       onClick: () => form.requestSubmit(),

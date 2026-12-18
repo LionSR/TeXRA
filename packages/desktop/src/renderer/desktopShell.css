@@ -29,7 +29,7 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
 }
 .shell-hidden-approval-badge {
   position: absolute;
-  right: 0;
+  inset-inline-end: 0;
   top: 0;
   pointer-events: none;
 }
@@ -65,6 +65,8 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
   background: var(--wa-color-surface-default);
 }
 .shell-frame-collapsed {
+  --divider-width: 0px;
+  --min: 0px;
   display: block;
 }
 .shell-frame::part(panel) {
