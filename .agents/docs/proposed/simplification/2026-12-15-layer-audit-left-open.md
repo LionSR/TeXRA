@@ -11,6 +11,12 @@ tree at `825b3ab`, and what had landed or lost its code since was dropped.
 The run of 2026-12-17 moved three items into llm (the Codex CLI's quota
 protocol, the Responses deadline a history edit keeps, audio in a tool
 result) and added the items marked 2026-12-17, read against `d6e82d9`.
+The run of 2026-12-18 closed five items (the coding agents' model lists,
+the search tools named in the turn layout, the stage list's second reading
+of "working", the delivery family decided in three files, the walkthrough's
+wording) and dropped two that no longer held: both painters already read
+`TOOL_NO_OUTPUT` for the "no output" marker, and the desktop's shell state
+module is read by its main process too. The items were renumbered.
 
 ## Open
 
@@ -68,67 +74,44 @@ result) and added the items marked 2026-12-17, read against `d6e82d9`.
    (`packages/harness/src/common/plugins/pluginTrust.ts`) is read by the
    model, the settings view and the terminal. No surface gets the facts
    (servers, programs, hooks, native entry) as data.
-10. **The turn layout classifies two tools by name.**
-    `packages/texra/src/ui/progress/turnLayout.ts` tests `grep` and `glob`
-    beside the row model that owns what a tool name selects
-    (`packages/harness/src/shared/tools/toolKind.ts`). A `category` on the
-    row model would take the names out of the view; it is a new field on a
-    shared shape for one reader.
-11. **`StageList.ts` tests `position === 'running'` beside its own
-    `isWorking` read** (`packages/texra/src/ui/progress/components/StageList.ts`).
-    The two differ for an interrupted run.
-12. **The settings controller words its notices inline.**
+10. **The settings controller words its notices inline.**
     `packages/texra/src/controllers/settingsView/settingsToolCommands.ts`
     writes its LaTeX, editor and extension messages as literals where its
-    sibling commands read `ui/copy`.
-13. **Which delivery family a run kind uses is decided in three files**:
-    the `FAMILY_OF` table in
-    `packages/harness/src/agent/runtime/leftoverChildren.ts`, and the
-    writers that name a `DELIVERY_FAMILY` member themselves in
-    `packages/harness/src/tools/bashDelivery.ts` and
-    `packages/harness/src/agent/runtime/scriptRun.ts`.
-14. **Two llm predicates have only app readers.** `isCodexModel` and
+    sibling commands read `ui/copy`. Each has one reader, so moving them
+    adds exports and removes no second wording.
+11. **Two llm predicates have only app readers.** `isCodexModel` and
     `isClaudeCodeModel` (`packages/llm/src/models/modelRoute.ts`) are read
     outside llm only by the app's agent-CLI tools
     (`packages/texra/src/tools/agentCli/codexConfig.ts`,
     `packages/texra/src/tools/agentCli/claudeAgent.ts`). They state which
     models another vendor's CLI runs, which is the app's question;
     `codexBackendModelId` stays, since llm's own Responses configuration
-    reads it.
-15. **A pasted image is named at render time.**
+    reads it. Checked 2026-12-18: the Codex predicate rests on llm's
+    private `codexSubscriptionOf`, so moving it means exporting that
+    instead, one name for one name.
+12. **A pasted image is named at render time.**
     `packages/texra/src/shared/utils/pastedImageName.ts` reads `Date.now()`,
     so the host checks the name again. The composer writes the `[name]` chip
     into the draft as the paste lands, before the host answers; naming on
     the host makes the chip wait for that answer, which is a change to the
     composer and not a move.
-16. **A desktop "shared" module only the renderer reads.**
-    `packages/desktop/src/shared/desktopShellState.ts` belongs under
-    `packages/desktop/src/renderer/`.
-    Checked 2026-12-18, wrong: the main process reads it too, through
-    `packages/desktop/src/shared/desktopCommandSurface.ts`
-    (`WORKBENCH_KIND_META`), which `desktopShellIpc.ts` and
-    `desktopMenuTemplate.ts` import, so it is shared.
-17. **`GlobalStorageFs` has no reader.** The process builds it
+13. **`GlobalStorageFs` has no reader.** The process builds it
     (`globalStorageFsLayer`, `packages/harness/src/platform/rootedFs.ts`)
     and the platform services list it, but no program in any package reads
     it; every reader of global storage takes the path as data. Removing it
     from the `./plugins` entry changes the published surface, which is the
     owner's call.
-18. **Two image measures.** `isOversizedImage`
+14. **Two image measures.** `isOversizedImage`
     (`packages/harness/src/tools/attachments.ts`) and `getImageDimensions`
     (`packages/harness/src/utils/files/mediaConversion.ts`) both call
     `image-size`; one treats unreadable bytes as not oversized, the other
     fails. A shared reader would need both policies, so it saves nothing
     until one of them changes.
-19. **"Redact with this machine's home" is written twice**
+15. **"Redact with this machine's home" is written twice**
     (`packages/cli/src/runtime/doctor.ts`,
     `packages/desktop/src/main/desktopAppLog.ts`), with the same result. Two
     callers.
-20. **The walkthrough in `packages/extension/package.json` says "Clone from
-    Overleaf" and "Download from arXiv"** where the app's copy says "Import
-    Overleaf" and "Import arXiv" (`packages/texra/src/ui/copy/onboarding.ts`).
-
-21. **The persistent deadline's expiry is one event with two error kinds
+16. **The persistent deadline's expiry is one event with two error kinds
     (2026-12-17).** The harness raises `invalid-request` when the deadline
     it keeps passes (`packages/harness/src/agent/runtime/ModelInvoker.ts`);
     the codec raises `provider-rejection` for the provider's
@@ -136,27 +119,14 @@ result) and added the items marked 2026-12-17, read against `d6e82d9`.
     sentence. Neither retries. One llm builder for both needs one kind
     chosen, and `packages/harness/test/agent/runtime/RetryState.vitest.ts`
     pins the text.
-22. **`firstPartyResponses` tests the provider inside a per-provider table
+17. **`firstPartyResponses` tests the provider inside a per-provider table
     (2026-12-17).** The `openai`, `xai` and `meta` rows of
     `RESPONSES_ROUTES` (`packages/llm/src/api/responsesConfiguration.ts`)
     share one function that asks `config.provider` four times. A fields
     record per row, as `vendorRoute` takes, was sketched and left: three of
     its five columns are one fact (OpenAI's own endpoint), so the record
     restates the branch as data.
-23. **The external agents' model lists are chosen by name (2026-12-17).**
-    `agentModelOptions`
-    (`packages/texra/src/tools/agentCli/externalAgents.ts`) branches on
-    `'antigravity'` and `'codex'`, and every other name takes the Claude
-    Code branch. Each agent's module owns its default model already; a
-    `listModels` beside it would make `EXTERNAL_AGENT_MODELS` and the
-    branches one table of rows.
-24. **Each painter words the row model's "no output" marker (2026-12-17)**:
-    `packages/cli/src/chat/tui/panes/toolRenderers.tsx` and
-    `packages/texra/src/ui/progress/formatters/logFormatters/toolFormatters/toolSections.ts`
-    both write `(no output)` where `showsNoOutputMarker`
-    (`packages/harness/src/shared/transcript/toolRowModel.ts`) decides it.
-    Same text today.
-25. **The run tab reads a model's provider off its string (2026-12-17).**
+18. **The run tab reads a model's provider off its string (2026-12-17).**
     `packages/texra/src/ui/progress/components/RunTab.ts` falls back to
     `run.model.split('/')[0]` for a reference the catalog lacks, such as
     `google/antigravity`. One reader.
@@ -434,7 +404,7 @@ result) and added the items marked 2026-12-17, read against `d6e82d9`.
     `config.instruction` alone); the composer still offers Attach. A
     follow-up with attachments is told they are not passed. The two also
     word an unknown agent differently. One launch function beside
-    `EXTERNAL_AGENT_MODELS`
+    `CODING_AGENTS`
     (`packages/texra/src/tools/agentCli/externalAgents.ts`) for both.
     Decision: paths in the instruction, the "not passed" note, or no Attach
     for an agent launch.
