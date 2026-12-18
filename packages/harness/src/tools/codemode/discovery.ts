@@ -18,9 +18,12 @@ const STOP_WORDS = new Set(
   ),
 );
 
-/** A plural applied to its singular: `entries` to `entry`, `files` to `file`. */
+/** A plural applied to its singular: `entries` to `entry`, `searches` to
+ *  `search`, `files` to `file`. */
 const singular = (term: string): string => {
   if (term.length > 4 && term.endsWith('ies')) return `${term.slice(0, -3)}y`;
+  if (term.length > 4 && /(?:ss|sh|ch|x|z)es$/.test(term))
+    return term.slice(0, -2);
   if (term.length > 3 && term.endsWith('s') && !term.endsWith('ss'))
     return term.slice(0, -1);
   return term;
