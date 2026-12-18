@@ -9,7 +9,6 @@ import {
   isInterrupted,
   runStatusKey,
   type RunStatusKey,
-  type RunOutcome,
   type RunView,
   type Stage,
 } from '@texra-ai/worldline/schemas';
@@ -192,13 +191,10 @@ export function runAttentionLine(
 export function stageStatus(
   stage: Pick<Stage, 'end'>,
   run: Pick<RunView, 'holder' | 'outcome' | 'position'>,
-): StatusWord & {
-  readonly key: RunOutcome | 'running' | 'interrupted';
-} {
-  const key =
-    stage.end?.outcome ?? (isInterrupted(run) ? 'interrupted' : 'running');
-  const { word, tone } = RUN_STATUS[key];
-  return { key, word, tone };
+): StatusWord {
+  return RUN_STATUS[
+    stage.end?.outcome ?? (isInterrupted(run) ? 'interrupted' : 'running')
+  ];
 }
 
 /**

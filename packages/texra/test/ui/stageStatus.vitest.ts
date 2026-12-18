@@ -10,7 +10,6 @@ describe('stageStatus', () => {
       { end: null },
       { holder: 'none', outcome: null, position: 'running' },
     );
-    expect(status.key).toBe('interrupted');
     expect(status.word).toBe('Interrupted');
   });
 });

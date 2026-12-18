@@ -180,7 +180,7 @@ function makeCoordinator(
   grants = endpointGrants;
   return SubscriptionOAuthCoordinator.make(storage, {
     ...chatgptPolicy({ name: 'Synthetic', id: 'synthetic' }),
-    deviceGrant: () => Effect.succeed(signInTokens),
+    signIn: { kind: 'device', grant: () => Effect.succeed(signInTokens) },
   });
 }
 

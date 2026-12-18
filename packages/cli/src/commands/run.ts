@@ -95,7 +95,7 @@ const runHeadlessAgent = Effect.fn('runHeadlessAgent')(function* (
       inputFiles,
       mediaFiles,
       contextFiles,
-      writtenFiles,
+      durable,
     }) {
       const model = yield* selectCliRunModel(
         context,
@@ -115,7 +115,7 @@ const runHeadlessAgent = Effect.fn('runHeadlessAgent')(function* (
 
       return yield* executeCliRun(config, context, {
         services,
-        recoveryInputIsDurable: writtenFiles.length === 0,
+        recoveryInputIsDurable: durable,
       });
     }),
   );
@@ -159,7 +159,7 @@ const runToolUseAgent = Effect.fn('runToolUseAgent')(function* (
       inputFiles,
       mediaFiles,
       contextFiles,
-      writtenFiles,
+      durable,
     }) {
       const config: AgentConfigPayload = {
         // The agent CLI brings its own prompt and tools.
@@ -183,7 +183,7 @@ const runToolUseAgent = Effect.fn('runToolUseAgent')(function* (
 
       return yield* executeCliRun(config, context, {
         services,
-        recoveryInputIsDurable: writtenFiles.length === 0,
+        recoveryInputIsDurable: durable,
         externalAgent: agent,
       });
     }),

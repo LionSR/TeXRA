@@ -20,7 +20,7 @@ import type {
   SubscriptionAuthorizeRequest,
   SubscriptionCallback,
   SubscriptionFailure,
-  SubscriptionOAuthPolicy,
+  BrowserSignIn,
 } from './subscriptionCoordinator.js';
 
 /**
@@ -57,10 +57,9 @@ export class LoopbackSignInFailed extends Schema.TaggedError<LoopbackSignInFaile
 /** What one browser sign-in runs: the provider's registered callback, the
  *  account's two protocol steps, and the host's presentation. */
 interface LoopbackLoginOptions<S, E> {
-  readonly loopback: Pick<
-    NonNullable<SubscriptionOAuthPolicy<never>['browser']>,
-    'ports' | 'callbackPath'
-  > & { readonly displayName: string };
+  readonly loopback: Pick<BrowserSignIn, 'ports' | 'callbackPath'> & {
+    readonly displayName: string;
+  };
   /** The PKCE authorize request for a callback on `port`. */
   readonly authorize: (
     port: number,

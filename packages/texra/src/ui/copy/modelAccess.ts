@@ -178,11 +178,13 @@ export const OWN_API_KEYS = Object.freeze({
   }),
 } as const);
 
+/** What the link to a plan's credits page reads. */
+export const PLAN_CREDITS_DOC_LABEL = 'About plan API credits';
+
 /** One plan's API-credit reminder: the hint under its provider's key row
  *  and the page that carries the amounts, which change. */
 export interface PlanCredits {
   readonly hint: string;
-  readonly docLabel: string;
   readonly docUrl: string;
 }
 
@@ -199,13 +201,11 @@ export interface PlanCredits {
 const PLAN_CREDITS: Readonly<Record<string, PlanCredits>> = Object.freeze({
   anthropic: {
     hint: 'Claude Max/Team plans include monthly API credits — link a Console org in claude.ai Billing, then add a key here.',
-    docLabel: 'About plan API credits',
     docUrl:
       'https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers',
   },
   openai: {
     hint: 'ChatGPT Pro/Business plans include monthly API credits — claim them in ChatGPT Billing, then add a key here.',
-    docLabel: 'About plan API credits',
     docUrl:
       'https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions',
   },

@@ -162,6 +162,36 @@ export interface SubscriptionCoordinator<S extends SubscriptionSession> {
   >;
 }
 
+/** A provider's browser sign-in: its authorization endpoint, the loopback
+ *  callback registered for it, and what a code grant goes through. */
+export interface BrowserSignIn {
+  readonly kind: 'browser';
+  readonly ports: readonly number[];
+  readonly callbackPath: string;
+  readonly url: string;
+  readonly scope: string;
+  redirectUri(port: number): string;
+  readonly params: Readonly<Record<string, string>>;
+  /**
+   * The provider registers a client per account: the authorize parameters
+   * of a sign-in. Without `account`, a sign-in that registers a client
+   * through `tokenEndpoint.clientId`, whose callback names the client
+   * issued; with it, a sign-in again to that stored account through the
+   * client it registered.
+   */
+  readonly registration: (
+    secrets: CredentialStore,
+    account?: { readonly email?: string | undefined },
+  ) => Effect.Effect<Readonly<Record<string, string>>, SubscriptionFailure>;
+  /** Check a code grant before its session is stored, against the nonce
+   *  its authorize request sent. `attempt` names the client the grant was
+   *  issued to. */
+  readonly acceptGrant: (
+    tokens: SubscriptionTokenResponse,
+    attempt: SubscriptionAuthorizeRequest,
+  ) => Effect.Effect<void, SubscriptionFailure, HttpClient.HttpClient>;
+}
+
 /** Provider-specific policy: every magic URL/claim out of the machine. */
 export interface SubscriptionOAuthPolicy<S extends SubscriptionSession> {
   /** The prefix of this provider's credential-store keys: each account's
@@ -180,51 +210,25 @@ export interface SubscriptionOAuthPolicy<S extends SubscriptionSession> {
   readonly tokenEndpoint: OAuthFormEndpoint;
   /** The provider's name in sign-in prompts and errors. */
   readonly displayName: string;
-  /** Browser authorization and its registered loopback callback, if served. */
-  readonly browser?: {
-    readonly ports: readonly number[];
-    readonly callbackPath: string;
-    readonly url: string;
-    readonly scope: string;
-    redirectUri(port: number): string;
-    readonly params: Readonly<Record<string, string>>;
-  };
-  /**
-   * The provider's device-code grant: show the code with `onPrompt`, poll
-   * until the user approves, and answer the tokens. Absent: no device-code
-   * sign-in.
-   */
-  readonly deviceGrant?: (
-    onPrompt: SubscriptionDeviceCodeHandler,
-  ) => Effect.Effect<
-    SubscriptionTokenResponse,
-    OAuthRequestError | SubscriptionOAuthError,
-    HttpClient.HttpClient
-  >;
-  /**
-   * A provider that registers a client per account (ChatGPT): the authorize
-   * parameters of a sign-in. Without `account`, a sign-in that registers a
-   * client through `tokenEndpoint.clientId`, whose callback names the client
-   * issued; with it, a sign-in again to that stored account through the
-   * client it registered. Absent: every grant uses `tokenEndpoint.clientId`.
-   */
-  readonly registration?: (
-    secrets: CredentialStore,
-    account?: { readonly email?: string | undefined },
-  ) => Effect.Effect<Readonly<Record<string, string>>, SubscriptionFailure>;
-  /**
-   * Check a code grant before its session is stored. `attempt` names the
-   * client the grant was issued to. Absent: no check, and no nonce is sent.
-   */
-  readonly acceptGrant?: (
-    tokens: SubscriptionTokenResponse,
-    attempt: SubscriptionAuthorizeRequest,
-  ) => Effect.Effect<void, SubscriptionFailure, HttpClient.HttpClient>;
-  /**
-   * End a session at the provider before sign-out deletes it (token
-   * revocation). Absent: sign-out only deletes it.
-   */
-  readonly endSession?: (
+  /** How a person signs in: through a browser, or with a device code. */
+  readonly signIn:
+    | BrowserSignIn
+    | {
+        readonly kind: 'device';
+        /** The provider's device-code grant: show the code with
+         *  `onPrompt`, poll until the user approves, and answer the
+         *  tokens. */
+        readonly grant: (
+          onPrompt: SubscriptionDeviceCodeHandler,
+        ) => Effect.Effect<
+          SubscriptionTokenResponse,
+          OAuthRequestError | SubscriptionOAuthError,
+          HttpClient.HttpClient
+        >;
+      };
+  /** End a session at the provider before sign-out deletes it (token
+   *  revocation). */
+  readonly endSession: (
     session: S,
   ) => Effect.Effect<void, SubscriptionOAuthError, HttpClient.HttpClient>;
   /** Token response to session. Must not throw: it runs in `Effect.succeed`. */
