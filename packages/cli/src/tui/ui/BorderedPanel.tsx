@@ -12,6 +12,11 @@ import { COLOR_HINT } from '@cli/tui/ui/colors';
 
 /** Columns the left and right border plus `paddingX` take from `width`. */
 export const BORDERED_PANEL_CHROME_COLUMNS = 4;
+
+/** Columns a bordered panel's body paints at when the panel is `width` wide. */
+export function borderedPanelContentWidth(width: number): number {
+  return Math.max(1, width - BORDERED_PANEL_CHROME_COLUMNS);
+}
 const BORDER_ROWS = 2;
 const FOOTER_MARGIN_ROWS = 1;
 
@@ -105,7 +110,7 @@ export function readerLayout({
       showTitle: true,
     };
   }
-  const contentWidth = Math.max(1, frameWidth - BORDERED_PANEL_CHROME_COLUMNS);
+  const contentWidth = borderedPanelContentWidth(frameWidth);
   const bareRows = BORDER_ROWS + extraRows;
   const footerRows =
     FOOTER_MARGIN_ROWS + wrappedRowCount(keyHintsText(hints), contentWidth);

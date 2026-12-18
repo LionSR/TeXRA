@@ -2,15 +2,14 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Text, useWindowSize } from 'ink';
 
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
+import { KeyHints, scrollKeyHints } from '@cli/tui/ui/KeyHints';
 import { ToneLine } from '@cli/tui/ui/ToneLine';
-import { clampModalWidth } from '@cli/tui/ui/theme';
 
 import {
   ConfirmCard,
   ConfirmCardFeedback,
   type RequestCardProps,
 } from './ConfirmCard';
-import { ScrollHints } from './ScrollableModalText';
 import {
   DiffView,
   initialDiffScrollOffset,
@@ -99,7 +98,7 @@ function ToolEditDiff({
   const [feedbackExitCount, setFeedbackExitCount] = useState(0);
   const feedbackWasCompactRef = useRef(false);
   const { data } = payload;
-  const diffWidth = clampModalWidth(columns - EDIT_DIFF_PADDING);
+  const diffWidth = columns - EDIT_DIFF_PADDING;
   // The request's own diff, shared by the summary line and the inline view.
   const { hunks } = content;
   const summary = joinFacts([
@@ -168,7 +167,7 @@ function ToolEditDiff({
         />
       </Box>
       {diffScrollable && !compactDiffLayout && !feedbackMode ? (
-        <ScrollHints action="scroll diff" />
+        <KeyHints hints={scrollKeyHints('scroll diff')} />
       ) : null}
     </>
   );

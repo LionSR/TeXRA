@@ -197,7 +197,7 @@ export function ScriptStagePopup({
   const layout = readerLayout({
     availableRows,
     extraRows: POPUP_EXTRA_ROWS,
-    frameWidth: Math.max(1, columns),
+    frameWidth: columns,
     hints,
     title,
   });

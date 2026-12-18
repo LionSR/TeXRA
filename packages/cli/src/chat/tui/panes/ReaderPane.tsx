@@ -34,7 +34,7 @@ function useReaderLayout({ availableRows, title }: ReaderProps) {
   const { columns } = useWindowSize();
   return readerLayout({
     availableRows,
-    frameWidth: Math.max(1, columns),
+    frameWidth: columns,
     hints: READER_SCROLL_HINTS,
     title,
   });
@@ -64,7 +64,6 @@ function ReaderPane({
           hiddenNoun={hiddenNoun}
           marginWhenSpacious={false}
           rows={layout.bodyRows}
-          minContentWidth={1}
           resetKey={runId}
           scrollHint="scroll"
           showScrollHints={false}

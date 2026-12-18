@@ -3,11 +3,11 @@ import { useLayoutEffect } from 'react';
 import { Text, useInput, useWindowSize } from 'ink';
 
 // Local imports - TUI layout, input, and markdown rendering
+import { borderedPanelContentWidth } from '@cli/tui/ui/BorderedPanel';
 import { CLOSE_HINTS } from '@cli/tui/ui/KeyHints';
 import {
   FormFrame,
   formFrameChromeRows,
-  formFrameContentWidth,
 } from '../forms/_shared/FormFrame';
 import { renderAnsiMarkdown } from '../render/ansiMarkdown';
 
@@ -22,7 +22,7 @@ interface InfoPaneProps {
 /** Stateless, Esc-only reference text surface with a strict row budget. */
 export function InfoPane(props: InfoPaneProps): React.JSX.Element | null {
   const { columns } = useWindowSize();
-  const textWidth = formFrameContentWidth(columns);
+  const textWidth = borderedPanelContentWidth(columns);
   const { lines } = renderAnsiMarkdown(props.lines.join('\n'), textWidth);
   const fits =
     formFrameChromeRows(props.title, CLOSE_HINTS, textWidth) + lines.length <=
