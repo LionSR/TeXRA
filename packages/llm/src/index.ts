@@ -48,6 +48,7 @@ export {
   ModelOriginSchema,
   PROTOCOL_API_NAMES,
   sameModelOrigin,
+  takesAudioType,
   takesImageInput,
   takesImageType,
   takesToolResultAudio,

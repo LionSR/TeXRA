@@ -1340,6 +1340,16 @@ The model and reasoning request a stored model string names, or `undefined` when
 function selectModel(id: string): SelectedModel | undefined
 ```
 
+## takesAudioType
+
+Whether `protocol` takes audio of this MIME type as input: what a caller
+asks before it offers a file as an audio part, and each codec refuses any
+other audio as `invalid-request` before the request leaves.
+
+```ts
+const takesAudioType: (protocol: "anthropic-messages" | "google-interactions" | "openai-responses", mimeType: string) => boolean
+```
+
 ## takesImageInput
 
 Whether `protocol` takes `image` as input: its MIME type, and on a

@@ -2,7 +2,7 @@
 
 Generated from `packages/llm/src/index.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 106
+Exports: 107
 
 - `agentTurnLimit` — `const agentTurnLimit: (request: ReasoningRequest, route: ModelRoute) => number | undefined`
 - `API_KEY_ENV_NAMES` — `const API_KEY_ENV_NAMES: readonly string[]`
@@ -100,6 +100,7 @@ Exports: 106
 - `SecretsOperation` — `type SecretsOperation = typeof SecretsOperationSchema.Type; ≡ "delete" | "get" | "listStoredKeys" | "set"`
 - `SelectedModel` — `interface SelectedModel { readonly id: string; readonly config: ModelConfig; readonly request: ReasoningRequest; }`
 - `selectModel` — `function selectModel: (id: string) => SelectedModel | undefined`
+- `takesAudioType` — `const takesAudioType: (protocol: "anthropic-messages" | "google-interactions" | "openai-responses", mimeType: string) => boolean`
 - `takesImageInput` — `const takesImageInput: (protocol: "anthropic-messages" | "google-interactions" | "openai-responses", image: { readonly base64: string; readonly mimeType: string; }) => boolean`
 - `takesImageType` — `const takesImageType: (protocol: "anthropic-messages" | "google-interactions" | "openai-responses", mimeType: string) => boolean`
 - `takesToolResultAudio` — `const takesToolResultAudio: (protocol: "anthropic-messages" | "google-interactions" | "openai-responses") => boolean`
