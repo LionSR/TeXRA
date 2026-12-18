@@ -11,7 +11,7 @@
 
 import * as path from 'node:path';
 
-import { Effect, FileSystem, type PlatformError } from 'effect';
+import { Effect, FileSystem, Order, type PlatformError } from 'effect';
 
 import { runDirUnder } from '@common/storage/storageLayout';
 import { logFailure } from '@logger/effectLog';
@@ -53,7 +53,7 @@ export const listRunGeneratedFiles = Effect.fn('listRunGeneratedFiles')(
     const runDir = runDirUnder(storage, runId);
     if (!(yield* pathExists(fs, runDir))) return [];
     const files = yield* walkRunStorage(runDir, '', RUN_FILE_SCAN_DEPTH);
-    return files.toSorted((a, b) => a.path.localeCompare(b.path));
+    return files.toSorted(Order.mapInput(Order.String, (file) => file.path));
   },
 );
 

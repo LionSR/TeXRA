@@ -336,7 +336,7 @@ export const RunWorkspaceFilesSchema = Schema.Array(Schema.String).pipe(
         ...new Set(
           paths.map((value) => normalizeFilePath(value.trim())).filter(Boolean),
         ),
-      ].toSorted((a, b) => a.localeCompare(b)),
+      ].toSorted(),
     ),
     encode: SchemaGetter.passthrough(),
   }),
