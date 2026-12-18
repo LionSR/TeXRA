@@ -25,6 +25,7 @@ import {
   statIfPresent,
   relativeToRoot,
 } from '@texra-ai/worldline/node';
+import { FILE_HANDLING_RULES } from '@texra/common/files/fileHandlingRules';
 import { getIncludedExtensions } from '@texra/common/files/fileTypeUtils';
 import type { HostFailed } from '@texra/hosts/uiHosts';
 import { LATEX_FILE_GLOB } from '@texra/shared/latexFileTypes';
@@ -181,10 +182,16 @@ const expandSpec = Effect.fn('taskFiles.expandSpec')(function* (
   if (stats?.type === 'Directory') {
     // The directory itself must be one the run may read.
     yield* projectPath(trimmed, role, root, task);
+    // A LaTeX extension counts in any case, and the directories no listing
+    // enters (build output, package trees) hold no source to work on.
     const matches = yield* listMatches(LATEX_FILE_GLOB, {
       cwd: absolutePath,
       absolute: true,
       nodir: true,
+      nocase: true,
+      ignore: FILE_HANDLING_RULES.ignored.managedDirectories.map(
+        (directory) => `**/${directory}/**`,
+      ),
     });
     if (matches.length === 0)
       return yield* reject({ _tag: 'NoTexFiles', role, directory: trimmed });

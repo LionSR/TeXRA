@@ -1,3 +1,5 @@
+import { LATEX_EXTENSIONS } from '@texra/shared/latexFileTypes';
+
 /** The folder beside a document that TeXRA compiles it into. */
 export const LATEX_BUILD_DIRECTORY = 'build';
 
@@ -18,7 +20,8 @@ const MANAGED_DIRECTORIES = Object.freeze([
   'versions',
 ]);
 
-const INPUT_EXTENSIONS = Object.freeze(['.txt', '.tex', '.md']);
+/** Text a run can work on: plain text, Markdown and every LaTeX source. */
+const INPUT_EXTENSIONS = Object.freeze(['.txt', ...LATEX_EXTENSIONS, '.md']);
 
 /**
  * Built-in file discovery rules. These are product behavior, not settings.
@@ -60,6 +63,8 @@ export const FILE_HANDLING_RULES = Object.freeze({
   }),
   ignored: Object.freeze({
     inputFiles: Object.freeze(['command.tex', 'commands.tex', 'preamble.tex']),
+    /** Skipped by every listing: no source a person works on is in one. */
+    managedDirectories: MANAGED_DIRECTORIES,
     /** Skipped when listing the text files a run can take. */
     directories: Object.freeze([
       ...MANAGED_DIRECTORIES,
