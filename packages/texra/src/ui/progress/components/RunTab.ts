@@ -317,7 +317,7 @@ export class RunTab extends LitElement {
                 >${
                   !projectRail && run.parentId
                     ? iconGlyph('chevron-right', {
-                        className: 'nested-run-icon mirror-in-rtl',
+                        className: 'nested-run-icon',
                       })
                     : nothing
                 }${runTitle}</span

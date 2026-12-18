@@ -449,7 +449,7 @@ export class RunHeader extends TexraElement {
           (ancestor) => ancestor.id,
           (ancestor) => html`
             <span class="ancestor-separator" aria-hidden="true"
-              >${waIcon('chevron-right', { className: 'mirror-in-rtl' })}</span
+              >${waIcon('chevron-right')}</span
             >
             <button
               type="button"

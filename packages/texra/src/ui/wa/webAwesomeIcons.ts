@@ -269,6 +269,23 @@ export function registerTeXRAWebAwesomeIcons(): void {
   isRegistered = true;
 }
 
+/** The icons that point along the line of text. Each one carries
+ *  `.mirror-in-rtl` (`styles/controlStyles.ts`), so it points the other way
+ *  in a right-to-left line wherever it is drawn. */
+const LINE_DIRECTION_ICONS: ReadonlySet<IconName> = new Set([
+  'arrow-right',
+  'chevron-left',
+  'chevron-right',
+]);
+
+const iconClass = (
+  name: IconName,
+  className: string | undefined,
+): string | undefined =>
+  LINE_DIRECTION_ICONS.has(name)
+    ? `${className ?? ''} mirror-in-rtl`.trimStart()
+    : className;
+
 /** Decorative glyphs in repeated rows use the library's bundled paths
  * directly. Keep the same square around the artwork as a Web Awesome icon. */
 export function iconGlyph(
@@ -279,7 +296,7 @@ export function iconGlyph(
   if (!icon || Array.isArray(icon.path)) return waIcon(name, options);
   return html`<span
     id=${ifDefined(options.id)}
-    class="icon-glyph ${options.className ?? ''}"
+    class="icon-glyph ${iconClass(name, options.className) ?? ''}"
     aria-hidden="true"
     title=${ifDefined(options.title)}
     ><svg viewBox=${icon.viewBox}>
@@ -317,7 +334,7 @@ export function waIcon(
     variant="solid"
     canvas="square"
     slot=${ifDefined(options.slot)}
-    class=${ifDefined(options.className)}
+    class=${ifDefined(iconClass(name, options.className))}
     label=${ifDefined(options.label)}
     title=${ifDefined(options.title)}
     aria-hidden=${ifDefined(options.label == null ? 'true' : undefined)}

@@ -36,6 +36,10 @@ It then read the UI merged since 2026-12-15 (#15679, #15683, #15685 to
    `RunTab.ts`, `RunHeader.ts`, `ScriptStage.ts`, which PR #15693 held
    while this run read them). The disclosure chevron already flips by its
    own rule, so the two rules must not stack.
+   Landed 2026-12-18 (`waIcon` and `iconGlyph` add `.mirror-in-rtl` to
+   `arrow-right`, `chevron-left` and `chevron-right` by name; the four
+   hand-written classes and the disclosure chevron's own flip are gone, and
+   its open rotation comes after the mirror).
 3. **Monaco's menus round with a different radius than the kit's
    listbox** (entry 17 of `2026-12-15-ui-kit-bypasses-left-open.md`):
    `--border-radius-medium` against `--border-radius`. The design system

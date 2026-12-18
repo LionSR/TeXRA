@@ -372,7 +372,7 @@ export class BackgroundTasksPanel extends TexraElement {
           )}
       >
         ${description} ${renderClock(child, now)}
-        ${waIcon('chevron-right', { className: 'task-chevron mirror-in-rtl' })}
+        ${waIcon('chevron-right', { className: 'task-chevron' })}
       </button>
     `;
   }
