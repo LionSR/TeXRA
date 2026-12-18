@@ -3,10 +3,12 @@ import { css } from 'lit';
 
 // Shared styles
 import { visuallyHiddenStyles } from '@ui/styles';
-import { buttonStyles } from '@ui/styles/controlStyles';
+import { buttonStyles, formControlStyles } from '@ui/styles/controlStyles';
 import { overlineDeclarations } from '@ui/styles/commonViewStyles';
 import { truncateDeclarations } from '@ui/styles/controlStyles';
 import { noticeStyles, readingColumnStyles } from '@ui/styles/surfaceStyles';
+
+import { placeholderStyles } from '@ui/wa/emptyState';
 
 import { heroStyles } from './components/NewTaskHero';
 
@@ -38,7 +40,11 @@ export const progressAppStyles = css`
     container-type: inline-size;
   }
 
+  /* The skins of what the shell draws through the kit: its buttons, the
+     task filter and the task menu's items, and the empty line. */
   ${buttonStyles}
+  ${formControlStyles}
+  ${placeholderStyles}
 
   ${visuallyHiddenStyles}
 

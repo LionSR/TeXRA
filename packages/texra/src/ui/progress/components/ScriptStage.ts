@@ -32,8 +32,12 @@ import {
 } from '@ui/copy/scriptStage';
 import { designTokens } from '@ui/styles';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
-import { truncateDeclarations } from '@ui/styles/controlStyles';
-import { buttonStyles, formControlStyles } from '@ui/styles/controlStyles';
+import {
+  buttonStyles,
+  focusRingStyles,
+  formControlStyles,
+  truncateDeclarations,
+} from '@ui/styles/controlStyles';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { isActivationKey } from '@ui/wa/keyActivation';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
@@ -161,6 +165,7 @@ class ScriptStage extends LitElement {
     designTokens,
     buttonStyles,
     formControlStyles,
+    focusRingStyles,
     toneStyles,
     scriptStageStyles,
   ];
