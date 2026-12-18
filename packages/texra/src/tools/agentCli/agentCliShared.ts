@@ -6,14 +6,25 @@
 import * as path from 'node:path';
 
 // Third-party imports
-import { Clock, Effect, Exit, Schema, Scope, type Context } from 'effect';
+import {
+  Clock,
+  Effect,
+  Exit,
+  Schema,
+  Scope,
+  type Context,
+  type Layer,
+} from 'effect';
 
 // Local imports
 import { isStrictlyWithin } from '@texra-ai/worldline/node';
 import {
+  defineTool,
   launchProcessChild,
   type AgentTrace,
+  type DefinedTool,
   type ExternalAgent,
+  type PluginHold,
   type PluginToolServices,
   type ProcessTurn,
   type ToolCardHandle,
@@ -35,7 +46,7 @@ import {
   type ToolUseLog,
 } from '@texra-ai/worldline/schemas';
 
-import type { ClaimThread } from './agentCliSessionStores';
+import { threadClaimsLayer, type ClaimThread } from './agentCliSessionStores';
 
 /** How much of its prompt a delivery echoes. */
 const DELIVERY_PROMPT_MAX = 200;
@@ -203,6 +214,15 @@ interface AgentCliProvider<I, S, R> {
   /** The agent and its driving tool's name; its delivery's envelope family
    *  is the same name with `-` for `_` (`claude_code`, `claude-code`). */
   readonly name: string;
+  /** The tool's description, as the model reads it. */
+  readonly description: string;
+  /** Decodes the model's input. */
+  readonly schema: Schema.Codec<I, unknown>;
+  /** Where the approved command runs, when the call's own directory is not
+   *  it (`ToolCommand.cwd`). */
+  readonly cwd?: 'unknown';
+  /** The card a call states from its input. */
+  readonly card?: (input: I) => ToolCard;
   /** What the receipt and a failed registration call it ("Codex"). */
   readonly label: string;
   /** What one of its threads is called ("Codex thread"). */
@@ -319,24 +339,42 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
  * `execute()`: refuse a call whose run has no later
  * turn to collect the result, claim the thread the call continues for the
  * turn's life, and launch the provider's turn as a child run that delivers
- * its result as a follow-up. The command each tool gets approved is the
- * loop-side guard each declares, not a step in here.
+ * its result as a follow-up. The command a call gets approved is its prompt
+ * after the tool's name, asked by the loop-side guard, not a step in here.
  */
 export function agentCliTool<I extends { readonly prompt: string }, S, R>(
   provider: AgentCliProvider<I, S, R>,
 ): {
-  readonly execute: (
-    input: I,
-  ) => Effect.Effect<ToolResult, ToolError, R | S | PluginToolServices>;
-  /** The same agent as a task's own (`Plugin.externalAgents`). */
-  readonly agent: ExternalAgent<R | S>;
-  /** The command a call's approval shows: its prompt after the tool's name. */
-  readonly commandText: (input: I) => string;
+  readonly tool: DefinedTool<I, R | S | PluginToolServices>;
+  /** The provider's part of its plugin, which the plugin spreads: the tool,
+   *  the same agent as a task's own (`Plugin.externalAgents`), the thread
+   *  claims its session layer serves, and off until a person turns it on. */
+  readonly plugin: {
+    readonly tools: readonly [DefinedTool<I, R | S | PluginToolServices>];
+    readonly externalAgents: Readonly<Record<string, ExternalAgent<R | S>>>;
+    readonly sessionLayer: Layer.Layer<S, never, PluginHold>;
+    readonly toggle: 'off';
+  };
 } {
-  return {
+  const tool = defineTool({
+    name: provider.name,
+    description: provider.description,
+    schema: provider.schema,
+    card: provider.card,
+    command: {
+      text: (input) => `[${provider.name}] ${input.prompt}`,
+      ...(provider.cwd !== undefined && { cwd: provider.cwd }),
+    },
     execute: agentCliExecute(provider),
-    agent: agentCliAgent(provider),
-    commandText: (input) => `[${provider.name}] ${input.prompt}`,
+  });
+  return {
+    tool,
+    plugin: {
+      tools: [tool],
+      externalAgents: { [provider.name]: agentCliAgent(provider) },
+      sessionLayer: threadClaimsLayer(provider.store),
+      toggle: 'off',
+    },
   };
 }
 

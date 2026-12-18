@@ -32,7 +32,7 @@ import { persistentTestSession } from '@test/support/storeFaults';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
 import { SessionLog } from '@shared/session/runHistory';
 import { AntigravitySessions } from '@texra/tools/agentCli/agentCliSessionStores';
-import { AntigravityTool } from '@texra/tools/agentCli/antigravity';
+import { antigravityCli } from '@texra/tools/agentCli/antigravity';
 import { texraHosted } from '@test/support/texraApp';
 import { sessionHandleOf, TestSession } from '@test/support/testKernel';
 
@@ -88,7 +88,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             installFakeAgy();
             const session = yield* persistentTestSession();
             const parentId = yield* publishTestRunStart(session);
-            const result = yield* callTool(AntigravityTool, {
+            const result = yield* callTool(antigravityCli.tool, {
               prompt: 'List the files.',
             }).pipe(
               Effect.provideService(
@@ -137,7 +137,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             const session = yield* persistentTestSession();
             const parentId = yield* publishTestRunStart(session);
             // Every session counts as busy: a call that claims one fails.
-            const result = yield* callTool(AntigravityTool, {
+            const result = yield* callTool(antigravityCli.tool, {
               prompt: 'List the files.',
               session_id: '',
             }).pipe(

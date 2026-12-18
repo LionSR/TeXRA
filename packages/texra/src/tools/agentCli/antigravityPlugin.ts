@@ -6,10 +6,10 @@ import { Effect } from 'effect';
 
 // Local imports
 import { definePlugin } from '@texra-ai/worldline/plugins';
-import { AntigravitySessions } from './agentCliSessionStores';
+import type { AntigravitySessions } from './agentCliSessionStores';
 import {
-  antigravityAgent,
-  AntigravityTool,
+  ANTIGRAVITY_ICONS,
+  antigravityCli,
   findAntigravityBinary,
 } from './antigravity';
 import type { TexraPlugin } from '../registry';
@@ -21,11 +21,8 @@ const INSTALL_WINDOWS =
 
 export const antigravity: TexraPlugin = texraPlugin({
   ...definePlugin<never, AntigravitySessions>({
+    ...antigravityCli.plugin,
     id: 'antigravity',
-    tools: [AntigravityTool],
-    externalAgents: { [AntigravityTool.definition.name]: antigravityAgent },
-    toggle: 'off',
-    sessionLayer: AntigravitySessions.layer,
     availability: {
       check: () =>
         Effect.map(findAntigravityBinary, (binary) => ({
@@ -37,8 +34,8 @@ export const antigravity: TexraPlugin = texraPlugin({
         })),
     },
   }),
-  icons: { antigravity: 'robot', antigravity_step: 'wrench' },
-  terminalOutput: ['antigravity'],
+  icons: ANTIGRAVITY_ICONS,
+  terminalOutput: [antigravityCli.tool.definition.name],
   dashboard: {
     name: 'Google Antigravity CLI',
     description:

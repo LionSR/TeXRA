@@ -32,7 +32,6 @@ import {
 import {
   asToolError,
   connectJsonRpcProcess,
-  defineTool,
   optionalInput,
   ToolError,
   type AgentTrace,
@@ -581,8 +580,22 @@ const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
   };
 });
 
-const antigravity = agentCliTool({
+/** Antigravity as a tool and as a task's own agent. */
+export const antigravityCli = agentCliTool({
   name: ANTIGRAVITY_AGENT_NAME,
+  description:
+    'Spin off a Google Antigravity agent to perform code analysis, generation, or research. ' +
+    "The agent runs the Antigravity CLI locally on the user's own Google sign-in and can read files, make edits, and run commands. Under Auto-approve or an all-agent-work grant every request it makes is granted; otherwise it edits files and is refused whatever it asks permission for. " +
+    'Requires follow-up support. The launch returns a run ID. The follow-up includes the result and session_id. ' +
+    'Pass session_id on a later call to continue that session with a follow-up instruction, one turn per call.',
+  schema: AntigravityInputSchema,
+  cwd: 'unknown',
+  card: (input) =>
+    agentCliCallCard(
+      ANTIGRAVITY_AGENT_NAME,
+      input.prompt,
+      namedThread(input.session_id) !== undefined,
+    ),
   label: 'Antigravity',
   threadLabel: 'Antigravity session',
   idField: 'session_id',
@@ -604,26 +617,9 @@ const antigravity = agentCliTool({
   prepare: prepareLaunch,
 });
 
-/** Antigravity as a task's own agent. */
-export const antigravityAgent = antigravity.agent;
-
-export const AntigravityTool = defineTool({
-  name: ANTIGRAVITY_AGENT_NAME,
-  description:
-    'Spin off a Google Antigravity agent to perform code analysis, generation, or research. ' +
-    "The agent runs the Antigravity CLI locally on the user's own Google sign-in and can read files, make edits, and run commands. Under Auto-approve or an all-agent-work grant every request it makes is granted; otherwise it edits files and is refused whatever it asks permission for. " +
-    'Requires follow-up support. The launch returns a run ID. The follow-up includes the result and session_id. ' +
-    'Pass session_id on a later call to continue that session with a follow-up instruction, one turn per call.',
-  schema: AntigravityInputSchema,
-  card: (input) =>
-    agentCliCallCard(
-      ANTIGRAVITY_AGENT_NAME,
-      input.prompt,
-      namedThread(input.session_id) !== undefined,
-    ),
-  command: {
-    text: antigravity.commandText,
-    cwd: 'unknown',
-  },
-  execute: antigravity.execute,
-});
+/** The icons of the tool's own call and of the steps it reports as calls. */
+export const ANTIGRAVITY_ICONS: Readonly<Record<string, string>> =
+  Object.freeze({
+    [ANTIGRAVITY_AGENT_NAME]: 'robot',
+    [ANTIGRAVITY_STEP_TOOL]: 'wrench',
+  });

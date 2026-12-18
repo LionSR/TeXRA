@@ -23,7 +23,6 @@ import { Effect, Schema, Stream } from 'effect';
 // Local imports
 import {
   asToolError,
-  defineTool,
   optionalInput,
   ToolError,
   withLogChannel,
@@ -551,21 +550,8 @@ const prepareLaunch = Effect.fn('codex.prepareLaunch')(function* (
   };
 });
 
-const codex = agentCliTool({
-  name: CODEX_AGENT_NAME,
-  label: 'Codex',
-  threadLabel: 'Codex thread',
-  idField: 'thread_id',
-  store: CodexThreads,
-  resumeId: (input: CodexInput) => namedThread(input.thread_id),
-  input: ({ prompt, model, thread }) => ({ prompt, model, thread_id: thread }),
-  prepare: prepareLaunch,
-});
-
-/** Codex as a task's own agent. */
-export const codexAgent = codex.agent;
-
-export const CodexTool = defineTool({
+/** Codex as a tool and as a task's own agent. */
+export const codexCli = agentCliTool({
   name: CODEX_AGENT_NAME,
   description:
     'Spin off an OpenAI Codex agent to perform code analysis, generation, or research. ' +
@@ -575,16 +561,28 @@ export const CodexTool = defineTool({
     'Pass thread_id on a later call to continue that thread with a follow-up instruction, one turn per call. ' +
     'New threads share your working directory. Resumed threads keep their stored workspace unless your run specifies a working directory.',
   schema: CodexInputSchema,
+  // A resumed thread keeps its stored workspace: name none, not the wrong one.
+  cwd: 'unknown',
   card: (input) =>
     agentCliCallCard(
       CODEX_AGENT_NAME,
       input.prompt,
       namedThread(input.thread_id) !== undefined,
     ),
-  command: {
-    text: codex.commandText,
-    // A resumed thread keeps its stored workspace: name none, not the wrong one.
-    cwd: 'unknown',
-  },
-  execute: codex.execute,
+  label: 'Codex',
+  threadLabel: 'Codex thread',
+  idField: 'thread_id',
+  store: CodexThreads,
+  resumeId: (input: CodexInput) => namedThread(input.thread_id),
+  input: ({ prompt, model, thread }) => ({ prompt, model, thread_id: thread }),
+  prepare: prepareLaunch,
+});
+
+/** The icons of the tool's own call and of the steps of a Codex turn it
+ *  reports as calls. */
+export const CODEX_ICONS: Readonly<Record<string, string>> = Object.freeze({
+  [CODEX_AGENT_NAME]: 'robot',
+  [CODEX_FILE_CHANGE_TOOL]: 'code-compare',
+  [CODEX_THREAD_TOOL]: 'comments',
+  [CODEX_TURN_TOOL]: 'check-double',
 });

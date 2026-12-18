@@ -38,7 +38,6 @@ import {
 } from '@texra-ai/llm';
 import {
   asToolError,
-  defineTool,
   optionalInput,
   ToolError,
   withLogChannel,
@@ -625,23 +624,8 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
   };
 });
 
-const claudeCode = agentCliTool({
-  name: CLAUDE_AGENT_NAME,
-  label: 'Claude Code CLI',
-  threadLabel: 'Claude Code session',
-  idField: 'session_id',
-  store: ClaudeAgentSessions,
-  // A fork only reads its source session: it claims nothing.
-  resumeId: (input: ClaudeAgentInput) =>
-    input.fork_session === true ? undefined : (input.session_id ?? undefined),
-  input: ({ prompt, model, thread }) => ({ prompt, model, session_id: thread }),
-  prepare: prepareLaunch,
-});
-
-/** Claude Code as a task's own agent. */
-export const claudeCodeAgent = claudeCode.agent;
-
-export const ClaudeAgentTool = defineTool({
+/** Claude Code as a tool and as a task's own agent. */
+export const claudeCodeCli = agentCliTool({
   name: CLAUDE_AGENT_NAME,
   description:
     'Spin off a Claude Code agent (via @anthropic-ai/claude-agent-sdk) to perform code analysis, generation, or research. ' +
@@ -651,8 +635,13 @@ export const ClaudeAgentTool = defineTool({
     'Pass session_id on a later call to continue that session with a follow-up, one turn per call. ' +
     'Set fork_session with session_id to branch from that session while leaving the original unchanged. It runs in the working directory of the calling agent and takes no directory argument, so parallel claude_code agents share that directory.',
   schema: ClaudeAgentInputSchema,
-  command: {
-    text: claudeCode.commandText,
-  },
-  execute: claudeCode.execute,
+  label: 'Claude Code CLI',
+  threadLabel: 'Claude Code session',
+  idField: 'session_id',
+  store: ClaudeAgentSessions,
+  // A fork only reads its source session: it claims nothing.
+  resumeId: (input: ClaudeAgentInput) =>
+    input.fork_session === true ? undefined : (input.session_id ?? undefined),
+  input: ({ prompt, model, thread }) => ({ prompt, model, session_id: thread }),
+  prepare: prepareLaunch,
 });
