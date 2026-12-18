@@ -18,8 +18,8 @@ import {
 import { systemError, type PlatformError } from 'effect/PlatformError';
 import { ensureError } from '@texra-ai/worldline/schemas';
 
+import { envVar } from '@texra-ai/llm';
 import {
-  envVar,
   expandHome,
   readHomeDirectory,
   isPathWithin,

@@ -9,8 +9,8 @@ import {
   approvalPolicyEnv,
   canonicalizeWorkspaceRoot,
   envFlag,
-  envVar,
 } from '@texra-ai/worldline/node';
+import { envVar } from '@texra-ai/llm';
 import {
   APPROVAL_POLICY_SETTING,
   parseApprovalPolicy,

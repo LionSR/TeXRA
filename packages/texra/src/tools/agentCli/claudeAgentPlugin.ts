@@ -5,13 +5,12 @@
 import { Effect } from 'effect';
 
 // Local imports
-import { apiKey, apiKeyEnvName, apiKeySecretName } from '@texra-ai/llm';
+import { apiKey, apiKeyEnvName, apiKeySecretName, envVar } from '@texra-ai/llm';
 import {
   definePlugin,
   Secrets,
   withLogChannel,
 } from '@texra-ai/worldline/plugins';
-import { envVar } from '@texra-ai/worldline/node';
 import { ClaudeAgentSessions } from './agentCliSessionStores';
 import {
   installCommandLines,

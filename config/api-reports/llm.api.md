@@ -2,7 +2,7 @@
 
 Generated from `packages/llm/src/index.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 107
+Exports: 108
 
 - `agentTurnLimit` — `const agentTurnLimit: (request: ReasoningRequest, route: ModelRoute) => number | undefined`
 - `API_KEY_ENV_NAMES` — `const API_KEY_ENV_NAMES: readonly string[]`
@@ -37,6 +37,7 @@ Exports: 107
 - `DEFAULT_MODEL_CAPABILITIES` — `const DEFAULT_MODEL_CAPABILITIES: ModelCapabilities`
 - `EFFORT_SCALE` — `const EFFORT_SCALE: readonly ReasoningEffort[]`
 - `endpointViolation` — `function endpointViolation: (endpoint: string) => null | string`
+- `envVar` — `const envVar: (name: string) => Effect<string | undefined, never, never>`
 - `exposeApiKey` — `function exposeApiKey: (key: Redacted<string>) => string`
 - `FileUpload` — `type FileUpload = typeof FileUploadSchema.Type; ≡ { readonly base64: string; readonly filename: string; readonly mimeType: string; }`
 - `hasUsableApiKey` — `function hasUsableApiKey: (credentials: CredentialStore, provider: ApiKeyProviderId) => Effect<boolean, SecretsFailed, never>`

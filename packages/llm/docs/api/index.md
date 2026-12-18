@@ -380,6 +380,15 @@ the endpoint itself.
 function endpointViolation(endpoint: string): string | null
 ```
 
+## envVar
+
+One variable of the ambient environment, read through the ambient
+`ConfigProvider`; unset and `''` read as undefined.
+
+```ts
+const envVar: (name: string) => Effect<string | undefined, never, never>
+```
+
 ## exposeApiKey
 
 Unwrap a sealed key at the one point it is handed to a foreign runtime: a
