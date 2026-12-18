@@ -52,6 +52,9 @@ the owner is changing.
    definition was found, so the second check seems to guard only the same
    definition under another plugin. Settle which is true and make the three
    say the same.
+   Landed 2026-12-18 (a definition is read once, at registration; search
+   reuses a tool's counts while its plugin is the same and no longer
+   rebuilds the text to compare it; the three comments say so).
 
 ## Checked and left
 

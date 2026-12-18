@@ -174,9 +174,9 @@ function typeOf(
     : `{ ${fields.join('; ')} }`;
 }
 
-// A schema's encoded input and return type are fixed. A tool supplied by
-// an SDK client can change its name, wording, positional argument or raw
-// JSON parameters, so those remain properties of the current declaration.
+// A schema fixes its encoded input and return type, so those are memoized
+// by the schema. A definition's name, wording, positional argument and raw
+// JSON parameters are its own, and are read from the definition given.
 const parametersOf = Function.memoize(
   (schema: NonNullable<ToolDefinition['schema']>) =>
     inputSchema({ schema }) ?? {},

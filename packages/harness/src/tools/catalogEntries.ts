@@ -60,8 +60,10 @@ function withoutSchemaDescriptions(node: unknown): unknown {
 
 const readParameters = Schema.decodeUnknownSync(JsonObjectSchema);
 
-// A native plugin and a run-scoped tool can be pinned at many steps. Only
-// the immutable definition owns these values. Eligibility, revision and
+// A native plugin and a run-scoped tool can be pinned at many steps. These
+// values follow from the definition alone and are read once, when it is
+// first registered: a later edit to the plugin's object is not seen, and a
+// step that rewords a tool offers a new object. Eligibility, revision and
 // the implementation come from the current registration.
 const declared = Function.memoize(
   (
