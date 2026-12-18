@@ -3,13 +3,13 @@ import path from 'node:path';
 
 /**
  * Run `script`, one of this package's build scripts (`build-bundle.mjs`,
- * `copy-resources.mjs`), with `env` over this process's environment, its
- * output streamed; throws when it fails.
+ * `copy-resources.mjs`), with `args` and with `env` over this process's
+ * environment, its output streamed; throws when it fails.
  */
-export function runCliBuild(script, env = {}) {
+export function runCliBuild(script, env = {}, args = []) {
   const result = spawnSync(
     process.execPath,
-    [path.join(import.meta.dirname, script)],
+    [path.join(import.meta.dirname, script), ...args],
     {
       cwd: path.dirname(import.meta.dirname),
       env: { ...process.env, ...env },
