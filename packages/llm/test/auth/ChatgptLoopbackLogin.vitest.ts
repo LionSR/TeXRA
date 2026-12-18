@@ -28,8 +28,9 @@ const login = (
     'loopback'
   >,
 ) => {
-  const { browser, displayName } = chatgptPolicy(CLIENT);
-  if (!browser) throw new Error('ChatGPT has no browser sign-in');
+  const { signIn: browser, displayName } = chatgptPolicy(CLIENT);
+  if (browser.kind !== 'browser')
+    throw new Error('ChatGPT has no browser sign-in');
   return loginWithLoopback({
     ...options,
     loopback: { ...browser, displayName },

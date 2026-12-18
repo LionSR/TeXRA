@@ -46,6 +46,7 @@ import type {
 } from '../../providers/credentials.js';
 import type {
   SubscriptionAuthorizeRequest,
+  BrowserSignIn,
   SubscriptionOAuthPolicy,
   SubscriptionTokenResponse,
 } from '../subscriptionCoordinator.js';
@@ -276,7 +277,8 @@ export const chatgptPolicy = (
       params: Object.freeze({ resource: CHATGPT_RESOURCE }),
     }),
     displayName: 'ChatGPT',
-    browser: Object.freeze({
+    signIn: Object.freeze<BrowserSignIn>({
+      kind: 'browser',
       ports: CHATGPT_CALLBACK_PORTS,
       callbackPath: CHATGPT_CALLBACK_PATH,
       url: CHATGPT_AUTHORIZE_URL,
@@ -284,14 +286,16 @@ export const chatgptPolicy = (
       redirectUri: (port: number) =>
         `http://127.0.0.1:${port}${CHATGPT_CALLBACK_PATH}`,
       params: Object.freeze({ resource: CHATGPT_RESOURCE }),
-    }),
-    registration: Effect.fnUntraced(function* (secrets, account) {
-      const params: Record<string, string> = {
-        ext_agent_host_id: yield* hostId(secrets),
-      };
-      if (account === undefined) params.agent_name_hint = client.name;
-      else if (account.email !== undefined) params.login_hint = account.email;
-      return params;
+      registration: Effect.fnUntraced(function* (secrets, account) {
+        const params: Record<string, string> = {
+          ext_agent_host_id: yield* hostId(secrets),
+        };
+        if (account === undefined) params.agent_name_hint = client.name;
+        else if (account.email !== undefined) params.login_hint = account.email;
+        return params;
+      }),
+      acceptGrant: (tokens, attempt) =>
+        acceptChatgptGrant(tokens, attempt, client),
     }),
     // The person, and the workspace: OpenAI binds a client to both.
     accountOf: (tokens) => {
@@ -301,8 +305,6 @@ export const chatgptPolicy = (
       );
       return subject && `${subject} ${accountId ?? ''}`;
     },
-    acceptGrant: (tokens, attempt) =>
-      acceptChatgptGrant(tokens, attempt, client),
     endSession: (session) => revokeSession(session, client),
     buildSession(tokens, refreshToken, nowMs, previous) {
       const claims = extractChatgptClaims(

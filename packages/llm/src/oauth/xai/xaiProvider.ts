@@ -343,7 +343,10 @@ export const xaiPolicy = (
       tokenResponseSchema: XaiTokenResponseSchema,
     }),
     displayName: 'Grok',
-    deviceGrant: (onPrompt) => xaiDeviceGrant(client.id, onPrompt),
+    signIn: {
+      kind: 'device',
+      grant: (onPrompt) => xaiDeviceGrant(client.id, onPrompt),
+    },
     accountOf: (tokens) =>
       (tokens.id_token ? decodeXaiJwtClaims(tokens.id_token) : {}).subject ??
       decodeXaiJwtClaims(tokens.access_token).subject,

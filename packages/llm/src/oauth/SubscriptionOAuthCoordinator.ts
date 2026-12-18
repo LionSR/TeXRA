@@ -40,6 +40,7 @@ import { SubscriptionOAuthError } from './subscriptionOAuthError.js';
 import type { OAuthRequestError } from './oauthRequest.js';
 import type { CredentialStore } from '../providers/credentials.js';
 import type {
+  BrowserSignIn,
   SubscriptionAccountSession,
   SubscriptionAccountStatus,
   SubscriptionAuthorizeRequest,
@@ -147,21 +148,23 @@ export class SubscriptionOAuthCoordinator<
     );
     this.accountPrefix = `${policy.secretKey}.account.`;
     this.activeKey = `${policy.secretKey}.active`;
-    const { deviceGrant } = policy;
+    const { signIn } = policy;
     // The store is uninterruptible once it starts, so an approved grant is
     // kept whoever stops waiting.
-    if (deviceGrant !== undefined)
+    if (signIn.kind === 'device')
       this.signInWithDeviceCode = (onPrompt, account) =>
         Effect.gen({ self: this }, function* () {
           // An account that is not stored fails before a code is shown.
           if (account !== undefined) yield* this.target(account);
-          const tokens = yield* deviceGrant(onPrompt).pipe(
-            Effect.mapError((error) =>
-              error._tag === 'SubscriptionOAuthError'
-                ? error
-                : grantFailure(error),
-            ),
-          );
+          const tokens = yield* signIn
+            .grant(onPrompt)
+            .pipe(
+              Effect.mapError((error) =>
+                error._tag === 'SubscriptionOAuthError'
+                  ? error
+                  : grantFailure(error),
+              ),
+            );
           return yield* this.storeTokens(tokens, undefined, account);
         });
   }
@@ -170,8 +173,8 @@ export class SubscriptionOAuthCoordinator<
   // from its account.
   readonly signInWithBrowser: SubscriptionCoordinator<S>['signInWithBrowser'] =
     (openBrowser, account) => {
-      const { browser, displayName } = this.policy;
-      if (browser === undefined)
+      const { signIn: browser, displayName } = this.policy;
+      if (browser.kind !== 'browser')
         return Effect.fail(
           new SubscriptionOAuthError({
             message: `${displayName} uses device-code sign-in.`,
@@ -186,7 +189,7 @@ export class SubscriptionOAuthCoordinator<
             authorize: (port) =>
               this.buildAuthorizeRequest(browser, port, target),
             exchange: (request, callback) =>
-              this.loginWithCode(request, callback, account),
+              this.loginWithCode(browser, request, callback, account),
             openBrowser,
           }),
       );
@@ -295,22 +298,16 @@ export class SubscriptionOAuthCoordinator<
     'SubscriptionOAuthCoordinator.buildAuthorizeRequest',
   )(function* (
     this: SubscriptionOAuthCoordinator<S>,
-    browser: NonNullable<SubscriptionOAuthPolicy<S>['browser']>,
+    browser: BrowserSignIn,
     port: number,
     target: S | SignedOut | undefined,
   ) {
-    const { registration, acceptGrant, tokenEndpoint } = this.policy;
-    const clientId = target?.clientId ?? tokenEndpoint.clientId;
-    const params = registration
-      ? yield* registration(
-          this.secrets,
-          target?.clientId === undefined ? undefined : target,
-        )
-      : {};
-    return authorizeRequest(browser, acceptGrant !== undefined, port, {
-      clientId,
-      params,
-    });
+    const clientId = target?.clientId ?? this.policy.tokenEndpoint.clientId;
+    const params = yield* browser.registration(
+      this.secrets,
+      target?.clientId === undefined ? undefined : target,
+    );
+    return authorizeRequest(browser, port, { clientId, params });
   });
 
   /** Whether `session` needs a refresh at `now`, a `Clock` reading. */
@@ -386,7 +383,6 @@ export class SubscriptionOAuthCoordinator<
    *  to, not the one it replaced. */
   readonly signOut = Effect.fn('SubscriptionOAuthCoordinator.signOut')(
     function* (this: SubscriptionOAuthCoordinator<S>, account: string) {
-      const { endSession } = this.policy;
       const ended = yield* this.lock.withPermit(
         Effect.gen({ self: this }, function* () {
           const record = yield* this.loadRecord(account).pipe(
@@ -405,7 +401,7 @@ export class SubscriptionOAuthCoordinator<
           const session =
             record === null || isSignedOut(record) ? null : record;
           const ended = yield* Effect.exit(
-            session && endSession ? endSession(session) : Effect.void,
+            session ? this.policy.endSession(session) : Effect.void,
           );
           yield* Effect.uninterruptible(
             Effect.andThen(
@@ -516,13 +512,12 @@ export class SubscriptionOAuthCoordinator<
     'SubscriptionOAuthCoordinator.loginWithCode',
   )(function* (
     this: SubscriptionOAuthCoordinator<S>,
+    browser: BrowserSignIn,
     request: SubscriptionAuthorizeRequest,
     callback: SubscriptionCallback,
     expected: string | undefined,
   ) {
-    const registering =
-      this.policy.registration !== undefined &&
-      request.clientId === this.policy.tokenEndpoint.clientId;
+    const registering = request.clientId === this.policy.tokenEndpoint.clientId;
     const clientId = registering ? callback.clientId : request.clientId;
     if (
       clientId === undefined ||
@@ -542,8 +537,7 @@ export class SubscriptionOAuthCoordinator<
       }),
       grantFailure,
     );
-    if (this.policy.acceptGrant)
-      yield* this.policy.acceptGrant(tokens, { ...request, clientId });
+    yield* browser.acceptGrant(tokens, { ...request, clientId });
     return yield* this.storeTokens(tokens, clientId, expected);
   });
 
