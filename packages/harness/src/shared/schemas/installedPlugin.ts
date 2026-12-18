@@ -69,3 +69,12 @@ export type InstalledPlugin = typeof InstalledPluginSchema.Type;
  * for a managed plugin's git `commit` and a trust digest, so each reads the same width wherever it is displayed.
  */
 export const shortPluginId = (id: string): string => id.slice(0, 12);
+
+/** Where an installed plugin came from, as people read it: its source and
+ *  the commit a managed checkout is pinned to, or `(local)` for a folder. */
+export const pluginSourceText = (
+  record: Pick<InstalledPlugin, 'source' | 'commit'>,
+): string =>
+  record.commit
+    ? `${record.source} at ${shortPluginId(record.commit)}`
+    : `${record.source} (local)`;

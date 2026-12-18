@@ -2,11 +2,8 @@
 import { realpathSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
-// Third-party imports
-import { Predicate } from 'effect';
-
 import { truncatedHexId } from '@utils/core/idHash';
-import { meansAbsent } from '@utils/files/fsEntryExists';
+import { meansAbsent, meansUnreadable } from '@utils/files/fsEntryExists';
 import { IS_WINDOWS } from '@utils/system/platformPaths';
 
 const STORAGE_LAYOUT = {
@@ -37,9 +34,7 @@ function storageIdentity(workspaceRoot: string): string {
   try {
     return realpathSync.native(workspaceRoot);
   } catch (error) {
-    const code = Predicate.hasProperty(error, 'code') ? error.code : undefined;
-    if (!meansAbsent(error) && code !== 'EACCES' && code !== 'EPERM')
-      throw error;
+    if (!meansAbsent(error) && !meansUnreadable(error)) throw error;
     return workspaceRoot;
   }
 }

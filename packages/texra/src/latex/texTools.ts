@@ -10,7 +10,8 @@ import {
   Settings,
   type SettingsStores,
 } from '@texra-ai/worldline/plugins';
-import { envVar, statIfPresent } from '@texra-ai/worldline/node';
+import { envVar } from '@texra-ai/llm';
+import { statIfPresent } from '@texra-ai/worldline/node';
 import {
   splitContentLines,
   type FileLocation,

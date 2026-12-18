@@ -65,6 +65,14 @@ export function optionalInput<S extends Schema.Top>(
 }
 
 /**
+ * A file tool's `path` field, as `resolveToolPath` (`@tools/pathResolution`)
+ * reads it: absolute, or relative to the run's working directory.
+ */
+export const toolPathField = Schema.String.annotate({
+  description: 'Absolute path or path relative to the run’s working directory.',
+});
+
+/**
  * A required tool-input string field that arrives trimmed and non-empty.
  *
  * The model sees a plain string carrying `description`, written on the encoded

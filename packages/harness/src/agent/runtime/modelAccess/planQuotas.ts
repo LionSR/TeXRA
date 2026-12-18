@@ -313,7 +313,8 @@ const askCodex = (appDirs: readonly string[], client: ClientIdentity) =>
     ),
   );
 
-const isEndpointPlan = (route: PlanRoute): route is EndpointPlanRoute =>
+/** Whether a plan's quota is asked at its endpoint, with its key. */
+export const isEndpointPlan = (route: PlanRoute): route is EndpointPlanRoute =>
   PLAN_QUOTA_SOURCES[route] === 'endpoint';
 
 const isReplyPlan = (route: PlanRoute): route is ReplyPlanRoute =>

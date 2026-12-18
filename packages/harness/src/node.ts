@@ -100,7 +100,6 @@ export { AppNamespace } from '@utils/system/appNamespace';
 export {
   approvalPolicyEnv,
   envFlag,
-  envVar,
   inheritedEnv,
   userShell,
 } from '@utils/system/envFlags';

@@ -2,7 +2,7 @@
 
 Generated from `packages/harness/src/node.ts` by `npm run docgen`; do not edit. A diff here is a change to the public surface the packages declare; a class lists its own members after the base it extends.
 
-Exports: 72
+Exports: 71
 
 - `AppNamespace` — `class AppNamespace extends Context.Service<AppNamespace, string>()("@texra-ai/worldline/AppNamespace") { constructor: new (_: never) => AppNamespace; static: ; instance:  }`
 - `approvalPolicyEnv` — `const approvalPolicyEnv: (namespace: string) => string`
@@ -16,7 +16,6 @@ Exports: 72
 - `effectDiagnosticsLayer` — `const effectDiagnosticsLayer: (minimumLogLevel: LogLevel) => Layer<never, never, never>`
 - `entryTypeIn` — `const entryTypeIn: (fs: FileSystem, target: string) => Effect<Type | undefined, PlatformError, never>`
 - `envFlag` — `const envFlag: (name: string, env?: Readonly<Record<string, string | undefined>> | undefined) => Effect<boolean, never, never>`
-- `envVar` — `const envVar: (name: string) => Effect<string | undefined, never, never>`
 - `ExecEnd` — `type ExecEnd = { readonly _tag: 'Exited'; readonly code: number; } | { readonly _tag: 'TimedOut'; } | { readonly _tag: 'LimitExceeded'; readonly stream: 'stdout' | 'stderr'; readonly limit: number; } | { readonly _tag: 'NotStarted'; } | { readonly _tag: 'NoExit'; }; ≡ ExecEnd`
 - `ExecResult` — `interface ExecResult { readonly success: boolean; readonly stdout: string; readonly stderr: string; readonly end: ExecEnd; }`
 - `executeCommand` — `const executeCommand: (command: string | string[], options: ExecuteCommandBaseOptions) => Effect<ExecResult, never, ChildProcessSpawner>`

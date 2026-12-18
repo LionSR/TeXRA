@@ -342,6 +342,7 @@ export {
   proposalOptionFlags,
   GoalResultSchema,
   InstalledPluginSchema,
+  pluginSourceText,
   shortPluginId,
   HARNESS_INSTRUCTION_KEY,
   isEmptyUsage,

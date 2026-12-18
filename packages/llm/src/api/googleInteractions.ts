@@ -31,7 +31,12 @@ import {
   WireUsageSchema,
 } from './googleInteractionsWire.js';
 import { replayableHistory, systemUpdateText } from '../message.js';
-import { originOf, takesImageInput, type ModelOrigin } from '../protocol.js';
+import {
+  originOf,
+  takesAudioType,
+  takesImageInput,
+  type ModelOrigin,
+} from '../protocol.js';
 import {
   ModelError,
   remoteOperation,
@@ -73,7 +78,7 @@ const lowerInputPart = Effect.fnUntraced(function* (part: InputPart) {
       return { type: 'image', ...data } satisfies Interactions.ImageContent;
     }
     case 'audio':
-      if (['audio/l16', 'audio/alaw', 'audio/mulaw'].includes(mimeType)) {
+      if (!takesAudioType('google-interactions', mimeType)) {
         return yield* invalidRequest(
           'Raw Google audio requires channel and sample-rate metadata outside the implemented input vocabulary.',
         );

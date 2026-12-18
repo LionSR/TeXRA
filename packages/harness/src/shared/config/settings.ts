@@ -32,6 +32,7 @@ const CHANNEL = 'settings';
  * for the state slots, a synchronous read for `config`.
  */
 
+const ConfigTargetSchema = Schema.Literals(['global', 'workspace', 'local']);
 /**
  * Where a config write lands. `workspace` is the project's committable
  * config file (TeXRA's `.texra/config.json`), which a cloned repository
@@ -39,7 +40,7 @@ const CHANNEL = 'settings';
  * user's private file for the workspace, under the storage root and never in
  * the project; `global` is the user's file for every workspace.
  */
-export type ConfigTarget = 'global' | 'workspace' | 'local';
+export type ConfigTarget = typeof ConfigTargetSchema.Type;
 
 /** One key's stored values, by the scope that holds each. */
 export type ConfigInspection<T = unknown> = Partial<
@@ -60,7 +61,7 @@ export class ConfigWriteFailed extends Schema.TaggedError<ConfigWriteFailed>()(
   'ConfigWriteFailed',
   {
     key: Schema.String,
-    target: Schema.Literals(['global', 'workspace', 'local']),
+    target: ConfigTargetSchema,
     message: Schema.String,
     cause: Schema.Defect(),
   },

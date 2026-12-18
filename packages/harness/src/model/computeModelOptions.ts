@@ -94,10 +94,8 @@ const UNAVAILABLE_REASON_BUILDERS: {
     `Sign in to your subscription for ${providerDisplayName(source)} models to use "${model}".`,
   'session-unreadable': ({ model, source }) =>
     `Could not read the subscription session for ${providerDisplayName(source)} model "${model}". Check secret storage or sign in again.`,
-  'missing-key': ({ model, source }) =>
-    `Model "${model}" requires your ${providerDisplayName(source)} API key. Provide it to continue.`,
-  'key-unreadable': ({ model, source }) =>
-    `Model "${model}" needs your ${providerDisplayName(source)} API key, which could not be read from secret storage. Check that the store is unlocked and readable, then retry.`,
+  'missing-key': ({ source }) => missingKeySentence(source),
+  'key-unreadable': ({ source }) => keyUnreadableSentence(source),
 };
 
 /** What a model string no registry entry answers to reads as, wherever it
@@ -111,6 +109,25 @@ export const unservedModelSentence = (
   config: Pick<ModelConfig, 'label'>,
   reason: string,
 ): string => `${config.label} ${reason}. Choose another model.`;
+
+/** What a model whose route bills a `provider` key that is not set reads
+ *  as, on its picker row and where its bind turns it down. */
+export const missingKeySentence = (provider: string): string =>
+  `Missing API key for ${providerDisplayName(provider)}. Set a provider API key in settings.`;
+
+/** What a model whose `provider` key could not be read reads as, on its
+ *  picker row and where its bind turns it down (with the store's `cause`). */
+export const keyUnreadableSentence = (
+  provider: string,
+  cause?: string,
+): string =>
+  `Could not read the ${providerDisplayName(provider)} API key${cause === undefined ? '.' : `: ${cause}`}`;
+
+/** What a model no API-key route serves reads as, where a bind for its key
+ *  turns it down. */
+export const noApiKeyProviderSentence = (
+  config: Pick<ModelConfig, 'label'>,
+): string => `Model "${config.label}" has no direct API-key provider.`;
 
 /** A provider's key as read: usable, absent, or a store that could not be
  *  read, which is not an absent key. */
