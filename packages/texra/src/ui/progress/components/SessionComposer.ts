@@ -57,7 +57,6 @@ import {
   renderLabeledActionButtonParts,
 } from '@ui/wa/actionButtons';
 import { isCommitEnter } from '@ui/wa/keyActivation';
-import { selectedItemValue } from '@ui/wa/selectTemplates';
 import { factDot } from '@ui/wa/factDot';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import './QueuedFollowUps';
@@ -69,7 +68,6 @@ import {
   type RunView,
   type RunId,
 } from '@texra-ai/worldline/schemas';
-import type { WaSelectEvent } from '@awesome.me/webawesome/dist/events/events.js';
 
 @customElement('session-composer')
 export class SessionComposer extends TexraElement {
@@ -481,10 +479,7 @@ export class SessionComposer extends TexraElement {
       tooltip: menu.title,
       caret: true,
     });
-    return html`<wa-dropdown
-        placement="top-start"
-        @wa-select=${(event: WaSelectEvent) =>
-          menu.onSelect(selectedItemValue(event))}
+    return html`<wa-dropdown placement="top-start" @wa-select=${menu.onSelect}
         >${trigger.button} ${menu.items}</wa-dropdown
       >${trigger.tooltip}`;
   }
