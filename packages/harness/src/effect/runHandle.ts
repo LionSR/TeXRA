@@ -4,7 +4,7 @@
  * committed result of this activation. An interrupted read leaves the
  * session's own run alone.
  */
-import { Context, Duration, Effect, Exit, Fiber, Stream } from 'effect';
+import { Context, Effect, Fiber, Stream } from 'effect';
 
 import { awaitRunEnd, type RunRegistry } from '@agent/runtime/runRegistry';
 import { lifecycleAt } from '@agent/storage/runOwnership';
@@ -13,6 +13,7 @@ import type { CommitOrdinal, DisplayRow, RunId } from '@shared/schemas';
 import { emptyLiveText, textChunksSince } from '@shared/session/liveText';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { runViewOf, type SessionView } from '@shared/session/sessionView';
+import { cachedOnSuccess } from '@utils/core/cachedOnSuccess';
 
 import { RunFailure } from './errors.js';
 import type { Run } from './sessions.js';
@@ -52,9 +53,7 @@ export const runView = Effect.fnUntraced(function* (
   const view = Context.get(session, SessionViewAccess);
   const result = yield* runResult(session, runId, activation).pipe(
     Effect.map(({ end }) => end),
-    Effect.cachedWithTTL((exit) =>
-      Exit.isSuccess(exit) ? Duration.infinity : Duration.zero,
-    ),
+    cachedOnSuccess,
   );
   return {
     runId,
