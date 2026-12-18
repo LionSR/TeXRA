@@ -6,6 +6,7 @@ import { ToolContext } from '@tools/core/ToolTypes';
 import type { AppSignals } from '@platform/appSignals';
 import { WorkspaceFs } from '@platform/rootedFs';
 import type { ToolResult } from '@shared/schemas';
+import { TRIVIAL_WRITE_OUTPUT } from '@shared/transcript/toolRowModel';
 import {
   applyApprovedFileEdit,
   resolveWritableTarget,
@@ -51,7 +52,9 @@ const write = Effect.fn('WriteFileTool.execute')(function* (
           : undefined;
       return {
         summary: `${action} ${displayPath} (${formatResultCount(newLineCount, 'line')})`,
-        output: replacementNote ? `written\n\n${replacementNote}` : 'written',
+        output: replacementNote
+          ? `${TRIVIAL_WRITE_OUTPUT}\n\n${replacementNote}`
+          : TRIVIAL_WRITE_OUTPUT,
       };
     },
   });
