@@ -10,7 +10,8 @@ note per run. This note replaces those daily notes, whose text is in git
 history. Every item below was checked against the tree on 2026-12-15; the
 items about the validation scripts and the canned validation model went with
 that code (#15549). The 2026-12-17 run took the inline `toErrorMessage` in
-llm and moved the CLI's sign-out lines to the checked list.
+llm and moved the CLI's sign-out lines to the checked list. The 2026-12-18
+run took item 4 and the harness half of item 18, and added item 19.
 
 ## Open
 
@@ -39,15 +40,13 @@ llm and moved the CLI's sign-out lines to the checked list.
    `scripts/release-version.mjs` does, and the workflow step goes. Only a
    release run confirms it.
 
-4. **"Cache only a success" is written three times.**
-   `Effect.cachedWithTTL((exit) => Exit.isSuccess(exit) ? Duration.infinity
-   : Duration.zero)` is in
-   `packages/harness/src/agent/codeSandbox/codeSandbox.ts`,
-   `packages/harness/src/tools/pluginCatalog.ts` and, since #15685,
-   `packages/harness/src/effect/runHandle.ts`. Effect has no built-in for
-   it. With two callers it was left; a third makes a `cachedOnSuccess` in
-   `packages/harness/src/utils/core/` worth its export, though the sites
-   get no shorter.
+4. **"Cache only a success" was written three times.** Landed 2026-12-18:
+   `cachedOnSuccess` (`packages/harness/src/utils/core/cachedOnSuccess.ts`)
+   is read by the sandbox's compiled module, the MCP revision key and a run
+   handle's result. The desktop editor pane
+   (`packages/desktop/src/renderer/editorPane.ts`) writes the same rule for
+   its Monaco load; sharing it needs the helper on a public entry, for one
+   caller.
 
 ### Needs a decision: model access and subscriptions
 
@@ -186,8 +185,29 @@ llm and moved the CLI's sign-out lines to the checked list.
     (`packages/harness/src/shared/schemas/runRecords.ts`) sorts the paths a
     record stores with it, so their stored order differs by machine.
     Code-unit order is the same on every machine; locale order reads better
-    to a person. Which rule a listing a model reads and a stored record use
-    is the decision; the swap itself is mechanical.
+    to a person.
+    Landed 2026-12-18 for the harness: the stored record, a run's two file
+    listings, the glob tool's tie break, the skill listing (which also
+    decides which of two same-named skills in one tier wins) and the run
+    order's id tie break use code-unit order. Still on `localeCompare`, all
+    read by a person: `sortedPaths`
+    (`packages/texra/src/common/files/workspaceFileListing.ts`), the Lean
+    server summary (`packages/texra/src/tools/lean/leanServerInfo.ts`), the
+    terminal's model rows
+    (`packages/cli/src/runtime/models/enabledModels.ts`) and the signed-in
+    accounts (`packages/llm/src/oauth/SubscriptionOAuthCoordinator.ts`).
+    Whether those stay in locale order is the remaining decision.
+19. **The PATH value of an environment with two spellings is read three
+    ways.** `toWindowsCommand`
+    (`packages/harness/src/utils/system/windowsCommandLine.ts`) looks a
+    command up on the first spelling it finds; `serverOwnPath`
+    (`packages/harness/src/common/plugins/mcpServers.ts`) and
+    `withExtendedPath` (`packages/harness/src/utils/system/platformPaths.ts`)
+    take the last, "the override the caller meant". They differ only for an
+    environment that holds both `Path` and `PATH`, which `machineGit`
+    (`packages/harness/src/utils/system/git.ts`) can pass on Windows. One
+    reader beside `isPathName` is three lines; which spelling a Windows
+    child itself reads when handed both has to be checked on Windows first.
 
 ## Checked and left
 
