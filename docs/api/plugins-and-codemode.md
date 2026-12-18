@@ -89,6 +89,7 @@ A [`PluginDefinition`](./harness/plugins#plugindefinition) can declare:
 - **`factKinds`** and **`retiredFactKinds`** declare [`FactKind`](./harness/plugins#factkind) schemas for versioned `plugin.fact` rows and name the kinds the plugin no longer reads. `RunView.facts` shows the latest values. A fork copies each registered kind's value at the selected turn if the plugin can read it. An unreadable version leaves that kind out of the fork, even when an older value would decode.
 - **`scriptModules`** and **`requires`**: script module sources a `script` imports as `builtIn:<name>`, and the ids of the plugins this one depends on.
 - **`programs`**: `scriptModules` that can be invoked by name ([`Program`](./harness/plugins#program)): each runs with `script.kind: 'program'`, importing the module and invoking its default export with the launch arguments, instruction, and files.
+- **`externalAgents`** lets a listed plugin run tasks on an external agent. Use a unique, nonempty name without a colon. The task records `<plugin id>:<name>` so later turns stay with the same plugin.
 
 An availability `check(inputs)` returns `{ available, statusLabel?, statusDetail? }` for the current workspace. The check handles failures in optional detail lookups by logging the error and preserving any previously established availability result, while the harness manages the overall timeout, caching, and refresh lifecycle.
 

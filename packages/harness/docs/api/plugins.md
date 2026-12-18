@@ -1274,9 +1274,9 @@ interface Plugin {
   /** Those of its `scriptModules` a person or a model starts by name
    *  (`Program`), each under its module's name. */
   readonly programs?: Readonly<Record<string, Program>>;
-  /** The agents outside the harness it runs (a coding agent's CLI), by
-   *  the name a task is started on (`StartOptionsSchema.externalAgent`),
-   *  offered while the plugin is on. */
+  /** The external agents a listed plugin runs while on, keyed by the name
+   *  a task starts on (`StartOptionsSchema.externalAgent`). Names are
+   *  unique, nonempty and contain no colon. A task records `<plugin id>:<name>`. */
   readonly externalAgents?: Readonly<Record<string, ExternalAgent>>;
   /** The plugins it runs on, by id; a list lacking one is rejected. */
   readonly requires?: readonly string[];

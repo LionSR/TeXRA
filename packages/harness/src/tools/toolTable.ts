@@ -193,8 +193,9 @@ const NEEDS_NOTHING: NonNullable<Plugin['availability']> = {
  * plugin's id is lowercase letters, digits and dashes, and not the id a
  * run's own tools record (`RUN_TOOLS_PLUGIN`); a native one's is
  * its installed plugin's, checked where it is loaded. Over both: a
- * repeated plugin id, tool name, external agent name or script module name, a script module
- * named with a colon, a program that is not one of its plugin's script
+ * repeated plugin id, tool name, external agent name or script module name,
+ * an empty agent name, an agent or script module named with a colon,
+ * a program that is not one of its plugin's script
  * modules, a row kind of another plugin's id or one already contributed,
  * or a plugin another `requires` that is missing.
  */
@@ -208,6 +209,11 @@ const tableOf = (
   const agents = new Set<string>();
   for (const plugin of plugins) {
     for (const name of Object.keys(plugin.externalAgents ?? {})) {
+      // The task records <plugin id>:<name> and resumes at the last colon.
+      if (!name || name.includes(':'))
+        return Result.fail(
+          `external agent name ${JSON.stringify(name)} of plugin ${plugin.id} must be nonempty and contain no colon.`,
+        );
       if (agents.has(name))
         return Result.fail(
           `external agent ${name} of plugin ${plugin.id} is already registered.`,
