@@ -27,12 +27,6 @@ import MarkdownIt, {
 import stringWidth from 'string-width';
 
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
-import {
-  hyperlinkUri,
-  OSC8_LINK_CLOSE,
-  osc8LinkOpen,
-  supportsTerminalHyperlinks,
-} from '@cli/runtime/terminal/hyperlinks';
 import { colorer } from '@cli/runtime/terminal/style';
 import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
 import { isTuiColorEnabled } from '@cli/tui/noColorOutput';
@@ -547,7 +541,6 @@ function configureAnsi(
   md: MarkdownItInstance,
   width: () => number,
   style: AnsiMarkdownStyle,
-  hyperlinks: boolean,
 ): void {
   md.set({ html: true });
   md.block.ruler.disable('html_block');
@@ -558,9 +551,7 @@ function configureAnsi(
   let headingDepth = 0;
   let headingLevel = 0;
   let listDepth = 0;
-  let link:
-    | { readonly href: string | undefined; readonly uri: string | undefined }
-    | undefined;
+  let linkHref: string | undefined;
   let linkText = '';
 
   const quotePrefix = (): string =>
@@ -712,35 +703,24 @@ function configureAnsi(
   // here the close-code would land immediately and the link text would render
   // unstyled (Cursor finding). Bright blue (94), not blue (34): non-bright
   // ANSI blue is near-unreadable on stock dark palettes (~2.3:1 on xterm
-  // black). The destination is appended after the link text — the terminal
-  // has no other way to hand the URL to the reader — except when the text
-  // already is the URL (autolinks). Terminals that render OSC 8 hyperlinks
-  // also get the target wrapped around the visible link, so clicking it opens
-  // the URL; the plain suffix stays for copying and for other terminals.
+  // black). Print the destination beside the label so it can always be
+  // copied. Autolinks already show the address.
   r.link_open = (tokens, idx) => {
     const token = tokens[idx];
     // Autolinks and linkified bare domains already show their destination as
     // the link text; only explicit `[text](url)` needs the url appended.
     const auto = token?.markup === 'linkify' || token?.info === 'auto';
     const href = token?.attrGet('href');
-    const rawHref = href == null ? undefined : String(href);
-    link = {
-      href: auto ? undefined : rawHref,
-      uri: hyperlinks ? hyperlinkUri(rawHref) : undefined,
-    };
+    linkHref = auto || href == null ? undefined : String(href);
     linkText = '';
-    const open = link.uri === undefined ? '' : osc8LinkOpen(link.uri);
-    return `${open}${style.sgr(4)}${style.sgr(94)}[`;
+    return `${style.sgr(4)}${style.sgr(94)}[`;
   };
   r.link_close = () => {
-    const current = link;
-    link = undefined;
+    const href = linkHref;
+    linkHref = undefined;
     const suffix =
-      current?.href && current.href !== linkText
-        ? ` ${style.dim(`(${current.href})`)}`
-        : '';
-    const close = current?.uri === undefined ? '' : OSC8_LINK_CLOSE;
-    return `]${style.sgr(39)}${style.sgr(24)}${suffix}${close}`;
+      href && href !== linkText ? ` ${style.dim(`(${href})`)}` : '';
+    return `]${style.sgr(39)}${style.sgr(24)}${suffix}`;
   };
 
   r.softbreak = () => `\n${quotePrefix()}`;
@@ -749,7 +729,7 @@ function configureAnsi(
   // markdown-it default `text` rule escapes HTML; we want raw text.
   r.text = (tokens, idx) => {
     const content = tokens[idx]?.content ?? '';
-    if (link?.href !== undefined) linkText += content;
+    if (linkHref !== undefined) linkText += content;
     return styleHeadingText(content);
   };
   // A tag `applyHtmlTags` did not convert prints as the text it is.
@@ -771,7 +751,7 @@ function configureAnsi(
     quoteDepth = 0;
     headingDepth = 0;
     listDepth = 0;
-    link = undefined;
+    linkHref = undefined;
     const collapsed: Token[] = [];
     // The table being collected, from its `table_open` to its `table_close`.
     let inTable = false;
@@ -859,7 +839,7 @@ function configureAnsi(
       quoteDepth = 0;
       headingDepth = 0;
       listDepth = 0;
-      link = undefined;
+      linkHref = undefined;
     }
   };
 }
@@ -893,7 +873,7 @@ export function plainParagraphLine(
 const WORD_LINE =
   /^\p{Letter}[\p{Letter}\p{Number}\p{Mark}\p{Space_Separator}\p{Terminal_Punctuation}]*$/u;
 
-const processors = new Map<string, ReturnType<typeof createAnsiProcessor>>();
+const processors = new Map<boolean, ReturnType<typeof createAnsiProcessor>>();
 
 /** Lay out a pane at its current width. The reader keeps the last layout
  *  with its row even after the bounded cache has evicted that source. */
@@ -905,17 +885,15 @@ export function renderAnsiMarkdown(
   const line = plainParagraphLine(source, columns);
   if (line !== undefined) return { columns, lines: [line] };
   const colorEnabled = isTuiColorEnabled();
-  const hyperlinks = supportsTerminalHyperlinks();
-  const key = `${colorEnabled}:${hyperlinks}`;
-  let processor = processors.get(key);
+  let processor = processors.get(colorEnabled);
   if (!processor) {
-    processor = createAnsiProcessor(colorEnabled, hyperlinks);
-    processors.set(key, processor);
+    processor = createAnsiProcessor(colorEnabled);
+    processors.set(colorEnabled, processor);
   }
   return processor(source, columns, previous);
 }
 
-function createAnsiProcessor(colorEnabled: boolean, hyperlinks: boolean) {
+function createAnsiProcessor(colorEnabled: boolean) {
   // Only horizontal rules and tables read the width during rendering.
   // A body that used it has to be rendered again when the pane changes size.
   let width: number;
@@ -927,7 +905,7 @@ function createAnsiProcessor(colorEnabled: boolean, hyperlinks: boolean) {
   const style = ansiMarkdownStyle(colorEnabled);
   const renderer = createMarkdownRenderer({
     highlight: (code, lang) => highlightForTui(code, lang, style),
-    configure: (md) => configureAnsi(md, layoutWidth, style, hyperlinks),
+    configure: (md) => configureAnsi(md, layoutWidth, style),
   });
   const render = createMarkdownProcessor({
     renderer,

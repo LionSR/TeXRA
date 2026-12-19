@@ -1,91 +1,87 @@
+// Third-party imports
+import { renderToString } from 'ink';
+import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { renderAnsiMarkdown } from '@cli/chat/tui/render/ansiMarkdown';
-import {
-  hyperlinkUri,
-  supportsTerminalHyperlinks,
-} from '@cli/runtime/terminal/hyperlinks';
+// Local imports - CLI transcript
+import { TranscriptEntry } from '@cli/chat/tui/panes/TranscriptEntry';
+import { transcriptEntryLayout } from '@cli/chat/tui/panes/transcriptEntryLayout';
+import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
+import { supportsTerminalHyperlinks } from '@cli/runtime/terminal/hyperlinks';
 
-const OSC8_OPEN = (url: string): string => `\u001b]8;;${url}\u001b\\`;
-const OSC8_CLOSE = '\u001b]8;;\u001b\\';
+const OSC8 = '\u001b]8;;';
+const ST = '\u001b\\';
+
+function renderReply(full: string, width = 80): string {
+  const entry: TranscriptRow = {
+    id: 'reply',
+    seqNo: 0,
+    timestamp: 0,
+    level: 'info',
+    kind: 'assistant',
+    streaming: false,
+    text: { full },
+  };
+  const layout = transcriptEntryLayout(entry, { mode: 'printed', width });
+  return renderToString(createElement(TranscriptEntry, { entry, layout }), {
+    columns: width,
+  });
+}
 
 afterEach(() => {
   vi.unstubAllEnvs();
 });
 
 describe('CLI markdown hyperlinks', () => {
-  it('wraps an explicit markdown link in OSC 8 on a capable terminal', () => {
+  it('links only the visible address in the final Ink output', () => {
     vi.stubEnv('FORCE_HYPERLINK', '1');
-    const lines = renderAnsiMarkdown(
-      '[OpenAI](https://openai.com)',
-      80,
-    ).lines.join('\n');
-    expect(lines).toContain(OSC8_OPEN('https://openai.com'));
-    expect(lines).toContain(OSC8_CLOSE);
-    expect(lines).toContain('[OpenAI]');
-  });
-
-  it('wraps a bare autolink in OSC 8 too', () => {
-    vi.stubEnv('FORCE_HYPERLINK', '1');
-    const lines = renderAnsiMarkdown('https://example.com', 80).lines.join(
-      '\n',
+    const page = 'https://example.org/notes?a=1&b=2';
+    const mail = 'mailto:a@example.com';
+    const auto = 'https://example.com';
+    const output = renderReply(
+      '[notes](' + page + ')\n\n' + auto + ' and [write](' + mail + ')',
     );
-    expect(lines).toContain(OSC8_OPEN('https://example.com'));
-    expect(lines).toContain(OSC8_CLOSE);
+    expect(output).toContain('[notes]');
+    for (const url of [page, auto, mail]) {
+      expect(output).toContain(OSC8 + url + ST + url + OSC8 + ST);
+    }
+    expect(output.split(OSC8)).toHaveLength(7);
   });
 
-  it('leaves links plain when the terminal cannot render OSC 8', () => {
-    vi.stubEnv('FORCE_HYPERLINK', '0');
-    const lines = renderAnsiMarkdown(
-      '[OpenAI](https://openai.com)',
-      80,
-    ).lines.join('\n');
-    expect(lines).not.toContain('\u001b]8;');
-    expect(lines).toContain('(https://openai.com)');
+  it('leaves the full address available when links are disabled', () => {
+    vi.stubEnv('FORCE_HYPERLINK', ' off ');
+    const output = renderReply('[notes](https://example.org/notes)');
+    expect(output).not.toContain(OSC8);
+    expect(output).toContain('(https://example.org/notes)');
   });
 
-  it('does not wrap a relative path as a hyperlink', () => {
+  it('leaves paths, unsupported schemes and broken lines plain', () => {
     vi.stubEnv('FORCE_HYPERLINK', '1');
-    const lines = renderAnsiMarkdown('[doc](./other.md)', 80).lines.join('\n');
-    expect(lines).not.toContain('\u001b]8;');
+    expect(
+      renderReply('[doc](./other.md) and [file](ftp://example.com)'),
+    ).not.toContain(OSC8);
+    expect(
+      renderReply('[long](https://example.org/long-path)', 16),
+    ).not.toContain(OSC8);
   });
 
-  it('detects known terminals and honors FORCE_HYPERLINK', () => {
-    const env =
-      (values: Record<string, string>) =>
-      (key: string): string | undefined =>
-        values[key];
-    expect(supportsTerminalHyperlinks(env({ TERM_PROGRAM: 'iTerm.app' }))).toBe(
-      true,
-    );
-    expect(supportsTerminalHyperlinks(env({ TERM: 'xterm-kitty' }))).toBe(true);
-    expect(supportsTerminalHyperlinks(env({ WT_SESSION: '1' }))).toBe(true);
-    expect(
-      supportsTerminalHyperlinks(env({ TERM_PROGRAM: 'Apple_Terminal' })),
-    ).toBe(false);
-    expect(supportsTerminalHyperlinks(env({ TERM: 'dumb' }))).toBe(false);
-    expect(
-      supportsTerminalHyperlinks(
-        env({ TERM_PROGRAM: 'Apple_Terminal', FORCE_HYPERLINK: '1' }),
-      ),
-    ).toBe(true);
-    expect(
-      supportsTerminalHyperlinks(env({ TERM_PROGRAM: 'iTerm.app', CI: '1' })),
-    ).toBe(false);
-  });
-});
-
-describe('OSC 8 URI safety', () => {
-  it('strips control characters that would end the OSC string early', () => {
-    const uri = hyperlinkUri('https://example.com/\u0007\u001b]0;x');
-    expect(uri).toBe('https://example.com/]0;x');
-    expect(uri).not.toContain('\u0007');
-    expect(uri).not.toContain('\u001b');
+  it('discards a hyperlink supplied in the reply itself', () => {
+    vi.stubEnv('FORCE_HYPERLINK', '1');
+    const raw = OSC8 + 'https://hidden.example' + ST + 'notes' + OSC8 + ST;
+    const output = renderReply(raw);
+    expect(output).toContain('notes');
+    expect(output).not.toContain(OSC8);
   });
 
-  it('accepts only absolute web and mail targets', () => {
-    expect(hyperlinkUri('mailto:a@example.com')).toBe('mailto:a@example.com');
-    expect(hyperlinkUri('./relative.md')).toBeUndefined();
-    expect(hyperlinkUri('javascript:alert(1)')).toBeUndefined();
+  it.each<[Record<string, string>, boolean]>([
+    [{ TERM_PROGRAM: 'iTerm.app' }, true],
+    [{ TERM: 'xterm-kitty' }, true],
+    [{ WT_SESSION: '1' }, true],
+    [{ TERM_PROGRAM: 'Apple_Terminal' }, false],
+    [{ TERM: 'dumb' }, false],
+    [{ TERM_PROGRAM: 'Apple_Terminal', FORCE_HYPERLINK: '1' }, true],
+    [{ TERM_PROGRAM: 'iTerm.app', CI: '1' }, false],
+  ])('detects terminal support for %o', (env, expected) => {
+    expect(supportsTerminalHyperlinks((key) => env[key])).toBe(expected);
   });
 });

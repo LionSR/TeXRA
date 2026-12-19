@@ -91,9 +91,10 @@ search, and mouse-scroll for finalized history, so don't reinvent them.
   discovery (`state/terminalCapabilities.ts`) before emitting Kitty-keyboard,
   OSC color, or notification sequences. No "assume a modern terminal" feature
   use. (Bracketed paste is deliberately unconditional.) OSC 8 hyperlinks have
-  no DA1 query: `runtime/terminal/hyperlinks.ts` detects them from the
-  terminal environment (`FORCE_HYPERLINK` overrides) and wraps only absolute
-  `http(s)`/`mailto` markdown links.
+  no DA1 query. `runtime/terminal/hyperlinks.ts` checks the terminal
+  environment and honors `FORCE_HYPERLINK`. Keep Ink's filter for incoming
+  OSC sequences. After filtering, `tui/ui/LinkedText.tsx` links only a
+  complete web or mail address visible on one line, to that address itself.
 
 - **Sync-teardown terminal restoration on every exit path.** The TUI's hold on
   the terminal (`acquireTuiTerminal` in `tui/terminalCleanup.ts`) restores the
