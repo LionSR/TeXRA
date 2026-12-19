@@ -402,11 +402,6 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
     Effect.mapError(asToolError),
   );
 
-  // The SDK takes a controller, not a signal: this one exists only at that
-  // boundary, aborted when the turn is interrupted.
-  const abortController = new AbortController();
-  const sdkOptions: ClaudeAgentSdkOptions = { ...options, abortController };
-
   const backgroundTasks = new ClaudeBackgroundTaskTracker(logger);
   let usage: AgentCliTurn['usage'] = null;
   let sessionId: string | undefined;
@@ -453,20 +448,20 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
         break;
     }
   };
-  yield* Stream.unwrap(
-    Effect.try({
-      try: () =>
-        Stream.fromAsyncIterable(
-          query({ prompt, options: sdkOptions }),
-          asToolError,
-        ),
-      catch: asToolError,
-    }),
-  ).pipe(
+  // Starting a query spawns the CLI; one that throws is a failed launch.
+  const running = yield* Effect.try({
+    try: () => query({ prompt, options }),
+    catch: asToolError,
+  });
+  yield* Stream.fromAsyncIterable(running, asToolError).pipe(
     Stream.runForEach((raw) =>
       Effect.try({ try: () => onMessage(raw), catch: asToolError }),
     ),
-    Effect.onInterrupt(() => Effect.sync(() => abortController.abort())),
+    // Ending the stream's iteration does not stop the CLI: `close()` ends the
+    // process, its pending requests and its in-process MCP servers. Only an
+    // interrupted turn closes it; a finished one lets the CLI finish writing
+    // its session.
+    Effect.onInterrupt(() => Effect.sync(() => running.close())),
     Effect.ensuring(Effect.sync(() => backgroundTasks.finish())),
   );
 

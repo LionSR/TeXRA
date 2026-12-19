@@ -138,7 +138,7 @@ and harness, app and llm import no host layer. oxlint (`oxlint.config.mts`,
   the suites that compose several packages, may reach internals;
 - an `Effect.run*` call outside `packages/{extension,desktop,cli}/src/` and
   the runtime entries it names; the SDK's entry files run nothing;
-- `new AbortController()` outside its one permanent resident;
+- `new AbortController()` in any package's source;
 - in the core, `new Promise`, `.then(`, `!` and an asserted object literal.
   The core is `CORE` in `oxlint.config.mts`: `packages/llm/src`, the
   harness's `agent/`, `effect/`, `platform/`, `tools/`, session and schema
