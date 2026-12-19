@@ -848,7 +848,7 @@
       "id": "STORE-quick-check-and-minimum-sqlite-at-open",
       "candidate": "A bounded PRAGMA quick_check at every store open that moves a failing file aside as a damaged one is, and a recorded minimum SQLite version checked at open (store review F12, after the Codex CLI's 100 ms check)",
       "why": "The check cannot be bounded on this driver. @effect/sql-sqlite-node 4.1.4 opens node:sqlite's DatabaseSync, which is synchronous and has no progress handler, no interrupt and no statement timeout (its methods on Node 22.23.5: open, close, prepare, exec, function, location, aggregate, createSession, applyChangeset, enableLoadExtension, loadExtension). quick_check(N) bounds the errors it reports, not the pages it reads: it visits every page, so its time grows with the file. Measured on 2026-11-21 (Node 22.23.5, SQLite 3.54.1, page cache warm): 59 ms on a 52 MB store and 135 ms on a 209 MB one, and a cold file adds the read of the whole file. That time would be spent on the host's thread at every open, in the extension host and the desktop's main process included. The one way to bound it is a worker thread that is terminated at the deadline, which is a second connection, a worker entry in three hosts' bundles and a third outcome (not checked) for exactly the large stores, where a file is most likely to be damaged. What it would add is small: SQLITE_CORRUPT and SQLITE_NOTADB at open already move the file aside (openStore), and corruption met mid-session fails that read, since a file a connection holds is never moved. The minimum version was refused with it: the CLI's SQLite follows from the Node version the manifests' engines field already requires, and in the extension host and Electron it is the host's own, so a failed check would leave a person nothing to change, and a warning in a log is a check nobody reads. Which SQLite the lowest allowed Node (22.22.2) carries was not established.",
-      "ruling": ".agents/docs/proposed/architecture/2026-11-03-session-store-review.md#3-slices",
+      "ruling": "a4f05d0:.agents/docs/proposed/architecture/2026-11-03-session-store-review.md#3-slices",
       "reopenWhen": "node:sqlite or the driver gains a progress handler, an interrupt or a statement timeout; a store is found damaged in a way the open did not report; or a SQLite defect is shown to corrupt a store on a SQLite version a supported host ships",
       "symbols": [
         {
@@ -1157,6 +1157,86 @@
           "file": "packages/harness/src/shared/schemas/followUp.ts",
           "symbol": "ResumeRefusalSchema",
           "signature": "export const ResumeRefusalSchema = Schema.Union([ Schema.Struct({ kind: Schema.Literal('missing'), record: Schema.Literals(['run', 'configuration']), }), Schema.Struct({ kind: Schema.Literal('finished') }), Schema.Struct({ kind: Schema.Literal('unusableCheckpoint') }), Schema.Struct({ kind: Schema.Literal('pluginUnavailable'), plugin: Schema.String, cause: Schema.String, }), Schema.Struct({ kind: Schema.Literal('notResumable') }), ]);"
+        }
+      ]
+    },
+    {
+      "id": "SERVER-windows-named-pipe-service",
+      "candidate": "the background service on Windows over a named pipe with an explicit DACL (the user's SID alone), so a second window on one folder, or the CLI beside the app, attaches to the project's one holder instead of being refused (one-fact note, slice 3 item 3)",
+      "why": "Decided on 2026-12-19 for the simpler design: Windows runs every host in process, as it has since the store lock landed, and a second opener of a held project store is refused with the store-held message. A named-pipe service is a new transport with its own security boundary (a pipe takes the default ACL, which other local users can read and pre-create, so the DACL, the pre-creation race and the impersonation level all need writing and testing on Windows), three hosts' connect paths and the drain on upgrade, built for a case no host offers as a feature: two processes on one project. The refusal is loud and names the holder, so nothing degrades silently.",
+      "ruling": "a4f05d0:.agents/docs/proposed/architecture/2026-11-03-one-fact-one-representation.md#slice-3-design-2026-11-04-corrected-2026-11-05-after-a-read-of-the-tree",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/server/client.ts",
+          "symbol": "WINDOWS_UNSUPPORTED",
+          "signature": "export const WINDOWS_UNSUPPORTED = 'The TeXRA service does not run on Windows yet.';"
+        }
+      ],
+      "reopenWhen": "Windows users report needing a second window or the CLI on a project the app holds, or the service gains a transport whose access control Windows enforces by default"
+    },
+    {
+      "id": "RUN-ownerless-stop-writes-nothing",
+      "candidate": "a stop of a run no fiber here drives writing nothing (one-fact note A6: \"it is not stopped, it is not resumed\"), deleting the end the stop's transaction writes for it",
+      "why": "The runs such a stop reaches are the ones a person sees as live: a child waiting for input under a parent the person stopped (the cascade over the session's waiting runs and requests), or a run a bare-id stop names that waits with no fiber. Ending them in the stop's own transaction (stopRun's `end` action) is what makes a stop of the tree leave no waiting child behind and gives the run its cancelled outcome; writing nothing would leave it listed as waiting or interrupted after the person stopped it. The stop doors the note wanted gone (stopEnd, withInactiveRunStep, beforeEnd, RunStop) are gone; what is left is the one transaction.",
+      "ruling": "a4f05d0:.agents/docs/proposed/architecture/2026-11-03-one-fact-one-representation.md#a-stop-and-resume-the-two-reviews-of-2026-11-03",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/storage/runLifecycle.ts",
+          "symbol": "stopRun",
+          "signature": "export const stopRun = Effect.fn('stopRun')(function* ( log: SessionLog['Service'], runId: RunId, reason: RunStopReason, action: 'interrupt' | 'end' | 'finishOpening', expectedStart?: CommitOrdinal, waiting: readonly RunId[] = [], ): Effect.fn.Return<readonly RunId[] | null, EndError> {…});"
+        }
+      ]
+    },
+    {
+      "id": "SERVER-project-state-without-compare-and-set",
+      "candidate": "serviceProjectState's compare-and-set loop (STATE_CHANGE_ATTEMPTS) deleted once the project store has one writer (one-fact note, area C, first row)",
+      "why": "The store has one writer, the service, but the change is decided in the window: StateStore.modify runs the caller's change function over values it read through the service, so two windows (or a window and a task) can each read and then write. The compare-and-set against the values read is what keeps one window's change from overwriting the other's; moving the change function into the service would send a closure over the wire. Eight attempts bound the retry and the failure is loud.",
+      "ruling": "a4f05d0:.agents/docs/proposed/architecture/2026-11-03-one-fact-one-representation.md#c-host-attachment-and-the-cli-process-lifecycle",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/server/serviceSession.ts",
+          "symbol": "serviceProjectState",
+          "signature": "export const serviceProjectState = ( link: ServiceLink, workspace: string, ): StateStore => {…};"
+        }
+      ]
+    },
+    {
+      "id": "STORE-upcaster-and-major-compaction-policy",
+      "candidate": "the session store review's post-1.0 policy: upcasters per row kind run in the codec (P1), additive DDL and guarded ADD COLUMN within a major with forward steps for a rebuild (P3), a major that compacts every row through the upcasters (P5), and bump-and-refuse ending at a storage freeze (D-A)",
+      "why": "The storage-format rule settled it the other way (packages/harness/AGENTS.md \"Storage format\"): a stored row this build cannot read is skipped with a warning and its run reads and resumes from the rest, nothing converts a stored row, and a store stamped with another schema fails the open unchanged, with no migration. The freeze machinery the policy hung on (config/storage/frozen, storage:freeze, the golden store) is gone. The per-family half is refused as STORE-per-family-version-before-freeze.",
+      "ruling": "a4f05d0:.agents/docs/proposed/architecture/2026-11-03-session-store-review.md#1-policy-after-10",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/storeSchema.ts",
+          "symbol": "checkStamps",
+          "signature": "const checkStamps = Effect.fnUntraced(function* ( sql: Sql, path: string, { version }: StoreSchema, ) {…});"
+        }
+      ],
+      "reopenWhen": "A released version's store must stay readable across a change to its schema, or skipping an unreadable row is shown to lose data a person needs"
+    },
+    {
+      "id": "STORE-database-members-regrouped",
+      "candidate": "the Database service's members regrouped by concern (history, deletions, values, the clock) (session store review F6)",
+      "why": "The reads are already one group (`reads`), the deletions another (`deletions`), the project's current values a third (`values`); the input history left for the global store's own layer and the claims went with the store lock. What is left is fourteen members of one aggregate store. Regrouping the rest is a rename across every caller that moves no fact and removes no member, which is why it did not ride along when the connection module landed (S5, 2026-11-19).",
+      "ruling": "a4f05d0:.agents/docs/proposed/architecture/2026-11-03-session-store-review.md#3-slices",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/session/database.ts",
+          "symbol": "Database",
+          "signature": "export class Database extends Context.Service< Database, { readonly reads: RunReads; readonly appendAll: (…) => …; … } >()(…) {}"
+        }
+      ]
+    },
+    {
+      "id": "STORE-usage-rows-apart-from-events",
+      "candidate": "reading the listing's usage projection apart from its event rows, instead of as an event row with `NULL AS version` in READ_LISTING's UNION ALL (session store review F8)",
+      "why": "The listing is one ordered read of the rows a view rebuilds from, and the usage projection is one of them, so one statement in commit order serves it; a second query would have to be merged back into commit order in TypeScript. The null version is the codec's one special case for a row it did not store, small and local to the row reader. The review itself marked it keep.",
+      "ruling": "a4f05d0:.agents/docs/proposed/architecture/2026-11-03-session-store-review.md#structure",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/rowReader.ts",
+          "symbol": "READ_LISTING",
+          "signature": "export const READ_LISTING = `SELECT * FROM ( … UNION ALL SELECT ${EVENT_POSITION}, 'usage' AS type, NULL AS version, u.usage AS data FROM run_usage u … ) ORDER BY \"commit\"`;"
         }
       ]
     }
