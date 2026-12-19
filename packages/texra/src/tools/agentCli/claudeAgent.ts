@@ -273,12 +273,13 @@ const ClaudeSpendSchema = Schema.Struct({
   costUSD: Schema.Finite,
 });
 type ClaudeSpend = typeof ClaudeSpendSchema.Type;
-const SPEND_COUNTS = [
+/** The counts that only grow while the session's total runs on: the
+ *  token counts, not the estimated cost. */
+const TOKEN_COUNTS = [
   'inputTokens',
   'outputTokens',
   'cacheReadInputTokens',
   'cacheCreationInputTokens',
-  'costUSD',
 ] as const satisfies readonly (keyof ClaudeSpend)[];
 
 /**
@@ -293,7 +294,8 @@ const CLAUDE_SESSION_SPEND: ValueFamily<ClaudeSpend> = Object.freeze({
 
 /**
  * The session's spend a result reports: the authoritative per-model totals,
- * main loop plus nested model calls, summed. Null when it names no model.
+ * main loop plus nested model calls, summed. Null when it reports nothing
+ * spent: a crash or startup-failure result carries zeroed counts.
  */
 export function claudeResultSpend(
   result: Pick<SDKResultMessage, 'modelUsage'>,
@@ -302,19 +304,21 @@ export function claudeResultSpend(
   if (models.length === 0) return null;
   const sum = (count: keyof ClaudeSpend) =>
     Num.sumAll(models.map((model) => model[count]));
-  return {
+  const spend: ClaudeSpend = {
     inputTokens: sum('inputTokens'),
     outputTokens: sum('outputTokens'),
     cacheReadInputTokens: sum('cacheReadInputTokens'),
     cacheCreationInputTokens: sum('cacheCreationInputTokens'),
     costUSD: sum('costUSD'),
   };
+  return TOKEN_COUNTS.some((count) => spend[count] > 0) ? spend : null;
 }
 
 /**
  * A turn's usage: the session's spend after it less the spend before it.
- * A count that went down means the session's total restarted (a `/clear`),
- * and then the whole of `after` is the turn's.
+ * A token count that went down means the total restarted where TeXRA did
+ * not see it (a `/clear` outside TeXRA), and then the whole of `after` is
+ * the turn's.
  */
 export function claudeTurnUsage(
   after: ClaudeSpend,
@@ -322,7 +326,7 @@ export function claudeTurnUsage(
 ): TokenUsageStats {
   const restarted =
     before === undefined ||
-    SPEND_COUNTS.some((count) => after[count] < before[count]);
+    TOKEN_COUNTS.some((count) => after[count] < before[count]);
   const spent = (count: keyof ClaudeSpend) =>
     restarted ? after[count] : after[count] - before[count];
   return claudeUsageStats(
@@ -445,6 +449,8 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
 
   const backgroundTasks = new ClaudeBackgroundTaskTracker(logger);
   let spend: ClaudeSpend | null = null;
+  /** The session's spend the turn's result counts on from. */
+  let baseline: ClaudeSpend | undefined;
   let sessionId: string | undefined;
   /** Set when the provider reported the turn failed. */
   let failure: string | undefined;
@@ -459,6 +465,10 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
         if (Array.isArray(raw.message.content)) {
           handleToolResults(raw.message.content, turn);
         }
+        break;
+      case 'conversation_reset':
+        // The session's total starts again from zero.
+        baseline = undefined;
         break;
       case 'result':
         spend = claudeResultSpend(raw);
@@ -488,13 +498,13 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
     }
   };
   // A resumed or forked session's spend so far, read before the CLI adds to it.
-  const before =
+  baseline =
     options.resume === undefined
       ? undefined
       : yield* values
           .get(CLAUDE_SESSION_SPEND, options.resume)
           .pipe(Effect.mapError(asToolError));
-  if (options.resume !== undefined && before === undefined)
+  if (options.resume !== undefined && baseline === undefined)
     logger.warn(
       `TeXRA has no record of what Claude session ${options.resume} spent before, so this turn counts the session's whole total.`,
     );
@@ -521,7 +531,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
     failure = failure?.trim() ? `${failure}\n${forkFailure}` : forkFailure;
   }
 
-  const usage = spend === null ? null : claudeTurnUsage(spend, before);
+  const usage = spend === null ? null : claudeTurnUsage(spend, baseline);
   if (spend !== null && sessionId !== undefined) {
     const key = sessionId;
     const total = spend;
