@@ -355,8 +355,8 @@ const stateOf = <A, E>(result: Result.Result<A, E>): A => {
   if (Result.isFailure(result)) throw result.failure;
   return result.success;
 };
-const reasonOf = <A>(result: Result.Result<A, { reason: string }>): string =>
-  Result.isFailure(result) ? result.failure.reason : 'success';
+const detailOf = <A>(result: Result.Result<A, { detail: string }>): string =>
+  Result.isFailure(result) ? result.failure.detail : 'success';
 
 describe('applyRunRows', () => {
   it.each([
@@ -422,11 +422,11 @@ describe('applyRunRows', () => {
   it.each([
     [
       // A call settles once.
-      'orphan-settlement',
+      'call-a already has a result',
       () => through(5, toolTurn.result('call-a')),
     ],
-  ])('refuses loudly: %s', (reason, run) => {
-    expect(reasonOf(run())).toBe(reason);
+  ])('refuses loudly: %s', (detail, run) => {
+    expect(detailOf(run())).toBe(detail);
   });
 
   // A `submit_output` a script issued is the run's structured output, read

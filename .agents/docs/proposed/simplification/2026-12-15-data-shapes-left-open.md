@@ -88,7 +88,8 @@ which had landed, so every item after 32 moved up by one, and added items
    fields into log data, so "no code reads it" is not "nothing shows it". At
    four producers the message does not carry the key. `ToolsRefused` is also
    in the service's `TaskStartFailed` union. The precedent is
-   `SecretsFailed.reason` in `2026-11-03-storage-errors-and-stop-paths.md`;
+   `SecretsFailed.reason` in the storage errors note
+   (`a4f05d0:.agents/docs/proposed/simplification/2026-11-03-storage-errors-and-stop-paths.md`);
    the owner says whether the log keeps the structured field.
 10. **`Unavailable.runId` has seventeen producers and no reader.**
     `packages/harness/src/shared/session/runtimeRequest.ts`: readers take

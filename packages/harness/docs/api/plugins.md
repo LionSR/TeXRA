@@ -495,7 +495,7 @@ interface CurrentValues {
 
 ## DecisionOf
 
-The decisions a request of kind `K` takes: its own actions and the three
+The decisions a request of kind `K` takes: its own actions and the two
 declines, an approval carrying only its own kind's edit.
 
 ```ts
@@ -1503,7 +1503,7 @@ The cases that decline a request, whatever the provenance.
 ```ts
 type RefusalDecision = Extract<
   RequestDecision,
-  { action: 'reject' | 'deny' | 'cancel' }
+  { action: 'reject' | 'deny' }
 >;
 ```
 

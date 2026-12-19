@@ -99,7 +99,7 @@ import {
   rowReader,
   type CardInput,
 } from './rowReader';
-import { isBusy, isDamaged, mapDatabaseFailure } from './storeAside';
+import { isBusy, mapDatabaseFailure } from './storeAside';
 import { storeConnection } from './storeConnection';
 import {
   IN_MEMORY_STORE,
@@ -1038,26 +1038,3 @@ export const databaseLayer = (
       };
     }),
   ).pipe(Layer.provide(Reactivity.layer));
-
-/** Whether another process has the store open (its exclusive lock is
- *  refused), or the file is no SQLite store at all (NOTADB, CORRUPT). */
-export const storeOpenElsewhere = (filename: string) =>
-  Effect.scoped(
-    Effect.flatMap(
-      SqliteClient.make({ filename, disableWAL: true, busyTimeout: 0 }),
-      (sql) =>
-        Effect.andThen(
-          sql.unsafe('PRAGMA locking_mode = EXCLUSIVE'),
-          sql.unsafe('BEGIN EXCLUSIVE'),
-        ),
-    ),
-  ).pipe(
-    Effect.as('free' as const),
-    Effect.catchIf(isBusy, () => Effect.succeed('open' as const)),
-    Effect.catchCause((cause) =>
-      isDamaged(cause)
-        ? Effect.succeed('unreadable' as const)
-        : Effect.failCause(cause),
-    ),
-    Effect.provide(Reactivity.layer),
-  );

@@ -617,7 +617,7 @@ delivering `append` MUST
 commit only once every call of the response has settled, as one tool group bound
 to the response (`agent/runtime/loop/toolUseDispatch.ts#'toolUse.deliver'`). A
 delivery its settlements do not match is a defect
-(`agent/runtime/makeRunHistory.ts#'mismatched-delivery'`).
+(`agent/runtime/makeRunHistory.ts#mismatchedDelivery`).
 
 **W5.** The positions are `turn.ready`, `turn.begin` and `waiting`
 (`shared/schemas/runHistoryEvent.ts#PositionAtSchema`); none carries an
@@ -674,12 +674,11 @@ folded kind has one handler in a table keyed by row type: the state it requires
 (any state, an existing one, or an opened run) and its move
 (`shared/session/runState.ts#RowHandler`, `#ROW_HANDLERS`). A handler that
 requires an opened run refuses a row before the opening `run.position`
-(`shared/session/runState.ts#applyRow`). A row of any other kind is refused as
-`unknown-run-row`: its reader selects the kinds the fold reads
+(`shared/session/runState.ts#applyRow`). A row of any other kind is refused: its reader selects the kinds the fold reads
 (`shared/session/runState.ts#RUN_STATE_ROW_TYPES`, `#isRunStateRow`), so no
-display row reaches it. A refusal is a typed `RunHistoryInconsistent` with a
-reason: `out-of-order`, `orphan-settlement`, `unknown-run-row`,
-`mismatched-delivery` or `unreadable-turn`
+display row reaches it. A refusal is a typed `RunHistoryInconsistent` whose
+`detail` says what broke; only a delivery its results do not match is marked
+(`mismatchedDelivery`), the one case a writer reads
 (`shared/session/runState.ts#RunHistoryInconsistent`). The fold never defaults a
 row it cannot apply (`shared/session/runState.ts#applyRow`).
 

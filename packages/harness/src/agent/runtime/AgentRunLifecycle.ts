@@ -15,7 +15,7 @@ import {
   type EndError,
   type RunEnding,
 } from '@agent/storage/runLifecycle';
-import { classifyAgentError } from './agentErrorClassification';
+import { classifyAgentError } from '@common/errors/sdkError/providerErrorFormat';
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import { type CellError, SessionLog } from '@shared/session/runHistory';
 import {

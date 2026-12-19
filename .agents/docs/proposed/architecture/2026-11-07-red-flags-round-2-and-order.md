@@ -89,7 +89,8 @@ Open pull requests the order waits on:
 - **14741** (blob link kinds) touches only the store; nothing here waits.
 
 Decided, not reopened here: every item marked "_Done 2026-11-06_" in
-[storage errors and stop paths](../simplification/2026-11-03-storage-errors-and-stop-paths.md),
+storage errors and stop paths
+(`a4f05d0:.agents/docs/proposed/simplification/2026-11-03-storage-errors-and-stop-paths.md`),
 and PR 14777's kept distinctions (`isTransientHttpStatus` beside
 `isRetryableStatus`, each package's plan wording, llm's own `causeChain`).
 

@@ -9,6 +9,7 @@ import {
   SubscriptionRef,
 } from 'effect';
 import { LaunchRefused } from '@common/errors/agentErrors';
+import { classifyAgentError } from '@common/errors/sdkError/providerErrorFormat';
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import {
   HARNESS_INSTRUCTION_KEY,
@@ -17,10 +18,6 @@ import {
 } from '@shared/schemas';
 import { Rejected } from '@shared/session/runtimeRequest';
 import { toErrorMessage } from '@utils/errors/errorMessage';
-import {
-  classifyAgentError,
-  primaryAgentError,
-} from './agentErrorClassification';
 import {
   HostPresentationFailed,
   type AgentRuntimeEmitOptions,
@@ -319,16 +316,13 @@ export function presentAgentFailure(
 }
 
 /** The failure a run's raw error stands for: a `Session` start's
- *  `RunFailure` by the failure it carries (itself when it carries none),
- *  an aggregate by its first. */
+ *  `RunFailure` by the failure it carries (itself when it carries none). */
 const primaryFailure = (error: unknown): unknown =>
-  primaryAgentError(
-    Predicate.isTagged(error, 'RunFailure') &&
-      'cause' in error &&
-      error.cause !== undefined
-      ? error.cause
-      : error,
-  );
+  Predicate.isTagged(error, 'RunFailure') &&
+  'cause' in error &&
+  error.cause !== undefined
+    ? error.cause
+    : error;
 
 /**
  * Present a failed run from its raw error, replayed to a surface that

@@ -81,17 +81,11 @@ leaves to the owner, and renames that change a public name.
    (`DeclineDecision`, `ResumeRejectionSchema`, `runActionRejection`) and
    the companions with them. The 2026-12-09 run held it for #15425, which
    edited `packages/harness/src/schemas.ts`.
-9. **`'orphan-settlement'`**, the `reason` literal of
-   `RunHistoryInconsistent`
-   (`packages/harness/src/shared/session/runState.ts`), is printed in the
-   public API reference (`packages/harness/docs/api/plugins.md`) and in
-   `packages/harness/docs/spec.md`. Nothing branches on it; renaming it to
-   `orphan-result` is an SDK-visible change.
-10. **"refusal" in comments.** Fewer than a hundred lines outside the
-    tests still say "refusal", some for TeXRA's own rejection or a
-    person's denial (the llm package's model refusals are correct). They
-    need a per-site read: `rejection` for TeXRA's own, `denial` for a
-    person's.
+9. **"refusal" in comments.** Fewer than a hundred lines outside the
+   tests still say "refusal", some for TeXRA's own rejection or a
+   person's denial (the llm package's model refusals are correct). They
+   need a per-site read: `rejection` for TeXRA's own, `denial` for a
+   person's.
 
 ## Checked and left
 
@@ -129,7 +123,7 @@ leaves to the owner, and renames that change a public name.
   `isRegExp` (`packages/harness/src/common/plugins/hookConfig.ts`),
   `filePathOfFileUrl`, the `JSON.stringify` fallbacks for a cyclic value
   in the transcript text, the doctor's readability probe and
-  `storeOpenElsewhere`.
+  `probeStore`.
 - **Documented best-effort writes and reads**: the terminal control
   writes, the desktop log file's append and rotation (the log sink cannot
   log its own failure), the pty helper's mode fix, the crash handler's

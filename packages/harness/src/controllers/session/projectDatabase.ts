@@ -2,6 +2,8 @@
  *  borrowers, and storage maintenance over the project stores under a
  *  storage root. */
 import * as path from 'node:path';
+import * as SqliteClient from '@effect/sql-sqlite-node/SqliteClient';
+import * as Reactivity from 'effect/reactivity/Reactivity';
 
 import {
   Context,
@@ -23,10 +25,40 @@ import { pathExists } from '@utils/files/fsEntryExists';
 import { AppNamespace } from '@utils/system/appNamespace';
 
 import { WORKSPACE_STORES } from './appStateStore';
-import { databaseLayer, storeOpenElsewhere } from './databaseLayer';
-import { asideCopies } from './storeAside';
+import { databaseLayer } from './databaseLayer';
+import { asideCopies, isBusy, isDamaged } from './storeAside';
 import { storeFileName } from './storeSchema';
 import { SessionWorkspace } from './sessionWorkspace';
+
+/** What is at a store's path, asked without creating it: no file
+ *  (`absent`), a file another process holds open (its exclusive lock is
+ *  refused: `open`), one that is no SQLite store at all (NOTADB, CORRUPT:
+ *  `unreadable`), or a store nobody holds (`free`). */
+const probeStore = Effect.fn('probeStore')(function* (
+  fs: FileSystem.FileSystem,
+  filename: string,
+) {
+  if (!(yield* pathExists(fs, filename))) return 'absent' as const;
+  return yield* Effect.scoped(
+    Effect.flatMap(
+      SqliteClient.make({ filename, disableWAL: true, busyTimeout: 0 }),
+      (sql) =>
+        Effect.andThen(
+          sql.unsafe('PRAGMA locking_mode = EXCLUSIVE'),
+          sql.unsafe('BEGIN EXCLUSIVE'),
+        ),
+    ),
+  ).pipe(
+    Effect.as('free' as const),
+    Effect.catchIf(isBusy, () => Effect.succeed('open' as const)),
+    Effect.catchCause((cause) =>
+      isDamaged(cause)
+        ? Effect.succeed('unreadable' as const)
+        : Effect.failCause(cause),
+    ),
+    Effect.provide(Reactivity.layer),
+  );
+});
 
 /** No idle retention or explicit invalidation: the project owns its state
  *  borrow and the session graph owns its borrow until their scopes unwind. */
@@ -129,9 +161,7 @@ export const readStorageInventory = Effect.fn('readStorageInventory')(
         );
         const bytes = Num.sumAll(sizes);
         // A store whose database is not SQLite is still an orphan.
-        const unreadable =
-          (yield* pathExists(fs, database)) &&
-          (yield* storeOpenElsewhere(database)) === 'unreadable';
+        const unreadable = (yield* probeStore(fs, database)) === 'unreadable';
         const why = `${record.root} no longer exists`;
         orphans.push({
           directory,
@@ -198,10 +228,8 @@ export const deleteStorageInventory = Effect.fn('deleteStorageInventory')(
           const open = yield* Effect.findFirst(
             [storeFileName(namespace, 'project'), `${namespace}.db`],
             Effect.fnUntraced(function* (file) {
-              const database = path.join(target, file);
               return (
-                (yield* pathExists(fs, database)) &&
-                (yield* storeOpenElsewhere(database)) === 'open'
+                (yield* probeStore(fs, path.join(target, file))) === 'open'
               );
             }),
           );

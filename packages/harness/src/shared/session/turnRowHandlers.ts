@@ -196,7 +196,7 @@ const MESSAGE_HANDLERS: {
       });
     const pending = state.pendingResponse;
     const mismatch = (detail: string) =>
-      Result.fail<RowRejection>({ reason: 'mismatched-delivery', detail });
+      Result.fail<RowRejection>({ detail, mismatchedDelivery: true });
     if (pending === null || pending.responseId !== p.sourceResponse)
       return mismatch(
         `append delivers ${p.sourceResponse}, pending is ${pending?.responseId ?? 'none'}`,
@@ -294,15 +294,11 @@ export const TURN_ROW_HANDLERS: {
           : undefined;
       if (pending === null || call === undefined)
         return Result.fail({
-          reason: 'orphan-settlement',
           detail: `${p.callId} is no pending call of ${p.responseId}`,
         });
       // A call has one result.
       if (call.status.kind === 'finished')
-        return Result.fail({
-          reason: 'orphan-settlement',
-          detail: `${p.callId} already has a result`,
-        });
+        return Result.fail({ detail: `${p.callId} already has a result` });
       return Result.succeed({
         ...withCall(state, pending, p.callId, {
           ...call,

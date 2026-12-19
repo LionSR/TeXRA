@@ -43,7 +43,7 @@ import { registeredAgent } from '@tools/toolTable';
 import { readDisabledTools } from '@shared/state/disabledTools';
 import type { AgentTrace } from '@agent/trace/AgentTrace';
 import { TraceEmitter } from '@agent/trace/TraceEmitter';
-import { classifyAgentError } from './agentErrorClassification';
+import { classifyAgentError } from '@common/errors/sdkError/providerErrorFormat';
 import {
   exitFailure,
   type AgentConfig,
