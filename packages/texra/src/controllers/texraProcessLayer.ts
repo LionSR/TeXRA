@@ -39,6 +39,7 @@ import {
   HostWindows,
   makeWindowTable,
 } from '@texra/controllers/server/hostWindows';
+import { EditorIntegration } from '@texra/hosts/editorIntegration';
 import { ResourcesRoot } from '@texra/hosts/resourcesRoot';
 import { commandDirs } from '@texra/platform/defaults/commandDirs';
 import { TEXRA_STORAGE_DIR_NAME } from '@texra/platform/defaults/nodeStorage';
@@ -153,6 +154,8 @@ export const texraProcessLayer = ({
     // The templates, export assets and bundled plugin files ship in the
     // host's bundle; beneath every session, so a run's tools read it too.
     Layer.provideMerge(Layer.succeed(ResourcesRoot)(resourcesPath)),
+    // The host's code editor, where it has one, for the settings pages.
+    Layer.provideMerge(Layer.succeed(EditorIntegration)(pluginHost.editor)),
     // The Node filesystem, path and supervised spawner, once per process.
     Layer.provide(nodePlatformServices),
   );

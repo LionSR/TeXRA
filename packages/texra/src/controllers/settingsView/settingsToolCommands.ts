@@ -18,7 +18,10 @@ import { ToolAvailability } from '@texra-ai/worldline/host';
 import { CommandDirs } from '@texra-ai/worldline/node';
 import { logFailure, ToolCatalog } from '@texra-ai/worldline/plugins';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
-import type { EditorIntegrationShape } from '@texra/hosts/editorIntegration';
+import {
+  EditorIntegration,
+  type EditorIntegrationShape,
+} from '@texra/hosts/editorIntegration';
 import {
   HOMEBREW_INSTALL_COMMAND,
   installAdvice,
@@ -128,16 +131,17 @@ export function settingsToolCommands(ports: {
   >;
 }) {
   const { bindings, roots } = ports;
-  const { editor } = bindings;
   const { changed, notice, reported } = ports.present;
   // The page shows no editor control on a host without one.
-  const requireEditor = editor
-    ? Effect.succeed(editor)
-    : Effect.fail(
-        new SettingsRequestFailed({
-          message: 'No code editor is available here.',
-        }),
-      );
+  const requireEditor = Effect.flatMap(EditorIntegration, (editor) =>
+    editor
+      ? Effect.succeed(editor)
+      : Effect.fail(
+          new SettingsRequestFailed({
+            message: 'No code editor is available here.',
+          }),
+        ),
+  );
   /** Probe this workspace's tools again; the rows follow what it finds. */
   const refresh = Effect.flatMap(ToolAvailability, (availability) =>
     availability.refresh(roots),
@@ -155,7 +159,7 @@ export function settingsToolCommands(ports: {
         const availability = yield* ToolAvailability;
         const held = yield* SubscriptionRef.get(availability.results);
         return yield* buildPluginRows(
-          { ...roots, editor },
+          roots,
           held.get(roots.workspace) ?? (yield* availability.refresh(roots)),
         );
       }).pipe(
@@ -177,7 +181,7 @@ export function settingsToolCommands(ports: {
     hostStatePage(
       'latex',
       ['latex'],
-      Effect.suspend(() => detectLatexSettingsStatus(editor)),
+      Effect.flatMap(EditorIntegration, detectLatexSettingsStatus),
     ),
   ];
 

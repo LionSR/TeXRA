@@ -28,8 +28,9 @@ export interface EditorIntegrationShape {
   ): Effect.Effect<void, Error>;
 }
 
-/** The editor as a service, which the setup plugin's process layer serves
- *  from what the host passes; `undefined` on a host without one. */
+/** The editor as a service, which the process layer (`texraProcessLayer`)
+ *  and the setup plugin's own layer serve from what the host passes;
+ *  `undefined` on a host without one. */
 export const EditorIntegration = Context.Reference<
   EditorIntegrationShape | undefined
 >('@texra-ai/texra/hosts/EditorIntegration', { defaultValue: () => undefined });

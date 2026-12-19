@@ -22,7 +22,7 @@ import {
   ToolRegistry,
   ToolCatalog,
 } from '@texra-ai/worldline/plugins';
-import type { EditorIntegrationShape } from '@texra/hosts/editorIntegration';
+import { EditorIntegration } from '@texra/hosts/editorIntegration';
 import type {
   PluginRow,
   ToolCommandKind,
@@ -73,8 +73,8 @@ export const toolTerminalCommand = Effect.fn('toolTerminalCommand')(function* (
  */
 const buildToolDashboardItems = Effect.fn('buildToolDashboardItems')(function* (
   results: readonly ExternalToolCheckResult[],
-  editor: EditorIntegrationShape | undefined,
 ) {
+  const editor = yield* EditorIntegration;
   const visible = [...(yield* ToolRegistry).entries.values()].flatMap(
     (plugin) => {
       const card = cardOf(plugin);
@@ -154,17 +154,13 @@ export type PluginPageRoots = Pick<
  * `mcpWarnings`.
  */
 export const buildPluginRows = Effect.fn('buildPluginRows')(function* (
-  inputs: PluginEnv &
-    Pick<WorkspaceRoots, 'storageRoot'> & {
-      /** The host's code editor, where it has one. */
-      readonly editor?: EditorIntegrationShape;
-    },
+  inputs: PluginEnv & Pick<WorkspaceRoots, 'storageRoot'>,
   results: readonly ExternalToolCheckResult[],
 ) {
   // The three loads are independent.
   const [items, installed, mcp] = yield* Effect.all(
     [
-      buildToolDashboardItems(results, inputs.editor),
+      buildToolDashboardItems(results),
       InstalledPlugins.list([], inputs),
       readMcpConfig(mcpConfigPathOf(inputs.storageRoot)),
     ],

@@ -8,9 +8,9 @@
  * signals its writes announce.
  *
  * The body answers every command; a host hands each message its view sent,
- * unparsed, to the body's `handleMessage`, and what only some hosts
- * can do (an editor's extensions and settings) is a binding the host fills
- * or leaves out. The binding table is `settingsHostBindings.ts`.
+ * unparsed, to the body's `handleMessage`. The binding table is
+ * `settingsHostBindings.ts`; what only some hosts have (an editor's
+ * extensions and settings) is the `EditorIntegration` the process serves.
  */
 import {
   Cause,
