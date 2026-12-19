@@ -200,8 +200,9 @@ supervise each step. Every surface serves one of these:
   disabled state; from one to three seconds, a spinner as well; longer, or
   in several steps, the step it is on. It keeps its width when its label or
   icon changes. A region waiting for its content is a different case: its
-  `.loading-state` line (`wa/emptyState.ts`) stays hidden for 200 ms, spinner
-  and label together, so content that is already there never flashes one.
+  `.loading-state` placeholder (`wa/emptyState.ts`), three `wa-skeleton`
+  lines named by an `aria-label`, stays hidden for 200 ms, so content that
+  is already there never flashes one.
 - **Neighbours read as one design.** Two components a person meets in the
   same flow share their icons, their shortcut conventions and what Enter
   does. One differs only for a difference in its role; otherwise change

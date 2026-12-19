@@ -171,8 +171,8 @@ sizes are in their own notes and are not repeated here.
     project finder writes its own status paragraph
     (`packages/texra/src/ui/progress/components/ProjectFinder.ts`), where a
     region waiting for its content is `renderLoadingState`
-    (`packages/texra/src/ui/wa/loadingState.ts`): a spinner, `aria-busy` and
-    the 200 ms hold. Its padding is the pane's, roomier than a 20rem popover
+    (`packages/texra/src/ui/wa/loadingState.ts`): skeleton lines, `aria-busy`
+    and the 200 ms hold. Its padding is the pane's, roomier than a 20rem popover
     or a settings row, so the helper wants a compact form first.
 20. **The usage footer draws its own disclosure.** `.run-summary` in
     `packages/texra/src/ui/progress/components/UsagePanel.ts` is a
