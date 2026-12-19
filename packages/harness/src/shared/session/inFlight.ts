@@ -13,8 +13,7 @@ import type { RowRejection, RunState } from './runState';
 /** A row out of the order the run history writes. */
 export const outOfOrder = (
   detail: string,
-): Result.Result<never, RowRejection> =>
-  Result.fail({ reason: 'out-of-order', detail });
+): Result.Result<never, RowRejection> => Result.fail({ detail });
 
 /** A resume observes the accepted operation under its recorded request
  *  until its response or a `retired` row. */

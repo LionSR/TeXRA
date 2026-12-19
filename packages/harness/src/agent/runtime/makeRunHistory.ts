@@ -235,10 +235,7 @@ const commit = Effect.fn('RunCell.commit')(function* (
     // again. A delivery its results do not match is the writer's own
     // batch: a defect.
     const batch = applyStored(state, written.filter(isRunStateRow));
-    if (
-      Result.isFailure(batch) &&
-      batch.failure.reason === 'mismatched-delivery'
-    )
+    if (Result.isFailure(batch) && batch.failure.mismatchedDelivery)
       return yield* broken(batch.failure.detail);
     const after = yield* loaded(run, batch, false);
     if (after === null) return yield* broken('its batch left no run state');

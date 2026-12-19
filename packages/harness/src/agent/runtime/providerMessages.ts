@@ -167,7 +167,6 @@ export function storedDraft(
     },
     catch: (cause) =>
       new RunHistoryInconsistent({
-        reason: 'unreadable-turn',
         detail: `a ${row.type} row this build of the harness cannot store: ${toErrorMessage(cause)}`,
         commit: null,
       }),
@@ -230,8 +229,7 @@ export function runHistoryRows(
     try: () => rows.map((row) => liveRow((at = row))),
     catch: (cause) =>
       new RunHistoryInconsistent({
-        reason: 'unreadable-turn',
-        detail: `${at?.type} at commit ${at?.commit}: ${toErrorMessage(cause)}`,
+        detail: `the turn of ${at?.type} at commit ${at?.commit} cannot be read: ${toErrorMessage(cause)}`,
         commit: at?.commit ?? null,
       }),
   });
