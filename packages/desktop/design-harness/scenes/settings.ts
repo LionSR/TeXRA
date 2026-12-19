@@ -4,8 +4,9 @@
 // identity fields under their toggle, and the two Models pages one provider
 // with an endpoint and a switch and one group of models under the helper
 // model's row. The Subscriptions page shows one account in use with its
-// usage and one that needs a sign-in; the LaTeX page shows a missing tool
-// with its install command and the recommended editor settings.
+// usage, one that needs a sign-in and two detected coding-agent CLIs; the
+// LaTeX page shows a missing tool with its install command and the
+// recommended editor settings.
 import { html, type TemplateResult } from 'lit';
 
 import '@ui/settings/SettingsApp';
@@ -157,6 +158,22 @@ const SUBSCRIPTION_AUTH: SettingsHostState['subscriptionAuth'] = {
   grok: { accounts: [], preferSubscription: true },
 };
 
+const CLI_AGENTS: SettingsHostState['cliAgents'] = [
+  {
+    id: 'claude-code',
+    name: 'Claude Code CLI',
+    detail:
+      'Claude CLI ready. Binary: /usr/local/bin/claude. No ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN detected: the CLI will use whatever `claude login` session you have.',
+    enabled: true,
+  },
+  {
+    id: 'antigravity',
+    name: 'Google Antigravity CLI',
+    detail: 'Antigravity CLI ready. Binary: /usr/local/bin/agy',
+    enabled: false,
+  },
+];
+
 const SUBSCRIPTION_USAGE: SettingsHostState['subscriptionUsage'] = [
   {
     plan: 'chatgpt-subscription',
@@ -196,6 +213,7 @@ function settingsAt(tab: SettingsTarget): TemplateResult {
           models: MODELS,
           subscriptionAuth: SUBSCRIPTION_AUTH,
           subscriptionUsage: SUBSCRIPTION_USAGE,
+          cliAgents: CLI_AGENTS,
           latex: LATEX,
         },
       },

@@ -42,6 +42,7 @@ import {
 } from '@texra/utils/system/toolChecks';
 import {
   buildPluginRows,
+  detectedAgentClis,
   toolTerminalCommand,
   type PluginPageRoots,
 } from '@texra/controllers/settingsView/pluginRows';
@@ -147,21 +148,22 @@ export function settingsToolCommands(ports: {
     availability.refresh(roots),
   );
 
+  // Results no probe has produced yet are probed now, never coerced to
+  // `[]`, which would render "zero external tools"; the held ones are what a
+  // toggle repaints from at once. The view shows a spinner until data
+  // arrives, so a failed build still sends an empty page to end it.
+  const probeResults = Effect.gen(function* () {
+    const availability = yield* ToolAvailability;
+    const held = yield* SubscriptionRef.get(availability.results);
+    return held.get(roots.workspace) ?? (yield* availability.refresh(roots));
+  });
+
   const pages = [
-    // Results no probe has produced yet are probed now, never coerced to
-    // `[]`, which would render "zero external tools"; the held ones are
-    // what a toggle repaints from at once. The view shows a spinner until
-    // data arrives, so a failed build still sends an empty page to end it.
     hostStatePage(
       'plugins',
       ['plugins'],
       Effect.gen(function* () {
-        const availability = yield* ToolAvailability;
-        const held = yield* SubscriptionRef.get(availability.results);
-        return yield* buildPluginRows(
-          roots,
-          held.get(roots.workspace) ?? (yield* availability.refresh(roots)),
-        );
+        return yield* buildPluginRows(roots, yield* probeResults);
       }).pipe(
         Effect.catch((error) =>
           logFailure(
@@ -177,6 +179,11 @@ export function settingsToolCommands(ports: {
           ),
         ),
       ),
+    ),
+    hostStatePage(
+      'cliAgents',
+      ['plugins'],
+      Effect.flatMap(probeResults, detectedAgentClis),
     ),
     hostStatePage(
       'latex',
