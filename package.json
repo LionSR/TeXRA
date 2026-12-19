@@ -58,7 +58,7 @@
     "jsdom": "^31.3.0",
     "openai": "catalog:",
     "oxfmt": "0.83.0",
-    "oxlint": "1.98.0",
+    "oxlint": "1.97.0",
     "typescript": "catalog:",
     "undici": "catalog:",
     "vite": "^8.4.4",
