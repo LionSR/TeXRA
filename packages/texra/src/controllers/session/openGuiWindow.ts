@@ -54,10 +54,7 @@ import type {
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import type { HostOutcome } from '@texra/shared/session/sessionFrames';
-import {
-  imageChip,
-  nextImageNumber,
-} from '@texra/shared/utils/pastedImageName';
+import { imageChip, imageChips } from '@texra/shared/utils/pastedImageName';
 import type { Dialogs, ExternalOpener, HostFailed } from '@texra/hosts/uiHosts';
 import { ResourcesRoot } from '@texra/hosts/resourcesRoot';
 import {
@@ -651,21 +648,18 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           );
           const select = { kind: 'selectOnArrival', runId, cursor } as const;
           if (from !== undefined) {
-            // The composer keeps an image while its text holds the image's
-            // chip: `[Image #N]` from a CLI or GUI send, or `[name]` from an
-            // older message. Number a missing chip after the ones in the draft.
+            // Both composers send numbered images in reading order. A file
+            // named directly in the text already has its own reference.
             let text = from.draft;
-            const images = from.media.map((media, index) => {
+            const { chips, next } = imageChips(text);
+            const numbered = chips.values();
+            let missing = next;
+            const images = from.media.map((media) => {
               const fileName = media.name;
-              const numbered = imageChip(`Image #${index + 1}`);
-              const named = imageChip(fileName);
-              let chip = text.includes(numbered)
-                ? numbered
-                : text.includes(named)
-                  ? named
-                  : undefined;
+              const named = `[${fileName}]`;
+              let chip = text.includes(named) ? named : numbered.next().value;
               if (chip === undefined) {
-                chip = imageChip(`Image #${nextImageNumber(text)}`);
+                chip = imageChip(missing++);
                 text = text === '' ? chip : `${text} ${chip}`;
               }
               return { fileName, chip, media };

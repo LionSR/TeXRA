@@ -44,11 +44,10 @@ import {
   type ExtractedClipboardImage,
 } from '@ui/progress/clipboardImages';
 import {
-  draftImageChip,
   generatePastedImageName,
   imageChip,
   imageChipAt,
-  nextImageNumber,
+  imageChips,
   renumberImageChips,
 } from '@texra/shared/utils/pastedImageName';
 import { TexraElement } from '@ui/litBase';
@@ -271,18 +270,11 @@ export class SessionComposer extends TexraElement {
   private setText(text: string, patch: Partial<FollowUpDraft> = {}): void {
     const run = this.run;
     if (run) {
-      // A draft's images are the chips its text still carries: a chip the
-      // user deleted takes its image with it, and the rest are renumbered so
-      // the chips stay contiguous.
-      const kept = (patch.images ?? this.draft.images).filter((image) =>
-        text.includes(draftImageChip(image)),
-      );
-      const images = renumberImageChips(text, kept);
       this.dispatchEvent(
         SessionUiEvents.surface({
           kind: 'draft',
           runId: run.id,
-          patch: { text: images.text, images: images.images },
+          patch: renumberImageChips(text, patch.images ?? this.draft.images),
         }),
       );
       return;
@@ -418,7 +410,7 @@ export class SessionComposer extends TexraElement {
     const added: Array<ExtractedClipboardImage & { chip: string }> = [];
     const previews = new Map<string, string>();
     const failures: string[] = [];
-    let imageNumber = nextImageNumber(this.text);
+    let imageNumber = imageChips(this.text).next;
     for (const { type, read } of reads) {
       if (read.ok) {
         const fileName = generatePastedImageName(
@@ -427,7 +419,7 @@ export class SessionComposer extends TexraElement {
         added.push({
           fileName,
           base64: read.base64,
-          chip: imageChip(`Image #${imageNumber++}`),
+          chip: imageChip(imageNumber++),
         });
         previews.set(fileName, `data:${type};base64,${read.base64}`);
       } else {
@@ -644,8 +636,8 @@ export class SessionComposer extends TexraElement {
         (image) =>
           html`<wa-lightbox-item
             src=${ifDefined(image.preview)}
-            alt=${draftImageChip(image)}
-            ><img src=${ifDefined(image.preview)} alt=${draftImageChip(image)}
+            alt=${image.chip}
+            ><img src=${ifDefined(image.preview)} alt=${image.chip}
           /></wa-lightbox-item>`,
       )}
     </wa-lightbox>`;

@@ -90,7 +90,7 @@ const HostSurfaceActionSchema = Schema.Union([
         images: Schema.Array(
           Schema.Struct({
             fileName: Schema.String,
-            chip: Schema.optional(Schema.String),
+            chip: Schema.String,
             media: StoredMediaSchema,
           }),
         ),

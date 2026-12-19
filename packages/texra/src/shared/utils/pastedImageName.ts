@@ -17,26 +17,21 @@ export const isGeneratedImageName = (name: string): boolean =>
   isPastedImage(name) &&
   /^[0-9]+_[a-f0-9]{6}[.][a-z0-9]+$/i.test(name.slice(PASTED_PREFIX.length));
 
-/** The chip a window's draft carries for an attached image: its label in
- *  brackets. The composer inserts it on paste and keeps the image while the
- *  text still holds it. */
-export const imageChip = (label: string): string => `[${label}]`;
+/** The visible reference to a pasted image in a draft. */
+export const imageChip = (number: number): string => `[Image #${number}]`;
 
-/** A draft image's chip in the composer's text: its own `[Image #N]` when
- *  the composer named it, else its file name in brackets (a fork's stored
- *  media). */
-export const draftImageChip = (image: {
-  readonly fileName: string;
-  readonly chip?: string;
-}): string => image.chip ?? imageChip(image.fileName);
+const IMAGE_CHIP = /\[Image #(\d+)\]/g;
 
-/** The next free `[Image #N]` number in a draft's text. */
-export function nextImageNumber(text: string): number {
+/** Attachments follow the first appearance of each reference. The CLI
+ *  shares its counter with text pastes, so the numbers can have gaps. */
+export function imageChips(text: string) {
+  const chips = new Set<string>();
   let next = 1;
-  for (const match of text.matchAll(/\[Image #(\d+)\]/g)) {
+  for (const match of text.matchAll(IMAGE_CHIP)) {
+    chips.add(match[0]);
     next = Math.max(next, Number.parseInt(match[1], 10) + 1);
   }
-  return next;
+  return { chips, next };
 }
 
 /**
@@ -61,32 +56,36 @@ export function imageChipAt(
 }
 
 /**
- * Renumber image chips in `text` to `[Image #1]..` in text order, after an
- * edit removed one, and return the images carrying the new chips.
+ * Keep each referenced image once in reading order. Sending and later
+ * forking the message must preserve which picture each reference names.
  */
-export function renumberImageChips<
-  Image extends { readonly fileName: string; readonly chip?: string },
->(
+export function renumberImageChips<Image extends { readonly chip: string }>(
   text: string,
   images: readonly Image[],
 ): { readonly text: string; readonly images: readonly Image[] } {
   if (images.length === 0) return { text, images };
-  const byChip = new Map(images.map((image) => [draftImageChip(image), image]));
+  const byChip = new Map(images.map((image) => [image.chip, image]));
+  const { chips } = imageChips(text);
+  const kept: Image[] = [];
   const renamed = new Map<string, string>();
   let count = 0;
-  const nextText = text.replace(/\[Image #\d+\]/g, (chip) => {
-    if (!byChip.has(chip)) return chip;
-    const next = imageChip(`Image #${++count}`);
+  for (const chip of chips) {
+    const image = byChip.get(chip);
+    if (!image) continue;
+    // Leave literal references with no attachment alone.
+    let next = imageChip(++count);
+    while (chips.has(next) && !byChip.has(next)) next = imageChip(++count);
     if (next !== chip) renamed.set(chip, next);
-    return next;
-  });
-  if (renamed.size === 0) return { text, images };
+    kept.push(next === chip ? image : { ...image, chip: next });
+  }
+  for (const image of images) {
+    if (!chips.has(image.chip) && text.includes(image.chip)) kept.push(image);
+  }
   return {
-    text: nextText,
-    images: images.map((image) => {
-      const chip = draftImageChip(image);
-      const next = renamed.get(chip);
-      return next === undefined ? image : { ...image, chip: next };
-    }),
+    text:
+      renamed.size === 0
+        ? text
+        : text.replaceAll(IMAGE_CHIP, (chip) => renamed.get(chip) ?? chip),
+    images: kept,
   };
 }
