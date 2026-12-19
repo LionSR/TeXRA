@@ -189,6 +189,7 @@ export const ItemEventSchema = Schema.Struct({
 export const DeltaEventSchema = Schema.Struct({
   item_id: Schema.NonEmptyString,
   output_index: CountSchema,
+  summary_index: Schema.optional(CountSchema),
   delta: Schema.String,
   logprobs: Schema.optional(Schema.NullOr(Schema.Array(Schema.Never))),
 });

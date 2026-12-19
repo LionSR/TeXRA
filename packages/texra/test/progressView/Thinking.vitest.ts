@@ -75,7 +75,7 @@ it('keeps live thoughts together until an answer or stage, preserving Markdown f
   expect(cards()).toHaveLength(3);
   const card = cards()[2];
   expect(card.hasAttribute('open')).toBe(true);
-  expect(card.textContent).toContain('Heading');
+  expect(card.querySelector('strong')?.textContent).toBe('Heading');
   expect(card.textContent).not.toContain('**');
   expect(card.textContent).not.toContain('Before');
   snapshots.set(snapshot('After update', true));
@@ -85,6 +85,11 @@ it('keeps live thoughts together until an answer or stage, preserving Markdown f
   expect(card.querySelector('copy-button')?.text).toBe(
     '**Heading**  \nDetail\n\nAfter update',
   );
+  // A blank line in a long fenced example does not end the code block.
+  const example = 'x'.repeat(2100) + '\n\n**literal**';
+  snapshots.set(snapshot('~~~\n' + example + '\n~~~', true));
+  await list.updateComplete;
+  expect(card.querySelector('pre code')?.textContent?.trimEnd()).toBe(example);
   snapshots.set(snapshot('After update', false));
   await list.updateComplete;
   expect(cards()[2]).toBe(card);

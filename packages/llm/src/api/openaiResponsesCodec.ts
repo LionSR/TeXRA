@@ -377,6 +377,7 @@ const hasEventHeader = Schema.is(EventSchema);
  */
 function responsesWire() {
   let sequence = -1;
+  let lastSummary: string | undefined;
   return Effect.fnUntraced(function* (
     raw: unknown,
   ): Effect.fn.Return<readonly PartEvent[], ModelError> {
@@ -416,12 +417,21 @@ function responsesWire() {
         'The model returned malformed progress content.',
         raw,
       );
+      // Like the completed response, show each summary on a new line. A
+      // summary can span many deltas, and each new item restarts its index.
+      let text = delta.delta;
+      if (channel === 'summary' && text) {
+        const summary = delta.item_id + ':' + (delta.summary_index ?? 0);
+        if (lastSummary !== undefined && lastSummary !== summary)
+          text = '\n' + text;
+        lastSummary = summary;
+      }
       return [
         {
           kind: 'append',
           index: delta.output_index,
           channel,
-          text: delta.delta,
+          text,
           item: delta.item_id,
         },
       ];

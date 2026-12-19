@@ -20,6 +20,7 @@ import { RESPONSE_CUT_NOTE } from '@ui/copy/responseCut';
 import { messageTimestamp } from '../timestampUtils';
 import { renderMarkdownHtml } from '../markdownRenderer';
 import { buildDetailsCard } from '../htmlBuilders';
+import type { DisplayRow } from '../../turnLayout';
 import type { StreamingTextRow } from '@texra-ai/worldline/transcript';
 
 /** Group short lines so even a long listing needs few elements. */
@@ -63,7 +64,7 @@ const CONTENT = {
 
 /** A thought or a model response. */
 export function formatBannerContentTemplate(
-  row: StreamingTextRow,
+  row: StreamingTextRow & DisplayRow,
 ): TemplateResult {
   const { timestamp, level, kind } = row;
   // The projector leaves no streaming row whose text paints nothing.
@@ -83,8 +84,22 @@ export function formatBannerContentTemplate(
       return html`<div class="banner-content markdown-content log-entry-content ${contentClass}">${unsafeHTML(renderMarkdownHtml(trimmedContent))}</div>`;
     }
 
-    // Block boundaries follow the original line breaks. Only a changed
-    // block can contain a new heading. Copy retains the original Markdown.
+    if (kind === 'thinking') {
+      // A blank line can still be inside a fenced block or display math.
+      // Reuse the completed thoughts and parse the growing one as a unit.
+      const prior = row.priorThoughts?.text ?? '';
+      const current = (row.priorThoughts?.last ?? row).text.full.trim();
+      return html`<div
+        class="banner-content ${contentClass} live-thought"
+        aria-busy="true"
+      >
+        <div class="markdown-content">
+          ${guard([prior], () => (prior ? unsafeHTML(renderMarkdownHtml(prior)) : nothing))}
+          ${guard([current], () => unsafeHTML(renderMarkdownHtml(current)))}
+        </div>
+      </div>`;
+    }
+    // Stream answers as plain text until their final Markdown arrives.
     const blocks: TemplateResult[] = [];
     let start = 0;
     while (start < trimmedContent.length) {
@@ -94,18 +109,7 @@ export function formatBannerContentTemplate(
       );
       const end = newline < 0 ? trimmedContent.length : newline + 1;
       const text = trimmedContent.slice(start, end);
-      const body =
-        kind === 'thinking'
-          ? guard([text], () =>
-              liveBlock(
-                text.replace(
-                  /^([ \t]*)\*\*([^*\r\n]+)\*\*(?=[ \t]*$)/gm,
-                  '$1$2',
-                ),
-              ),
-            )
-          : liveBlock(text);
-      blocks.push(html`<span>${body}</span>`);
+      blocks.push(html`<span>${liveBlock(text)}</span>`);
       start = end;
     }
     // prettier-ignore
