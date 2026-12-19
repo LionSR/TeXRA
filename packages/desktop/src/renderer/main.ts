@@ -41,6 +41,7 @@ import { type Shell } from './shell';
 
 import {
   COORDINATOR_ICON,
+  COORDINATOR_NAME,
   DESKTOP_LOCAL_COMMANDS,
   desktopCommandEntry,
   desktopCommandIcon,
@@ -375,12 +376,13 @@ const noWorkspacePlaceholder: HTMLElement = document.createElement('section');
           <li>Bring your own model keys or subscriptions.</li>
         </ul>
         <p>
-          Chat with Coordinator here, or open a project to work with its files.
+          Chat with ${COORDINATOR_NAME} here, or open a project to work with its
+          files.
         </p>
         <div class="desktop-empty-workspace-actions">
           ${renderLabeledActionButton({
             icon: COORDINATOR_ICON,
-            text: 'Open Coordinator',
+            text: `Open ${COORDINATOR_NAME}`,
             kind: 'primary',
             onClick: openCoordinator,
           })}

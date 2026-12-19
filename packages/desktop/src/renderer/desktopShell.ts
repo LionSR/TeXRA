@@ -29,6 +29,7 @@ import { renderActionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
 import '@ui/progress/components/PlanUsageMeters';
 import {
   COORDINATOR_ICON,
+  COORDINATOR_NAME,
   DESKTOP_LOCAL_COMMANDS,
   desktopCommandEntry,
   desktopCommandIcon,
@@ -279,10 +280,10 @@ export function shellSidebarTemplate(
               ? nothing
               : sidebarAction({
                   icon: COORDINATOR_ICON,
-                  label: 'Coordinator',
+                  label: COORDINATOR_NAME,
                   hint: {
                     id: 'shellCoordinator',
-                    tooltip: 'Open the Coordinator project',
+                    tooltip: `Open the ${COORDINATOR_NAME} project`,
                   },
                   onClick: callbacks.onCoordinator,
                 })
