@@ -30,21 +30,20 @@ import {
 } from '@test/support/nativeToolTestLayer';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import { persistentTestSession } from '@test/support/storeFaults';
-import { FakeHost, SessionGraph } from '@test/support/testKernel';
+import { FakeHost } from '@test/support/testKernel';
+import { texraHosted } from '@test/support/texraApp';
 
-layer(SessionGraph.hosted, { excludeTestServices: true })(
-  'codex tool',
-  (it) => {
-    it.effect.skipIf(process.platform === 'win32')(
-      'reports the last answer and charges each completed turn once',
-      () =>
-        Effect.gen(function* () {
-          // The SDK drives a real process. Override discovery so even a bundled
-          // or globally installed Codex cannot take this call.
-          const binary = (yield* FakeHost).path('codex');
-          writeFileSync(
-            binary,
-            `#!/bin/sh
+layer(texraHosted, { excludeTestServices: true })('codex tool', (it) => {
+  it.effect.skipIf(process.platform === 'win32')(
+    'reports the last answer and charges each completed turn once',
+    () =>
+      Effect.gen(function* () {
+        // The SDK drives a real process. Override discovery so even a bundled
+        // or globally installed Codex cannot take this call.
+        const binary = (yield* FakeHost).path('codex');
+        writeFileSync(
+          binary,
+          `#!/bin/sh
 if [ "$1" = debug ]; then echo '{"models":[]}'; exit 0; fi
 [ "$1" = exec ] || exit 2
 cat >/dev/null
@@ -58,50 +57,49 @@ cat <<'EOF'
 {"type":"turn.completed","usage":{"input_tokens":17,"cached_input_tokens":3,"output_tokens":5}}
 EOF
 `,
-            { mode: 0o755 },
-          );
-          const binaries = yield* Cache.make<
-            Parameters<typeof findCliBinary>[0],
-            string | undefined
-          >({
-            capacity: 1,
-            lookup: () => Effect.succeed(binary),
-          });
-          const session = yield* persistentTestSession();
-          const parent = yield* publishTestRunStart(session);
-          const result = yield* callTool(codexCli.tool, {
-            prompt: 'Finish the task.',
-          }).pipe(
-            Effect.provideService(CliBinaries, binaries),
-            Effect.provideService(CodexThreads, () => Effect.undefined),
-            Effect.provide(
-              Layer.merge(
-                codexRouteEffortsLayer,
-                nativeToolTestLayer({ run: { session, runId: parent } }),
-              ),
+          { mode: 0o755 },
+        );
+        const binaries = yield* Cache.make<
+          Parameters<typeof findCliBinary>[0],
+          string | undefined
+        >({
+          capacity: 1,
+          lookup: () => Effect.succeed(binary),
+        });
+        const session = yield* persistentTestSession();
+        const parent = yield* publishTestRunStart(session);
+        const result = yield* callTool(codexCli.tool, {
+          prompt: 'Finish the task.',
+        }).pipe(
+          Effect.provideService(CliBinaries, binaries),
+          Effect.provideService(CodexThreads, () => Effect.undefined),
+          Effect.provide(
+            Layer.merge(
+              codexRouteEffortsLayer,
+              nativeToolTestLayer({ run: { session, runId: parent } }),
             ),
-          );
-          const id = Schema.decodeUnknownSync(RunIdSchema)(
-            /Run ID: ([\w-]+)/.exec(JSON.stringify(result))?.[1],
-          );
-          yield* (
-            Context.get(session, RunRegistry).get(id)?.drained ?? Effect.void
-          );
-          const log = Context.get(session, SessionLog);
-          const report = yield* readRunReport(yield* log.facts(id)).pipe(
-            Effect.provide(session),
-          );
-          expect(report).toContain('<usage input="27" output="9" />');
-          expect(report).toContain('<response>Done.</response>');
-          expect(yield* log.rows(id, ['usage'])).toMatchObject([
-            {
-              usage: { inputTokens: 10, outputTokens: 4, cachedInputTokens: 2 },
-            },
-            {
-              usage: { inputTokens: 17, outputTokens: 5, cachedInputTokens: 3 },
-            },
-          ]);
-        }),
-    );
-  },
-);
+          ),
+        );
+        const id = Schema.decodeUnknownSync(RunIdSchema)(
+          /Run ID: ([\w-]+)/.exec(JSON.stringify(result))?.[1],
+        );
+        yield* (
+          Context.get(session, RunRegistry).get(id)?.drained ?? Effect.void
+        );
+        const log = Context.get(session, SessionLog);
+        const report = yield* readRunReport(yield* log.facts(id)).pipe(
+          Effect.provide(session),
+        );
+        expect(report).toContain('<usage input="27" output="9" />');
+        expect(report).toContain('<response>Done.</response>');
+        expect(yield* log.rows(id, ['usage'])).toMatchObject([
+          {
+            usage: { inputTokens: 10, outputTokens: 4, cachedInputTokens: 2 },
+          },
+          {
+            usage: { inputTokens: 17, outputTokens: 5, cachedInputTokens: 3 },
+          },
+        ]);
+      }),
+  );
+});
