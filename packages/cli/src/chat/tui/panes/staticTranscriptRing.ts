@@ -10,7 +10,7 @@ import {
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 
 import {
-  isConversationTranscriptEntry,
+  isRenderableTranscriptEntry,
   scrollbackEnd,
 } from './transcriptEntries';
 import {
@@ -106,7 +106,7 @@ function appendRows(
   let bytes = 0;
   for (let i = through - 1; i >= from; i -= 1) {
     const entry = source.rowAt(i);
-    if (!isConversationTranscriptEntry(entry)) continue;
+    if (!isRenderableTranscriptEntry(entry)) continue;
     const layout = transcriptEntryLayout(entry, { mode: 'printed', width });
     let size = Buffer.byteLength(layout.note ?? '');
     for (const line of layout.lines) size += Buffer.byteLength(line);
@@ -207,7 +207,7 @@ export function advanceScrollback(
       if (item?.kind === 'entry' && item.index === i) {
         fresh = item.row.deref() !== row;
         at++;
-      } else fresh = isConversationTranscriptEntry(row);
+      } else fresh = isRenderableTranscriptEntry(row);
       if (fresh) break;
     }
   }

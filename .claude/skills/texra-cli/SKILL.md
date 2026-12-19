@@ -87,11 +87,11 @@ search, and mouse-scroll for finalized history, so don't reinvent them.
   blank instead of blanking the session. New transcript renderers must live
   inside it.
 
-- **A script's calls stay in its stage.** The conversation shows the script's
-  title and result. Ctrl-O lists its calls and their status. Ctrl-T opens the
-  full transcript, including the script source and its calls. Apply
-  `isConversationTranscriptEntry` (`panes/transcriptEntries.ts`) to both the
-  live region and scrollback.
+- **A script's calls read as one line each.** The conversation paints the
+  script card's title and result (not its source) and each call the script
+  issued as a single indented tool header (`toolRenderers.tsx`, preview
+  mode). Ctrl-O lists the calls and their status; Ctrl-T prints the full
+  transcript, including the script source and each call's card.
 
 - **Capability-gate terminal features.** Negotiate support via the DA1-sentinel
   discovery (`state/terminalCapabilities.ts`) before emitting Kitty-keyboard,

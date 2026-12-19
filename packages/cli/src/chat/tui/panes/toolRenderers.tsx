@@ -43,6 +43,8 @@ import { cornerBlock, elidedTextLines } from '../render/transcriptRowLines';
 
 /** Combined left padding of the two nested boxes wrapping the patch diff. */
 export const PATCH_PREVIEW_INDENT = 4;
+/** Left indent of a script call's one-line row under its script card. */
+const SCRIPT_CALL_INDENT = '  ';
 const MAX_HEADER_PREVIEW = 80;
 // Header chrome around the preview: `● ` plus ` (` and `)`.
 const HEADER_CHROME_COLS = 5;
@@ -301,13 +303,35 @@ function buildStyledLines(
   const { headerPreview, output } = model;
   const elide = mode === 'preview';
   const isBashKind = model.kind === 'bash';
+  // A script's calls stay one line each under its script card in the
+  // conversation; the card and Ctrl-O own their stage, and the reader prints
+  // their full cards.
+  const nested = toolRow.stageId !== undefined && mode !== 'reader';
 
-  const budget = toolHeaderPreviewBudget(width, model.headerLabel);
+  const budget = toolHeaderPreviewBudget(
+    width === undefined ? undefined : width - SCRIPT_CALL_INDENT.length,
+    model.headerLabel,
+  );
   const preview =
     budget > 0 && headerPreview
       ? truncateSummaryToWidth(safeTerminalText(headerPreview), budget)
       : '';
   const statusColor = TONE_PAINT[toolRowLook(model).tone].color;
+  const headerRow = row([
+    ...(nested ? [{ text: SCRIPT_CALL_INDENT }] : []),
+    { text: `${STATUS_DOT} `, color: statusColor },
+    { text: model.headerLabel, bold: true },
+    ...(preview
+      ? [
+          {
+            text: ` (${preview})`,
+            color: isBashKind ? COLOR_HINT : undefined,
+            dim: !isBashKind,
+          },
+        ]
+      : []),
+  ]);
+  if (nested) return [headerRow];
 
   const sectionRows = model.sections.flatMap((section) =>
     isHeaderRedundantSection(
@@ -349,19 +373,7 @@ function buildStyledLines(
     : [];
 
   return [
-    row([
-      { text: `${STATUS_DOT} `, color: statusColor },
-      { text: model.headerLabel, bold: true },
-      ...(preview
-        ? [
-            {
-              text: ` (${preview})`,
-              color: isBashKind ? COLOR_HINT : undefined,
-              dim: !isBashKind,
-            },
-          ]
-        : []),
-    ]),
+    headerRow,
     ...sectionRows,
     ...(patchGroups
       ? [

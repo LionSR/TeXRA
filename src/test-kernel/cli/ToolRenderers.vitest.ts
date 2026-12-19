@@ -76,9 +76,17 @@ describe('CLI tool display lines', () => {
       code: 'const answer = 42;\nreturn answer;',
       title: 'Compute answer',
     });
+    const scriptCall: ToolRow = {
+      ...toolUse(
+        'bash',
+        { command: 'echo nested' },
+        { output: 'nested output line' },
+      ),
+      stageId: script.id,
+    };
     const rows = [
       script,
-      { ...toolUse('bash', { command: 'echo nested' }), stageId: script.id },
+      scriptCall,
       toolUse('read_file', { path: 'main.tex' }),
     ];
     const { items } = advanceScrollback(EMPTY_SCROLLBACK, {
@@ -100,11 +108,16 @@ describe('CLI tool display lines', () => {
       .join('\n');
     expect(printed).toContain('Compute answer');
     expect(printed).toContain('main.tex');
+    expect(printed).toContain('echo nested');
     expect(printed).not.toContain('const answer');
-    expect(printed).not.toContain('echo nested');
+    expect(printed).not.toContain('nested output line');
+    const callLines = toolUseDisplayLines(scriptCall, { width: 80 });
+    expect(callLines).toHaveLength(1);
+    expect(callLines[0]).toMatch(/^\s+● bash/);
     const reader = rows.flatMap((row) => readerEntryLines(row, 80)).join('\n');
     expect(reader).toContain('const answer = 42');
     expect(reader).toContain('echo nested');
+    expect(reader).toContain('nested output line');
   });
 
   it("does not paint the user's own rejection as an error", () => {
