@@ -15,7 +15,7 @@ import { Effect } from 'effect';
 
 // Local imports
 import {
-  failureIn,
+  classifyAgentError,
   normalizeProviderError,
 } from '@common/errors/sdkError/providerErrorFormat';
 import { logFailure } from '@logger/effectLog';
@@ -189,7 +189,7 @@ export function logContextManagementEvent(
 /** What an error row carries: a model failure's verdict, else the error's
  *  message, with where it happened. */
 function buildErrorLogData(err: unknown, operation: string): ErrorLogData {
-  const found = failureIn(err);
+  const found = classifyAgentError(err);
   if (found.kind === 'model') return { failure: found.failure, operation };
   return { message: found.message, operation };
 }

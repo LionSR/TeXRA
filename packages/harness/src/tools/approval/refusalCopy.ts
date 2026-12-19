@@ -7,7 +7,7 @@ import type { RefusalDecision, ToolResult } from '@shared/schemas';
 import { errorResult } from '@tools/core/result';
 
 /**
- * The one wording of a declined request, over the union's three refusal
+ * The one wording of a declined request, over the union's two refusal
  * cases: what the summary says about `subject` (a command, a plan, a
  * delegation), the detail that names why, and the feedback a person left for
  * the agent, which only a `reject` carries.
@@ -31,12 +31,6 @@ export function refusalCopy(
         detail: trimmed(refusal.reason),
         feedback: undefined,
       };
-    case 'cancel':
-      return {
-        summary: `${subject} cancelled`,
-        detail: trimmed(refusal.cause),
-        feedback: undefined,
-      };
     case 'reject':
       return {
         summary: `${subject} rejected by the user`,
@@ -50,7 +44,7 @@ export function refusalCopy(
  * The result a call answers with when its request about `subject` is
  * declined: `rejected` for a person's reject, else the summary followed by
  * `target` when there is one; then `note` (what the call had asked), and a
- * deny's or cancel's reason, with a reject's feedback as the instruction the
+ * deny's reason, with a reject's feedback as the instruction the
  * model reads.
  */
 export function refusalResult(

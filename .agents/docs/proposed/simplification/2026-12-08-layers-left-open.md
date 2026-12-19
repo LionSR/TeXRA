@@ -150,9 +150,6 @@ body to every caller.
   supplied store does not have.
 - **`heldRun`** (`packages/harness/src/effect/sessionReads.ts`) translates
   the registry's live run into the public vocabulary.
-- **`classifyAgentError`**
-  (`packages/harness/src/agent/runtime/agentErrorClassification.ts`)
-  unwraps an aggregate to its primary failure before the failure is read.
 - **`launchChildAgent`**
   (`packages/harness/src/agent/runtime/delegation/AgentTool.ts`) adds the
   call's span and the run-session provision.

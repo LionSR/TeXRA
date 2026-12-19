@@ -597,9 +597,10 @@ come first.
     show. llm sits below the harness and cannot import it, and the
     harness's version is browser-safe on the schemas entry, so the cause
     walk would move down into llm and llm's entry would have to stay
-    browser-safe. The
-    [storage errors note](2026-11-03-storage-errors-and-stop-paths.md)
-    records the two helpers as kept apart.
+    browser-safe.
+    `ERR-harness-error-text-from-llm` in
+    `.agents/docs/refuted-candidates.json` records the two helpers as kept
+    apart.
 80. **CRLF on a string is normalized inline** at about seven sites
     (`packages/harness/src/tools/approval/toolEditApproval.ts`,
     `packages/texra/src/controllers/approval/ToolEditApprovalController.ts`,

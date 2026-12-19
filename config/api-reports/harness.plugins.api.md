@@ -75,7 +75,7 @@ Exports: 122
 - `Program` — `interface Program { readonly description: string; readonly tools: readonly string[]; }`
 - `PromptSection` — `type PromptSection = (ctx: { readonly offered: readonly string[]; readonly config: ConfigProvider; }) => string; ≡ PromptSection`
 - `randomizedExponentialBackoff` — `function randomizedExponentialBackoff: (base: Input) => Schedule<Duration, unknown, never, never>`
-- `RefusalDecision` — `type RefusalDecision = Extract<RequestDecision, { action: 'reject' | 'deny' | 'cancel'; }>; ≡ RefusalDecision`
+- `RefusalDecision` — `type RefusalDecision = Extract<RequestDecision, { action: 'reject' | 'deny'; }>; ≡ RefusalDecision`
 - `reportDiffTimeout` — `function reportDiffTimeout: (timeout: string | undefined) => Effect<void, never, never>`
 - `requestToolEditApproval` — `const requestToolEditApproval: (request: ToolEditProposal) => Effect<ToolEditApprovalResult, never, ToolContext>`
 - `resolveToolPath` — `const resolveToolPath: (call: ToolPathCall, targetPath?: string | undefined) => Effect<ToolPathResolution, ToolError, never>`

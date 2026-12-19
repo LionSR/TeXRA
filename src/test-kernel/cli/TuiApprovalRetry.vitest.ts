@@ -59,7 +59,7 @@ const cancelOpenRequests = Effect.gen(function* () {
         kind: 'request.decide',
         runId: request.runId,
         requestId: request.requestId,
-        decision: { action: 'cancel', cause: 'Test finished.' },
+        decision: { action: 'deny', reason: 'Test finished.' },
       })
       .pipe(Effect.ignore);
   }
