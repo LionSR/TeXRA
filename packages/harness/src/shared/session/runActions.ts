@@ -79,8 +79,8 @@ export function runActions(
 
 /**
  * Whether a run continues from its own rows: a loop-driven run (born with
- * its opening) does, whatever its outcome, unless it is a program's run
- * that ended (its result is final, so it runs again); any other run does
+ * its opening) does, whatever its outcome, unless a background script
+ * or program has ended (its result is final); any other run does
  * when it takes messages (an external agent's conversation, which its next
  * message resumes), and a process child, which takes none, does not. The
  * one standing
@@ -92,7 +92,9 @@ export const continuesFromRows = (
     readonly ended: boolean;
   },
 ): boolean =>
-  isLoopDriven(run.identity) ? !(run.ended && run.program) : run.takesFollowUps;
+  isLoopDriven(run.identity)
+    ? !(run.ended && (run.identity.kind === 'script' || run.program))
+    : run.takesFollowUps;
 
 /** A conversation with a finished point to cut at: a plain agent's run, not
  *  a program, whose first turn has ended. */
