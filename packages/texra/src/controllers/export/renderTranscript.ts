@@ -9,9 +9,12 @@ import { Effect, type FileSystem, type PlatformError } from 'effect';
 
 // Local imports
 import type { SessionHistory } from '@texra-ai/worldline';
-import { toErrorMessage, type RunId } from '@texra-ai/worldline/schemas';
+import {
+  getModelLabel,
+  toErrorMessage,
+  type RunId,
+} from '@texra-ai/worldline/schemas';
 import { ResourcesRoot } from '@texra/hosts/resourcesRoot';
-import { generateExportFilename } from '@texra/controllers/export/chatExport/filenames';
 import { formatChatAsMarkdown } from '@texra/controllers/export/chatExport/markdown';
 import {
   traceHtml,
@@ -25,6 +28,48 @@ import {
 export const TRANSCRIPT_FORMATS = Object.freeze(['html', 'md'] as const);
 
 export type TranscriptFormat = (typeof TRANSCRIPT_FORMATS)[number];
+
+/** The fields an export's filename is built from. */
+interface ExportFilenameInput {
+  readonly timestamp: number;
+  readonly config: { readonly label?: string; readonly model?: string };
+}
+
+/**
+ * A descriptive filename for the export.
+ * Example: `texra-chat-2026-03-05-research-claude-opus-5-5.md`: the model
+ * as its catalog label names it, without the effort the stored id carries.
+ */
+function generateExportFilename(
+  input: ExportFilenameInput,
+  extension: TranscriptFormat,
+): string {
+  // The local day, as the export's own header states the time: the UTC day
+  // names an evening export west of Greenwich for the day after.
+  const at = new Date(input.timestamp);
+  const day = [at.getFullYear(), at.getMonth() + 1, at.getDate()]
+    .map((part) => String(part).padStart(2, '0'))
+    .join('-');
+  // A label with no ASCII letter or digit leaves nothing to name the file by.
+  const parts = [
+    'texra-chat',
+    day,
+    sanitizeFilename(input.config.label ?? ''),
+    sanitizeFilename(
+      input.config.model ? getModelLabel(input.config.model) : '',
+    ),
+  ].filter(Boolean);
+
+  return `${parts.join('-')}.${extension}`;
+}
+
+function sanitizeFilename(name: string): string {
+  return name
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9-]/g, '-')
+    .replaceAll(/-+/g, '-')
+    .replaceAll(/^-|-$/g, '');
+}
 
 /**
  * The run's transcript in `format` and the descriptive filename it is
