@@ -245,6 +245,21 @@ describe('native OpenAI Responses protocol', () => {
           item_id: 'msg_1',
           delta: 'I will check.',
         });
+        // Adjacent summaries need a line break, but tokens within one must join.
+        const summary = (index: number, delta: string) => ({
+          type: 'response.reasoning_summary_text.delta',
+          output_index: 0,
+          item_id: REASONING.id,
+          summary_index: index,
+          delta,
+        });
+        frames.splice(
+          2,
+          0,
+          summary(0, 'plan'),
+          summary(0, ' A'),
+          summary(1, 'plan B'),
+        );
         // The ChatGPT backend's side-channel notice adds nothing to the turn.
         frames.splice(
           1,
@@ -270,6 +285,9 @@ describe('native OpenAI Responses protocol', () => {
           returnedModel: 'returned-model',
         });
         expect(collected.slice(1, -1)).toEqual([
+          { kind: 'delta', part: 'reasoning', text: 'plan' },
+          { kind: 'delta', part: 'reasoning', text: ' A' },
+          { kind: 'delta', part: 'reasoning', text: '\nplan B' },
           { kind: 'delta', part: 'text', text: 'I will check.' },
         ]);
         const terminal = collected.at(-1);

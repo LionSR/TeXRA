@@ -149,9 +149,8 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
   // A script's run (its call is its only turn) and a root its caller asks
   // to end after one cycle.
   const oneShot = runsScript(config) || options.stopAfterCycle === true;
-  // The run's `run.start` and how it opens: a fresh run's registration (a
-  // child takes a message as its resume, a one-shot root none), or a
-  // resume's activation of the start its rows hold.
+  // A child agent can resume for a message. A script has no turn to read
+  // one, even when it runs on behalf of a parent.
   const entered: Pick<RunLaunch['entry'], 'start' | 'opening'> =
     entry.kind === 'resume'
       ? { start: entry.start, opening: { kind: 'activate' } }
@@ -159,7 +158,7 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
           registrationRows(runId, {
             ...entry.registration,
             identity: identityOf(config),
-            takesFollowUps: entry.registration.parent !== undefined || !oneShot,
+            takesFollowUps: !oneShot,
           }),
           ({ rows, start }): Pick<RunLaunch['entry'], 'start' | 'opening'> => ({
             start,

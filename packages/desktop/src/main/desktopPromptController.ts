@@ -3,6 +3,7 @@ import { RpcClient } from 'effect/rpc';
 
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { Rejected } from '@texra-ai/worldline/schemas';
+import type { CoordinatorReview } from '@texra/shared/session/coordinatorReview';
 import type { InputField } from '@texra/hosts/uiHosts';
 import { callOverMessages } from '@texra/shared/rpcOverMessages';
 import {
@@ -25,6 +26,9 @@ export const makeDesktopPrompts = Effect.fnUntraced(function* (
   {
     readonly routes: DesktopCommandRoutes;
     readonly request: (field: InputField) => Effect.Effect<string | undefined>;
+    reviewCoordinator(
+      review: CoordinatorReview,
+    ): Effect.Effect<boolean, Rejected>;
     checkProjectClean(key: string): Effect.Effect<void, Rejected>;
     readonly reset: Effect.Effect<void>;
   },
@@ -64,6 +68,16 @@ export const makeDesktopPrompts = Effect.fnUntraced(function* (
             withLogChannel('desktop'),
             Effect.as(undefined),
           ),
+        ),
+      ),
+    reviewCoordinator: (review) =>
+      ask(client.reviewCoordinator(review)).pipe(
+        Effect.mapError(
+          () =>
+            new Rejected({
+              reason:
+                'Could not display the Coordinator request. No action was taken.',
+            }),
         ),
       ),
     checkProjectClean: Effect.fn('desktop.checkProjectClean')(function* (

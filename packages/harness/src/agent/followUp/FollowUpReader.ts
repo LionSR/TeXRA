@@ -14,7 +14,7 @@ import { Clock, Effect, Latch, Option, Stream } from 'effect';
 import { COMPACTION_REQUEST } from '@agent/runtime/run/compaction';
 import type { CommitOrdinal, RunId } from '@shared/schemas';
 import type { QueuedFollowUp } from '@shared/session/runRows';
-import type { InboxState } from '@shared/session/runRowsShape';
+import { takesMessages, type InboxState } from '@shared/session/runRowsShape';
 import type { SessionLogShape } from '@shared/session/sessionLog';
 import { wakeNoteOf } from './followUpMessages';
 
@@ -37,11 +37,13 @@ function readableMessages(rows: readonly QueuedFollowUp[], now: number) {
  * Earlier messages stay in order for that reader.
  */
 export function needsWake(
-  { inputClosed, pausedAt, followUps }: InboxState,
+  { start, inputClosed, pausedAt, followUps }: InboxState,
   now: number,
 ): boolean {
   return (
     !inputClosed &&
+    start !== null &&
+    takesMessages(start) &&
     followUps.some((row) => {
       const { kind } = row.content.from;
       if (kind === 'notification') return false;

@@ -35,7 +35,7 @@ import {
 // Local imports
 import { entryAgent } from '@texra/agent/entryAgent';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
-import type { Dialogs } from '@texra/hosts/uiHosts';
+import type { CoordinatorReview } from '@texra/shared/session/coordinatorReview';
 import { projectName } from '@texra/shared/session/hostSnapshot';
 import { runSection } from '@ui/copy/runStatus';
 import {
@@ -228,7 +228,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
       check: () => boolean,
     ): Effect.Effect<void, Error>;
   },
-  confirm: Dialogs['confirm'],
+  confirm: (review: CoordinatorReview) => Effect.Effect<boolean, Error>,
   { runId, input }: typeof CoordinateRequestSchema.Type,
 ) {
   const { sessions } = host;
@@ -307,9 +307,9 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
         });
       if (
         !(yield* confirm({
-          message: 'Close this project in TeXRA?',
-          detail: project,
-          action: 'Close project',
+          kind: 'close',
+          project,
+          name: projectName(project),
         }))
       )
         return declined;
@@ -353,11 +353,9 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
     const result = { project, status: show ? 'shown' : 'open' } as const;
     if (ready()) return result;
     const confirmed = yield* confirm({
-      message: show
-        ? 'Open and switch to this project?'
-        : 'Add this folder to Projects?',
-      detail: project,
-      action: show ? 'Show project' : 'Open project',
+      kind: show ? 'show' : 'open',
+      project,
+      name: projectName(project),
     });
     if (!confirmed) return declined;
     if (!Equal.equals(yield* folder(project), target) || !stillHere())
@@ -424,15 +422,16 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <R>(
     return yield* new Rejected({
       reason: 'This task does not accept messages.',
     });
-  const confirmed = yield* confirm({
-    message: run
-      ? `Send a message to “${headExcerpt(run.title, 120)}”?`
-      : `Start a task in ${projectName(project)}?`,
-    detail: [project, run ? `Task ${run.id}` : caller.model, instruction].join(
-      '\n\n',
-    ),
-    action: run ? 'Send message' : 'Start task',
-  });
+  const destination = { project, name: projectName(project), instruction };
+  const confirmed = yield* confirm(
+    run
+      ? { ...destination, kind: 'send', title: run.title, task: run.id }
+      : {
+          ...destination,
+          kind: 'start',
+          model: caller.modelLabel ?? caller.model,
+        },
+  );
   if (!confirmed) return declined;
   const target = yield* current;
   if (!target) {

@@ -2,8 +2,9 @@ import '@awesome.me/webawesome/dist/components/button/button.js';
 import '@awesome.me/webawesome/dist/components/dialog/dialog.js';
 import '@awesome.me/webawesome/dist/components/input/input.js';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
-import { Effect, type ManagedRuntime } from 'effect';
-import { html, render } from 'lit';
+import { Effect, Semaphore, type ManagedRuntime } from 'effect';
+import { html, nothing, render } from 'lit';
+import type { CoordinatorReview } from '@texra/shared/session/coordinatorReview';
 import { RpcServer, type RpcMessage } from 'effect/rpc';
 
 import { serveOverMessages } from '@texra/shared/rpcOverMessages';
@@ -116,6 +117,106 @@ export function createDesktopPromptOverlay(
     });
   }
 
+  // A later tool call must never change the destination under a person's
+  // pointer. Each review owns its own dialog until Web Awesome finishes hiding it.
+  const reviews = Semaphore.makeUnsafe(1);
+  const reviewCoordinator = (review: CoordinatorReview) =>
+    reviews.withPermit(
+      Effect.callback<boolean>((resume) => {
+        const { name, project, kind } = review;
+        const [title, action] = {
+          start: [`Start a task in ${name}?`, 'Start task'],
+          send: [`Send a message in ${name}?`, 'Send message'],
+          open: [`Add ${name} to Projects?`, 'Open project'],
+          show: [`Open and switch to ${name}?`, 'Show project'],
+          close: [`Close ${name} in TeXRA?`, 'Close project'],
+        }[kind];
+        const modal = document.createElement('wa-dialog');
+        modal.classList.add('desktop-overlay', 'desktop-review');
+        modal.label = title;
+        modal.lightDismiss = false;
+        const cancel = renderLabeledActionButton({
+          text: 'Cancel',
+          kind: 'secondary',
+          slot: 'footer',
+          onClick: () => {
+            modal.open = false;
+          },
+        });
+        let approved = false;
+        const confirm = renderLabeledActionButton({
+          text: action,
+          kind: 'primary',
+          slot: 'footer',
+          onClick: () => {
+            if (!modal.open || modal.inert) return;
+            approved = true;
+            modal.open = false;
+          },
+        });
+        const label = kind === 'send' ? 'Message' : 'Instructions';
+        render(
+          html`
+            <dl>
+              <dt>Project</dt>
+              <dd><bdi>${project}</bdi></dd>
+              ${
+                review.kind === 'start'
+                  ? html`<dt>Model</dt>
+                      <dd>${review.model ?? 'Project default'}</dd>`
+                  : nothing
+              }
+              ${
+                review.kind === 'send'
+                  ? html`<dt>Task</dt>
+                      <dd>
+                        <bdi>${review.title}</bdi> <code>${review.task}</code>
+                      </dd>`
+                  : nothing
+              }
+            </dl>
+            ${
+              'instruction' in review
+                ? html` <section>
+                    <h3>${label}</h3>
+                    <div
+                      class="review-text"
+                      tabindex="0"
+                      role="region"
+                      aria-label=${label}
+                      dir="auto"
+                      .textContent=${review.instruction}
+                    ></div>
+                  </section>`
+                : nothing
+            }
+            ${cancel}${confirm}
+          `,
+          modal,
+        );
+        modal
+          .querySelector('wa-button[slot="footer"]')
+          ?.setAttribute('autofocus', '');
+        // Escape and the close button start hiding before 'open' changes.
+        // A click during that animation must not change a cancellation.
+        modal.addEventListener('wa-hide', (event) => {
+          if (event.target === modal) modal.inert = true;
+        });
+        modal.addEventListener('wa-after-hide', (event) => {
+          if (event.target !== modal) return;
+          modal.remove();
+          resume(Effect.succeed(approved));
+        });
+        appRoot.append(modal);
+        // Opening on first render skips Web Awesome's normal autofocus and
+        // focus restoration. Let it mount closed before asking it to show.
+        void modal.updateComplete.then(() => {
+          if (modal.isConnected) modal.open = true;
+        });
+        return Effect.sync(() => modal.remove());
+      }),
+    );
+
   const served = runtime.runSync(
     serveOverMessages((_main, message) =>
       Effect.sync(() =>
@@ -127,6 +228,7 @@ export function createDesktopPromptOverlay(
     RpcServer.make(DesktopPromptRpcs).pipe(
       Effect.provide(
         DesktopPromptRpcs.toLayer({
+          reviewCoordinator,
           hasUnsavedChanges: ({ key }) =>
             Effect.sync(() => hasUnsavedChanges(key)),
           // Main stops waiting (its asker gave up) without closing the

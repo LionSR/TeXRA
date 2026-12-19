@@ -29,6 +29,7 @@ import {
   PositiveIntSchema,
 } from '@shared/schemas';
 import type { TranscriptRow } from '@shared/transcript/transcriptRow';
+import { takesMessages } from './runRowsShape';
 import type { ReadonlyDeep } from './readonlyDeep';
 
 /**
@@ -502,7 +503,7 @@ export const hasSavedSteps = (run: Pick<RunView, 'turn' | 'forkPoint'>) =>
  * ends.
  */
 export function acceptsFollowUp(run: RunView): boolean {
-  if (run.controlledElsewhere || !run.takesFollowUps) return false;
+  if (run.controlledElsewhere || !takesMessages(run)) return false;
   if (run.holder === 'here' && run.position !== 'ready') return true;
   if (run.identity.kind !== 'agent' || run.program) return false;
   // An external agent's conversation has no loop steps: its next message

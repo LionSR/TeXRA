@@ -200,14 +200,25 @@ export const logEntryStyles = css`
   }
 
   .banner-content--thinking {
-    padding: var(--wa-space-xs) var(--wa-space-s);
-    border-radius: var(--border-radius-medium);
-    background: color-mix(
-      in srgb,
-      var(--wa-color-neutral-fill-quiet) 72%,
-      transparent
-    );
+    border-inline-start: var(--border-thin) solid var(--color-border);
+    padding-inline-start: var(--wa-space-s);
     color: var(--color-text-secondary);
+  }
+
+  .banner-content--thinking p {
+    white-space: pre-line;
+  }
+
+  /* Keep the newest lines in view as the thought grows. One flex child
+     keeps reading and selection order intact, including when scrolling up. */
+  .live-thought {
+    display: flex;
+    flex-direction: column-reverse;
+    max-block-size: min(8lh, 30vh);
+    overflow-y: auto;
+  }
+  .live-thought > div {
+    flex: none;
   }
 
   /* Raw streamed text has no <p>/<br> tags to carry line breaks (unlike the

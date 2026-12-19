@@ -18,7 +18,7 @@ import {
 import type { TranscriptView } from '@texra-ai/worldline/schemas';
 import type { ToolRunClause, ToolRunCounts } from '@ui/copy/toolRun';
 
-type DisplayRow = TranscriptRow & {
+export type DisplayRow = TranscriptRow & {
   readonly priorThoughts?: {
     readonly text: string;
     readonly last: StreamingTextRow;

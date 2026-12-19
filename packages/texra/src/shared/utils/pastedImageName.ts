@@ -12,6 +12,11 @@ export function isPastedImage(filename: string): boolean {
   return filename.startsWith(PASTED_PREFIX);
 }
 
+/** Only shorten generated names, not an attachment such as pasted_notes.pdf. */
+export const isGeneratedImageName = (name: string): boolean =>
+  isPastedImage(name) &&
+  /^[0-9]+_[a-f0-9]{6}[.][a-z0-9]+$/i.test(name.slice(PASTED_PREFIX.length));
+
 /** The chip a window's draft carries for an attached image: its file name in
  *  brackets. The composer inserts it on paste and keeps the image while the
  *  text still holds it. */

@@ -1,4 +1,5 @@
-import { basename } from 'node:path';
+import { mkdirSync } from 'node:fs';
+import { basename, join } from 'node:path';
 
 import { Effect, Layer } from 'effect';
 
@@ -30,6 +31,7 @@ const DELEGATE = 'e2ed11' as RunId;
 const REVIEW = 'e2ea11' as RunId;
 const CHECK = 'e2ec11' as RunId;
 const UNFINISHED = 'e2ec12' as RunId;
+const SEARCH = 'e2ec13' as RunId;
 const CHECK_RESULT =
   'Both signs agree. ' +
   'The cross term vanishes by symmetry. '.repeat(8) +
@@ -45,7 +47,7 @@ const canonicalRows = (fixture: DatabaseFixture) =>
     );
     return {
       commit: yield* database.currentCommit,
-      runs: yield* Effect.forEach([WAITING_RUN, ORPHAN_RUN], (runId) =>
+      runs: yield* Effect.forEach([WAITING_RUN, ORPHAN_RUN, SEARCH], (runId) =>
         database.reads.rows(runId, types),
       ),
     };
@@ -218,6 +220,38 @@ async function writeCanonicalRunFixtures(
       }
       const [check] = yield* database.aggregateState([CHECK]);
       yield* database.appendAll([
+        // A script that only ran Bash stays in history, not Activity.
+        {
+          type: 'run.start',
+          aggregateId: SEARCH,
+          maxCostUsd: null,
+          identity: { kind: 'script', title: 'Search notes' },
+          takesFollowUps: false,
+          parent: { id: WAITING_RUN, call: null },
+          provenance: null,
+          grants: { own: {}, goal: [] },
+        },
+        { type: 'run.activate', aggregateId: SEARCH },
+        {
+          type: 'script.call',
+          aggregateId: SEARCH,
+          stageId: 'search',
+          payload: {
+            scriptCallId: 'search',
+            seq: 0,
+            callId: 'search/0',
+            toolName: 'bash',
+            input: { command: 'grep -n theorem notes.tex' },
+            logId: 'search-card',
+            section: null,
+          },
+        },
+        {
+          type: 'run.end',
+          aggregateId: SEARCH,
+          outcome: 'completed',
+          output: { response: 'Found two matches.', files: [] },
+        },
         // The script can finish before a job it started. This one was
         // interrupted, so its parent never received a result from it.
         {
@@ -380,6 +414,9 @@ test('a new desktop process loads waiting and orphaned histories without rewriti
     'Review the derivation',
     'Verify the eigenvalues',
   ]);
+  const summary = activity.locator('.dispatch-summary');
+  await expect(summary).not.toContainText('command');
+  await expect(summary).toContainText('1 completed');
   await expect(activity).toContainText('The identity holds.');
   await activity
     .getByRole('listitem', { name: /Review the derivation/ })
@@ -478,6 +515,87 @@ test('a fork omits the plan when its latest version is unreadable', async ({
     path: test.info().outputPath('fork-plan.png'),
     animations: 'disabled',
   });
+});
+
+test('the new task project picker restores each draft and its attachments without reopening a run', async ({
+  profile,
+  launch,
+}) => {
+  await closeTexraApp(await launch());
+  await seedCanonicalRuns(profile);
+  const launched = await launch();
+  const { page, app } = launched;
+  await dismissOnboarding(page);
+  await page.locator('#shellNewTask').click();
+  const hero = page.locator('new-task-hero');
+  const draft = page.locator('session-composer.launch-composer textarea');
+  await draft.fill('Check the figure');
+  await expect(hero.getByRole('button')).toHaveCount(0);
+
+  const pick = (path: string) =>
+    app.evaluate(({ dialog }, chosen) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [chosen],
+      });
+    }, path);
+  const figure = join(profile.workspaceRoot, 'figure.png');
+  await page.screenshot({ path: figure });
+  await pick(figure);
+  await page.getByRole('button', { name: 'Attach', exact: true }).click();
+  const attachment = page.getByRole('button', { name: 'Remove figure.png' });
+  await expect(attachment).toBeVisible();
+  // The accessible name must not expand the icon into a second file name.
+  const removeSize = await attachment.boundingBox();
+  expect(removeSize?.width).toBeLessThanOrEqual((removeSize?.height ?? 0) + 2);
+  const pasted = 'pasted_1700000000000_abc123.png';
+  const image = join(profile.workspaceRoot, pasted);
+  await page.screenshot({ path: image });
+  await pick(image);
+  await page.getByRole('button', { name: 'Attach', exact: true }).click();
+  const files = page.getByRole('list', { name: 'Attached files' });
+  await expect(files.locator('.name')).toHaveText(['figure.png', 'Image 1']);
+  await page.screenshot({
+    path: test.info().outputPath('attachment-chips.png'),
+    animations: 'disabled',
+  });
+  await files.getByRole('button', { name: 'Remove ' + pasted }).click();
+  await expect(files.locator('.name')).toHaveText(['figure.png']);
+  const run = railRow(launched, WAITING_RUN).locator('[data-action="select"]');
+  await run.click();
+  await expect(page.locator('#activeRunName')).toHaveAttribute(
+    'data-run',
+    WAITING_RUN,
+  );
+
+  const other = join(profile.home, 'notes');
+  mkdirSync(other);
+  await pick(other);
+  await page
+    .getByRole('button', { name: 'Open Project Folder', exact: true })
+    .click();
+  await expect(page.locator('.shell-workspace-project')).toHaveText('notes');
+  await dismissOnboarding(page);
+  await draft.fill('Review notes');
+  await hero.getByRole('button', { name: 'Switch project: notes' }).click();
+  await hero.getByRole('menuitem', { name: 'project', exact: true }).click();
+  await expect(draft).toHaveValue('Check the figure');
+  await expect(attachment).toBeVisible();
+  await hero.getByRole('button', { name: 'Switch project: project' }).click();
+  const notes = hero.getByRole('menuitem', { name: 'notes', exact: true });
+  await expect(notes).toBeVisible();
+  await page.screenshot({
+    path: test.info().outputPath('new-task-project-picker.png'),
+    animations: 'disabled',
+  });
+  await notes.click();
+  await expect(draft).toHaveValue('Review notes');
+  await expect(attachment).toHaveCount(0);
+  await run.click();
+  await expect(page.locator('#activeRunName')).toHaveAttribute(
+    'data-run',
+    WAITING_RUN,
+  );
 });
 
 test('the rail deletes a finished conversation at once, and it stays deleted', async ({

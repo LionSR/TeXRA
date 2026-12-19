@@ -189,6 +189,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     window,
     spawn,
     bridge,
+    reviewCoordinator: promptController.reviewCoordinator,
     checkProjectClean: promptController.checkProjectClean,
   });
   const { previewHost } = host;

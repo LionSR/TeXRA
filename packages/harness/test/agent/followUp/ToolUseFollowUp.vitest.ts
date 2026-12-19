@@ -110,6 +110,39 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
         }),
     );
 
+    // A stored script may have queued input and even
+    // claim it takes messages, though there is no turn to read one.
+    it.effect(
+      'the inbox cannot send to or wake a script for pending work',
+      () =>
+        Effect.gen(function* () {
+          const session = yield* isolatedTestSession();
+          const runId = RunIdSchema.make('2f2d6d73f292');
+          const inbox = Context.get(session, Inbox);
+          yield* publishTestRows(session, [
+            runStart(runId, {
+              identity: { kind: 'script', title: 'once' },
+              takesFollowUps: true,
+            }),
+            {
+              type: 'followup.queued',
+              aggregateId: runId,
+              followUpId: 'old',
+              content: user('pending'),
+            },
+          ]);
+          expect(
+            needsWake(yield* Context.get(session, SessionLog).inbox(runId), 0),
+          ).toBe(false);
+          expect(
+            yield* inbox
+              .submit(runId, childResult('result'))
+              .pipe(Effect.provide(session)),
+          ).toMatchObject({ status: 'failed' });
+          expect(yield* queuedTexts(session, runId)).toEqual(['pending']);
+        }),
+    );
+
     it.effect(
       'a one-shot run takes no messages while the view is loading',
       () =>

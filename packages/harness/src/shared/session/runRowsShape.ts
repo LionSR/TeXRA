@@ -9,7 +9,13 @@ export type RowOf<T extends SessionRow['type']> = Extract<
   { type: T }
 >;
 
-type InputStatus = Pick<RunRows, 'pausedAt' | 'inputClosed'>;
+/** Only a conversation has another turn to read a message. The identity
+ * matters even if a script was registered as taking follow-ups. */
+export const takesMessages = (
+  run: Pick<RowOf<'run.start'>, 'identity' | 'takesFollowUps'>,
+): boolean => run.identity.kind === 'agent' && run.takesFollowUps;
+
+type InputStatus = Pick<RunRows, 'start' | 'pausedAt' | 'inputClosed'>;
 
 /** Pending input and the latest lifecycle rows that govern when it wakes the run. */
 export type InboxState = InputStatus & {

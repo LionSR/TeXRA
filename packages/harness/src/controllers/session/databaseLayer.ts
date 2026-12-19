@@ -194,8 +194,11 @@ WHERE s.id IN (${AGGREGATE_LIST})`;
 /** The kinds a run's record reads, as the JSON list its read binds. */
 const RECORD_TYPES = JSON.stringify(RECORD_ROW_TYPES);
 const inputStatus = (rows: readonly SessionRow[]) => {
-  const { pausedAt, inputClosed } = rows.reduce(recordAfter, NO_RUN_ROWS);
-  return { pausedAt, inputClosed };
+  const { start, pausedAt, inputClosed } = rows.reduce(
+    recordAfter,
+    NO_RUN_ROWS,
+  );
+  return { start, pausedAt, inputClosed };
 };
 /** A run's aggregate `logical_id` column as the `RunId` it is. */
 const runIdOf = Schema.decodeUnknownSync(RunIdSchema);

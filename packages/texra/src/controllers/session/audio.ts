@@ -206,9 +206,7 @@ export const startRecording = Effect.fn('startRecording')(function* (
 
 /**
  * Validate the file a stopped take captured. The recorder's scope has closed
- * by the time this runs, so sox has exited and the file is complete; the
- * caller stops the microphone before resolving the transcription credential,
- * so a slow, denied or failing keychain read can never leave it running.
+ * by the time this runs, so sox has exited and the file is complete.
  */
 export const validateRecordingFile = Effect.fn('validateRecordingFile')(
   function* (

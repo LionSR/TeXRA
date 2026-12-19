@@ -20,7 +20,11 @@ import {
 } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import type { DraftBlob } from '@shared/session/historyTurns';
-import type { DeliveryState, RunRows } from '@shared/session/runRowsShape';
+import {
+  takesMessages,
+  type DeliveryState,
+  type RunRows,
+} from '@shared/session/runRowsShape';
 import { Rejected, type RuntimeCommand } from '@shared/session/runtimeRequest';
 import type { RunInputDraft } from '@shared/session/runState';
 import { consumedRow } from '@shared/session/runFacts';
@@ -128,7 +132,7 @@ export function runMessages(
           (target && target.createdAt !== facts.start.commit)
         )
           return failed(CLOSED);
-        if (!facts.start.takesFollowUps) {
+        if (!takesMessages(facts.start)) {
           return failed(
             `This run ran once and takes no messages. ${
               view.run(runId)?.actions.includes('fork')
@@ -232,7 +236,7 @@ export const queueMessage = Effect.fnUntraced(function* (
           deliveryId,
           unchanged ? undefined : accepted?.facts.start?.commit,
         );
-  if (!input || input.inputClosed)
+  if (!input?.start || input.inputClosed || !takesMessages(input.start))
     return yield* new Rejected({ reason: CLOSED });
   if (input.delivered) return [];
   // A report may wait for an explicit resume. Another task cannot send
