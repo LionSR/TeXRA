@@ -555,8 +555,8 @@ class StageList extends SignalWatcher(LitElement) {
     `;
   }
 
-  /** Calls with a destination open it. The rest expand their tool cards
-   *  in place, including desktop scripts and commands without a request. */
+  /** The stage's calls, read as one-line rows from the shared script-stage
+   *  model; calls with a destination open it. */
   private renderStageBody(
     node: StageEntry,
     script: ScriptStageView,
@@ -592,14 +592,7 @@ class StageList extends SignalWatcher(LitElement) {
         .sections=${sections}
         .linkedCalls=${linkedCalls}
         .controls=${this.controls}
-        >${repeat(
-          visible,
-          (row) => row.id,
-          (row) =>
-            html`<div slot=${row.id} class="script-call">
-              ${this.renderLogEntry(row)}
-            </div>`,
-        )}</script-stage
+      ></script-stage
       >${repeat(
         node.rows.filter((row) => !isScriptCall(row)),
         (row) => row.id,
