@@ -206,7 +206,7 @@
           {
             "id": "texra.gettingStarted.openPaper",
             "title": "Open a project",
-            "description": "Open your LaTeX project folder, or start with one of the options below.\n\n[Open folder](command:workbench.action.files.openFolder)\n\n[Create sample project](command:texra.createSampleProject)\n\n[Clone from Overleaf](command:texra.walkthroughWorkspaceAction?%5B%22texra.cloneOverleafProject%22%5D)\n\n[Download from arXiv](command:texra.walkthroughWorkspaceAction?%5B%22texra.downloadArXivSource%22%5D)",
+            "description": "Open your LaTeX project folder, or start with one of the options below.\n\n[Open folder](command:workbench.action.files.openFolder)\n\n[Create sample project](command:texra.createSampleProject)\n\n[Import Overleaf](command:texra.walkthroughWorkspaceAction?%5B%22texra.cloneOverleafProject%22%5D)\n\n[Import arXiv](command:texra.walkthroughWorkspaceAction?%5B%22texra.downloadArXivSource%22%5D)",
             "media": {
               "image": "resources/walkthroughs/media/file-selection.png",
               "altText": "Screenshot of a project's files attached to a new task"

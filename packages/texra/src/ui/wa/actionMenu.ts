@@ -8,6 +8,7 @@
 
 // Third-party imports
 import { html, nothing, type TemplateResult } from 'lit';
+import { live } from 'lit/directives/live.js';
 import type { WaSelectEvent } from '@awesome.me/webawesome/dist/events/events.js';
 
 // Local imports
@@ -29,6 +30,9 @@ export interface ActionMenuItem {
   /** A divider separates this item from the ones above it. */
   readonly dividerBefore?: boolean;
   readonly disabled?: boolean;
+  /** The item is one choice of a set and shows whether it is the chosen
+   *  one. Absent, the item is a plain action. */
+  readonly checked?: boolean;
   /** The action focuses something of its own (an inline rename field), so
    *  it starts once the dropdown has hidden and moved focus back. */
   readonly focusesOwn?: boolean;
@@ -46,6 +50,8 @@ export function actionMenu(items: readonly ActionMenuItem[]): {
         html`${item.dividerBefore ? html`<wa-divider></wa-divider>` : nothing}<wa-dropdown-item
             value=${index}
             variant=${item.variant ?? nothing}
+            type=${item.checked === undefined ? nothing : 'checkbox'}
+            .checked=${live(item.checked ?? false)}
             ?disabled=${item.disabled ?? false}
             >${item.icon ? waIcon(item.icon, { slot: 'icon' }) : nothing}${item.label}</wa-dropdown-item
           >`,

@@ -5,7 +5,6 @@ import { customElement, property, state } from 'lit/decorators.js';
 // Local imports - shared styles
 import { providerEndpointSetting } from '@texra-ai/worldline/schemas';
 import WaInput from '@awesome.me/webawesome/dist/components/input/input.js';
-import WaSwitch from '@awesome.me/webawesome/dist/components/switch/switch.js';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { openExternalUrl, postToHost } from '@ui/settings/messageDispatcher';
@@ -20,7 +19,11 @@ import {
   INSTRUCTION_ACTION,
   INSTRUCTION_ACTION_BUTTON_LABELS,
 } from '@ui/copy/instructionActions';
-import { planCreditsHint, type PlanCredits } from '@ui/copy/modelAccess';
+import {
+  PLAN_CREDITS_DOC_LABEL,
+  planCreditsHint,
+  type PlanCredits,
+} from '@ui/copy/modelAccess';
 import { TexraSignalElement } from '@ui/litBase';
 import {
   renderIconActionButton,
@@ -168,10 +171,7 @@ export class ProviderKeyList extends TexraSignalElement {
       label: setting.label,
       description: html`${setting.description}${note}`,
       checked: setting.value,
-      onChange: (e: Event) => {
-        if (e.target instanceof WaSwitch)
-          postStateSetting(setting.key, e.target.checked);
-      },
+      onChange: (checked) => postStateSetting(setting.key, checked),
     });
   }
 
@@ -270,7 +270,8 @@ function renderProviderLink(text: string, url: string): TemplateResult {
  *  sets. */
 function renderPlanCreditsHint(credits: PlanCredits): TemplateResult {
   return html`<p class="provider-row-hint">
-    ${credits.hint} ${renderProviderLink(credits.docLabel, credits.docUrl)}
+    ${credits.hint}
+    ${renderProviderLink(PLAN_CREDITS_DOC_LABEL, credits.docUrl)}
   </p>`;
 }
 

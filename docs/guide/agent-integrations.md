@@ -40,7 +40,7 @@ In the terminal client, `/plugins` lists the same integrations with their
 state and switches each one on or off. Install and sign in to each CLI with its
 own installer and sign-in command.
 
-Per-call approval prompts follow **Settings → General → Approval**: **Auto-approve** (default) or **Ask**. Choose **Ask** to review each launch, or approve all agent work for the task on its first request card. When you approve a single launch, Codex runs in `workspace-write` mode and Claude Code in `acceptEdits`; under **Auto-approve** (or an all-agent-work grant), both run with full permissions. Codex does not pause for interactive approval prompts during a turn.
+Per-call approval prompts follow **Settings → General → Approval**: **Auto-approve** (default) or **Ask**. Choose **Ask** to review each launch, or approve all agent work for the task on its first request card. When you approve a single launch, Codex runs in `workspace-write` mode and Claude Code in `acceptEdits`; under **Auto-approve** (or an all-agent-work grant), Codex runs with full permissions and Claude Code in its auto mode, which runs what it was asked to do and refuses actions that go beyond it. Auto mode needs a model that has it, such as the default; with an older model Claude Code refuses edits, and the run log says so. Codex does not pause for interactive approval prompts during a turn.
 
 Both CLIs are installed once per machine and shared by VS Code, the desktop app, and the CLI. Neither CLI is bundled with TeXRA, so TeXRA uses whichever version is installed on your machine.
 

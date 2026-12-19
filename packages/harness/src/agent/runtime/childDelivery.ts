@@ -99,7 +99,7 @@ export const childEndReport = Effect.fn('childEndReport')(
         ctx.startedAt,
       );
     const delivery = {
-      family: DELIVERY_FAMILY.subagent,
+      family: DELIVERY_FAMILY.agent,
       runId,
       wallTimeMs,
       lines: contextLines(ctx.workingDirectory),
@@ -157,7 +157,7 @@ export const childEndReport = Effect.fn('childEndReport')(
         {
           family:
             backgroundScriptOf(config) === null
-              ? DELIVERY_FAMILY.subagent
+              ? DELIVERY_FAMILY.agent
               : DELIVERY_FAMILY.script,
           runId,
           message: `The run ${runId} ended ${report.outcome}, but its report could not be built: ${unbuilt.message}`,

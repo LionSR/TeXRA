@@ -119,22 +119,10 @@ export function wrapInPre(text: string, className = ''): TemplateResult {
   return html`<pre class=${ifDefined(className || undefined)}>${content}</pre>`;
 }
 
-/** The labeled Copy button of a message header. */
-export function buildCopyButton(
-  title: string,
-  content: string,
-): TemplateResult {
-  // prettier-ignore
-  return html`<copy-button .text=${content} .label=${title} .look=${'labeled'}></copy-button>`;
-}
-
-/** Build a neutral filled badge with a leading icon. */
-export function buildStatusBadge(
-  iconName: IconName,
-  label: string,
-): TemplateResult {
+/** A neutral filled badge for something a call does with images. */
+export function buildImageBadge(label: string): TemplateResult {
   return renderStatusBadge({
-    icon: waIcon(iconName),
+    icon: waIcon('image'),
     label,
     appearance: 'badge',
   });

@@ -18,7 +18,10 @@ import { assert, expect } from 'vitest';
 
 // Local imports
 import { PluginHold, ToolError } from '@texra-ai/worldline/plugins';
-import { CodexThreads } from '@texra/tools/agentCli/agentCliSessionStores';
+import {
+  CodexThreads,
+  threadClaimsLayer,
+} from '@texra/tools/agentCli/agentCliSessionStores';
 import { openCodexClient } from '@texra/tools/agentCli/codexImport';
 import {
   CliBinaries,
@@ -28,7 +31,7 @@ import { nodePlatformLayer } from '@test/support/fsTestUtils';
 
 it.effect('keeps one claim until its turn closes it', () =>
   Effect.gen(function* () {
-    const services = yield* Layer.build(CodexThreads.layer).pipe(
+    const services = yield* Layer.build(threadClaimsLayer(CodexThreads)).pipe(
       // This boundary checks claims, without a plugin catalog to retain.
       Effect.provideService(PluginHold, () => Effect.void),
     );

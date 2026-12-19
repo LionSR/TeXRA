@@ -11,7 +11,13 @@
 import { normalizeToolName } from './toolDisplayName';
 
 /** The display treatment a tool's name selects. */
-export type ToolDisplayKind = 'edit' | 'read' | 'write' | 'bash' | 'script';
+export type ToolDisplayKind =
+  | 'edit'
+  | 'read'
+  | 'write'
+  | 'search'
+  | 'bash'
+  | 'script';
 
 /**
  * Tool name -> display kind, for the tools whose display treatment is not the
@@ -19,6 +25,8 @@ export type ToolDisplayKind = 'edit' | 'read' | 'write' | 'bash' | 'script';
  *  - `edit`: shows an old/new diff instead of the raw input.
  *  - `read`: shows a file link instead of the raw input/output.
  *  - `write`: shows a file link plus syntax-highlighted content.
+ *  - `search`: the generic block; a summary of a turn's work counts it as a
+ *    search.
  *  - `bash`: shows a shell-style command/output block.
  *  - `script`: shows its JavaScript source, and is named by its title.
  */
@@ -28,6 +36,9 @@ const TOOL_DISPLAY_KIND = {
   read_file: 'read',
 
   write_file: 'write',
+
+  grep: 'search',
+  glob: 'search',
 
   bash: 'bash',
 

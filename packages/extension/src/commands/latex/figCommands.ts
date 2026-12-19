@@ -45,9 +45,7 @@ export function handleCompileTikzFigures(
       // is a step of this program rather than a nested run.
       yield* withVSCodeProgress(
         {
-          location: vscode.ProgressLocation.Notification,
           title: 'Compiling TikZ figures…',
-          cancellable: false,
         },
         Effect.fnUntraced(function* (progress) {
           progress.report({

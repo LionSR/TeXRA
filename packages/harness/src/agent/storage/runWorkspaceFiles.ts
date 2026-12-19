@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 
-import { Effect, FileSystem, Predicate } from 'effect';
+import { Effect, FileSystem, Order, Predicate } from 'effect';
 
 import { SessionRoots } from '@platform/rootedFs';
 import type { RunId, RunFileEntry } from '@shared/schemas';
@@ -86,7 +86,7 @@ export const listRunWorkspaceFiles = Effect.fn('storage.listRunWorkspaceFiles')(
       { concurrency: 8 },
     );
     const files = entries.filter(Predicate.isNotUndefined);
-    return files.toSorted((a, b) => a.path.localeCompare(b.path));
+    return files.toSorted(Order.mapInput(Order.String, (file) => file.path));
   },
   Effect.provide(nodeFileServices),
 );

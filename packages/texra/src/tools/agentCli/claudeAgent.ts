@@ -34,10 +34,10 @@ import {
   isClaudeCodeModel,
   type ModelConfig,
   type ModelRef,
+  ReasoningEffort,
 } from '@texra-ai/llm';
 import {
   asToolError,
-  defineTool,
   optionalInput,
   ToolError,
   withLogChannel,
@@ -47,7 +47,6 @@ import {
 import {
   cacheReadSplit,
   collapseWhitespace,
-  MESSAGE_TYPES,
   previewLabel,
   type TokenUsageStats,
   type ToolCallStatus,
@@ -64,12 +63,13 @@ import { buildClaudeAgentEnv } from './claudeAgentConfig';
 import { ClaudeAgentSessions } from './agentCliSessionStores';
 import {
   agentCliTool,
+  AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
-  StreamedToolCards,
   type AgentCliTurn,
 } from './agentCliShared';
 import {
   AgentCliEffortSchema,
+  agentCliModelOptions,
   agentCliReasoning,
   listedAgentCliModels,
   selectAgentCliModel,
@@ -121,7 +121,17 @@ const CLAUDE_CODE_MODEL_RULE: AgentCliModelRule = {
 };
 
 /** The current models the `claude_code` tool's `model` input lists. */
-export const CLAUDE_AGENT_MODELS = listedAgentCliModels(CLAUDE_CODE_MODEL_RULE);
+const CLAUDE_AGENT_MODELS = listedAgentCliModels(CLAUDE_CODE_MODEL_RULE);
+
+/** The models a person picks from for a Claude Code launch. The CLI also
+ *  takes "no thinking", which is not an effort level it is sent. */
+export const claudeAgentModelOptions = Effect.sync(() =>
+  agentCliModelOptions(
+    CLAUDE_AGENT_MODELS,
+    (_, level) =>
+      Schema.is(AgentCliEffortSchema)(level) || level === ReasoningEffort.NONE,
+  ),
+);
 
 /** The model a Claude Code call runs when it names none. */
 export const CLAUDE_AGENT_DEFAULT_MODEL: ModelRef =
@@ -222,10 +232,7 @@ const ClaudeAgentInputSchema = Schema.Struct({
 type ClaudeAgentInput = typeof ClaudeAgentInputSchema.Type;
 
 /** The two of the SDK's permission modes a launch runs under. */
-type ClaudePermissionMode = Extract<
-  PermissionMode,
-  'acceptEdits' | 'bypassPermissions'
->;
+type ClaudePermissionMode = Extract<PermissionMode, 'acceptEdits' | 'auto'>;
 
 // ============================================================================
 // Cards and usage
@@ -390,7 +397,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   options: ClaudeTurnOptions;
 }): Effect.fn.Return<AgentCliTurn, ToolError, Scope.Scope> {
   const { logger, prompt, options } = params;
-  logger.info(prompt, { messageType: MESSAGE_TYPES.USER_MESSAGE });
+  const turn = yield* AgentCliTurnRecord.make(logger, prompt);
 
   const query = yield* importClaudeAgentSdk().pipe(
     Effect.mapError(asToolError),
@@ -401,8 +408,6 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   const abortController = new AbortController();
   const sdkOptions: ClaudeAgentSdkOptions = { ...options, abortController };
 
-  const responseParts: string[] = [];
-  const toolCards = yield* StreamedToolCards.make(logger);
   const backgroundTasks = new ClaudeBackgroundTaskTracker(logger);
   let usage: AgentCliTurn['usage'] = null;
   let sessionId: string | undefined;
@@ -414,30 +419,18 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
     if ('session_id' in raw && raw.session_id) sessionId = raw.session_id;
     switch (raw.type) {
       case 'assistant':
-        handleAssistantBlocks(
-          raw.message.content,
-          logger,
-          toolCards,
-          responseParts,
-        );
+        handleAssistantBlocks(raw.message.content, logger, turn);
         break;
       case 'user':
         if (Array.isArray(raw.message.content)) {
-          handleToolResults(raw.message.content, toolCards);
+          handleToolResults(raw.message.content, turn);
         }
         break;
       case 'result':
         usage = claudeResultUsage(raw);
         totalCostUsd = raw.total_cost_usd;
         if (raw.subtype === 'success') {
-          // The result repeats the last assistant text when the turn
-          // ended on one.
-          if (
-            typeof raw.result === 'string' &&
-            raw.result.trim() !== '' &&
-            raw.result !== responseParts.at(-1)
-          )
-            responseParts.push(raw.result);
+          if (typeof raw.result === 'string') turn.answer(raw.result);
         } else {
           failure =
             raw.errors?.join('\n') || raw.subtype || 'Claude Code error';
@@ -447,6 +440,12 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
         switch (raw.subtype) {
           case 'init':
             logger.info(`Claude session ${raw.session_id} started`);
+            // Claude Code starts a model or account without auto mode in
+            // its default mode, which refuses edits and most commands.
+            if (raw.permissionMode !== options.permissionMode)
+              logger.warn(
+                `Claude Code started in ${raw.permissionMode} mode, not ${options.permissionMode}: auto mode is unavailable for ${raw.model} or for this account, so edits and commands that need approval are refused. The default model, ${CLAUDE_AGENT_DEFAULT_MODEL}, has auto mode.`,
+              );
             break;
           case 'background_tasks_changed':
             backgroundTasks.replace(raw.tasks);
@@ -477,41 +476,29 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
     failure = failure?.trim() ? `${failure}\n${forkFailure}` : forkFailure;
   }
 
-  return {
-    response: responseParts.join('\n\n'),
+  return turn.result({
     usage,
     thread: sessionId,
-    ...(typeof totalCostUsd === 'number' &&
-      totalCostUsd > 0 && {
-        lines: [`<cost-usd>${totalCostUsd.toFixed(4)}</cost-usd>`],
-      }),
-    ...(failure !== undefined && { failure }),
-  };
+    lines:
+      typeof totalCostUsd === 'number' && totalCostUsd > 0
+        ? [`<cost-usd>${totalCostUsd.toFixed(4)}</cost-usd>`]
+        : undefined,
+    failure,
+  });
 }, Effect.scoped);
 
 function handleAssistantBlocks(
   blocks: SDKAssistantMessage['message']['content'],
   logger: AgentTrace,
-  cards: StreamedToolCards,
-  responseParts: string[],
+  turn: AgentCliTurnRecord,
 ): void {
   for (const block of blocks) {
     switch (block.type) {
       case 'text':
-        if (typeof block.text === 'string' && block.text.trim() !== '') {
-          logger.info(block.text, {
-            messageType: MESSAGE_TYPES.MODEL_RESPONSE,
-          });
-          responseParts.push(block.text);
-        }
+        if (typeof block.text === 'string') turn.said(block.text);
         break;
       case 'thinking':
-        if (
-          typeof block.thinking === 'string' &&
-          block.thinking.trim() !== ''
-        ) {
-          logger.info(block.thinking, { messageType: MESSAGE_TYPES.THINKING });
-        }
+        if (typeof block.thinking === 'string') turn.thought(block.thinking);
         break;
       case 'tool_use': {
         if (typeof block.name !== 'string') break;
@@ -524,7 +511,7 @@ function handleAssistantBlocks(
         // The run's own trace: this runs inside the SDK stream's drain,
         // where no fiber is current.
         if (violation !== undefined) logger.warn(violation);
-        cards.open(block.id, log);
+        turn.show(block.id, log);
         break;
       }
     }
@@ -533,14 +520,14 @@ function handleAssistantBlocks(
 
 function handleToolResults(
   blocks: Exclude<SDKUserMessage['message']['content'], string>,
-  cards: StreamedToolCards,
+  turn: AgentCliTurnRecord,
 ): void {
   for (const block of blocks) {
     if (block.type !== 'tool_result') continue;
     const id = block.tool_use_id;
     if (typeof id !== 'string') continue;
-    const card = cards.get(id);
-    if (!card) continue;
+    const log = turn.last(id);
+    if (!log) continue;
 
     const isError = block.is_error === true;
     const update: Partial<ToolUseLog> = {
@@ -549,8 +536,8 @@ function handleToolResults(
         error: extractToolErrorMessage(block.content) ?? 'Tool error',
       }),
     };
-    cards.close(id, {
-      ...card.log,
+    turn.show(id, {
+      ...log,
       ...update,
       status: isError ? 'failed' : 'completed',
     });
@@ -581,10 +568,12 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
   { roots, cwd }: ToolEnv,
   autoApproved: boolean,
 ) {
-  // File edits auto-accepted when a person approved the launch; every
-  // permission bypassed when the run's work is auto-approved.
+  // File edits auto-accepted when a person approved the launch. When the
+  // run's work is auto-approved, auto mode: its classifier runs what the
+  // prompt asks for and refuses actions that go beyond it. No person
+  // answers Claude Code's own prompts, so a call that would ask is refused.
   const permissionMode: ClaudePermissionMode = autoApproved
-    ? 'bypassPermissions'
+    ? 'auto'
     : 'acceptEdits';
   const claudeRun = yield* readClaudeCodeRun(input);
   // Mirrors codex so subagents can see the project: a call from inside the
@@ -621,9 +610,6 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
     settingSources: ['user', 'project', 'local'],
     ...(claudeRun.effort ? { effort: claudeRun.effort } : {}),
     ...(claudeRun.thinking ? { thinking: claudeRun.thinking } : {}),
-    ...(permissionMode === 'bypassPermissions'
-      ? { allowDangerouslySkipPermissions: true }
-      : {}),
     ...(workingDirectory ? { cwd: workingDirectory } : {}),
     ...(additionalDirectories?.length ? { additionalDirectories } : {}),
     ...(input.session_id ? { resume: input.session_id } : {}),
@@ -638,8 +624,17 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
   };
 });
 
-const claudeCode = agentCliTool({
+/** Claude Code as a tool and as a task's own agent. */
+export const claudeCodeCli = agentCliTool({
   name: CLAUDE_AGENT_NAME,
+  description:
+    'Spin off a Claude Code agent (via @anthropic-ai/claude-agent-sdk) to perform code analysis, generation, or research. ' +
+    "The agent runs the native `claude` binary locally and can read files, run commands, and make edits within the permissions this run's approval policy grants: file edits auto-accepted when the launch was approved, and Claude Code's auto mode under Auto-approve or an all-agent-work grant, which runs what the prompt asks for and refuses actions beyond it. " +
+    'Auth: ANTHROPIC_API_KEY (the Anthropic key TeXRA stores, or the env var), CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`), or `claude login` OAuth session. ' +
+    'Requires follow-up support. The launch returns a run ID. The follow-up includes the result and session_id. ' +
+    'Pass session_id on a later call to continue that session with a follow-up, one turn per call. ' +
+    'Set fork_session with session_id to branch from that session while leaving the original unchanged. It runs in the working directory of the calling agent and takes no directory argument, so parallel claude_code agents share that directory.',
+  schema: ClaudeAgentInputSchema,
   label: 'Claude Code CLI',
   threadLabel: 'Claude Code session',
   idField: 'session_id',
@@ -649,23 +644,4 @@ const claudeCode = agentCliTool({
     input.fork_session === true ? undefined : (input.session_id ?? undefined),
   input: ({ prompt, model, thread }) => ({ prompt, model, session_id: thread }),
   prepare: prepareLaunch,
-});
-
-/** Claude Code as a task's own agent. */
-export const claudeCodeAgent = claudeCode.agent;
-
-export const ClaudeAgentTool = defineTool({
-  name: CLAUDE_AGENT_NAME,
-  description:
-    'Spin off a Claude Code agent (via @anthropic-ai/claude-agent-sdk) to perform code analysis, generation, or research. ' +
-    "The agent runs the native `claude` binary locally and can read files, run commands, and make edits within the permissions this run's approval policy grants: file edits auto-accepted when the launch was approved, every permission bypassed under Auto-approve or an all-agent-work grant. " +
-    'Auth: ANTHROPIC_API_KEY (the Anthropic key TeXRA stores, or the env var), CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`), or `claude login` OAuth session. ' +
-    'Requires follow-up support. The launch returns a run ID. The follow-up includes the result and session_id. ' +
-    'Pass session_id on a later call to continue that session with a follow-up, one turn per call. ' +
-    'Set fork_session with session_id to branch from that session while leaving the original unchanged. It runs in the working directory of the calling agent and takes no directory argument, so parallel claude_code agents share that directory.',
-  schema: ClaudeAgentInputSchema,
-  command: {
-    text: claudeCode.commandText,
-  },
-  execute: claudeCode.execute,
 });

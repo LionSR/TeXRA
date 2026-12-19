@@ -12,7 +12,7 @@ import { InstalledPluginSchema, type InstalledPlugin } from '@shared/schemas';
 // Local imports - plugin reading
 import { Settings, type SettingsStores } from '@shared/config/settings';
 import type { StateKey } from '@shared/state/stateSettings';
-import { PluginError, PluginRequestError } from './pluginManifest';
+import { ioError, PluginError, PluginRequestError } from './pluginManifest';
 
 /**
  * The roots every host's plugin actions run over: the global state the
@@ -29,13 +29,10 @@ const INSTALLED_PLUGINS_KEY = Object.freeze({
   schema: Schema.Array(InstalledPluginSchema),
 } as const satisfies StateKey<readonly InstalledPlugin[]>);
 
-const pluginError = (error: { readonly message: string }) =>
-  new PluginError({ message: error.message });
-
 /** The install record, as one read: absent is empty, invalid refuses. */
 export function readInstalled(stores: Pick<SettingsStores, 'globalState'>) {
   return Settings.stored(stores.globalState, INSTALLED_PLUGINS_KEY).pipe(
-    Effect.mapError(pluginError),
+    Effect.mapError(ioError),
     Effect.map((installed) => installed ?? []),
   );
 }
@@ -59,7 +56,7 @@ export function modifyInstalled<A>(
     stores.globalState,
     INSTALLED_PLUGINS_KEY,
     (stored) =>
-      Result.flatMap(Result.mapError(stored, pluginError), (current) =>
+      Result.flatMap(Result.mapError(stored, ioError), (current) =>
         Result.map(
           change(current ?? []),
           ([next, value]) => [value, next] as const,
@@ -67,7 +64,7 @@ export function modifyInstalled<A>(
       ),
   ).pipe(
     Effect.mapError((error) =>
-      error._tag === 'StateWriteFailed' ? pluginError(error) : error,
+      error._tag === 'StateWriteFailed' ? ioError(error) : error,
     ),
   );
 }

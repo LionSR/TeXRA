@@ -6,8 +6,8 @@
 import { hash, randomBytes } from 'node:crypto';
 
 import type {
+  BrowserSignIn,
   SubscriptionAuthorizeRequest,
-  SubscriptionOAuthPolicy,
 } from './subscriptionCoordinator.js';
 
 /** 32 random bytes, base64url (no padding). */
@@ -16,12 +16,10 @@ const randomToken = (): string => randomBytes(32).toString('base64url');
 /**
  * The authorize request for a loopback bind on `port`, as `client`, with its
  * parameters beyond the code flow's own. CSRF is covered by `state` on the
- * loopback callback. The `nonce` goes on the URL only when the policy checks
- * the ID token against it.
+ * loopback callback, and the policy checks the ID token against the `nonce`.
  */
 export function authorizeRequest(
-  authorize: NonNullable<SubscriptionOAuthPolicy<never>['browser']>,
-  validateNonce: boolean,
+  authorize: BrowserSignIn,
   port: number,
   client: {
     readonly clientId: string;
@@ -41,7 +39,7 @@ export function authorizeRequest(
     code_challenge_method: 'S256',
     ...authorize.params,
     ...client.params,
-    ...(validateNonce ? { nonce } : {}),
+    nonce,
     state,
   });
   return {

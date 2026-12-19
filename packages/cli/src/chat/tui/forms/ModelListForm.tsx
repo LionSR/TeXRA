@@ -24,8 +24,8 @@ import { LEFT_RIGHT_KEYS } from '@cli/tui/ui/KeyHints';
 import {
   cliModelItemDescription,
   formatCliNoRunnableModelsMessage,
-  modelSelectItemsForCli,
-  type CliModelPickerItem,
+  cliPickerModels,
+  type CliPickerModel,
   type GetModelSwitchDisabledReason,
 } from '@cli/runtime/models/modelAccess';
 import type { CliModelPick } from '../commands/handlers/modelCommands';
@@ -33,11 +33,6 @@ import { CHAT_KEY_RECOVERY } from '../commands/handlers/slashContext';
 import { useSignal } from '../state/useSignal';
 import { useChatProcess } from '../chatProcess';
 import { AsyncListForm } from './_shared/ListForm';
-
-interface LoadedModelList {
-  readonly models: readonly ModelOptionData[];
-  readonly items: readonly CliModelPickerItem[];
-}
 
 interface ModelListFormProps {
   readonly currentModel: string;
@@ -120,38 +115,26 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
   const draftEfforts = useSignal(drafts);
 
   return (
-    <AsyncListForm<LoadedModelList, string>
+    <AsyncListForm<readonly CliPickerModel[], string>
       title="/model"
       loadingLabel="Loading models…"
       load={() =>
         Effect.flatMap(loadModelOptions(roots), (models) =>
-          Effect.map(
-            modelSelectItemsForCli(models, props.getModelSwitchDisabledReason),
-            (items): LoadedModelList => ({ models, items }),
-          ),
+          cliPickerModels(models, props.getModelSwitchDisabledReason),
         )
       }
-      list={(data) => {
+      list={(models) => {
+        const enabled = (model: CliPickerModel) => model.disabledReason == null;
         // Match Select's initial highlight: active model when present & enabled,
         // otherwise the first enabled item.
-        const initialFocus =
-          data.items.find(
-            (item) => item.value === activeModelRef && !item.disabled,
-          )?.value ??
-          data.items.find((item) => !item.disabled)?.value ??
-          data.items[0]?.value;
-        const focusedModelId =
-          highlightedModel !== undefined &&
-          data.items.some((item) => item.value === highlightedModel)
-            ? highlightedModel
-            : initialFocus;
-
-        const focusedItem = data.items.find(
-          (item) => item.value === focusedModelId,
-        );
-        const focusedRow = data.models.find(
-          (row) => row.value === focusedModelId,
-        );
+        const focused =
+          models.find(({ row }) => row.value === highlightedModel) ??
+          models.find(
+            (model) => model.row.value === activeModelRef && enabled(model),
+          ) ??
+          models.find(enabled) ??
+          models[0];
+        const focusedRow = focused?.row;
         const efforts = focusedRow?.efforts;
         const focusedLevels = efforts && reasoningPicks(efforts);
         const selected = (row: ModelOptionData) =>
@@ -163,8 +146,8 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
         const canAdjustFocused =
           props.selectable &&
           focusedLevels !== undefined &&
-          focusedItem !== undefined &&
-          !focusedItem.disabled;
+          focused !== undefined &&
+          enabled(focused);
 
         const stepFocusedEffort = (direction: -1 | 1): void => {
           if (!focusedRow || !focusedLevels) return;
@@ -184,27 +167,29 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
 
         // A drafted level is the row's reasoning setting, so the list and the
         // strip never disagree.
-        const items = data.items.map((item) => {
-          const row = data.models.find((model) => model.value === item.value);
+        const items = models.map((model) => {
+          const { row, disabledReason } = model;
           const draft =
-            row &&
-            (row.value === activeModelRef
+            row.value === activeModelRef
               ? selected(row)
-              : draftEfforts[row.value]);
-          if (draft === undefined || !row?.reasoning) return item;
+              : draftEfforts[row.value];
           return {
-            ...item,
+            value: row.value,
+            label: row.label || row.value,
             description: cliModelItemDescription(
               row,
-              item.disabledReason,
-              REASONING_PICK_LABELS[draft],
+              disabledReason,
+              draft === undefined || !row.reasoning
+                ? undefined
+                : REASONING_PICK_LABELS[draft],
             ),
+            disabled: !enabled(model),
           };
         });
 
         return {
           items,
-          highlightedValue: focusedModelId,
+          highlightedValue: focusedRow?.value,
           footer:
             focusedLevels === undefined ? null : (
               <ReasoningPickStrip

@@ -23,7 +23,6 @@ import { Effect, Schema, Stream } from 'effect';
 // Local imports
 import {
   asToolError,
-  defineTool,
   optionalInput,
   ToolError,
   withLogChannel,
@@ -53,10 +52,14 @@ import { CodexThreads } from './agentCliSessionStores';
 import {
   agentCliCallCard,
   agentCliTool,
+  AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
-  StreamedToolCards,
+  namedThread,
   type AgentCliTurn,
 } from './agentCliShared';
+
+// Local imports - UI copy
+import { TOOL_STATUS } from '@ui/copy/runStatus';
 
 // Third-party type imports (import/order places these after local imports)
 import type {
@@ -241,18 +244,6 @@ function buildCodexThreadToolLog(event: ThreadStartedEvent): ToolUseLog {
   };
 }
 
-/** Human-readable label for a Codex turn state. */
-function codexTurnSummary(state: ToolCallStatus): string {
-  switch (state) {
-    case 'in_progress':
-      return 'Running';
-    case 'failed':
-      return 'Failed';
-    case 'completed':
-      return 'Completed';
-  }
-}
-
 function buildCodexTurnToolLog({
   state,
   wallTimeMs,
@@ -266,7 +257,7 @@ function buildCodexTurnToolLog({
     wallTimeMs == null ? undefined : Math.max(0, Math.round(wallTimeMs));
   return {
     toolName: CODEX_TURN_TOOL,
-    summary: codexTurnSummary(state),
+    summary: TOOL_STATUS[state].word,
     input: { state, ...(roundedMs != null && { wallTimeMs: roundedMs }) },
     card: {
       title: 'Codex Turn',
@@ -297,19 +288,23 @@ function buildCodexTurnToolLog({
 // ============================================================================
 
 /**
- * Log a completed codex thread item that has no tool card, straight to the
- * child stream's logger. Every item type `buildCodexLiveToolLog` renders
- * (command_execution, mcp_tool_call, and a file_change carrying at
- * least one change) is already on screen by the time an item completes: the
- * `item.completed` handler calls this only for an item it built no card for.
+ * Record a completed codex thread item that has no tool card on the turn.
+ * Every item type `buildCodexLiveToolLog` renders (command_execution,
+ * mcp_tool_call, and a file_change carrying at least one change) is already
+ * on screen by the time an item completes: the `item.completed` handler
+ * calls this only for an item it built no card for.
  */
-function logCodexItem(item: ThreadItem, logger: AgentTrace): void {
+function logCodexItem(
+  item: ThreadItem,
+  turn: AgentCliTurnRecord,
+  logger: AgentTrace,
+): void {
   switch (item.type) {
     case 'agent_message':
-      logger.info(item.text, { messageType: MESSAGE_TYPES.MODEL_RESPONSE });
+      turn.said(item.text);
       break;
     case 'reasoning':
-      logger.info(item.text, { messageType: MESSAGE_TYPES.THINKING });
+      turn.thought(item.text);
       break;
     case 'web_search':
       logger.info('', {
@@ -384,18 +379,16 @@ function runStreamedTurn(
   logger: AgentTrace,
 ): Effect.Effect<AgentCliTurn, ToolError> {
   return Effect.clockWith((clock) =>
-    Effect.flatMap(StreamedToolCards.make(logger), (itemCards) => {
-      logger.info(prompt, { messageType: MESSAGE_TYPES.USER_MESSAGE });
-      const responseParts: string[] = [];
+    Effect.flatMap(AgentCliTurnRecord.make(logger, prompt), (turn) => {
       let usage: RunResult['usage'] = null;
       const unknownItemTypes = new Set<string>();
 
       // The live "Codex Turn" card is opened on turn.started and closed on
       // turn.completed / turn.failed with the measured wall time. The
       // `Effect.ensuring` below closes it on any other exit (stream error,
-      // abort, early end), so no dead turn keeps a Running card, as the item
-      // cards' scope does for them. finalizeTurnCard is a no-op once the card
-      // is closed.
+      // abort, early end), so no dead turn keeps a Running card, as the turn
+      // record's scope does for the item cards. finalizeTurnCard is a no-op
+      // once the card is closed.
       let turnCard: ToolCardHandle | null = null;
       let turnStartedMs = clock.currentTimeMillisUnsafe();
       const finalizeTurnCard = (
@@ -445,10 +438,8 @@ function runStreamedTurn(
               item,
               completed ? 'completed' : 'in_progress',
             );
-            if (toolLog) itemCards.openOrUpdate(item.id, toolLog);
-            if (!completed) break;
-            if (!toolLog) logCodexItem(item, logger);
-            if (item.type === 'agent_message') responseParts.push(item.text);
+            if (toolLog) turn.show(item.id, toolLog);
+            else if (completed) logCodexItem(item, turn, logger);
             break;
           }
           case 'turn.completed':
@@ -483,11 +474,12 @@ function runStreamedTurn(
             (e) => Effect.suspend(() => onEvent(e)),
           ),
         ),
-        Effect.map((): AgentCliTurn => ({
-          response: responseParts.join('\n\n'),
-          usage: codexTurnUsage(usage),
-          ...(thread.id && { thread: thread.id }),
-        })),
+        Effect.map(() =>
+          turn.result({
+            usage: codexTurnUsage(usage),
+            thread: namedThread(thread.id),
+          }),
+        ),
         Effect.ensuring(Effect.sync(() => finalizeTurnCard('failed'))),
       );
     }),
@@ -504,10 +496,11 @@ const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
   env: ToolEnv,
 ) {
   const { codex, codexPath } = yield* openCodexClient();
+  const threadId = namedThread(input.thread_id);
   // Resumed threads keep their stored workspace unless the run names its
   // own working directory.
   const workspace =
-    env.workingDirectory || !input.thread_id
+    env.workingDirectory || threadId === undefined
       ? buildAgentWorkspaceOptions(env.roots.workspace, env.cwd)
       : {};
   const run = yield* codexRun(codexPath, input);
@@ -526,9 +519,9 @@ const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
   // The Codex SDK's own thread constructors, which answer synchronously. One
   // that throws is a defect.
   const thread = yield* Effect.sync((): Thread =>
-    input.thread_id
-      ? codex.resumeThread(input.thread_id, threadOptions)
-      : codex.startThread(threadOptions),
+    threadId === undefined
+      ? codex.startThread(threadOptions)
+      : codex.resumeThread(threadId, threadOptions),
   );
   return { thread, run };
 });
@@ -557,21 +550,8 @@ const prepareLaunch = Effect.fn('codex.prepareLaunch')(function* (
   };
 });
 
-const codex = agentCliTool({
-  name: CODEX_AGENT_NAME,
-  label: 'Codex',
-  threadLabel: 'Codex thread',
-  idField: 'thread_id',
-  store: CodexThreads,
-  resumeId: (input: CodexInput) => input.thread_id ?? undefined,
-  input: ({ prompt, model, thread }) => ({ prompt, model, thread_id: thread }),
-  prepare: prepareLaunch,
-});
-
-/** Codex as a task's own agent. */
-export const codexAgent = codex.agent;
-
-export const CodexTool = defineTool({
+/** Codex as a tool and as a task's own agent. */
+export const codexCli = agentCliTool({
   name: CODEX_AGENT_NAME,
   description:
     'Spin off an OpenAI Codex agent to perform code analysis, generation, or research. ' +
@@ -581,12 +561,28 @@ export const CodexTool = defineTool({
     'Pass thread_id on a later call to continue that thread with a follow-up instruction, one turn per call. ' +
     'New threads share your working directory. Resumed threads keep their stored workspace unless your run specifies a working directory.',
   schema: CodexInputSchema,
+  // A resumed thread keeps its stored workspace: name none, not the wrong one.
+  cwd: 'unknown',
   card: (input) =>
-    agentCliCallCard(CODEX_AGENT_NAME, input.prompt, Boolean(input.thread_id)),
-  command: {
-    text: codex.commandText,
-    // A resumed thread keeps its stored workspace: name none, not the wrong one.
-    cwd: 'unknown',
-  },
-  execute: codex.execute,
+    agentCliCallCard(
+      CODEX_AGENT_NAME,
+      input.prompt,
+      namedThread(input.thread_id) !== undefined,
+    ),
+  label: 'Codex',
+  threadLabel: 'Codex thread',
+  idField: 'thread_id',
+  store: CodexThreads,
+  resumeId: (input: CodexInput) => namedThread(input.thread_id),
+  input: ({ prompt, model, thread }) => ({ prompt, model, thread_id: thread }),
+  prepare: prepareLaunch,
+});
+
+/** The icons of the tool's own call and of the steps of a Codex turn it
+ *  reports as calls. */
+export const CODEX_ICONS: Readonly<Record<string, string>> = Object.freeze({
+  [CODEX_AGENT_NAME]: 'robot',
+  [CODEX_FILE_CHANGE_TOOL]: 'code-compare',
+  [CODEX_THREAD_TOOL]: 'comments',
+  [CODEX_TURN_TOOL]: 'check-double',
 });

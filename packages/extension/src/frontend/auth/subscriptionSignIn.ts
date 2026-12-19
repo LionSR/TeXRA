@@ -1,6 +1,5 @@
 // Third-party imports
 import { Effect } from 'effect';
-import * as vscode from 'vscode';
 
 // Local imports
 import { Cancelled } from '@texra-ai/worldline/schemas';
@@ -99,11 +98,9 @@ export function signInWithSubscription(
   const provider = subscriptionProvider(providerId);
   return withVSCodeProgress(
     {
-      location: vscode.ProgressLocation.Notification,
       title: SIGN_IN_PROMPT.inProgress(
         SUBSCRIPTION_AUTH_COPY[providerId].label,
       ),
-      cancellable: false,
     },
     () =>
       provider.signIn({

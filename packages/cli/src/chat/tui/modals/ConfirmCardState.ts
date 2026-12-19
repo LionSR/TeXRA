@@ -2,7 +2,7 @@ import stringWidth from 'string-width';
 import { FACT_SEPARATOR } from '@texra-ai/worldline/schemas';
 import { type ReturnKeyInput } from '@cli/tui/inputKeys';
 import { BACK_HINT, keyHintsText, type KeyHint } from '@cli/tui/ui/KeyHints';
-import { confirmCardContentWidth } from '@cli/tui/ui/theme';
+import { borderedPanelContentWidth } from '@cli/tui/ui/BorderedPanel';
 import { loadingFrameAt } from '@cli/tui/ui/LoadingIndicator';
 import { firstFittingCandidate } from '@cli/runtime/terminal/terminalText';
 import { HOLLOW_DOT, STATUS_DOT } from '@cli/tui/ui/glyphs';
@@ -224,7 +224,7 @@ export function confirmCardLayout(availableRows: number, columns: number) {
     availableRows > 0 && availableRows <= COMPACT_CONFIRM_CARD_MAX_ROWS;
   return {
     compact,
-    visibleWidth: compact ? columns : confirmCardContentWidth(columns),
+    visibleWidth: compact ? columns : borderedPanelContentWidth(columns),
   };
 }
 

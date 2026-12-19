@@ -16,7 +16,7 @@ import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { designTokens } from '@ui/styles';
 import { dropTargetStyles } from '@ui/styles/commonViewStyles';
-import { truncateDeclarations } from '@ui/styles/controlStyles';
+import { buttonStyles, truncateDeclarations } from '@ui/styles/controlStyles';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
@@ -26,6 +26,7 @@ import { FileDropController, postDroppedFiles } from '../fileDropHandler';
 export class LaunchAttachments extends LitElement {
   static override styles = [
     designTokens,
+    buttonStyles,
     dropTargetStyles,
     css`
       :host {

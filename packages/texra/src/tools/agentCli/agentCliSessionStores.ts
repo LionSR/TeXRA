@@ -38,16 +38,10 @@ const claimThread = Effect.gen(function* () {
     });
 });
 
-/** One plugin's thread claims as a service of its own, and the `layer`
- *  that serves it. */
-const threadClaims =
-  <Self>() =>
-  <const Id extends string>(id: Id) =>
-    class extends Context.Service<Self, ClaimThread>()(id) {
-      // `this` is this base class, not the subclass that extends it; the layer
-      // still serves the subclass because a service is keyed by its `id`.
-      static readonly layer = Layer.effect(this, claimThread);
-    };
+/** The session layer that serves one plugin's thread claims as `store`. */
+export const threadClaimsLayer = <S>(
+  store: Context.Key<S, ClaimThread>,
+): Layer.Layer<S, never, PluginHold> => Layer.effect(store, claimThread);
 
 /**
  * The codex, claude-code and antigravity plugins' session services (their plugins'
@@ -55,14 +49,16 @@ const threadClaims =
  * a turn running on, so the claims die with their session instead of
  * living as a process singleton.
  */
-export class CodexThreads extends threadClaims<CodexThreads>()(
+export class CodexThreads extends Context.Service<CodexThreads, ClaimThread>()(
   '@texra-ai/texra/tools/CodexThreads',
 ) {}
 
-export class ClaudeAgentSessions extends threadClaims<ClaudeAgentSessions>()(
-  '@texra-ai/texra/tools/ClaudeAgentSessions',
-) {}
+export class ClaudeAgentSessions extends Context.Service<
+  ClaudeAgentSessions,
+  ClaimThread
+>()('@texra-ai/texra/tools/ClaudeAgentSessions') {}
 
-export class AntigravitySessions extends threadClaims<AntigravitySessions>()(
-  '@texra-ai/texra/tools/AntigravitySessions',
-) {}
+export class AntigravitySessions extends Context.Service<
+  AntigravitySessions,
+  ClaimThread
+>()('@texra-ai/texra/tools/AntigravitySessions') {}

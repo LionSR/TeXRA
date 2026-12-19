@@ -18,19 +18,20 @@
 
 // Third-party imports
 import { Effect, Option, Schema } from 'effect';
+import { EFFORT_SCALE, type ReasoningEffort } from '@texra-ai/llm';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 // Local imports
 import {
   CommandDirs,
+  executeOutsideProject,
   inheritedEnv,
   whichOnExtendedPath,
 } from '@texra-ai/worldline/node';
 import {
   asToolError,
   connectJsonRpcProcess,
-  defineTool,
   optionalInput,
   ToolError,
   type AgentTrace,
@@ -39,19 +40,20 @@ import {
 import {
   cacheReadSplit,
   collapseWhitespace,
-  MESSAGE_TYPES,
   previewLabel,
   type ToolCallStatus,
   type ToolUseLog,
 } from '@texra-ai/worldline/schemas';
 
 // Local file imports
+import type { AgentModelOption } from '@texra/shared/pickerOptions';
 import { AntigravitySessions } from './agentCliSessionStores';
 import {
   agentCliCallCard,
   agentCliTool,
+  AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
-  StreamedToolCards,
+  namedThread,
   type AgentCliTurn,
 } from './agentCliShared';
 
@@ -83,7 +85,7 @@ const ANTIGRAVITY_AGENT_NAME = 'antigravity';
  *  other makers' models too; the reference names the CLI's own id under
  *  Google, whose plan pays for the turn. */
 const MODEL_REF_PREFIX = 'google/';
-export const antigravityModelRef = (id: string) => `${MODEL_REF_PREFIX}${id}`;
+const antigravityModelRef = (id: string) => `${MODEL_REF_PREFIX}${id}`;
 
 /** The model the CLI is set to: what a launch that names none runs. */
 export const ANTIGRAVITY_DEFAULT_MODEL = antigravityModelRef(
@@ -238,12 +240,10 @@ function runTurn(
   logger: AgentTrace,
 ): Effect.Effect<AgentCliTurn, ToolError, ChildProcessSpawner> {
   return Effect.gen(function* () {
-    const cards = yield* StreamedToolCards.make(logger);
-    logger.info(launch.prompt, { messageType: MESSAGE_TYPES.USER_MESSAGE });
+    const turn = yield* AgentCliTurnRecord.make(logger, launch.prompt);
 
     // Text arrives in chunks under a message id; a message is logged whole
     // when the next one, a tool call or the turn's end follows it.
-    const responses: string[] = [];
     let open:
       | { readonly thought: boolean; readonly id: string; text: string }
       | undefined;
@@ -251,13 +251,8 @@ function runTurn(
       if (open === undefined) return;
       const { thought, text } = open;
       open = undefined;
-      if (text.trim() === '') return;
-      logger.info(text, {
-        messageType: thought
-          ? MESSAGE_TYPES.THINKING
-          : MESSAGE_TYPES.MODEL_RESPONSE,
-      });
-      if (!thought) responses.push(text);
+      if (thought) turn.thought(text);
+      else turn.said(text);
     };
     // An update names only the fields that changed, so each call's card is
     // built from everything said about it so far.
@@ -299,16 +294,9 @@ function runTurn(
           closeMessage();
           const call = { ...calls.get(update.toolCallId), ...update };
           const log = antigravityToolLog(call);
-          if (log.status === 'in_progress') {
-            calls.set(update.toolCallId, call);
-            cards.openOrUpdate(update.toolCallId, log);
-          } else {
-            calls.delete(update.toolCallId);
-            // A call first heard of as it ends still gets its card.
-            if (cards.get(update.toolCallId) === undefined)
-              cards.open(update.toolCallId, log);
-            cards.close(update.toolCallId, log);
-          }
+          if (log.status === 'in_progress') calls.set(update.toolCallId, call);
+          else calls.delete(update.toolCallId);
+          turn.show(update.toolCallId, log);
         } else if ('content' in update) {
           const thought = update.sessionUpdate === 'agent_thought_chunk';
           const id = update.messageId ?? '';
@@ -449,8 +437,7 @@ function runTurn(
     // them inside it.
     const cached = usage?.cachedReadTokens ?? null;
     const input = (usage?.inputTokens ?? 0) + (cached ?? 0);
-    return {
-      response: responses.join('\n\n'),
+    return turn.result({
       usage: usage
         ? {
             inputTokens: input,
@@ -468,7 +455,7 @@ function runTurn(
           (title) => `Refused, as this launch was not auto-approved: ${title}`,
         ),
       ],
-    };
+    });
   }).pipe(Effect.scoped);
 }
 
@@ -482,6 +469,74 @@ export const findAntigravityBinary = Effect.map(
   CommandDirs,
   (dirs) =>
     whichOnExtendedPath('agy', dirs(), { pathExt: '.EXE' }) ?? undefined,
+);
+
+/** The models the installed CLI lists, read when a person picks this agent:
+ *  its own setting first, then each model with the levels it names. */
+export const antigravityModelOptions = Effect.fn('antigravityModelOptions')(
+  function* () {
+    const binary = yield* findAntigravityBinary;
+    if (!binary)
+      return yield* new ToolError(
+        'Install the Antigravity CLI to list models.',
+      );
+    const result = yield* executeOutsideProject([binary, 'models'], {
+      env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
+      quiet: true,
+      timeout: 10000,
+    });
+    if (!result.success)
+      return yield* new ToolError(
+        `Could not list Antigravity models. ${result.stderr.trim() || result.end._tag}`,
+      );
+    // agy models emits tab-separated ids and names. Group only explicit
+    // level suffixes, preserving the exact id the CLI accepts for each.
+    const groups = new Map<
+      string,
+      {
+        label: string;
+        value: string;
+        variants: { level: ReasoningEffort; value: string }[];
+      }
+    >();
+    for (const line of result.stdout.split(/\r?\n/)) {
+      const [id, name] = line.split('\t');
+      if (!id || !name) continue;
+      const level = EFFORT_SCALE.find(
+        (level) =>
+          id.endsWith(`-${level}`) && name.toLowerCase().endsWith(`(${level})`),
+      );
+      const key = level ? id.slice(0, -level.length - 1) : id;
+      const value = antigravityModelRef(id);
+      const group = groups.get(key) ?? {
+        label: level ? name.slice(0, -level.length - 2).trimEnd() : name,
+        value,
+        variants: [],
+      };
+      if (level) group.variants.push({ level, value });
+      groups.set(key, group);
+    }
+    if (!groups.size)
+      return yield* new ToolError(
+        'No models returned by agy models. Check your Antigravity sign-in.',
+      );
+    const options: AgentModelOption[] = [
+      { value: ANTIGRAVITY_DEFAULT_MODEL, label: 'CLI default' },
+    ];
+    for (const { label, value, variants } of groups.values()) {
+      const levels = EFFORT_SCALE.filter((level) =>
+        variants.some((v) => v.level === level),
+      );
+      options.push({
+        label,
+        value,
+        efforts: levels.length
+          ? { levels, variants, sent: variants[0].level }
+          : undefined,
+      });
+    }
+    return options;
+  },
 );
 
 const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
@@ -506,7 +561,7 @@ const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
     binary,
     cwd: workspace.workingDirectory,
     additionalDirectories: workspace.additionalDirectories ?? [],
-    sessionId: input.session_id ?? undefined,
+    sessionId: namedThread(input.session_id),
     model,
     prompt: input.prompt,
     autoApproved,
@@ -525,13 +580,27 @@ const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
   };
 });
 
-const antigravity = agentCliTool({
+/** Antigravity as a tool and as a task's own agent. */
+export const antigravityCli = agentCliTool({
   name: ANTIGRAVITY_AGENT_NAME,
+  description:
+    'Spin off a Google Antigravity agent to perform code analysis, generation, or research. ' +
+    "The agent runs the Antigravity CLI locally on the user's own Google sign-in and can read files, make edits, and run commands. Under Auto-approve or an all-agent-work grant every request it makes is granted; otherwise it edits files and is refused whatever it asks permission for. " +
+    'Requires follow-up support. The launch returns a run ID. The follow-up includes the result and session_id. ' +
+    'Pass session_id on a later call to continue that session with a follow-up instruction, one turn per call.',
+  schema: AntigravityInputSchema,
+  cwd: 'unknown',
+  card: (input) =>
+    agentCliCallCard(
+      ANTIGRAVITY_AGENT_NAME,
+      input.prompt,
+      namedThread(input.session_id) !== undefined,
+    ),
   label: 'Antigravity',
   threadLabel: 'Antigravity session',
   idField: 'session_id',
   store: AntigravitySessions,
-  resumeId: (input: AntigravityInput) => input.session_id ?? undefined,
+  resumeId: (input: AntigravityInput) => namedThread(input.session_id),
   // A task's model is the CLI's own id, with or without the launch
   // reference's prefix. Any other name reaches the CLI, which refuses one
   // it lacks.
@@ -548,26 +617,9 @@ const antigravity = agentCliTool({
   prepare: prepareLaunch,
 });
 
-/** Antigravity as a task's own agent. */
-export const antigravityAgent = antigravity.agent;
-
-export const AntigravityTool = defineTool({
-  name: ANTIGRAVITY_AGENT_NAME,
-  description:
-    'Spin off a Google Antigravity agent to perform code analysis, generation, or research. ' +
-    "The agent runs the Antigravity CLI locally on the user's own Google sign-in and can read files, make edits, and run commands. Under Auto-approve or an all-agent-work grant every request it makes is granted; otherwise it edits files and is refused whatever it asks permission for. " +
-    'Requires follow-up support. The launch returns a run ID. The follow-up includes the result and session_id. ' +
-    'Pass session_id on a later call to continue that session with a follow-up instruction, one turn per call.',
-  schema: AntigravityInputSchema,
-  card: (input) =>
-    agentCliCallCard(
-      ANTIGRAVITY_AGENT_NAME,
-      input.prompt,
-      Boolean(input.session_id),
-    ),
-  command: {
-    text: antigravity.commandText,
-    cwd: 'unknown',
-  },
-  execute: antigravity.execute,
-});
+/** The icons of the tool's own call and of the steps it reports as calls. */
+export const ANTIGRAVITY_ICONS: Readonly<Record<string, string>> =
+  Object.freeze({
+    [ANTIGRAVITY_AGENT_NAME]: 'robot',
+    [ANTIGRAVITY_STEP_TOOL]: 'wrench',
+  });

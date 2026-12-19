@@ -8,7 +8,6 @@ import { Chunk } from 'effect';
 import { useContext, useMemo } from 'react';
 import { Box, Text } from 'ink';
 
-import { clampModalWidth } from '@cli/tui/ui/theme';
 import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
 import { KeyHints, scrollKeyHints, type KeyHint } from '@cli/tui/ui/KeyHints';
 import { ConfirmCardFeedback } from './ConfirmCard';
@@ -34,8 +33,6 @@ interface ScrollableModalTextProps {
   readonly hiddenNoun?: string;
   /** Rows the text may take, its margins and scroll-hint row included. */
   readonly rows: number;
-  /** Override the shared modal floor for exceptionally narrow readers. */
-  readonly minContentWidth?: number;
   /** Suppress the spacious blank margins (e.g. a metadata row sits above). */
   readonly marginWhenSpacious?: boolean;
   /** What counts as "new content" for the purpose of restoring the initial
@@ -63,7 +60,6 @@ export function ScrollableModalText(
     footerHints,
     hiddenNoun,
     marginWhenSpacious,
-    minContentWidth,
     resetKey,
     rows,
     scrollHint,
@@ -74,14 +70,13 @@ export function ScrollableModalText(
   } = props;
   const continuationPrefix = props.continuationPrefix ?? '';
   const firstLinePrefix = props.firstLinePrefix ?? '';
-  const contentWidth = clampModalWidth(width, minContentWidth);
   const lines = useMemo(() => {
     if (typeof text !== 'string') return text;
     return Chunk.fromArrayUnsafe(
       text.split('\n').flatMap((line, index) => {
         const prefixed = `${index === 0 ? firstLinePrefix : continuationPrefix}${line}`;
         if (!prefixed) return [''];
-        const wrapped = wrapAnsiToWidth(prefixed, contentWidth).split('\n');
+        const wrapped = wrapAnsiToWidth(prefixed, width).split('\n');
         // Keep spaces in commands, where quoted whitespace is meaningful.
         return trimWrappedLeadingWhitespace
           ? wrapped.map((part, i) => (i === 0 ? part : part.trimStart()))
@@ -90,7 +85,7 @@ export function ScrollableModalText(
     );
   }, [
     text,
-    contentWidth,
+    width,
     firstLinePrefix,
     continuationPrefix,
     trimWrappedLeadingWhitespace,
@@ -139,7 +134,7 @@ export function ScrollableModalText(
             ? 0
             : SPACIOUS_MARGIN_ROWS
         }
-        width={contentWidth}
+        width={width}
         flexDirection="column"
       >
         {displayLines.map((line, index) => (
@@ -162,17 +157,10 @@ export function ScrollableModalText(
         scrollable &&
         maxRows > 1 &&
         scrollActive &&
-        showScrollHints !== false && <ScrollHints action={scrollHint} />
+        showScrollHints !== false && (
+          <KeyHints hints={scrollKeyHints(scrollHint)} />
+        )
       )}
     </>
   );
-}
-
-/** The ↑/↓ + PgUp/PgDn strip under a scrollable modal body. */
-export function ScrollHints({
-  action,
-}: {
-  readonly action: string;
-}): React.JSX.Element {
-  return <KeyHints hints={scrollKeyHints(action)} />;
 }

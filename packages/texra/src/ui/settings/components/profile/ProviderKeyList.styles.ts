@@ -13,7 +13,7 @@ export const providerKeyListStyles: CSSResult = css`
   }
   .coding-plan {
     padding-block: var(--wa-space-s);
-    border-block-start: 1px solid var(--color-border);
+    border-block-start: var(--border-thin) solid var(--color-border);
   }
   .provider-actions {
     white-space: nowrap;

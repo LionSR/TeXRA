@@ -3,26 +3,18 @@
 // runtime as Node (`ELECTRON_RUN_AS_NODE=1`). It sits one level below the
 // extension root so it finds the extension's `resources/` and its
 // `package.json` version, as the CLI's bundle finds its own.
-import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import process from 'node:process';
 
-const extensionRoot = path.dirname(import.meta.dirname);
-const cliRoot = path.join(extensionRoot, '..', 'cli');
-const result = spawnSync(
-  process.execPath,
-  [path.join(cliRoot, 'scripts', 'build-bundle.mjs'), '--serve'],
+import { runCliBuild } from '../../cli/scripts/runCliBuild.mjs';
+
+runCliBuild(
+  'build-bundle.mjs',
   {
-    cwd: cliRoot,
-    env: {
-      ...process.env,
-      TEXRA_CLI_BUNDLE_OUTFILE: path.join(
-        extensionRoot,
-        'serve',
-        'texra-serve.mjs',
-      ),
-    },
-    stdio: 'inherit',
+    TEXRA_CLI_BUNDLE_OUTFILE: path.join(
+      path.dirname(import.meta.dirname),
+      'serve',
+      'texra-serve.mjs',
+    ),
   },
+  ['--serve'],
 );
-process.exit(result.status ?? 1);

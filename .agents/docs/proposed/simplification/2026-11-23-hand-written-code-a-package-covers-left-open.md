@@ -5,12 +5,12 @@ Status: proposed
 
 Origin: the scheduled audit for brute-force or ad-hoc code that a
 well-maintained npm package (first of all one already installed), a Node
-built-in or Effect would replace. It read the tree nineteen times between
-2026-11-23 and 2026-12-17 and appended each run to this note; from the
+built-in or Effect would replace. It read the tree twenty times between
+2026-11-23 and 2026-12-18 and appended each run to this note; from the
 sixth run on no package swap above ten lines turned up, and the runs fixed
 faults in hand-written code instead. This note keeps what is still open and
 what was checked and left; the run-by-run record is in git history. Checked
-against the tree on 2026-12-17.
+against the tree on 2026-12-18.
 
 ## Open
 
@@ -35,30 +35,7 @@ against the tree on 2026-12-17.
    (`--source`, `--input`, `--context`) also carry no `*`, so zsh offers
    each once. No zsh ran in these sessions, and the last zsh change was
    read and not run either, so this wants a run before more is written.
-3. **The Codex limits read writes its own JSON-RPC lines** (`codexRequests`
-   and the `id: 2` its answer is matched on, in
-   `packages/harness/src/agent/runtime/modelAccess/planQuotas.ts`, about 40
-   lines), while `connectJsonRpcProcess`
-   (`packages/harness/src/tools/jsonRpc.ts`) with line framing serves the
-   Antigravity tool. Moving the read onto the connection deletes the
-   request text and the line filter, and gives a signed-out Codex's error a
-   message. It sends `"jsonrpc": "2.0"`, which Codex's app server leaves
-   out of its own lines; whether it accepts the field needs a run against a
-   Codex CLI.
-4. **The SDK's Responses WebSocket client for
-   `packages/llm/src/api/openaiResponsesWebSocket.ts`.** `openai` ships
-   `ResponsesWS` over the same `ws` package. Ours is about 370 lines on
-   Effect's `Socket`: one connection per binding replaced after 55 minutes,
-   a semaphore for one turn at a time, typed `ModelError`s, and a retry
-   with a refreshed ChatGPT session token. `ResponsesWS` is an event
-   emitter with its own reconnect and send queue, built from an `OpenAI`
-   client and its API key. Taking it means turning its reconnect off (the
-   harness retries over rows), passing the session token through its socket
-   hook, and wrapping its async iterator in a scoped stream, so the
-   deletion is smaller than the file. It needs a run against OpenAI with a
-   key and with a ChatGPT session, and the transport is experimental and
-   off by default.
-5. **Three faults that need a Mac or the desktop editor to confirm.**
+3. **Three faults that need a Mac or the desktop editor to confirm.**
    Cmd+Option+E may report `Dead` (a dead key on the US layout), which
    `latinKey` (`packages/texra/src/ui/wa/keyActivation.ts`) passes through
    and the desktop shortcut registry drops. The Monaco BibTeX and LaTeX
@@ -67,7 +44,7 @@ against the tree on 2026-12-17.
    underlined on its first line only
    (`packages/extension/src/frontend/latex/inlineCriticism.ts`).
 
-6. **Found projects are keyed by the folder's spelling, open ones by its
+4. **Found projects are keyed by the folder's spelling, open ones by its
    canonical path** (`packages/texra/src/controllers/onboarding/agentHistoryProjects.ts`:
    `path.resolve(use.folder)` against folders from
    `canonicalizeWorkspaceRoot`). On Windows a history that records
@@ -78,7 +55,7 @@ against the tree on 2026-12-17.
 
 ### Needs a decision
 
-7. **The caret of a scrolled one-row prompt sits one character late**
+5. **The caret of a scrolled one-row prompt sits one character late**
    (`textInputDisplayWindow`, `packages/cli/src/chat/tui/input/textInputDisplay.ts`).
    With the cursor on the first character of the visible row, the leading
    ellipsis takes that character's place and the caret is drawn on the
@@ -86,7 +63,7 @@ against the tree on 2026-12-17.
    the first one column narrower would keep the ellipsis off the text; it
    changes where every long prompt wraps, so it is the owner's choice.
 
-8. **A JavaScript lexer reads a program file's header** (`readDeclarations`
+6. **A JavaScript lexer reads a program file's header** (`readDeclarations`
    in `packages/harness/src/common/plugins/pluginPrograms.ts`, about 135
    lines). A cursor walks whitespace, comments, quoted literals with
    escapes and `[...]` lists to read `export const description` and
@@ -99,26 +76,26 @@ against the tree on 2026-12-17.
    of the published SDK; and the header reader accepts strictly less than
    any engine, where a parser would accept or reject by acorn's grammar
    while the script sandbox runs QuickJS's. The owner's call.
-9. **Ctrl+Alt shortcuts do not answer under AltGr.** On a Windows layout
+7. **Ctrl+Alt shortcuts do not answer under AltGr.** On a Windows layout
    where Ctrl+Alt is AltGr (German, Polish), `ctrl+alt+e` reports `€` and
    `ctrl+alt+m` reports `µ`, so Run Task and New Task
    (`packages/texra/src/shared/commands/catalog.ts`) do not answer. Matching
    those by physical key would take the characters away from someone typing
    them; other chords for the two commands is the owner's choice.
-10. **A self-hosted Overleaf URL on `http:` is cloned over `https:`.**
-    `parseLatexGitUrl` accepts both protocols; `overleafGitClone`
-    (`packages/texra/src/latex/overleafProject.ts`) writes `https://` and
-    `protocol=https`. Either the remote carries its protocol, which sends
-    the token in the clear to anything but localhost, or `http:` is rejected
-    with a message.
-11. **A stable release cut from `release/0.40` would open a PR that sets
-    `main` to that version** (`.github/workflows/version-bump.yml` checks
-    out and targets `main` for any tag without a `-`). Run with
-    `--from v0.40.3 --check`, `scripts/bump-workspace-version.mjs` reports
-    that it expected 0.40.4 and found the preview version. A person merges
-    the PR, so the harm is a wrong PR; the target branch is the owner's
-    call.
-12. **The Codex limits read finds no npm-installed Codex on Windows.** The
+8. **A self-hosted Overleaf URL on `http:` is cloned over `https:`.**
+   `parseLatexGitUrl` accepts both protocols; `overleafGitClone`
+   (`packages/texra/src/latex/overleafProject.ts`) writes `https://` and
+   `protocol=https`. Either the remote carries its protocol, which sends
+   the token in the clear to anything but localhost, or `http:` is rejected
+   with a message.
+9. **A stable release cut from `release/0.40` would open a PR that sets
+   `main` to that version** (`.github/workflows/version-bump.yml` checks
+   out and targets `main` for any tag without a `-`). Run with
+   `--from v0.40.3 --check`, `scripts/bump-workspace-version.mjs` reports
+   that it expected 0.40.4 and found the preview version. A person merges
+   the PR, so the harm is a wrong PR; the target branch is the owner's
+   call.
+10. **The Codex limits read finds no npm-installed Codex on Windows.** The
     app's `codex` tool finds the native binary inside a global
     `@openai/codex` install (`findCliBinary`,
     `packages/texra/src/tools/agentCli/vendorPackages.ts`); the limits read
@@ -127,11 +104,11 @@ against the tree on 2026-12-17.
     before the first reply. The lookup is the app's and the read the
     harness's; a port for one binary is more than the read is worth unless
     a second harness caller appears.
-13. **MiniMax and Meta declare the `sk-` key shape for redaction**
+11. **MiniMax and Meta declare the `sk-` key shape for redaction**
     (`SK_KEYS`, `packages/llm/src/providers/providerPlugins.ts`). Whether
     either issues a key of another shape was not established; the GLM
     provider did, and its key went unredacted until its shape was added.
-14. **markdown-it-texmath inserts KaTeX's output as a replacement pattern**
+12. **markdown-it-texmath inserts KaTeX's output as a replacement pattern**
     (`rule.tmpl.replace(/\$1/, …)` in version 1.0.0): a `$&` or `$1` in the
     rendered HTML is read as one. KaTeX's output for `\$\&` holds no such
     pair today. It is the package's own line; report it upstream if a case
@@ -169,6 +146,12 @@ against the tree on 2026-12-17.
 - **`lru-cache` for `digestMemo` and the Anthropic thread map**
   (`packages/llm/src/api/`): llm does not depend on it, and the thread map
   looks up by prefix and removes on read.
+- **`connectJsonRpcProcess` for the Codex limits read** (`codexCliPlanUsage`,
+  `packages/llm/src/providers/planUsage.ts`): the read moved from the
+  harness into llm, which cannot import the harness's connection
+  (`packages/harness/src/tools/jsonRpc.ts`). What is hand-written there now
+  is four request lines and a schema per answer, over Effect's
+  `ChildProcessSpawner` and `Stream.splitLines`.
 - **`vscode-jsonrpc` for the `Content-Length` framing**
   (`packages/harness/src/tools/jsonRpc.ts`): a new dependency for 45 lines.
 - **`minisearch` for the BM25 ranker in `searchTools`**
@@ -314,6 +297,15 @@ against the tree on 2026-12-17.
   hidden by a substring match, and nothing says they should be.
 - **An empty `NO_COLOR=` turns colour off** (`resolveStreamColor`): the
   comment says any value, on purpose.
+- **`searchTools` reads ASCII terms and leaves `statuses` apart from
+  `status`** (`packages/harness/src/tools/codemode/discovery.ts`): tool text
+  is English, and a rule for `-uses` would take the `e` off `causes` and
+  `pauses`.
+- **Install commands are rewritten wherever they appear in the listed
+  docs** (`scripts/bump-workspace-version.mjs`): a stable bump would change
+  the command in `docs/guide/installation.md` under a sentence that still
+  says to install the pre-release. Prose to revise at the first stable
+  release.
 - **Small cases with no known input**: a function replacement for the
   restored `\bibliography` in `packages/texra/src/latex/latexdiff.ts`
   (names hold no `$` in practice); the TikZ picture suffix past the 26th

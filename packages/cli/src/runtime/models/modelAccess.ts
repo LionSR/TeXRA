@@ -14,13 +14,11 @@ import { chooseLaunchModel } from '@texra/model/modelOptions';
 import { modelAvailabilityLabel } from '@ui/copy/modelAccess';
 import { resolveKnownCliModelId } from '../platform/cliConfig';
 
-export interface CliModelPickerItem {
-  readonly value: string;
-  readonly label: string;
-  readonly description: string;
-  readonly disabled?: boolean;
+/** A model the picker lists. */
+export interface CliPickerModel {
+  readonly row: ModelOptionData;
   /** Why the model cannot be switched to now, when it cannot. */
-  readonly disabledReason?: string;
+  readonly disabledReason: string | undefined;
 }
 
 /**
@@ -81,22 +79,16 @@ export function cliModelItemDescription(
   return disabledReason ? `${disabledReason}; ${status}` : status;
 }
 
-export function modelSelectItemsForCli(
+/** The available models, each with why it cannot be switched to now. */
+export function cliPickerModels(
   models: readonly ModelOptionData[],
   getModelSwitchDisabledReason: GetModelSwitchDisabledReason,
 ) {
-  return Effect.forEach(
-    models.filter(isModelOptionAvailable),
-    Effect.fnUntraced(function* (model) {
-      const disabledReason = yield* getModelSwitchDisabledReason(model.value);
-      return {
-        value: model.value,
-        label: model.label || model.value,
-        description: cliModelItemDescription(model, disabledReason),
-        disabled: disabledReason != null,
-        disabledReason,
-      } satisfies CliModelPickerItem;
-    }),
+  return Effect.forEach(models.filter(isModelOptionAvailable), (row) =>
+    Effect.map(
+      getModelSwitchDisabledReason(row.value),
+      (disabledReason): CliPickerModel => ({ row, disabledReason }),
+    ),
   );
 }
 

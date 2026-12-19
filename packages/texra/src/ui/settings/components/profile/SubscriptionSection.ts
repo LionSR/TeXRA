@@ -19,7 +19,6 @@ import {
   SUBSCRIPTION_ROUTES,
   type SubscriptionAuthProvider,
 } from '@texra-ai/worldline/schemas';
-import WaSwitch from '@awesome.me/webawesome/dist/components/switch/switch.js';
 import type { SubscriptionAuthStatus } from '@texra/shared/model/subscriptionAuthStatus';
 import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
@@ -91,10 +90,9 @@ export class SubscriptionSection extends TexraSignalElement {
    *  accounts' entries. */
   @property({ attribute: false }) usage?: readonly PlanUsage[];
 
-  private readonly handlePreferSubscriptionChange = (event: Event): void => {
-    if (!(event.target instanceof WaSwitch)) return;
+  private readonly handlePreferSubscriptionChange = (useKey: boolean): void => {
     // The switch asks for the API key, so the plan is on when it is off.
-    const enabled = !event.target.checked;
+    const enabled = !useKey;
     postToHost({
       command: SETTINGS_VIEW_COMMANDS.SET_SUBSCRIPTION_PREFERENCE,
       provider: this.provider.providerId,

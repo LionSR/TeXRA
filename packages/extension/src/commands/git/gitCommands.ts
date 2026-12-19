@@ -132,7 +132,6 @@ function buildOverleafClonePorts(
     showProgress: (clone) =>
       withVSCodeProgress(
         {
-          location: vscode.ProgressLocation.Notification,
           title: `Cloning ${cloneProviderLabel(remote)}…`,
         },
         () => clone,

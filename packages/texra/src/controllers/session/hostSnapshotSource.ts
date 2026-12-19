@@ -69,10 +69,7 @@ import {
   setupLaunchModelOf,
 } from '@texra/model/setupCredentialAccess';
 import { modelOptionsFrom } from '@texra/model/modelOptions';
-import {
-  EXTERNAL_AGENT_MODELS,
-  agentModelOptions,
-} from '@texra/tools/agentCli/externalAgents';
+import { codingAgent } from '@texra/tools/agentCli/externalAgents';
 import { missingDependencyTools } from '@texra/latex/latexToolchain';
 import {
   deriveOnboardingFunnelState,
@@ -220,13 +217,16 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     };
     // Only the agents a launch can start: the ones with a default model.
     const agents = plugins.flatMap((plugin) =>
-      Object.keys(plugin.externalAgents ?? {})
-        .filter((name) => Object.hasOwn(EXTERNAL_AGENT_MODELS, name))
-        .map((name) => ({
-          name,
-          label: plugin.dashboard?.name ?? name,
-          defaultModel: EXTERNAL_AGENT_MODELS[name],
-        })),
+      Object.keys(plugin.externalAgents ?? {}).flatMap((name) => {
+        const agent = codingAgent(name);
+        return agent
+          ? {
+              name,
+              label: plugin.dashboard?.name ?? name,
+              defaultModel: agent.defaultModel,
+            }
+          : [];
+      }),
     );
     const inputs = yield* SubscriptionRef.make<Inputs>({
       loaded: false,
@@ -662,14 +662,13 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
         switch (request.kind) {
           case 'agentModels': {
             const agent = agents.find(({ name }) => name === request.agent);
-            if (!agent)
+            const listModels = codingAgent(request.agent)?.listModels;
+            if (!agent || !listModels)
               return yield* new Rejected({ reason: 'Unknown coding agent.' });
-            const updated = yield* agentModelOptions(agent.name).pipe(
-              Effect.match({
-                onSuccess: (models) => ({ ...agent, models }),
-                onFailure: (error) => ({ ...agent, error: error.message }),
-              }),
-            );
+            const updated = yield* Effect.match(listModels, {
+              onSuccess: (models) => ({ ...agent, models }),
+              onFailure: (error) => ({ ...agent, error: error.message }),
+            });
             return yield* SubscriptionRef.update(inputs, (s) => ({
               ...s,
               agents: s.agents.map((item) =>

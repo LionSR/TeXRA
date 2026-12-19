@@ -20,6 +20,7 @@ import {
 } from '@shared/session/database';
 
 import type { SessionMap } from '@controllers/session/sessionLayer';
+import { storeFileName } from '@controllers/session/storeSchema';
 import { type FakeHost, sessionHandleOf, TestSession } from './testKernel';
 import type { Sessions } from '@texra-ai/worldline';
 
@@ -48,7 +49,9 @@ export const failNextAppend = Effect.fnUntraced(function* (
 });
 
 /** The store's file in a session root. */
-const storeFile = (storage: string) => join(storage, 'texra.project-v1.db');
+/** The project store's file under a test session's storage root. */
+export const storeFile = (storage: string) =>
+  join(storage, storeFileName('texra', 'project'));
 
 /**
  * Rebuild a copy of the clean store as a process killed after commit `n`
@@ -97,7 +100,7 @@ export const readStoreSnapshot = <A>(
 ): A => {
   const dir = mkdtempSync(join(tmpdir(), 'texra-store-snapshot-'));
   try {
-    const copy = join(dir, 'texra.project-v1.db');
+    const copy = storeFile(dir);
     cpSync(storeFile(storage), copy);
     const wal = `${storeFile(storage)}-wal`;
     if (existsSync(wal)) cpSync(wal, `${copy}-wal`);

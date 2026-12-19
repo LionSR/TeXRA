@@ -1,19 +1,30 @@
 // What the agent-CLI tools (codex.ts, claudeAgent.ts, antigravity.ts) share:
-// the tool's whole call over a provider record, the card of a call, the tool
-// cards a streamed turn opens, and the directories a CLI runs in. Host-agnostic, VS Code-free.
+// the tool's whole call over a provider record, the card of a call, the
+// record a streamed turn keeps, and the directories a CLI runs in. Host-agnostic, VS Code-free.
 
 // Standard library imports
 import * as path from 'node:path';
 
 // Third-party imports
-import { Clock, Effect, Exit, Schema, Scope, type Context } from 'effect';
+import {
+  Clock,
+  Effect,
+  Exit,
+  Schema,
+  Scope,
+  type Context,
+  type Layer,
+} from 'effect';
 
 // Local imports
 import { isStrictlyWithin } from '@texra-ai/worldline/node';
 import {
+  defineTool,
   launchProcessChild,
   type AgentTrace,
+  type DefinedTool,
   type ExternalAgent,
+  type PluginHold,
   type PluginToolServices,
   type ProcessTurn,
   type ToolCardHandle,
@@ -25,6 +36,7 @@ import {
 } from '@texra-ai/worldline/plugins';
 import {
   AgentConfigSchema,
+  MESSAGE_TYPES,
   toErrorMessage,
   previewLabel,
   truncateWithEllipsis,
@@ -34,64 +46,86 @@ import {
   type ToolUseLog,
 } from '@texra-ai/worldline/schemas';
 
-import type { ClaimThread } from './agentCliSessionStores';
+import { threadClaimsLayer, type ClaimThread } from './agentCliSessionStores';
 
 /** How much of its prompt a delivery echoes. */
 const DELIVERY_PROMPT_MAX = 200;
 
 /**
- * The tool cards one streamed agent-CLI turn opens, keyed by the id its SDK
- * assigns each tool call. Both drivers open a card when a tool call appears
- * and update or close it as results arrive. The set is acquired in the
- * turn's scope ({@link StreamedToolCards.make}), whose close fails every
- * card still open, so no dead card keeps a "Running" spinner whichever way
- * the turn ends.
+ * What one streamed agent-CLI turn records on its child's trace: the prompt
+ * it was sent, the text and thinking the agent says, the tool cards its SDK
+ * reports (keyed by the id the SDK assigns each tool call), and the response
+ * the turn delivers. The record is acquired in the turn's scope
+ * ({@link AgentCliTurnRecord.make}), whose close fails every card still
+ * open, so no dead card keeps a "Running" spinner whichever way the turn
+ * ends.
  */
-export class StreamedToolCards {
+export class AgentCliTurnRecord {
   private readonly cards = new Map<string, ToolCardHandle>();
+  private readonly responses: string[] = [];
 
   private readonly logger: AgentTrace;
   private constructor(logger: AgentTrace) {
     this.logger = logger;
   }
 
-  /** A card set whose open cards fail when the enclosing scope closes. */
+  /** A record that has logged `prompt`, whose open cards fail when the
+   *  enclosing scope closes. */
   static make(
     logger: AgentTrace,
-  ): Effect.Effect<StreamedToolCards, never, Scope.Scope> {
+    prompt: string,
+  ): Effect.Effect<AgentCliTurnRecord, never, Scope.Scope> {
     return Effect.acquireRelease(
-      Effect.sync(() => new StreamedToolCards(logger)),
-      (cards) =>
+      Effect.sync(() => {
+        logger.info(prompt, { messageType: MESSAGE_TYPES.USER_MESSAGE });
+        return new AgentCliTurnRecord(logger);
+      }),
+      (record) =>
         Effect.sync(() => {
-          for (const card of cards.cards.values()) card.failIfOpen();
-          cards.cards.clear();
+          for (const card of record.cards.values()) card.failIfOpen();
+          record.cards.clear();
         }),
     );
   }
 
-  /** Open a card for `id` with its first log. */
-  open(id: string, log: ToolUseLog): void {
-    this.cards.set(id, this.logger.openToolCard(log));
-  }
-
-  /** Update the card for `id` if one is open, else open one. */
-  openOrUpdate(id: string, log: ToolUseLog): void {
+  /** Show `log` on the card of `id`, opening it on the first log. A log with
+   *  a final status closes the card. */
+  show(id: string, log: ToolUseLog): void {
     const card = this.cards.get(id);
     if (card) card.update(log);
-    else this.open(id, log);
+    else this.cards.set(id, this.logger.openToolCard(log));
   }
 
-  /** The card open for `id`, if any — for a caller that merges onto its last log. */
-  get(id: string): ToolCardHandle | undefined {
-    return this.cards.get(id);
+  /** The log the card of `id` shows, for a caller that merges onto it. */
+  last(id: string): ToolUseLog | undefined {
+    return this.cards.get(id)?.log;
   }
 
-  /** Show `id`'s final log and drop its card; a no-op when none is open for `id`. */
-  close(id: string, log: ToolUseLog): void {
-    const card = this.cards.get(id);
-    if (!card) return;
-    card.update(log);
-    this.cards.delete(id);
+  /** Text the agent said: logged, and part of the response. Blank text is
+   *  neither. */
+  said(text: string): void {
+    if (text.trim() === '') return;
+    this.logger.info(text, { messageType: MESSAGE_TYPES.MODEL_RESPONSE });
+    this.responses.push(text);
+  }
+
+  /** The agent's thinking, logged unless blank. */
+  thought(text: string): void {
+    if (text.trim() === '') return;
+    this.logger.info(text, { messageType: MESSAGE_TYPES.THINKING });
+  }
+
+  /** The turn's final answer, added to the response without logging it:
+   *  skipped when blank or when it repeats the text said last, as a turn
+   *  that ended on its answer reports it twice. */
+  answer(text: string): void {
+    if (text.trim() === '' || text === this.responses.at(-1)) return;
+    this.responses.push(text);
+  }
+
+  /** The turn as the provider reported it, its response what was said. */
+  result(turn: Omit<AgentCliTurn, 'response'>): AgentCliTurn {
+    return { response: this.responses.join('\n\n'), ...turn };
   }
 }
 
@@ -144,6 +178,12 @@ export function buildAgentWorkspaceOptions(
     : { workingDirectory: cwd };
 }
 
+/** The thread a call's id field names: none when the id is absent or
+ *  empty, as the tools' schemas take an empty string. */
+export const namedThread = (
+  id: string | null | undefined,
+): string | undefined => (id === '' ? undefined : (id ?? undefined));
+
 /** One provider turn as the provider's SDK reported it. */
 export interface AgentCliTurn {
   readonly response: string;
@@ -174,6 +214,15 @@ interface AgentCliProvider<I, S, R> {
   /** The agent and its driving tool's name; its delivery's envelope family
    *  is the same name with `-` for `_` (`claude_code`, `claude-code`). */
   readonly name: string;
+  /** The tool's description, as the model reads it. */
+  readonly description: string;
+  /** Decodes the model's input. */
+  readonly schema: Schema.Codec<I, unknown>;
+  /** Where the approved command runs, when the call's own directory is not
+   *  it (`ToolCommand.cwd`). */
+  readonly cwd?: 'unknown';
+  /** The card a call states from its input. */
+  readonly card?: (input: I) => ToolCard;
   /** What the receipt and a failed registration call it ("Codex"). */
   readonly label: string;
   /** What one of its threads is called ("Codex thread"). */
@@ -290,24 +339,42 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
  * `execute()`: refuse a call whose run has no later
  * turn to collect the result, claim the thread the call continues for the
  * turn's life, and launch the provider's turn as a child run that delivers
- * its result as a follow-up. The command each tool gets approved is the
- * loop-side guard each declares, not a step in here.
+ * its result as a follow-up. The command a call gets approved is its prompt
+ * after the tool's name, asked by the loop-side guard, not a step in here.
  */
 export function agentCliTool<I extends { readonly prompt: string }, S, R>(
   provider: AgentCliProvider<I, S, R>,
 ): {
-  readonly execute: (
-    input: I,
-  ) => Effect.Effect<ToolResult, ToolError, R | S | PluginToolServices>;
-  /** The same agent as a task's own (`Plugin.externalAgents`). */
-  readonly agent: ExternalAgent<R | S>;
-  /** The command a call's approval shows: its prompt after the tool's name. */
-  readonly commandText: (input: I) => string;
+  readonly tool: DefinedTool<I, R | S | PluginToolServices>;
+  /** The provider's part of its plugin, which the plugin spreads: the tool,
+   *  the same agent as a task's own (`Plugin.externalAgents`), the thread
+   *  claims its session layer serves, and off until a person turns it on. */
+  readonly plugin: {
+    readonly tools: readonly [DefinedTool<I, R | S | PluginToolServices>];
+    readonly externalAgents: Readonly<Record<string, ExternalAgent<R | S>>>;
+    readonly sessionLayer: Layer.Layer<S, never, PluginHold>;
+    readonly toggle: 'off';
+  };
 } {
-  return {
+  const tool = defineTool({
+    name: provider.name,
+    description: provider.description,
+    schema: provider.schema,
+    card: provider.card,
+    command: {
+      text: (input) => `[${provider.name}] ${input.prompt}`,
+      ...(provider.cwd !== undefined && { cwd: provider.cwd }),
+    },
     execute: agentCliExecute(provider),
-    agent: agentCliAgent(provider),
-    commandText: (input) => `[${provider.name}] ${input.prompt}`,
+  });
+  return {
+    tool,
+    plugin: {
+      tools: [tool],
+      externalAgents: { [provider.name]: agentCliAgent(provider) },
+      sessionLayer: threadClaimsLayer(provider.store),
+      toggle: 'off',
+    },
   };
 }
 

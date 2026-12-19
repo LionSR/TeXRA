@@ -10,6 +10,7 @@ import { useRef, type ReactNode } from 'react';
 
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import { isPlainReturnInput } from '@cli/tui/inputKeys';
+import { borderedPanelContentWidth } from '@cli/tui/ui/BorderedPanel';
 import {
   CLOSE_HINT,
   CLOSE_HINTS,
@@ -28,7 +29,6 @@ import {
 import {
   FormFrame,
   formFrameChromeRows,
-  formFrameContentWidth,
   renderAsyncListFormTransient,
 } from './FormFrame';
 import { useAsyncListForm } from './useAsyncListForm';
@@ -150,7 +150,7 @@ export function ListForm<T>(props: ListFormProps<T>): React.JSX.Element {
   };
   const escape = props.escape ?? CLOSE_HINT;
 
-  const contentWidth = formFrameContentWidth(columns);
+  const contentWidth = borderedPanelContentWidth(columns);
   if (props.availableRows <= COMPACT_FORM_MAX_ROWS) {
     const title = props.compactTitle ?? props.title;
     // The frame paints no footer of its own here; the key row is the last

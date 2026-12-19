@@ -196,7 +196,7 @@ class StageList extends SignalWatcher(LitElement) {
     else if (!changed.size && transcript === this.transcript) return false;
 
     const before = this.source;
-    const running = this.run.position === 'running';
+    const running = isWorking(this.run);
     this.transcript = transcript;
     this.tail = transcriptTail(transcript);
     const { base } = this.tail;

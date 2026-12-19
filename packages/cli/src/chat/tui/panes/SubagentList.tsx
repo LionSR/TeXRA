@@ -2,6 +2,7 @@ import { Box, Spacer, Text, useInput, useWindowSize } from 'ink';
 import { useEffect } from 'react';
 
 import { Select, SelectGroupHeading } from '@cli/tui/ui/Select';
+import { RowSegment } from '@cli/tui/ui/RowSegment';
 import { COLOR_HINT } from '@cli/tui/ui/colors';
 import { COLLAPSED, EXPANDED, TICK } from '@cli/tui/ui/glyphs';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
@@ -40,26 +41,6 @@ const SUBAGENT_SUMMARY_MAX_COLUMNS = 100;
 interface SegmentStyle {
   readonly bold?: boolean;
   readonly color?: string;
-}
-
-export function RowSegment({
-  bold,
-  children,
-  color,
-  dimColor,
-  flexShrink,
-}: SegmentStyle & {
-  readonly children: React.ReactNode;
-  readonly dimColor?: boolean;
-  readonly flexShrink: number;
-}): React.JSX.Element {
-  return (
-    <Box minWidth={0} flexShrink={flexShrink}>
-      <Text bold={bold} color={color} dimColor={dimColor} wrap="truncate-end">
-        {children}
-      </Text>
-    </Box>
-  );
 }
 
 function ApprovalSegments({

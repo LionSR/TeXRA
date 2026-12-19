@@ -34,8 +34,6 @@ export class ProjectFinder extends TexraSignalElement {
     css`
       :host {
         display: block;
-        --row-lead-width: 1.25rem;
-        --row-text-inset: calc(var(--row-lead-width) + var(--wa-space-s));
       }
       .quiet {
         ${captionDeclarations}

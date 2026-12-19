@@ -10,7 +10,6 @@
  */
 
 // Local imports - shared webview
-import WaSwitch from '@awesome.me/webawesome/dist/components/switch/switch.js';
 import type { TemplateResult } from 'lit';
 
 import {
@@ -64,11 +63,7 @@ export function renderStateSettingToggleRow(
     description: entry.description,
     checked: settingSignal(row).get(),
     disabled: options.disabled,
-    onChange: (event: Event) =>
-      postStateSetting(
-        row.key,
-        event.target instanceof WaSwitch && event.target.checked,
-      ),
+    onChange: (checked) => postStateSetting(row.key, checked),
   });
 }
 

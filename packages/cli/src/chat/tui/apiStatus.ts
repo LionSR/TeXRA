@@ -49,20 +49,20 @@ export const loadCliModelAccessLines = Effect.fn(
 
 /**
  * Build one model-preference status line, or undefined when there is nothing
- * to show (neither preferred nor configured).
+ * to show (neither preferred nor configured). `configured` says how the
+ * route is set up, absent when it is not; a preferred route that is not set
+ * up says `missingMessage`.
  */
 function formatModelPreferenceLine(
   label: string,
   preferred: boolean,
-  configReady: boolean,
+  configured: string | undefined,
   missingMessage: string,
-  configStatus: string,
 ): string | undefined {
-  if (!preferred && !configReady) return undefined;
-  const status = preferred && !configReady ? missingMessage : configStatus;
+  if (!preferred && configured === undefined) return undefined;
   return joinFacts([
     `${label}: ${preferred ? 'preferred' : 'not preferred'}`,
-    status,
+    configured ?? missingMessage,
   ]);
 }
 
@@ -105,11 +105,8 @@ export const loadCliDetailedAccountStatusLines = Effect.fn(
     const line = formatModelPreferenceLine(
       SUBSCRIPTION_AUTH_COPY[provider].label,
       subscriptionOn(subscription),
-      account !== undefined,
+      account && `signed in as ${subscriptionAccountLabel(provider, account)}`,
       'sign in required',
-      account
-        ? `signed in as ${subscriptionAccountLabel(provider, account)}`
-        : 'signed out',
     );
     if (line) lines.push(line);
   }
@@ -119,9 +116,8 @@ export const loadCliDetailedAccountStatusLines = Effect.fn(
     const line = formatModelPreferenceLine(
       plan.displayName,
       status.preferred,
-      status.keySet,
+      status.keySet ? 'key configured' : undefined,
       'key required',
-      status.keySet ? 'key configured' : 'key not configured',
     );
     if (line) lines.push(withUsage(line, codingPlanUsage.get(plan.usageRoute)));
   }

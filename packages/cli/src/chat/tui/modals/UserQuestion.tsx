@@ -12,10 +12,11 @@ import {
 import {
   BorderedPanel,
   borderedPanelChromeRows,
+  borderedPanelContentWidth,
 } from '@cli/tui/ui/BorderedPanel';
 import { KeyHints, type KeyHint, NAVIGATE_HINT } from '@cli/tui/ui/KeyHints';
 import { Select, selectHotkeyRangeLabel } from '@cli/tui/ui/Select';
-import { clampModalWidth, confirmCardContentWidth } from '@cli/tui/ui/theme';
+import { clampModalWidth } from '@cli/tui/ui/theme';
 import { clipToWidth } from '@cli/runtime/terminal/terminalText';
 import { numberedQuestionText } from '@cli/runtime/approval/approvalSummaries';
 
@@ -24,7 +25,7 @@ import {
   userQuestionDecision,
   type UserQuestionEntry,
 } from '@texra/shared/session/userQuestionAnswer';
-import { PROMPT_PREFIX_COLUMNS, PromptInput } from '../input/TextInput';
+import { PromptInput } from '../input/TextInput';
 import { REQUEST_CARD_COLOR, type RequestCardProps } from './ConfirmCard';
 import type {
   UserQuestionRequest,
@@ -187,18 +188,17 @@ function boundedUserQuestionPromptLines({
   readonly width: number;
 }): readonly UserQuestionPromptLine[] {
   if (maxDisplayLines <= 0) return [];
-  const wrapWidth = clampModalWidth(width);
   const contextLines = context
     ? wrappedUserQuestionPromptLines({
         kind: 'context',
         text: context,
-        width: wrapWidth,
+        width,
       })
     : [];
   const questionLines = wrappedUserQuestionPromptLines({
     kind: 'question',
     text: question,
-    width: wrapWidth,
+    width,
   });
   const lines = [...contextLines, ...questionLines];
   if (lines.length <= maxDisplayLines) return lines;
@@ -210,7 +210,7 @@ function boundedUserQuestionPromptLines({
       userQuestionInlineClipIndicator({
         hiddenRows,
         line: visibleQuestionLines[0],
-        width: wrapWidth,
+        width,
       }),
       ...visibleQuestionLines.slice(1),
     ];
@@ -257,7 +257,7 @@ interface QuestionShellProps extends Omit<
 function QuestionShell(props: QuestionShellProps): React.JSX.Element {
   const { columns } = useWindowSize();
   const compact = isCompactUserQuestionRows(props.availableRows);
-  const contentWidth = clampModalWidth(confirmCardContentWidth(columns));
+  const contentWidth = clampModalWidth(borderedPanelContentWidth(columns));
   const promptRows = userQuestionPromptRowsBudget({
     availableRows: props.availableRows,
     controlRows: props.controlRows,
@@ -371,7 +371,7 @@ function ChoiceQuestion(props: QuestionVariantProps): React.JSX.Element {
 function FreeTextQuestion(props: QuestionVariantProps): React.JSX.Element {
   const { columns } = useWindowSize();
   const [answer, setAnswer] = useState('');
-  const contentWidth = clampModalWidth(confirmCardContentWidth(columns));
+  const contentWidth = clampModalWidth(borderedPanelContentWidth(columns));
   const optionRows = userQuestionFreeTextOptionRowsBudget({
     availableRows: props.availableRows,
     optionCount: props.question.options.length,
@@ -416,7 +416,7 @@ function FreeTextQuestion(props: QuestionVariantProps): React.JSX.Element {
       </Box>
       <PromptInput
         marginTop={optionRows > 0 ? 1 : 0}
-        displayWidth={Math.max(1, contentWidth - PROMPT_PREFIX_COLUMNS)}
+        width={contentWidth}
         value={answer}
         onChange={setAnswer}
         // Esc cancels; App clears a non-empty answer before applying its

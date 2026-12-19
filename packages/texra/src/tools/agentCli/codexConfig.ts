@@ -22,14 +22,17 @@ import {
 } from '@texra-ai/llm';
 import { executeOutsideProject } from '@texra-ai/worldline/node';
 import {
+  AgentCliEffortSchema,
+  agentCliModelOptions,
   agentCliReasoning,
   listedAgentCliModels,
   selectAgentCliModel,
   type AgentCliEffort,
   type AgentCliModelRule,
 } from './agentCliModel';
+import { findCodexBinaryPath } from './codexImport';
 import {
-  type ToolError,
+  ToolError,
   logFailure,
   withLogChannel,
 } from '@texra-ai/worldline/plugins';
@@ -151,74 +154,72 @@ const BundledCodexModelSchema = Schema.Struct({
 });
 
 /** One read of the installed binary answers for every model in the picker. */
-export const probeRouteEfforts = Effect.fn('codexConfig.probeRouteEfforts')(
-  function* (
-    binaryPath: string,
-  ): Effect.fn.Return<ProbedEfforts, never, ChildProcessSpawner> {
-    const result = yield* executeOutsideProject(
-      [binaryPath, 'debug', 'models', '--bundled'],
-      { quiet: true, timeout: 5_000 },
+const probeRouteEfforts = Effect.fn('codexConfig.probeRouteEfforts')(function* (
+  binaryPath: string,
+): Effect.fn.Return<ProbedEfforts, never, ChildProcessSpawner> {
+  const result = yield* executeOutsideProject(
+    [binaryPath, 'debug', 'models', '--bundled'],
+    { quiet: true, timeout: 5_000 },
+  );
+  if (result.end._tag === 'TimedOut' || result.end._tag === 'NotStarted') {
+    yield* Effect.logWarning(
+      'Codex reasoning-level probe failed; not caching the result',
+    ).pipe(
+      Effect.annotateLogs({
+        data: {
+          binaryPath,
+          end: result.end,
+          stderr: result.stderr,
+        },
+      }),
+      withLogChannel(CHANNEL),
     );
-    if (result.end._tag === 'TimedOut' || result.end._tag === 'NotStarted') {
-      yield* Effect.logWarning(
-        'Codex reasoning-level probe failed; not caching the result',
-      ).pipe(
-        Effect.annotateLogs({
-          data: {
-            binaryPath,
-            end: result.end,
-            stderr: result.stderr,
-          },
-        }),
-        withLogChannel(CHANNEL),
-      );
-      return { efforts: () => UNPROBED_ROUTE_EFFORTS, kept: false };
-    }
-    if (!result.success) {
-      yield* Effect.logWarning(
-        'Codex reasoning-level probe did not succeed; caching the unprobed levels',
-      ).pipe(
-        Effect.annotateLogs({
-          data: { binaryPath, end: result.end, stderr: result.stderr },
-        }),
-        withLogChannel(CHANNEL),
-      );
-      return { efforts: () => UNPROBED_ROUTE_EFFORTS, kept: true };
-    }
-    const catalog = Schema.decodeUnknownOption(BundledCodexCatalogSchema)(
-      result.stdout,
+    return { efforts: () => UNPROBED_ROUTE_EFFORTS, kept: false };
+  }
+  if (!result.success) {
+    yield* Effect.logWarning(
+      'Codex reasoning-level probe did not succeed; caching the unprobed levels',
+    ).pipe(
+      Effect.annotateLogs({
+        data: { binaryPath, end: result.end, stderr: result.stderr },
+      }),
+      withLogChannel(CHANNEL),
     );
-    if (Option.isNone(catalog)) {
-      yield* logFailure(
-        CHANNEL,
-        'Codex reasoning-level probe returned unreadable catalog',
-      )({ binaryPath });
-      return { efforts: () => UNPROBED_ROUTE_EFFORTS, kept: false };
+    return { efforts: () => UNPROBED_ROUTE_EFFORTS, kept: true };
+  }
+  const catalog = Schema.decodeUnknownOption(BundledCodexCatalogSchema)(
+    result.stdout,
+  );
+  if (Option.isNone(catalog)) {
+    yield* logFailure(
+      CHANNEL,
+      'Codex reasoning-level probe returned unreadable catalog',
+    )({ binaryPath });
+    return { efforts: () => UNPROBED_ROUTE_EFFORTS, kept: false };
+  }
+  const bySlug = new Map<string, readonly ReasoningEffort[]>();
+  let kept = true;
+  for (const raw of catalog.value.models) {
+    const entry = Schema.decodeUnknownOption(BundledCodexModelSchema)(raw);
+    if (Option.isNone(entry)) {
+      kept = false;
+      yield* Effect.logWarning(
+        'Unreadable Codex model entry. Using the unprobed reasoning levels for it.',
+      ).pipe(withLogChannel(CHANNEL));
+      continue;
     }
-    const bySlug = new Map<string, readonly ReasoningEffort[]>();
-    let kept = true;
-    for (const raw of catalog.value.models) {
-      const entry = Schema.decodeUnknownOption(BundledCodexModelSchema)(raw);
-      if (Option.isNone(entry)) {
-        kept = false;
-        yield* Effect.logWarning(
-          'Unreadable Codex model entry. Using the unprobed reasoning levels for it.',
-        ).pipe(withLogChannel(CHANNEL));
-        continue;
-      }
-      const levels = (entry.value.supported_reasoning_levels ?? [])
-        .map((level) =>
-          Predicate.hasProperty(level, 'effort') ? level.effort : undefined,
-        )
-        .filter(Schema.is(ReasoningEffortSchema));
-      if (levels.length) bySlug.set(entry.value.slug, levels);
-    }
-    return {
-      efforts: (slug) => bySlug.get(slug) ?? UNPROBED_ROUTE_EFFORTS,
-      kept,
-    };
-  },
-);
+    const levels = (entry.value.supported_reasoning_levels ?? [])
+      .map((level) =>
+        Predicate.hasProperty(level, 'effort') ? level.effort : undefined,
+      )
+      .filter(Schema.is(ReasoningEffortSchema));
+    if (levels.length) bySlug.set(entry.value.slug, levels);
+  }
+  return {
+    efforts: (slug) => bySlug.get(slug) ?? UNPROBED_ROUTE_EFFORTS,
+    kept,
+  };
+});
 
 /** Concurrent launches on the same binary share one catalog read. */
 export class CodexRouteEfforts extends Context.Service<
@@ -248,4 +249,19 @@ const codexRouteEfforts = Effect.fn('codexConfig.codexRouteEfforts')(function* (
   if (!binaryPath) return UNPROBED_ROUTE_EFFORTS;
   const probed = yield* Cache.get(yield* CodexRouteEfforts, binaryPath);
   return probed.efforts(slug);
+});
+
+/** The models a person picks from for a Codex launch, each with the levels
+ *  the installed CLI reports for it. */
+export const codexModelOptions = Effect.fn('codexModelOptions')(function* () {
+  const binary = yield* findCodexBinaryPath();
+  if (!binary)
+    return yield* new ToolError('Install the Codex CLI to list models.');
+  const catalog = yield* probeRouteEfforts(binary);
+  return agentCliModelOptions(
+    CODEX_MODELS,
+    (config, level) =>
+      Schema.is(AgentCliEffortSchema)(level) &&
+      catalog.efforts(codexBackendModelId(config)).includes(level),
+  );
 });

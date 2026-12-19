@@ -100,9 +100,9 @@ export interface TaskFiles {
   /** The inputs that are binary media ({@link splitMediaFiles}). */
   readonly mediaFiles: string[];
   readonly contextFiles: string[];
-  /** The files this resolution wrote from captured text, in the same form:
-   *  the run's only files that will not outlast the caller's scope. */
-  readonly writtenFiles: readonly string[];
+  /** Whether every file outlasts the caller's scope: false when this
+   *  resolution wrote one from captured text. */
+  readonly durable: boolean;
 }
 
 type TaskFilesFailure =
@@ -252,7 +252,7 @@ export const resolveTaskFiles = Effect.fn('resolveTaskFiles')(function* (
   );
   const resolved = yield* Effect.fromResult(Result.all(expanded));
 
-  const writtenFiles: string[] = [];
+  let durable = true;
   const filesOf = Effect.fn('taskFiles.filesOf')(function* (
     role: TaskFileRole,
   ) {
@@ -274,7 +274,7 @@ export const resolveTaskFiles = Effect.fn('resolveTaskFiles')(function* (
         root,
         task,
       );
-      writtenFiles.push(written);
+      durable = false;
       files.add(written);
     }
     return [...files];
@@ -284,7 +284,7 @@ export const resolveTaskFiles = Effect.fn('resolveTaskFiles')(function* (
   if (inputs.length === 0 && task === 'program')
     return yield* reject({ _tag: 'NoInput' });
   const contextFiles = yield* filesOf('context');
-  return { ...splitMediaFiles(inputs), contextFiles, writtenFiles };
+  return { ...splitMediaFiles(inputs), contextFiles, durable };
 });
 
 /** Inputs split by what a run does with each: binary media travels as

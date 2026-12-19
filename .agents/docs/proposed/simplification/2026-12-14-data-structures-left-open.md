@@ -11,21 +11,12 @@ git history. Every item was checked against `main` at `825b3ab`.
 
 ## Open
 
-1. **The terminal approval surface keeps four per-request collections with
-   three lifetimes.** `packages/cli/src/chat/tui/state/approvalQueue.ts`
-   (`ApprovalSurface.staged` and `decided`, and the module-level
-   `presentedOrder`), `packages/cli/src/chat/tui/state/subscribeApprovals.ts`
-   (`announced`) and `packages/cli/src/chat/tui/state/cliState.ts`: four
-   collections keyed by request id. Likely bug, not reproduced: `/clear`
-   (`packages/cli/src/chat/tui/runChatTui.tsx`) replaces `approvals.staged`,
-   but the tool-edit follower (`followToolEditPreviews`) lives as long as
-   the chat session and does not stage again, so a background child's
-   pending `toolEdit` stays counted with no modal. `/clear` also wipes
-   `decided`, and `presentedOrder` outlives `/clear`, against the rule
-   `cliState.ts` states that nothing a conversation held outlives it. The
-   narrow fix keys `staged` to the follower's lifetime (about 20 lines); the
-   full one is one record map owned by the per-request follower scope. For
-   a session that works on the UI and CLI.
+1. **The terminal approval surface: closed.** The staged previews are a
+   module-level map dropped by the follower that staged them
+   (`packages/cli/src/chat/tui/state/approvalQueue.ts`), so `/clear` no
+   longer loses a pending tool edit, and `presentedOrder` is gone. The same
+   pattern in the `/tasks` form is item 60 of
+   `2026-12-15-data-shapes-left-open.md`.
 2. **`invalidatesModelOptions` on the two coding-plan rows is read after
    the write that already announces the change.**
    `packages/texra/src/shared/settings/settingSurfaces.ts` sets the flag on

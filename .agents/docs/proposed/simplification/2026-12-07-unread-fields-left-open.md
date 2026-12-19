@@ -25,10 +25,6 @@ earlier text is in git history.
 
 ## Checked and left
 
-- **`CliModelPickerItem.disabled`**
-  (`packages/cli/src/chat/tui/forms/ModelListForm.tsx`): equals
-  `disabledReason != null`, but the `Select` component's item type requires
-  `disabled`.
 - **`removeBestEffort`'s `recursive` option**
   (`packages/harness/src/utils/files/removeBestEffort.ts`): it guards the
   callers that remove only files.

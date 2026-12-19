@@ -21,13 +21,6 @@ import { SessionViewAccess } from '@shared/session/runHistory';
 import { AgentRun } from './run/AgentRun';
 import { RunRegistry } from './runRegistry';
 
-/** The family a child's kind delivers in. */
-const FAMILY_OF = {
-  process: DELIVERY_FAMILY.background,
-  script: DELIVERY_FAMILY.script,
-  agent: DELIVERY_FAMILY.subagent,
-} as const;
-
 /** End each interrupted child after its descendants, oldest sibling
  *  first. A run still held here resumes its own children. */
 export const endLeftoverChildren = Effect.fn('endLeftoverChildren')(
@@ -63,7 +56,7 @@ export const endLeftoverChildren = Effect.fn('endLeftoverChildren')(
         const noun = NESTED_NOUNS[child.identity.kind];
         const message = `The process running this ${noun} stopped before it finished, so its outcome is unknown. Check what it changed before running it again.`;
         const delivery = {
-          family: FAMILY_OF[child.identity.kind],
+          family: DELIVERY_FAMILY[child.identity.kind],
           runId: child.id,
           attributes:
             child.command === null
