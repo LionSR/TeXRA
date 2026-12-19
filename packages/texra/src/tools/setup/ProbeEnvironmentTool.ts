@@ -163,24 +163,21 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
     // Accept the image-capability label as an alias since that's how the
     // full report names a missing image tool; the agent naturally reuses
     // that token.
-    if (name === IMAGE_TOOL_LABEL) {
-      const images = yield* Effect.forEach(IMAGE_LATEX_TOOLS, probeTool, {
-        concurrency: 'unbounded',
-      });
-      const found = images.find((tool) => tool.installed);
-      return executed(
-        found
-          ? `Verified: "${found.name}" is installed and on PATH.`
-          : `Not found: none of ${IMAGE_LATEX_TOOLS.map((name) => `"${name}"`).join(', ')} is on PATH. The install may not have completed, or the shell PATH needs to be refreshed.`,
-        `Verify ${IMAGE_TOOL_LABEL}: ${found ? 'ok' : 'missing'}`,
-      );
-    }
-    const { installed: ok } = yield* probeTool(name);
+    const image = name === IMAGE_TOOL_LABEL;
+    const probed = yield* Effect.forEach(
+      image ? IMAGE_LATEX_TOOLS : [name],
+      probeTool,
+      { concurrency: 'unbounded' },
+    );
+    const found = probed.find((tool) => tool.installed);
+    const missing = image
+      ? `none of ${IMAGE_LATEX_TOOLS.map((tool) => `"${tool}"`).join(', ')} is on PATH`
+      : `"${name}" is still missing`;
     return executed(
-      ok
-        ? `Verified: "${name}" is installed and on PATH.`
-        : `Not found: "${name}" is still missing. The install may not have completed, or the shell PATH needs to be refreshed.`,
-      `Verify ${name}: ${ok ? 'ok' : 'missing'}`,
+      found
+        ? `Verified: "${found.name}" is installed and on PATH.`
+        : `Not found: ${missing}. The install may not have completed, or the shell PATH needs to be refreshed.`,
+      `Verify ${name}: ${found ? 'ok' : 'missing'}`,
     );
   }
 
@@ -205,8 +202,12 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
           API_KEY_PROVIDER_IDS.map((provider) =>
             apiKey(secrets, provider).pipe(
               Effect.map((key) => key.origin),
-              Effect.catchTag('SecretsFailed', () =>
-                Effect.succeed('unknown' as const),
+              Effect.catchTag(
+                'SecretsFailed',
+                probeFallback(
+                  `${provider} API key read failed; reporting its origin unknown`,
+                  'unknown' as const,
+                ),
               ),
               Effect.map((origin) => ({ provider, origin })),
             ),
