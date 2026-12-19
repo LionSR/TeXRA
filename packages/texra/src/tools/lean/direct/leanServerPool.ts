@@ -210,23 +210,28 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
         message: `No Lean project found for ${absolute}. Lake projects need a lakefile.lean or lakefile.toml in an ancestor directory.`,
       });
     }
-    return root;
+    return { root, absolute };
   });
 
   /**
-   * Run `use` on the file's server, held for the call and in the caller's
-   * scope. The server ending under the call (a stop or a crash) is worded
-   * here as `LeanFailed`.
+   * Run `use` on the file's server with the file's resolved absolute path,
+   * held for the call and in the caller's scope. The server ending under
+   * the call (a stop or a crash) is worded here as `LeanFailed`.
    */
   const withServer = <A, E extends LeanRequestError>(
     filePath: string,
-    use: (server: LeanServer['Service']) => Effect.Effect<A, E>,
+    use: (
+      server: LeanServer['Service'],
+      absolute: string,
+    ) => Effect.Effect<A, E>,
   ) =>
     Effect.catchIf(
       Effect.gen(function* () {
         const owner = yield* Scope.Scope;
-        const root = yield* requireRoot(filePath);
-        return yield* Effect.scoped(Effect.flatMap(lease(root, owner), use));
+        const { root, absolute } = yield* requireRoot(filePath);
+        return yield* Effect.scoped(
+          Effect.flatMap(lease(root, owner), (server) => use(server, absolute)),
+        );
       }),
       serverEnded,
       (error) =>
@@ -325,15 +330,15 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
   });
 
   const fetchDiagnosticsForFile = (file: string) =>
-    withServer(file, (server) => server.diagnostics(file)).pipe(
+    withServer(file, (server, absolute) => server.diagnostics(absolute)).pipe(
       Effect.withSpan('LeanServerPool.fetchDiagnosticsForFile'),
     );
 
   // Drop the cached open state and re-open with fresh contents.
   const restartFile = (filePath: string) =>
-    withServer(filePath, (server) => server.restartFile(filePath)).pipe(
-      Effect.withSpan('LeanServerPool.restartFile'),
-    );
+    withServer(filePath, (server, absolute) =>
+      server.restartFile(absolute),
+    ).pipe(Effect.withSpan('LeanServerPool.restartFile'));
 
   const inspect = <K extends LeanInspection>(
     kind: K,
@@ -342,8 +347,8 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
     column: number,
   ) => {
     const { method, reply } = LEAN_INSPECTIONS[kind];
-    return withServer(filePath, (server) =>
-      server.requestElaborated(filePath, line, column, method),
+    return withServer(filePath, (server, absolute) =>
+      server.requestElaborated(absolute, line, column, method),
     ).pipe(
       Effect.flatMap(Schema.decodeUnknownEffect(Schema.NullOr(reply))),
       Effect.map((data): Result.Result<LeanInspectionReply<K>, string> =>
@@ -398,10 +403,10 @@ function isFileTableExhausted(error: unknown): boolean {
   );
 }
 
-/** Walk up from `filePath` looking for a Lake project root. */
+/** Walk up from the absolute `filePath` looking for a Lake project root. */
 const resolveWorkspaceRoot = Effect.fn('LeanServerPool.resolveWorkspaceRoot')(
   function* (fs: FileSystem.FileSystem, filePath: string) {
-    const start = path.dirname(path.resolve(filePath));
+    const start = path.dirname(filePath);
     const root = path.parse(start).root;
     const ancestors = Iterable.unfold<string | undefined, string>(
       start,
