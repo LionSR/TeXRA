@@ -39,9 +39,9 @@ import {
 } from '@texra/utils/system/toolChecks';
 import {
   buildPluginRows,
+  toolTerminalCommand,
   type PluginPageRoots,
 } from '@texra/controllers/settingsView/pluginRows';
-import { toolTerminalCommand } from '@texra/controllers/settingsView/ToolDashboardData';
 
 import {
   SETTINGS_LOG_CHANNEL,
