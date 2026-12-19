@@ -1,6 +1,6 @@
 /**
- * The words of the conversation's two summary lines: a stretch of tool
- * calls read as one sentence, and a finished turn's work.
+ * The words of the conversation's summary lines: a stretch of tool calls
+ * read as one sentence, a finished turn's work, and the files it changed.
  */
 // Third-party imports
 import { String as Str } from 'effect';
@@ -57,3 +57,7 @@ export const toolRunFailed = (count: number): string => `${count} failed`;
 /** The line a finished turn's work stands behind. */
 export const workedFor = (durationMs: number): string =>
   `Worked for ${formatCompactDuration(durationMs)}`;
+
+/** The line a finished turn's changed files stand behind. */
+export const filesChanged = (count: number): string =>
+  `Changed ${formatResultCount(count, 'file')}`;

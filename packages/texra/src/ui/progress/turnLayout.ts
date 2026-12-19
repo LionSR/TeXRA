@@ -1,8 +1,9 @@
 /**
  * How the conversation groups a run's transcript for reading: a finished
  * turn's intermediate work stands behind one "Worked for …" line, leaving
- * the message, the edits it made and its answer, and consecutive tool calls
- * read as one sentence. Both are computed from the rows; which groups are open is the
+ * the message, the edits it made and its answer, consecutive tool calls
+ * read as one sentence, and a turn of several edits names the files it
+ * changed. All are computed from the rows; which groups are open is the
  * surface's.
  */
 import {
@@ -11,6 +12,7 @@ import {
   transcriptTimeline,
   type StreamingTextRow,
   type TimelineEntry,
+  type ToolFileSection,
   type TranscriptRow,
 } from '@texra-ai/worldline/transcript';
 import type { TranscriptView } from '@texra-ai/worldline/schemas';
@@ -48,7 +50,24 @@ export interface WorkItem {
   readonly durationMs: number;
 }
 
-export type LayoutItem = Entry | ToolRunItem | WorkItem;
+/** One file a turn changed. */
+export interface ChangedFile {
+  readonly path: string;
+  /** The hunks of each edit the turn made to the file, oldest first, which
+   *  a host turns into one diff; absent when an edit recorded none. */
+  readonly edits?: readonly NonNullable<ToolFileSection['hunks']>[];
+}
+
+/** The files a finished turn changed in two or more edits: what the edits'
+ *  own rows show one at a time, by file. */
+export interface ChangesItem {
+  readonly kind: 'changes';
+  /** The disclosure's key: the id of the message that opened the turn. */
+  readonly id: string;
+  readonly files: readonly ChangedFile[];
+}
+
+export type LayoutItem = Entry | ToolRunItem | WorkItem | ChangesItem;
 
 /** What a call counts as in a run's sentence. */
 function clauseOf(row: RowOf<'tool' | 'webSearch'>): ToolRunClause {
@@ -62,6 +81,21 @@ function clauseOf(row: RowOf<'tool' | 'webSearch'>): ToolRunClause {
  *  stands in front of it. */
 const isEdit = (row: TranscriptRow): boolean =>
   row.kind === 'tool' && row.model.isEdit;
+
+/** The files `edits` changed, in first-edit order. A call that failed or
+ *  was refused changed nothing. */
+function changedFiles(edits: readonly Entry[]): ChangedFile[] {
+  const files = new Map<string, ChangedFile['edits']>();
+  for (const entry of edits) {
+    if (entry.kind !== 'row' || entry.row.kind !== 'tool') continue;
+    const { status, sections } = entry.row.model;
+    const file = sections.find((section) => section.kind === 'file');
+    if (status !== 'completed' || !file) continue;
+    const earlier = files.has(file.path) ? files.get(file.path) : [];
+    files.set(file.path, earlier && file.hunks && [...earlier, file.hunks]);
+  }
+  return Array.from(files, ([path, edits]) => ({ path, edits }));
+}
 
 /** A call still open keeps its own line, with its timer and live output,
  *  and an edit keeps its diff in view. */
@@ -329,6 +363,12 @@ export function updateTurnLayout(
         });
       }
       for (const edit of edits) layout.push(edit);
+      // One edit is already its own diff; several are also read by file.
+      if (edits.length > 1) {
+        const files = changedFiles(edits);
+        if (files.length > 0)
+          layout.push({ kind: 'changes', id: message.row.id, files });
+      }
     } else {
       for (const item of groupToolRuns(timeline.slice(start, end)))
         layout.push(item);

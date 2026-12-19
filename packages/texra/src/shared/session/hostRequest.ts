@@ -45,11 +45,13 @@ export const HostCommandSchema = Schema.Union([
     path: Schema.NonEmptyString,
     line: Schema.optional(PositiveIntSchema),
   }),
-  /** Show what a finished edit changed in a file, in the host's diff view. */
+  /** Show what finished edits changed in a file, in the host's diff view:
+   *  the hunks of each edit, oldest first. One edit is that edit's diff;
+   *  a turn's edits to the file are everything the turn changed in it. */
   Schema.Struct({
     kind: Schema.Literal('showEdit'),
     path: Schema.NonEmptyString,
-    hunks: Schema.Array(DiffHunkSchema),
+    edits: Schema.Array(Schema.Array(DiffHunkSchema)),
   }),
   Schema.Struct({ kind: Schema.Literal('openLabel'), label: Schema.String }),
   Schema.Struct({ kind: Schema.Literal('openRunStorage'), ...runScoped }),

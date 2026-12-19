@@ -185,17 +185,18 @@ function renderToolSection(
   }
 }
 
-/** The control that opens a finished edit in the host's diff view. */
-function renderOpenDiff(
+/** The control that opens finished edits to `path` in the host's diff
+ *  view: one edit's hunks, or those of each edit a turn made, oldest first. */
+export function renderOpenDiff(
   path: string,
-  hunks: NonNullable<ToolFileSection['hunks']>,
+  edits: readonly NonNullable<ToolFileSection['hunks']>[],
 ): TemplateResult {
   const showEdit = (event: Event) =>
     event.currentTarget?.dispatchEvent(
-      SessionUiEvents.host({ kind: 'showEdit', path, hunks }),
+      SessionUiEvents.host({ kind: 'showEdit', path, edits }),
     );
   // prettier-ignore
-  return html`<div class="tool-use-section"><button type="button" class="clickable-link" @click=${showEdit}>${OPEN_DIFF}</button></div>`;
+  return html`<button type="button" class="clickable-link" @click=${showEdit}>${OPEN_DIFF}</button>`;
 }
 
 /** Paint every section of a tool row, in model order. A file section that
@@ -211,7 +212,10 @@ export function renderToolSections(
   const sections = model.sections.flatMap((section) => {
     if (section.kind === 'file') {
       filePath = section.path;
-      if (section.hunks) openDiff = renderOpenDiff(section.path, section.hunks);
+      if (section.hunks)
+        openDiff = html`<div class="tool-use-section">
+          ${renderOpenDiff(section.path, [section.hunks])}
+        </div>`;
       if (section.path === said) return [];
     }
     // The header already names it, quoted as a call's summary writes it

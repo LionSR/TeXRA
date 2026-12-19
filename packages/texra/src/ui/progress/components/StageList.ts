@@ -37,7 +37,12 @@ import type { SessionSurface } from '@ui/progress/sessionSurfaces';
 import type { Surface } from '@texra/shared/session/surface';
 import { stageStatus, TOOL_STATUS } from '@ui/copy/runStatus';
 import { scriptStageSummary } from '@ui/copy/scriptStage';
-import { toolRunFailed, toolRunSentence, workedFor } from '@ui/copy/toolRun';
+import {
+  filesChanged,
+  toolRunFailed,
+  toolRunSentence,
+  workedFor,
+} from '@ui/copy/toolRun';
 import { designTokens } from '@ui/styles';
 
 // Side-effect imports - register Web Awesome components
@@ -52,7 +57,12 @@ import { waIcon } from '@ui/wa/webAwesomeIcons';
 // Local imports - transcript links
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { delegateKeyActivation, getComposedPathElement } from './composedPath';
-import { FILE_LINK, fileLinkTarget } from '../formatters/htmlBuilders';
+import {
+  buildFileLinkSpan,
+  FILE_LINK,
+  fileLinkTarget,
+} from '../formatters/htmlBuilders';
+import { renderOpenDiff } from '../formatters/logFormatters/toolFormatters/toolSections';
 import { formatReceivedMessageTemplate } from '../formatters/logFormatters/messageFormatters';
 
 // Local imports - progress view styles
@@ -68,6 +78,7 @@ import {
   groupToolRuns,
   isTurnStart,
   updateTurnLayout,
+  type ChangesItem,
   type LayoutItem,
   type ToolRunItem,
   type WorkItem,
@@ -123,6 +134,19 @@ const stageListStyles = css`
 
 /** How far above the newest row, in pixels, the reader is away from it. */
 const AWAY_FROM_LATEST = 160;
+
+/** A group's disclosure key prefix, as the surface stores it, and the class
+ *  its line is styled by. */
+const GROUP_KEY = {
+  work: 'work',
+  toolRun: 'tools',
+  changes: 'changes',
+} as const;
+const GROUP_CLASS = {
+  work: 'work-fold',
+  toolRun: 'tool-run',
+  changes: 'tool-run',
+} as const;
 
 /** One entry of the list: a row no stage holds, or a stage and its rows. */
 type Entry = TimelineEntry<TranscriptRow>;
@@ -422,15 +446,24 @@ class StageList extends SignalWatcher(LitElement) {
   }
 
   /** A closed group contributes only its summary to the DOM. */
-  private renderGroup(group: ToolRunItem | WorkItem): TemplateResult {
-    const work = group.kind === 'work';
-    const key = work ? `work:${group.id}` : `tools:${group.id}`;
+  private renderGroup(
+    group: ToolRunItem | WorkItem | ChangesItem,
+  ): TemplateResult {
+    const key = `${GROUP_KEY[group.kind]}:${group.id}`;
     const open = this.disclosures?.get(key) === true;
     const onToggle = (event: Event) =>
       dispatchDisclosureToggle(this, event, this.run.id, key);
-    const summary = work
-      ? html`<span class="label">${workedFor(group.durationMs)}</span>`
-      : html`${waIcon('list-check', { className: 'icon' })}
+    let summary: TemplateResult;
+    let body: () => TemplateResult;
+    switch (group.kind) {
+      case 'work':
+        summary = html`<span class="label"
+          >${workedFor(group.durationMs)}</span
+        >`;
+        body = () => this.renderItems(groupToolRuns(group.entries), key);
+        break;
+      case 'toolRun':
+        summary = html`${waIcon('list-check', { className: 'icon' })}
           <span class="label">${toolRunSentence(group.counts)}</span>
           ${
             group.failed > 0
@@ -440,22 +473,35 @@ class StageList extends SignalWatcher(LitElement) {
                 >`
               : nothing
           }`;
-    let body: TemplateResult | typeof nothing = nothing;
-    if (open)
-      body = work
-        ? this.renderItems(groupToolRuns(group.entries), key)
-        : this.renderRowEntries(group.rows, key);
+        body = () => this.renderRowEntries(group.rows, key);
+        break;
+      case 'changes':
+        summary = html`<span class="label"
+          >${filesChanged(group.files.length)}</span
+        >`;
+        // Each file opens as its edit rows do; its diff is every edit the
+        // turn made to it, taken together.
+        body = () =>
+          html`${group.files.map(
+            ({ path, edits }) =>
+              html`<div class="tool-use-section">
+                ${buildFileLinkSpan(path, path)}
+                ${edits ? renderOpenDiff(path, edits) : nothing}
+              </div>`,
+          )}`;
+        break;
+    }
     return html`
       <wa-details
         appearance="plain"
         icon-placement="end"
-        class="banner-details activity-row ${work ? 'work-fold' : 'tool-run'}"
+        class="banner-details activity-row ${GROUP_CLASS[group.kind]}"
         ?open=${open}
         @wa-show=${onToggle}
         @wa-hide=${onToggle}
       >
         <div slot="summary" class="details-summary">${summary}</div>
-        ${body}
+        ${open ? body() : nothing}
       </wa-details>
     `;
   }

@@ -564,6 +564,36 @@ function conversationView(): SessionView {
       },
     ],
   );
+  // A second edit in the same turn: the turn then names the files it changed.
+  tool(
+    next(1_000),
+    'edit_file',
+    {
+      path: 'main.tex',
+      old_str: 'by Lemma~\\ref{lem:bound} with $n = 1$',
+      new_str: 'by Lemma~\\ref{lem:bound} with $n \\le 2$',
+    },
+    'Edited main.tex',
+    [
+      {
+        path: 'main.tex',
+        lineChanges: { added: 1, removed: 1 },
+        startLine: 212,
+        hunks: [
+          {
+            oldStart: 212,
+            oldLines: 1,
+            newStart: 212,
+            newLines: 1,
+            lines: [
+              '-by Lemma~\\ref{lem:bound} with $n = 1$',
+              '+by Lemma~\\ref{lem:bound} with $n \\le 2$',
+            ],
+          },
+        ],
+      },
+    ],
+  );
   tool(
     next(3_000),
     'bash',

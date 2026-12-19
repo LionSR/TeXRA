@@ -41,6 +41,7 @@ import {
   AppSignals,
   Secrets,
   WorkspaceFs,
+  buildDiffHunks,
   countLineChanges,
   runDirUnder,
   undoHunks,
@@ -165,8 +166,8 @@ export interface GuiWindowHost {
   readonly ask: AskNotice;
   /** Open a file by its absolute path, at a line when one is named. */
   openPath(absolutePath: string, line: number | undefined): HostVerb<void>;
-  /** Show a finished edit in the host's diff view: the file as it stands
-   *  (`now`) beside the same file with the edit taken back out. */
+  /** Show finished edits in the host's diff view: the file as it stands
+   *  (`now`) beside the same file with the edits taken back out. */
   showEdit(edit: FinishedEdit): HostVerb<void>;
   /** The host's native dialog that opens several files, behind the
    *  launcher's file picker. */
@@ -501,17 +502,25 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           const now = yield* FileSystem.FileSystem.use((fs) =>
             readNormalizedFile(fs, absolutePath),
           ).pipe(Effect.mapError((cause) => hostFailure('showEdit', cause)));
-          const before = undoHunks(now, request.hunks);
+          // Taken back out newest first, the edits leave the file as it
+          // was before the oldest of them.
+          const before = request.edits.reduceRight<string | undefined>(
+            (text, hunks) =>
+              text === undefined ? undefined : undoHunks(text, hunks),
+            now,
+          );
           if (before === undefined)
             return yield* new Rejected({
-              reason: `${request.path} has changed where this edit was made, so the edit can no longer be shown.`,
+              reason: `${request.path} has changed where it was edited, so the diff can no longer be shown.`,
             });
           yield* host.showEdit({
             absolutePath,
             path: request.path,
             before,
             now,
-            lineChanges: countLineChanges(request.hunks),
+            // Counted over the whole change: two edits to one line are one
+            // changed line.
+            lineChanges: countLineChanges(buildDiffHunks(before, now).hunks),
           });
           return done;
         }
