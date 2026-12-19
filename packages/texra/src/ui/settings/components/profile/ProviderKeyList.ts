@@ -98,7 +98,10 @@ export class ProviderKeyList extends TexraSignalElement {
           this.section === 'subscriptions'
             ? renderLabeledActionButton({
                 ...setKey,
-                text: entry.status === 'none' ? 'Add key' : 'Set key',
+                text:
+                  entry.status === 'none'
+                    ? PROVIDER_KEY_COPY.addKey
+                    : PROVIDER_KEY_COPY.replaceKey,
                 kind: 'secondary',
               })
             : renderIconActionButton(setKey)

@@ -22,6 +22,10 @@ export function credentialOriginLabel(origin: CredentialOrigin): string {
 export const PROVIDER_KEY_COPY = Object.freeze({
   /** Before a provider is chosen. */
   add: 'Add a provider API key',
+  /** A button beside a provider with no key, or a way to start with one. */
+  addKey: 'Add key',
+  /** A button beside a provider whose key is set: it replaces the key. */
+  replaceKey: 'Set key',
   set: (provider: string): string => `Set ${provider} API key`,
   enter: (provider: string): string => `Enter ${provider} API key`,
   /** What an empty key field shows: a masked key's shape. */
