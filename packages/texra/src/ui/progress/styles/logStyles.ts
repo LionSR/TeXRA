@@ -40,19 +40,24 @@ const layoutStyles = css`
   }
 `;
 
+/** Tool cards appear both in the transcript and inside a script stage. */
+export const toolCardStyles = Object.freeze([
+  commonViewStyles,
+  logEntryStyles,
+  codeBlockStyles,
+  toolUseStyles,
+  lineChangeStatsStyles,
+  toneStyles,
+]);
+
 /**
  * Combined log styles - includes layout and all modular styles.
  * Use this for components that need the full set of log styles.
  */
 export const logStyles = Object.freeze([
-  commonViewStyles,
+  ...toolCardStyles,
   katexStyleSheet,
   layoutStyles,
-  logEntryStyles,
   stageStyles,
-  codeBlockStyles,
-  toolUseStyles,
   markdownStyles,
-  lineChangeStatsStyles,
-  toneStyles,
 ]);

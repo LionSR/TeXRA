@@ -23,7 +23,7 @@ import {
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import { statusGlyph, TOOL_STATUS, toolRowLook } from '@ui/copy/runStatus';
 import { ICON_NAMES, type IconName } from '@ui/wa/iconNames';
-import { buildDetailsCard } from '../htmlBuilders';
+import { buildDetailsCard, buildDetailsSummary } from '../htmlBuilders';
 import { renderToolSections } from './toolFormatters/toolSections';
 
 // Side-effect imports - register the card and timer
@@ -36,17 +36,6 @@ const DRAWN_ICONS: ReadonlyMap<string, IconName> = new Map(
   ICON_NAMES.map((name) => [name, name]),
 );
 
-/** The body a tool card opens to: its sections, output and failure text. */
-export function renderToolRowBody(
-  row: ToolRow,
-  tools: HostSnapshot['tools'],
-): TemplateResult {
-  const terminal =
-    row.model.kind === 'bash' ||
-    tools.terminalOutput.includes(normalizeToolName(row.log.toolName.trim()));
-  return renderToolSections(row.model, terminal);
-}
-
 /**
  * A tool or web search opens in place. An open call of an
  * interrupted run (`model.status`) is not running: nothing works on it
@@ -58,19 +47,27 @@ export function formatToolUseTemplate(
 ): TemplateResult {
   if (row.kind === 'webSearch') {
     return buildDetailsCard({
-      summary: {
+      summary: buildDetailsSummary({
         iconName: 'globe',
         label: rowHeadline(row),
         labelClass: 'tool-use-title',
-      },
+      }),
       body: () => html`<div class="banner-content log-entry-content"></div>`,
       classes: { 'tool-use-details': true, 'activity-row': true },
     });
   }
   const { model } = row;
+  const normalizedToolName = normalizeToolName(row.log.toolName.trim());
+  const body = () =>
+    renderToolSections(
+      model,
+      model.kind === 'bash' ||
+        tools.terminalOutput.includes(normalizedToolName),
+    );
+  // The script stage already supplies the summary and disclosure.
+  if (isScriptCall(row)) return body();
   const running = model.status === 'in_progress';
   const stopped = model.status === 'interrupted';
-  const normalizedToolName = normalizeToolName(row.log.toolName.trim());
   const look = toolRowLook(model);
   const showAsError = look.tone === 'danger';
 
@@ -113,7 +110,7 @@ export function formatToolUseTemplate(
   const named =
     headerPreview === '' || (!opensWithName && (!iconNamesTool || running));
   return buildDetailsCard({
-    summary: {
+    summary: buildDetailsSummary({
       iconName,
       running: running && model.userInstruction === undefined,
       label: named ? model.headerLabel : '',
@@ -121,13 +118,10 @@ export function formatToolUseTemplate(
       labelClass: 'tool-use-title',
       detail: headerPreview || undefined,
       extraContent: html`${failed}${timerTemplate}${stoppedTemplate}`,
-    },
-    body: () => renderToolRowBody(row, tools),
-    // A script and its calls start on one line each, even during a live edit.
-    open:
-      !isScriptCall(row) &&
-      model.kind !== 'script' &&
-      (running || model.isEdit),
+    }),
+    body,
+    // The script's source stays behind its title while its calls run.
+    open: model.kind !== 'script' && (running || model.isEdit),
     classes: {
       'tool-use-details': true,
       'activity-row': true,

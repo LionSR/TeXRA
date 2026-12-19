@@ -219,14 +219,14 @@ const detailsCard = directive(DetailsCard);
 /** Keep the directive inside the row's template. When Lit removes a keyed
  *  row it disconnects the template's children, including this disclosure. */
 export function buildDetailsCard(opts: {
-  summary: DetailsSummaryOptions;
+  summary: TemplateResult;
   body: () => TemplateResult;
   open?: boolean;
   classes?: ClassInfo;
 }): TemplateResult {
   const classes = { 'banner-details': true, ...opts.classes };
   return html`${detailsCard(
-    buildDetailsSummary(opts.summary),
+    opts.summary,
     opts.body,
     opts.open ?? false,
     classes,

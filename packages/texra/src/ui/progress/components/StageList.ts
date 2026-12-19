@@ -30,7 +30,6 @@ import {
   scriptStages,
   type ScriptStageView,
   type TimelineEntry,
-  type ToolRow,
   type TranscriptRow,
 } from '@texra-ai/worldline/transcript';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
@@ -71,7 +70,6 @@ import { logStyles } from '../styles/logStyles';
 
 // Local imports - formatters
 import { formatLogEntry } from '../formatters';
-import { renderToolRowBody } from '../formatters/logFormatters/toolFormatters';
 import { TIME_OF_DAY } from '../formatters/timestampUtils';
 import { childrenChanged } from '../sessionProperties';
 import { dispatchDisclosureToggle } from './disclosureToggle';
@@ -284,7 +282,7 @@ class StageList extends SignalWatcher(LitElement) {
     return true;
   }
 
-  /** Show the recent entries first. Slotted script calls have an exact
+  /** Show the recent entries first. Script calls have an exact
    *  limit. Lists in transcript order drop their oldest rows in batches. */
   private window<T>(
     entries: readonly T[],
@@ -576,15 +574,19 @@ class StageList extends SignalWatcher(LitElement) {
     );
     const scope = `stage:${node.stage.id}`;
     const cardRows = node.rows.filter(
-      (row): row is ToolRow => isScriptCall(row) && !linkedCalls.has(row.id),
+      (row) => isScriptCall(row) && !linkedCalls.has(row.id),
     );
     const { visible, reveal } = this.window(cardRows, scope, 'call');
+    // On first expansion renderLogEntry starts following the call's live
+    // output, which can change without a new stage or a new summary.
+    const bodies = new Map<string, () => TemplateResult>();
+    for (const row of visible)
+      bodies.set(row.id, () => html`${this.renderLogEntry(row)}`);
     let sections = script.sections;
     if (visible.length < cardRows.length) {
-      const slots = new Set(visible.map((row) => row.id));
       sections = sections.flatMap(({ title, calls }) => {
         const shown = calls.filter(
-          (call) => linkedCalls.has(call.id) || slots.has(call.id),
+          (call) => linkedCalls.has(call.id) || bodies.has(call.id),
         );
         return shown.length ? [{ title, calls: shown }] : [];
       });
@@ -592,16 +594,9 @@ class StageList extends SignalWatcher(LitElement) {
     return html`${reveal}<script-stage
         .summary=${scriptStageSummary(script)}
         .sections=${sections}
-        .linkedCalls=${linkedCalls}
+        .bodies=${bodies}
         .controls=${this.controls}
-        >${repeat(
-          visible,
-          (row) => row.id,
-          (row) =>
-            html`<div slot=${row.id} class="script-call">
-              ${renderToolRowBody(row, this.tools)}
-            </div>`,
-        )}</script-stage
+      ></script-stage
       >${repeat(
         node.rows.filter((row) => !isScriptCall(row)),
         (row) => row.id,

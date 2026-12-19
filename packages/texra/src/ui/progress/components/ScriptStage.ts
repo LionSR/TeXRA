@@ -4,7 +4,7 @@
  * summary line, then each section's calls in issue order, one row a call.
  * Every call reads as one row: its status, label, last line and facts. A call
  * that launched a child opens it; a call with a tool result keeps a
- * disclosure whose card body its host slots under the row. Review opens the
+ * disclosure that renders the result when first opened. Review opens the
  * run that is asking; "Stop this agent", in a running row's menu, stops the
  * call's child, which the call then answers as `Skipped`. Holds no state:
  * every send is a surface or runtime event.
@@ -15,7 +15,6 @@ import { joinFacts } from '@texra-ai/worldline/schemas';
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
-import { ifDefined } from 'lit/directives/if-defined.js';
 import { repeat } from 'lit/directives/repeat.js';
 
 // Local imports - shared contracts
@@ -32,13 +31,12 @@ import {
 } from '@ui/copy/scriptStage';
 import { designTokens } from '@ui/styles';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
+import { truncateDeclarations } from '@ui/styles/controlStyles';
 import {
-  buttonStyles,
-  focusRingStyles,
-  formControlStyles,
-  truncateDeclarations,
-} from '@ui/styles/controlStyles';
-import { toneStyles } from '@ui/styles/toneStyles';
+  buildDetailsCard,
+  formatRenderError,
+} from '../formatters/htmlBuilders';
+import { toolCardStyles } from '../styles/logStyles';
 import { isActivationKey } from '@ui/wa/keyActivation';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { renderActionMenu } from '@ui/wa/actionMenu';
@@ -116,9 +114,12 @@ const scriptStageStyles = css`
 
   .row-label {
     flex: 0 1 auto;
-    max-width: 60%;
     font-weight: var(--font-weight-medium);
     ${truncateDeclarations}
+  }
+
+  .is-linked .row-label {
+    max-width: 60%;
   }
 
   .row-open {
@@ -152,13 +153,14 @@ const scriptStageStyles = css`
     font-variant-numeric: tabular-nums;
   }
 
-  /* Narrow: the facts drop to their own line under the label. */
+  /* A linked child can put its facts below the label in a narrow pane.
+     A command keeps its single line, with the full text in the body. */
   @container (max-width: 480px) {
-    .row {
+    .row.is-linked {
       flex-wrap: wrap;
     }
 
-    .row-meta {
+    .is-linked .row-meta {
       order: 1;
       flex: 1 0 100%;
       max-width: none;
@@ -181,17 +183,13 @@ const scriptStageStyles = css`
 
 @customElement('script-stage')
 class ScriptStage extends LitElement {
-  static override styles = [
-    designTokens,
-    buttonStyles,
-    formControlStyles,
-    focusRingStyles,
-    toneStyles,
-    scriptStageStyles,
-  ];
+  static override styles = [designTokens, ...toolCardStyles, scriptStageStyles];
 
   @property({ attribute: false }) summary!: string;
-  @property({ attribute: false }) linkedCalls!: ReadonlySet<string>;
+  @property({ attribute: false }) bodies!: ReadonlyMap<
+    string,
+    () => TemplateResult
+  >;
   @property({ attribute: false }) sections!: readonly ScriptSectionView[];
   @property({ attribute: false }) controls!: Surface['runs'];
 
@@ -236,35 +234,12 @@ class ScriptStage extends LitElement {
   }
 
   private renderCall(call: ScriptCallView): TemplateResult {
-    const child =
-      call.child !== undefined && this.linkedCalls.has(call.id)
-        ? call.child
-        : undefined;
-    const linked = child !== undefined;
-    // A linked row opens the run that is asking, else its child: for an
-    // agent, its conversation, where the composer talks to it.
-    const target =
-      child === undefined ? undefined : (call.askingRunId ?? child.id);
-    const talk = linked && call.talkable;
+    const body = this.bodies.get(call.id);
+    const { child } = call;
     const last = scriptCallSummary(call) ?? '';
-    const rejected =
-      child === undefined ? undefined : this.controls.get(child.id)?.rejected;
+    const rejected = child && this.controls.get(child.id)?.rejected;
     const look = scriptCallLook(call);
-    const row = html`<div
-      class=${classMap({ row: true, 'is-linked': linked, [`tone-${look.tone}`]: true })}
-      role="listitem"
-      title=${ifDefined(talk ? TALK_TO_AGENT : undefined)}
-      data-call-id=${call.id}
-      tabindex=${ifDefined(linked ? 0 : undefined)}
-      @click=${() => {
-        if (target !== undefined) this.select(target);
-      }}
-      @keydown=${(event: KeyboardEvent) => {
-        if (!linked || target === undefined || !isActivationKey(event)) return;
-        event.preventDefault();
-        this.select(target);
-      }}
-    >
+    const content = html`
       <span class="row-icon"
         >${waIcon(statusGlyph(look), {
           label: SCRIPT_CALL_STATUS_LABEL[call.status],
@@ -291,23 +266,41 @@ class ScriptStage extends LitElement {
           : nothing
       }
       ${this.renderActions(call)}
-      ${
-        linked
-          ? waIcon(talk ? 'comments' : 'chevron-right', {
-              className: 'row-open',
-              label: talk ? TALK_TO_AGENT : undefined,
-            })
-          : nothing
-      }
+    `;
+    if (body !== undefined) {
+      return html`<div role="listitem" data-call-id=${call.id}>
+        ${buildDetailsCard({
+          summary: html`<div slot="summary" class="row tone-${look.tone}">
+            ${content}
+          </div>`,
+          body,
+          classes: { 'call-details': true },
+        })}
+      </div>`;
+    }
+    if (!child)
+      return formatRenderError('script call', `Missing result for ${call.id}`);
+    const target = call.askingRunId ?? child.id;
+    const talk = call.talkable;
+    return html`<div
+      class="row is-linked tone-${look.tone}"
+      role="listitem"
+      title=${talk ? TALK_TO_AGENT : nothing}
+      data-call-id=${call.id}
+      tabindex="0"
+      @click=${() => this.select(target)}
+      @keydown=${(event: KeyboardEvent) => {
+        if (!isActivationKey(event)) return;
+        event.preventDefault();
+        this.select(target);
+      }}
+    >
+      ${content}
+      ${waIcon(talk ? 'comments' : 'chevron-right', {
+        className: 'row-open',
+        label: talk ? TALK_TO_AGENT : undefined,
+      })}
     </div>`;
-    // A call with a tool result keeps its disclosure: the compact row is the
-    // summary, and its card body is slotted under it.
-    return linked
-      ? row
-      : html`<wa-details class="call-details" appearance="plain">
-          <div slot="summary">${row}</div>
-          <slot name=${call.id}></slot>
-        </wa-details>`;
   }
 
   override render(): TemplateResult {
