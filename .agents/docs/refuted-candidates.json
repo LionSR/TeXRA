@@ -987,6 +987,147 @@
         }
       ],
       "reopenWhen": "the window serves enough asked capabilities that a new one would otherwise be added in more than the table, its procedure and the tools' interface."
+    },
+    {
+      "id": "OPTIONS-websocket-openai-flag",
+      "candidate": "deleting the `websocket.openai` setting and letting the route decide whether an OpenAI Responses turn travels over the WebSocket transport, as the other model wire knobs were decided",
+      "why": "The owner kept the experimental WebSocket transport behind its flag (#12869, closed as not planned, not to be re-proposed). Unlike background delivery or the reasoning summary, whether a person wants the experimental socket is not a fact the route holds. The description's old promise that the ChatGPT backend could use the socket while the llm package required an API key is fixed in the copy: the socket model is built over the bind's bearer, an API key or a session token (`construct`, packages/llm/src/node.ts).",
+      "ruling": "#12869",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/state/stateSettings.ts",
+          "symbol": "WEBSOCKET_OPENAI_SETTING",
+          "signature": "export const WEBSOCKET_OPENAI_SETTING = { key: 'websocket.openai', slot: 'globalState', schema: booleanWithDefault(false), title: 'OpenAI WebSocket', description: …, } as const satisfies SettingRow<boolean>;"
+        }
+      ]
+    },
+    {
+      "id": "OPTIONS-provider-region-toggles",
+      "candidate": "deleting the per-provider China-region toggles (`moonshot.useChina`, `dashscope.useChina`, `minimax.useChina`, `glm.useChina`) and the `endpoint.*` overrides as model wire knobs the route could decide",
+      "why": "They look like the deleted wire knobs (four booleans over one generic read, `providerRegionSetting`), but the region a person's key and account belong to is a fact only the person knows; no route fact derives it. The `endpoint.glm` over `glm.codingPlan` precedence is a documented ladder (#13062), not a second owner.",
+      "ruling": "packages/harness/src/shared/state/providerSettings.ts#PROVIDER_REGION_SETTINGS",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/state/providerSettings.ts",
+          "symbol": "PROVIDER_REGION_SETTINGS",
+          "signature": "export const PROVIDER_REGION_SETTINGS = Object.freeze([ MOONSHOT_REGION_SETTING, DASHSCOPE_REGION_SETTING, MINIMAX_REGION_SETTING, GLM_REGION_SETTING, ] as const);"
+        },
+        {
+          "file": "packages/harness/src/shared/state/providerSettings.ts",
+          "symbol": "providerRegionSetting",
+          "signature": "export function providerRegionSetting( provider: string, ): (typeof PROVIDER_REGION_SETTINGS)[number] | undefined {…}"
+        }
+      ]
+    },
+    {
+      "id": "OPTIONS-plugin-requires-one-implementer",
+      "candidate": "deleting `Plugin.requires` because one listed plugin sets it (the goal plugin's `requires: ['codemode']`)",
+      "why": "`Plugin` is the authoring surface the harness publishes in `@texra-ai/worldline/plugins`: an installed or embedder's plugin declares the plugins it runs on there, and the table rejects a list lacking one. One in-repo implementer says nothing about the SDK's consumers; trimming the published plugin surface is the general-package design's decision, not a special-processing cut. The other one-implementer hooks the audit named (`agentBlock`, `decision`) are already gone.",
+      "ruling": "packages/harness/src/tools/plugins.ts#Plugin",
+      "symbols": [
+        {
+          "file": "packages/harness/src/tools/plugins.ts",
+          "symbol": "Plugin.requires",
+          "signature": "readonly requires?: readonly string[];"
+        }
+      ]
+    },
+    {
+      "id": "OPTIONS-open-options-persistent",
+      "candidate": "deleting `OpenOptions.persistent` and always opening a session over the root's SQLite store, since every host passes `true`",
+      "why": "The in-memory store is the SDK's documented embedding mode: an embedder that opens a session without `persistent` gets one whose history ends with it and writes nothing under the root. Every host passing `true` is the hosts' choice, not the only one a caller of `Sessions.open` makes.",
+      "ruling": "packages/harness/src/agent/runtime/SessionHandle.ts#OpenOptions",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/SessionHandle.ts",
+          "symbol": "OpenOptions",
+          "signature": "export interface OpenOptions { readonly persistent?: boolean; readonly answeredFromView?: boolean; }"
+        }
+      ]
+    },
+    {
+      "id": "OPTIONS-responses-background-by-capability",
+      "candidate": "replacing the model-id test that decides OpenAI background submission (`config.id.toLowerCase().startsWith('gpt')` in `firstPartyResponses`) with a capability flag",
+      "why": "The model catalog (llm-zoo 4.10.1, `ModelCapabilities`) carries no capability for background mode, so there is no fact to read in its place; a flag kept in this repo would be a second model table beside the catalog. The id test is the one place the decision is made, and every other route states `background: false` as a fact of its vendor or plan.",
+      "ruling": "packages/llm/src/api/responsesConfiguration.ts#firstPartyResponses",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/responsesConfiguration.ts",
+          "symbol": "firstPartyResponses",
+          "signature": "function firstPartyResponses(facts: Facts): OpenAIResponsesConfiguration {…}"
+        }
+      ],
+      "reopenWhen": "llm-zoo's ModelCapabilities carries a background-mode capability."
+    },
+    {
+      "id": "OPTIONS-bind-background-into-websocket",
+      "candidate": "deleting `BindSpec.options.background` by having the harness pass `webSocket` already combined with the background decision",
+      "why": "The harness cannot make the combination: whether a route takes background work (`backgroundCapable`) is read off the configuration the llm package builds inside the bind (`configurationFor`), after the harness has handed over its options, and repeating that rule in the harness would be a second owner of it. The field carries the one fact the llm package lacks, that the binding is text-only (`background: request.textOnly` in `bindRoute`), and `servesWebSocket` joins it with the route's own answer in one place.",
+      "ruling": "packages/llm/src/api/configuration.ts#servesWebSocket",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/configuration.ts",
+          "symbol": "servesWebSocket",
+          "signature": "export function servesWebSocket( options: Options, configuration: ModelConfiguration, ): boolean {…}"
+        },
+        {
+          "file": "packages/llm/src/node.ts",
+          "symbol": "BindSpec.options.background",
+          "signature": "readonly background?: boolean;"
+        }
+      ]
+    },
+    {
+      "id": "OPTIONS-openai-fast-tier",
+      "candidate": "deleting `model.openaiFastTier` and `BindSpec.options.fastTier` with the other model wire knobs, the route sending `serviceTier: 'fast'` wherever the model has a fast tier",
+      "why": "The owner kept it (2026-11-05): paying a higher per-token price for a faster tier is the person's choice, not a fact the route holds, so the key has a settings-view row and feeds the bind's `fastTier`.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-03-fewer-processing-options.md",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/state/stateSettings.ts",
+          "symbol": "OPENAI_FAST_TIER_SETTING",
+          "signature": "export const OPENAI_FAST_TIER_SETTING = { key: 'model.openaiFastTier', slot: 'config', schema: booleanWithDefault(false), configTarget: 'global', title: 'Fast mode', description: …, } as const satisfies SettingRow<boolean>;"
+        }
+      ]
+    },
+    {
+      "id": "OPTIONS-git-mark-commits-by-name",
+      "candidate": "deleting `git.markCommits` and letting a present `git.authorName` be the switch for marking agent commits",
+      "why": "The owner kept it (2026-11-05). A present name cannot be the switch: the app's catalog supplies a default author name and email (`texraSettings.ts` `defaults`), so the name is always present in TeXRA, and the Git tab shows the toggle and the identity as separate rows.",
+      "ruling": "packages/harness/src/shared/state/stateSettings.ts#GIT_MARK_COMMITS_SETTING",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/state/stateSettings.ts",
+          "symbol": "GIT_MARK_COMMITS_SETTING",
+          "signature": "export const GIT_MARK_COMMITS_SETTING = { key: 'git.markCommits', slot: 'repoState', schema: booleanWithDefault(true), title: 'Mark agent commits', description: …, } as const satisfies SettingRow<boolean>;"
+        }
+      ]
+    },
+    {
+      "id": "OPTIONS-resume-stop-after-cycle",
+      "candidate": "deriving `stopAfterCycle` from an awaited in-band child and deleting it from the resume options, as `inBand` and `deliveryMode: 'persistOnly'` were",
+      "why": "A host resume is a second producer with a value that varies: `resume` passes `stopAfterCycle: interactive !== true`, so a non-interactive resume ends after its cycle and an interactive one waits for input. The value is not a constant of one producer pattern.",
+      "ruling": "packages/harness/src/effect/sessionPrograms.ts",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/run/AgentRun.ts",
+          "symbol": "stopAfterCycle",
+          "signature": "readonly stopAfterCycle: boolean;"
+        }
+      ]
+    },
+    {
+      "id": "OPTIONS-goal-strategy-any-module",
+      "candidate": "narrowing `goal.strategy` to `builtIn:goal`, since only the goal plugin's module exports `goal()`",
+      "why": "The setting is the SDK's strategy hook: any plugin that is on may supply a `scriptModules` entry whose `goal` export replaces the default, and packages/harness/example/09-goal-strategies.ts exercises it with its own strategy.",
+      "ruling": "packages/harness/example/09-goal-strategies.ts",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/state/stateSettings.ts",
+          "symbol": "GOAL_STRATEGY_SETTING",
+          "signature": "export const GOAL_STRATEGY_SETTING = { key: 'goal.strategy', slot: 'config', schema: decodingDefault( ScriptModuleSpecifierSchema, scriptModuleSpecifier('goal'), ), configTarget: 'global', title: 'Goal strategy', description: …, } as const satisfies SettingRow<string>;"
+        }
+      ]
     }
   ]
 }

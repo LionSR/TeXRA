@@ -3,7 +3,7 @@
 Date: 2026-11-03
 Status: accepted (owner, 2026-11-04)
 Origin: the deeper pass the owner asked for after
-[fewer processing options](./2026-11-03-fewer-processing-options.md), over the
+the fewer-processing-options note (drained 2026-12-19), over the
 SQLite and storage layer, error definitions and catch sites, interruption and
 stop, and the model-call failure path. Surveyed on `main` at `b411a6d`. The
 rule is the same: an option, a mode literal, an error kind or a reason value is
