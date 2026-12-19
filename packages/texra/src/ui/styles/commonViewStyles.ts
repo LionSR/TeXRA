@@ -172,6 +172,12 @@ export const dropTargetStyles: CSSResult = css`
 export const commonViewStyles: CSSResult = css`
   ${noticeStyles}
 
+  /* captionDeclarations as a class, for an element whose own rules place it
+     and leave its type alone. */
+  .caption {
+    ${captionDeclarations}
+  }
+
   .settings-disclosure-list {
     display: grid;
     gap: 0;

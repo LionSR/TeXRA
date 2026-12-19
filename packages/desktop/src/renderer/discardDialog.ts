@@ -1,8 +1,9 @@
 import '@awesome.me/webawesome/dist/components/dialog/dialog.js';
+import { html, render } from 'lit';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 
 import { DISCARD_CHANGES_COPY } from '../shared/discardChangesCopy';
-import { createOverlayDialog, renderElement } from './overlayDialog';
+import { createOverlayDialog } from './overlayDialog';
 
 /**
  * Returns a function that asks before closing a tab with unsaved changes.
@@ -41,31 +42,27 @@ export function createDiscardChangesDialog(appRoot: HTMLElement) {
     dialog.open = true;
   };
 
-  actions.append(
-    renderElement(
-      renderLabeledActionButton({
-        text: DISCARD_CHANGES_COPY.keep,
-        kind: 'secondary',
-        className: 'desktop-discard-cancel',
-        onClick: () => {
-          dialog.open = false;
-        },
-      }),
-    ),
-    renderElement(
-      renderLabeledActionButton({
-        text: DISCARD_CHANGES_COPY.discard,
-        kind: 'danger',
-        className: 'desktop-discard-confirm',
-        onClick: () => {
-          if (answered) return;
-          answered = true;
-          const head = queue.shift();
-          dialog.open = false;
-          head?.discard();
-        },
-      }),
-    ),
+  render(
+    html`${renderLabeledActionButton({
+      text: DISCARD_CHANGES_COPY.keep,
+      kind: 'secondary',
+      className: 'desktop-discard-cancel',
+      onClick: () => {
+        dialog.open = false;
+      },
+    })}${renderLabeledActionButton({
+      text: DISCARD_CHANGES_COPY.discard,
+      kind: 'danger',
+      className: 'desktop-discard-confirm',
+      onClick: () => {
+        if (answered) return;
+        answered = true;
+        const head = queue.shift();
+        dialog.open = false;
+        head?.discard();
+      },
+    })}`,
+    actions,
   );
   // Keep editing, the close button and Escape all close through wa-hide.
   dialog.addEventListener('wa-hide', (event) => {

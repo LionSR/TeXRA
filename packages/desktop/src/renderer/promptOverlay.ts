@@ -3,6 +3,7 @@ import '@awesome.me/webawesome/dist/components/dialog/dialog.js';
 import '@awesome.me/webawesome/dist/components/input/input.js';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { Effect, type ManagedRuntime } from 'effect';
+import { html, render } from 'lit';
 import { RpcServer, type RpcMessage } from 'effect/rpc';
 
 import { serveOverMessages } from '@texra/shared/rpcOverMessages';
@@ -11,7 +12,7 @@ import {
   DESKTOP_PROMPT_COMMANDS,
   DesktopPromptRpcs,
 } from '../shared/desktopPromptMessages';
-import { createOverlayDialog, renderElement } from './overlayDialog';
+import { createOverlayDialog } from './overlayDialog';
 import { postToMain } from './messageRoutes';
 
 interface DesktopPromptOverlay {
@@ -47,25 +48,20 @@ export function createDesktopPromptOverlay(
   const actions = document.createElement('div');
   actions.classList.add('desktop-overlay-actions');
 
-  const cancelButton = renderElement(
-    renderLabeledActionButton({
+  render(
+    html`${renderLabeledActionButton({
       text: 'Cancel',
       kind: 'secondary',
       onClick: () => answer(null),
-    }),
-  );
-
-  const submitButton = renderElement(
-    renderLabeledActionButton({
+    })}${renderLabeledActionButton({
       text: 'Save',
       kind: 'primary',
       // The shared button helper always renders type="button", so submit is
       // driven explicitly rather than relying on native type="submit".
       onClick: () => form.requestSubmit(),
-    }),
+    })}`,
+    actions,
   );
-
-  actions.append(cancelButton, submitButton);
   form.append(input, actions);
 
   const shell = createOverlayDialog({

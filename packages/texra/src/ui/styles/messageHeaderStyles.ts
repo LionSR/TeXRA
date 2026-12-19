@@ -1,6 +1,7 @@
 import { css } from 'lit';
 
 import { captionDeclarations } from './commonViewStyles';
+import { smallIconBoxDeclarations } from './controlStyles';
 import { panelHeaderStyles, panelContentStyles } from './surfaceStyles';
 
 /** Author and time form one reading group; actions share the trailing edge. */
@@ -24,9 +25,7 @@ export const messageHeaderStyles = css`
     color: var(--wa-color-text-normal);
   }
   .message-label > wa-icon {
-    flex: 0 0 var(--font-size-icon-sm);
-    width: var(--font-size-icon-sm);
-    height: var(--font-size-icon-sm);
+    ${smallIconBoxDeclarations}
   }
   .message-timestamp {
     flex: none;

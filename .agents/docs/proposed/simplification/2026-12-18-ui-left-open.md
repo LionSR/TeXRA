@@ -34,12 +34,18 @@ change.
    `renderElement` exists. It returns only the first element of a
    template, so a button with an `id` loses its tooltip. One Lit template
    per dialog removes the helper.
+   Landed 2026-12-19 (each dialog renders its action buttons into its
+   actions row with Lit's `render`, so every node a template makes is
+   kept; `renderElement` is gone).
 3. **The icon-size rules of the log viewer and the file tree are stated
    twice** (`packages/desktop/src/renderer/styles.css`):
    `.desktop-editor-tree-icon` is in a shared group and again alone, with
    the second overriding four of the group's six declarations, and the
    log entry's level icon is sized by the group and by its own rule. Each
    merge wants a look at the two panes.
+   Landed 2026-12-19 (both leave the shared group; each icon's own rule
+   states what the group gave it and it did not override, so the computed
+   styles are unchanged).
 4. **`.quiet { captionDeclarations }` is defined in three components**
    (`packages/texra/src/ui/progress/components/ProjectFinder.ts`,
    `WelcomePage.ts`, `PlanUsageMeters.ts`). A `.caption` class in
@@ -47,6 +53,9 @@ change.
    but the class would then come before each component's own rules, and
    three of the elements carry a second class (`row`, `row-text`,
    `window-reset`), so the order of the two needs checking per site.
+   Landed 2026-12-19 (`.caption` in `commonViewStyles`; checked per site:
+   none of `row`, `row-text`, `window-reset` or the rules around the
+   elements sets a size or a colour, so the earlier sheet changes nothing).
 5. **The composer chip's skin lives in a component file.**
    `chipTriggerStyles` is exported from
    `packages/texra/src/ui/progress/components/ModelPicker.ts` and read by
@@ -60,6 +69,8 @@ change.
    `packages/texra/src/ui/styles/messageHeaderStyles.ts` and twice in
    `packages/texra/src/ui/styles/controlStyles.ts`), beside
    `iconBoxDeclarations`, the 1em square.
+   Landed 2026-12-19 (`smallIconBoxDeclarations` in `controlStyles.ts`,
+   read by the four rules).
 7. **The scrolling body of a request card is implemented twice in the
    terminal** (`packages/cli/src/chat/tui/modals/ScrollableModalText.tsx`
    and `ToolEditDiff` in

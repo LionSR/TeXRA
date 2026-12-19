@@ -35,9 +35,6 @@ export class ProjectFinder extends TexraSignalElement {
       :host {
         display: block;
       }
-      .quiet {
-        ${captionDeclarations}
-      }
       .projects {
         max-height: 20rem;
         margin: 0;
@@ -113,12 +110,12 @@ export class ProjectFinder extends TexraSignalElement {
         (source) => HISTORY_SOURCE_NAMES[source],
       );
       return html`
-        ${unavailable.length ? html`<p class="quiet" role="alert">Could not read history from ${unavailable.join(', ')}.</p>` : nothing}
-        ${found.projects.length ? this.renderFound(found.projects) : html`<div class="row"><span class="row-text quiet" role="status">No other project folders found.</span>${this.refresh()}</div>`}
+        ${unavailable.length ? html`<p class="caption" role="alert">Could not read history from ${unavailable.join(', ')}.</p>` : nothing}
+        ${found.projects.length ? this.renderFound(found.projects) : html`<div class="row"><span class="row-text caption" role="status">No other project folders found.</span>${this.refresh()}</div>`}
       `;
     }
     if (found.status === 'reading') {
-      return html`<p class="row quiet" role="status">
+      return html`<p class="row caption" role="status">
         Looking for local project folders…
       </p>`;
     }
