@@ -148,9 +148,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const parent = view.run(id);
           assert.isDefined(parent);
           yield* Context.get(session, RunRegistry).remove(parent);
-          // The identifier is reusable once cleanup has removed the old rows.
-          while ((yield* log.rows(id, ['run.start'])).length)
-            yield* Effect.yieldNow;
+          // The deletion answers once its rows are collected, so the
+          // identifier is reusable at once.
+          expect(yield* log.rows(id, ['run.start'])).toEqual([]);
           yield* publishTestRunStart(session, child);
           expect((yield* counts).rows).toEqual([[1, 0, 0, 0]]);
         }).pipe(Effect.scoped, Effect.provide(nodeSpawnerLayer)),

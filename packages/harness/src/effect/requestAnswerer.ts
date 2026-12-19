@@ -47,7 +47,8 @@ class DecisionMismatch extends Schema.TaggedError<DecisionMismatch>()(
  *  none it can use: a failure, a throw, or a decision the request's kind
  *  does not take. It waits as long as the handler does: a person's prompt
  *  carries its own deadline, or none. A withdrawal (the prompt
- *  interrupted) stays one: it is no decision at all. */
+ *  interrupted, and nothing else) stays one: it is no decision at all; a
+ *  handler that also failed as it was withdrawn is reported and denies. */
 const decisionOf = (
   host: AnsweringHost,
   pending: PendingRequest,

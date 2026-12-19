@@ -55,10 +55,9 @@ import {
   type SessionRowDraft,
   type SessionView,
 } from '@texra-ai/worldline/schemas';
-import { sessionEventsLayer } from '@agent/runtime/sessionEventsLayer';
 import { WORKSPACE_STORAGE_LAYOUT } from '@common/storage/storageLayout';
 import { SessionWorkspace } from '@controllers/session/sessionWorkspace';
-import { sessionViewLayer } from '@controllers/session/sessionViewLayer';
+import { sessionGraphLayer } from '@controllers/session/sessionLayer';
 import { deletionCollector } from '@controllers/session/deletionCleanup';
 import {
   databaseLayer,
@@ -169,9 +168,8 @@ const begun: SessionRowDraft = {
   payload: { at: 'turn.begin', turn: 1 },
 };
 
-/** The graph under test, as `sessionLayer` composes it without the runtime
- *  bits: the log seeded with `history` before the event log reads its
- *  anchor, the event log, the session view, and the three local sources. */
+/** The graph under test, `sessionGraphLayer` over a log seeded with
+ *  `history` before the event log reads its anchor. */
 const graph = (
   history: readonly SessionRowDraft[],
   store: Layer.Layer<
@@ -191,13 +189,7 @@ const graph = (
       yield* log.appendAll(history).pipe(Effect.orDie);
     }),
   );
-  return sessionViewLayer.pipe(
-    Layer.provideMerge(
-      sessionEventsLayer.pipe(
-        Layer.provideMerge(seeded.pipe(Layer.provideMerge(store))),
-      ),
-    ),
-    Layer.provide(Layer.succeed(SessionWorkspace)(roots)),
+  return sessionGraphLayer(seeded.pipe(Layer.provideMerge(store)), roots).pipe(
     Layer.provide(nodePlatformLayer),
   );
 };

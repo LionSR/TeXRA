@@ -14,6 +14,12 @@ import {
  * cause: a stop outranks a failure, and any interrupt in the cause is a
  * stop, even when a finalizer then failed (`Interrupt` + `Die`), so every
  * terminal row agrees.
+ *
+ * This is the only place a mixed cause is read as an outcome. Elsewhere
+ * `Cause.hasInterruptsOnly` asks another question, whether anything besides
+ * the interrupt is left to report: the run's end carries the failure beside
+ * its stop (`endVerdict`'s `thrown`), and a handler or a background fiber
+ * stays silent on an interrupt alone and reports a failure beside one.
  */
 export function outcomeFromCause(cause: Cause.Cause<unknown>): RunOutcome {
   return Cause.hasInterrupts(cause)

@@ -7,12 +7,16 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 // Third-party imports
-import { type Context, Effect, RcMap, Schema, type Scope } from 'effect';
+import { type Context, Effect, RcMap, type Scope } from 'effect';
 
 // Local imports - session
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
-import type { SessionRowDraft } from '@shared/schemas';
+import {
+  type RunId,
+  SessionRowSchema,
+  type SessionRowDraft,
+} from '@shared/schemas';
 import {
   DatabaseWriteFailed,
   ProjectDatabases,
@@ -73,7 +77,6 @@ export function crashAt(clean: string, storage: string, n: number): void {
       .get(n)?.at;
     db.exec(`
       DELETE FROM projection_state;
-      DELETE FROM listing_entry; DELETE FROM run_usage;
       DELETE FROM event_blob WHERE "commit" > ${n};
       DELETE FROM event WHERE "commit" > ${n};
       DELETE FROM event_sequence WHERE id NOT IN (SELECT aggregate FROM event);
@@ -115,35 +118,20 @@ export const readStoreSnapshot = <A>(
   }
 };
 
-const StoredRowsSchema = Schema.mutable(
-  Schema.Array(
-    Schema.Struct({
-      commit: Schema.Number,
-      run: Schema.String,
-      parent: Schema.NullOr(Schema.String),
-      type: Schema.String,
-      data: Schema.String,
-    }),
-  ),
+/** Every row type: `reads.rows` reads only the types it is given. */
+const ROW_TYPES = SessionRowSchema.members.map(
+  (schema) => schema.fields.type.literal,
 );
-/** One stored run row, read straight from the file. */
-type StoredRow = (typeof StoredRowsSchema.Type)[number];
 
-/** Every run row the store at `storage` holds, in commit order. */
-export const storedRows = (storage: string): StoredRow[] =>
-  readStoreSnapshot(storage, (db) => {
-    const rows = db
-      .prepare(
-        `SELECT e."commit" AS "commit", s.logical_id AS run,
-           (SELECT json_extract(f.data, '$.parent.id') FROM event f
-            WHERE f.aggregate = s.id AND f.type = 'run.start') AS parent,
-           e.type AS type, e.data AS data
-         FROM event e JOIN event_sequence s ON s.id = e.aggregate
-         WHERE s.kind = 'run' ORDER BY e."commit"`,
-      )
-      .all();
-    return Schema.decodeUnknownSync(StoredRowsSchema)(rows);
-  });
+/** Every row of run `runId` the open session's store at `storage` holds, in
+ *  sequence order, decoded as the session's own reads decode them. */
+export const storedRows = (storage: string, runId: RunId) =>
+  Effect.flatMap(
+    Effect.flatMap(ProjectDatabases, (databases) =>
+      RcMap.get(databases, storage),
+    ),
+    (database) => database.reads.rows(runId, ROW_TYPES),
+  );
 
 /**
  * A session over `roots` (the fake host's, unless named) on the calling

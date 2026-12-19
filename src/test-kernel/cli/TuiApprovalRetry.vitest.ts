@@ -7,7 +7,11 @@ import { layer } from '@effect/vitest';
 import { Context, Effect, Fiber, Layer, Schema } from 'effect';
 import { expect, vi } from 'vitest';
 
-import { RunIdSchema, type RunId } from '@texra-ai/worldline/schemas';
+import {
+  RunIdSchema,
+  type RunId,
+  type SessionRow,
+} from '@texra-ai/worldline/schemas';
 import {
   attachInteractions,
   Interactions,
@@ -146,16 +150,15 @@ const untilApproval = (kind: string, data: { readonly runId: RunId }) =>
     return pending?.payload.kind === kind && pending.runId === data.runId;
   });
 
-/** The stored rows of `type` on `runId`, as the session's store holds them,
- *  their data decoded. */
-const storedOf = (runId: RunId, type: string) =>
+/** The stored rows of `type` on `runId`, as the session's store holds them. */
+const storedOf = (runId: RunId, type: SessionRow['type']) =>
   Effect.gen(function* () {
     const session = yield* testSessionHandle;
     yield* Context.get(session, SessionLog).drained;
     const { roots } = yield* FakeHost;
-    return storedRows(roots.storage)
-      .filter((row) => row.run === runId && row.type === type)
-      .map((row): unknown => JSON.parse(row.data));
+    return (yield* storedRows(roots.storage, runId)).filter(
+      (row) => row.type === type,
+    );
   });
 
 /** The session's view bound into the TUI's signal for the file, as the chat
