@@ -47,7 +47,7 @@ interface ShellSidebarModel {
   /** Every open project, in `shell.open` order. */
   readonly projects: readonly RailProject[];
   /** Folders of recently closed projects, the most recent first: offered
-   *  under "Open a project" while no project is open. */
+   *  under the open-folder command while no project is open. */
   readonly recent: readonly string[];
   readonly shell: Shell;
   /** The command palette action's canonical name, from the command catalog,
@@ -60,6 +60,9 @@ const RECENT_PROJECTS_SHOWN = 5;
 const OPEN_FOLDER_TITLE = desktopCommandEntry(
   DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
 ).title;
+const SETTINGS_COMMAND = 'texra.showDashboard';
+const settingsEntry = desktopCommandEntry(SETTINGS_COMMAND);
+const SETTINGS_TITLE = settingsEntry.shortTitle ?? settingsEntry.title;
 
 /** What a project's menu runs on it. */
 export type ProjectAction = 'new-task' | 'close';
@@ -290,7 +293,7 @@ export function shellSidebarTemplate(
                   icon: desktopCommandIcon(
                     DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
                   ),
-                  label: 'Open a project',
+                  label: OPEN_FOLDER_TITLE,
                   onClick: callbacks.onOpenFolder,
                 })}
                 ${model.recent.slice(0, RECENT_PROJECTS_SHOWN).map((root) =>
@@ -315,8 +318,8 @@ export function shellSidebarTemplate(
       <footer class="shell-sidebar-footer">
         ${renderIconActionButton({
           id: 'shellSettings',
-          icon: ACTION_ICON.settings,
-          label: 'Settings',
+          icon: desktopCommandIcon(SETTINGS_COMMAND),
+          label: SETTINGS_TITLE,
           onClick: callbacks.onOpenSettings,
         })}
       </footer>

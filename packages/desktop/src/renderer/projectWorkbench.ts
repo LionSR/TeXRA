@@ -22,6 +22,7 @@ import {
 } from '../shared/desktopShellState';
 import {
   DESKTOP_LOCAL_COMMANDS,
+  desktopCommandEntry,
   desktopCommandIcon,
 } from '../shared/desktopCommandSurface';
 import {
@@ -246,7 +247,7 @@ export function createProjectWorkbench(options: {
         host.append(
           editor.element,
           createPathToolbar(tab.target, {
-            text: 'Save',
+            text: desktopCommandEntry(DESKTOP_LOCAL_COMMANDS.SAVE_FILE).title,
             icon: desktopCommandIcon(DESKTOP_LOCAL_COMMANDS.SAVE_FILE),
             onClick: () => void editor.save(),
           }),
