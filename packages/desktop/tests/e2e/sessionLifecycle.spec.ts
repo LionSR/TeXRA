@@ -432,6 +432,54 @@ test('a new desktop process loads waiting and orphaned histories without rewriti
   expect(reloaded).toEqual(persisted);
 });
 
+test('a fork omits the plan when its latest version is unreadable', async ({
+  profile,
+  launch,
+}) => {
+  await closeTexraApp(await launch());
+  const { fixture, storagePath } = await seedCanonicalRuns(profile);
+  const plan = {
+    type: 'plugin.fact' as const,
+    aggregateId: WAITING_RUN,
+    plugin: 'goal',
+    kind: 'plan',
+  };
+  await inEventDatabase(
+    fixture,
+    storagePath,
+    Effect.flatMap(fixture.Database, (db) =>
+      db.appendAll([
+        { ...plan, version: 1, value: { objective: 'Check the old bound.' } },
+        { ...plan, version: 2, value: { objective: 'Check the new bound.' } },
+        {
+          type: 'run.position',
+          aggregateId: WAITING_RUN,
+          payload: { at: 'waiting', turn: 1 },
+        },
+      ]),
+    ),
+  );
+
+  const launched = await launch();
+  const { page } = launched;
+  await dismissOnboarding(page);
+  await railRow(launched, WAITING_RUN).locator('.tab-title').click();
+  await page.getByRole('button', { name: 'Task actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Fork', exact: true }).click();
+  await expect(
+    page.getByText('Forked from e2e-waiting (step 8).', { exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Activity', exact: true }).click();
+  const activity = page.getByRole('complementary', { name: 'Activity' });
+  await expect(
+    activity.getByText('No activity yet.', { exact: true }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: test.info().outputPath('fork-plan.png'),
+    animations: 'disabled',
+  });
+});
+
 test('the rail deletes a finished conversation at once, and it stays deleted', async ({
   profile,
   launch,

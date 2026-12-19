@@ -30,6 +30,7 @@ import {
   Semaphore,
   Sink,
   Stream,
+  Struct,
   SubscriptionRef,
 } from 'effect';
 import {
@@ -44,6 +45,7 @@ import {
 import {
   logFailure,
   AppState,
+  ToolCatalog,
   ToolRegistry,
 } from '@texra-ai/worldline/plugins';
 import { ensureError, Rejected } from '@texra-ai/worldline/schemas';
@@ -79,7 +81,10 @@ import {
 } from '@texra/controllers/onboarding/onboardingFunnel';
 import { findAgentHistoryProjects } from '@texra/controllers/onboarding/agentHistoryProjects';
 import { linkOutage, type ServiceLink } from '@texra/controllers/server/client';
-import type { HostVerb } from '@texra/controllers/session/hostCallFailure';
+import {
+  hostFailed,
+  type HostVerb,
+} from '@texra/controllers/session/hostCallFailure';
 
 const CHANNEL = 'Host Snapshot';
 
@@ -204,33 +209,19 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     const root = roots.workspace;
     const appState = yield* AppState;
     const project = options.project ?? projectDisplayOf(roots.storage, root);
-    // How a tool call is painted, from what the process's plugins declare.
-    // cast: the table holds TeXRA's list as listed, each entry a `TexraPlugin`.
-    const plugins = [
-      ...(yield* ToolRegistry).entries.values(),
-    ] as readonly TexraPlugin[];
+    const catalog = yield* ToolCatalog;
+    const listed = (yield* ToolRegistry).entries;
+    // Past calls keep their icons even when their plugins are off.
+    const plugins: readonly TexraPlugin[] = [...listed.values()];
     const tools: HostSnapshot['tools'] = {
       icons: Object.fromEntries(
         plugins.flatMap((plugin) => Object.entries(plugin.icons ?? {})),
       ),
       terminalOutput: plugins.flatMap((plugin) => plugin.terminalOutput ?? []),
     };
-    // Only the agents a launch can start: the ones with a default model.
-    const agents = plugins.flatMap((plugin) =>
-      Object.keys(plugin.externalAgents ?? {}).flatMap((name) => {
-        const agent = codingAgent(name);
-        return agent
-          ? {
-              name,
-              label: plugin.dashboard?.name ?? name,
-              defaultModel: agent.defaultModel,
-            }
-          : [];
-      }),
-    );
     const inputs = yield* SubscriptionRef.make<Inputs>({
       loaded: false,
-      agents,
+      agents: [],
       modelOptions: [],
       planUsage: [],
       workspaceRoots: options.workspaceRoots(),
@@ -248,6 +239,34 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       foundProjects: options.projects === undefined ? null : { status: 'idle' },
       flags: undefined,
     });
+    // A choice keeps its model list across unrelated switches. Removing
+    // the choice also ends the lifetime of any lookup still answering it.
+    yield* Stream.runForEach(catalog.enabled, (enabled) =>
+      SubscriptionRef.updateSome(inputs, (s) => {
+        const agents = enabled.flatMap((plugin: TexraPlugin) =>
+          Object.keys(plugin.externalAgents ?? {}).flatMap((name) => {
+            const current = s.agents.find((item) => item.name === name);
+            if (current) return [current];
+            const agent = codingAgent(name);
+            return agent
+              ? [
+                  {
+                    offerId: crypto.randomUUID(),
+                    plugin: plugin.id,
+                    name,
+                    label: plugin.dashboard?.name ?? name,
+                    defaultModel: agent.defaultModel,
+                  },
+                ]
+              : [];
+          }),
+        );
+        return Equal.equals(s.agents, agents)
+          ? Option.none()
+          : Option.some({ ...s, agents });
+      }),
+    ).pipe(Effect.forkScoped);
+
     /** Write `patch` when it changes a field's value, so an unchanged write
      *  publishes nothing: a producer that reads the same list again builds
      *  a new array, which is not a change. */
@@ -661,20 +680,46 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       answer: Effect.fnUntraced(function* (request: SnapshotCommand) {
         switch (request.kind) {
           case 'agentModels': {
-            const agent = agents.find(({ name }) => name === request.agent);
-            const listModels = codingAgent(request.agent)?.listModels;
-            if (!agent || !listModels)
-              return yield* new Rejected({ reason: 'Unknown coding agent.' });
-            const updated = yield* Effect.match(listModels, {
-              onSuccess: (models) => ({ ...agent, models }),
-              onFailure: (error) => ({ ...agent, error: error.message }),
+            const agent = (yield* SubscriptionRef.get(inputs)).agents.find(
+              ({ offerId }) => offerId === request.offerId,
+            );
+            const unavailable = new Rejected({
+              reason:
+                'This coding agent is unavailable. Check its plugin in Settings.',
             });
-            return yield* SubscriptionRef.update(inputs, (s) => ({
-              ...s,
-              agents: s.agents.map((item) =>
-                item.name === agent.name ? updated : item,
-              ),
-            }));
+            if (!agent) return yield* unavailable;
+            const listModels = codingAgent(agent.name)?.listModels;
+            if (!listModels) return yield* unavailable;
+            // A switch can reach the store before this window sees it.
+            const off =
+              listed.get(agent.plugin)?.toggle === undefined
+                ? Effect.succeed(false)
+                : catalog.disabled.pipe(
+                    Effect.map((ids) => ids.has(agent.plugin)),
+                    Effect.mapError((cause) =>
+                      hostFailed('agentModels', cause),
+                    ),
+                  );
+            if (yield* off) return yield* unavailable;
+            const result = yield* Effect.match(listModels, {
+              onSuccess: (models) => ({ models }),
+              onFailure: (error) => ({ error: error.message }),
+            });
+            if (yield* off) return;
+            const updated = {
+              ...Struct.omit(agent, ['models', 'error']),
+              ...result,
+            };
+            return yield* SubscriptionRef.updateSome(inputs, (s) =>
+              s.agents.includes(agent)
+                ? Option.some({
+                    ...s,
+                    agents: s.agents.map((item) =>
+                      item === agent ? updated : item,
+                    ),
+                  })
+                : Option.none(),
+            );
           }
           case 'refreshUsage':
             // A person's refresh drops the kept quotas, so each read asks.

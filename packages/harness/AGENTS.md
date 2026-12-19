@@ -103,7 +103,7 @@ keyed by its id (`LayerKey`); a native plugin's session layer comes up in
 each step before the step offers anything of it, and one that does not is
 left out of that step. `ToolRegistry` holds the listed table outside any
 run (a native plugin contributes nothing read there: no row kinds, switch,
-probe or injected tools) and the loaded one inside a run.
+probe, external agents or injected tools) and the loaded one inside a run.
 
 The host decides how a native tool runs, not its definition: the loader
 (`hostRun`, `tools/nativePlugins.ts`) gives each the gate and deadline an

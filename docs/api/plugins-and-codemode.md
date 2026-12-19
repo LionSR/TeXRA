@@ -86,9 +86,10 @@ A [`PluginDefinition`](./harness/plugins#plugindefinition) can declare:
 - **`injectedWhen`**: maps tool names to a boolean setting row (or `true`) to inject those tools into every tool-using agent while the plugin is enabled.
 - **`processLayer` and `sessionLayer`**: lazy Effect `Layer`s ([`ProcessPluginLayer`](./harness/plugins#processpluginlayer), [`SessionPluginLayer`](./harness/plugins#sessionpluginlayer)) kept active while the plugin is enabled or pinned by an in-flight step. Background work that outlives a step retains the session layer using [`PluginHold`](./harness/plugins#pluginhold).
 - **`prompt`**: [`PromptSection`](./harness/plugins#promptsection) appended to the system prompt while active.
-- **`factKinds`** and **`retiredFactKinds`**: [`FactKind`](./harness/plugins#factkind) schemas for versioned `plugin.fact` rows committed by the plugin (latest values appear on `RunView.facts`; a fork starts with the rows its source held), and the kinds it wrote before a build deleted them, whose stored rows read as an earlier build's.
+- **`factKinds`** and **`retiredFactKinds`** declare [`FactKind`](./harness/plugins#factkind) schemas for versioned `plugin.fact` rows and name the kinds the plugin no longer reads. `RunView.facts` shows the latest values. A fork copies each registered kind's value at the selected turn if the plugin can read it. An unreadable version leaves that kind out of the fork, even when an older value would decode.
 - **`scriptModules`** and **`requires`**: script module sources a `script` imports as `builtIn:<name>`, and the ids of the plugins this one depends on.
 - **`programs`**: `scriptModules` that can be invoked by name ([`Program`](./harness/plugins#program)): each runs with `script.kind: 'program'`, importing the module and invoking its default export with the launch arguments, instruction, and files.
+- **`externalAgents`** lets a listed plugin run tasks on an external agent. Use a unique, nonempty name without a colon. The task records `<plugin id>:<name>` so later turns stay with the same plugin.
 
 An availability `check(inputs)` returns `{ available, statusLabel?, statusDetail? }` for the current workspace. The check handles failures in optional detail lookups by logging the error and preserving any previously established availability result, while the harness manages the overall timeout, caching, and refresh lifecycle.
 
@@ -102,9 +103,11 @@ Inside `execute`, yield services from [`@texra-ai/worldline/plugins`](./harness/
 - **[`resolveToolPath`](./harness/plugins#resolvetoolpath)**: resolve a path against the call's workspace root and reject parent-traversal escapes.
 - **[`requestToolEditApproval`](./harness/plugins#requesttooleditapproval)** and **[`approvedWriteConflict`](./harness/plugins#approvedwriteconflict)**: open a `toolEdit` diff-approval request, await the user's decision (including manual edits in the diff view), and detect three-way write conflicts.
 
-## Step-pinned catalog generations
+## Plugin switches and active steps
 
-When a step starts, it pins the current [`ToolRegistry`](./harness/plugins#toolregistry) generation and computes the offered tool set. If the offered tools, system prompt, or hooks changed since the previous step, the run commits a `tools.offered` row before calling the model. Toggling a plugin in settings creates a new generation for subsequent steps without disturbing in-flight calls.
+Follow [`ToolCatalog.enabled`](./harness/plugins#toolcatalogshape) for the current listed plugins and changes to their switches. The desktop and extension use it to update the agent menu even when no task is running. An active step keeps its plugins until it finishes. The next step reads the switches again and records any change to the offered tools, skills, prompt context or script modules in `tools.offered` before calling the model.
+
+An installed plugin's native `harness.mjs` loads once per process. Restart the process to change which native entries are loaded. The native entry's `provides` header cannot declare external agents.
 
 ## Codemode (`script`) and tool discovery
 

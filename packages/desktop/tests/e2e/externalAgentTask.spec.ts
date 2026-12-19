@@ -64,15 +64,18 @@ test('starts a task on a coding agent from the form, and a message continues its
   const { page } = launched;
   await dismissOnboarding(page);
 
-  await setSettingsTab(launched, 'plugins');
-  const settings = page.locator('wa-dialog.desktop-settings-overlay');
-  await settings
-    .getByRole('button', { name: 'Google Antigravity CLI', exact: true })
-    .click();
-  await settings
-    .getByRole('switch', { name: 'Available to agents', exact: true })
-    .check({ force: true });
-  await page.keyboard.press('Escape');
+  const setAgentEnabled = async (enabled: boolean) => {
+    await setSettingsTab(launched, 'plugins');
+    const settings = page.locator('wa-dialog.desktop-settings-overlay');
+    await settings
+      .getByRole('button', { name: 'Google Antigravity CLI', exact: true })
+      .click();
+    await settings
+      .getByRole('switch', { name: 'Available to agents', exact: true })
+      .setChecked(enabled, { force: true });
+    await page.keyboard.press('Escape');
+  };
+  await setAgentEnabled(true);
 
   await showLauncher(launched);
   const form = page.locator('progress-app session-composer.launch-composer');
@@ -129,6 +132,15 @@ test('starts a task on a coding agent from the form, and a message continues its
   );
 
   const followUp = app.locator('session-composer:not(.launch-composer)');
+  await expect(followUp.locator('#composer-model')).toContainText('Low');
+  await setAgentEnabled(false);
+  await expect(followUp.locator('#composer-model')).toHaveCount(0);
+  await expect(followUp.locator('#composer-text')).toBeVisible();
+  await page.screenshot({
+    path: test.info().outputPath('agent-disabled.png'),
+    animations: 'disabled',
+  });
+  await setAgentEnabled(true);
   await expect(followUp.locator('#composer-model')).toContainText('Low');
   await followUp.locator('#composer-model').click();
   await followUp.getByRole('radio', { name: 'High', exact: true }).click();

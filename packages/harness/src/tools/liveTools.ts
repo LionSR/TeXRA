@@ -246,6 +246,7 @@ export const toolCatalogLayer = (
       const state = Context.get(process, AppState);
       const service: typeof ToolCatalogOwner.Service = {
         processServices,
+        enabled,
         disabled: readDisabledTools(state),
         setEnabled: (id, enabled) =>
           (table.entries.get(id)?.toggle === undefined

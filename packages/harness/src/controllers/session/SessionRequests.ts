@@ -24,11 +24,13 @@ import {
 } from '@shared/approvalBypassKind';
 import {
   answerMismatch,
+  externalAgentOf,
   isLoopDriven,
   type RunAction,
   type RunId,
   runNoun,
 } from '@shared/schemas';
+import { readDisabledTools } from '@shared/state/disabledTools';
 import { Database, type DatabaseReadFailed } from '@shared/session/database';
 import type { LogWriteError } from '@shared/session/sessionLog';
 import {
@@ -48,7 +50,7 @@ import {
 import { runActionRefusal } from '@shared/session/runActions';
 import { configRow, descriptionRow } from '@shared/session/runFacts';
 import { HostSkillSources, skillActivationText } from '@skills/runtimeSkills';
-import { ToolRegistry } from '@tools/toolTable';
+import { registeredAgent, ToolRegistry } from '@tools/toolTable';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
 const done: Outcome = Object.freeze({ kind: 'done' } as const);
@@ -177,7 +179,11 @@ const control = Effect.fn('SessionRequests.control')(function* (
   req: Extract<RuntimeCommand, { kind: `run.${'compact' | 'model'}` }>,
   accepted: RunView,
   runs: RunRegistry['Service'],
-): Effect.fn.Return<Outcome, RequestError, SessionLog | SessionViewAccess> {
+): Effect.fn.Return<
+  Outcome,
+  RequestError,
+  SessionLog | SessionViewAccess | SessionRoots | ToolRegistry
+> {
   const { runId } = req;
   const noun = runNoun(accepted);
   const unavailable = (reason: string) => new Unavailable({ runId, reason });
@@ -205,14 +211,33 @@ const control = Effect.fn('SessionRequests.control')(function* (
     const facts = yield* log.facts(runId);
     if (facts?.start?.commit !== accepted.createdAt)
       return yield* noLongerOpen(runId);
+    const { identity } = facts.start;
     const continuation = continuationOf(facts);
     // A CLI validates its own model ids, just as on its first turn.
-    if (isLoopDriven(facts.start.identity) && selectModel(model) === undefined)
+    if (isLoopDriven(identity) && selectModel(model) === undefined)
       return yield* unavailable(`Model ${model} is not registered`);
     if (!continuation.failed && continuation.config.model === model) return;
     const config = continuation.failed ? null : yield* readAgentConfig(facts);
     if (!config)
       return yield* unavailable(`This ${noun} runs no model to switch.`);
+    // The menu might still show a choice its owner no longer offers.
+    // Check here without starting a plugin or consuming queued messages.
+    if (identity.kind === 'agent' && identity.tool !== undefined) {
+      const target = externalAgentOf(identity.tool);
+      const listed = (yield* ToolRegistry).entries;
+      const owner = registeredAgent(listed.values(), target)?.owner;
+      if (!owner)
+        return yield* unavailable(
+          `The agent "${identity.tool}" is unavailable. This task's model cannot be changed.`,
+        );
+      if (owner.toggle !== undefined) {
+        const { globalState } = yield* SessionRoots;
+        if ((yield* readDisabledTools(globalState)).has(owner.id))
+          return yield* unavailable(
+            `Turn on the plugin "${owner.id}" in Settings to change this task's model.`,
+          );
+      }
+    }
     const row = configRow(runId, config, { modelId: model, backend: null });
     yield* log
       .transact((append) => runStateAppend(append)([row]))

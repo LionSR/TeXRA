@@ -37,7 +37,7 @@ const runScoped = { runId: RunIdSchema };
 export const HostCommandSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('agentModels'),
-    agent: Schema.NonEmptyString,
+    offerId: Schema.NonEmptyString,
   }),
   Schema.Struct({
     kind: Schema.Literal('openFile'),

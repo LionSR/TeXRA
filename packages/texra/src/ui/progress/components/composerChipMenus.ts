@@ -32,14 +32,15 @@ export function launcherChipMenus(
   actions: { setLaunch(patch: Partial<Launch>): void },
 ): ChipMenu[] {
   const menus: ChipMenu[] = [];
-  if (host.agents.length > 0) {
+  // Keep the way back to TeXRA when the last agent is switched off mid-draft.
+  if (host.agents.length > 0 || launch.agent !== '') {
     const options = [{ name: '', label: 'TeXRA' }, ...host.agents];
     menus.push({
       id: 'composer-agent',
       icon: 'robot',
       label:
         options.find((option) => option.name === launch.agent)?.label ??
-        launch.agent,
+        `${launch.agent} (unavailable)`,
       title: 'Agent that runs the task',
       ...actionMenu(
         options.map((option) => ({

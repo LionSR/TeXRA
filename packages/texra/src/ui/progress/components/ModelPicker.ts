@@ -286,12 +286,15 @@ export class ModelPicker extends TexraElement {
     if (
       changed.has('agent') &&
       this.agent &&
-      changed.get('agent')?.name !== this.agent.name &&
+      changed.get('agent')?.offerId !== this.agent.offerId &&
       !this.agent.models &&
       !this.agent.error
     ) {
       this.dispatchEvent(
-        SessionUiEvents.host({ kind: 'agentModels', agent: this.agent.name }),
+        SessionUiEvents.host({
+          kind: 'agentModels',
+          offerId: this.agent.offerId,
+        }),
       );
     }
     this.renderRoot
@@ -380,7 +383,7 @@ export class ModelPicker extends TexraElement {
             this.dispatchEvent(
               SessionUiEvents.host({
                 kind: 'agentModels',
-                agent: this.agent.name,
+                offerId: this.agent.offerId,
               }),
             );
           // The arrow keys start from the model in effect.

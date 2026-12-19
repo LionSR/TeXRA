@@ -18,6 +18,7 @@ import {
   type Path,
   Result,
   type Scope,
+  type Stream,
 } from 'effect';
 
 // Local imports
@@ -32,6 +33,7 @@ import type {
   StateWriteFailed,
 } from '@shared/config/settings';
 import {
+  type externalAgentOf,
   factName,
   programOrigin,
   RUN_TOOLS_PLUGIN,
@@ -49,6 +51,9 @@ export interface ToolCatalog {
 /** The process's tool catalog as a host, or a plugin's process layer,
  *  reads it. */
 export interface ToolCatalogShape {
+  /** The listed plugins whose switches are on, now and on each change.
+   *  Following them starts no native plugin and holds no layer open. */
+  readonly enabled: Stream.Stream<readonly Plugin[]>;
   /** Borrow a plugin's process services for the caller's scope without
    *  starting them; none while its layer is down. */
   readonly processServices: (
@@ -183,6 +188,22 @@ export interface NativePlugin {
   readonly digest: string;
 }
 
+/** A new task names an agent. An existing task also names the only plugin
+ *  that can answer it, even if a different plugin now uses the same name. */
+export function registeredAgent(
+  plugins: Iterable<Plugin>,
+  { plugin, name }: ReturnType<typeof externalAgentOf>,
+) {
+  for (const owner of plugins) {
+    if (plugin !== undefined && owner.id !== plugin) continue;
+    const agents = owner.externalAgents;
+    const agent =
+      agents && Object.hasOwn(agents, name) ? agents[name] : undefined;
+    if (agent !== undefined) return { owner, agent };
+  }
+  return undefined;
+}
+
 /** The probe of a switched plugin that names none: it needs nothing. */
 const NEEDS_NOTHING: NonNullable<Plugin['availability']> = {
   check: () => Effect.succeed({ available: true }),
@@ -193,8 +214,9 @@ const NEEDS_NOTHING: NonNullable<Plugin['availability']> = {
  * plugin's id is lowercase letters, digits and dashes, and not the id a
  * run's own tools record (`RUN_TOOLS_PLUGIN`); a native one's is
  * its installed plugin's, checked where it is loaded. Over both: a
- * repeated plugin id, tool name, external agent name or script module name, a script module
- * named with a colon, a program that is not one of its plugin's script
+ * repeated plugin id, tool name, external agent name or script module name,
+ * an empty agent name, an agent or script module named with a colon,
+ * a program that is not one of its plugin's script
  * modules, a row kind of another plugin's id or one already contributed,
  * or a plugin another `requires` that is missing.
  */
@@ -208,6 +230,11 @@ const tableOf = (
   const agents = new Set<string>();
   for (const plugin of plugins) {
     for (const name of Object.keys(plugin.externalAgents ?? {})) {
+      // The task records <plugin id>:<name> and resumes at the last colon.
+      if (!name || name.includes(':'))
+        return Result.fail(
+          `external agent name ${JSON.stringify(name)} of plugin ${plugin.id} must be nonempty and contain no colon.`,
+        );
       if (agents.has(name))
         return Result.fail(
           `external agent ${name} of plugin ${plugin.id} is already registered.`,

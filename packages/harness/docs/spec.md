@@ -305,6 +305,11 @@ row version, envelope and linked text before indexing
 the fact applies its plugin's schema and version. Skipping a value cannot
 remove its index entry or bring back an earlier value.
 
+A fork and a script's `self()` use the same rule at the selected sequence
+(`controllers/session/rowReader.ts#pluginFactsAt`). For each registered kind,
+the fork copies the newest structurally valid row through that sequence
+only if the plugin reads it. Later rows have no effect on that choice.
+
 A stored row this build cannot read is skipped, never refused
 (`controllers/session/rowCodec.ts#decodeRow`): a kind it lacks, another
 version (lower or higher), a payload or blob that does not decode, a row under
