@@ -585,6 +585,8 @@ export class SessionRunRegistry {
             Effect.exit(Deferred.await(answer)),
             Exit.isSuccess,
           ),
+          // A failure beside a stop is still reported, though the run's
+          // outcome reads the stop (`outcomeFromCause`).
           drained: Effect.map(Fiber.await(fiber), (exit) =>
             Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)
               ? ensureError(exit.cause)
@@ -649,10 +651,11 @@ export class SessionRunRegistry {
   }
 
   /** Why a run's fiber exited before its opening answered, as its launch
-   *  is told: the opening's own failure, or, cut by an interruption, the
-   *  session's close or a stop. A fiber that died before its opening ended
-   *  dies the same way: a run's fiber fails with nothing typed until its
-   *  opening has answered. */
+   *  is told: the opening's own failure, or, cut by nothing but an
+   *  interruption, the session's close or a stop. A fiber that died before
+   *  its opening ended dies the same way, a defect beside an interruption
+   *  included, so the launch sees the bug rather than a stop: a run's fiber
+   *  fails with nothing typed until its opening has answered. */
   private notOpened<O>(
     runId: RunId,
     opening: Cause.Cause<O> | undefined,
