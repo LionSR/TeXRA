@@ -103,39 +103,22 @@ const LATEXDIFF_CITATION_TEXT_COMMAND_EXCLUSIONS: readonly string[] =
 
 const LATEXDIFF_CHANGES_ONLY_SUBTYPE = 'ONLYCHANGEDPAGE';
 
-/** The markup flags, from the workspace's two latexdiff settings. */
-const markupFlags = Effect.fn('latexdiff.markupFlags')(function* (
-  roots: WorkspaceRoots,
-) {
-  const mathMarkup = yield* Settings.get(roots, LATEXDIFF_MATH_MARKUP_SETTING);
-  const changesOnly = yield* Settings.get(
-    roots,
-    LATEXDIFF_CHANGES_ONLY_SETTING,
-  );
-  return [
-    '--graphics-markup=none',
-    `--exclude-textcmd=${LATEXDIFF_CITATION_TEXT_COMMAND_EXCLUSIONS.join(',')}`,
-    `--math-markup=${mathMarkup}`,
-    ...(changesOnly ? [`--subtype=${LATEXDIFF_CHANGES_ONLY_SUBTYPE}`] : []),
-  ];
-});
-
 const isBibliographyError = ({ run }: LatexdiffFailed): boolean =>
   run !== undefined &&
   run.timeoutMs === undefined &&
   BIBLIOGRAPHY_ERROR_PATTERNS.every((pattern) => run.stderr.includes(pattern));
 
 /**
- * Run latexdiff with the arguments `args(true)` builds, and on a bibliography
- * failure again without `--flatten`. The subprocess is torn down by the
- * fiber's own interruption: `executeCommand` kills it from its finalizer.
+ * Run latexdiff in the workspace of `roots` with the arguments `args(true)`
+ * builds, and on a bibliography failure again without `--flatten`. The
+ * subprocess is torn down by the fiber's own interruption: `executeCommand`
+ * kills it from its finalizer.
  * Succeeds with the tool's stdout.
  */
 const runWithFlattenFallback = Effect.fn('latexdiff.runWithFlattenFallback')(
   function* (
     args: (flatten: boolean) => readonly string[],
     roots: WorkspaceRoots,
-    cwd: string | undefined,
   ) {
     // Read once, so the --flatten attempt and its retry share one deadline.
     const timeoutMs = yield* Settings.get(roots, LATEXDIFF_TIMEOUT_SETTING);
@@ -147,7 +130,7 @@ const runWithFlattenFallback = Effect.fn('latexdiff.runWithFlattenFallback')(
       );
       const stdout = yield* runTool('latexdiff', args(flatten), {
         timeout: timeoutMs,
-        cwd,
+        cwd: roots.workspace,
       }).pipe(
         Effect.catchTag('ToolRunFailed', (run) =>
           Effect.fail(new LatexdiffFailed({ flatten, run })),
@@ -207,19 +190,25 @@ export const latexdiff = Effect.fn('latexdiff')(function* (
   yield* requireDocument(base);
   const revisedContent = yield* requireDocument(revised);
 
-  const flags = yield* markupFlags(roots);
+  const mathMarkup = yield* Settings.get(roots, LATEXDIFF_MATH_MARKUP_SETTING);
+  const changesOnly = yield* Settings.get(
+    roots,
+    LATEXDIFF_CHANGES_ONLY_SETTING,
+  );
   const stdout = yield* runWithFlattenFallback(
     (flatten) => [
       ...(flatten ? ['--flatten'] : []),
       '--encoding=utf8',
       '-c',
       `PICTUREENV=${LATEXDIFF_PICTURE_ENVIRONMENTS}`,
-      ...flags,
+      '--graphics-markup=none',
+      `--exclude-textcmd=${LATEXDIFF_CITATION_TEXT_COMMAND_EXCLUSIONS.join(',')}`,
+      `--math-markup=${mathMarkup}`,
+      ...(changesOnly ? [`--subtype=${LATEXDIFF_CHANGES_ONLY_SUBTYPE}`] : []),
       base.absolutePath,
       revised.absolutePath,
     ],
     roots,
-    roots.workspace,
   );
 
   yield* fs.makeDirectory(path.dirname(outputPath), { recursive: true });
