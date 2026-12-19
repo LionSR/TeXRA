@@ -23,7 +23,6 @@ import {
   ToolError,
   defineTool,
   type ToolResult,
-  withLogChannel,
 } from '@texra-ai/worldline/plugins';
 
 // Local file imports
@@ -32,8 +31,6 @@ import {
   type EditorCapabilities,
   type EditorCapability,
 } from './editorHost';
-
-const CHANNEL = 'DiagnosticsTool';
 
 const DiagnosticsPathSchema = describedString(
   'Absolute path or path relative to the run’s working directory.',
@@ -94,21 +91,12 @@ const readDiagnostics = Effect.fn('DiagnosticsTool.readDiagnostics')(function* (
     );
   }
 
-  // The host's own failure, matched by tag: its message says whether the
-  // refresh build faulted or the collection itself threw, and the agent is
-  // told which.
+  // The host's message says whether the refresh build faulted or the
+  // collection itself threw, and the agent is told which.
   const report = yield* linter({ path: diagnosticsPath, command }).pipe(
-    Effect.catchTag('DiagnosticsReadFailed', (error) =>
-      Effect.logError(
-        `Failed to collect diagnostics for ${diagnosticsPath}: ${error.message}`,
-      ).pipe(
-        withLogChannel(CHANNEL),
-        Effect.flatMap(() =>
-          Effect.fail(
-            new ToolError(`Failed to collect diagnostics: ${error.message}`),
-          ),
-        ),
-      ),
+    Effect.mapError(
+      (error) =>
+        new ToolError(`Failed to collect diagnostics: ${error.message}`),
     ),
   );
   return executed(
@@ -143,9 +131,6 @@ const addCriticism = Effect.fn('DiagnosticsTool.addCriticism')(function* (
     Effect.mapError(
       (error) =>
         new ToolError(`Failed to add criticism: ${toErrorMessage(error)}`),
-    ),
-    Effect.tapError((error) =>
-      Effect.logError(error.message).pipe(withLogChannel(CHANNEL)),
     ),
   );
   if (!accepted) {

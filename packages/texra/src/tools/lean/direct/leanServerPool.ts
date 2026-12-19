@@ -326,11 +326,6 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
 
   const fetchDiagnosticsForFile = (file: string) =>
     withServer(file, (server) => server.diagnostics(file)).pipe(
-      Effect.tapError((error) =>
-        Effect.logWarning(
-          `fetchDiagnosticsForFile: no diagnostics for ${file}: ${error.message}`,
-        ).pipe(withLogChannel(LOG_CHANNEL)),
-      ),
       Effect.withSpan('LeanServerPool.fetchDiagnosticsForFile'),
     );
 
