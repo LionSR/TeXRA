@@ -558,8 +558,9 @@ function configureAnsi(
   let headingDepth = 0;
   let headingLevel = 0;
   let listDepth = 0;
-  let linkHref: string | undefined;
-  let linkUrl: string | undefined;
+  let link:
+    | { readonly href: string | undefined; readonly uri: string | undefined }
+    | undefined;
   let linkText = '';
 
   const quotePrefix = (): string =>
@@ -723,20 +724,22 @@ function configureAnsi(
     const auto = token?.markup === 'linkify' || token?.info === 'auto';
     const href = token?.attrGet('href');
     const rawHref = href == null ? undefined : String(href);
-    linkHref = auto ? undefined : rawHref;
-    linkUrl = hyperlinks ? hyperlinkUri(rawHref) : undefined;
+    link = {
+      href: auto ? undefined : rawHref,
+      uri: hyperlinks ? hyperlinkUri(rawHref) : undefined,
+    };
     linkText = '';
-    const open = linkUrl === undefined ? '' : osc8LinkOpen(linkUrl);
+    const open = link.uri === undefined ? '' : osc8LinkOpen(link.uri);
     return `${open}${style.sgr(4)}${style.sgr(94)}[`;
   };
   r.link_close = () => {
-    const href = linkHref;
-    const url = linkUrl;
-    linkHref = undefined;
-    linkUrl = undefined;
+    const current = link;
+    link = undefined;
     const suffix =
-      href && href !== linkText ? ` ${style.dim(`(${href})`)}` : '';
-    const close = url === undefined ? '' : OSC8_LINK_CLOSE;
+      current?.href && current.href !== linkText
+        ? ` ${style.dim(`(${current.href})`)}`
+        : '';
+    const close = current?.uri === undefined ? '' : OSC8_LINK_CLOSE;
     return `]${style.sgr(39)}${style.sgr(24)}${suffix}${close}`;
   };
 
@@ -746,7 +749,7 @@ function configureAnsi(
   // markdown-it default `text` rule escapes HTML; we want raw text.
   r.text = (tokens, idx) => {
     const content = tokens[idx]?.content ?? '';
-    if (linkHref !== undefined) linkText += content;
+    if (link?.href !== undefined) linkText += content;
     return styleHeadingText(content);
   };
   // A tag `applyHtmlTags` did not convert prints as the text it is.
@@ -768,8 +771,7 @@ function configureAnsi(
     quoteDepth = 0;
     headingDepth = 0;
     listDepth = 0;
-    linkHref = undefined;
-    linkUrl = undefined;
+    link = undefined;
     const collapsed: Token[] = [];
     // The table being collected, from its `table_open` to its `table_close`.
     let inTable = false;
@@ -857,8 +859,7 @@ function configureAnsi(
       quoteDepth = 0;
       headingDepth = 0;
       listDepth = 0;
-      linkHref = undefined;
-      linkUrl = undefined;
+      link = undefined;
     }
   };
 }
@@ -905,7 +906,7 @@ export function renderAnsiMarkdown(
   if (line !== undefined) return { columns, lines: [line] };
   const colorEnabled = isTuiColorEnabled();
   const hyperlinks = supportsTerminalHyperlinks();
-  const key = `${colorEnabled ? 'color' : 'plain'}:${hyperlinks ? 'links' : 'plain'}`;
+  const key = `${colorEnabled}:${hyperlinks}`;
   let processor = processors.get(key);
   if (!processor) {
     processor = createAnsiProcessor(colorEnabled, hyperlinks);

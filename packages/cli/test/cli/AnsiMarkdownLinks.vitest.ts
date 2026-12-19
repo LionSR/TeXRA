@@ -51,23 +51,26 @@ describe('CLI markdown hyperlinks', () => {
   });
 
   it('detects known terminals and honors FORCE_HYPERLINK', () => {
-    expect(supportsTerminalHyperlinks({ TERM_PROGRAM: 'iTerm.app' })).toBe(
+    const env =
+      (values: Record<string, string>) =>
+      (key: string): string | undefined =>
+        values[key];
+    expect(supportsTerminalHyperlinks(env({ TERM_PROGRAM: 'iTerm.app' }))).toBe(
       true,
     );
-    expect(supportsTerminalHyperlinks({ TERM: 'xterm-kitty' })).toBe(true);
-    expect(supportsTerminalHyperlinks({ WT_SESSION: '1' })).toBe(true);
-    expect(supportsTerminalHyperlinks({ TERM_PROGRAM: 'Apple_Terminal' })).toBe(
-      false,
-    );
-    expect(supportsTerminalHyperlinks({ TERM: 'dumb' })).toBe(false);
+    expect(supportsTerminalHyperlinks(env({ TERM: 'xterm-kitty' }))).toBe(true);
+    expect(supportsTerminalHyperlinks(env({ WT_SESSION: '1' }))).toBe(true);
     expect(
-      supportsTerminalHyperlinks({
-        TERM_PROGRAM: 'Apple_Terminal',
-        FORCE_HYPERLINK: '1',
-      }),
+      supportsTerminalHyperlinks(env({ TERM_PROGRAM: 'Apple_Terminal' })),
+    ).toBe(false);
+    expect(supportsTerminalHyperlinks(env({ TERM: 'dumb' }))).toBe(false);
+    expect(
+      supportsTerminalHyperlinks(
+        env({ TERM_PROGRAM: 'Apple_Terminal', FORCE_HYPERLINK: '1' }),
+      ),
     ).toBe(true);
     expect(
-      supportsTerminalHyperlinks({ TERM_PROGRAM: 'iTerm.app', CI: '1' }),
+      supportsTerminalHyperlinks(env({ TERM_PROGRAM: 'iTerm.app', CI: '1' })),
     ).toBe(false);
   });
 });

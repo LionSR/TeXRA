@@ -8,26 +8,18 @@ import { stripControlCharacters } from '@texra-ai/worldline/schemas';
 
 import { osc } from './ansiEscapes';
 
-const HYPERLINK_ENV_KEYS = [
-  'FORCE_HYPERLINK',
-  'CI',
-  'NETLIFY',
-  'TERM',
-  'TERM_PROGRAM',
-  'LC_TERMINAL',
-  'KITTY_WINDOW_ID',
-  'WT_SESSION',
-  'VTE_VERSION',
-] as const;
+/** `TERM_PROGRAM` values of emulators known to render OSC 8 hyperlinks. */
+const HYPERLINK_TERM_PROGRAMS = new Set([
+  'iTerm.app',
+  'vscode',
+  'WezTerm',
+  'Hyper',
+  'ghostty',
+  'Tabby',
+]);
 
-function readHyperlinkEnv(): Readonly<Record<string, string | undefined>> {
-  const env: Record<string, string | undefined> = {};
-  for (const key of HYPERLINK_ENV_KEYS) {
-    const value = cliEnvValue(key);
-    if (value !== undefined) env[key] = value;
-  }
-  return env;
-}
+/** `TERM` values of emulators known to render OSC 8 hyperlinks. */
+const HYPERLINK_TERMS = new Set(['xterm-kitty', 'xterm-ghostty', 'wezterm']);
 
 /**
  * Whether the terminal renders OSC 8 hyperlinks. OSC 8 has no DA1-style
@@ -36,31 +28,30 @@ function readHyperlinkEnv(): Readonly<Record<string, string | undefined>> {
  * empty value turn it off, anything else turns it on).
  */
 export function supportsTerminalHyperlinks(
-  env: Readonly<Record<string, string | undefined>> = readHyperlinkEnv(),
+  env: (key: string) => string | undefined = cliEnvValue,
 ): boolean {
-  const force = env.FORCE_HYPERLINK;
+  const force = env('FORCE_HYPERLINK');
   if (force !== undefined) {
     return !['', '0', 'false', 'no', 'off'].includes(force.toLowerCase());
   }
-  if (env.CI || env.NETLIFY || env.TERM === 'dumb') return false;
   if (
-    env.TERM_PROGRAM === 'iTerm.app' ||
-    env.TERM_PROGRAM === 'vscode' ||
-    env.TERM_PROGRAM === 'WezTerm' ||
-    env.TERM_PROGRAM === 'Hyper' ||
-    env.TERM_PROGRAM === 'ghostty' ||
-    env.TERM_PROGRAM === 'Tabby' ||
-    env.LC_TERMINAL === 'iTerm2'
+    env('CI') !== undefined ||
+    env('NETLIFY') !== undefined ||
+    env('TERM') === 'dumb'
+  )
+    return false;
+  const termProgram = env('TERM_PROGRAM');
+  if (
+    (termProgram !== undefined && HYPERLINK_TERM_PROGRAMS.has(termProgram)) ||
+    env('LC_TERMINAL') === 'iTerm2' ||
+    env('KITTY_WINDOW_ID') !== undefined ||
+    env('WT_SESSION') !== undefined
   )
     return true;
-  if (env.KITTY_WINDOW_ID !== undefined || env.WT_SESSION !== undefined)
-    return true;
-  const term = env.TERM ?? '';
-  if (term === 'xterm-kitty' || term === 'xterm-ghostty' || term === 'wezterm')
-    return true;
-  if (env.VTE_VERSION !== undefined)
-    return Number.parseInt(env.VTE_VERSION, 10) >= 5000;
-  return false;
+  const term = env('TERM');
+  if (term !== undefined && HYPERLINK_TERMS.has(term)) return true;
+  const vteVersion = env('VTE_VERSION');
+  return vteVersion !== undefined && Number.parseInt(vteVersion, 10) >= 5000;
 }
 
 /**
