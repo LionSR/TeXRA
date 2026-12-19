@@ -41,6 +41,7 @@ import {
   openProjectSession,
 } from '@texra/controllers/session/openProjectSession';
 import type { GuiSession } from '@texra/controllers/session/openGuiWindow';
+import { COORDINATOR_NAME } from '../shared/desktopCommandSurface.js';
 import { openDesktopProjectRecords } from './desktopProjectRecords.js';
 import { noticeIn } from './desktopDialogs.js';
 import type { ConfigStore } from '@texra-ai/worldline/node';
@@ -230,7 +231,7 @@ export const openDesktopProjectRegistry = Effect.fn(
           roots.workspace === coordinatorRoot
             ? {
                 key: roots.storage,
-                name: 'Coordinator',
+                name: COORDINATOR_NAME,
                 root: coordinatorRoot,
                 coordinator: true,
               }

@@ -95,12 +95,9 @@ export function createFileTree(
   ): TemplateResult {
     if (entries.length === 0) {
       return renderEmptyState({
-        icon: 'folder-open',
+        icon: WORKBENCH_KIND_META.files.icon,
         title: 'No files found in this project.',
-        // h2, not h3: the surrounding "Project" label (desktopShell.ts) is a
-        // plain div, not a heading, so there's no h1/h2 in this sidebar
-        // subtree to nest under.
-        headingTag: 'h2',
+        headingTag: 'h3',
         className: 'is-compact',
       });
     }

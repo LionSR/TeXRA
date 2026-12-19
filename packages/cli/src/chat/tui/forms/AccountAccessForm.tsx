@@ -27,7 +27,7 @@ import {
   subscriptionOn,
 } from '@texra/shared/model/subscriptionAuthStatus';
 import { PROVIDER_KEY_COPY } from '@ui/copy/credentials';
-import { OWN_API_KEYS } from '@ui/copy/modelAccess';
+import { OTHERWISE_OWN_API_KEYS } from '@ui/copy/modelAccess';
 import {
   ACCOUNT_LIST,
   DEVICE_CODE_DESCRIPTION,
@@ -230,7 +230,7 @@ export function AccountAccessForm(
   // only carries what no row says, or why nothing loaded.
   let detail: React.JSX.Element;
   if (data !== undefined) {
-    detail = <Text dimColor>{`Otherwise: ${OWN_API_KEYS.label}`}</Text>;
+    detail = <Text dimColor>{OTHERWISE_OWN_API_KEYS}</Text>;
   } else if (error !== undefined) {
     detail = <ToneLine tone="danger" text={error} />;
   } else {

@@ -21,7 +21,7 @@ import {
   subscriptionOn,
 } from '@texra/shared/model/subscriptionAuthStatus';
 import { SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
-import { OWN_API_KEYS } from '@ui/copy/modelAccess';
+import { OTHERWISE_OWN_API_KEYS, PLAN_SETUP } from '@ui/copy/modelAccess';
 
 import {
   formatCliCodingPlanPreference,
@@ -43,7 +43,7 @@ export const loadCliModelAccessLines = Effect.fn(
       (plan) =>
         `${plan.displayName} preference: ${formatCliCodingPlanPreference(access, plan)}`,
     ),
-    `Otherwise: ${OWN_API_KEYS.label}`,
+    OTHERWISE_OWN_API_KEYS,
   ];
 });
 
@@ -106,7 +106,7 @@ export const loadCliDetailedAccountStatusLines = Effect.fn(
       SUBSCRIPTION_AUTH_COPY[provider].label,
       subscriptionOn(subscription),
       account && `signed in as ${subscriptionAccountLabel(provider, account)}`,
-      'sign in required',
+      PLAN_SETUP.signInRequired,
     );
     if (line) lines.push(line);
   }
@@ -116,13 +116,13 @@ export const loadCliDetailedAccountStatusLines = Effect.fn(
     const line = formatModelPreferenceLine(
       plan.displayName,
       status.preferred,
-      status.keySet ? 'key configured' : undefined,
-      'key required',
+      status.keySet ? PLAN_SETUP.keyConfigured : undefined,
+      PLAN_SETUP.keyRequired,
     );
     if (line) lines.push(withUsage(line, codingPlanUsage.get(plan.usageRoute)));
   }
 
-  lines.push(`Otherwise: ${OWN_API_KEYS.label}`);
+  lines.push(OTHERWISE_OWN_API_KEYS);
 
   const otherPersonalKeys = API_KEY_PROVIDER_IDS.filter(
     (provider) =>

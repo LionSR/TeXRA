@@ -23,7 +23,12 @@ import {
   type WorkbenchTab,
   type WorkbenchTabOf,
 } from '../shared/desktopShellState';
-import { dockGroupActions, dockTab } from './dockControls';
+import {
+  CLOSE_PANE_LABEL,
+  closePane,
+  dockGroupActions,
+  dockTab,
+} from './dockControls';
 import type { createTerminalPane } from './terminalPane';
 
 /**
@@ -343,13 +348,10 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
                   ${
                     target
                       ? renderLabeledActionButton({
-                          text: 'Close pane',
+                          text: CLOSE_PANE_LABEL,
                           icon: ACTION_ICON.dismiss,
                           kind: 'ghost',
-                          onClick: () => {
-                            if (target.panels.length === 0)
-                              containerApi.removeGroup(target);
-                          },
+                          onClick: () => closePane(target, actions),
                         })
                       : nothing
                   }

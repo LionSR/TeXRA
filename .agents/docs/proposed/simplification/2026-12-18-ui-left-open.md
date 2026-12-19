@@ -83,6 +83,8 @@ change.
    "Otherwise:" line in `packages/cli/src/runtime/models/modelAccessRoute.ts`
    and `packages/cli/src/chat/tui/apiStatus.ts`, the last also in
    `packages/cli/src/chat/tui/forms/AccountAccessForm.tsx`).
+   Landed 2026-12-19 (`PLAN_SETUP` and `OTHERWISE_OWN_API_KEYS` in
+   `packages/texra/src/ui/copy/modelAccess.ts`).
 
 ### Needs a design or wording call
 
@@ -95,6 +97,8 @@ change.
    `packages/cli/src/chat/tui/modals/UserQuestion.tsx`);
    `ConfirmCardState.ts` says every request card turns at the same height.
    One constant changes the question card at exactly ten rows.
+   The comment is fixed 2026-12-19; the constants stay open (entry 4 of
+   `2026-12-19-one-interaction-left-open.md`).
 10. **`ScrollableModalText` takes two props for one fact.**
     `marginWhenSpacious` and `showScrollHints` are both `!compact` at
     three cards and both `false` at the reader; the bash card alone
@@ -121,6 +125,8 @@ change.
     where the Logs and Review panes read `WORKBENCH_KIND_META`
     (`folder-tree`); the comment beside it names a "Project" label the
     shell no longer has.
+    Landed 2026-12-19 (the empty pane reads `WORKBENCH_KIND_META.files`
+    and takes the `h3` the Logs and Review panes take).
 15. **`folder-open` has no table entry and means several things**: open
     a project (`packages/desktop/src/shared/desktopCommandSurface.ts`,
     `packages/texra/src/ui/progress/components/ProjectFinder.ts`,
@@ -141,6 +147,11 @@ change.
     (`packages/texra/src/ui/settings/tabs/LaTeXTab.ts`) beside "Install
     extension" as the primary button and "Set up <name>" in plain text
     (`packages/texra/src/ui/settings/components/plugins/PluginCard.ts`).
+    Landed 2026-12-19 for the words: the dependency card reads
+    `PLUGINS_PAGE.installExtension` and `PLUGINS_PAGE.setUp(name)`. The
+    emphasis stays per surface: a plugin card's install is its setup's
+    first action, a dependency card's sits beside install commands drawn
+    secondary.
 18. **Four `wa-details` skins sit beside the kit's two**
     (`.panel-collapsible` and `.collapsible-quiet`): `.queued-collapsible`
     (`packages/texra/src/ui/progress/components/QueuedFollowUps.ts`, with
@@ -152,11 +163,19 @@ change.
     one site and not the other**
     (`packages/texra/src/ui/settings/components/profile/SubscriptionSection.ts`
     against `renderProviderLink` in `ProviderKeyList.ts`).
+    Decided 2026-12-19, no change: the provider link is a link inside a
+    setting's sentence, the usage link a line of its own; an icon in the
+    middle of a sentence would break it.
 20. **Some desktop buttons type a catalogued command's name.** "Save"
     beside `desktopCommandIcon(SAVE_FILE)`
     (`packages/desktop/src/renderer/projectWorkbench.ts`) and "Settings"
     at three sites; the project menu's "New task" differs in case from
     the catalog's "New Task" the button beside it reads.
+    Landed 2026-12-19 for Save, the rail's and the web shell's Settings,
+    and the empty rail's open-folder row (now the catalog's "Open Project
+    Folder"). The project menu's "New task" is pinned by
+    `packages/desktop/tests/e2e/sessionLifecycle.spec.ts`, which PR #15719
+    holds (entry 2 of `2026-12-19-one-interaction-left-open.md`).
 
 ## Checked and left
 

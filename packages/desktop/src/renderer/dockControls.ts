@@ -40,6 +40,17 @@ interface DockActions {
   close(id: string): void;
 }
 
+/** What closing a pane reads, in its menu and on an empty pane. */
+export const CLOSE_PANE_LABEL = 'Close pane';
+
+/** Close every tab of `group`, each asking about unsaved changes, then the
+ *  group itself once it is empty. */
+export function closePane(group: DockviewGroupPanel, actions: DockActions) {
+  for (const panel of [...group.panels]) actions.close(panel.id);
+  if (actions.api().groups.includes(group) && group.panels.length === 0)
+    actions.api().removeGroup(group);
+}
+
 /** Group operations use the same menu and control skin as the rest of the app. */
 export function dockGroupActions(
   group: DockviewGroupPanel,
@@ -57,11 +68,6 @@ export function dockGroupActions(
     } else {
       actions.api().addGroup({ referenceGroup: group, direction });
     }
-  }
-  function closeGroup() {
-    for (const panel of [...group.panels]) actions.close(panel.id);
-    if (actions.api().groups.includes(group) && group.panels.length === 0)
-      actions.api().removeGroup(group);
   }
   const draw = () => {
     const items: readonly ActionMenuItem[] = [
@@ -83,7 +89,11 @@ export function dockGroupActions(
           else group.api.maximize();
         },
       },
-      { label: 'Close pane', dividerBefore: true, activate: closeGroup },
+      {
+        label: CLOSE_PANE_LABEL,
+        dividerBefore: true,
+        activate: () => closePane(group, actions),
+      },
     ];
     render(
       renderActionMenu({

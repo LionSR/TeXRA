@@ -38,6 +38,9 @@ export const progressAppStyles = css`
     min-height: 0;
     min-width: 0;
     container-type: inline-size;
+    /* The docked task list's width: the dock (session-drawer) and the
+       header column above it read it, so the two stay aligned. */
+    --task-dock-width: 300px;
   }
 
   /* The skins of what the shell draws through the kit: its buttons, the
@@ -192,7 +195,7 @@ export const progressAppStyles = css`
 
   .shell.is-docked .shell-header {
     display: grid;
-    grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-columns: var(--task-dock-width) minmax(0, 1fr);
   }
   .shell.is-docked .header-dock {
     display: flex;

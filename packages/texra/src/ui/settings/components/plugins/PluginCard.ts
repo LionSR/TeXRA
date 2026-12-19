@@ -41,8 +41,11 @@ import {
 } from '@ui/copy/plugins';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { renderSettingsToggleRow } from '@ui/wa/settingsSection';
-import { statusGlyph } from '@ui/copy/runStatus';
-import { renderStatusBadge, statusMarkStyles } from '@ui/wa/statusIcons';
+import {
+  renderStatusBadge,
+  renderToneLine,
+  statusMarkStyles,
+} from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { TexraElement } from '@ui/litBase';
 import { catalogDetailStyles } from '../shared/catalogDetailStyles';
@@ -321,9 +324,7 @@ export class PluginCard extends TexraElement {
     if (row.kind !== 'texra' || row.item.setup === null) return nothing;
     const { status, statusLabel } = row.item.setup;
     const label = toolDependencyStatusLabel(status, statusLabel);
-    return html`<span class="plugin-ready status-mark tone-success"
-      >${waIcon(statusGlyph({ tone: 'success' }))}${label}</span
-    >`;
+    return renderToneLine('success', label, 'plugin-ready');
   }
 
   /** The row's one switch, or none for a row that is always on or read-only. */

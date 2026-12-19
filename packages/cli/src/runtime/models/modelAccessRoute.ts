@@ -10,6 +10,7 @@ import {
   type SubscriptionAuthStatus,
 } from '@texra/shared/model/subscriptionAuthStatus';
 import type { CodingPlanSubscription } from '@texra/shared/model/codingPlans';
+import { PLAN_SETUP } from '@ui/copy/modelAccess';
 
 // Kept to one rendered row: the /login form and the account panel both
 // budget a single line for this description (75 columns at most).
@@ -33,7 +34,7 @@ export function formatCliSubscriptionPreference(
   status: SubscriptionAuthStatus,
 ): string {
   const on = subscriptionOn(status);
-  let detail = on ? 'sign in required' : 'select to sign in and turn on';
+  let detail = on ? PLAN_SETUP.signInRequired : 'select to sign in and turn on';
   const account = signedInAccount(status);
   if (account) {
     detail = subscriptionAccountLabel(provider, account);
@@ -48,8 +49,8 @@ function formatCliKeyedSubscriptionPreference(
   const set = keySet === true;
   const detail = preferenceOn
     ? set
-      ? 'key configured'
-      : 'key required'
+      ? PLAN_SETUP.keyConfigured
+      : PLAN_SETUP.keyRequired
     : set
       ? 'select to turn on'
       : 'key required to enable';

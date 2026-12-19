@@ -178,6 +178,18 @@ export const OWN_API_KEYS = Object.freeze({
   }),
 } as const);
 
+/** What pays for a model no subscription or coding plan covers, as the
+ *  last line of an account-and-access summary. */
+export const OTHERWISE_OWN_API_KEYS = `Otherwise: ${OWN_API_KEYS.label}`;
+
+/** Whether a preferred plan can pay yet, as a status line under its
+ *  name says it: a subscription by its sign-in, a coding plan by its key. */
+export const PLAN_SETUP = Object.freeze({
+  signInRequired: 'sign in required',
+  keyConfigured: 'key configured',
+  keyRequired: 'key required',
+});
+
 /** What the link to a plan's credits page reads. */
 export const PLAN_CREDITS_DOC_LABEL = 'About plan API credits';
 
