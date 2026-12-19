@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { ModelError } from '@texra-ai/llm';
 
 import { RouteUnavailable } from '@texra-ai/worldline';
-import { classifyAgentError } from '@agent/runtime/agentErrorClassification';
+import { classifyAgentError } from '@common/errors/sdkError/providerErrorFormat';
 import { DatabaseWriteFailed } from '@shared/session/database';
 import { errnoError } from '@test/support/fsTestUtils';
 

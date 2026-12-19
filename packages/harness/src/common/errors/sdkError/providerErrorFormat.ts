@@ -44,10 +44,11 @@ export function modelFailureOf(
 const DISK_FULL_MESSAGE =
   'No space left on device. Free up disk space and try again.';
 
-/** What a failure is, decided once for every reader: a full disk (an
- *  errno), the model failure in the cause chain (llm's verdict, or the
- *  missing route worded fresh), or anything else in its own words. */
-export function failureIn(
+/** What a failure is, decided once for every reader, and what a run's
+ *  `run.end` records: a full disk (an errno), the model failure in the
+ *  cause chain (llm's verdict, or the missing route worded fresh), or
+ *  anything else in its own words. */
+export function classifyAgentError(
   err: unknown,
 ):
   | { readonly kind: 'disk-full'; readonly message: string }
@@ -71,7 +72,7 @@ export function failureIn(
 /** A failure as a host reads it: its plain words, with the vendor's raw
  *  body when a model call failed. */
 export function normalizeProviderError(err: unknown): ProviderError {
-  const found = failureIn(err);
+  const found = classifyAgentError(err);
   if (found.kind !== 'model') return { message: found.message };
   const vendor = findInCauseChain(err, (cause) =>
     cause instanceof ModelError ? cause : undefined,
