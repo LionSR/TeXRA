@@ -95,27 +95,35 @@ class SessionKey implements Equal.Equal {
   }
 }
 
-/** The runtime graph of one root: the root-scoped services the
- *  session's owners are built over. */
-const sessionGraphLayer = (key: SessionKey) => {
-  const database: Layer.Layer<
-    Database,
-    DatabaseOpenFailed,
-    ProjectDatabases | Layer.Services<ReturnType<typeof databaseLayer>>
-  > =
-    key.open.persistent === true
-      ? Layer.effect(
-          Database,
-          Effect.flatMap(ProjectDatabases, (databases) =>
-            RcMap.get(databases, key.storage),
-          ),
-        )
-      : databaseLayer('ephemeral');
-  return sessionViewLayer.pipe(
+/** The runtime graph of one root over its `database`: the root-scoped
+ *  services the session's owners are built over (the event log, the
+ *  session view and the root itself). */
+export const sessionGraphLayer = <E, R>(
+  database: Layer.Layer<Database, E, R>,
+  roots: SessionWorkspace['Service'],
+) =>
+  sessionViewLayer.pipe(
     Layer.provideMerge(sessionEventsLayer.pipe(Layer.provideMerge(database))),
-    Layer.provideMerge(Layer.succeed(SessionWorkspace)(key.open.roots)),
+    Layer.provideMerge(Layer.succeed(SessionWorkspace)(roots)),
   );
-};
+
+/** The database a session of `key` is over: the process's handle on the
+ *  root's store, or a fresh in-memory one. */
+const sessionDatabase = (
+  key: SessionKey,
+): Layer.Layer<
+  Database,
+  DatabaseOpenFailed,
+  ProjectDatabases | Layer.Services<ReturnType<typeof databaseLayer>>
+> =>
+  key.open.persistent === true
+    ? Layer.effect(
+        Database,
+        Effect.flatMap(ProjectDatabases, (databases) =>
+          RcMap.get(databases, key.storage),
+        ),
+      )
+    : databaseLayer('ephemeral');
 
 /**
  * A session belongs to its storage root until an explicit close or process
@@ -140,7 +148,9 @@ export class SessionMap extends Context.Service<
       lookup: (key: SessionKey) =>
         Layer.build(
           sessionOwnersLayer(key.open).pipe(
-            Layer.provide(sessionGraphLayer(key)),
+            Layer.provide(
+              sessionGraphLayer(sessionDatabase(key), key.open.roots),
+            ),
             Layer.fresh,
           ),
         ).pipe(
