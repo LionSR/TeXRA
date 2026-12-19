@@ -23,7 +23,6 @@ import {
   installAdvice,
   LATEX_TOOL_ENTRIES,
   PLATFORM_PACKAGE_MANAGER,
-  SYSTEM_PACKAGE_MANAGERS,
   type LatexToolName,
   type SystemPackageManager,
 } from '@texra/shared/constants/latexToolchain';
@@ -261,7 +260,7 @@ export function detectPackageManager(
   const first = PLATFORM_PACKAGE_MANAGER[osPlatformOf(process.platform)];
   const managers = [
     first,
-    ...SYSTEM_PACKAGE_MANAGERS.filter((name) => name !== first),
+    ...Object.values(PLATFORM_PACKAGE_MANAGER).filter((name) => name !== first),
   ];
 
   return (
