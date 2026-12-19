@@ -184,7 +184,7 @@ const LATEX: SettingsHostState['latex'] = {
 };
 
 /** The settings view on one page, its data posted as the host would. */
-function settingsAt(tab: SettingsTarget): TemplateResult {
+export function settingsAt(tab: SettingsTarget): TemplateResult {
   queueMicrotask(() => {
     window.postMessage({ command: SETTINGS_VIEW_COMMANDS.SET_TAB, tab }, '*');
     window.postMessage(
