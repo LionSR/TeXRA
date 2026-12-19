@@ -20,7 +20,6 @@ import {
 // Local imports
 import { Sessions, WorkspaceRoots } from '@texra-ai/worldline';
 import {
-  type ProcessRuntime,
   type ProcessServices,
   type ScopedFork,
   scopedFork,
@@ -85,6 +84,7 @@ import {
 import {
   checkResourcesPath,
   texraProcessLayer,
+  type TexraProcessRuntime,
 } from '@texra/controllers/texraProcessLayer';
 import { HostWindows } from '@texra/controllers/server/hostWindows';
 import type { GuiSession } from '@texra/controllers/session/openGuiWindow';
@@ -185,7 +185,7 @@ const initVscodePlatform = Effect.fn('initVscodePlatform')(function* (
       ),
     ),
   );
-  const runtime: ProcessRuntime = managed;
+  const runtime: TexraProcessRuntime = managed;
   // The activation scope's finalizers are this host's shutdown, run in the
   // reverse of their registration: every session closes first (registered
   // at the end of activation), then the host's own resources, then the
@@ -429,7 +429,7 @@ const activateExtension = Effect.fn('activateExtension')(function* (
 /** The workspace path's activation, over the process runtime it just built. */
 const activateWorkspace = Effect.fn('activateWorkspace')(function* (
   context: vscode.ExtensionContext,
-  runtime: ProcessRuntime,
+  runtime: TexraProcessRuntime,
   /** The activation's run function for VS Code callbacks. */
   fork: ScopedFork<ProcessServices | Sessions>,
   roots: WorkspaceRoots,

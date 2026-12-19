@@ -49,6 +49,7 @@ import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import type { HostOutcome } from '@texra/shared/session/sessionFrames';
 import { imageChip } from '@texra/shared/utils/pastedImageName';
 import type { Dialogs, ExternalOpener, HostFailed } from '@texra/hosts/uiHosts';
+import { ResourcesRoot } from '@texra/hosts/resourcesRoot';
 import {
   ToolEditApprovalController,
   type ToolEditApprovalHost,
@@ -290,6 +291,8 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   // itself.
   const signals = yield* AppSignals;
   const secrets = yield* Secrets;
+  // The packaged trace-viewer bundle a transcript export embeds.
+  const resourcesRoot = yield* ResourcesRoot;
   // A notice's buttons run the verbs the window's requests run. The session
   // forks a notice outside any request, so the key store the set-key verb
   // reads is handed over here.
@@ -640,7 +643,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
             openExternal: host.openExternal,
             notify: host.notify,
             session,
-          });
+          }).pipe(Effect.provideService(ResourcesRoot, resourcesRoot));
           return done;
         case 'openSettings':
           yield* host.openSettings(request.target);

@@ -20,6 +20,7 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import type { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
+import type { TexraProcessServices } from '@texra/controllers/texraProcessLayer';
 import { openGuiWindow } from '@texra/controllers/session/openGuiWindow';
 import { windowWorkingDirectory } from '@texra/controllers/session/openProjectSession';
 import type {
@@ -55,7 +56,9 @@ interface ProjectBinding {
 
 export interface ProjectBindings {
   get(key: string): ProjectBinding | undefined;
-  bind(project: DesktopProject): Effect.Effect<void, never, ProcessServices>;
+  bind(
+    project: DesktopProject,
+  ): Effect.Effect<void, never, TexraProcessServices>;
   release(project: DesktopProject): Effect.Effect<void>;
   /** Release every binding: a navigation destroys the document's request
    *  correlations and recording ownership, new ports on the same sessions. */

@@ -12,7 +12,14 @@
 // Third-party imports
 import { join } from 'node:path';
 
-import { Effect, FileSystem, Layer, Schema, type LogLevel } from 'effect';
+import {
+  Effect,
+  FileSystem,
+  Layer,
+  Schema,
+  type LogLevel,
+  type ManagedRuntime,
+} from 'effect';
 
 // Local imports
 import { processLayer, type ProcessServices } from '@texra-ai/worldline/host';
@@ -87,10 +94,21 @@ interface TexraProcessHost extends Omit<
 }
 
 /** What one TeXRA host process serves: the process services, its
- *  sessions and the windows attached to it. */
-export type TexraProcessServices = ProcessServices | Sessions | HostWindows;
+ *  sessions, the windows attached to it and its resources root. */
+export type TexraProcessServices =
+  | ProcessServices
+  | Sessions
+  | HostWindows
+  | ResourcesRoot;
 
-/** The process services, sessions and windows of one TeXRA host process. */
+/** The runtime a GUI host makes over {@link texraProcessLayer}. */
+export type TexraProcessRuntime = ManagedRuntime.ManagedRuntime<
+  TexraProcessServices,
+  never
+>;
+
+/** The process services, sessions, windows and resources root of one TeXRA
+ *  host process. */
 export const texraProcessLayer = ({
   storageRoot,
   resourcesPath,

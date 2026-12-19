@@ -5,7 +5,7 @@
  */
 
 // Third-party imports
-import { Effect, Schema, type FileSystem, type PlatformError } from 'effect';
+import { Effect, type FileSystem, type PlatformError } from 'effect';
 
 // Local imports
 import type { SessionHistory } from '@texra-ai/worldline';
@@ -29,13 +29,6 @@ export const TRANSCRIPT_FORMATS = Object.freeze(['html', 'md'] as const);
 
 export type TranscriptFormat = (typeof TRANSCRIPT_FORMATS)[number];
 
-/** The process serves no packaged resources (`ResourcesRoot`), so there is
- *  no trace-viewer bundle for an HTML page to embed. */
-export class ExportAssetsMissing extends Schema.TaggedError<ExportAssetsMissing>()(
-  'ExportAssetsMissing',
-  {},
-) {}
-
 /**
  * The run's transcript in `format` and the descriptive filename it is
  * written under. `md` reads the stored setup and conversation; `html`
@@ -50,11 +43,10 @@ export const renderTranscript = Effect.fn('renderTranscript')(function* (
   // Listed apart: inferred, the tagged errors would merge into `Error`.
   | ChatExportInputUnreadable
   | TraceUnavailable
-  | ExportAssetsMissing
   | TraceViewerMissing
   | PlatformError.PlatformError
   | Error,
-  FileSystem.FileSystem
+  FileSystem.FileSystem | ResourcesRoot
 > {
   if (format === 'md') {
     const input = yield* loadChatExportInput(runId, session);
@@ -63,9 +55,7 @@ export const renderTranscript = Effect.fn('renderTranscript')(function* (
       text: formatChatAsMarkdown(input),
     };
   }
-  const resourcesRoot = yield* ResourcesRoot;
-  if (resourcesRoot === undefined) return yield* new ExportAssetsMissing();
-  const page = yield* traceHtml(session, runId, resourcesRoot);
+  const page = yield* traceHtml(session, runId, yield* ResourcesRoot);
   return {
     filename: generateExportFilename(page, 'html'),
     text: page.html,

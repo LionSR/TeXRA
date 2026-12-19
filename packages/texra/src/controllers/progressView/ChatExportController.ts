@@ -12,7 +12,6 @@ import { StorageFs } from '@texra-ai/worldline/plugins';
 import { toErrorMessage, Rejected } from '@texra-ai/worldline/schemas';
 import { ChatExportInputUnreadable } from '@texra/controllers/export/loadChatExportInput';
 import {
-  ExportAssetsMissing,
   renderTranscript,
   type TranscriptFormat,
 } from '@texra/controllers/export/renderTranscript';
@@ -77,14 +76,6 @@ export const writeTranscript = Effect.fn('writeTranscript')(function* (
         // The Markdown input's own read failure reaches the caller as it is.
         if (error instanceof ChatExportInputUnreadable)
           return Effect.fail(error);
-        // The packaged resources hold the trace-viewer bundle the page embeds.
-        if (error instanceof ExportAssetsMissing)
-          return Effect.fail(
-            new TranscriptExportFailed({
-              message:
-                'Export assets are missing in this build, so this conversation cannot be exported.',
-            }),
-          );
         if (error instanceof TraceViewerMissing)
           return Effect.fail(
             new TranscriptExportFailed({

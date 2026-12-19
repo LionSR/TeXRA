@@ -1,4 +1,11 @@
-import { Effect, Exit, FiberSet, Scope, Semaphore } from 'effect';
+import {
+  Effect,
+  Exit,
+  FiberSet,
+  Scope,
+  Semaphore,
+  type ManagedRuntime,
+} from 'effect';
 import { Menu, type BrowserWindow } from 'electron';
 
 import { workspaceEnvironmentLayer } from '@texra-ai/worldline/host';
@@ -13,21 +20,21 @@ import type { RunId } from '@texra-ai/worldline/schemas';
  * fires after the close never starts one. Every Electron callback of a window
  * forks through this, never through a bare `runtime.runFork`.
  */
-export type DesktopSpawn = (
-  program: Effect.Effect<void, never, ProcessServices>,
+export type DesktopSpawn<R = ProcessServices> = (
+  program: Effect.Effect<void, never, R>,
   /** `startImmediately` runs the program's first synchronous steps in the
    *  caller's (the environment layer builds synchronously), so a lane it
    *  enters first is claimed in the order the callbacks fired. */
   options?: { readonly startImmediately?: boolean },
 ) => void;
 
-export function desktopSpawner(
-  runtime: ProcessRuntime,
+export function desktopSpawner<R>(
+  runtime: ManagedRuntime.ManagedRuntime<R, never>,
   scope: Scope.Scope,
   /** The project a surface serves: its programs (credential status, model
    *  availability) see that project's `.env`, as its runs do. */
   workspace?: string,
-): DesktopSpawn {
+): DesktopSpawn<R> {
   const env = workspaceEnvironmentLayer(workspace);
   return (program, options) => {
     runtime.runFork(

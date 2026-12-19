@@ -2,7 +2,7 @@
 import * as path from 'node:path';
 
 // Third-party imports
-import { Cause, Effect, FileSystem, Schema, type PlatformError } from 'effect';
+import { Cause, Effect, FileSystem, type PlatformError } from 'effect';
 import * as vscode from 'vscode';
 
 // Local imports - fs
@@ -25,23 +25,10 @@ const CHANNEL = 'SampleProjectCommands';
  *  open project. */
 const SAMPLE_FOLDER = 'texra-sample';
 
-/** The process serves no packaged resources, so there is no bundled sample
- *  to copy. */
-class SampleProjectUnavailable extends Schema.TaggedError<SampleProjectUnavailable>()(
-  'SampleProjectUnavailable',
-  { message: Schema.String },
-) {}
-
 /** The bundled sample the extension ships, in its packaged resources. */
-const sampleSource = Effect.gen(function* () {
-  const resourcesRoot = yield* ResourcesRoot;
-  if (resourcesRoot === undefined)
-    return yield* new SampleProjectUnavailable({
-      message:
-        'TeXRA resources are not available in this window, so the bundled sample cannot be copied.',
-    });
-  return path.join(resourcesRoot, 'examples');
-});
+const sampleSource = Effect.map(ResourcesRoot, (root) =>
+  path.join(root, 'examples'),
+);
 
 /** Both entries report a failed creation the same way. */
 const reportFailure = (err: unknown) =>
@@ -56,7 +43,7 @@ const reportFailure = (err: unknown) =>
 export const createSampleProjectWithoutWorkspace: () => Effect.Effect<
   void,
   never,
-  FileSystem.FileSystem
+  FileSystem.FileSystem | ResourcesRoot
 > = Effect.fn('createSampleProjectWithoutWorkspace')(
   function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -80,9 +67,8 @@ export const createSampleProjectWithoutWorkspace: () => Effect.Effect<
       forceNewWindow: false,
     });
   },
-  Effect.catch(
-    (error: PlatformError.PlatformError | SampleProjectUnavailable | Error) =>
-      reportFailure(error),
+  Effect.catch((error: PlatformError.PlatformError | Error) =>
+    reportFailure(error),
   ),
   withLogChannel(CHANNEL),
 );
@@ -96,7 +82,7 @@ export const createSampleProjectWithoutWorkspace: () => Effect.Effect<
 export const createSampleProject: () => Effect.Effect<
   void,
   never,
-  ProcessServices | WorkspaceFs
+  ProcessServices | WorkspaceFs | ResourcesRoot
 > = Effect.fn('createSampleProject')(
   function* () {
     const fs = yield* FileSystem.FileSystem;

@@ -23,6 +23,7 @@ import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import type { SubscriptionProviderId } from '@texra/controllers/modelAccess/subscriptionProviders';
 import type { GettingStartedAction } from '@texra/shared/session/hostRequest';
 import type { HostFailed, NoticeLevel } from '@texra/hosts/uiHosts';
+import { ResourcesRoot } from '@texra/hosts/resourcesRoot';
 
 import { TRANSCRIPT_EXPORT_COPY } from '@ui/copy/transcriptExport';
 import {
@@ -38,6 +39,8 @@ export interface ExtensionHostRequestsOptions {
   readonly roots: WorkspaceRoots;
   /** The extension's id, which names its getting-started walkthrough. */
   readonly extensionId: string;
+  /** The packaged resources the bundled sample project is copied from. */
+  readonly resourcesRoot: string;
   /** The settings view at a target (`texra.showDashboard`). */
   openSettings(
     target: SettingsTarget | undefined,
@@ -109,7 +112,9 @@ export function createExtensionHostRequests(
   const gettingStarted = (action: GettingStartedAction) => {
     switch (action) {
       case 'createSampleProject':
-        return createSampleProject();
+        return createSampleProject().pipe(
+          Effect.provideService(ResourcesRoot, options.resourcesRoot),
+        );
       case 'cloneOverleaf':
         return cloneOverleafProject();
       case 'downloadArxiv':
