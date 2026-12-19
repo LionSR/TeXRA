@@ -60,7 +60,7 @@ export const OpenPdfTool = defineTool({
     // The path is already absolute (the resolution above produced it), so
     // the read goes through the process filesystem. A missing path, or a path
     // whose parent is not a directory, is "not found"; anything else (a
-    // permission denial) is the caller's to see, as the facade's own stat was.
+    // permission denial) fails the call under its own message.
     const fs = yield* FileSystem.FileSystem;
     const info = yield* statIfPresent(fs, absolute);
     if (info?.type !== 'File') {

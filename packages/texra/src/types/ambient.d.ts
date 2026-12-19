@@ -9,7 +9,6 @@
  * Type declarations for CSS imports.
  *
  * Supports Vite's ?inline suffix for importing CSS as string.
- * Webpack uses type: 'asset/source' to achieve the same result.
  */
 
 // CSS as string (Vite ?inline suffix)

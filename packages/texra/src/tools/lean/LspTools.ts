@@ -121,8 +121,8 @@ type LeanDiagnosticsAnswer = ToolAnswer<
 /**
  * The tool's failure under its message, with the tool's summary unless it
  * carries its own: the pool's `LeanFailed`, or a path the call could not
- * resolve. A defect is not one: it reaches `defineTool`, which logs it as
- * the tool's crash.
+ * resolve. A defect is not one: it reaches the run loop's dispatch, which
+ * logs it as the tool's crash.
  */
 const failsWith = (summary: string) =>
   Effect.mapError((error: LeanFailed | ToolError) =>

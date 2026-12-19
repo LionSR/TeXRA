@@ -45,8 +45,7 @@ export interface TerminalRunResult {
  * (`packages/extension/src/frontend/setupTerminalRunner.ts`) can raise:
  * the host refusing to open or reveal a terminal, and the shell execution
  * itself faulting once a terminal exists. Neither a non-zero exit code nor
- * a timeout is a failure — both are reported in {@link TerminalRunResult},
- * as they were before this port was typed.
+ * a timeout is a failure — both are reported in {@link TerminalRunResult}.
  */
 const TerminalRunFailureReasonSchema = Schema.Literals([
   'terminal-unavailable',
