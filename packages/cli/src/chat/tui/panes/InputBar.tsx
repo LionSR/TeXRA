@@ -9,6 +9,7 @@ import { Box, Text, useInput, useWindowSize, type Key } from 'ink';
 import { Effect, SubscriptionRef } from 'effect';
 
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
+import { imageChipAt } from '@texra/shared/utils/pastedImageName';
 import { attachClipboardImage } from '@cli/chat/tui/input/clipboardImage';
 import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
 import { isCtrlInput } from '@cli/tui/inputKeys';
@@ -426,6 +427,16 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
               // Esc clears the slash, closing the palette; typing reopens it.
               onEscape={showPalette ? clearDraft : undefined}
               transformPaste={transformPaste}
+              deleteChip={(value, cursor, direction) => {
+                const range = imageChipAt(value, cursor, direction);
+                return range === undefined
+                  ? undefined
+                  : {
+                      value:
+                        value.slice(0, range.start) + value.slice(range.end),
+                      cursor: range.start,
+                    };
+              }}
               onImagePaste={onImagePaste}
               onInputChunkSubmit={handleInputChunkSubmit}
               onSubmit={showPalette ? () => undefined : handleSubmit}

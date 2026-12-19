@@ -38,3 +38,55 @@ export function nextImageNumber(text: string): number {
   }
   return next;
 }
+
+/**
+ * The image chip immediately before (`backward`) or at (`forward`) the
+ * caret, as its range in `text`; undefined when the caret is beside ordinary
+ * text. */
+export function imageChipAt(
+  text: string,
+  cursor: number,
+  direction: 'backward' | 'forward',
+): { readonly start: number; readonly end: number } | undefined {
+  const segment =
+    direction === 'backward' ? text.slice(0, cursor) : text.slice(cursor);
+  const match =
+    direction === 'backward'
+      ? segment.match(/\[Image #\d+\]$/)
+      : segment.match(/^\[Image #\d+\]/);
+  if (match === null) return undefined;
+  return direction === 'backward'
+    ? { start: cursor - match[0].length, end: cursor }
+    : { start: cursor, end: cursor + match[0].length };
+}
+
+/**
+ * Renumber image chips in `text` to `[Image #1]..` in text order, after an
+ * edit removed one, and return the images carrying the new chips.
+ */
+export function renumberImageChips<
+  Image extends { readonly fileName: string; readonly chip?: string },
+>(
+  text: string,
+  images: readonly Image[],
+): { readonly text: string; readonly images: readonly Image[] } {
+  if (images.length === 0) return { text, images };
+  const byChip = new Map(images.map((image) => [draftImageChip(image), image]));
+  const renamed = new Map<string, string>();
+  let count = 0;
+  const nextText = text.replace(/\[Image #\d+\]/g, (chip) => {
+    if (!byChip.has(chip)) return chip;
+    const next = imageChip(`Image #${++count}`);
+    if (next !== chip) renamed.set(chip, next);
+    return next;
+  });
+  if (renamed.size === 0) return { text, images };
+  return {
+    text: nextText,
+    images: images.map((image) => {
+      const chip = draftImageChip(image);
+      const next = renamed.get(chip);
+      return next === undefined ? image : { ...image, chip: next };
+    }),
+  };
+}

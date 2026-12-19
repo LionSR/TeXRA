@@ -59,6 +59,13 @@ interface TextInputProps {
    *  large paste into a `[Pasted text #N +M lines]` chip and stash the content
    *  elsewhere. Defaults to inserting the paste verbatim. */
   readonly transformPaste?: (text: string) => string;
+  /** Delete a whole chip adjacent to the caret instead of one character:
+   *  backspace takes the chip before the caret, delete the chip at it. */
+  readonly deleteChip?: (
+    value: string,
+    cursor: number,
+    direction: 'backward' | 'forward',
+  ) => TextEdit | undefined;
   /** Ctrl-V image paste: the OS-clipboard probe, the pastes it runs among
    *  (which a submit waits for), and where a failure is reported. */
   readonly onImagePaste?: {
@@ -250,6 +257,22 @@ export function TextInput(props: TextInputProps): React.JSX.Element {
           (key.upArrow ? props.onHistoryUp : props.onHistoryDown)?.();
         }
         return;
+      }
+      if (
+        props.deleteChip &&
+        !key.meta &&
+        !key.ctrl &&
+        (key.backspace === true || key.delete === true)
+      ) {
+        const chip = props.deleteChip(
+          latest.value,
+          latest.cursor,
+          key.backspace ? 'backward' : 'forward',
+        );
+        if (chip) {
+          applyEdit(chip);
+          return;
+        }
       }
       // Stateless editing chords dispatch through the declarative keymap;
       // unmatched meta/ctrl combos fall through to the drop branch below.

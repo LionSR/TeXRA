@@ -47,7 +47,9 @@ import {
   draftImageChip,
   generatePastedImageName,
   imageChip,
+  imageChipAt,
   nextImageNumber,
+  renumberImageChips,
 } from '@texra/shared/utils/pastedImageName';
 import { TexraElement } from '@ui/litBase';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
@@ -269,17 +271,18 @@ export class SessionComposer extends TexraElement {
   private setText(text: string, patch: Partial<FollowUpDraft> = {}): void {
     const run = this.run;
     if (run) {
-      // A draft's images are the `[name]` chips its text still carries: a
-      // chip the user deleted takes its image with it, so the send reads the
-      // draft as it stands.
-      const images = (patch.images ?? this.draft.images).filter((image) =>
+      // A draft's images are the chips its text still carries: a chip the
+      // user deleted takes its image with it, and the rest are renumbered so
+      // the chips stay contiguous.
+      const kept = (patch.images ?? this.draft.images).filter((image) =>
         text.includes(draftImageChip(image)),
       );
+      const images = renumberImageChips(text, kept);
       this.dispatchEvent(
         SessionUiEvents.surface({
           kind: 'draft',
           runId: run.id,
-          patch: { text, images },
+          patch: { text: images.text, images: images.images },
         }),
       );
       return;
@@ -325,6 +328,28 @@ export class SessionComposer extends TexraElement {
   };
 
   private handleKeydown = (event: KeyboardEvent): void => {
+    if (event.target instanceof HTMLTextAreaElement) {
+      const target = event.target;
+      if (
+        (event.key === 'Backspace' || event.key === 'Delete') &&
+        target.selectionStart === target.selectionEnd
+      ) {
+        const range = imageChipAt(
+          target.value,
+          target.selectionStart ?? 0,
+          event.key === 'Backspace' ? 'backward' : 'forward',
+        );
+        if (range !== undefined) {
+          event.preventDefault();
+          const value =
+            target.value.slice(0, range.start) + target.value.slice(range.end);
+          target.value = value;
+          target.setSelectionRange(range.start, range.start);
+          this.setText(this.unfold(value));
+          return;
+        }
+      }
+    }
     if (!isCommitEnter(event) || event.shiftKey) return;
     event.preventDefault();
     this.send();
