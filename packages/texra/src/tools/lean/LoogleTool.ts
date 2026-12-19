@@ -35,12 +35,7 @@ const LOOGLE_CHANNEL = 'lean_loogle';
 /** Retry transient Loogle failures (timeouts, 5xx, dropped connections). */
 const LOOGLE_RETRIES = 2;
 
-// ============================================================================
-// Schema
-// ============================================================================
-
 const LeanLoogleInputSchema = Schema.Struct({
-  /** Search query - single string or array for batched searches */
   query: Schema.Union([
     Schema.String,
     Schema.Array(Schema.String)
@@ -50,7 +45,6 @@ const LeanLoogleInputSchema = Schema.Struct({
     description:
       'Search query (type signature or name pattern). Pass an array of strings to batch multiple searches in one call.',
   }),
-  /** Maximum number of results to return per query */
   limit: nullishWithDefault(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 20 })),
     10,
@@ -59,10 +53,6 @@ const LeanLoogleInputSchema = Schema.Struct({
 });
 
 type LeanLoogleInput = typeof LeanLoogleInputSchema.Type;
-
-// ============================================================================
-// Response schemas (Loogle is an external network boundary — validate it)
-// ============================================================================
 
 const LoogleHitSchema = Schema.Struct({
   name: Schema.String,
@@ -104,7 +94,6 @@ function isErrorResponse(
 
 const MAX_DOC_LENGTH = 200;
 
-/** Format a single Loogle hit for display. */
 function formatHit(hit: LoogleHit, index: number): string {
   const lines = [
     `${index}. **${hit.name}**`,
@@ -118,10 +107,6 @@ function formatHit(hit: LoogleHit, index: number): string {
 
   return lines.join('\n');
 }
-
-// ============================================================================
-// Tool Implementation
-// ============================================================================
 
 const LOOGLE_API_URL = 'https://loogle.lean-lang.org/json';
 
@@ -168,11 +153,11 @@ const fetchLoogle = Effect.fn('LoogleTool.fetchLoogle')((query: string) =>
   ),
 );
 
-/** One query's section of a batch: its matches and the text shown under
- *  its heading, and whether it failed rather than found nothing. */
+/** One query's section of a batch: how many matches it found and the text
+ *  shown under its heading, and whether it failed rather than found nothing. */
 interface QueryOutcome {
   readonly query: string;
-  readonly hits: readonly LoogleHit[];
+  readonly hitCount: number;
   readonly text: string;
   readonly failed: boolean;
 }
@@ -187,7 +172,7 @@ const searchOne = Effect.fn('LoogleTool.searchOne')((
 ) => {
   const outcome = (text: string, failed: boolean): QueryOutcome => ({
     query,
-    hits: [],
+    hitCount: 0,
     text,
     failed,
   });
@@ -215,7 +200,7 @@ const searchOne = Effect.fn('LoogleTool.searchOne')((
           hits.map((hit, i) => formatHit(hit, i + 1)).join('\n\n'),
           false,
         ),
-        hits,
+        hitCount: hits.length,
       };
     }),
     Effect.catch((error) =>
@@ -248,7 +233,7 @@ const searchLoogle = Effect.fn('LoogleTool.execute')(function* ({
     ({ query: q, text }) => `## Query: \`${q}\`\n\n${text}`,
   );
 
-  const totalHits = Num.sumAll(results.map((r) => r.hits.length));
+  const totalHits = Num.sumAll(results.map((r) => r.hitCount));
   const allFailed = results.every(({ failed }) => failed);
   const counted = formatResultCount(queries.length, 'query');
   let summary: string;
@@ -268,9 +253,6 @@ const searchLoogle = Effect.fn('LoogleTool.execute')(function* ({
   return executed(output, summary);
 });
 
-/**
- * Search for Lean/Mathlib theorems and definitions using Loogle.
- */
 export const LeanLoogleTool = defineTool({
   name: 'lean_loogle',
   lane: 'parallel',
