@@ -1128,6 +1128,78 @@
           "signature": "export const GOAL_STRATEGY_SETTING = { key: 'goal.strategy', slot: 'config', schema: decodingDefault( ScriptModuleSpecifierSchema, scriptModuleSpecifier('goal'), ), configTarget: 'global', title: 'Goal strategy', description: …, } as const satisfies SettingRow<string>;"
         }
       ]
+    },
+    {
+      "id": "LLM-openai-background-submit-unstreamed",
+      "candidate": "creating an OpenAI background response without `stream: true`, as Google's background submit does, so the submit awaits one `Response` and the iterator block in `backgroundLifecycle`'s `submit` (one `next()` under `Effect.acquireRelease`, with its close-then-abort finalizer order) is deleted",
+      "why": "`observe` reads every OpenAI background turn with `responses.retrieve(id, { stream: true })`, and OpenAI's background guide states \"You can't stream a response later if it was created without streaming\" (developers.openai.com/api/docs/guides/background, read 2026-12-19). A non-streamed create would move OpenAI onto `backgroundLifecycle`'s `poll` observation, as Google's is: a background turn would show no text until it finished, where today its deltas stream as they arrive. That is a visible change to save one iterator block. Routing the submit through the shared stream and taking one event reverses the finalizer order.",
+      "ruling": "packages/llm/src/api/openaiResponses.ts",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/background.ts",
+          "symbol": "backgroundLifecycle",
+          "signature": "export function backgroundLifecycle< P extends RemoteOperation['origin']['protocol'], >(wire: {…}) {…}"
+        }
+      ],
+      "reopenWhen": "OpenAI lets a background response created without streaming be streamed on retrieve."
+    },
+    {
+      "id": "LLM-sdk-client-port",
+      "candidate": "putting the three provider model entries and the two `filesApiUploads` call sites behind one SDK-client port with an adapter per provider",
+      "why": "Each entry's client, auth wrapper and headers differ, and `filesApiUploads` is already the shared module, with the per-SDK create, remove and expiry decoding at each binding. A port with an adapter per provider is larger than what it replaces.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-16-llm-provider-wire-boundary.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/uploadCache.ts",
+          "symbol": "filesApiUploads",
+          "signature": "export const filesApiUploads = Effect.fn('llm.uploads')(function* ( provider: FilesApi, ): Effect.fn.Return<UploadCache, never, Scope.Scope> {…});"
+        }
+      ]
+    },
+    {
+      "id": "LLM-session-token-retry-pair",
+      "candidate": "one session-token retry for the authorized HTTP path and the Responses WebSocket path",
+      "why": "Not one operation: the authorized path runs the same Effect again on a new token, while the WebSocket path reopens its connection and resends on it (`ScopedRef.set` in packages/llm/src/api/openaiResponsesWebSocket.ts).",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-16-llm-provider-wire-boundary.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/openaiResponsesWebSocket.ts",
+          "symbol": "openaiResponsesWebSocketModel",
+          "signature": "export const openaiResponsesWebSocketModel = Effect.fn( 'llm.responses.webSocketModel', )(function* ( config: OpenAIResponsesConfiguration, bearer: string | SessionToken, ): Effect.fn.Return<Model, ModelError, Scope.Scope> {…});"
+        }
+      ]
+    },
+    {
+      "id": "LLM-shared-history-evidence-guard",
+      "candidate": "one shared evidence guard for the three history-lowering walks (Anthropic, Responses, Google)",
+      "why": "Each guard carries its provider's constraints and its own diagnostic message; a shared guard would drop both.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-16-llm-provider-wire-boundary.md",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/openaiResponsesLower.ts",
+          "symbol": "lowerMessages",
+          "signature": "const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (…) {…});"
+        },
+        {
+          "file": "packages/llm/src/api/googleInteractions.ts",
+          "symbol": "lowerMessages",
+          "signature": "const lowerMessages = Effect.fn('llm.google.lowerMessages')(function* (…) {…});"
+        }
+      ]
+    },
+    {
+      "id": "LLM-google-requires-continuation",
+      "candidate": "continuing a Google interaction that ends with `requires_continuation` (its per-request decode limit) instead of failing the turn, either inside the Google call (hops joined into one turn) or as a typed outcome the run loop sends again as another attempt",
+      "why": "The first design sends billed requests that no attempt row precedes, against the run loop's write points, and loses billed output when a later hop fails. The second changes the turn contract (`TurnResultSchema`), the request (a token input) and the invocation rows, and joins hops' partial content into one message. Neither is justified before anyone has seen how often the bound models reach the limit, or how a hop's steps are indexed and split, and no such capture exists. Until then the turn fails once, with its own message and `retryable: false`, so it is never resent whole. If it is reopened, the second design is the one to build, because every billed request then keeps its row.",
+      "ruling": "packages/llm/src/api/googleInteractions.ts#googleWire",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/googleInteractionsWire.ts",
+          "symbol": "CONTINUATION_STATUS",
+          "signature": "export const CONTINUATION_STATUS: string = 'requires_continuation' satisfies InteractionStatus;"
+        }
+      ],
+      "reopenWhen": "a live capture shows a bound Gemini model reaching `requires_continuation` in ordinary turns, with how its hops index and split their steps."
     }
   ]
 }
