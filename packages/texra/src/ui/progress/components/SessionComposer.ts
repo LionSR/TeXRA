@@ -20,6 +20,8 @@ import { ifDefined } from 'lit/directives/if-defined.js';
 import { live } from 'lit/directives/live.js';
 
 import '@awesome.me/webawesome/dist/components/button/button.js';
+import '@awesome.me/webawesome/dist/components/lightbox/lightbox.js';
+import '@awesome.me/webawesome/dist/components/lightbox-item/lightbox-item.js';
 import '@awesome.me/webawesome/dist/components/dropdown/dropdown.js';
 import '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
@@ -535,13 +537,21 @@ export class SessionComposer extends TexraElement {
   }
 
   /** The draft's pasted pictures, so a person sees what each `[name]` in
-   *  the text stands for. Deleting the name removes the picture. */
+   *  the text stands for; a click opens one at full size. Deleting the
+   *  name removes the picture. */
   private renderPastedImages(): TemplateResult | typeof nothing {
     const pasted = this.draft.images.filter((image) => image.preview);
     if (pasted.length === 0) return nothing;
-    return html`<div class="pasted">
-      ${pasted.map((image) => html`<img src=${ifDefined(image.preview)} alt=${image.fileName} />`)}
-    </div>`;
+    return html`<wa-lightbox class="pasted">
+      ${pasted.map(
+        (image) =>
+          html`<wa-lightbox-item
+            src=${ifDefined(image.preview)}
+            alt=${image.fileName}
+            ><img src=${ifDefined(image.preview)} alt=${image.fileName}
+          /></wa-lightbox-item>`,
+      )}
+    </wa-lightbox>`;
   }
 
   override render(): TemplateResult | typeof nothing {
