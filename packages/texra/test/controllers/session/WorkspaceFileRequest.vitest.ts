@@ -79,9 +79,20 @@ layer(SessionGraph.hosted)('workspaceFile request', (it) => {
             kind: 'contents',
             contents: 'inside',
           });
+          // A picture a message names by its path, as an <img> address.
+          writeFileSync(join(workspaceRoot, 'plot.png'), 'png bytes');
+          expect(
+            yield* file({ kind: 'readImage', path: './plot.png' }),
+          ).toEqual({
+            kind: 'image',
+            url: `data:image/png;base64,${Buffer.from('png bytes').toString('base64')}`,
+          });
 
+          symlinkSync(externalPath, join(workspaceRoot, 'linked.png'));
           const refused = [
             file({ kind: 'read', path: 'linked.tex' }),
+            file({ kind: 'readImage', path: 'linked.png' }),
+            file({ kind: 'readImage', path: 'paper.tex' }),
             file({
               kind: 'write',
               path: 'linked.tex',

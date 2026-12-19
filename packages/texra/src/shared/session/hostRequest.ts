@@ -145,13 +145,18 @@ export const HostCommandSchema = Schema.Union([
     fileName: Schema.NonEmptyString,
     base64: Schema.NonEmptyString,
   }),
-  /** The desktop editor pane's file I/O on the session's workspace: a
-   *  directory's entries, a file's contents, or a write. */
+  /** File I/O on the session's workspace: for the desktop editor pane a
+   *  directory's entries, a file's contents, or a write; for a message that
+   *  names a picture by its path, the picture. */
   Schema.Struct({
     kind: Schema.Literal('workspaceFile'),
     action: Schema.Union([
       Schema.Struct({ kind: Schema.Literal('list'), directory: Schema.String }),
       Schema.Struct({ kind: Schema.Literal('read'), path: Schema.String }),
+      Schema.Struct({
+        kind: Schema.Literal('readImage'),
+        path: Schema.String,
+      }),
       Schema.Struct({
         kind: Schema.Literal('write'),
         path: Schema.String,

@@ -44,6 +44,7 @@ import { LAUNCH_FILE_LISTS } from '@ui/copy/fileSelectConfigs';
 
 import { agentAncestors } from './desktopActivity';
 import { editedProposal, proposalApproval } from './proposalEdit';
+import type { ProjectImage } from './uiEvents';
 import {
   connectSession,
   type SessionConnection,
@@ -74,6 +75,8 @@ export interface SessionSurface extends Pick<
   readonly readJobResult: (
     job: typeof SelectedRunSchema.Type,
   ) => Signal.State<string>;
+  /** A picture inside the project, by the path a message names it with. */
+  readonly readImage: (path: string) => Signal.State<ProjectImage>;
 }
 
 export interface SessionSurfaces {
@@ -200,10 +203,46 @@ export function createSessionSurfaces(
     // The ref's initial value precedes listing replay. Only subsequent
     // publications have complete membership and can authorize pruning.
     const beforeReplay = session.view$.get();
+    // A message that is still arriving is drawn again with each fragment,
+    // so a picture is read once for as long as the session stands at the
+    // same commit. After a commit a run may have rewritten the file: the
+    // next message that names it reads it again, showing the earlier read
+    // until the new one arrives.
+    const images = new Map<
+      string,
+      { cursor: number; image: Signal.State<ProjectImage> }
+    >();
     const entry: Held = {
       ...session,
       key,
       surface$,
+      readImage(path) {
+        const { cursor } = session.view$.get();
+        const read = images.get(path);
+        if (read?.cursor === cursor) return read.image;
+        const image = signal<ProjectImage>(read?.image.get() ?? null);
+        images.set(path, { cursor, image });
+        session.run(
+          session
+            .hostRequest({
+              kind: 'workspaceFile',
+              action: { kind: 'readImage', path },
+            })
+            .pipe(
+              Effect.match({
+                onFailure: (error) =>
+                  image.set({ error: requestErrorText(error) }),
+                onSuccess: (answer) =>
+                  image.set(
+                    answer.kind === 'image'
+                      ? { url: answer.url }
+                      : { error: 'No picture was returned.' },
+                  ),
+              }),
+            ),
+        );
+        return image;
+      },
       readJobResult(run) {
         const text = signal('Loading result…');
         session.run(
@@ -758,11 +797,17 @@ export function createSessionSurfaces(
         const entry = entryOf(event);
         if (entry) submit(entry);
       };
+      const onImage = (event: HTMLElementEventMap['project-image']) => {
+        const entry = entryOf(event);
+        if (entry) event.detail.show(entry.readImage(event.detail.path));
+      };
+      root.addEventListener('project-image', onImage);
       root.addEventListener('runtime-request', onRuntime);
       root.addEventListener('host-request', onHost);
       root.addEventListener('surface-action', onSurface);
       root.addEventListener('composer-submit', onSubmit);
       return () => {
+        root.removeEventListener('project-image', onImage);
         root.removeEventListener('runtime-request', onRuntime);
         root.removeEventListener('host-request', onHost);
         root.removeEventListener('surface-action', onSurface);

@@ -1,6 +1,7 @@
 /**
  * The `workspaceFile` host request: the editor pane's directory listing,
- * file read and write-if-unchanged on the session's workspace. A path from a surface is untrusted
+ * file read and write-if-unchanged on the session's workspace, and the
+ * picture a message names by its path. A path from a surface is untrusted
  * input: `../` traversal or a symlink would otherwise reach anything the user
  * can, so every path is confined to the workspace before touching disk.
  *
@@ -12,10 +13,11 @@
  */
 
 // Node imports
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
 
 // Third-party imports
 import { Effect, FileSystem, type Path, type PlatformError } from 'effect';
+import * as Base64 from 'effect/encoding/Base64';
 
 // Local imports - harness
 import {
@@ -212,6 +214,43 @@ const readFile = Effect.fn('workspaceFileRequest.readFile')(function* (
   return { kind: 'contents', contents } satisfies HostOutcome;
 });
 
+/** The picture formats a browser draws, by file extension. */
+const IMAGE_TYPES: Readonly<Record<string, string>> = Object.freeze({
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.avif': 'image/avif',
+  '.bmp': 'image/bmp',
+  '.svg': 'image/svg+xml',
+});
+
+/** A picture inside the project, as an address an `<img>` draws: the
+ *  surface cannot read the file, and its content policy loads no other. */
+const readImage = Effect.fn('workspaceFileRequest.readImage')(function* (
+  target: string,
+) {
+  const mimeType = IMAGE_TYPES[extname(target).toLowerCase()];
+  if (mimeType === undefined)
+    return yield* new Rejected({
+      reason: `${basename(target)} is not a picture that can be shown here.`,
+    });
+  const fs = yield* FileSystem.FileSystem;
+  const absolutePath = yield* resolveExisting(target).pipe(
+    Effect.catchIf(meansAbsent, () =>
+      Effect.fail(
+        new Rejected({ reason: `${target} is not in the project folder.` }),
+      ),
+    ),
+  );
+  const bytes = yield* fs.readFile(absolutePath);
+  return {
+    kind: 'image',
+    url: `data:${mimeType};base64,${Base64.encode(bytes)}`,
+  } satisfies HostOutcome;
+});
+
 /**
  * Answer one `workspaceFile` action on the session's workspace. Every
  * failure is the request's `Rejected` answer, which the editor shows: a
@@ -235,6 +274,8 @@ export const answerWorkspaceFile = Effect.fn('answerWorkspaceFile')(
         };
       case 'read':
         return yield* readFile(action.path);
+      case 'readImage':
+        return yield* readImage(action.path);
       case 'write':
         return yield* writeFile(
           action.path,

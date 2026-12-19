@@ -46,9 +46,9 @@ import { LaunchPatchSchema } from './surface';
 
 /** What the host answers a `host.request` with: the pickers and
  *  the drop return the paths they accepted, a polish returns its text, a
- *  stored image its absolute path, the editor's file I/O a listing, a file's
- *  contents, or a write refused because the file changed since it was
- *  read; everything else is done. */
+ *  stored image its absolute path, the workspace's file I/O a listing, a
+ *  file's contents, a picture, or a write refused because the file changed
+ *  since it was read; everything else is done. */
 const HostOutcomeSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('done') }),
   Schema.Struct({
@@ -67,6 +67,8 @@ const HostOutcomeSchema = Schema.Union([
     ),
   }),
   Schema.Struct({ kind: Schema.Literal('contents'), contents: Schema.String }),
+  /** A picture of the project as a `data:` address an `<img>` draws. */
+  Schema.Struct({ kind: Schema.Literal('image'), url: Schema.String }),
   Schema.Struct({ kind: Schema.Literal('changedOnDisk') }),
 ]);
 export type HostOutcome = typeof HostOutcomeSchema.Type;

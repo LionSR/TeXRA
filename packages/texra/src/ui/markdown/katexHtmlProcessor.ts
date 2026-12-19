@@ -117,6 +117,21 @@ export function createKatexHtmlProcessor(): MarkdownProcessor {
         for (const token of state.tokens) restoreIn(token, false);
       });
       addDisplayMathParagraphInterruptions(configured);
+      // A picture named by a path is a file of the project, which only the
+      // host can read: the view's <project-image> asks for it. One named by
+      // an address (https:, data:) stays an <img>, loaded or refused by the
+      // page's content policy. A scheme has two letters or more, so a
+      // Windows drive letter is a path.
+      const drawImage = configured.renderer.rules.image;
+      configured.renderer.rules.image = (tokens, idx, options, env, self) => {
+        const token = tokens[idx];
+        const src = String(token.attrGet('src') ?? '');
+        if (drawImage && /^[a-z][a-z\d+.-]+:/i.test(src))
+          return drawImage(tokens, idx, options, env, self);
+        const path = configured.utils.lib.mdurl.decode(src);
+        const alt = self.renderInlineAsText(token.children ?? [], options, env);
+        return `<project-image path="${escapeAttr(path)}" alt="${escapeAttr(alt)}"></project-image>`;
+      };
       return configured;
     },
   });
