@@ -25,7 +25,8 @@ import type {
  *
  * Every file parameter is an absolute path: the calling tool resolves the
  * model's input against the run's working directory (`resolveToolPath` in
- * `LspTools.ts`) before the call, so the pool never re-resolves.
+ * `LspTools.ts`) before the call. The pool normalizes it once, when it finds
+ * the file's Lake project, and hands its server that path.
  */
 interface LeanLanguageServicesShape {
   /** The servers the pool holds now, for the Tools dashboard. */

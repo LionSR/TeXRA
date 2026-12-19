@@ -124,6 +124,8 @@ export type LeanRequestError =
   | JsonRpcRequestError
   | JsonRpcConnectionDisposed;
 
+/** A Lean server for one Lake root. Every file it takes is named by the
+ *  absolute path the pool resolved. */
 export class LeanServer extends Context.Service<
   LeanServer,
   {
@@ -139,7 +141,7 @@ export class LeanServer extends Context.Service<
      * is false when the wait ended first: the diagnostics are those so far.
      */
     readonly diagnostics: (
-      filePath: string,
+      absolutePath: string,
     ) => Effect.Effect<FetchDiagnosticsResult, LeanFileError>;
     /**
      * Open the file (if needed), wait for Lean to elaborate it, and send a
@@ -147,14 +149,14 @@ export class LeanServer extends Context.Service<
      * return stale data if the elaborator hasn't finished.
      */
     readonly requestElaborated: (
-      filePath: string,
+      absolutePath: string,
       line: number,
       column: number,
       method: string,
     ) => Effect.Effect<unknown, LeanRequestError>;
     /** Drop the cached open state and re-open with fresh contents. */
     readonly restartFile: (
-      filePath: string,
+      absolutePath: string,
     ) => Effect.Effect<void, LeanFileError>;
   }
 >()('@texra-ai/texra/tools/LeanServer') {
@@ -510,9 +512,8 @@ const make = (
      * reports diagnostics without progress can finish by being quiet.
      */
     const openElaborated = Effect.fn('LeanServer.openElaborated')(function* (
-      filePath: string,
+      absolute: string,
     ) {
-      const absolute = path.resolve(filePath);
       const file = yield* ensureFileOpen(absolute);
       let state = yield* SubscriptionRef.get(file);
       if (state.progress !== 'elaborated') {
@@ -531,13 +532,13 @@ const make = (
         state = yield* SubscriptionRef.get(file);
       }
       const live = yield* requireRpc;
-      return { absolute, state, live };
+      return { state, live };
     });
 
     const diagnostics = Effect.fn('LeanServer.diagnostics')(function* (
-      filePath: string,
+      absolute: string,
     ) {
-      const { state } = yield* openElaborated(filePath);
+      const { state } = yield* openElaborated(absolute);
       return {
         diagnostics: state.diagnostics ?? [],
         complete: state.progress === 'elaborated',
@@ -547,12 +548,12 @@ const make = (
 
     const requestElaborated = Effect.fn('LeanServer.requestElaborated')(
       function* (
-        filePath: string,
+        absolute: string,
         line: number,
         column: number,
         method: string,
       ) {
-        const { absolute, live } = yield* openElaborated(filePath);
+        const { live } = yield* openElaborated(absolute);
         return yield* live.request(method, {
           textDocument: { uri: pathToUri(absolute) },
           position: { line, character: column },
@@ -561,9 +562,8 @@ const make = (
     );
 
     const restartFile = Effect.fn('LeanServer.restartFile')(function* (
-      filePath: string,
+      absolute: string,
     ) {
-      const absolute = path.resolve(filePath);
       yield* Effect.gen(function* () {
         const live = yield* requireRpc;
         if (openFiles.has(absolute)) {

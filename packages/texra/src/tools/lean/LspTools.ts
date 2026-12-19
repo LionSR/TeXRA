@@ -57,7 +57,6 @@ const LeanFileInputSchema = Schema.Struct({
 type LeanFileInput = typeof LeanFileInputSchema.Type;
 
 const LeanDiagnosticsInputSchema = Schema.Struct({
-  /** Command: list for full messages, count for summary */
   command: nullishWithDefault(
     DiagnosticCommandSchema,
     'list',
@@ -69,7 +68,6 @@ const LeanDiagnosticsInputSchema = Schema.Struct({
 type LeanDiagnosticsInput = typeof LeanDiagnosticsInputSchema.Type;
 
 const LeanProjectInputSchema = Schema.Struct({
-  /** Command to execute */
   command: Schema.Literals(PROJECT_COMMAND_NAMES).annotate({
     description: `Global command to execute:\n${PROJECT_COMMAND_GROUP_INDEX}`,
   }),
@@ -80,17 +78,14 @@ type LeanProjectInput = typeof LeanProjectInputSchema.Type;
 const INSPECTIONS: LeanInspection[] = Struct.keys(LEAN_INSPECTIONS);
 
 const LeanInspectInputSchema = Schema.Struct({
-  /** What to inspect: goal, term_goal, or hover */
   type: Schema.Literals(INSPECTIONS).annotate({
     description:
       'Information to inspect. Use "goal" for tactic proof state, "term_goal" for expected type in term mode, or "hover" for type and docs.',
   }),
   ...LeanFileInputSchema.fields,
-  /** 1-indexed line number */
   line: OneBasedLineSchema.annotate({
     description: 'Line number (1-indexed)',
   }),
-  /** 1-indexed column number */
   column: nullishWithDefault(
     OneBasedLineSchema,
     1,
@@ -126,8 +121,8 @@ type LeanDiagnosticsAnswer = ToolAnswer<
 /**
  * The tool's failure under its message, with the tool's summary unless it
  * carries its own: the pool's `LeanFailed`, or a path the call could not
- * resolve. A defect is not one: it reaches `defineTool`, which logs it as
- * the tool's crash.
+ * resolve. A defect is not one: it reaches the run loop's dispatch, which
+ * logs it as the tool's crash.
  */
 const failsWith = (summary: string) =>
   Effect.mapError((error: LeanFailed | ToolError) =>
@@ -201,15 +196,8 @@ export const LeanFileTool = defineTool({
 
 Use this when diagnostics appear stale or after editing imports.`,
   schema: LeanFileInputSchema,
-  execute: (
-    input: LeanFileInput,
-  ): Effect.Effect<
-    ToolResult,
-    ToolError,
-    ToolContext | LeanLanguageServices
-  > => {
-    const { file } = input;
-    return Effect.gen(function* () {
+  execute: ({ file }: LeanFileInput) =>
+    Effect.gen(function* () {
       const call = yield* ToolContext;
       const services = yield* LeanLanguageServices;
       const { absolute, display } = yield* resolveToolPath(call.env, file);
@@ -218,8 +206,7 @@ Use this when diagnostics appear stale or after editing imports.`,
         `Restarted ${display}`,
         'Restarted Lean server for this file',
       );
-    }).pipe(failsWith('Command failed'));
-  },
+    }).pipe(failsWith('Command failed')),
 });
 
 export const LeanProjectTool = defineTool({
@@ -228,14 +215,7 @@ export const LeanProjectTool = defineTool({
 
 ${PROJECT_COMMAND_PROSE}`,
   schema: LeanProjectInputSchema,
-  execute: (
-    input: LeanProjectInput,
-  ): Effect.Effect<
-    ToolResult,
-    ToolError,
-    ToolContext | LeanLanguageServices
-  > => {
-    const { command } = input;
+  execute: ({ command }: LeanProjectInput) => {
     const { description } = LEAN_PROJECT_COMMANDS[command];
     return Effect.gen(function* () {
       const services = yield* LeanLanguageServices;
@@ -253,99 +233,85 @@ ${PROJECT_COMMAND_PROSE}`,
   },
 });
 
-function executeLeanInspectTool(
-  input: LeanInspectInput,
-): Effect.Effect<ToolResult, ToolError, ToolContext | LeanLanguageServices> {
-  const { type, file, line, column } = input;
-  // Convert to 0-indexed for LSP
-  const line0 = line - 1;
-  const col0 = column - 1;
+const inspectAt = Effect.fn('LeanInspectTool.execute')(
+  function* ({ type, file, line, column }: LeanInspectInput) {
+    // Convert to 0-indexed for LSP
+    const line0 = line - 1;
+    const col0 = column - 1;
 
-  // The three inspections differ only in how they render an answer that
-  // carries data. Resolving the model's file against the run and failing
-  // on an answer that carries none is the same for all three, so it is
-  // stated here once.
-  const inspect = Effect.fn('inspect')(function* <K extends LeanInspection>(
-    kind: K,
-    empty: { readonly message: string; readonly summary: string },
-    render: (
-      data: LeanInspectionReply<K>,
-      location: string,
-    ) => Effect.Effect<ToolResult, ToolError>,
-  ): Effect.fn.Return<
-    ToolResult,
-    ToolError,
-    ToolContext | LeanLanguageServices
-  > {
-    const call = yield* ToolContext;
-    const services = yield* LeanLanguageServices;
-    const { absolute, display } = yield* resolveToolPath(call.env, file);
-    const location = `${display}:${line}:${column}`;
-    const answer = yield* forCallerRun(
-      services.inspect(kind, absolute, line0, col0),
-    );
-    if (Result.isFailure(answer)) {
-      return yield* new ToolError(
-        `${empty.message} at ${location}\nError: ${answer.failure}`,
-        { summary: empty.summary },
+    // The three inspections differ only in how they render an answer that
+    // carries data. Resolving the model's file against the run and failing
+    // on an answer that carries none is the same for all three, so it is
+    // stated here once.
+    const inspect = Effect.fn('inspect')(function* <K extends LeanInspection>(
+      kind: K,
+      empty: { readonly message: string; readonly summary: string },
+      render: (
+        data: LeanInspectionReply<K>,
+        location: string,
+      ) => Effect.Effect<ToolResult, ToolError>,
+    ) {
+      const call = yield* ToolContext;
+      const services = yield* LeanLanguageServices;
+      const { absolute, display } = yield* resolveToolPath(call.env, file);
+      const location = `${display}:${line}:${column}`;
+      const answer = yield* forCallerRun(
+        services.inspect(kind, absolute, line0, col0),
       );
+      if (Result.isFailure(answer)) {
+        return yield* new ToolError(
+          `${empty.message} at ${location}\nError: ${answer.failure}`,
+          { summary: empty.summary },
+        );
+      }
+      return yield* render(answer.success, location);
+    });
+
+    switch (type) {
+      case 'goal':
+        return yield* inspect(
+          'goal',
+          { message: 'Could not get goal state', summary: 'No goal state' },
+          (goal) =>
+            Effect.succeed(
+              goal.goals.length === 0
+                ? executed(
+                    'No goals at this position. The proof may be complete here.',
+                    'No goals',
+                  )
+                : executed(
+                    goal.rendered,
+                    formatResultCount(goal.goals.length, 'goal'),
+                  ),
+            ),
+        );
+      case 'term_goal':
+        return yield* inspect(
+          'term_goal',
+          { message: 'No expected type', summary: 'No term goal' },
+          (termGoal) => Effect.succeed(executed(termGoal.goal, 'Term goal')),
+        );
+      case 'hover':
+        return yield* inspect(
+          'hover',
+          { message: 'No information', summary: 'No hover info' },
+          (hover, location) => {
+            const text = extractHoverText(hover.contents);
+            return text
+              ? Effect.succeed(executed(text, 'Hover info'))
+              : Effect.fail(
+                  new ToolError(`Empty hover response at ${location}`, {
+                    summary: 'No hover info',
+                  }),
+                );
+          },
+        );
     }
-    return yield* render(answer.success, location);
-  });
-
-  // Each dispatch composes one program, run once below; a failure that
-  // carries no summary of its own is given the one naming the inspection.
-  let program: Effect.Effect<
-    ToolResult,
-    ToolError,
-    ToolContext | LeanLanguageServices
-  >;
-  switch (type) {
-    case 'goal':
-      program = inspect(
-        'goal',
-        { message: 'Could not get goal state', summary: 'No goal state' },
-        (goal) =>
-          Effect.succeed(
-            goal.goals.length === 0
-              ? executed(
-                  'No goals at this position. The proof may be complete here.',
-                  'No goals',
-                )
-              : executed(
-                  goal.rendered,
-                  formatResultCount(goal.goals.length, 'goal'),
-                ),
-          ),
-      );
-      break;
-    case 'term_goal':
-      program = inspect(
-        'term_goal',
-        { message: 'No expected type', summary: 'No term goal' },
-        (termGoal) => Effect.succeed(executed(termGoal.goal, 'Term goal')),
-      );
-      break;
-    case 'hover':
-      program = inspect(
-        'hover',
-        { message: 'No information', summary: 'No hover info' },
-        (hover, location) => {
-          const text = extractHoverText(hover.contents);
-          return text
-            ? Effect.succeed(executed(text, 'Hover info'))
-            : Effect.fail(
-                new ToolError(`Empty hover response at ${location}`, {
-                  summary: 'No hover info',
-                }),
-              );
-        },
-      );
-      break;
-  }
-
-  return program.pipe(failsWith(`Failed to get ${type}`));
-}
+  },
+  // A failure that carries no summary of its own is given the one naming
+  // the inspection.
+  (program, { type }) => program.pipe(failsWith(`Failed to get ${type}`)),
+);
 
 export const LeanInspectTool = defineTool({
   name: 'lean_inspect',
@@ -355,7 +321,7 @@ Use "goal" for the tactic proof state (what needs to be proved), "term_goal" for
 
 Goal queries return Lean's proof-state text, or a "no goals" message when none remain (the proof may be complete, or the cursor may be outside a tactic block).`,
   schema: LeanInspectInputSchema,
-  execute: executeLeanInspectTool,
+  execute: inspectAt,
 });
 
 /**

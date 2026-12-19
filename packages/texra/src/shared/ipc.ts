@@ -23,7 +23,7 @@ export const WebviewReadyMessageSchema = Schema.Struct({
 /** Settings-view command literals, both directions. */
 export const SETTINGS_VIEW_COMMANDS = Object.freeze({
   ...COMMON_COMMANDS,
-  // Inbound (webview → host), except `SET_TAB` and the three at the end.
+  // Inbound (webview → host), except `SET_TAB` and the two at the end.
   // Navigation commands
   SET_TAB: 'setTab',
   // Memory commands

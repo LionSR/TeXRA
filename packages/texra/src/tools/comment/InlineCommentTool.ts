@@ -15,13 +15,8 @@ import {
   ToolError,
   defineTool,
   type ToolResult,
-  withLogChannel,
   optionalInput,
 } from '@texra-ai/worldline/plugins';
-
-// Local file imports
-
-const CHANNEL = 'InlineCommentTool';
 
 /** A single comment within a thread, as seen by the agent. */
 interface InlineCommentView {
@@ -191,17 +186,6 @@ function formatThread(thread: InlineCommentThreadView): string {
   return comments ? `${header}\n${comments}` : header;
 }
 
-/** Report a provider that threw as the call's failure, logged. */
-function addCommentFailure(error: unknown): Effect.Effect<never, ToolError> {
-  const detail = toErrorMessage(error);
-  return Effect.logError(`Failed to add inline comment: ${detail}`).pipe(
-    withLogChannel(CHANNEL),
-    Effect.andThen(
-      Effect.fail(new ToolError(`Failed to add inline comment: ${detail}`)),
-    ),
-  );
-}
-
 function threadNotFound(threadId: string): ToolResult {
   return executed(
     `No comment thread with id "${threadId}". Use the "list" command to see open threads.`,
@@ -216,16 +200,19 @@ const addThread = Effect.fn('InlineCommentTool.addThread')(function* (
   const { path, line, endLine, body } = input;
   const resolved = yield* resolveToolPath(call.env, path);
   const provider = yield* requireProvider;
-  // The provider is host code: one that throws fails the call, not the
-  // tool's fiber.
-  const threadId = yield* Effect.sync(() =>
-    provider.add({
-      absolutePath: resolved.absolute,
-      line,
-      endLine: endLine ?? line,
-      body,
-    }),
-  ).pipe(Effect.catchDefect(addCommentFailure));
+  const threadId = yield* Effect.try({
+    try: () =>
+      provider.add({
+        absolutePath: resolved.absolute,
+        line,
+        endLine: endLine ?? line,
+        body,
+      }),
+    catch: (error) =>
+      new ToolError(`Failed to add inline comment: ${toErrorMessage(error)}`, {
+        cause: error,
+      }),
+  });
   const summary = `Opened comment thread ${threadId} at ${resolved.display}:${line}`;
   return executed(
     `${summary}\nThe user can reply or resolve it in the editor; read replies with the "list" command.`,

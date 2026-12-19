@@ -14,6 +14,7 @@ import {
 
 import type { Cause } from 'effect';
 import type { HttpClientError } from 'effect/http';
+import type { DatabaseWriteFailed } from '@texra-ai/worldline';
 import { NonNegativeIntSchema } from '@texra-ai/worldline/schemas';
 
 /** The hosts that check for updates, each with its own record. */
@@ -80,7 +81,7 @@ export const UPDATE_CHECKS: ValueFamily<UpdateCheckRecord> = Object.freeze({
 export const recordUpdateCheck = (
   host: UpdateCheckHost,
   change: Partial<UpdateCheckRecord>,
-): Effect.Effect<void, Error, GlobalValues> =>
+): Effect.Effect<void, DatabaseWriteFailed, GlobalValues> =>
   Effect.flatMap(GlobalValues, (values) => {
     const key: string = host;
     return values.modify(UPDATE_CHECKS, [key], (current) =>
@@ -116,7 +117,11 @@ interface UpdateCheckFinding {
   /** The release this host last announced. */
   readonly lastNotifiedVersion: string | null;
   /** Stamp the check as done now; nothing when the source did not refresh. */
-  readonly recordChecked: Effect.Effect<void, Error, GlobalValues>;
+  readonly recordChecked: Effect.Effect<
+    void,
+    DatabaseWriteFailed,
+    GlobalValues
+  >;
 }
 
 interface DailyUpdateCheckOptions<R> {

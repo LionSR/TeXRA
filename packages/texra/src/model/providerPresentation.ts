@@ -32,10 +32,6 @@ function regionByDefault(provider: string): boolean {
   return toggle ? Settings.defaultOf(TEXRA_SETTINGS.catalog, toggle) : false;
 }
 
-const KEY_PAGE_BY_PROVIDER = new Map<string, string | Regional>(
-  Object.entries(KEY_PAGES),
-);
-
 /** Providers whose China platform goes by another name. */
 const CHINA_PLATFORM_NAMES = new Map<string, string>([
   ['dashscope', 'Bailian'],
@@ -58,19 +54,20 @@ export const getProviderDisplayName = Effect.fn('getProviderDisplayName')(
   },
 );
 
-/**
- * The page where a user obtains an API key for a provider, or `undefined` for
- * a provider without one. A regional provider's page is the one of the
- * platform `chinaRegion` names, or of its region toggle's default platform
- * when the caller holds no setting.
- */
-export function providerKeyUrl(
-  provider: string,
-  chinaRegion: boolean = regionByDefault(provider),
-): string | undefined {
-  const page = KEY_PAGE_BY_PROVIDER.get(provider);
-  if (page === undefined || typeof page === 'string') return page;
+/** The page that issues `provider`'s API keys on the platform `chinaRegion`
+ *  names; a provider with one platform has one page. */
+function keyPageOn(provider: ApiKeyProviderId, chinaRegion: boolean): string {
+  const page: string | Regional = KEY_PAGES[provider];
+  if (typeof page === 'string') return page;
   return chinaRegion ? page.china : page.international;
+}
+
+/**
+ * The page that issues a key provider's API keys, on its region toggle's
+ * default platform: for a caller that holds no setting.
+ */
+export function providerKeyUrl(provider: ApiKeyProviderId): string {
+  return keyPageOn(provider, regionByDefault(provider));
 }
 
 /**
@@ -81,9 +78,7 @@ export function getProviderKeyUrl(
   stores: SettingsStores,
   provider: ApiKeyProviderId,
 ): Effect.Effect<string, StateReadFailed> {
-  const page: string | Regional = KEY_PAGES[provider];
-  if (typeof page === 'string') return Effect.succeed(page);
   return Effect.map(useChinaRegion(stores, provider), (chinaRegion) =>
-    chinaRegion ? page.china : page.international,
+    keyPageOn(provider, chinaRegion),
   );
 }

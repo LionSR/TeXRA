@@ -58,31 +58,6 @@ import {
   ProjectExecutionsTool,
 } from './CoordinateTool';
 import { OpenPdfTool } from './OpenPdfTool';
-/**
- * Setup functions: script functions (offered with the script tool, never
- * sent as tools of their own), one per concern. Every read-only fact about
- * the environment is one report, so a script never sequences overlapping
- * reads:
- *   - probe_environment — the read-only environment and credential report
- *     (or, given a `tool`, a recheck of that one tool after an install)
- *   - unset_api_key — remove a persisted provider credential
- *   - invoke_command — bridge to allowlisted VS Code commands
- *   - install_vscode_extension — install LaTeX Workshop / Lean 4
- *   - read_config / update_config — read a TeXRA setting, or write an
- *     allowlisted one
- *   - send_to_terminal — type into VS Code's integrated terminal for
- *     sudo / interactive prompts the captured-stdio bash tool can't handle
- *
- * Shell-rc writes go through the regular `bash` tool (and its approval
- * dialog) — there's no dedicated rc-writing tool. A hand-rolled validator
- * on top of shell would be a second, weaker approval surface that every
- * reviewer keeps finding bypasses for.
- *
- * Credentials come from the `Secrets` service, which the host's composition
- * root provides through `processLayer`, and the host-varying
- * capabilities from the `SetupPlatform` service, the setup plugin's process
- * layer over what the host passes `texraPlugins`.
- */
 import { ProbeEnvironmentTool } from './setup/ProbeEnvironmentTool';
 import { UnsetApiKeyTool } from './setup/UnsetApiKeyTool';
 import { InvokeCommandTool } from './setup/InvokeCommandTool';
@@ -238,7 +213,10 @@ const core = (
 
 /** The setup functions every script has, one concern each, over the host's
  *  setup capabilities: a function that needs a member the host left
- *  undefined is not offered. The members are read when asked, not here. */
+ *  undefined is not offered. The members are read when asked, not here.
+ *  Shell-rc writes go through the regular `bash` tool and its approval
+ *  dialog: a dedicated rc-writing tool with a validator over the shell
+ *  would be a second, weaker approval surface. */
 const setup = (
   platform: SetupPlatformShape,
   host: SetupHost['Service'],

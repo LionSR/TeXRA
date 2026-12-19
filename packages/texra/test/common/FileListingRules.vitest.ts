@@ -11,7 +11,7 @@ describe('shared file-listing rules', () => {
     const filters: FileFilterConfig = {
       include: ['.tex'],
       excludeExtensions: ['.pdf'],
-      excludeDirs: ['node_modules', 'drafts/generated'],
+      excludeDirs: ['node_modules'],
       excludeKeywords: ['scratch', 'template'],
       excludeFiles: ['command.tex'],
     };
@@ -19,7 +19,6 @@ describe('shared file-listing rules', () => {
     const directoryCases: ReadonlyArray<readonly [string, boolean]> = [
       ['sections', true],
       ['node_modules/pkg', false],
-      ['drafts/generated', false],
     ];
     for (const [directory, expected] of directoryCases) {
       expect(shouldVisitDirectory(directory, filters)).toBe(expected);

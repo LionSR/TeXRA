@@ -1,10 +1,8 @@
 /**
- * Shared log channel for host-neutral LaTeX tooling.
- *
- * Every module that shells out to a local LaTeX command-line tool (tex-fmt,
- * latexindent, texcount, latexdiff, …) logs under this one channel so a single
- * log filter (`LaTeXCommands`) covers the whole family. Keep the string here —
- * it is a stable, user-facing log channel name and must not drift across the
- * sites.
+ * The log channel of the host-neutral LaTeX command-line tools: tex-fmt,
+ * latexindent, texcount and the TikZ picture compiles log under this one
+ * name, so their lines read as one family. latexdiff logs under its
+ * caller's channel. The string is shown in the log, so it lives here once
+ * rather than drifting across the sites.
  */
 export const LATEX_COMMANDS_CHANNEL = 'LaTeXCommands';

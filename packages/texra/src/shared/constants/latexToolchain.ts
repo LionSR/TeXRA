@@ -59,15 +59,6 @@ export const LATEX_RECOMMENDED_SETTINGS = Object.freeze({
 export type LatexRecommendedSettingField =
   keyof typeof LATEX_RECOMMENDED_SETTINGS;
 
-/** Package managers TeXRA knows how to install dependencies with. */
-export const SYSTEM_PACKAGE_MANAGERS = Object.freeze([
-  'brew',
-  'apt',
-  'scoop',
-] as const);
-
-export type SystemPackageManager = (typeof SYSTEM_PACKAGE_MANAGERS)[number];
-
 // ============================================================
 // Install records
 // ============================================================
@@ -399,8 +390,6 @@ type CatalogEntry = (typeof LATEX_TOOLS)[number];
 /** A tool TeXRA runs or probes: one catalog name. */
 export type LatexToolName = CatalogEntry['name'];
 
-/** Each catalog entry by its name: how the runner probes and installs it. */
-// cast: the entries are keyed by every catalog name, one each.
 /** The tools that are TeX Live Perl scripts ({@link LatexToolEntry.texLiveScript}). */
 export const TEX_LIVE_SCRIPTS: ReadonlySet<string> = new Set(
   LATEX_TOOLS.flatMap((tool: LatexToolEntry) =>
@@ -408,6 +397,8 @@ export const TEX_LIVE_SCRIPTS: ReadonlySet<string> = new Set(
   ),
 );
 
+/** Each catalog entry by its name: how the runner probes and installs it. */
+// cast: the entries are keyed by every catalog name, one each.
 export const LATEX_TOOL_ENTRIES = Object.freeze(
   Object.fromEntries(
     // Frozen through: the entries cross module boundaries, and an edited
@@ -638,7 +629,12 @@ export const PLATFORM_PACKAGE_MANAGER = Object.freeze({
   darwin: 'brew',
   linux: 'apt',
   win32: 'scoop',
-} as const satisfies Record<OsPlatform, SystemPackageManager>);
+} as const satisfies Record<OsPlatform, string>);
+
+/** A package manager TeXRA knows how to install dependencies with: one
+ *  platform's. */
+export type SystemPackageManager =
+  (typeof PLATFORM_PACKAGE_MANAGER)[OsPlatform];
 
 const MANAGER_INSTALL: Record<SystemPackageManager, string> = {
   brew: 'brew install',

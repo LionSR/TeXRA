@@ -132,6 +132,7 @@ function loginShellEnvironment(): Effect.Effect<
       (cause) =>
         new LoginShellUnread({
           message: `The login shell's environment was not read: ${toErrorMessage(cause)}`,
+          cause,
         }),
     ),
   );
