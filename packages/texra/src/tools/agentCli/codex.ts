@@ -17,13 +17,12 @@
  */
 
 // Third-party imports
-import { Effect, Schema, Stream } from 'effect';
+import { Clock, Effect, Schema } from 'effect';
 
 // Local imports
 import {
   asToolError,
   optionalInput,
-  ToolError,
   withLogChannel,
   type AgentTrace,
   type ToolEnv,
@@ -67,7 +66,6 @@ import type {
   McpToolCallItem,
   SandboxMode,
   Thread,
-  ThreadEvent,
   ThreadItem,
   ThreadOptions,
   ThreadStartedEvent,
@@ -370,55 +368,62 @@ function codexTurnUsage(usage: Usage): TokenUsageStats {
   };
 }
 
-/** Run one Codex invocation, logging events to the child stream. The
- * `@openai/codex-sdk` event iterator is this module's foreign edge, consumed
- * as a Stream below. */
-function runStreamedTurn(
+const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
   thread: Thread,
   prompt: string,
   logger: AgentTrace,
-): Effect.Effect<AgentCliTurn, ToolError> {
-  return Effect.clockWith((clock) =>
-    Effect.flatMap(AgentCliTurnRecord.make(logger, prompt), (turn) => {
-      let result: AgentCliTurn | undefined;
+) {
+  const clock = yield* Clock.Clock;
+  const turn = yield* AgentCliTurnRecord.make(logger, prompt);
+  let active: { card: ToolCardHandle; startedAt: number } | undefined;
+  const closeTurn = (state: 'completed' | 'failed', error?: string) => {
+    if (!active) return;
+    active.card.update(
+      buildCodexTurnToolLog({
+        state,
+        wallTimeMs: clock.currentTimeMillisUnsafe() - active.startedAt,
+        error,
+      }),
+    );
+    active = undefined;
+  };
+  const failed = (failure: string) => {
+    closeTurn('failed', failure);
+    return turn.finish({
+      failure,
+      usage: null,
+      thread: namedThread(thread.id),
+    });
+  };
+
+  // The SDK starts its child when the iterator is read. Give that whole
+  // operation the interruption signal. Aborting it again on scope close
+  // can hit the child after the SDK has removed its error listener.
+  return yield* Effect.tryPromise({
+    try: async (signal) => {
+      const { events } = await thread.runStreamed(prompt, { signal });
+      signal.throwIfAborted();
       const unknownItemTypes = new Set<string>();
-
-      // The live "Codex Turn" card is opened on turn.started and closed on
-      // turn.completed / turn.failed with the measured wall time. The
-      // `Effect.ensuring` below closes it on any other exit (stream error,
-      // abort, early end), so no dead turn keeps a Running card, as the turn
-      // record's scope does for the item cards. finalizeTurnCard is a no-op
-      // once the card is closed.
-      let turnCard: ToolCardHandle | null = null;
-      let turnStartedMs = clock.currentTimeMillisUnsafe();
-      const finalizeTurnCard = (
-        state: 'completed' | 'failed',
-        error?: string,
-      ) => {
-        if (!turnCard) return;
-        turnCard.update(
-          buildCodexTurnToolLog({
-            state,
-            wallTimeMs: clock.currentTimeMillisUnsafe() - turnStartedMs,
-            ...(error != null && { error }),
-          }),
-        );
-        turnCard = null;
-      };
-
-      // A failed turn or stream error ends the run as a ToolError.
-      const onEvent = (event: ThreadEvent): Effect.Effect<void, ToolError> => {
+      let result: AgentCliTurn | undefined;
+      for await (const event of events) {
+        signal.throwIfAborted();
         switch (event.type) {
           case 'thread.started':
             logger.openToolCard(buildCodexThreadToolLog(event));
             break;
           case 'turn.started':
+            if (active)
+              return failed(
+                'Codex started a new turn before finishing the previous one.',
+              );
             result = undefined;
             unknownItemTypes.clear();
-            turnStartedMs = clock.currentTimeMillisUnsafe();
-            turnCard = logger.openToolCard(
-              buildCodexTurnToolLog({ state: 'in_progress' }),
-            );
+            active = {
+              startedAt: clock.currentTimeMillisUnsafe(),
+              card: logger.openToolCard(
+                buildCodexTurnToolLog({ state: 'in_progress' }),
+              ),
+            };
             break;
           case 'item.started':
           case 'item.updated':
@@ -445,52 +450,26 @@ function runStreamedTurn(
             break;
           }
           case 'turn.completed':
-            finalizeTurnCard('completed');
+            if (!active)
+              return failed('Codex completed a turn it had not started.');
+            closeTurn('completed');
             result = turn.finish({
               usage: codexTurnUsage(event.usage),
               thread: namedThread(thread.id),
             });
             break;
           case 'turn.failed':
-            finalizeTurnCard('failed', event.error.message);
-            return Effect.fail(
-              new ToolError(event.error.message ?? 'Codex turn failed'),
-            );
+            return failed(event.error.message ?? 'Codex turn failed');
           case 'error':
-            finalizeTurnCard('failed', event.message);
-            return Effect.fail(
-              new ToolError(event.message ?? 'Codex stream error'),
-            );
+            return failed(event.message ?? 'Codex stream error');
         }
-        return Effect.void;
-      };
-
-      // The SDK's process lives as long as its signal: a stop interrupts this
-      // turn, and the scope's close aborts it.
-      return Effect.flatMap(Effect.abortSignal, (signal) =>
-        Effect.tryPromise({
-          try: () => thread.runStreamed(prompt, { signal }),
-          catch: asToolError,
-        }),
-      ).pipe(
-        Effect.flatMap(({ events }) =>
-          Stream.runForEach(
-            Stream.fromAsyncIterable(events, asToolError),
-            (e) => Effect.suspend(() => onEvent(e)),
-          ),
-        ),
-        Effect.flatMap(() =>
-          result === undefined
-            ? Effect.fail(
-                new ToolError('Codex ended before completing its turn.'),
-              )
-            : Effect.succeed(result),
-        ),
-        Effect.ensuring(Effect.sync(() => finalizeTurnCard('failed'))),
-      );
-    }),
-  ).pipe(Effect.scoped);
-}
+      }
+      signal.throwIfAborted();
+      return result ?? failed('Codex ended before completing its turn.');
+    },
+    catch: asToolError,
+  }).pipe(Effect.ensuring(Effect.sync(() => closeTurn('failed'))));
+}, Effect.scoped);
 
 // ============================================================================
 // Thread creation

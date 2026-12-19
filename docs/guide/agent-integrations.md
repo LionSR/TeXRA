@@ -73,7 +73,8 @@ Codex can take several turns to finish a goal in one call. The transcript
 shows each turn. The calling agent receives the last turn's response and
 the total token counts. To continue the same session, it calls `codex`
 again with the returned `thread_id`. The thread stays busy until the call
-finishes.
+finishes. If Codex reports a failure, the error includes the thread ID
+when available. Completed turns still count toward usage.
 
 ## Claude Code
 
