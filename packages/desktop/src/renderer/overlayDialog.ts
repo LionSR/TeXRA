@@ -1,23 +1,7 @@
-import { render, type TemplateResult } from 'lit';
+import { render } from 'lit';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import type WaDialog from '@awesome.me/webawesome/dist/components/dialog/dialog.js';
-
-/**
- * Renders a Lit template into a detached element for the desktop's
- * imperative (non-Lit-component) DOM overlays — shared so the overlay
- * chrome can build its buttons through the same `@ui/wa` helpers as the
- * Lit-based renderer surfaces instead of hand-assembling `wa-button`
- * attributes.
- */
-export function renderElement(template: TemplateResult): HTMLElement {
-  const container = document.createElement('div');
-  render(template, container);
-  const element = container.firstElementChild;
-  if (!(element instanceof HTMLElement))
-    throw new Error('renderElement: template produced no HTML element');
-  return element;
-}
 
 /**
  * Shared scaffolding for the desktop's imperative `wa-dialog` overlays
@@ -63,7 +47,7 @@ export function createOverlayDialog(
   titleEl.textContent = options.title;
   header.append(titleEl);
   // Rendered in place, after the title: the button's tooltip is its
-  // sibling, which `renderElement` (first element only) would drop.
+  // sibling, so the template renders into the header itself.
   render(
     renderIconActionButton({
       id: `${prefix}-close`,

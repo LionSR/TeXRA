@@ -34,6 +34,9 @@ change.
    `renderElement` exists. It returns only the first element of a
    template, so a button with an `id` loses its tooltip. One Lit template
    per dialog removes the helper.
+   Landed 2026-12-19 (each dialog renders its action buttons into its
+   actions row with Lit's `render`, so every node a template makes is
+   kept; `renderElement` is gone).
 3. **The icon-size rules of the log viewer and the file tree are stated
    twice** (`packages/desktop/src/renderer/styles.css`):
    `.desktop-editor-tree-icon` is in a shared group and again alone, with
