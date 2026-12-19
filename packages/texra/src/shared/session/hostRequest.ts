@@ -14,6 +14,7 @@ import { ReasoningEffortSchema } from '@texra-ai/llm';
 
 import {
   APPROVAL_BYPASS_KINDS,
+  DiffHunkSchema,
   SUBSCRIPTION_AUTH_PROVIDERS,
   RunIdSchema,
   SelectedRunSchema,
@@ -43,6 +44,12 @@ export const HostCommandSchema = Schema.Union([
     kind: Schema.Literal('openFile'),
     path: Schema.NonEmptyString,
     line: Schema.optional(PositiveIntSchema),
+  }),
+  /** Show what a finished edit changed in a file, in the host's diff view. */
+  Schema.Struct({
+    kind: Schema.Literal('showEdit'),
+    path: Schema.NonEmptyString,
+    hunks: Schema.Array(DiffHunkSchema),
   }),
   Schema.Struct({ kind: Schema.Literal('openLabel'), label: Schema.String }),
   Schema.Struct({ kind: Schema.Literal('openRunStorage'), ...runScoped }),

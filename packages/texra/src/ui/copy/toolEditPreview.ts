@@ -17,6 +17,13 @@ export function toolEditDiffLabel(
   };
 }
 
+/** The control that opens an edit's diff, pending or finished. */
+export const OPEN_DIFF = 'Open diff';
+
+/** A finished edit's diff, as every host titles it. */
+export const finishedEditTitle = (relativePath: string): string =>
+  `Edit of ${relativePath}`;
+
 /** Where a tool edit's diff cannot be shown: why, in the host's words. */
 export const previewUnavailable = (reason: string): string =>
   `Preview unavailable: ${reason}`;

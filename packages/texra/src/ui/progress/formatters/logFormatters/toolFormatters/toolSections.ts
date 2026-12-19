@@ -26,6 +26,8 @@ import {
   TOOL_USER_FEEDBACK_LABEL,
   toolExitLabel,
 } from '@ui/copy/runStatus';
+import { OPEN_DIFF } from '@ui/copy/toolEditPreview';
+import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { renderStatusBadge } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
@@ -183,18 +185,33 @@ function renderToolSection(
   }
 }
 
+/** The control that opens a finished edit in the host's diff view. */
+function renderOpenDiff(
+  path: string,
+  hunks: NonNullable<ToolFileSection['hunks']>,
+): TemplateResult {
+  const showEdit = (event: Event) =>
+    event.currentTarget?.dispatchEvent(
+      SessionUiEvents.host({ kind: 'showEdit', path, hunks }),
+    );
+  // prettier-ignore
+  return html`<div class="tool-use-section"><button type="button" class="clickable-link" @click=${showEdit}>${OPEN_DIFF}</button></div>`;
+}
+
 /** Paint every section of a tool row, in model order. A file section that
  *  only names `said`, the path the row's own line already shows, is not
- *  drawn again. */
+ *  drawn again. An edit's file offers its diff after the sections. */
 export function renderToolSections(
   model: ToolRowModel,
   terminal: boolean,
 ): TemplateResult {
   const said = model.headerPreview;
   let filePath = '';
+  let openDiff: TemplateResult | undefined;
   const sections = model.sections.flatMap((section) => {
     if (section.kind === 'file') {
       filePath = section.path;
+      if (section.hunks) openDiff = renderOpenDiff(section.path, section.hunks);
       if (section.path === said) return [];
     }
     // The header already names it, quoted as a call's summary writes it
@@ -208,6 +225,7 @@ export function renderToolSections(
       return [];
     return [renderToolSection(section, filePath)];
   });
+  if (openDiff) sections.push(openDiff);
 
   if (model.output.kind === 'shown') {
     const text = model.output.text.full;

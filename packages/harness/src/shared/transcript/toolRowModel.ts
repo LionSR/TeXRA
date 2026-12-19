@@ -6,6 +6,7 @@ import { Predicate } from 'effect';
 import {
   EXECUTIONS_TOOL_NAME,
   TOOL_CALL_STATUS,
+  type DiffHunk,
   type LineChanges,
   type ProposalFileGroup,
   type ToolCallLog,
@@ -98,6 +99,9 @@ export interface ToolFileSection extends ToolSectionBase {
   readonly startLine?: number;
   readonly endLine?: number;
   readonly namespace: ToolFileNamespace;
+  /** What the call changed in this file, when its result records it
+   *  (`EditRecordSchema.hunks`): what a host opens as the edit's diff. */
+  readonly hunks?: readonly DiffHunk[];
 }
 
 /** A section of files in labeled groups (a proposal's input, context and

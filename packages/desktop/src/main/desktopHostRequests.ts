@@ -15,11 +15,14 @@ import { Rejected } from '@texra-ai/worldline/schemas';
 import { coordinateProjects } from '@texra/tools/CoordinateTool';
 import { hostFailure } from '@texra/controllers/session/hostCallFailure';
 import type { GuiWindowHost } from '@texra/controllers/session/openGuiWindow';
+import { finishedEditTitle } from '@ui/copy/toolEditPreview';
+import { monacoLanguageForPath } from '@ui/highlighting/languageForPath';
 
 import {
   DESKTOP_DOCS_URL,
   postDesktopSettingsView,
 } from '../shared/desktopCommandSurface.js';
+import { DESKTOP_DIFF_COMMANDS } from '../shared/desktopDiffMessages.js';
 import type { DesktopSettingsIpc } from './desktopSettingsIpc.js';
 import type {
   DesktopProject,
@@ -61,6 +64,22 @@ export const createDesktopHostRequests = (
     ask: (level, message, labels) => dialogs.ask(level, message, labels, name),
     // The OS takes the file; a line has nowhere to go.
     openPath: (file) => previewHost.openPath(file),
+    // One review per file: opening the file's next edit replaces it.
+    showEdit: (edit) =>
+      Effect.sync(() =>
+        window.post({
+          command: DESKTOP_DIFF_COMMANDS.SHOW_DIFF,
+          session: project.roots.storage,
+          previewId: `edit:${edit.absolutePath}`,
+          title: finishedEditTitle(edit.path),
+          displayPath: edit.path,
+          originalText: edit.before,
+          proposedText: edit.now,
+          additions: edit.lineChanges.added,
+          deletions: edit.lineChanges.removed,
+          language: monacoLanguageForPath(edit.absolutePath),
+        }),
+      ),
     openFiles: window.openFileDialog,
     openSettings: (target) =>
       Effect.sync(() => postDesktopSettingsView(window.post, target)),

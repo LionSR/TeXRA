@@ -2055,8 +2055,10 @@ type ToolEditApprovalResult =
       readonly originalContent: string | null;
       /** The reviewed proposal, before any edits made in the approval view. */
       readonly proposedContent: string;
-      readonly lineChanges?: LineChanges;
-      readonly startLine?: number;
+      readonly lineChanges: LineChanges;
+      readonly startLine: number;
+      /** The diff from the original to what was applied. */
+      readonly hunks: readonly Hunk[];
     }
   | RefusalDecision;
 ```
@@ -2244,6 +2246,20 @@ interface ToolTable {
    *  one. */
   readonly natives: readonly NativePlugin[];
 }
+```
+
+## undoHunks
+
+`text` with the edit `hunks` describe taken back out, or `undefined` when
+the lines the edit wrote are no longer there as it left them. The hunks'
+own context finds the place, so a change elsewhere in the file since the
+edit does not stop this, and no copy of the file from before is needed.
+
+```ts
+function undoHunks(
+  text: string,
+  hunks: readonly Hunk[],
+): string | undefined
 ```
 
 ## ValueFamily
