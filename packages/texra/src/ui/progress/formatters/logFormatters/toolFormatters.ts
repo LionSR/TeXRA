@@ -14,6 +14,7 @@ import { html, nothing, type TemplateResult } from 'lit';
 
 // Local imports - transcript and presentation
 import {
+  isScriptCall,
   normalizeToolName,
   rowHeadline,
   type ToolRow,
@@ -113,8 +114,11 @@ export function formatToolUseTemplate(
       extraContent: html`${failed}${timerTemplate}${stoppedTemplate}`,
     },
     body: () => renderToolSections(model, terminal),
-    // Keep the live output and the change an edit makes in view.
-    open: running || model.isEdit,
+    // A script and its calls start on one line each, even during a live edit.
+    open:
+      !isScriptCall(row) &&
+      model.kind !== 'script' &&
+      (running || model.isEdit),
     classes: {
       'tool-use-details': true,
       'activity-row': true,

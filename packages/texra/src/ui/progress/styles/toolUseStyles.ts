@@ -6,7 +6,10 @@ import {
   messageMetaStyles,
 } from '@ui/styles/messageHeaderStyles';
 import { panelFrameStyles } from '@ui/styles/surfaceStyles';
-import { preservedTextDeclarations } from '@ui/styles/controlStyles';
+import {
+  preservedTextDeclarations,
+  truncateDeclarations,
+} from '@ui/styles/controlStyles';
 
 /**
  * Tool-use section styles for tool calls, diffs, etc.
@@ -26,6 +29,10 @@ export const toolUseStyles = css`
     min-width: 0;
     user-select: text;
     cursor: text;
+  }
+
+  .script-call wa-details:not([open]) > .details-summary .tool-use-title {
+    ${truncateDeclarations}
   }
 
   /* Allow selecting text in error/banner labels (overrides summary's user-select: none) */
