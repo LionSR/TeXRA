@@ -76,11 +76,12 @@ export function createProjectNavigation(options: {
         const project = projectByKey(key);
         if (!project || project.roots.workspace === undefined)
           return Effect.void;
-        if (hasUnsavedChanges && !host.confirmDiscard()) return Effect.void;
+        if (hasUnsavedChanges && !host.dialogs.confirmDiscard())
+          return Effect.void;
         return projects.close(project.roots.workspace);
       }),
     openFolder: Effect.fn('desktop.openWorkspaceFolder')(function* () {
-      const selectedPath = yield* host.pickFolder(
+      const selectedPath = yield* host.dialogs.pickFolder(
         desktopCommandEntry(DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER).title,
         projects.state.active.roots.workspace ?? app.getPath('home'),
       );

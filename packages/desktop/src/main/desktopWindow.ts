@@ -14,7 +14,7 @@ import {
   Stream,
   SubscriptionRef,
 } from 'effect';
-import { app, dialog, Menu } from 'electron';
+import { app, Menu } from 'electron';
 
 import { Rejected } from '@texra-ai/worldline/schemas';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
@@ -202,7 +202,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
       if (heldUntilWired) heldUntilWired = [];
       else spawn(routing(resetForNewDocument), { startImmediately: true });
     },
-    confirmDiscard: host.confirmDiscard,
+    confirmDiscard: host.dialogs.confirmDiscard,
     isFatalShutdownRequested: isFatalDesktopShutdownRequested,
     clearContinueQuitAfterWindowClose: hooks.cancelPendingQuit,
   });
@@ -428,8 +428,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
       readLog: () =>
         readDesktopLogSnapshot(projects.state.active.roots.workspace),
       following: logFollowing,
-      showSaveDialog: (dialogOptions) =>
-        dialog.showSaveDialog(window, dialogOptions),
+      pickLogPath: host.dialogs.pickLogPath,
     }),
     shellCommands.routes,
   ]) {

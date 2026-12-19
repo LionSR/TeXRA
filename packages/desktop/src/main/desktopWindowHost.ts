@@ -1,13 +1,10 @@
-import { app, dialog, type BrowserWindow } from 'electron';
+import { app, type BrowserWindow } from 'electron';
 import { Cause, Effect } from 'effect';
 
 import { writeLogLine } from '@texra-ai/worldline/node';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { HostFailed } from '@texra/hosts/uiHosts';
-import { fromHost } from '@texra/controllers/session/hostCallFailure';
-import type { OpenFilesDialog } from '@texra/controllers/session/launcherFilePicker';
-import { DISCARD_CHANGES_COPY } from '../shared/discardChangesCopy.js';
 import { choose, createDesktopDialogs } from './desktopDialogs.js';
 import { desktopToolEditApprovalHost } from './desktopToolEditApproval.js';
 import { createDesktopPreviewHost } from './desktopPreviewHost.js';
@@ -49,9 +46,7 @@ export const createDesktopWindowHost = Effect.fnUntraced(function* (options: {
    *  to be dismissed; logged too. */
   const reportAsyncError = (error: unknown) =>
     logError('Desktop asynchronous operation failed', error).pipe(
-      Effect.andThen(
-        Effect.sync(() => spawn(notify('error', toErrorMessage(error)))),
-      ),
+      Effect.andThen(notify('error', toErrorMessage(error))),
     );
 
   /** A program whose failure or defect reaches the async-error report; an
@@ -107,17 +102,6 @@ export const createDesktopWindowHost = Effect.fnUntraced(function* (options: {
     reported,
     reportBackgroundError,
     reportTerminalError,
-    /** Whether the user chose to discard their unsaved edits. */
-    confirmDiscard: (): boolean =>
-      dialog.showMessageBoxSync(window, {
-        type: 'warning',
-        buttons: [DISCARD_CHANGES_COPY.keep, DISCARD_CHANGES_COPY.discard],
-        defaultId: 0,
-        cancelId: 0,
-        title: 'Unsaved changes',
-        message: DISCARD_CHANGES_COPY.question,
-        detail: 'Your unsaved edits will be lost.',
-      }) === 1,
     /** Tell the user a newer release exists. It opens the known-constant
      *  releases page rather than any network-provided URL, so an
      *  unauthenticated API response can never influence what
@@ -133,30 +117,6 @@ export const createDesktopWindowHost = Effect.fnUntraced(function* (options: {
       });
       if (download) yield* previewHost.openExternal(DESKTOP_RELEASES_PAGE_URL);
     }),
-    /** The folder the user picked, or undefined when they cancelled. */
-    pickFolder: (title: string, defaultPath: string) =>
-      fromHost('pickFolder', async () => {
-        const result = await dialog.showOpenDialog(window, {
-          title,
-          defaultPath,
-          properties: ['openDirectory'],
-        });
-        return result.canceled ? undefined : result.filePaths[0];
-      }),
-    /** The native dialog that opens several files. */
-    openFileDialog: ((dialogOptions) =>
-      fromHost('openFileDialog', async () => {
-        const result = await dialog.showOpenDialog(window, {
-          title: dialogOptions.title,
-          defaultPath: dialogOptions.defaultPath,
-          filters: dialogOptions.filters.map(({ name, extensions }) => ({
-            name,
-            extensions: [...extensions],
-          })),
-          properties: ['openFile', 'multiSelections'],
-        });
-        return result.canceled ? undefined : result.filePaths;
-      })) satisfies OpenFilesDialog,
     /**
      * The tool-edit preview of one project: its diff and build views are
      * addressed by the project's own storage root, because the window shows

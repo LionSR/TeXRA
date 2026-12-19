@@ -1,19 +1,30 @@
-// The app's native message boxes, each a call of `choose` over Electron's
-// `showMessageBox`. A dialog a project's run raised names that project, since
-// the window may be showing another.
+// A window's native dialogs. A dialog a project's run raised names that
+// project, since the window may be showing another.
 
-import { BrowserWindow, dialog, type MessageBoxOptions } from 'electron';
+import {
+  BrowserWindow,
+  dialog,
+  type MessageBoxOptions,
+  type OpenDialogOptions,
+} from 'electron';
 import { Effect, Predicate, type Scope } from 'effect';
 
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { fromHost } from '@texra/controllers/session/hostCallFailure';
+import type { OpenFilesDialog } from '@texra/controllers/session/launcherFilePicker';
 import { TRANSCRIPT_EXPORT_COPY } from '@ui/copy/transcriptExport';
 import type {
   HostFailed,
   ConfirmQuestion,
   NoticeLevel,
 } from '@texra/hosts/uiHosts';
+import { DISCARD_CHANGES_COPY } from '../shared/discardChangesCopy.js';
+import { DESKTOP_HEADLESS } from './desktopPresentation.js';
 import type { DesktopSpawn } from './desktopWindows.js';
+
+// A native sheet can reveal even an offscreen parent. Without a display,
+// record notices and leave every question unanswered, including defaults.
+const native = DESKTOP_HEADLESS ? undefined : dialog;
 
 /** The project as the title where the platform draws one, and as a line of
  *  detail on macOS, which draws none. */
@@ -55,6 +66,18 @@ export function choose<T>(
   parent: BrowserWindow | undefined,
   box: MessageBox<T>,
 ): Effect.Effect<T | undefined, HostFailed> {
+  if (!native) {
+    const log =
+      box.type === 'error'
+        ? Effect.logError
+        : box.type === 'warning'
+          ? Effect.logWarning
+          : Effect.logInfo;
+    return log(box.message).pipe(
+      withLogChannel('desktop'),
+      Effect.as(undefined),
+    );
+  }
   const { choices } = box;
   const closeId = choices.length;
   const defaultIndex = choices.findIndex((choice) => choice.default);
@@ -76,8 +99,8 @@ export function choose<T>(
         BrowserWindow.getFocusedWindow() ??
         BrowserWindow.getAllWindows().find((open) => !open.isDestroyed());
       return window
-        ? dialog.showMessageBox(window, options)
-        : dialog.showMessageBox(options);
+        ? native.showMessageBox(window, options)
+        : native.showMessageBox(options);
     },
     `A desktop ${box.type} dialog could not be shown`,
   ).pipe(Effect.map(({ response }) => choices[response]?.value));
@@ -112,6 +135,17 @@ export function createDesktopDialogs(
   /** The window's fibers, where a notice waits for its dismissal. */
   spawn: DesktopSpawn,
 ) {
+  const open = (options: OpenDialogOptions) =>
+    native
+      ? fromHost('dialog.showOpenDialog', () =>
+          native.showOpenDialog(window, options),
+        ).pipe(
+          Effect.map(({ canceled, filePaths }) =>
+            canceled ? undefined : filePaths,
+          ),
+        )
+      : Effect.succeed(undefined);
+
   /** A message box nobody answers or waits for, held by the window; once
    *  the window's scope has closed a notice starts nothing. */
   const notify = (
@@ -122,6 +156,47 @@ export function createDesktopDialogs(
     Effect.sync(() => spawn(notice(window, level, message, project)));
   return {
     notify,
+    /** Closing the window is synchronous and must never discard by default. */
+    confirmDiscard: (): boolean =>
+      native?.showMessageBoxSync(window, {
+        type: 'warning',
+        buttons: [DISCARD_CHANGES_COPY.keep, DISCARD_CHANGES_COPY.discard],
+        defaultId: 0,
+        cancelId: 0,
+        title: 'Unsaved changes',
+        message: DISCARD_CHANGES_COPY.question,
+        detail: 'Your unsaved edits will be lost.',
+      }) === 1,
+    pickFolder: (title: string, defaultPath: string) =>
+      open({ title, defaultPath, properties: ['openDirectory'] }).pipe(
+        Effect.map((paths) => paths?.[0]),
+      ),
+    openFiles: (({ title, defaultPath, filters }) =>
+      open({
+        title,
+        defaultPath,
+        filters: filters.map(({ name, extensions }) => ({
+          name,
+          extensions: [...extensions],
+        })),
+        properties: ['openFile', 'multiSelections'],
+      })) satisfies OpenFilesDialog,
+    pickLogPath: native
+      ? fromHost(
+          'dialog.showSaveDialog',
+          () =>
+            native.showSaveDialog(window, {
+              title: 'Export TeXRA Desktop Log',
+              defaultPath: 'texra-desktop-log.txt',
+              filters: [{ name: 'Text Logs', extensions: ['txt', 'log'] }],
+            }),
+          'The save dialog could not be shown',
+        ).pipe(
+          Effect.map(({ canceled, filePath }) =>
+            canceled ? undefined : filePath,
+          ),
+        )
+      : Effect.succeed(undefined),
     confirm: (question: ConfirmQuestion): Effect.Effect<boolean, HostFailed> =>
       choose(window, {
         type: 'warning',
