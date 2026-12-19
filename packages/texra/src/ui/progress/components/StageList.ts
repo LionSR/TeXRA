@@ -12,7 +12,7 @@ import {
   type TemplateResult,
 } from 'lit';
 import { AsyncDirective, directive } from 'lit/async-directive.js';
-import { customElement, property, state } from 'lit/decorators.js';
+import { customElement, property, query, state } from 'lit/decorators.js';
 import { guard } from 'lit/directives/guard.js';
 import { repeat } from 'lit/directives/repeat.js';
 
@@ -104,7 +104,25 @@ const stageListStyles = css`
   .stage-time {
     font-variant-numeric: tabular-nums;
   }
+
+  /* The scroll back to the newest row eases, unless motion is reduced. */
+  .log-container {
+    scroll-behavior: smooth;
+  }
+
+  /* Centred over the end of the list; the host is its containing block. */
+  .jump-latest {
+    position: absolute;
+    inset-block-end: var(--wa-space-s);
+    inset-inline: 0;
+    margin-inline: auto;
+    inline-size: fit-content;
+    z-index: var(--layer-sticky);
+  }
 `;
+
+/** How far above the newest row, in pixels, the reader is away from it. */
+const AWAY_FROM_LATEST = 160;
 
 /** One entry of the list: a row no stage holds, or a stage and its rows. */
 type Entry = TimelineEntry<TranscriptRow>;
@@ -178,6 +196,21 @@ class StageList extends SignalWatcher(LitElement) {
 
   /** The top-level list (undefined) and each disclosure grow independently. */
   @state() private windows = new Map<string | undefined, number>();
+
+  @query('.log-container') private scroller?: HTMLElement;
+
+  /** The reader has scrolled up from the newest row. */
+  @state() private away = false;
+
+  // The list scrolls from its end, so its offset is zero there and negative
+  // above it.
+  private trackScroll = (): void => {
+    this.away = (this.scroller?.scrollTop ?? 0) < -AWAY_FROM_LATEST;
+  };
+
+  private jumpToLatest = (): void => {
+    if (this.scroller) this.scroller.scrollTop = 0;
+  };
 
   protected override shouldUpdate(changed: PropertyValues<this>): boolean {
     const snapshot = this.snapshots.get();
@@ -603,6 +636,7 @@ class StageList extends SignalWatcher(LitElement) {
         aria-relevant=${this.terminal ? nothing : 'additions'}
         @click=${this.activateLinkFromEvent}
         @keydown=${this.handleKeyEvent}
+        @scroll=${this.terminal ? nothing : this.trackScroll}
       >
         ${
           this.terminal
@@ -610,6 +644,19 @@ class StageList extends SignalWatcher(LitElement) {
             : html`<div class="log-rows">${this.renderLogContent()}</div>`
         }
       </div>
+      ${
+        this.away && !this.terminal
+          ? html`<div class="jump-latest">
+              ${renderLabeledActionButton({
+                icon: 'arrow-down',
+                text: 'Newest',
+                label: 'Scroll to the newest message',
+                kind: 'secondary',
+                onClick: this.jumpToLatest,
+              })}
+            </div>`
+          : nothing
+      }
     `;
   }
 
