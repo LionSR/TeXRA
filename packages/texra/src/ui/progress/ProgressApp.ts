@@ -288,10 +288,11 @@ export class ProgressApp extends LitElement {
       slot: 'end',
       onClick: this.selectNew,
     });
+    const settingsCommand = commandCatalogById['texra.showDashboard'];
     const settings = renderIconActionButtonParts({
       id: 'shell-settings',
       icon: ACTION_ICON.settings,
-      label: 'Settings',
+      label: settingsCommand.shortTitle ?? settingsCommand.title,
       slot: 'end',
       onClick: () =>
         this.dispatchEvent(SessionUiEvents.host({ kind: 'openSettings' })),
