@@ -74,7 +74,7 @@ import './components/RunHeader';
 import { editedProposal } from './proposalEdit';
 import type { SessionSurface } from './sessionSurfaces';
 import { windowAction } from './windowAction';
-import { renderActionMenu } from '@ui/wa/actionMenu';
+import { renderActionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
 import type {
   SessionListing,
   SessionView,
@@ -103,6 +103,9 @@ export class ProgressApp extends LitElement {
    *  editor tab, or `embedded` in a host whose own chrome lists the tasks
    *  and owns New task, Settings and the window's commands. */
   @property() placement: 'sidebar' | 'editor' | 'embedded' = 'sidebar';
+
+  /** Other open projects whose launch forms the host can show. */
+  @property({ attribute: false }) otherProjects: readonly ActionMenuItem[] = [];
 
   private readJobResult?: SessionSurface['readJobResult'];
 
@@ -387,15 +390,11 @@ export class ProgressApp extends LitElement {
    *  has no LaTeX files, else the prompt. Until the onboarding funnel is
    *  done the welcome page replaces the whole state (see below). */
   private renderHero(host: HostSnapshot): TemplateResult {
-    if (host.banners.gettingStarted) {
-      return html`<new-task-hero
-          .projectName=${host.project.name}
-        ></new-task-hero>
-        <project-starter></project-starter>`;
-    }
     return html`<new-task-hero
-      .projectName=${host.project.name}
-    ></new-task-hero>`;
+        .projectName=${this.surface?.projectName || host.project.name}
+        .otherProjects=${this.otherProjects}
+      ></new-task-hero>
+      ${host.banners.gettingStarted ? html`<project-starter></project-starter>` : nothing}`;
   }
 
   /** The hero while the form is open on an agent's proposal: whose launch

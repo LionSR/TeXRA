@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import {
   dismissOnboarding,
   expect,
+  pushToRenderer,
   setSettingsTab,
   test,
 } from './electronApp.js';
@@ -185,6 +186,111 @@ test("lists every ChatGPT account, switches the one in use, and shows each one's
   });
 });
 
+test('dictation requires an OpenAI key before accessing the microphone', async ({
+  profile,
+  launch,
+}) => {
+  // The missing executable keeps even a regression from opening a microphone.
+  const global = join(profile.dataRoot, 'v1', 'global-storage');
+  mkdirSync(global, { recursive: true });
+  writeFileSync(
+    join(global, 'config.json'),
+    JSON.stringify({
+      'texra.audio.soxPath': join(profile.home, 'missing-sox'),
+    }),
+  );
+  const { page } = await launch({
+    OPENAI_API_KEY: '',
+    DEEPSEEK_API_KEY: 'synthetic-deepseek-key',
+  });
+  await dismissOnboarding(page);
+  const composer = page.locator('session-composer:visible');
+  const draft = composer.locator('textarea:visible').first();
+  await draft.fill('Keep this draft');
+  const dictate = composer.getByRole('button', { name: 'Dictate' });
+  await dictate.click();
+  await expect(
+    page.getByText(/OpenAI.*API key|API key.*OpenAI/i).first(),
+  ).toBeVisible();
+  await expect(dictate).toBeVisible();
+  await expect(draft).toHaveValue('Keep this draft');
+  await page.screenshot({ path: test.info().outputPath('dictation-key.png') });
+});
+
+test('Coordinator reviews long instructions without replacing a pending decision', async ({
+  launch,
+}) => {
+  const launched = await launch({ DEEPSEEK_API_KEY: 'synthetic-key' });
+  const { page } = launched;
+  await dismissOnboarding(page);
+  const project = '/projects/experiments/Atlas';
+  const instruction = [
+    '请整理实验记录，保留原始数据。',
+    ...Array.from(
+      { length: 18 },
+      (_, i) =>
+        'Section ' +
+        (i + 1) +
+        ': Review the tables and list any missing references.',
+    ),
+    '<strong>Leave this as text</strong>',
+  ].join(String.fromCharCode(10, 10));
+  const review = (id: string, payload: unknown) =>
+    pushToRenderer(launched, {
+      command: 'desktop:showPrompt',
+      message: {
+        _tag: 'Request',
+        tag: 'reviewCoordinator',
+        id,
+        headers: [],
+        payload,
+      },
+    });
+  await review('91001', {
+    kind: 'start',
+    project,
+    name: 'Atlas',
+    model: 'GPT-6.3 Astra',
+    instruction,
+  });
+  const dialog = page.locator('wa-dialog.desktop-review');
+  await expect(
+    page.getByRole('dialog', { name: 'Start a task in Atlas?' }),
+  ).toBeVisible();
+  await expect(dialog.getByText(project, { exact: true })).toBeVisible();
+  await expect(dialog.getByText('GPT-6.3 Astra')).toBeVisible();
+  const text = dialog.getByRole('region', { name: 'Instructions' });
+  await expect(text).toHaveText(instruction);
+  expect(await text.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(
+    true,
+  );
+  await expect(
+    dialog.getByRole('button', { name: 'Start task' }),
+  ).toBeInViewport();
+  await review('91002', {
+    kind: 'send',
+    project,
+    name: 'Atlas',
+    title: 'Review tables',
+    task: 'abcdef123456',
+    instruction: 'Keep appendix B.',
+  });
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.screenshot({
+    path: test.info().outputPath('coordinator-review.png'),
+    animations: 'disabled',
+  });
+  await page.keyboard.press('Escape');
+  await expect(
+    page.getByRole('dialog', { name: 'Send a message in Atlas?' }),
+  ).toBeVisible();
+  const next = dialog;
+  await expect(next.getByText('Review tables')).toBeVisible();
+  await expect(next.getByText('abcdef123456')).toBeVisible();
+  await next.getByRole('button', { name: 'Send message' }).click();
+  await expect(next).toHaveCount(0);
+});
+
 test('pin Coordinator above other projects and keep its draft', async ({
   launch,
   profile,
@@ -197,6 +303,7 @@ test('pin Coordinator above other projects and keep its draft', async ({
   );
   const rows = page.locator('.shell-project-row');
   await expect(rows.first()).toHaveText('Coordinator');
+  await expect(page.locator('.shell-project-mark')).toHaveText(['🧭', 'PR']);
   await expect(page.locator('#shellNewTask')).toBeVisible();
   await expect(
     page.locator('session-composer:visible model-picker'),

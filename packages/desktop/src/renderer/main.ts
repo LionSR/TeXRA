@@ -227,11 +227,12 @@ const sessionWire = resolveSessionWire();
 const projectSessions = createSessionSurfaces({
   storage: rendererState,
   post: sessionWire.post,
-  onDesktopSelect(key) {
-    projectWorkbenches.get(key)?.workbench.openKind('agent');
-    selectProject(key);
-  },
+  onDesktopSelect: showConversation,
 });
+function showConversation(key: string): void {
+  projectWorkbenches.get(key)?.workbench.openKind('agent');
+  selectProject(key);
+}
 sessionWire.onMessage(projectSessions.receive);
 // A project whose session has not framed its host snapshot yet is not listed:
 // the rail shows what is known.
@@ -629,9 +630,27 @@ function rerenderShell(): void {
   }
   const projects = railProjects();
   projectRail.revealSidebarForOffScreenRequest(projects, visible);
-  project?.conversationView?.showSession(
-    visible === undefined ? undefined : projectSessions.get(visible),
-  );
+  const conversation = project?.conversationView;
+  if (conversation) {
+    conversation.showSession(
+      visible === undefined ? undefined : projectSessions.get(visible),
+    );
+    if (conversation.surface?.shown._tag === 'New') {
+      const byName = Map.groupBy(projects, ({ display }) => display.name);
+      conversation.otherProjects = projects
+        .filter(({ display }) => display.key !== shell.active)
+        .map(({ display: { key, name, root } }) => ({
+          label: byName.get(name)?.length === 1 ? name : (root ?? name),
+          activate: () => {
+            // Preserve a form already open (including a proposal edit).
+            // From a run, select the launcher without clearing its draft.
+            if (projectSessions.get(key)?.surface$.get().shown._tag === 'Run')
+              projectSessions.act(key, { kind: 'select', runId: null });
+            else showConversation(key);
+          },
+        }));
+    }
+  }
   render(
     project
       ? shellTemplate(projects)

@@ -179,7 +179,7 @@ function projectSection(
               class="shell-project-mark"
               aria-hidden="true"
               style=${`--project-hue:${hue}`}
-              >${initials}</span
+              >${project.display.coordinator ? '🧭' : initials}</span
             >${renderIconActionButton({
               id: `${idBase}-toggle`,
               expanded: !collapsed,
