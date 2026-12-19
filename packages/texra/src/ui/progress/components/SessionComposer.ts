@@ -16,9 +16,12 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
+import { ifDefined } from 'lit/directives/if-defined.js';
 import { live } from 'lit/directives/live.js';
 
 import '@awesome.me/webawesome/dist/components/button/button.js';
+import '@awesome.me/webawesome/dist/components/lightbox/lightbox.js';
+import '@awesome.me/webawesome/dist/components/lightbox-item/lightbox-item.js';
 import '@awesome.me/webawesome/dist/components/dropdown/dropdown.js';
 import '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
@@ -65,9 +68,19 @@ import { chipTriggerStyles } from './ModelPicker';
 import {
   acceptsFollowUp,
   externalAgentOf,
+  formatResultCount,
   type RunView,
   type RunId,
 } from '@texra-ai/worldline/schemas';
+
+/** A paste the field cannot show without scrolling: longer than its
+ *  tallest size holds, or a wall of text on few lines. */
+const LONG_PASTE = { lines: 10, characters: 1000 } as const;
+
+/** The chip a long paste stands behind in the field, numbered so that two
+ *  pastes of the same length differ. */
+const pastedTextChip = (count: number, size: string): string =>
+  `[Paste ${count} · ${size}]`;
 
 @customElement('session-composer')
 export class SessionComposer extends TexraElement {
@@ -152,6 +165,19 @@ export class SessionComposer extends TexraElement {
         --textarea-max-height: clamp(var(--textarea-min-height), 32vh, 240px);
       }
 
+      .pasted {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--wa-space-2xs);
+        padding-inline: var(--wa-space-2xs);
+      }
+      .pasted img {
+        block-size: 3lh;
+        max-inline-size: 100%;
+        border: var(--border-thin) solid var(--color-border);
+        border-radius: var(--border-radius-medium);
+      }
+
       .row {
         display: flex;
         flex-wrap: wrap;
@@ -209,6 +235,12 @@ export class SessionComposer extends TexraElement {
 
   @query('textarea') private textArea?: HTMLTextAreaElement;
 
+  /** Long pastes this composer shows as one chip each, by chip. The draft
+   *  holds each paste in full, so a send, a saved draft and a reload take
+   *  nothing from here: only the field's text is shorter. */
+  private readonly folds = new Map<string, string>();
+  private pasteCount = 0;
+
   private get compact(): boolean {
     return this.run !== null;
   }
@@ -253,9 +285,40 @@ export class SessionComposer extends TexraElement {
     this.setLaunch({ instruction: text });
   }
 
+  /** The draft as the field shows it: each long paste as its chip. */
+  private fold(text: string): string {
+    for (const [chip, pasted] of this.folds)
+      text = text.replace(pasted, () => chip);
+    return text;
+  }
+
+  /** The draft the field's text stands for: each chip as its paste. A chip
+   *  the user deleted or broke takes its paste with it. */
+  private unfold(shown: string): string {
+    for (const [chip, pasted] of this.folds) {
+      if (shown.includes(chip)) shown = shown.replace(chip, () => pasted);
+      else this.folds.delete(chip);
+    }
+    return shown;
+  }
+
+  /** The draft with `insert` at the cursor, or at its end without a field. */
+  private inserted(insert: string): string {
+    const target = this.textArea;
+    if (!target || !this.isConnected) return `${this.text}${insert}`;
+    // setRangeText fires no input event, so the caller sets the draft.
+    target.setRangeText(
+      insert,
+      target.selectionStart,
+      target.selectionEnd,
+      'end',
+    );
+    return this.unfold(target.value);
+  }
+
   private handleInput = (event: Event): void => {
     if (event.target instanceof HTMLTextAreaElement) {
-      this.setText(event.target.value);
+      this.setText(this.unfold(event.target.value));
     }
   };
 
@@ -296,10 +359,29 @@ export class SessionComposer extends TexraElement {
 
   private handlePaste = async (event: ClipboardEvent): Promise<void> => {
     const files = clipboardImageFiles(event);
-    if (files.length === 0) return;
+    // The field keeps line ends as "\n", and so does the draft.
+    const pasted = (
+      event.clipboardData?.getData('text/plain') ?? ''
+    ).replaceAll('\r\n', '\n');
+    const lines = pasted.trimEnd().split('\n').length;
+    const size =
+      lines > LONG_PASTE.lines
+        ? formatResultCount(lines, 'line')
+        : formatResultCount(pasted.length, 'character');
+    const long =
+      lines > LONG_PASTE.lines || pasted.length > LONG_PASTE.characters;
+    if (files.length === 0 && !long) return;
     event.preventDefault();
-    const pastedText = event.clipboardData?.getData('text/plain') || '';
-    const target = this.textArea;
+    let pastedText = pasted;
+    if (long) {
+      pastedText = pastedTextChip(++this.pasteCount, size);
+      this.folds.set(pastedText, pasted);
+    }
+    if (files.length === 0) {
+      this.setText(this.inserted(pastedText));
+      this.announcement = `Pasted ${size} as one chip, sent in full.`;
+      return;
+    }
     const reads = await Promise.all(
       files.map(async ({ file, type }) => ({
         type,
@@ -307,13 +389,15 @@ export class SessionComposer extends TexraElement {
       })),
     );
     const added: ExtractedClipboardImage[] = [];
+    const previews = new Map<string, string>();
     const failures: string[] = [];
     for (const { type, read } of reads) {
       if (read.ok) {
-        added.push({
-          fileName: generatePastedImageName(getExtensionFromMimeType(type)),
-          base64: read.base64,
-        });
+        const fileName = generatePastedImageName(
+          getExtensionFromMimeType(type),
+        );
+        added.push({ fileName, base64: read.base64 });
+        previews.set(fileName, `data:${type};base64,${read.base64}`);
       } else {
         failures.push(`${type}: ${read.error.message}`);
       }
@@ -336,22 +420,16 @@ export class SessionComposer extends TexraElement {
     const insert = `${pastedText}${boundary}${chips}`;
     // The draft holds each chip's name now and its stored path once the
     // host answers (`sessionSurfaces.applyHostOutcome`).
-    const pending = added.map(({ fileName }) => ({ fileName, media: null }));
+    const pending = added.map(({ fileName }) => ({
+      fileName,
+      media: null,
+      preview: previews.get(fileName),
+    }));
     // An empty insert (every image failed, no text) leaves the draft be.
-    if (insert !== '') {
-      let text = `${this.text}${insert}`;
-      if (target && this.isConnected) {
-        // setRangeText fires no input event, so the draft is set explicitly.
-        target.setRangeText(
-          insert,
-          target.selectionStart,
-          target.selectionEnd,
-          'end',
-        );
-        text = target.value;
-      }
-      this.setText(text, { images: [...this.draft.images, ...pending] });
-    }
+    if (insert !== '')
+      this.setText(this.inserted(insert), {
+        images: [...this.draft.images, ...pending],
+      });
     const attached =
       added.length === 1
         ? 'Image attached.'
@@ -514,6 +592,24 @@ export class SessionComposer extends TexraElement {
     </div>`;
   }
 
+  /** The draft's pasted pictures, so a person sees what each `[name]` in
+   *  the text stands for; a click opens one at full size. Deleting the
+   *  name removes the picture. */
+  private renderPastedImages(): TemplateResult | typeof nothing {
+    const pasted = this.draft.images.filter((image) => image.preview);
+    if (pasted.length === 0) return nothing;
+    return html`<wa-lightbox class="pasted">
+      ${pasted.map(
+        (image) =>
+          html`<wa-lightbox-item
+            src=${ifDefined(image.preview)}
+            alt=${image.fileName}
+            ><img src=${ifDefined(image.preview)} alt=${image.fileName}
+          /></wa-lightbox-item>`,
+      )}
+    </wa-lightbox>`;
+  }
+
   override render(): TemplateResult | typeof nothing {
     const run = this.run;
     const compact = run !== null;
@@ -545,6 +641,7 @@ export class SessionComposer extends TexraElement {
         <label for="composer-text" class="visually-hidden"
           >${compact ? 'Follow-up message' : 'Instruction'}</label
         >
+        ${this.renderPastedImages()}
         <textarea
           id="composer-text"
           name=${compact ? 'follow-up-message' : 'instruction'}
@@ -553,14 +650,14 @@ export class SessionComposer extends TexraElement {
           autocomplete="off"
           spellcheck="true"
           aria-describedby="composer-text-hint"
-          .value=${live(text)}
+          .value=${live(this.fold(text))}
           @input=${this.handleInput}
           @keydown=${this.handleKeydown}
           @paste=${this.handlePaste}
         ></textarea>
         <div id="composer-text-hint" class="visually-hidden">
           Press Enter to send or Shift+Enter for a new line. Paste images to
-          attach them.
+          attach them. A long paste shows as one chip and is sent in full.
         </div>
         <div class="row">
           ${this.renderChips()}

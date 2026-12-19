@@ -140,6 +140,9 @@ export function shownRun(surface: Pick<Surface, 'shown'>): RunId | null {
 interface DraftImage {
   readonly fileName: string;
   readonly media: string | typeof StoredMediaSchema.Type | null;
+  /** The picture as a data URL, for the composer to show while this view
+   *  lives. Only a paste has one: a fork's stored media does not. */
+  readonly preview?: string;
 }
 
 /** A follow-up in progress for one stream. Only `text` persists. */

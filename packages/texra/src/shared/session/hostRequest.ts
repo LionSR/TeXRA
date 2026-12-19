@@ -14,6 +14,7 @@ import { ReasoningEffortSchema } from '@texra-ai/llm';
 
 import {
   APPROVAL_BYPASS_KINDS,
+  DiffHunkSchema,
   SUBSCRIPTION_AUTH_PROVIDERS,
   RunIdSchema,
   SelectedRunSchema,
@@ -43,6 +44,14 @@ export const HostCommandSchema = Schema.Union([
     kind: Schema.Literal('openFile'),
     path: Schema.NonEmptyString,
     line: Schema.optional(PositiveIntSchema),
+  }),
+  /** Show what finished edits changed in a file, in the host's diff view:
+   *  the hunks of each edit, oldest first. One edit is that edit's diff;
+   *  a turn's edits to the file are everything the turn changed in it. */
+  Schema.Struct({
+    kind: Schema.Literal('showEdit'),
+    path: Schema.NonEmptyString,
+    edits: Schema.Array(Schema.Array(DiffHunkSchema)),
   }),
   Schema.Struct({ kind: Schema.Literal('openLabel'), label: Schema.String }),
   Schema.Struct({ kind: Schema.Literal('openRunStorage'), ...runScoped }),
@@ -138,13 +147,18 @@ export const HostCommandSchema = Schema.Union([
     fileName: Schema.NonEmptyString,
     base64: Schema.NonEmptyString,
   }),
-  /** The desktop editor pane's file I/O on the session's workspace: a
-   *  directory's entries, a file's contents, or a write. */
+  /** File I/O on the session's workspace: for the desktop editor pane a
+   *  directory's entries, a file's contents, or a write; for a message that
+   *  names a picture by its path, the picture. */
   Schema.Struct({
     kind: Schema.Literal('workspaceFile'),
     action: Schema.Union([
       Schema.Struct({ kind: Schema.Literal('list'), directory: Schema.String }),
       Schema.Struct({ kind: Schema.Literal('read'), path: Schema.String }),
+      Schema.Struct({
+        kind: Schema.Literal('readImage'),
+        path: Schema.String,
+      }),
       Schema.Struct({
         kind: Schema.Literal('write'),
         path: Schema.String,

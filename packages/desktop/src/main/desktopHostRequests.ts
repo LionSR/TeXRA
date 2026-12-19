@@ -8,6 +8,8 @@
 // Its window holds several projects, so it opens the folders the welcome
 // page found.
 
+import path from 'node:path';
+
 import { type Context, Effect } from 'effect';
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import { Rejected } from '@texra-ai/worldline/schemas';
@@ -15,11 +17,14 @@ import { Rejected } from '@texra-ai/worldline/schemas';
 import { coordinateProjects } from '@texra/tools/CoordinateTool';
 import { hostFailure } from '@texra/controllers/session/hostCallFailure';
 import type { GuiWindowHost } from '@texra/controllers/session/openGuiWindow';
+import { finishedEditTitle } from '@ui/copy/toolEditPreview';
+import { monacoLanguageForPath } from '@ui/highlighting/languageForPath';
 
 import {
   DESKTOP_DOCS_URL,
   postDesktopSettingsView,
 } from '../shared/desktopCommandSurface.js';
+import { DESKTOP_DIFF_COMMANDS } from '../shared/desktopDiffMessages.js';
 import type { DesktopSettingsIpc } from './desktopSettingsIpc.js';
 import type {
   DesktopProject,
@@ -59,8 +64,28 @@ export const createDesktopHostRequests = (
   return {
     notify: (level, message) => dialogs.notify(level, message, name),
     ask: (level, message, labels) => dialogs.ask(level, message, labels, name),
-    // The OS takes the file; a line has nowhere to go.
-    openPath: (file) => previewHost.openPath(file),
+    // A PDF opens in the project's reader tab, beside the conversation. The
+    // OS takes any other file; a line has nowhere to go.
+    openPath: (file) =>
+      path.extname(file).toLowerCase() === '.pdf'
+        ? Effect.sync(() => previewHost.showPdf(project.roots.storage, file))
+        : previewHost.openPath(file),
+    // One review per file: opening the file's next edit replaces it.
+    showEdit: (edit) =>
+      Effect.sync(() =>
+        window.post({
+          command: DESKTOP_DIFF_COMMANDS.SHOW_DIFF,
+          session: project.roots.storage,
+          previewId: `edit:${edit.absolutePath}`,
+          title: finishedEditTitle(edit.path),
+          displayPath: edit.path,
+          originalText: edit.before,
+          proposedText: edit.now,
+          additions: edit.lineChanges.added,
+          deletions: edit.lineChanges.removed,
+          language: monacoLanguageForPath(edit.absolutePath),
+        }),
+      ),
     openFiles: window.openFileDialog,
     openSettings: (target) =>
       Effect.sync(() => postDesktopSettingsView(window.post, target)),

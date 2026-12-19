@@ -2,7 +2,7 @@ import { Data, Schema, SchemaIssue, Struct } from 'effect';
 
 import { ensureError } from '@utils/errors/errorMessage';
 
-import { LineChangesSchema } from './lineChanges';
+import { DiffHunkSchema, LineChangesSchema } from './lineChanges';
 import { Sha256Schema } from './identifiers';
 import { NonNegativeIntSchema, PositiveIntSchema } from './nonNegativeInt';
 
@@ -39,6 +39,11 @@ const EditRecordSchema = Schema.Struct({
   lineChanges: Schema.optional(LineChangesSchema),
   /** 1-based line number where the edit starts (for navigation) */
   startLine: Schema.optional(PositiveIntSchema),
+  /** What the edit changed in the file, when the tool wrote it through the
+   *  approval flow. The hunks carry their own context, so a host can take
+   *  the edit back out of the file as it stands and show the two side by
+   *  side, with no copy of the file kept from before. */
+  hunks: Schema.optional(Schema.Array(DiffHunkSchema)),
 });
 
 // ============================================================================

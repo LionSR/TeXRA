@@ -30,27 +30,24 @@ export const settingsViewStyles: CSSResult[] = [
       z-index: var(--layer-pinned);
       flex: 0 0 auto;
       border-bottom: var(--border-thin) solid var(--border-hairline);
-      background: color-mix(
+      background: var(--settings-nav-surface);
+      --settings-nav-surface: color-mix(
         in srgb,
         var(--color-bg-secondary) 86%,
         var(--wa-color-surface-default)
       );
     }
 
+    /* The pages scroll inside a wa-scroller, which fades the edge that hides
+       more of them into the navigation's own surface. */
+    .settings-navigation wa-scroller {
+      --shadow-color: var(--settings-nav-surface);
+    }
+
     .settings-page-nav {
       display: flex;
       align-items: center;
-      min-width: 0;
-      overflow-x: auto;
-      overscroll-behavior-inline: contain;
-      scrollbar-width: none;
-    }
-
-    .settings-page-nav::-webkit-scrollbar {
-      display: none;
-    }
-
-    .settings-page-nav {
+      width: max-content;
       gap: var(--wa-space-3xs);
       min-height: var(--height-control);
       padding: 0 var(--wa-space-xs);
@@ -170,21 +167,20 @@ export const settingsViewStyles: CSSResult[] = [
     }
 
     :host([data-desktop-view]) .settings-navigation {
+      display: flex;
+      flex-direction: column;
       min-height: 0;
-      padding: var(--wa-space-xs);
-      overflow-y: auto;
-      overscroll-behavior: contain;
       border-bottom: 0;
       border-inline-end: var(--border-thin) solid var(--color-border);
-      background: var(--color-bg-secondary);
+      --settings-nav-surface: var(--color-bg-secondary);
     }
 
     :host([data-desktop-view]) .settings-page-nav {
       flex-direction: column;
       align-items: stretch;
+      width: auto;
       gap: var(--wa-space-3xs);
-      padding: 0;
-      overflow: visible;
+      padding: var(--wa-space-xs);
     }
 
     .settings-nav-group-label {
@@ -230,7 +226,6 @@ export const settingsViewStyles: CSSResult[] = [
     @container settings (max-width: 520px) {
       .settings-page-nav {
         padding-inline: var(--wa-space-2xs);
-        scrollbar-width: thin;
       }
 
       /* Narrow panes keep the words and drop the icons: six short labels

@@ -5,6 +5,7 @@
 import { Option, Predicate, Record as EffectRecord, Schema } from 'effect';
 import {
   AGENT_TOOL_NAME,
+  DiffHunkSchema,
   LineChangesSchema,
   PROGRAM_TOOL_NAME,
   TASK_TOOL_NAME,
@@ -127,6 +128,7 @@ const decodeOutputEdit = Schema.decodeUnknownOption(
     path: Schema.optional(Schema.String),
     lineChanges: Schema.optional(LineChangesSchema),
     startLine: Schema.optional(Schema.Finite),
+    hunks: Schema.optional(Schema.Array(DiffHunkSchema)),
   }),
 );
 
@@ -457,14 +459,25 @@ export function dispatchSections(
   // For example, mcp:server/edit has a diff and suppresses raw output
   // even when the edit failed.
   let holdsOutput = mcp;
-  if (kind === 'edit' && input.filePath) {
+  if ((kind === 'edit' && input.filePath) || kind === 'write') {
+    // The call's own file leads its sections: the link opens it where the
+    // edit begins, and the hunks are what a host shows as its diff.
     const first = outputEdits(result.parsed)[0];
-    const startLine =
+    const applied =
       first === undefined
         ? undefined
-        : Option.getOrUndefined(decodeOutputEdit(first))?.startLine;
-    if (startLine !== undefined && sections[0].kind === 'file') {
-      sections = [{ ...sections[0], startLine }, ...sections.slice(1)];
+        : Option.getOrUndefined(decodeOutputEdit(first));
+    const [file, ...rest] = sections;
+    if (applied && file?.kind === 'file') {
+      const { startLine, hunks } = applied;
+      sections = [
+        {
+          ...file,
+          ...(startLine !== undefined && { startLine }),
+          ...(hunks?.length && { hunks }),
+        },
+        ...rest,
+      ];
     }
   } else if (kind === 'script' && !failed) {
     const returned = scriptReturn(result);

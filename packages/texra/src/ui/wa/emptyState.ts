@@ -66,14 +66,22 @@ export const placeholderStyles: CSSResult = css`
   }
 
   .loading-state {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--wa-space-xs);
-    padding: var(--wa-space-l);
-    color: var(--color-text-secondary);
-    /* Held back 200 ms: a load that is already there shows no spinner. */
+    display: grid;
+    align-content: start;
+    gap: var(--wa-space-s);
+    padding: var(--wa-space-m);
+    /* Held back 200 ms: a load that is already there shows no placeholder. */
     animation: loading-state-appear 0s 200ms both;
+  }
+
+  .loading-state wa-skeleton:last-child {
+    width: 60%;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .loading-state wa-skeleton::part(indicator) {
+      animation: none;
+    }
   }
 
   @keyframes loading-state-appear {

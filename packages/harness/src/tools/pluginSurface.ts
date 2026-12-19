@@ -68,6 +68,7 @@ export {
   buildDiffHunks,
   countLineChanges,
   reportDiffTimeout,
+  undoHunks,
   type DiffHunks,
   type Hunk,
 } from '@tools/unifiedDiff';
