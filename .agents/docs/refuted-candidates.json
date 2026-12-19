@@ -987,6 +987,243 @@
         }
       ],
       "reopenWhen": "the window serves enough asked capabilities that a new one would otherwise be added in more than the table, its procedure and the tools' interface."
+    },
+    {
+      "id": "RT-labels-root-runs-decided-at-root",
+      "candidate": "delete the LabelsRootRuns boolean reference and decide at the composition root whether root runs are labelled, by providing the description program or not",
+      "why": "Checked on 2026-12-19: the reference already is that decision at the root. processLayer provides it true, Sessions.layer (the embedder's root) leaves the default false, and executeAgent reads it once, in the one place a run knows whether it is an untitled root. Providing \"the description program or not\" needs a reference of its own with a no-op default, read at the same spot, so it moves the boolean into a function value and deletes nothing; threading an option through sessionsLayer and sessionOwnersLayer instead adds a parameter at every layer between the root and the run. A Context.Reference with a default is the repo's form for a service with a sensible default.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-04-store-and-test-support-debts.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/sessionDescription.ts",
+          "symbol": "LabelsRootRuns",
+          "signature": "export const LabelsRootRuns = Context.Reference<boolean>( '@texra-ai/worldline/agent/LabelsRootRuns', { defaultValue: () => false }, );"
+        },
+        {
+          "file": "packages/harness/src/effect/processLayer.ts",
+          "symbol": "processLayer",
+          "signature": "export function processLayer( options: ProcessLayerOptions, ): Layer.Layer< ProcessServices | Sessions, PluginsRefused, FileSystem.FileSystem | Path.Path | ChildProcessSpawner > {…}"
+        }
+      ],
+      "reopenWhen": "a second fact decides whether a root run is labelled, or a third composition root wants a different answer."
+    },
+    {
+      "id": "STORE-repo-root-via-git-common-dir",
+      "candidate": "key the repository settings by `git rev-parse --git-common-dir` in place of the hand-written worktree walk of openRepoStateStore",
+      "why": "The common dir answers \"which repository object store\", not \"which checkout family\": a submodule's common dir is `.git/modules/<name>` under its superproject, so the key of a submodule and the stored settings of every existing submodule checkout would change. The walk keys a linked worktree by the checkout holding its `.git`, any other checkout by its own top level, so two submodules never share a key. Changing that is a decision about which checkouts share settings, not a cleanup.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-04-store-and-test-support-debts.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/controllers/session/appStateStore.ts",
+          "symbol": "openRepoStateStore",
+          "signature": "const openRepoStateStore = Effect.fn('appStateStore.openRepoStateStore')( function* ( values: CurrentValues, catalog: SettingsCatalog, storage: string, workspaceRoot: string | undefined, ) {…}, );"
+        }
+      ]
+    },
+    {
+      "id": "SCRIPT-calls-without-fibermap-runtime",
+      "candidate": "remove the FiberMap.makeRuntime of a script's calls and fork each call with the captured context",
+      "why": "The runtime carries AgentRunServices so a script's call needs no dependencies at its fork; without it the whole captured fiber context would be forwarded, which shadows more specific provisions inside (the repo rule: forward a captured context only through Context.pick). It is also made after the finalizer that ends the script's calls, so it closes first and no call still runs when that finalizer reads what the guest left.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-10-session-surfaces-ad-hoc.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/loop/scriptCalls.ts",
+          "symbol": "openScript",
+          "signature": "export const openScript = Effect.fn('toolUse.scriptDoor')(function* ( script: CallAttempt<DispatchFacts>, source: ScriptSource, ) {…});"
+        }
+      ]
+    },
+    {
+      "id": "SESSION-records-taken-apart",
+      "candidate": "take Session.records apart so callers read the log's facts directly",
+      "why": "records is the public RunRecords interface of a Session, which a window of the background service also answers; each reader takes one field, and removing it writes that read at twenty-odd sites, against the session log hosts must not name.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-10-session-surfaces-ad-hoc.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/effect/sessions.ts",
+          "symbol": "Session.records",
+          "signature": "readonly records: RunRecords;"
+        }
+      ]
+    },
+    {
+      "id": "LLM-shared-history-lowering-walk",
+      "candidate": "one shared walk that lowers the provider-neutral history for the three codecs (invocationBody in anthropicMessages.ts, lowerMessages in googleInteractions.ts and openaiResponsesLower.ts), either a walk with a table of handlers per provider or a normalized intermediate list each codec lowers from",
+      "why": "The decisions the three share are already single functions (replayableHistory and systemUpdateText in message.ts, parseOutboundToolArguments in transport.ts, sameModelOrigin in protocol.ts, the pairing of each tool result with its call); what repeats is about 25 lines of skeleton per codec, a loop over messages with a branch on four roles and three part kinds. Inside the branches nothing is shared: where a system message may sit, how results group (per message, per group, per part), what evidence reasoning needs, how attachments lower. A handler table removes 60 to 75 lines and adds about 45: its handlers need the next message (Anthropic's system rule), the previous output item (Google's join) and per-group results, so the interface gains a context argument per quirk and an exhaustive switch becomes a table. A normalized intermediate list is a second copy of the neutral history, and the grouping the providers disagree on has to be lost or carried along. Any change must keep every lowered body byte-identical, since prompt-cache hits depend on identical prefixes (packages/llm/src/api/continuation.ts).",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-14-llm-history-lowering-and-reply-document-recovery.md#open",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/anthropicMessages.ts",
+          "symbol": "invocationBody",
+          "signature": "const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* ( turn: Extract<ResolvedTurn, { protocol: 'anthropic-messages' }>, config: AnthropicMessagesConfiguration, fileIdFor: FileIdFor, previous?: ResolvedTurn['messages'], encoded?: MessageCreateParamsStreaming, ) {…});"
+        },
+        {
+          "file": "packages/llm/src/api/googleInteractions.ts",
+          "symbol": "lowerMessages",
+          "signature": "const lowerMessages = Effect.fn('llm.google.lowerMessages')(function* ( messages: ResolvedTurn['messages'], origin: ModelOrigin, from = 0, prefix?: readonly Interactions.Step[], ) {…});"
+        },
+        {
+          "file": "packages/llm/src/api/openaiResponsesLower.ts",
+          "symbol": "lowerMessages",
+          "signature": "const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* ( turn: ResponsesTurn, from: number, config: OpenAIResponsesConfiguration, documents: DocumentAccess, settings: ReasoningSettings | null, …) {…});"
+        }
+      ],
+      "reopenWhen": "a fourth protocol codec is added, giving the shared walk four callers."
+    },
+    {
+      "id": "DELEGATION-one-availability-selection",
+      "candidate": "call selectAvailableDelegationModel once per launch, reusing the launch's answer when a person picked another model at approval",
+      "why": "Two decisions: the launch (AgentTool.ts) checks the model the call asked for; the second call (proposalFlow.ts) runs only when a person picked another model at approval, after a wait in which availability can change, and its error has different text. Giving the two results one shape changes wording a model and scripts read.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-14-llm-history-lowering-and-reply-document-recovery.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/delegation/delegationAvailability.ts",
+          "symbol": "selectAvailableDelegationModel",
+          "signature": "export const selectAvailableDelegationModel = Effect.fn( 'selectAvailableDelegationModel', )(function* (input: {…}) {…});"
+        }
+      ]
+    },
+    {
+      "id": "CAUSE-interrupt-only-sites-through-one-reading",
+      "candidate": "route every Cause.hasInterruptsOnly site (runRegistry, AgentRunLifecycle, requestAnswerer, the app's and the hosts' handlers) through causeReading.ts, so a mixed cause (an interrupt beside a defect) reads as a stop everywhere",
+      "why": "Decided on 2026-12-19: a mixed cause is a stop for the run's outcome, and outcomeFromCause is the only place a cause is read as an outcome. Every hasInterruptsOnly site asks a different question, whether anything besides the interrupt is left to report: endVerdict keeps the stop as the outcome and carries the failure beside it as `thrown`; RunRegistry's `drained` reports it; notOpened tells the launch the defect so a bug is not shown as a stop; the approval answerer denies with the handler's failure; the app's and hosts' handlers stay silent on an interrupt alone and report anything else. Reading those through outcomeFromCause would hide a finalizer's failure behind the stop. The rule is stated once in causeReading.ts, with comments at the run-path sites.",
+      "ruling": "packages/harness/src/agent/runtime/causeReading.ts#outcomeFromCause",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/causeReading.ts",
+          "symbol": "outcomeFromCause",
+          "signature": "export function outcomeFromCause(cause: Cause.Cause<unknown>): RunOutcome {…}"
+        },
+        {
+          "file": "packages/harness/src/agent/runtime/AgentRunLifecycle.ts",
+          "symbol": "endVerdict",
+          "signature": "export const endVerdict = Effect.fnUntraced(function* <E>( runId: RunId, exit: Exit.Exit<RunOutcome, E>, ): Effect.fn.Return<EndVerdict | null, CellError, RunRegistry | SessionLog> {…});"
+        }
+      ],
+      "reopenWhen": "a hasInterruptsOnly site decides a run's outcome rather than whether to report a failure beside an interrupt."
+    },
+    {
+      "id": "TOOL-result-commit-instructions-off-result",
+      "candidate": "move `facts` and `consumedFollowUps` off a tool's result: `execute` returning `{ result, facts?, consumedFollowUps? }`, or the call stating them through its ToolContext for dispatch to read at commit",
+      "why": "Counted on 2026-12-19: two tools set them, PlanTool (`facts`, the approved plan) and the executions tool (`consumedFollowUps`, a wait that returned a child's report), and no other tool of the harness or the app does. A wrapped return makes every plugin author write `{ result }` for the sake of two built-ins, and the collector form is the write-to-context channel packages/harness/AGENTS.md \"Event channels and cards\" argues against. Dispatch already strips them in one place (toolCall.ts decodes ToolResultSchema once, stores FinishedToolResultSchema, commits the consumed rows and fact rows beside the result), exactly as it strips `files` of their bytes, so the stored result has its own struct and nothing downstream sees the instructions.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-14-tool-card-result-and-delivery-shapes.md#open",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/toolResult.ts",
+          "symbol": "ExecutedToolResultSchema",
+          "signature": "const ExecutedToolResultSchema = ExecutedResultFieldsSchema.mapFields( Struct.assign({…}), );"
+        }
+      ],
+      "reopenWhen": "more than a few tools state facts or consumed follow-ups, or a reader of the stored result needs them told apart from the result."
+    },
+    {
+      "id": "LLM-one-effort-rank-export",
+      "candidate": "one exported `rank` for reasoning efforts, shared by reasoningChoice.ts and codexConfig.ts, which each write EFFORT_SCALE.indexOf(effort)",
+      "why": "A new llm export for a one-expression idiom over an array the package already exports.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-15-natives-and-owners-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/llm/src/models/reasoningChoice.ts",
+          "symbol": "rank",
+          "signature": "const rank = (effort: ReasoningEffort) => EFFORT_SCALE.indexOf(effort);"
+        }
+      ]
+    },
+    {
+      "id": "LOGGER-raisedBy-from-errors-module",
+      "candidate": "import `raisedBy` in formatLogData.ts from the errors module instead of defining it in the logger",
+      "why": "The logger is the bottom layer and imports nothing in the harness.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-15-natives-and-owners-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/harness/src/logger/formatLogData.ts",
+          "symbol": "raisedBy",
+          "signature": "export const raisedBy = (value: unknown): unknown => Cause.isCause(value) ? Cause.squash(value) : value;"
+        }
+      ]
+    },
+    {
+      "id": "APP-command-dirs-glob-on-fs-glob",
+      "candidate": "commandDirs.ts's globSync on Node's fs.glob, dropping the glob dependency there",
+      "why": "The app's other use of `glob` needs hasMagic, magicalBraces and windowsPathsNoEscape, so the dependency stays, and converting one site adds a second glob implementation whose dotfile and Windows path rules nobody has checked.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-15-natives-and-owners-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/platform/defaults/commandDirs.ts",
+          "symbol": "globDescending",
+          "signature": "function globDescending(pattern: string): string[] {…}"
+        }
+      ]
+    },
+    {
+      "id": "CLI-typo-distance-on-effect-cli-suggester",
+      "candidate": "the slash palette's typo distance on effect/cli's suggester",
+      "why": "That module is internal to effect/cli, counts a transposition as two edits and caps the distance at 2.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-15-natives-and-owners-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/chat/tui/commands/editDistance.ts",
+          "symbol": "typoDistance",
+          "signature": "export function typoDistance(a: string, b: string): number | undefined {…}"
+        }
+      ]
+    },
+    {
+      "id": "CLI-stream-color-on-has-colors",
+      "candidate": "resolveStreamColor on Node's stream.hasColors()",
+      "why": "Node reads FORCE_COLOR as a color depth and ignores TERM=dumb for a forced value, so the CLI's 0/false/no rules for FORCE_COLOR would change.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-15-natives-and-owners-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/platform/cliContext.ts",
+          "symbol": "resolveStreamColor",
+          "signature": "function resolveStreamColor(streamIsTty: boolean): boolean {…}"
+        }
+      ]
+    },
+    {
+      "id": "CLI-process-latches-as-effect-cached",
+      "candidate": "the CLI's update-check latch and its cached ambient reads as Effect.cached",
+      "why": "Each runs before any runtime exists, or is read synchronously.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-15-natives-and-owners-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/cli/src/runtime/platform/updateChecker.ts",
+          "symbol": "updateNotifyStarted",
+          "signature": "let updateNotifyStarted = false;"
+        },
+        {
+          "file": "packages/cli/src/runtime/platform/cliContext.ts",
+          "symbol": "cachedAmbient",
+          "signature": "let cachedAmbient: CliAmbientState | undefined;"
+        }
+      ]
+    },
+    {
+      "id": "USAGE-drain-warning-as-timeout-or-else",
+      "candidate": "drainAndStop's warning fiber as Effect.timeoutOrElse",
+      "why": "The wait for an in-flight send must not be abandoned at the deadline, only reported; timeoutOrElse would abandon it.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-15-natives-and-owners-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/texra/src/telemetry/UsageLogService.ts",
+          "symbol": "drainAndStop",
+          "signature": "const drainAndStop = Effect.fn('UsageLogService.drainAndStop')(function* ( sender: Fiber.Fiber<never>, ) {…});"
+        }
+      ]
+    },
+    {
+      "id": "DESKTOP-projects-dispose-as-for-each",
+      "candidate": "the desktop project registry's dispose (a reduce of Effect.ensuring) as Effect.forEach",
+      "why": "ensuring runs every later dispose after an earlier one fails or dies; forEach stops at the first failure.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-15-natives-and-owners-left-open.md#checked-and-left",
+      "symbols": [
+        {
+          "file": "packages/desktop/src/main/desktopProjects.ts",
+          "symbol": "openDesktopProjectRegistry",
+          "signature": "export const openDesktopProjectRegistry: ( options: DesktopProjectRegistryOptions, ) => Effect.Effect< DesktopProjectRegistry, Error, DesktopProjectRecords | StateStores | AppState | Sessions | HostWindows > = Effect.fn('openDesktopProjectRegistry')(…);"
+        }
+      ]
     }
   ]
 }
