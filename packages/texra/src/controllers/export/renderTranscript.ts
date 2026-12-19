@@ -5,21 +5,21 @@
  */
 
 // Third-party imports
-import { Effect, Schema, type FileSystem, type PlatformError } from 'effect';
+import { Effect, type FileSystem, type PlatformError } from 'effect';
 
 // Local imports
 import type { SessionHistory } from '@texra-ai/worldline';
-import type { RunId } from '@texra-ai/worldline/schemas';
+import {
+  getModelLabel,
+  toErrorMessage,
+  type RunId,
+} from '@texra-ai/worldline/schemas';
 import { ResourcesRoot } from '@texra/hosts/resourcesRoot';
-import { generateExportFilename } from '@texra/controllers/export/chatExport/filenames';
 import { formatChatAsMarkdown } from '@texra/controllers/export/chatExport/markdown';
 import {
-  loadChatExportInput,
-  type ChatExportInputUnreadable,
-} from '@texra/controllers/export/loadChatExportInput';
-import {
   traceHtml,
-  type TraceUnavailable,
+  TraceUnavailable,
+  TranscriptUnreadable,
   type TraceViewerMissing,
 } from '@texra/controllers/export/standaloneTraceHtml';
 
@@ -29,12 +29,47 @@ export const TRANSCRIPT_FORMATS = Object.freeze(['html', 'md'] as const);
 
 export type TranscriptFormat = (typeof TRANSCRIPT_FORMATS)[number];
 
-/** The process serves no packaged resources (`ResourcesRoot`), so there is
- *  no trace-viewer bundle for an HTML page to embed. */
-export class ExportAssetsMissing extends Schema.TaggedError<ExportAssetsMissing>()(
-  'ExportAssetsMissing',
-  {},
-) {}
+/** The fields an export's filename is built from. */
+interface ExportFilenameInput {
+  readonly timestamp: number;
+  readonly config: { readonly label?: string; readonly model?: string };
+}
+
+/**
+ * A descriptive filename for the export.
+ * Example: `texra-chat-2026-03-05-research-claude-opus-5-5.md`: the model
+ * as its catalog label names it, without the effort the stored id carries.
+ */
+function generateExportFilename(
+  input: ExportFilenameInput,
+  extension: TranscriptFormat,
+): string {
+  // The local day, as the export's own header states the time: the UTC day
+  // names an evening export west of Greenwich for the day after.
+  const at = new Date(input.timestamp);
+  const day = [at.getFullYear(), at.getMonth() + 1, at.getDate()]
+    .map((part) => String(part).padStart(2, '0'))
+    .join('-');
+  // A label with no ASCII letter or digit leaves nothing to name the file by.
+  const parts = [
+    'texra-chat',
+    day,
+    sanitizeFilename(input.config.label ?? ''),
+    sanitizeFilename(
+      input.config.model ? getModelLabel(input.config.model) : '',
+    ),
+  ].filter(Boolean);
+
+  return `${parts.join('-')}.${extension}`;
+}
+
+function sanitizeFilename(name: string): string {
+  return name
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9-]/g, '-')
+    .replaceAll(/-+/g, '-')
+    .replaceAll(/^-|-$/g, '');
+}
 
 /**
  * The run's transcript in `format` and the descriptive filename it is
@@ -47,25 +82,38 @@ export const renderTranscript = Effect.fn('renderTranscript')(function* (
   format: TranscriptFormat,
 ): Effect.fn.Return<
   { readonly filename: string; readonly text: string },
-  // Listed apart: inferred, the tagged errors would merge into `Error`.
-  | ChatExportInputUnreadable
+  | TranscriptUnreadable
   | TraceUnavailable
-  | ExportAssetsMissing
   | TraceViewerMissing
-  | PlatformError.PlatformError
-  | Error,
-  FileSystem.FileSystem
+  | PlatformError.PlatformError,
+  FileSystem.FileSystem | ResourcesRoot
 > {
   if (format === 'md') {
-    const input = yield* loadChatExportInput(runId, session);
+    const { records } = session;
+    const [setup, conversation] = yield* Effect.all(
+      [records.readSetup(runId), records.readConversation(runId)],
+      { concurrency: 2 },
+    ).pipe(
+      Effect.mapError(
+        (cause) =>
+          new TranscriptUnreadable({ message: toErrorMessage(cause), cause }),
+      ),
+    );
+    if (!setup) return yield* new TraceUnavailable({ status: 'no_record' });
+    if (!setup.config || conversation.length === 0)
+      return yield* new TraceUnavailable({ status: 'no_rows' });
+    const input = {
+      timestamp: setup.launchedAt,
+      description: setup.description,
+      config: setup.config,
+      nodes: conversation,
+    };
     return {
       filename: generateExportFilename(input, 'md'),
       text: formatChatAsMarkdown(input),
     };
   }
-  const resourcesRoot = yield* ResourcesRoot;
-  if (resourcesRoot === undefined) return yield* new ExportAssetsMissing();
-  const page = yield* traceHtml(session, runId, resourcesRoot);
+  const page = yield* traceHtml(session, runId, yield* ResourcesRoot);
   return {
     filename: generateExportFilename(page, 'html'),
     text: page.html,

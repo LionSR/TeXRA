@@ -4,41 +4,41 @@
  * File opening and notices belong to the caller.
  */
 
+// Node imports
+import * as path from 'node:path';
+
 // Third-party imports
 import { Effect } from 'effect';
 
 // Local imports - export data and storage
-import { StorageFs } from '@texra-ai/worldline/plugins';
+import { runDirUnder, StorageFs } from '@texra-ai/worldline/plugins';
 import { toErrorMessage, Rejected } from '@texra-ai/worldline/schemas';
-import { ChatExportInputUnreadable } from '@texra/controllers/export/loadChatExportInput';
 import {
-  ExportAssetsMissing,
   renderTranscript,
   type TranscriptFormat,
 } from '@texra/controllers/export/renderTranscript';
 import {
   TraceUnavailable,
   TraceViewerMissing,
+  TranscriptUnreadable,
 } from '@texra/controllers/export/standaloneTraceHtml';
 import { TRANSCRIPT_EXPORT_COPY } from '@ui/copy/transcriptExport';
 import { TranscriptExportFailed } from './exportTranscript';
 import type { Session } from '@texra-ai/worldline';
 import type { RunId } from '@texra-ai/worldline/schemas';
 
-/** Write one export beneath its run's storage directory. */
+/** Write one export into its run's storage directory; answers the file's
+ *  absolute path. */
 const writeExport = Effect.fn('writeTranscript.writeExport')(function* (
-  runId: RunId,
+  runDirectory: string,
   filename: string,
   content: string,
 ) {
-  const storagePath = `executions/${runId}/${filename}`;
   const storageFs = yield* StorageFs;
-  yield* storageFs.makeDirectory(`executions/${runId}`, { recursive: true });
-  yield* storageFs.writeFileString(storagePath, content);
-  return {
-    storagePath,
-    absolutePath: yield* storageFs.resolve(storagePath),
-  };
+  const file = path.join(runDirectory, filename);
+  yield* storageFs.makeDirectory(runDirectory, { recursive: true });
+  yield* storageFs.writeFileString(file, content);
+  return file;
 });
 
 /**
@@ -64,7 +64,7 @@ export const writeTranscript = Effect.fn('writeTranscript')(function* (
         error,
       ): Effect.Effect<
         never,
-        Rejected | TranscriptExportFailed | ChatExportInputUnreadable
+        Rejected | TranscriptExportFailed | TranscriptUnreadable
       > => {
         // A run with nothing to export, in every format: the reason the
         // surface presents.
@@ -74,17 +74,8 @@ export const writeTranscript = Effect.fn('writeTranscript')(function* (
               reason: TRANSCRIPT_EXPORT_COPY.unavailable[error.status],
             }),
           );
-        // The Markdown input's own read failure reaches the caller as it is.
-        if (error instanceof ChatExportInputUnreadable)
-          return Effect.fail(error);
-        // The packaged resources hold the trace-viewer bundle the page embeds.
-        if (error instanceof ExportAssetsMissing)
-          return Effect.fail(
-            new TranscriptExportFailed({
-              message:
-                'Export assets are missing in this build, so this conversation cannot be exported.',
-            }),
-          );
+        // A failed read of the run's records reaches the caller as it is.
+        if (error instanceof TranscriptUnreadable) return Effect.fail(error);
         if (error instanceof TraceViewerMissing)
           return Effect.fail(
             new TranscriptExportFailed({
@@ -101,5 +92,9 @@ export const writeTranscript = Effect.fn('writeTranscript')(function* (
       },
     ),
   );
-  return yield* writeExport(runId, filename, text);
+  return yield* writeExport(
+    runDirUnder(options.session.roots.storage, runId),
+    filename,
+    text,
+  );
 });

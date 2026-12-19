@@ -105,10 +105,6 @@ const runHistoryExport = Effect.fn('runHistoryExport')(function* (
 ) {
   const stores = yield* cliPlatform;
   const session = yield* stores.history;
-  const missingTemplate = () =>
-    failUsage(
-      'HTML export template is missing from this CLI install. Reinstall @texra-ai/cli to restore it.',
-    );
   const { text } = yield* renderTranscript(session, id, format).pipe(
     Effect.catchTags({
       // Both formats read the run the same way, so one status reads one way.
@@ -118,8 +114,10 @@ const runHistoryExport = Effect.fn('runHistoryExport')(function* (
             ? taskNotFoundText(id, context)
             : `Task ${id} has no saved conversation to export. Run \`${taskCommand(context, `history show ${id}`)}\` to inspect it.`,
         ),
-      ExportAssetsMissing: missingTemplate,
-      TraceViewerMissing: missingTemplate,
+      TraceViewerMissing: () =>
+        failUsage(
+          'HTML export template is missing from this CLI install. Reinstall @texra-ai/cli to restore it.',
+        ),
       // Any other failure to read the bundle (EACCES, a transient I/O
       // error) is not "rebuild the CLI": it names the real cause.
       PlatformError: (error) =>

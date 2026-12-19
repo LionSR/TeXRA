@@ -14,7 +14,6 @@ import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import { BundledViewContentProvider } from '../common/webview/BundledViewContentProvider';
 import type { SettingsViewOutboundMessage } from '@texra/shared/settingsView/settingsViewMessages';
 import { makeSettingsViewBody } from '@texra/controllers/settingsView/settingsViewBody';
-import { vscodeEditorIntegration } from '@frontend/vscodeEditorIntegration';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import type {
   ProcessRuntime,
@@ -110,7 +109,6 @@ export class SettingsViewProvider {
               terminal.show();
               terminal.sendText(command);
             }),
-          editor: vscodeEditorIntegration,
         },
       }),
     );

@@ -39,11 +39,11 @@ import {
 import { ProgressViewProvider } from './progressView/ProgressViewProvider';
 import { SettingsViewProvider } from './settingsView/SettingsViewProvider';
 import type { Sessions, WorkspaceRoots } from '@texra-ai/worldline';
+import type { ProcessServices, ScopedFork } from '@texra-ai/worldline/host';
 import type {
-  ProcessRuntime,
-  ProcessServices,
-  ScopedFork,
-} from '@texra-ai/worldline/host';
+  TexraProcessRuntime,
+  TexraProcessServices,
+} from '@texra/controllers/texraProcessLayer';
 
 /** The log channel of the command registration's own failures. */
 const REGISTRY_CHANNEL = 'ExtensionCommandRegistry';
@@ -56,7 +56,7 @@ const REGISTRY_CHANNEL = 'ExtensionCommandRegistry';
 type CommandProgram = Effect.Effect<
   unknown,
   Error,
-  ProcessServices | Sessions | WorkspaceFs | StorageFs
+  TexraProcessServices | WorkspaceFs | StorageFs
 >;
 
 /**
@@ -116,7 +116,7 @@ export const setApiKeyHandler = (roots: WorkspaceRoots) =>
  */
 export function registerHandlers(
   context: vscode.ExtensionContext,
-  runtime: ProcessRuntime,
+  runtime: TexraProcessRuntime,
   fork: ScopedFork<ProcessServices | Sessions>,
   roots: WorkspaceRoots,
   handlers: Partial<Record<RegisteredCommandId, CommandHandler>>,
@@ -152,7 +152,7 @@ export function registerHandlers(
 export function registerCommands(
   context: vscode.ExtensionContext,
   progressViewProvider: ProgressViewProvider,
-  runtime: ProcessRuntime,
+  runtime: TexraProcessRuntime,
   /** The activation's run function for VS Code callbacks. */
   fork: ScopedFork<ProcessServices | Sessions>,
   roots: WorkspaceRoots,

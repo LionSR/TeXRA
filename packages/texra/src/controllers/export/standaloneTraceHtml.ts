@@ -8,6 +8,7 @@ import { Effect, FileSystem, Schema, type PlatformError } from 'effect';
 import { meansAbsent } from '@texra-ai/worldline/node';
 import type { SessionHistory } from '@texra-ai/worldline';
 import {
+  toErrorMessage,
   TraceMissingSchema,
   type RunId,
   type RunRecord,
@@ -15,11 +16,26 @@ import {
 import { injectStandaloneTrace } from '@texra/shared/tracePage';
 
 /** The run has nothing to export (`TraceMissingSchema` says why): the HTML
- *  trace and the chat export input (`loadChatExportInput`) both fail with
- *  it, so a host words each status once for every format. */
+ *  trace and the Markdown export's records (`renderTranscript`) both fail
+ *  with it, so a host words each status once for every format. */
 export class TraceUnavailable extends Schema.TaggedError<TraceUnavailable>()(
   'TraceUnavailable',
   { status: TraceMissingSchema },
+) {}
+
+/**
+ * A read of the run's stored records for an export failed: the trace, the
+ * setup or the conversation. The session's record reads answer with a bare
+ * `Error`, so this is the one tag that names the fact for every format;
+ * `cause` is that value unchanged, so a caller classifies and words what the
+ * read produced.
+ */
+export class TranscriptUnreadable extends Schema.TaggedError<TranscriptUnreadable>()(
+  'TranscriptUnreadable',
+  {
+    message: Schema.String,
+    cause: Schema.Defect(),
+  },
 ) {}
 
 /** The host's install has no usable trace-viewer bundle at `path`: none (a
@@ -44,11 +60,20 @@ export const traceHtml = Effect.fn('traceHtml')(function* (
     readonly config: RunRecord;
     readonly html: string;
   },
-  // Listed apart: inferred, the tagged errors would merge into `Error`.
-  TraceUnavailable | TraceViewerMissing | PlatformError.PlatformError | Error,
+  | TranscriptUnreadable
+  | TraceUnavailable
+  | TraceViewerMissing
+  | PlatformError.PlatformError,
   FileSystem.FileSystem
 > {
-  const result = yield* session.records.readTrace(runId);
+  const result = yield* session.records
+    .readTrace(runId)
+    .pipe(
+      Effect.mapError(
+        (cause) =>
+          new TranscriptUnreadable({ message: toErrorMessage(cause), cause }),
+      ),
+    );
   if (result.status !== 'ok')
     return yield* new TraceUnavailable({ status: result.status });
   const first = result.trace.events.at(0);

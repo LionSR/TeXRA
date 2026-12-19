@@ -22,7 +22,7 @@ the owner is changing.
    the Windows command there. The binary search already looks for an
    `.exe`, and the plugin's guide shows a Windows command, so
    `toolTerminalCommand`
-   (`packages/texra/src/controllers/settingsView/ToolDashboardData.ts`)
+   (`packages/texra/src/controllers/settingsView/pluginRows.ts`)
    sends a bash pipeline to a Windows terminal. The fix declares
    Antigravity's commands as `InstallCommands`, with `brew` optional. It
    changes what the button runs on Windows, so it wants its own pull

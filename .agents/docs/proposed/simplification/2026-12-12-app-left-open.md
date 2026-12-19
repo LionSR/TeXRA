@@ -19,21 +19,7 @@ whose text is in git history.
    render code under `packages/texra/src/ui/settings/`, where a missing row
    is a defect; it goes when a change to those readers can take a
    `settingsViewByKey` answer.
-2. **The host's editor reaches the app twice.** The settings body takes it
-   as `SettingsHostBindings.editor`
-   (`packages/texra/src/controllers/settingsView/settingsHostBindings.ts`),
-   the setup tools as the `EditorIntegration` reference
-   (`packages/texra/src/hosts/editorIntegration.ts`), served only inside
-   the setup plugin's process layer (`packages/texra/src/tools/registry.ts`),
-   so the extension passes `vscodeEditorIntegration` to both
-   (`packages/extension/src/extension.ts`,
-   `packages/extension/src/settingsView/SettingsViewProvider.ts`). A
-   plugin's process layer is not in the process runtime's context, so the
-   body cannot read the reference today. One owner needs the process layer
-   itself to serve it; then the binding, the plugin rows' `editor` input
-   (`packages/texra/src/controllers/settingsView/pluginRows.ts`) and the
-   tool page's editor check read it from context.
-3. **A Models row copies its model option field by field.** The item built
+2. **A Models row copies its model option field by field.** The item built
    in `packages/texra/src/controllers/settingsView/modelSelection.ts`
    restates the option's label, route label, availability and cost, and
    renames `context` to `contextWindow` for the Models tab. One change to
@@ -41,7 +27,7 @@ whose text is in git history.
 
 ### Needs a decision first
 
-4. **latexdiff drops a preamble line that says "Here is".**
+3. **latexdiff drops a preamble line that says "Here is".**
    `PREAMBLE_SKIP_MARKERS` (`packages/texra/src/latex/latexdiff.ts`) skips
    lines before `\documentclass` that contain `Here is` or `以下是`: the
    chatter a model wrote ahead of a document the deleted pipeline diffed.
@@ -49,13 +35,13 @@ whose text is in git history.
    those markers only drop a user's own comment. `%DIF ADD` is latexdiff's
    header and stays. Removing the two keeps such a line in the diff, a
    behaviour change for the approval preview.
-5. **"No TikZ figures found" when every figure failed.**
+4. **"No TikZ figures found" when every figure failed.**
    `packages/extension/src/commands/latex/figCommands.ts` reads an empty
    list from `compileTikzPictures` as "none found", which is also what a
    file whose figures all failed to compile returns (each failure is
    logged at warn with its log tail). Telling the two apart needs a
    wording decision for the failure notice.
-6. **The settings view is the last webview channel on hand-written command
+5. **The settings view is the last webview channel on hand-written command
    messages.** Every other channel between TeXRA's own ends is
    `effect/rpc` over `packages/texra/src/shared/rpcOverMessages.ts`. The
    settings view keeps the `SETTINGS_VIEW_COMMANDS` table
@@ -71,7 +57,7 @@ whose text is in git history.
    procedure per command. It rewrites the settings frontend's dispatcher
    and its senders, so it belongs with the UI work, and it adds to each
    bundle what the session change added.
-7. **The service client keeps a path for a service from before the digest
+6. **The service client keeps a path for a service from before the digest
    hello** (`packages/texra/src/controllers/server/client.ts`). Every
    released build answers the digest, so the path serves only development
    builds. The same branch also catches a hello that fails neither by

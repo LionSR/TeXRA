@@ -31,6 +31,7 @@ import {
   hostFailed,
 } from '@texra/controllers/session/hostCallFailure';
 import type { HostFailed } from '@texra/hosts/uiHosts';
+import { ResourcesRoot } from '@texra/hosts/resourcesRoot';
 import { getFilterExtensions } from '@texra/common/files/fileTypeUtils';
 import { commandCatalogById } from '@texra/shared/commands/catalog';
 import {
@@ -246,6 +247,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
           ...createExtensionHostRequests({
             roots,
             extensionId: context.extension.id,
+            resourcesRoot: yield* ResourcesRoot,
             ...settings,
           }),
           // The placement commands the sidebar and the editor tab share.

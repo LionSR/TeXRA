@@ -86,9 +86,9 @@ import { isFatalDesktopShutdownRequested } from './fatalStartupError.js';
 import { installDesktopHostBridge } from './hostBridge.js';
 import {
   withProcessServices,
-  type ProcessRuntime,
   type ProcessServices,
 } from '@texra-ai/worldline/host';
+import type { TexraProcessRuntime } from '@texra/controllers/texraProcessLayer';
 import type { DesktopProjectRegistry } from './desktopProjects.js';
 
 interface DesktopWindowOptions {
@@ -103,7 +103,7 @@ interface DesktopWindowOptions {
   readonly layout: Pick<DesktopLayout, 'preload' | 'rendererPage'>;
   /** The process runtime the composition root built. Every Effect this window
    *  runs runs on it. */
-  readonly runtime: ProcessRuntime;
+  readonly runtime: TexraProcessRuntime;
 }
 
 /** The one field every session message carries: which project it names. */

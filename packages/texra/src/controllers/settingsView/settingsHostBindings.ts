@@ -8,7 +8,6 @@ import { Cause, Effect, Schema, SubscriptionRef } from 'effect';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { formatError } from '@texra-ai/worldline/schemas';
 import type { Dialogs, ExternalOpener } from '@texra/hosts/uiHosts';
-import type { EditorIntegrationShape } from '@texra/hosts/editorIntegration';
 import type {
   SubscriptionAccount,
   SubscriptionProviderId,
@@ -60,10 +59,6 @@ export interface SettingsHostBindings {
   ): HostEffect<SubscriptionAccount>;
   /** Run a command in a terminal the user sees and can type into. */
   runInTerminal(name: string, command: string): HostEffect;
-  /** The host's code editor, where it has one: the LaTeX page shows its
-   *  recommended settings and LaTeX Workshop, and a plugin card offers to
-   *  install the extension it names. */
-  readonly editor?: EditorIntegrationShape;
 }
 
 /** The program each command of the view runs, one per command; the body

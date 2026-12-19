@@ -159,7 +159,7 @@ which had landed, so every item after 32 moved up by one, and added items
     `SubscriptionAuthStatus` account. Needs a decision on which, and it
     changes the settings-view wire shape; about twenty lines.
 18. **The dashboard card's `setup` renames `actions` to `installActions`.**
-    `packages/texra/src/controllers/settingsView/ToolDashboardData.ts`
+    `packages/texra/src/controllers/settingsView/pluginRows.ts`
     copies six fields one by one into the wire
     `ToolDashboardItemSchema.setup`
     (`packages/texra/src/shared/settingsView/settingsViewMessages.ts`), only
@@ -564,7 +564,7 @@ Each was verified and is a few lines; take one with other work in its file.
 - **A typed service for the app's plugins**, in place of the two casts of
   a registry entry to `TexraPlugin`
   (`packages/texra/src/controllers/session/hostSnapshotSource.ts`,
-  `packages/texra/src/controllers/settingsView/ToolDashboardData.ts`): it
+  `packages/texra/src/controllers/settingsView/pluginRows.ts`): it
   adds about as many lines as the casts cost.
 - **`SubscriptionSignOutResult`**
   (`packages/texra/src/controllers/modelAccess/subscriptionProviders.ts`):
