@@ -30,6 +30,7 @@ import {
   scriptStages,
   type ScriptStageView,
   type TimelineEntry,
+  type ToolRow,
   type TranscriptRow,
 } from '@texra-ai/worldline/transcript';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
@@ -70,6 +71,7 @@ import { logStyles } from '../styles/logStyles';
 
 // Local imports - formatters
 import { formatLogEntry } from '../formatters';
+import { renderToolRowBody } from '../formatters/logFormatters/toolFormatters';
 import { TIME_OF_DAY } from '../formatters/timestampUtils';
 import { childrenChanged } from '../sessionProperties';
 import { dispatchDisclosureToggle } from './disclosureToggle';
@@ -555,8 +557,8 @@ class StageList extends SignalWatcher(LitElement) {
     `;
   }
 
-  /** Calls with a destination open it. The rest expand their tool cards
-   *  in place, including desktop scripts and commands without a request. */
+  /** The stage's calls, read as one-line rows from the shared script-stage
+   *  model; calls with a destination open it. */
   private renderStageBody(
     node: StageEntry,
     script: ScriptStageView,
@@ -574,7 +576,7 @@ class StageList extends SignalWatcher(LitElement) {
     );
     const scope = `stage:${node.stage.id}`;
     const cardRows = node.rows.filter(
-      (row) => isScriptCall(row) && !linkedCalls.has(row.id),
+      (row): row is ToolRow => isScriptCall(row) && !linkedCalls.has(row.id),
     );
     const { visible, reveal } = this.window(cardRows, scope, 'call');
     let sections = script.sections;
@@ -597,7 +599,7 @@ class StageList extends SignalWatcher(LitElement) {
           (row) => row.id,
           (row) =>
             html`<div slot=${row.id} class="script-call">
-              ${this.renderLogEntry(row)}
+              ${renderToolRowBody(row, this.tools)}
             </div>`,
         )}</script-stage
       >${repeat(

@@ -36,6 +36,17 @@ const DRAWN_ICONS: ReadonlyMap<string, IconName> = new Map(
   ICON_NAMES.map((name) => [name, name]),
 );
 
+/** The body a tool card opens to: its sections, output and failure text. */
+export function renderToolRowBody(
+  row: ToolRow,
+  tools: HostSnapshot['tools'],
+): TemplateResult {
+  const terminal =
+    row.model.kind === 'bash' ||
+    tools.terminalOutput.includes(normalizeToolName(row.log.toolName.trim()));
+  return renderToolSections(row.model, terminal);
+}
+
 /**
  * A tool or web search opens in place. An open call of an
  * interrupted run (`model.status`) is not running: nothing works on it
@@ -101,8 +112,6 @@ export function formatToolUseTemplate(
     .startsWith(model.headerLabel.toLowerCase());
   const named =
     headerPreview === '' || (!opensWithName && (!iconNamesTool || running));
-  const terminal =
-    model.kind === 'bash' || tools.terminalOutput.includes(normalizedToolName);
   return buildDetailsCard({
     summary: {
       iconName,
@@ -113,7 +122,7 @@ export function formatToolUseTemplate(
       detail: headerPreview || undefined,
       extraContent: html`${failed}${timerTemplate}${stoppedTemplate}`,
     },
-    body: () => renderToolSections(model, terminal),
+    body: () => renderToolRowBody(row, tools),
     // A script and its calls start on one line each, even during a live edit.
     open:
       !isScriptCall(row) &&

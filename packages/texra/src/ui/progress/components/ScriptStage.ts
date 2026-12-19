@@ -2,13 +2,12 @@
  * `<script-stage>`: the calls one `script` call issued, painted from the
  * shared script-stage model (`scriptStages` in `@texra-ai/worldline/transcript`): the card's
  * summary line, then each section's calls in issue order, one row a call.
- * A call that launched a child is a summary row: its agent, what it last
- * said, its model and cost. It opens its child run; Review opens the run
- * that is asking; "Stop this agent", in a running row's menu, stops the
- * call's child, which the call then answers as `Skipped`. Any other call,
- * a `subagent` call that launched nothing included, is its own tool card, which its host slots in under the call's id: the card is
- * the row, and its disclosure opens the call's output in place. Holds no
- * state: every send is a surface or runtime event.
+ * Every call reads as one row: its status, label, last line and facts. A call
+ * that launched a child opens it; a call with a tool result keeps a
+ * disclosure whose card body its host slots under the row. Review opens the
+ * run that is asking; "Stop this agent", in a running row's menu, stops the
+ * call's child, which the call then answers as `Skipped`. Holds no state:
+ * every send is a surface or runtime event.
  */
 
 // Third-party imports
@@ -16,6 +15,7 @@ import { joinFacts } from '@texra-ai/worldline/schemas';
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
+import { ifDefined } from 'lit/directives/if-defined.js';
 import { repeat } from 'lit/directives/repeat.js';
 
 // Local imports - shared contracts
@@ -50,6 +50,7 @@ import type {
 import type { RunId } from '@texra-ai/worldline/schemas';
 
 // Side-effect imports - register Web Awesome components
+import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
 const scriptStageStyles = css`
@@ -76,14 +77,33 @@ const scriptStageStyles = css`
     display: flex;
     align-items: center;
     gap: var(--wa-space-xs);
+    width: 100%;
     min-height: 28px;
     min-width: 0;
     padding: 0 var(--wa-space-2xs);
     border-radius: var(--border-radius);
+  }
+
+  wa-details.call-details::part(base) {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+  }
+
+  wa-details.call-details::part(header) {
+    padding: 0;
+    gap: var(--wa-space-2xs);
+  }
+
+  wa-details.call-details::part(content) {
+    padding-inline-start: var(--wa-space-xs);
+  }
+
+  .row.is-linked {
     cursor: pointer;
   }
 
-  .row:hover {
+  .row.is-linked:hover {
     background: var(--surface-hover);
   }
 
@@ -216,24 +236,31 @@ class ScriptStage extends LitElement {
   }
 
   private renderCall(call: ScriptCallView): TemplateResult {
-    if (call.child === undefined || !this.linkedCalls.has(call.id))
-      return html`<div role="listitem"><slot name=${call.id}></slot></div>`;
-    // A row opens the run that is asking, else its child: for an agent,
-    // its conversation, where the composer talks to it.
-    const target = call.askingRunId ?? call.child.id;
-    const talk = call.talkable;
+    const child =
+      call.child !== undefined && this.linkedCalls.has(call.id)
+        ? call.child
+        : undefined;
+    const linked = child !== undefined;
+    // A linked row opens the run that is asking, else its child: for an
+    // agent, its conversation, where the composer talks to it.
+    const target =
+      child === undefined ? undefined : (call.askingRunId ?? child.id);
+    const talk = linked && call.talkable;
     const last = scriptCallSummary(call) ?? '';
-    const rejected = this.controls.get(call.child.id)?.rejected;
+    const rejected =
+      child === undefined ? undefined : this.controls.get(child.id)?.rejected;
     const look = scriptCallLook(call);
-    return html`<div
-      class="row tone-${look.tone}"
+    const row = html`<div
+      class=${classMap({ row: true, 'is-linked': linked, [`tone-${look.tone}`]: true })}
       role="listitem"
-      title=${talk ? TALK_TO_AGENT : nothing}
+      title=${ifDefined(talk ? TALK_TO_AGENT : undefined)}
       data-call-id=${call.id}
-      tabindex="0"
-      @click=${() => this.select(target)}
+      tabindex=${ifDefined(linked ? 0 : undefined)}
+      @click=${() => {
+        if (target !== undefined) this.select(target);
+      }}
       @keydown=${(event: KeyboardEvent) => {
-        if (!isActivationKey(event)) return;
+        if (!linked || target === undefined || !isActivationKey(event)) return;
         event.preventDefault();
         this.select(target);
       }}
@@ -264,11 +291,23 @@ class ScriptStage extends LitElement {
           : nothing
       }
       ${this.renderActions(call)}
-      ${waIcon(talk ? 'comments' : 'chevron-right', {
-        className: 'row-open',
-        label: talk ? TALK_TO_AGENT : undefined,
-      })}
+      ${
+        linked
+          ? waIcon(talk ? 'comments' : 'chevron-right', {
+              className: 'row-open',
+              label: talk ? TALK_TO_AGENT : undefined,
+            })
+          : nothing
+      }
     </div>`;
+    // A call with a tool result keeps its disclosure: the compact row is the
+    // summary, and its card body is slotted under it.
+    return linked
+      ? row
+      : html`<wa-details class="call-details" appearance="plain">
+          <div slot="summary">${row}</div>
+          <slot name=${call.id}></slot>
+        </wa-details>`;
   }
 
   override render(): TemplateResult {
