@@ -5,7 +5,8 @@ import type { DocumentFileType } from '@texra/shared/launcher/fileTypes';
 /**
  * One include/exclude file-filter shape. Every list is a product constant
  * already in the form the checks compare: lowercase, extensions with their
- * leading dot, directories without a leading or trailing slash.
+ * leading dot, directories as one path segment each (a directory of that
+ * name is skipped at any depth).
  */
 export interface FileFilterConfig {
   readonly include: readonly string[];
@@ -86,10 +87,6 @@ export function shouldVisitDirectory(
   const segments = lower.split('/');
   return (
     !segments.some((part) => part.startsWith('.') && part.length > 1) &&
-    !filters.excludeDirs.some((dir) =>
-      dir.includes('/')
-        ? `/${lower}/`.includes(`/${dir}/`)
-        : segments.includes(dir),
-    )
+    !filters.excludeDirs.some((dir) => segments.includes(dir))
   );
 }
