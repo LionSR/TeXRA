@@ -1,14 +1,11 @@
-/**
- * The new-task composer's chip menus beside its model picker: the agent
- * that runs the task, when a plugin registers a coding agent, and the
- * working directory, when there are two or more roots. A chip is a menu over the
- * launcher's selections, each item setting its own; the composer renders it.
- */
+// Third-party imports
 import type { TemplateResult } from 'lit';
 import type { WaSelectEvent } from '@awesome.me/webawesome/dist/events/events.js';
 
+// Local imports - launcher
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import type { Surface } from '@texra/shared/session/surface';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { WORKING_DIRECTORY_LABEL } from '@ui/copy/requestCards';
 import { actionMenu } from '@ui/wa/actionMenu';
 import type { IconName } from '@ui/wa/iconNames';
@@ -24,15 +21,17 @@ export interface ChipMenu {
 
 type Launch = Surface['launch'];
 
-/** The launcher's chips beside its model: the working directory when there
- *  are two or more roots. */
+/** The agent and working directory menus beside the new task's model picker. */
 export function launcherChipMenus(
   launch: Launch,
   host: HostSnapshot,
-  actions: { setLaunch(patch: Partial<Launch>): void },
+  actions: {
+    setLaunch(patch: Partial<Launch>): void;
+    openPlugins(): void;
+  },
 ): ChipMenu[] {
   const menus: ChipMenu[] = [];
-  // Keep the way back to TeXRA when the last agent is switched off mid-draft.
+  // If a draft's agent disappears, the user can re-enable it or choose TeXRA.
   if (host.agents.length > 0 || launch.agent !== '') {
     const options = [{ name: '', label: 'TeXRA' }, ...host.agents];
     menus.push({
@@ -42,13 +41,20 @@ export function launcherChipMenus(
         options.find((option) => option.name === launch.agent)?.label ??
         `${launch.agent} (unavailable)`,
       title: 'Agent that runs the task',
-      ...actionMenu(
-        options.map((option) => ({
+      ...actionMenu([
+        ...options.map((option) => ({
           label: option.label,
           checked: option.name === launch.agent,
           activate: () => actions.setLaunch({ agent: option.name }),
         })),
-      ),
+        {
+          dividerBefore: true,
+          icon: ACTION_ICON.settings,
+          label: 'Manage agent plugins',
+          focusesOwn: true,
+          activate: actions.openPlugins,
+        },
+      ]),
     });
   }
   if (host.workspaceRoots.length >= 2) {
