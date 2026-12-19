@@ -232,10 +232,10 @@ The cloud is a mailbox. It never reads a project and never calls a model.
   the Slack install page; an edge function finishes the OAuth exchange and
   keeps the workspace's bot token in Vault. The person's computer never holds
   a Slack secret.
-- **Identity.** The computer signs in to Supabase as an anonymous user, one
-  per install, and the install links that user to the Slack user who
-  installed. Rows are readable only by their user (row level security). No
-  TeXRA account, email or password.
+- **Identity.** No TeXRA account. Pressing Connect Slack signs the computer
+  in to the relay as an anonymous user and links that user to the Slack user
+  who completes the install. Rows are readable only by their user (row level
+  security). A person who never connects Slack has no cloud identity at all.
 - **In.** Slack posts an event to an edge function, which checks the
   signature, drops anything not from the linked Slack user, inserts one row
   and answers. Slack requires an answer within three seconds and retries up
@@ -298,12 +298,23 @@ infrastructure repository (`supabase/README.md`).
 
 ## Owner questions
 
-1. **Identity for the relay.** Recommended: an anonymous Supabase user per
-   install. The other choice is a TeXRA account; the server side of a device
-   sign-in exists (`supabase/functions/auth-device/index.ts`) but nothing on
-   `main` calls it. Supabase's guide says to review existing policies before
-   turning anonymous sign-in on, because an anonymous user has the
-   `authenticated` role.
+1. **Identity for the relay, with no TeXRA account.** 1.0 removed the
+   account on purpose, and the relay does not need one: it needs to know
+   which computer takes one Slack user's messages. Slack is the sign-in (the
+   person installs the app in their browser); the computer holds only a
+   credential for its own mailbox. Recommended: an anonymous Supabase user,
+   created when the person presses Connect Slack and never before, **in a
+   Supabase project of its own**. In the existing project an anonymous user
+   would get the `authenticated` role beside the released 0.40 client's
+   surfaces: the sign-up hook lets a user with no email through
+   (`supabase/functions/before-user-created/index.ts`), and
+   `supabase/functions/get-agent-config/index.ts` accepts any valid user
+   token and leaves access to row level security, so every policy written for
+   signed-in users would have to be re-read. A separate project also keeps
+   message content out of the database that holds usage data. The other
+   choices: the same project with every policy and function taught to refuse
+   anonymous users, or tokens the relay signs itself, which is our own
+   refresh and revocation to maintain.
 2. **Does something run when no window is open?** Slack is only answered
    while the desktop app or the background service is up, and the service
    never starts at login. Recommended: ship R5 that way with the offline
