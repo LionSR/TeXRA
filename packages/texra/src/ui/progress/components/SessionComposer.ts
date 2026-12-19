@@ -641,9 +641,8 @@ export class SessionComposer extends TexraElement {
     </div>`;
   }
 
-  /** The draft's pasted pictures, so a person sees what each `[name]` in
-   *  the text stands for; a click opens one at full size. Deleting the
-   *  name removes the picture. */
+  /** Show the picture behind each reference. Removing its last occurrence
+   *  from the text removes the picture. */
   private renderPastedImages(): TemplateResult | typeof nothing {
     const pasted = this.draft.images.filter((image) => 'preview' in image);
     if (pasted.length === 0) return nothing;
@@ -662,6 +661,8 @@ export class SessionComposer extends TexraElement {
     const compact = run !== null;
     const recording = this.recording;
     const queued = run?.queuedFollowUps ?? [];
+    // A paste announcement can render before its draft arrives. Guard the
+    // field by run and text so that render cannot move the caret to the end.
     const text = this.text;
     const hasText = text.trim() !== '';
     // Send and Cmd+Alt+E share `canSendFollowUp`; the launcher needs text.

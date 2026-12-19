@@ -7,6 +7,7 @@ import {
   resolveDraft,
   restoreDraft,
   withPastedImage,
+  withPastedText,
   withText,
 } from '@cli/chat/tui/input/draftAttachments';
 
@@ -26,5 +27,26 @@ describe('Draft attachments', () => {
     expect(resolveDraft(retry).message.media).toEqual([
       { path: '/p/a.png', reference: '[Image #3]' },
     ]);
+    const current = withPastedImage(EMPTY_DRAFT, img('c.png'));
+    const joined = restoreDraft(withText(current.draft, current.chip), draft);
+    const restored = resolveDraft(joined);
+    expect(restored.historyText).toBe(`${literal} keep`);
+    expect(restored.message.media.map((image) => image.path)).toEqual([
+      '/p/c.png',
+      '/p/a.png',
+    ]);
+
+    const content = 'One\ntwo\nthree\nLiteral [Image #2]';
+    const pasted = withPastedText(EMPTY_DRAFT, content);
+    if (!pasted) throw new Error('Expected a long paste');
+    const photo = withPastedImage(
+      withText(pasted.draft, pasted.chip),
+      img('d.png'),
+    );
+    const sent = resolveDraft(
+      withText(photo.draft, `${pasted.chip} ${photo.chip}`),
+    );
+    expect(sent.message.line).toBe(`${content} [Image #3]`);
+    expect(sent.historyText).toBe(content);
   });
 });
