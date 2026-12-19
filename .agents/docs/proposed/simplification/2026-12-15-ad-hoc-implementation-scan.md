@@ -5,11 +5,18 @@ Status: proposed
 Origin: the scheduled "code quality debt analysis" audit (duplicate logic,
 inconsistent patterns, overly complex functions, repeated workarounds),
 which swept `packages/*/src` on 2026-11-25, 2026-12-03, 2026-12-05,
-2026-12-11, 2026-12-13 and 2026-12-15. Each run found the scanned classes
-near-exhausted and landed one small theme or none. This note replaces the
-six daily notes, whose text is in git history. What is left is decided by
+2026-12-11, 2026-12-13, 2026-12-15 and 2026-12-19. Each run found the scanned
+classes near-exhausted and landed one small theme or none. This note replaces
+the six daily notes, whose text is in git history. What is left is decided by
 an owner, not by a refactor, and the list of candidates already examined
 is kept so a later run does not chase them again.
+
+The 2026-12-19 run read every package again, in four parallel domain passes
+(app and hosts; harness and llm; agent runtime, tools and schemas;
+`packages/cli` and the trace viewer, which no earlier sweep in this note had
+covered). It confirmed the classes exhausted, landed the one decision-free
+consolidation left (the usage counter set, below), and resolved the sort item
+(old item 3) as a false candidate. The rest stands as owner-gated.
 
 ## Open
 
@@ -28,13 +35,14 @@ is kept so a later run does not chase them again.
    value's JSON text. The harness owns `truncatedHexId` and `sha256Hex`
    (`packages/harness/src/utils/core/idHash.ts`), but its `node` entry does
    not export them. Routing the two sites there needs a new public SDK
-   export, which is the owner's call.
-3. **Listings sort strings in three ways.** About a dozen listing sites
-   sort with `localeCompare`, seven with `Order.String`, and about ten with
-   a bare default `.sort()`. Moving a site between locale order and
-   code-unit order changes the order a person or a script sees, so one
-   rule needs the owner's choice of order first.
-4. **The subscription device-code dialog is rendered by each GUI host.**
+   export, which is the owner's call. The two sites are one readable line
+   each (`hash('sha256', …, 'hex').slice(0, n)`); adding `sha256Hex` and
+   `truncatedHexId` to the api-reported `/node` surface grows a published
+   contract to delete ~2 lines, which cuts against "exports are contracts,
+   default to file-local." So the owner decides whether the `/node` surface
+   should carry id-hashing primitives at all; absent that, the two sites
+   stay file-local. (2026-12-19: re-read, unchanged.)
+3. **The subscription device-code dialog is rendered by each GUI host.**
    The fallback line, the copy-failure warning and the loopback-port error
    are shared. What remains duplicated between
    `packages/extension/src/frontend/auth/subscriptionSignIn.ts` and
@@ -44,14 +52,14 @@ is kept so a later run does not chase them again.
    primitive (one returns a label, the other the value). Collapsing them is
    worth doing only with a shared one-button GUI dialog helper, which the
    hosts do not have. Owner's call on whether that helper should exist.
-5. **A JavaScript lexer for a program file's header.** `readDeclarations`
+4. **A JavaScript lexer for a program file's header.** `readDeclarations`
    (`packages/harness/src/common/plugins/pluginPrograms.ts`, about 135
    lines) could be about 20 lines of `acorn`, already a transitive
    dependency. It would be a new dependency of the published SDK and
    changes the failure mode: a syntax error anywhere would reject a program
    whose header is fine, where the hand-written reader stops after two
    statements. Owner's call.
-6. **base64url, hex and CORS headers by hand in the Supabase functions**
+5. **base64url, hex and CORS headers by hand in the Supabase functions**
    (`supabase/functions/auth-device/crypto.ts`,
    `supabase/functions/_shared/cors.ts`). The standard encoding module and
    a CORS middleware cover them, but no Deno runs in an audit session, so
@@ -60,6 +68,29 @@ is kept so a later run does not chase them again.
 
 ## Checked and left
 
+- **Listings sort strings in three ways** (was Open item 3, 2026-12-19). Read
+  in full: not one fact with three owners. The two sites that sort before
+  hashing — `pluginDigest.ts` (the files of a plugin, before its content
+  address) and `protocol.ts`'s `PROTOCOL.digest` (the shapes, "the two ends
+  of a link may run under different locales") — must use code-unit
+  `Order.String`, or a locale would change the digest; `localeCompare` there
+  would be a bug. The user-facing listings (`workspaceFileListing`'s
+  `sortedPaths`, the model labels in `enabledModels.ts`) deliberately use
+  locale order, and several `localeCompare` sites (`modelSelection.ts`,
+  `agentCliModel.ts`) compare ISO release-date strings, where the comparator
+  is immaterial. Each site already holds the right comparator for its fact;
+  there is no single rule to own. Removed from Open.
+- **The additive usage counter set had two owners.** `sumUsageStats`
+  (`packages/harness/src/shared/schemas/usage.ts`) hand-listed all eight
+  counters as `total.X += usage.X ?? 0`, while `USAGE_COUNTER_KEYS =
+  Struct.keys(EMPTY_USAGE)` already names the set and `isEmptyUsage` already
+  loops over it; a new counter (as `cacheWriteTokens` and
+  `toolUsePromptTokens` were) had to be added in both places. Fixed this run:
+  the eight lines are one loop over `USAGE_COUNTER_KEYS`, behavior-preserving,
+  no decision. The per-protocol and per-boundary usage mappings
+  (`api/anthropicMessages.ts`, `api/googleInteractions.ts`,
+  `api/openaiResponsesCodec.ts`, `run/pricing.ts`, the UI panels) are distinct
+  boundary conversions, not duplicates, and stay.
 - **The untyped-input string readers.** `asString` and `toStringArray`
   (`packages/harness/src/shared/transcript/toolRowSections.ts`),
   `stringOf` and `namesOf`
