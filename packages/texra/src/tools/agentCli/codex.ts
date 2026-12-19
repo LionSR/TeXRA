@@ -353,8 +353,8 @@ function buildCodexLiveToolLog(
   }
 }
 
-// The SDK parses the installed CLI's JSON without checking the counts.
-// Reject a malformed charge before it reaches the session publisher.
+// The SDK requires usage on turn.completed. Only run() makes usage nullable.
+// Check the installed CLI's counts before publishing a charge.
 const decodeCodexUsage = Schema.decodeUnknownResult(
   Schema.Struct({
     input_tokens: NonNegativeIntSchema,
