@@ -105,6 +105,21 @@ export function renderSetStatusIcon<
   return renderStatusBadge({ label });
 }
 
+/**
+ * A status said in words: its tone's mark, then the words, both painted in
+ * the tone's colour by {@link statusMarkStyles}. The caller names the tone
+ * once, so a line's glyph and colour cannot disagree; the terminal's
+ * `ToneLine` draws the same line.
+ */
+export function renderToneLine(
+  tone: Exclude<RunTone, 'running'>,
+  content: string | TemplateResult,
+  className?: string,
+): TemplateResult {
+  // prettier-ignore
+  return html`<span class=${`status-mark tone-${tone}${className ? ` ${className}` : ''}`}>${waIcon(statusGlyph({ tone }))} ${content}</span>`;
+}
+
 /** An element classed `status-mark tone-<tone>` paints its text and glyph
  *  in that tone's colour: the one colour a status shows in a settings row,
  *  a plugin card, the welcome page or a request card's warning line. */

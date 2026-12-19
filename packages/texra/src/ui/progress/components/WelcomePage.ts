@@ -39,7 +39,7 @@ import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { pageTitleDeclarations } from '@ui/styles/commonViewStyles';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import type { IconName } from '@ui/wa/iconNames';
-import { statusMarkStyles } from '@ui/wa/statusIcons';
+import { renderToneLine, statusMarkStyles } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 import {
@@ -274,9 +274,7 @@ export class WelcomePage extends TexraElement {
           lead: waIcon(makerIcon(model.provider) ?? 'cube'),
           name: model.label,
           detail: access,
-          end: html`<span class="ready status-mark tone-success"
-            >${waIcon(statusGlyph({ tone: 'success' }))} Ready</span
-          >`,
+          end: renderToneLine('success', 'Ready', 'ready'),
         })
       : renderRow({
           lead: waIcon(statusGlyph({ tone: 'warning' })),

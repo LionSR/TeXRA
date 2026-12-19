@@ -8,7 +8,7 @@ import { customElement } from 'lit/decorators.js';
 
 // Local imports - shared utilities
 import { pluginTrustFacts, REQUEST_ASK } from '@ui/copy/requestCards';
-import { statusMarkStyles } from '@ui/wa/statusIcons';
+import { renderToneLine, statusMarkStyles } from '@ui/wa/statusIcons';
 
 // Local imports - base class
 import { BaseRequestPanel } from './BaseRequestPanel';
@@ -52,8 +52,8 @@ export class PluginTrustRequestPanel extends BaseRequestPanel<'pluginTrust'> {
     return this.renderCard(html`
       ${
         native
-          ? html`<div class="plugin-trust__native status-mark tone-warning">
-              ${REQUEST_ASK.nativeCode}
+          ? html`<div class="plugin-trust__native">
+              ${renderToneLine('warning', REQUEST_ASK.nativeCode)}
             </div>`
           : nothing
       }
