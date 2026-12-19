@@ -43,20 +43,6 @@ function isInlineWhitespace(char: string | undefined): boolean {
   return char === ' ' || char === '\t';
 }
 
-function removeChipRange(input: string, start: number, end: number): string {
-  const removeFollowingSpace =
-    isInlineWhitespace(input[start - 1]) && isInlineWhitespace(input[end]);
-  const removePrecedingSpace =
-    isInlineWhitespace(input[start - 1]) &&
-    (input[end] === undefined || input[end] === '\n' || input[end] === '\r');
-  if (removePrecedingSpace) {
-    return input.slice(0, start - 1) + input.slice(end);
-  }
-  return (
-    input.slice(0, start) + input.slice(removeFollowingSpace ? end + 1 : end)
-  );
-}
-
 export interface InputDraft {
   /** What the input shows, chips included. */
   readonly text: string;
@@ -215,27 +201,37 @@ export function resolveDraft(draft: InputDraft): {
     if (entry.kind === 'image') media.push({ path: entry.path, reference });
   }
   const expand = (value: string) =>
-    value
-      .replaceAll(CHIP_RE, (label) => {
-        const entry = attachments.get(label);
-        return entry?.kind === 'text' ? entry.content : label;
-      })
-      .trim();
-  const line = expand(text);
-  let history = text;
-  if (media.length > 0) {
-    for (const match of [...text.matchAll(CHIP_RE)].toReversed()) {
-      if (attachments.get(match[0])?.kind === 'image')
-        history = removeChipRange(
-          history,
-          match.index,
-          match.index + match[0].length,
-        );
+    value.replaceAll(CHIP_RE, (label) => {
+      const entry = attachments.get(label);
+      return entry?.kind === 'text' ? entry.content : label;
+    });
+  const line = expand(text).trim();
+  const message = { draft, line, media };
+  if (media.length === 0) return { message, historyText: line };
+
+  // Keep the gaps between image references. Working from the right tells
+  // us whether removing a group of images leaves a space at the line end.
+  const gaps: string[] = [];
+  let end = text.length;
+  for (const match of [...text.matchAll(CHIP_RE)].toReversed()) {
+    const [label] = match;
+    if (attachments.get(label)?.kind !== 'image') continue;
+    const gap = text.slice(match.index + label.length, end);
+    if (gap) gaps.push(gap);
+    end = match.index;
+    if (!isInlineWhitespace(text[end - 1])) continue;
+    const right = gaps.at(-1);
+    if (!right || right[0] === '\n' || right[0] === '\r') end--;
+    else if (isInlineWhitespace(right[0])) {
+      gaps.pop();
+      if (right.length > 1) gaps.push(right.slice(1));
     }
   }
+  gaps.push(text.slice(0, end));
+  // Two fragments that meet where a picture was cannot name a new paste.
   return {
-    message: { draft, line, media },
-    historyText: history === text ? line : expand(history),
+    message,
+    historyText: gaps.toReversed().map(expand).join('').trim(),
   };
 }
 
