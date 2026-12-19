@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  imageChipAt,
+  deleteImageChip,
   imageChips,
   renumberImageChips,
 } from '@texra/shared/utils/pastedImageName';
@@ -18,11 +18,18 @@ describe('pasted image chips', () => {
 
   it('finds the chip beside the caret and renumbers the rest', () => {
     const text = 'see [Image #1] and [Image #2]';
-    expect(imageChipAt(text, 14, 'backward')).toEqual({ start: 4, end: 14 });
-    expect(imageChipAt(text, 15, 'forward')).toBeUndefined();
-    expect(imageChipAt('[Image #2]', 0, 'forward')).toEqual({
-      start: 0,
-      end: 10,
+    const hasImage = (id: number) => id === 1 || id === 2;
+    expect(deleteImageChip(text, 14, 'backward', hasImage)).toEqual({
+      value: 'see  and [Image #2]',
+      cursor: 4,
+    });
+    expect(deleteImageChip(text, 15, 'forward', hasImage)).toBeUndefined();
+    expect(
+      deleteImageChip('[Image #9]', 0, 'forward', hasImage),
+    ).toBeUndefined();
+    expect(deleteImageChip('[Image #2]', 0, 'forward', hasImage)).toEqual({
+      value: '',
+      cursor: 0,
     });
     const images = [
       { fileName: 'a.png', chip: '[Image #1]' },

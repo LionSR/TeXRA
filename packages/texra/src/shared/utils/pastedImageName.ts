@@ -34,25 +34,22 @@ export function imageChips(text: string) {
   return { chips, next };
 }
 
-/**
- * The image chip immediately before (`backward`) or at (`forward`) the
- * caret, as its range in `text`; undefined when the caret is beside ordinary
- * text. */
-export function imageChipAt(
+/** A deletion beside an attached image removes its entire reference.
+ *  Text that only looks like a reference stays editable by character. */
+export function deleteImageChip(
   text: string,
   cursor: number,
   direction: 'backward' | 'forward',
-): { readonly start: number; readonly end: number } | undefined {
-  const segment =
-    direction === 'backward' ? text.slice(0, cursor) : text.slice(cursor);
-  const match =
-    direction === 'backward'
-      ? segment.match(/\[Image #\d+\]$/)
-      : segment.match(/^\[Image #\d+\]/);
-  if (match === null) return undefined;
-  return direction === 'backward'
-    ? { start: cursor - match[0].length, end: cursor }
-    : { start: cursor, end: cursor + match[0].length };
+  hasImage: (id: number) => boolean,
+): { readonly value: string; readonly cursor: number } | undefined {
+  const backward = direction === 'backward';
+  if (backward ? text[cursor - 1] !== ']' : text[cursor] !== '[') return;
+  const start = backward ? text.lastIndexOf('[', cursor - 1) : cursor;
+  const end = backward ? cursor : text.indexOf(']', cursor) + 1;
+  if (start < 0 || end <= start) return;
+  const match = /^\[Image #([1-9]\d*)\]$/.exec(text.slice(start, end));
+  if (!match || !hasImage(Number(match[1]))) return;
+  return { value: text.slice(0, start) + text.slice(end), cursor: start };
 }
 
 /**

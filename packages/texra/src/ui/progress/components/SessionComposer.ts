@@ -44,9 +44,9 @@ import {
   type ExtractedClipboardImage,
 } from '@ui/progress/clipboardImages';
 import {
+  deleteImageChip,
   generatePastedImageName,
   imageChip,
-  imageChipAt,
   imageChips,
   renumberImageChips,
 } from '@texra/shared/utils/pastedImageName';
@@ -267,14 +267,14 @@ export class SessionComposer extends TexraElement {
     return this.host?.recordingTarget === this.recordingTarget;
   }
 
-  private setText(text: string, patch: Partial<FollowUpDraft> = {}): void {
+  private setText(text: string, images = this.draft.images): void {
     const run = this.run;
     if (run) {
       this.dispatchEvent(
         SessionUiEvents.surface({
           kind: 'draft',
           runId: run.id,
-          patch: renumberImageChips(text, patch.images ?? this.draft.images),
+          patch: renumberImageChips(text, images),
         }),
       );
       return;
@@ -326,18 +326,18 @@ export class SessionComposer extends TexraElement {
         (event.key === 'Backspace' || event.key === 'Delete') &&
         target.selectionStart === target.selectionEnd
       ) {
-        const range = imageChipAt(
+        const edit = deleteImageChip(
           target.value,
-          target.selectionStart ?? 0,
+          target.selectionStart,
           event.key === 'Backspace' ? 'backward' : 'forward',
+          (id) =>
+            this.draft.images.some((image) => image.chip === imageChip(id)),
         );
-        if (range !== undefined) {
+        if (edit) {
           event.preventDefault();
-          const value =
-            target.value.slice(0, range.start) + target.value.slice(range.end);
-          target.value = value;
-          target.setSelectionRange(range.start, range.start);
-          this.setText(this.unfold(value));
+          target.value = edit.value;
+          target.setSelectionRange(edit.cursor, edit.cursor);
+          this.setText(this.unfold(edit.value));
           return;
         }
       }
@@ -456,9 +456,7 @@ export class SessionComposer extends TexraElement {
     }));
     // An empty insert (every image failed, no text) leaves the draft be.
     if (insert !== '')
-      this.setText(this.inserted(insert), {
-        images: [...this.draft.images, ...pending],
-      });
+      this.setText(this.inserted(insert), [...this.draft.images, ...pending]);
     const attached =
       added.length === 1
         ? 'Image attached.'
