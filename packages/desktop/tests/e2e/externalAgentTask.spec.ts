@@ -64,6 +64,26 @@ test('starts a task on a coding agent from the form, and a message continues its
   const { page } = launched;
   await dismissOnboarding(page);
 
+  // The Models page lists a coding-agent CLI the probe found, off until its
+  // plugin is switched on.
+  await setSettingsTab(launched, 'models');
+  const settings = page.locator('wa-dialog.desktop-settings-overlay');
+  const cliAgents = settings.locator('.cli-agents-section');
+  await expect(
+    cliAgents.getByRole('heading', { name: 'Coding agent CLIs' }),
+  ).toBeVisible();
+  const antigravityRow = cliAgents.locator('.settings-row', {
+    hasText: 'Google Antigravity CLI',
+  });
+  await expect(antigravityRow).toBeVisible();
+  await expect(antigravityRow).toContainText('Antigravity CLI ready.');
+  await expect(antigravityRow).toContainText('Its plugin is off');
+  await cliAgents.scrollIntoViewIfNeeded();
+  await page.screenshot({
+    path: test.info().outputPath('coding-agent-clis.png'),
+    animations: 'disabled',
+  });
+
   const setAgentEnabled = async (enabled: boolean) => {
     await setSettingsTab(launched, 'plugins');
     const settings = page.locator('wa-dialog.desktop-settings-overlay');

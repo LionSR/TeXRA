@@ -1,5 +1,5 @@
 /** Plans connected by account sign-in or a provider key. */
-import { html, css, type TemplateResult } from 'lit';
+import { html, css, nothing, type TemplateResult } from 'lit';
 import { customElement } from 'lit/decorators.js';
 
 // Local imports - shared styles, schemas, and templates
@@ -10,7 +10,11 @@ import { postToHost } from '@ui/settings/messageDispatcher';
 import { hostState } from '@ui/settings/settingsState';
 import { TexraSignalElement } from '@ui/litBase';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
-import { renderSettingsSectionHeading } from '@ui/wa/settingsSection';
+import {
+  renderSettingsRow,
+  renderSettingsSectionHeading,
+} from '@ui/wa/settingsSection';
+import { renderStatusBadge } from '@ui/wa/statusIcons';
 
 // Side-effect imports - register the WA button component
 import '@awesome.me/webawesome/dist/components/button/button.js';
@@ -30,8 +34,47 @@ export class SubscriptionsTab extends TexraSignalElement {
       }
 
       /* max-width and centering provided by .tab-content-container */
+      .cli-agent-detail {
+        overflow-wrap: anywhere;
+      }
     `,
   ];
+
+  /** Coding-agent CLIs found on this machine, when any was: a CLI the user
+   *  already signed in to is a way to run a task here, like a subscription. */
+  private renderCliAgents(): TemplateResult | typeof nothing {
+    const agents = hostState.get().cliAgents ?? [];
+    if (agents.length === 0) return nothing;
+    return html`
+      <section class="cli-agents-section" aria-label="Coding agent CLIs">
+        ${renderSettingsSectionHeading({
+          title: 'Coding agent CLIs',
+          description:
+            'Found on this machine: run a task on one from the composer’s agent menu. Each uses its own sign-in and tools.',
+          icon: 'robot',
+        })}
+        <div class="settings-section">
+          ${agents.map((agent) =>
+            renderSettingsRow({
+              label: agent.name,
+              help: html`<span class="cli-agent-detail"
+                >${agent.detail}${
+                  agent.enabled
+                    ? nothing
+                    : html`<br />Its plugin is off; turn it on in Plugins to use
+                        it.`
+                }</span
+              >`,
+              control: renderStatusBadge({
+                tone: 'success',
+                label: 'Detected',
+              }),
+            }),
+          )}
+        </div>
+      </section>
+    `;
+  }
 
   override render(): TemplateResult {
     const { subscriptionAuth: auth, subscriptionUsage: usage } =
@@ -61,6 +104,7 @@ export class SubscriptionsTab extends TexraSignalElement {
               .usage=${usage}
             ></subscription-section>`,
         )}
+        ${this.renderCliAgents()}
         <provider-key-list section="subscriptions"></provider-key-list>
       </div>
     `;

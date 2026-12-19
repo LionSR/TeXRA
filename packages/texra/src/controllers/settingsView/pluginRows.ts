@@ -24,11 +24,13 @@ import {
 } from '@texra-ai/worldline/plugins';
 import { EditorIntegration } from '@texra/hosts/editorIntegration';
 import type {
+  CliAgent,
   PluginRow,
   ToolCommandKind,
   ToolDashboardItem,
   ToolInstallAction,
 } from '@texra/shared/settingsView/settingsViewMessages';
+import { codingAgent } from '@texra/tools/agentCli/externalAgents';
 import type { PluginCard, TexraPlugin } from '@texra/tools/registry';
 
 import { SettingsRequestFailed } from './settingsHostBindings';
@@ -137,6 +139,41 @@ const buildToolDashboardItems = Effect.fn('buildToolDashboardItems')(function* (
   }
 
   return [...builtinItems, ...externalItems];
+});
+
+/**
+ * The coding-agent CLIs found on this machine: the plugins that run an
+ * external agent a new task can start (`codingAgent`), whose availability
+ * probe found their CLI. What the Models page lists under its subscriptions,
+ * with the probe's detail and whether the plugin is on.
+ */
+export const detectedAgentClis = Effect.fn('detectedAgentClis')(function* (
+  results: readonly ExternalToolCheckResult[],
+) {
+  const resultById = new Map(results.map((result) => [result.id, result]));
+  const disabled = yield* Effect.flatMap(
+    ToolCatalog,
+    (catalog) => catalog.disabled,
+  );
+  // cast: the table holds TeXRA's list as listed, each entry a `TexraPlugin`.
+  const plugins = [
+    ...(yield* ToolRegistry).entries.values(),
+  ] as readonly TexraPlugin[];
+  return plugins.flatMap((plugin): CliAgent[] => {
+    const launchesAgent = Object.keys(plugin.externalAgents ?? {}).some(
+      (name) => codingAgent(name) !== undefined,
+    );
+    const result = resultById.get(plugin.id);
+    if (!launchesAgent || result?.status !== 'available') return [];
+    return [
+      {
+        id: plugin.id,
+        name: plugin.dashboard?.name ?? plugin.id,
+        detail: result.statusDetail ?? '',
+        enabled: !disabled.has(plugin.id),
+      },
+    ];
+  });
 });
 
 /** The roots a plugins page reads: the install record and switches in its
