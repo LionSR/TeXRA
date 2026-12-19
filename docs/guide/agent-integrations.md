@@ -69,11 +69,11 @@ Providers, MCP servers, and custom instructions come from Codex's own `~/.codex/
 
 ### Follow-ups
 
-To continue an earlier Codex turn instead of starting a fresh one, the calling
-agent calls `codex` again with the `thread_id` returned in the previous result.
-The new prompt is appended to that Codex session as the next turn. A thread
-with a turn still in progress rejects additional calls until that turn completes
-and returns its result.
+Codex can take several turns to finish a goal in one call. The transcript
+shows each turn. The calling agent receives the last turn's response and
+the total token counts. To continue the same session, it calls `codex`
+again with the returned `thread_id`. The thread stays busy until the call
+finishes.
 
 ## Claude Code
 
@@ -155,8 +155,8 @@ When the assistant invokes the tool:
 
 1. A new stream tab opens on the Tasks view labelled `codex` or `claude_code`.
 2. You see the delegated agent's reasoning, the commands it runs, the file changes it makes, and any web searches (<wa-icon library="texra" name="globe"></wa-icon>), all live.
-3. When the turn ends, the run displays **Completed**. Each tool call runs one turn; to send a follow-up, the calling agent invokes the tool again with the `thread_id` or `session_id` returned in the previous result. Select <wa-icon library="texra" name="circle-stop"></wa-icon> **Stop** to end a turn early.
-4. The result (final message and token cost) is returned to the calling assistant or helper agent, which then resumes execution.
+3. When the call succeeds, the run displays **Completed**. Select <wa-icon library="texra" name="circle-stop"></wa-icon> **Stop** to end a call early.
+4. The calling agent receives the result and can send a follow-up using the returned `thread_id` or `session_id`.
 
 Both tools deliver their result as a follow-up message, so they are not available in a one-shot run such as `texra run`; there the assistant delegates to a helper agent instead.
 

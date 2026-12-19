@@ -2,8 +2,8 @@
  * Antigravity tool — spin off a Google Antigravity agent through the
  * Antigravity CLI's Agent Client Protocol server (`agy acp`).
  *
- * Like `codex` and `claude_code`, every call is one turn, run as one child
- * run that ends with its result delivered as a follow-up to the parent.
+ * Each call runs one Antigravity turn in a child run and delivers its
+ * result as a follow-up to the parent.
  * Without a session_id a new Antigravity session starts; with one, the
  * prompt continues that session.
  *
@@ -437,7 +437,7 @@ function runTurn(
     // them inside it.
     const cached = usage?.cachedReadTokens ?? null;
     const input = (usage?.inputTokens ?? 0) + (cached ?? 0);
-    return turn.result({
+    return turn.finish({
       usage: usage
         ? {
             inputTokens: input,

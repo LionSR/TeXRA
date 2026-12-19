@@ -1,11 +1,10 @@
 /**
  * Codex tool — spin off an OpenAI Codex agent via the @openai/codex-sdk.
  *
- * Mirrors the `subagent` model: every call is async, and every call is one
- * turn, run as one child run that ends with its result delivered as a
- * follow-up to the parent. Without a thread_id, a new Codex thread is
- * started. With a thread_id, the prompt continues that thread; a thread
- * whose turn is still running here refuses another until it is delivered.
+ * Each call launches one child run. Codex can continue a goal for several
+ * turns before that run delivers its result as a follow-up to the parent.
+ * A call without a thread_id starts a new thread. A call that names an
+ * existing thread holds its claim until the whole invocation ends.
  *
  * The Codex CLI handles its own auth (~/.codex/auth.json from `codex login`,
  * OPENAI_API_KEY, config files).
@@ -66,13 +65,13 @@ import type {
   CommandExecutionItem,
   FileChangeItem,
   McpToolCallItem,
-  RunResult,
   SandboxMode,
   Thread,
   ThreadEvent,
   ThreadItem,
   ThreadOptions,
   ThreadStartedEvent,
+  Usage,
 } from '@openai/codex-sdk';
 
 // ============================================================================
@@ -94,7 +93,7 @@ const CodexInputSchema = Schema.Struct({
   ),
   thread_id: optionalInput(
     Schema.String,
-    'Continue an existing Codex thread with a follow-up instruction, as its next turn. A thread whose turn is still running refuses another until that turn is delivered.',
+    'Continue an existing Codex thread with a follow-up instruction. Wait for the previous call on that thread to finish first.',
   ),
 });
 
@@ -358,19 +357,20 @@ function buildCodexLiveToolLog(
 }
 
 /** A Codex turn's spend in the one usage shape. The SDK reports no cost. */
-function codexTurnUsage(usage: RunResult['usage']): TokenUsageStats | null {
-  if (!usage) return null;
+function codexTurnUsage(usage: Usage): TokenUsageStats {
   return {
     inputTokens: usage.input_tokens,
     outputTokens: usage.output_tokens,
     cost: 0,
+    cacheWriteTokens: usage.cache_write_input_tokens,
+    reasoningTokens: usage.reasoning_output_tokens,
     // The SDK passes the CLI's usage through unchecked, so a count it types
-    // as a number can be absent: then the record carries no cache counts.
+    // as a number can be absent. Leave the cache read split out in that case.
     ...cacheReadSplit(usage.input_tokens, usage.cached_input_tokens ?? null),
   };
 }
 
-/** Run a single streamed turn, logging events to the child stream. The
+/** Run one Codex invocation, logging events to the child stream. The
  * `@openai/codex-sdk` event iterator is this module's foreign edge, consumed
  * as a Stream below. */
 function runStreamedTurn(
@@ -380,7 +380,7 @@ function runStreamedTurn(
 ): Effect.Effect<AgentCliTurn, ToolError> {
   return Effect.clockWith((clock) =>
     Effect.flatMap(AgentCliTurnRecord.make(logger, prompt), (turn) => {
-      let usage: RunResult['usage'] = null;
+      let result: AgentCliTurn | undefined;
       const unknownItemTypes = new Set<string>();
 
       // The live "Codex Turn" card is opened on turn.started and closed on
@@ -413,6 +413,8 @@ function runStreamedTurn(
             logger.openToolCard(buildCodexThreadToolLog(event));
             break;
           case 'turn.started':
+            result = undefined;
+            unknownItemTypes.clear();
             turnStartedMs = clock.currentTimeMillisUnsafe();
             turnCard = logger.openToolCard(
               buildCodexTurnToolLog({ state: 'in_progress' }),
@@ -443,8 +445,11 @@ function runStreamedTurn(
             break;
           }
           case 'turn.completed':
-            usage = event.usage ?? null;
             finalizeTurnCard('completed');
+            result = turn.finish({
+              usage: codexTurnUsage(event.usage),
+              thread: namedThread(thread.id),
+            });
             break;
           case 'turn.failed':
             finalizeTurnCard('failed', event.error.message);
@@ -474,11 +479,12 @@ function runStreamedTurn(
             (e) => Effect.suspend(() => onEvent(e)),
           ),
         ),
-        Effect.map(() =>
-          turn.result({
-            usage: codexTurnUsage(usage),
-            thread: namedThread(thread.id),
-          }),
+        Effect.flatMap(() =>
+          result === undefined
+            ? Effect.fail(
+                new ToolError('Codex ended before completing its turn.'),
+              )
+            : Effect.succeed(result),
         ),
         Effect.ensuring(Effect.sync(() => finalizeTurnCard('failed'))),
       );
@@ -558,7 +564,7 @@ export const codexCli = agentCliTool({
     "The agent runs the Codex CLI locally and can read files, run commands, and make edits under the Codex sandbox mode this run's approval policy sets: workspace-write when the launch was approved, full access under Auto-approve or an all-agent-work grant. " +
     'Auth is handled by the CLI itself: use `codex login` (OAuth, recommended) or set OPENAI_API_KEY env var. ' +
     'Requires follow-up support. The launch returns a run ID. The follow-up includes the result and thread_id. ' +
-    'Pass thread_id on a later call to continue that thread with a follow-up instruction, one turn per call. ' +
+    'Codex may take several turns to finish a goal. Pass thread_id on a later call to continue that thread with a follow-up instruction. ' +
     'New threads share your working directory. Resumed threads keep their stored workspace unless your run specifies a working directory.',
   schema: CodexInputSchema,
   // A resumed thread keeps its stored workspace: name none, not the wrong one.

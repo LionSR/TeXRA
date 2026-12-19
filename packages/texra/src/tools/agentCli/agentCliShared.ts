@@ -1,6 +1,6 @@
 // What the agent-CLI tools (codex.ts, claudeAgent.ts, antigravity.ts) share:
 // the tool's whole call over a provider record, the card of a call, the
-// record a streamed turn keeps, and the directories a CLI runs in. Host-agnostic, VS Code-free.
+// record of its streamed turns, and the directories a CLI runs in. Host-agnostic, VS Code-free.
 
 // Standard library imports
 import * as path from 'node:path';
@@ -37,6 +37,7 @@ import {
 import {
   AgentConfigSchema,
   MESSAGE_TYPES,
+  sumUsageStats,
   toErrorMessage,
   previewLabel,
   truncateWithEllipsis,
@@ -52,17 +53,14 @@ import { threadClaimsLayer, type ClaimThread } from './agentCliSessionStores';
 const DELIVERY_PROMPT_MAX = 200;
 
 /**
- * What one streamed agent-CLI turn records on its child's trace: the prompt
- * it was sent, the text and thinking the agent says, the tool cards its SDK
- * reports (keyed by the id the SDK assigns each tool call), and the response
- * the turn delivers. The record is acquired in the turn's scope
- * ({@link AgentCliTurnRecord.make}), whose close fails every card still
- * open, so no dead card keeps a "Running" spinner whichever way the turn
- * ends.
+ * The trace of one agent CLI invocation. A CLI can take several turns to
+ * answer a single prompt. Each turn has its own cards and text. The parent
+ * gets the last turn's response and the usage of the whole invocation.
  */
 export class AgentCliTurnRecord {
   private readonly cards = new Map<string, ToolCardHandle>();
   private readonly responses: string[] = [];
+  private usage: TokenUsageStats | null = null;
 
   private readonly logger: AgentTrace;
   private constructor(logger: AgentTrace) {
@@ -80,12 +78,13 @@ export class AgentCliTurnRecord {
         logger.info(prompt, { messageType: MESSAGE_TYPES.USER_MESSAGE });
         return new AgentCliTurnRecord(logger);
       }),
-      (record) =>
-        Effect.sync(() => {
-          for (const card of record.cards.values()) card.failIfOpen();
-          record.cards.clear();
-        }),
+      (record) => Effect.sync(() => record.closeCards()),
     );
+  }
+
+  private closeCards(): void {
+    for (const card of this.cards.values()) card.failIfOpen();
+    this.cards.clear();
   }
 
   /** Show `log` on the card of `id`, opening it on the first log. A log with
@@ -123,9 +122,18 @@ export class AgentCliTurnRecord {
     this.responses.push(text);
   }
 
-  /** The turn as the provider reported it, its response what was said. */
-  result(turn: Omit<AgentCliTurn, 'response'>): AgentCliTurn {
-    return { response: this.responses.join('\n\n'), ...turn };
+  /** Record each charge when the CLI reports it. A later turn can fail or
+   *  be stopped before the invocation returns a result. */
+  finish({ usage, ...turn }: Omit<AgentCliTurn, 'response'>): AgentCliTurn {
+    this.closeCards();
+    if (usage !== null) {
+      this.logger.emit({ type: 'usage', usage });
+      this.usage =
+        this.usage === null ? usage : sumUsageStats([this.usage, usage]);
+    }
+    const response = this.responses.join('\n\n');
+    this.responses.length = 0;
+    return { ...turn, response, usage: this.usage };
   }
 }
 
@@ -184,10 +192,10 @@ export const namedThread = (
   id: string | null | undefined,
 ): string | undefined => (id === '' ? undefined : (id ?? undefined));
 
-/** One provider turn as the provider's SDK reported it. */
+/** The result of one agent CLI invocation. */
 export interface AgentCliTurn {
   readonly response: string;
-  /** The turn's own spend; null when the provider reported none. */
+  /** Total usage across completed turns, null when the provider reported none. */
   readonly usage: TokenUsageStats | null;
   /** The thread a later call continues, when the provider named one. */
   readonly thread?: string;
@@ -337,8 +345,8 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
 /**
  * An agent CLI as a tool and as a task's own agent. The tool's whole
  * `execute()`: refuse a call whose run has no later
- * turn to collect the result, claim the thread the call continues for the
- * turn's life, and launch the provider's turn as a child run that delivers
+ * turn to collect the result, claim the thread for the whole call,
+ * and launch the provider in a child run that delivers
  * its result as a follow-up. The command a call gets approved is its prompt
  * after the tool's name, asked by the loop-side guard, not a step in here.
  */
@@ -396,10 +404,8 @@ function agentCliExecute<I extends { readonly prompt: string }, S, R>(
     if (resumeId === undefined)
       return yield* launchTurn(provider, input, undefined);
     const claimThread = yield* provider.store;
-    // The claim is taken with interruption masked, so it is never left
-    // standing with no one to close it; only the launch is interruptible. A
-    // launch that fails before its turn started closes the claim; the turn
-    // closes it as it ends.
+    // Mask interruption until the launch owns the claim. A failed launch
+    // releases it here. A successful one passes it to the child run.
     return yield* Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
         const claim = yield* claimThread(resumeId);
@@ -463,7 +469,7 @@ function launchTurn<I extends { readonly prompt: string }, S, R>(
       [
         launch.launchedLine,
         `Run ID: ${runId}`,
-        `Result will be delivered as a follow-up message when the turn completes. The delivery includes the ${provider.idField}. Pass it back on a later call to continue the ${provider.threadLabel}.`,
+        `Result will be delivered as a follow-up message when the call completes. The delivery includes the ${provider.idField}. Pass it back on a later call to continue the ${provider.threadLabel}.`,
       ].join('\n'),
       `Launched ${provider.label}: ${previewLabel(input.prompt)}`,
     );
@@ -471,9 +477,8 @@ function launchTurn<I extends { readonly prompt: string }, S, R>(
 }
 
 /**
- * The agent-CLI child's one turn ({@link ProcessTurn}): the provider's turn
- * with its wall time, its usage on the child's trace, its delivery or error
- * report, and the thread's claim closed as the turn ends.
+ * One child run ({@link ProcessTurn}) covers the whole CLI invocation.
+ * Deliver its result or error and release the thread claim on every exit.
  */
 function childTurn<R = never>(params: {
   family: string;
@@ -497,10 +502,6 @@ function childTurn<R = never>(params: {
     const startedAt = yield* Clock.currentTimeMillis;
     const turn = yield* params.turn;
     const wallTimeMs = (yield* Clock.currentTimeMillis) - startedAt;
-    // Every turn the provider returns, a failed one included, reports its
-    // spend: the child has no model rows, so its `usage` rows are its one
-    // record of spend.
-    if (turn.usage) logger.emit({ type: 'usage', usage: turn.usage });
     const attributes = [
       prompt,
       ...(turn.thread === undefined
