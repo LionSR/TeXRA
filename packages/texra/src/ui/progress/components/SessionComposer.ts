@@ -44,8 +44,10 @@ import {
   type ExtractedClipboardImage,
 } from '@ui/progress/clipboardImages';
 import {
+  draftImageChip,
   generatePastedImageName,
   imageChip,
+  nextImageNumber,
 } from '@texra/shared/utils/pastedImageName';
 import { TexraElement } from '@ui/litBase';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
@@ -271,7 +273,7 @@ export class SessionComposer extends TexraElement {
       // chip the user deleted takes its image with it, so the send reads the
       // draft as it stands.
       const images = (patch.images ?? this.draft.images).filter((image) =>
-        text.includes(imageChip(image.fileName)),
+        text.includes(draftImageChip(image)),
       );
       this.dispatchEvent(
         SessionUiEvents.surface({
@@ -388,15 +390,20 @@ export class SessionComposer extends TexraElement {
         read: await readFileAsBase64(file),
       })),
     );
-    const added: ExtractedClipboardImage[] = [];
+    const added: Array<ExtractedClipboardImage & { chip: string }> = [];
     const previews = new Map<string, string>();
     const failures: string[] = [];
+    let imageNumber = nextImageNumber(this.text);
     for (const { type, read } of reads) {
       if (read.ok) {
         const fileName = generatePastedImageName(
           getExtensionFromMimeType(type),
         );
-        added.push({ fileName, base64: read.base64 });
+        added.push({
+          fileName,
+          base64: read.base64,
+          chip: imageChip(`Image #${imageNumber++}`),
+        });
         previews.set(fileName, `data:${type};base64,${read.base64}`);
       } else {
         failures.push(`${type}: ${read.error.message}`);
@@ -404,12 +411,16 @@ export class SessionComposer extends TexraElement {
     }
     for (const image of added) {
       this.dispatchEvent(
-        SessionUiEvents.host({ kind: 'savePastedImage', ...image }),
+        SessionUiEvents.host({
+          kind: 'savePastedImage',
+          fileName: image.fileName,
+          base64: image.base64,
+        }),
       );
     }
     // The paste was taken over above, so its text goes in even when every
     // image failed: otherwise the failure would also cost the typed text.
-    const chips = added.map(({ fileName }) => imageChip(fileName)).join(' ');
+    const chips = added.map(({ chip }) => chip).join(' ');
     const boundary =
       chips !== '' &&
       pastedText &&
@@ -418,10 +429,11 @@ export class SessionComposer extends TexraElement {
         ? ' '
         : '';
     const insert = `${pastedText}${boundary}${chips}`;
-    // The draft holds each chip's name now and its stored path once the
+    // The draft holds each image's chip now and its stored path once the
     // host answers (`sessionSurfaces.applyHostOutcome`).
-    const pending = added.map(({ fileName }) => ({
+    const pending = added.map(({ fileName, chip }) => ({
       fileName,
+      chip,
       media: null,
       preview: previews.get(fileName),
     }));
@@ -607,8 +619,8 @@ export class SessionComposer extends TexraElement {
         (image) =>
           html`<wa-lightbox-item
             src=${ifDefined(image.preview)}
-            alt=${image.fileName}
-            ><img src=${ifDefined(image.preview)} alt=${image.fileName}
+            alt=${draftImageChip(image)}
+            ><img src=${ifDefined(image.preview)} alt=${draftImageChip(image)}
           /></wa-lightbox-item>`,
       )}
     </wa-lightbox>`;

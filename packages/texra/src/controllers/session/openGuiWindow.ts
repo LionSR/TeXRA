@@ -54,7 +54,10 @@ import type {
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import type { HostOutcome } from '@texra/shared/session/sessionFrames';
-import { imageChip } from '@texra/shared/utils/pastedImageName';
+import {
+  imageChip,
+  nextImageNumber,
+} from '@texra/shared/utils/pastedImageName';
 import type { Dialogs, ExternalOpener, HostFailed } from '@texra/hosts/uiHosts';
 import { ResourcesRoot } from '@texra/hosts/resourcesRoot';
 import {
@@ -648,20 +651,28 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           );
           const select = { kind: 'selectOnArrival', runId, cursor } as const;
           if (from !== undefined) {
-            const { draft } = from;
             // The composer keeps an image while its text holds the image's
-            // `[name]` chip, the attached file's name. A send from the CLI
-            // names it `[Image #N]` instead, so a missing chip is added.
-            const images = from.media.map((media) => ({
-              fileName: media.name,
-              media,
-            }));
-            const chips = images
-              .map(({ fileName }) => imageChip(fileName))
-              .filter((chip) => !draft.includes(chip));
+            // chip: `[Image #N]` from a CLI or GUI send, or `[name]` from an
+            // older message. Number a missing chip after the ones in the draft.
+            let text = from.draft;
+            const images = from.media.map((media, index) => {
+              const fileName = media.name;
+              const numbered = imageChip(`Image #${index + 1}`);
+              const named = imageChip(fileName);
+              let chip = text.includes(numbered)
+                ? numbered
+                : text.includes(named)
+                  ? named
+                  : undefined;
+              if (chip === undefined) {
+                chip = imageChip(`Image #${nextImageNumber(text)}`);
+                text = text === '' ? chip : `${text} ${chip}`;
+              }
+              return { fileName, chip, media };
+            });
             bridge.surfaceAction({
               ...select,
-              draft: { text: [draft, ...chips].join(' '), images },
+              draft: { text, images },
             });
           } else bridge.surfaceAction(select);
           return done;
