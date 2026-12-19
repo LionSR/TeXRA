@@ -23,6 +23,7 @@ import {
   Effect,
   Number as Num,
   Predicate,
+  Result,
   Schema,
   type Scope,
   Stream,
@@ -37,11 +38,14 @@ import {
 } from '@texra-ai/llm';
 import {
   asToolError,
+  GlobalValues,
   optionalInput,
   ToolError,
   withLogChannel,
   type AgentTrace,
+  type CurrentValues,
   type ToolEnv,
+  type ValueFamily,
 } from '@texra-ai/worldline/plugins';
 import {
   cacheReadSplit,
@@ -79,7 +83,6 @@ import {
 // Third-party type imports (import/order places these after local imports)
 import type {
   EffortLevel,
-  ModelUsage,
   Options as ClaudeAgentSdkOptions,
   PermissionMode,
   SDKAssistantMessage,
@@ -261,37 +264,77 @@ function claudeUsageStats(
   };
 }
 
+/** A Claude session's spend, in the SDK's per-model counts. */
+const ClaudeSpendSchema = Schema.Struct({
+  inputTokens: Schema.Finite,
+  outputTokens: Schema.Finite,
+  cacheReadInputTokens: Schema.Finite,
+  cacheCreationInputTokens: Schema.Finite,
+  costUSD: Schema.Finite,
+});
+type ClaudeSpend = typeof ClaudeSpendSchema.Type;
+/** The counts that only grow while the session's total runs on: the
+ *  token counts, not the estimated cost. */
+const TOKEN_COUNTS = [
+  'inputTokens',
+  'outputTokens',
+  'cacheReadInputTokens',
+  'cacheCreationInputTokens',
+] as const satisfies readonly (keyof ClaudeSpend)[];
+
 /**
- * A turn's spend, read once from the SDK's result message: the authoritative
- * per-model totals (main loop plus nested model calls), or the main-loop
- * counts from a result that carries no per-model totals.
+ * Each Claude session's spend as its last result in TeXRA reported it, by
+ * session id. A resumed or forked session's results count on from the total
+ * its transcript saved, so a turn's own spend is its result's less this.
  */
-export function claudeResultUsage(
-  result: Pick<SDKResultMessage, 'modelUsage' | 'usage'>,
-): TokenUsageStats | null {
-  if (result.modelUsage == null) {
-    const { usage } = result;
-    return usage
-      ? claudeUsageStats(
-          usage.input_tokens,
-          usage.output_tokens,
-          usage.cache_read_input_tokens,
-          usage.cache_creation_input_tokens,
-          0,
-        )
-      : null;
-  }
+const CLAUDE_SESSION_SPEND: ValueFamily<ClaudeSpend> = Object.freeze({
+  name: 'claude-code-session-spend',
+  schema: ClaudeSpendSchema,
+});
+
+/**
+ * The session's spend a result reports: the authoritative per-model totals,
+ * main loop plus nested model calls, summed. Null when it reports nothing
+ * spent: a crash or startup-failure result carries zeroed counts.
+ */
+export function claudeResultSpend(
+  result: Pick<SDKResultMessage, 'modelUsage'>,
+): ClaudeSpend | null {
   const models = Object.values(result.modelUsage);
   if (models.length === 0) return null;
+  const sum = (count: keyof ClaudeSpend) =>
+    Num.sumAll(models.map((model) => model[count]));
+  const spend: ClaudeSpend = {
+    inputTokens: sum('inputTokens'),
+    outputTokens: sum('outputTokens'),
+    cacheReadInputTokens: sum('cacheReadInputTokens'),
+    cacheCreationInputTokens: sum('cacheCreationInputTokens'),
+    costUSD: sum('costUSD'),
+  };
+  return TOKEN_COUNTS.some((count) => spend[count] > 0) ? spend : null;
+}
 
-  const sum = (pick: (model: ModelUsage) => number): number =>
-    Num.sumAll(models.map(pick));
+/**
+ * A turn's usage: the session's spend after it less the spend before it.
+ * A token count that went down means the total restarted where TeXRA did
+ * not see it (a `/clear` outside TeXRA), and then the whole of `after` is
+ * the turn's.
+ */
+export function claudeTurnUsage(
+  after: ClaudeSpend,
+  before: ClaudeSpend | undefined,
+): TokenUsageStats {
+  const restarted =
+    before === undefined ||
+    TOKEN_COUNTS.some((count) => after[count] < before[count]);
+  const spent = (count: keyof ClaudeSpend) =>
+    restarted ? after[count] : after[count] - before[count];
   return claudeUsageStats(
-    sum((model) => model.inputTokens),
-    sum((model) => model.outputTokens),
-    sum((model) => model.cacheReadInputTokens),
-    sum((model) => model.cacheCreationInputTokens),
-    sum((model) => model.costUSD),
+    spent('inputTokens'),
+    spent('outputTokens'),
+    spent('cacheReadInputTokens'),
+    spent('cacheCreationInputTokens'),
+    spent('costUSD'),
   );
 }
 
@@ -394,8 +437,10 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   prompt: string;
   logger: AgentTrace;
   options: ClaudeTurnOptions;
+  /** Where each session's spend so far is kept. */
+  values: CurrentValues;
 }): Effect.fn.Return<AgentCliTurn, ToolError, Scope.Scope> {
-  const { logger, prompt, options } = params;
+  const { logger, prompt, options, values } = params;
   const turn = yield* AgentCliTurnRecord.make(logger, prompt);
 
   const query = yield* importClaudeAgentSdk().pipe(
@@ -403,9 +448,10 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   );
 
   const backgroundTasks = new ClaudeBackgroundTaskTracker(logger);
-  let usage: AgentCliTurn['usage'] = null;
+  let spend: ClaudeSpend | null = null;
+  /** The session's spend the turn's result counts on from. */
+  let baseline: ClaudeSpend | undefined;
   let sessionId: string | undefined;
-  let totalCostUsd: number | undefined;
   /** Set when the provider reported the turn failed. */
   let failure: string | undefined;
 
@@ -420,9 +466,12 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
           handleToolResults(raw.message.content, turn);
         }
         break;
+      case 'conversation_reset':
+        // The session's total starts again from zero.
+        baseline = undefined;
+        break;
       case 'result':
-        usage = claudeResultUsage(raw);
-        totalCostUsd = raw.total_cost_usd;
+        spend = claudeResultSpend(raw);
         if (raw.subtype === 'success') {
           if (typeof raw.result === 'string') turn.answer(raw.result);
         } else {
@@ -448,6 +497,18 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
         break;
     }
   };
+  // A resumed or forked session's spend so far, read before the CLI adds to it.
+  baseline =
+    options.resume === undefined
+      ? undefined
+      : yield* values
+          .get(CLAUDE_SESSION_SPEND, options.resume)
+          .pipe(Effect.mapError(asToolError));
+  if (options.resume !== undefined && baseline === undefined)
+    logger.warn(
+      `TeXRA has no record of what Claude session ${options.resume} spent before, so this turn counts the session's whole total.`,
+    );
+
   // Starting a query spawns the CLI; one that throws is a failed launch.
   const running = yield* Effect.try({
     try: () => query({ prompt, options }),
@@ -470,12 +531,31 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
     failure = failure?.trim() ? `${failure}\n${forkFailure}` : forkFailure;
   }
 
+  const usage = spend === null ? null : claudeTurnUsage(spend, baseline);
+  if (spend !== null && sessionId !== undefined) {
+    const key = sessionId;
+    const total = spend;
+    yield* values
+      .modify(CLAUDE_SESSION_SPEND, [key], () =>
+        Result.succeed([undefined, { [key]: total }] as const),
+      )
+      .pipe(
+        Effect.catch((failed) =>
+          Effect.sync(() =>
+            logger.warn(
+              `Could not record Claude session ${key}'s spend, so a later turn on it counts the session's whole total: ${failed.message}`,
+            ),
+          ),
+        ),
+      );
+  }
+
   return turn.finish({
     usage,
     thread: sessionId,
     lines:
-      typeof totalCostUsd === 'number' && totalCostUsd > 0
-        ? [`<cost-usd>${totalCostUsd.toFixed(4)}</cost-usd>`]
+      usage !== null && usage.cost > 0
+        ? [`<cost-usd>${usage.cost.toFixed(4)}</cost-usd>`]
         : undefined,
     failure,
   });
@@ -570,6 +650,7 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
     ? 'auto'
     : 'acceptEdits';
   const claudeRun = yield* readClaudeCodeRun(input);
+  const values = yield* GlobalValues;
   // Mirrors codex so subagents can see the project: a call from inside the
   // workspace runs in that directory with read access to the workspace root
   // for sibling files; an out-of-workspace cwd runs isolated. The SDK's
@@ -614,7 +695,7 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
     modelRef: claudeRun.ref,
     launchedLine: `Claude Code agent launched (model: ${claudeRun.ref}, effort: ${claudeRun.effort ?? 'none'}, permission: ${permissionMode}).${claudeRun.note ? ` ${claudeRun.note}` : ''}`,
     turn: (logger: AgentTrace) =>
-      runStreamedTurn({ prompt: input.prompt, logger, options }),
+      runStreamedTurn({ prompt: input.prompt, logger, options, values }),
   };
 });
 
