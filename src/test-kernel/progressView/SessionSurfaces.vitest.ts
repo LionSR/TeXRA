@@ -152,7 +152,11 @@ describe('session Surface ownership', () => {
     view.set(viewOf(buildScenario().events));
     const session = surfaces.get(KEY);
     assert(session);
-    const image = { fileName: 'figure.png', media: '/pasted/figure.png' };
+    const image = {
+      fileName: 'figure.png',
+      chip: '[Image #1]',
+      media: '/pasted/figure.png',
+    };
     surfaces.act(KEY, {
       kind: 'draft',
       runId: ROOT,

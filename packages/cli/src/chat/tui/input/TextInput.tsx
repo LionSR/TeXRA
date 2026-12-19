@@ -33,6 +33,7 @@ import { NO_IMAGE_PASTES, type ImagePastes } from './imagePasteQueue';
 import { useActiveDraft } from './activeDraft';
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import { normalizeLineEndings } from '@texra/shared/utils/lineEndings';
+import { deleteImageChip } from '@texra/shared/utils/pastedImageName';
 import { GLYPH_CARET, POINTER } from '@cli/tui/ui/glyphs';
 
 const IMAGE_PASTE_TIMEOUT_MS = 15_000;
@@ -62,6 +63,7 @@ interface TextInputProps {
   /** Ctrl-V image paste: the OS-clipboard probe, the pastes it runs among
    *  (which a submit waits for), and where a failure is reported. */
   readonly onImagePaste?: {
+    readonly hasImage: (id: number) => boolean;
     /** The probe as a program: it yields the chip text to insert (e.g.
      *  `[Image #1]`), or null when there is no image on the clipboard. This
      *  input owns the one run, under the timeout below. */
@@ -251,6 +253,24 @@ export function TextInput(props: TextInputProps): React.JSX.Element {
         }
         return;
       }
+      const imagePaste = props.onImagePaste;
+      if (
+        imagePaste &&
+        !key.meta &&
+        !key.ctrl &&
+        (key.backspace === true || key.delete === true)
+      ) {
+        const chip = deleteImageChip(
+          latest.value,
+          latest.cursor,
+          key.backspace ? 'backward' : 'forward',
+          imagePaste.hasImage,
+        );
+        if (chip) {
+          applyEdit(chip);
+          return;
+        }
+      }
       // Stateless editing chords dispatch through the declarative keymap;
       // unmatched meta/ctrl combos fall through to the drop branch below.
       const binding = matchTextInputBinding(input, key);
@@ -260,7 +280,6 @@ export function TextInput(props: TextInputProps): React.JSX.Element {
         else moveCursor(binding.move(latest.value, latest.cursor));
         return;
       }
-      const imagePaste = props.onImagePaste;
       if (isCtrlInput(input, key, 'v') && imagePaste) {
         // Insert the chip at whatever the caret is when the probe finishes
         // (read from a ref, not a keypress-time snapshot) so typing during

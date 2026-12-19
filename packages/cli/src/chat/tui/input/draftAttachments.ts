@@ -15,6 +15,7 @@
 // output stays byte-identical.
 
 import { Array as Arr } from 'effect';
+import { imageChip } from '@texra/shared/utils/pastedImageName';
 import {
   ACTIVATED_SKILLS_MAX,
   countLines,
@@ -127,7 +128,7 @@ export function withPastedImage(
   path: string,
 ): { readonly draft: InputDraft; readonly chip: string } {
   const next = withAttachment(draft, { kind: 'image', path });
-  return { draft: next.draft, chip: `[Image #${next.id}]` };
+  return { draft: next.draft, chip: imageChip(next.id) };
 }
 
 /** The skill activated for the next message, replacing one of its name;

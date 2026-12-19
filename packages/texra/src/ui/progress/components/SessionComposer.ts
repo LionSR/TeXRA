@@ -44,8 +44,11 @@ import {
   type ExtractedClipboardImage,
 } from '@ui/progress/clipboardImages';
 import {
+  deleteImageChip,
   generatePastedImageName,
   imageChip,
+  imageChips,
+  renumberImageChips,
 } from '@texra/shared/utils/pastedImageName';
 import { TexraElement } from '@ui/litBase';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
@@ -264,25 +267,31 @@ export class SessionComposer extends TexraElement {
     return this.host?.recordingTarget === this.recordingTarget;
   }
 
-  private setText(text: string, patch: Partial<FollowUpDraft> = {}): void {
+  private setText(shown: string, images = this.draft.images): void {
     const run = this.run;
     if (run) {
-      // A draft's images are the `[name]` chips its text still carries: a
-      // chip the user deleted takes its image with it, so the send reads the
-      // draft as it stands.
-      const images = (patch.images ?? this.draft.images).filter((image) =>
-        text.includes(imageChip(image.fileName)),
+      // The caret counts the visible characters, including the short labels
+      // for long pastes. Apply the edit before expanding them for storage.
+      const field = this.textArea;
+      const edit = renumberImageChips(
+        shown,
+        images,
+        field?.selectionStart ?? shown.length,
       );
+      if (field && edit.text !== shown) {
+        field.value = edit.text;
+        field.setSelectionRange(edit.cursor, edit.cursor);
+      }
       this.dispatchEvent(
         SessionUiEvents.surface({
           kind: 'draft',
           runId: run.id,
-          patch: { text, images },
+          patch: { text: this.unfold(edit.text), images: edit.images },
         }),
       );
       return;
     }
-    this.setLaunch({ instruction: text });
+    this.setLaunch({ instruction: this.unfold(shown) });
   }
 
   /** The draft as the field shows it: each long paste as its chip. */
@@ -305,7 +314,7 @@ export class SessionComposer extends TexraElement {
   /** The draft with `insert` at the cursor, or at its end without a field. */
   private inserted(insert: string): string {
     const target = this.textArea;
-    if (!target || !this.isConnected) return `${this.text}${insert}`;
+    if (!target || !this.isConnected) return `${this.fold(this.text)}${insert}`;
     // setRangeText fires no input event, so the caller sets the draft.
     target.setRangeText(
       insert,
@@ -313,16 +322,38 @@ export class SessionComposer extends TexraElement {
       target.selectionEnd,
       'end',
     );
-    return this.unfold(target.value);
+    return target.value;
   }
 
   private handleInput = (event: Event): void => {
     if (event.target instanceof HTMLTextAreaElement) {
-      this.setText(this.unfold(event.target.value));
+      this.setText(event.target.value);
     }
   };
 
   private handleKeydown = (event: KeyboardEvent): void => {
+    if (event.target instanceof HTMLTextAreaElement) {
+      const target = event.target;
+      if (
+        (event.key === 'Backspace' || event.key === 'Delete') &&
+        target.selectionStart === target.selectionEnd
+      ) {
+        const edit = deleteImageChip(
+          target.value,
+          target.selectionStart,
+          event.key === 'Backspace' ? 'backward' : 'forward',
+          (id) =>
+            this.draft.images.some((image) => image.chip === imageChip(id)),
+        );
+        if (edit) {
+          event.preventDefault();
+          target.value = edit.value;
+          target.setSelectionRange(edit.cursor, edit.cursor);
+          this.setText(edit.value);
+          return;
+        }
+      }
+    }
     if (!isCommitEnter(event) || event.shiftKey) return;
     event.preventDefault();
     this.send();
@@ -388,15 +419,20 @@ export class SessionComposer extends TexraElement {
         read: await readFileAsBase64(file),
       })),
     );
-    const added: ExtractedClipboardImage[] = [];
+    const added: Array<ExtractedClipboardImage & { chip: string }> = [];
     const previews = new Map<string, string>();
     const failures: string[] = [];
+    let imageNumber = imageChips(this.text).next;
     for (const { type, read } of reads) {
       if (read.ok) {
         const fileName = generatePastedImageName(
           getExtensionFromMimeType(type),
         );
-        added.push({ fileName, base64: read.base64 });
+        added.push({
+          fileName,
+          base64: read.base64,
+          chip: imageChip(imageNumber++),
+        });
         previews.set(fileName, `data:${type};base64,${read.base64}`);
       } else {
         failures.push(`${type}: ${read.error.message}`);
@@ -404,12 +440,16 @@ export class SessionComposer extends TexraElement {
     }
     for (const image of added) {
       this.dispatchEvent(
-        SessionUiEvents.host({ kind: 'savePastedImage', ...image }),
+        SessionUiEvents.host({
+          kind: 'savePastedImage',
+          fileName: image.fileName,
+          base64: image.base64,
+        }),
       );
     }
     // The paste was taken over above, so its text goes in even when every
     // image failed: otherwise the failure would also cost the typed text.
-    const chips = added.map(({ fileName }) => imageChip(fileName)).join(' ');
+    const chips = added.map(({ chip }) => chip).join(' ');
     const boundary =
       chips !== '' &&
       pastedText &&
@@ -418,18 +458,17 @@ export class SessionComposer extends TexraElement {
         ? ' '
         : '';
     const insert = `${pastedText}${boundary}${chips}`;
-    // The draft holds each chip's name now and its stored path once the
+    // The draft holds each image's chip now and its stored path once the
     // host answers (`sessionSurfaces.applyHostOutcome`).
-    const pending = added.map(({ fileName }) => ({
+    const pending = added.map(({ fileName, chip }) => ({
       fileName,
+      chip,
       media: null,
       preview: previews.get(fileName),
     }));
     // An empty insert (every image failed, no text) leaves the draft be.
     if (insert !== '')
-      this.setText(this.inserted(insert), {
-        images: [...this.draft.images, ...pending],
-      });
+      this.setText(this.inserted(insert), [...this.draft.images, ...pending]);
     const attached =
       added.length === 1
         ? 'Image attached.'
@@ -607,8 +646,8 @@ export class SessionComposer extends TexraElement {
         (image) =>
           html`<wa-lightbox-item
             src=${ifDefined(image.preview)}
-            alt=${image.fileName}
-            ><img src=${ifDefined(image.preview)} alt=${image.fileName}
+            alt=${image.chip}
+            ><img src=${ifDefined(image.preview)} alt=${image.chip}
           /></wa-lightbox-item>`,
       )}
     </wa-lightbox>`;

@@ -139,6 +139,8 @@ export function shownRun(surface: Pick<Surface, 'shown'>): RunId | null {
  *  then), or, in a fork's composer, the media the store already holds. */
 interface DraftImage {
   readonly fileName: string;
+  /** The exact reference in the draft text, independent of the stored name. */
+  readonly chip: string;
   readonly media: string | typeof StoredMediaSchema.Type | null;
   /** The picture as a data URL, for the composer to show while this view
    *  lives. Only a paste has one: a fork's stored media does not. */
