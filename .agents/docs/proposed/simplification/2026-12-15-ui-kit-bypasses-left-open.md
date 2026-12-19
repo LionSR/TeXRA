@@ -206,17 +206,23 @@ sizes are in their own notes and are not repeated here.
     `sectionCountLabel`'s "2 waiting for input"
     (`packages/texra/src/ui/copy/runStatus.ts`). The badge counts requests
     and the label counts runs, so the shared word is a wording call.
+    Decided 2026-12-19, no change, as entry 2 of
+    `2026-12-12-one-interaction-left-open.md` was for the terminal's bar:
+    one phrase would carry two counts.
 25. **Adding a key is worded three ways.** "Add key" and "Set key"
     (`packages/texra/src/ui/settings/components/profile/ProviderKeyList.ts`)
     and "Add a key"
     (`packages/texra/src/ui/progress/components/WelcomePage.ts`);
     `PROVIDER_KEY_COPY` (`packages/texra/src/ui/copy/credentials.ts`) holds
     only the long forms.
+    Landed 2026-12-19: `PROVIDER_KEY_COPY.addKey` ("Add key") and
+    `replaceKey` ("Set key"); the welcome page reads "Add key".
 26. **The task dock's width is written twice.** `300px` in
     `packages/texra/src/ui/progress/components/SessionDrawer.ts` and in
     `packages/texra/src/ui/progress/progressAppStyles.ts` must stay equal;
     no token names it. The second reader is a media query's neighbour, so
     the owner is a custom property on the app's host.
+    Landed 2026-12-19 (`--task-dock-width` on the app's host).
 
 ## Checked and left
 

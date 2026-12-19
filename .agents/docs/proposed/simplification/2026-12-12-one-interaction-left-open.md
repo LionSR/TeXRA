@@ -22,6 +22,7 @@ first.
    it again and shows the raw string when it does not parse. Carrying the
    number changes what `texra history list --output-format json` prints,
    so it is an output-format decision first.
+   Left on 2026-12-19: the sweep may not change that JSON.
 2. **The terminal's status bar counts requests in its own nouns.** It
    reads "2 approvals", "1 question" or "3 requests"
    (`approvalQueueStatusKind`,
@@ -41,6 +42,7 @@ first.
    run another process holds (`isWorking` is false there, so it would
    collapse a turn still being worked). Which one the transcript's open
    turn follows is a behaviour decision.
+   Landed by #15711: the layout reads `isWorking` alone.
 4. **What a LaTeX tool is for is worded in three tables.** The settings
    view's dependency cards (`DEPENDENCIES` in
    `packages/texra/src/ui/settings/tabs/LaTeXTab.ts`), `texra doctor`'s
@@ -52,6 +54,7 @@ first.
    banner a requirement, so one description per entry of
    `LATEX_DEPENDENCIES` changes what at least two surfaces say and needs
    the unit decided first.
+   Checked 2026-12-19, still open: the unit is still undecided.
 
 ## Checked and left
 

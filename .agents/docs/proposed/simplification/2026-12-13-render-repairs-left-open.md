@@ -21,6 +21,10 @@ keeps what that run left open; the rest of its text is in git history.
    the gm/magick choice, so the Set is what keeps the sentence from
    repeating. The fix is to merge at the writer (one entry per use) and
    drop the Set.
+   Held on 2026-12-19: one entry per use changes `MissingToolSchema`
+   (`packages/texra/src/shared/session/hostSnapshot.ts`, in PR #15719),
+   since Ghostscript is needed with an image tool, not instead of one, and
+   a use would then hold several "or" groups.
 
 ## Checked and left
 
