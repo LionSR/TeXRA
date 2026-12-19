@@ -110,33 +110,13 @@ const findToolUncached = Effect.fnUntraced(function* (tool: string) {
 });
 
 /**
- * Locate a tool in the TeX directories, the TeX database (TeX Live scripts
- * only), then the extended PATH. Unsafe tool names are rejected. A found
- * path is kept for the session.
- */
-const findTool = Effect.fn('findTool')(function* (
-  tool: string,
-): Effect.fn.Return<string | null, never, ChildProcessSpawner> {
-  const foundTools = yield* FoundTools;
-  const cached = foundTools.get(tool);
-  if (cached !== undefined) return cached;
-  const found = yield* findToolUncached(tool);
-  if (found !== null) foundTools.set(tool, found);
-  return found;
-});
-
-/**
  * TeX Live scripts can be `.pl` files, or extensionless scripts on Windows, so
  * route those through Perl.
  */
-function needsPerlLauncher(
-  toolName: string,
-  resolvedPath: string,
-  isWindows: boolean,
-): boolean {
+function needsPerlLauncher(toolName: string, resolvedPath: string): boolean {
   return (
     hasExtension(resolvedPath, '.pl') ||
-    (isWindows &&
+    (IS_WINDOWS &&
       path.extname(resolvedPath) === '' &&
       TEX_LIVE_SCRIPTS.has(toolName))
   );
@@ -144,15 +124,19 @@ function needsPerlLauncher(
 
 /**
  * Find `name` on this machine (the TeX directories, the TeX database for
- * TeX Live scripts, then the extended PATH) and say how to launch it: a
- * Perl script runs through `perl`. Null when the tool is not there now.
+ * TeX Live scripts, then the extended PATH; an unsafe name is rejected) and
+ * say how to launch it: a Perl script runs through `perl`. Null when the
+ * tool is not there now. A found path is kept for the session
+ * (`FoundTools`).
  */
 export const findCommand = Effect.fn('findCommand')(function* (
   name: string,
 ): Effect.fn.Return<FoundCommand | null, never, ChildProcessSpawner> {
-  const resolvedPath = yield* findTool(name);
+  const foundTools = yield* FoundTools;
+  const resolvedPath = foundTools.get(name) ?? (yield* findToolUncached(name));
   if (!resolvedPath) return null;
-  return needsPerlLauncher(name, resolvedPath, IS_WINDOWS)
+  foundTools.set(name, resolvedPath);
+  return needsPerlLauncher(name, resolvedPath)
     ? { command: 'perl', args: [resolvedPath], resolvedPath }
     : { command: resolvedPath, args: [], resolvedPath };
 });
