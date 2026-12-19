@@ -26,7 +26,10 @@ import {
   visibleTokenStats,
   type TokenUsageStat,
 } from '@ui/copy/tokenUsage';
-import { focusRingStyles } from '@ui/styles/controlStyles';
+import {
+  focusRingStyles,
+  smallIconBoxDeclarations,
+} from '@ui/styles/controlStyles';
 import { toneStyles } from '@ui/styles/toneStyles';
 
 // Local imports - shared icons and utils
@@ -100,9 +103,7 @@ export class UsagePanel extends LitElement {
       :is(.run-summary, .context-state) wa-icon {
         font-size: var(--font-size-icon-sm);
         display: block;
-        flex: 0 0 var(--font-size-icon-sm);
-        width: var(--font-size-icon-sm);
-        height: var(--font-size-icon-sm);
+        ${smallIconBoxDeclarations}
       }
 
       /* Each compact counter needs a keyboard-reachable explanation. Keeping

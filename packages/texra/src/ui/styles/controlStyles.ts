@@ -99,6 +99,14 @@ export const iconBoxDeclarations: CSSResult = css`
   place-items: center;
 `;
 
+/** The small-icon square beside a label: an icon that neither grows nor
+ *  shrinks and takes `--font-size-icon-sm` each way. */
+export const smallIconBoxDeclarations: CSSResult = css`
+  flex: 0 0 var(--font-size-icon-sm);
+  width: var(--font-size-icon-sm);
+  height: var(--font-size-icon-sm);
+`;
+
 /**
  * A text area that rests at `--textarea-min-height`, grows with what is
  * typed up to `--textarea-max-height` and scrolls from there. The rule
@@ -678,9 +686,7 @@ export const formControlStyles: CSSResult = css`
   }
 
   wa-dropdown-item > [slot='icon'] {
-    flex: 0 0 var(--font-size-icon-sm);
-    width: var(--font-size-icon-sm);
-    height: var(--font-size-icon-sm);
+    ${smallIconBoxDeclarations}
     font-size: var(--font-size-icon-sm);
   }
 
@@ -777,9 +783,7 @@ export const settingsRowStyles: CSSResult = css`
   }
 
   .settings-row-label > wa-icon {
-    flex: 0 0 var(--font-size-icon-sm);
-    width: var(--font-size-icon-sm);
-    height: var(--font-size-icon-sm);
+    ${smallIconBoxDeclarations}
   }
 
   .settings-row-help {

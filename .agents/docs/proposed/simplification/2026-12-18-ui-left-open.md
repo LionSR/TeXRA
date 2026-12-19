@@ -60,6 +60,8 @@ change.
    `packages/texra/src/ui/styles/messageHeaderStyles.ts` and twice in
    `packages/texra/src/ui/styles/controlStyles.ts`), beside
    `iconBoxDeclarations`, the 1em square.
+   Landed 2026-12-19 (`smallIconBoxDeclarations` in `controlStyles.ts`,
+   read by the four rules).
 7. **The scrolling body of a request card is implemented twice in the
    terminal** (`packages/cli/src/chat/tui/modals/ScrollableModalText.tsx`
    and `ToolEditDiff` in
