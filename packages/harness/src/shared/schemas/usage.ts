@@ -84,14 +84,7 @@ export function sumUsageStats(
   let plan: string | undefined;
   for (const usage of items) {
     if (isEmptyUsage(usage)) continue;
-    total.inputTokens += usage.inputTokens ?? 0;
-    total.outputTokens += usage.outputTokens ?? 0;
-    total.cost += usage.cost ?? 0;
-    total.cachedInputTokens += usage.cachedInputTokens ?? 0;
-    total.cacheMissInputTokens += usage.cacheMissInputTokens ?? 0;
-    total.cacheWriteTokens += usage.cacheWriteTokens ?? 0;
-    total.reasoningTokens += usage.reasoningTokens ?? 0;
-    total.toolUsePromptTokens += usage.toolUsePromptTokens ?? 0;
+    for (const key of USAGE_COUNTER_KEYS) total[key] += usage[key] ?? 0;
     route = first || route === usage.usageRoute ? usage.usageRoute : undefined;
     plan = first || plan === usage.usagePlan ? usage.usagePlan : undefined;
     first = false;
