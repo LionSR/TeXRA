@@ -23,21 +23,12 @@ import {
 const PASTE_CHAR_THRESHOLD = 800;
 const PASTE_MAX_INLINE_LINES = 2;
 
-interface PastedTextEntry {
-  readonly kind: 'text';
-  readonly content: string;
-}
+type DraftAttachment =
+  | { readonly kind: 'text'; readonly content: string }
+  | { readonly kind: 'image'; readonly path: string };
 
-interface PastedImageEntry {
-  readonly kind: 'image';
-  /** Absolute path to the on-disk image (under the run/chat storage dir). */
-  readonly path: string;
-}
-
-type DraftAttachment = PastedTextEntry | PastedImageEntry;
-
-/** A label only refers to the attachment that supplied that exact text. */
-const CHIP_RE = /\[(?:Pasted text #\d+(?: \+\d+ lines?)?|Image #\d+)\]/g;
+/** Keep each complete label as a separate part when splitting a draft. */
+const CHIP_RE = /(\[(?:Pasted text #\d+(?: \+\d+ lines?)?|Image #\d+)\])/g;
 
 function isInlineWhitespace(char: string | undefined): boolean {
   return char === ' ' || char === '\t';
@@ -105,31 +96,37 @@ function withAttachment(
   return { draft: { ...draft, attachments, nextId }, chip };
 }
 
-// Keep the current labels unless a literal needs one. A returned message
-// continues the same count, using one new label per distinct attachment.
-function bindAttachments(current: InputDraft, ...returned: InputDraft[]) {
+// A retry joins two drafts. Each has its own labels, so assign their
+// references before joining any text or expanding the contents of a paste.
+function draftParts(current: InputDraft, ...returned: InputDraft[]) {
   const drafts = [current, ...returned];
   const reserved = literalLabels(drafts);
   const attachments = new Map<string, DraftAttachment>();
   let nextId = current.nextId;
-  const parts = drafts.map((draft, index) => {
-    const bound = new Map<string, string>();
-    return draft.text.replaceAll(CHIP_RE, (label) => {
-      const entry = draft.attachments.get(label);
-      if (!entry) return label;
-      const previous = bound.get(label);
-      if (previous) return previous;
-      let target = label;
-      if (index > 0 || reserved.has(label)) {
-        do target = label.replace(/#\d+/, `#${nextId++}`);
+  const parts: string[] = [];
+  for (const [index, draft] of drafts.entries()) {
+    if (!draft.text) continue;
+    if (parts.length) parts.push('\n');
+    const references = new Map<string, string>();
+    for (const part of draft.text.split(CHIP_RE)) {
+      if (!part) continue;
+      const entry = draft.attachments.get(part);
+      const existing = references.get(part);
+      if (!entry || existing) {
+        parts.push(existing ?? part);
+        continue;
+      }
+      let target = part;
+      if (index > 0 || reserved.has(part)) {
+        do target = part.replace(/#\d+/, `#${nextId++}`);
         while (reserved.has(target));
       }
       attachments.set(target, entry);
-      bound.set(label, target);
-      return target;
-    });
-  });
-  return { text: parts.filter(Boolean).join('\n'), attachments, nextId };
+      references.set(part, target);
+      parts.push(target);
+    }
+  }
+  return { parts, attachments, nextId };
 }
 
 /** Collapse large pastes. Short ones go straight into the draft. */
@@ -195,43 +192,35 @@ export function resolveDraft(draft: InputDraft): {
     const line = draft.text.trim();
     return { message: { draft, line, media: [] }, historyText: line };
   }
-  const { text, attachments } = bindAttachments(draft);
+  const { parts, attachments } = draftParts(draft);
   const media = [];
   for (const [reference, entry] of attachments) {
     if (entry.kind === 'image') media.push({ path: entry.path, reference });
   }
-  const expand = (value: string) =>
-    value.replaceAll(CHIP_RE, (label) => {
-      const entry = attachments.get(label);
-      return entry?.kind === 'text' ? entry.content : label;
-    });
-  const line = expand(text).trim();
-  const message = { draft, line, media };
-  if (media.length === 0) return { message, historyText: line };
-
-  // Keep the gaps between image references. Working from the right tells
-  // us whether removing a group of images leaves a space at the line end.
-  const gaps: string[] = [];
-  let end = text.length;
-  for (const match of [...text.matchAll(CHIP_RE)].toReversed()) {
-    const [label] = match;
-    if (attachments.get(label)?.kind !== 'image') continue;
-    const gap = text.slice(match.index + label.length, end);
-    if (gap) gaps.push(gap);
-    end = match.index;
-    if (!isInlineWhitespace(text[end - 1])) continue;
-    const right = gaps.at(-1);
-    if (!right || right[0] === '\n' || right[0] === '\r') end--;
-    else if (isInlineWhitespace(right[0])) {
-      gaps.pop();
-      if (right.length > 1) gaps.push(right.slice(1));
+  let line = '';
+  let history = '';
+  let spaceBeforeImage = false;
+  for (const [index, part] of parts.entries()) {
+    const entry = attachments.get(part);
+    const content = entry?.kind === 'text' ? entry.content : part;
+    line += content;
+    if (entry?.kind === 'image') {
+      spaceBeforeImage ||= isInlineWhitespace(parts[index - 1]?.at(-1));
+      continue;
     }
+    // Drop one separator around a removed picture. Check the original
+    // part so this cannot strip indentation from pasted text.
+    if (spaceBeforeImage && (part[0] === '\n' || part[0] === '\r'))
+      history = history.slice(0, -1);
+    history +=
+      spaceBeforeImage && isInlineWhitespace(part[0])
+        ? content.slice(1)
+        : content;
+    spaceBeforeImage = false;
   }
-  gaps.push(text.slice(0, end));
-  // Two fragments that meet where a picture was cannot name a new paste.
   return {
-    message,
-    historyText: gaps.toReversed().map(expand).join('').trim(),
+    message: { draft, line: line.trim(), media },
+    historyText: history.trim(),
   };
 }
 
@@ -243,8 +232,11 @@ export function restoreDraft(
   current: InputDraft,
   returned: InputDraft,
 ): InputDraft {
+  const { parts, attachments, nextId } = draftParts(current, returned);
   return {
-    ...bindAttachments(current, returned),
+    text: parts.join(''),
+    attachments,
+    nextId,
     skills: [
       ...current.skills,
       ...Arr.difference(returned.skills, current.skills),
