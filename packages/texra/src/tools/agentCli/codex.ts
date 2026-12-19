@@ -90,7 +90,7 @@ const CodexInputSchema = Schema.Struct({
   ),
   thread_id: optionalInput(
     Schema.String,
-    'Continue an existing Codex thread with a follow-up instruction. Wait for the previous call on that thread to finish first.',
+    'Continue an existing Codex thread with a follow-up instruction. Wait for the previous call on that thread to finish first. Reported token counts can include earlier calls on the thread.',
   ),
 });
 

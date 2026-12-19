@@ -71,13 +71,17 @@ Providers, MCP servers, and custom instructions come from Codex's own `~/.codex/
 
 Codex can take several turns to finish a goal in one call. The transcript
 shows each turn. The calling agent receives the last turn's response and
-the total token counts. To continue the same session, it calls `codex`
-again with the returned `thread_id`. While that call runs, TeXRA rejects
-other calls that name the same thread in the same project session.
+the sum of the token counts Codex reported. If Codex reports a failure,
+the error includes the thread ID when available. Completed turns still
+count toward usage if a later turn fails.
 
-If Codex reports a failure, the error includes the thread ID when
-available. Earlier turns still count toward usage, even if a later turn
-reports invalid token counts.
+To continue the same session, the calling agent calls `codex` again with
+the returned `thread_id`. While that call runs, TeXRA rejects other calls
+that name the same thread in the same project session.
+
+On resume, [Codex can include tokens from earlier calls](https://github.com/openai/codex/issues/49574)
+in its first reported count. Adding the counts across calls can therefore
+overstate the tokens used.
 
 ## Claude Code
 

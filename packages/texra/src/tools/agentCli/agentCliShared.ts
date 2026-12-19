@@ -55,7 +55,7 @@ const DELIVERY_PROMPT_MAX = 200;
 /**
  * The trace of one agent CLI invocation. A CLI can take several turns to
  * answer a single prompt. Each turn has its own cards and text. The parent
- * gets the last turn's response and the usage of the whole invocation.
+ * gets the last turn's response and the sum of the reported usage.
  */
 export class AgentCliTurnRecord {
   private readonly cards = new Map<string, ToolCardHandle>();
@@ -195,7 +195,7 @@ export const namedThread = (
 /** The result of one agent CLI invocation. */
 export interface AgentCliTurn {
   readonly response: string;
-  /** Total usage across completed turns, null when the provider reported none. */
+  /** Sum of the reported charges, null when the provider reported none. */
   readonly usage: TokenUsageStats | null;
   /** The thread a later call continues, when the provider named one. */
   readonly thread?: string;
