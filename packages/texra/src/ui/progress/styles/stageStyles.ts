@@ -22,13 +22,11 @@ export const stageStyles = css`
       color-mix(in srgb, var(--wa-color-tabs-border) 60%, transparent);
   }
 
+  /* A script's stage sits under its own card: keep the stage content's
+     indent and connector so the tool calls it issued read as nested inside
+     the script card rather than beside it. */
   .stage-script {
     border: none;
-  }
-
-  .stage-script > .stage-content {
-    padding-inline-start: 0;
-    border-inline-start: none;
   }
 
   .stage-status-icon {
