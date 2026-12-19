@@ -68,7 +68,6 @@ import {
   openProjectSurface,
   type ProjectSurface,
 } from './desktopProjectSurface.js';
-import { makeDesktopPrompts } from './desktopPromptController.js';
 import { SETTINGS_VIEW_INBOUND_COMMANDS } from './desktopSettingsIpc.js';
 import { createDesktopShellCommands } from './desktopShellIpc.js';
 import type { DesktopLayout } from './platform/paths.js';
@@ -184,15 +183,8 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
         spawn(routing(receive), { startImmediately: true });
       }),
   });
-  const promptController = yield* makeDesktopPrompts(bridge.postToRenderer);
-  const host = createDesktopWindowHost({
-    window,
-    spawn,
-    bridge,
-    reviewCoordinator: promptController.reviewCoordinator,
-    checkProjectClean: promptController.checkProjectClean,
-  });
-  const { previewHost } = host;
+  const host = yield* createDesktopWindowHost({ window, spawn, bridge });
+  const { previewHost, prompts } = host;
   attachRendererConsoleLog(window.webContents);
   installDesktopNavigationPolicy(
     window.webContents,
@@ -283,7 +275,6 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     host,
     runtime,
     bindings,
-    promptController,
   });
   const navigation = createProjectNavigation({
     host,
@@ -328,7 +319,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
   const resetForNewDocument = projects.withSelection(
     Effect.gen(function* () {
       pageAskedForProjects = false;
-      yield* promptController.reset;
+      yield* prompts.reset;
       yield* bindings.releaseAll;
       yield* bindings.bind(projects.fallback);
       for (const project of projects.state.open) yield* bindings.bind(project);
@@ -371,7 +362,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
   ): DesktopCommandRoutes =>
     Object.fromEntries(commands.map((command) => [command, route]));
   for (const routes of [
-    promptController.routes,
+    prompts.routes,
     claim(SETTINGS_VIEW_INBOUND_COMMANDS, (message) => {
       const settings = surface.settings();
       return settings

@@ -50,7 +50,7 @@ export const createDesktopHostRequests = (
   options: DesktopHostRequestsOptions,
 ): GuiWindowHost => {
   const { window, project } = options;
-  const { dialogs, previewHost } = window;
+  const { dialogs, previewHost, prompts } = window;
   const name = project.display.name;
   const open = (root: string, show: boolean) =>
     options.projects.open(root).pipe(
@@ -95,7 +95,7 @@ export const createDesktopHostRequests = (
     setApiKey: Effect.sync(() =>
       postDesktopSettingsView(window.post, 'models/keys'),
     ),
-    openExternal: (url) => window.openExternalUrl(url),
+    openExternal: previewHost.openExternal,
     onboarding: {
       signInSubscription: (provider) =>
         Effect.suspend(() => {
@@ -117,7 +117,7 @@ export const createDesktopHostRequests = (
       // The desktop has no walkthrough of its own: the welcome page's "Open
       // walkthrough" opens the desktop docs, as the other links open.
       openGettingStarted: Effect.suspend(() =>
-        window.openExternalUrl(DESKTOP_DOCS_URL),
+        previewHost.openExternal(DESKTOP_DOCS_URL),
       ),
     },
     // A folder that opens joins the rail. Showing one asks the registry for
@@ -153,7 +153,7 @@ export const createDesktopHostRequests = (
                           reason:
                             'The project was reopened before confirmation.',
                         });
-                      yield* window.checkProjectClean(target.key);
+                      yield* prompts.checkProjectClean(target.key);
                       if (!safe())
                         return yield* new Rejected({
                           reason:
@@ -162,7 +162,7 @@ export const createDesktopHostRequests = (
                     }),
                   ),
               },
-              window.reviewCoordinator,
+              prompts.reviewCoordinator,
               request,
             ).pipe(Effect.provideContext(options.services)),
         }

@@ -29,6 +29,7 @@ export const makeDesktopPrompts = Effect.fnUntraced(function* (
     reviewCoordinator(
       review: CoordinatorReview,
     ): Effect.Effect<boolean, Rejected>;
+    /** Ask the current renderer immediately before closing a project. */
     checkProjectClean(key: string): Effect.Effect<void, Rejected>;
     readonly reset: Effect.Effect<void>;
   },
