@@ -120,6 +120,7 @@ export const applyApprovedFileEdit = Effect.fn('applyApprovedFileEdit')(
           path: displayPath,
           lineChanges: approval.lineChanges,
           startLine: approval.startLine,
+          hunks: approval.hunks,
         },
       ],
     };

@@ -1,5 +1,11 @@
 // Third-party imports
-import { diffLines, structuredPatch, type StructuredPatchHunk } from 'diff';
+import {
+  applyPatch,
+  diffLines,
+  reversePatch,
+  structuredPatch,
+  type StructuredPatchHunk,
+} from 'diff';
 import { Duration, Effect, Number as Num } from 'effect';
 
 // Local imports - common
@@ -200,6 +206,29 @@ export function reportDiffTimeout(
 export type Hunk = Readonly<Omit<StructuredPatchHunk, 'lines'>> & {
   readonly lines: readonly string[];
 };
+
+/**
+ * `text` with the edit `hunks` describe taken back out, or `undefined` when
+ * the lines the edit wrote are no longer there as it left them. The hunks'
+ * own context finds the place, so a change elsewhere in the file since the
+ * edit does not stop this, and no copy of the file from before is needed.
+ */
+export function undoHunks(
+  text: string,
+  hunks: readonly Hunk[],
+): string | undefined {
+  const undone = applyPatch(
+    text,
+    reversePatch({
+      oldFileName: undefined,
+      newFileName: undefined,
+      oldHeader: undefined,
+      newHeader: undefined,
+      hunks: hunks.map((hunk) => ({ ...hunk, lines: [...hunk.lines] })),
+    }),
+  );
+  return undone === false ? undefined : undone;
+}
 
 /** Added/removed line counts applied over hunks a caller already holds. */
 export function countLineChanges(hunks: readonly Hunk[]): LineChanges {

@@ -29,10 +29,16 @@ export function formatLoopPositionLabel(
 /** A fact-only word every host paints in its own colour vocabulary. */
 export type RunTone = 'running' | 'success' | 'danger' | 'neutral' | 'warning';
 
-/** A status's word and tone. */
-interface StatusWord {
-  readonly word: string;
+/** How a status of any kind is painted: its tone, and a glyph of its own
+ *  only where the tone's glyph would say the wrong thing. */
+export interface StatusLook {
   readonly tone: RunTone;
+  readonly glyph?: IconName;
+}
+
+/** A status's word and how it is painted. */
+interface StatusWord extends StatusLook {
+  readonly word: string;
 }
 
 /** The word and tone of each status key (`runStatusKey`). */
@@ -46,7 +52,12 @@ const RUN_STATUS: Readonly<Record<RunStatusKey, StatusWord>> = Object.freeze({
   cancelled: Object.freeze({ word: 'Stopped', tone: 'neutral' }),
   failed: Object.freeze({ word: 'Failed', tone: 'danger' }),
   interrupted: Object.freeze({ word: 'Interrupted', tone: 'warning' }),
-  waitingOnUser: Object.freeze({ word: 'Waiting for input', tone: 'warning' }),
+  // A question, not a warning: nothing went wrong, the run asks the person.
+  waitingOnUser: Object.freeze({
+    word: 'Waiting for input',
+    tone: 'warning',
+    glyph: 'circle-question',
+  }),
 });
 
 /** How each section reads, in the order the sections are painted: its
@@ -90,13 +101,6 @@ const TONE_GLYPH: Readonly<Record<RunTone, IconName>> = Object.freeze({
   warning: 'triangle-exclamation',
   neutral: 'circle',
 });
-
-/** How a status of any kind is painted: its tone, and a glyph of its own
- *  only where the tone's glyph would say the wrong thing. */
-export interface StatusLook {
-  readonly tone: RunTone;
-  readonly glyph?: IconName;
-}
 
 /** The web glyph a status shows: its own, else its tone's. */
 export function statusGlyph(look: StatusLook): IconName {

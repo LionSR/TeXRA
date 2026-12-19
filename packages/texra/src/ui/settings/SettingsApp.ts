@@ -5,6 +5,7 @@ import { customElement } from 'lit/decorators.js';
 import { Result } from 'effect';
 import '@awesome.me/webawesome/dist/components/button/button.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
+import '@awesome.me/webawesome/dist/components/scroller/scroller.js';
 
 // Local imports - shared webview
 import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
@@ -128,6 +129,7 @@ export class SettingsApp extends TexraSignalElement {
     tabs[next].click();
     await this.updateComplete;
     tabs[next].focus();
+    tabs[next].scrollIntoView({ block: 'nearest', inline: 'center' });
   }
 
   /**
@@ -153,50 +155,54 @@ export class SettingsApp extends TexraSignalElement {
     entries: readonly SettingsNavEntry[],
     activeEntry: SettingsNavEntry,
   ): TemplateResult {
+    const orientation = this.isDesktopHost ? 'vertical' : 'horizontal';
     return html`
       <nav class="settings-navigation" aria-label="Settings">
-        <div
-          class="settings-page-nav"
-          role="tablist"
-          aria-orientation=${this.isDesktopHost ? 'vertical' : 'horizontal'}
-          aria-label="Settings pages"
-          @keydown=${this.handleTablistKeydown}
-        >
-          ${entries.map((entry, index) => {
-            const active = entry === activeEntry;
-            return html`
-              ${
-                this.isDesktopHost && entry.group !== entries[index - 1]?.group
-                  ? html`<span
-                      class="settings-nav-group-label"
-                      role="presentation"
-                      aria-hidden="true"
-                      >${entry.group}</span
-                    >`
-                  : nothing
-              }
-              <wa-button
-                class="settings-page-button"
-                appearance="plain"
-                size="s"
-                role="tab"
-                aria-label=${entry.label}
-                aria-selected=${String(active)}
-                aria-controls="settings-panel"
-                tabindex=${active ? '0' : '-1'}
-                data-active=${String(active)}
-                data-panel=${entry.panel}
-                @click=${() => this.selectSettingsEntry(entry)}
-              >
-                ${waIcon(entry.icon, {
-                  className: 'settings-tab-icon',
-                  slot: 'start',
-                })}
-                <span class="settings-tab-label">${entry.label}</span>
-              </wa-button>
-            `;
-          })}
-        </div>
+        <wa-scroller orientation=${orientation} without-scrollbar>
+          <div
+            class="settings-page-nav"
+            role="tablist"
+            aria-orientation=${orientation}
+            aria-label="Settings pages"
+            @keydown=${this.handleTablistKeydown}
+          >
+            ${entries.map((entry, index) => {
+              const active = entry === activeEntry;
+              return html`
+                ${
+                  this.isDesktopHost &&
+                  entry.group !== entries[index - 1]?.group
+                    ? html`<span
+                        class="settings-nav-group-label"
+                        role="presentation"
+                        aria-hidden="true"
+                        >${entry.group}</span
+                      >`
+                    : nothing
+                }
+                <wa-button
+                  class="settings-page-button"
+                  appearance="plain"
+                  size="s"
+                  role="tab"
+                  aria-label=${entry.label}
+                  aria-selected=${String(active)}
+                  aria-controls="settings-panel"
+                  tabindex=${active ? '0' : '-1'}
+                  data-active=${String(active)}
+                  data-panel=${entry.panel}
+                  @click=${() => this.selectSettingsEntry(entry)}
+                >
+                  ${waIcon(entry.icon, {
+                    className: 'settings-tab-icon',
+                    slot: 'start',
+                  })}
+                  <span class="settings-tab-label">${entry.label}</span>
+                </wa-button>
+              `;
+            })}
+          </div>
+        </wa-scroller>
       </nav>
     `;
   }

@@ -105,7 +105,7 @@ function revealFileInOS(fsPath: string) {
  *  view is built. */
 export function createExtensionHostRequests(
   options: ExtensionHostRequestsOptions,
-): Omit<GuiWindowHost, 'window' | 'runs' | 'placement'> {
+): Omit<GuiWindowHost, 'window' | 'runs' | 'placement' | 'showEdit'> {
   const { roots } = options;
 
   /** What each getting-started action runs. */

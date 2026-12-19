@@ -15,6 +15,7 @@ import {
   firstChangedLine,
   reportDiffTimeout,
   unifiedDiffText,
+  type Hunk,
 } from '@tools/unifiedDiff';
 import { workspaceRelativePath } from '@utils/files/workspaceFS';
 import { fencedBlock } from '@utils/text/stringUtils';
@@ -45,8 +46,10 @@ export type ToolEditApprovalResult =
       readonly originalContent: string | null;
       /** The reviewed proposal, before any edits made in the approval view. */
       readonly proposedContent: string;
-      readonly lineChanges?: LineChanges;
-      readonly startLine?: number;
+      readonly lineChanges: LineChanges;
+      readonly startLine: number;
+      /** The diff from the original to what was applied. */
+      readonly hunks: readonly Hunk[];
     }
   | RefusalDecision;
 
@@ -103,14 +106,13 @@ export const requestToolEditApproval = (
       // here, whoever approves it.
       const proposedContent = toLf(request.proposedContent);
       const reviewed = yield* reviewEdit(originalContent, proposedContent);
-      let lineChanges = countLineChanges(reviewed.hunks);
       let appliedContent = proposedContent;
       if (answer === 'present') {
         const permission: ToolEditRequest = {
           path,
           relativePath: workspaceRelativePath(call.env.roots.workspace, path),
           sourceTool,
-          lineChanges,
+          lineChanges: countLineChanges(reviewed.hunks),
         };
         const decision = yield* requestApproval(call, {
           kind: 'toolEdit',
@@ -124,22 +126,19 @@ export const requestToolEditApproval = (
         appliedContent = toLf(decision.edit?.content ?? proposedContent);
       }
 
-      let firstLine = reviewed.firstChangedLine;
-      if (appliedContent !== reviewed.proposedContent) {
-        const applied = yield* reviewEdit(
-          reviewed.originalContent,
-          appliedContent,
-        );
-        lineChanges = countLineChanges(applied.hunks);
-        firstLine = applied.firstChangedLine;
-      }
+      // The person may have changed the proposal in the approval view.
+      const applied =
+        appliedContent === reviewed.proposedContent
+          ? reviewed
+          : yield* reviewEdit(reviewed.originalContent, appliedContent);
       return {
         action: 'apply' as const,
         originalContent: reviewed.originalContent,
         proposedContent: reviewed.proposedContent,
         appliedContent,
-        lineChanges,
-        startLine: (firstLine ?? 0) + 1,
+        lineChanges: countLineChanges(applied.hunks),
+        startLine: (applied.firstChangedLine ?? 0) + 1,
+        hunks: applied.hunks,
       };
     }),
   );

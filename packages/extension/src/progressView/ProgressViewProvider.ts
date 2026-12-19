@@ -14,6 +14,7 @@ import {
   modelSelectionLabel,
 } from '@texra-ai/worldline/schemas';
 import { vscodeToolEditApprovalHost } from '@frontend/approval/VscodeToolEditApprovalHost';
+import { finishedEditDiff } from '@frontend/approval/finishedEditDiff';
 import { openBuilt } from '@frontend/latex/openBuild';
 import { getLinterMessages } from '@frontend/latex/linter';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
@@ -159,6 +160,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
       const scope = yield* Scope.Scope;
       const fork = yield* scopedFork<ProcessServices>();
       const draftRequests = yield* HostDraftRequests.make;
+      const showEdit = yield* finishedEditDiff;
       const contentProvider = new BundledViewContentProvider(
         context,
         'TeXRA Tasks',
@@ -250,6 +252,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
             resourcesRoot: yield* ResourcesRoot,
             ...settings,
           }),
+          showEdit,
           // The placement commands the sidebar and the editor tab share.
           placement: {
             popOut: onView((view) => view.popOutToEditor()),

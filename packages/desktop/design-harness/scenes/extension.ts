@@ -13,6 +13,7 @@ import {
   MESSAGE_TYPES,
   RunIdSchema,
   type ApprovalGrants,
+  type FinishedToolResult,
   type SessionView,
 } from '@texra-ai/worldline/schemas';
 import {
@@ -494,6 +495,7 @@ function conversationView(): SessionView {
     toolName: string,
     input: Record<string, string>,
     output?: string,
+    edits?: Extract<FinishedToolResult, { status: 'executed' }>['edits'],
   ) => {
     const logId = `talk-${(call += 1)}`;
     log.emit(TALK, at, { type: 'tool.start', logId, toolName, input });
@@ -502,7 +504,7 @@ function conversationView(): SessionView {
         type: 'tool.end',
         logId,
         status: 'completed',
-        result: { status: 'executed', output },
+        result: { status: 'executed', output, ...(edits && { edits }) },
       });
   };
   let at = T.root;
@@ -538,6 +540,59 @@ function conversationView(): SessionView {
       new_str: 'The cases $n = 1$ and $n = 2$ are immediate.',
     },
     'Edited appendixB.tex',
+    [
+      {
+        path: 'appendixB.tex',
+        lineChanges: { added: 1, removed: 1 },
+        startLine: 43,
+        hunks: [
+          {
+            oldStart: 41,
+            oldLines: 5,
+            newStart: 41,
+            newLines: 5,
+            lines: [
+              ' \\begin{proof}',
+              ' We argue by induction on $n$.',
+              '-The case $n = 1$ is immediate.',
+              '+The cases $n = 1$ and $n = 2$ are immediate.',
+              ' Suppose the bound holds below $n$.',
+              ' \\end{proof}',
+            ],
+          },
+        ],
+      },
+    ],
+  );
+  // A second edit in the same turn: the turn then names the files it changed.
+  tool(
+    next(1_000),
+    'edit_file',
+    {
+      path: 'main.tex',
+      old_str: 'by Lemma~\\ref{lem:bound} with $n = 1$',
+      new_str: 'by Lemma~\\ref{lem:bound} with $n \\le 2$',
+    },
+    'Edited main.tex',
+    [
+      {
+        path: 'main.tex',
+        lineChanges: { added: 1, removed: 1 },
+        startLine: 212,
+        hunks: [
+          {
+            oldStart: 212,
+            oldLines: 1,
+            newStart: 212,
+            newLines: 1,
+            lines: [
+              '-by Lemma~\\ref{lem:bound} with $n = 1$',
+              '+by Lemma~\\ref{lem:bound} with $n \\le 2$',
+            ],
+          },
+        ],
+      },
+    ],
   );
   tool(
     next(3_000),

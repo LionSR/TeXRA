@@ -12,6 +12,7 @@ import '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js';
 import { isLatexFile } from '@texra/shared/latexFileTypes';
 import { buildLineChangeStats } from '@ui/progress/formatters/htmlBuilders';
 import { REQUEST_ASK } from '@ui/copy/requestCards';
+import { OPEN_DIFF } from '@ui/copy/toolEditPreview';
 
 // Local imports - shared helpers
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
@@ -60,7 +61,7 @@ export class ToolEditRequestPanel extends BaseRequestPanel<'toolEdit'> {
     const openDiff = renderLabeledActionButton({
       id: 'tool-edit-diff-button',
       icon: 'code-compare',
-      text: 'Open diff',
+      text: OPEN_DIFF,
       shortcut: 'd',
       action: 'openDiff',
       onClick: this.handleDiffAction,
