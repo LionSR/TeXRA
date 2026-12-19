@@ -78,6 +78,10 @@ nothing else.
 - Anyone but the owner asking through Slack.
 - A phone app. Slack is the phone surface.
 - Starting at login and a tray icon. Both wait on the owner question below.
+- A TeXRA account. Nothing here needs one. If sign-in returns it is its own
+  PRD and its own PR (owner, 2026-12-19), and the relay must not wait for it:
+  Supabase lets an anonymous user link a sign-in method later and keep its
+  rows.
 
 ## How it looks to the researcher
 
