@@ -19,8 +19,10 @@ Effect facts below were read from `node_modules/effect` 4.1.2. Paths are
 relative to `packages/harness/src` unless they start with `packages/`.
 
 This note builds on
-[one fact, one representation](./2026-11-03-one-fact-one-representation.md)
-(O1–O10, accepted 2026-11-04) and does not repeat its tables. That note found
+one fact, one representation
+(`a4f05d0:.agents/docs/proposed/architecture/2026-11-03-one-fact-one-representation.md`,
+O1–O10, accepted 2026-11-04; deleted once its items landed or were
+refused) and does not repeat its tables. That note found
 the representations; this one names the **design decisions that generate
 them** and the structure under which each representation cannot exist. Its
 rule 5, "decide the model before consolidating inside it", is the one the

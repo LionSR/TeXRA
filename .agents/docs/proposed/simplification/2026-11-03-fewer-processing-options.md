@@ -338,7 +338,8 @@ or protocol bumps._
 
 The storage layer, error definitions and catch sites, interruption and stop,
 and the model-call failure path are inventoried under the same rule in
-[storage, errors and stop paths](./2026-11-03-storage-errors-and-stop-paths.md).
+the storage, errors and stop paths note
+(`a4f05d0:.agents/docs/proposed/simplification/2026-11-03-storage-errors-and-stop-paths.md`).
 
 ## 6. Bounded deletions
 
