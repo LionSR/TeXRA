@@ -198,9 +198,10 @@ corrupt stores (`*.corrupt-<ms>`) are removed only on explicit user deletion
 (`deleteStorageInventory` / `texra doctor --prune-storage`).
 
 - `run.delete` commits a `run.removed` marker closing the run and its owned
-  descendants before touching disk; collection runs on open and after delete
-  (idempotent across processes), removing closed directories, rows, and
-  unreferenced blobs, retrying failed removals later.
+  descendants before touching disk, then collects it before it answers;
+  collection also runs on open (idempotent across processes), removing
+  closed directories, rows, and unreferenced blobs, retrying failed removals
+  later.
 - Only ended background shells left by earlier processes are auto-deleted at
   session open via the same marker.
 - Before deleting, the collector resolves the storage root and `executions/`
