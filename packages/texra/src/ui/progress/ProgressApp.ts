@@ -298,7 +298,7 @@ export class ProgressApp extends LitElement {
         this.dispatchEvent(SessionUiEvents.host({ kind: 'openSettings' })),
     });
     // New task and Settings end the row unless the host's chrome has
-    // them. Docked wide, a 300px + 1fr grid: the dock names the project.
+    // them. Docked wide, the dock's column + 1fr: the dock names the project.
     const start = embedded ? [] : [sessions];
     const end = embedded ? [] : [newTask, settings];
     return html`

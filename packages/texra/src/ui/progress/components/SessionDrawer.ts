@@ -40,7 +40,7 @@ export class SessionDrawer extends TexraElement {
       .dock {
         display: flex;
         flex-direction: column;
-        flex: 0 0 300px;
+        flex: 0 0 var(--task-dock-width);
         min-height: 0;
         border-inline-end: var(--border-thin) solid var(--color-border);
         background: var(--color-bg-secondary);
