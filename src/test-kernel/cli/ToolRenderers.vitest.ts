@@ -4,6 +4,11 @@ import { describe, expect, it } from 'vitest';
 // Local imports - CLI TUI rendering
 import type { ToolCallLog } from '@texra-ai/worldline/schemas';
 import {
+  advanceScrollback,
+  EMPTY_SCROLLBACK,
+} from '@cli/chat/tui/panes/staticTranscriptRing';
+import { readerEntryLines } from '@cli/chat/tui/panes/transcriptEntryLayout';
+import {
   toolUseDisplayLines,
   toolUseStyledLines,
 } from '@cli/chat/tui/panes/toolRenderers';
@@ -66,16 +71,40 @@ describe('CLI tool display lines', () => {
     expect(lines.join('\n')).not.toContain(':5-5');
   });
 
-  it('shows a script card by its title, keeping its source in the reader', () => {
-    const entry = toolUse('script', {
+  it('keeps script details in the reader and ordinary tools in scrollback', () => {
+    const script = toolUse('script', {
       code: 'const answer = 42;\nreturn answer;',
       title: 'Compute answer',
     });
-    const preview = toolUseDisplayLines(entry).join('\n');
-    expect(preview).toContain('Compute answer');
-    expect(preview).not.toContain('const answer = 42');
-    const reader = toolUseDisplayLines(entry, { mode: 'reader' }).join('\n');
+    const rows = [
+      script,
+      { ...toolUse('bash', { command: 'echo nested' }), stageId: script.id },
+      toolUse('read_file', { path: 'main.tex' }),
+    ];
+    const { items } = advanceScrollback(EMPTY_SCROLLBACK, {
+      processFacts: { cwd: '/project', version: '1' },
+      identityLine: 'TeXRA',
+      width: 80,
+      source: {
+        base: undefined,
+        notices: undefined,
+        working: false,
+        length: rows.length,
+        finalRows: rows.length,
+        prefix: rows.length,
+        rowAt: (i) => rows[i],
+      },
+    });
+    const printed = items
+      .flatMap((item) => (item.kind === 'entry' ? item.layout.lines : []))
+      .join('\n');
+    expect(printed).toContain('Compute answer');
+    expect(printed).toContain('main.tex');
+    expect(printed).not.toContain('const answer');
+    expect(printed).not.toContain('echo nested');
+    const reader = rows.flatMap((row) => readerEntryLines(row, 80)).join('\n');
     expect(reader).toContain('const answer = 42');
+    expect(reader).toContain('echo nested');
   });
 
   it("does not paint the user's own rejection as an error", () => {
