@@ -90,7 +90,10 @@ search, and mouse-scroll for finalized history, so don't reinvent them.
 - **Capability-gate terminal features.** Negotiate support via the DA1-sentinel
   discovery (`state/terminalCapabilities.ts`) before emitting Kitty-keyboard,
   OSC color, or notification sequences. No "assume a modern terminal" feature
-  use. (Bracketed paste is deliberately unconditional.)
+  use. (Bracketed paste is deliberately unconditional.) OSC 8 hyperlinks have
+  no DA1 query: `runtime/terminal/hyperlinks.ts` detects them from the
+  terminal environment (`FORCE_HYPERLINK` overrides) and wraps only absolute
+  `http(s)`/`mailto` markdown links.
 
 - **Sync-teardown terminal restoration on every exit path.** The TUI's hold on
   the terminal (`acquireTuiTerminal` in `tui/terminalCleanup.ts`) restores the
