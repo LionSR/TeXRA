@@ -53,9 +53,7 @@ describe('root launch run ownership', () => {
               ),
             );
             expect(error.message).toContain('injected appendAll fault');
-            expect(
-              storedRows(roots.storage).filter((row) => row.run === runId),
-            ).toEqual([]);
+            expect(yield* storedRows(roots.storage, runId)).toEqual([]);
           }),
       );
     });

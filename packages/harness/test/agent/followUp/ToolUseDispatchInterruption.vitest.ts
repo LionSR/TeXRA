@@ -6,7 +6,7 @@ import { Deferred, Effect, Fiber, Context } from 'effect';
 import { assert, expect, vi } from 'vitest';
 
 // Local imports
-import { generateRunId } from '@texra-ai/worldline/schemas';
+import { generateRunId, type RunId } from '@texra-ai/worldline/schemas';
 import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
 import { RunHistory } from '@shared/session/runHistory';
 import {
@@ -64,21 +64,17 @@ function blockingTool(name: string) {
 }
 
 /** The commit of the run's delivering `append`: its tool results. */
-const deliveryCommit = (storage: string) => {
-  const delivery = storedRows(storage).find((row) => {
-    // cast: a `model.message` row's data holds its payload's kind and source.
-    const { payload } = JSON.parse(row.data) as {
-      payload: { kind?: string; sourceResponse?: string | null };
-    };
-    return (
-      row.type === 'model.message' &&
-      payload.kind === 'append' &&
-      payload.sourceResponse != null
+const deliveryCommit = (storage: string, runId: RunId) =>
+  Effect.map(storedRows(storage, runId), (rows) => {
+    const delivery = rows.find(
+      (row) =>
+        row.type === 'model.message' &&
+        row.payload.kind === 'append' &&
+        row.payload.sourceResponse != null,
     );
+    assert(delivery !== undefined);
+    return delivery.commit;
   });
-  assert(delivery !== undefined);
-  return delivery.commit;
-};
 
 function executedTool(name: string) {
   const call = vi.fn(() =>
@@ -213,7 +209,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             },
           };
           const committed = join(roots.storage, 'committed.db');
-          yield* Effect.scoped(
+          const delivered = yield* Effect.scoped(
             Effect.gen(function* () {
               const session = yield* persistentTestSession({
                 ...roots,
@@ -238,12 +234,13 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               readStoreSnapshot(clean, (db) =>
                 db.exec(`VACUUM INTO '${committed}'`),
               );
+              return yield* deliveryCommit(clean, runId);
             }),
           );
 
           // The process died once the results were delivered.
           const cut = join(roots.storage, 'cut');
-          crashAt(committed, cut, deliveryCommit(clean));
+          crashAt(committed, cut, delivered);
           const session = yield* persistentTestSession({
             ...roots,
             storage: cut,
