@@ -200,7 +200,7 @@
       "id": "LLM-one-no-completed-turn-check",
       "candidate": "one \"no completed turn\" check: assembleTurn's terminal check alone, deleting the public completedTurn fold's and the harness invoker's empty-stream failures (storage-errors note §6, round-3 audit V R13), with the codec layout move (input lowering into each *Codec.ts) beside it",
       "why": "The three checks guard three boundaries of the Model interface, not one fact said three times. assembleTurn ends llm's own codecs' streams; completedTurn folds any Model's streamTurn, an embedder's included, which the package does not assemble; and ModelInvoker.consume reads any bound Model, the canned validation model among them, which emits its own events. A Model that ends its stream without a completed event is outside llm's codecs, so deleting either outer check turns that into a silent null turn. The abnormal-end kinds the note named have already converged (Google's live and background non-completed statuses and OpenAI's failed/cancelled are all provider-rejection) and the SyntaxError pre-checks are gone, so the remaining three checks are the boundary guards. The codec layout move is a file move with no fact behind it and was left with them.",
-      "ruling": ".agents/docs/proposed/simplification/2026-11-03-storage-errors-and-stop-paths.md#6-the-model-call-failure-path",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-03-storage-errors-and-stop-paths.md#6-the-model-call-failure-path",
       "symbols": [
         {
           "file": "packages/llm/src/turn.ts",
@@ -810,18 +810,18 @@
     {
       "id": "STORE-fact-version-one-reader",
       "candidate": "One shared reader of a plugin fact's version for decodeRow (the store's row codec) and readTraceFacts (the trace import), which each write the retired, unknown, newer and earlier branches",
-      "why": "The two readers agree on the four cases and on nothing they do with them. The store fails a newer fact as DatabaseStoreNewer and an earlier or retired one as DatabaseRowEarlier, each carrying the commit; the trace import has no commit, throws one message for any other version and a different one for a retired kind. A shared classifier returns a four-literal standing that each caller switches over again, so both keep four branches and the classifier and its union are added: tried twice (an earlier attempt, and again on 2026-11-19), the diff came out no shorter, and routing the trace import through the store's errors changed its wording. Until a third reader appears, or the two outcomes converge, the eight short branches are the smaller design.",
-      "ruling": ".agents/docs/proposed/simplification/2026-11-03-storage-errors-and-stop-paths.md#2-storage-one-classifier-for-a-run-that-cannot-be-read",
+      "why": "The two readers agree on the four cases and on nothing they do with them. The store skips a retired fact, one at another version or one that does not decode, each with its own reason (SkippedRow), and reads the rest of the run; an unknown kind reads as unavailable. The trace import has no run to read around: it throws one message for a retired kind, another for another version and a third for a shape that does not decode. A shared classifier returns a four-literal standing that each caller switches over again, so both keep four branches and the classifier and its union are added: tried twice (an earlier attempt, and again on 2026-11-19), the diff came out no shorter, and routing the trace import through the store's outcome changed its wording. Until a third reader appears, or the two outcomes converge, the eight short branches are the smaller design.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-03-storage-errors-and-stop-paths.md#2-storage-one-classifier-for-a-run-that-cannot-be-read",
       "symbols": [
         {
           "file": "packages/harness/src/controllers/session/rowCodec.ts",
-          "symbol": "decodeRow",
-          "signature": "export function decodeRow(input: SqlRow, factKinds: FactKinds, blobs: Blobs): Result.Result<SessionRow | undefined, DatabaseStoreNewer | DatabaseRowCorrupt | DatabaseRowEarlier> {…}"
+          "symbol": "readPluginFact",
+          "signature": "export function readPluginFact( event: Extract<SessionRow, { type: 'plugin.fact' }>, factKinds: FactKinds, ): Result.Result<SessionRow, SkippedRow> {…}"
         },
         {
           "file": "packages/harness/src/shared/schemas/traceDocument.ts",
           "symbol": "readTraceFacts",
-          "signature": "export function readTraceFacts(document: TraceDocument, appFactKinds: readonly TraceFactKind[]): TraceDocument {…}"
+          "signature": "export function readTraceFacts( document: TraceDocument, appRetired: readonly { readonly plugin: string; readonly kind: string }[], ): TraceDocument {…}"
         }
       ]
     },
@@ -987,6 +987,178 @@
         }
       ],
       "reopenWhen": "the window serves enough asked capabilities that a new one would otherwise be added in more than the table, its procedure and the tools' interface."
+    },
+    {
+      "id": "LLM-verdict-vendor-tables-per-provider",
+      "candidate": "the vendor phrase and code tables in verdict.ts (the context-window phrases, GLM's plan codes, the xAI and Kimi plan-limit wording, Anthropic's billing-stopped codes, PLAN_LIMITS) folded into one provider-neutral rule",
+      "why": "Each table is a vendor's own wording or code for one fact (a window overflow, a used-up plan, a stopped billing account), so it is per provider by nature, and verdict.ts is already its single owner: judgeFailure reads the reply once and every caller reads the ModelError it returns. No `if (provider === X)` exists elsewhere in the failure path, and PLAN_LIMITS is keyed by PlanRoute, so a new plan fails to compile until its limit reply is read. A neutral rule would either drop a vendor's signal or restate the table under another name.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-03-storage-errors-and-stop-paths.md#rejected",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/verdict.ts",
+          "symbol": "PLAN_LIMITS",
+          "signature": "const PLAN_LIMITS = Object.freeze({…} satisfies Record<PlanRoute, PlanLimit>);"
+        },
+        {
+          "file": "packages/llm/src/api/verdict.ts",
+          "symbol": "judgeFailure",
+          "signature": "export function judgeFailure( error: ModelError, route: BillingRoute, chained: boolean, ): ModelError {…}"
+        }
+      ],
+      "reopenWhen": "a provider's failure is decided by its name outside verdict.ts, or two providers' tables come to hold the same entries"
+    },
+    {
+      "id": "HTTP-one-transient-status-predicate",
+      "candidate": "one transient-status predicate for llm's isRetryableStatus and the harness's isTransientHttpStatus, which differ only on 409",
+      "why": "The split is deliberate and documented on isTransientHttpStatus: a provider API answers a session or resource race with 409, which a resend can clear, while a plain fetch's 409 (a tool's, a plugin's, the app's through the plugins entry) is a conflict that repeats. One predicate would either retry every tool fetch's 409 or stop retrying a provider's. The inline third copy the audit found (the ChatGPT revoke's `status >= 500`) was the finding, and reads isRetryableStatus since 2026-11-06; the arXiv download reads isTransientHttpStatus.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-03-storage-errors-and-stop-paths.md#rejected",
+      "symbols": [
+        {
+          "file": "packages/llm/src/errors.ts",
+          "symbol": "isRetryableStatus",
+          "signature": "export const isRetryableStatus = (status: number): boolean => status >= 500 || status === 408 || status === 409 || status === 429;"
+        },
+        {
+          "file": "packages/harness/src/tools/timeouts.ts",
+          "symbol": "isTransientHttpStatus",
+          "signature": "export function isTransientHttpStatus(status: number): boolean {…}"
+        }
+      ]
+    },
+    {
+      "id": "STORE-no-in-memory-session",
+      "candidate": "deleting OpenOptions.persistent and the in-memory session store (databaseLayer('ephemeral')), so every session opens the root's SQLite file",
+      "why": "The in-memory store is the SDK's documented embedding mode: an embedder that opens a session without `persistent` gets a history that ends with the session and writes nothing under the storage root, and the SDK examples and test sessions use it. It is not a second store implementation: the same databaseLayer and schema run over SQLite's in-memory file, and storeSchema.ts reads only whether the file is IN_MEMORY_STORE (WAL and vacuum off). Deleting it would make every embedder and test write a store file.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-03-storage-errors-and-stop-paths.md#rejected",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/SessionHandle.ts",
+          "symbol": "OpenOptions",
+          "signature": "export interface OpenOptions { readonly persistent?: boolean; readonly answeredFromView?: boolean; }"
+        }
+      ],
+      "reopenWhen": "no embedder, example or test opens a session without persistent"
+    },
+    {
+      "id": "ERR-model-failure-wording-one-owner",
+      "candidate": "one owner for the wording of a model failure (a used-up plan, an unavailable subscription): the app's modelFailureText, deleting the harness's modelFailureMessage",
+      "why": "The harness's words are ProviderError.message: stored on the run's error rows and read wherever no app copy words the classification, by an embedder of the SDK and by a parent reading its child's result, neither of which loads TeXRA's UI copy. The app's modelFailureText words the same facts for its own surfaces (its plan and sign-in labels, its remedies) and falls back to the stored message when it has nothing better. Deleting the harness copy would leave an embedder and a parent run with no message; deleting the app's would put TeXRA's product wording into the harness.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-03-storage-errors-and-stop-paths.md#4-errors-one-classifier-per-question",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/errors.ts",
+          "symbol": "modelFailureMessage",
+          "signature": "export function modelFailureMessage(failure: ModelFailure): string {…}"
+        },
+        {
+          "file": "packages/texra/src/ui/copy/modelAccess.ts",
+          "symbol": "modelFailureText",
+          "signature": "function modelFailureText(failure: ModelFailure): string {…}"
+        }
+      ]
+    },
+    {
+      "id": "ERR-harness-error-text-from-llm",
+      "candidate": "the harness importing llm's error-text helpers instead of its own toErrorMessage and causeChain, so one package owns the reading of a thrown value",
+      "why": "They are not the same reading. The harness's toErrorMessage walks the cause chain (an AggregateError's members, a PlatformError's or SqlError's reason.cause), drops a wrapper that restates its cause and names a wordless error by its tag; it is browser-safe and the webviews take it through @texra-ai/worldline/schemas. llm's toErrorMessage is one line (an Error's message, else String) and llm has no causeChain left. The dependency runs harness to llm, so llm cannot import the harness's, and the harness's browser-safe entries cannot take llm's without pulling llm into the webview bundles. Moving the chain walker into llm would make the model package own the app's error wording.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-03-storage-errors-and-stop-paths.md#4-errors-one-classifier-per-question",
+      "symbols": [
+        {
+          "file": "packages/harness/src/utils/errors/errorMessage.ts",
+          "symbol": "toErrorMessage",
+          "signature": "export function toErrorMessage(err: unknown): string {…}"
+        },
+        {
+          "file": "packages/llm/src/errors.ts",
+          "symbol": "toErrorMessage",
+          "signature": "export const toErrorMessage = (error: unknown): string => error instanceof Error ? error.message : String(error);"
+        }
+      ],
+      "reopenWhen": "llm gains a browser-safe entry the harness's schemas entry may import, and llm needs the chain walk itself"
+    },
+    {
+      "id": "ERR-clone-auth-from-status",
+      "candidate": "the Overleaf clone's isCloneAuthError read through isAuthFailureStatus, the one owner of the 401/403 fact",
+      "why": "A git clone has no HTTP status to read: git exits 128 and words the refusal on stderr, so isCloneAuthError reads git's own wording (GIT_AUTH_FAILURE) on that exit code. isAuthFailureStatus answers for a status an HTTP API returns; routing git's exit through it would need a status invented from the text first.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-03-storage-errors-and-stop-paths.md#4-errors-one-classifier-per-question",
+      "symbols": [
+        {
+          "file": "packages/texra/src/latex/overleafClone.ts",
+          "symbol": "isCloneAuthError",
+          "signature": "const isCloneAuthError = (error: GitCloneFailed): boolean => error.exitCode === 128 && GIT_AUTH_FAILURE.test(error.message);"
+        }
+      ]
+    },
+    {
+      "id": "RUN-stop-reraise-keeps-ridden-failure",
+      "candidate": "the bare Effect.interrupt re-raises in ModelInvoker.invoke and compaction's compact keeping a failure that rode beside the stop as a defect, as the tool dispatch does",
+      "why": "Keeping it would make a root run the person stopped end in an AgentError whenever a provider stream's finalizer fails as the stop unwinds it, where today it ends cancelled. How often a stream's close fails on interruption was not measured, so the change would let every stop surface an error on evidence nobody has. The tool dispatch keeps the failure because a tool's finalizer is the tool's own code; a stream's close is the SDK's.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-03-storage-errors-and-stop-paths.md#5-stop-and-interruption-one-answer-to-did-it-stop-or-fail",
+      "symbols": [
+        {
+          "file": "packages/harness/src/agent/runtime/causeReading.ts",
+          "symbol": "readCause",
+          "signature": "export const readCause = <E>( runId: RunId, cause: Cause.Cause<E>, ): | { readonly kind: 'interrupted' } | {…} => {…}"
+        },
+        {
+          "file": "packages/harness/src/agent/runtime/run/compaction.ts",
+          "symbol": "compact",
+          "signature": "const compact = Effect.fn('compaction.compact')(function* ( cell: RunCell, trigger: Trigger, tail = 0, ) {…});"
+        }
+      ],
+      "reopenWhen": "a measurement shows a provider stream's close failing on interruption, or a failure that rode a stop is found lost in a bug report"
+    },
+    {
+      "id": "RUN-script-delivery-outcome-cancelled",
+      "candidate": "a background script's delivery summary saying `cancelled` instead of `stopped`, so the stopped vocabulary matches RUN_OUTCOME.CANCELLED",
+      "why": "The literal is the word the delivery shows: subagentFollowup.ts prints `<name> <outcome>` into the text the parent run reads, and the summary is stored on the followup.queued row. Nothing branches on `stopped`; renaming it changes a stored literal and the parent's text for spelling alone, and the run's own outcome is already RUN_OUTCOME.CANCELLED where a decision reads it.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-03-storage-errors-and-stop-paths.md#5-stop-and-interruption-one-answer-to-did-it-stop-or-fail",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/scriptDelivery.ts",
+          "symbol": "ScriptDeliverySummarySchema",
+          "signature": "export const ScriptDeliverySummarySchema = Schema.Struct({ name: Schema.String, outcome: Schema.Literals(['completed', 'failed', 'stopped']), sectionCount: NonNegativeIntSchema, tally: ScriptTallySchema, costUsd: NonNegativeFiniteSchema, durationMs: NonNegativeIntSchema, files: Schema.Array(Schema.String), errorCause: Schema.NullOr(Schema.String), });"
+        }
+      ]
+    },
+    {
+      "id": "RPC-service-client-error-catchTag",
+      "candidate": "inlining isRpcClientError (serviceSession.ts) as Effect.catchTag('RpcClientError', …), as sessionTransport.ts does",
+      "why": "callService is generic over its error E, so catchTag cannot narrow the union: the handler's argument types as `RpcClientError | { _tag: unknown }` and the call no longer compiles without a cast. The type guard is what lets the generic call recover the one tag; sessionTransport.ts can use catchTag because its error type is concrete.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-03-storage-errors-and-stop-paths.md#3-errors-kinds-nothing-branches-on",
+      "symbols": [
+        {
+          "file": "packages/texra/src/controllers/server/serviceSession.ts",
+          "symbol": "isRpcClientError",
+          "signature": "const isRpcClientError = ( error: unknown, ): error is RpcClientError.RpcClientError => Predicate.isTagged(error, 'RpcClientError');"
+        }
+      ]
+    },
+    {
+      "id": "LLM-terminal-status-failure-helper",
+      "candidate": "one terminalStatusFailure(status) in assembleTurn for every provider's abnormal stream end (OpenAI failed/cancelled, Google's non-completed live and background statuses)",
+      "why": "The kind has converged (every such end is provider-rejection) and what remains differs per provider: OpenAI's failure codes decide whether a repeat can clear it (terminalParts), Google's live end separates its decode-limit continuation (not retryable) from any other non-completed status, and its background snapshot names the status it ended with. A shared helper would take each provider's wording and retry decision as parameters, one helper over two sites of one provider and one of another.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-03-storage-errors-and-stop-paths.md#6-the-model-call-failure-path",
+      "symbols": [
+        {
+          "file": "packages/llm/src/api/openaiResponsesCodec.ts",
+          "symbol": "terminalParts",
+          "signature": "export const terminalParts = Effect.fn('llm.responses.terminalParts')( function* (response: ResponseValue, type: string) {…}, );"
+        }
+      ]
+    },
+    {
+      "id": "RUN-resume-refusal-worded-kinds",
+      "candidate": "folding ResumeRefusal's unusableCheckpoint and notResumable, which nothing branches on, into the refusal's message",
+      "why": "ResumeRefusal is the published SDK's resume answer (ResumeRefused.reason, @texra-ai/worldline), the union an embedder switches over: the example branches on pluginUnavailable, the app on missing (runActionPolicy.ts), the listing on finished (runListing.ts). Each remaining kind has its one producer (resumeRun.ts) and its own wording in describeRefusal. Folding two into a message would make the union part kinds and part free text, so an embedder could no longer tell a run whose saved state cannot be read from one that cannot take input now without parsing words.",
+      "ruling": "a4f05d0:.agents/docs/proposed/simplification/2026-11-03-storage-errors-and-stop-paths.md#5-stop-and-interruption-one-answer-to-did-it-stop-or-fail",
+      "symbols": [
+        {
+          "file": "packages/harness/src/shared/schemas/followUp.ts",
+          "symbol": "ResumeRefusalSchema",
+          "signature": "export const ResumeRefusalSchema = Schema.Union([ Schema.Struct({ kind: Schema.Literal('missing'), record: Schema.Literals(['run', 'configuration']), }), Schema.Struct({ kind: Schema.Literal('finished') }), Schema.Struct({ kind: Schema.Literal('unusableCheckpoint') }), Schema.Struct({ kind: Schema.Literal('pluginUnavailable'), plugin: Schema.String, cause: Schema.String, }), Schema.Struct({ kind: Schema.Literal('notResumable') }), ]);"
+        }
+      ]
     }
   ]
 }
