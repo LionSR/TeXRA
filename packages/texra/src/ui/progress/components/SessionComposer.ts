@@ -16,6 +16,7 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
+import { ifDefined } from 'lit/directives/if-defined.js';
 import { live } from 'lit/directives/live.js';
 
 import '@awesome.me/webawesome/dist/components/button/button.js';
@@ -150,6 +151,19 @@ export class SessionComposer extends TexraElement {
       }
       .composer:not(.is-compact) textarea {
         --textarea-max-height: clamp(var(--textarea-min-height), 32vh, 240px);
+      }
+
+      .pasted {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--wa-space-2xs);
+        padding-inline: var(--wa-space-2xs);
+      }
+      .pasted img {
+        block-size: 3lh;
+        max-inline-size: 100%;
+        border: var(--border-thin) solid var(--color-border);
+        border-radius: var(--border-radius-medium);
       }
 
       .row {
@@ -307,13 +321,15 @@ export class SessionComposer extends TexraElement {
       })),
     );
     const added: ExtractedClipboardImage[] = [];
+    const previews = new Map<string, string>();
     const failures: string[] = [];
     for (const { type, read } of reads) {
       if (read.ok) {
-        added.push({
-          fileName: generatePastedImageName(getExtensionFromMimeType(type)),
-          base64: read.base64,
-        });
+        const fileName = generatePastedImageName(
+          getExtensionFromMimeType(type),
+        );
+        added.push({ fileName, base64: read.base64 });
+        previews.set(fileName, `data:${type};base64,${read.base64}`);
       } else {
         failures.push(`${type}: ${read.error.message}`);
       }
@@ -336,7 +352,11 @@ export class SessionComposer extends TexraElement {
     const insert = `${pastedText}${boundary}${chips}`;
     // The draft holds each chip's name now and its stored path once the
     // host answers (`sessionSurfaces.applyHostOutcome`).
-    const pending = added.map(({ fileName }) => ({ fileName, media: null }));
+    const pending = added.map(({ fileName }) => ({
+      fileName,
+      media: null,
+      preview: previews.get(fileName),
+    }));
     // An empty insert (every image failed, no text) leaves the draft be.
     if (insert !== '') {
       let text = `${this.text}${insert}`;
@@ -514,6 +534,16 @@ export class SessionComposer extends TexraElement {
     </div>`;
   }
 
+  /** The draft's pasted pictures, so a person sees what each `[name]` in
+   *  the text stands for. Deleting the name removes the picture. */
+  private renderPastedImages(): TemplateResult | typeof nothing {
+    const pasted = this.draft.images.filter((image) => image.preview);
+    if (pasted.length === 0) return nothing;
+    return html`<div class="pasted">
+      ${pasted.map((image) => html`<img src=${ifDefined(image.preview)} alt=${image.fileName} />`)}
+    </div>`;
+  }
+
   override render(): TemplateResult | typeof nothing {
     const run = this.run;
     const compact = run !== null;
@@ -545,6 +575,7 @@ export class SessionComposer extends TexraElement {
         <label for="composer-text" class="visually-hidden"
           >${compact ? 'Follow-up message' : 'Instruction'}</label
         >
+        ${this.renderPastedImages()}
         <textarea
           id="composer-text"
           name=${compact ? 'follow-up-message' : 'instruction'}
