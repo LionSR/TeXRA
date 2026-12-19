@@ -59,8 +59,13 @@ export function deleteImageChip(
 export function renumberImageChips<Image extends { readonly chip: string }>(
   text: string,
   images: readonly Image[],
-): { readonly text: string; readonly images: readonly Image[] } {
-  if (images.length === 0) return { text, images };
+  cursor: number,
+): {
+  readonly text: string;
+  readonly images: readonly Image[];
+  readonly cursor: number;
+} {
+  if (images.length === 0) return { text, images, cursor };
   const byChip = new Map(images.map((image) => [image.chip, image]));
   const { chips } = imageChips(text);
   const kept: Image[] = [];
@@ -78,11 +83,17 @@ export function renumberImageChips<Image extends { readonly chip: string }>(
   for (const image of images) {
     if (!chips.has(image.chip) && text.includes(image.chip)) kept.push(image);
   }
-  return {
-    text:
-      renamed.size === 0
-        ? text
-        : text.replaceAll(IMAGE_CHIP, (chip) => renamed.get(chip) ?? chip),
-    images: kept,
-  };
+  if (renamed.size === 0) return { text, images: kept, cursor };
+  // Replacement offsets refer to the original text. Only references before
+  // the caret can shift it, for example when #10 becomes #1.
+  let position = cursor;
+  const value = text.replaceAll(
+    IMAGE_CHIP,
+    (chip, _digits: string, start: number) => {
+      const next = renamed.get(chip) ?? chip;
+      if (start + chip.length <= cursor) position += next.length - chip.length;
+      return next;
+    },
+  );
+  return { text: value, images: kept, cursor: position };
 }

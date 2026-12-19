@@ -267,19 +267,31 @@ export class SessionComposer extends TexraElement {
     return this.host?.recordingTarget === this.recordingTarget;
   }
 
-  private setText(text: string, images = this.draft.images): void {
+  private setText(shown: string, images = this.draft.images): void {
     const run = this.run;
     if (run) {
+      // The caret counts the visible characters, including the short labels
+      // for long pastes. Apply the edit before expanding them for storage.
+      const field = this.textArea;
+      const edit = renumberImageChips(
+        shown,
+        images,
+        field?.selectionStart ?? shown.length,
+      );
+      if (field && edit.text !== shown) {
+        field.value = edit.text;
+        field.setSelectionRange(edit.cursor, edit.cursor);
+      }
       this.dispatchEvent(
         SessionUiEvents.surface({
           kind: 'draft',
           runId: run.id,
-          patch: renumberImageChips(text, images),
+          patch: { text: this.unfold(edit.text), images: edit.images },
         }),
       );
       return;
     }
-    this.setLaunch({ instruction: text });
+    this.setLaunch({ instruction: this.unfold(shown) });
   }
 
   /** The draft as the field shows it: each long paste as its chip. */
@@ -302,7 +314,7 @@ export class SessionComposer extends TexraElement {
   /** The draft with `insert` at the cursor, or at its end without a field. */
   private inserted(insert: string): string {
     const target = this.textArea;
-    if (!target || !this.isConnected) return `${this.text}${insert}`;
+    if (!target || !this.isConnected) return `${this.fold(this.text)}${insert}`;
     // setRangeText fires no input event, so the caller sets the draft.
     target.setRangeText(
       insert,
@@ -310,12 +322,12 @@ export class SessionComposer extends TexraElement {
       target.selectionEnd,
       'end',
     );
-    return this.unfold(target.value);
+    return target.value;
   }
 
   private handleInput = (event: Event): void => {
     if (event.target instanceof HTMLTextAreaElement) {
-      this.setText(this.unfold(event.target.value));
+      this.setText(event.target.value);
     }
   };
 
@@ -337,7 +349,7 @@ export class SessionComposer extends TexraElement {
           event.preventDefault();
           target.value = edit.value;
           target.setSelectionRange(edit.cursor, edit.cursor);
-          this.setText(this.unfold(edit.value));
+          this.setText(edit.value);
           return;
         }
       }
