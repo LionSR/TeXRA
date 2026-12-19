@@ -10,6 +10,7 @@ import {
   truncateWithEllipsis,
 } from '@texra-ai/worldline/schemas';
 import {
+  isScriptCall,
   type ToolSection,
   type ToolSectionFile,
   type TranscriptText,
@@ -232,28 +233,35 @@ function sectionLines(section: ToolSection, elide: boolean): readonly string[] {
  *    redundant only when the header is that command; for any other tool the
  *    dump's `command` is a sub-command name (`list`), never worth a block.
  *
- * A file body (`file` language), a script, and every labeled section
- * carry content of their own and always paint. The exception is a script's
- * own source: the card names its title and shows its returned value, while
- * the source stays in the Ctrl-T reader (the reader mode), as on the other
- * hosts, whose script card is collapsed until opened.
+ * A file body (`file` language) and every labeled section carry content
+ * of their own and always paint. A script's source is the exception: the card
+ * names its title and shows its returned value, while the source stays in the
+ * Ctrl-T reader (the reader mode), as on the other hosts, whose script card is
+ * collapsed until opened.
  */
 function isHeaderRedundantSection(
   section: ToolSection,
-  headerPreview: string,
-  isBashKind: boolean,
-  hidesScriptSource: boolean,
+  model: ToolRow['model'],
+  mode: ToolDisplayMode,
 ): boolean {
-  if (hidesScriptSource && section.kind === 'code' && section.label === '')
+  if (
+    model.kind === 'script' &&
+    mode !== 'reader' &&
+    section.kind === 'code' &&
+    section.label === ''
+  )
     return true;
-  if (!headerPreview) return false;
+  if (!model.headerPreview) return false;
   if (section.kind === 'file') {
     return section.startLine === undefined && section.endLine === undefined;
   }
   if (section.kind !== 'code' || section.label !== '') return false;
   if (section.language === 'yaml') return true;
   if (section.language !== 'shell') return false;
-  return !isBashKind || collapseWhitespace(section.text.full) === headerPreview;
+  return (
+    model.kind !== 'bash' ||
+    collapseWhitespace(section.text.full) === model.headerPreview
+  );
 }
 
 /**
@@ -294,32 +302,28 @@ function patchGroupsFromSections(
 // The card
 // ---------------------------------------------------------------------------
 
-function buildStyledLines(
-  toolRow: ToolRow,
-  mode: ToolDisplayMode,
-  { width, groups: patchGroups }: ToolLayout,
-): readonly ToolDisplayLine[] {
-  const { model } = toolRow;
-  const { headerPreview, output } = model;
-  const elide = mode === 'preview';
-  const isBashKind = model.kind === 'bash';
-  // A script's calls stay one line each under its script card in the
-  // conversation; the card and Ctrl-O own their stage, and the reader prints
-  // their full cards.
-  const nested = toolRow.stageId !== undefined && mode !== 'reader';
-
+/** A tool card's one-line header, with an optional left indent for a script
+ *  call nested under its script card. */
+function headerLine(
+  model: ToolRow['model'],
+  width: number | undefined,
+  indent = '',
+): ToolDisplayLine {
   const budget = toolHeaderPreviewBudget(
-    width === undefined ? undefined : width - SCRIPT_CALL_INDENT.length,
+    width === undefined ? undefined : width - indent.length,
     model.headerLabel,
   );
   const preview =
-    budget > 0 && headerPreview
-      ? truncateSummaryToWidth(safeTerminalText(headerPreview), budget)
+    budget > 0 && model.headerPreview
+      ? truncateSummaryToWidth(safeTerminalText(model.headerPreview), budget)
       : '';
-  const statusColor = TONE_PAINT[toolRowLook(model).tone].color;
-  const headerRow = row([
-    ...(nested ? [{ text: SCRIPT_CALL_INDENT }] : []),
-    { text: `${STATUS_DOT} `, color: statusColor },
+  const isBashKind = model.kind === 'bash';
+  return row([
+    ...(indent ? [{ text: indent }] : []),
+    {
+      text: `${STATUS_DOT} `,
+      color: TONE_PAINT[toolRowLook(model).tone].color,
+    },
     { text: model.headerLabel, bold: true },
     ...(preview
       ? [
@@ -331,15 +335,29 @@ function buildStyledLines(
         ]
       : []),
   ]);
-  if (nested) return [headerRow];
+}
+
+function buildStyledLines(
+  toolRow: ToolRow,
+  mode: ToolDisplayMode,
+  { width, groups: patchGroups }: ToolLayout,
+): readonly ToolDisplayLine[] {
+  const { model } = toolRow;
+  const { output } = model;
+  const elide = mode === 'preview';
+  // A script's calls stay one line each under its script card in the
+  // conversation; the card and Ctrl-O own their stage, and the reader prints
+  // their full cards.
+  const compactScriptCall = isScriptCall(toolRow) && mode !== 'reader';
+  const header = headerLine(
+    model,
+    width,
+    compactScriptCall ? SCRIPT_CALL_INDENT : '',
+  );
+  if (compactScriptCall) return [header];
 
   const sectionRows = model.sections.flatMap((section) =>
-    isHeaderRedundantSection(
-      section,
-      headerPreview,
-      isBashKind,
-      model.kind === 'script' && mode !== 'reader',
-    )
+    isHeaderRedundantSection(section, model, mode)
       ? []
       : // Section values are producer text too (paths, ids); a CR
         // in one opens a row rather than moving the cursor.
@@ -373,7 +391,7 @@ function buildStyledLines(
     : [];
 
   return [
-    headerRow,
+    header,
     ...sectionRows,
     ...(patchGroups
       ? [
