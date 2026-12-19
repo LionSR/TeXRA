@@ -505,8 +505,6 @@ wa-input.desktop-command-palette-input {
    This removes baseline-dependent offsets between toolbar, tree, and callout
    text while leaving icon-only button geometry to the shared control skin. */
 .desktop-log-viewer-actions wa-icon,
-.desktop-log-entry-summary wa-icon,
-.desktop-editor-tree-icon,
 .desktop-editor-tree-refresh wa-icon {
   display: block;
   flex: 0 0 auto;
@@ -584,11 +582,13 @@ wa-input.desktop-command-palette-input {
   position: absolute;
   top: 50%;
   left: 50%;
+  display: block;
   width: var(--font-size-icon-sm);
   min-width: var(--font-size-icon-sm);
   height: var(--font-size-icon-sm);
   min-height: var(--font-size-icon-sm);
   margin: 0;
+  font-size: var(--font-size-icon-sm);
   line-height: var(--line-height-tight);
   transform: translate(-50%, -50%);
 }
@@ -788,6 +788,8 @@ wa-input.desktop-command-palette-input {
   height: 1em;
   flex: 0 0 1em;
   place-items: center;
+  font-size: var(--font-size-icon-sm);
+  line-height: var(--line-height-tight);
   color: var(--color-text-secondary);
 }
 

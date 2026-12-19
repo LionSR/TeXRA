@@ -43,6 +43,9 @@ change.
    the second overriding four of the group's six declarations, and the
    log entry's level icon is sized by the group and by its own rule. Each
    merge wants a look at the two panes.
+   Landed 2026-12-19 (both leave the shared group; each icon's own rule
+   states what the group gave it and it did not override, so the computed
+   styles are unchanged).
 4. **`.quiet { captionDeclarations }` is defined in three components**
    (`packages/texra/src/ui/progress/components/ProjectFinder.ts`,
    `WelcomePage.ts`, `PlanUsageMeters.ts`). A `.caption` class in
