@@ -53,6 +53,9 @@ change.
    but the class would then come before each component's own rules, and
    three of the elements carry a second class (`row`, `row-text`,
    `window-reset`), so the order of the two needs checking per site.
+   Landed 2026-12-19 (`.caption` in `commonViewStyles`; checked per site:
+   none of `row`, `row-text`, `window-reset` or the rules around the
+   elements sets a size or a colour, so the earlier sheet changes nothing).
 5. **The composer chip's skin lives in a component file.**
    `chipTriggerStyles` is exported from
    `packages/texra/src/ui/progress/components/ModelPicker.ts` and read by

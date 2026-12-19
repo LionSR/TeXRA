@@ -36,7 +36,6 @@ import { TexraElement } from '@ui/litBase';
 import { TickerController } from '@ui/litControllers/TickerController';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { popoverPanelStyles } from '@ui/styles/popoverPanelStyles';
-import { captionDeclarations } from '@ui/styles/commonViewStyles';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { buttonResetDeclarations } from '@ui/styles/controlStyles';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
@@ -107,9 +106,6 @@ export class PlanUsageMeters extends TexraElement {
         font-weight: var(--font-weight-medium);
         margin-inline-end: auto;
       }
-      .quiet {
-        ${captionDeclarations}
-      }
       .window {
         display: grid;
         grid-template-columns: 4.5rem minmax(0, 1fr) auto;
@@ -157,14 +153,14 @@ export class PlanUsageMeters extends TexraElement {
         ${
           'unknown' in usage
             ? nothing
-            : html`<span class="quiet"
+            : html`<span class="caption"
                 >${formatSubscriptionUsageUpdated(usage.at, now)}</span
               >`
         }
       </div>
       ${
         'unknown' in usage
-          ? html`<span class="quiet"
+          ? html`<span class="caption"
               >${subscriptionUsageUnavailable(usage.unknown)}</span
             >`
           : usage.windows.map((window) => {
@@ -177,7 +173,7 @@ export class PlanUsageMeters extends TexraElement {
                 <span class="window-used"
                   >${subscriptionQuotaUsed(window)}</span
                 >
-                ${reset ? html`<span class="window-reset quiet">${reset}</span>` : nothing}
+                ${reset ? html`<span class="window-reset caption">${reset}</span>` : nothing}
               </div>`;
             })
       }

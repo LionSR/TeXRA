@@ -35,10 +35,7 @@ import { statusGlyph } from '@ui/copy/runStatus';
 import { TEXRA_MARK_COLORS, TEXRA_MARK_SVG } from '@ui/copy/texraMark';
 import { TexraElement } from '@ui/litBase';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
-import {
-  captionDeclarations,
-  pageTitleDeclarations,
-} from '@ui/styles/commonViewStyles';
+import { pageTitleDeclarations } from '@ui/styles/commonViewStyles';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import type { IconName } from '@ui/wa/iconNames';
 import { statusMarkStyles } from '@ui/wa/statusIcons';
@@ -119,10 +116,6 @@ export class WelcomePage extends TexraElement {
         gap: var(--wa-space-2xs);
         font-size: var(--font-size-sm);
         font-weight: var(--font-weight-medium);
-      }
-
-      .quiet {
-        ${captionDeclarations}
       }
 
       .footer {
@@ -287,7 +280,7 @@ export class WelcomePage extends TexraElement {
       : renderRow({
           lead: waIcon(statusGlyph({ tone: 'warning' })),
           name: model.label,
-          end: html`<span class="quiet">${access}</span>`,
+          end: html`<span class="caption">${access}</span>`,
         });
   }
 
@@ -340,7 +333,7 @@ export class WelcomePage extends TexraElement {
       return html`<div class="footer">
         ${walkthrough}
         <div class="footer-end">
-          <span class="quiet">${ONBOARDING_WAYS}</span>
+          <span class="caption">${ONBOARDING_WAYS}</span>
           ${renderLabeledActionButton({
             id: 'onboardingSkipButton',
             text: ONBOARDING_CHOICE_SKIP_LABEL,
