@@ -129,7 +129,7 @@ export const TIKZ_INPUT_DIRECTORY_SETTING = Object.freeze({
   schema: decodingDefault(Schema.String, ''),
   title: 'TikZ input directory',
   description:
-    'Extra absolute directory added to TEXINPUTS when compiling TikZ figures.',
+    'Extra absolute directory added to TEXINPUTS for every LaTeX compile TeXRA runs: TikZ figures and edit-approval PDF previews.',
 } as const satisfies SettingRow<string>);
 
 export const INCLUDE_WORKSPACE_IN_TEXINPUTS_SETTING = Object.freeze({
@@ -138,7 +138,7 @@ export const INCLUDE_WORKSPACE_IN_TEXINPUTS_SETTING = Object.freeze({
   schema: decodingDefault(Schema.Boolean, true),
   title: 'Project root in TEXINPUTS',
   description:
-    'Include the project root in TEXINPUTS when compiling TikZ figures.',
+    'Include the project root in TEXINPUTS for every LaTeX compile TeXRA runs: TikZ figures and edit-approval PDF previews.',
 } as const satisfies SettingRow<boolean>);
 
 export const TIKZ_TEMPLATE_SETTING = Object.freeze({

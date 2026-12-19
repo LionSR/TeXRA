@@ -110,11 +110,11 @@ If your TikZ figures depend on custom styles or macros, specify an input directo
 "texra.latex.tikzInputDirectory": "/path/to/tikz/inputs"
 ```
 
-The directory is added to the LaTeX search path when compiling figures.
+The directory is added to the LaTeX search path for every LaTeX compile TeXRA runs: figures, and the PDF previews of an edit awaiting approval.
 
 ### Including project root in `TEXINPUTS`
 
-By default TeXRA adds your project root to `TEXINPUTS`:
+By default TeXRA adds your project root to `TEXINPUTS` for every LaTeX compile it runs, figures and edit previews alike:
 
 ```json
 "texra.latex.includeWorkspaceInTexinputs": true
