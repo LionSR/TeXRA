@@ -1,9 +1,8 @@
 /**
  * Claude Code CLI tool — spin off a Claude Code agent via @anthropic-ai/claude-agent-sdk.
  *
- * Mirrors the codex / `subagent` model: every call is async, and every call
- * is one turn, run as one child run that ends with its result delivered as
- * a follow-up to the parent. Without a session_id, a new Claude Code
+ * Each call runs one Claude Code turn in a child run and delivers its
+ * result as a follow-up to the parent. Without a session_id, a new Claude Code
  * session is started. With a session_id, the prompt continues that session
  * through the SDK's `resume:` option. With fork_session, it instead starts
  * a new session from the selected session's state.
@@ -476,7 +475,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
     failure = failure?.trim() ? `${failure}\n${forkFailure}` : forkFailure;
   }
 
-  return turn.result({
+  return turn.finish({
     usage,
     thread: sessionId,
     lines:

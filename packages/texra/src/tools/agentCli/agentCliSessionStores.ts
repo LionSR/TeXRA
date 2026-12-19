@@ -4,13 +4,10 @@ import { PluginHold } from '@texra-ai/worldline/plugins';
 
 /**
  * Claim an agent-CLI thread (a Codex thread, a Claude Code session) for one
- * turn in this session: answers the claim's scope, which the turn closes
- * as it ends, or undefined when a turn here already holds the thread. The
- * provider's SDK holds one turn per thread at a time, so a second call on
- * a claimed thread is refused by the provider's tool; the thread id itself
- * lives with the provider. A standing claim holds its plugin's session
- * services (`PluginHold`): a plugin switched off mid-turn keeps its claims,
- * so a call after it is switched on again still meets them.
+ * invocation in this session, including any turns the CLI starts on its
+ * own. A competing call gets undefined until the first closes its scope.
+ * A standing claim holds its plugin's session services (`PluginHold`) so
+ * switching the plugin off and back on cannot bypass a running call.
  */
 export type ClaimThread = (
   threadId: string,
